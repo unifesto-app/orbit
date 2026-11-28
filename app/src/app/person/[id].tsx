@@ -6,7 +6,7 @@
 // top, since each row under Appears at names the role there, as a Clean row of Home's ("Judge · CircuitFeed").
 // A uuid is a real person (orbit-pm X14), read from GET /public/people/:id; anything else stays on the mock.
 import { router, useLocalSearchParams } from 'expo-router';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { past as history } from '../../account/data';
@@ -15,6 +15,7 @@ import { Glass } from '../../glass';
 import { type Event, eventsApi, type Host, toEvent, toHost } from '../../events';
 import { markOf } from '../../hosts';
 import { useLoad } from '../../load';
+import { openLink } from '../../openLink';
 import { events, hosts, now, people } from '../../mock';
 import { CloseButton, EventRow, Failed, GlassFill, Monogram, NotFound, SECTION, Section, Waiting } from '../../rows';
 import { api, useSignedIn } from '../../session';
@@ -78,7 +79,7 @@ function PersonView({ p, mark, shows, now: clock }: { p: Face; mark: ReturnType<
           {p.links.length > 0 && (
             <View style={styles.row}>
               {p.links.map((l, i) => (
-                <Pressable key={i + l.url} onPress={() => Linking.openURL(l.url)} accessibilityRole="link">
+                <Pressable key={i + l.url} onPress={() => openLink(l.url)} accessibilityRole="link">
                   <Glass style={styles.link}>
                     <Text style={styles.linkText}>{l.label}</Text>
                   </Glass>
