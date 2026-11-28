@@ -16,6 +16,7 @@ logs/
 *.p12
 *.key
 *.mobileprovision
+.secrets/
 
 # not part of an app build: Claude's worktrees (whole repo copies), docs and store artifacts, deploy and CI
 .claude/

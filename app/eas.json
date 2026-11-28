@@ -28,6 +28,6 @@
     }
   },
   "submit": {
-    "production": {}
+    "production": { "android": {"serviceAccountKeyPath": "../.secrets/play-publish.json", "track": "production", "releaseStatus": "draft"} }
   }
 }

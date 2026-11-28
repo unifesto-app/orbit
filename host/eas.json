@@ -16,7 +16,7 @@
     }
   },
   "submit": {
-    "event-partner": {},
-    "play-partner": {}
+    "event-partner": { "android": {"serviceAccountKeyPath": "../.secrets/play-publish.json", "track": "production", "releaseStatus": "draft"} },
+    "play-partner": { "android": {"serviceAccountKeyPath": "../.secrets/play-publish.json", "track": "production", "releaseStatus": "draft"} }
   }
 }

@@ -5,3 +5,6 @@ dist/
 !.env.example
 logs/
 .DS_Store
+
+# Play publishing key for eas submit (made by the owner, never committed)
+.secrets/
