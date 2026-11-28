@@ -17,7 +17,7 @@
 import { formatPrice, type Ticket as LiveTicket } from '@orbit/contract';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Linking, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
@@ -28,6 +28,7 @@ import { Fact, FactCard } from '../../fact';
 import { Glass } from '../../glass';
 import { dayLabel, timeLabel } from '../../inbox';
 import { useAnnouncement } from '../../inboxStore';
+import { openLink } from '../../openLink';
 import { type Event, type Host, toEvent, toHost } from '../../events';
 import { useLoad } from '../../load';
 import { events, hosts, now as mockNow } from '../../mock';
@@ -194,11 +195,11 @@ function TicketView({ t }: { t: Shown }) {
         </View>
 
         <View style={styles.actions}>
-          <Pill label="Add to calendar" size="small" onPress={() => Linking.openURL(calendarLink({ title: e.title, startsAt: e.startsAt, place }))} />
-          {!!e.venue.address && <Pill label="Directions" size="small" onPress={() => Linking.openURL(mapsUrl(place))} />}
+          <Pill label="Add to calendar" size="small" onPress={() => openLink(calendarLink({ title: e.title, startsAt: e.startsAt, place }))} />
+          {!!e.venue.address && <Pill label="Directions" size="small" onPress={() => openLink(mapsUrl(place))} />}
           <Pill label="Share" size="small" onPress={() => Share.share({ message: `I’m going to ${e.title}, ${e.when}. ${WEB}/event/${e.slug}` })} />
-          {t.online && <Pill label="Join online" size="small" onPress={() => Linking.openURL(t.online!)} />}
-          {t.group && <Pill label="WhatsApp group" size="small" onPress={() => Linking.openURL(t.group!)} />}
+          {t.online && <Pill label="Join online" size="small" onPress={() => openLink(t.online!)} />}
+          {t.group && <Pill label="WhatsApp group" size="small" onPress={() => openLink(t.group!)} />}
         </View>
 
         {can.refund && (

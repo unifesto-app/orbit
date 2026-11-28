@@ -25,7 +25,7 @@
 //   account, a passkey, so it outlives the SIM (User doc).
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import type { AuthStep, Me } from '@orbit/contract';
 
@@ -33,6 +33,7 @@ import { Code, Field, Group, Pill, RIM, Row, TONE } from '../account/kit';
 import { day, type Way } from '../account/rules';
 import { BROKEN, type Result } from '../api';
 import { Glass } from '../glass';
+import { openLink } from '../openLink';
 import { requestCode } from '../proof';
 import { Monogram } from '../rows';
 import { api, keepAccount, runPending, setAccount, signIn, thisDevice } from '../session';
@@ -395,11 +396,11 @@ function About({ name, busy, onName, onDone }: { name: string; busy: boolean; on
       </View>
       <Text style={[styles.line, styles.block]}>
         By continuing you agree to the{' '}
-        <Text style={styles.link} onPress={() => Linking.openURL(`${WWW}/terms`)} accessibilityRole="link">
+        <Text style={styles.link} onPress={() => openLink(`${WWW}/terms`)} accessibilityRole="link">
           Terms
         </Text>{' '}
         and{' '}
-        <Text style={styles.link} onPress={() => Linking.openURL(`${WWW}/privacy`)} accessibilityRole="link">
+        <Text style={styles.link} onPress={() => openLink(`${WWW}/privacy`)} accessibilityRole="link">
           Privacy Policy
         </Text>
       </Text>
