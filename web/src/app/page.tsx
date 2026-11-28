@@ -14,7 +14,7 @@ import { Jump } from "./jump";
 import { Network } from "./network";
 import { ChatScreen, ComedyScreen, HackathonScreen, HomeScreen, Phone, SlotScreen } from "./phone";
 import styles from "./page.module.css";
-import { DESCRIPTION, FIT, SITE, SOCIAL } from "./site";
+import { DESCRIPTION, FIT, SITE, SOCIAL, STORES, STORES_LIVE } from "./site";
 import base from "./site.module.css";
 
 // What Orbit will have, as Apple shows its own: a row of tiles that scrolls sideways, each a headline from the store
@@ -121,6 +121,15 @@ export default function Home() {
           <Link id="waitlist-end" href="/waitlist" className={styles.capsule}>
             Join the waitlist
           </Link>
+          {STORES_LIVE && (
+            <nav className={styles.stores} aria-label="Get the Orbit app">
+              {STORES.map(([name, label, url]) => (
+                <a key={name} href={url} target="_blank" rel="noopener noreferrer" className={styles.capsule}>
+                  {label}
+                </a>
+              ))}
+            </nav>
+          )}
         </section>
 
         <Foot className={base.foot} />
