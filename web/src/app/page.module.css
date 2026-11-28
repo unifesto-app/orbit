@@ -329,6 +329,13 @@
   margin: 64px 0 48px;
 }
 
+.stores {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--orbit-space-small);
+}
+
 .wordmark {
   display: block;
   width: auto;

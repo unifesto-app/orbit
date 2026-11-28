@@ -35,6 +35,14 @@ export const SOCIAL = [
 ] as const;
 export const X_HANDLE = "@HeyOrbitIn";
 
+// Where to get the Orbit app (owner, 29 Nov 2026: store badges, ready for launch). Both apps are in review, India only;
+// flip STORES_LIVE to true once both are released, and the homepage end and every footer show these links.
+export const STORES_LIVE = false;
+export const STORES = [
+  ["App Store", "Download on the App Store", "https://apps.apple.com/in/app/id6834901997"],
+  ["Google Play", "Get it on Google Play", "https://play.google.com/store/apps/details?id=in.heyorbit.app"],
+] as const;
+
 // Link previews for every page: a page that sets its own openGraph replaces the root's whole object, so each spreads
 // this (the image is app/opengraph-image.png).
 export const OPEN_GRAPH = {
