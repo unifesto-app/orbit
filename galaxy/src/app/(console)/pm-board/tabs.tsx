@@ -12,10 +12,10 @@ const TABS = [
 ] as const;
 export type PmTab = (typeof TABS)[number]["key"];
 
-export function PmHeader({ current, description }: { current: PmTab; description: string }) {
+export function PmHeader({ current }: { current: PmTab }) {
   return (
     <>
-      <PageHeader title="PM board" description={description} />
+      <PageHeader title="PM board" />
       <Suspense fallback={<nav aria-label="PM board" className={ui.tabs} />}>
         <Tabs current={current} />
       </Suspense>

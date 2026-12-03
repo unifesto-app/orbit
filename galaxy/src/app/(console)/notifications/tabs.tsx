@@ -30,10 +30,10 @@ async function PlatformTabs({ current }: { current: Key }) {
   );
 }
 
-export function NotificationsHeader({ current, description }: { current: Key; description: string }) {
+export function NotificationsHeader({ current }: { current: Key }) {
   return (
     <>
-      <PageHeader title="Notifications" description={description} />
+      <PageHeader title="Notifications" />
       <nav aria-label="Notifications" className={ui.tabs}>
         <Tab t={TABS[0]} current={current} />
         <Tab t={TABS[1]} current={current} />

@@ -1,3 +1,5 @@
+import Form from "next/form";
+import { LiveSearch } from "../../../live-search";
 import type { HostFees } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -16,7 +18,7 @@ const PLANS = { "3+2": "3% buyer, 2% host", "5+0": "5% buyer, 0% host" } as cons
 export default function Fees({ searchParams }: PageProps<"/money/fees">) {
   return (
     <div className={ui.page}>
-      <MoneyHeader current="fees" description="Each host's fee plan. A change holds for sales from then on; past payments keep their terms." />
+      <MoneyHeader current="fees" />
       <Suspense fallback={null}>
         <Body searchParams={searchParams} />
       </Suspense>
@@ -31,10 +33,9 @@ async function Body({ searchParams }: Pick<PageProps<"/money/fees">, "searchPara
   const r = await read<HostFees>(`/galaxy/money/fees?q=${encodeURIComponent(q)}&page=${encodeURIComponent(page)}`);
   return (
     <>
-      <form className={ui.row}>
-        <input className={ui.input} name="q" defaultValue={q} placeholder="Host name" aria-label="Host name" />
-        <button className={ui.btn}>Find</button>
-      </form>
+      <Form action="/money/fees" replace scroll={false} className={ui.row}>
+        <LiveSearch className={ui.input} name="q" defaultValue={q} placeholder="Host name" aria-label="Host name" />
+      </Form>
       {!r.ok ? (
         <Alert>{r.error.message}</Alert>
       ) : (

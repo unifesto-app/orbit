@@ -2,6 +2,8 @@
 
 import { type EventAct, FEST_ITEM_KINDS, MAX_EVENT_ACTS, type StaffFestItem, type StaffLineup, type StaffPerson } from "@orbit/contract";
 import { type ReactNode, useActionState } from "react";
+import Form from "next/form";
+import { LiveSearch } from "../../live-search";
 import { ui } from "../../ui";
 import { addEventPerson, addFestItem, type Done, deleteFestItem, editFestItem, editPerson, orderFestItems, setEventActs, setEventPeople } from "../actions";
 import styles from "../act.module.css";
@@ -100,13 +102,12 @@ export function People({ eventId, lineup, persons, q }: { eventId: string; lineu
       <details open={!!q || undefined}>
         <summary className={ui.btn}>Add a person</summary>
         {/* Narrows the list below by name (the API answers 50 at most). A name isn't private, so it can ride in the address. */}
-        <form method="get" className={styles.form}>
+        <Form action={`/events/${eventId}`} replace scroll={false} className={styles.form}>
           <label className={styles.label}>
             Find someone by name
-            <input name="q" type="search" defaultValue={q} maxLength={80} className={ui.input} />
+            <LiveSearch name="q" defaultValue={q} maxLength={80} className={ui.input} />
           </label>
-          <button className={ui.btn}>Search</button>
-        </form>
+        </Form>
         <Post action={addEventPerson} hidden={set(list)} label="Add">
           <label className={styles.label}>
             Person

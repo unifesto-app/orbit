@@ -3,8 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { me, read } from "../../../api";
 import { HostStatus } from "../hosts/status";
-import { People } from "../people";
-import { Alert, Container, day, Pages, ui } from "../../ui";
+import { Alert, Container, day, PageHeader, Pages, ui } from "../../ui";
 
 // Team members (Galaxy flow, Hosts; API: GET /galaxy/teams), for holders of Hosts and events: everyone on a host's
 // team, newest first. Admin is the only role so far; Curator, Co-curator and Crew join with the Hosts flow's roles.
@@ -16,7 +15,7 @@ type Seats = { seats: Seat[]; total: number; page: number; pageSize: number };
 export default function Teams({ searchParams }: PageProps<"/teams">) {
   return (
     <div className={ui.page}>
-      <People current="teams" description="Everyone on a host's team, newest first." />
+      <PageHeader title="Team members" />
       <Suspense fallback={null}>
         <List searchParams={searchParams} />
       </Suspense>

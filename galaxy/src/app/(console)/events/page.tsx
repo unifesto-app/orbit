@@ -16,7 +16,7 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 export default function Events({ searchParams }: PageProps<"/events">) {
   return (
     <div className={ui.page}>
-      <PageHeader title="Events" description="Every host's events, newest first." />
+      <PageHeader title="Events" />
       <Suspense fallback={<nav aria-label="Event status" className={ui.tabs} />}>
         <Body searchParams={searchParams} />
       </Suspense>

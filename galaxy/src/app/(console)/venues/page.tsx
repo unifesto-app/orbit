@@ -25,7 +25,7 @@ function VenueBadge({ host, venue, stations }: StaffVenue) {
 export default function Venues() {
   return (
     <div className={ui.page}>
-      <PageHeader title="Venues" description="Every venue on Orbit, set up or waiting for setup in Play Partner." />
+      <PageHeader title="Venues" />
       <Suspense fallback={null}>
         <Body />
       </Suspense>

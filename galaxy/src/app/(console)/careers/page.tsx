@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Careers" };
 export default function Careers() {
   return (
     <div className={ui.page}>
-      <PageHeader title="Careers" description="Openings at heyorbit.in/careers, and the people who apply. Only Open ones show on the site, within a minute of saving." />
+      <PageHeader title="Careers" />
       <div className={ui.row}>
         <Link href="/careers/new" className={`${ui.btn} ${ui.primary}`}>
           New opening

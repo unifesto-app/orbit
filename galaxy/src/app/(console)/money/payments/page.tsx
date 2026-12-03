@@ -1,3 +1,5 @@
+import Form from "next/form";
+import { LiveSearch } from "../../../live-search";
 import { PAYMENT_STATUSES, type PaymentList, type PaymentStatus } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -12,7 +14,7 @@ export const metadata: Metadata = { title: "Payments" };
 export default function Payments({ searchParams }: PageProps<"/money/payments">) {
   return (
     <div className={ui.page}>
-      <MoneyHeader current="payments" description="Every order sent to Razorpay, newest first. Amounts are what the buyer paid, fee included. Times are India's." />
+      <MoneyHeader current="payments" />
       <Suspense fallback={null}>
         <Body searchParams={searchParams} />
       </Suspense>
@@ -40,11 +42,10 @@ async function Body({ searchParams }: Pick<PageProps<"/money/payments">, "search
           </Link>
         ))}
       </nav>
-      <form className={ui.row}>
+      <Form action="/money/payments" replace scroll={false} className={ui.row}>
         {status && <input type="hidden" name="status" value={status} />}
-        <input className={ui.input} name="q" defaultValue={q} placeholder="Razorpay order or payment id" aria-label="Razorpay order or payment id" />
-        <button className={ui.btn}>Find</button>
-      </form>
+        <LiveSearch className={ui.input} name="q" defaultValue={q} placeholder="Razorpay order or payment id" aria-label="Razorpay order or payment id" />
+      </Form>
       {!r.ok ? (
         <Alert>{r.error.message}</Alert>
       ) : (

@@ -16,7 +16,7 @@ const when = (iso: string) =>
 export default function PmActivityPage() {
   return (
     <div className={ui.page}>
-      <PmHeader current="activity" description="Every change and note on the board, newest first." />
+      <PmHeader current="activity" />
       <Suspense fallback={null}>
         <List />
       </Suspense>

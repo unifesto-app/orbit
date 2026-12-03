@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "PM board" };
 export default function PmBoardPage() {
   return (
     <div className={ui.page}>
-      <PmHeader current="board" description="Tracks and tasks, shared with Claude Code. Drag a task to move it, or pick its status." />
+      <PmHeader current="board" />
       <Suspense fallback={null}>
         <Load />
       </Suspense>

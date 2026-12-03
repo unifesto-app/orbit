@@ -10,14 +10,14 @@
 
 .column {
   flex: 0 0 272px;
-  background: var(--color-background-container-content);
-  border: var(--border-divider-section-width) solid var(--color-border-card);
-  border-radius: var(--border-radius-container);
+  border-radius: calc((var(--orbit-radius) + var(--space-s)) * var(--squircle));
   padding: var(--space-s);
 }
 
+/* A lane, not a card: its tasks are the cards (owner, 4 Dec 2026: "never use card inside card/container"). A Sage
+   wash shows where a dragged task will land. */
 .column[data-over] {
-  border-color: var(--color-primary-600);
+  background: rgb(var(--orbit-accent-rgb) / 0.08);
 }
 
 .columnHeader {
@@ -43,7 +43,7 @@
   gap: var(--space-xxs);
   padding: var(--space-xs) var(--space-s);
   border: var(--border-divider-section-width) solid var(--color-border-divider-default);
-  border-radius: var(--border-radius-container);
+  border-radius: calc((var(--orbit-radius) + var(--space-xs)) * var(--squircle));
   background: var(--color-background-container-content);
   cursor: grab;
 }
@@ -139,7 +139,7 @@
   padding: var(--space-m);
   background: var(--color-background-container-content);
   border: var(--border-divider-section-width) solid var(--color-border-divider-default);
-  border-radius: var(--border-radius-container);
+  border-radius: calc((var(--orbit-radius) + var(--space-m)) * var(--squircle));
 }
 
 .field {

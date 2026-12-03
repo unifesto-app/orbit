@@ -4,18 +4,25 @@
   gap: var(--space-m);
 }
 
-/* One row of a list: AWS's bordered group, its number in the border. */
+/* One row of a list, its number over it; rows are split by a hairline, never boxed in the container (owner, 4 Dec
+   2026: "never use card inside card/container"). */
 .item {
   display: flex;
   flex-direction: column;
   gap: var(--space-s);
-  padding: var(--space-s) var(--space-m) var(--space-xs);
-  border: var(--border-divider-section-width) solid var(--color-border-divider-default);
-  border-radius: var(--border-radius-container);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.item + .item {
+  padding-top: var(--space-m);
+  border-top: var(--border-divider-section-width) solid var(--color-border-divider-secondary);
 }
 
 .legend {
-  padding: 0 var(--space-xxs);
+  padding: 0;
   color: var(--color-text-heading-default);
   font-family: var(--font-family-heading);
   font-weight: var(--font-weight-heading);
@@ -64,7 +71,7 @@
   width: min(100%, 360px);
   aspect-ratio: 4.5;
   padding: 0 16px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--squircle));
   color: var(--orbit-stone);
   overflow: hidden;
 }
@@ -110,7 +117,7 @@
   position: relative;
   width: min(100%, 320px);
   aspect-ratio: 4 / 3;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--squircle));
   overflow: hidden;
 }
 

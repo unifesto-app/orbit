@@ -47,19 +47,9 @@ export function Shell({ children, account }: { children: ReactNode; account: Rea
         Skip to main content
       </a>
 
-      {/* Dark in both themes, as the AWS console's top bar is (globals.css). */}
+      {/* Dark in both themes, as the AWS console's top bar is (globals.css). The breadcrumb sits in it, after the
+          logo (owner, 3 Dec 2026: "move the breadcrumb to header"), where the console has its own toolbar row. */}
       <header className={styles.top} inert={drawer}>
-        <Link href="/" className={styles.logo}>
-          <Image src={wordmark} alt="Orbit" priority />
-          <span className={ui.script}>Galaxy</span>
-        </Link>
-        <a className={`${styles.topLink} ${styles.site}`} href="https://heyorbit.in" target="_blank" rel="noreferrer">
-          heyorbit.in <Icon name="external" />
-        </a>
-        {account}
-      </header>
-
-      <div className={styles.toolbar} inert={drawer}>
         <button
           ref={toggle}
           type="button"
@@ -71,16 +61,22 @@ export function Shell({ children, account }: { children: ReactNode; account: Rea
         >
           <Icon name="panel" />
         </button>
-        <Suspense fallback={null}>
+        <Link href="/" className={styles.logo}>
+          <Image src={wordmark} alt="Orbit" priority />
+          <span className={ui.script}>Galaxy</span>
+        </Link>
+        <Suspense fallback={<span className={styles.crumbs} />}>
           <Crumbs />
         </Suspense>
-      </div>
+        <a className={`${styles.topLink} ${styles.site}`} href="https://heyorbit.in" target="_blank" rel="noreferrer">
+          heyorbit.in <Icon name="external" />
+        </a>
+        {account}
+      </header>
 
       <nav id="side-nav" ref={nav} className={styles.side} aria-label="Galaxy">
+        {/* No title: the top bar's logo already says Galaxy (owner, 3 Dec 2026). On phones this holds the drawer's close. */}
         <div className={styles.sideHeader}>
-          <Link href="/" className={styles.sideTitle} onClick={closeDrawer}>
-            <span className={ui.script}>Galaxy</span>
-          </Link>
           <button type="button" className={styles.iconButton} aria-label="Close navigation" onClick={closeDrawer}>
             <Icon name="angle-left" />
           </button>
@@ -99,7 +95,7 @@ export function Shell({ children, account }: { children: ReactNode; account: Rea
 
       <footer className={styles.footer} inert={drawer}>
         <Link href={tokens.href}>{tokens.label}</Link>
-        <span>© 2027 Orbit</span>
+        <span>© 2027 Unusual Studios Private Limited</span>
       </footer>
     </div>
   );
@@ -139,18 +135,18 @@ function NavLinks({ path, onNavigate }: { path: string | null; onNavigate: () =>
   );
 }
 
+// After the logo, which is already the link to Galaxy's home: only the current page, "/ Dashboard".
 function Crumbs() {
   const current = crumbFor(usePathname());
   return (
     <nav aria-label="Breadcrumbs" className={styles.crumbs}>
-      <ol>
-        <li>{current ? <Link href="/">Galaxy</Link> : <span aria-current="page">Galaxy</span>}</li>
-        {current && (
+      {current && (
+        <ol>
           <li>
             <span aria-current="page">{current.label}</span>
           </li>
-        )}
-      </ol>
+        </ol>
+      )}
     </nav>
   );
 }

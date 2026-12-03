@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Wording" };
 export default function WordingPage() {
   return (
     <div className={ui.page}>
-      <NotificationsHeader current="wording" description="What each message says, by email, push and inbox. A saved change goes out within a minute, no deploy." />
+      <NotificationsHeader current="wording" />
       <Suspense fallback={null}>
         <Body />
       </Suspense>

@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Wording" };
 export default function KindWordingPage({ params }: PageProps<"/notifications/wording/[kind]">) {
   return (
     <div className={ui.page}>
-      <NotificationsHeader current="wording" description="Variables in braces are filled from each message. Saved wording goes out within a minute." />
+      <NotificationsHeader current="wording" />
       <Suspense fallback={null}>
         <Body params={params} />
       </Suspense>

@@ -20,7 +20,7 @@ const STATES: Record<StaffSlotAlert["state"], [string, "info" | "success" | "neu
 export default function SlotHolds() {
   return (
     <div className={ui.page}>
-      <PageHeader title="Slot holds" description="Holds at venues while players pay, and who asked to hear when a slot frees up." />
+      <PageHeader title="Slot holds" />
       <Suspense fallback={null}>
         <Body />
       </Suspense>

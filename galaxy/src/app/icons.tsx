@@ -11,6 +11,7 @@ const paths = {
   "angle-left": <path d="M10 3 5 8l5 5" />,
   "angle-down": <path d="m4 6 4 4 4-4" />,
   external: <path d="M10 2h4v4M14 2 8 8M12 9v5H2V4h5" />,
+  "arrow-up-right": <path d="M5 11 11 5M6 5h5v5" />,
 };
 
 export function Icon({ name }: { name: keyof typeof paths }) {

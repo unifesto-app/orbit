@@ -1,4 +1,4 @@
-/* AWS console frame: top nav, toolbar, side nav + content, footer.
+/* AWS console frame: top nav (with the breadcrumb), side nav + content, footer.
    Only the side nav and content scroll, as in the console. The frame is pinned to the window, so nothing in it can make
    the page scroll, and the two scrolling parts keep a scroll that reaches their end instead of passing it to the page
    (which bounced the whole frame, footer included). */
@@ -6,7 +6,6 @@
   display: grid;
   grid-template:
     "top top" var(--size-top-navigation-height)
-    "bar bar" var(--size-toolbar-height)
     "side main" minmax(0, 1fr)
     "foot foot" var(--size-footer-height)
     / var(--size-side-navigation-width) minmax(0, 1fr);
@@ -40,13 +39,11 @@
   border-bottom: var(--border-divider-section-width) solid var(--color-border-divider-default);
 }
 
-/* Everything after the logo sits at the bar's right end. */
 .logo {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
   flex: none;
-  margin-right: auto;
   color: var(--color-text-heading-default);
   font-family: var(--font-family-heading);
   font-size: var(--font-size-heading-s);
@@ -95,19 +92,6 @@
   color: var(--color-text-body-secondary);
 }
 
-/* ── Toolbar: breadcrumbs (+ drawer toggle on phones) ──── */
-
-.toolbar {
-  grid-area: bar;
-  display: flex;
-  align-items: center;
-  gap: var(--space-s);
-  min-width: 0;
-  padding: 0 var(--space-s) 0 var(--space-panel-nav-left);
-  background: var(--color-background-layout-toolbar);
-  border-bottom: var(--border-divider-section-width) solid var(--color-border-layout);
-}
-
 /* Phones only: the side nav never collapses on desktop. */
 .toggle,
 .iconButton {
@@ -130,8 +114,11 @@
   color: var(--color-text-interactive-hover);
 }
 
+/* The breadcrumb follows the logo; it takes the room left, so everything after it sits at the bar's right end. */
 .crumbs {
+  flex: 1;
   min-width: 0;
+  margin-left: calc(var(--space-s) - var(--space-xl));
 }
 
 .crumbs ol {
@@ -145,7 +132,7 @@
   text-overflow: ellipsis;
 }
 
-.crumbs li + li::before {
+.crumbs li::before {
   content: "/";
   margin: 0 var(--space-xs);
   color: var(--color-text-body-secondary);
@@ -169,39 +156,29 @@
 .sideHeader {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: var(--space-l) var(--space-s) var(--space-xs) var(--space-panel-nav-left);
-}
-
-.sideTitle {
-  color: var(--color-text-heading-default);
-  font-family: var(--font-family-heading);
-  font-size: var(--font-size-heading-m);
-  line-height: var(--line-height-heading-m);
-  letter-spacing: var(--letter-spacing-heading-m);
-  font-weight: var(--font-weight-bold);
-  text-decoration: none;
-}
-
-.sideTitle:hover {
-  color: var(--color-text-interactive-hover);
 }
 
 .navList {
   list-style: none;
 }
 
+/* A link is a pill, lit when current, as the board's tabs are (ui.module.css .tab). */
 .navLink {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
   min-height: var(--size-side-navigation-item-height);
-  padding: 0 var(--space-s) 0 var(--space-panel-nav-left);
+  margin: 1px var(--space-s);
+  padding: 0 var(--space-s) 0 calc(var(--space-panel-nav-left) - var(--space-s));
+  border-radius: var(--orbit-radius-pill);
   color: var(--color-text-side-navigation-item-default);
   text-decoration: none;
 }
 
 .navLink:hover {
+  background: rgb(var(--orbit-stone-rgb) / 0.06);
   color: var(--color-text-interactive-hover);
 }
 
@@ -210,6 +187,7 @@
 }
 
 .navLink[aria-current="page"] {
+  background: rgb(var(--orbit-stone-rgb) / 0.12);
   color: var(--color-text-side-navigation-item-active);
   font-weight: var(--font-weight-bold);
 }
@@ -296,13 +274,15 @@
     padding: 0 var(--space-m);
   }
 
-  .site,
-  .accountName {
+  /* No room for it beside the logo; the page's own title says the same just below. The empty nav still pushes the
+     account to the right. */
+  .crumbs ol {
     display: none;
   }
 
-  .toolbar {
-    padding-left: var(--space-s);
+  .site,
+  .accountName {
+    display: none;
   }
 
   .toggle,

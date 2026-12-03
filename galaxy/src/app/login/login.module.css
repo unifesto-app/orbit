@@ -94,10 +94,7 @@
   color: var(--color-text-link-hover);
 }
 
+/* In the sign-in card: red words, not a box. */
 .alert {
-  padding: var(--space-xs) var(--space-s);
-  border: var(--border-width-field) solid var(--color-border-status-error);
-  border-radius: var(--border-radius-input);
-  background: var(--color-background-status-indicator-error);
   color: var(--color-text-status-error);
 }

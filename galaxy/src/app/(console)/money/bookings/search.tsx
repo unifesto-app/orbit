@@ -4,6 +4,7 @@ import type { BookingStatus } from "@orbit/contract";
 import Link from "next/link";
 import { startTransition, useActionState } from "react";
 import { Alert, Badge, Container, ui } from "../../../ui";
+import { LiveSearch } from "../../../live-search";
 import { Act } from "../../act";
 import { cancelBooking, searchBookings } from "../actions";
 import { inr, STATUS, when } from "../tabs";
@@ -17,7 +18,7 @@ const BOOKED: Record<BookingStatus, [string, "success" | "neutral" | "warning"]>
 // Find bookings by person (with People) or event, then cancel one. After a cancel the same search runs again so the
 // row shows it.
 export function BookingSearch({ people }: { people: boolean }) {
-  const [found, search, pending] = useActionState(searchBookings, { person: "", event: "" });
+  const [found, search] = useActionState(searchBookings, { person: "", event: "" });
   const again = () => {
     const f = new FormData();
     f.set("person", found.person);
@@ -27,11 +28,8 @@ export function BookingSearch({ people }: { people: boolean }) {
   return (
     <>
       <form action={search} className={ui.row}>
-        {people && <input className={ui.input} name="person" defaultValue={found.person} placeholder="Name, phone or email" aria-label="Person" minLength={3} />}
-        <input className={ui.input} name="event" defaultValue={found.event} placeholder="Event title or id" aria-label="Event" minLength={3} />
-        <button className={`${ui.btn} ${ui.primary}`} disabled={pending}>
-          Find
-        </button>
+        {people && <LiveSearch className={ui.input} name="person" defaultValue={found.person} placeholder="Name, phone or email" aria-label="Person" minLength={3} />}
+        <LiveSearch className={ui.input} name="event" defaultValue={found.event} placeholder="Event title or id" aria-label="Event" minLength={3} />
       </form>
       <Alert>{found.error}</Alert>
       {found.bookings && (

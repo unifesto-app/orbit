@@ -20,7 +20,6 @@ export default function PayoutAccountsPage() {
     <div className={ui.page}>
       <MoneyHeader
         current="accounts"
-        description="Where each host is paid. Check the name and number against the host before verifying; a replaced account comes back here."
       />
       <Suspense fallback={null}>
         <Body />

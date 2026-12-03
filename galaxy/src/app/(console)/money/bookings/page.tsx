@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Bookings and tickets" };
 export default function Bookings() {
   return (
     <div className={ui.page}>
-      <MoneyHeader current="bookings" description="Find a booking by person or event. Cancelling a paid booking refunds it in full. Times are India's." />
+      <MoneyHeader current="bookings" />
       <Suspense fallback={null}>
         <Body />
       </Suspense>

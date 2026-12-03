@@ -24,7 +24,7 @@ function Account({ state }: { state: Payouts["accounts"][string] | undefined }) 
 export default function PayoutsPage() {
   return (
     <div className={ui.page}>
-      <MoneyHeader current="payouts" description="What each event and each venue's slots have earned the host, and what's been paid out. Earnings are sales less commission, any fee in the price, and refunds. Hosts ask from their app; pay only to a verified account." />
+      <MoneyHeader current="payouts" />
       <Suspense fallback={null}>
         <Body />
       </Suspense>
