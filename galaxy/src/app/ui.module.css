@@ -353,6 +353,11 @@ a.tab:hover {
   color: var(--orbit-text);
 }
 
+/* Inside the pill: the strip scrolls sideways, so it clips anything drawn outside it. */
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
 .tab[aria-disabled="true"] {
   color: var(--color-text-interactive-disabled);
   cursor: default;

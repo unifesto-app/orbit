@@ -48,7 +48,7 @@ const moved = <T,>(list: T[], i: number, d: number) => {
   return out;
 };
 
-export function People({ eventId, lineup, persons, q }: { eventId: string; lineup: StaffLineup["people"]; persons: StaffPerson[]; q: string }) {
+export function People({ eventId, lineup, persons, q }: { eventId: string; lineup: StaffLineup["people"]; persons: StaffPerson[]; q: string | null }) {
   const list = lineup.map((p) => ({ personId: p.id, role: p.role }));
   // `shown`: the people and roles this page showed, so a change made since is refused rather than overwritten.
   const set = (people: typeof list) => ({ id: eventId, shown: JSON.stringify(list), people: JSON.stringify(people) });
@@ -99,13 +99,14 @@ export function People({ eventId, lineup, persons, q }: { eventId: string; lineu
           </tbody>
         </table>
       )}
-      <details open={!!q || undefined}>
+      {/* Open while searching, an emptied box (?q=) included: clearing it shows everyone again, not a shut panel. */}
+      <details open={q !== null || undefined}>
         <summary className={ui.btn}>Add a person</summary>
         {/* Narrows the list below by name (the API answers 50 at most). A name isn't private, so it can ride in the address. */}
         <Form action={`/events/${eventId}`} replace scroll={false} className={styles.form}>
           <label className={styles.label}>
             Find someone by name
-            <LiveSearch name="q" defaultValue={q} maxLength={80} className={ui.input} />
+            <LiveSearch name="q" defaultValue={q ?? ""} maxLength={80} className={ui.input} />
           </label>
         </Form>
         <Post action={addEventPerson} hidden={set(list)} label="Add">

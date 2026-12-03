@@ -92,7 +92,7 @@ async function Body() {
             <Gauge
               title="Stickiness"
               href="/analytics"
-              share={pct(people.active.day, people.active.month)}
+              share={people.active.month ? pct(people.active.day, people.active.month) : null}
               label="DAU of MAU"
               sub="Of the month’s active people, how many used Orbit today."
             />
@@ -111,7 +111,7 @@ async function Body() {
           <Card title="Visitors, 7 days" href="/website">
             <Small value={n(website.visitors)} />
             <p className={d.sub}>
-              {n(website.views)} page views, {pct(website.joined, website.visitors)}% joined
+              {n(website.views)} page views{website.visitors ? `, ${pct(website.joined, website.visitors)}% joined` : ""}
             </p>
           </Card>
         )}

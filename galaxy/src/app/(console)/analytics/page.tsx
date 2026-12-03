@@ -59,7 +59,7 @@ async function Body() {
             <Big value={n(a.month)} />
             <p className={d.sub}>Distinct people active</p>
           </Card>
-          <Gauge title="Stickiness" share={pct(a.day, a.month)} label="DAU of MAU" sub="Of the month’s active people, how many used Orbit today." />
+          <Gauge title="Stickiness" share={a.month ? pct(a.day, a.month) : null} label="DAU of MAU" sub="Of the month’s active people, how many used Orbit today." />
 
           {t.since ? (
             <>
@@ -94,7 +94,7 @@ async function Body() {
           </Card>
           <Gauge
             title="Following a host"
-            share={pct(t.follows.following, accounts)}
+            share={accounts ? pct(t.follows.following, accounts) : null}
             label="of accounts"
             sub={
               t.follows.following

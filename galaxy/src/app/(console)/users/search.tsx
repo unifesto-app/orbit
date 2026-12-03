@@ -4,7 +4,7 @@ import { STAFF_FEATURES, type StaffFeature } from "@orbit/contract";
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useEffectEvent } from "react";
 import { Alert, Badge, Container, day, FEATURE_NAMES, Pages, phone, ui } from "../../ui";
-import { LiveSearch } from "../../live-search";
+import { LiveSearch, sendKeeping } from "../../live-search";
 import { Act } from "../act";
 import { grantFeatures, liftPerson, type Person, searchPeople, suspendPerson } from "../actions";
 
@@ -30,9 +30,9 @@ export function PeopleSearch({ features, self, list }: { features: StaffFeature[
 
   return (
     <>
-      {/* Emptying the box brings the list back. */}
-      <form action={search} className={ui.row}>
-        <LiveSearch className={ui.input} name="q" defaultValue={found.q} placeholder="Name, phone or email" aria-label="Name, phone or email" minLength={3} onEmpty={() => found.q && run("")} />
+      {/* Emptying the box brings the list back, after any search still running (an empty one never reaches the API). */}
+      <form action={search} onSubmit={sendKeeping(search)} className={ui.row}>
+        <LiveSearch className={ui.input} name="q" defaultValue={found.q} placeholder="Name, phone or email" aria-label="Name, phone or email" minLength={3} onEmpty={() => run("")} />
       </form>
       <Alert>{found.error}</Alert>
       {found.people ? (

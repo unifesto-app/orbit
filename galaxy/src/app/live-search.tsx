@@ -1,6 +1,6 @@
 "use client";
 
-import { type InputHTMLAttributes, useRef } from "react";
+import { type FormEvent, type InputHTMLAttributes, startTransition, useEffect, useRef } from "react";
 
 // A search box that searches as you type (owner, 3 Dec 2026: "replace all search buttons with live search"): its form
 // is sent a moment after the last key, once what's typed is valid (minLength), so no Search button. The form decides
@@ -10,10 +10,14 @@ const PAUSE = 400; // ms: a search per pause in typing, not per key (each search
 
 export function LiveSearch({ onEmpty, ...input }: InputHTMLAttributes<HTMLInputElement> & { onEmpty?: () => void }) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Leaving the page (or Next hiding it) drops a search still waiting to go.
+  useEffect(() => () => clearTimeout(timer.current), []);
   return (
     <input
       {...input}
       type="search"
+      // Enter sends the form now: the search waiting for the pause would only send it again.
+      onKeyDown={(e) => e.key === "Enter" && clearTimeout(timer.current)}
       onChange={(e) => {
         const box = e.currentTarget;
         clearTimeout(timer.current);
@@ -25,3 +29,12 @@ export function LiveSearch({ onEmpty, ...input }: InputHTMLAttributes<HTMLInputE
     />
   );
 }
+
+// onSubmit for a form whose action is a Server Action from useActionState. React resets a form's fields when its action
+// finishes, which would throw away what was typed while the search ran; sent from here, in a transition, it doesn't.
+// Keep action={…} on the form as well, so before hydration it still posts, and nothing typed goes in an address.
+export const sendKeeping = (send: (f: FormData) => void) => (e: FormEvent<HTMLFormElement>) => {
+  e.preventDefault();
+  const f = new FormData(e.currentTarget);
+  startTransition(() => send(f));
+};

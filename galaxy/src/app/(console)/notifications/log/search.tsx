@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { LiveSearch } from "../../../live-search";
+import { LiveSearch, sendKeeping } from "../../../live-search";
 import { Alert, Badge, Container, ui } from "../../../ui";
 import { time } from "../../requests/status";
 import { searchDeliveries } from "../actions";
@@ -44,7 +44,7 @@ export function LogSearch({ people }: { people: boolean }) {
   const log = found.log;
   return (
     <>
-      <form action={search} className={ui.row}>
+      <form action={search} onSubmit={sendKeeping(search)} className={ui.row}>
         <LiveSearch className={ui.input} name="q" defaultValue={found.q} placeholder="Phone, email or account id" aria-label="Phone, email or account id" required />
       </form>
       <Alert>{found.error}</Alert>

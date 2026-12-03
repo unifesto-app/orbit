@@ -21,7 +21,11 @@
   border-top: var(--border-divider-section-width) solid var(--color-border-divider-secondary);
 }
 
+/* Floated, a legend is an ordinary first row of the fieldset rather than drawn in its border, so the hairline above
+   doesn't run through it and the fieldset's gap spaces it. */
 .legend {
+  float: left;
+  width: 100%;
   padding: 0;
   color: var(--color-text-heading-default);
   font-family: var(--font-family-heading);

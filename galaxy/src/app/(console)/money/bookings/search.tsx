@@ -4,7 +4,7 @@ import type { BookingStatus } from "@orbit/contract";
 import Link from "next/link";
 import { startTransition, useActionState } from "react";
 import { Alert, Badge, Container, ui } from "../../../ui";
-import { LiveSearch } from "../../../live-search";
+import { LiveSearch, sendKeeping } from "../../../live-search";
 import { Act } from "../../act";
 import { cancelBooking, searchBookings } from "../actions";
 import { inr, STATUS, when } from "../tabs";
@@ -27,7 +27,7 @@ export function BookingSearch({ people }: { people: boolean }) {
   };
   return (
     <>
-      <form action={search} className={ui.row}>
+      <form action={search} onSubmit={sendKeeping(search)} className={ui.row}>
         {people && <LiveSearch className={ui.input} name="person" defaultValue={found.person} placeholder="Name, phone or email" aria-label="Person" minLength={3} />}
         <LiveSearch className={ui.input} name="event" defaultValue={found.event} placeholder="Event title or id" aria-label="Event" minLength={3} />
       </form>
