@@ -4,8 +4,9 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { read } from "../../../api";
 import { Alert, Container, PageHeader, Pages, ui } from "../../ui";
-import { Bins, Days, Hours, Ranked } from "../charts";
-import c from "../charts.module.css";
+import { Big, Card, Gauge, Note, Rows, Small } from "../board";
+import { Columns, DayArea } from "../dashboard";
+import d from "../dashboard.module.css";
 import s from "./page.module.css";
 
 // Prelaunch (owner, 17 Nov 2026: "create a page in galaxy web - prelaunch in that display all the info"): everyone on
@@ -16,7 +17,7 @@ export const metadata: Metadata = { title: "Prelaunch" };
 export default function Prelaunch({ searchParams }: PageProps<"/prelaunch">) {
   return (
     <div className={ui.page}>
-      <PageHeader title="Prelaunch" description="The waitlist at heyorbit.in: all of it summed up, then everyone, newest first. Times are India's. Country is Cloudflare's, and region and city too for joins since 18 Nov 2026." />
+      <PageHeader title="Prelaunch" />
       <Suspense fallback={null}>
         <Analytics searchParams={searchParams} />
       </Suspense>
@@ -26,6 +27,10 @@ export default function Prelaunch({ searchParams }: PageProps<"/prelaunch">) {
     </div>
   );
 }
+
+const n = (v: number) => v.toLocaleString("en-IN");
+// "12 am", "3 pm".
+const hourName = (h: number) => `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`;
 
 // A time as staff read it, in India's time.
 const when = (iso: string) =>
@@ -48,8 +53,8 @@ const country = (code: string) => {
   }
 };
 
-// The whole waitlist summed up (API GET /galaxy/prelaunch/stats), above the list. Only joins are kept: no visits, so
-// no conversion.
+// The whole waitlist summed up (API GET /galaxy/prelaunch/stats), above the list, as the Dashboard's board (owner,
+// 3 Dec 2026). Only joins are kept: no visits, so no conversion.
 // Short names for the chart, where FEATURES' full labels would be cut.
 const WANTS: Record<Feature, string> = {
   fests: "Fests",
@@ -69,69 +74,77 @@ async function Analytics({ searchParams }: Pick<PageProps<"/prelaunch">, "search
   const t = r.data;
   const shared = t.sources.find((x) => x.name === SHARED)?.count ?? 0;
   const picked = t.asked - t.wantedNone;
-  const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : "–");
-  const tiles: [string, string | number][] = [
-    ["People", t.total],
-    ["Joined today", t.today],
-    ["Last 7 days", t.week],
-    ["Median age", t.medianAge ?? "–"],
-    ["Picked a feature", pct(picked, t.asked)],
-    ["From shares", shared],
-  ];
   return (
-    <>
-      <Container title="At a glance">
-        <div className={c.tiles}>
-          {tiles.map(([label, value]) => (
-            <div key={label} className={c.tile}>
-              <span className={ui.secondary}>{label}</span>
-              <span className={c.tileValue}>{value}</span>
-            </div>
-          ))}
-        </div>
-        <p className={ui.secondary}>Joins a day, the last 30 days</p>
-        <Days days={t.days} />
-      </Container>
-      <div className={c.grid}>
-        <Container title="What they want">
-          <Ranked label="People who picked each feature" of={t.asked} data={t.wants.map((w) => ({ name: WANTS[w.feature], count: w.count }))} />
-          <p className={c.note}>
-            A person can pick several. {t.wantedNone} picked none.{t.asked < t.total && ` Out of ${t.asked}: the first ${t.total - t.asked} joined before features were asked.`}
-          </p>
-        </Container>
-        <Container title="Where they came from">
-          <Ranked label="People by source" of={t.total} data={t.sources} />
-        </Container>
-        <Container title="Age">
-          <Bins label="People by age" data={t.ages} />
-        </Container>
-        <Container title="Hour they join">
-          <Hours hours={t.hours} />
-        </Container>
-        <Container title="Phone or computer">
-          <Ranked label="People by system" of={t.total} data={t.os} />
-        </Container>
-        <Container title="Browser or app">
-          <Ranked label="People by browser or app" of={t.total} data={t.apps} />
-        </Container>
-        <Container title="Cities">
-          <Ranked label="People by city" data={t.cities} />
-          <p className={c.note}>From Cloudflare, for joins since 18 Nov 2026: {t.located} of {t.total} so far.</p>
-        </Container>
-        <Container title="Email domains">
-          <Ranked label="People by email domain" of={t.total} data={t.emailDomains} />
-          <p className={c.note}>College and work domains show where people study and work.</p>
-        </Container>
+    <div className={d.wrap}>
+      <div className={d.board}>
+        <Card title="People">
+          <Big value={n(t.total)} />
+          <p className={d.sub}>On the waitlist</p>
+        </Card>
+        <Card title="Joined today">
+          <Big value={n(t.today)} />
+          <p className={d.sub}>Since midnight, India time</p>
+        </Card>
+        <Card title="Last 7 days">
+          <Big value={n(t.week)} />
+          <p className={d.sub}>Today included</p>
+        </Card>
+        <Gauge
+          title="Picked a feature"
+          share={t.asked ? Math.round((picked / t.asked) * 100) : null}
+          label="of those asked"
+          sub={`${n(t.wantedNone)} picked none.${t.asked < t.total ? ` The first ${n(t.total - t.asked)} joined before features were asked.` : ""}`}
+        />
+
+        <Card title="Joins a day" className={d.wide}>
+          <DayArea days={t.days} series="Joined" />
+        </Card>
+        <Card title="What they want">
+          <Rows of={t.asked} data={t.wants.map((w) => ({ name: WANTS[w.feature], count: w.count }))} />
+          <Note>A person can pick several.</Note>
+        </Card>
+        <Card title="Where they came from">
+          <Rows data={t.sources} of={t.total} />
+        </Card>
+
+        <Card title="Hour they join" className={d.wide}>
+          <Columns data={t.hours.map((count, h) => ({ name: hourName(h), count }))} series="Joined" label="Joins by hour of day, India time" interval={2} />
+        </Card>
+        <Card title="Age">
+          <Columns data={t.ages} series="People" label="People by age" />
+          <p className={d.sub}>Median age {t.medianAge ?? "–"}</p>
+        </Card>
+        <Card title="From shares">
+          <Small value={n(shared)} />
+          <p className={d.sub}>Joined from a link someone shared</p>
+        </Card>
+
+        <Card title="Phone or computer">
+          <Rows data={t.os} of={t.total} />
+        </Card>
+        <Card title="Browser or app">
+          <Rows data={t.apps} of={t.total} />
+        </Card>
+        <Card title="Cities">
+          <Rows data={t.cities} />
+          <Note>
+            From Cloudflare, for joins since 18 Nov 2026: {n(t.located)} of {n(t.total)} so far.
+          </Note>
+        </Card>
+        <Card title="Email domains">
+          <Rows data={t.emailDomains} of={t.total} />
+          <Note>College and work domains show where people study and work.</Note>
+        </Card>
         {t.campaigns.length > 0 && (
-          <Container title="Tagged links">
-            <Ranked label="People by tagged link" data={t.campaigns} />
-          </Container>
+          <Card title="Tagged links">
+            <Rows data={t.campaigns} />
+          </Card>
         )}
-        <Container title="Countries">
-          <Ranked label="People by country" data={t.countries.map((c) => ({ ...c, name: country(c.name) }))} />
-        </Container>
+        <Card title="Countries">
+          <Rows data={t.countries.map((x) => ({ ...x, name: country(x.name) }))} />
+        </Card>
       </div>
-    </>
+    </div>
   );
 }
 

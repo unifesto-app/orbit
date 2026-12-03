@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Failed webhooks" };
 export default function FailedWebhooks() {
   return (
     <div className={ui.page}>
-      <MoneyHeader current="failed" description="Webhook calls Orbit refused, newest first. Many in a row after a deploy usually means the webhook secret differs from Razorpay's." />
+      <MoneyHeader current="failed" />
       <Suspense fallback={null}>
         <Body />
       </Suspense>

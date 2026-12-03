@@ -33,7 +33,7 @@ export default function EventPage({ params, searchParams }: PageProps<"/events/[
 async function Event({ params, searchParams }: Pick<PageProps<"/events/[id]">, "params" | "searchParams">) {
   const { id } = await params;
   const sq = (await searchParams).q;
-  const q = (typeof sq === "string" ? sq : "").trim().slice(0, 80); // People's picker search
+  const q = typeof sq === "string" ? sq.trim().slice(0, 80) : null; // People's picker search; null when not searched
   const [r, content, lineup, persons] = await Promise.all([
     read<StaffEvent>(`/galaxy/events/${encodeURIComponent(id)}`),
     read<ContentAdmin>("/galaxy/app-content"),

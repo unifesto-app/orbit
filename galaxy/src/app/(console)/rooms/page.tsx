@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Rooms" };
 export default function Rooms() {
   return (
     <div className={ui.page}>
-      <PageHeader title="Rooms" description="Meetups whose checked-in guests meet in the app, newest first." />
+      <PageHeader title="Rooms" />
       <Suspense fallback={null}>
         <Body />
       </Suspense>

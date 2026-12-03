@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "New broadcast" };
 export default function NewBroadcast() {
   return (
     <div className={ui.page}>
-      <NotificationsHeader current="broadcasts" description="Count the audience, then save. Someone else with Platform confirms it before it goes." />
+      <NotificationsHeader current="broadcasts" />
       <Suspense fallback={null}>
         <Body />
       </Suspense>

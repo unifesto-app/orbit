@@ -22,8 +22,13 @@
   color: var(--color-text-body-secondary);
 }
 
-/* AWS container: flat card, 1px border, header on the same surface */
+/* A container is the Dashboard's card (dashboard.module.css .card): Charcoal, set apart by the border, 20 padding,
+   its title as the board's. A table inside reaches its edges (.table). */
 .container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  padding: var(--space-container-horizontal);
   background: var(--color-background-container-content);
   border: var(--border-divider-section-width) solid var(--color-border-card);
   border-radius: var(--border-radius-container);
@@ -31,11 +36,13 @@
 }
 
 .containerHeader {
-  padding: var(--space-container-header-top) var(--space-container-horizontal) var(--space-container-header-bottom);
+  display: flex;
+  align-items: center;
+  gap: 0.3em; /* a flex item drops its leading space: "Waitlist (260)" */
+  min-height: 36px;
   color: var(--color-text-heading-default);
-  font-size: var(--font-size-heading-m);
-  line-height: var(--line-height-heading-m);
-  letter-spacing: var(--letter-spacing-heading-m);
+  font-size: 16px;
+  line-height: 22px;
   font-weight: var(--font-weight-heading);
 }
 
@@ -45,7 +52,6 @@
 }
 
 .containerBody {
-  padding: var(--space-xxs) var(--space-container-horizontal) var(--space-container-content-vertical);
   display: flex;
   flex-direction: column;
   gap: var(--space-m);
@@ -72,6 +78,8 @@
   font-family: var(--font-family-heading);
   font-weight: var(--font-weight-button);
   cursor: pointer;
+  box-shadow: var(--orbit-glass-highlight);
+  white-space: nowrap;
   transition:
     background var(--motion-duration-responsive) var(--motion-easing-responsive),
     border-color var(--motion-duration-responsive) var(--motion-easing-responsive);
@@ -84,6 +92,7 @@
 }
 
 .btn:disabled {
+  box-shadow: none;
   background: var(--color-background-button-normal-disabled);
   border-color: var(--color-border-button-normal-disabled);
   color: var(--color-text-button-normal-disabled);
@@ -91,6 +100,7 @@
 }
 
 .primary {
+  box-shadow: none;
   background: var(--color-background-button-primary-default);
   border-color: var(--color-border-button-primary-default);
   color: var(--color-text-button-primary-default);
@@ -134,6 +144,13 @@
   background: var(--color-background-input-default);
   color: var(--color-text-form-default);
   font: inherit;
+}
+
+/* A field of several lines can't be a pill: its corner nests around its padding. */
+textarea.input {
+  height: auto;
+  padding-block: var(--space-xs);
+  border-radius: calc((var(--orbit-radius) + var(--space-xs)) * var(--squircle));
 }
 
 .input::placeholder {
@@ -251,9 +268,16 @@
 .alert {
   padding: var(--space-xs) var(--space-s);
   border: var(--border-width-field) solid var(--color-border-status-error);
-  border-radius: var(--border-radius-input);
+  border-radius: var(--border-radius-alert);
   background: var(--color-background-status-indicator-error);
   color: var(--color-text-status-error);
+}
+
+/* In a container, an error is red words, not a box (owner, 4 Dec 2026: "never use card inside card/container"). */
+.container .alert {
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .pairs {
@@ -293,11 +317,16 @@
   -webkit-text-stroke: 0.8px currentColor;
 }
 
-/* AWS's tabs: a row over a hairline, the current one underlined in the accent (an element, never text). */
+/* Tabs as the board's Age / Gender switch (dashboard.module.css .switch): pills in a pill, the current one lit. */
 .tabs {
   display: flex;
+  align-self: flex-start;
+  max-width: 100%;
+  gap: 2px;
+  padding: 3px;
   overflow-x: auto;
-  border-bottom: var(--border-divider-section-width) solid var(--color-border-divider-default);
+  border: var(--border-divider-section-width) solid var(--orbit-border);
+  border-radius: var(--orbit-radius-pill);
 }
 
 .tab {
@@ -305,23 +334,28 @@
   flex: none;
   align-items: center;
   gap: var(--space-xs);
-  padding: var(--space-xs) var(--space-m);
-  margin-bottom: -1px;
-  border-bottom: 3px solid transparent;
-  color: var(--color-text-interactive-default);
+  padding: 6px 14px;
+  border-radius: var(--orbit-radius-pill);
+  color: var(--orbit-text-2);
   font-family: var(--font-family-heading);
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-button);
   text-decoration: none;
   white-space: nowrap;
 }
 
 a.tab:hover {
-  color: var(--color-text-interactive-hover);
+  background: rgb(var(--orbit-stone-rgb) / 0.06);
+  color: var(--orbit-text);
 }
 
 .tab[aria-current="page"] {
-  color: var(--color-text-interactive-active);
-  border-bottom-color: var(--color-primary-600);
+  background: rgb(var(--orbit-stone-rgb) / 0.12);
+  color: var(--orbit-text);
+}
+
+/* Inside the pill: the strip scrolls sideways, so it clips anything drawn outside it. */
+.tab:focus-visible {
+  outline-offset: -2px;
 }
 
 .tab[aria-disabled="true"] {

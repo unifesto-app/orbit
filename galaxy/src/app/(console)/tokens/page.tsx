@@ -67,7 +67,6 @@ export default function Tokens() {
     <div className={`${ui.page} ${styles.specimen}`}>
       <PageHeader
         title="Design tokens"
-        description="Galaxy's theme: the AWS console's layout on Orbit's brand tokens (Charcoal, Stone, Sage). Colour, type and space names match Cloudscape's."
       />
 
       <Container title="Controls">

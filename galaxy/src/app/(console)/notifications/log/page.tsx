@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Delivery log" };
 export default function DeliveryLogPage() {
   return (
     <div className={ui.page}>
-      <NotificationsHeader current="log" description="One person’s last 100 sends, newest first, and why any didn’t go. Search by phone number, email or account id." />
+      <NotificationsHeader current="log" />
       <Suspense fallback={null}>
         <Body />
       </Suspense>

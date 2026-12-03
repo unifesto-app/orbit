@@ -18,9 +18,6 @@
   gap: var(--space-s);
   max-width: 480px;
   margin-top: var(--space-s);
-  padding: var(--space-m);
-  border: var(--border-divider-section-width) solid var(--color-border-divider-default);
-  border-radius: var(--border-radius-container);
 }
 
 .label {
@@ -41,7 +38,7 @@
   min-height: 72px;
   padding: var(--space-xxs) var(--space-field-horizontal);
   border: var(--border-width-field) solid var(--color-border-input-default);
-  border-radius: var(--border-radius-input);
+  border-radius: calc((var(--orbit-radius) + var(--space-xs)) * var(--squircle));
   background: var(--color-background-input-default);
   color: var(--color-text-form-default);
   font: inherit;
@@ -55,10 +52,7 @@
   box-shadow: 0 0 0 1px var(--color-border-input-focused);
 }
 
+/* In the form's container: red words, not a box. */
 .alert {
-  padding: var(--space-xs) var(--space-s);
-  border: var(--border-width-field) solid var(--color-border-status-error);
-  border-radius: var(--border-radius-input);
-  background: var(--color-background-status-indicator-error);
   color: var(--color-text-status-error);
 }

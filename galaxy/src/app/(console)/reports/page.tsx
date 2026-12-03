@@ -16,7 +16,7 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 export default function Reports({ searchParams }: PageProps<"/reports">) {
   return (
     <div className={ui.page}>
-      <PageHeader title="Reports" description="Events, hosts and people in rooms flagged in the app, newest first." />
+      <PageHeader title="Reports" />
       <Suspense fallback={<nav aria-label="Report status" className={ui.tabs} />}>
         <Body searchParams={searchParams} />
       </Suspense>

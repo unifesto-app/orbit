@@ -3,8 +3,8 @@ import Form from "next/form";
 import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, Badge, Container, ui } from "../../ui";
-import { People } from "../people";
+import { Alert, Badge, Container, PageHeader, ui } from "../../ui";
+import { LiveSearch } from "../../live-search";
 import { HostStatus } from "./status";
 
 // Hosts (Galaxy flow, Hosts; API: GET /galaxy/hosts), for holders of Hosts and events.
@@ -15,7 +15,7 @@ type Found = { id: string; slug: string; name: string; city: string; status: str
 export default function Hosts({ searchParams }: PageProps<"/hosts">) {
   return (
     <div className={ui.page}>
-      <People current="hosts" description="Find a host by name, or by any link it has had." />
+      <PageHeader title="Hosts" />
       <Suspense fallback={null}>
         <Search searchParams={searchParams} />
       </Suspense>
@@ -30,9 +30,8 @@ async function Search({ searchParams }: Pick<PageProps<"/hosts">, "searchParams"
 
   return (
     <>
-      <Form action="/hosts" className={ui.row}>
-        <input className={ui.input} name="q" defaultValue={q} placeholder="Name or link" aria-label="Name or link" minLength={2} required />
-        <button className={`${ui.btn} ${ui.primary}`}>Search</button>
+      <Form action="/hosts" replace scroll={false} className={ui.row}>
+        <LiveSearch className={ui.input} name="q" defaultValue={q} placeholder="Name or link" aria-label="Name or link" minLength={2} />
       </Form>
       {found && !found.ok && <Alert>{found.error.message}</Alert>}
       {found?.ok && (

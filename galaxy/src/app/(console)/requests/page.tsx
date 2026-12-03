@@ -17,7 +17,7 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 export default function Requests({ searchParams }: PageProps<"/requests">) {
   return (
     <div className={ui.page}>
-      <PageHeader title="Requests" description="People asking to host on Orbit, oldest first." />
+      <PageHeader title="Requests" />
       <Suspense fallback={<nav aria-label="Request status" className={ui.tabs} />}>
         <Body searchParams={searchParams} />
       </Suspense>

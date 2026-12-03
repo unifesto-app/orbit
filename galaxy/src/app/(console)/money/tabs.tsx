@@ -4,32 +4,20 @@ import { Badge, PageHeader, ui } from "../../ui";
 import { Act } from "../act";
 import { retryRefund } from "./actions";
 
-// Money's pages (Money flow; X2), each its own address, as Notifications' tabs. API: /galaxy/money/*, for holders of
-// Money; anyone else gets Galaxy's not-found, as every gated page.
-const TABS = [
-  { key: "payments", label: "Payments", href: "/money/payments" },
-  { key: "bookings", label: "Bookings and tickets", href: "/money/bookings" },
-  { key: "refunds", label: "Refunds", href: "/money/refunds" },
-  { key: "payouts", label: "Payouts", href: "/money/payouts" },
-  { key: "accounts", label: "Payout accounts", href: "/money/payout-accounts" },
-  { key: "fees", label: "Fees", href: "/money/fees" },
-  { key: "failed", label: "Failed webhooks", href: "/money/failed-webhooks" },
-] as const;
+// Money's pages (Money flow; X2), each its own address and its own link in the side nav (nav.ts), with no tab strip
+// of its own (owner, 3 Dec 2026, of People's: "add them in sidebar and remove here"). API: /galaxy/money/*, for holders
+// of Money; anyone else gets Galaxy's not-found, as every gated page.
+const PAGES = {
+  payments: "Payments",
+  bookings: "Bookings and tickets",
+  refunds: "Refunds",
+  payouts: "Payouts",
+  accounts: "Payout accounts",
+  fees: "Fees",
+  failed: "Failed webhooks",
+} as const;
 
-export function MoneyHeader({ current, description }: { current: (typeof TABS)[number]["key"]; description: string }) {
-  return (
-    <>
-      <PageHeader title="Money" description={description} />
-      <nav aria-label="Money" className={ui.tabs}>
-        {TABS.map((t) => (
-          <Link key={t.key} href={t.href} prefetch={false} className={ui.tab} aria-current={t.key === current ? "page" : undefined}>
-            {t.label}
-          </Link>
-        ))}
-      </nav>
-    </>
-  );
-}
+export const MoneyHeader = ({ current }: { current: keyof typeof PAGES }) => <PageHeader title={PAGES[current]} />;
 
 // Paise as staff read them: "₹1,236", "₹0" (never "Free": these are amounts, not prices).
 export const inr = (paise: number) =>

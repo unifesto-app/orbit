@@ -18,7 +18,7 @@ const LEVELS = { must: "Must", normal: "Normal", low: "Low" } as const;
 export default function Kinds() {
   return (
     <div className={ui.page}>
-      <NotificationsHeader current="kinds" description="Every message Orbit sends, and its switch per channel. A switch takes hold on the next send." />
+      <NotificationsHeader current="kinds" />
       <Suspense fallback={null}>
         <Body />
       </Suspense>

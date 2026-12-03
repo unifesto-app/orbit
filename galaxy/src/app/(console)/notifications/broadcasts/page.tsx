@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Broadcasts" };
 export default function BroadcastsPage() {
   return (
     <div className={ui.page}>
-      <NotificationsHeader current="broadcasts" description="A message from Orbit to a segment. A second person with Platform confirms each one before it goes, or the author when no one else holds Platform." />
+      <NotificationsHeader current="broadcasts" />
       <Suspense fallback={null}>
         <Body />
       </Suspense>

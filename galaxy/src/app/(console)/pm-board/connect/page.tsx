@@ -17,7 +17,7 @@ const MCP_URL = `${process.env.ORBIT_PUBLIC_API_URL ?? "https://api.heyorbit.in"
 export default function ConnectPage() {
   return (
     <div className={ui.page}>
-      <PmHeader current="connect" description="Let Claude Code read and update this board, as orbit-pm." />
+      <PmHeader current="connect" />
       <Suspense fallback={null}>
         <Load />
       </Suspense>

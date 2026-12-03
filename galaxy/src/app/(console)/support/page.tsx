@@ -16,7 +16,7 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 export default function Support({ searchParams }: PageProps<"/support">) {
   return (
     <div className={ui.page}>
-      <PageHeader title="Support" description="Messages people sent from Help in the apps, newest first." />
+      <PageHeader title="Support" />
       <Suspense fallback={<nav aria-label="Thread status" className={ui.tabs} />}>
         <Body searchParams={searchParams} />
       </Suspense>

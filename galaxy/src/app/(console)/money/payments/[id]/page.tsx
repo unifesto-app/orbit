@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Payment" };
 export default function Payment({ params }: PageProps<"/money/payments/[id]">) {
   return (
     <div className={ui.page}>
-      <MoneyHeader current="payments" description="One payment: what was charged, what Razorpay kept, and what went back." />
+      <MoneyHeader current="payments" />
       <Suspense fallback={null}>
         <Body params={params} />
       </Suspense>

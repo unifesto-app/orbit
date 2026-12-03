@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Refunds" };
 export default function Refunds() {
   return (
     <div className={ui.page}>
-      <MoneyHeader current="refunds" description="Refunds not yet with the buyer. Razorpay takes 5 to 7 working days once a refund is sent." />
+      <MoneyHeader current="refunds" />
       <Suspense fallback={null}>
         <Body />
       </Suspense>

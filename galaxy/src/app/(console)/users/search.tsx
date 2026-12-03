@@ -4,6 +4,7 @@ import { STAFF_FEATURES, type StaffFeature } from "@orbit/contract";
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useEffectEvent } from "react";
 import { Alert, Badge, Container, day, FEATURE_NAMES, Pages, phone, ui } from "../../ui";
+import { LiveSearch, sendKeeping } from "../../live-search";
 import { Act } from "../act";
 import { grantFeatures, liftPerson, type Person, searchPeople, suspendPerson } from "../actions";
 
@@ -13,7 +14,7 @@ export type Listing = { people: Person[]; total: number; page: number; pageSize:
 // the search above it. The search is a Server Action held on this page, so nothing typed goes in the address; while it
 // has results they stand in for the list. After an action the same search runs again, so the row shows what changed.
 export function PeopleSearch({ features, self, list }: { features: StaffFeature[]; self: string | null; list: Listing | null }) {
-  const [found, search, pending] = useActionState(searchPeople, { q: "" });
+  const [found, search] = useActionState(searchPeople, { q: "" });
   const run = (q: string) => {
     const f = new FormData();
     f.set("q", q);
@@ -29,17 +30,9 @@ export function PeopleSearch({ features, self, list }: { features: StaffFeature[
 
   return (
     <>
-      {/* Keyed on the search shown, so Clear empties the box too. */}
-      <form key={found.q} action={search} className={ui.row}>
-        <input className={ui.input} name="q" defaultValue={found.q} placeholder="Name, phone or email" aria-label="Name, phone or email" minLength={3} required />
-        <button className={`${ui.btn} ${ui.primary}`} disabled={pending}>
-          Search
-        </button>
-        {found.q && (
-          <button type="button" className={ui.btn} disabled={pending} onClick={() => run("")}>
-            Clear
-          </button>
-        )}
+      {/* Emptying the box brings the list back, after any search still running (an empty one never reaches the API). */}
+      <form action={search} onSubmit={sendKeeping(search)} className={ui.row}>
+        <LiveSearch className={ui.input} name="q" defaultValue={found.q} placeholder="Name, phone or email" aria-label="Name, phone or email" minLength={3} onEmpty={() => run("")} />
       </form>
       <Alert>{found.error}</Alert>
       {found.people ? (

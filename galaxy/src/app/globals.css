@@ -22,7 +22,7 @@
  * rest (breadcrumbs included).
  *
  * Galaxy's own: --color-background-top-navigation, --font-weight-heading and
- * the layout sizes (top nav, toolbar, side nav, footer), measured off the
+ * the layout sizes (top nav, side nav, footer), measured off the
  * console chrome.
  *
  * Fonts follow the Orbit web app instead of the console (whose Ember Modern
@@ -119,8 +119,8 @@
   --space-xxl: 32px;
   --space-xxxl: 40px;
 
-  --space-button-horizontal: 12px;
-  --space-field-horizontal: 12px;
+  --space-button-horizontal: 16px;
+  --space-field-horizontal: 16px;
   --space-container-horizontal: 20px;
   --space-container-header-top: 12px;
   --space-container-header-bottom: 8px;
@@ -134,11 +134,10 @@
 
   /* ── Sizes (measured off the console chrome) ─────────── */
   --size-top-navigation-height: 52px;
-  --size-toolbar-height: 42px;
   --size-side-navigation-width: 240px;
   --size-side-navigation-item-height: 30px;
   --size-footer-height: 39px;
-  --size-vertical-input: 30px;
+  --size-vertical-input: 36px; /* the board's round links (owner, 3 Dec 2026: the same look on every page) */
   --size-control: 16px;
   --size-icon-normal: 16px;
   --size-icon-medium: 20px;
@@ -148,14 +147,18 @@
   --border-width-button: 1px;
   --border-divider-section-width: 1px;
   --border-width-alert-inline-start: 2px;
-  --border-radius-button: 4px;
-  --border-radius-input: 4px;
-  --border-radius-dropdown: 4px;
-  --border-radius-item: 4px;
-  --border-radius-container: 2px;
-  --border-radius-alert: 2px;
-  --border-radius-badge: 16px;
-  --border-radius-status-indicator: 2px;
+  /* The Dashboard's board on every page (owner, 3 Dec 2026: "maintain the same with all the pages and components"):
+     pills for buttons, fields and badges; a container is the board's card, 6 inside + 20 padding = 26. A box with
+     less padding nests the same way: calc(var(--orbit-radius) + its padding). Each is then times --squircle (below). */
+  --squircle: 1.5;
+  --border-radius-button: var(--orbit-radius-pill);
+  --border-radius-input: var(--orbit-radius-pill);
+  --border-radius-dropdown: calc(var(--orbit-radius) * var(--squircle));
+  --border-radius-item: calc(var(--orbit-radius) * var(--squircle));
+  --border-radius-container: calc(26px * var(--squircle));
+  --border-radius-alert: calc((var(--orbit-radius) + var(--space-xs)) * var(--squircle));
+  --border-radius-badge: var(--orbit-radius-pill);
+  --border-radius-status-indicator: calc(var(--orbit-radius) * var(--squircle));
 
   /* ── Motion ──────────────────────────────────────────── */
   --motion-duration-responsive: 115ms;
@@ -173,22 +176,25 @@
   --color-background-layout-main: var(--color-neutral-1000);
   --color-background-layout-panel-content: var(--color-neutral-1000);
   --color-background-layout-toolbar: var(--color-neutral-1000);
-  --color-background-top-navigation: var(--color-neutral-950);
-  --color-background-container-content: var(--color-neutral-950);
-  --color-background-container-header: var(--color-neutral-950);
-  --color-background-table-header: var(--color-neutral-950);
+  /* Every surface is Charcoal, the top bar included (owner, 3 Dec 2026: "use charcoal only for all bg's even header"):
+     panels, tables and bars are set apart by their lines. Only states (hover, pressed, disabled) are other greys. */
+  --color-background-top-navigation: var(--color-neutral-1000);
+  --color-background-container-content: var(--color-neutral-1000);
+  --color-background-container-header: var(--color-neutral-1000);
+  --color-background-table-header: var(--color-neutral-1000);
   --color-background-cell-shaded: var(--color-neutral-900);
   --color-background-item-selected: var(--color-neutral-1000);
 
   --color-background-input-default: var(--color-neutral-1000);
   --color-background-input-disabled: var(--color-neutral-800);
-  --color-background-control-default: var(--color-neutral-950);
+  --color-background-control-default: var(--color-neutral-1000);
   --color-background-control-checked: var(--color-primary-600);
   --color-background-control-disabled: var(--color-neutral-650);
 
-  --color-background-button-normal-default: var(--color-neutral-850);
-  --color-background-button-normal-hover: var(--color-neutral-800);
-  --color-background-button-normal-active: var(--color-neutral-850);
+  /* Orbit's liquid glass, as the board's round links have it. */
+  --color-background-button-normal-default: var(--orbit-glass-background);
+  --color-background-button-normal-hover: rgb(var(--orbit-stone-rgb) / 0.08);
+  --color-background-button-normal-active: rgb(var(--orbit-stone-rgb) / 0.12);
   --color-background-button-normal-disabled: var(--color-neutral-950);
   --color-background-button-primary-default: var(--color-neutral-300);
   --color-background-button-primary-hover: var(--color-neutral-200);
@@ -196,7 +202,7 @@
   --color-background-button-primary-disabled: var(--color-neutral-750);
   --color-background-button-link-hover: var(--color-neutral-800);
 
-  --color-background-dropdown-item-default: var(--color-neutral-800);
+  --color-background-dropdown-item-default: var(--color-neutral-1000);
   --color-background-dropdown-item-hover: var(--color-neutral-900);
   --color-background-dropdown-item-selected: var(--color-neutral-1000);
   --color-background-modal-overlay: #000000b3;
@@ -276,14 +282,14 @@
   --color-border-divider-secondary: var(--color-neutral-800);
   --color-border-divider-active: var(--color-neutral-100);
   --color-border-layout: var(--color-neutral-750);
-  --color-border-card: var(--color-neutral-750);
+  --color-border-card: var(--orbit-border);
   --color-border-input-default: var(--color-neutral-600);
   --color-border-input-focused: var(--color-primary-600);
   --color-border-input-disabled: var(--color-neutral-800);
   --color-border-control-default: var(--color-neutral-600);
   --color-border-control-checked: var(--color-primary-600);
-  --color-border-button-normal-default: var(--color-neutral-600);
-  --color-border-button-normal-hover: var(--color-neutral-500);
+  --color-border-button-normal-default: var(--orbit-glass-border);
+  --color-border-button-normal-hover: rgb(var(--orbit-stone-rgb) / 0.4);
   --color-border-button-normal-disabled: var(--color-neutral-700);
   --color-border-button-primary-default: var(--color-neutral-300);
   --color-border-button-primary-hover: var(--color-neutral-200);
@@ -370,4 +376,14 @@ a:hover {
 :focus-visible {
   outline: 2px solid var(--color-border-item-focused);
   outline-offset: 2px;
+}
+
+/* Squircles (owner, 4 Dec 2026: "use squircles", "replace with squircles"): every rounded corner is a superellipse,
+   cards, fields, pills and round links alike. A squircle hugs its corner, so it needs about 1.5 times a round corner's
+   radius to look as soft: every radius that isn't a pill or a circle is times --squircle (1.5, above). A browser
+   without corner-shape draws plain round corners, a little rounder. */
+*,
+*::before,
+*::after {
+  corner-shape: squircle;
 }

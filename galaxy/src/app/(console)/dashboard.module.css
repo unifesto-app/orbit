@@ -1,0 +1,836 @@
+/* The Dashboard's board (page.tsx, dashboard.tsx). Every colour is an Orbit token: cards on Charcoal set apart by the
+   border, Sage for the good, the app's red (love) for a fall, Moss and Sage for the heat steps. The one filled card is
+   the Insight, Moss to Forest. Corners nest: 6 inside, 6 + 20 padding = 26 for a card. */
+
+.wrap {
+  container-type: inline-size;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: row dense;
+  gap: var(--space-l);
+}
+
+@container (min-width: 640px) {
+  .board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .wide {
+    grid-column: span 2;
+  }
+
+  .tall {
+    grid-row: span 2;
+  }
+}
+
+@container (min-width: 1040px) {
+  .board {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.more {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-l);
+}
+
+/* ── Card ─────────────────────────────────────────────── */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--orbit-border);
+  border-radius: calc(26px * var(--squircle));
+  background: var(--orbit-ground);
+  color: var(--orbit-text);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-s);
+  min-height: 36px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-family-heading);
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+}
+
+.go {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--orbit-radius-pill);
+  border: 1px solid var(--orbit-glass-border);
+  background: var(--orbit-glass-background);
+  box-shadow: var(--orbit-glass-highlight);
+  color: var(--orbit-text);
+  transition: background-color 120ms, border-color 120ms;
+}
+
+.go:hover {
+  border-color: rgb(var(--orbit-stone-rgb) / 0.4);
+  background-color: rgb(var(--orbit-stone-rgb) / 0.08);
+}
+
+.go:focus-visible {
+  outline: 2px solid var(--color-border-item-focused);
+  outline-offset: 2px;
+}
+
+.kpi {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+  margin-top: auto;
+}
+
+.big,
+.value {
+  font-family: var(--font-family-heading);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.big {
+  font-size: 52px;
+}
+
+.value {
+  font-size: 30px;
+}
+
+.sub {
+  margin: 0;
+  color: var(--orbit-text-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.up,
+.down {
+  padding: 3px 9px;
+  border-radius: var(--orbit-radius-pill);
+  color: var(--orbit-on-accent);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.up {
+  background: var(--orbit-sage);
+}
+
+.down {
+  background: var(--orbit-love);
+}
+
+/* The one-line reading at a card's foot: plain text, never a box in the card (owner, 4 Dec 2026: "never use card
+   inside card/container"). */
+.note {
+  margin: auto 0 0;
+  color: var(--orbit-text-2);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.note strong {
+  color: var(--orbit-text);
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--orbit-text-2);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Steps: heat cells, splits, the ring ──────────────── */
+
+.none {
+  background: repeating-linear-gradient(135deg, rgb(var(--orbit-stone-rgb) / 0.16) 0 1.5px, transparent 1.5px 5px);
+}
+
+.low {
+  background: var(--orbit-moss);
+}
+
+.mid {
+  background: var(--orbit-sage);
+}
+
+.high {
+  background: color-mix(in srgb, var(--orbit-sage) 45%, var(--orbit-stone));
+}
+
+/* Category colours, in order: on a ring arc (stroke) and on a dot or bar (background). */
+.seg0 {
+  stroke: var(--orbit-sage);
+  background: var(--orbit-sage);
+}
+
+.seg1 {
+  stroke: color-mix(in srgb, var(--orbit-sage) 45%, var(--orbit-stone));
+  background: color-mix(in srgb, var(--orbit-sage) 45%, var(--orbit-stone));
+}
+
+.seg2 {
+  stroke: var(--orbit-moss);
+  background: var(--orbit-moss);
+}
+
+.seg3 {
+  stroke: color-mix(in srgb, var(--orbit-sage) 55%, var(--orbit-charcoal));
+  background: color-mix(in srgb, var(--orbit-sage) 55%, var(--orbit-charcoal));
+}
+
+.seg4 {
+  stroke: rgb(var(--orbit-stone-rgb) / 0.4);
+  background: rgb(var(--orbit-stone-rgb) / 0.4);
+}
+
+/* ── Heatmap ──────────────────────────────────────────── */
+
+.heatLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--orbit-text-2);
+  font-size: 12px;
+}
+
+.heatLegend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.heatLegend i {
+  width: 14px;
+  height: 10px;
+  border-radius: calc(3px * var(--squircle));
+}
+
+.heat {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 4px;
+  margin: -4px;
+  width: calc(100% + 8px);
+  font-size: 12px;
+}
+
+.heat th,
+.heat thead td {
+  color: var(--orbit-text-2);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.heat thead th {
+  padding-top: 4px;
+}
+
+/* Fixed layout sizes columns from the first row: the corner cell sets the week labels' width. */
+.heat thead td,
+.heat tbody th {
+  width: 56px;
+  padding-right: 4px;
+  text-align: right;
+}
+
+.heat td {
+  padding: 0;
+}
+
+.heat td > span {
+  display: block;
+  height: 30px;
+  border-radius: calc(var(--orbit-radius) * var(--squircle));
+}
+
+.split {
+  display: flex;
+  gap: 4px;
+  height: 6px;
+}
+
+.split span {
+  border-radius: var(--orbit-radius-pill);
+}
+
+.splitKey {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-s);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.splitKey li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.splitKey strong {
+  font-family: var(--font-family-heading);
+  font-size: 20px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.splitKey span {
+  color: var(--orbit-text-2);
+  font-size: 13px;
+}
+
+/* ── Area ─────────────────────────────────────────────── */
+
+.area {
+  position: relative;
+  height: 300px;
+  margin: 0;
+  min-width: 0;
+}
+
+.washTop {
+  stop-color: var(--orbit-sage);
+  stop-opacity: 0.4;
+}
+
+.washBottom {
+  stop-color: var(--orbit-sage);
+  stop-opacity: 0;
+}
+
+.area :global(.recharts-area-curve) {
+  stroke: var(--orbit-sage);
+}
+
+.area :global(.recharts-cartesian-grid line) {
+  stroke: rgb(var(--orbit-stone-rgb) / 0.06);
+}
+
+.area :global(.recharts-cartesian-axis-tick-value) {
+  fill: var(--orbit-text-2);
+  font-family: var(--font-family-base);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.area :global(.recharts-tooltip-cursor) {
+  stroke: rgb(var(--orbit-stone-rgb) / 0.08);
+}
+
+.area :global(.recharts-active-dot circle) {
+  fill: var(--orbit-stone);
+  stroke: var(--orbit-charcoal);
+  stroke-width: 2;
+}
+
+.area :global(.recharts-surface:focus:not(:focus-visible)) {
+  outline: none;
+}
+
+.area :global(.recharts-surface:focus-visible) {
+  outline: 2px solid var(--color-border-item-focused);
+  outline-offset: 2px;
+  border-radius: calc(4px * var(--squircle));
+}
+
+/* Columns (dashboard.tsx Columns) share the area's grid, axis and focus; the columns are Sage, a soft column behind the
+   hovered one. */
+.bars {
+  height: 240px;
+}
+
+.bars :global(.recharts-rectangle) {
+  fill: var(--orbit-sage);
+}
+
+.bars :global(.recharts-rectangle.recharts-tooltip-cursor) {
+  fill: rgb(var(--orbit-stone-rgb) / 0.06);
+  stroke: none;
+}
+
+.pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: var(--orbit-radius-pill);
+  background: var(--orbit-stone);
+  color: var(--orbit-charcoal);
+  box-shadow: 0 6px 20px var(--orbit-shadow);
+  white-space: nowrap;
+}
+
+.pill strong {
+  font-family: var(--font-family-heading);
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pill span {
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+/* ── Compare ──────────────────────────────────────────── */
+
+.cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-m);
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: var(--space-s);
+}
+
+.stack i {
+  height: 9px;
+  border-radius: calc(3px * var(--squircle));
+  background: rgb(var(--orbit-stone-rgb) / 0.06);
+}
+
+.stack i.rose {
+  background: var(--orbit-sage);
+}
+
+.stack i.fell {
+  background: var(--orbit-love);
+}
+
+.stack i.past {
+  background: rgb(var(--orbit-stone-rgb) / 0.4);
+}
+
+/* ── Insight ──────────────────────────────────────────── */
+
+.insight {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-l);
+  min-width: 0;
+  min-height: 280px;
+  padding: 20px;
+  border-radius: calc(26px * var(--squircle));
+  /* No outline: on the dark Forest foot it showed as a pale line. Only a glass highlight along the top edge. */
+  box-shadow: inset 0 1px 0 rgb(var(--orbit-stone-rgb) / 0.16);
+  color: var(--orbit-stone);
+  background:
+    radial-gradient(circle at calc(100% - 92px) 22px, rgb(var(--orbit-stone-rgb) / 0.55) 0 1px, transparent 1.5px),
+    radial-gradient(circle at calc(100% - 64px) 44px, rgb(var(--orbit-stone-rgb) / 0.9) 0 1.5px, transparent 2px),
+    radial-gradient(circle at calc(100% - 44px) 18px, rgb(var(--orbit-stone-rgb) / 0.7) 0 1px, transparent 1.5px),
+    radial-gradient(circle at calc(100% - 28px) 38px, rgb(var(--orbit-stone-rgb) / 0.95) 0 2.5px, transparent 3px),
+    radial-gradient(circle at calc(100% - 118px) 40px, rgb(var(--orbit-stone-rgb) / 0.45) 0 1px, transparent 1.5px),
+    radial-gradient(120% 90% at 100% 0%, rgb(var(--orbit-accent-rgb) / 0.45), transparent 60%),
+    linear-gradient(155deg, var(--orbit-moss), var(--orbit-forest) 75%);
+}
+
+.tag {
+  align-self: flex-start;
+  padding: 4px 12px;
+  border: 1px solid rgb(var(--orbit-stone-rgb) / 0.2);
+  border-radius: var(--orbit-radius-pill);
+  background: rgb(var(--orbit-stone-rgb) / 0.1);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.insightLine {
+  flex: 1;
+  margin: 0;
+  font-family: var(--font-family-heading);
+  font-size: 24px;
+  line-height: 1.35;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.insightLine mark {
+  padding: 0 10px;
+  border-radius: var(--orbit-radius-pill);
+  background: var(--orbit-stone);
+  color: var(--orbit-forest);
+  font-weight: 600;
+}
+
+.meter {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 6px;
+}
+
+.meter i {
+  display: flex;
+  height: 22px;
+  border-radius: calc(var(--orbit-radius) * var(--squircle));
+  background: rgb(var(--orbit-stone-rgb) / 0.12);
+}
+
+.meter b {
+  border-radius: calc(var(--orbit-radius) * var(--squircle));
+  background: var(--orbit-stone);
+}
+
+/* ── Audience ─────────────────────────────────────────── */
+
+.switch {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 3px;
+  border: 1px solid var(--orbit-border);
+  border-radius: var(--orbit-radius-pill);
+}
+
+.switch button {
+  padding: 4px 14px;
+  border: 0;
+  border-radius: var(--orbit-radius-pill);
+  background: none;
+  color: var(--orbit-text-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.switch button[aria-pressed="true"] {
+  background: rgb(var(--orbit-stone-rgb) / 0.12);
+  color: var(--orbit-text);
+}
+
+.switch button:focus-visible {
+  outline: 2px solid var(--color-border-item-focused);
+  outline-offset: 1px;
+}
+
+.audience {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-xl);
+}
+
+@container (max-width: 520px) {
+  .audience {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+}
+
+.ring {
+  position: relative;
+  width: 200px;
+  aspect-ratio: 1;
+}
+
+.ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.ring circle {
+  fill: none;
+  stroke-width: 18;
+}
+
+.ringTrack {
+  stroke: rgb(var(--orbit-stone-rgb) / 0.05);
+}
+
+.hatchGround {
+  fill: rgb(var(--orbit-stone-rgb) / 0.04);
+}
+
+.hatchLine {
+  stroke: rgb(var(--orbit-stone-rgb) / 0.3);
+  stroke-width: 1.5;
+}
+
+.ringMiddle {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.ringMiddle strong {
+  font-family: var(--font-family-heading);
+  font-size: 32px;
+  line-height: 1.1;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.ringMiddle span {
+  color: var(--orbit-text-2);
+  font-size: 13px;
+}
+
+.legend {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.legend i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.legend .dotNone {
+  background: rgb(var(--orbit-stone-rgb) / 0.3);
+}
+
+.legend span:not(.leader) {
+  color: var(--orbit-text-2);
+}
+
+.leader {
+  flex: 1;
+  border-bottom: 1px dashed rgb(var(--orbit-stone-rgb) / 0.16);
+}
+
+.legend strong {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Gauge ────────────────────────────────────────────── */
+
+.gauge {
+  margin: auto 0 0;
+}
+
+/* Capped, so a wide card doesn't make the ring (and its row) tall. */
+.gauge svg {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  height: auto;
+  margin: 0 auto;
+}
+
+.gauge line {
+  stroke-width: 11;
+  stroke-linecap: round;
+}
+
+.barOn {
+  stroke: var(--orbit-sage);
+}
+
+.barOff {
+  stroke: rgb(var(--orbit-stone-rgb) / 0.1);
+}
+
+/* Sizes in the ring's own units (viewBox 240 wide): they scale with it. */
+.gaugeValue {
+  fill: var(--orbit-text);
+  font-family: var(--font-family-heading);
+  font-size: 32px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.gaugeLabel {
+  fill: var(--orbit-text-2);
+  font-family: var(--font-family-base);
+  font-size: 12px;
+}
+
+/* ── Rows: a ranked list as bars ──────────────────────── */
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px var(--space-s);
+}
+
+.rows span {
+  overflow: hidden;
+  color: var(--orbit-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rows strong {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.rows small {
+  margin-left: 6px;
+  color: var(--orbit-text-2);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.rows i {
+  grid-column: 1 / -1;
+  display: flex;
+  height: 6px;
+  border-radius: var(--orbit-radius-pill);
+  background: rgb(var(--orbit-stone-rgb) / 0.06);
+}
+
+.rows b {
+  border-radius: var(--orbit-radius-pill);
+  background: var(--orbit-sage);
+}
+
+/* ── Facts: labelled numbers ──────────────────────────── */
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-m);
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--orbit-text-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.facts dd {
+  margin: 4px 0 0;
+  font-family: var(--font-family-heading);
+  font-size: 22px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.facts small {
+  display: block;
+  color: var(--orbit-text-2);
+  font-family: var(--font-family-base);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+}
+
+/* ── Retention: weekly cohorts as steps ───────────────── */
+
+.cohorts {
+  width: calc(100% + 8px);
+  margin: -4px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 4px;
+  font-size: 12px;
+}
+
+.cohorts th {
+  color: var(--orbit-text-2);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.cohorts thead th {
+  padding-bottom: 4px;
+}
+
+.cohorts td {
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.cohorts td > span {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  border-radius: calc(var(--orbit-radius) * var(--squircle));
+}
+
+.cohorts .low {
+  color: var(--orbit-text);
+}
+
+.cohorts .mid,
+.cohorts .high {
+  color: var(--orbit-charcoal);
+  font-weight: 600;
+}
+
+/* A board's heading between boards on a page. */
+.section {
+  margin: var(--space-m) 0 0;
+  font-family: var(--font-family-heading);
+  font-size: 18px;
+  font-weight: 500;
+}

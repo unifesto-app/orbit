@@ -15,7 +15,7 @@ const rate = (booked: number, inside: number) => (booked ? `${Math.round((inside
 export default function CheckIn({ searchParams }: PageProps<"/check-in">) {
   return (
     <div className={ui.page}>
-      <PageHeader title="Check-in" description="Events with their door open, or closed in the last 7 days." />
+      <PageHeader title="Check-in" />
       <Suspense fallback={null}>
         <Body searchParams={searchParams} />
       </Suspense>

@@ -22,7 +22,7 @@ export const metadata: Metadata = { title: "Broadcast" };
 export default function BroadcastPage({ params }: PageProps<"/notifications/broadcasts/[id]">) {
   return (
     <div className={ui.page}>
-      <NotificationsHeader current="broadcasts" description="A message from Orbit to a segment. A second person with Platform confirms each one before it goes, or the author when no one else holds Platform." />
+      <NotificationsHeader current="broadcasts" />
       <Suspense fallback={null}>
         <Body params={params} />
       </Suspense>

@@ -2,6 +2,8 @@
 
 import { type EventAct, FEST_ITEM_KINDS, MAX_EVENT_ACTS, type StaffFestItem, type StaffLineup, type StaffPerson } from "@orbit/contract";
 import { type ReactNode, useActionState } from "react";
+import Form from "next/form";
+import { LiveSearch } from "../../live-search";
 import { ui } from "../../ui";
 import { addEventPerson, addFestItem, type Done, deleteFestItem, editFestItem, editPerson, orderFestItems, setEventActs, setEventPeople } from "../actions";
 import styles from "../act.module.css";
@@ -46,7 +48,7 @@ const moved = <T,>(list: T[], i: number, d: number) => {
   return out;
 };
 
-export function People({ eventId, lineup, persons, q }: { eventId: string; lineup: StaffLineup["people"]; persons: StaffPerson[]; q: string }) {
+export function People({ eventId, lineup, persons, q }: { eventId: string; lineup: StaffLineup["people"]; persons: StaffPerson[]; q: string | null }) {
   const list = lineup.map((p) => ({ personId: p.id, role: p.role }));
   // `shown`: the people and roles this page showed, so a change made since is refused rather than overwritten.
   const set = (people: typeof list) => ({ id: eventId, shown: JSON.stringify(list), people: JSON.stringify(people) });
@@ -97,16 +99,16 @@ export function People({ eventId, lineup, persons, q }: { eventId: string; lineu
           </tbody>
         </table>
       )}
-      <details open={!!q || undefined}>
+      {/* Open while searching, an emptied box (?q=) included: clearing it shows everyone again, not a shut panel. */}
+      <details open={q !== null || undefined}>
         <summary className={ui.btn}>Add a person</summary>
         {/* Narrows the list below by name (the API answers 50 at most). A name isn't private, so it can ride in the address. */}
-        <form method="get" className={styles.form}>
+        <Form action={`/events/${eventId}`} replace scroll={false} className={styles.form}>
           <label className={styles.label}>
             Find someone by name
-            <input name="q" type="search" defaultValue={q} maxLength={80} className={ui.input} />
+            <LiveSearch name="q" defaultValue={q ?? ""} maxLength={80} className={ui.input} />
           </label>
-          <button className={ui.btn}>Search</button>
-        </form>
+        </Form>
         <Post action={addEventPerson} hidden={set(list)} label="Add">
           <label className={styles.label}>
             Person

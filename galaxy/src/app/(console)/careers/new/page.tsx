@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "New opening" };
 export default function NewOpening() {
   return (
     <div className={ui.page}>
-      <PageHeader title="New opening" description="Write it as the site shows it. Keep it a draft until it reads right, then set it to Open." />
+      <PageHeader title="New opening" />
       <Container title="Opening">
         <OpeningForm id={null} />
       </Container>
