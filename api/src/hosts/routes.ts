@@ -205,17 +205,17 @@ export function hostsRoutes({ db, notify, secret, now = Date.now }: Deps) {
   const ownHost = (c: Context) =>
     fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
 
-  // GET /galaxy/hosts?q=: by exact slug (any it has had) or by name.
+  // GET /galaxy/hosts?q=: by exact slug (any it has had) or by name; with no q, the newest 50.
   app.get("/galaxy/hosts", auth, hostsOnly, async (c) => {
     const q = (c.req.query("q") ?? "").trim();
-    if (q.length < 2) return fail(c, 400, "invalid", "Type at least 2 characters.");
+    if (q.length === 1) return fail(c, 400, "invalid", "Type at least 2 characters.");
     const bySlug = inArray(hosts.id, db.select({ id: hostSlugs.hostId }).from(hostSlugs).where(eq(hostSlugs.slug, q.toLowerCase())));
     const rows = await db
       .select()
       .from(hosts)
-      .where(or(bySlug, ilike(hosts.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`)))
-      .orderBy(hosts.name)
-      .limit(20);
+      .where(q ? or(bySlug, ilike(hosts.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`)) : undefined)
+      .orderBy(q ? hosts.name : desc(hosts.createdAt))
+      .limit(q ? 20 : 50);
     return c.json(rows.map((h) => ({ id: h.id, slug: h.slug, name: h.name, city: h.city, status: h.status, verified: !!h.verifiedAt })));
   });
 

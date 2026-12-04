@@ -533,12 +533,14 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   const like = (q: string) => `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
 
   // GET /galaxy/bookings?person=&event=: bookings of a person (exact phone or email, else by name; 3 characters at
-  // least) and/or of an event (its id, or by title), newest first, each with its ticket and payment. Logged by ids only.
+  // least) and/or of an event (its id, or by title), newest first, each with its ticket and payment; with neither, the
+  // newest 100 of all. Logged by ids only.
+  // ponytail: no index on bookings.created_at alone, so the unfiltered list sorts the table; add one if it grows large.
   // Finding a person also needs People, as People's own search does; by event, Money is enough. No entry code: staff
   // never need the gate's credential.
   app.get("/galaxy/bookings", ...staff, async (c) => {
     const person = c.req.query("person")?.trim() ?? "", event = c.req.query("event")?.trim() ?? "";
-    if ((person && person.length < 3) || (event && event.length < 3) || (!person && !event)) return fail(c, 400, "invalid", "Type at least 3 characters of a person or an event.");
+    if ((person && person.length < 3) || (event && event.length < 3)) return fail(c, 400, "invalid", "Type at least 3 characters of a person or an event.");
     if (person && !holds(c.var.actor, "people")) return fail(c, 403, "needsPeople", "Finding bookings by person needs People. Search by event instead.");
     const phone = person ? readPhone(person) : null;
     const by = !person ? null : typeof phone === "string" && phone !== "abroad" ? "phone" : person.includes("@") ? "email" : "name";

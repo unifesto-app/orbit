@@ -281,7 +281,8 @@ export const SwitchBody = z.object({ off: z.boolean(), reason: z.string().trim()
 // One send in the delivery log. `to`: the email masked (a***@x.com), a device as "ios · orbit", else null; never a token.
 export type DeliveryRow = { id: string; kind: string; channel: Channel; status: string; reason: string | null; to: string | null; tries: number; createdAt: string; sentAt: string | null };
 export const DELIVERY_LOG_MAX = 100;
-// `person`: the account found; null when only a contact matched (a notice to an address with no account).
+// `person`: the account found; null when only a contact matched (a notice to an address with no account), or for the
+// latest sends to anyone (no search).
 export type DeliveryLog = { person: { id: string; name: string | null } | null; deliveries: DeliveryRow[] };
 
 // ---------- Galaxy's wording (build plan PR 8) ----------

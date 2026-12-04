@@ -40,14 +40,17 @@ export const payoutPaid = async (_: Done, f: FormData) =>
 export const cancelPayout = async (_: Done, f: FormData) => run("POST", `/galaxy/money/payouts/${id(f)}/cancel`, { reason: text(f, "reason") });
 export const setFees = async (_: Done, f: FormData) =>
   run("PUT", `/galaxy/money/fees/${id(f)}`, { plan: text(f, "plan"), feeIncluded: f.get("feeIncluded") === "on", reason: text(f, "reason") });
-export const cancelBooking = async (_: Done, f: FormData) => run("POST", `/galaxy/bookings/${id(f)}/cancel`, { reason: text(f, "reason") });
+// No refresh(): the table re-runs its own search (onDone); a refresh would also read, and audit, the newest list unseen.
+export const cancelBooking = async (_: Done, f: FormData): Promise<Done> => {
+  const r = await galaxy("POST", `/galaxy/bookings/${id(f)}/cancel`, { reason: text(f, "reason") });
+  return r.ok ? { ok: Date.now() } : { error: r.error.message };
+};
 
 // Bookings › search: a Server Action (a POST), as People's search, so a phone or email typed never sits in an address.
 export type FoundBookings = { person: string; event: string; bookings?: StaffBooking[]; error?: string };
 export async function searchBookings(_: FoundBookings, f: FormData): Promise<FoundBookings> {
   const person = text(f, "person");
   const event = text(f, "event");
-  if (!person && !event) return { person, event };
   const qs = new URLSearchParams({ ...(person && { person }), ...(event && { event }) }).toString();
   const r = await galaxy<StaffBooking[]>("GET", `/galaxy/bookings?${qs}`);
   return r.ok ? { person, event, bookings: r.data } : { person, event, error: r.error.message };
