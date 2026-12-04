@@ -225,6 +225,22 @@ test("Event Partner's reviewer signs the host agreement with the fixed code, and
   assert.equal((await t.call("GET", `/hosts/${id}/agreement`, undefined, l.access)).body.current, true);
 });
 
+// Runs after the test above, so a host agreement is published.
+test("a real owner's paper never takes the fixed code: a real one goes, and the fixed one is refused", async () => {
+  const at = new Date(t.now());
+  const [real] = await t.db.insert(users).values({ name: "Real Owner", phone: "+919844444444", phoneVerifiedAt: at, dob: "1990-01-01" }).returning();
+  const s = await startSession(t.db, t.secret, real!.id, { ...device, id: "d10" } as any, t.now(), "phone", null);
+  const host = (await t.call("POST", "/hosts", { name: "Real Jam", kind: "comedy-group", city: "Hyderabad" }, s.access)).body as { id: string };
+  const paper = (await t.call("GET", `/hosts/${host.id}/agreement`, undefined, s.access)).body.paper;
+  const sent = t.sent.length;
+  t.tick(30_000);
+  assert.equal((await t.call("POST", `/me/papers/${paper.id}/code`, undefined, s.access)).status, 200);
+  assert.equal(t.sent.length, sent + 1);
+  assert.notEqual(t.sent.at(-1)!.code, CODE); // a fresh code; one in a million it's the same six digits
+  const r = await t.call("POST", `/me/papers/${paper.id}`, { name: "Real Owner", code: CODE }, s.access);
+  assert.equal(r.body.error, "wrongCode");
+});
+
 test("a real email never takes the fixed code, and its own code still goes", async () => {
   const t2 = await testAppReview(); // open, so a real email gets codes
   try {
