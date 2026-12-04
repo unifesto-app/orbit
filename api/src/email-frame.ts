@@ -2,7 +2,7 @@ import { CONTACT } from "@orbit/contract";
 import { channels, palette, radius } from "@orbit/tokens";
 
 // The frame every Orbit email shares (owner, 18 Nov 2026: "Design the email using brand tokens", first for the waitlist's
-// welcome): the 3D wordmark and the symbols in orbit as pictures (email can't draw the SVG filters), and the footer
+// welcome, since removed): the 3D wordmark and the symbols in orbit as pictures (email can't draw the SVG filters), and the footer
 // every list email needs. Colours come from @orbit/tokens; email clients don't all take rgba, so the Stone tints are
 // mixed onto Charcoal here. Tables and inline styles, for Outlook.
 // The brand fonts lead each stack but aren't loaded (no Google Fonts call from anyone's inbox); most clients show the
@@ -43,7 +43,12 @@ const keepInline = (html: string) =>
 // Everything a person typed goes into the HTML escaped.
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-// The wordmark, the symbols in orbit, a heading, a line, anything in between, one button, then why they got it and the footer. `lead` and `middle` are HTML
+// The greeting uses the first name only when it looks like a name (letters, with . ' ’ -), so a "name" that is a link
+// or a sentence can't ride our email to an address nobody proved.
+export const NAME = /^[\p{L}\p{M}][\p{L}\p{M}.'’-]{0,39}$/u;
+
+// The wordmark, the symbols in orbit, a heading, a line, anything in between, one button, then why they got it and the
+// footer (notification-emails.ts, careers-email.ts). `lead` and `middle` are HTML
 // the caller has made safe; the rest is escaped here.
 export function frame(
   p: { subject: string; heading: string; lead: string; middle?: string; button?: { href: string; label: string }; why: string },

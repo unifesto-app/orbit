@@ -8,7 +8,8 @@ import { STAFF_FEATURES, type Staff, type StaffFeature } from "@orbit/contract";
 // Text only, as the AWS console's side nav is (owner, 17 Nov 2026: "dont use icons always. same like aws").
 // `also`: more paths that count as this item, for the current link and the breadcrumb.
 // `needs`: the staff features that open it, any one of them: the gate of the API route its page reads
-// (requireFeature in api/src). The platform owner holds them all.
+// (requireFeature in api/src). The platform owner holds them all. None: it opens to every signed-in account, staff
+// features or not (My papers, whose API reads are the person's own).
 export type NavItem = { label: string; href: string; also?: string[]; needs: StaffFeature[] };
 
 // The Dashboard's GET /galaxy/dashboard opens to any feature, sending only the blocks each opens; Design tokens reads
@@ -90,12 +91,20 @@ export const sections: { title: string; items: NavItem[] }[] = [
     ],
   },
   {
-    // Orbit the company: who works in Galaxy and the plan.
+    // Orbit the company: who works in Galaxy, hiring and the plan.
     title: "Company",
     items: [
       // Who has access to Galaxy, feature by feature, for holders of Staff.
       { label: "Staff", href: "/staff", needs: ["staff"] },
+      // Papers to sign, typed here and published as versions: staff papers for holders of Staff, the host agreement
+      // for holders of Hosts and events (api/src/sign/).
+      { label: "Documents", href: "/documents", needs: ["staff", "hosts"] },
+      // heyorbit.in/careers' openings and who applied (owner, 22 Nov 2026: "careers page at heyorbit.in/careers, link
+      // to galaxy").
+      { label: "Careers", href: "/careers", needs: ["people"] },
       { label: "PM board", href: "/pm-board", needs: ["platform"] },
+      // The person's own papers to read and sign (GET /me/papers), for every account.
+      { label: "My papers", href: "/papers", needs: [] },
     ],
   },
 ];
@@ -108,14 +117,16 @@ const all = [home, ...sections.flatMap((s) => s.items), tokens];
 /** The nav item a path belongs to, for the breadcrumb. */
 export const crumbFor = (path: string) => all.find((item) => isActive(item, path));
 
-/** Whether this staff member can open the item: the owner opens all; null is no staff access. */
-export const opens = (staff: Staff | null, item: NavItem) => !!staff && (staff.owner || item.needs.some((f) => staff.features.includes(f)));
+/** Whether this person can open the item: one that needs nothing opens to all; the owner opens all; null is no staff
+ * access. */
+export const opens = (staff: Staff | null, item: NavItem) =>
+  !item.needs.length || (!!staff && (staff.owner || item.needs.some((f) => staff.features.includes(f))));
 
-/** Whether this staff member can open a path: none with no access (the Dashboard opens to any feature); a path in
- * the nav as its item says; any other path, to show its own Page not found. */
+/** Whether this person can open a path: one under an item that needs nothing, always; else none with no access (the
+ * Dashboard opens to any feature); a path in the nav as its item says; any other path, to show its own Page not found. */
 export const canOpen = (staff: Staff | null, path: string) => {
   const item = crumbFor(path);
-  return opens(staff, home) && (!item || opens(staff, item));
+  return (!!item && !item.needs.length) || (opens(staff, home) && (!item || opens(staff, item)));
 };
 
 /** The sections this staff member sees, each with only the items they can open; a section left empty goes. */

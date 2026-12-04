@@ -71,10 +71,12 @@ export default function Layout() {
           {/* The ticket scanner, full screen over Events, from an open event's Scan or Find someone (X6). */}
           <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
         </Stack.Protected>
-        {/* Money's sheets (X4), for a host's Admins in either app: ask for a payout, add or replace the bank account. */}
+        {/* Money's sheets (X4), for a host's Admins in either app: ask for a payout, add or replace the bank account; and
+            Orbit's host agreement, which payouts wait on. */}
         <Stack.Protected guard={onStation || admin}>
           <Stack.Screen name="payout" options={SHEET} />
           <Stack.Screen name="bank" options={SHEET} />
+          <Stack.Screen name="agreement" />
         </Stack.Protected>
         {/* Pushed over the tabs (welcome, Crew's screen), with its own back circle: anyone signed in, on every app, so a
             push about a seat just ended still opens it. */}

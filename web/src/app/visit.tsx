@@ -9,6 +9,7 @@ import { useEffect } from "react";
 // its Core Web Vitals. No cookies. Sent to this site's own /v, which passes them on to the API; a send that fails is
 // dropped, never the page.
 
+let view: string | undefined; // the page view now open
 const vitals: { lcp?: number; inp?: number; ttfb?: number; cls?: number } = {};
 
 // What the page itself can tell about the visit: where it came from, the link's utm_ tags, the time zone, language and
@@ -37,6 +38,9 @@ function send(hit: object) {
   } catch {}
 }
 
+// The view a job application is sent from, for the API to mark "applied" (careers/[slug]/apply.tsx).
+export const viewId = () => view;
+
 // Kept for the leave hit; a stable function, so Next reports each metric once. Held inside the API's limits, so one odd
 // reading can't lose the whole hit.
 function report(m: { name: string; value: number }) {
@@ -50,9 +54,10 @@ export function Visit() {
   useEffect(() => {
     const id = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : null;
     if (!id) return;
+    view = id;
     let visible = 0;
     let since = document.visibilityState === "visible" ? performance.now() : 0;
-    send({ kind: "view", id, path, ...pageFacts() });
+    send({ kind: "view", id, path: path.startsWith("/careers/") ? "/careers/[slug]" : path, ...pageFacts() });
     const leave = () => {
       if (since) visible += performance.now() - since;
       since = 0;

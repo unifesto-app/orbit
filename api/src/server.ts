@@ -8,6 +8,7 @@ import { resetReview, seedReview } from "./auth/review-seed.ts";
 import { appsFrom, type ProofConfig } from "./auth/proof.ts";
 import { memoryStore, redisStore } from "./auth/store.ts";
 import { sweepActivity } from "./analytics.ts";
+import { pruneApplications } from "./careers.ts";
 import { sweepSlotAlerts } from "./slots/alerts.ts";
 import { pruneVisits } from "./visits.ts";
 import { ways, type WaysConfig } from "./auth/ways.ts";
@@ -48,7 +49,7 @@ const ses = env.SES_REGION
   ? { from: env.EMAIL_FROM ?? "Orbit <no-reply@updates.heyorbit.in>", send: sesClient(env.SES_REGION), sendRaw: sesRawClient(env.SES_REGION) }
   : null;
 const email = ses ? emailSender(ses) : production ? undefined : logCode;
-// Notification emails (notifications.ts) go the same way; off production without SES they're only logged.
+// Other emails (careers' application email) go the same way; off production without SES they're only logged.
 const mail: Mail | undefined = ses ? sesMail(ses) : production ? undefined : async (to, m) => console.log(`[mail] ${to}: ${m.subject}`);
 const send = codeSender({ phone, email });
 const realSends = (phone && phone !== logCode) || (email && email !== logCode);
@@ -245,6 +246,11 @@ const sweep = () => sweepActivity(db, Date.now()).catch((e) => console.error("[a
 void sweep();
 setInterval(sweep, 60 * 60 * 1000).unref();
 
+// Applications 12 months after their role closed (careers.ts), résumés first. On start, then hourly.
+const pruneCareers = () => pruneApplications(db, media, Date.now()).catch((e) => console.error("[careers]", e));
+void pruneCareers();
+setInterval(pruneCareers, 60 * 60 * 1000).unref();
+
 // "Hear if it frees up" (slots/alerts.ts): every minute, a push to whoever's slot fits again. ponytail: runs on each
 // instance; the conditional update sends each alert once.
 setInterval(() => sweepSlotAlerts(db, notify, Date.now()).catch((e) => console.error("[slot-alerts]", e)), 60_000).unref();
@@ -279,6 +285,6 @@ if (rz)
       .finally(() => (polling = false));
   }, 15 * 60_000).unref();
 
-serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, sesTopic, razorpay: rz, ask }).fetch, port }, (info) => {
+serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, mail, sesTopic, razorpay: rz, ask }).fetch, port }, (info) => {
   console.log(`orbit-api listening on :${info.port}`);
 });

@@ -12,30 +12,31 @@ const hrefs = (staff: Staff | null) => [
 // Each feature opens the pages its API routes answer (requireFeature in api/src), and a section with none goes.
 test("navFor shows only the pages a staff member's features open", () => {
   const cases: [StaffFeature[], string[]][] = [
-    [["people"], ["/", "/analytics", "/website", "/users", "/notifications"]],
-    [["staff"], ["/", "/users", "/staff"]],
-    [["queues"], ["/", "/support", "/reports", "/rooms"]],
-    [["hosts"], ["/", "/requests", "/hosts", "/teams", "/events", "/check-in", "/venues", "/slot-holds"]],
+    [["people"], ["/", "/analytics", "/website", "/users", "/notifications", "/careers", "/papers"]],
+    [["staff"], ["/", "/users", "/staff", "/documents", "/papers"]],
+    [["queues"], ["/", "/support", "/reports", "/rooms", "/papers"]],
+    [["hosts"], ["/", "/requests", "/hosts", "/teams", "/events", "/check-in", "/venues", "/slot-holds", "/documents", "/papers"]],
     [
       ["money"],
-      ["/", "/money/payments", "/money/bookings", "/money/refunds", "/money/payouts", "/money/payout-accounts", "/money/fees", "/money/failed-webhooks"],
+      ["/", "/money/payments", "/money/bookings", "/money/refunds", "/money/payouts", "/money/payout-accounts", "/money/fees", "/money/failed-webhooks", "/papers"],
     ],
-    [["platform"], ["/", "/app-content", "/notifications", "/pm-board"]],
-    [["queues", "staff"], ["/", "/users", "/support", "/reports", "/rooms", "/staff"]],
+    [["platform"], ["/", "/app-content", "/notifications", "/pm-board", "/papers"]],
+    [["queues", "staff"], ["/", "/users", "/support", "/reports", "/rooms", "/staff", "/documents", "/papers"]],
   ];
   for (const [features, want] of cases) assert.deepEqual(hrefs(as(features)), want, features.join(", "));
-  assert.deepEqual(navFor(as(["queues"])).map((s) => s.title), ["Community"]);
+  assert.deepEqual(navFor(as(["queues"])).map((s) => s.title), ["Community", "Company"]);
 });
 
 test("the platform owner sees every page", () => {
   const owner = hrefs(as([], true));
-  assert.equal(owner.length, 25);
+  assert.equal(owner.length, 28);
   assert.deepEqual(hrefs(as(["people", "hosts", "queues", "money", "platform", "staff"])), owner);
 });
 
-test("no staff access sees nothing", () => {
-  assert.deepEqual(hrefs(null), []);
-  assert.deepEqual(hrefs(as([])), []);
+// My papers needs no feature: an account with none still reads and signs its own papers.
+test("no staff access sees only My papers", () => {
+  assert.deepEqual(hrefs(null), ["/papers"]);
+  assert.deepEqual(hrefs(as([])), ["/papers"]);
 });
 
 // The page gate: a page under a nav item goes with the item; a path outside the nav shows its own Page not found.
@@ -50,4 +51,9 @@ test("canOpen gates a path by its nav item", () => {
   for (const f of ["people", "hosts", "queues", "money", "platform", "staff"] as const) assert.equal(canOpen(as([f]), "/"), true, f);
   assert.equal(canOpen(null, "/"), false);
   assert.equal(canOpen(as([]), "/nope"), false);
+  for (const staff of [null, as([]), as(["queues"])])
+    for (const path of ["/papers", "/papers/x", "/papers/x/pdf"]) assert.equal(canOpen(staff, path), true, path);
+  assert.equal(canOpen(as(["queues"]), "/documents"), false);
+  assert.equal(canOpen(as(["hosts"]), "/documents/host-agreement"), true);
+  assert.equal(canOpen(null, "/documents"), false);
 });

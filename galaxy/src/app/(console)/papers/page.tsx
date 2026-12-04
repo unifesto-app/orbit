@@ -1,0 +1,97 @@
+import type { MyPapers } from "@orbit/contract";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { read } from "../../../api";
+import { Alert, Container, day, PageHeader, ui } from "../../ui";
+
+// My papers (API: GET /me/papers): what this account has been asked to sign, and what it has signed. Open to every
+// signed-in account, staff features or not (nav.ts: it needs none).
+export const metadata: Metadata = { title: "My papers" };
+
+export default function Papers() {
+  return (
+    <div className={ui.page}>
+      <PageHeader title="My papers" />
+      <Suspense fallback={null}>
+        <List />
+      </Suspense>
+    </div>
+  );
+}
+
+async function List() {
+  const r = await read<MyPapers>("/me/papers");
+  if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  const open = r.data.papers.filter((p) => !p.signedAt);
+  const signed = r.data.papers.filter((p) => p.signedAt);
+  const name = (p: MyPapers["papers"][number]) => (p.host ? `${p.title}, for ${p.host.name}` : p.title);
+
+  return (
+    <>
+      <Container title="To sign" count={open.length}>
+        {open.length === 0 ? (
+          <p className={ui.secondary}>Nothing to sign.</p>
+        ) : (
+          <table className={ui.table}>
+            <thead>
+              <tr>
+                <th>Paper</th>
+                <th>Version</th>
+                <th>Asked</th>
+              </tr>
+            </thead>
+            <tbody>
+              {open.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <Link href={`/papers/${p.id}`} prefetch={false}>
+                      {name(p)}
+                    </Link>
+                  </td>
+                  <td>{p.version}</td>
+                  <td>{day(p.requestedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Container>
+
+      <Container title="Signed" count={signed.length}>
+        {signed.length === 0 ? (
+          <p className={ui.secondary}>Nothing signed yet.</p>
+        ) : (
+          <table className={ui.table}>
+            <thead>
+              <tr>
+                <th>Paper</th>
+                <th>Version</th>
+                <th>Signed</th>
+                <th>Copy</th>
+              </tr>
+            </thead>
+            <tbody>
+              {signed.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <Link href={`/papers/${p.id}`} prefetch={false}>
+                      {name(p)}
+                    </Link>
+                  </td>
+                  <td>{p.version}</td>
+                  <td>{day(p.signedAt!)}</td>
+                  <td>
+                    <a className={ui.btn} href={`/papers/${p.id}/pdf`}>
+                      Download PDF
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Container>
+    </>
+  );
+}

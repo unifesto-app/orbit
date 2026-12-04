@@ -2,7 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { eq } from "drizzle-orm";
 import { testApp } from "../testkit.ts";
-import { activity, activityDays, hosts, stations, teamRoles, users, venues } from "../db/schema.ts";
+import { activity, activityDays, hosts, staffGrants, stations, teamRoles, users, venues } from "../db/schema.ts";
 import { activeCounts, sweepActivity } from "../analytics.ts";
 import { reviewFrom } from "./review.ts";
 import { resetReview, seedReview } from "./review-seed.ts";
@@ -202,6 +202,43 @@ test("an archived demo host is replaced at the next seed", async () => {
   const live = (await t.db.select().from(hosts).where(eq(hosts.ownerId, l.me.id))).filter((h) => h.status === "live");
   assert.equal(live.length, 1);
   assert.equal(live[0]!.visibility, "private");
+});
+
+test("Event Partner's reviewer signs the host agreement with the fixed code, and nothing is sent", async () => {
+  // Staff with Hosts publish it (signed in as them: this app's gate is closed to real numbers).
+  const at = new Date(t.now());
+  const [staff] = await t.db.insert(users).values({ name: "Staff", phone: "+919833333333", phoneVerifiedAt: at, dob: "1990-01-01" }).returning();
+  await t.db.insert(staffGrants).values({ userId: staff!.id, roleId: t.roles.hosts, addedBy: staff!.id, addedAt: new Date(t.now() - 2 * 86_400_000), startsAt: new Date(t.now() - 86_400_000) });
+  const s = await startSession(t.db, t.secret, staff!.id, { ...device, id: "d9" } as any, t.now(), "phone", null);
+  assert.equal((await t.call("POST", "/galaxy/documents", { slug: "host-agreement", audience: "host", title: "Host agreement", body: "{{host}} agrees." }, s.access)).status, 201);
+  assert.equal((await t.call("POST", "/galaxy/documents/host-agreement/publish", { resign: false }, s.access)).status, 200);
+
+  const l = await signIn(LAUNCH);
+  const id = l.me.teams[0].hostId;
+  const paper = (await t.call("GET", `/hosts/${id}/agreement`, undefined, l.access)).body.paper;
+  const sent = t.sent.length;
+  t.tick(30_000);
+  assert.equal((await t.call("POST", `/me/papers/${paper.id}/code`, undefined, l.access)).status, 200);
+  assert.equal(t.sent.length, sent);
+  const r = await t.call("POST", `/me/papers/${paper.id}`, { name: "App Review Events", code: CODE }, l.access);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await t.call("GET", `/hosts/${id}/agreement`, undefined, l.access)).body.current, true);
+});
+
+// Runs after the test above, so a host agreement is published.
+test("a real owner's paper never takes the fixed code: a real one goes, and the fixed one is refused", async () => {
+  const at = new Date(t.now());
+  const [real] = await t.db.insert(users).values({ name: "Real Owner", phone: "+919844444444", phoneVerifiedAt: at, dob: "1990-01-01" }).returning();
+  const s = await startSession(t.db, t.secret, real!.id, { ...device, id: "d10" } as any, t.now(), "phone", null);
+  const host = (await t.call("POST", "/hosts", { name: "Real Jam", kind: "comedy-group", city: "Hyderabad" }, s.access)).body as { id: string };
+  const paper = (await t.call("GET", `/hosts/${host.id}/agreement`, undefined, s.access)).body.paper;
+  const sent = t.sent.length;
+  t.tick(30_000);
+  assert.equal((await t.call("POST", `/me/papers/${paper.id}/code`, undefined, s.access)).status, 200);
+  assert.equal(t.sent.length, sent + 1);
+  assert.notEqual(t.sent.at(-1)!.code, CODE); // a fresh code; one in a million it's the same six digits
+  const r = await t.call("POST", `/me/papers/${paper.id}`, { name: "Real Owner", code: CODE }, s.access);
+  assert.equal(r.body.error, "wrongCode");
 });
 
 test("a real email never takes the fixed code, and its own code still goes", async () => {

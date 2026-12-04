@@ -6,6 +6,7 @@ import type { Deps } from "../auth/routes.ts";
 import { auditLog, events, payoutAccounts, payouts, venues } from "../db/schema.ts";
 import { type Env, fail, invalid, parse, signedIn } from "../http.ts";
 import { adminsOf, changeable, holdersOf, teamOf, tell } from "../roles/access.ts";
+import { agreementOf } from "../sign/routes.ts";
 import { askPayout, earningsOf, venueEarningsOf, WAIT } from "./galaxy.ts";
 
 // A host's own money (Money flow: Your earnings, Bank account and payouts; X4), for its Admins in Event Partner and Play
@@ -77,6 +78,10 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
     const host = await adminOf(c);
     if (!host) return nothing(c);
     if (!changeable(host)) return fail(c, 409, "hostClosed", "This host can't ask for payouts right now.");
+    // Orbit's host agreement (PR 9): no ask till the owner has signed the version that counts. Older apps have no screen
+    // for it, and show this message as it is.
+    if (!(await agreementOf(db, host)).current)
+      return fail(c, 409, "agreementNeeded", "Payouts wait until this host's owner signs Orbit's host agreement, from the Money tab in Event Partner or Play Partner. Don't see it there? Update the app.");
     const userId = c.var.user.id;
     const done = await db.transaction(async (tx) => {
       const o = await askPayout(tx, { ...b, hostId: host.id }, { id: userId, fromHost: true }, now());

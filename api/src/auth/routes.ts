@@ -34,6 +34,7 @@ import { clearLapsedSuspension, rolesOf } from "../roles/access.ts";
 import { checkCode, OPEN, RESEND_AFTER, sendCode, type Sender, type SendPolicy } from "./codes.ts";
 import { proofs, type ProofConfig } from "./proof.ts";
 import { isReview, type ReviewConfig } from "./review.ts";
+import type { Mail } from "./senders.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
 import type { AskModel } from "../ask.ts";
 import { nextFor, resolve, type Pending, type Pick } from "./resolve.ts";
@@ -47,9 +48,10 @@ import { defaultWays, type Identity, relay, ways, type WaysConfig } from "./ways
 
 // `media` is where uploads go; without it (no bucket set) photo uploads say they aren't set up. Without `proof` (tests,
 // a laptop) nothing checks that requests come from Orbit itself.
+// `mail`: other emails than codes (careers' application email); without it they're skipped.
 // `razorpay`: paying (payments/routes.ts); without it the pay routes answer 503 paymentsOff.
 // `ask`: Ask Orbit's model (ask.ts); without it POST /ask answers 503 askOff.
-export type Deps = { db: Db; store: Store; send: Sender; notify: Notify; secret: string; now?: () => number; codes?: SendPolicy; ways?: WaysConfig; media?: Media; proof?: ProofConfig; sesTopic?: string; razorpay?: Razorpay; ask?: AskModel; review?: ReviewConfig | null };
+export type Deps = { db: Db; store: Store; send: Sender; notify: Notify; secret: string; now?: () => number; codes?: SendPolicy; ways?: WaysConfig; media?: Media; proof?: ProofConfig; mail?: Mail; sesTopic?: string; razorpay?: Razorpay; ask?: AskModel; review?: ReviewConfig | null };
 
 // ponytail: the terms version is a constant until Galaxy's Legal documents keeps them in the database. The migration
 // must leave every copied Unifesto acceptance below it, so each migrated person accepts Orbit's terms at About you.

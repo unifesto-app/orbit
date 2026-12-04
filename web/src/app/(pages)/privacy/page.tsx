@@ -81,7 +81,7 @@ export default function Privacy() {
       <h2>Who handles it for us</h2>
       <ul>
         <li>Amazon Web Services, which runs our servers and database and sends our emails.</li>
-        <li>Cloudflare, which runs our network.</li>
+        <li>Cloudflare, which runs our network and the check that you’re not a bot.</li>
         <li>Meta, which delivers our WhatsApp messages.</li>
         <li>Sentry, which tells us when something on our servers breaks.</li>
         <li>Anthropic, which runs the model behind Ask Orbit and receives your first name, your bookings and what you ask it.</li>

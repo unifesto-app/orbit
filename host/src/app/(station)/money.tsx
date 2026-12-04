@@ -21,6 +21,7 @@ import { dayLabel, timeLabel } from '../../station/day';
 import { PLANS, percent, type Plan, rupees } from '../../money';
 import { useStation } from '../../station/state';
 import { Head, Pill, Section } from '../../station/ui';
+import { AgreementBanner } from '../agreement';
 
 /** What Orbit says about the venue's fee plan, in one sentence: the buyer fee and who bears it, and the commission. */
 function commissionLine(plan: Plan, feeIncluded: boolean) {
@@ -68,6 +69,7 @@ export default function Money() {
       refreshControl={<RefreshControl refreshing={money.loading && !!m} onRefresh={money.reload} tintColor={color.secondary} />}
     >
       <Head venue={v} title="Money" line="Paid to your bank, at most once a week" />
+      <AgreementBanner hostId={hostId} />
       {money.error && <OrbitSays text={money.error.message} />}
       {m && (
         <>

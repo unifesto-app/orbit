@@ -23,6 +23,21 @@ export const ist = (ms: number) => new Date(ms + 330 * 60_000).toISOString().sli
 export const top = <T extends { name: string }>(all: T[], sum: (rest: T[]) => Omit<T, "name">): T[] =>
   all.length > KEEP ? [...all.slice(0, KEEP), { name: "Others", ...sum(all.slice(KEEP)) } as T] : all;
 
+// Marks a careers view as the one an application was sent from, if made in the last day. Never throws: a log must not
+// hold up an application. Only an opening's page, the one the Apply form is on, so an applicant can't flag any other
+// view of theirs.
+export async function markVisit(db: Db, id: string | undefined, step: "applied", now: number) {
+  if (!id) return;
+  try {
+    await db
+      .update(visit)
+      .set({ [step]: true })
+      .where(and(eq(visit.id, id), gte(visit.at, new Date(now - DAY)), eq(visit.path, "/careers/[slug]")));
+  } catch (e) {
+    console.error(`[visit] ${step} not marked: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 export function visitRoutes({ db, store, secret, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const cap = bodyLimit({ maxSize: 4 * 1024, onError: (c) => invalid(c) });
