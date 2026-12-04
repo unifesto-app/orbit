@@ -1,4 +1,4 @@
-import { OPENING_KINDS, type OpeningCard } from "@orbit/contract";
+import { type OpeningCard } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -71,7 +71,7 @@ async function Openings() {
               <li key={o.slug}>
                 <Link href={`/careers/${o.slug}`} className={styles.row}>
                   <span className={styles.role}>{unsuffix(o.title, city)}</span>
-                  <span className={styles.meta}>{[o.team, unprefix(o.place, city), OPENING_KINDS[o.kind]].filter(Boolean).join(" · ")}</span>
+                  <span className={styles.meta}>{[o.team, unprefix(o.place, city)].filter(Boolean).join(" · ")}</span>
                 </Link>
               </li>
             ))}

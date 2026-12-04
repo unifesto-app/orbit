@@ -56,7 +56,7 @@
   scroll-margin-top: 24px;
 }
 
-/* The open roles: a row each, title over its team, place and kind; spaced, no hairlines between. */
+/* The open roles: a row each, title over its team and place; spaced, no hairlines between. */
 .list {
   margin: 8px 0 0;
   padding: 0 !important;

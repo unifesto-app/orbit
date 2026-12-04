@@ -1,4 +1,3 @@
-import { OPENING_KINDS } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -14,7 +13,7 @@ import { ApplyForm } from "./apply";
 export async function generateMetadata({ params }: PageProps<"/careers/[slug]">): Promise<Metadata> {
   const o = await opening((await params).slug);
   if (!o) return { title: "Careers" };
-  const description = `${[o.team, o.place, OPENING_KINDS[o.kind]].join(" · ")}. ${o.about}`.replace(/\s+/g, " ").slice(0, 160);
+  const description = `${[o.team, o.place].join(" · ")}. ${o.about}`.replace(/\s+/g, " ").slice(0, 160);
   const url = `/careers/${o.slug}`;
   return {
     title: o.title,
@@ -45,7 +44,7 @@ async function Opening({ params }: { params: PageProps<"/careers/[slug]">["param
     <>
       <h1>{o.title}</h1>
       <p className={styles.facts}>
-        {[o.team, o.place, OPENING_KINDS[o.kind]].join(" · ")}
+        {[o.team, o.place].join(" · ")}
         {o.pay && <span className={styles.pay}>{o.pay}</span>}
       </p>
       {o.about.split(/\n\s*\n/).map((p, i) => (
