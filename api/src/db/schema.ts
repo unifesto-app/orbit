@@ -1489,6 +1489,11 @@ export const signatures = pgTable(
     index().on(t.userId),
     index().on(t.documentId),
     index().on(t.hostId),
+    // One open request per person, version and host: asks at once, and a publish asking again, insert with on conflict
+    // do nothing. The host as an expression, so no host counts as one value without NULLS NOT DISTINCT (Postgres 15).
+    uniqueIndex("signatures_one_open")
+      .on(t.documentId, t.userId, sql`coalesce(${t.hostId}, '00000000-0000-0000-0000-000000000000'::uuid)`)
+      .where(sql`${t.signedAt} is null and ${t.voidedAt} is null`),
     // Signed whole or not at all, and never both signed and voided.
     check(
       "signatures_signed_whole",

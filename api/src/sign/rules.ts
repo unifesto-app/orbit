@@ -45,10 +45,18 @@ export function publishIssue(d: { title: string; body: string; audience: DocAudi
   return null;
 }
 
-// The text with its blanks filled, or the blanks nothing fills. One pass: a value that looks like a blank stays as typed.
+// A value kept to one line: line breaks, tabs and other control characters become one space. A name with a line break
+// in it (an account's or a host's allow one) must never write a line of its own into a paper or its signature block.
+export const oneLine = (v: string) => v.replace(/[\s\p{Cc}]+/gu, " ").trim();
+
+// The text with its blanks filled, each value on one line (oneLine), or the blanks nothing fills. One pass: a value that
+// looks like a blank stays as typed.
 export function fill(body: string, values: Partial<Record<Placeholder, string>>): { body: string } | { missing: Placeholder[] } {
   const missing = new Set<Placeholder>();
-  const out = body.replace(BLANK, (_, name: Placeholder) => values[name] ?? (missing.add(name), ""));
+  const out = body.replace(BLANK, (_, name: Placeholder) => {
+    const v = values[name];
+    return v === undefined ? (missing.add(name), "") : oneLine(v);
+  });
   return missing.size ? { missing: [...missing] } : { body: out };
 }
 

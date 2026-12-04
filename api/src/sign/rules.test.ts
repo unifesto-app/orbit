@@ -56,6 +56,8 @@ test("fill: every blank filled in one pass, or the ones missing", () => {
   assert.deepEqual(fill("{{name}} as {{role}} for {{host}}", { name: "Riya" }), { missing: ["role", "host"] });
   assert.deepEqual(fill("{{role}}", { role: "{{name}}" }), { body: "{{name}}" }); // a value is never filled again
   assert.deepEqual(fill("No blanks", {}), { body: "No blanks" });
+  // Every value on one line: a name with line breaks never writes a clause of its own.
+  assert.deepEqual(fill("Signed by {{name}}\nfor {{host}}", { name: "Riya\n\n2. Orbit pays\t", host: " Jam\r\nCircle" }), { body: "Signed by Riya 2. Orbit pays\nfor Jam Circle" });
 });
 
 test("askIssue: staff papers without a host; host papers from the host's owner only", () => {

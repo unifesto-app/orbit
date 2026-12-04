@@ -48,4 +48,5 @@ ALTER TABLE "signatures" ADD CONSTRAINT "signatures_voided_by_users_id_fk" FOREI
 CREATE UNIQUE INDEX "documents_one_draft" ON "documents" USING btree ("slug") WHERE "documents"."published_at" is null;--> statement-breakpoint
 CREATE INDEX "signatures_user_id_index" ON "signatures" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX "signatures_document_id_index" ON "signatures" USING btree ("document_id");--> statement-breakpoint
-CREATE INDEX "signatures_host_id_index" ON "signatures" USING btree ("host_id");
+CREATE INDEX "signatures_host_id_index" ON "signatures" USING btree ("host_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "signatures_one_open" ON "signatures" USING btree ("document_id","user_id",coalesce("host_id", '00000000-0000-0000-0000-000000000000'::uuid)) WHERE "signatures"."signed_at" is null and "signatures"."voided_at" is null;

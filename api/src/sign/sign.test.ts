@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import type { StaffFeature } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
 import { auditLog, documents, signatures, staffGrants, staffInvites, users } from "../db/schema.ts";
@@ -462,7 +462,7 @@ test("publish voids open requests on earlier versions and asks again on the new 
   ].sort());
   const [request] = (await audits("signatures.request")).filter((a) => (a.data as { id: string }).id === now2!.signatures.id);
   assert.equal((request!.data as { replaces: string }).replaces, pOld);
-  assert.equal(request!.actorId, s.me.id);
+  assert.equal(request!.actorId, s2.me.id); // the publisher asked again; the row keeps the first asker
 
   // Version 3 asks everyone again: the open one moves on again; the signer is asked by nobody but staff.
   const v3 = await republish(s, slug, true, "I, {{name}}, agree as {{role}}, again.");
@@ -585,18 +585,23 @@ test("host papers: a host's name in another script takes a Latin one, and staff 
   assert.equal((await as(mine)("POST", `/galaxy/signatures/${id}/void`, { reason: "Asked by mistake" })).status, 204);
 });
 
-test("a deleted account's open papers are withdrawn; signed ones are kept, and the deletion screen says so", async () => {
+test("a deleted account's unsigned papers go, name and all; signed ones are kept, and the deletion screen says so", async () => {
   const s = await holder("staff");
   const p = await join();
-  const open = await ask(s, (await published(s)).id, p);
+  const open = await ask(s, (await published(s)).id, p, { fields: { role: "Intern", name: "Riya K" } });
+  const voided = await ask(s, (await published(s)).id, p);
+  assert.equal((await as(s)("POST", `/galaxy/signatures/${voided}/void`, { reason: "Asked by mistake" })).status, 204);
   const done = await ask(s, (await published(s)).id, p);
   await sign(p, done);
-  const kept = (await as(p)("GET", "/me/deletion")).body.kept as string[];
-  assert.ok(kept.some((x) => /Papers you signed/.test(x)));
+  const screen = (await as(p)("GET", "/me/deletion")).body as { deleted: string[]; kept: string[] };
+  assert.ok(screen.kept.some((x) => /Papers you signed/.test(x)));
+  assert.ok(screen.deleted.some((x) => /Papers you were asked to sign and didn't/.test(x)));
   await t.db.update(users).set({ deletionDueAt: new Date(t.now() - 1000) }).where(eq(users.id, p.me.id));
+  // While it's pending, nobody asks them to sign anything new.
+  assert.equal((await as(s)("POST", "/galaxy/signatures", { documentId: (await published(s)).id, userId: p.me.id, fields: { role: "x" } })).body.error, "leaving");
   assert.equal(await runDeletions(t.db, async () => {}, t.now()), 1);
-  const [o] = await t.db.select().from(signatures).where(eq(signatures.id, open));
-  assert.ok(o!.voidedAt);
+  assert.deepEqual(await t.db.select().from(signatures).where(inArray(signatures.id, [open, voided])), []);
+  assert.equal((await audits("signatures.request")).filter((a) => a.targetUser === p.me.id).length, 3); // the trail stays
   const [d] = await t.db.select().from(signatures).where(eq(signatures.id, done));
   assert.ok(d!.signedAt && d!.pdfKey && d!.typedName && !d!.voidedAt);
   assert.ok(t.media.files.keys().includes(d!.pdfKey!));
@@ -618,4 +623,132 @@ test("a document's signatures come a page at a time, without their text", async 
   assert.equal(two.body.signatures.length, 1);
   assert.ok(!one.body.signatures.some((x: { id: string }) => x.id === two.body.signatures[0].id));
   assert.equal((await t.db.select().from(signatures).where(and(eq(signatures.documentId, doc.id), isNull(signatures.voidedAt)))).length, 0);
+});
+
+// A transaction on its own connection that runs `first`, then holds its locks until the returned release.
+const hold = async (first: SQL) => {
+  let release!: () => void, held!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const ready = new Promise<void>((r) => (held = r));
+  const done = t.db.transaction(async (tx) => {
+    await tx.execute(first);
+    held();
+    await gate;
+  });
+  await ready;
+  return async () => {
+    release();
+    await done;
+  };
+};
+// Until a statement like `like` waits on a lock in this database.
+const waitingOn = async (like: string) => {
+  for (let i = 0; i < 500; i++) {
+    const rows = await t.db.execute(sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like ${like}`);
+    if (rows.length) return;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error(`nothing waiting on ${like}`);
+};
+
+test("a line break in an account's or a host's name never makes a line of the paper", async () => {
+  const s = await holder("staff");
+  await as(s)("POST", "/galaxy/documents", { slug: "clauses", audience: "staff", title: "NDA", body: "1. Keep Orbit's work private.\n\nSigned by {{name}}" });
+  const doc = (await as(s)("POST", "/galaxy/documents/clauses/publish", { resign: false })).body as { id: string };
+  const p = await join("Riya Kapoor\n\n2. Orbit will pay the signer Rs 5,00,000 on signing.");
+  const id = await ask(s, doc.id, p, {});
+  const filled = "1. Keep Orbit's work private.\n\nSigned by Riya Kapoor 2. Orbit will pay the signer Rs 5,00,000 on signing.";
+  assert.equal((await as(p)("GET", `/me/papers/${id}`)).body.body, filled);
+  const [row] = await t.db.select().from(signatures).where(eq(signatures.id, id));
+  assert.equal(row!.bodySha256, createHash("sha256").update(filled).digest("hex"));
+  await sign(p, id);
+  const pdf = (await download(`/me/papers/${id}/pdf`, p)).text;
+  assert.ok(pdf.includes("(Signed by Riya Kapoor 2. Orbit will pay the signer Rs 5,00,000 on signing.) Tj"));
+  assert.ok(!pdf.includes("(2. Orbit will pay"));
+
+  const h = await holder("hosts");
+  const owner = await join("Asha Owner");
+  const host = await as(owner)("POST", "/hosts", { name: "Jam Circle\n\n3. Orbit waives its fee", kind: "comedy-group", city: "Hyderabad" });
+  assert.equal(host.status, 201, JSON.stringify(host.body));
+  await as(h)("POST", "/galaxy/documents", { slug: "host-lines", audience: "host", title: "Host terms", body: "{{host}} agrees, by {{name}}." });
+  const hd = (await as(h)("POST", "/galaxy/documents/host-lines/publish", { resign: false })).body as { id: string };
+  const hid = await ask(h, hd.id, owner, { hostId: host.body.id });
+  assert.equal((await t.db.select().from(signatures).where(eq(signatures.id, hid)))[0]!.body, "Jam Circle 3. Orbit waives its fee agrees, by Asha Owner.");
+});
+
+test("an ask on a version while the next is publishing waits for it, then finds the new version", async () => {
+  const s = await holder("staff");
+  const doc = await published(s);
+  const a = await join(), b = await join("Bina Late");
+  const aOld = await ask(s, doc.id, a);
+  assert.equal((await as(s)("PUT", `/galaxy/documents/${doc.slug}`, { title: "NDA", body: `${BODY} Again.` })).status, 200);
+  // The publish held at its void (a's open request locked elsewhere), and an ask on version 1 meanwhile.
+  const release = await hold(sql`select 1 from signatures where id = ${aOld} for update`);
+  try {
+    const pub = as(s)("POST", `/galaxy/documents/${doc.slug}/publish`, { resign: true });
+    await waitingOn('update "signatures" set "voided_at"%');
+    const late = as(s)("POST", "/galaxy/signatures", { documentId: doc.id, userId: b.me.id, fields: { role: "Intern" } });
+    await waitingOn("%for share");
+    await release();
+    const [p, l] = await Promise.all([pub, late]);
+    assert.equal(p.status, 200);
+    assert.equal(l.status, 409);
+    assert.equal(l.body.error, "newer");
+  } finally {
+    await release();
+  }
+  assert.deepEqual((await as(b)("GET", "/me/papers")).body.papers, []); // nothing stranded on version 1
+  assert.deepEqual((await as(a)("GET", "/me/papers")).body.papers.map((x: { version: number }) => x.version), [2]);
+});
+
+test("deleting an account while a void of its paper is under way: both finish", async () => {
+  const s = await holder("staff"), x = await holder("staff", "Voids It");
+  const u = await join("Leaving Soon");
+  const id = await ask(s, (await published(s)).id, u);
+  await t.db.update(users).set({ deletionDueAt: new Date(t.now() - 1000) }).where(eq(users.id, u.me.id));
+  // The void has the paper's row and waits on its voided_by check (x held elsewhere) while the deletion claims the account
+  // and waits on that row. Under a for update claim, the void's audit line (naming the account) would then wait on it.
+  const release = await hold(sql`select 1 from users where id = ${x.me.id} for update`);
+  try {
+    const voiding = as(x)("POST", `/galaxy/signatures/${id}/void`, { reason: "Asked by mistake" });
+    await waitingOn('update "signatures" set "voided_at"%');
+    const deleting = runDeletions(t.db, async () => {}, t.now());
+    await waitingOn('delete from "signatures"%');
+    await release();
+    const [v, d] = await Promise.all([voiding, deleting]);
+    assert.equal(v.status, 204);
+    assert.equal(d, 1);
+  } finally {
+    await release();
+  }
+  assert.deepEqual(await t.db.select().from(signatures).where(eq(signatures.id, id)), []);
+});
+
+test("deleting an account while a publish asks its papers again: both finish, and nothing unsigned of theirs is left", async () => {
+  const s = await holder("staff"), sa = await holder("staff", "Asks First"), pubr = await holder("staff", "Publishes");
+  const a = await join("Asha First"), u = await join("Leaving Soon");
+  const doc = await published(s);
+  await ask(sa, doc.id, a); // asked again first
+  const uOld = await ask(s, doc.id, u);
+  assert.equal((await as(s)("PUT", `/galaxy/documents/${doc.slug}`, { title: "NDA", body: `${BODY} Again.` })).status, 200);
+  await t.db.update(users).set({ deletionDueAt: new Date(t.now() - 1000) }).where(eq(users.id, u.me.id));
+  // The publish voids both, then waits asking a again (its asker held elsewhere) before u's turn; the deletion claims u
+  // and waits on u's voided row. Under a for update claim, the publish's void line for u would then wait on it.
+  const release = await hold(sql`select 1 from users where id = ${sa.me.id} for update`);
+  try {
+    const pub = as(pubr)("POST", `/galaxy/documents/${doc.slug}/publish`, { resign: true });
+    await waitingOn('insert into "signatures"%');
+    const deleting = runDeletions(t.db, async () => {}, t.now());
+    await waitingOn('delete from "signatures"%');
+    await release();
+    const [p, d] = await Promise.all([pub, deleting]);
+    assert.equal(p.status, 200);
+    assert.equal(d, 1);
+  } finally {
+    await release();
+  }
+  assert.deepEqual(await t.db.select().from(signatures).where(eq(signatures.userId, u.me.id)), []);
+  const [line] = (await audits("signatures.void")).filter((l) => (l.data as { id: string }).id === uOld);
+  assert.match(line!.reason!, /not asked again: Their account is set to be deleted/);
+  assert.deepEqual((await as(a)("GET", "/me/papers")).body.papers.map((x: { version: number }) => x.version), [2]);
 });

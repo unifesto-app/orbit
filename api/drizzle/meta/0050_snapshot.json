@@ -1,5 +1,5 @@
 {
-  "id": "b1fd23b2-e829-466e-90d7-5ac25636ff09",
+  "id": "6e63e743-39e8-44bb-84d5-238ef47b05c1",
   "prevId": "d4f79dc0-3e9d-4506-8f20-f2ef652f01f9",
   "version": "7",
   "dialect": "postgresql",
@@ -6728,6 +6728,34 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "signatures_one_open": {
+          "name": "signatures_one_open",
+          "columns": [
+            {
+              "expression": "document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "coalesce(\"host_id\", '00000000-0000-0000-0000-000000000000'::uuid)",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"signatures\".\"signed_at\" is null and \"signatures\".\"voided_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
