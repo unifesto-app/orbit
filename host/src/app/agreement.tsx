@@ -50,11 +50,27 @@ export default function Agreement() {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [signed, setSigned] = useState(false); // till the read after it lands, so Sign can't go twice
   const working = useRef(false);
   const d = a.data;
   const paper = d?.paper;
+  // A new paper (a newer version, or one staff sent) starts afresh: no code sent for it yet. Set while rendering, as
+  // @orbit/mobile/load does for its key.
+  const [shown, setShown] = useState(paper?.id);
+  if (shown !== paper?.id) {
+    setShown(paper?.id);
+    setSentTo(null);
+    setCode('');
+    setSigned(false);
+  }
 
-  // One request at a time; what went wrong shows under the fields.
+  // Signed: read again, and the signed version shows.
+  const done = () => {
+    setSigned(true);
+    a.reload();
+  };
+  // One request at a time; what went wrong shows under the fields. Signed meanwhile counts as signed; a paper that
+  // changed or went (a newer version, withdrawn) is read again.
   async function run<T>(go: () => Promise<Result<T>>) {
     if (working.current) return null;
     working.current = true;
@@ -63,21 +79,28 @@ export default function Agreement() {
     const r = await go();
     working.current = false;
     setBusy(false);
-    if (!r.ok) setSaid(r.error.message);
-    return r.ok ? r.data : null;
+    if (r.ok) return r.data;
+    if (r.error.error === 'signed') done();
+    else if (r.status === 404 || r.error.error === 'newer' || r.error.error === 'notOpen') {
+      setSentTo(null);
+      setCode('');
+      setSaid('The agreement changed meanwhile, so here it is again. Read it, then sign.');
+      a.reload();
+    } else setSaid(r.error.message);
+    return null;
   }
   const send = async () => {
     const r = await run(() => api.authed<{ phone: string }>('POST', `/me/papers/${paper!.id}/code`));
     if (r) setSentTo(r.phone);
   };
   const sign = async () => {
-    if (await run(() => api.authed('POST', `/me/papers/${paper!.id}`, { name: name.trim(), code }))) a.reload(); // now current: the signed version shows
+    if (await run(() => api.authed('POST', `/me/papers/${paper!.id}`, { name: name.trim(), code }))) done();
     else setCode('');
   };
   const mine = !!paper && d!.owner;
   const foot = mine ? (
     sentTo ? (
-      <Wide label={busy ? 'Signing…' : 'Sign'} disabled={busy || code.length !== 6 || name.trim().length < 2} onPress={() => void sign()} />
+      <Wide label={signed ? 'Signed' : busy ? 'Signing…' : 'Sign'} disabled={busy || signed || code.length !== 6 || name.trim().length < 2} onPress={() => void sign()} />
     ) : (
       <Wide label={busy ? 'Sending…' : 'Get the code'} disabled={busy || name.trim().length < 2} onPress={() => void send()} />
     )
