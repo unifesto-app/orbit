@@ -30,7 +30,7 @@ const join = async (name = "Riya Kapoor"): Promise<P> => {
 const as = (u: P) => (m: string, path: string, body?: unknown) => t.call(m, path, body, u.access);
 const holder = async (feature: StaffFeature, name = "Meera Rao") => {
   const s = await join(name);
-  await t.db.insert(staffGrants).values({ userId: s.me.id, feature, addedBy: s.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  await t.db.insert(staffGrants).values({ userId: s.me.id, roleId: t.roles[feature], addedBy: s.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
   return s;
 };
 let slugs = 0;

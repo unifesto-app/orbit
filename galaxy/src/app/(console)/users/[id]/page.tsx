@@ -1,4 +1,4 @@
-import type { StaffFeature } from "@orbit/contract";
+import type { StaffFeature, StaffRole } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -62,6 +62,7 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   const p = r.data;
   const features = viewer.ok ? [...(viewer.data.staff?.features ?? [])] : [];
+  const roles = features.includes("staff") ? await read<StaffRole[]>("/galaxy/staff/roles") : null; // what Give access offers
   const verified = (yes: boolean) => <span className={ui.secondary}>{yes ? "Verified" : "Not verified"}</span>;
 
   return (
@@ -184,7 +185,7 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
 
       {viewer.ok && viewer.data.id !== p.id && (
         <Container title="Actions">
-          <PersonActions person={p} features={features} stack />
+          <PersonActions person={p} features={features} roles={roles?.ok ? roles.data : []} stack />
           {p.roomBarredAt && features.includes("queues") && <Act label="Lift bar from rooms" action={unbarFromRooms} hidden={{ id: p.id }} who="Staff see this" />}
         </Container>
       )}

@@ -401,9 +401,9 @@ const SAMPLES: Partial<Record<NoticeKind, Record<string, unknown>>> = {
   slotConfirmed: { claimId: "c", hostId: "h", hostName: "Turf 9", station: "5-a-side", start: "2026-11-26T12:30:00.000Z", count: 1, code: "K7QX2M4P" },
   slotFreedAgain: { alertId: "a", hostId: "h", venueId: "h", hostName: "Turf 9", station: "5-a-side", start: "2026-11-26T12:30:00.000Z" },
   slotBooked: { claimId: "c", hostId: "h", hostName: "Turf 9", station: "5-a-side", start: "2026-11-26T12:30:00.000Z", count: 1 },
-  staffGrantAdded: { userId: "u", features: ["people", "hosts"], reason: "New hire", by: "b", startsAt: null, grants: ["g"] },
-  staffGrantStarted: { userId: "u", feature: "people", reason: "New hire", by: "b" },
-  staffGrantEnded: { userId: "u", feature: "people", reason: "Left", by: "b" },
+  staffGrantAdded: { userId: "u", roles: ["Support", "Finance"], reason: "New hire", by: "b", startsAt: null, grants: ["g"] },
+  staffGrantStarted: { userId: "u", role: "Support", reason: "New hire", by: "b" },
+  staffGrantEnded: { userId: "u", role: "Support", reason: "Left", by: "b" },
   staffRiskyAction: { action: "people.suspend", userId: "u", reason: "Spam", by: "b" },
   staffHeavyPaging: { by: "b", pages: 200 },
 };

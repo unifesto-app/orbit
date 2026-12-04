@@ -239,10 +239,20 @@ export async function setEventActs(_: Done, f: FormData) {
 }
 
 // ─── Staff ───
-export async function grantFeatures(_: Done, f: FormData) {
-  const features = f.getAll("feature").map(String);
-  if (!features.length) return { error: "Pick at least one feature." };
-  return run("POST", "/galaxy/staff/grants", { userId: text(f, "userId"), features, reason: text(f, "reason") });
+export async function grantRoles(_: Done, f: FormData) {
+  const roleIds = f.getAll("roleId").map(String);
+  if (!roleIds.length) return { error: "Pick at least one role." };
+  return run("POST", "/galaxy/staff/grants", { userId: text(f, "userId"), roleIds, reason: text(f, "reason") });
+}
+// Roles are the platform owner's to make, edit and retire; the API refuses anyone else.
+const role = (f: FormData) => ({ name: text(f, "name"), permissions: f.getAll("permission").map(String), reason: text(f, "reason") });
+export async function saveRole(_: Done, f: FormData) {
+  const b = role(f);
+  if (!b.permissions.length) return { error: "Tick at least one permission." };
+  return f.get("id") ? run("PATCH", `/galaxy/staff/roles/${path(f, "id")}`, b) : run("POST", "/galaxy/staff/roles", b);
+}
+export async function retireRole(_: Done, f: FormData) {
+  return run("PATCH", `/galaxy/staff/roles/${path(f, "id")}`, { retire: true, reason: text(f, "reason") });
 }
 export async function confirmGrant(_: Done, f: FormData) {
   return run("POST", `/galaxy/staff/grants/${path(f, "id")}/confirm`, { reason: text(f, "reason") });

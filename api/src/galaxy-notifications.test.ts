@@ -25,7 +25,7 @@ const join = async (): Promise<P> => {
 };
 const as = (u: P) => (m: string, path: string, body?: unknown) => t.call(m, path, body, u.access);
 const give = async (u: P, feature: "platform" | "people") =>
-  t.db.insert(staffGrants).values({ userId: u.me.id, feature, addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  t.db.insert(staffGrants).values({ userId: u.me.id, roleId: t.roles[feature], addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
 const token = () => `secret-token-${++n}`;
 const addDevice = async (u: P) => assert.equal((await as(u)("PUT", "/me/push-device", { app: "orbit", platform: "ios", env: "sandbox", token: token() })).status, 204);
 const rowsOf = (userId: string, kind: string) => t.db.select().from(deliveries).where(and(eq(deliveries.userId, userId), eq(deliveries.kind, kind)));

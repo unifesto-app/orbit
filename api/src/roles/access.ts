@@ -2,7 +2,7 @@ import { and, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-o
 import { createMiddleware } from "hono/factory";
 import { type NoticeKind, type Roles, STAFF_FEATURES, type StaffFeature, type Team } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { auditLog, hosts, staffGrants, teamRoles, users } from "../db/schema.ts";
+import { auditLog, hosts, staffGrants, staffRoles, teamRoles, users } from "../db/schema.ts";
 import type { User } from "../auth/sessions.ts";
 import { type Env, fail, isUuid, type Notify } from "../http.ts";
 import { ownerOnly } from "../hosts/rules.ts";
@@ -12,17 +12,25 @@ import { type Actor, holds, INVITE_DAYS } from "./rules.ts";
 // true or false when lift_to is null.
 export const ownerOnlySql = sql`(${hosts.status} = 'archived' or (${hosts.status} = 'suspended' and ${hosts.liftTo} is not distinct from 'archived'))`;
 
-// A person's roles, read from the tables on every request, never from a token, so taking one away is immediate.
+// A person's roles, read from the tables on every request, never from a token, so taking one away, or editing or
+// retiring a role, is immediate.
 
-export const activeFeatures = async (db: Db, userId: string, now: number) =>
-  (
-    await db
-      .select({ feature: staffGrants.feature })
-      .from(staffGrants)
-      .where(and(eq(staffGrants.userId, userId), isNull(staffGrants.endedAt), isNotNull(staffGrants.startsAt), lte(staffGrants.startsAt, new Date(now))))
-  ).map((r) => r.feature);
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
-export async function actorOf(db: Db, u: User, now: number): Promise<Actor> {
+// Grants that have started and not ended, on roles that aren't retired.
+const started = (at: Date) => and(isNull(staffGrants.endedAt), isNotNull(staffGrants.startsAt), lte(staffGrants.startsAt, at), isNull(staffRoles.endedAt));
+
+// The permissions a person holds through their roles, each once, in STAFF_FEATURES order.
+export const activeFeatures = async (db: Db | Tx, userId: string, now: number) => {
+  const rows = await db
+    .selectDistinct({ f: sql<string>`unnest(${staffRoles.permissions})` })
+    .from(staffGrants)
+    .innerJoin(staffRoles, eq(staffRoles.id, staffGrants.roleId))
+    .where(and(eq(staffGrants.userId, userId), started(new Date(now))));
+  return STAFF_FEATURES.filter((f) => rows.some((r) => r.f === f));
+};
+
+export async function actorOf(db: Db | Tx, u: User, now: number): Promise<Actor> {
   return { id: u.id, owner: u.platformOwner, features: u.platformOwner ? STAFF_FEATURES : await activeFeatures(db, u.id, now) };
 }
 
@@ -59,8 +67,6 @@ export const requireFeature = (db: Db, now: () => number, ...fs: StaffFeature[])
     c.set("actor", actor);
     await next();
   });
-
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 // The person's open seat on a host, if it has started.
 const seatOf = async (db: Db, hostId: string, userId: string) =>
@@ -112,13 +118,14 @@ export const onHost = async (db: Db | Tx, hostId: string, u: User, now: number) 
   return !!seat;
 };
 
-// Everyone who holds a feature: the platform owner, and active grants.
-export const holdersOf = async (db: Db, f: StaffFeature, at: Date) => {
+// Everyone who holds a feature: the platform owner, and active grants of a role that has it.
+export const holdersOf = async (db: Db | Tx, f: StaffFeature, at: Date) => {
   const owners = await db.select({ id: users.id }).from(users).where(eq(users.platformOwner, true));
   const granted = await db
-    .select({ id: staffGrants.userId })
+    .selectDistinct({ id: staffGrants.userId })
     .from(staffGrants)
-    .where(and(eq(staffGrants.feature, f), isNull(staffGrants.endedAt), isNotNull(staffGrants.startsAt), lte(staffGrants.startsAt, at)));
+    .innerJoin(staffRoles, eq(staffRoles.id, staffGrants.roleId))
+    .where(and(sql`${f} = any(${staffRoles.permissions})`, started(at)));
   return [...new Set([...owners, ...granted].map((r) => r.id))];
 };
 export const tell = async (notify: Notify, ids: string[], kind: NoticeKind, data: Record<string, unknown>, key?: string) => {

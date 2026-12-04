@@ -1,15 +1,15 @@
 import { and, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lte, ne, notLike, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
-import { GrantFeatures, InviteAdmin, Lift, type NoticeKind, readPhone, STAFF_FEATURES, type StaffFeature, StaffReason, StartHost, Suspend } from "@orbit/contract";
+import { EditRole, GrantRoles, InviteAdmin, Lift, type NoticeKind, readPhone, SaveRole, STAFF_FEATURES, type StaffFeature, StaffReason, StartHost, Suspend } from "@orbit/contract";
 import type { Store } from "../auth/store.ts";
 import type { Db } from "../db/index.ts";
-import { auditLog, hosts, hostSlugs, sessions, staffGrants, teamRoles, users } from "../db/schema.ts";
+import { auditLog, hosts, hostSlugs, sessions, staffGrants, staffRoles, teamRoles, users } from "../db/schema.ts";
 import { contactOf, type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
-import { activeFeatures, adminsOf, changeable, holdersOf, masked, holdIfUnanswered, liftHostsOf, person, type StaffEnv, requireFeature, teamOf as teamOf_, tell } from "./access.ts";
+import { activeFeatures, actorOf, adminsOf, changeable, holdersOf, masked, holdIfUnanswered, liftHostsOf, person, type StaffEnv, requireFeature, teamOf as teamOf_, tell } from "./access.ts";
 import { slugFor } from "../slugs.ts";
 import { isReview } from "../auth/review.ts";
 import { tellWaiting } from "../broadcasts.ts";
-import { acceptRule, addRule, confirmRule, confirmSeatRule, endRule, endSeatRule, expired, holds, INVITE_DAYS, suspendRule, waiting } from "./rules.ts";
+import { acceptRule, addRule, confirmRule, confirmSeatRule, endRule, endSeatRule, expired, holds, INVITE_DAYS, roleRule, suspendRule, waiting } from "./rules.ts";
 
 // Hosts and their teams, and Galaxy's staff and People tools (Orbit flows: Roles, Hosts and Galaxy).
 
@@ -32,6 +32,8 @@ const ERRORS: Record<string, [403 | 404 | 409, string]> = {
   notFound: [404, "That invite isn't for this account, or has gone."],
   notAccepted: [409, "They haven't accepted yet."],
   lapsed: [409, "That invite lapsed after 14 days. Send a new one."],
+  notOwner: [403, "Only the platform owner makes, edits and retires roles."],
+  inUse: [409, "People hold this role, or are waiting for it. Take it from each of them first."],
 };
 const refuse = (c: Context, error: string) => fail(c, ERRORS[error]![0], error, ERRORS[error]![1]);
 
@@ -280,23 +282,55 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
 
   // ---------- Galaxy: Platform › Staff ----------
   const staffOnly = requireFeature(db, now, "staff");
-  const grantById = async (id: string) => (isUuid(id) ? ((await db.select().from(staffGrants).where(eq(staffGrants.id, id)))[0] ?? null) : null);
+  const grantById = async (id: string) => {
+    if (!isUuid(id)) return null;
+    const [r] = await db
+      .select({ grant: staffGrants, role: { id: staffRoles.id, name: staffRoles.name, permissions: staffRoles.permissions } })
+      .from(staffGrants)
+      .innerJoin(staffRoles, eq(staffRoles.id, staffGrants.roleId))
+      .where(eq(staffGrants.id, id));
+    return r ? { ...r.grant, role: r.role } : null;
+  };
+  // Locks these people's rows, in id order so two changes never wait on each other. Every change to someone's staff
+  // access locks them before reading what they hold, so two changes to one person take turns, and each reads what the
+  // other committed. "No key update", not "update": it still makes them take turns, but doesn't block the foreign-key
+  // checks of audit rows and grants that name them, which deadlocked a confirm against a cancel of the same grant.
+  const lock = (tx: Tx, ids: string[]) => tx.select().from(users).where(inArray(users.id, ids)).orderBy(users.id).for("no key update");
+  // The acting holder of Staff, read again under that lock: access a change committed meanwhile took from them counts.
+  const actorNow = async (tx: Tx, actorId: string, others: string[] = []) => actorOf(tx, (await lock(tx, [actorId, ...others])).find((u) => u.id === actorId)!, now());
+  // Losing Staff takes the person's adds still waiting with it, so a holder removed for cause leaves nothing to confirm.
+  // Run after anything that may have taken Staff from them: they keep their adds while another role still gives it.
+  const dropAddsOf = async (tx: Tx, userIds: string[], by: string) => {
+    const dropped: string[] = [];
+    if (userIds.length) await lock(tx, userIds);
+    for (const userId of userIds) {
+      if ((await activeFeatures(tx, userId, now())).includes("staff")) continue;
+      const rows = await tx
+        .update(staffGrants)
+        .set({ endedAt: at(), endedBy: by })
+        .where(and(eq(staffGrants.addedBy, userId), isNull(staffGrants.endedAt), or(isNull(staffGrants.startsAt), gt(staffGrants.startsAt, at()))))
+        .returning({ id: staffGrants.id });
+      dropped.push(...rows.map((r) => r.id));
+    }
+    return dropped;
+  };
 
-  // GET /galaxy/staff: every open grant, waiting or active.
+  // GET /galaxy/staff: every open grant, waiting or active, with its role.
   app.get("/galaxy/staff", auth, staffOnly, async (c) => {
     const rows = await db
-      .select({ grant: staffGrants, name: users.name })
+      .select({ grant: staffGrants, name: users.name, role: { id: staffRoles.id, name: staffRoles.name, permissions: staffRoles.permissions } })
       .from(staffGrants)
       .innerJoin(users, eq(users.id, staffGrants.userId))
+      .innerJoin(staffRoles, eq(staffRoles.id, staffGrants.roleId))
       .where(isNull(staffGrants.endedAt))
       .orderBy(desc(staffGrants.addedAt));
     await db.transaction((tx) => audit(tx, { actorId: c.var.actor.id, action: "staff.list" }));
     return c.json(
-      rows.map(({ grant: g, name }) => ({
+      rows.map(({ grant: g, name, role }) => ({
         id: g.id,
         userId: g.userId,
         name,
-        feature: g.feature,
+        role,
         addedBy: g.addedBy,
         status: !g.startsAt ? "waitingConfirm" : g.startsAt.getTime() > now() ? "startsLater" : "active",
         startsAt: g.startsAt?.toISOString() ?? null,
@@ -304,9 +338,89 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
     );
   });
 
-  // POST /galaxy/staff/grants: give features. They wait for a second holder of Staff; the owner's start at once.
+  // GET /galaxy/staff/roles: the roles that aren't retired, each with how many hold it, waiting or started.
+  app.get("/galaxy/staff/roles", auth, staffOnly, async (c) => {
+    const rows = await db
+      .select({ id: staffRoles.id, name: staffRoles.name, permissions: staffRoles.permissions, holders: count(staffGrants.id) })
+      .from(staffRoles)
+      .leftJoin(staffGrants, and(eq(staffGrants.roleId, staffRoles.id), isNull(staffGrants.endedAt)))
+      .where(isNull(staffRoles.endedAt))
+      .groupBy(staffRoles.id)
+      .orderBy(sql`lower(${staffRoles.name})`);
+    return c.json(rows);
+  });
+
+  // Every change to a role is logged with before and after, and everyone with Staff is emailed. An edit also tells the
+  // role's holders: whoever it took Staff from (holders before it are those after it plus some of these), and whoever
+  // lost adds still waiting with it.
+  const roleTold = async (action: string, reason: string, by: string, also: string[] = []) =>
+    say([...new Set([...(await holders("staff")), ...also])], "staffRiskyAction", { action, reason, by });
+  const nameTaken = (c: Context) => fail(c, 409, "nameTaken", "There's already a role with that name.");
+
+  // POST /galaxy/staff/roles: make a role. The platform owner only.
+  app.post("/galaxy/staff/roles", auth, staffOnly, async (c) => {
+    const ok = roleRule(c.var.actor, "create");
+    if (!ok.ok) return refuse(c, ok.error);
+    const b = await parse(c, SaveRole);
+    if (!b) return invalid(c);
+    try {
+      const role = await db.transaction(async (tx) => {
+        const [r] = await tx.insert(staffRoles).values({ name: b.name, permissions: b.permissions, createdBy: c.var.actor.id, createdAt: at(), updatedAt: at() }).returning();
+        await audit(tx, { actorId: c.var.actor.id, action: "staff.role.create", reason: b.reason, data: { roleId: r!.id, before: null, after: { name: r!.name, permissions: r!.permissions } } });
+        return r!;
+      });
+      await roleTold("staff.role.create", b.reason, c.var.actor.id);
+      return c.json({ id: role.id, name: role.name, permissions: role.permissions, holders: 0 }, 201);
+    } catch (e) {
+      if (taken(e)) return nameTaken(c);
+      throw e;
+    }
+  });
+
+  // PATCH /galaxy/staff/roles/:id: rename it or change its permissions, which reaches every holder on their next
+  // request; or retire it, once nobody holds it. The platform owner only.
+  app.patch("/galaxy/staff/roles/:id", auth, staffOnly, async (c) => {
+    const b = await parse(c, EditRole);
+    if (!b) return invalid(c);
+    const id = c.req.param("id");
+    if (!isUuid(id)) return nothing(c);
+    const retire = "retire" in b;
+    const action = retire ? "staff.role.retire" : "staff.role.edit";
+    try {
+      const done = await db.transaction(async (tx) => {
+        // Locked: a grant of it given meanwhile is counted here, or waits and then finds it retired.
+        const [role] = await tx.select().from(staffRoles).where(eq(staffRoles.id, id)).for("update");
+        if (!role) return null;
+        const holding = (await tx.select({ userId: staffGrants.userId }).from(staffGrants).where(and(eq(staffGrants.roleId, id), isNull(staffGrants.endedAt)))).map((g) => g.userId);
+        const ok = roleRule(c.var.actor, retire ? "retire" : "edit", { endedAt: role.endedAt, openGrants: holding.length });
+        if (!ok.ok) return ok;
+        const [after] = await tx
+          .update(staffRoles)
+          .set(retire ? { endedAt: at(), updatedAt: at() } : { name: b.name, permissions: b.permissions, updatedAt: at() })
+          .where(eq(staffRoles.id, id))
+          .returning();
+        const alsoEnded = retire ? [] : await dropAddsOf(tx, holding, c.var.actor.id);
+        await audit(tx, {
+          actorId: c.var.actor.id,
+          action,
+          reason: b.reason,
+          data: { roleId: id, before: { name: role.name, permissions: role.permissions }, after: retire ? null : { name: after!.name, permissions: after!.permissions }, alsoEnded },
+        });
+        return { ok: true as const, role: after!, holders: holding.length, holding };
+      });
+      if (!done) return nothing(c);
+      if (!done.ok) return refuse(c, done.error);
+      await roleTold(action, b.reason, c.var.actor.id, done.holding);
+      return c.json({ id: done.role.id, name: done.role.name, permissions: done.role.permissions, holders: done.holders });
+    } catch (e) {
+      if (taken(e)) return nameTaken(c);
+      throw e;
+    }
+  });
+
+  // POST /galaxy/staff/grants: give roles, one grant each. They wait for a second holder of Staff; the owner's start at once.
   app.post("/galaxy/staff/grants", auth, staffOnly, async (c) => {
-    const b = await parse(c, GrantFeatures);
+    const b = await parse(c, GrantRoles);
     if (!b) return invalid(c);
     const [target] = await db.select().from(users).where(and(eq(users.id, b.userId), isNull(users.deletedAt)));
     if (!target) return fail(c, 404, "notFound", "No account with that id.");
@@ -314,20 +428,34 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
     if (isReview(target)) return fail(c, 409, "reviewAccount", "That's a demo account for app review. It can't have staff access.");
     const ok = addRule(c.var.actor, { id: target.id, owner: target.platformOwner }, now());
     if (!ok.ok) return refuse(c, ok.error);
+    const ids = [...new Set(b.roleIds)];
     try {
       const made = await db.transaction(async (tx) => {
+        // Shared locks: a role retired meanwhile isn't given, and one being retired waits to count these grants.
+        const roles = await tx
+          .select({ id: staffRoles.id, name: staffRoles.name, permissions: staffRoles.permissions })
+          .from(staffRoles)
+          .where(and(inArray(staffRoles.id, ids), isNull(staffRoles.endedAt)))
+          .for("share");
+        if (roles.length !== ids.length) return null;
+        // After the roles, as an edit locks its role before its holders.
+        const again = addRule(await actorNow(tx, c.var.actor.id), { id: target.id, owner: target.platformOwner }, now());
+        if (!again.ok) return again;
         const rows = await tx
           .insert(staffGrants)
-          .values(b.features.map((feature) => ({ userId: target.id, feature, addedBy: c.var.actor.id, addedAt: at(), startsAt: ok.startsAt })))
+          .values(roles.map((r) => ({ userId: target.id, roleId: r.id, addedBy: c.var.actor.id, addedAt: at(), startsAt: ok.startsAt })))
           .returning();
-        await audit(tx, { actorId: c.var.actor.id, action: "staff.grant", targetUser: target.id, reason: b.reason, data: { features: b.features, startsAt: ok.startsAt } });
-        return rows;
+        await audit(tx, { actorId: c.var.actor.id, action: "staff.grant", targetUser: target.id, reason: b.reason, data: { roles, startsAt: ok.startsAt } });
+        return { ok: true as const, rows, roles };
       });
-      await say(await holders("staff"), "staffGrantAdded", { userId: target.id, features: b.features, reason: b.reason, by: c.var.actor.id, startsAt: ok.startsAt?.toISOString() ?? null, grants: made.map((g) => g.id) });
+      if (!made) return fail(c, 404, "noRole", "That role has been retired, or isn't there. Reload and pick again.");
+      if (!made.ok) return refuse(c, made.error);
+      const names = made.roles.map((r) => r.name);
+      await say(await holders("staff"), "staffGrantAdded", { userId: target.id, roles: names, reason: b.reason, by: c.var.actor.id, startsAt: ok.startsAt?.toISOString() ?? null, grants: made.rows.map((g) => g.id) });
       if (ok.startsAt) await tellWaiting(db, notify, target.id, at());
-      return c.json(made.map((g) => ({ id: g.id, feature: g.feature, status: g.startsAt ? "active" : "waitingConfirm" })), 201);
+      return c.json(made.rows.map((g) => ({ id: g.id, roleId: g.roleId, status: g.startsAt ? "active" : "waitingConfirm" })), 201);
     } catch (e) {
-      if (taken(e)) return fail(c, 409, "hasFeature", "They already have, or are waiting for, one of those features.");
+      if (taken(e)) return fail(c, 409, "hasRole", "They already have, or are waiting for, one of those roles.");
       throw e;
     }
   });
@@ -341,21 +469,24 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
     const ok = confirmRule(c.var.actor, g);
     if (!ok.ok) return refuse(c, ok.error);
     const done = await db.transaction(async (tx) => {
+      const again = confirmRule(await actorNow(tx, c.var.actor.id), g);
+      if (!again.ok) return again;
       const [row] = await tx
         .update(staffGrants)
         .set({ confirmedBy: c.var.actor.id, startsAt: at() })
         .where(and(eq(staffGrants.id, g.id), isNull(staffGrants.startsAt), isNull(staffGrants.endedAt)))
         .returning();
-      if (row) await audit(tx, { actorId: c.var.actor.id, action: "staff.confirm", targetUser: g.userId, reason: b.reason, data: { feature: g.feature } });
-      return row;
+      if (!row) return { ok: false as const, error: "notWaiting" };
+      await audit(tx, { actorId: c.var.actor.id, action: "staff.confirm", targetUser: g.userId, reason: b.reason, data: { role: g.role } });
+      return again;
     });
-    if (!done) return refuse(c, "notWaiting");
-    await say(await holders("staff"), "staffGrantStarted", { userId: g.userId, feature: g.feature, reason: b.reason, by: c.var.actor.id });
+    if (!done.ok) return refuse(c, done.error);
+    await say(await holders("staff"), "staffGrantStarted", { userId: g.userId, role: g.role.name, reason: b.reason, by: c.var.actor.id });
     await tellWaiting(db, notify, g.userId, at());
     return c.json({ id: g.id, status: "active" });
   });
 
-  // DELETE /galaxy/staff/grants/:id: take a feature away, or cancel one still waiting. At once.
+  // DELETE /galaxy/staff/grants/:id: take a role away, or cancel one still waiting. At once.
   app.delete("/galaxy/staff/grants/:id", auth, staffOnly, async (c) => {
     const b = await parse(c, StaffReason);
     if (!b) return invalid(c);
@@ -364,26 +495,21 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
     const ok = endRule(c.var.actor, g);
     if (!ok.ok) return refuse(c, ok.error);
     const ended = await db.transaction(async (tx) => {
+      // The person losing it is locked with the actor, before the end, so a second change to them waits for this one.
+      const again = endRule(await actorNow(tx, c.var.actor.id, [g.userId]), g);
+      if (!again.ok) return again;
       const [row] = await tx
         .update(staffGrants)
         .set({ endedAt: at(), endedBy: c.var.actor.id })
         .where(and(eq(staffGrants.id, g.id), isNull(staffGrants.endedAt)))
         .returning();
-      if (!row) return null;
-      // Losing Staff takes their adds still waiting with it, so a holder removed for cause leaves nothing to confirm.
-      const dropped =
-        g.feature === "staff"
-          ? await tx
-              .update(staffGrants)
-              .set({ endedAt: at(), endedBy: c.var.actor.id })
-              .where(and(eq(staffGrants.addedBy, g.userId), isNull(staffGrants.endedAt), or(isNull(staffGrants.startsAt), gt(staffGrants.startsAt, at()))))
-              .returning({ id: staffGrants.id })
-          : [];
-      await audit(tx, { actorId: c.var.actor.id, action: "staff.end", targetUser: g.userId, reason: b.reason, data: { feature: g.feature, alsoEnded: dropped.map((d) => d.id) } });
-      return row;
+      if (!row) return { ok: false as const, error: "notOpen" };
+      const alsoEnded = await dropAddsOf(tx, [g.userId], c.var.actor.id);
+      await audit(tx, { actorId: c.var.actor.id, action: "staff.end", targetUser: g.userId, reason: b.reason, data: { role: g.role, alsoEnded } });
+      return again;
     });
-    if (!ended) return refuse(c, "notOpen");
-    await say([...new Set([...(await holders("staff")), g.userId])], "staffGrantEnded", { userId: g.userId, feature: g.feature, reason: b.reason, by: c.var.actor.id });
+    if (!ended.ok) return refuse(c, ended.error);
+    await say([...new Set([...(await holders("staff")), g.userId])], "staffGrantEnded", { userId: g.userId, role: g.role.name, reason: b.reason, by: c.var.actor.id });
     return c.body(null, 204);
   });
 

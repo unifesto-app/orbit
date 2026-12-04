@@ -3,7 +3,8 @@ import { allCities } from "./cities.ts";
 
 // Roles (Orbit flows: Roles, settled 16 Nov 2026): a person's host teams and staff access, as the API sends them.
 
-// Orbit's staff: one Staff role with access feature by feature. The platform owner holds every feature.
+// Orbit's staff: each holds roles the platform owner makes, and a role is a set of these permissions. The platform
+// owner holds every one.
 export const STAFF_FEATURES = ["people", "hosts", "queues", "money", "platform", "staff"] as const;
 export const StaffFeature = z.enum(STAFF_FEATURES);
 export type StaffFeature = z.infer<typeof StaffFeature>;
@@ -57,5 +58,15 @@ export const Lift = z.object({ reason: z.string().trim().min(3).max(500) });
 
 // Galaxy, Platform › Staff. Each is a risky action, so each takes a written reason (Galaxy flow).
 const reason = z.string().trim().min(3).max(500);
-export const GrantFeatures = z.object({ userId: z.uuid(), features: z.array(StaffFeature).min(1), reason });
-export const StaffReason = z.object({ reason }); // confirming or taking away a feature
+export const GrantRoles = z.object({ userId: z.uuid(), roleIds: z.array(z.uuid()).min(1).max(50), reason });
+export const StaffReason = z.object({ reason }); // confirming or taking away a role, or retiring one
+// A role, made, renamed and retired by the platform owner only. Its permissions come back in STAFF_FEATURES order, once each.
+export const SaveRole = z.object({
+  name: z.string().trim().min(1).max(60),
+  permissions: z.array(StaffFeature).min(1).transform((ps) => STAFF_FEATURES.filter((f) => ps.includes(f))),
+  reason,
+});
+export const EditRole = z.union([SaveRole, StaffReason.extend({ retire: z.literal(true) })]); // PATCH: edit, or retire
+// GET /galaxy/staff/roles: the open roles; `holders`: people with it, waiting or started.
+export const StaffRole = z.object({ id: z.string(), name: z.string(), permissions: z.array(StaffFeature), holders: z.number() });
+export type StaffRole = z.infer<typeof StaffRole>;

@@ -31,8 +31,8 @@ const join = async (p = phone()) => {
 type P = Awaited<ReturnType<typeof join>>;
 const as = (u: P) => (m: string, path: string, body?: unknown) => t.call(m, path, body, u.access);
 const give = async (u: P, ...features: string[]) => {
-  for (const feature of features as any[])
-    await t.db.insert(staffGrants).values({ userId: u.me.id, feature, addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  for (const feature of features as (keyof typeof t.roles)[])
+    await t.db.insert(staffGrants).values({ userId: u.me.id, roleId: t.roles[feature], addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
 };
 const audits = async (action: string) => (await t.db.select().from(auditLog)).filter((a) => a.action === action);
 const staff = async () => {
