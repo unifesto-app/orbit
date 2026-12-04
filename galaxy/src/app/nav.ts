@@ -92,14 +92,11 @@ export const sections: { title: string; items: NavItem[] }[] = [
     ],
   },
   {
-    // Orbit the company: who works in Galaxy, hiring and the plan.
+    // Orbit the company: who works in Galaxy and the plan.
     title: "Company",
     items: [
       // Who has access to Galaxy, feature by feature, for holders of Staff.
       { label: "Staff", href: "/staff", needs: ["staff"] },
-      // heyorbit.in/careers' openings and who applied (owner, 22 Nov 2026: "careers page at heyorbit.in/careers, link
-      // to galaxy").
-      { label: "Careers", href: "/careers", needs: ["people"] },
       { label: "PM board", href: "/pm-board", needs: ["platform"] },
     ],
   },

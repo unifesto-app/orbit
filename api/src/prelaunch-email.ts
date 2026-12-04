@@ -47,7 +47,7 @@ export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 // or a sentence can't ride our email to an address nobody proved; anything else gets "You’re in."
 export const NAME = /^[\p{L}\p{M}][\p{L}\p{M}.'’-]{0,39}$/u;
 
-// The frame every Orbit email shares (the welcome below, careers-email.ts): the wordmark, the symbols in orbit, a
+// The frame every Orbit email shares (the welcome below): the wordmark, the symbols in orbit, a
 // heading, a line, anything in between, one button, then why they got it and the footer. `lead` and `middle` are HTML
 // the caller has made safe; the rest is escaped here.
 export function frame(

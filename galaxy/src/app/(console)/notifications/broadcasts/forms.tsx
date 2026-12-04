@@ -4,11 +4,11 @@ import { allCities } from "@orbit/contract";
 import { type ReactNode, startTransition, useActionState, useState, useTransition } from "react";
 import { ui } from "../../../ui";
 import act from "../../act.module.css";
-import styles from "../../careers/careers.module.css";
+import styles from "./forms.module.css";
 import { compose, confirmBroadcast } from "./actions";
 
 // The compose form. The audience is counted for the segment as it stands before Save is open; changing the segment asks
-// for a new count. Sent by hand (onSubmit), as Careers' form, so a refused save keeps everything typed.
+// for a new count. Sent by hand (onSubmit), so a refused save keeps everything typed.
 export function ComposeForm() {
   const [s, submit, pending] = useActionState(compose, {});
   const [segment, setSegment] = useState("all");
