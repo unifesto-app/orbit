@@ -28,8 +28,6 @@ export const sections: { title: string; items: NavItem[] }[] = [
       { label: "Analytics", href: "/analytics", needs: ["people"] },
       // Visits to heyorbit.in from the site's own log (owner, 19 Nov 2026: "Our own visit log").
       { label: "Website", href: "/website", needs: ["people"] },
-      // Coming Soon's waitlist until launch (owner, 17 Nov 2026: "create a page in galaxy web - prelaunch").
-      { label: "Prelaunch", href: "/prelaunch", needs: ["people"] },
     ],
   },
   {

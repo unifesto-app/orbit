@@ -1,5 +1,3 @@
-import { WAITLIST_CONTACT } from "@orbit/contract";
-
 // What the site says about itself, in one place: its address, its search description and who runs it.
 
 export const SITE = "https://heyorbit.in";
@@ -8,11 +6,8 @@ export const SITE = "https://heyorbit.in";
 // AI answers can say what it is. They name no place (owner, 21 Nov 2026: was "coming to Hyderabad").
 export const DESCRIPTION =
   "There’s more to life beyond the usual. Fests in one click, turf, courts and gaming by the hour, hackathons, meetups, and the comedians and bands you love, on Orbit.";
-export const WAITLIST_DESCRIPTION =
-  "Join the Orbit waitlist for fests in one click, turf, courts and gaming by the hour, hackathons, meetups, and the comedians and bands you love.";
 
-// Who Orbit is for, so the right people see themselves and the rest pass (owner, 19 Nov 2026), on the homepage and the
-// waitlist.
+// Who Orbit is for, so the right people see themselves and the rest pass (owner, 19 Nov 2026), on the homepage.
 export const FIT = [
   "You’ve said “there’s nothing to do this weekend” and didn’t quite believe it.",
   "You usually hear about the good stuff a day late.",
@@ -21,11 +16,11 @@ export const FIT = [
   "You want what’s on near you in one place, not spread across ten WhatsApp groups.",
 ];
 
-// One address with the welcome email (api/src/prelaunch-email.ts).
-export const CONTACT = WAITLIST_CONTACT;
-export const LEGAL_UPDATED = "22 November 2026";
-// Privacy alone changed on 23 Nov 2026 (Sentry joined who handles data for us); the terms did not.
-export const PRIVACY_UPDATED = "26 November 2026";
+// One address with Orbit's emails (their reply-to).
+export { CONTACT } from "@orbit/contract";
+export const LEGAL_UPDATED = "4 December 2026";
+// Both changed on 4 Dec 2026 (the waitlist removed).
+export const PRIVACY_UPDATED = "4 December 2026";
 
 // Orbit's accounts, for the footers and the structured data (owner, 18 Nov 2026: "add X account to web"); the X handle
 // also marks link previews on X as Orbit's.

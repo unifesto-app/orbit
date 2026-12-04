@@ -7,7 +7,6 @@ export function Foot({ className }: { className: string }) {
     <footer className={className}>
       <p>© 2027 Orbit</p>
       <nav>
-        <Link href="/waitlist">Waitlist</Link>
         {STORES_LIVE &&
           STORES.map(([name, , url]) => (
             <a key={name} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Get Orbit on ${name}`}>

@@ -36,8 +36,8 @@ export type SendResult =
 
 // `fixed`: App Store and Play reviewers' sign-in (auth/review.ts), passed by POST /auth/code only, for a review account's
 // email. That code is kept instead of a new one and goes nowhere; it's checked like any other, under the same limits.
-// `scope` keeps a code for one purpose: "" is sign-in's (keys unchanged), "waitlist:" the landing page's, so a waitlist
-// code never signs anyone in and never replaces a sign-in code on its way. The send and try limits stay shared.
+// `scope` keeps a code for one purpose: "" is sign-in's (keys unchanged), and a code in another scope (the old waitlist
+// had one; signing will) never signs anyone in and never replaces a sign-in code on its way. The limits stay shared.
 export async function sendCode(store: Store, send: Sender, secret: string, to: Contact, ip: string, policy: SendPolicy = OPEN, now = Date.now(), scope = "", fixed?: string): Promise<SendResult> {
   const id = idOf(to);
   // Open to a review account whatever the gate says, as the owner set it up.

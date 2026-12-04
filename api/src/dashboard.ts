@@ -56,10 +56,9 @@ export function dashboardRoutes({ db, secret, now = Date.now }: Deps) {
         // As Analytics counts: distinct people in the activity log, today, the last 7 IST days, the last 30.
         active: await activeCounts(db, at),
       };
-      body.waitlist = await counts(sql`interest`, sql`true`);
-      // As the Website page counts: a visitor is a visitor-day, a join is a visitor-day with the joined step.
+      // As the Website page counts: a visitor is a visitor-day.
       body.website = await one(
-        sql`select count(distinct (visitor, (at at time zone 'Asia/Kolkata')::date))::int as visitors, count(*)::int as views, (count(distinct (visitor, (at at time zone 'Asia/Kolkata')::date)) filter (where joined))::int as joined from visit where at >= ${week}`,
+        sql`select count(distinct (visitor, (at at time zone 'Asia/Kolkata')::date))::int as visitors, count(*)::int as views from visit where at >= ${week}`,
       );
     }
     if (has("hosts")) {

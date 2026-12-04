@@ -48,7 +48,7 @@ const ses = env.SES_REGION
   ? { from: env.EMAIL_FROM ?? "Orbit <no-reply@updates.heyorbit.in>", send: sesClient(env.SES_REGION), sendRaw: sesRawClient(env.SES_REGION) }
   : null;
 const email = ses ? emailSender(ses) : production ? undefined : logCode;
-// Other emails (the waitlist's welcome) go the same way; off production without SES they're only logged.
+// Notification emails (notifications.ts) go the same way; off production without SES they're only logged.
 const mail: Mail | undefined = ses ? sesMail(ses) : production ? undefined : async (to, m) => console.log(`[mail] ${to}: ${m.subject}`);
 const send = codeSender({ phone, email });
 const realSends = (phone && phone !== logCode) || (email && email !== logCode);
@@ -186,7 +186,7 @@ const proof: ProofConfig = {
 console.log(
   `[proof] ${proof.enforce ? "enforced" : "logged only"}: App Attest for ${proof.apple.appIds.join(", ")}, ` +
     `Play Integrity ${proof.play ? `for ${proof.play.packageNames.join(", ")}` : "not set up"}, ` +
-    `Turnstile ${proof.turnstile ? "on (the waitlist's code sends enforce it)" : "not set up"}`,
+    `Turnstile ${proof.turnstile ? "on" : "not set up"}`,
 );
 
 // Day-30 account deletions. ponytail: an hourly sweep until the job runner runs it nightly at 03:30 IST.
@@ -279,6 +279,6 @@ if (rz)
       .finally(() => (polling = false));
   }, 15 * 60_000).unref();
 
-serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, mail, sesTopic, razorpay: rz, ask }).fetch, port }, (info) => {
+serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, sesTopic, razorpay: rz, ask }).fetch, port }, (info) => {
   console.log(`orbit-api listening on :${info.port}`);
 });

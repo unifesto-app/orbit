@@ -1,10 +1,10 @@
-import { FEATURES, type Feature, WAITLIST_CONTACT } from "@orbit/contract";
+import { CONTACT } from "@orbit/contract";
 import { channels, palette, radius } from "@orbit/tokens";
 
-// The waitlist's welcome email (owner, 18 Nov 2026: "send them email, after joining the waitlist", "Design the email
-// using brand tokens"): the 3D wordmark and the symbols in orbit as pictures (email can't draw the SVG filters), the
-// person's name, what they picked, and the footer every list email needs. Colours come from @orbit/tokens; email
-// clients don't all take rgba, so the Stone tints are mixed onto Charcoal here. Tables and inline styles, for Outlook.
+// The frame every Orbit email shares (owner, 18 Nov 2026: "Design the email using brand tokens", first for the waitlist's
+// welcome): the 3D wordmark and the symbols in orbit as pictures (email can't draw the SVG filters), and the footer
+// every list email needs. Colours come from @orbit/tokens; email clients don't all take rgba, so the Stone tints are
+// mixed onto Charcoal here. Tables and inline styles, for Outlook.
 // The brand fonts lead each stack but aren't loaded (no Google Fonts call from anyone's inbox); most clients show the
 // fallback. Replies go to the contact address, not the no-reply sender.
 // Dark always, in the mail app's light and dark modes alike (owner, 18 Nov 2026: "keep it dark always"): it says it
@@ -43,12 +43,7 @@ const keepInline = (html: string) =>
 // Everything a person typed goes into the HTML escaped.
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-// The greeting uses the first name only when it looks like a name (letters, with . ' ’ -), so a "name" that is a link
-// or a sentence can't ride our email to an address nobody proved; anything else gets "You’re in."
-export const NAME = /^[\p{L}\p{M}][\p{L}\p{M}.'’-]{0,39}$/u;
-
-// The frame every Orbit email shares (the welcome below): the wordmark, the symbols in orbit, a
-// heading, a line, anything in between, one button, then why they got it and the footer. `lead` and `middle` are HTML
+// The wordmark, the symbols in orbit, a heading, a line, anything in between, one button, then why they got it and the footer. `lead` and `middle` are HTML
 // the caller has made safe; the rest is escaped here.
 export function frame(
   p: { subject: string; heading: string; lead: string; middle?: string; button?: { href: string; label: string }; why: string },
@@ -90,7 +85,7 @@ ${p.button ? `<tr><td class="px" style="padding:28px 32px 0">
 </td></tr>` : ""}
 <tr><td class="px" style="padding:40px 32px 0"><div style="height:1px;line-height:1px;font-size:0;${bg(hairline)}">&nbsp;</div></td></tr>
 <tr><td class="px" style="padding:20px 32px 0">${keep(`<p class="t2" style="margin:0;color:${text2};font:400 12px/1.6 ${body}">
-${esc(p.why).replace(WAITLIST_CONTACT, `<a class="t2" href="mailto:${WAITLIST_CONTACT}" style="color:${text2}">${WAITLIST_CONTACT}</a>`)}<br>
+${esc(p.why).replace(CONTACT, `<a class="t2" href="mailto:${CONTACT}" style="color:${text2}">${CONTACT}</a>`)}<br>
 <a class="t2" href="${site}/terms" style="color:${text2}">Terms</a> &middot; <a class="t2" href="${site}/privacy" style="color:${text2}">Privacy</a><br>
 © 2027 Orbit
 </p>`)}</td></tr>
@@ -99,53 +94,4 @@ ${esc(p.why).replace(WAITLIST_CONTACT, `<a class="t2" href="mailto:${WAITLIST_CO
 </table>
 </body>
 </html>`;
-}
-
-export function welcomeEmail(p: { name: string; features: Feature[] }, site = SITE) {
-  const token = p.name.trim().split(/\s+/)[0] ?? "";
-  const first = NAME.test(token) ? token : null;
-  const hello = first ? `You’re in, ${first}.` : "You’re in.";
-  const wants = p.features.map((f) => FEATURES[f]);
-  const subject = "You’re on the Orbit waitlist";
-  const lead = "You’re on the Orbit waitlist. We’ll let you know when Orbit opens.";
-  const why = `You’re getting this because you joined the Orbit waitlist at heyorbit.in. To leave it, write to ${WAITLIST_CONTACT}.`;
-
-  const chips = wants
-    .map(
-      (w) =>
-        // A Sage outline with light type, not a Sage fill: dark type on Sage can't be kept through Gmail's inversion.
-        `<span class="t1" style="display:inline-block;margin:0 6px 8px 0;padding:6px 12px;border:1px solid ${palette.sage};border-radius:${radius.pill}px;color:${text};font:500 13px/1.2 ${body}">${keepInline(esc(w))}</span>`,
-    )
-    .join(" "); // a space between, so clients that drop inline-block (Outlook on Windows) don't run the labels together
-
-  const html = frame(
-    {
-      subject,
-      heading: hello,
-      lead,
-      middle: chips
-        ? `<tr><td class="px" style="padding:28px 32px 12px">${keep(`<p class="t2" style="margin:0;color:${text2};font:500 13px/1.4 ${body}">You’d love</p>`)}</td></tr>
-<tr><td class="px" style="padding:0 32px">${chips}</td></tr>`
-        : "",
-      button: { href: "https://www.instagram.com/heyorbit.in", label: "Follow Orbit on Instagram" },
-      why,
-    },
-    site,
-  );
-
-  const plain = [
-    hello,
-    "",
-    lead,
-    ...(wants.length ? ["", `You’d love: ${wants.join(", ")}.`] : []),
-    "",
-    "There’s more to life beyond the usual.",
-    "Instagram: https://www.instagram.com/heyorbit.in",
-    "",
-    why,
-    `Terms: ${site}/terms · Privacy: ${site}/privacy`,
-    "© 2027 Orbit",
-  ].join("\n");
-
-  return { subject, html, text: plain, replyTo: WAITLIST_CONTACT };
 }

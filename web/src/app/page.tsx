@@ -1,13 +1,12 @@
 // Orbit's homepage (owner, 22 Nov 2026: "lets build Orbit's Homepage", then "redesign it based on mobile app"), drawn
-// with the app's own parts: the line in its orbits on Account's 4:3 glass panel with the Sage glow, the waitlist pill on
-// Home's dark glass gliding from the hero to the navbar and down to the foot (dock.tsx), Orbit's chat bubbles with the
-// orb, the app's screens drawn live as Apple shows its own (phone.tsx, gallery.tsx), the network across India
-// (network.tsx), and the 3D wordmark at the foot as on Account. Orbit isn't open yet, so every way in leads to /waitlist.
+// with the app's own parts: the line in its orbits on Account's 4:3 glass panel with the Sage glow, Orbit's chat bubbles
+// with the orb, the app's screens drawn live as Apple shows its own (phone.tsx, gallery.tsx), the network across India
+// (network.tsx), and the 3D wordmark at the foot as on Account. Orbit isn't open yet: the hero says "Opening soon", with
+// no button, until the store badges go on (owner, 4 Dec 2026, with the waitlist gone).
 // Copy is only what's already public: the line, llms.txt, the store listing's captions and the fit list.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { deepType, Defs, Orbits, Wordmark } from "./brand";
-import { Dock } from "./dock";
 import { Foot } from "./foot";
 import { Gallery } from "./gallery";
 import { Jump } from "./jump";
@@ -49,8 +48,8 @@ export default function Home() {
             </span>
           </h1>
         </div>
+        {!STORES_LIVE && <p className={styles.sub}>Opening soon</p>}
       </section>
-      <Dock />
 
       <div className={styles.column}>
         <Says
@@ -58,7 +57,7 @@ export default function Home() {
             <>
               <strong>Orbit isn’t open yet.</strong>{" "}
               Fests in one click, turf, courts and gaming by the hour, hackathons, meetups, and the comedians and bands
-              you love. Join the waitlist, and Orbit will say when it opens.
+              you love.
             </>,
           ]}
           answers={[
@@ -111,16 +110,11 @@ export default function Home() {
               ...FIT.map((line) => <span key={line}>{line}</span>),
               <span key="usual">If the usual is enough for you, Orbit probably isn’t. That’s fine too.</span>,
             ]}
-            answers={[["That’s me", "/waitlist"]]}
           />
         </section>
 
         <section className={styles.end}>
           <Wordmark className={styles.wordmark} />
-          {/* Where the gliding pill lands (dock.tsx's END), so it's the same pill. */}
-          <Link id="waitlist-end" href="/waitlist" className={styles.capsule}>
-            Join the waitlist
-          </Link>
           {STORES_LIVE && (
             <nav className={styles.stores} aria-label="Get the Orbit app">
               {STORES.map(([name, label, url]) => (
@@ -139,8 +133,8 @@ export default function Home() {
 }
 
 // Orbit talking, as in the app's chat and on Home: its bubbles on the left with the orb at the foot of the last, then
-// your answers as outlined bubbles on the right, here links.
-function Says({ said, answers }: { said: ReactNode[]; answers: [string, string][] }) {
+// your answers as outlined bubbles on the right, here jumps down the page.
+function Says({ said, answers }: { said: ReactNode[]; answers?: [string, `#${string}`][] }) {
   return (
     <div className={styles.says}>
       {said.map((s, i) => {
@@ -153,19 +147,15 @@ function Says({ said, answers }: { said: ReactNode[]; answers: [string, string][
           </div>
         );
       })}
-      <div className={styles.answers}>
-        {answers.map(([label, href]) =>
-          href.startsWith("#") ? (
-            <Jump key={label} href={href as `#${string}`} className={styles.answer}>
+      {answers && (
+        <div className={styles.answers}>
+          {answers.map(([label, href]) => (
+            <Jump key={label} href={href} className={styles.answer}>
               {label}
             </Jump>
-          ) : (
-            <Link key={label} href={href} className={styles.answer}>
-              {label}
-            </Link>
-          ),
-        )}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

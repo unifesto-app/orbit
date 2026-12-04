@@ -39,6 +39,8 @@ export const users = pgTable("users", {
   // Barred from every inRoom by staff (rooms.ts): can't join or be seen in any room until staff unbar them.
   inRoomBarredAt: at("in_room_barred_at"),
   inRoomBarredBy: uuid("in_room_barred_by").references((): AnyPgColumn => users.id),
+  // When they joined the heyorbit.in waitlist, merged by phone when the waitlist was removed (4 Dec 2026); null for everyone else.
+  waitlistedAt: at("waitlisted_at"),
   // An App Store or Play reviewer's account (auth/review.ts): which app's, one each. Only the seed sets it. Kept through a
   // deletion's scrub, so the row stays out of analytics.
   review: text("review", { enum: ["orbit", "launch", "station"] }).unique(),
@@ -741,30 +743,6 @@ export const passkeys = pgTable(
   (t) => [index().on(t.userId)],
 );
 
-// Prelaunch interest from the landing page (contract/src/prelaunch.ts): a name, a WhatsApp number a code proved, a
-// date of birth and the features wanted, with what the visit said about itself. Rows from before 18 Nov 2026 hold an
-// email only. Seen in Galaxy's Prelaunch by holders of People.
-export const interest = pgTable("interest", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  email: text("email"), // lowercased; where the welcome email went (the first waitlist's only field); not unique, as a family may share one
-  name: text("name"),
-  phone: text("phone").unique(), // +91…, proved by a WhatsApp code
-  dob: date("dob", { mode: "string" }),
-  features: jsonb("features").$type<string[]>(),
-  ip: text("ip"), // the API's own read of the visitor's address (http.ts, clientIp)
-  country: text("country"),
-  region: text("region"),
-  city: text("city"),
-  userAgent: text("user_agent"),
-  acceptLanguage: text("accept_language"),
-  referrer: text("referrer"),
-  utm: jsonb("utm").$type<Record<string, string>>(),
-  timezone: text("timezone"),
-  language: text("language"),
-  screen: text("screen"),
-  createdAt: at("created_at").notNull().defaultNow(),
-});
-
 // The site's own visit log (contract/src/visit.ts): one row per page view, keyed by the browser's view id. The visitor is
 // a code from a salt that changes daily; no address is kept. Rows older than 180 days are deleted (server.ts).
 export const visit = pgTable(
@@ -785,9 +763,6 @@ export const visit = pgTable(
     inp: integer("inp"),
     ttfb: integer("ttfb"),
     cls: doublePrecision("cls"),
-    started: boolean("started").notNull().default(false),
-    code: boolean("code").notNull().default(false),
-    joined: boolean("joined").notNull().default(false),
     applied: boolean("applied").notNull().default(false), // Careers' old Apply step; unused, a later PR drops it
   },
   (t) => [index("visit_at_idx").on(t.at)],

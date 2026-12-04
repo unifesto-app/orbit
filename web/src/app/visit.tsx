@@ -5,21 +5,19 @@ import { useReportWebVitals } from "next/web-vitals";
 import { useEffect } from "react";
 
 // The site's own visit log (contract visit.ts; owner, 19 Nov 2026: "website and pages analytics in galaxy web", "Our
-// own visit log"): a view when a page opens, "start" when the waitlist form is first touched, and on leaving (each time
-// the page is hidden) the time it was visible and its Core Web Vitals. No cookies. Sent to this site's own /v, which
-// passes them on to the API; a send that fails is dropped, never the page.
+// own visit log"): a view when a page opens, and on leaving (each time the page is hidden) the time it was visible and
+// its Core Web Vitals. No cookies. Sent to this site's own /v, which passes them on to the API; a send that fails is
+// dropped, never the page.
 
-let view: string | undefined; // the page view now open
-let started = false;
 const vitals: { lcp?: number; inp?: number; ttfb?: number; cls?: number } = {};
 
 // What the page itself can tell about the visit: where it came from, the link's utm_ tags, the time zone, language and
-// screen. Also sent with a join (waitlist/form.tsx).
-// A link's utm_ tags, kept for the rest of the visit: shared links land on the homepage, and the waitlist a click later
-// has none of its own. (The referrer needs no keeping: moves within the site leave document.referrer as it was.)
+// screen.
+// A link's utm_ tags, kept for the rest of the visit: shared links land on the homepage, and a page a click later has
+// none of its own. (The referrer needs no keeping: moves within the site leave document.referrer as it was.)
 let landingUtm: Record<string, string> | undefined;
 
-export function pageFacts() {
+function pageFacts() {
   const own = Object.fromEntries([...new URLSearchParams(location.search)].filter(([k]) => k.startsWith("utm_")).slice(0, 10).map(([k, v]) => [k.slice(0, 40), v.slice(0, 200)]));
   const utm = Object.keys(own).length ? own : landingUtm;
   landingUtm ??= utm;
@@ -39,16 +37,6 @@ function send(hit: object) {
   } catch {}
 }
 
-// The view the waitlist form sits on, for the API to mark "got a code" and "joined" (web actions.ts).
-export const viewId = () => view;
-
-// The first touch of the waitlist form on this view.
-export function formStarted() {
-  if (started || !view) return;
-  started = true;
-  send({ kind: "start", id: view });
-}
-
 // Kept for the leave hit; a stable function, so Next reports each metric once. Held inside the API's limits, so one odd
 // reading can't lose the whole hit.
 function report(m: { name: string; value: number }) {
@@ -62,8 +50,6 @@ export function Visit() {
   useEffect(() => {
     const id = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : null;
     if (!id) return;
-    view = id;
-    started = false;
     let visible = 0;
     let since = document.visibilityState === "visible" ? performance.now() : 0;
     send({ kind: "view", id, path, ...pageFacts() });

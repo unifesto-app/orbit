@@ -26,7 +26,6 @@ import { hostsRoutes } from "./hosts/routes.ts";
 import { requestsRoutes } from "./hosts/requests.ts";
 import { mediaRoutes } from "./media.ts";
 import { pmRoutes } from "./pm/routes.ts";
-import { prelaunchRoutes } from "./prelaunch.ts";
 import { contentRoutes } from "./content.ts";
 import { askRoutes } from "./ask.ts";
 import { galaxyNotificationsRoutes } from "./galaxy-notifications.ts";
@@ -76,7 +75,6 @@ export function createApp(deps?: Deps) {
     app.route("/", galaxyVenuesRoutes(deps));
     app.route("/", mediaRoutes(deps.media));
     app.route("/", pmRoutes(deps));
-    app.route("/", prelaunchRoutes(deps));
     app.route("/", visitRoutes(deps));
     app.route("/", contentRoutes(deps));
     app.route("/", askRoutes(deps));

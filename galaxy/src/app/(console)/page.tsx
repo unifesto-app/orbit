@@ -37,8 +37,8 @@ async function Body() {
   await connection(); // read on each visit: written to the audit log
   const r = await read<DashboardStats>("/galaxy/dashboard");
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
-  const { people, waitlist, website, hosts, events, bookings, revenue, staff } = r.data;
-  if (!people && !waitlist && !website && !hosts && !events && !bookings && !revenue && !staff)
+  const { people, website, hosts, events, bookings, revenue, staff } = r.data;
+  if (!people && !website && !hosts && !events && !bookings && !revenue && !staff)
     return (
       <Container title="Traction">
         <p className={ui.secondary}>Nothing here for your access yet: the Dashboard shows People, Hosts and events, Money and Staff numbers to those who hold them.</p>
@@ -101,18 +101,10 @@ async function Body() {
       </div>
 
       <div className={d.more}>
-        {waitlist && (
-          <Card title="Waitlist" href="/prelaunch">
-            <Small value={n(waitlist.total)} now={waitlist.week} before={waitlist.prevWeek} />
-            <p className={d.sub}>+{n(waitlist.week)} this week</p>
-          </Card>
-        )}
         {website && (
           <Card title="Visitors, 7 days" href="/website">
             <Small value={n(website.visitors)} />
-            <p className={d.sub}>
-              {n(website.views)} page views{website.visitors ? `, ${pct(website.joined, website.visitors)}% joined` : ""}
-            </p>
+            <p className={d.sub}>{n(website.views)} page views</p>
           </Card>
         )}
         {hosts && (

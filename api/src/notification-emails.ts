@@ -1,9 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { type Channel, EMAIL_SWITCHES, type EmailSwitch, fillVars, formatPrice, inboxApp, isMust, KINDS, type NoticeKind, WAITLIST_CONTACT, type Wording } from "@orbit/contract";
+import { type Channel, EMAIL_SWITCHES, type EmailSwitch, fillVars, formatPrice, inboxApp, isMust, KINDS, type NoticeKind, CONTACT, type Wording } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
 import { notificationTemplates } from "./db/schema.ts";
 import type { Tx } from "./http.ts";
-import { esc, frame } from "./prelaunch-email.ts";
+import { esc, frame } from "./email-frame.ts";
 
 // What each notification says, by email and in the inbox (notifications build plan, PR 1): the kinds the code calls
 // today, plus welcome. One line serves as the email's lead and the inbox row; where there is none, the subject is the
@@ -326,7 +326,7 @@ export function emailFor(kind: string, data: Data = {}, site = SITE, unsubscribe
   if (unsubscribe) html = html.replace(esc(unsubscribe.link), `<a class="t2" href="${esc(unsubscribe.link)}" style="color:inherit">${esc(unsubscribe.link)}</a>`);
   const text = [subject, ...(line ? ["", line] : []), "", why, `Terms: ${site}/terms · Privacy: ${site}/privacy`, "© 2027 Orbit"].join("\n");
   const headers = unsubscribe && { "List-Unsubscribe": `<${unsubscribe.link}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
-  return { subject, html, text, replyTo: WAITLIST_CONTACT, ...(headers ? { headers } : {}) };
+  return { subject, html, text, replyTo: CONTACT, ...(headers ? { headers } : {}) };
 }
 
 // `opens`: the app's Opens shape (app/src/inbox.ts), the catalog's target with its id from the data; null when the id

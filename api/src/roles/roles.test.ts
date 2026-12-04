@@ -239,9 +239,12 @@ test("people: list and detail", async () => {
   const d = await as(staff)("GET", `/galaxy/people/${a.me.id}`);
   assert.equal(d.status, 200);
   assert.equal(d.body.phone, e164(a.p));
+  assert.equal(d.body.waitlistedAt, null);
+  await t.db.update(users).set({ waitlistedAt: new Date("2026-11-18T06:30:00Z") }).where(eq(users.id, a.me.id)); // merged from the old waitlist
+  assert.equal((await as(staff)("GET", `/galaxy/people/${a.me.id}`)).body.waitlistedAt, "2026-11-18T06:30:00.000Z");
   assert.ok(!("city" in d.body));
-  assert.equal((await audits("people.view")).filter((x) => x.targetUser === a.me.id).length, 1);
-  assert.equal((await audits("people.view")).length, 1);
+  assert.equal((await audits("people.view")).filter((x) => x.targetUser === a.me.id).length, 2);
+  assert.equal((await audits("people.view")).length, 2);
   for (const id of [gone.me.id, "nope"]) {
     const r = await as(staff)("GET", `/galaxy/people/${id}`);
     assert.equal(r.status, 404);

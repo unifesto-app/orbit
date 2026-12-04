@@ -10,8 +10,8 @@ import { bucketOf, fail, invalid, ipOf, parse, signedIn } from "./http.ts";
 import { requireFeature, type StaffEnv } from "./roles/access.ts";
 
 // The site's own visit log (contract/src/visit.ts): the web's server posts what a browser did on a page, Galaxy reads the
-// sums. A row keeps only what the sums use: the page, a source name, app and system names, Cloudflare's place, times
-// and steps. No address, raw browser string or link is stored. The visitor is a code over the address's network and the
+// sums. A row keeps only what the sums use: the page, a source name, app and system names, Cloudflare's place and
+// times. No address, raw browser string or link is stored. The visitor is a code over the address's network and the
 // browser string, keyed by a salt that is random each IST day and deleted after it, so the code can't be remade later.
 const DAY = 86_400_000;
 const BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|pingdom|monitor|curl|wget|python|go-http|java\//i;
@@ -22,19 +22,6 @@ export const ist = (ms: number) => new Date(ms + 330 * 60_000).toISOString().sli
 // Folds everything past the first KEEP rows into one "Others" row.
 export const top = <T extends { name: string }>(all: T[], sum: (rest: T[]) => Omit<T, "name">): T[] =>
   all.length > KEEP ? [...all.slice(0, KEEP), { name: "Others", ...sum(all.slice(KEEP)) } as T] : all;
-
-// Marks a step on a view made in the last day. Never throws: a log must not hold up a join.
-export async function markVisit(db: Db, id: string | undefined, step: "code" | "joined", now: number) {
-  if (!id) return;
-  try {
-    await db
-      .update(visit)
-      .set({ [step]: true })
-      .where(and(eq(visit.id, id), gte(visit.at, new Date(now - DAY))));
-  } catch (e) {
-    console.error(`[visit] ${step} not marked: ${e instanceof Error ? e.message : String(e)}`);
-  }
-}
 
 export function visitRoutes({ db, store, secret, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
@@ -59,7 +46,6 @@ export function visitRoutes({ db, store, secret, now = Date.now }: Deps) {
     const b = await parse(c, VisitHit);
     if (!b) return invalid(c);
     const t = now();
-    const recent = and(eq(visit.id, b.id), gte(visit.at, new Date(t - DAY)));
     if (b.kind === "view") {
       if (!b.userAgent || BOT.test(b.userAgent)) return c.body(null, 204); // a browser always says what it is
       const visitor = createHmac("sha256", await saltFor(t)).update(`${bucketOf(ip)}|${b.userAgent ?? ""}`).digest("base64url").slice(0, 22);
@@ -79,7 +65,7 @@ export function visitRoutes({ db, store, secret, now = Date.now }: Deps) {
           city: b.city,
         })
         .onConflictDoNothing({ target: visit.id });
-    } else if (b.kind === "leave") {
+    } else {
       // The largest time wins (sent each time the page is hidden); a vital the new hit has replaces the old.
       await db
         .update(visit)
@@ -90,9 +76,7 @@ export function visitRoutes({ db, store, secret, now = Date.now }: Deps) {
           ttfb: sql`COALESCE(${b.ttfb ?? null}::integer, ${visit.ttfb})`,
           cls: sql`COALESCE(${b.cls ?? null}::double precision, ${visit.cls})`,
         })
-        .where(recent);
-    } else {
-      await db.update(visit).set({ started: true }).where(recent);
+        .where(and(eq(visit.id, b.id), gte(visit.at, new Date(t - DAY))));
     }
     return c.body(null, 204);
   });
@@ -106,8 +90,8 @@ export function visitRoutes({ db, store, secret, now = Date.now }: Deps) {
     const win = sql`${visit.at} >= ${from.toISOString()}::timestamptz`; // a raw template doesn't map a Date for the driver
     const day = sql`(${visit.at} AT TIME ZONE 'Asia/Kolkata')::date`;
     const rows = async <T>(q: ReturnType<typeof sql>) => (await db.execute(q)) as unknown as T[];
-    // One row per visitor-day (the visitor code changes daily): their first view's source and the steps they reached.
-    const perVisitor = sql`select (array_agg(source order by at))[1] as source, bool_or(started) as s, bool_or(code) as c, bool_or(joined) as j from visit where ${win} group by visitor`;
+    // One row per visitor-day (the visitor code changes daily): their first view's source.
+    const perVisitor = sql`select (array_agg(source order by at))[1] as source from visit where ${win} group by visitor`;
     const median = sql`round((percentile_cont(0.5) within group (order by ms) / 1000)::numeric, 1)::float`;
     // Distinct visitors per value of a column, most first.
     const tally = async (value: ReturnType<typeof sql>): Promise<Tally> =>
@@ -124,15 +108,12 @@ export function visitRoutes({ db, store, secret, now = Date.now }: Deps) {
       for (const f of fns) out.push(await f());
       return out as { [K in keyof T]: Awaited<ReturnType<T[K]>> };
     };
-    const [perDay, funnel, sources, pages, overall, os, apps, countries, cities, vitals, first] = await inTurn([
-      () => rows<{ day: string; visitors: number; views: number; joined: number }>(
-        sql`select to_char(${day}, 'YYYY-MM-DD') as day, count(distinct visitor)::int as visitors, count(*)::int as views, (count(distinct visitor) filter (where joined))::int as joined from visit where ${win} group by 1`,
+    const [perDay, sources, pages, overall, os, apps, countries, cities, vitals, first] = await inTurn([
+      () => rows<{ day: string; visitors: number; views: number }>(
+        sql`select to_char(${day}, 'YYYY-MM-DD') as day, count(distinct visitor)::int as visitors, count(*)::int as views from visit where ${win} group by 1`,
       ),
-      () => rows<SiteStats["funnel"]>(
-        sql`select count(*)::int as visitors, (count(*) filter (where s))::int as started, (count(*) filter (where c))::int as code, (count(*) filter (where j))::int as joined from (${perVisitor}) v`,
-      ),
-      () => rows<{ name: string; visitors: number; joined: number }>(
-        sql`select source as name, count(*)::int as visitors, (count(*) filter (where j))::int as joined from (${perVisitor}) v group by 1 order by 2 desc, 1`,
+      () => rows<{ name: string; visitors: number }>(
+        sql`select source as name, count(*)::int as visitors from (${perVisitor}) v group by 1 order by 2 desc, 1`,
       ),
       () => rows<SiteStats["pages"][number]>(
         sql`select path as name, count(*)::int as views, count(distinct visitor)::int as visitors, ${median} as seconds from visit where ${win} group by 1 order by 2 desc, 1`,
@@ -152,7 +133,7 @@ export function visitRoutes({ db, store, secret, now = Date.now }: Deps) {
     const days = Array.from({ length: 30 }, (_, i) => {
       const d = ist(at - (29 - i) * DAY);
       const r = byDay.get(d);
-      return { day: d, visitors: r?.visitors ?? 0, views: r?.views ?? 0, joined: r?.joined ?? 0 };
+      return { day: d, visitors: r?.visitors ?? 0, views: r?.views ?? 0 };
     });
     const v = vitals[0]!;
     const body: SiteStats = {
@@ -161,8 +142,7 @@ export function visitRoutes({ db, store, secret, now = Date.now }: Deps) {
       views: days.reduce((n, d) => n + d.views, 0),
       today: { visitors: byDay.get(today)?.visitors ?? 0, views: byDay.get(today)?.views ?? 0 },
       days,
-      funnel: funnel[0]!,
-      sources: top(sources, (r) => ({ visitors: r.reduce((n, s) => n + s.visitors, 0), joined: r.reduce((n, s) => n + s.joined, 0) })),
+      sources: top(sources, (r) => ({ visitors: r.reduce((n, s) => n + s.visitors, 0) })),
       pages: pages.filter((p) => (PAGES as readonly string[]).includes(p.name)),
       seconds: overall[0]?.seconds ?? null,
       os,

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { testApp } from "./testkit.ts";
-import { activity, auditLog, bookings, events, follows, hosts, interest, payments, staffGrants, ticketTypes, users, visit } from "./db/schema.ts";
+import { activity, auditLog, bookings, events, follows, hosts, payments, staffGrants, ticketTypes, users, visit } from "./db/schema.ts";
 
 let t: Awaited<ReturnType<typeof testApp>>;
 const DAY = 86_400_000, HOUR = 3_600_000, IST = 330 * 60_000;
@@ -75,18 +75,18 @@ test("1 gates: 401, 404, and each feature opens only its blocks, each read audit
   const withOnly = async (f: string) => { const u = await join(); await give(u, f); return u; };
   const q = await withOnly("queues");
   assert.deepEqual(await keys(q), []);
-  assert.deepEqual(await keys(await withOnly("people")), ["people", "waitlist", "website"]);
+  assert.deepEqual(await keys(await withOnly("people")), ["people", "website"]);
   assert.deepEqual(await keys(await withOnly("hosts")), ["bookings", "events", "hosts"]);
   assert.deepEqual(await keys(await withOnly("money")), ["revenue"]);
   assert.deepEqual(await keys(await withOnly("staff")), ["staff"]);
   const o = await join();
   await makeOwner(o);
-  assert.deepEqual(await keys(o), ["bookings", "events", "hosts", "people", "revenue", "staff", "waitlist", "website"]);
+  assert.deepEqual(await keys(o), ["bookings", "events", "hosts", "people", "revenue", "staff", "website"]);
   const mine = (await t.db.select().from(auditLog).where(eq(auditLog.actorId, q.me.id))).filter((a) => a.action === "dashboard.view");
   assert.equal(mine.length, 1);
   assert.deepEqual(mine[0]!.data, { blocks: [] });
   const owns = (await t.db.select().from(auditLog).where(eq(auditLog.actorId, o.me.id))).filter((a) => a.action === "dashboard.view");
-  assert.deepEqual((owns[0]!.data as any).blocks.sort(), ["bookings", "events", "hosts", "people", "revenue", "staff", "waitlist", "website"]);
+  assert.deepEqual((owns[0]!.data as any).blocks.sort(), ["bookings", "events", "hosts", "people", "revenue", "staff", "website"]);
 });
 
 test("2 people: totals, windows, 30 days and active", async () => {
@@ -117,33 +117,18 @@ test("2 people: totals, windows, 30 days and active", async () => {
   assert.equal(b.active.month - a.active.month, 3);
 });
 
-test("3 waitlist: total, windows and days", async () => {
-  const u = await getReader();
-  const a = (await dash(u)).waitlist;
-  for (const k of [0, 0, 3, 9]) await t.db.insert(interest).values({ createdAt: onDay(k) });
-  const b = (await dash(u)).waitlist;
-  assert.deepEqual([b.total - a.total, b.today - a.today, b.week - a.week, b.prevWeek - a.prevWeek], [4, 2, 3, 1]);
-  const d = dayDelta(a.days, b.days);
-  assert.equal(d[ist(onDay(0).getTime())], 2);
-  assert.equal(d[ist(onDay(3).getTime())], 1);
-  assert.equal(d[ist(onDay(9).getTime())], 1);
-  assert.equal(Object.values(d).filter((x) => x !== 0).length, 3);
-});
-
-test("4 website: visitor-days, views, joins, 7-day limit", async () => {
+test("4 website: visitor-days, views, 7-day limit", async () => {
   const u = await getReader();
   const a = (await dash(u)).website;
-  const v = (visitor: string, at: Date, joined = false) =>
-    t.db.insert(visit).values({ id: randomUUID(), at, visitor, path: "/", source: "direct", joined });
+  const v = (visitor: string, at: Date) => t.db.insert(visit).values({ id: randomUUID(), at, visitor, path: "/", source: "direct" });
   const w = randomUUID();
   await v(w, new Date(onDay(0).getTime() + 60_000));
-  await v(w, new Date(onDay(0).getTime() + 120_000), true); // same visitor, same day: one visitor, one join
+  await v(w, new Date(onDay(0).getTime() + 120_000)); // same visitor, same day: one visitor
   await v(w, onDay(2)); // another day: a second visitor-day
   await v(randomUUID(), onDay(8)); // older than 7 days: out
   const b = (await dash(u)).website;
   assert.equal(b.visitors - a.visitors, 2);
   assert.equal(b.views - a.views, 3);
-  assert.equal(b.joined - a.joined, 1);
 });
 
 test("5 hosts and events", async () => {
