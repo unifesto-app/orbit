@@ -21,8 +21,8 @@ const staff = async (...features: string[]) => {
   await t.call("POST", "/auth/code", { to });
   const v = await t.call("POST", "/auth/code/verify", { to, code: t.lastCode(`+91${to}`), device });
   const s = await t.call("POST", "/auth/signup", { signup: v.body.signup, name: "Riya Kapoor", dob: "2000-05-01", device });
-  for (const feature of features as any[])
-    await t.db.insert(staffGrants).values({ userId: s.body.me.id, feature, addedBy: s.body.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  for (const feature of features as (keyof typeof t.roles)[])
+    await t.db.insert(staffGrants).values({ userId: s.body.me.id, roleId: t.roles[feature], addedBy: s.body.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
   return (m: string, path: string, body?: unknown) => t.call(m, path, body, s.body.access);
 };
 
@@ -196,7 +196,7 @@ async function staffToken() {
   await t.call("POST", "/auth/code", { to });
   const v = await t.call("POST", "/auth/code/verify", { to, code: t.lastCode(`+91${to}`), device });
   const s = await t.call("POST", "/auth/signup", { signup: v.body.signup, name: "Riya Kapoor", dob: "2000-05-01", device });
-  await t.db.insert(staffGrants).values({ userId: s.body.me.id, feature: "people", addedBy: s.body.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  await t.db.insert(staffGrants).values({ userId: s.body.me.id, roleId: t.roles.people, addedBy: s.body.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
   return s.body.access as string;
 }
 

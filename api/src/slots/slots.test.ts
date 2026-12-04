@@ -871,7 +871,7 @@ test("Galaxy lists live holds and alerts and releases a hold, for holders of Hos
     const R = { reason: "Stuck hold" };
     assert.equal((await as(stranger)("GET", "/galaxy/slot-holds")).status, 404);
     assert.equal((await as(stranger)("POST", `/galaxy/slot-holds/${h.id}/release`, R)).status, 404);
-    await t.db.insert(staffGrants).values({ userId: stranger.me.id, feature: "hosts", addedBy: stranger.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+    await t.db.insert(staffGrants).values({ userId: stranger.me.id, roleId: t.roles.hosts, addedBy: stranger.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
     const list = await as(stranger)("GET", "/galaxy/slot-holds");
     assert.equal(list.status, 200);
     assert.deepEqual(list.body.holds.map((x: any) => [x.id, x.person, x.venue, x.station]), [[h.id, "Meera Pillai", "Pixel Lounge", "Free PC"]]);
@@ -903,7 +903,7 @@ test("a hold let go, by the player or Galaxy, can't be confirmed free; a late pa
     assert.equal(refused.status, 409);
     assert.equal(refused.body.error, "letGo");
 
-    await t.db.insert(staffGrants).values({ userId: stranger.me.id, feature: "hosts", addedBy: stranger.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+    await t.db.insert(staffGrants).values({ userId: stranger.me.id, roleId: t.roles.hosts, addedBy: stranger.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
     const g = (await as(booker2)("POST", `/venues/${A}/holds`, { ...body, start: iso(seven + HOUR) })).body;
     assert.equal((await as(stranger)("POST", `/galaxy/slot-holds/${g.id}/release`, { reason: "Stuck" })).status, 204);
     const [gr] = await t.db.select().from(stationClaims).where(eq(stationClaims.id, g.id));

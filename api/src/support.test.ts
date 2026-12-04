@@ -28,7 +28,7 @@ type P = Awaited<ReturnType<typeof join>>;
 const as = (u: P) => (m: string, path: string, body?: unknown) => t.call(m, path, body, u.access);
 const staff = async () => {
   const s = await join("Meera Rao");
-  await t.db.insert(staffGrants).values({ userId: s.me.id, feature: "queues", addedBy: s.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  await t.db.insert(staffGrants).values({ userId: s.me.id, roleId: t.roles.queues, addedBy: s.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
   return s;
 };
 const send = async (u: P, body: string, app = "orbit") => {

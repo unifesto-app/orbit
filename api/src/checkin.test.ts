@@ -266,7 +266,7 @@ test("Galaxy: open doors with counts, who's in, and an undo that's logged; never
   const tk = await book(g, e, 2);
   await admit(a, e, tk.id, 0, 2);
   const st = await join();
-  await t.db.insert(staffGrants).values({ userId: st.me.id, feature: "hosts", addedBy: st.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  await t.db.insert(staffGrants).values({ userId: st.me.id, roleId: t.roles.hosts, addedBy: st.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
   assert.equal((await as(g)("GET", "/galaxy/check-in")).status, 404); // without Hosts, Galaxy isn't there
   const list = (await as(st)("GET", "/galaxy/check-in")).body;
   const mine = list.events.find((x: { id: string }) => x.id === e.id);

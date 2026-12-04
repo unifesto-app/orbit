@@ -28,7 +28,7 @@ type P = Awaited<ReturnType<typeof join>>;
 const as = (u: P) => (m: string, path: string, body?: unknown) => t.call(m, path, body, u.access);
 const staff = async () => {
   const s = await join();
-  await t.db.insert(staffGrants).values({ userId: s.me.id, feature: "hosts", addedBy: s.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  await t.db.insert(staffGrants).values({ userId: s.me.id, roleId: t.roles.hosts, addedBy: s.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
   return s;
 };
 let hn = 0;
@@ -164,7 +164,7 @@ test("kind details read publicly by category; staff edit them in Galaxy, logged,
   assert.equal((await t.call("PATCH", path, body)).status, 401);
   // Staff without Hosts are refused too.
   const other = await join();
-  await t.db.insert(staffGrants).values({ userId: other.me.id, feature: "people", addedBy: other.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  await t.db.insert(staffGrants).values({ userId: other.me.id, roleId: t.roles.people, addedBy: other.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
   assert.equal((await as(other)("PATCH", path, body)).status, 404);
   for (const bad of [{}, { minAge: 16 }, { details: { criteria: [{ name: "Idea", weight: 50 }] } }]) assert.equal((await as(st)("PATCH", path, bad)).status, 400);
   assert.equal((await as(st)("PATCH", `/galaxy/events/${crypto.randomUUID()}/details`, body)).status, 404);

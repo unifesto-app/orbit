@@ -36,7 +36,7 @@ const join = async (city?: string): Promise<P> => {
 const as = (u: P) => (m: string, path: string, body?: unknown) => t.call(m, path, body, u.access);
 const staff = async () => {
   const u = await join();
-  await t.db.insert(staffGrants).values({ userId: u.me.id, feature: "platform", addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  await t.db.insert(staffGrants).values({ userId: u.me.id, roleId: t.roles.platform, addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
   return u;
 };
 const retireStaff = () => t.db.update(staffGrants).set({ endedAt: new Date(t.now()) }).where(isNull(staffGrants.endedAt));
@@ -92,7 +92,7 @@ test("written alone, then a new Platform holder: they're told it's waiting, once
   assert.equal(r.body.canConfirm, true);
   const told = () => t.notices.filter((n) => n.kind === "broadcastWaiting" && n.key === r.body.id && (n.to as { userId: string }).userId === x.me.id).length;
   assert.equal(told(), 0);
-  assert.equal((await as(boss)("POST", "/galaxy/staff/grants", { userId: x.me.id, features: ["platform"], reason: "for the team" })).status, 201);
+  assert.equal((await as(boss)("POST", "/galaxy/staff/grants", { userId: x.me.id, roleIds: [t.roles.platform], reason: "for the team" })).status, 201);
   assert.equal(told(), 1);
   assert.equal((await as(boss)("GET", `${B}/${r.body.id}`)).body.canConfirm, false);
   assert.equal((await as(x)("POST", `${B}/${r.body.id}/confirm`)).status, 200);

@@ -293,7 +293,7 @@ test("Galaxy tags a review account, and analytics leave them out", async () => {
     assert.deepEqual((await t2.db.select().from(activity)).filter((a) => ids.includes(a.userId)), []);
 
     // Staff access is never theirs.
-    const g = await t2.call("POST", "/galaxy/staff/grants", { userId: ids[0], features: ["people"], reason: "test" }, s.body.access);
+    const g = await t2.call("POST", "/galaxy/staff/grants", { userId: ids[0], roleIds: [t2.roles.people], reason: "test" }, s.body.access);
     assert.equal(g.body.error, "reviewAccount");
 
     const page = await as(`/galaxy/people/${ids[0]}`);

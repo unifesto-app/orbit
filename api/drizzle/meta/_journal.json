@@ -316,6 +316,13 @@
       "when": 1795845409839,
       "tag": "0045_review_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796394145249,
+      "tag": "0046_staff_roles",
+      "breakpoints": true
     }
   ]
 }
