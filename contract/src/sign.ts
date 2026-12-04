@@ -97,3 +97,18 @@ export type Paper = {
   typedName: string | null;
 };
 export type MyPapers = { papers: Paper[] };
+
+// ---------- The host agreement (PR 9) ----------
+// Orbit's host agreement: the host document with this slug. A host can ask for payouts once its owner has signed a
+// version at or after the latest one published with `resign`; with none published, nothing waits on it.
+export const HOST_AGREEMENT = "host-agreement";
+// GET /hosts/:id/agreement, for the host's Admins. `paper`: the latest version, filled in for the owner, while the
+// host isn't current; only the owner (`owner`) signs it, through POST /me/papers/:id/code and POST /me/papers/:id.
+// `signed`: the owner's latest signature for this host.
+export type HostAgreement = {
+  current: boolean;
+  owner: boolean;
+  version: number | null; // the latest published; null: none yet
+  signed: { version: number; signedAt: string } | null;
+  paper: Paper | null;
+};

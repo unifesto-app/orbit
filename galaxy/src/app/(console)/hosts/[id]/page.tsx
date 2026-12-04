@@ -1,4 +1,4 @@
-import { HOST_KINDS } from "@orbit/contract";
+import { HOST_AGREEMENT, HOST_KINDS } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -27,6 +27,8 @@ type HostFile = HostRef & {
   followers: number;
   team: { userId: string; name: string | null; role: string; owner: boolean }[];
   owner: { name: string | null; phone: string | null; email: string | null };
+  // Orbit's host agreement, signed by the owner; null with none published. Payouts wait while it isn't current.
+  agreement: { current: boolean; signed: { id: string; version: number; at: string } | null } | null;
 };
 
 export default function HostPage({ params }: PageProps<"/hosts/[id]">) {
@@ -62,6 +64,7 @@ async function Host({ params }: Pick<PageProps<"/hosts/[id]">, "params">) {
             ["Website", h.website],
             ["Parent", h.parent ? <Link href={`/hosts/${h.parent.id}`} prefetch={false}>{h.parent.name}</Link> : null],
             ["Owner", [h.owner.name, h.owner.phone, h.owner.email].filter(Boolean).join(" · ")],
+            ["Host agreement", h.agreement && <Agreement key="a" a={h.agreement} />],
             ...(h.suspendReason ? [["Suspended for", h.suspendReason] as [string, string]] : []),
           ]}
         />
@@ -126,5 +129,21 @@ async function Host({ params }: Pick<PageProps<"/hosts/[id]">, "params">) {
         </div>
       </Container>
     </div>
+  );
+}
+
+function Agreement({ a }: { a: NonNullable<HostFile["agreement"]> }) {
+  if (!a.signed) return <Badge tone="warning">Not signed</Badge>;
+  return (
+    <>
+      <Badge tone={a.current ? "success" : "warning"}>
+        Version {a.signed.version}, signed {day(a.signed.at)}
+        {!a.current && ", a newer version needs signing"}
+      </Badge>{" "}
+      {/* A file, not a page: no prefetch, and each download is in the audit log. */}
+      <a className={ui.btn} href={`/documents/${HOST_AGREEMENT}/pdf/${a.signed.id}`}>
+        Download PDF
+      </a>
+    </>
   );
 }
