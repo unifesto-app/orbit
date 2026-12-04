@@ -3,12 +3,21 @@ import { type DocAudience, PLACEHOLDERS, type Placeholder } from "@orbit/contrac
 // Document signing's decisions (contract/src/sign.ts), pure so each is tested as a table in rules.test.ts. Who manages
 // a document in Galaxy is the contract's DOC_FEATURE.
 
-// The first character a signed copy can't hold (pdf.ts writes Latin-1 only), as `"₹" (U+20B9)`, or null. Line breaks
-// and tabs are fine; other control characters aren't, and are named by their code alone.
-export function notLatin1(s: string): string | null {
+// What pdf.ts can write: Windows-1252, the PDF's WinAnsiEncoding. That is Latin-1's printable characters, which keep
+// their own byte, and these 27 in its 0x80 to 0x9F, where Latin-1 has control codes: the curly quotes, dashes, bullet
+// and ellipsis that text pasted from Google Docs or Word is full of.
+export const WIN_ANSI: Readonly<Record<string, number>> = {
+  "€": 0x80, "‚": 0x82, "ƒ": 0x83, "„": 0x84, "…": 0x85, "†": 0x86, "‡": 0x87, "ˆ": 0x88, "‰": 0x89, "Š": 0x8a, "‹": 0x8b,
+  "Œ": 0x8c, "Ž": 0x8e, "‘": 0x91, "’": 0x92, "“": 0x93, "”": 0x94, "•": 0x95, "–": 0x96, "—": 0x97, "˜": 0x98, "™": 0x99,
+  "š": 0x9a, "›": 0x9b, "œ": 0x9c, "ž": 0x9e, "Ÿ": 0x9f,
+};
+
+// The first character a signed copy can't hold, as `"₹" (U+20B9)`, or null. Line breaks and tabs are fine; other
+// control characters aren't, and are named by their code alone.
+export function notWinAnsi(s: string): string | null {
   for (const ch of s) {
     const c = ch.codePointAt(0)!;
-    if (c === 9 || c === 10 || (c >= 0x20 && c <= 0x7e) || (c >= 0xa0 && c <= 0xff)) continue;
+    if (c === 9 || c === 10 || (c >= 0x20 && c <= 0x7e) || (c >= 0xa0 && c <= 0xff) || Object.hasOwn(WIN_ANSI, ch)) continue;
     const code = `U+${c.toString(16).toUpperCase().padStart(4, "0")}`;
     return c < 0x20 || (c >= 0x7f && c < 0xa0) ? code : `"${ch}" (${code})`;
   }
@@ -23,8 +32,8 @@ const BLANKS = PLACEHOLDERS.map((p) => `{{${p}}}`).join(", ");
 // on a staff paper), or a brace left over.
 export function publishIssue(d: { title: string; body: string; audience: DocAudience }): string | null {
   for (const [where, text] of [["title", d.title], ["text", d.body]] as const) {
-    const bad = notLatin1(text);
-    if (bad) return `The ${where} has ${bad}, which a signed copy can't hold yet. Use Latin letters, digits and plain punctuation.`;
+    const bad = notWinAnsi(text);
+    if (bad) return `The ${where} has ${bad}, which a signed copy can't hold yet. Use Latin letters, digits and punctuation.`;
   }
   if (/\{\{|\}\}/.test(d.title)) return `Blanks go in the text, not the title.`;
   for (const [, name] of d.body.matchAll(BLANK)) {

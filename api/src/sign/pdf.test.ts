@@ -7,7 +7,7 @@ const signed: Signed = {
   title: "Non-disclosure agreement",
   slug: "nda",
   version: 2,
-  body: "I, Riya Kapoor, agree (in full) to keep Orbit's work private. Café rules\\apply.",
+  body: "I, Riya Kapoor, agree (in full) to keep Orbit’s work “private” — Café rules\\apply…",
   sha256: "a".repeat(64),
   typedName: "Riya Kapoor",
   phone: "+919000000101",
@@ -44,8 +44,12 @@ test("a signed PDF: header, typed name, version, the block, escapes and a true x
   assert.ok(pdf.includes("IP address:    203.0.113.7"));
   assert.ok(pdf.includes(`Signature id:  ${signed.id}`));
   assert.ok(pdf.includes(signed.sha256));
-  assert.ok(pdf.includes("agree \\(in full\\)") && pdf.includes("Café rules\\\\apply."), "parentheses and backslash escaped, é as one byte");
-  assert.ok(Buffer.from(signedPdf(signed)).includes(Buffer.from([0x43, 0x61, 0x66, 0xe9]))); // "Caf" then é as Latin-1
+  assert.ok(pdf.includes("agree \\(in full\\)") && pdf.includes("rules\\\\apply"), "parentheses and backslash escaped");
+  // Each character one byte, at its WinAnsi (Windows-1252) code: é as Latin-1's, the quotes, dash and ellipsis at 0x85-0x97.
+  const bytes = Buffer.from(signedPdf(signed));
+  for (const [text, want] of [["Café", [0x43, 0x61, 0x66, 0xe9]], ["Orbit’s", [0x4f, 0x72, 0x62, 0x69, 0x74, 0x92, 0x73]], ["“private”", [0x93, ...Buffer.from("private"), 0x94]], ["—", [0x20, 0x97, 0x20]], ["…", [0x79, 0x85, 0x29]]] as const)
+    assert.ok(bytes.includes(Buffer.from(want)), text);
+  assert.ok(!bytes.includes(Buffer.from("’")) && !bytes.includes(Buffer.from("—")), "never as UTF-8");
   assert.equal(checkXref(pdf), 6); // object 0, catalog, pages, font, one page and its content
   assert.ok(pdf.includes(`(Signature ${signed.id} - page 1 of 1) Tj`));
   // Each stream's Length is its bytes.
@@ -69,9 +73,10 @@ test("a long text runs to more pages, the signature block kept whole on the last
   assert.ok(!streams.slice(0, -1).some((s) => s.includes("Typed name:")));
 });
 
-test("refuses text outside Latin-1 rather than write the wrong letters", () => {
-  assert.throws(() => signedPdf({ ...signed, typedName: "రియా" }), /Latin-1/);
-  assert.throws(() => signedPdf({ ...signed, body: "Fee ₹500" }), /Latin-1/);
+test("refuses text outside WinAnsi rather than write the wrong letters", () => {
+  assert.throws(() => signedPdf({ ...signed, typedName: "రియా" }), /WinAnsi/);
+  assert.throws(() => signedPdf({ ...signed, body: "Fee ₹500" }), /WinAnsi/);
+  assert.throws(() => signedPdf({ ...signed, body: "Smile 😀" }), /WinAnsi/);
 });
 
 test("wrap: by character count, at spaces where it can, mid-word where it can't", () => {

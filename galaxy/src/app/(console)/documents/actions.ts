@@ -7,7 +7,7 @@ import { galaxy } from "../../../api";
 import type { Done } from "../actions";
 
 // Documents' changes (API: /galaxy/documents and /galaxy/signatures, api/src/sign/routes.ts). The API checks the
-// feature, every field, Latin-1 and the blanks; this only reads the form.
+// feature, every field, the characters a signed copy can hold and the blanks; this only reads the form.
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const path = (f: FormData, k: string) => encodeURIComponent(text(f, k));

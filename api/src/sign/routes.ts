@@ -27,7 +27,7 @@ import { fail, invalid, ipOf, isUuid, parse, signedIn, taken, type Tx } from "..
 import { requireFeature, type StaffEnv } from "../roles/access.ts";
 import { holds } from "../roles/rules.ts";
 import { signedPdf } from "./pdf.ts";
-import { askIssue, fill, isCurrent, istDay, notLatin1, publishIssue } from "./rules.ts";
+import { askIssue, fill, isCurrent, istDay, notWinAnsi, publishIssue } from "./rules.ts";
 
 // Document signing (Galaxy staff plan, PR 7; contract/src/sign.ts). Galaxy types templates, publishes numbered
 // versions and asks people to sign a filled copy; the signer reads it, gets a code on their verified phone, and signs
@@ -97,8 +97,8 @@ export async function askToSign(
   const filled = fill(doc.body, { name: b.fields?.name ?? person.name ?? undefined, date: istDay(b.at.getTime()), role: b.fields?.role, host: host?.name });
   if ("missing" in filled)
     return { error: [400, "blank", filled.missing.includes("name") ? "They have no name on their account yet. Give the name to put on the paper." : `Fill in {{${filled.missing[0]}}}.`] };
-  const bad = notLatin1(filled.body);
-  if (bad) return { error: [400, "latin1", `Filled in, the text has ${bad}, which a signed copy can't hold yet. Give the name or role in Latin letters.`] };
+  const bad = notWinAnsi(filled.body);
+  if (bad) return { error: [400, "unsupported", `Filled in, the text has ${bad}, which a signed copy can't hold yet. Give the name or role in Latin letters.`] };
   const [open] = await tx
     .select({ id: signatures.id })
     .from(signatures)
@@ -392,7 +392,7 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
     const r = await mine(c);
     if (!r) return nothing(c);
     if (r.s.signedAt) return fail(c, 409, "signed", "You've signed this already.");
-    const bad = notLatin1(b.name);
+    const bad = notWinAnsi(b.name);
     if (bad) return fail(c, 400, "invalid", `Your name has ${bad}, which a signed copy can't hold yet. Type it in Latin letters.`);
     const u = c.var.user;
     const phone = phoneOf(u);

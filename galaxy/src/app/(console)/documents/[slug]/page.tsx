@@ -37,7 +37,7 @@ async function Doc({ params }: Pick<PageProps<"/documents/[slug]">, "params">) {
 
       <Container title={draft ? `Version ${draft.version}, draft` : `Start version ${top.version + 1}`}>
         <p className={ui.secondary}>
-          Blanks filled in for each person: {blanks}. Latin letters, digits and plain punctuation only: no ₹, curly quotes or other scripts.
+          Blanks filled in for each person: {blanks}. Latin letters, digits and punctuation, curly quotes and dashes included: no ₹, emoji or other scripts.
         </p>
         <Editor key={top.id} slug={top.slug} title={top.title} body={top.body} />
         {draft && <Publish slug={top.slug} first={!published.length} />}

@@ -111,7 +111,7 @@ test("templates: a draft is saved, publish fixes it for good, and the next save 
   assert.equal((await as(s)("PUT", "/galaxy/documents/nope", { title: "x", body: "x" })).status, 404);
 });
 
-test("publish refuses a character outside Latin-1, saying which, and a blank Orbit can't fill", async () => {
+test("publish refuses a character outside WinAnsi, saying which, and a blank Orbit can't fill; pasted punctuation is fine", async () => {
   const s = await holder("staff");
   await as(s)("POST", "/galaxy/documents", { slug: "rules", audience: "staff", title: "House rules", body: "The fee is ₹500." });
   const rupee = await as(s)("POST", "/galaxy/documents/rules/publish", { resign: false });
@@ -123,8 +123,10 @@ test("publish refuses a character outside Latin-1, saying which, and a blank Orb
   assert.match((await as(s)("POST", "/galaxy/documents/rules/publish", { resign: false })).body.message, /host documents only/);
   await as(s)("PUT", "/galaxy/documents/rules", { title: "House rules", body: "Hello {{name}" });
   assert.match((await as(s)("POST", "/galaxy/documents/rules/publish", { resign: false })).body.message, /missing a brace/);
-  await as(s)("PUT", "/galaxy/documents/rules", { title: "House rules", body: "Hello {{name}}, café." });
-  assert.equal((await as(s)("POST", "/galaxy/documents/rules/publish", { resign: false })).status, 200);
+  await as(s)("PUT", "/galaxy/documents/rules", { title: "House rules — 2026", body: "It’s “agreed” — {{name}}, café… €5 ™ •" });
+  const ok = await as(s)("POST", "/galaxy/documents/rules/publish", { resign: false });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.body, "It’s “agreed” — {{name}}, café… €5 ™ •"); // kept as typed
 });
 
 test("staff papers need Staff and host papers need Hosts; anyone else finds nothing", async () => {
@@ -161,7 +163,7 @@ test("asking: a filled copy of the latest published version, once, and host pape
   assert.equal((await as(s)("POST", "/galaxy/signatures", { documentId: doc.id, userId: p.me.id })).body.error, "blank"); // {{role}}
   assert.equal((await as(s)("POST", "/galaxy/signatures", { documentId: doc.id, userId: crypto.randomUUID(), fields: { role: "x" } })).body.error, "noPerson");
   const telugu = await as(s)("POST", "/galaxy/signatures", { documentId: doc.id, userId: p.me.id, fields: { role: "Intern", name: "రియా" } });
-  assert.equal(telugu.body.error, "latin1");
+  assert.equal(telugu.body.error, "unsupported");
   assert.match(telugu.body.message, /U\+0C30/);
 
   // A newer version is out: the old one can't be asked for.
@@ -264,10 +266,10 @@ test("signed: the row, a private PDF, the audit line, and downloads for the sign
   const s = await holder("staff");
   const h = await holder("hosts");
   const p = await join(), other = await join("Someone Else");
-  const doc = await published(s);
+  const doc = await published(s, "I, {{name}}, agree it’s “private” — as {{role}}…");
   const id = await ask(s, doc.id, p);
-  const paper = await sign(p, id, "Riya K. Kapoor");
-  assert.equal(paper.typedName, "Riya K. Kapoor");
+  const paper = await sign(p, id, "Riya K. O’Kapoor");
+  assert.equal(paper.typedName, "Riya K. O’Kapoor");
   assert.ok(paper.signedAt);
 
   const [row] = await t.db.select().from(signatures).where(eq(signatures.id, id));
@@ -287,7 +289,10 @@ test("signed: the row, a private PDF, the audit line, and downloads for the sign
   assert.equal(own.headers.get("cache-control"), "private, no-store");
   assert.equal(own.headers.get("content-disposition"), `attachment; filename="${doc.slug}-v1-signed.pdf"`);
   assert.ok(own.text.startsWith("%PDF-"));
-  assert.ok(own.text.includes("(Typed name:    Riya K. Kapoor) Tj"));
+  // The text as WinAnsi bytes (read here as Latin-1, so 0x92 is "\x92"), and its hash over the UTF-8 text as shown.
+  assert.ok(own.text.includes("(Typed name:    Riya K. O\x92Kapoor) Tj"));
+  assert.ok(own.text.includes("(I, Riya Kapoor, agree it\x92s \x93private\x94 \x97 as Intern\x85) Tj"));
+  assert.equal(row!.bodySha256, createHash("sha256").update("I, Riya Kapoor, agree it’s “private” — as Intern…", "utf8").digest("hex"));
   assert.ok(own.text.includes("(Version 1) Tj"));
   assert.ok(own.text.includes(`Text SHA-256:  ${row!.bodySha256}`));
   assert.equal((await download(`/me/papers/${id}/pdf`, other)).status, 404);
@@ -306,7 +311,7 @@ test("signed: the row, a private PDF, the audit line, and downloads for the sign
   // Signed papers are kept: no void.
   assert.equal((await as(s)("POST", `/galaxy/signatures/${id}/void`, { reason: "Asked by mistake" })).body.error, "signed");
   const detail = await as(s)("GET", `/galaxy/documents/${doc.slug}`);
-  assert.equal(detail.body.signatures[0].typedName, "Riya K. Kapoor");
+  assert.equal(detail.body.signatures[0].typedName, "Riya K. O’Kapoor");
   assert.equal(detail.body.signatures[0].user.name, "Riya Kapoor");
   assert.equal((await as(s)("GET", "/galaxy/documents")).body.documents.find((d: { slug: string }) => d.slug === doc.slug).signed, 1);
 });

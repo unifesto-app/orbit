@@ -1,14 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { askIssue, fill, isCurrent, istDay, notLatin1, publishIssue, stamp } from "./rules.ts";
+import { askIssue, fill, isCurrent, istDay, notWinAnsi, publishIssue, stamp, WIN_ANSI } from "./rules.ts";
 
-test("notLatin1 names the first character a signed copy can't hold", () => {
+test("notWinAnsi names the first character a signed copy can't hold", () => {
   const cases: [string, string | null][] = [
     ["Plain text, digits 123 and (punctuation)!", null],
     ["Lines\nand\ttabs", null],
     ["Café, naïve, £5, ©, ß, ÿ, nbsp here", null],
     ["Fee ₹500", `"₹" (U+20B9)`],
-    ["It’s", `"’" (U+2019)`],
+    ["It’s ‘quoted’, “twice” – or — not… • €5 ™ ‰ † ‡ ‚ „ ‹ › ˆ ˜ ƒ Š š Œ œ Ž ž Ÿ", null], // Google Docs' punctuation
+    ["Fee ₹500", `"₹" (U+20B9)`],
+    ["Minus − sign", `"−" (U+2212)`], // not the en dash
+    ["Arrow →", `"→" (U+2192)`],
     ["తెలుగు", `"త" (U+0C24)`],
     ["Smile 😀", `"😀" (U+1F600)`],
     ["Carriage\rreturn", "U+000D"],
@@ -16,17 +19,23 @@ test("notLatin1 names the first character a signed copy can't hold", () => {
     ["C1 \u0085 control", "U+0085"],
     ["Delete \u007f", "U+007F"],
   ];
-  for (const [s, want] of cases) assert.equal(notLatin1(s), want, s);
+  for (const [s, want] of cases) assert.equal(notWinAnsi(s), want, s);
+  // Windows-1252's 27 printable characters in 0x80 to 0x9F, each at its own byte, none of the five it leaves unused.
+  const map = Object.entries(WIN_ANSI);
+  assert.equal(map.length, 27);
+  for (const [ch, byte] of map) assert.equal(new TextDecoder("windows-1252").decode(Uint8Array.of(byte)), ch, ch);
+  assert.ok(!map.some(([, b]) => [0x81, 0x8d, 0x8f, 0x90, 0x9d].includes(b)));
 });
 
-test("publishIssue: Latin-1, known blanks, {{host}} on host papers only, whole braces", () => {
+test("publishIssue: WinAnsi only, known blanks, {{host}} on host papers only, whole braces", () => {
   const staff = (body: string, title = "NDA") => publishIssue({ title, body, audience: "staff" });
   const host = (body: string) => publishIssue({ title: "Host agreement", body, audience: "host" });
   assert.equal(staff("I, {{name}}, agree on {{date}} as {{ role }}."), null);
   assert.equal(host("{{host}} agrees, signed by {{name}} on {{date}}."), null);
   assert.equal(staff("No blanks at all."), null);
   assert.match(staff("Fee ₹500")!, /^The text has "₹" \(U\+20B9\)/);
-  assert.match(staff("Fine", "NDA — 2026")!, /^The title has "—" \(U\+2014\)/);
+  assert.match(staff("Fine", "NDA ₹ 2026")!, /^The title has "₹" \(U\+20B9\)/);
+  assert.equal(staff("It’s “agreed” — by {{name}}…", "NDA — 2026"), null);
   assert.match(staff("Hello {{email}}")!, /\{\{email\}\} isn't a blank Orbit can fill\. Use \{\{name\}\}, \{\{date\}\}, \{\{role\}\}, \{\{host\}\}\./);
   assert.match(staff("Hello {{Name}}")!, /\{\{Name\}\} isn't a blank/);
   assert.match(staff("Hello {{}}")!, /\{\{\}\} isn't a blank/);
