@@ -1,4 +1,4 @@
-import { AddNote, CreatePmToken, GetTask, SaveTask, UpsertTrack } from "@orbit/contract";
+import { AddNote, CreatePmToken, GetTask, SaveTask, STAFF_FEATURES, UpsertTrack } from "@orbit/contract";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
@@ -10,7 +10,7 @@ import { requireFeature, type StaffEnv } from "../roles/access.ts";
 import { activity, addNote, board, createToken, getTask, listTokens, PmError, type PmActor, resolveToken, revokeToken, upsertTask, upsertTrack } from "./board.ts";
 import { handle, type Rpc } from "./mcp.ts";
 
-// The PM board's routes (owner, 17 Nov 2026): Galaxy's /galaxy/pm/*, for holders of Platform, and Claude Code's MCP
+// The PM board's routes (owner, 17 Nov 2026): Galaxy's /galaxy/pm/* (Tickets), for any staff member, and Claude Code's MCP
 // endpoint /pm/mcp, signed in by a token the platform owner makes in Galaxy (never a session token).
 
 type Deps = { db: Db; store: Store; secret: string; now?: () => number };
@@ -28,7 +28,7 @@ const BATCH_MAX = 20;
 export function pmRoutes({ db, store, secret, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
-  const platform = requireFeature(db, now, "platform");
+  const staffOnly = requireFeature(db, now, ...STAFF_FEATURES); // any staff member
   const sized = bodyLimit({ maxSize: BODY_MAX, onError: (c) => fail(c, 413, "tooLarge", "That's too much at once.") });
   // Tokens are the platform owner's alone; to anyone else these routes don't exist.
   const owner = createMiddleware<StaffEnv>(async (c, next) => (c.var.actor.owner ? next() : fail(c, 404, "notFound", "There's nothing here.")));
@@ -47,9 +47,9 @@ export function pmRoutes({ db, store, secret, now = Date.now }: Deps) {
   };
 
   // ---------- Galaxy ----------
-  app.get("/galaxy/pm/board", auth, platform, async (c) => c.json(await board(db)));
-  app.get("/galaxy/pm/activity", auth, platform, async (c) => c.json(await activity(db, 200)));
-  app.get("/galaxy/pm/tasks/:key", auth, platform, async (c) => {
+  app.get("/galaxy/pm/board", auth, staffOnly, async (c) => c.json(await board(db, now())));
+  app.get("/galaxy/pm/activity", auth, staffOnly, async (c) => c.json(await activity(db, 200)));
+  app.get("/galaxy/pm/tasks/:key", auth, staffOnly, async (c) => {
     const key = GetTask.safeParse({ key: c.req.param("key") });
     if (!key.success) return fail(c, 404, "notFound", "No such task.");
     try {
@@ -58,12 +58,12 @@ export function pmRoutes({ db, store, secret, now = Date.now }: Deps) {
       return refused(c, e);
     }
   });
-  app.put("/galaxy/pm/tracks", sized, auth, platform, async (c) => {
+  app.put("/galaxy/pm/tracks", sized, auth, staffOnly, async (c) => {
     const b = await body(c, UpsertTrack);
     if (b instanceof Response) return b;
     return c.json(await upsertTrack(db, b, staff(c), now()));
   });
-  app.put("/galaxy/pm/tasks", sized, auth, platform, async (c) => {
+  app.put("/galaxy/pm/tasks", sized, auth, staffOnly, async (c) => {
     const b = await body(c, SaveTask);
     if (b instanceof Response) return b;
     try {
@@ -72,7 +72,7 @@ export function pmRoutes({ db, store, secret, now = Date.now }: Deps) {
       return refused(c, e);
     }
   });
-  app.post("/galaxy/pm/notes", sized, auth, platform, async (c) => {
+  app.post("/galaxy/pm/notes", sized, auth, staffOnly, async (c) => {
     const b = await body(c, AddNote);
     if (b instanceof Response) return b;
     try {
@@ -82,9 +82,9 @@ export function pmRoutes({ db, store, secret, now = Date.now }: Deps) {
     }
   });
 
-  app.get("/galaxy/pm/tokens", auth, platform, owner, async (c) => c.json(await listTokens(db, now())));
+  app.get("/galaxy/pm/tokens", auth, staffOnly, owner, async (c) => c.json(await listTokens(db, now())));
   // The token is in this answer only; it's never stored, logged or shown again.
-  app.post("/galaxy/pm/tokens", sized, auth, platform, owner, async (c) => {
+  app.post("/galaxy/pm/tokens", sized, auth, staffOnly, owner, async (c) => {
     const b = await body(c, CreatePmToken);
     if (b instanceof Response) return b;
     try {
@@ -93,7 +93,7 @@ export function pmRoutes({ db, store, secret, now = Date.now }: Deps) {
       return refused(c, e);
     }
   });
-  app.delete("/galaxy/pm/tokens/:id", auth, platform, owner, async (c) => {
+  app.delete("/galaxy/pm/tokens/:id", auth, staffOnly, owner, async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return fail(c, 404, "notFound", "No such token, or it's already revoked.");
     try {
@@ -122,7 +122,7 @@ export function pmRoutes({ db, store, secret, now = Date.now }: Deps) {
       if (Number(await store.get(`pm:bad:${ip}`)) >= BAD_MAX) return fail(c, 429, "tooMany", "Too many tries. Wait 10 minutes.");
       await store.incr(`pm:bad:${ip}`, 10 * 60_000);
       c.header("WWW-Authenticate", 'Bearer realm="orbit-pm"');
-      return fail(c, 401, "unauthorized", "A Claude Code token from Galaxy's PM board, Connect Claude, is needed.");
+      return fail(c, 401, "unauthorized", "A Claude Code token from Galaxy's Tickets, Connect Claude, is needed.");
     }
     if ((await store.incr(`pm:use:${token.id}`, 60_000)) > CALLS_MAX) {
       c.header("Retry-After", "60");

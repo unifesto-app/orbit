@@ -1,10 +1,10 @@
 "use client";
 
-import { PM_STATUSES, type PmStatus, type PmTask, type PmTaskRow, type PmTrack } from "@orbit/contract";
+import { type PmBoard, PM_PRIORITIES, PM_STATUSES, type PmPriority, type PmStatus, type PmTask, type PmTaskRow, type PmTrack } from "@orbit/contract";
 import { useEffect, useRef, useState } from "react";
 import { Alert, ui } from "../../ui";
 import { addNote, readTask, saveTask } from "./actions";
-import { STATUS_NAMES } from "./board";
+import { PRIORITY_NAMES, STATUS_NAMES } from "./board";
 import styles from "./pm.module.css";
 
 const when = (iso: string) =>
@@ -22,12 +22,16 @@ export function TaskDialog({
   taskKey,
   tracks,
   tasks,
+  staff,
+  teams,
   defaultTrack,
   onClose,
 }: {
   taskKey: string | null;
   tracks: PmTrack[];
   tasks: PmTaskRow[];
+  staff: PmBoard["staff"];
+  teams: PmBoard["teams"];
   defaultTrack: string;
   onClose: () => void;
 }) {
@@ -63,6 +67,9 @@ export function TaskDialog({
       title: text("title").trim(),
       status: text("status") as PmStatus,
       owner: text("owner").trim(),
+      priority: text("priority") as PmPriority,
+      assigneeId: text("assigneeId"),
+      roleId: text("roleId"),
       dueDate: text("dueDate"),
       labels: text("labels").split(",").map((l) => l.trim()).filter(Boolean),
       notes: text("notes"),
@@ -111,6 +118,39 @@ export function TaskDialog({
                 {PM_STATUSES.map((s) => (
                   <option key={s} value={s}>
                     {STATUS_NAMES[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={styles.field}>
+              Priority
+              <select className={ui.input} name="priority" defaultValue={task?.priority ?? "normal"}>
+                {PM_PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {PRIORITY_NAMES[p]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={styles.field}>
+              Assignee
+              <select className={ui.input} name="assigneeId" defaultValue={task?.assignee?.id ?? ""}>
+                <option value="">Nobody</option>
+                {/* One no longer on the staff stays pickable here, so saving doesn't drop them. */}
+                {[...staff, ...(task?.assignee && !staff.some((s) => s.id === task.assignee!.id) ? [task.assignee] : [])].map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name ?? "Unnamed"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={styles.field}>
+              Team
+              <select className={ui.input} name="roleId" defaultValue={task?.team?.id ?? ""}>
+                <option value="">None</option>
+                {[...teams, ...(task?.team && !teams.some((r) => r.id === task.team!.id) ? [task.team] : [])].map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
                   </option>
                 ))}
               </select>

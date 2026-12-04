@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { eq, isNull } from "drizzle-orm";
 import { runDeletions } from "../auth/deletion.ts";
 import { testApp } from "../testkit.ts";
-import { auditLog, pmActivity, pmTasks, pmTokens, staffGrants, users } from "../db/schema.ts";
+import { auditLog, pmActivity, pmTasks, pmTokens, staffGrants, staffRoles, users } from "../db/schema.ts";
 
 let t: Awaited<ReturnType<typeof testApp>>;
 before(async () => (t = await testApp()));
@@ -83,7 +83,7 @@ test("2 tools/list names the five tools and upsert_task's properties", async () 
   const names = r.result.tools.map((x: any) => x.name);
   assert.deepEqual([...names].sort(), ["add_note", "get_task", "list_tasks", "upsert_task", "upsert_track"]);
   const up = r.result.tools.find((x: any) => x.name === "upsert_task");
-  assert.deepEqual(Object.keys(up.inputSchema.properties).sort(), ["dueDate", "key", "labels", "notes", "owner", "sortOrder", "status", "title", "track"]);
+  assert.deepEqual(Object.keys(up.inputSchema.properties).sort(), ["dueDate", "key", "labels", "notes", "owner", "priority", "sortOrder", "status", "title", "track"]);
 });
 
 test("3 a notification returns 202 with an empty body", async () => {
@@ -481,4 +481,173 @@ test("41 deleting an account renames its Galaxy-written activity to 'Galaxy: Del
   const rows = await mine();
   assert.ok(rows.length);
   for (const r of rows) assert.equal(r.actor, "Galaxy: Deleted account");
+});
+
+// ---------- Tickets (Galaxy staff plan, PR 6) ----------
+
+test("42 each tool with only its old arguments still works, and answers carry assignee, team and priority", async () => {
+  const { token } = await setup();
+  assert.equal((await tool(token, "upsert_track", { key: "T", name: "Test track", sortOrder: 1 })).isError, false);
+  const made = await tool(token, "upsert_task", {
+    key: "A42", track: "T", title: "Forty two", notes: "n", status: "NEXT", owner: "Claude", dueDate: "2026-12-31", sortOrder: 3, labels: ["x"],
+  });
+  assert.equal(made.isError, false);
+  assert.equal(made.data.priority, "normal");
+  assert.equal(made.data.assignee, null);
+  assert.equal(made.data.team, null);
+  const l = await tool(token, "list_tasks", { track: "T", statuses: ["NEXT"], label: "x" });
+  const r = l.data.tasks.find((x: any) => x.key === "A42");
+  assert.deepEqual([r.priority, r.assignee, r.team], ["normal", null, null]);
+  assert.equal((await tool(token, "list_tasks", {})).isError, false);
+  const g = await tool(token, "get_task", { key: "A42" });
+  assert.deepEqual([g.data.priority, g.data.assignee, g.data.team, g.data.owner], ["normal", null, null, "Claude"]);
+  assert.equal((await tool(token, "add_note", { message: "on the board" })).isError, false);
+  assert.equal((await tool(token, "add_note", { message: "on a task", key: "A42" })).isError, false);
+});
+
+test("43 upsert_task sets a priority, logs it, and refuses one outside the four; MCP can't set an assignee", async () => {
+  const { token } = await setup();
+  await mkTrack(token);
+  await tool(token, "upsert_task", { key: "A43", track: "T", title: "Forty three" });
+  assert.equal((await tool(token, "upsert_task", { key: "A43", priority: "urgent" })).data.priority, "urgent");
+  assert.equal((await tool(token, "get_task", { key: "A43" })).data.priority, "urgent");
+  assert.ok((await t.db.select().from(pmActivity).where(eq(pmActivity.taskId, await taskId("A43")))).some((a) => a.message === "A43: priority normal → urgent"));
+  assert.equal((await tool(token, "upsert_task", { key: "A43", priority: "asap" })).isError, true);
+  assert.equal((await tool(token, "upsert_task", { key: "A43", assigneeId: crypto.randomUUID() })).isError, true);
+});
+
+test("44 Galaxy assigns to current staff and an open team; list and get name them", async () => {
+  const { o, token } = await setup();
+  const h = await join();
+  await give(h, "queues");
+  const g = as(h);
+  await galaxyTrack(g);
+  const ok = await g("PUT", "/galaxy/pm/tasks", { key: "G44", track: "G", title: "Forty four", assigneeId: h.me.id, roleId: t.roles.queues, priority: "high" });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.body.assignee, { id: h.me.id, name: "Riya Kapoor" });
+  assert.deepEqual(ok.body.team, { id: t.roles.queues, name: "Queues" });
+  const row = (await tool(token, "list_tasks", { track: "G" })).data.tasks.find((x: any) => x.key === "G44");
+  assert.deepEqual([row.assignee.name, row.team.name, row.priority], ["Riya Kapoor", "Queues", "high"]);
+  assert.equal((await tool(token, "get_task", { key: "G44" })).data.assignee.id, h.me.id);
+  // The owner is staff; the change is logged; "" clears both.
+  assert.equal((await g("PUT", "/galaxy/pm/tasks", { key: "G44", assigneeId: o.me.id })).status, 200);
+  assert.equal((await g("PUT", "/galaxy/pm/tasks", { key: "G44", assigneeId: "", roleId: "" })).status, 200);
+  const msgs = (await t.db.select().from(pmActivity).where(eq(pmActivity.taskId, await taskId("G44")))).map((a) => a.message);
+  assert.ok(msgs.includes("G44: assigned to Riya Kapoor"), msgs.join(" | "));
+  assert.ok(msgs.includes("G44: unassigned, team cleared"), msgs.join(" | "));
+  const board = (await g("GET", "/galaxy/pm/board")).body;
+  assert.ok(board.staff.some((x: any) => x.id === h.me.id) && board.staff.some((x: any) => x.id === o.me.id));
+  assert.ok(board.teams.some((x: any) => x.id === t.roles.queues));
+});
+
+test("45 an assignee must be current staff: no staff access, an ended grant and an unknown id are refused", async () => {
+  const h = await join();
+  await give(h, "platform");
+  const g = as(h);
+  await galaxyTrack(g);
+  await g("PUT", "/galaxy/pm/tasks", { key: "G45", track: "G", title: "Forty five" });
+  const nobody = await join();
+  const r = await g("PUT", "/galaxy/pm/tasks", { key: "G45", assigneeId: nobody.me.id });
+  assert.equal(r.status, 400);
+  assert.match(JSON.stringify(r.body), /on the staff now/);
+  const ended = await join();
+  await give(ended, "money");
+  await t.db.update(staffGrants).set({ endedAt: new Date(t.now()) }).where(eq(staffGrants.userId, ended.me.id));
+  assert.equal((await g("PUT", "/galaxy/pm/tasks", { key: "G45", assigneeId: ended.me.id })).status, 400);
+  assert.equal((await g("PUT", "/galaxy/pm/tasks", { key: "G45", assigneeId: crypto.randomUUID() })).status, 400);
+  assert.equal((await g("PUT", "/galaxy/pm/tasks", { key: "G45", assigneeId: "not-a-uuid" })).status, 400);
+  assert.equal((await t.db.select().from(pmTasks).where(eq(pmTasks.key, "G45")))[0]!.assigneeId, null);
+});
+
+test("46 a team must be an open role: a retired one is refused", async () => {
+  const h = await join();
+  await give(h, "platform");
+  const g = as(h);
+  await galaxyTrack(g);
+  const [gone] = await t.db.insert(staffRoles).values({ name: `Gone ${++n}`, permissions: ["queues"], endedAt: new Date(t.now()) }).returning();
+  const r = await g("PUT", "/galaxy/pm/tasks", { key: "G46", track: "G", title: "Forty six", roleId: gone!.id });
+  assert.equal(r.status, 400);
+  assert.match(JSON.stringify(r.body), /isn't open/);
+  assert.equal((await g("PUT", "/galaxy/pm/tasks", { key: "G46", track: "G", title: "Forty six", roleId: crypto.randomUUID() })).status, 400);
+  assert.equal((await t.db.select().from(pmTasks).where(eq(pmTasks.key, "G46"))).length, 0);
+});
+
+test("47 a staff member with only Queues reads and edits the board, but tokens are still 404", async () => {
+  const { id } = await setup();
+  const h = await join();
+  await give(h, "queues");
+  const g = as(h);
+  assert.equal((await g("GET", "/galaxy/pm/board")).status, 200);
+  assert.equal((await g("GET", "/galaxy/pm/activity")).status, 200);
+  assert.equal((await galaxyTrack(g)).status, 200);
+  assert.equal((await g("PUT", "/galaxy/pm/tasks", { key: "G47", track: "G", title: "Forty seven" })).status, 200);
+  assert.equal((await g("PUT", "/galaxy/pm/tasks", { key: "G47", status: "DONE", priority: "low" })).status, 200);
+  assert.equal((await g("GET", "/galaxy/pm/tasks/G47")).body.priority, "low");
+  assert.equal((await g("POST", "/galaxy/pm/notes", { message: "hi", key: "G47" })).status, 201);
+  assert.equal((await g("GET", "/galaxy/pm/tokens")).status, 404);
+  assert.equal((await g("POST", "/galaxy/pm/tokens", { name: "x" })).status, 404);
+  assert.equal((await g("DELETE", `/galaxy/pm/tokens/${id}`)).status, 404);
+});
+
+test("48 an MCP upsert without priority keeps the one set", async () => {
+  const { token } = await setup();
+  await mkTrack(token);
+  await tool(token, "upsert_task", { key: "A48", track: "T", title: "Forty eight", priority: "urgent" });
+  assert.equal((await tool(token, "upsert_task", { key: "A48", title: "Renamed", status: "NEXT" })).data.priority, "urgent");
+  assert.equal((await tool(token, "get_task", { key: "A48" })).data.priority, "urgent");
+});
+
+test("49 re-saving a task whose assignee left staff, or whose account was scrubbed, still works", async () => {
+  const h = await join();
+  await give(h, "platform");
+  const g = as(h);
+  await galaxyTrack(g);
+  const cases: [string, (id: string) => Promise<unknown>][] = [
+    ["G49a", (id) => t.db.update(staffGrants).set({ endedAt: new Date(t.now()) }).where(eq(staffGrants.userId, id))],
+    ["G49b", (id) => t.db.update(users).set({ name: null, deletedAt: new Date(t.now()) }).where(eq(users.id, id))],
+  ];
+  for (const [key, gone] of cases) {
+    const a = await join();
+    await give(a, "money");
+    assert.equal((await g("PUT", "/galaxy/pm/tasks", { key, track: "G", title: "Forty nine", assigneeId: a.me.id })).status, 200);
+    await gone(a.me.id);
+    const r = await g("PUT", "/galaxy/pm/tasks", { key, title: "Still here", assigneeId: a.me.id, priority: "high" });
+    assert.equal(r.status, 200, key);
+    assert.equal(r.body.assignee.id, a.me.id, key);
+  }
+});
+
+test("50 a task on a retired team still reads through the board and get_task", async () => {
+  const { token } = await setup();
+  const h = await join();
+  await give(h, "platform");
+  const g = as(h);
+  await galaxyTrack(g);
+  const [role] = await t.db.insert(staffRoles).values({ name: `Retiring ${++n}`, permissions: ["queues"] }).returning();
+  assert.equal((await g("PUT", "/galaxy/pm/tasks", { key: "G50", track: "G", title: "Fifty", roleId: role!.id })).status, 200);
+  await t.db.update(staffRoles).set({ endedAt: new Date(t.now()) }).where(eq(staffRoles.id, role!.id));
+  const board = await g("GET", "/galaxy/pm/board");
+  assert.equal(board.status, 200);
+  assert.deepEqual(board.body.tasks.find((x: any) => x.key === "G50").team, { id: role!.id, name: role!.name });
+  assert.ok(!board.body.teams.some((x: any) => x.id === role!.id));
+  assert.equal((await g("GET", "/galaxy/pm/tasks/G50")).body.team.id, role!.id);
+  assert.equal((await tool(token, "get_task", { key: "G50" })).data.team.name, role!.name);
+  assert.equal((await g("PUT", "/galaxy/pm/tasks", { key: "G50", title: "Fifty, again", roleId: role!.id })).status, 200);
+});
+
+test("51 a suspended staff member isn't in the picker and can't be newly assigned", async () => {
+  const h = await join();
+  await give(h, "platform");
+  const g = as(h);
+  await galaxyTrack(g);
+  const s = await join();
+  await give(s, "queues");
+  await t.db.update(users).set({ suspendedAt: new Date(t.now()) }).where(eq(users.id, s.me.id));
+  assert.ok(!(await g("GET", "/galaxy/pm/board")).body.staff.some((x: any) => x.id === s.me.id));
+  const r = await g("PUT", "/galaxy/pm/tasks", { key: "G51", track: "G", title: "Fifty one", assigneeId: s.me.id });
+  assert.equal(r.status, 400);
+  assert.match(JSON.stringify(r.body), /on the staff now/);
+  // A suspension whose end has passed no longer counts.
+  await t.db.update(users).set({ suspendedUntil: new Date(t.now() - 1000) }).where(eq(users.id, s.me.id));
+  assert.equal((await g("PUT", "/galaxy/pm/tasks", { key: "G51", track: "G", title: "Fifty one", assigneeId: s.me.id })).status, 200);
 });

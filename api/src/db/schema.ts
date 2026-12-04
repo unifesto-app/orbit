@@ -597,6 +597,37 @@ export const staffGrants = pgTable(
   (t) => [uniqueIndex("staff_grants_one_open").on(t.userId, t.roleId).where(sql`${t.endedAt} is null`)],
 );
 
+// Staff onboarding (roles/routes.ts; Galaxy staff plan, PR 8): an invite to a phone or email, the roles it gives and the
+// staff papers to sign first. Accepting asks for the papers (signatures.invite_id); the last signature writes the grants
+// in its own step (`signedAt`). Lapsed: unsigned 14 days after `invitedAt`, worked out on read. Rows end, never go.
+export const staffInvites = pgTable(
+  "staff_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    contact: text("contact").notNull(), // E.164 or lowercased email
+    userId: uuid("user_id").references(() => users.id), // set on accept
+    roleIds: uuid("role_ids").array().notNull(),
+    papers: jsonb("papers").$type<{ documentId: string; fields: SignFields }[]>().notNull(),
+    reason: text("reason").notNull(),
+    invitedBy: uuid("invited_by")
+      .notNull()
+      .references(() => users.id),
+    invitedAt: at("invited_at").notNull(),
+    acceptedAt: at("accepted_at"),
+    signedAt: at("signed_at"),
+    endedAt: at("ended_at"),
+    endedBy: uuid("ended_by").references(() => users.id),
+    endReason: text("end_reason", { enum: ["withdrawn", "declined", "lapsed", "deleted"] }),
+  },
+  (t) => [
+    // One open invite per contact. A signed one is done, so someone on staff can be invited to more roles.
+    uniqueIndex("staff_invites_one_open").on(t.contact).where(sql`${t.endedAt} is null and ${t.signedAt} is null`),
+    index().on(t.userId),
+    check("staff_invites_ended", sql`(${t.endedAt} is null) = (${t.endReason} is null) and (${t.endedAt} is null or ${t.signedAt} is null)`),
+    check("staff_invites_roles", sql`cardinality(${t.roleIds}) > 0`),
+  ],
+);
+
 // Every staff action, and staff reads of personal data, written in the same step as the change. Kept 8 years.
 export const auditLog = pgTable(
   "audit_log",
@@ -663,7 +694,7 @@ export const legalAcceptances = pgTable(
   (t) => [unique().on(t.userId, t.document, t.version)],
 );
 
-// ---------- The PM board (owner, 17 Nov 2026): Galaxy's /pm-board and Claude Code's "orbit-pm" (api/src/pm) ----------
+// ---------- The PM board (owner, 17 Nov 2026): Galaxy's /tickets and Claude Code's "orbit-pm" (api/src/pm) ----------
 
 // A workstream, keyed by a short code ("S", "P").
 export const pmTracks = pgTable("pm_tracks", {
@@ -691,6 +722,12 @@ export const pmTasks = pgTable(
     dueDate: date("due_date", { mode: "string" }),
     sortOrder: integer("sort_order").notNull().default(0),
     labels: text("labels").array().notNull().default(sql`'{}'::text[]`),
+    // Tickets (Galaxy staff plan, PR 6): assigned to a current staff member, and to a team, an open role.
+    assigneeId: uuid("assignee_id").references(() => users.id),
+    roleId: uuid("role_id").references(() => staffRoles.id),
+    priority: text("priority", { enum: ["low", "normal", "high", "urgent"] })
+      .notNull()
+      .default("normal"),
     createdAt: at("created_at").notNull().defaultNow(),
     updatedAt: at("updated_at").notNull().defaultNow(),
   },
@@ -1414,7 +1451,7 @@ export const signatures = pgTable(
     documentId: uuid("document_id").notNull().references(() => documents.id),
     userId: uuid("user_id").notNull().references(() => users.id),
     hostId: uuid("host_id").references(() => hosts.id),
-    inviteId: uuid("invite_id"), // staff onboarding's invite (PR 8), which adds its key
+    inviteId: uuid("invite_id").references(() => staffInvites.id), // staff onboarding's invite (PR 8)
     fields: jsonb("fields").$type<SignFields>().notNull().default({}), // as given when asked, so a new version asks again with them
     body: text("body").notNull(),
     bodySha256: text("body_sha256").notNull(),

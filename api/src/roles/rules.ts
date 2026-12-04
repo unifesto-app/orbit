@@ -52,6 +52,52 @@ export function roleRule(
   return { ok: true };
 }
 
+// ---------- Staff onboarding (Galaxy staff plan, PR 8) ----------
+
+// An invite, as far as the rules need it. `userId`: the account that accepted it.
+export type Invite = { invitedAt: Date; userId: string | null; acceptedAt: Date | null; signedAt: Date | null; endedAt: Date | null; endReason: "withdrawn" | "declined" | "lapsed" | "deleted" | null };
+// Where it stands. Signed is done: its grants say whether they're waiting. Lapsed: unsigned INVITE_DAYS after it went.
+export const inviteState = (i: Invite, now: number) =>
+  i.endedAt ? i.endReason! : i.signedAt ? "signed" : i.invitedAt.getTime() + INVITE_DAYS * DAY <= now ? "lapsed" : i.acceptedAt ? "accepted" : "invited";
+export const inviteOpen = (i: Invite, now: number) => ["invited", "accepted"].includes(inviteState(i, now));
+
+// Inviting: a holder of Staff, never to themselves, the platform owner, an app review account, or someone who already
+// has, or waits for, every role it gives. `account`: the account holding the phone or email, if any.
+export function inviteRule(
+  actor: Actor,
+  account: { id: string; owner: boolean; review: boolean; holdsAll: boolean } | null,
+): { ok: true } | No<"forbidden" | "self" | "owner" | "reviewAccount" | "hasRoles"> {
+  if (!holds(actor, "staff")) return { ok: false, error: "forbidden" };
+  if (!account) return { ok: true };
+  if (account.id === actor.id) return { ok: false, error: "self" };
+  if (account.owner) return { ok: false, error: "owner" };
+  if (account.review) return { ok: false, error: "reviewAccount" };
+  if (account.holdsAll) return { ok: false, error: "hasRoles" };
+  return { ok: true };
+}
+
+// `mine`: the account may answer it. Before Accept, its verified phone or email is the one invited; after, it's the
+// account that accepted.
+// Accepting: once, while it waits for an answer. Anyone else's is the same 404 as one that doesn't exist.
+export function acceptInviteRule(i: Invite, mine: boolean, now: number): { ok: true } | No<"notFound" | "lapsed" | "notWaiting"> {
+  if (!mine) return { ok: false, error: "notFound" };
+  const s = inviteState(i, now);
+  return s === "invited" ? { ok: true } : { ok: false, error: s === "lapsed" ? "lapsed" : "notWaiting" };
+}
+
+// Declining: the person, until it's signed.
+export function declineRule(i: Invite, mine: boolean, now: number): { ok: true } | No<"notFound" | "notOpen"> {
+  if (!mine) return { ok: false, error: "notFound" };
+  return inviteOpen(i, now) ? { ok: true } : { ok: false, error: "notOpen" };
+}
+
+// Withdrawing: any holder of Staff but the person it's for (who declines instead), until it's signed.
+export function withdrawRule(actor: Actor, i: Invite, now: number): { ok: true } | No<"forbidden" | "self" | "notOpen"> {
+  if (!holds(actor, "staff")) return { ok: false, error: "forbidden" };
+  if (i.userId === actor.id) return { ok: false, error: "self" };
+  return inviteOpen(i, now) ? { ok: true } : { ok: false, error: "notOpen" };
+}
+
 // Suspending or closing an account, or lifting it: People; never yourself or the platform owner; a staff account
 // needs Staff as well.
 export function suspendRule(actor: Actor, target: { id: string; owner: boolean; staff: boolean }): { ok: true } | No<"forbidden" | "self" | "owner" | "needsStaff"> {

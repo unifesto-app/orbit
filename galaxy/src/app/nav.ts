@@ -16,6 +16,9 @@ export type NavItem = { label: string; href: string; also?: string[]; needs: Sta
 // nothing, so it goes with the console.
 export const home: NavItem = { label: "Dashboard", href: "/", needs: [...STAFF_FEATURES] };
 export const tokens: NavItem = { label: "Design tokens", href: "/tokens", needs: [...STAFF_FEATURES] };
+// Staff onboarding (Galaxy staff plan, PR 8): an invited account answers its invite here. Open to every signed-in
+// account, and in no section: the console sends an invited account with no access here (shell.tsx, Gate).
+export const onboarding: NavItem = { label: "Onboarding", href: "/onboarding", needs: [] };
 
 // Sections follow the staff feature that opens their pages (api/src/roles/access.ts), so someone holding one feature
 // finds its pages together (owner, 3 Dec 2026: "analyse all sections and restructure them"). In each, the daily work
@@ -102,7 +105,8 @@ export const sections: { title: string; items: NavItem[] }[] = [
       // heyorbit.in/careers' openings and who applied (owner, 22 Nov 2026: "careers page at heyorbit.in/careers, link
       // to galaxy").
       { label: "Careers", href: "/careers", needs: ["people"] },
-      { label: "PM board", href: "/pm-board", needs: ["platform"] },
+      // Internal tickets, once the PM board, for any staff member (Galaxy staff plan, PR 6); Connect Claude is the owner's.
+      { label: "Tickets", href: "/tickets", needs: [...STAFF_FEATURES] },
       // The person's own papers to read and sign (GET /me/papers), for every account.
       { label: "My papers", href: "/papers", needs: [] },
     ],
@@ -112,7 +116,7 @@ export const sections: { title: string; items: NavItem[] }[] = [
 export const isActive = (item: NavItem, path: string) =>
   [item.href, ...(item.also ?? [])].some((href) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`)));
 
-const all = [home, ...sections.flatMap((s) => s.items), tokens];
+const all = [home, ...sections.flatMap((s) => s.items), tokens, onboarding];
 
 /** The nav item a path belongs to, for the breadcrumb. */
 export const crumbFor = (path: string) => all.find((item) => isActive(item, path));

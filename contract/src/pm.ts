@@ -8,6 +8,9 @@ import { Text } from "./text.ts";
 export const PM_STATUSES = ["NEXT", "PLANNED", "IN_PROGRESS", "BLOCKED", "IN_REVIEW", "DONE", "PARKED", "DROPPED"] as const;
 export const PmStatus = z.enum(PM_STATUSES);
 export type PmStatus = z.infer<typeof PmStatus>;
+export const PM_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
+export const PmPriority = z.enum(PM_PRIORITIES);
+export type PmPriority = z.infer<typeof PmPriority>;
 
 // Trim, lowercase, drop blanks and repeats, so "Mobile " and "mobile" are one label.
 export const cleanLabels = (labels: string[]) => [...new Set(labels.map((l) => l.trim().toLowerCase()).filter(Boolean))];
@@ -38,10 +41,13 @@ export const UpsertTask = z.strictObject({
   dueDate: z.union([Day, z.literal("")]).describe("YYYY-MM-DD, or empty to clear").optional(),
   sortOrder: Order.optional(),
   labels: z.array(Text(0, 40)).max(20).describe("Replaces all labels (lowercased). Send [] to clear; omit to keep.").optional(),
+  priority: PmPriority.describe("low, normal (the default), high or urgent").optional(),
 });
 export type UpsertTask = z.infer<typeof UpsertTask>;
 // Galaxy only: when the dialog read the task, so a save over a change made since (often Claude's) is refused.
-export const SaveTask = UpsertTask.extend({ ifUpdatedAt: z.iso.datetime().optional() });
+// Assignee (a current staff member) and team (an open role) are set in Galaxy only; "" clears either.
+const Pick = z.union([z.uuid(), z.literal("")]).optional();
+export const SaveTask = UpsertTask.extend({ ifUpdatedAt: z.iso.datetime().optional(), assigneeId: Pick, roleId: Pick });
 export type SaveTask = z.infer<typeof SaveTask>;
 
 export const ListTasks = z.strictObject({ track: TrackKey.optional(), statuses: z.array(PmStatus).max(8).optional(), label: Text(0, 40).optional() });
@@ -61,8 +67,12 @@ export type PmTaskRow = {
   labels: string[];
   sortOrder: number;
   updatedAt: string;
+  assignee: { id: string; name: string | null } | null;
+  team: { id: string; name: string } | null;
+  priority: PmPriority;
 };
 export type PmActivity = { id: string; key: string | null; actor: string; message: string; at: string };
 export type PmTask = PmTaskRow & { notes: string | null; activity: PmActivity[] };
-export type PmBoard = { tracks: PmTrack[]; tasks: PmTaskRow[] };
+// `staff` and `teams`: who and which open roles Galaxy's dialog can pick.
+export type PmBoard = { tracks: PmTrack[]; tasks: PmTaskRow[]; staff: { id: string; name: string | null }[]; teams: { id: string; name: string }[] };
 export type PmToken = { id: string; name: string; createdAt: string; lastUsedAt: string | null; revokedAt: string | null; active: boolean };
