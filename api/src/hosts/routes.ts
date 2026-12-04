@@ -8,6 +8,7 @@ import { type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn
 import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, requireFeature, type StaffEnv, teamOf, tell } from "../roles/access.ts";
 import { type Action, parentRule, statusRule } from "./rules.ts";
 import { isReview } from "../auth/review.ts";
+import { agreementOf } from "../sign/routes.ts";
 
 // Hosts without events: profile, owner status, follows and the public read, and Galaxy's host tools
 // (Orbit flows: Hosts, Galaxy, Discover and Roles).
@@ -231,6 +232,8 @@ export function hostsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     const [parent] = h.parentId ? await db.select({ id: hosts.id, slug: hosts.slug, name: hosts.name }).from(hosts).where(eq(hosts.id, h.parentId)) : [];
     const clubs = await db.select({ id: hosts.id, slug: hosts.slug, name: hosts.name, status: hosts.status }).from(hosts).where(eq(hosts.parentId, h.id)).orderBy(hosts.name);
     await db.transaction((tx) => audit(tx, { actorId: c.var.actor.id, action: "hosts.view", targetHost: h.id }));
+    // Orbit's host agreement: null with none published; `signed` is the owner's latest, its PDF at /galaxy/signatures/:id/pdf.
+    const a = await agreementOf(db, h);
     return c.json({
       id: h.id, slug: h.slug, name: h.name, kind: h.kind, city: h.city, about: h.about, website: h.website, logo: h.logo, banner: h.banner,
       status: h.status, visibility: h.visibility, suspendReason: h.suspendReason,
@@ -238,6 +241,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       parent: parent ?? null, clubs, followers: await followersOf(h.id),
       team: seats.map((s) => ({ userId: s.userId, name: s.name, role: s.role, owner: s.userId === h.ownerId })),
       owner: masked(owner!),
+      agreement: a.latest && { current: a.current, signed: a.signed && { id: a.signed.id, version: a.signed.version, at: a.signed.signedAt!.toISOString() } },
     });
   });
 

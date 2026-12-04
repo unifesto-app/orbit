@@ -29,6 +29,7 @@ import { type Host as HostOf, useHost } from '../../launch/host';
 import { useInvites } from '../../launch/invites';
 import { HostStatus } from '../../launch/status';
 import { spokenContact } from '../../launch/team';
+import { AgreementBanner } from '../agreement';
 import { Card, Field, Glow, HostHead, Monogram, Note, PERSON_INDENT, Person, Pill, Row, Section, Tag, Verified, styles as ui } from '../../launch/ui';
 import { api, refreshMe, signOut, useSession } from '../../session';
 
@@ -127,6 +128,7 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
         refreshControl={<RefreshControl refreshing={(page.loading && !!page.data) || (team.loading && !!team.data)} onRefresh={reload} tintColor={color.secondary} />}
       >
         <HostHead host={host} />
+        <AgreementBanner hostId={id} />
         {loadError && <Note>{loadError.message}</Note>}
 
         {p && (
