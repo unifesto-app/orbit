@@ -59,9 +59,9 @@ export default function Privacy() {
 
       <h2>The waitlist</h2>
       <p>
-        Until 4 December 2026 heyorbit.in had a waitlist. If you joined it with the WhatsApp number of an Orbit account,
-        the date you joined was added to that account, with your name and date of birth where the account had none. Every
-        other entry, and everything else the waitlist kept, was deleted.
+        In December 2026 we closed the waitlist that heyorbit.in had. If you joined it with the WhatsApp number or email
+        address of an Orbit account, the date you joined was added to that account, with your name and date of birth where
+        the account had none. Every other entry, and everything else the waitlist kept, was deleted.
       </p>
 
       <h2>Why we keep it</h2>
@@ -81,7 +81,7 @@ export default function Privacy() {
       <h2>Who handles it for us</h2>
       <ul>
         <li>Amazon Web Services, which runs our servers and database and sends our emails.</li>
-        <li>Cloudflare, which runs our network and the check that you’re not a bot.</li>
+        <li>Cloudflare, which runs our network.</li>
         <li>Meta, which delivers our WhatsApp messages.</li>
         <li>Sentry, which tells us when something on our servers breaks.</li>
         <li>Anthropic, which runs the model behind Ask Orbit and receives your first name, your bookings and what you ask it.</li>
