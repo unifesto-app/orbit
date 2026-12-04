@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { redirect, usePathname } from "next/navigation";
 import type { Staff } from "@orbit/contract";
 import { Suspense, use, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
@@ -16,7 +16,18 @@ import ui from "./ui.module.css";
 const DESKTOP = "(min-width: 689px)";
 
 // `staff`: the signed-in person's access, from the layout's one read of /me. The nav and the page wait for it.
-export function Shell({ children, account, staff }: { children: ReactNode; account: ReactNode; staff: Promise<Staff | null | undefined> }) {
+// `onboarding`: an account with no access whose staff invite is under way, sent to Onboarding instead of No access.
+export function Shell({
+  children,
+  account,
+  staff,
+  onboarding,
+}: {
+  children: ReactNode;
+  account: ReactNode;
+  staff: Promise<Staff | null | undefined>;
+  onboarding: Promise<boolean>;
+}) {
   // Desktop always shows the side nav. Phones open it as a drawer over the
   // page: everything else goes inert, focus moves in, and returns on close.
   const [drawer, setDrawer] = useState(false);
@@ -94,7 +105,9 @@ export function Shell({ children, account, staff }: { children: ReactNode; accou
 
       <main id="main" className={styles.main} inert={drawer}>
         <Suspense fallback={null}>
-          <Gate staff={staff}>{children}</Gate>
+          <Gate staff={staff} onboarding={onboarding}>
+            {children}
+          </Gate>
         </Suspense>
       </main>
 
@@ -141,11 +154,12 @@ function ActiveNavLinks({ staff, onNavigate }: { staff: Promise<Staff | null | u
 
 // One "No access" in place of the page for an account with no staff access (Dashboard opens to any feature), and for a
 // page none of the person's features opens, where the API would answer a 404 or an error. A failed read of /me
-// (undefined) isn't No access: the page shows the API's own error.
-function Gate({ staff, children }: { staff: Promise<Staff | null | undefined>; children: ReactNode }) {
+// (undefined) isn't No access: the page shows the API's own error. An invited account goes to Onboarding instead.
+function Gate({ staff, onboarding, children }: { staff: Promise<Staff | null | undefined>; onboarding: Promise<boolean>; children: ReactNode }) {
   const s = use(staff);
   const path = usePathname();
   if (s === undefined || canOpen(s, path)) return children;
+  if (use(onboarding)) redirect("/onboarding");
   return (
     <div className={ui.page}>
       <PageHeader

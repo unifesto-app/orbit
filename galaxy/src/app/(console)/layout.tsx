@@ -1,6 +1,6 @@
-import type { Me } from "@orbit/contract";
+import { type Me, type MyStaffInvite, inviteUnderWay } from "@orbit/contract";
 import { Suspense } from "react";
-import { me } from "../../api";
+import { galaxy, me } from "../../api";
 import type { Result } from "../../session";
 import { signOut } from "../login/actions";
 import { Shell } from "../shell";
@@ -13,9 +13,18 @@ export default function ConsoleLayout({ children }: LayoutProps<"/">) {
   // Only a read that worked can say "no access" (staff null). A failed one is undefined: an empty nav, and each page
   // shows the API's error. Sign-in's redirect is Account's to throw.
   const staff = signedIn.then((r) => (r.ok ? r.data.staff : undefined), () => undefined);
+  // No access, but a staff invite still under way: Onboarding instead of "No access" (Galaxy staff plan, PR 8).
+  const onboarding = staff
+    .then(async (s) => {
+      if (s !== null) return false;
+      const r = await galaxy<MyStaffInvite | null>("GET", "/me/staff-invite");
+      return r.ok && !!r.data && inviteUnderWay(r.data.state);
+    })
+    .catch(() => false);
   return (
     <Shell
       staff={staff}
+      onboarding={onboarding}
       account={
         <Suspense fallback={null}>
           <Account signedIn={signedIn} />

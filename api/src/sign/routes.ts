@@ -26,10 +26,11 @@ import { checkCode, OPEN, RESEND_AFTER, sendCode } from "../auth/codes.ts";
 import { isReview } from "../auth/review.ts";
 import type { User } from "../auth/sessions.ts";
 import type { Db } from "../db/index.ts";
-import { auditLog, documents, hosts, signatures, users } from "../db/schema.ts";
+import { auditLog, documents, hosts, signatures, staffInvites, users } from "../db/schema.ts";
 import { fail, invalid, ipOf, isUuid, listPage, parse, signedIn, taken, type Tx } from "../http.ts";
-import { onHost, requireFeature, type StaffEnv, teamOf } from "../roles/access.ts";
-import { holds } from "../roles/rules.ts";
+import { tellWaiting } from "../broadcasts.ts";
+import { endInvite, inviteStillOpen, onHost, papersDone, requireFeature, type StaffEnv, teamOf } from "../roles/access.ts";
+import { holds, inviteOpen } from "../roles/rules.ts";
 import { signedPdf } from "./pdf.ts";
 import { askIssue, fill, isCurrent, istDay, notWinAnsi, publishIssue } from "./rules.ts";
 
@@ -110,6 +111,8 @@ export async function askToSign(
     return { error: [400, "blank", filled.missing.includes("name") ? "They have no name on their account yet. Give the name to put on the paper." : `Fill in {{${filled.missing[0]}}}.`] };
   const bad = notWinAnsi(filled.body);
   if (bad) return { error: [400, "unsupported", `Filled in, the text has ${bad}, which a signed copy can't hold yet. Give the name, role or host's name in Latin letters.`] };
+  // A staff invite's paper only while the invite is open: one withdrawn, declined or lapsed meanwhile takes no more.
+  if (b.inviteId && !(await inviteStillOpen(tx, b.inviteId, b.at))) return { error: [409, "inviteEnded", "Their staff invite has ended."] };
   // One open request per person, version and host (the index signatures_one_open): one already there, or asked at the
   // same moment (this insert waits for it), and nothing is written.
   const [row] = await tx
@@ -164,7 +167,7 @@ export async function agreementOf(db: Db | Tx, host: { id: string; ownerId: stri
   return { latest: published[0]!, signed: signed ?? null, current: isCurrent(published, signed ? [signed.version] : []) };
 }
 
-export function signRoutes({ db, store, send, secret, now = Date.now, codes = OPEN, media, review }: Deps) {
+export function signRoutes({ db, store, send, notify, secret, now = Date.now, codes = OPEN, media, review }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
   const staff = [auth, requireFeature(db, now, "staff", "hosts")] as const;
@@ -191,7 +194,7 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
   app.get("/galaxy/documents", ...staff, async (c) => {
     const mine = DOC_AUDIENCES.filter((a) => opens(c, a));
     const rows = await db
-      .select({ slug: documents.slug, audience: documents.audience, title: documents.title, version: documents.version, publishedAt: documents.publishedAt })
+      .select({ id: documents.id, slug: documents.slug, audience: documents.audience, title: documents.title, version: documents.version, publishedAt: documents.publishedAt })
       .from(documents)
       .where(inArray(documents.audience, mine))
       .orderBy(asc(documents.slug), desc(documents.version));
@@ -215,6 +218,7 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
         audience: d.audience,
         title: d.title,
         published: all.find((r) => r.publishedAt)?.version ?? null,
+        publishedId: all.find((r) => r.publishedAt)?.id ?? null, // what a staff invite names (PR 8)
         draft: !d.publishedAt,
         waiting: t?.waiting ?? 0,
         signed: t?.signed ?? 0,
@@ -340,6 +344,16 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
       // ponytail: one askToSign per open request, about 1 ms each (8,000 in 8 s); a set-based insert if documents come
       // to have tens of thousands waiting.
       const earlier = await tx.select({ id: documents.id, version: documents.version }).from(documents).where(and(eq(documents.slug, row!.slug), lt(documents.version, row!.version)));
+      // A staff invite whose paper can't be asked on this version (a new blank its fields don't fill, the account set to
+      // be deleted) would wait for good: it ends, withdrawn, so the inviter sees that and can send a new one. Asked
+      // already, or no longer open, needs nothing. Its row after the papers', as a sign takes them.
+      const ended = async (s: Sig, again: Awaited<ReturnType<typeof askToSign>>) => {
+        if (!s.inviteId || !("error" in again) || again.error[1] === "asked" || again.error[1] === "inviteEnded") return;
+        const [inv] = await tx.select().from(staffInvites).where(eq(staffInvites.id, s.inviteId)).for("update");
+        if (!inv || !inviteOpen(inv, at.getTime())) return;
+        await endInvite(tx, inv.id, "withdrawn", c.var.actor.id, at);
+        await audit(tx, { actorId: c.var.actor.id, action: "staff.invite.void", targetUser: s.userId, reason: again.error[2], data: { inviteId: inv.id, why: "paperChanged", slug: row!.slug, version: row!.version } });
+      };
       const open = await tx
         .update(signatures)
         .set({ voidedAt: at, voidedBy: c.var.actor.id })
@@ -360,6 +374,18 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
           reason: "error" in again ? `${replaced}, not asked again: ${again.error[2]}` : replaced,
           data: { id: s.id, slug: row!.slug, version: earlier.find((d) => d.id === s.documentId)!.version, replacedBy: "id" in again ? again.id : null },
         });
+        await ended(s, again);
+      }
+      // A version everyone signs again: a staff invite still being signed asks for it too, as its roles start only once
+      // the person is current on every paper (papersDone). A started invite's access never waits on papers (owner's Q4).
+      if (b.resign) {
+        const signed = await tx
+          .select({ s: signatures })
+          .from(signatures)
+          .innerJoin(staffInvites, eq(staffInvites.id, signatures.inviteId))
+          .where(and(inArray(signatures.documentId, earlier.map((d) => d.id)), isNotNull(signatures.signedAt), isNull(staffInvites.endedAt), isNull(staffInvites.signedAt)));
+        for (const { s } of signed)
+          await ended(s, await askToSign(tx, { documentId: row!.id, userId: s.userId, fields: s.fields, by: s.requestedBy, actor: c.var.actor.id, at, inviteId: s.inviteId!, replaces: s.id }, (a) => opens(c, a)));
       }
       return row!;
     });
@@ -397,6 +423,8 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
     if (!r || r.s.voidedAt) return nothing(c);
     if (r.s.hostId && (await onHost(db, r.s.hostId, c.var.user, now()))) return ownHost(c);
     if (r.s.signedAt) return fail(c, 409, "signed", "A signed paper is kept. It can't be voided.");
+    // Its invite would wait for it for good: the invite is withdrawn instead, and its papers with it.
+    if (r.s.inviteId) return fail(c, 409, "invitePaper", "This paper is part of a staff invite. Withdraw the invite in Staff instead.");
     const done = await db.transaction(async (tx) => {
       const at = new Date(now());
       const [row] = await tx
@@ -437,16 +465,19 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
     return r ?? null;
   };
 
-  // GET /me/papers: open and signed, newest first.
+  // GET /me/papers: open and signed, newest first. An unsigned paper of a staff invite that ended or lapsed is left out:
+  // it starts nothing now (a lapsed invite's papers are never voided).
   app.get("/me/papers", auth, async (c) => {
     const rows = await db
-      .select({ s: signatures, d: documents, hostName: hosts.name })
+      .select({ s: signatures, d: documents, hostName: hosts.name, inv: staffInvites })
       .from(signatures)
       .innerJoin(documents, eq(documents.id, signatures.documentId))
       .leftJoin(hosts, eq(hosts.id, signatures.hostId))
+      .leftJoin(staffInvites, eq(staffInvites.id, signatures.inviteId))
       .where(and(eq(signatures.userId, c.var.user.id), isNull(signatures.voidedAt)))
       .orderBy(desc(signatures.requestedAt));
-    return c.json({ papers: rows.map((r) => paperOf(r.s, r.d, r.hostName)) } satisfies MyPapers);
+    const shown = rows.filter((r) => r.s.signedAt || !r.inv || inviteOpen(r.inv, now()));
+    return c.json({ papers: shown.map((r) => paperOf(r.s, r.d, r.hostName)) } satisfies MyPapers);
   });
 
   app.get("/me/papers/:id", auth, async (c) => {
@@ -489,6 +520,10 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
     const r = await mine(c);
     if (!r) return nothing(c);
     if (r.s.signedAt) return fail(c, 409, "signed", "You've signed this already.");
+    // A staff invite's paper starts staff access: not for an account set to be deleted. It also keeps this signing (its
+    // paper, then the account, in papersDone) from meeting the deletion run (the account, then its papers): the run
+    // takes only accounts this refuses.
+    if (r.s.inviteId && c.var.user.deletionDueAt) return fail(c, 409, "leaving", "Your account is set to be deleted. Keep it in the Orbit app, then sign.");
     const bad = notWinAnsi(b.name);
     if (bad) return fail(c, 400, "invalid", `Your name has ${bad}, which a signed copy can't hold yet. Type it in Latin letters.`);
     const u = c.var.user;
@@ -525,6 +560,8 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
         if (!s) return null; // voided, or signed by another request, meanwhile
         const pdfSha256 = createHash("sha256").update(bytes).digest("hex");
         await audit(tx, { actorId: u.id, action: "signatures.sign", targetUser: u.id, targetHost: s.hostId, data: { id: s.id, slug: r.d.slug, version: r.d.version, bodySha256: s.bodySha256, pdfSha256 } });
+        // Staff onboarding (PR 8): an invite's last paper starts its roles, in this same step.
+        if (s.inviteId) await papersDone(tx, s.inviteId, u.id, at, notify);
         return s;
       })
       .catch(async (e) => {
@@ -541,6 +578,7 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
       await drop(key);
       return fail(c, 409, "notOpen", "This paper was signed or withdrawn meanwhile. Reload.");
     }
+    if (row.inviteId) await tellWaiting(db, notify, u.id, at); // nothing unless they now hold Platform
     return c.json(paperOf(row, r.d, r.hostName));
   });
 
