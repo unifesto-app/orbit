@@ -4,7 +4,8 @@ import { createMiddleware } from "hono/factory";
 import { type Env, fail } from "../http.ts";
 
 // App Store and Play reviewers' sign-in (PM X20; owner, 27 Nov 2026: "Fixed code, review emails"). Reviewers can't get a
-// code, so a few review-only emails take one fixed code and nothing is sent (codes.ts). Set on the API box only:
+// code, so a few review-only emails take one fixed code and nothing is sent (codes.ts). With nothing sent, they need no
+// app proof either (routes.ts): Play's review devices fail Play Integrity. Set on the API box only:
 // - REVIEW_CODE: 6 digits, as the app's code field takes.
 // - REVIEW_EMAILS: comma-separated, in this order: Orbit's reviewer, Event Partner's, Play Partner's. Fewer seeds fewer.
 // Both unset: off, and sign-in is exactly as without this. Neither value is ever logged or sent in a response.
