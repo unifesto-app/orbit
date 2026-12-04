@@ -116,6 +116,13 @@ export const crumbFor = (path: string) => all.find((item) => isActive(item, path
 /** Whether this staff member can open the item: the owner opens all; null is no staff access. */
 export const opens = (staff: Staff | null, item: NavItem) => !!staff && (staff.owner || item.needs.some((f) => staff.features.includes(f)));
 
+/** Whether this staff member can open a path: none with no access (the Dashboard opens to any feature); a path in
+ * the nav as its item says; any other path, to show its own Page not found. */
+export const canOpen = (staff: Staff | null, path: string) => {
+  const item = crumbFor(path);
+  return opens(staff, home) && (!item || opens(staff, item));
+};
+
 /** The sections this staff member sees, each with only the items they can open; a section left empty goes. */
 export const navFor = (staff: Staff | null) =>
   sections.map((s) => ({ ...s, items: s.items.filter((item) => opens(staff, item)) })).filter((s) => s.items.length);

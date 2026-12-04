@@ -10,8 +10,9 @@ import styles from "../shell.module.css";
 // not awaited here, so the chrome stays static: the top bar's name, and the access the nav and the page wait for.
 export default function ConsoleLayout({ children }: LayoutProps<"/">) {
   const signedIn = me();
-  // A failed read counts as no access (sign-in's redirect is Account's to throw).
-  const staff = signedIn.then((r) => (r.ok ? r.data.staff : null), () => null);
+  // Only a read that worked can say "no access" (staff null). A failed one is undefined: an empty nav, and each page
+  // shows the API's error. Sign-in's redirect is Account's to throw.
+  const staff = signedIn.then((r) => (r.ok ? r.data.staff : undefined), () => undefined);
   return (
     <Shell
       staff={staff}

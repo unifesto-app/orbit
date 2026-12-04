@@ -1,7 +1,7 @@
 import type { Staff, StaffFeature } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { home, navFor, opens } from "./app/nav.ts";
+import { canOpen, crumbFor, home, navFor, opens } from "./app/nav.ts";
 
 const as = (features: StaffFeature[], owner = false): Staff => ({ owner, features, confirmed: true });
 const hrefs = (staff: Staff | null) => [
@@ -36,4 +36,18 @@ test("the platform owner sees every page", () => {
 test("no staff access sees nothing", () => {
   assert.deepEqual(hrefs(null), []);
   assert.deepEqual(hrefs(as([])), []);
+});
+
+// The page gate: a page under a nav item goes with the item; a path outside the nav shows its own Page not found.
+test("canOpen gates a path by its nav item", () => {
+  assert.equal(crumbFor("/money/payments/abc")?.href, "/money/payments");
+  assert.equal(crumbFor("/nope"), undefined);
+  assert.equal(canOpen(as(["queues"]), "/users/x"), false);
+  assert.equal(canOpen(as(["queues"]), "/support/x"), true);
+  assert.equal(canOpen(as(["queues"]), "/nope"), true);
+  for (const path of ["/", "/users/x", "/money/payments/abc", "/staff", "/pm-board", "/tokens", "/nope"])
+    assert.equal(canOpen(as([], true), path), true, path);
+  for (const f of ["people", "hosts", "queues", "money", "platform", "staff"] as const) assert.equal(canOpen(as([f]), "/"), true, f);
+  assert.equal(canOpen(null, "/"), false);
+  assert.equal(canOpen(as([]), "/nope"), false);
 });

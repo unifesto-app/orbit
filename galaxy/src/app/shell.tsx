@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import type { Staff } from "@orbit/contract";
 import { Suspense, use, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
-import { crumbFor, home, isActive, navFor, opens, tokens, type NavItem } from "./nav";
+import { canOpen, crumbFor, home, isActive, navFor, opens, tokens, type NavItem } from "./nav";
 import wordmark from "./orbit-wordmark.svg";
 import styles from "./shell.module.css";
 import { PageHeader } from "./ui";
@@ -16,7 +16,7 @@ import ui from "./ui.module.css";
 const DESKTOP = "(min-width: 689px)";
 
 // `staff`: the signed-in person's access, from the layout's one read of /me. The nav and the page wait for it.
-export function Shell({ children, account, staff }: { children: ReactNode; account: ReactNode; staff: Promise<Staff | null> }) {
+export function Shell({ children, account, staff }: { children: ReactNode; account: ReactNode; staff: Promise<Staff | null | undefined> }) {
   // Desktop always shows the side nav. Phones open it as a drawer over the
   // page: everything else goes inert, focus moves in, and returns on close.
   const [drawer, setDrawer] = useState(false);
@@ -107,9 +107,9 @@ export function Shell({ children, account, staff }: { children: ReactNode; accou
 }
 
 // Only what this person can open: their API answers the rest with a 404.
-function ActiveNavLinks({ staff, onNavigate }: { staff: Promise<Staff | null>; onNavigate: () => void }) {
+function ActiveNavLinks({ staff, onNavigate }: { staff: Promise<Staff | null | undefined>; onNavigate: () => void }) {
   const path = usePathname();
-  const s = use(staff);
+  const s = use(staff) ?? null;
   const link = (item: NavItem) => (
     <li key={item.href}>
       <Link
@@ -140,11 +140,12 @@ function ActiveNavLinks({ staff, onNavigate }: { staff: Promise<Staff | null>; o
 }
 
 // One "No access" in place of the page for an account with no staff access (Dashboard opens to any feature), and for a
-// page none of the person's features opens, where the API would answer a 404 or an error. Paths outside the nav pass.
-function Gate({ staff, children }: { staff: Promise<Staff | null>; children: ReactNode }) {
+// page none of the person's features opens, where the API would answer a 404 or an error. A failed read of /me
+// (undefined) isn't No access: the page shows the API's own error.
+function Gate({ staff, children }: { staff: Promise<Staff | null | undefined>; children: ReactNode }) {
   const s = use(staff);
-  const item = crumbFor(usePathname());
-  if (opens(s, home) && (!item || opens(s, item))) return children;
+  const path = usePathname();
+  if (s === undefined || canOpen(s, path)) return children;
   return (
     <div className={ui.page}>
       <PageHeader
