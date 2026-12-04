@@ -1,6 +1,6 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { eq } from "drizzle-orm";
+import { eq, isNull } from "drizzle-orm";
 import { testApp } from "../testkit.ts";
 import { auditLog, hosts, staffGrants, staffRoles, teamRoles, users } from "../db/schema.ts";
 
@@ -694,7 +694,7 @@ test("roles: two roles sharing a permission; ending one keeps it", async () => {
   const ended = t.notices.find((n) => n.kind === "staffGrantEnded" && (n.data as { userId: string }).userId === p.me.id)!;
   assert.equal((ended.data as { role: string }).role, "Support desk");
   const [end] = (await audits("staff.end")).filter((a) => a.targetUser === p.me.id);
-  assert.deepEqual((end!.data as { role: unknown }).role, { id: desk.id, name: "Support desk" });
+  assert.deepEqual((end!.data as { role: unknown }).role, { id: desk.id, name: "Support desk", permissions: ["people", "queues"] });
   // The same role again while one is open: refused.
   const again = await as(owner)("POST", "/galaxy/staff/grants", { userId: p.me.id, roleIds: [safety.id], reason: "again" });
   assert.equal(again.status, 409);
@@ -728,4 +728,85 @@ test("roles: losing Staff takes waiting adds only once no role gives Staff", asy
   assert.equal((await as(w)("POST", `/galaxy/staff/grants/${third.body[0].id}/confirm`, { reason: "checked it" })).status, 409);
   const [edit] = (await audits("staff.role.edit")).filter((a) => roleIdOf(a) === gate.id);
   assert.deepEqual((edit!.data as { alsoEnded: string[] }).alsoEnded, [third.body[0].id]);
+  // v no longer holds Staff, but is told of the edit that took it and their add.
+  assert.ok(t.notices.some((n) => n.kind === "staffRiskyAction" && (n.data as any).action === "staff.role.edit" && (n.to as any).userId === v.me.id));
+});
+
+test("roles: refusals change nothing and write no audit row", async () => {
+  const owner = await join(), p = await join();
+  await makeOwner(owner);
+  const r = await role(owner, "Moderators", ["queues"]);
+  assert.equal((await as(owner)("POST", "/galaxy/staff/grants", { userId: p.me.id, roleIds: [r.id], reason: "joins mods" })).status, 201);
+  const gone = await role(owner, "Old desk", ["queues"]);
+  assert.equal((await as(owner)("PATCH", `/galaxy/staff/roles/${gone.id}`, { retire: true, reason: "not needed" })).status, 200);
+  const logged = async () => (await t.db.select().from(auditLog)).length;
+  const before = await logged();
+  const tries: [string, string, object, string][] = [
+    ["PATCH", `/galaxy/staff/roles/${r.id}`, { retire: true, reason: "not needed" }, "inUse"],
+    ["PATCH", `/galaxy/staff/roles/${gone.id}`, { name: "Old desk", permissions: ["queues"], reason: "bring it back" }, "notOpen"],
+    ["POST", "/galaxy/staff/grants", { userId: p.me.id, roleIds: [gone.id], reason: "joins desk" }, "noRole"],
+    ["POST", "/galaxy/staff/grants", { userId: p.me.id, roleIds: [t.roles.people, r.id], reason: "again" }, "hasRole"],
+  ];
+  for (const [m, path, body, error] of tries) assert.equal((await as(owner)(m, path, body)).body.error, error);
+  assert.equal(await logged(), before);
+  assert.deepEqual((await me(p)).staff.features, ["queues"]); // the hasRole try gave People with nothing
+});
+
+test("roles: a non-owner's add of a role with Staff and Money waits for a second holder", async () => {
+  const owner = await join(), s = await join(), s2 = await join(), p = await join();
+  await makeOwner(owner);
+  await give(s, "staff");
+  await give(s2, "staff");
+  const fin = await role(owner, "Finance leads", ["money", "staff"]);
+  const g = await as(s)("POST", "/galaxy/staff/grants", { userId: p.me.id, roleIds: [fin.id], reason: "runs finance" });
+  assert.equal(g.body[0].status, "waitingConfirm");
+  assert.equal((await me(p)).staff, null);
+  assert.equal((await as(s2)("POST", `/galaxy/staff/grants/${g.body[0].id}/confirm`, { reason: "met them" })).status, 200);
+  assert.deepEqual((await me(p)).staff.features, ["money", "staff"]);
+  const [row] = (await audits("staff.confirm")).filter((a) => a.targetUser === p.me.id);
+  assert.deepEqual((row!.data as { role: unknown }).role, { id: fin.id, name: "Finance leads", permissions: ["money", "staff"] });
+});
+
+test("roles: two changes at once that take someone's last Staff still take their waiting adds", async () => {
+  const owner = await join(), y1 = await join(), y2 = await join();
+  await makeOwner(owner);
+  await give(y1, "staff");
+  await give(y2, "staff");
+  for (let i = 0; i < 6; i++) {
+    const x = await join(), z = await join();
+    const leads = await role(owner, `Race leads ${i}`, ["staff"]);
+    await give(x, "staff");
+    await hold(x, leads.id);
+    const add = await as(x)("POST", "/galaxy/staff/grants", { userId: z.me.id, roleIds: [t.roles.hosts], reason: "for the team" });
+    assert.equal(add.body[0].status, "waitingConfirm");
+    // Two ends, or an end and an edit taking Staff from the other role, sent together.
+    const [g1, g2] = [await openGrant(x.me.id, t.roles.staff), await openGrant(x.me.id, leads.id)];
+    const rs = await Promise.all([
+      as(y1)("DELETE", `/galaxy/staff/grants/${g1}`, { reason: "removed for cause" }),
+      i % 2
+        ? as(y2)("DELETE", `/galaxy/staff/grants/${g2}`, { reason: "removed for cause" })
+        : as(owner)("PATCH", `/galaxy/staff/roles/${leads.id}`, { name: leads.name, permissions: ["people"], reason: "no more adds" }),
+    ]);
+    assert.deepEqual(rs.map((r) => r.status < 300), [true, true]);
+    assert.ok(!(await me(x)).staff?.features.includes("staff"));
+    const [w] = await t.db.select().from(staffGrants).where(eq(staffGrants.id, add.body[0].id));
+    assert.ok(w!.endedAt, `run ${i}: the waiting add was left`);
+  }
+});
+
+// Last in the file: it ends every open grant, so the platform owner starts as the only holder of Staff.
+test("deletion: another holder of Staff through any role lets the platform owner go; a waiting or retired one doesn't", async () => {
+  await t.db.update(staffGrants).set({ endedAt: new Date(t.now()) }).where(isNull(staffGrants.endedAt));
+  const owner = await join(), waits = await join(), retired = await join(), holds = await join();
+  await makeOwner(owner);
+  const blocked = async () => (await as(owner)("GET", "/me/deletion", undefined)).body.blockers.some((b: { kind: string }) => b.kind === "onlyStaffHolder");
+  assert.equal(await blocked(), true);
+  const both = await role(owner, "People and staff", ["people", "staff"]);
+  await t.db.insert(staffGrants).values({ userId: waits.me.id, roleId: both.id, addedBy: owner.me.id, addedAt: new Date(t.now()) }); // not confirmed
+  const old = await role(owner, "Old staff", ["staff", "hosts"]);
+  await hold(retired, old.id);
+  await t.db.update(staffRoles).set({ endedAt: new Date(t.now()) }).where(eq(staffRoles.id, old.id));
+  assert.equal(await blocked(), true);
+  await hold(holds, both.id);
+  assert.equal(await blocked(), false);
 });

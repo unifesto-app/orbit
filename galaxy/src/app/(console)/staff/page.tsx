@@ -133,7 +133,9 @@ async function List() {
               {waiting.map((g) => (
                 <tr key={g.id}>
                   <td>{g.userId === self ? "You" : (g.name ?? "No name yet")}</td>
-                  <td>{g.role.name}</td>
+                  <td>
+                    {g.role.name} <span className={ui.secondary}>{permissions(g.role.permissions)}</span>
+                  </td>
                   <td>{nameOf(g.addedBy)}</td>
                   <td>
                     {g.status === "waitingConfirm" ? (

@@ -30,7 +30,7 @@ export const activeFeatures = async (db: Db | Tx, userId: string, now: number) =
   return STAFF_FEATURES.filter((f) => rows.some((r) => r.f === f));
 };
 
-export async function actorOf(db: Db, u: User, now: number): Promise<Actor> {
+export async function actorOf(db: Db | Tx, u: User, now: number): Promise<Actor> {
   return { id: u.id, owner: u.platformOwner, features: u.platformOwner ? STAFF_FEATURES : await activeFeatures(db, u.id, now) };
 }
 

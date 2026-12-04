@@ -144,12 +144,14 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     line: `“${str(d.title)}” to ${str(d.audienceCount)} people. Confirm or cancel it in Galaxy, Notifications, Broadcasts.`,
   }),
   followedHostEvent: (d) => ({ subject: `${str(d.hostName) || "A host you follow"} has a new event`, line: str(d.title) }),
+  // ponytail: `?? d.features` / `?? d.feature` read notices queued before grants moved to roles; drop them a week after
+  // that deploy, once none can still be waiting to send.
   staffGrantAdded: (d) => ({
     subject: "Staff access was given",
-    line: `Roles: ${Array.isArray(d.roles) ? d.roles.join(", ") : str(d.roles)}. Reason: ${str(d.reason)}. ${AUDIT}`,
+    line: `Roles: ${list(d.roles ?? d.features)}. Reason: ${str(d.reason)}. ${AUDIT}`,
   }),
-  staffGrantStarted: (d) => ({ subject: "Staff access started", line: `Role: ${str(d.role)}. Reason: ${str(d.reason)}.` }),
-  staffGrantEnded: (d) => ({ subject: "Staff access ended", line: `Role: ${str(d.role)}. Reason: ${str(d.reason)}.` }),
+  staffGrantStarted: (d) => ({ subject: "Staff access started", line: `Role: ${str(d.role ?? d.feature)}. Reason: ${str(d.reason)}.` }),
+  staffGrantEnded: (d) => ({ subject: "Staff access ended", line: `Role: ${str(d.role ?? d.feature)}. Reason: ${str(d.reason)}.` }),
   staffRiskyAction: (d) => ({ subject: `A staff action was taken: ${str(d.action)}`, line: `Reason: ${str(d.reason)}. ${AUDIT}` }),
   staffHeavyPaging: (d) => ({ subject: "Someone is paging through many people", line: `${str(d.pages)} pages today. ${AUDIT}` }),
   providerFailing: (d) => ({

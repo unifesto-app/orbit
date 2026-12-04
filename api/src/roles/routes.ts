@@ -5,7 +5,7 @@ import type { Store } from "../auth/store.ts";
 import type { Db } from "../db/index.ts";
 import { auditLog, hosts, hostSlugs, sessions, staffGrants, staffRoles, teamRoles, users } from "../db/schema.ts";
 import { contactOf, type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
-import { activeFeatures, adminsOf, changeable, holdersOf, masked, holdIfUnanswered, liftHostsOf, person, type StaffEnv, requireFeature, teamOf as teamOf_, tell } from "./access.ts";
+import { activeFeatures, actorOf, adminsOf, changeable, holdersOf, masked, holdIfUnanswered, liftHostsOf, person, type StaffEnv, requireFeature, teamOf as teamOf_, tell } from "./access.ts";
 import { slugFor } from "../slugs.ts";
 import { isReview } from "../auth/review.ts";
 import { tellWaiting } from "../broadcasts.ts";
@@ -285,16 +285,23 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
   const grantById = async (id: string) => {
     if (!isUuid(id)) return null;
     const [r] = await db
-      .select({ grant: staffGrants, role: { id: staffRoles.id, name: staffRoles.name } })
+      .select({ grant: staffGrants, role: { id: staffRoles.id, name: staffRoles.name, permissions: staffRoles.permissions } })
       .from(staffGrants)
       .innerJoin(staffRoles, eq(staffRoles.id, staffGrants.roleId))
       .where(eq(staffGrants.id, id));
     return r ? { ...r.grant, role: r.role } : null;
   };
+  // Locks these people's rows, in id order so two changes never wait on each other. Every change to someone's staff
+  // access locks them before reading what they hold, so two changes to one person take turns, and each reads what the
+  // other committed.
+  const lock = (tx: Tx, ids: string[]) => tx.select().from(users).where(inArray(users.id, ids)).orderBy(users.id).for("update");
+  // The acting holder of Staff, read again under that lock: access a change committed meanwhile took from them counts.
+  const actorNow = async (tx: Tx, actorId: string, others: string[] = []) => actorOf(tx, (await lock(tx, [actorId, ...others])).find((u) => u.id === actorId)!, now());
   // Losing Staff takes the person's adds still waiting with it, so a holder removed for cause leaves nothing to confirm.
   // Run after anything that may have taken Staff from them: they keep their adds while another role still gives it.
   const dropAddsOf = async (tx: Tx, userIds: string[], by: string) => {
     const dropped: string[] = [];
+    if (userIds.length) await lock(tx, userIds);
     for (const userId of userIds) {
       if ((await activeFeatures(tx, userId, now())).includes("staff")) continue;
       const rows = await tx
@@ -342,8 +349,11 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
     return c.json(rows);
   });
 
-  // Every change to a role is logged with before and after, and everyone with Staff is emailed.
-  const roleTold = async (action: string, reason: string, by: string) => say(await holders("staff"), "staffRiskyAction", { action, reason, by });
+  // Every change to a role is logged with before and after, and everyone with Staff is emailed. An edit also tells the
+  // role's holders: whoever it took Staff from (holders before it are those after it plus some of these), and whoever
+  // lost adds still waiting with it.
+  const roleTold = async (action: string, reason: string, by: string, also: string[] = []) =>
+    say([...new Set([...(await holders("staff")), ...also])], "staffRiskyAction", { action, reason, by });
   const nameTaken = (c: Context) => fail(c, 409, "nameTaken", "There's already a role with that name.");
 
   // POST /galaxy/staff/roles: make a role. The platform owner only.
@@ -395,11 +405,11 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
           reason: b.reason,
           data: { roleId: id, before: { name: role.name, permissions: role.permissions }, after: retire ? null : { name: after!.name, permissions: after!.permissions }, alsoEnded },
         });
-        return { ok: true as const, role: after!, holders: holding.length };
+        return { ok: true as const, role: after!, holders: holding.length, holding };
       });
       if (!done) return nothing(c);
       if (!done.ok) return refuse(c, done.error);
-      await roleTold(action, b.reason, c.var.actor.id);
+      await roleTold(action, b.reason, c.var.actor.id, done.holding);
       return c.json({ id: done.role.id, name: done.role.name, permissions: done.role.permissions, holders: done.holders });
     } catch (e) {
       if (taken(e)) return nameTaken(c);
@@ -427,14 +437,18 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
           .where(and(inArray(staffRoles.id, ids), isNull(staffRoles.endedAt)))
           .for("share");
         if (roles.length !== ids.length) return null;
+        // After the roles, as an edit locks its role before its holders.
+        const again = addRule(await actorNow(tx, c.var.actor.id), { id: target.id, owner: target.platformOwner }, now());
+        if (!again.ok) return again;
         const rows = await tx
           .insert(staffGrants)
           .values(roles.map((r) => ({ userId: target.id, roleId: r.id, addedBy: c.var.actor.id, addedAt: at(), startsAt: ok.startsAt })))
           .returning();
         await audit(tx, { actorId: c.var.actor.id, action: "staff.grant", targetUser: target.id, reason: b.reason, data: { roles, startsAt: ok.startsAt } });
-        return { rows, roles };
+        return { ok: true as const, rows, roles };
       });
       if (!made) return fail(c, 404, "noRole", "That role has been retired, or isn't there. Reload and pick again.");
+      if (!made.ok) return refuse(c, made.error);
       const names = made.roles.map((r) => r.name);
       await say(await holders("staff"), "staffGrantAdded", { userId: target.id, roles: names, reason: b.reason, by: c.var.actor.id, startsAt: ok.startsAt?.toISOString() ?? null, grants: made.rows.map((g) => g.id) });
       if (ok.startsAt) await tellWaiting(db, notify, target.id, at());
@@ -454,15 +468,18 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
     const ok = confirmRule(c.var.actor, g);
     if (!ok.ok) return refuse(c, ok.error);
     const done = await db.transaction(async (tx) => {
+      const again = confirmRule(await actorNow(tx, c.var.actor.id), g);
+      if (!again.ok) return again;
       const [row] = await tx
         .update(staffGrants)
         .set({ confirmedBy: c.var.actor.id, startsAt: at() })
         .where(and(eq(staffGrants.id, g.id), isNull(staffGrants.startsAt), isNull(staffGrants.endedAt)))
         .returning();
-      if (row) await audit(tx, { actorId: c.var.actor.id, action: "staff.confirm", targetUser: g.userId, reason: b.reason, data: { role: g.role } });
-      return row;
+      if (!row) return { ok: false as const, error: "notWaiting" };
+      await audit(tx, { actorId: c.var.actor.id, action: "staff.confirm", targetUser: g.userId, reason: b.reason, data: { role: g.role } });
+      return again;
     });
-    if (!done) return refuse(c, "notWaiting");
+    if (!done.ok) return refuse(c, done.error);
     await say(await holders("staff"), "staffGrantStarted", { userId: g.userId, role: g.role.name, reason: b.reason, by: c.var.actor.id });
     await tellWaiting(db, notify, g.userId, at());
     return c.json({ id: g.id, status: "active" });
@@ -477,17 +494,20 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
     const ok = endRule(c.var.actor, g);
     if (!ok.ok) return refuse(c, ok.error);
     const ended = await db.transaction(async (tx) => {
+      // The person losing it is locked with the actor, before the end, so a second change to them waits for this one.
+      const again = endRule(await actorNow(tx, c.var.actor.id, [g.userId]), g);
+      if (!again.ok) return again;
       const [row] = await tx
         .update(staffGrants)
         .set({ endedAt: at(), endedBy: c.var.actor.id })
         .where(and(eq(staffGrants.id, g.id), isNull(staffGrants.endedAt)))
         .returning();
-      if (!row) return null;
+      if (!row) return { ok: false as const, error: "notOpen" };
       const alsoEnded = await dropAddsOf(tx, [g.userId], c.var.actor.id);
       await audit(tx, { actorId: c.var.actor.id, action: "staff.end", targetUser: g.userId, reason: b.reason, data: { role: g.role, alsoEnded } });
-      return row;
+      return again;
     });
-    if (!ended) return refuse(c, "notOpen");
+    if (!ended.ok) return refuse(c, ended.error);
     await say([...new Set([...(await holders("staff")), g.userId])], "staffGrantEnded", { userId: g.userId, role: g.role.name, reason: b.reason, by: c.var.actor.id });
     return c.body(null, 204);
   });
