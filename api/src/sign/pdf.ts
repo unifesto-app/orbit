@@ -49,9 +49,14 @@ const str = (s: string) => `(${s.replace(/[\\()]/g, "\\$&")})`;
 // Text as WinAnsi bytes: one byte a character, Latin-1's own or WIN_ANSI's. Only checked text gets here.
 const bytes = (text: string) => Buffer.from(Array.from(text, (ch) => WIN_ANSI[ch] ?? ch.charCodeAt(0)));
 
-export function signedPdf(s: Signed): Uint8Array {
+// A one-line value kept to one line, whatever got past the checks: a line break in a name must never write a line of
+// its own into the signature block.
+const oneLine = (v: string) => v.replace(/[\s\p{Cc}]+/gu, " ").trim();
+
+export function signedPdf(signed: Signed): Uint8Array {
+  const s = { ...signed, title: oneLine(signed.title), typedName: oneLine(signed.typedName), phone: oneLine(signed.phone), ip: oneLine(signed.ip) };
   // Checked before it gets here (publish, ask, sign); a slip would write the wrong letters into a legal record.
-  if ([s.title, s.body, s.typedName, s.ip, s.slug].some(notWinAnsi)) throw new Error("signedPdf: text outside WinAnsi");
+  if ([s.title, s.body, s.typedName, s.phone, s.ip, s.slug].some(notWinAnsi)) throw new Error("signedPdf: text outside WinAnsi");
   const ms = s.at.getTime();
   const block = wrap(
     [

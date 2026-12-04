@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import type { AgendaItem, AutoMessages, BroadcastChannel, BroadcastSegment, EventDetails, FaqItem, PersonLink, RequestEvent, RequestHost, RoomReach, Week } from "@orbit/contract";
+import type { AgendaItem, AutoMessages, BroadcastChannel, BroadcastSegment, EventDetails, FaqItem, PersonLink, RequestEvent, RequestHost, RoomReach, SignFields, Week } from "@orbit/contract";
 
 // The User flow's tables (Orbit flows: User). Migrated people keep their Unifesto ids, so `id` takes any UUID.
 // Phone and email are the ways in by code; Google and Apple live in `identities`, passkeys in `passkeys`.
@@ -1440,6 +1440,7 @@ export const signatures = pgTable(
     userId: uuid("user_id").notNull().references(() => users.id),
     hostId: uuid("host_id").references(() => hosts.id),
     inviteId: uuid("invite_id"), // staff onboarding's invite (PR 8), which adds its key
+    fields: jsonb("fields").$type<SignFields>().notNull().default({}), // as given when asked, so a new version asks again with them
     body: text("body").notNull(),
     bodySha256: text("body_sha256").notNull(),
     requestedBy: uuid("requested_by").notNull().references(() => users.id),

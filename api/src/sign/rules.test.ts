@@ -44,6 +44,9 @@ test("publishIssue: WinAnsi only, known blanks, {{host}} on host papers only, wh
   assert.match(staff("Hello name}}")!, /missing a brace/);
   assert.match(staff("Hello {{name}} {{")!, /missing a brace/);
   assert.equal(staff("Fine", "NDA for {{name}}"), "Blanks go in the text, not the title.");
+  // The title is one line; the text keeps its line breaks and tabs.
+  for (const t of ["NDA\nTyped name: Someone", "NDA\tv2", "NDA\r"]) assert.match(staff("Fine", t)!, /title is one line/, JSON.stringify(t));
+  assert.equal(staff("Line one\n\tLine two"), null);
 });
 
 test("fill: every blank filled in one pass, or the ones missing", () => {

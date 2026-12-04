@@ -37,14 +37,15 @@ export async function publishDraft(_: Done, f: FormData) {
   return run("POST", `/galaxy/documents/${path(f, "slug")}/publish`, { resign: resign === "yes" });
 }
 
-// Name and role are what fill {{name}} and {{role}}; an empty name takes the one on their account.
+// Name, role and host are what fill {{name}}, {{role}} and {{host}}; an empty name or host takes the account's or the
+// host's own.
 export async function askToSign(_: Done, f: FormData) {
-  const name = text(f, "name"), role = text(f, "role"), hostId = text(f, "hostId");
+  const name = text(f, "name"), role = text(f, "role"), host = text(f, "host"), hostId = text(f, "hostId");
   return run("POST", "/galaxy/signatures", {
     documentId: text(f, "documentId"),
     userId: text(f, "userId"),
     ...(hostId ? { hostId } : {}),
-    fields: { ...(name ? { name } : {}), ...(role ? { role } : {}) },
+    fields: { ...(name ? { name } : {}), ...(role ? { role } : {}), ...(host ? { host } : {}) },
   });
 }
 

@@ -21,6 +21,7 @@ CREATE TABLE "signatures" (
 	"user_id" uuid NOT NULL,
 	"host_id" uuid,
 	"invite_id" uuid,
+	"fields" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"body" text NOT NULL,
 	"body_sha256" text NOT NULL,
 	"requested_by" uuid NOT NULL,
