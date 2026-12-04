@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { me } from "../../../../api";
+import type { StaffBooking } from "@orbit/contract";
+import { me, read } from "../../../../api";
 import { ui } from "../../../ui";
 import { MoneyHeader } from "../tabs";
 import { BookingSearch } from "./search";
@@ -27,5 +28,7 @@ async function Body() {
   const r = await me();
   const features = r.ok ? (r.data.staff?.features ?? []) : [];
   if (!features.includes("money")) notFound();
-  return <BookingSearch people={features.includes("people")} />;
+  const b = await read<StaffBooking[]>("/galaxy/bookings");
+  const first = b.ok ? { person: "", event: "", bookings: b.data } : { person: "", event: "", error: b.error.message };
+  return <BookingSearch people={features.includes("people")} first={first} />;
 }

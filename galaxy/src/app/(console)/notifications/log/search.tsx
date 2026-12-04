@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { LiveSearch, sendKeeping } from "../../../live-search";
 import { Alert, Badge, Container, ui } from "../../../ui";
 import { time } from "../../requests/status";
-import { searchDeliveries } from "../actions";
+import { type Looked, searchDeliveries } from "../actions";
 import { kindName } from "../kind-name";
 
 // Why a send didn't go, in plain words (api/src/notifications.ts writes these reasons).
@@ -38,18 +38,19 @@ const tones: Record<string, "success" | "info" | "warning" | "error" | "neutral"
 const STATUS: Record<string, string> = { held: "Held for quiet hours" };
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
-// `people`: holders of People also get a link to the person's page, which is theirs alone.
-export function LogSearch({ people }: { people: boolean }) {
-  const [found, search] = useActionState(searchDeliveries, { q: "" });
+// `people`: holders of People also get a link to the person's page, which is theirs alone. `first`: the last sends to
+// anyone, read with the page; an empty search brings them back.
+export function LogSearch({ people, first }: { people: boolean; first: Looked }) {
+  const [found, search] = useActionState(searchDeliveries, first);
   const log = found.log;
   return (
     <>
       <form action={search} onSubmit={sendKeeping(search)} className={ui.row}>
-        <LiveSearch className={ui.input} name="q" defaultValue={found.q} placeholder="Phone, email or account id" aria-label="Phone, email or account id" required />
+        <LiveSearch className={ui.input} name="q" defaultValue={found.q} placeholder="Phone, email or account id" aria-label="Phone, email or account id" />
       </form>
       <Alert>{found.error}</Alert>
       {log && (
-        <Container title={log.person ? (log.person.name ?? "No name yet") : "No account"} count={log.deliveries.length}>
+        <Container title={!found.q ? "Latest sends" : log.person ? (log.person.name ?? "No name yet") : "No account"} count={log.deliveries.length}>
           {log.person && people && (
             <p className={ui.secondary}>
               <Link href={`/users/${log.person.id}`} prefetch={false}>
@@ -58,7 +59,7 @@ export function LogSearch({ people }: { people: boolean }) {
             </p>
           )}
           {log.deliveries.length === 0 ? (
-            <p className={ui.secondary}>Nothing sent to them in the last 180 days.</p>
+            <p className={ui.secondary}>{found.q ? "Nothing sent to them in the last 180 days." : "Nothing sent in the last 180 days."}</p>
           ) : (
             <table className={ui.table}>
               <thead>

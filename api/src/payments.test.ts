@@ -611,7 +611,8 @@ test("Galaxy Bookings: find by person or event; cancel a paid one makes one full
 
   assert.equal((await as(people)("GET", `/galaxy/bookings?event=${e.id}`)).status, 404);
   assert.equal((await as(b)("POST", `/galaxy/bookings/${booking}/cancel`, { reason: "Mine" })).status, 404);
-  assert.equal((await as(boss)("GET", "/galaxy/bookings")).status, 400);
+  assert.equal((await as(boss)("GET", "/galaxy/bookings?event=ab")).status, 400);
+  assert.ok((await as(till)("GET", "/galaxy/bookings")).body.some((x: { id: string }) => x.id === booking)); // no search: the newest
 
   // By person needs People too; by event, Money is enough. Staff never see the entry code.
   assert.equal((await as(till)("GET", `/galaxy/bookings?person=${b.p}`)).status, 403);

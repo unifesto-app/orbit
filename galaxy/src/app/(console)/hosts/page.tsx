@@ -26,18 +26,18 @@ export default function Hosts({ searchParams }: PageProps<"/hosts">) {
 async function Search({ searchParams }: Pick<PageProps<"/hosts">, "searchParams">) {
   const raw = (await searchParams).q;
   const q = (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? "";
-  const found = q ? await read<Found[]>(`/galaxy/hosts?q=${encodeURIComponent(q)}`) : null;
+  const found = await read<Found[]>(q ? `/galaxy/hosts?q=${encodeURIComponent(q)}` : "/galaxy/hosts");
 
   return (
     <>
       <Form action="/hosts" replace scroll={false} className={ui.row}>
         <LiveSearch className={ui.input} name="q" defaultValue={q} placeholder="Name or link" aria-label="Name or link" minLength={2} />
       </Form>
-      {found && !found.ok && <Alert>{found.error.message}</Alert>}
-      {found?.ok && (
-        <Container title="Hosts" count={found.data.length}>
+      {!found.ok && <Alert>{found.error.message}</Alert>}
+      {found.ok && (
+        <Container title={q ? "Hosts" : "Newest hosts"} count={found.data.length}>
           {found.data.length === 0 ? (
-            <p className={ui.secondary}>No host matches.</p>
+            <p className={ui.secondary}>{q ? "No host matches." : "No hosts yet."}</p>
           ) : (
             <table className={ui.table}>
               <thead>

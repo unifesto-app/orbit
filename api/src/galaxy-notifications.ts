@@ -87,22 +87,23 @@ export function galaxyNotificationsRoutes({ db, secret, notify, now = Date.now }
     return c.json({ kind, channel: ch, off: b.off });
   });
 
-  // GET /galaxy/notifications/deliveries?q=: one person's last 100 sends, by phone, email or account id, newest first.
+  // GET /galaxy/notifications/deliveries?q=: one person's last 100 sends, by phone, email or account id, newest first;
+  // with no q, the last 100 sends to anyone.
   // Also sends to that phone or email with no account. Emails are masked, a device is its platform and app; a token
   // never leaves the API. Logged by account id and kind of search, never what was typed.
   app.get("/galaxy/notifications/deliveries", auth, readers, async (c) => {
     const q = (c.req.query("q") ?? "").trim();
     const phone = readPhone(q);
     const contact = typeof phone === "string" && phone !== "abroad" ? phone : q.includes("@") ? q.toLowerCase() : null;
-    if (!contact && !isUuid(q)) return fail(c, 400, "invalid", "Search by their phone number, email or account id.");
-    const [person] = await db
+    if (q && !contact && !isUuid(q)) return fail(c, 400, "invalid", "Search by their phone number, email or account id.");
+    const [person] = !q ? [] : await db
       .select({ id: users.id, name: users.name })
       .from(users)
       .where(contact ? or(eq(users.phone, contact), eq(users.email, contact)) : eq(users.id, q))
       .limit(1);
     // By account (indexed) and by the contact typed, apart, so each can use its own plan; merged newest first.
     // ponytail: the contact query scans deliveries (no index on contact); add one if the log grows large.
-    const by = (where: SQL) =>
+    const by = (where?: SQL) =>
       db
         .select({ d: deliveries, platform: pushDevices.platform, app: pushDevices.app })
         .from(deliveries)
@@ -110,7 +111,7 @@ export function galaxyNotificationsRoutes({ db, secret, notify, now = Date.now }
         .where(where)
         .orderBy(desc(deliveries.createdAt), desc(deliveries.id))
         .limit(DELIVERY_LOG_MAX);
-    const found = [...(person ? await by(eq(deliveries.userId, person.id)) : []), ...(contact ? await by(eq(deliveries.contact, contact)) : [])];
+    const found = !q ? await by() : [...(person ? await by(eq(deliveries.userId, person.id)) : []), ...(contact ? await by(eq(deliveries.contact, contact)) : [])];
     const rows = [...new Map(found.map((r) => [r.d.id, r])).values()]
       .sort((x, y) => y.d.createdAt.getTime() - x.d.createdAt.getTime() || (y.d.id > x.d.id ? 1 : -1))
       .slice(0, DELIVERY_LOG_MAX);
@@ -118,7 +119,8 @@ export function galaxyNotificationsRoutes({ db, secret, notify, now = Date.now }
       actorId: c.var.actor.id,
       action: "notifications.search",
       targetUser: person?.id ?? null,
-      data: { by: contact ? (contact.includes("@") ? "email" : "phone") : "id", results: rows.length },
+      // The latest list is anyone's sends, so it names the rows shown, as bookings.search does.
+      data: { by: !q ? "latest" : contact ? (contact.includes("@") ? "email" : "phone") : "id", results: rows.length, ...(!q && { ids: rows.map((r) => r.d.id) }) },
       at: new Date(now()),
     });
     const to = (r: (typeof rows)[number]) =>

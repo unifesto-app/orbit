@@ -1,6 +1,6 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { auditLog, deliveries, inboxItems, staffGrants, users } from "./db/schema.ts";
 import { testApp } from "./testkit.ts";
 
@@ -166,6 +166,11 @@ test("the delivery log finds a person by phone, masks the email and device, neve
   assert.equal((await as(people)("GET", "/galaxy/notifications/deliveries?q=riya")).status, 400);
   const none = await as(people)("GET", "/galaxy/notifications/deliveries?q=nobody@example.com");
   assert.deepEqual(none.body, { person: null, deliveries: [] });
+  const latest = await as(people)("GET", "/galaxy/notifications/deliveries");
+  assert.equal(latest.body.person, null);
+  assert.ok(rows.every((d) => latest.body.deliveries.some((x: any) => x.id === d.id))); // no search: the newest to anyone
+  const [seen] = await t.db.select().from(auditLog).where(and(eq(auditLog.action, "notifications.search"), sql`${auditLog.data}->>'by' = 'latest'`));
+  assert.deepEqual([seen!.targetUser, (seen!.data as any).ids.length], [null, latest.body.deliveries.length]);
 
   // Platform alone sees the rows and the id, never the name.
   const plat = await join();

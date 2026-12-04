@@ -22,7 +22,6 @@ export async function setSwitch(_: Done, f: FormData): Promise<Done> {
 export type Looked = { q: string; log?: DeliveryLog; error?: string };
 export async function searchDeliveries(_: Looked, f: FormData): Promise<Looked> {
   const q = text(f, "q");
-  if (!q) return { q };
-  const r = await galaxy<DeliveryLog>("GET", `/galaxy/notifications/deliveries?q=${encodeURIComponent(q)}`);
+  const r = await galaxy<DeliveryLog>("GET", q ? `/galaxy/notifications/deliveries?q=${encodeURIComponent(q)}` : "/galaxy/notifications/deliveries");
   return r.ok ? { q, log: r.data } : { q, error: r.error.message };
 }

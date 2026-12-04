@@ -6,7 +6,7 @@ import { startTransition, useActionState } from "react";
 import { Alert, Badge, Container, ui } from "../../../ui";
 import { LiveSearch, sendKeeping } from "../../../live-search";
 import { Act } from "../../act";
-import { cancelBooking, searchBookings } from "../actions";
+import { cancelBooking, type FoundBookings, searchBookings } from "../actions";
 import { inr, STATUS, when } from "../tabs";
 
 const BOOKED: Record<BookingStatus, [string, "success" | "neutral" | "warning"]> = {
@@ -15,10 +15,10 @@ const BOOKED: Record<BookingStatus, [string, "success" | "neutral" | "warning"]>
   cancelledByHost: ["Cancelled by host", "warning"],
 };
 
-// Find bookings by person (with People) or event, then cancel one. After a cancel the same search runs again so the
-// row shows it.
-export function BookingSearch({ people }: { people: boolean }) {
-  const [found, search] = useActionState(searchBookings, { person: "", event: "" });
+// The newest bookings, or found by person (with People) or event, then cancel one. After a cancel the same search runs
+// again so the row shows it. `first`: the newest, read with the page.
+export function BookingSearch({ people, first }: { people: boolean; first: FoundBookings }) {
+  const [found, search] = useActionState(searchBookings, first);
   const again = () => {
     const f = new FormData();
     f.set("person", found.person);
@@ -33,9 +33,9 @@ export function BookingSearch({ people }: { people: boolean }) {
       </form>
       <Alert>{found.error}</Alert>
       {found.bookings && (
-        <Container title="Bookings" count={found.bookings.length}>
+        <Container title={found.person || found.event ? "Bookings" : "Newest bookings"} count={found.bookings.length}>
           {found.bookings.length === 0 ? (
-            <p className={ui.secondary}>No bookings match.</p>
+            <p className={ui.secondary}>{found.person || found.event ? "No bookings match." : "No bookings yet."}</p>
           ) : (
             <table className={ui.table}>
               <thead>

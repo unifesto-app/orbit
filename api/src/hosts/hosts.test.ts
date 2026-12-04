@@ -224,6 +224,7 @@ test("Galaxy search and the staff page", async () => {
   const a = await join(), st = await staff("hosts");
   const h = await start(a, "Zebra 100%_Crew");
   assert.equal((await as(st)("GET", "/galaxy/hosts?q=z")).status, 400);
+  assert.equal((await as(st)("GET", "/galaxy/hosts")).body[0].id, h.id); // no search: the newest first
   assert.deepEqual((await as(st)("GET", "/galaxy/hosts?q=zebra 100%_")).body.map((x: any) => x.id), [h.id]);
   assert.equal((await as(st)("GET", "/galaxy/hosts?q=zebra%25")).body.length, 0); // % isn't a wildcard
   await as(a)("PATCH", `/hosts/${h.id}`, { slug: "zebra-crew" });
