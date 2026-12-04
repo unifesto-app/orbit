@@ -54,9 +54,8 @@ async function Invite() {
         />
         {i.state === "invited" && (
           <p className={ui.secondary}>
-            {i.papers.length
-              ? "Accept, then sign each paper. Your access starts once the last one is signed. Each is signed with a code on WhatsApp to the phone on your Orbit account."
-              : "Accept, and your access starts."}
+            Accept, then sign each paper. Your access starts once the last one is signed. Each is signed with a code on WhatsApp to the phone on your Orbit
+            account.
           </p>
         )}
         {i.state === "waiting" && <p className={ui.secondary}>Signed. Another staff member confirms your access next, and it starts then.</p>}

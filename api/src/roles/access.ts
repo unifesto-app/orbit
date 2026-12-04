@@ -1,11 +1,12 @@
-import { and, count, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import { type NoticeKind, type Roles, STAFF_FEATURES, type StaffFeature, type Team } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { auditLog, hosts, signatures, staffGrants, staffInvites, staffRoles, teamRoles, users } from "../db/schema.ts";
+import { auditLog, documents, hosts, staffGrants, staffInvites, staffRoles, teamRoles, users } from "../db/schema.ts";
 import type { User } from "../auth/sessions.ts";
 import { type Env, fail, isUuid, type Notify } from "../http.ts";
 import { ownerOnly } from "../hosts/rules.ts";
+import { currentOn } from "../sign/routes.ts";
 import { type Actor, addRule, holds, INVITE_DAYS, inviteOpen, inviteState } from "./rules.ts";
 
 // `ownerOnly` for queries: an archived host, or one archived and then suspended. `is not distinct from` keeps it
@@ -142,15 +143,15 @@ export const lock = (tx: Tx, ids: string[]) => tx.select().from(users).where(inA
 
 type InviteRow = typeof staffInvites.$inferSelect;
 
-// The invite's roles, given in the caller's transaction once its papers are signed (or on Accept, with none): one grant
-// each, added by the inviter as if now, so the platform owner's start at once and anyone else's wait for a second holder
-// of Staff (confirmRule; never the inviter). An inviter who lost Staff meanwhile, or a person who became the owner,
-// starts nothing: the invite ends. Roles retired meanwhile, and ones the person already has, are left out.
+// The invite's roles, given in the caller's transaction once its papers are signed: one grant each, added by the inviter
+// as if now, so the platform owner's start at once and anyone else's wait for a second holder of Staff (confirmRule;
+// never the inviter). Roles retired meanwhile, and ones the person already has, are left out. An inviter who lost Staff
+// meanwhile, a person who became the owner, or no role left starts nothing: the invite ends.
 export async function startInvite(tx: Tx, inv: InviteRow, at: Date, notify: Notify) {
   const userId = inv.userId!;
   // Roles before people, as a role's edit locks it before its holders.
   const roles = await tx
-    .select({ id: staffRoles.id, name: staffRoles.name })
+    .select({ id: staffRoles.id, name: staffRoles.name, permissions: staffRoles.permissions })
     .from(staffRoles)
     .where(and(inArray(staffRoles.id, inv.roleIds), isNull(staffRoles.endedAt)))
     .for("share");
@@ -158,18 +159,16 @@ export async function startInvite(tx: Tx, inv: InviteRow, at: Date, notify: Noti
   const by = people.find((p) => p.id === inv.invitedBy)!;
   const person = people.find((p) => p.id === userId)!;
   const ok = addRule(await actorOf(tx, by, at.getTime()), { id: person.id, owner: person.platformOwner }, at.getTime());
-  if (!ok.ok) {
+  if (!ok.ok || !roles.length) {
     await tx.update(staffInvites).set({ endedAt: at, endReason: "withdrawn" }).where(eq(staffInvites.id, inv.id));
-    await tx.insert(auditLog).values({ actorId: userId, action: "staff.invite.void", targetUser: userId, data: { inviteId: inv.id, why: ok.error }, at });
+    await tx.insert(auditLog).values({ actorId: userId, action: "staff.invite.void", targetUser: userId, data: { inviteId: inv.id, why: ok.ok ? "noRoles" : ok.error }, at });
     return null;
   }
-  const grants = roles.length
-    ? await tx
-        .insert(staffGrants)
-        .values(roles.map((r) => ({ userId, roleId: r.id, addedBy: inv.invitedBy, addedAt: at, startsAt: ok.startsAt })))
-        .onConflictDoNothing()
-        .returning({ id: staffGrants.id })
-    : [];
+  const grants = await tx
+    .insert(staffGrants)
+    .values(roles.map((r) => ({ userId, roleId: r.id, addedBy: inv.invitedBy, addedAt: at, startsAt: ok.startsAt })))
+    .onConflictDoNothing()
+    .returning({ id: staffGrants.id });
   await tx.update(staffInvites).set({ signedAt: at }).where(eq(staffInvites.id, inv.id));
   const data = { inviteId: inv.id, by: inv.invitedBy, roles, startsAt: ok.startsAt, grants: grants.map((g) => g.id) };
   await tx.insert(auditLog).values({ actorId: userId, action: "staff.invite.start", targetUser: userId, reason: inv.reason, data, at });
@@ -179,15 +178,16 @@ export async function startInvite(tx: Tx, inv: InviteRow, at: Date, notify: Noti
   return { startsAt: ok.startsAt };
 }
 
-// The sign route's one call (sign/routes.ts), in the signing transaction, after the signature row: when every paper of
-// the invite is signed, its roles start. An ended, lapsed or started invite, or another account's, starts nothing; nor
-// does one with a paper voided in Galaxy, which can only be withdrawn and sent again.
+// The sign route's one call (sign/routes.ts), in the signing transaction, after the signature row: once the person is
+// current on every paper of the invite (currentOn: a version since the last that asked everyone to sign again), its
+// roles start. An ended, lapsed or started invite, or another account's, starts nothing.
 export async function papersDone(tx: Tx, inviteId: string, userId: string, at: Date, notify: Notify) {
   // Locked: a withdraw waits for this and then finds it signed, or this waits for a withdraw and finds it ended.
   const [inv] = await tx.select().from(staffInvites).where(eq(staffInvites.id, inviteId)).for("update");
   if (!inv || inv.userId !== userId || inviteState(inv, at.getTime()) !== "accepted") return null;
-  const [signed] = await tx.select({ n: count() }).from(signatures).where(and(eq(signatures.inviteId, inv.id), isNotNull(signatures.signedAt)));
-  return signed!.n >= inv.papers.length ? startInvite(tx, inv, at, notify) : null;
+  const docs = await tx.select({ slug: documents.slug }).from(documents).where(inArray(documents.id, inv.papers.map((p) => p.documentId)));
+  for (const d of docs) if (!(await currentOn(tx, d.slug, userId))) return null;
+  return startInvite(tx, inv, at, notify);
 }
 
 // Whether an invite still takes papers (askToSign, sign/routes.ts: Accept, and a publish asking a paper again), held so
@@ -199,29 +199,34 @@ export const inviteStillOpen = async (tx: Tx, id: string, at: Date) => {
   return !!inv && inviteOpen(inv, at.getTime());
 };
 
-// Whether a phone or email gets a code while the opening gate is a list (auth/codes.ts): it has a staff invite that's
-// open, or that it signed, so a new staff member can sign in again later.
-export const invitedContact = async (db: Db, contact: string, now: number) =>
-  (
-    await db
-      .select({ id: staffInvites.id })
-      .from(staffInvites)
-      .where(
-        and(
-          eq(staffInvites.contact, contact),
-          isNull(staffInvites.endedAt),
-          or(isNotNull(staffInvites.signedAt), gt(staffInvites.invitedAt, new Date(now - INVITE_DAYS * 24 * 3600 * 1000))),
-        ),
-      )
-      .limit(1)
-  ).length > 0;
+// Whether a phone or email gets a code while the opening gate is a list (auth/codes.ts): an open staff invite went to it,
+// or it's the verified phone or email of an account that came in by a signed invite and still has staff access, started
+// or waiting. So it follows a changed number, and closes when their access ends.
+export async function invitedContact(db: Db, contact: string, now: number) {
+  const [open] = await db
+    .select({ id: staffInvites.id })
+    .from(staffInvites)
+    .where(and(eq(staffInvites.contact, contact), isNull(staffInvites.endedAt), isNull(staffInvites.signedAt), gt(staffInvites.invitedAt, new Date(now - INVITE_DAYS * 24 * 3600 * 1000))))
+    .limit(1);
+  if (open) return true;
+  const [staff] = await db
+    .select({ id: users.id })
+    .from(users)
+    .innerJoin(staffInvites, and(eq(staffInvites.userId, users.id), isNotNull(staffInvites.signedAt)))
+    .innerJoin(staffGrants, and(eq(staffGrants.userId, users.id), isNull(staffGrants.endedAt)))
+    .where(or(and(eq(users.phone, contact), isNotNull(users.phoneVerifiedAt)), and(eq(users.email, contact), isNotNull(users.emailVerifiedAt))))
+    .limit(1);
+  return !!staff;
+}
 
+// A phone or email masked: "+91 ••••••3210", "r•••@example.com". Anything else (a scrubbed "deleted") as it is.
+export const maskContact = (c: string) => (c.startsWith("+") ? `+91 ••••••${c.slice(-4)}` : c.includes("@") ? `${c[0]}•••@${c.split("@")[1]}` : c);
 // A person as Galaxy shows them: contacts stay masked until a reveal (a later slice).
 export const masked = (u: typeof users.$inferSelect) => ({
   id: u.id,
   name: u.name,
-  phone: u.phone ? `+91 ••••••${u.phone.slice(-4)}` : null,
-  email: u.email ? `${u.email[0]}•••@${u.email.split("@")[1]}` : null,
+  phone: u.phone ? maskContact(u.phone) : null,
+  email: u.email ? maskContact(u.email) : null,
   suspended: !!u.suspendedAt,
   since: u.createdAt.toISOString(),
 });

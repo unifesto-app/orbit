@@ -23,11 +23,11 @@ import type { Deps } from "../auth/routes.ts";
 import { checkCode, OPEN, RESEND_AFTER, sendCode } from "../auth/codes.ts";
 import type { User } from "../auth/sessions.ts";
 import type { Db } from "../db/index.ts";
-import { auditLog, documents, hosts, signatures, users } from "../db/schema.ts";
+import { auditLog, documents, hosts, signatures, staffInvites, users } from "../db/schema.ts";
 import { fail, invalid, ipOf, isUuid, listPage, parse, signedIn, taken, type Tx } from "../http.ts";
 import { tellWaiting } from "../broadcasts.ts";
 import { inviteStillOpen, onHost, papersDone, requireFeature, type StaffEnv } from "../roles/access.ts";
-import { holds } from "../roles/rules.ts";
+import { holds, inviteOpen } from "../roles/rules.ts";
 import { signedPdf } from "./pdf.ts";
 import { askIssue, fill, isCurrent, istDay, notWinAnsi, publishIssue } from "./rules.ts";
 
@@ -340,6 +340,18 @@ export function signRoutes({ db, store, send, notify, secret, now = Date.now, co
           data: { id: s.id, slug: row!.slug, version: earlier.find((d) => d.id === s.documentId)!.version, replacedBy: "id" in again ? again.id : null },
         });
       }
+      // A version everyone signs again: a staff invite still being signed asks for it too, as its roles start only once
+      // the person is current on every paper (papersDone). One that can't be asked (lapsed meanwhile, say) stays
+      // unstarted till it lapses or is withdrawn. A started invite's access never waits on papers (owner's Q4).
+      if (b.resign) {
+        const signed = await tx
+          .select({ s: signatures })
+          .from(signatures)
+          .innerJoin(staffInvites, eq(staffInvites.id, signatures.inviteId))
+          .where(and(inArray(signatures.documentId, earlier.map((d) => d.id)), isNotNull(signatures.signedAt), isNull(staffInvites.endedAt), isNull(staffInvites.signedAt)));
+        for (const { s } of signed)
+          await askToSign(tx, { documentId: row!.id, userId: s.userId, fields: s.fields, by: s.requestedBy, actor: c.var.actor.id, at, inviteId: s.inviteId!, replaces: s.id }, (a) => opens(c, a));
+      }
       return row!;
     });
     if (!r) return nothing(c);
@@ -376,6 +388,8 @@ export function signRoutes({ db, store, send, notify, secret, now = Date.now, co
     if (!r || r.s.voidedAt) return nothing(c);
     if (r.s.hostId && (await onHost(db, r.s.hostId, c.var.user, now()))) return ownHost(c);
     if (r.s.signedAt) return fail(c, 409, "signed", "A signed paper is kept. It can't be voided.");
+    // Its invite would wait for it for good: the invite is withdrawn instead, and its papers with it.
+    if (r.s.inviteId) return fail(c, 409, "invitePaper", "This paper is part of a staff invite. Withdraw the invite in Staff instead.");
     const done = await db.transaction(async (tx) => {
       const at = new Date(now());
       const [row] = await tx
@@ -416,16 +430,19 @@ export function signRoutes({ db, store, send, notify, secret, now = Date.now, co
     return r ?? null;
   };
 
-  // GET /me/papers: open and signed, newest first.
+  // GET /me/papers: open and signed, newest first. An unsigned paper of a staff invite that ended or lapsed is left out:
+  // it starts nothing now (a lapsed invite's papers are never voided).
   app.get("/me/papers", auth, async (c) => {
     const rows = await db
-      .select({ s: signatures, d: documents, hostName: hosts.name })
+      .select({ s: signatures, d: documents, hostName: hosts.name, inv: staffInvites })
       .from(signatures)
       .innerJoin(documents, eq(documents.id, signatures.documentId))
       .leftJoin(hosts, eq(hosts.id, signatures.hostId))
+      .leftJoin(staffInvites, eq(staffInvites.id, signatures.inviteId))
       .where(and(eq(signatures.userId, c.var.user.id), isNull(signatures.voidedAt)))
       .orderBy(desc(signatures.requestedAt));
-    return c.json({ papers: rows.map((r) => paperOf(r.s, r.d, r.hostName)) } satisfies MyPapers);
+    const shown = rows.filter((r) => r.s.signedAt || !r.inv || inviteOpen(r.inv, now()));
+    return c.json({ papers: shown.map((r) => paperOf(r.s, r.d, r.hostName)) } satisfies MyPapers);
   });
 
   app.get("/me/papers/:id", auth, async (c) => {

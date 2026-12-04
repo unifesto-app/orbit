@@ -1,6 +1,6 @@
 "use server";
 
-import type { AuthStep, MyPapers, MyStaffInvite } from "@orbit/contract";
+import { type AuthStep, type MyPapers, type MyStaffInvite, inviteUnderWay } from "@orbit/contract";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { userAgent } from "next/server";
@@ -58,7 +58,7 @@ async function finish(step: AuthStep, next: string): Promise<Outcome> {
 async function onboarding(access: string) {
   const o = { access, xff: await xff() };
   const [invite, papers] = await Promise.all([apiFetch<MyStaffInvite | null>("GET", "/me/staff-invite", o), apiFetch<MyPapers>("GET", "/me/papers", o)]);
-  return (invite.ok && !!invite.data && invite.data.state !== "active") || (papers.ok && papers.data.papers.some((p) => !p.signedAt));
+  return (invite.ok && !!invite.data && inviteUnderWay(invite.data.state)) || (papers.ok && papers.data.papers.some((p) => p.audience === "staff" && !p.signedAt));
 }
 
 export async function signOut() {

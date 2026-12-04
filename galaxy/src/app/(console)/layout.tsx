@@ -1,4 +1,4 @@
-import type { Me, MyStaffInvite } from "@orbit/contract";
+import { type Me, type MyStaffInvite, inviteUnderWay } from "@orbit/contract";
 import { Suspense } from "react";
 import { galaxy, me } from "../../api";
 import type { Result } from "../../session";
@@ -18,7 +18,7 @@ export default function ConsoleLayout({ children }: LayoutProps<"/">) {
     .then(async (s) => {
       if (s !== null) return false;
       const r = await galaxy<MyStaffInvite | null>("GET", "/me/staff-invite");
-      return r.ok && !!r.data && r.data.state !== "active";
+      return r.ok && !!r.data && inviteUnderWay(r.data.state);
     })
     .catch(() => false);
   return (

@@ -54,8 +54,14 @@ const published = async (by: P, body = "I, {{name}}, will keep Orbit's work priv
   assert.equal(pub.status, 200, JSON.stringify(pub.body));
   return pub.body as { id: string; slug: string };
 };
-const invite = (by: P, to: string, roleIds: string[], docs: string[] = [], role = "Support lead") =>
-  as(by)("POST", "/galaxy/staff/invites", { to, roleIds, papers: docs.map((documentId) => ({ documentId, fields: { role } })), reason: "Joining the support desk" });
+// Without `docs`, one new paper the inviter publishes (every invite has at least one).
+const invite = async (by: P, to: string, roleIds: string[], docs?: string[], role = "Support lead") =>
+  as(by)("POST", "/galaxy/staff/invites", {
+    to,
+    roleIds,
+    papers: (docs ?? [(await published(by)).id]).map((documentId) => ({ documentId, fields: { role } })),
+    reason: "Joining the support desk",
+  });
 const invited = async (...a: Parameters<typeof invite>) => {
   const r = await invite(...a);
   assert.equal(r.status, 201, JSON.stringify(r.body));
@@ -70,7 +76,12 @@ const sign = async (u: P, id: string) => {
   const r = await as(u)("POST", `/me/papers/${id}`, { name: "Riya Kapoor", code: t.lastCode(u.phone) });
   assert.equal(r.status, 200, JSON.stringify(r.body));
 };
-const listed = async (by: P, id: string) => ((await as(by)("GET", "/galaxy/staff/invites")).body as { id: string; state: string; signed: number }[]).find((i) => i.id === id)!;
+// Accept (if not yet), then sign every paper.
+const onboard = async (u: P, id: string) => {
+  if ((await mine(u)).state === "invited") assert.equal((await accept(u, id)).status, 200);
+  for (const p of (await mine(u)).papers as { id: string; signedAt: string | null }[]) if (!p.signedAt) await sign(u, p.id);
+};
+const listed = async (by: P, id: string) => ((await as(by)("GET", "/galaxy/staff/invites")).body as { id: string; state: string; signed: number; contact: string }[]).find((i) => i.id === id)!;
 const audits = (action: string) => t.db.select().from(auditLog).where(eq(auditLog.action, action));
 const grantsOf = (u: P) => t.db.select().from(staffGrants).where(eq(staffGrants.userId, u.me.id));
 // Till a statement on the test database waits for a lock (one held by the test), or 3 s.
@@ -120,6 +131,9 @@ test("the owner's invite: no access before the last signature, access at it", as
   // Every step is in the audit log; the grants' email went to everyone with Staff.
   for (const action of ["staff.invite", "staff.invite.accept", "staff.invite.start"])
     assert.equal((await audits(action)).filter((a) => (a.data as { inviteId: string }).inviteId === id).length, 1, action);
+  const [start] = (await audits("staff.invite.start")).filter((a) => (a.data as { inviteId: string }).inviteId === id);
+  const given = (start!.data as { roles: { name: string; permissions: string[] }[] }).roles.map((r) => [r.name, r.permissions]);
+  assert.deepEqual(given.sort(), [["People", ["people"]], ["Queues", ["queues"]]]); // as a grant's audit line has them
   assert.equal((await audits("signatures.request")).filter((a) => a.targetUser === p.me.id && a.actorId === o.me.id).length, 2);
   assert.ok(t.notices.some((x) => x.kind === "staffGrantAdded" && (x.data as { userId: string }).userId === p.me.id && (x.data as { startsAt: string | null }).startsAt));
   assert.equal((await as(p)("POST", `/me/staff-invite/${id}/decline`)).status, 409); // signed: it's done
@@ -148,32 +162,141 @@ test("anyone else's invite waits for a second holder of Staff, never the inviter
   assert.equal((await mine(p)).state, "active");
 });
 
-test("an invite with no papers starts at Accept; someone not on Orbit, outside the opening gate, gets a code to join", async () => {
+test("someone not on Orbit, outside the opening gate, gets a code while invited and while on staff, and not after", async () => {
   const o = await join("Asha Owner");
   await makeOwner(o);
+  const code = async (to: string) => {
+    t.tick(31_000);
+    return (await t.call("POST", "/auth/code", { to })).status;
+  };
   const stranger = digits(); // not in the gate
-  assert.equal((await t.call("POST", "/auth/code", { to: stranger })).status, 403);
+  assert.equal(await code(stranger), 403);
   const id = await invited(o, stranger, [t.roles.hosts]);
+  assert.equal(await code(stranger), 200);
   const p = await signUp(stranger, "Kiran Das");
   assert.equal((await mine(p)).state, "invited");
   const ok = await accept(p, id);
-  assert.deepEqual([ok.status, ok.body.state], [200, "active"]);
+  assert.deepEqual([ok.status, ok.body.state], [200, "accepted"]); // papers first, always
+  assert.equal((await me(p)).staff, null);
+  await onboard(p, id);
   assert.deepEqual((await me(p)).staff.features, ["hosts"]);
-  t.tick(31_000);
-  assert.equal((await t.call("POST", "/auth/code", { to: stranger })).status, 200); // still, once on staff
+  assert.equal(await code(stranger), 200); // still, once on staff
+
+  // Their number changes: the gate follows the account, not the invite.
+  const moved = digits();
+  await t.db.update(users).set({ phone: `+91${moved}` }).where(eq(users.id, p.me.id));
+  assert.deepEqual([await code(stranger), await code(moved)], [403, 200]);
+  // Their access ends: it closes.
+  const [g] = await grantsOf(p);
+  assert.equal((await as(o)("DELETE", `/galaxy/staff/grants/${g!.id}`, { reason: "Left Orbit" })).status, 204);
+  assert.equal(await code(moved), 403);
+  assert.equal((await listed(o, id)).state, "ended");
+
+  // A waiting add cancelled before it started (they were never staff): closed too.
+  const a = await holder(["staff"], "Arjun");
+  const w = digits();
+  const wid = await invited(a, w, [t.roles.hosts]);
+  const q = await signUp(w, "Wait Person");
+  await onboard(q, wid);
+  assert.deepEqual([(await mine(q)).state, await code(w)], ["waiting", 200]);
+  const [qg] = await grantsOf(q);
+  assert.equal((await as(o)("DELETE", `/galaxy/staff/grants/${qg!.id}`, { reason: "Not hiring after all" })).status, 204);
+  assert.equal(await code(w), 403);
+  assert.equal((await listed(o, wid)).state, "ended");
+
+  // Every role it gives retired before the last signature: nothing starts, the invite ends, and it's closed.
+  const role = await as(o)("POST", "/galaxy/staff/roles", { name: "Night desk", permissions: ["queues"], reason: "For the night shift" });
+  assert.equal(role.status, 201, JSON.stringify(role.body));
+  const r = digits();
+  const rid = await invited(o, r, [role.body.id]);
+  const s = await signUp(r, "Retired Role");
+  assert.equal((await accept(s, rid)).status, 200);
+  assert.equal((await as(o)("PATCH", `/galaxy/staff/roles/${role.body.id}`, { retire: true, reason: "No night shift" })).status, 200);
+  await sign(s, (await mine(s)).papers[0].id);
+  assert.deepEqual([(await me(s)).staff, (await grantsOf(s)).length, (await listed(o, rid)).state], [null, 0, "withdrawn"]);
+  const [v] = (await audits("staff.invite.void")).filter((x) => (x.data as { inviteId: string }).inviteId === rid);
+  assert.equal((v!.data as { why: string }).why, "noRoles");
+  assert.equal((await audits("staff.invite.start")).filter((x) => (x.data as { inviteId: string }).inviteId === rid).length, 0);
+  assert.equal(await code(r), 403);
 
   // A withdrawn invite's contact is outside the gate again; a lapsed one's too.
   const gone = digits();
-  const w = await invited(o, gone, [t.roles.hosts]);
-  t.tick(31_000);
-  assert.equal((await t.call("POST", "/auth/code", { to: gone })).status, 200);
-  assert.equal((await as(o)("POST", `/galaxy/staff/invites/${w}/withdraw`, { reason: "Wrong number" })).status, 204);
-  t.tick(31_000);
-  assert.equal((await t.call("POST", "/auth/code", { to: gone })).status, 403);
+  const wd = await invited(o, gone, [t.roles.hosts]);
+  assert.equal(await code(gone), 200);
+  assert.equal((await as(o)("POST", `/galaxy/staff/invites/${wd}/withdraw`, { reason: "Wrong number" })).status, 204);
+  assert.equal(await code(gone), 403);
   const late = digits();
   await invited(o, late, [t.roles.hosts]);
   t.tick(14 * DAY);
-  assert.equal((await t.call("POST", "/auth/code", { to: late })).status, 403);
+  assert.equal(await code(late), 403);
+});
+
+test("a version everyone signs again, published between two signatures: access waits for it", async () => {
+  const o = await join("Asha Owner");
+  await makeOwner(o);
+  const nda = await published(o);
+  const offer = await published(o, "Welcome, {{name}}.", "Offer letter");
+  const p = await join();
+  const id = await invited(o, p.phone, [t.roles.people], [nda.id, offer.id]);
+  assert.equal((await accept(p, id)).status, 200);
+  const first = (await mine(p)).papers as { id: string; title: string }[];
+  await sign(p, first.find((x) => x.title === "Non-disclosure agreement")!.id);
+  assert.equal((await as(o)("PUT", `/galaxy/documents/${nda.slug}`, { title: "Non-disclosure agreement", body: "I, {{name}}, keep it all private, as {{role}}." })).status, 200);
+  assert.equal((await as(o)("POST", `/galaxy/documents/${nda.slug}/publish`, { resign: true })).status, 200);
+
+  await sign(p, first.find((x) => x.title === "Offer letter")!.id);
+  assert.deepEqual([(await me(p)).staff, (await mine(p)).state], [null, "accepted"]); // version 2 of the NDA to go
+  const again = ((await mine(p)).papers as { id: string; signedAt: string | null }[]).filter((x) => !x.signedAt);
+  assert.equal(again.length, 1);
+  assert.deepEqual((await as(p)("GET", `/me/papers/${again[0]!.id}`)).body.version, 2);
+  await sign(p, again[0]!.id);
+  assert.deepEqual([(await me(p)).staff.features, (await mine(p)).state], [["people"], "active"]);
+});
+
+test("Accept is refused for the inviter, the owner, an app review account, and when the inviter lost Staff", async () => {
+  const o = await join("Asha Owner");
+  await makeOwner(o);
+  const a = await holder(["staff"], "Arjun");
+  const status = async (u: P, id: string) => {
+    const r = await accept(u, id);
+    return [r.status, r.body.error];
+  };
+  // The inviter, who has since taken the email it went to.
+  const email = "arjun.second@example.com";
+  const self = await invited(a, email, [t.roles.people]);
+  await t.db.update(users).set({ email, emailVerifiedAt: new Date(t.now()) }).where(eq(users.id, a.me.id));
+  assert.deepEqual(await status(a, self), [403, "self"]);
+  // Someone who became the platform owner.
+  const p = await join();
+  const toOwner = await invited(a, p.phone, [t.roles.people]);
+  await makeOwner(p);
+  assert.deepEqual(await status(p, toOwner), [403, "owner"]);
+  await makeOwner(o);
+  // An app review account.
+  const r = await join();
+  const toReview = await invited(a, r.phone, [t.roles.people]);
+  await t.db.update(users).set({ review: "launch" }).where(eq(users.id, r.me.id));
+  assert.deepEqual(await status(r, toReview), [409, "reviewAccount"]);
+  // An inviter who lost Staff.
+  const q = await join();
+  const gone = await invited(a, q.phone, [t.roles.people]);
+  await t.db.update(staffGrants).set({ endedAt: new Date(t.now()) }).where(eq(staffGrants.userId, a.me.id));
+  assert.deepEqual(await status(q, gone), [409, "inviteGone"]);
+});
+
+test("a role edited between the invite and the start: it starts as it is then", async () => {
+  const o = await join("Asha Owner");
+  await makeOwner(o);
+  const role = await as(o)("POST", "/galaxy/staff/roles", { name: "Payout desk", permissions: ["money"], reason: "For payouts" });
+  assert.equal(role.status, 201, JSON.stringify(role.body));
+  const p = await join();
+  const id = await invited(o, p.phone, [role.body.id]);
+  assert.equal((await accept(p, id)).status, 200);
+  assert.equal((await as(o)("PATCH", `/galaxy/staff/roles/${role.body.id}`, { name: "Payout desk", permissions: ["money", "queues"], reason: "Refunds too" })).status, 200);
+  await sign(p, (await mine(p)).papers[0].id);
+  assert.deepEqual((await me(p)).staff.features.sort(), ["money", "queues"]);
+  const [start] = (await audits("staff.invite.start")).filter((x) => (x.data as { inviteId: string }).inviteId === id);
+  assert.deepEqual((start!.data as { roles: { permissions: string[] }[] }).roles[0]!.permissions.sort(), ["money", "queues"]);
 });
 
 test("a new version published while a paper is open: it's asked again for the invite, and signing that one starts it", async () => {
@@ -304,7 +427,7 @@ test("an account set to be deleted can't accept an invite or sign its papers, un
   assert.equal((await mine(q)).state, "accepted");
 
   await leaving(null);
-  assert.equal((await accept(p, id)).status, 200);
+  await onboard(p, id);
   await sign(q, paper);
   assert.deepEqual([(await mine(p)).state, (await mine(q)).state], ["active", "active"]);
 });
@@ -314,10 +437,7 @@ test("an email invite: one email with Galaxy's link; only a verified email is ma
   await makeOwner(o);
   const email = "riya.onboard@example.com";
   const id = await invited(o, "Riya.Onboard@Example.com", [t.roles.queues]);
-  assert.deepEqual(
-    t.notices.filter((x) => x.kind === "staffInvite").map((x) => x.to),
-    [{ contact: email }],
-  );
+  assert.equal(t.notices.filter((x) => x.kind === "staffInvite" && (x.to as { contact?: string }).contact === email).length, 1);
   await t.deliver();
   const sent = t.mails.filter((m) => m.to === email);
   assert.equal(sent.length, 1);
@@ -332,7 +452,7 @@ test("an email invite: one email with Galaxy's link; only a verified email is ma
   assert.equal((await accept(p, id)).status, 404);
   await t.db.update(users).set({ emailVerifiedAt: new Date(t.now()) }).where(eq(users.id, p.me.id));
   assert.equal((await mine(p)).id, id);
-  assert.equal((await accept(p, id)).status, 200);
+  await onboard(p, id);
   assert.deepEqual((await me(p)).staff.features, ["queues"]);
 });
 
@@ -359,6 +479,7 @@ test("it lapses 14 days after it went: Accept is refused, and a paper signed lat
   t.tick(14 * DAY);
   assert.equal(await mine(p), null);
   assert.equal((await listed(o, id)).state, "lapsed");
+  assert.equal((await as(p)("GET", "/me/papers")).body.papers.length, 0); // nor in My papers, so Galaxy's sign-in stays shut
   const r = await accept(q, late);
   assert.deepEqual([r.status, r.body.error], [409, "inviteLapsed"]);
 
@@ -383,8 +504,13 @@ test("withdrawing and declining take its unsigned papers; a paper of an ended in
   const id = await invited(o, p.phone, [t.roles.people], [doc.id]);
   assert.equal((await accept(p, id)).status, 200);
   const paper = (await mine(p)).papers[0].id;
+  // Not voided on its own: its invite would wait for it for good.
+  const lone = await as(b)("POST", `/galaxy/signatures/${paper}/void`, { reason: "Wrong paper" });
+  assert.deepEqual([lone.status, lone.body.error], [409, "invitePaper"]);
+  assert.equal((await listed(o, id)).contact, p.phone); // in full while it's open
   assert.equal((await as(p)("POST", `/galaxy/staff/invites/${id}/withdraw`, { reason: "Not me" })).status, 404); // no Staff
   assert.equal((await as(b)("POST", `/galaxy/staff/invites/${id}/withdraw`, { reason: "Hired elsewhere" })).status, 204);
+  assert.equal((await listed(o, id)).contact, `+91 ••••••${p.phone.slice(-4)}`); // masked once it isn't
   assert.equal(await mine(p), null);
   assert.equal((await as(p)("GET", "/me/papers")).body.papers.length, 0);
   assert.equal((await as(p)("POST", `/me/papers/${paper}/code`)).status, 404);
@@ -446,7 +572,11 @@ test("a deleted account's staff invites end, and keep no contact; its unsigned p
   t.tick(30 * DAY + 60_000);
   await runDeletions(t.db, t.notify, t.now());
   const rows = await t.db.select().from(staffInvites).where(inArray(staffInvites.id, [id, took]));
-  assert.deepEqual(rows.map((r) => [r.contact, r.endReason]), [["deleted", "deleted"], ["deleted", "deleted"]]);
+  assert.deepEqual(rows.map((r) => [r.contact, r.endReason, r.reason, r.papers.map((x) => x.fields)]), [
+    ["deleted", "deleted", "", [{}]],
+    ["deleted", "deleted", "", [{}]],
+  ]); // nor what was typed about them
+  assert.ok(rows.every((r) => r.papers[0]!.documentId));
   assert.equal((await listed(o, id)).state, "deleted");
   assert.equal((await t.db.select().from(signatures).where(eq(signatures.inviteId, took))).length, 0);
 });
@@ -465,12 +595,13 @@ test("who may be invited, with what", async () => {
 
   assert.deepEqual(await code(invite(a, a.phone, [t.roles.people])), [403, "self"]);
   assert.deepEqual(await code(invite(a, o.phone, [t.roles.people])), [403, "owner"]);
-  assert.deepEqual(await code(invite(q, p.phone, [t.roles.people])), [404, "notFound"]); // People isn't Staff
+  assert.deepEqual(await code(invite(q, p.phone, [t.roles.people], [doc.id])), [404, "notFound"]); // People isn't Staff
   const r = await join();
   await t.db.update(users).set({ review: "orbit" }).where(eq(users.id, r.me.id));
   assert.deepEqual(await code(invite(a, r.phone, [t.roles.people])), [409, "reviewAccount"]);
   assert.deepEqual(await code(invite(a, "+14155550100", [t.roles.people])), [400, "abroad"]);
   assert.equal((await invite(a, p.phone, [])).status, 400); // at least one role
+  assert.equal((await invite(a, p.phone, [t.roles.people], [])).status, 400); // and one paper (owner's Q4: new invites always sign first)
 
   // Every role it gives held already: refused; one more than they hold: fine.
   await t.db.insert(staffGrants).values({ userId: p.me.id, roleId: t.roles.people, addedBy: o.me.id, addedAt: new Date(t.now()), startsAt: new Date(t.now()) });
@@ -496,6 +627,9 @@ test("who may be invited, with what", async () => {
 
   const id = await invited(a, p.phone, [t.roles.people, t.roles.money], [latest]);
   assert.deepEqual(await code(invite(o, p.phone, [t.roles.money])), [409, "invited"]); // one open invite per contact
+  // And per account: not a second one to its email.
+  await t.db.update(users).set({ email: "riya.second@example.com" }).where(eq(users.id, p.me.id));
+  assert.deepEqual(await code(invite(o, "riya.second@example.com", [t.roles.money])), [409, "invited"]);
 
   // Q4: someone on staff isn't held back by papers; their roles stand while the new one waits on its paper.
   assert.equal((await accept(p, id)).status, 200);

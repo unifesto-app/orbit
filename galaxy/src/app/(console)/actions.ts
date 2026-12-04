@@ -266,6 +266,7 @@ export async function inviteStaff(_: Done, f: FormData) {
   if (!roleIds.length) return { error: "Pick at least one role." };
   const role = text(f, "paperRole");
   const papers = f.getAll("documentId").map((d) => ({ documentId: String(d), fields: role ? { role } : {} }));
+  if (!papers.length) return { error: "Pick at least one paper to sign." };
   return run("POST", "/galaxy/staff/invites", { to: text(f, "to"), roleIds, papers, reason: text(f, "reason") });
 }
 export async function withdrawInvite(_: Done, f: FormData) {

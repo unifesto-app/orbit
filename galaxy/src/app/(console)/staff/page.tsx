@@ -1,6 +1,5 @@
-import { type DocList, type InviteState, STAFF_FEATURES, type StaffFeature, type StaffInvite, type StaffRole } from "@orbit/contract";
+import { type DocList, type InviteState, ONBOARDING_LINK, STAFF_FEATURES, type StaffFeature, type StaffInvite, type StaffRole } from "@orbit/contract";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../api";
@@ -64,6 +63,7 @@ const INVITE_STATE: Record<InviteState, ReactNode> = {
   accepted: <Badge tone="warning">Signing papers</Badge>,
   waiting: <Badge tone="info">Waiting to be confirmed</Badge>,
   active: <Badge tone="success">Active</Badge>,
+  ended: <Badge tone="neutral">Access ended</Badge>,
   withdrawn: <Badge tone="neutral">Withdrawn</Badge>,
   declined: <Badge tone="neutral">Declined</Badge>,
   lapsed: <Badge tone="neutral">Lapsed</Badge>,
@@ -84,9 +84,6 @@ async function List() {
   if (!roles.ok) return <Alert>{roles.error.message}</Alert>;
   if (!invites.ok) return <Alert>{invites.error.message}</Alert>;
   const papers = docs.ok ? docs.data.documents.filter((d) => d.audience === "staff" && d.publishedId) : [];
-  // Where an invited phone number is sent: this Galaxy's own Onboarding page.
-  const h = await headers();
-  const link = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host")}/onboarding`;
   const self = mine.ok ? mine.data.id : null;
   const owner = mine.ok && !!mine.data.staff?.owner;
   const nameOf = (id: string) => (id === self ? "You" : (r.data.find((g) => g.userId === id)?.name ?? "Someone"));
@@ -132,7 +129,7 @@ async function List() {
             <input className={ui.input} name="paperRole" maxLength={120} />
           </label>
         </Act>
-        <p className={ui.secondary}>Invited by phone? Send them this link: {link}</p>
+        <p className={ui.secondary}>Invited by phone? Send them this link: {ONBOARDING_LINK}</p>
         {invites.data.length > 0 && (
           <table className={ui.table}>
             <thead>

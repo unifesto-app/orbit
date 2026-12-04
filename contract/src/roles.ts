@@ -73,16 +73,21 @@ export const StaffRole = z.object({ id: z.string(), name: z.string(), permission
 export type StaffRole = z.infer<typeof StaffRole>;
 
 // Galaxy, Staff › Invite (Galaxy staff plan, PR 8): a phone or email, the roles it gives, the staff papers to sign first
-// (each the latest published version, with what fills its blanks) and a reason.
+// (each the latest published version, with what fills its blanks; at least one, owner's Q4: "new invites always sign
+// first") and a reason.
 export const InviteStaff = z.object({
   to: z.string().min(1).max(254),
   roleIds: z.array(z.uuid()).min(1).max(50),
-  papers: z.array(z.object({ documentId: z.uuid(), fields: RequestSignature.shape.fields })).max(10),
+  papers: z.array(z.object({ documentId: z.uuid(), fields: RequestSignature.shape.fields })).min(1).max(10),
   reason,
 });
-// waiting: signed, its roles waiting for a second holder of Staff; active: signed, its roles started. Lapsed: unsigned 14
-// days after it was sent. Deleted: the person deleted their account.
-export type InviteState = "invited" | "accepted" | "waiting" | "active" | "withdrawn" | "declined" | "lapsed" | "deleted";
+// Where an invite is answered: the email's link, and the one the inviter sends a phone.
+export const ONBOARDING_LINK = "https://galaxy.heyorbit.in/onboarding";
+// Signed, by its grants: waiting for a second holder of Staff, active once started, ended once none is left. Lapsed:
+// unsigned 14 days after it was sent. Deleted: the person deleted their account.
+export type InviteState = "invited" | "accepted" | "waiting" | "active" | "ended" | "withdrawn" | "declined" | "lapsed" | "deleted";
+// Under way, so Galaxy lets an account without access in to Onboarding.
+export const inviteUnderWay = (s: InviteState) => s === "invited" || s === "accepted" || s === "waiting";
 // GET /galaxy/staff/invites: newest first. `papers` to sign, `signed` of them.
 export type StaffInvite = {
   id: string;

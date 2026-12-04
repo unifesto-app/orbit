@@ -207,7 +207,9 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
         // So do their staff invites (Galaxy staff plan, PR 8): open ones end first, as two open ones can't share "deleted".
         const invites = contacts.length ? or(eq(staffInvites.userId, u.id), inArray(staffInvites.contact, contacts)) : eq(staffInvites.userId, u.id);
         await tx.update(staffInvites).set({ endedAt: at, endReason: "deleted" }).where(and(invites, isNull(staffInvites.endedAt), isNull(staffInvites.signedAt)));
-        await tx.update(staffInvites).set({ contact: "deleted" }).where(invites);
+        // Nor what was typed about them: the papers' fields (a name, a role) and the reason.
+        const blanked = sql`(select coalesce(jsonb_agg(p || '{"fields": {}}'::jsonb), '[]'::jsonb) from jsonb_array_elements(${staffInvites.papers}) p)`;
+        await tx.update(staffInvites).set({ contact: "deleted", reason: "", papers: blanked }).where(invites);
         // Their staff access ends, and so do the adds they made that are still waiting.
         await tx.update(staffGrants).set({ endedAt: at }).where(and(eq(staffGrants.userId, u.id), isNull(staffGrants.endedAt)));
         await tx
