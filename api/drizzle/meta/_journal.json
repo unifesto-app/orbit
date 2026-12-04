@@ -330,6 +330,13 @@
       "when": 1796398956690,
       "tag": "0048_documents_signing",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796401315132,
+      "tag": "0050_staff_invites",
+      "breakpoints": true
     }
   ]
 }

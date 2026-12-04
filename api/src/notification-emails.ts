@@ -14,6 +14,7 @@ import { esc, frame } from "./prelaunch-email.ts";
 // replaces the subject and line here; the rest of the email (the "why", the unsubscribe link) and the inbox's sender stay.
 
 const SITE = "https://heyorbit.in";
+const GALAXY = "https://galaxy.heyorbit.in";
 type Data = Record<string, unknown>;
 type Words = { subject: string; line?: string };
 
@@ -80,6 +81,10 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     line: `${str(d.hostName)} invited you to their team. Sign in to Orbit with this number or email to answer. The invite lasts 14 days.`,
   }),
   teamInviteWithdrawn: (d) => ({ subject: `An invite at ${str(d.hostName)} was withdrawn`, line: `The invite to ${str(d.contact)} is no longer open.` }),
+  staffInvite: () => ({
+    subject: "You’re invited to Orbit’s staff",
+    line: `Sign in to Galaxy at ${GALAXY}/onboarding with this email to answer. Your access starts once you’ve signed your papers. The invite lasts 14 days.`,
+  }),
   teamAccepted: (d) => ({ subject: `${str(d.name) || "Someone"} accepted your invite`, line: "Confirm them as Admin to start their role." }),
   teamRoleStarted: (d) => ({ subject: `Your role at ${str(d.hostName)} has started`, line: `You’re on the team as ${str(d.role)}.` }),
   teamRemoved: (d) => ({ subject: `You were removed from ${str(d.hostName)}`, line: "You no longer have access to this team." }),

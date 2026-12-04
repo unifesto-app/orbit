@@ -104,7 +104,7 @@ test("templates: a draft is saved, publish fixes it for good, and the next save 
   assert.deepEqual(detail.body.versions.map((v: { version: number; publishedAt: string | null }) => [v.version, !!v.publishedAt]), [[2, false], [1, true]]);
   const list = await as(s)("GET", "/galaxy/documents");
   assert.deepEqual(list.body.documents.find((d: { slug: string }) => d.slug === "offer-letter"), {
-    slug: "offer-letter", audience: "staff", title: "Offer letter, revised", published: 1, draft: true, waiting: 0, signed: 0,
+    slug: "offer-letter", audience: "staff", title: "Offer letter, revised", published: 1, publishedId: made.body.id, draft: true, waiting: 0, signed: 0,
   });
   assert.equal((await audits("documents.publish")).filter((a) => (a.data as { slug: string }).slug === "offer-letter").length, 1);
   assert.equal((await audits("documents.save")).filter((a) => (a.data as { slug: string }).slug === "offer-letter").length, 2);

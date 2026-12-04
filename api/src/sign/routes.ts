@@ -24,7 +24,8 @@ import type { User } from "../auth/sessions.ts";
 import type { Db } from "../db/index.ts";
 import { auditLog, documents, hosts, signatures, users } from "../db/schema.ts";
 import { fail, invalid, ipOf, isUuid, parse, signedIn, taken, type Tx } from "../http.ts";
-import { requireFeature, type StaffEnv } from "../roles/access.ts";
+import { tellWaiting } from "../broadcasts.ts";
+import { papersDone, requireFeature, type StaffEnv } from "../roles/access.ts";
 import { holds } from "../roles/rules.ts";
 import { signedPdf } from "./pdf.ts";
 import { askIssue, fill, isCurrent, istDay, notWinAnsi, publishIssue } from "./rules.ts";
@@ -134,7 +135,7 @@ export async function currentOn(db: Db | Tx, slug: string, userId: string, hostI
   return isCurrent(published, signed.map((s) => s.version));
 }
 
-export function signRoutes({ db, store, send, secret, now = Date.now, codes = OPEN, media }: Deps) {
+export function signRoutes({ db, store, send, notify, secret, now = Date.now, codes = OPEN, media }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
   const staff = [auth, requireFeature(db, now, "staff", "hosts")] as const;
@@ -178,6 +179,7 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
         audience: d.audience,
         title: d.title,
         published: all.find((r) => r.publishedAt)?.version ?? null,
+        publishedId: all.find((r) => r.publishedAt)?.id ?? null, // what a staff invite names (PR 8)
         draft: !d.publishedAt,
         waiting: t?.waiting ?? 0,
         signed: t?.signed ?? 0,
@@ -419,6 +421,8 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
           .returning();
         if (!s) return null; // voided, or signed by another request, meanwhile
         await audit(tx, { actorId: u.id, action: "signatures.sign", targetUser: u.id, targetHost: s.hostId, data: { id: s.id, slug: r.d.slug, version: r.d.version, bodySha256: s.bodySha256 } });
+        // Staff onboarding (PR 8): an invite's last paper starts its roles, in this same step.
+        if (s.inviteId) await papersDone(tx, s.inviteId, u.id, at, notify);
         return s;
       })
       .catch(async (e) => {
@@ -429,6 +433,7 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
       await drop(key);
       return fail(c, 409, "notOpen", "This paper was signed or withdrawn meanwhile. Reload.");
     }
+    if (row.inviteId) await tellWaiting(db, notify, u.id, at); // nothing unless they now hold Platform
     return c.json(paperOf(row, r.d, r.hostName));
   });
 

@@ -260,6 +260,17 @@ export async function confirmGrant(_: Done, f: FormData) {
 export async function endGrant(_: Done, f: FormData) {
   return run("DELETE", `/galaxy/staff/grants/${path(f, "id")}`, { reason: text(f, "reason") });
 }
+// Staff onboarding (Galaxy staff plan, PR 8): one role on the papers fills each paper's {{role}}.
+export async function inviteStaff(_: Done, f: FormData) {
+  const roleIds = f.getAll("roleId").map(String);
+  if (!roleIds.length) return { error: "Pick at least one role." };
+  const role = text(f, "paperRole");
+  const papers = f.getAll("documentId").map((d) => ({ documentId: String(d), fields: role ? { role } : {} }));
+  return run("POST", "/galaxy/staff/invites", { to: text(f, "to"), roleIds, papers, reason: text(f, "reason") });
+}
+export async function withdrawInvite(_: Done, f: FormData) {
+  return run("POST", `/galaxy/staff/invites/${path(f, "id")}/withdraw`, { reason: text(f, "reason") });
+}
 
 // ─── Check-in ───
 // Lowers who's in on a booking, to 0 or to the number given (never up). Logged with the reason.

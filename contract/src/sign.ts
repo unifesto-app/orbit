@@ -60,7 +60,7 @@ export type DocVersion = {
   createdAt: string;
 };
 // GET /galaxy/documents: each document the person's access opens, by its latest version.
-export type DocSummary = { slug: string; audience: DocAudience; title: string; published: number | null; draft: boolean; waiting: number; signed: number };
+export type DocSummary = { slug: string; audience: DocAudience; title: string; published: number | null; publishedId: string | null; draft: boolean; waiting: number; signed: number };
 export type DocList = { documents: DocSummary[] };
 export type DocSignature = {
   id: string;
