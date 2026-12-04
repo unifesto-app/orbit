@@ -317,15 +317,17 @@ test("unset, review emails are ordinary emails: a real code is sent", async () =
   }
 });
 
-test("the app's proof is still needed for a review email", async () => {
+test("a review account needs no proof, as nothing is sent; every other email still does", async () => {
   const t2 = await testApp({ review, proof: { enforce: true, apple: { appIds: ["9AH3Z5C5DH.in.heyorbit.app"] } } });
   try {
     await seedReview(t2.db, review, t2.now());
-    const r = await t2.call("POST", "/auth/code", { to: ORBIT });
+    // Play's review devices fail Play Integrity: the reviewer still gets in with the fixed code.
+    assert.equal((await t2.call("POST", "/auth/code", { to: STATION })).status, 200);
+    assert.equal((await t2.call("POST", "/auth/code/verify", { to: STATION, code: CODE, device })).body.step, "signedIn");
+    assert.equal(t2.sent.length, 0);
+    const r = await t2.call("POST", "/auth/code", { to: "someone@example.com" });
     assert.equal(r.status, 403);
     assert.equal(r.body.error, "unproven");
-    // Nothing was kept, so the fixed code alone opens nothing.
-    assert.equal((await t2.call("POST", "/auth/code/verify", { to: ORBIT, code: CODE, device })).body.error, "codeExpired");
   } finally {
     await t2.close();
   }

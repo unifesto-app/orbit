@@ -139,12 +139,14 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
     if (!b) return invalid(c);
     const to = contactOf(c, b.to);
     if (to instanceof Response) return to;
-    // Before the limits, so a script can't use up someone's sends without the app.
-    const refused = await unproven(c, b.proof, proofOf.code);
-    if (refused) return refused;
     // A review email takes the fixed code only while a review account holds it (auth/review.ts), never a real person's.
     const held = to.kind === "email" && review?.emails.has(to.email) ? (await db.select({ review: users.review }).from(users).where(eq(users.email, to.email)))[0] : undefined;
-    const r = await sendCode(store, send, secret, to, clientIp(c), codes, now(), "", held && isReview(held) ? review!.code : undefined);
+    const fixed = held && isReview(held) ? review!.code : undefined;
+    // Before the limits, so a script can't use up someone's sends without the app. A review account's code sends
+    // nothing, so it needs no proof: Play's review devices fail Play Integrity (Play Partner rejected 4 Dec 2026).
+    const refused = fixed ? null : await unproven(c, b.proof, proofOf.code);
+    if (refused) return refused;
+    const r = await sendCode(store, send, secret, to, clientIp(c), codes, now(), "", fixed);
     if (r.ok) return c.json({ retryIn: RESEND_AFTER }); // also when the outcome is unsure: the code is kept, and they can ask again
     const byPhone = to.kind === "phone";
     switch (r.error) {
