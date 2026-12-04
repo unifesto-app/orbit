@@ -119,8 +119,10 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
     try {
       const outcome = await db.transaction(async (tx) => {
         // Claim the row: still due, not kept, not deleted by another run. No key update, as nothing here changes the id:
-        // a publish, void or sign writing a row that points at this account (a key share) never waits on it, so neither
-        // waits on the other's rows in turn.
+        // a publish, void or sign writing a row that points at this account (a key share) doesn't wait on the claim, so
+        // neither waits on the other's rows in turn. The scrub at the end nulls phone and email, both unique, so that one
+        // statement takes a full row lock: it can wait behind a long publish naming this account, and a key share waits
+        // the few ms from there to commit. By then every row of theirs is handled, so no cycle in the signing paths.
         const [u] = await tx
           .select()
           .from(users)

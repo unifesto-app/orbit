@@ -31,6 +31,7 @@ import { contentRoutes } from "./content.ts";
 import { askRoutes } from "./ask.ts";
 import { galaxyNotificationsRoutes } from "./galaxy-notifications.ts";
 import { broadcastsRoutes } from "./broadcasts.ts";
+import { careersRoutes } from "./careers.ts";
 import { analyticsRoutes } from "./analytics.ts";
 import { dashboardRoutes } from "./dashboard.ts";
 import { visitRoutes } from "./visits.ts";
@@ -84,6 +85,7 @@ export function createApp(deps?: Deps) {
     app.route("/", galaxyNotificationsRoutes(deps));
     app.route("/", galaxySlotsRoutes(deps));
     app.route("/", broadcastsRoutes(deps));
+    app.route("/", careersRoutes(deps));
     app.route("/", dashboardRoutes(deps));
     app.route("/", analyticsRoutes(deps));
     app.route("/", unsubscribeRoutes(deps));

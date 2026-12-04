@@ -14,6 +14,7 @@ export function Foot({ className }: { className: string }) {
               {name}
             </a>
           ))}
+        <Link href="/careers">Careers</Link>
         <Link href="/terms">Terms</Link>
         <Link href="/privacy">Privacy</Link>
         {SOCIAL.map(([name, url]) => (
