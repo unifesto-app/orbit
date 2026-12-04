@@ -1,11 +1,12 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import sharp from "sharp";
+import { HOST_AGREEMENT } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { testApp } from "./testkit.ts";
-import { auditLog, bookings, events, failedWebhooks, hosts, payoutAccounts, payments, payouts, razorpayEvents, refunds, staffGrants, stationClaims, stations, teamRoles, users } from "./db/schema.ts";
+import { auditLog, bookings, documents, events, failedWebhooks, hosts, payoutAccounts, payments, payouts, razorpayEvents, refunds, signatures, staffGrants, stationClaims, stations, teamRoles, users } from "./db/schema.ts";
 import { galaxyEventsRoutes } from "./events/galaxy.ts";
 import { earningsOf, moneyRoutes, venueEarningsOf } from "./payments/galaxy.ts";
 import { paymentsRoutes, pollPayments, sendRefund } from "./payments/routes.ts";
@@ -1018,6 +1019,51 @@ test("venue payouts: slot money 3 days after the slot ends, one ask a week; Gala
 
   t.tick(8 * DAY);
   assert.equal((await as(a)("GET", `/hosts/${h}/money`)).body.venue.nextAskAt, null);
+});
+
+// Orbit's host agreement holds back a host's own payout asks, not staff's. The agreement goes again at the end, so
+// the tests after this one ask as before.
+test("host agreement: no payout ask till the owner signs, then it goes; a version that asks again closes it again; staff still pay", async () => {
+  const a = await join(), b = await join(), staff = await join(), boss = await join();
+  await give(staff, "hosts");
+  await give(boss, "money");
+  const e = await publish(a);
+  const o = (await pay(b, e)).body;
+  await verify(b, o.orderId, capture(o.orderId, o.amountPaise).id);
+  await account(e.hostId);
+  t.tick(DAY + 2 * HOUR + 3 * DAY + MIN);
+  const publishAgreement = async (resign: boolean, body: string) => {
+    assert.equal((await as(staff)("PUT", "/galaxy/documents/host-agreement", { title: "Host agreement", body })).status, 200);
+    assert.equal((await as(staff)("POST", "/galaxy/documents/host-agreement/publish", { resign })).status, 200);
+  };
+  const ask = () => as(a)("POST", `/hosts/${e.hostId}/payouts`, { eventId: e.id, amountPaise: 100 });
+  const signIt = async () => {
+    const paper = (await as(a)("GET", `/hosts/${e.hostId}/agreement`)).body.paper;
+    t.tick(31_000);
+    assert.equal((await as(a)("POST", `/me/papers/${paper.id}/code`)).status, 200);
+    assert.equal((await as(a)("POST", `/me/papers/${paper.id}`, { name: "Riya Kapoor", code: t.lastCode(`+91${a.p}`) })).status, 200);
+  };
+  try {
+    assert.equal((await as(staff)("POST", "/galaxy/documents", { slug: "host-agreement", audience: "host", title: "Host agreement", body: "x" })).status, 201);
+    await publishAgreement(false, "{{host}} agrees.");
+
+    assert.deepEqual([(await ask()).status, (await ask()).body.error], [409, "agreementNeeded"]);
+    await signIt();
+    const yes = await ask();
+    assert.equal(yes.status, 201, JSON.stringify(yes.body));
+
+    await publishAgreement(true, "{{host}} agrees to the new terms.");
+    assert.equal((await ask()).body.error, "agreementNeeded");
+    // Staff paying from Galaxy aren't held back: only the host's own ask is.
+    const byStaff = await as(boss)("POST", "/galaxy/money/payouts", { eventId: e.id, amountPaise: 100, reason: "Paid by Orbit" });
+    assert.equal(byStaff.status, 201, JSON.stringify(byStaff.body));
+    await signIt();
+    assert.equal((await ask()).body.error, "askOpen"); // past the agreement, held by the open ask
+  } finally {
+    const docs = t.db.select({ id: documents.id }).from(documents).where(eq(documents.slug, HOST_AGREEMENT));
+    await t.db.delete(signatures).where(inArray(signatures.documentId, docs));
+    await t.db.delete(documents).where(eq(documents.slug, HOST_AGREEMENT));
+  }
 });
 
 // ---------- X4 review: what a host or staff can't do ----------

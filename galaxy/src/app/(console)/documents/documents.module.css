@@ -1,0 +1,48 @@
+/* The editor takes the container's width; act.module.css's forms stop at 480. */
+.wide {
+  max-width: 880px;
+}
+
+.field {
+  width: 100%;
+}
+
+/* As wide as a line of the signed copy (80 characters of Courier), and monospaced like it. */
+.text {
+  width: 100%;
+  max-width: calc(80ch + 2 * var(--space-field-horizontal) + 2px);
+  min-height: 360px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  resize: vertical;
+}
+
+/* A document's text as published or signed: its own lines, monospaced, no box. */
+.body {
+  margin: 0;
+  max-width: 80ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.read > summary {
+  list-style: none;
+  width: fit-content;
+}
+
+.read > summary::-webkit-details-marker {
+  display: none;
+}
+
+.read[open] > summary {
+  margin-bottom: var(--space-m);
+}

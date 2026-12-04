@@ -1,0 +1,79 @@
+import { DOC_AUDIENCES, DOC_FEATURE, type DocAudience, type DocList } from "@orbit/contract";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { me, read } from "../../../api";
+import { Alert, Badge, Container, PageHeader, ui } from "../../ui";
+import { NewDocument } from "./forms";
+
+// Documents (API: /galaxy/documents, api/src/sign/routes.ts): papers typed here, published as numbered versions, and
+// signed with a typed name and a phone code. Staff papers for holders of Staff; host papers for holders of Hosts and
+// events.
+export const metadata: Metadata = { title: "Documents" };
+
+const AUDIENCE: Record<DocAudience, string> = { staff: "Staff", host: "Hosts" };
+
+export default function Documents() {
+  return (
+    <div className={ui.page}>
+      <PageHeader title="Documents" />
+      <Suspense fallback={null}>
+        <List />
+      </Suspense>
+    </div>
+  );
+}
+
+async function List() {
+  const [r, mine] = await Promise.all([read<DocList>("/galaxy/documents"), me()]);
+  if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  const staff = mine.ok ? mine.data.staff : null;
+  const audiences = DOC_AUDIENCES.filter((a) => staff && (staff.owner || staff.features.includes(DOC_FEATURE[a])));
+  const docs = r.data.documents;
+
+  return (
+    <>
+      <Container title="Documents" count={docs.length}>
+        {docs.length === 0 ? (
+          <p className={ui.secondary}>None yet.</p>
+        ) : (
+          <table className={ui.table}>
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>Signed by</th>
+                <th>Published</th>
+                <th>Waiting</th>
+                <th>Signed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {docs.map((d) => (
+                <tr key={d.slug}>
+                  <td>
+                    <Link href={`/documents/${d.slug}`} prefetch={false}>
+                      {d.title}
+                    </Link>
+                  </td>
+                  <td>{AUDIENCE[d.audience]}</td>
+                  <td>
+                    <div className={ui.row}>
+                      {d.published ? `Version ${d.published}` : "–"}
+                      {d.draft && <Badge tone="info">Draft</Badge>}
+                    </div>
+                  </td>
+                  <td>{d.waiting}</td>
+                  <td>{d.signed}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Container>
+
+      <Container title="New document">
+        <NewDocument audiences={audiences} />
+      </Container>
+    </>
+  );
+}

@@ -9,7 +9,8 @@ import { ACCESS, apiFetch, type Result } from "./session";
 export async function galaxy<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<Result<T>> {
   const access = (await cookies()).get(ACCESS)?.value;
   if (!access) redirect("/login");
-  const r = await apiFetch<T>(method, path, { body, access, xff: (await headers()).get("x-forwarded-for") });
+  const h = await headers();
+  const r = await apiFetch<T>(method, path, { body, access, xff: h.get("x-forwarded-for"), ua: h.get("user-agent") });
   if (!r.ok && (r.status === 401 || r.error.error === "suspended")) redirect("/login");
   return r;
 }

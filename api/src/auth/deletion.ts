@@ -1,7 +1,7 @@
 import { and, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { Db } from "../db/index.ts";
-import { activity, askLog, bookings, deliveries, eventInterests, eventRequests, events, follows, hosts, identities, inboxItems, listEvents, lists, notificationPrefs, passkeys, payments, reports, roomMembers, saves, supportThreads, pmActivity, sessions, slotAlerts, stationClaims, staffGrants, teamRoles, userBlocks, users } from "../db/schema.ts";
+import { activity, askLog, bookings, deliveries, eventInterests, eventRequests, events, follows, hosts, identities, inboxItems, listEvents, lists, notificationPrefs, passkeys, payments, reports, roomMembers, saves, signatures, supportThreads, pmActivity, sessions, slotAlerts, stationClaims, staffGrants, teamRoles, userBlocks, users } from "../db/schema.ts";
 import { refundPaid } from "../payments/routes.ts";
 import { type Env, fail, type Notify, signedIn } from "../http.ts";
 import { drop, type Media } from "../media.ts";
@@ -38,9 +38,13 @@ export async function blockersOf(db: Db | Tx, u: User, now: number): Promise<Blo
 
 // What the one screen lists (User flow): what goes, what is scrubbed, what stays.
 const WHAT = {
-  deleted: ["Sign-in methods and passkeys", "Sessions", "Roles on hosts and staff access", "Hosts you follow", "Photo", "Requests to host that weren't approved", "Messages to Orbit support and our replies", "Room cards, connections and blocks"],
+  deleted: ["Sign-in methods and passkeys", "Sessions", "Roles on hosts and staff access", "Hosts you follow", "Photo", "Requests to host that weren't approved", "Messages to Orbit support and our replies", "Room cards, connections and blocks", "Papers you were asked to sign and didn't"],
   scrubbed: ["Name", "Phone", "Email", "Date of birth", "Gender", "City"],
-  kept: ["Bookings, payments, refunds and payouts, with your details scrubbed, kept 8 years as books of account", "Reports you sent, without your notes"],
+  kept: [
+    "Bookings, payments, refunds and payouts, with your details scrubbed, kept 8 years as books of account",
+    "Reports you sent, without your notes",
+    "Papers you signed, as you signed them, since they're a legal record",
+  ],
 };
 
 type Deps = { db: Db; store: Store; notify: Notify; secret: string; now?: () => number };
@@ -114,12 +118,16 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
   for (const { id } of due) {
     try {
       const outcome = await db.transaction(async (tx) => {
-        // Claim the row: still due, not kept, not deleted by another run.
+        // Claim the row: still due, not kept, not deleted by another run. No key update, as nothing here changes the id:
+        // a publish, void or sign writing a row that points at this account (a key share) doesn't wait on the claim, so
+        // neither waits on the other's rows in turn. The scrub at the end nulls phone and email, both unique, so that one
+        // statement takes a full row lock: it can wait behind a long publish naming this account, and a key share waits
+        // the few ms from there to commit. By then every row of theirs is handled, so no cycle in the signing paths.
         const [u] = await tx
           .select()
           .from(users)
           .where(and(eq(users.id, id), lte(users.deletionDueAt, at), isNull(users.deletedAt), isNull(users.review)))
-          .for("update");
+          .for("no key update");
         if (!u) return null;
         const blockers = await blockersOf(tx, u, now);
         if (blockers.length) {
@@ -145,6 +153,9 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
         await tx.delete(supportThreads).where(eq(supportThreads.userId, u.id)); // their support threads, messages and all
         await tx.delete(activity).where(eq(activity.userId, u.id)); // analytics rows go with the account (owner, 19 Nov 2026)
         await tx.delete(askLog).where(eq(askLog.userId, u.id)); // what they asked Ask Orbit
+        // Papers they were asked to sign and didn't go, open or voided, with the name filled into them; the audit log keeps
+        // the trail. Signed ones stay as signed, a legal record (sign/routes.ts).
+        await tx.delete(signatures).where(and(eq(signatures.userId, u.id), isNull(signatures.signedAt)));
         // Their room cards go, and with them (cascade) every ask to or from them; their blocks go both ways.
         await tx.delete(roomMembers).where(eq(roomMembers.userId, u.id));
         await tx.delete(userBlocks).where(or(eq(userBlocks.blockerId, u.id), eq(userBlocks.blockedId, u.id)));

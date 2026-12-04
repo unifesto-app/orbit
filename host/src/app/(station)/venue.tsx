@@ -24,6 +24,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Card, Row } from '../../launch/ui';
 import { HostStatus } from '../../launch/status';
+import { AgreementBanner } from '../agreement';
 import { api, signOut } from '../../session';
 import { useVenue } from '../../station/state';
 import { Pill, Section } from '../../station/ui';
@@ -133,6 +134,7 @@ export default function VenueTab() {
           </View>
         </View>
       </View>
+      {hostId && <AgreementBanner hostId={hostId} />}
       {trouble && <OrbitSays text={trouble} />}
       {told && <OrbitSays text={told} />}
 
