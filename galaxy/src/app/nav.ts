@@ -93,7 +93,7 @@ export const sections: { title: string; items: NavItem[] }[] = [
     ],
   },
   {
-    // Orbit the company: who works in Galaxy and the plan.
+    // Orbit the company: who works in Galaxy, hiring and the plan.
     title: "Company",
     items: [
       // Who has access to Galaxy, feature by feature, for holders of Staff.
@@ -101,6 +101,9 @@ export const sections: { title: string; items: NavItem[] }[] = [
       // Papers to sign, typed here and published as versions: staff papers for holders of Staff, the host agreement
       // for holders of Hosts and events (api/src/sign/).
       { label: "Documents", href: "/documents", needs: ["staff", "hosts"] },
+      // heyorbit.in/careers' openings and who applied (owner, 22 Nov 2026: "careers page at heyorbit.in/careers, link
+      // to galaxy").
+      { label: "Careers", href: "/careers", needs: ["people"] },
       { label: "PM board", href: "/pm-board", needs: ["platform"] },
       // The person's own papers to read and sign (GET /me/papers), for every account.
       { label: "My papers", href: "/papers", needs: [] },
