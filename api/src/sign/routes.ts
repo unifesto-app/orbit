@@ -76,14 +76,16 @@ const paperOf = (s: Sig, d: Doc, hostName: string | null): Paper => ({
 
 // Asking one person to sign the latest published version, filled in for them, with its audit line, in the caller's
 // transaction: POST /galaxy/signatures, staff onboarding's invites (PR 8), and publishing, which asks again on the new
-// version (`replaces`: the request it voided). `may`: whether the asker manages this audience. An error is
-// [status, code, message].
+// version (`replaces`: the request it voided; `actor`: the publisher, for the audit line, while `by` stays the asker).
+// `may`: whether the asker manages this audience. An error is [status, code, message].
 export async function askToSign(
   tx: Tx,
-  b: { documentId: string; userId: string; hostId?: string; fields?: SignFields; by: string; at: Date; inviteId?: string; replaces?: string },
+  b: { documentId: string; userId: string; hostId?: string; fields?: SignFields; by: string; at: Date; inviteId?: string; replaces?: string; actor?: string },
   may: (a: DocAudience) => boolean,
 ): Promise<{ id: string } | { error: [400 | 404 | 409, string, string] }> {
-  const [doc] = await tx.select().from(documents).where(eq(documents.id, b.documentId));
+  // Shared with other asks, but a publish (which locks every version of the slug) waits for this ask to land, so it
+  // asks this request again; an ask that comes during a publish waits for it, then finds a newer version.
+  const [doc] = await tx.select().from(documents).where(eq(documents.id, b.documentId)).for("share");
   if (!doc || !may(doc.audience)) return { error: [404, "notFound", "There's nothing here."] };
   if (!doc.publishedAt) return { error: [409, "notPublished", "Publish this version before asking anyone to sign it."] };
   const [newer] = await tx
@@ -95,6 +97,8 @@ export async function askToSign(
   if (newer!.version !== doc.version) return { error: [409, "newer", `Version ${newer!.version} is out. Ask them to sign that one.`] };
   const [person] = await tx.select().from(users).where(and(eq(users.id, b.userId), isNull(users.deletedAt)));
   if (!person) return { error: [404, "noPerson", "No account has that id. Copy it from their page in Users."] };
+  // Nobody is asked while their account waits to be deleted: the paper would outlive it with their name on it.
+  if (person.deletionDueAt) return { error: [409, "leaving", "Their account is set to be deleted. Ask again if they keep it."] };
   const [host] = b.hostId ? await tx.select().from(hosts).where(eq(hosts.id, b.hostId)) : [];
   const no = askIssue(doc.audience, b.userId, b.hostId, host ?? null);
   if (no) return { error: [400, "wrongHost", no] };
@@ -103,26 +107,23 @@ export async function askToSign(
     return { error: [400, "blank", filled.missing.includes("name") ? "They have no name on their account yet. Give the name to put on the paper." : `Fill in {{${filled.missing[0]}}}.`] };
   const bad = notWinAnsi(filled.body);
   if (bad) return { error: [400, "unsupported", `Filled in, the text has ${bad}, which a signed copy can't hold yet. Give the name, role or host's name in Latin letters.`] };
-  // One open request per person and version: two asks at once (two first reads of a host's agreement) queue here.
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`sign:${doc.id}:${b.userId}:${b.hostId ?? ""}`}))`);
-  const [open] = await tx
-    .select({ id: signatures.id })
-    .from(signatures)
-    .where(and(eq(signatures.documentId, doc.id), eq(signatures.userId, b.userId), b.hostId ? eq(signatures.hostId, b.hostId) : isNull(signatures.hostId), isNull(signatures.signedAt), isNull(signatures.voidedAt)));
-  if (open) return { error: [409, "asked", "They already have this version to sign."] };
+  // One open request per person, version and host (the index signatures_one_open): one already there, or asked at the
+  // same moment (this insert waits for it), and nothing is written.
   const [row] = await tx
     .insert(signatures)
     .values({ documentId: doc.id, userId: b.userId, hostId: b.hostId ?? null, inviteId: b.inviteId ?? null, fields: b.fields ?? {}, body: filled.body, bodySha256: sha256(filled.body), requestedBy: b.by, requestedAt: b.at })
+    .onConflictDoNothing()
     .returning({ id: signatures.id });
+  if (!row) return { error: [409, "asked", "They already have this version to sign."] };
   await tx.insert(auditLog).values({
-    actorId: b.by,
+    actorId: b.actor ?? b.by,
     action: "signatures.request",
     targetUser: b.userId,
     targetHost: b.hostId ?? null,
-    data: { id: row!.id, slug: doc.slug, version: doc.version, ...(b.replaces ? { replaces: b.replaces } : {}) },
+    data: { id: row.id, slug: doc.slug, version: doc.version, ...(b.replaces ? { replaces: b.replaces } : {}) },
     at: b.at,
   });
-  return { id: row!.id };
+  return { id: row.id };
 }
 
 // Whether the person is current on a document (rules.ts, isCurrent), for that host when given: staff onboarding (PR 8)
@@ -293,7 +294,9 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
     const b = await parse(c, PublishDocument);
     if (!b) return invalid(c);
     const r = await db.transaction(async (tx) => {
-      const [latest] = await tx.select().from(documents).where(eq(documents.slug, c.req.param("slug"))).orderBy(desc(documents.version)).limit(1).for("update");
+      // Every version locked, the newest first as a save locks it: an ask on an earlier one (askToSign, for share) lands
+      // before the void below, which asks it again, or waits and finds this version out.
+      const [latest] = await tx.select().from(documents).where(eq(documents.slug, c.req.param("slug"))).orderBy(desc(documents.version)).for("update");
       if (!latest || !opens(c, latest.audience)) return null;
       if (latest.publishedAt) return "There's no draft to publish. Save a change first.";
       const issue = publishIssue(latest);
@@ -309,6 +312,8 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
       // this one, of the same person, for the same host, with the same fields and asker. One that can't be asked again
       // (the account gone, the host changed hands, a new blank nothing fills) is only voided, and its audit line says why.
       // A sign landing meanwhile is kept: the void skips a row signed first, and a sign after it finds it voided.
+      // ponytail: one askToSign per open request, about 1 ms each (8,000 in 8 s); a set-based insert if documents come
+      // to have tens of thousands waiting.
       const earlier = await tx.select({ id: documents.id, version: documents.version }).from(documents).where(and(eq(documents.slug, row!.slug), lt(documents.version, row!.version)));
       const open = await tx
         .update(signatures)
@@ -318,7 +323,7 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
       for (const s of open) {
         const again = await askToSign(
           tx,
-          { documentId: row!.id, userId: s.userId, hostId: s.hostId ?? undefined, fields: s.fields, by: s.requestedBy, at, inviteId: s.inviteId ?? undefined, replaces: s.id },
+          { documentId: row!.id, userId: s.userId, hostId: s.hostId ?? undefined, fields: s.fields, by: s.requestedBy, actor: c.var.actor.id, at, inviteId: s.inviteId ?? undefined, replaces: s.id },
           (a) => opens(c, a),
         );
         const replaced = `Replaced by version ${row!.version}`;
