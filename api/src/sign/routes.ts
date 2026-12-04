@@ -23,6 +23,7 @@ import {
 } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
 import { checkCode, OPEN, RESEND_AFTER, sendCode } from "../auth/codes.ts";
+import { isReview } from "../auth/review.ts";
 import type { User } from "../auth/sessions.ts";
 import type { Db } from "../db/index.ts";
 import { auditLog, documents, hosts, signatures, users } from "../db/schema.ts";
@@ -146,8 +147,9 @@ export async function currentOn(db: Db | Tx, slug: string, userId: string, hostI
 // Orbit's host agreement for a host (PR 9): its latest published version (null: none yet, so nothing waits on it), the
 // owner's latest signature for this host, and whether that keeps the host current (isCurrent). A new owner signs anew.
 export async function agreementOf(db: Db | Tx, host: { id: string; ownerId: string }) {
+  // Every payout ask and banner reads this: the versions without their text.
   const published = await db
-    .select()
+    .select({ id: documents.id, version: documents.version, resign: documents.resign })
     .from(documents)
     .where(and(eq(documents.slug, HOST_AGREEMENT), eq(documents.audience, "host"), isNotNull(documents.publishedAt)))
     .orderBy(desc(documents.version));
@@ -162,7 +164,7 @@ export async function agreementOf(db: Db | Tx, host: { id: string; ownerId: stri
   return { latest: published[0]!, signed: signed ?? null, current: isCurrent(published, signed ? [signed.version] : []) };
 }
 
-export function signRoutes({ db, store, send, secret, now = Date.now, codes = OPEN, media }: Deps) {
+export function signRoutes({ db, store, send, secret, now = Date.now, codes = OPEN, media, review }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
   const staff = [auth, requireFeature(db, now, "staff", "hosts")] as const;
@@ -276,6 +278,8 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
     const b = await parse(c, NewDocument);
     if (!b) return invalid(c);
     if (!opens(c, b.audience)) return fail(c, 403, "forbidden", b.audience === "staff" ? "Staff documents need Staff access." : "Host documents need Hosts and events access.");
+    // Payouts wait on the host document of this name (agreementOf): as a staff document it would hold nothing back, for good.
+    if (b.slug === HOST_AGREEMENT && b.audience !== "host") return fail(c, 400, "hostOnly", `"${HOST_AGREEMENT}" is Orbit's host agreement, so it's a host document. Pick Hosts.`);
     try {
       const row = await db.transaction(async (tx) => {
         const [d] = await tx.insert(documents).values({ ...b, version: 1, createdBy: c.var.actor.id, createdAt: new Date(now()) }).returning();
@@ -451,7 +455,8 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
   });
 
   // POST /me/papers/:id/code: a code on WhatsApp to the account's verified phone, as sign-in sends it, with its limits
-  // and daily cap but not the opening gate: signing is for people already in.
+  // and daily cap but not the opening gate: signing is for people already in. A review account's phone belongs to
+  // nobody (auth/review.ts), so it takes the fixed review code, as at sign-in, and nothing is sent.
   app.post("/me/papers/:id/code", auth, async (c) => {
     const r = await mine(c);
     if (!r) return nothing(c);
@@ -459,7 +464,8 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
     const phone = phoneOf(c.var.user);
     if (!phone) return noPhone(c);
     if (!media) return notSetUp(c);
-    const sent = await sendCode(store, send, secret, { kind: "phone", e164: phone }, ipOf(c), { ...codes, openTo: null }, now(), scopeOf(r.s.id));
+    const fixed = review && isReview(c.var.user) ? review.code : undefined;
+    const sent = await sendCode(store, send, secret, { kind: "phone", e164: phone }, ipOf(c), { ...codes, openTo: null }, now(), scopeOf(r.s.id), fixed);
     if (sent.ok) return c.json({ retryIn: RESEND_AFTER, phone: `+91 ••••••${phone.slice(-4)}` });
     switch (sent.error) {
       case "tooSoon":
@@ -556,23 +562,26 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
     if (t?.mine.role !== "admin") return nothing(c);
     const { host } = t;
     const a = await agreementOf(db, host);
-    if (!a.current) {
+    // The owner's open paper for the latest version: one staff sent (with its own fields, say a name in Latin letters),
+    // or one an earlier read asked for. Asked for here only when there's none.
+    const paperNow = () =>
+      db
+        .select({ s: signatures, d: documents })
+        .from(signatures)
+        .innerJoin(documents, eq(documents.id, signatures.documentId))
+        .where(and(eq(signatures.documentId, a.latest!.id), eq(signatures.userId, host.ownerId), eq(signatures.hostId, host.id), isNull(signatures.signedAt), isNull(signatures.voidedAt)));
+    let [open] = a.current ? [] : await paperNow();
+    if (!a.current && !open) {
       const ask = { documentId: a.latest!.id, userId: host.ownerId, hostId: host.id, fields: { role: "Owner" }, by: c.var.user.id, at: new Date(now()) };
       const r = await db.transaction((tx) => askToSign(tx, ask, (x) => x === "host"));
-      if ("error" in r && r.error[1] === "leaving")
+      [open] = await paperNow(); // also one asked at the same moment (askToSign's "asked")
+      const no = !open && ("error" in r ? r.error[1] : "");
+      if (no === "leaving")
         return fail(c, 409, "ownerLeaving", "The owner's Orbit account is set to be deleted, so they can't sign the agreement. If they keep their account, open this again.");
-      if ("error" in r && r.error[1] !== "asked")
-        return ["blank", "unsupported"].includes(r.error[1])
-          ? fail(c, 409, "cantFill", "The agreement is filled in with the owner's name and the host's name, and a signed copy holds Latin letters only. Put both in Latin letters, then open this again.")
-          : fail(c, 409, "tryAgain", "The agreement changed just now. Open it again.");
+      if (no === "blank" || no === "unsupported")
+        return fail(c, 409, "cantFill", "The agreement is filled in with the owner's name and the host's name, and a signed copy holds Latin letters only. Ask Orbit support to send it to the owner with both in Latin letters.");
+      if (no !== false) return fail(c, 409, "tryAgain", "The agreement changed just now. Open it again.");
     }
-    const [open] = a.current
-      ? []
-      : await db
-          .select({ s: signatures, d: documents })
-          .from(signatures)
-          .innerJoin(documents, eq(documents.id, signatures.documentId))
-          .where(and(eq(signatures.documentId, a.latest!.id), eq(signatures.userId, host.ownerId), eq(signatures.hostId, host.id), isNull(signatures.signedAt), isNull(signatures.voidedAt)));
     return c.json({
       current: a.current,
       owner: host.ownerId === c.var.user.id,
