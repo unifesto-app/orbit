@@ -720,3 +720,70 @@ test("who may be invited, with what", async () => {
   const [g] = await t.db.select().from(staffGrants).where(and(eq(staffGrants.userId, p.me.id), eq(staffGrants.roleId, t.roles.money)));
   assert.equal(g, undefined);
 });
+
+test("an invite paper voided and not asked again never lets an earlier signature start access", async () => {
+  // The NDA signed earlier through a direct ask; the invite asks it again with an Offer. The last signature (the Offer)
+  // is in flight across the lapse while an NDA wording fix is published: the invite's NDA is voided and, the invite
+  // lapsed by then, not asked again. The Offer still commits, and nothing starts.
+  const o = await join("Asha Owner");
+  await makeOwner(o);
+  const nda = await published(o);
+  const offer = await published(o, "Welcome, {{name}}.", "Offer letter");
+  const p = await join();
+  const direct = await as(o)("POST", "/galaxy/signatures", { documentId: nda.id, userId: p.me.id, fields: { role: "Intern" } });
+  assert.equal(direct.status, 201);
+  await sign(p, direct.body.id);
+  const id = await invited(o, p.phone, [t.roles.people], [nda.id, offer.id]);
+  assert.equal((await accept(p, id)).status, 200);
+  const offerPaper = ((await mine(p)).papers as { id: string; title: string }[]).find((x) => x.title === "Offer letter")!.id;
+  assert.equal((await as(o)("PUT", `/galaxy/documents/${nda.slug}`, { title: "Non-disclosure agreement", body: "I, {{name}}, will keep Orbit's work private, as {{role}}. Typo fixed." })).status, 200);
+  const [inv] = await t.db.select().from(staffInvites).where(eq(staffInvites.id, id));
+  t.tick(inv!.invitedAt.getTime() + 14 * DAY - t.now() - 5_000); // 5 s before it lapses
+  assert.equal((await as(p)("POST", `/me/papers/${offerPaper}/code`)).status, 200);
+  let signing!: ReturnType<typeof t.call>;
+  await t.db.transaction(async (tx) => {
+    await tx.select().from(signatures).where(eq(signatures.id, offerPaper)).for("update");
+    signing = as(p)("POST", `/me/papers/${offerPaper}`, { name: "Riya Kapoor", code: t.lastCode(p.phone) });
+    await lockWait();
+    t.tick(10_000); // lapsed now
+    const pub = await as(o)("POST", `/galaxy/documents/${nda.slug}/publish`, { resign: false });
+    assert.equal(pub.status, 200, JSON.stringify(pub.body));
+  });
+  assert.equal((await signing).status, 200);
+  const [after] = await t.db.select().from(staffInvites).where(eq(staffInvites.id, id));
+  assert.equal(after!.signedAt, null);
+  assert.equal((await grantsOf(p)).length, 0);
+});
+
+test("two Accepts at once for one account: one wins", async () => {
+  const o = await join("Asha Owner");
+  await makeOwner(o);
+  for (let i = 0; i < 6; i++) {
+    const p = await join();
+    const email = `both.at.once${i}@example.com`;
+    await t.db.update(users).set({ email, emailVerifiedAt: new Date(t.now()) }).where(eq(users.id, p.me.id));
+    const a = await invited(o, email, [t.roles.people]);
+    const num = digits();
+    const b = await invited(o, num, [t.roles.queues]);
+    await t.db.update(users).set({ phone: `+91${num}` }).where(eq(users.id, p.me.id));
+    const [x, y] = await Promise.all([accept(p, a), accept(p, b)]);
+    assert.deepEqual([x.status, y.status].sort(), [200, 409]);
+  }
+});
+
+test("Onboarding shows the invite accepted and under way, not a newer one", async () => {
+  const o = await join("Asha Owner");
+  await makeOwner(o);
+  const p = await join();
+  const email = "shown.first@example.com";
+  await t.db.update(users).set({ email, emailVerifiedAt: new Date(t.now()) }).where(eq(users.id, p.me.id));
+  const byEmail = await invited(o, email, [t.roles.people]);
+  t.tick(1000);
+  const num = digits();
+  await invited(o, num, [t.roles.queues]);
+  await t.db.update(users).set({ phone: `+91${num}` }).where(eq(users.id, p.me.id));
+  assert.equal((await accept(p, byEmail)).status, 200);
+  const shown = await mine(p);
+  assert.equal(shown.id, byEmail);
+  assert.equal(shown.state, "accepted");
+});

@@ -748,7 +748,9 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
       .from(staffInvites)
       .where(and(isNull(staffInvites.endedAt), or(eq(staffInvites.userId, u.id), mine.length ? and(isNull(staffInvites.userId), inArray(staffInvites.contact, mine)) : undefined)))
       .orderBy(desc(staffInvites.invitedAt));
-    const inv = rows.find((r) => inviteState(r, now()) !== "lapsed");
+    // One accepted and under way comes first: Accept refuses another till it ends or starts.
+    const live = rows.filter((r) => inviteState(r, now()) !== "lapsed");
+    const inv = live.find((r) => r.acceptedAt && !r.signedAt) ?? live[0];
     if (!inv) return c.json(null);
     const roles = await db.select({ name: staffRoles.name }).from(staffRoles).where(inArray(staffRoles.id, inv.roleIds));
     const [by] = await db.select({ name: users.name }).from(users).where(eq(users.id, inv.invitedBy));

@@ -189,8 +189,16 @@ export async function papersDone(tx: Tx, inviteId: string, userId: string, at: D
   // never stands in for an invite paper still open.
   const [open] = await tx.select({ id: signatures.id }).from(signatures).where(and(eq(signatures.inviteId, inv.id), isNull(signatures.signedAt), isNull(signatures.voidedAt))).limit(1);
   if (open) return null;
+  // And each signed within the invite: a paper voided and not asked again (a publish meeting the lapse) leaves no open
+  // row, and an earlier signature outside the invite must not stand in for it then either.
+  const signed = await tx
+    .select({ slug: documents.slug })
+    .from(signatures)
+    .innerJoin(documents, eq(documents.id, signatures.documentId))
+    .where(and(eq(signatures.inviteId, inv.id), isNotNull(signatures.signedAt), isNull(signatures.voidedAt)));
+  const has = new Set(signed.map((s) => s.slug));
   const docs = await tx.select({ slug: documents.slug }).from(documents).where(inArray(documents.id, inv.papers.map((p) => p.documentId)));
-  for (const d of docs) if (!(await currentOn(tx, d.slug, userId))) return null;
+  for (const d of docs) if (!has.has(d.slug) || !(await currentOn(tx, d.slug, userId))) return null;
   return startInvite(tx, inv, at, notify);
 }
 
