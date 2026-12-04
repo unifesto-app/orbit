@@ -126,6 +126,11 @@ export function Ask({ documentId, host }: { documentId: string; host: boolean })
       <Field label="Role (optional)">
         <input name="role" className={ui.input} maxLength={120} placeholder="Fills {{role}}" />
       </Field>
+      {host && (
+        <Field label="Host's name on the paper (optional)">
+          <input name="host" className={ui.input} maxLength={120} placeholder="The host's name, or one in Latin letters" />
+        </Field>
+      )}
       <p className={ui.secondary}>Logged. They find it in My papers.</p>
     </Form>
   );

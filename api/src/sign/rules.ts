@@ -29,8 +29,9 @@ const BLANK = /\{\{\s*([^{}]*?)\s*\}\}/g;
 const BLANKS = PLACEHOLDERS.map((p) => `{{${p}}}`).join(", ");
 
 // Why a draft can't be published, or null: a character a signed copy can't hold, a blank Orbit can't fill (or {{host}}
-// on a staff paper), or a brace left over.
+// on a staff paper), a brace left over, or a title on more than one line (the signed copy's block shows it as one).
 export function publishIssue(d: { title: string; body: string; audience: DocAudience }): string | null {
+  if (/\p{Cc}/u.test(d.title)) return "The title is one line. Take out its line breaks and tabs.";
   for (const [where, text] of [["title", d.title], ["text", d.body]] as const) {
     const bad = notWinAnsi(text);
     if (bad) return `The ${where} has ${bad}, which a signed copy can't hold yet. Use Latin letters, digits and punctuation.`;

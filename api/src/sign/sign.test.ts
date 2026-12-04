@@ -1,10 +1,11 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { StaffFeature } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
 import { auditLog, documents, signatures, staffGrants, users } from "../db/schema.ts";
+import { runDeletions } from "../auth/deletion.ts";
 import { currentOn } from "./routes.ts";
 
 // Document signing (PR 7): templates, asking, signing with a typed name and a phone code, the PDF and its downloads.
@@ -166,10 +167,10 @@ test("asking: a filled copy of the latest published version, once, and host pape
   assert.equal(telugu.body.error, "unsupported");
   assert.match(telugu.body.message, /U\+0C30/);
 
-  // A newer version is out: the old one can't be asked for.
+  // A newer version is out: the old one can't be asked for, and publishing it asked them again.
   const v2 = await republish(s, doc.slug, false);
   assert.equal((await as(s)("POST", "/galaxy/signatures", { documentId: doc.id, userId: p.me.id, fields: { role: "Lead" } })).body.error, "newer");
-  await ask(s, v2.id, p, { fields: { role: "Lead" } });
+  assert.equal((await as(s)("POST", "/galaxy/signatures", { documentId: v2.id, userId: p.me.id, fields: { role: "Lead" } })).body.error, "asked");
   // A draft can't be asked for.
   const draft = await as(s)("PUT", `/galaxy/documents/${doc.slug}`, { title: "x", body: "draft" });
   assert.equal((await as(s)("POST", "/galaxy/signatures", { documentId: draft.body.id, userId: p.me.id })).body.error, "notPublished");
@@ -295,6 +296,8 @@ test("signed: the row, a private PDF, the audit line, and downloads for the sign
   assert.equal(row!.bodySha256, createHash("sha256").update("I, Riya Kapoor, agree it’s “private” — as Intern…", "utf8").digest("hex"));
   assert.ok(own.text.includes("(Version 1) Tj"));
   assert.ok(own.text.includes(`Text SHA-256:  ${row!.bodySha256}`));
+  // The audit line carries the PDF's own SHA-256, tying the file to the row.
+  assert.equal((line!.data as { pdfSha256: string }).pdfSha256, createHash("sha256").update(Buffer.from(own.text, "latin1")).digest("hex"));
   assert.equal((await download(`/me/papers/${id}/pdf`, other)).status, 404);
 
   // Galaxy: refused without Staff, and nothing logged; with it, the file and an audit line.
@@ -379,4 +382,234 @@ test("a failed write removes the uploaded PDF, and the code it used is spent", a
   assert.equal((await as(p)("POST", `/me/papers/${id}`, { name: "Riya Kapoor", code: c })).body.error, "codeExpired");
   await sign(p, id);
   assert.equal(signedKeys().length, before.length + 1);
+});
+
+test("one line: a name or title with a line break or tab is refused, at save, publish and sign", async () => {
+  const s = await holder("staff");
+  const p = await join();
+  assert.equal((await as(s)("POST", "/galaxy/documents", { slug: "one-line", audience: "staff", title: "NDA\nTyped name: Someone", body: "x" })).status, 400);
+  assert.equal((await as(s)("POST", "/galaxy/documents", { slug: "one-line", audience: "staff", title: "NDA", body: "I, {{name}},\n\tagree." })).status, 201); // the text keeps them
+  assert.equal((await as(s)("PUT", "/galaxy/documents/one-line", { title: "NDA\tv2", body: "x" })).status, 400);
+  // A draft that has one anyway (written before this check) doesn't publish.
+  await t.db.update(documents).set({ title: "NDA\nVersion: 9" }).where(eq(documents.slug, "one-line"));
+  const pub = await as(s)("POST", "/galaxy/documents/one-line/publish", { resign: false });
+  assert.equal(pub.status, 409);
+  assert.match(pub.body.message, /title is one line/);
+  await t.db.update(documents).set({ title: "NDA" }).where(eq(documents.slug, "one-line"));
+  const doc = (await as(s)("POST", "/galaxy/documents/one-line/publish", { resign: false })).body as { id: string };
+
+  const id = await ask(s, doc.id, p, {});
+  for (const fields of [{ name: "Riya\nKapoor" }, { role: "Intern\rLead" }, { host: "Jam\tCircle" }])
+    assert.equal((await as(s)("POST", "/galaxy/signatures", { documentId: doc.id, userId: p.me.id, fields })).status, 400, JSON.stringify(fields));
+  const c = await code(p, id);
+  const forged = await as(p)("POST", `/me/papers/${id}`, { name: "Riya Kapoor\nPhone:         +910000000000", code: c });
+  assert.equal(forged.status, 400);
+  assert.equal(forged.body.error, "invalid");
+  assert.equal((await as(p)("POST", `/me/papers/${id}`, { name: "Riya Kapoor", code: c })).status, 200); // the code wasn't spent
+});
+
+test("asks at once make one open request", async () => {
+  const s = await holder("staff");
+  const p = await join();
+  const doc = await published(s);
+  const all = await Promise.all(Array.from({ length: 5 }, () => as(s)("POST", "/galaxy/signatures", { documentId: doc.id, userId: p.me.id, fields: { role: "Intern" } })));
+  assert.deepEqual(all.map((r) => r.status).sort(), [201, 409, 409, 409, 409]);
+  assert.ok(all.filter((r) => r.status === 409).every((r) => r.body.error === "asked"));
+  assert.equal((await t.db.select().from(signatures).where(eq(signatures.documentId, doc.id))).length, 1);
+});
+
+test("publish voids open requests on earlier versions and asks again on the new one, as they were asked", async () => {
+  const s = await holder("staff"), s2 = await holder("staff", "Second Staff");
+  const p = await join("Riya Kapoor"), q = await join("Signed Already"), r = await join("No Role Given");
+  const slug = `asked-again-${++slugs}`;
+  await as(s)("POST", "/galaxy/documents", { slug, audience: "staff", title: "NDA", body: "I, {{name}}, agree." });
+  const v1 = (await as(s)("POST", `/galaxy/documents/${slug}/publish`, { resign: false })).body as { id: string };
+  const pOld = await ask(s, v1.id, p, { fields: { name: "Riya K", role: "Intern" } });
+  const invite = crypto.randomUUID();
+  await t.db.update(signatures).set({ inviteId: invite }).where(eq(signatures.id, pOld));
+  await sign(q, await ask(s, v1.id, q, {}), "Signed Already");
+  const rOld = await ask(s, v1.id, r, {});
+
+  // Version 2, a wording fix that adds {{role}}, published by someone else.
+  const v2 = await republish(s2, slug, false, "I, {{name}}, agree as {{role}}.");
+  const rows = () => t.db.select().from(signatures).innerJoin(documents, eq(documents.id, signatures.documentId)).where(eq(documents.slug, slug));
+  const after2 = await rows();
+  const [old] = after2.filter((x) => x.signatures.id === pOld);
+  assert.ok(old!.signatures.voidedAt);
+  assert.equal(old!.signatures.voidedBy, s2.me.id);
+  const [now2] = after2.filter((x) => x.signatures.userId === p.me.id && x.documents.id === v2.id);
+  assert.equal(now2!.signatures.body, "I, Riya K, agree as Intern.");
+  assert.deepEqual(now2!.signatures.fields, { name: "Riya K", role: "Intern" });
+  assert.equal(now2!.signatures.requestedBy, s.me.id);
+  assert.equal(now2!.signatures.inviteId, invite);
+  assert.equal(now2!.signatures.voidedAt, null);
+  // The signed one stays as it is, and isn't asked again.
+  assert.equal(after2.filter((x) => x.signatures.userId === q.me.id).length, 1);
+  assert.ok(after2.find((x) => x.signatures.userId === q.me.id)!.signatures.signedAt);
+  // One {{role}} can't fill is only voided, and its audit line says why.
+  assert.ok(after2.find((x) => x.signatures.id === rOld)!.signatures.voidedAt);
+  assert.equal(after2.filter((x) => x.signatures.userId === r.me.id).length, 1);
+  const voids = (await audits("signatures.void")).filter((a) => (a.data as { slug: string }).slug === slug);
+  assert.deepEqual(voids.map((a) => [a.targetUser, a.reason, (a.data as { replacedBy: string | null }).replacedBy]).sort(), [
+    [p.me.id, "Replaced by version 2", now2!.signatures.id],
+    [r.me.id, "Replaced by version 2, not asked again: Fill in {{role}}.", null],
+  ].sort());
+  const [request] = (await audits("signatures.request")).filter((a) => (a.data as { id: string }).id === now2!.signatures.id);
+  assert.equal((request!.data as { replaces: string }).replaces, pOld);
+  assert.equal(request!.actorId, s.me.id);
+
+  // Version 3 asks everyone again: the open one moves on again; the signer is asked by nobody but staff.
+  const v3 = await republish(s, slug, true, "I, {{name}}, agree as {{role}}, again.");
+  const papers = (await as(p)("GET", "/me/papers")).body.papers as { id: string; version: number; body: string }[];
+  assert.deepEqual(papers.map((x) => [x.version, x.body]), [[3, "I, Riya K, agree as Intern, again."]]);
+  assert.equal((await rows()).filter((x) => x.signatures.userId === q.me.id).length, 1);
+  await sign(p, papers[0]!.id);
+  assert.equal(await currentOn(t.db, slug, p.me.id), true);
+  assert.equal(v3.version, 3);
+});
+
+test("signing a version a newer one has replaced is refused, and leaves no file", async () => {
+  const s = await holder("staff");
+  const p = await join();
+  const doc = await published(s);
+  const id = await ask(s, doc.id, p);
+  const c = await code(p, id);
+  // Published at the moment the paper was read (as by a publish racing an ask): the request on version 1 is still open.
+  await t.db.insert(documents).values({ slug: doc.slug, audience: "staff", title: "NDA", version: 2, body: "Newer", publishedAt: new Date(t.now()), publishedBy: s.me.id, createdBy: s.me.id });
+  const before = signedKeys();
+  const r = await as(p)("POST", `/me/papers/${id}`, { name: "Riya Kapoor", code: c });
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error, "newer");
+  assert.deepEqual(signedKeys(), before);
+  assert.equal((await t.db.select().from(signatures).where(eq(signatures.id, id)))[0]!.signedAt, null);
+});
+
+test("a commit that fails after it lands keeps the PDF the signed row points at", async () => {
+  const s = await holder("staff");
+  const p = await join();
+  const id = await ask(s, (await published(s)).id, p);
+  const c = await code(p, id);
+  const real = t.db.transaction;
+  // The connection drops on COMMIT: the row is written, the caller sees an error.
+  t.db.transaction = (async (...args: Parameters<typeof real>) => {
+    const out = await real.apply(t.db, args);
+    if (out && typeof out === "object" && "pdfKey" in out) {
+      t.db.transaction = real;
+      throw new Error("connection lost on COMMIT");
+    }
+    return out;
+  }) as typeof real;
+  const r = await as(p)("POST", `/me/papers/${id}`, { name: "Riya Kapoor", code: c });
+  t.db.transaction = real;
+  assert.equal(r.status, 500);
+  const [row] = await t.db.select().from(signatures).where(eq(signatures.id, id));
+  assert.ok(row!.signedAt);
+  assert.ok(signedKeys().includes(row!.pdfKey!));
+  assert.equal((await download(`/me/papers/${id}/pdf`, p)).status, 200);
+});
+
+test("two signs at once: one lands, with one file", async () => {
+  const s = await holder("staff");
+  const p = await join();
+  const id = await ask(s, (await published(s)).id, p);
+  const c = await code(p, id);
+  const before = signedKeys().length;
+  const both = await Promise.all([1, 2].map(() => as(p)("POST", `/me/papers/${id}`, { name: "Riya Kapoor", code: c })));
+  assert.deepEqual(both.map((r) => r.status === 200).sort(), [false, true]);
+  assert.equal(signedKeys().length, before + 1);
+  assert.equal((await audits("signatures.sign")).filter((a) => (a.data as { id: string }).id === id).length, 1);
+});
+
+test("sign and void at once: one wins, and the file follows it", async () => {
+  const s = await holder("staff");
+  for (let i = 0; i < 4; i++) {
+    const p = await join();
+    const id = await ask(s, (await published(s)).id, p);
+    const c = await code(p, id);
+    const before = signedKeys().length;
+    const [signed, voided] = await Promise.all([as(p)("POST", `/me/papers/${id}`, { name: "Riya Kapoor", code: c }), as(s)("POST", `/galaxy/signatures/${id}/void`, { reason: "Asked by mistake" })]);
+    const [row] = await t.db.select().from(signatures).where(eq(signatures.id, id));
+    assert.notEqual(!!row!.signedAt, !!row!.voidedAt, "signed or voided, never both or neither");
+    assert.equal(signed.status === 200, !!row!.signedAt);
+    assert.equal(voided.status === 204, !!row!.voidedAt);
+    assert.equal(signedKeys().length, before + (row!.signedAt ? 1 : 0));
+  }
+});
+
+test("a phone changed between the code and signing: the code doesn't sign, a new one to the new number does", async () => {
+  const s = await holder("staff");
+  const p = await join();
+  const id = await ask(s, (await published(s)).id, p);
+  const c = await code(p, id);
+  const next = `+91${digits()}`;
+  await t.db.update(users).set({ phone: next, phoneVerifiedAt: new Date(t.now()) }).where(eq(users.id, p.me.id));
+  const r = await as(p)("POST", `/me/papers/${id}`, { name: "Riya Kapoor", code: c });
+  assert.equal(r.status, 400);
+  assert.equal((await t.db.select().from(signatures).where(eq(signatures.id, id)))[0]!.signedAt, null);
+  await sign({ ...p, phone: next }, id);
+  assert.equal((await t.db.select().from(signatures).where(eq(signatures.id, id)))[0]!.phone, next);
+});
+
+test("host papers: a host's name in another script takes a Latin one, and staff never act on their own host", async () => {
+  const h = await holder("hosts", "Hosts Staff"), mine = await holder("hosts", "Owns A Host");
+  const owner = await join("Asha Owner");
+  const host = (await as(owner)("POST", "/hosts", { name: "జామ్ సర్కిల్", kind: "comedy-group", city: "Hyderabad" })).body as { id: string };
+  const slug = `host-terms-${++slugs}`;
+  await as(h)("POST", "/galaxy/documents", { slug, audience: "host", title: "Host terms", body: "{{host}} agrees, by {{name}}." });
+  const doc = (await as(h)("POST", `/galaxy/documents/${slug}/publish`, { resign: false })).body as { id: string };
+  const telugu = await as(h)("POST", "/galaxy/signatures", { documentId: doc.id, userId: owner.me.id, hostId: host.id });
+  assert.equal(telugu.body.error, "unsupported");
+  assert.match(telugu.body.message, /host's name in Latin letters/);
+  const id = await ask(h, doc.id, owner, { hostId: host.id, fields: { host: "Jam Circle" } });
+  const [row] = await t.db.select().from(signatures).where(eq(signatures.id, id));
+  assert.equal(row!.body, "Jam Circle agrees, by Asha Owner.");
+
+  // A staff member who owns a host: no asking, voiding or reading its papers, their own included.
+  const own = (await as(mine)("POST", "/hosts", { name: "Staff Own Host", kind: "comedy-group", city: "Hyderabad" })).body as { id: string };
+  const self = await as(mine)("POST", "/galaxy/signatures", { documentId: doc.id, userId: mine.me.id, hostId: own.id });
+  assert.equal(self.status, 403);
+  assert.equal(self.body.error, "ownHost");
+  const theirs = await ask(h, doc.id, mine, { hostId: own.id });
+  assert.equal((await as(mine)("POST", `/galaxy/signatures/${theirs}/void`, { reason: "Asked by mistake" })).body.error, "ownHost");
+  await sign(mine, theirs, "Owns A Host");
+  assert.equal((await download(`/galaxy/signatures/${theirs}/pdf`, mine)).status, 403);
+  assert.equal((await download(`/galaxy/signatures/${theirs}/pdf`, h)).status, 200);
+  assert.equal((await download(`/me/papers/${theirs}/pdf`, mine)).status, 200); // as the signer, it's theirs to read
+  // Another host's papers are theirs to act on.
+  assert.equal((await as(mine)("POST", `/galaxy/signatures/${id}/void`, { reason: "Asked by mistake" })).status, 204);
+});
+
+test("a deleted account's open papers are withdrawn; signed ones are kept, and the deletion screen says so", async () => {
+  const s = await holder("staff");
+  const p = await join();
+  const open = await ask(s, (await published(s)).id, p);
+  const done = await ask(s, (await published(s)).id, p);
+  await sign(p, done);
+  const kept = (await as(p)("GET", "/me/deletion")).body.kept as string[];
+  assert.ok(kept.some((x) => /Papers you signed/.test(x)));
+  await t.db.update(users).set({ deletionDueAt: new Date(t.now() - 1000) }).where(eq(users.id, p.me.id));
+  assert.equal(await runDeletions(t.db, async () => {}, t.now()), 1);
+  const [o] = await t.db.select().from(signatures).where(eq(signatures.id, open));
+  assert.ok(o!.voidedAt);
+  const [d] = await t.db.select().from(signatures).where(eq(signatures.id, done));
+  assert.ok(d!.signedAt && d!.pdfKey && d!.typedName && !d!.voidedAt);
+  assert.ok(t.media.files.keys().includes(d!.pdfKey!));
+});
+
+test("a document's signatures come a page at a time, without their text", async () => {
+  const s = await holder("staff");
+  const p = await join();
+  const doc = await published(s);
+  const at = new Date(t.now());
+  await t.db.insert(signatures).values(
+    Array.from({ length: 51 }, (_, i) => ({ documentId: doc.id, userId: p.me.id, body: "x", bodySha256: "y", requestedBy: s.me.id, requestedAt: new Date(at.getTime() - i * 1000), voidedAt: at })),
+  );
+  const one = await as(s)("GET", `/galaxy/documents/${doc.slug}`);
+  assert.equal(one.body.signatures.length, 50);
+  assert.deepEqual([one.body.total, one.body.page, one.body.pageSize], [51, 1, 50]);
+  assert.ok(!("body" in one.body.signatures[0]));
+  const two = await as(s)("GET", `/galaxy/documents/${doc.slug}?page=2`);
+  assert.equal(two.body.signatures.length, 1);
+  assert.ok(!one.body.signatures.some((x: { id: string }) => x.id === two.body.signatures[0].id));
+  assert.equal((await t.db.select().from(signatures).where(and(eq(signatures.documentId, doc.id), isNull(signatures.voidedAt)))).length, 0);
 });

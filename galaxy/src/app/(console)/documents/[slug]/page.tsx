@@ -2,7 +2,7 @@ import { type DocDetail, type DocSignature, PLACEHOLDERS } from "@orbit/contract
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../api";
-import { Alert, Badge, Container, day, PageHeader, Pairs, ui } from "../../../ui";
+import { Alert, Badge, Container, day, PageHeader, Pages, Pairs, ui } from "../../../ui";
 import { Act } from "../../act";
 import { time } from "../../requests/status";
 import { voidSignature } from "../actions";
@@ -10,20 +10,22 @@ import { Ask, Editor, Publish } from "../forms";
 import styles from "../documents.module.css";
 
 // One document (API: GET /galaxy/documents/:slug): its draft to edit and publish, asking someone to sign the latest
-// version, and each version with who signed it and who's still waiting.
+// version, each version, and who was asked to sign, a page at a time.
 export const metadata: Metadata = { title: "Document" };
 
-export default function DocumentPage({ params }: PageProps<"/documents/[slug]">) {
+export default function DocumentPage({ params, searchParams }: PageProps<"/documents/[slug]">) {
   return (
     <Suspense fallback={null}>
-      <Doc params={params} />
+      <Doc params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Doc({ params }: Pick<PageProps<"/documents/[slug]">, "params">) {
+async function Doc({ params, searchParams }: Pick<PageProps<"/documents/[slug]">, "params" | "searchParams">) {
   const { slug } = await params;
-  const r = await read<DocDetail>(`/galaxy/documents/${encodeURIComponent(slug)}`);
+  const raw = (await searchParams).page;
+  const page = Array.isArray(raw) ? raw[0] : raw; // the API answers page 1 for anything it can't read
+  const r = await read<DocDetail>(`/galaxy/documents/${encodeURIComponent(slug)}?page=${encodeURIComponent(page ?? "1")}`);
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   const { versions, signatures } = r.data;
   const top = versions[0]!; // newest first
@@ -49,27 +51,28 @@ async function Doc({ params }: Pick<PageProps<"/documents/[slug]">, "params">) {
         </Container>
       )}
 
-      {published.map((v) => {
-        const mine = signatures.filter((s) => s.documentId === v.id);
-        return (
-          <Container key={v.id} title={`Version ${v.version}`} count={mine.length}>
-            <Pairs
-              pairs={[
-                ["Published", day(v.publishedAt!)],
-                ["Title", v.title],
-                ["Who signs again", v.version === 1 ? "First version" : v.resign ? "Everyone" : "Nobody, a wording fix"],
-                ["Signed", String(mine.filter((s) => s.signedAt).length)],
-                ["Waiting", String(mine.filter((s) => !s.signedAt && !s.voidedAt).length)],
-              ]}
-            />
-            {mine.length > 0 && <Signatures slug={top.slug} rows={mine} />}
-            <details className={styles.read}>
-              <summary className={ui.btn}>Read version {v.version}</summary>
-              <p className={styles.body}>{v.body}</p>
-            </details>
-          </Container>
-        );
-      })}
+      {r.data.total > 0 && (
+        <Container title="Asked to sign" count={r.data.total}>
+          <Signatures slug={top.slug} rows={signatures} />
+          <Pages path={`/documents/${top.slug}`} {...r.data} />
+        </Container>
+      )}
+
+      {published.map((v) => (
+        <Container key={v.id} title={`Version ${v.version}`}>
+          <Pairs
+            pairs={[
+              ["Published", day(v.publishedAt!)],
+              ["Title", v.title],
+              ["Who signs again", v.version === 1 ? "First version" : v.resign ? "Everyone" : "Nobody, a wording fix"],
+            ]}
+          />
+          <details className={styles.read}>
+            <summary className={ui.btn}>Read version {v.version}</summary>
+            <p className={styles.body}>{v.body}</p>
+          </details>
+        </Container>
+      ))}
     </div>
   );
 }
@@ -80,6 +83,7 @@ function Signatures({ slug, rows }: { slug: string; rows: DocSignature[] }) {
       <thead>
         <tr>
           <th>Name</th>
+          <th>Version</th>
           <th>Host</th>
           <th>Asked</th>
           <th>Status</th>
@@ -90,6 +94,7 @@ function Signatures({ slug, rows }: { slug: string; rows: DocSignature[] }) {
         {rows.map((s) => (
           <tr key={s.id}>
             <td>{s.user.name ?? "No name yet"}</td>
+            <td>{s.version}</td>
             <td>{s.host?.name ?? "–"}</td>
             <td>{day(s.requestedAt)}</td>
             <td>
