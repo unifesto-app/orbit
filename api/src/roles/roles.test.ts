@@ -423,6 +423,22 @@ test("two DELETEs at once on one grant", async () => {
   assert.equal((await audits("staff.end")).length - before, 1);
 });
 
+test("a confirm and a cancel of one waiting grant at once both answer, never a deadlock", async () => {
+  const x = await join(), y = await join(), w = await join();
+  await give(x, "staff");
+  await give(y, "staff");
+  await give(w, "staff");
+  for (let i = 0; i < 4; i++) {
+    const z = await join();
+    const g = await as(x)("POST", "/galaxy/staff/grants", { userId: z.me.id, roleIds: [t.roles.hosts], reason: "for the team" });
+    const rs = await Promise.all([
+      as(y)("POST", `/galaxy/staff/grants/${g.body[0].id}/confirm`, { reason: "checked it" }),
+      as(w)("DELETE", `/galaxy/staff/grants/${g.body[0].id}`, { reason: "not needed" }),
+    ]);
+    assert.ok(rs.every((r) => r.status < 500), JSON.stringify(rs.map((r) => r.status)));
+  }
+});
+
 test("a confirm after the invite lapsed", async () => {
   const a = await join(), b = await join();
   const h = await startHost(a);

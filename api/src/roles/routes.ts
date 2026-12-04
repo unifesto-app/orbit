@@ -293,8 +293,9 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
   };
   // Locks these people's rows, in id order so two changes never wait on each other. Every change to someone's staff
   // access locks them before reading what they hold, so two changes to one person take turns, and each reads what the
-  // other committed.
-  const lock = (tx: Tx, ids: string[]) => tx.select().from(users).where(inArray(users.id, ids)).orderBy(users.id).for("update");
+  // other committed. "No key update", not "update": it still makes them take turns, but doesn't block the foreign-key
+  // checks of audit rows and grants that name them, which deadlocked a confirm against a cancel of the same grant.
+  const lock = (tx: Tx, ids: string[]) => tx.select().from(users).where(inArray(users.id, ids)).orderBy(users.id).for("no key update");
   // The acting holder of Staff, read again under that lock: access a change committed meanwhile took from them counts.
   const actorNow = async (tx: Tx, actorId: string, others: string[] = []) => actorOf(tx, (await lock(tx, [actorId, ...others])).find((u) => u.id === actorId)!, now());
   // Losing Staff takes the person's adds still waiting with it, so a holder removed for cause leaves nothing to confirm.
