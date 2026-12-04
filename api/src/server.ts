@@ -8,6 +8,7 @@ import { resetReview, seedReview } from "./auth/review-seed.ts";
 import { appsFrom, type ProofConfig } from "./auth/proof.ts";
 import { memoryStore, redisStore } from "./auth/store.ts";
 import { sweepActivity } from "./analytics.ts";
+import { pruneApplications } from "./careers.ts";
 import { sweepSlotAlerts } from "./slots/alerts.ts";
 import { pruneVisits } from "./visits.ts";
 import { ways, type WaysConfig } from "./auth/ways.ts";
@@ -244,6 +245,11 @@ setInterval(checkSenders, 60 * 60 * 1000).unref();
 const sweep = () => sweepActivity(db, Date.now()).catch((e) => console.error("[activity]", e));
 void sweep();
 setInterval(sweep, 60 * 60 * 1000).unref();
+
+// Applications 12 months after their role closed (careers.ts), résumés first. On start, then hourly.
+const pruneCareers = () => pruneApplications(db, media, Date.now()).catch((e) => console.error("[careers]", e));
+void pruneCareers();
+setInterval(pruneCareers, 60 * 60 * 1000).unref();
 
 // "Hear if it frees up" (slots/alerts.ts): every minute, a push to whoever's slot fits again. ponytail: runs on each
 // instance; the conditional update sends each alert once.
