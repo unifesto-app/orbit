@@ -1,0 +1,443 @@
+import { createHash, randomBytes } from "node:crypto";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import {
+  DOC_AUDIENCES,
+  DOC_FEATURE,
+  type DocAudience,
+  type DocDetail,
+  type DocList,
+  type DocVersion,
+  type MyPapers,
+  NewDocument,
+  type Paper,
+  PublishDocument,
+  RequestSignature,
+  SaveDocument,
+  SignPaper,
+  StaffReason,
+} from "@orbit/contract";
+import type { Deps } from "../auth/routes.ts";
+import { checkCode, OPEN, RESEND_AFTER, sendCode } from "../auth/codes.ts";
+import type { User } from "../auth/sessions.ts";
+import type { Db } from "../db/index.ts";
+import { auditLog, documents, hosts, signatures, users } from "../db/schema.ts";
+import { fail, invalid, ipOf, isUuid, parse, signedIn, taken, type Tx } from "../http.ts";
+import { requireFeature, type StaffEnv } from "../roles/access.ts";
+import { holds } from "../roles/rules.ts";
+import { signedPdf } from "./pdf.ts";
+import { askIssue, fill, isCurrent, istDay, notLatin1, publishIssue } from "./rules.ts";
+
+// Document signing (Galaxy staff plan, PR 7; contract/src/sign.ts). Galaxy types templates, publishes numbered
+// versions and asks people to sign a filled copy; the signer reads it, gets a code on their verified phone, and signs
+// with their typed name. The signed PDF goes to the private bucket under signed/, never under /media, and is read only
+// by its signer and, audit-logged, by holders of the feature that owns the document (DOC_FEATURE).
+
+type Doc = typeof documents.$inferSelect;
+type Sig = typeof signatures.$inferSelect;
+
+// A sign code is kept under its own scope, per paper (auth/codes.ts): it never signs anyone in, a sign-in code never
+// signs, and one paper's code never signs another.
+const scopeOf = (id: string) => `sign:${id}:`;
+const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
+const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
+const noPhone = (c: Context) =>
+  fail(c, 409, "noPhone", "Signing needs a verified phone number on your account, for the code. Add one in the Orbit app, then try again.");
+const notSetUp = (c: Context) => fail(c, 503, "notSetUp", "Signing isn't set up on this server yet.");
+const phoneOf = (u: User) => (u.phone && u.phoneVerifiedAt ? u.phone : null);
+
+const versionOf = (d: Doc): DocVersion => ({
+  id: d.id,
+  slug: d.slug,
+  audience: d.audience,
+  title: d.title,
+  version: d.version,
+  body: d.body,
+  resign: d.resign,
+  publishedAt: d.publishedAt?.toISOString() ?? null,
+  createdAt: d.createdAt.toISOString(),
+});
+const paperOf = (s: Sig, d: Doc, hostName: string | null): Paper => ({
+  id: s.id,
+  slug: d.slug,
+  audience: d.audience,
+  title: d.title,
+  version: d.version,
+  host: s.hostId ? { id: s.hostId, name: hostName ?? "" } : null,
+  body: s.body,
+  requestedAt: s.requestedAt.toISOString(),
+  signedAt: s.signedAt?.toISOString() ?? null,
+  typedName: s.typedName,
+});
+
+// Asking one person to sign the latest published version, filled in for them, with its audit line, in the caller's
+// transaction: POST /galaxy/signatures, and staff onboarding's invites (PR 8). `may`: whether the asker manages this
+// audience. An error is [status, code, message].
+export async function askToSign(
+  tx: Tx,
+  b: { documentId: string; userId: string; hostId?: string; fields?: { name?: string; role?: string }; by: string; at: Date; inviteId?: string },
+  may: (a: DocAudience) => boolean,
+): Promise<{ id: string } | { error: [400 | 404 | 409, string, string] }> {
+  const [doc] = await tx.select().from(documents).where(eq(documents.id, b.documentId));
+  if (!doc || !may(doc.audience)) return { error: [404, "notFound", "There's nothing here."] };
+  if (!doc.publishedAt) return { error: [409, "notPublished", "Publish this version before asking anyone to sign it."] };
+  const [newer] = await tx
+    .select({ version: documents.version })
+    .from(documents)
+    .where(and(eq(documents.slug, doc.slug), isNotNull(documents.publishedAt)))
+    .orderBy(desc(documents.version))
+    .limit(1);
+  if (newer!.version !== doc.version) return { error: [409, "newer", `Version ${newer!.version} is out. Ask them to sign that one.`] };
+  const [person] = await tx.select().from(users).where(and(eq(users.id, b.userId), isNull(users.deletedAt)));
+  if (!person) return { error: [404, "noPerson", "No account has that id. Copy it from their page in Users."] };
+  const [host] = b.hostId ? await tx.select().from(hosts).where(eq(hosts.id, b.hostId)) : [];
+  const no = askIssue(doc.audience, b.userId, b.hostId, host ?? null);
+  if (no) return { error: [400, "wrongHost", no] };
+  const filled = fill(doc.body, { name: b.fields?.name ?? person.name ?? undefined, date: istDay(b.at.getTime()), role: b.fields?.role, host: host?.name });
+  if ("missing" in filled)
+    return { error: [400, "blank", filled.missing.includes("name") ? "They have no name on their account yet. Give the name to put on the paper." : `Fill in {{${filled.missing[0]}}}.`] };
+  const bad = notLatin1(filled.body);
+  if (bad) return { error: [400, "latin1", `Filled in, the text has ${bad}, which a signed copy can't hold yet. Give the name or role in Latin letters.`] };
+  const [open] = await tx
+    .select({ id: signatures.id })
+    .from(signatures)
+    .where(and(eq(signatures.documentId, doc.id), eq(signatures.userId, b.userId), b.hostId ? eq(signatures.hostId, b.hostId) : isNull(signatures.hostId), isNull(signatures.signedAt), isNull(signatures.voidedAt)));
+  if (open) return { error: [409, "asked", "They already have this version to sign."] };
+  const [row] = await tx
+    .insert(signatures)
+    .values({ documentId: doc.id, userId: b.userId, hostId: b.hostId ?? null, inviteId: b.inviteId ?? null, body: filled.body, bodySha256: sha256(filled.body), requestedBy: b.by, requestedAt: b.at })
+    .returning({ id: signatures.id });
+  await tx.insert(auditLog).values({
+    actorId: b.by,
+    action: "signatures.request",
+    targetUser: b.userId,
+    targetHost: b.hostId ?? null,
+    data: { id: row!.id, slug: doc.slug, version: doc.version },
+    at: b.at,
+  });
+  return { id: row!.id };
+}
+
+// Whether the person is current on a document (rules.ts, isCurrent), for that host when given: staff onboarding (PR 8)
+// and the host agreement's gate (PR 9).
+export async function currentOn(db: Db | Tx, slug: string, userId: string, hostId?: string) {
+  const published = await db
+    .select({ version: documents.version, resign: documents.resign })
+    .from(documents)
+    .where(and(eq(documents.slug, slug), isNotNull(documents.publishedAt)));
+  const signed = await db
+    .select({ version: documents.version })
+    .from(signatures)
+    .innerJoin(documents, eq(documents.id, signatures.documentId))
+    .where(and(eq(documents.slug, slug), eq(signatures.userId, userId), hostId ? eq(signatures.hostId, hostId) : undefined, isNotNull(signatures.signedAt), isNull(signatures.voidedAt)));
+  return isCurrent(published, signed.map((s) => s.version));
+}
+
+export function signRoutes({ db, store, send, secret, now = Date.now, codes = OPEN, media }: Deps) {
+  const app = new Hono<StaffEnv>();
+  const auth = signedIn(db, secret, now);
+  const staff = [auth, requireFeature(db, now, "staff", "hosts")] as const;
+  // A document's text is up to 50,000 characters, up to 4 bytes each.
+  const cap = bodyLimit({ maxSize: 256 * 1024, onError: (c) => fail(c, 413, "tooLarge", "That's too much at once.") });
+  const opens = (c: Context<StaffEnv>, a: DocAudience) => holds(c.var.actor, DOC_FEATURE[a]);
+  const audit = (tx: Db | Tx, row: Omit<typeof auditLog.$inferInsert, "at">) => tx.insert(auditLog).values({ ...row, at: new Date(now()) });
+  // Removing a file nothing will point at. A failure leaves it behind, logged.
+  const drop = (key: string) => media!.files.remove(key).catch((e) => console.error(`[sign] couldn't delete ${key}`, e));
+  const pdf = (c: Context, bytes: Uint8Array, d: Doc) =>
+    c.body(bytes as Uint8Array<ArrayBuffer>, 200, {
+      "content-type": "application/pdf",
+      "content-disposition": `attachment; filename="${d.slug}-v${d.version}-signed.pdf"`, // the slug is a-z, 0-9 and hyphens
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, no-store",
+    });
+
+  // ---------- Galaxy: templates ----------
+
+  // GET /galaxy/documents: every document the person's access opens, by its newest version.
+  app.get("/galaxy/documents", ...staff, async (c) => {
+    const mine = DOC_AUDIENCES.filter((a) => opens(c, a));
+    const rows = await db.select().from(documents).where(inArray(documents.audience, mine)).orderBy(asc(documents.slug), desc(documents.version));
+    const tallies = await db
+      .select({
+        slug: documents.slug,
+        signed: count(signatures.signedAt),
+        waiting: sql<number>`count(*) filter (where ${signatures.signedAt} is null and ${signatures.voidedAt} is null)`.mapWith(Number),
+      })
+      .from(signatures)
+      .innerJoin(documents, eq(documents.id, signatures.documentId))
+      .where(inArray(documents.audience, mine))
+      .groupBy(documents.slug);
+    const list: DocList["documents"] = [];
+    for (const d of rows) {
+      if (list.at(-1)?.slug === d.slug) continue; // the newest version of each came first
+      const all = rows.filter((r) => r.slug === d.slug);
+      const t = tallies.find((x) => x.slug === d.slug);
+      list.push({
+        slug: d.slug,
+        audience: d.audience,
+        title: d.title,
+        published: all.find((r) => r.publishedAt)?.version ?? null,
+        draft: !d.publishedAt,
+        waiting: t?.waiting ?? 0,
+        signed: t?.signed ?? 0,
+      });
+    }
+    return c.json({ documents: list } satisfies DocList);
+  });
+
+  // GET /galaxy/documents/:slug: every version, newest first, and who was asked to sign each.
+  app.get("/galaxy/documents/:slug", ...staff, async (c) => {
+    const versions = await db.select().from(documents).where(eq(documents.slug, c.req.param("slug"))).orderBy(desc(documents.version));
+    if (!versions.length || !opens(c, versions[0]!.audience)) return nothing(c);
+    const rows = await db
+      .select({ s: signatures, version: documents.version, name: users.name, hostName: hosts.name })
+      .from(signatures)
+      .innerJoin(documents, eq(documents.id, signatures.documentId))
+      .innerJoin(users, eq(users.id, signatures.userId))
+      .leftJoin(hosts, eq(hosts.id, signatures.hostId))
+      .where(eq(documents.slug, versions[0]!.slug))
+      .orderBy(desc(signatures.requestedAt));
+    const body: DocDetail = {
+      versions: versions.map(versionOf),
+      signatures: rows.map(({ s, version, name, hostName }) => ({
+        id: s.id,
+        documentId: s.documentId,
+        version,
+        user: { id: s.userId, name },
+        host: s.hostId ? { id: s.hostId, name: hostName ?? "" } : null,
+        requestedAt: s.requestedAt.toISOString(),
+        signedAt: s.signedAt?.toISOString() ?? null,
+        typedName: s.typedName,
+        voidedAt: s.voidedAt?.toISOString() ?? null,
+      })),
+    };
+    return c.json(body);
+  });
+
+  // POST /galaxy/documents: a new document, as its version 1 draft.
+  app.post("/galaxy/documents", cap, ...staff, async (c) => {
+    const b = await parse(c, NewDocument);
+    if (!b) return invalid(c);
+    if (!opens(c, b.audience)) return fail(c, 403, "forbidden", b.audience === "staff" ? "Staff documents need Staff access." : "Host documents need Hosts and events access.");
+    try {
+      const row = await db.transaction(async (tx) => {
+        const [d] = await tx.insert(documents).values({ ...b, version: 1, createdBy: c.var.actor.id, createdAt: new Date(now()) }).returning();
+        await audit(tx, { actorId: c.var.actor.id, action: "documents.create", data: { slug: d!.slug, version: 1 } });
+        return d!;
+      });
+      return c.json(versionOf(row), 201);
+    } catch (e) {
+      if (taken(e)) return fail(c, 409, "taken", "A document already has that name. Pick another.");
+      throw e;
+    }
+  });
+
+  // PUT /galaxy/documents/:slug: saves the draft, or starts the next version's from this text when every version is
+  // published. A published version is never changed.
+  app.put("/galaxy/documents/:slug", cap, ...staff, async (c) => {
+    const b = await parse(c, SaveDocument);
+    if (!b) return invalid(c);
+    const run = db.transaction(async (tx) => {
+      // The newest version, locked: saves and publishes of one document wait for each other.
+      const [latest] = await tx.select().from(documents).where(eq(documents.slug, c.req.param("slug"))).orderBy(desc(documents.version)).limit(1).for("update");
+      if (!latest || !opens(c, latest.audience)) return null;
+      const [row] = latest.publishedAt
+        ? await tx.insert(documents).values({ slug: latest.slug, audience: latest.audience, ...b, version: latest.version + 1, createdBy: c.var.actor.id, createdAt: new Date(now()) }).returning()
+        : await tx.update(documents).set(b).where(and(eq(documents.id, latest.id), isNull(documents.publishedAt))).returning();
+      await audit(tx, { actorId: c.var.actor.id, action: "documents.save", data: { slug: row!.slug, version: row!.version } });
+      return row!;
+    });
+    // Two saves starting the same new version at once: the second finds the first's draft once it reloads.
+    const row = await run.catch((e) => (taken(e) ? ("taken" as const) : Promise.reject(e)));
+    if (row === "taken") return fail(c, 409, "stale", "Someone saved this document at the same moment. Reload, then save again.");
+    return row ? c.json(versionOf(row)) : nothing(c);
+  });
+
+  // POST /galaxy/documents/:slug/publish: the draft becomes its version for good, after the checks a signed copy needs.
+  app.post("/galaxy/documents/:slug/publish", ...staff, async (c) => {
+    const b = await parse(c, PublishDocument);
+    if (!b) return invalid(c);
+    const r = await db.transaction(async (tx) => {
+      const [latest] = await tx.select().from(documents).where(eq(documents.slug, c.req.param("slug"))).orderBy(desc(documents.version)).limit(1).for("update");
+      if (!latest || !opens(c, latest.audience)) return null;
+      if (latest.publishedAt) return "There's no draft to publish. Save a change first.";
+      const issue = publishIssue(latest);
+      if (issue) return issue;
+      const at = new Date(now());
+      const [row] = await tx
+        .update(documents)
+        .set({ publishedAt: at, publishedBy: c.var.actor.id, resign: b.resign })
+        .where(and(eq(documents.id, latest.id), isNull(documents.publishedAt)))
+        .returning();
+      await audit(tx, { actorId: c.var.actor.id, action: "documents.publish", data: { slug: row!.slug, version: row!.version, resign: b.resign } });
+      return row!;
+    });
+    if (!r) return nothing(c);
+    if (typeof r === "string") return fail(c, 409, "notPublishable", r);
+    return c.json(versionOf(r));
+  });
+
+  // ---------- Galaxy: asking, voiding, reading ----------
+
+  // POST /galaxy/signatures: ask one person to sign.
+  app.post("/galaxy/signatures", ...staff, async (c) => {
+    const b = await parse(c, RequestSignature);
+    if (!b) return invalid(c);
+    const r = await db.transaction((tx) => askToSign(tx, { ...b, by: c.var.actor.id, at: new Date(now()) }, (a) => opens(c, a)));
+    if ("error" in r) return fail(c, ...r.error);
+    return c.json(r, 201);
+  });
+
+  // The request and its document, if the person's access opens it.
+  const sigFor = async (c: Context<StaffEnv>) => {
+    const id = c.req.param("id")!;
+    if (!isUuid(id)) return null;
+    const [r] = await db.select({ s: signatures, d: documents }).from(signatures).innerJoin(documents, eq(documents.id, signatures.documentId)).where(eq(signatures.id, id));
+    return r && opens(c, r.d.audience) ? r : null;
+  };
+
+  // POST /galaxy/signatures/:id/void: withdraw a request nobody has signed. A signed paper is kept.
+  app.post("/galaxy/signatures/:id/void", ...staff, async (c) => {
+    const b = await parse(c, StaffReason);
+    if (!b) return invalid(c);
+    const r = await sigFor(c);
+    if (!r || r.s.voidedAt) return nothing(c);
+    if (r.s.signedAt) return fail(c, 409, "signed", "A signed paper is kept. It can't be voided.");
+    const done = await db.transaction(async (tx) => {
+      const at = new Date(now());
+      const [row] = await tx
+        .update(signatures)
+        .set({ voidedAt: at, voidedBy: c.var.actor.id })
+        .where(and(eq(signatures.id, r.s.id), isNull(signatures.signedAt), isNull(signatures.voidedAt)))
+        .returning({ id: signatures.id });
+      if (!row) return false;
+      await audit(tx, { actorId: c.var.actor.id, action: "signatures.void", targetUser: r.s.userId, targetHost: r.s.hostId, reason: b.reason, data: { id: r.s.id, slug: r.d.slug, version: r.d.version } });
+      return true;
+    });
+    return done ? c.body(null, 204) : fail(c, 409, "notOpen", "It was signed or voided meanwhile. Reload.");
+  });
+
+  // GET /galaxy/signatures/:id/pdf: the signed copy, for holders of the document's feature. Each read is logged.
+  app.get("/galaxy/signatures/:id/pdf", ...staff, async (c) => {
+    const r = await sigFor(c);
+    const file = r?.s.pdfKey && media ? await media.files.get(r.s.pdfKey) : null;
+    if (!r || !file) return nothing(c);
+    await audit(db, { actorId: c.var.actor.id, action: "signatures.pdf", targetUser: r.s.userId, targetHost: r.s.hostId, data: { id: r.s.id } });
+    return pdf(c, file.bytes, r.d);
+  });
+
+  // ---------- The signer ----------
+
+  // The person's own request, not voided: anyone else's is the same 404 as one that doesn't exist.
+  const mine = async (c: Context<StaffEnv>) => {
+    const id = c.req.param("id")!;
+    if (!isUuid(id)) return null;
+    const [r] = await db
+      .select({ s: signatures, d: documents, hostName: hosts.name })
+      .from(signatures)
+      .innerJoin(documents, eq(documents.id, signatures.documentId))
+      .leftJoin(hosts, eq(hosts.id, signatures.hostId))
+      .where(and(eq(signatures.id, id), eq(signatures.userId, c.var.user.id), isNull(signatures.voidedAt)));
+    return r ?? null;
+  };
+
+  // GET /me/papers: open and signed, newest first.
+  app.get("/me/papers", auth, async (c) => {
+    const rows = await db
+      .select({ s: signatures, d: documents, hostName: hosts.name })
+      .from(signatures)
+      .innerJoin(documents, eq(documents.id, signatures.documentId))
+      .leftJoin(hosts, eq(hosts.id, signatures.hostId))
+      .where(and(eq(signatures.userId, c.var.user.id), isNull(signatures.voidedAt)))
+      .orderBy(desc(signatures.requestedAt));
+    return c.json({ papers: rows.map((r) => paperOf(r.s, r.d, r.hostName)) } satisfies MyPapers);
+  });
+
+  app.get("/me/papers/:id", auth, async (c) => {
+    const r = await mine(c);
+    return r ? c.json(paperOf(r.s, r.d, r.hostName)) : nothing(c);
+  });
+
+  // POST /me/papers/:id/code: a code on WhatsApp to the account's verified phone, as sign-in sends it, with its limits
+  // and daily cap but not the opening gate: signing is for people already in.
+  app.post("/me/papers/:id/code", auth, async (c) => {
+    const r = await mine(c);
+    if (!r) return nothing(c);
+    if (r.s.signedAt) return fail(c, 409, "signed", "You've signed this already.");
+    const phone = phoneOf(c.var.user);
+    if (!phone) return noPhone(c);
+    if (!media) return notSetUp(c);
+    const sent = await sendCode(store, send, secret, { kind: "phone", e164: phone }, ipOf(c), { ...codes, openTo: null }, now(), scopeOf(r.s.id));
+    if (sent.ok) return c.json({ retryIn: RESEND_AFTER, phone: `+91 ••••••${phone.slice(-4)}` });
+    switch (sent.error) {
+      case "tooSoon":
+        return fail(c, 429, "tooSoon", `Wait ${RESEND_AFTER} seconds, then send a new code.`, { retryIn: RESEND_AFTER });
+      case "tooMany":
+        return fail(c, 429, "tooMany", "Too many codes sent. Try again tomorrow.");
+      case "notOpen": // never, with the gate off
+      case "paused":
+        return fail(c, 503, "paused", "Codes by WhatsApp are paused until midnight. Try again tomorrow.");
+      case "notSent":
+        if (sent.reason === "refused") return fail(c, 400, "notSent", "We couldn't send a WhatsApp message to your number. Check it's on WhatsApp.");
+        return fail(c, 503, "tryLater", "We couldn't send the code just now. Try again in a minute.", { retryIn: 60 });
+    }
+  });
+
+  // POST /me/papers/:id: sign. The code first, then the PDF into the bucket, then the row and its audit line in one
+  // step; if that step fails, the file goes.
+  app.post("/me/papers/:id", auth, async (c) => {
+    const b = await parse(c, SignPaper);
+    if (!b) return invalid(c);
+    const r = await mine(c);
+    if (!r) return nothing(c);
+    if (r.s.signedAt) return fail(c, 409, "signed", "You've signed this already.");
+    const bad = notLatin1(b.name);
+    if (bad) return fail(c, 400, "invalid", `Your name has ${bad}, which a signed copy can't hold yet. Type it in Latin letters.`);
+    const u = c.var.user;
+    const phone = phoneOf(u);
+    if (!phone) return noPhone(c);
+    if (!media) return notSetUp(c);
+    const ip = ipOf(c);
+    const check = await checkCode(store, secret, { kind: "phone", e164: phone }, b.code, ip, scopeOf(r.s.id));
+    if (!check.ok) {
+      if (check.error === "tooMany") return fail(c, 429, "tooMany", "Too many tries. Wait 15 minutes, then send a new code.");
+      if (check.error === "expired") return fail(c, 400, "codeExpired", "That code has expired. Send a new one.");
+      return fail(c, 400, "wrongCode", "That code isn't right. Check the latest WhatsApp message.");
+    }
+
+    const at = new Date(now());
+    const bytes = signedPdf({ id: r.s.id, title: r.d.title, slug: r.d.slug, version: r.d.version, body: r.s.body, sha256: r.s.bodySha256, typedName: b.name, phone, ip, at });
+    const key = `signed/${u.id}/${randomBytes(16).toString("base64url")}.pdf`;
+    await media.files.put(key, bytes, "application/pdf");
+    const row = await db
+      .transaction(async (tx) => {
+        const [s] = await tx
+          .update(signatures)
+          .set({ typedName: b.name, phone, ip, userAgent: c.req.header("user-agent")?.slice(0, 500) ?? null, signedAt: at, pdfKey: key })
+          .where(and(eq(signatures.id, r.s.id), eq(signatures.userId, u.id), isNull(signatures.signedAt), isNull(signatures.voidedAt)))
+          .returning();
+        if (!s) return null; // voided, or signed by another request, meanwhile
+        await audit(tx, { actorId: u.id, action: "signatures.sign", targetUser: u.id, targetHost: s.hostId, data: { id: s.id, slug: r.d.slug, version: r.d.version, bodySha256: s.bodySha256 } });
+        return s;
+      })
+      .catch(async (e) => {
+        await drop(key);
+        throw e;
+      });
+    if (!row) {
+      await drop(key);
+      return fail(c, 409, "notOpen", "This paper was signed or withdrawn meanwhile. Reload.");
+    }
+    return c.json(paperOf(row, r.d, r.hostName));
+  });
+
+  // GET /me/papers/:id/pdf: the signer's own signed copy.
+  app.get("/me/papers/:id/pdf", auth, async (c) => {
+    const r = await mine(c);
+    const file = r?.s.pdfKey && media ? await media.files.get(r.s.pdfKey) : null;
+    return r && file ? pdf(c, file.bytes, r.d) : nothing(c);
+  });
+
+  return app;
+}

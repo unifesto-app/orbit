@@ -1376,3 +1376,68 @@ export const userBlocks = pgTable(
   },
   (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] }), index().on(t.blockedId), check("user_blocks_not_self", sql`${t.blockerId} <> ${t.blockedId}`)],
 );
+
+// ---------- Document signing (sign/routes.ts; Galaxy staff plan, PR 7) ----------
+
+// One row per version of a document. The open draft is the slug's next version, with `published_at` null; publishing
+// stamps it, and a published row is never edited again (the routes only update where published_at is null).
+// `resign` is chosen at publish: true asks everyone to sign this version again.
+export const documents = pgTable(
+  "documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: text("slug").notNull(),
+    audience: text("audience", { enum: ["staff", "host"] }).notNull(),
+    title: text("title").notNull(),
+    version: integer("version").notNull(),
+    body: text("body").notNull(),
+    resign: boolean("resign").notNull().default(false),
+    publishedAt: at("published_at"),
+    publishedBy: uuid("published_by").references(() => users.id),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: at("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("documents_slug_version").on(t.slug, t.version),
+    uniqueIndex("documents_one_draft").on(t.slug).where(sql`${t.publishedAt} is null`),
+    check("documents_audience", sql`${t.audience} in ('staff', 'host')`),
+    check("documents_version_positive", sql`${t.version} > 0`),
+  ],
+);
+
+// One person asked to sign one version, filled in for them (`body`, as shown, with its SHA-256). Signing fills the
+// rest in one step: the typed name, the phone the code went to, the address and browser, and the PDF's private key
+// (signed/<user id>/<random>.pdf, never under /media). An unsigned request can be voided; a signed one is kept as is.
+export const signatures = pgTable(
+  "signatures",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    documentId: uuid("document_id").notNull().references(() => documents.id),
+    userId: uuid("user_id").notNull().references(() => users.id),
+    hostId: uuid("host_id").references(() => hosts.id),
+    inviteId: uuid("invite_id"), // staff onboarding's invite (PR 8), which adds its key
+    body: text("body").notNull(),
+    bodySha256: text("body_sha256").notNull(),
+    requestedBy: uuid("requested_by").notNull().references(() => users.id),
+    requestedAt: at("requested_at").notNull(),
+    typedName: text("typed_name"),
+    phone: text("phone"),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+    signedAt: at("signed_at"),
+    pdfKey: text("pdf_key"),
+    voidedAt: at("voided_at"),
+    voidedBy: uuid("voided_by").references(() => users.id),
+  },
+  (t) => [
+    index().on(t.userId),
+    index().on(t.documentId),
+    index().on(t.hostId),
+    // Signed whole or not at all, and never both signed and voided.
+    check(
+      "signatures_signed_whole",
+      sql`(${t.signedAt} is null) = (${t.typedName} is null) and (${t.signedAt} is null) = (${t.phone} is null) and (${t.signedAt} is null) = (${t.ip} is null) and (${t.signedAt} is null) = (${t.pdfKey} is null)`,
+    ),
+    check("signatures_signed_or_voided", sql`${t.signedAt} is null or ${t.voidedAt} is null`),
+  ],
+);

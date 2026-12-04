@@ -16,6 +16,7 @@ export function Act({
   children,
   onDone,
   optional,
+  note,
 }: {
   label: string;
   action: (prev: Done, form: FormData) => Promise<Done>;
@@ -24,6 +25,7 @@ export function Act({
   children?: ReactNode;
   onDone?: () => void;
   optional?: boolean; // the reason may be left empty, and nobody is emailed (Reports)
+  note?: string; // what happens with the reason, when it isn't the email to the feature's holders
 }) {
   const [state, submit, pending] = useActionState(action, {});
   const box = useRef<HTMLDetailsElement>(null);
@@ -46,7 +48,7 @@ export function Act({
           {optional ? "Note (optional)" : "Reason"}
           <textarea name="reason" className={styles.reason} required={!optional} minLength={optional ? undefined : 3} maxLength={optional ? 1000 : 500} placeholder={who} />
         </label>
-        <p className={ui.secondary}>{optional ? "Logged." : "Logged, and everyone with this access is emailed."}</p>
+        <p className={ui.secondary}>{note ?? (optional ? "Logged." : "Logged, and everyone with this access is emailed.")}</p>
         {state.error && (
           <p role="alert" className={styles.alert}>
             {state.error}
