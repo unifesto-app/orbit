@@ -70,7 +70,7 @@ const join = async (p = phone()) => {
 type P = Awaited<ReturnType<typeof join>>;
 const as = (u: P) => (m: string, path: string, body?: unknown) => t.call(m, path, body, u.access);
 const give = (u: P, feature: "money" | "people" | "hosts") =>
-  t.db.insert(staffGrants).values({ userId: u.me.id, feature, addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  t.db.insert(staffGrants).values({ userId: u.me.id, roleId: t.roles[feature], addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
 
 const place = { venue: "Hall", address: "Road 1", area: "Jubilee Hills", city: "Hyderabad", lat: 17.4, lng: 78.4 };
 const iso = (ms: number) => new Date(t.now() + ms).toISOString();

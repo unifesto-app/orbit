@@ -90,7 +90,7 @@ let reader: P;
 const getReader = async () =>
   (reader ??= await (async () => {
     const u = await join();
-    await t.db.insert(staffGrants).values({ userId: u.me.id, feature: "people", addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+    await t.db.insert(staffGrants).values({ userId: u.me.id, roleId: t.roles.people, addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
     return u;
   })());
 const stats = async () => {
@@ -110,7 +110,7 @@ test("3 gates", async () => {
   const plain = await join();
   assert.equal((await get("/galaxy/analytics", plain.access, "galaxy")).status, 404);
   const other = await join();
-  await t.db.insert(staffGrants).values({ userId: other.me.id, feature: "hosts", addedBy: other.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  await t.db.insert(staffGrants).values({ userId: other.me.id, roleId: t.roles.hosts, addedBy: other.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
   assert.equal((await get("/galaxy/analytics", other.access, "galaxy")).status, 404);
   const u = await getReader();
   await stats();
@@ -295,7 +295,7 @@ test("11 bookings, check-in and revenue; revenue for Money holders only", async 
   assert.equal(people.revenue, null); // People without Money: no money read at all
   const banker = await join();
   for (const feature of ["people", "money"] as const)
-    await t.db.insert(staffGrants).values({ userId: banker.me.id, feature, addedBy: banker.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+    await t.db.insert(staffGrants).values({ userId: banker.me.id, roleId: t.roles[feature], addedBy: banker.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
   const money = async () => {
     const r = await get("/galaxy/analytics", banker.access, "galaxy");
     assert.equal(r.status, 200);

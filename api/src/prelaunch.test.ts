@@ -166,7 +166,7 @@ test("only holders of People see the list, and each read is logged", async () =>
   assert.equal((await t.call("GET", "/galaxy/prelaunch", undefined, someone.access)).status, 404);
   const day = 24 * 3600_000;
   const grant = (feature: "hosts" | "people") =>
-    t.db.insert(staffGrants).values({ userId: someone.me.id, feature, addedBy: someone.me.id, addedAt: new Date(t.now() - 2 * day), startsAt: new Date(t.now() - day) });
+    t.db.insert(staffGrants).values({ userId: someone.me.id, roleId: t.roles[feature], addedBy: someone.me.id, addedAt: new Date(t.now() - 2 * day), startsAt: new Date(t.now() - day) });
   await grant("hosts");
   assert.equal((await t.call("GET", "/galaxy/prelaunch", undefined, someone.access)).status, 404);
   await grant("people");
@@ -399,7 +399,7 @@ test("stats sum the waitlist in India's days and hours, for People holders only"
   assert.equal((await t.call("GET", "/galaxy/prelaunch/stats")).status, 401);
   const day = 24 * 3600_000;
   const grant = (feature: "hosts" | "people") =>
-    t.db.insert(staffGrants).values({ userId: someone.me.id, feature, addedBy: someone.me.id, addedAt: new Date(t.now() - 2 * day), startsAt: new Date(t.now() - day) });
+    t.db.insert(staffGrants).values({ userId: someone.me.id, roleId: t.roles[feature], addedBy: someone.me.id, addedAt: new Date(t.now() - 2 * day), startsAt: new Date(t.now() - day) });
   await grant("hosts");
   assert.equal((await t.call("GET", "/galaxy/prelaunch/stats", undefined, someone.access)).status, 404);
   await grant("people");
@@ -448,7 +448,7 @@ test("stats sum the waitlist in India's days and hours, for People holders only"
 test("stats: legacy null features, even median, the 29 and 30 day edge, campaign case", async () => {
   const someone = await join();
   const day = 24 * 3600_000;
-  await t.db.insert(staffGrants).values({ userId: someone.me.id, feature: "people", addedBy: someone.me.id, addedAt: new Date(t.now() - 2 * day), startsAt: new Date(t.now() - day) });
+  await t.db.insert(staffGrants).values({ userId: someone.me.id, roleId: t.roles.people, addedBy: someone.me.id, addedAt: new Date(t.now() - 2 * day), startsAt: new Date(t.now() - day) });
   await t.db.delete(interest);
   const istDay = (ms: number) => new Date(ms + 330 * 60_000).toISOString().slice(0, 10);
   const back = (d: number) => new Date(`${istDay(t.now() - d * day)}T03:30:00Z`); // 09:00 IST, d IST days ago

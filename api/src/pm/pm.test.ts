@@ -33,8 +33,8 @@ const makeOwner = async (u: P) => {
   await t.db.update(users).set({ platformOwner: true }).where(eq(users.id, u.me.id));
 };
 const give = async (u: P, ...features: string[]) => {
-  for (const feature of features as any[])
-    await t.db.insert(staffGrants).values({ userId: u.me.id, feature, addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  for (const feature of features as (keyof typeof t.roles)[])
+    await t.db.insert(staffGrants).values({ userId: u.me.id, roleId: t.roles[feature], addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
 };
 const audits = async (action: string) => (await t.db.select().from(auditLog)).filter((a) => a.action === action);
 

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { STAFF_FEATURES } from "@orbit/contract";
-import { acceptRule, addRule, confirmRule, confirmSeatRule, endRule, endSeatRule, suspendRule, type Actor, type Grant, type Seat } from "./rules.ts";
+import { acceptRule, addRule, confirmRule, confirmSeatRule, endRule, endSeatRule, roleRule, suspendRule, type Actor, type Grant, type Seat } from "./rules.ts";
 
 // The Roles doc's staff and team rules, row by row.
 const NOW = Date.parse("2026-11-16T12:00:00Z");
@@ -37,6 +37,28 @@ test("taking a feature away is immediate, by anyone with Staff but the person", 
   assert.deepEqual(endRule({ ...staffB, id: "x" }, g), { ok: false, error: "self" });
   assert.deepEqual(endRule(nobody, g), { ok: false, error: "forbidden" });
   assert.deepEqual(endRule(staffA, { ...g, endedAt: new Date(NOW) }), { ok: false, error: "notOpen" });
+});
+
+test("making, editing and retiring a role: the platform owner only; retiring once nobody holds it", () => {
+  const open = { endedAt: null, openGrants: 0 };
+  const held = { endedAt: null, openGrants: 2 };
+  const retired = { endedAt: new Date(NOW), openGrants: 0 };
+  const rows: [Actor, "create" | "edit" | "retire", { endedAt: Date | null; openGrants: number } | null, ReturnType<typeof roleRule>][] = [
+    [owner, "create", null, { ok: true }],
+    [owner, "edit", open, { ok: true }],
+    [owner, "edit", held, { ok: true }], // reaches every holder at once
+    [owner, "retire", open, { ok: true }],
+    [owner, "retire", held, { ok: false, error: "inUse" }], // waiting or started
+    [owner, "edit", retired, { ok: false, error: "notOpen" }],
+    [owner, "retire", retired, { ok: false, error: "notOpen" }],
+    [owner, "edit", null, { ok: false, error: "notOpen" }],
+    [staffB, "create", null, { ok: false, error: "notOwner" }], // holding Staff isn't enough
+    [staffA, "edit", open, { ok: false, error: "notOwner" }],
+    [staffA, "retire", open, { ok: false, error: "notOwner" }],
+    [{ ...staffA, features: STAFF_FEATURES }, "create", null, { ok: false, error: "notOwner" }], // nor is every permission
+    [nobody, "retire", open, { ok: false, error: "notOwner" }],
+  ];
+  for (const [actor, op, role, want] of rows) assert.deepEqual(roleRule(actor, op, role), want, `${actor.id} ${op}`);
 });
 
 test("suspending an account", () => {
