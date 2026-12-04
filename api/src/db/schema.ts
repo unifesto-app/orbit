@@ -812,7 +812,7 @@ export const visit = pgTable(
     started: boolean("started").notNull().default(false),
     code: boolean("code").notNull().default(false),
     joined: boolean("joined").notNull().default(false),
-    applied: boolean("applied").notNull().default(false), // a careers view the Apply form was sent from
+    applied: boolean("applied").notNull().default(false), // Careers' old Apply step; unused, a later PR drops it
   },
   (t) => [index("visit_at_idx").on(t.at)],
 );
@@ -851,8 +851,8 @@ export const activityDays = pgTable("activity_days", {
   app: integer("app").notNull(),
 });
 
-// Careers (contract/src/careers.ts; owner, 22 Nov 2026: "careers page at heyorbit.in/careers, link to galaxy", "Openings
-// + applications"). `slug` is made from the first title and never changes, so a shared link never breaks.
+// Careers' tables. The code is gone; they stay until a later PR exports and drops them, so no db:generate drops them first.
+// (Owner, 22 Nov 2026: "careers page at heyorbit.in/careers, link to galaxy", "Openings + applications".)
 export const openings = pgTable(
   "openings",
   {

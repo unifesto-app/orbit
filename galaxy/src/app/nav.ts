@@ -1,3 +1,5 @@
+import { STAFF_FEATURES, type Staff, type StaffFeature } from "@orbit/contract";
+
 // Galaxy's side navigation: built pages only (owner, 19 Nov 2026: "remove all the page not founds from galaxy"). The
 // rest of the v1 "Platform admins" rows in docs/context/artifacts/orbit-rebuild-plan.md (section 4) — the
 // Queues, Money, Platform, and the old company content — come back here as each page is built. The landing page's own
@@ -5,10 +7,14 @@
 
 // Text only, as the AWS console's side nav is (owner, 17 Nov 2026: "dont use icons always. same like aws").
 // `also`: more paths that count as this item, for the current link and the breadcrumb.
-export type NavItem = { label: string; href: string; also?: string[] };
+// `needs`: the staff features that open it, any one of them: the gate of the API route its page reads
+// (requireFeature in api/src). The platform owner holds them all.
+export type NavItem = { label: string; href: string; also?: string[]; needs: StaffFeature[] };
 
-export const home: NavItem = { label: "Dashboard", href: "/" };
-export const tokens: NavItem = { label: "Design tokens", href: "/tokens" };
+// The Dashboard's GET /galaxy/dashboard opens to any feature, sending only the blocks each opens; Design tokens reads
+// nothing, so it goes with the console.
+export const home: NavItem = { label: "Dashboard", href: "/", needs: [...STAFF_FEATURES] };
+export const tokens: NavItem = { label: "Design tokens", href: "/tokens", needs: [...STAFF_FEATURES] };
 
 // Sections follow the staff feature that opens their pages (api/src/roles/access.ts), so someone holding one feature
 // finds its pages together (owner, 3 Dec 2026: "analyse all sections and restructure them"). In each, the daily work
@@ -19,11 +25,11 @@ export const sections: { title: string; items: NavItem[] }[] = [
     title: "Insights",
     items: [
       // DAU, WAU, MAU, retention, platforms and versions (owner, 19 Nov 2026: "user analytics, mau, dau etc").
-      { label: "Analytics", href: "/analytics" },
+      { label: "Analytics", href: "/analytics", needs: ["people"] },
       // Visits to heyorbit.in from the site's own log (owner, 19 Nov 2026: "Our own visit log").
-      { label: "Website", href: "/website" },
+      { label: "Website", href: "/website", needs: ["people"] },
       // Coming Soon's waitlist until launch (owner, 17 Nov 2026: "create a page in galaxy web - prelaunch").
-      { label: "Prelaunch", href: "/prelaunch" },
+      { label: "Prelaunch", href: "/prelaunch", needs: ["people"] },
     ],
   },
   {
@@ -32,13 +38,13 @@ export const sections: { title: string; items: NavItem[] }[] = [
     // sidebar"), in the section of the feature that opens it.
     title: "Community",
     items: [
-      { label: "Users", href: "/users" },
+      { label: "Users", href: "/users", needs: ["people", "staff"] },
       // Help's Write to us from the Orbit app, Event Partner and Play Partner (X16).
-      { label: "Support", href: "/support" },
+      { label: "Support", href: "/support", needs: ["queues"] },
       // People's reports of events and hosts (X15).
-      { label: "Reports", href: "/reports" },
+      { label: "Reports", href: "/reports", needs: ["queues"] },
       // Meetup rooms (inRoom): remove a card, bar someone.
-      { label: "Rooms", href: "/rooms" },
+      { label: "Rooms", href: "/rooms", needs: ["queues"] },
     ],
   },
   {
@@ -46,31 +52,31 @@ export const sections: { title: string; items: NavItem[] }[] = [
     title: "Hosts and events",
     items: [
       // Event Requests: people asking to host, answered here (Hosts flow, H1.5).
-      { label: "Requests", href: "/requests" },
-      { label: "Hosts", href: "/hosts" },
+      { label: "Requests", href: "/requests", needs: ["hosts"] },
+      { label: "Hosts", href: "/hosts", needs: ["hosts"] },
       // Everyone on a host's team.
-      { label: "Team members", href: "/teams" },
+      { label: "Team members", href: "/teams", needs: ["hosts"] },
       // Every host's events: unpublish, cancel, promote (X1).
-      { label: "Events", href: "/events" },
+      { label: "Events", href: "/events", needs: ["hosts"] },
       // Doors open now or closed in the last week: booked against checked in, and an undo (X5).
-      { label: "Check-in", href: "/check-in" },
+      { label: "Check-in", href: "/check-in", needs: ["hosts"] },
       // Every Venue host, Setup pending until Play Partner's setup saves it, with its stations (X9).
-      { label: "Venues", href: "/venues" },
+      { label: "Venues", href: "/venues", needs: ["hosts"] },
       // Players' holds at venues and their freed-slot alerts (Track X7).
-      { label: "Slot holds", href: "/slot-holds" },
+      { label: "Slot holds", href: "/slot-holds", needs: ["hosts"] },
     ],
   },
   {
     // Paying (Money flow; X2), for holders of Money: Razorpay's orders, refunds, payouts by hand, each host's fee plan.
     title: "Money",
     items: [
-      { label: "Payments", href: "/money/payments" },
-      { label: "Bookings and tickets", href: "/money/bookings" },
-      { label: "Refunds", href: "/money/refunds" },
-      { label: "Payouts", href: "/money/payouts" },
-      { label: "Payout accounts", href: "/money/payout-accounts" },
-      { label: "Fees", href: "/money/fees" },
-      { label: "Failed webhooks", href: "/money/failed-webhooks" },
+      { label: "Payments", href: "/money/payments", needs: ["money"] },
+      { label: "Bookings and tickets", href: "/money/bookings", needs: ["money"] },
+      { label: "Refunds", href: "/money/refunds", needs: ["money"] },
+      { label: "Payouts", href: "/money/payouts", needs: ["money"] },
+      { label: "Payout accounts", href: "/money/payout-accounts", needs: ["money"] },
+      { label: "Fees", href: "/money/fees", needs: ["money"] },
+      { label: "Failed webhooks", href: "/money/failed-webhooks", needs: ["money"] },
     ],
   },
   {
@@ -79,22 +85,19 @@ export const sections: { title: string; items: NavItem[] }[] = [
     items: [
       // The words Orbit itself writes in the app: ad strips, Help answers, Ask Orbit (owner, 19 Nov 2026: "build CMS
       // for Orbit App in galaxy web").
-      { label: "App content", href: "/app-content" },
+      { label: "App content", href: "/app-content", needs: ["platform"] },
       // Notification kinds with their kill switches and wording, broadcasts, and the delivery log by person
       // (notifications build plan, PR 7).
-      { label: "Notifications", href: "/notifications" },
+      { label: "Notifications", href: "/notifications", needs: ["platform", "people"] },
     ],
   },
   {
-    // Orbit the company: who works in Galaxy, hiring and the plan.
+    // Orbit the company: who works in Galaxy and the plan.
     title: "Company",
     items: [
       // Who has access to Galaxy, feature by feature, for holders of Staff.
-      { label: "Staff", href: "/staff" },
-      // heyorbit.in/careers' openings and who applied (owner, 22 Nov 2026: "careers page at heyorbit.in/careers, link
-      // to galaxy").
-      { label: "Careers", href: "/careers" },
-      { label: "PM board", href: "/pm-board" },
+      { label: "Staff", href: "/staff", needs: ["staff"] },
+      { label: "PM board", href: "/pm-board", needs: ["platform"] },
     ],
   },
 ];
@@ -106,3 +109,17 @@ const all = [home, ...sections.flatMap((s) => s.items), tokens];
 
 /** The nav item a path belongs to, for the breadcrumb. */
 export const crumbFor = (path: string) => all.find((item) => isActive(item, path));
+
+/** Whether this staff member can open the item: the owner opens all; null is no staff access. */
+export const opens = (staff: Staff | null, item: NavItem) => !!staff && (staff.owner || item.needs.some((f) => staff.features.includes(f)));
+
+/** Whether this staff member can open a path: none with no access (the Dashboard opens to any feature); a path in
+ * the nav as its item says; any other path, to show its own Page not found. */
+export const canOpen = (staff: Staff | null, path: string) => {
+  const item = crumbFor(path);
+  return opens(staff, home) && (!item || opens(staff, item));
+};
+
+/** The sections this staff member sees, each with only the items they can open; a section left empty goes. */
+export const navFor = (staff: Staff | null) =>
+  sections.map((s) => ({ ...s, items: s.items.filter((item) => opens(staff, item)) })).filter((s) => s.items.length);

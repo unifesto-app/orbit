@@ -36,8 +36,9 @@ async function Event({ params, searchParams }: Pick<PageProps<"/events/[id]">, "
   const q = typeof sq === "string" ? sq.trim().slice(0, 80) : null; // People's picker search; null when not searched
   const [r, content, lineup, persons] = await Promise.all([
     read<StaffEvent>(`/galaxy/events/${encodeURIComponent(id)}`),
-    read<ContentAdmin>("/galaxy/app-content"),
-    // `galaxy`, not `read`: if these fail, only People and Inside the fest say so; the rest of the page still shows.
+    // `galaxy`, not `read`: if these fail, only Promote, People and Inside the fest say so; the rest of the page still
+    // shows (App content needs Platform, which holders of Hosts and events may not have).
+    galaxy<ContentAdmin>("GET", "/galaxy/app-content"),
     galaxy<StaffLineup>("GET", `/galaxy/events/${encodeURIComponent(id)}/lineup`),
     galaxy<{ persons: StaffPerson[] }>("GET", `/galaxy/persons${q ? `?q=${encodeURIComponent(q)}` : ""}`), // 50 at most, by name
   ]);

@@ -30,7 +30,7 @@ if (dsn) {
     // Also leans on the default normalizeDepth (3): deeper, a DrizzleQueryError's own `params` array would be sent whole.
     beforeSend: scrub,
     // The SDK sends bodies, headers, cookies, query strings and local variables by default. Here those hold sign-in
-    // codes, phone numbers, emails, tokens and résumés, so none of it goes: only the error, its stack and the route.
+    // codes, phone numbers, emails and tokens, so none of it goes: only the error, its stack and the route.
     dataCollection: {
       userInfo: false,
       cookies: false,
