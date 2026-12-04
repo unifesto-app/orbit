@@ -19,6 +19,7 @@ import { dayLabel, istDate } from '../../launch/money';
 import { type Plan, rupees } from '../../money';
 import { api } from '../../session';
 import { Card, Glow, HostHead, Note, Pill, Row, Section } from '../../launch/ui';
+import { AgreementBanner } from '../agreement';
 
 const PLAN_ROWS: { plan: Plan; label: string; note: string }[] = [
   { plan: '3+2', label: '3% from buyers, 2% from you', note: 'On ₹1,200: buyers pay ₹1,236, you keep ₹1,176' },
@@ -83,6 +84,7 @@ function MoneyTab({ host }: { host: Host }) {
         refreshControl={<RefreshControl refreshing={money.loading && !!m} onRefresh={money.reload} tintColor={color.secondary} />}
       >
         <HostHead host={host} />
+        <AgreementBanner hostId={host.id} />
         {money.error && <Note>{money.error.message}</Note>}
         {m && (
           <>

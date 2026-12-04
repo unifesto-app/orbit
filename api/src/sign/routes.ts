@@ -9,6 +9,8 @@ import {
   type DocDetail,
   type DocList,
   type DocVersion,
+  HOST_AGREEMENT,
+  type HostAgreement,
   type MyPapers,
   NewDocument,
   type Paper,
@@ -24,7 +26,7 @@ import type { User } from "../auth/sessions.ts";
 import type { Db } from "../db/index.ts";
 import { auditLog, documents, hosts, signatures, users } from "../db/schema.ts";
 import { fail, invalid, ipOf, isUuid, parse, signedIn, taken, type Tx } from "../http.ts";
-import { requireFeature, type StaffEnv } from "../roles/access.ts";
+import { requireFeature, type StaffEnv, teamOf } from "../roles/access.ts";
 import { holds } from "../roles/rules.ts";
 import { signedPdf } from "./pdf.ts";
 import { askIssue, fill, isCurrent, istDay, notWinAnsi, publishIssue } from "./rules.ts";
@@ -99,6 +101,8 @@ export async function askToSign(
     return { error: [400, "blank", filled.missing.includes("name") ? "They have no name on their account yet. Give the name to put on the paper." : `Fill in {{${filled.missing[0]}}}.`] };
   const bad = notWinAnsi(filled.body);
   if (bad) return { error: [400, "unsupported", `Filled in, the text has ${bad}, which a signed copy can't hold yet. Give the name or role in Latin letters.`] };
+  // One open request per person and version: two asks at once (two first reads of a host's agreement) queue here.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`sign:${doc.id}:${b.userId}:${b.hostId ?? ""}`}))`);
   const [open] = await tx
     .select({ id: signatures.id })
     .from(signatures)
@@ -132,6 +136,25 @@ export async function currentOn(db: Db | Tx, slug: string, userId: string, hostI
     .innerJoin(documents, eq(documents.id, signatures.documentId))
     .where(and(eq(documents.slug, slug), eq(signatures.userId, userId), hostId ? eq(signatures.hostId, hostId) : undefined, isNotNull(signatures.signedAt), isNull(signatures.voidedAt)));
   return isCurrent(published, signed.map((s) => s.version));
+}
+
+// Orbit's host agreement for a host (PR 9): its latest published version (null: none yet, so nothing waits on it), the
+// owner's latest signature for this host, and whether that keeps the host current (isCurrent). A new owner signs anew.
+export async function agreementOf(db: Db | Tx, host: { id: string; ownerId: string }) {
+  const published = await db
+    .select()
+    .from(documents)
+    .where(and(eq(documents.slug, HOST_AGREEMENT), eq(documents.audience, "host"), isNotNull(documents.publishedAt)))
+    .orderBy(desc(documents.version));
+  if (!published.length) return { latest: null, signed: null, current: true };
+  const [signed] = await db
+    .select({ id: signatures.id, version: documents.version, signedAt: signatures.signedAt })
+    .from(signatures)
+    .innerJoin(documents, eq(documents.id, signatures.documentId))
+    .where(and(eq(documents.slug, HOST_AGREEMENT), eq(signatures.userId, host.ownerId), eq(signatures.hostId, host.id), isNotNull(signatures.signedAt), isNull(signatures.voidedAt)))
+    .orderBy(desc(documents.version))
+    .limit(1);
+  return { latest: published[0]!, signed: signed ?? null, current: isCurrent(published, signed ? [signed.version] : []) };
 }
 
 export function signRoutes({ db, store, send, secret, now = Date.now, codes = OPEN, media }: Deps) {
@@ -437,6 +460,41 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
     const r = await mine(c);
     const file = r?.s.pdfKey && media ? await media.files.get(r.s.pdfKey) : null;
     return r && file ? pdf(c, file.bytes, r.d) : nothing(c);
+  });
+
+  // ---------- The host agreement (PR 9) ----------
+
+  // GET /hosts/:id/agreement, for the host's Admins. While the host isn't current, the owner's paper for the latest
+  // version is asked for on the first read, so Orbit needn't ask each host; its asker (requested_by, which names an
+  // account) is whoever opened it, the owner or an Admin, since that read is what asked. Only the owner signs it, as
+  // any paper (/me/papers/:id); until then the host can't ask for payouts (payments/host.ts).
+  app.get("/hosts/:id/agreement", auth, async (c) => {
+    const t = await teamOf(db, c.req.param("id"), c.var.user.id);
+    if (t?.mine.role !== "admin") return nothing(c);
+    const { host } = t;
+    const a = await agreementOf(db, host);
+    if (!a.current) {
+      const ask = { documentId: a.latest!.id, userId: host.ownerId, hostId: host.id, fields: { role: "Owner" }, by: c.var.user.id, at: new Date(now()) };
+      const r = await db.transaction((tx) => askToSign(tx, ask, (x) => x === "host"));
+      if ("error" in r && r.error[1] !== "asked")
+        return ["blank", "unsupported"].includes(r.error[1])
+          ? fail(c, 409, "cantFill", "The agreement is filled in with the owner's name and the host's name, and a signed copy holds Latin letters only. Put both in Latin letters, then open this again.")
+          : fail(c, 409, "tryAgain", "The agreement changed just now. Open it again.");
+    }
+    const [open] = a.current
+      ? []
+      : await db
+          .select({ s: signatures, d: documents })
+          .from(signatures)
+          .innerJoin(documents, eq(documents.id, signatures.documentId))
+          .where(and(eq(signatures.documentId, a.latest!.id), eq(signatures.userId, host.ownerId), eq(signatures.hostId, host.id), isNull(signatures.signedAt), isNull(signatures.voidedAt)));
+    return c.json({
+      current: a.current,
+      owner: host.ownerId === c.var.user.id,
+      version: a.latest?.version ?? null,
+      signed: a.signed && { version: a.signed.version, signedAt: a.signed.signedAt!.toISOString() },
+      paper: open ? paperOf(open.s, open.d, host.name) : null,
+    } satisfies HostAgreement);
   });
 
   return app;

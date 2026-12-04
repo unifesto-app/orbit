@@ -1,7 +1,7 @@
 // Ask for a payout (Money flow: everything available with one confirm; Change amount asks for less; X4), from either
 // host app's Money: an event's money (`eventId`), or with none a venue's slot money. POST /hosts/:id/payouts; the API
-// holds the rules (3 days after the end, a verified account, at most what's there, a venue once a week) and says
-// which one stopped it. Orbit transfers it by hand and sends the UTR. Admins only.
+// holds the rules (3 days after the end, a verified account, at most what's there, a venue once a week, the host
+// agreement signed) and says which one stopped it. Orbit transfers it by hand and sends the UTR. Admins only.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
@@ -16,7 +16,7 @@ export default function Payout() {
   const money = useHostMoney(hostId);
   const [change, setChange] = useState(false);
   const [text, setText] = useState('');
-  const [said, setSaid] = useState<string>();
+  const [said, setSaid] = useState<{ text: string; agreement: boolean }>();
   const [busy, setBusy] = useState(false);
   const done = useRef(false);
   const m = money.data;
@@ -40,7 +40,7 @@ export default function Payout() {
     setBusy(false);
     if (r.ok) return close();
     done.current = false;
-    setSaid(r.error.message);
+    setSaid({ text: r.error.message, agreement: r.error.error === 'agreementNeeded' });
     money.reload();
   };
   return (
@@ -59,13 +59,14 @@ export default function Payout() {
       )}
       <SheetSays
         text={
-          said ??
+          said?.text ??
           (!verified
             ? 'Orbit pays once your bank account is verified. Ask then.'
             : ok
               ? `Orbit transfers it to your bank and sends you the UTR.${event ? '' : ' Your next ask is a week on.'}`
               : `Ask for up to ${rupees(available)}.`)
         }
+        answers={said?.agreement ? [{ label: 'Read the agreement', onPress: () => router.replace({ pathname: '/agreement', params: { hostId } }) }] : undefined}
       />
       <View style={styles.row}>
         {!change && (

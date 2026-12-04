@@ -1316,3 +1316,37 @@ test("venue payout: refunded in full after the ask, marking it paid is refused a
   const short = await as(boss)("POST", `/galaxy/money/payouts/${ask.body.id}/paid`, { utr: "UTR000000000201" });
   assert.deepEqual([short.status, short.body.error], [409, "short"]);
 });
+
+// Last in this file: it publishes Orbit's host agreement, which every payout ask after it would wait on.
+test("host agreement: no payout ask till the owner signs, then it goes; a version that asks again closes it again", async () => {
+  const a = await join(), b = await join(), staff = await join();
+  await give(staff, "hosts");
+  const e = await publish(a);
+  const o = (await pay(b, e)).body;
+  await verify(b, o.orderId, capture(o.orderId, o.amountPaise).id);
+  await account(e.hostId);
+  t.tick(DAY + 2 * HOUR + 3 * DAY + MIN);
+  const publishAgreement = async (resign: boolean, body: string) => {
+    assert.equal((await as(staff)("PUT", "/galaxy/documents/host-agreement", { title: "Host agreement", body })).status, 200);
+    assert.equal((await as(staff)("POST", "/galaxy/documents/host-agreement/publish", { resign })).status, 200);
+  };
+  assert.equal((await as(staff)("POST", "/galaxy/documents", { slug: "host-agreement", audience: "host", title: "Host agreement", body: "x" })).status, 201);
+  await publishAgreement(false, "{{host}} agrees.");
+  const ask = () => as(a)("POST", `/hosts/${e.hostId}/payouts`, { eventId: e.id, amountPaise: 100 });
+  const signIt = async () => {
+    const paper = (await as(a)("GET", `/hosts/${e.hostId}/agreement`)).body.paper;
+    t.tick(31_000);
+    assert.equal((await as(a)("POST", `/me/papers/${paper.id}/code`)).status, 200);
+    assert.equal((await as(a)("POST", `/me/papers/${paper.id}`, { name: "Riya Kapoor", code: t.lastCode(`+91${a.p}`) })).status, 200);
+  };
+
+  assert.deepEqual([(await ask()).status, (await ask()).body.error], [409, "agreementNeeded"]);
+  await signIt();
+  const yes = await ask();
+  assert.equal(yes.status, 201, JSON.stringify(yes.body));
+
+  await publishAgreement(true, "{{host}} agrees to the new terms.");
+  assert.equal((await ask()).body.error, "agreementNeeded");
+  await signIt();
+  assert.equal((await ask()).body.error, "askOpen"); // past the agreement, held by the open ask
+});
