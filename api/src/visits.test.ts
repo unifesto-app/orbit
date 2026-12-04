@@ -135,7 +135,7 @@ test("website stats: People only, audited, summed in IST days", async () => {
   const { access, me } = s.body as { access: string; me: { id: string } };
   assert.equal((await t.call("GET", P)).status, 401);
   const grant = (feature: "hosts" | "people") =>
-    t.db.insert(staffGrants).values({ userId: me.id, feature, addedBy: me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+    t.db.insert(staffGrants).values({ userId: me.id, roleId: t.roles[feature], addedBy: me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
   await grant("hosts");
   assert.equal((await t.call("GET", P, undefined, access)).status, 404);
   await grant("people");

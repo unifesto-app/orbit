@@ -1,5 +1,5 @@
-import { sql } from "drizzle-orm";
-import type { Contact } from "@orbit/contract";
+import { isNull, sql } from "drizzle-orm";
+import type { Contact, StaffFeature } from "@orbit/contract";
 import { createApp } from "./app.ts";
 import type { Sender, SendPolicy } from "./auth/codes.ts";
 import type { ProofConfig } from "./auth/proof.ts";
@@ -7,6 +7,7 @@ import type { ReviewConfig } from "./auth/review.ts";
 import { memoryStore } from "./auth/store.ts";
 import type { WaysConfig } from "./auth/ways.ts";
 import { connect, migrateDb } from "./db/index.ts";
+import { staffRoles } from "./db/schema.ts";
 import type { Mail } from "./auth/senders.ts";
 import type { Push } from "./push.ts";
 import type { Notice, Notify } from "./http.ts";
@@ -24,6 +25,7 @@ import type { AskModel } from "./ask.ts";
 // test calls `deliver()`, which runs one worker pass with `mail` (default: kept in `mails`) and an optional fake `push`.
 // `razorpay`: paying on, with a fake fetch (payments.test.ts); without it the pay routes answer paymentsOff.
 // `ask`: a fake model for Ask Orbit (ask.test.ts); without it POST /ask answers askOff.
+const roles = {} as Record<StaffFeature, string>;
 export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: WaysConfig; media?: false; proof?: ProofConfig; mail?: Mail; razorpay?: Razorpay; ask?: AskModel; review?: ReviewConfig } = {}) {
   const url = process.env.TEST_DATABASE_URL ?? "postgres://localhost:5432/orbit_test";
   if (!/_test(\?|$)/.test(url)) throw new Error("Tests empty their database, so its name must end in _test");
@@ -73,5 +75,9 @@ export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: 
 
   const deliver = (push?: Push) => runDeliveries({ db, mail, push, now: () => clock, unsubscribe: { secret, url: "https://api.test" } });
 
-  return { db, app, store, call, sent, mails, notices, notify, deliver, lastCode, media, secret, close, tick: (ms: number) => void (clock += ms), now: () => clock };
+  // The six one-permission roles the migration makes, by permission: tests give staff access with `roleId: t.roles.people`.
+  // One object for every app, as a second testApp in a file empties the database and makes them anew.
+  for (const r of await db.select().from(staffRoles).where(isNull(staffRoles.createdBy))) roles[r.permissions[0]!] = r.id;
+
+  return { db, app, store, call, sent, mails, notices, notify, deliver, lastCode, media, secret, roles, close, tick: (ms: number) => void (clock += ms), now: () => clock };
 }

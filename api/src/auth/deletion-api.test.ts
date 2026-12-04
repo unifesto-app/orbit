@@ -170,12 +170,12 @@ test("the scrub reaches roles, suspension reason, waiting grants and ownership",
   const owner = await join(true), holder = await join(), b = await join(), c = await join();
   await t.db.update(users).set({ platformOwner: false }).where(eq(users.platformOwner, true));
   await t.db.update(users).set({ platformOwner: true, suspensionReason: "old reason" }).where(eq(users.id, owner.me.id));
-  await t.db.insert(staffGrants).values({ userId: holder.me.id, feature: "staff", addedBy: holder.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  await t.db.insert(staffGrants).values({ userId: holder.me.id, roleId: t.roles.staff, addedBy: holder.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
   const h = await hostOf(b);
   const inv = await as(b.access)("POST", `/hosts/${h.id}/team`, { to: owner.p });
   await as(owner.access)("POST", `/invites/${inv.body.id}/accept`);
   await as(b.access)("POST", `/hosts/${h.id}/team/${inv.body.id}/confirm`);
-  const [waiting] = await t.db.insert(staffGrants).values({ userId: c.me.id, feature: "hosts", addedBy: owner.me.id, addedAt: new Date(t.now()) }).returning();
+  const [waiting] = await t.db.insert(staffGrants).values({ userId: c.me.id, roleId: t.roles.hosts, addedBy: owner.me.id, addedAt: new Date(t.now()) }).returning();
 
   assert.equal((await request(owner)).status, 200);
   t.tick(30 * DAY + MIN);
@@ -223,12 +223,12 @@ test("a held deletion tells the email once", async () => {
 
 test("a deleted account can't be given staff or suspended", async () => {
   const s = await join(), gone = await join();
-  await t.db.insert(staffGrants).values(["staff", "people"].map((feature) => ({ userId: s.me.id, feature: feature as any, addedBy: s.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) })));
+  await t.db.insert(staffGrants).values(["staff", "people"].map((feature) => ({ userId: s.me.id, roleId: t.roles[feature as "staff" | "people"], addedBy: s.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) })));
   await request(gone);
   t.tick(30 * DAY + MIN);
   await run();
   assert.ok((await row(gone.me.id)).deletedAt);
-  const g = await as(s.access)("POST", "/galaxy/staff/grants", { userId: gone.me.id, features: ["hosts"], reason: "for the team" });
+  const g = await as(s.access)("POST", "/galaxy/staff/grants", { userId: gone.me.id, roleIds: [t.roles.hosts], reason: "for the team" });
   assert.equal(g.status, 404);
   const sus = await as(s.access)("POST", `/galaxy/people/${gone.me.id}/suspend`, { reason: "why not", until: null });
   assert.equal(sus.status, 404);

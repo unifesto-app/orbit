@@ -43,7 +43,7 @@ type P = Awaited<ReturnType<typeof join>>;
 const as = (u: P) => (m: string, path: string, body?: unknown) => t.call(m, path, body, u.access);
 const staff = async () => {
   const u = await join();
-  await t.db.insert(staffGrants).values({ userId: u.me.id, feature: "platform", addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  await t.db.insert(staffGrants).values({ userId: u.me.id, roleId: t.roles.platform, addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
   return as(u);
 };
 const q = (text = "What's on tonight?") => ({ messages: [{ from: "you", text }] });

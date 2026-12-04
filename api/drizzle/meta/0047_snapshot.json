@@ -1,6 +1,6 @@
 {
-  "id": "9f63c2ee-cefe-4da9-a68c-28d1c49b5a5a",
-  "prevId": "ebee4b5e-968d-4e60-ab75-26533286a72b",
+  "id": "d0377ce4-ca19-4ddb-b243-ebd7f1aaf522",
+  "prevId": "8549e012-a096-4227-9798-f947363b8bb7",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6472,9 +6472,9 @@
           "primaryKey": false,
           "notNull": true
         },
-        "feature": {
-          "name": "feature",
-          "type": "text",
+        "role_id": {
+          "name": "role_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
@@ -6526,7 +6526,7 @@
               "nulls": "last"
             },
             {
-              "expression": "feature",
+              "expression": "role_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -6546,6 +6546,19 @@
           "tableTo": "users",
           "columnsFrom": [
             "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "staff_grants_role_id_staff_roles_id_fk": {
+          "name": "staff_grants_role_id_staff_roles_id_fk",
+          "tableFrom": "staff_grants",
+          "tableTo": "staff_roles",
+          "columnsFrom": [
+            "role_id"
           ],
           "columnsTo": [
             "id"
@@ -6597,6 +6610,100 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.staff_roles": {
+      "name": "staff_roles",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "permissions": {
+          "name": "permissions",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "staff_roles_one_name": {
+          "name": "staff_roles_one_name",
+          "columns": [
+            {
+              "expression": "lower(\"name\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"staff_roles\".\"ended_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "staff_roles_created_by_users_id_fk": {
+          "name": "staff_roles_created_by_users_id_fk",
+          "tableFrom": "staff_roles",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "staff_roles_permissions": {
+          "name": "staff_roles_permissions",
+          "value": "cardinality(\"staff_roles\".\"permissions\") > 0 and \"staff_roles\".\"permissions\" <@ array['people', 'hosts', 'queues', 'money', 'platform', 'staff']::text[]"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.station_claims": {

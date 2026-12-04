@@ -35,8 +35,8 @@ const makeOwner = async (u: P) => {
   await t.db.update(users).set({ platformOwner: true }).where(eq(users.id, u.me.id));
 };
 const give = async (u: P, ...features: string[]) => {
-  for (const feature of features as any[])
-    await t.db.insert(staffGrants).values({ userId: u.me.id, feature, addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  for (const feature of features as (keyof typeof t.roles)[])
+    await t.db.insert(staffGrants).values({ userId: u.me.id, roleId: t.roles[feature], addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
 };
 const dash = async (u: P) => (await as(u)("GET", "/galaxy/dashboard")).body;
 // A moment on the IST day `k` days ago (0 = today), 30 minutes past that day's midnight.
@@ -165,7 +165,7 @@ test("6 staff: started and unended grants count once, plus the owner", async () 
   const [p, q, r, s] = [await join(), await join(), await join(), await join()];
   await give(p, "people", "hosts"); // two features, one person
   await give(q, "queues");
-  const grant = (user: P, extra: object) => t.db.insert(staffGrants).values({ userId: user.me.id, feature: "money", addedBy: user.me.id, addedAt: new Date(t.now() - 3 * DAY), ...extra });
+  const grant = (user: P, extra: object) => t.db.insert(staffGrants).values({ userId: user.me.id, roleId: t.roles.money, addedBy: user.me.id, addedAt: new Date(t.now() - 3 * DAY), ...extra });
   await grant(r, { startsAt: new Date(t.now() - 2 * DAY), endedAt: new Date(t.now() - DAY) }); // ended
   await grant(s, { startsAt: null }); // not started
   const o = await join();

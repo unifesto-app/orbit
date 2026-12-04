@@ -551,8 +551,30 @@ export const slotAlerts = pgTable(
   ],
 );
 
-// A staff feature given to someone. It counts from `startsAt`: set when a second holder of Staff confirms it, or 24
-// hours after the platform owner adds it. Ended rows stay, for the audit trail.
+// A staff role: a set of permissions (@orbit/contract's STAFF_FEATURES), made, edited and retired by the platform owner
+// only. An edit reaches every holder on their next request. A retired role (`endedAt`) gives nothing and is never given
+// again; it is retired only once nobody holds it, and its row stays for the grants that named it. `createdBy` null:
+// one of the six the migration from features to roles made.
+const PERMISSIONS = ["people", "hosts", "queues", "money", "platform", "staff"] as const;
+export const staffRoles = pgTable(
+  "staff_roles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    permissions: text("permissions", { enum: PERMISSIONS }).array().notNull(),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: at("created_at").notNull().defaultNow(),
+    updatedAt: at("updated_at").notNull().defaultNow(),
+    endedAt: at("ended_at"),
+  },
+  (t) => [
+    uniqueIndex("staff_roles_one_name").on(sql`lower(${t.name})`).where(sql`${t.endedAt} is null`),
+    check("staff_roles_permissions", sql`cardinality(${t.permissions}) > 0 and ${t.permissions} <@ array['people', 'hosts', 'queues', 'money', 'platform', 'staff']::text[]`),
+  ],
+);
+
+// A staff role given to someone. It counts from `startsAt`: set when a second holder of Staff confirms it, or at once
+// when the platform owner adds it. Ended rows stay, for the audit trail.
 export const staffGrants = pgTable(
   "staff_grants",
   {
@@ -560,7 +582,9 @@ export const staffGrants = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id),
-    feature: text("feature", { enum: ["people", "hosts", "queues", "money", "platform", "staff"] }).notNull(),
+    roleId: uuid("role_id")
+      .notNull()
+      .references(() => staffRoles.id),
     addedBy: uuid("added_by")
       .notNull()
       .references(() => users.id),
@@ -570,7 +594,7 @@ export const staffGrants = pgTable(
     endedAt: at("ended_at"),
     endedBy: uuid("ended_by").references(() => users.id),
   },
-  (t) => [uniqueIndex("staff_grants_one_open").on(t.userId, t.feature).where(sql`${t.endedAt} is null`)],
+  (t) => [uniqueIndex("staff_grants_one_open").on(t.userId, t.roleId).where(sql`${t.endedAt} is null`)],
 );
 
 // Every staff action, and staff reads of personal data, written in the same step as the change. Kept 8 years.

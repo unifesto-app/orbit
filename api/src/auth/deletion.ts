@@ -5,7 +5,7 @@ import { activity, askLog, bookings, deliveries, eventInterests, eventRequests, 
 import { refundPaid } from "../payments/routes.ts";
 import { type Env, fail, type Notify, signedIn } from "../http.ts";
 import { drop, type Media } from "../media.ts";
-import { holdIfUnanswered, ownerOnlySql } from "../roles/access.ts";
+import { holdersOf, holdIfUnanswered, ownerOnlySql } from "../roles/access.ts";
 import { fresh, heldUntil, otherAddress, waysIn } from "./security.ts";
 import type { User } from "./sessions.ts";
 import type { Store } from "./store.ts";
@@ -30,13 +30,8 @@ export async function blockersOf(db: Db | Tx, u: User, now: number): Promise<Blo
     .where(and(eq(hosts.ownerId, u.id), sql`not ${ownerOnlySql}`));
   const out: Blocker[] = owned.map((h) => ({ kind: "ownsHost", hostId: h.id, name: h.name }));
   if (u.platformOwner) {
-    // The platform owner stays while nobody else holds Staff (Roles doc).
-    const others = await db
-      .select({ id: staffGrants.id })
-      .from(staffGrants)
-      .where(and(eq(staffGrants.feature, "staff"), ne(staffGrants.userId, u.id), isNull(staffGrants.endedAt), isNotNull(staffGrants.startsAt), lte(staffGrants.startsAt, new Date(now))))
-      .limit(1);
-    if (!others.length) out.push({ kind: "onlyStaffHolder" });
+    // The platform owner stays while nobody else holds Staff, through any role (Roles doc).
+    if (!(await holdersOf(db, "staff", new Date(now))).some((id) => id !== u.id)) out.push({ kind: "onlyStaffHolder" });
   }
   return out;
 }

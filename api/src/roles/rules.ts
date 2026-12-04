@@ -1,6 +1,6 @@
 import type { StaffFeature } from "@orbit/contract";
 
-// Who may give, confirm and take staff features, act on people, and run a host's team (Orbit flows: Roles). Pure, so
+// Who may make roles, give, confirm and take them, act on people, and run a host's team (Orbit flows: Roles). Pure, so
 // each rule is tested as a table in rules.test.ts; the routes load the rows and apply the answer.
 
 const DAY = 24 * 3600 * 1000;
@@ -35,6 +35,20 @@ export function endRule(actor: Actor, g: Grant): { ok: true } | No<"forbidden" |
   if (!holds(actor, "staff")) return { ok: false, error: "forbidden" };
   if (g.endedAt) return { ok: false, error: "notOpen" };
   if (actor.id === g.userId) return { ok: false, error: "self" };
+  return { ok: true };
+}
+
+// Making, editing or retiring a role: the platform owner only, as an edit changes every holder's access at once. A
+// retired role stays retired; one is retired only once nobody holds it, waiting or started.
+export function roleRule(
+  actor: Actor,
+  op: "create" | "edit" | "retire",
+  role: { endedAt: Date | null; openGrants: number } | null = null,
+): { ok: true } | No<"notOwner" | "notOpen" | "inUse"> {
+  if (!actor.owner) return { ok: false, error: "notOwner" };
+  if (op === "create") return { ok: true };
+  if (!role || role.endedAt) return { ok: false, error: "notOpen" };
+  if (op === "retire" && role.openGrants > 0) return { ok: false, error: "inUse" };
   return { ok: true };
 }
 

@@ -48,7 +48,7 @@ const as = (u: P) => async (m: string, path: string, body?: unknown) => {
 
 const withQueues = async (u?: P) => {
   const s = u ?? (await join());
-  await t.db.insert(staffGrants).values({ userId: s.me.id, feature: "queues", addedBy: s.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  await t.db.insert(staffGrants).values({ userId: s.me.id, roleId: t.roles.queues, addedBy: s.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
   return s;
 };
 

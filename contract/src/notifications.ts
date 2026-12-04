@@ -215,9 +215,9 @@ export const KINDS = {
   judgeDue: host("normal", "E", null),
 
   // Galaxy staff: email only, no inbox
-  staffGrantAdded: staff(["features", "reason"]),
-  staffGrantStarted: staff(["feature", "reason"]),
-  staffGrantEnded: staff(["feature", "reason"]),
+  staffGrantAdded: staff(["roles", "reason"]),
+  staffGrantStarted: staff(["role", "reason"]),
+  staffGrantEnded: staff(["role", "reason"]),
   staffRiskyAction: staff(["action", "reason"]),
   staffHeavyPaging: staff(["pages"]),
   broadcastWaiting: staff(),
