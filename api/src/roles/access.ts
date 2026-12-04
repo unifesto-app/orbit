@@ -2,7 +2,7 @@ import { and, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-o
 import { createMiddleware } from "hono/factory";
 import { type NoticeKind, type Roles, STAFF_FEATURES, type StaffFeature, type Team } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { auditLog, documents, hosts, staffGrants, staffInvites, staffRoles, teamRoles, users } from "../db/schema.ts";
+import { auditLog, documents, hosts, signatures, staffGrants, staffInvites, staffRoles, teamRoles, users } from "../db/schema.ts";
 import type { User } from "../auth/sessions.ts";
 import { type Env, fail, isUuid, type Notify } from "../http.ts";
 import { ownerOnly } from "../hosts/rules.ts";
@@ -185,9 +185,26 @@ export async function papersDone(tx: Tx, inviteId: string, userId: string, at: D
   // Locked: a withdraw waits for this and then finds it signed, or this waits for a withdraw and finds it ended.
   const [inv] = await tx.select().from(staffInvites).where(eq(staffInvites.id, inviteId)).for("update");
   if (!inv || inv.userId !== userId || inviteState(inv, at.getTime()) !== "accepted") return null;
+  // Each of its papers signed (none left open), and on the version that counts now: one signed outside the invite
+  // never stands in for an invite paper still open.
+  const [open] = await tx.select({ id: signatures.id }).from(signatures).where(and(eq(signatures.inviteId, inv.id), isNull(signatures.signedAt), isNull(signatures.voidedAt))).limit(1);
+  if (open) return null;
   const docs = await tx.select({ slug: documents.slug }).from(documents).where(inArray(documents.id, inv.papers.map((p) => p.documentId)));
   for (const d of docs) if (!(await currentOn(tx, d.slug, userId))) return null;
   return startInvite(tx, inv, at, notify);
+}
+
+// Ends an invite and withdraws its papers nobody has signed. A paper being signed this moment is skipped, not waited for
+// (its signing locks it, then waits for the invite): that signing then finds the invite ended and starts nothing.
+export async function endInvite(tx: Tx, id: string, reason: "withdrawn" | "declined" | "lapsed", by: string, at: Date) {
+  const open = tx
+    .select({ id: signatures.id })
+    .from(signatures)
+    .where(and(eq(signatures.inviteId, id), isNull(signatures.signedAt), isNull(signatures.voidedAt)))
+    .for("update", { skipLocked: true });
+  const voided = await tx.update(signatures).set({ voidedAt: at, voidedBy: by }).where(inArray(signatures.id, open)).returning({ id: signatures.id });
+  await tx.update(staffInvites).set({ endedAt: at, endedBy: by, endReason: reason }).where(eq(staffInvites.id, id));
+  return voided.map((v) => v.id);
 }
 
 // Whether an invite still takes papers (askToSign, sign/routes.ts: Accept, and a publish asking a paper again), held so

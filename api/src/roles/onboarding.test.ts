@@ -261,10 +261,10 @@ test("Accept is refused for the inviter, the owner, an app review account, and w
     const r = await accept(u, id);
     return [r.status, r.body.error];
   };
-  // The inviter, who has since taken the email it went to.
-  const email = "arjun.second@example.com";
-  const self = await invited(a, email, [t.roles.people]);
-  await t.db.update(users).set({ email, emailVerifiedAt: new Date(t.now()) }).where(eq(users.id, a.me.id));
+  // The inviter, who has since taken the number it went to.
+  const num = digits();
+  const self = await invited(a, num, [t.roles.people]);
+  await t.db.update(users).set({ phone: `+91${num}` }).where(eq(users.id, a.me.id));
   assert.deepEqual(await status(a, self), [403, "self"]);
   // Someone who became the platform owner.
   const p = await join();
@@ -432,10 +432,19 @@ test("an account set to be deleted can't accept an invite or sign its papers, un
   assert.deepEqual([(await mine(p)).state, (await mine(q)).state], ["active", "active"]);
 });
 
-test("an email invite: one email with Galaxy's link; only a verified email is matched", async () => {
+test("an email invite: only to an account with it verified; one email with Galaxy's link; matched while verified", async () => {
   const o = await join("Asha Owner");
   await makeOwner(o);
+  // Nobody on Orbit has it: refused, as signing up starts with a phone the opening gate would turn away.
+  const none = await invite(o, "nobody.yet@example.com", [t.roles.queues]);
+  assert.deepEqual([none.status, none.body.error, none.body.message], [409, "noAccount", "No Orbit account has this email yet. Invite their phone number."]);
   const email = "riya.onboard@example.com";
+  const p = await join();
+  await t.db.update(users).set({ email }).where(eq(users.id, p.me.id)); // on the account, not proven
+  assert.equal((await invite(o, email, [t.roles.queues])).body.error, "noAccount");
+  const proven = (at: Date | null) => t.db.update(users).set({ emailVerifiedAt: at }).where(eq(users.id, p.me.id));
+  await proven(new Date(t.now()));
+
   const id = await invited(o, "Riya.Onboard@Example.com", [t.roles.queues]);
   assert.equal(t.notices.filter((x) => x.kind === "staffInvite" && (x.to as { contact?: string }).contact === email).length, 1);
   await t.deliver();
@@ -444,16 +453,90 @@ test("an email invite: one email with Galaxy's link; only a verified email is ma
   assert.match(sent[0]!.text, /https:\/\/galaxy\.heyorbit\.in\/onboarding/);
   t.tick(31_000);
   assert.equal((await t.call("POST", "/auth/code", { to: email })).status, 200); // past the gate
-
-  const p = await join();
-  assert.equal(await mine(p), null);
-  await t.db.update(users).set({ email }).where(eq(users.id, p.me.id)); // on the account, not proven
+  assert.equal((await mine(p)).id, id);
+  await proven(null); // changed, say, and not proven yet
   assert.equal(await mine(p), null);
   assert.equal((await accept(p, id)).status, 404);
-  await t.db.update(users).set({ emailVerifiedAt: new Date(t.now()) }).where(eq(users.id, p.me.id));
-  assert.equal((await mine(p)).id, id);
+  await proven(new Date(t.now()));
   await onboard(p, id);
   assert.deepEqual((await me(p)).staff.features, ["queues"]);
+});
+
+test("an earlier signature never stands in for an invite paper still open", async () => {
+  const o = await join("Asha Owner");
+  await makeOwner(o);
+  const nda = await published(o);
+  const offer = await published(o, "Welcome, {{name}}.", "Offer letter");
+  const p = await join();
+  const direct = await as(o)("POST", "/galaxy/signatures", { documentId: nda.id, userId: p.me.id, fields: { role: "Intern" } });
+  assert.equal(direct.status, 201, JSON.stringify(direct.body));
+  await sign(p, direct.body.id);
+  const id = await invited(o, p.phone, [t.roles.people], [nda.id, offer.id]);
+  assert.equal((await accept(p, id)).status, 200);
+  const papers = ((await mine(p)).papers as { id: string; title: string }[]).filter((x) => x.id !== direct.body.id);
+  assert.equal(papers.length, 2);
+  await sign(p, papers.find((x) => x.title === "Offer letter")!.id);
+  assert.deepEqual([(await me(p)).staff, (await mine(p)).state], [null, "accepted"]); // the invite's NDA is still open
+  await sign(p, papers.find((x) => x.title === "Non-disclosure agreement")!.id);
+  assert.deepEqual([(await me(p)).staff.features, (await mine(p)).state], [["people"], "active"]);
+});
+
+test("a paper that can't be asked on a new version (a blank its fields don't fill) ends its invite, said why", async () => {
+  const o = await join("Asha Owner");
+  await makeOwner(o);
+  const nda = await published(o, "I, {{name}}, keep it private.");
+  const offer = await published(o, "Welcome, {{name}}.", "Offer letter");
+  const fieldsless = (to: string, docs: string[]) =>
+    as(o)("POST", "/galaxy/staff/invites", { to, roleIds: [t.roles.people], papers: docs.map((documentId) => ({ documentId, fields: {} })), reason: "Joining" });
+  const publish = async (slug: string, body: string, resign: boolean) => {
+    assert.equal((await as(o)("PUT", `/galaxy/documents/${slug}`, { title: "Paper", body })).status, 200);
+    const r = await as(o)("POST", `/galaxy/documents/${slug}/publish`, { resign });
+    assert.equal(r.status, 200);
+    return r.body as { id: string; version: number };
+  };
+  const voided = async (id: string) => (await audits("staff.invite.void")).find((a) => (a.data as { inviteId: string }).inviteId === id);
+
+  // Signed, then a version everyone signs again that adds {{role}}: the invite ends, its open Offer goes with it.
+  const p = await join();
+  const r1 = await fieldsless(p.phone, [nda.id, offer.id]);
+  assert.equal(r1.status, 201, JSON.stringify(r1.body));
+  assert.equal((await accept(p, r1.body.id)).status, 200);
+  const first = (await mine(p)).papers as { id: string; title: string }[];
+  await sign(p, first.find((x) => x.title !== "Offer letter")!.id);
+  const v2 = await publish(nda.slug, "I, {{name}}, keep it private, as {{role}}.", true);
+  assert.equal((await listed(o, r1.body.id)).state, "withdrawn");
+  assert.deepEqual((await as(p)("GET", "/me/papers")).body.papers.filter((x: { signedAt: string | null }) => !x.signedAt), []);
+  const v = await voided(r1.body.id);
+  assert.deepEqual([v!.actorId, v!.reason, (v!.data as { why: string }).why], [o.me.id, "Fill in {{role}}.", "paperChanged"]);
+
+  // Open, and any new version that adds {{role}}: the same.
+  const q = await join();
+  const r2 = await fieldsless(q.phone, [v2.id]);
+  assert.equal(r2.status, 400); // asked with no role, while it has {{role}}: refused at the invite
+  const r3 = await fieldsless(q.phone, [offer.id]);
+  assert.equal(r3.status, 201, JSON.stringify(r3.body));
+  assert.equal((await accept(q, r3.body.id)).status, 200);
+  await publish(offer.slug, "Welcome, {{name}}, as {{role}}.", false);
+  assert.equal((await listed(o, r3.body.id)).state, "withdrawn");
+  assert.equal(((await voided(r3.body.id))!.data as { why: string }).why, "paperChanged");
+});
+
+test("two invites that reached one account before it had both contacts: only one is accepted", async () => {
+  const o = await join("Asha Owner");
+  await makeOwner(o);
+  const p = await join();
+  const email = "two.ways@example.com";
+  await t.db.update(users).set({ email, emailVerifiedAt: new Date(t.now()) }).where(eq(users.id, p.me.id));
+  const byEmail = await invited(o, email, [t.roles.people]);
+  const num = digits(); // nobody's number yet
+  const byPhone = await invited(o, num, [t.roles.queues]);
+  await t.db.update(users).set({ phone: `+91${num}` }).where(eq(users.id, p.me.id)); // now theirs
+  assert.equal((await accept(p, byEmail)).status, 200);
+  const r = await accept(p, byPhone);
+  assert.deepEqual([r.status, r.body.error], [409, "invited"]);
+  // Declined, the other one can be.
+  assert.equal((await as(p)("POST", `/me/staff-invite/${byEmail}/decline`)).status, 204);
+  assert.equal((await accept(p, byPhone)).status, 200);
 });
 
 test("a phone is matched only when verified", async () => {
@@ -628,7 +711,7 @@ test("who may be invited, with what", async () => {
   const id = await invited(a, p.phone, [t.roles.people, t.roles.money], [latest]);
   assert.deepEqual(await code(invite(o, p.phone, [t.roles.money])), [409, "invited"]); // one open invite per contact
   // And per account: not a second one to its email.
-  await t.db.update(users).set({ email: "riya.second@example.com" }).where(eq(users.id, p.me.id));
+  await t.db.update(users).set({ email: "riya.second@example.com", emailVerifiedAt: new Date(t.now()) }).where(eq(users.id, p.me.id));
   assert.deepEqual(await code(invite(o, "riya.second@example.com", [t.roles.money])), [409, "invited"]);
 
   // Q4: someone on staff isn't held back by papers; their roles stand while the new one waits on its paper.

@@ -26,7 +26,7 @@ import type { Db } from "../db/index.ts";
 import { auditLog, documents, hosts, signatures, staffInvites, users } from "../db/schema.ts";
 import { fail, invalid, ipOf, isUuid, listPage, parse, signedIn, taken, type Tx } from "../http.ts";
 import { tellWaiting } from "../broadcasts.ts";
-import { inviteStillOpen, onHost, papersDone, requireFeature, type StaffEnv } from "../roles/access.ts";
+import { endInvite, inviteStillOpen, onHost, papersDone, requireFeature, type StaffEnv } from "../roles/access.ts";
 import { holds, inviteOpen } from "../roles/rules.ts";
 import { signedPdf } from "./pdf.ts";
 import { askIssue, fill, isCurrent, istDay, notWinAnsi, publishIssue } from "./rules.ts";
@@ -319,6 +319,16 @@ export function signRoutes({ db, store, send, notify, secret, now = Date.now, co
       // ponytail: one askToSign per open request, about 1 ms each (8,000 in 8 s); a set-based insert if documents come
       // to have tens of thousands waiting.
       const earlier = await tx.select({ id: documents.id, version: documents.version }).from(documents).where(and(eq(documents.slug, row!.slug), lt(documents.version, row!.version)));
+      // A staff invite whose paper can't be asked on this version (a new blank its fields don't fill, the account set to
+      // be deleted) would wait for good: it ends, withdrawn, so the inviter sees that and can send a new one. Asked
+      // already, or no longer open, needs nothing. Its row after the papers', as a sign takes them.
+      const ended = async (s: Sig, again: Awaited<ReturnType<typeof askToSign>>) => {
+        if (!s.inviteId || !("error" in again) || again.error[1] === "asked" || again.error[1] === "inviteEnded") return;
+        const [inv] = await tx.select().from(staffInvites).where(eq(staffInvites.id, s.inviteId)).for("update");
+        if (!inv || !inviteOpen(inv, at.getTime())) return;
+        await endInvite(tx, inv.id, "withdrawn", c.var.actor.id, at);
+        await audit(tx, { actorId: c.var.actor.id, action: "staff.invite.void", targetUser: s.userId, reason: again.error[2], data: { inviteId: inv.id, why: "paperChanged", slug: row!.slug, version: row!.version } });
+      };
       const open = await tx
         .update(signatures)
         .set({ voidedAt: at, voidedBy: c.var.actor.id })
@@ -339,10 +349,10 @@ export function signRoutes({ db, store, send, notify, secret, now = Date.now, co
           reason: "error" in again ? `${replaced}, not asked again: ${again.error[2]}` : replaced,
           data: { id: s.id, slug: row!.slug, version: earlier.find((d) => d.id === s.documentId)!.version, replacedBy: "id" in again ? again.id : null },
         });
+        await ended(s, again);
       }
       // A version everyone signs again: a staff invite still being signed asks for it too, as its roles start only once
-      // the person is current on every paper (papersDone). One that can't be asked (lapsed meanwhile, say) stays
-      // unstarted till it lapses or is withdrawn. A started invite's access never waits on papers (owner's Q4).
+      // the person is current on every paper (papersDone). A started invite's access never waits on papers (owner's Q4).
       if (b.resign) {
         const signed = await tx
           .select({ s: signatures })
@@ -350,7 +360,7 @@ export function signRoutes({ db, store, send, notify, secret, now = Date.now, co
           .innerJoin(staffInvites, eq(staffInvites.id, signatures.inviteId))
           .where(and(inArray(signatures.documentId, earlier.map((d) => d.id)), isNotNull(signatures.signedAt), isNull(staffInvites.endedAt), isNull(staffInvites.signedAt)));
         for (const { s } of signed)
-          await askToSign(tx, { documentId: row!.id, userId: s.userId, fields: s.fields, by: s.requestedBy, actor: c.var.actor.id, at, inviteId: s.inviteId!, replaces: s.id }, (a) => opens(c, a));
+          await ended(s, await askToSign(tx, { documentId: row!.id, userId: s.userId, fields: s.fields, by: s.requestedBy, actor: c.var.actor.id, at, inviteId: s.inviteId!, replaces: s.id }, (a) => opens(c, a)));
       }
       return row!;
     });

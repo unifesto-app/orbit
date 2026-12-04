@@ -27,6 +27,7 @@ import {
   actorOf,
   adminsOf,
   changeable,
+  endInvite,
   holdersOf,
   maskContact,
   masked,
@@ -94,6 +95,7 @@ const ERRORS: Record<string, [403 | 404 | 409, string]> = {
   inviteLapsed: [409, "This invite lapsed after 14 days. Ask for a new one."],
   inviteGone: [409, "This invite can't be accepted any more. Ask for a new one."],
   leaving: [409, "Your account is set to be deleted. Keep it in the Orbit app, then accept."],
+  noAccount: [409, "No Orbit account has this email yet. Invite their phone number."],
 };
 const refuse = (c: Context, error: string) => fail(c, ERRORS[error]![0], error, ERRORS[error]![1]);
 
@@ -604,18 +606,9 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
       return held.some((g) => !g.startsAt || g.startsAt.getTime() > now()) ? "waiting" : held.length ? "active" : "ended";
     };
   };
-  // Ends an invite and withdraws its papers nobody has signed. A paper being signed this moment is skipped, not waited
-  // for (its signing locks it, then waits for the invite): that signing then finds the invite ended and starts nothing.
-  const endInvite = async (tx: Tx, id: string, reason: "withdrawn" | "declined" | "lapsed", by: string) => {
-    const open = tx
-      .select({ id: signatures.id })
-      .from(signatures)
-      .where(and(eq(signatures.inviteId, id), isNull(signatures.signedAt), isNull(signatures.voidedAt)))
-      .for("update", { skipLocked: true });
-    const voided = await tx.update(signatures).set({ voidedAt: at(), voidedBy: by }).where(inArray(signatures.id, open)).returning({ id: signatures.id });
-    await tx.update(staffInvites).set({ endedAt: at(), endedBy: by, endReason: reason }).where(eq(staffInvites.id, id));
-    return voided.map((v) => v.id);
-  };
+  // Invites to one account take turns (POST, Accept): a lock only these take, first, so they never wait in a cycle with
+  // a sign or the deletion run, which lock the invite and the account in their own orders.
+  const inviteTurn = (tx: Tx, accountId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`staff-invite:${accountId}`}))`);
 
   // GET /galaxy/staff/invites: the latest 100, newest first. They hold phones and emails, so each read is logged.
   app.get("/galaxy/staff/invites", auth, staffOnly, async (c) => {
@@ -666,6 +659,9 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
       : [];
     const ok = inviteRule(c.var.actor, account ? { id: account.id, owner: account.platformOwner, review: isReview(account), holdsAll: held.length === roleIds.length } : null);
     if (!ok.ok) return refuse(c, ok.error);
+    // An email only for someone already on Orbit with it: signing up starts with a phone, and while the opening gate is
+    // a list, a phone nobody invited gets no code. A phone works for anyone.
+    if (to.kind === "email" && !account?.emailVerifiedAt) return refuse(c, "noAccount");
     // Each paper a published staff document's latest version, with every blank but the person's name filled.
     const docIds = [...new Set(b.papers.map((p) => p.documentId))];
     if (docIds.length < b.papers.length) return fail(c, 400, "invalid", "Pick each paper once.");
@@ -684,11 +680,9 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
         // Shared locks, as a grant takes: a role retired meanwhile isn't offered.
         const roles = await tx.select({ id: staffRoles.id, name: staffRoles.name }).from(staffRoles).where(and(inArray(staffRoles.id, roleIds), isNull(staffRoles.endedAt))).for("share");
         if (roles.length !== roleIds.length) return null;
-        // One open invite per account too: none to its other phone or email, nor one it accepted. Two invites to one
-        // account take turns on a lock only this step takes, so it never waits in a cycle with a sign, an Accept or the
-        // deletion run (which lock the invite and the account in their own orders).
+        // One open invite per account too: none to its other phone or email, nor one it accepted (inviteTurn).
         if (account) {
-          await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`staff-invite:${account.id}`}))`);
+          await inviteTurn(tx, account.id);
           const theirs = [account.phone, account.email].filter((x): x is string => !!x);
           const [other] = await tx
             .select({ id: staffInvites.id })
@@ -707,7 +701,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
         // A lapsed invite to them ends here, so this one takes its place.
         const [old] = await tx.select().from(staffInvites).where(and(eq(staffInvites.contact, contact), isNull(staffInvites.endedAt), isNull(staffInvites.signedAt))).for("update");
         if (old && inviteState(old, now()) !== "lapsed") return "invited" as const;
-        if (old) await endInvite(tx, old.id, "lapsed", c.var.actor.id);
+        if (old) await endInvite(tx, old.id, "lapsed", c.var.actor.id, at());
         const [inv] = await tx.insert(staffInvites).values({ contact, roleIds, papers: b.papers, reason: b.reason, invitedBy: c.var.actor.id, invitedAt: at() }).returning();
         // Never the contact itself: it stays on the invite, so a deleted person leaves none in the log.
         await audit(tx, { actorId: c.var.actor.id, action: "staff.invite", reason: b.reason, data: { inviteId: inv!.id, by: to.kind, roles, papers: docIds, replaced: old?.id ?? null } });
@@ -734,7 +728,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
     const done = await db.transaction(async (tx) => {
       const again = withdrawRule(c.var.actor, await lockInvite(tx, inv.id), now());
       if (!again.ok) return again;
-      const voided = await endInvite(tx, inv.id, "withdrawn", c.var.actor.id);
+      const voided = await endInvite(tx, inv.id, "withdrawn", c.var.actor.id, at());
       await audit(tx, { actorId: c.var.actor.id, action: "staff.invite.withdraw", targetUser: inv.userId, reason: b.reason, data: { inviteId: inv.id, voided } });
       return again;
     });
@@ -797,9 +791,16 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
     if (held.length === inv.roleIds.length) return refuse(c, "hasRoles");
     try {
       const done = await db.transaction(async (tx) => {
+        await inviteTurn(tx, u.id);
         const fresh = await lockInvite(tx, inv.id);
         const again = acceptInviteRule(fresh, mineInvite(u, fresh), now());
         if (!again.ok) return again;
+        // One under way per account: two invites can both reach it when they went out before it had both contacts.
+        const [other] = await tx
+          .select({ id: staffInvites.id })
+          .from(staffInvites)
+          .where(and(eq(staffInvites.userId, u.id), isNull(staffInvites.endedAt), isNull(staffInvites.signedAt), gt(staffInvites.invitedAt, new Date(now() - INVITE_DAYS * DAY))));
+        if (other) return "invited" as const;
         await tx.update(staffInvites).set({ userId: u.id, acceptedAt: at() }).where(eq(staffInvites.id, inv.id));
         for (const p of fresh.papers) {
           const [d] = await tx.select({ slug: documents.slug }).from(documents).where(eq(documents.id, p.documentId));
@@ -815,6 +816,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
         await audit(tx, { actorId: u.id, action: "staff.invite.accept", targetUser: u.id, data: { inviteId: inv.id } });
         return again;
       });
+      if (done === "invited") return fail(c, 409, "invited", "You're already signing the papers of another staff invite. Finish or decline that one first.");
       if (!done.ok) return refuse(c, done.error === "lapsed" ? "inviteLapsed" : done.error);
       return c.json({ id: inv.id, state: "accepted" });
     } catch (e) {
@@ -836,7 +838,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
       const fresh = await lockInvite(tx, inv.id);
       const again = declineRule(fresh, mineInvite(u, fresh), now());
       if (!again.ok) return again;
-      const voided = await endInvite(tx, inv.id, "declined", u.id);
+      const voided = await endInvite(tx, inv.id, "declined", u.id, at());
       await audit(tx, { actorId: u.id, action: "staff.invite.decline", targetUser: u.id, data: { inviteId: inv.id, voided } });
       return again;
     });
