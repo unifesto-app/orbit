@@ -32,7 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en-IN" className={`${display.variable} ${text.variable} ${script.variable}`}>
       <body>
-        {/* It reads the address (usePathname), which a page like /careers/[slug] only knows when asked for. It draws
+        {/* It reads the address (usePathname), which a page only knows when asked for. It draws
             nothing, so it waits in its own boundary instead of holding up the page. */}
         <Suspense fallback={null}>
           <Visit />
