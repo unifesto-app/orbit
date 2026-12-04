@@ -926,6 +926,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
       suspensionReason: u.suspensionReason,
       deletionDue: u.deletionDueAt?.toISOString() ?? null,
       roomBarredAt: u.inRoomBarredAt?.toISOString() ?? null, // barred from every inRoom (rooms.ts)
+      waitlistedAt: u.waitlistedAt?.toISOString() ?? null, // when they joined the old heyorbit.in waitlist
       review: isReview(u), // an App Store or Play reviewer's account (auth/review.ts), not a real person
       owner: seesStaff ? u.platformOwner : null,
       staff,

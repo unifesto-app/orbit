@@ -74,8 +74,8 @@ services:
     logging: *logging
     env_file: ./web.env
     environment:
-      # The waitlist page's server reads the interest count and sends codes and sign-ups to the API directly on `edge`,
-      # passing on the visitor's address (web/src/app/actions.ts).
+      # The site's server passes its visit log on to the API directly on `edge`, with the visitor's address
+      # (web/src/app/v/route.ts).
       ORBIT_API_URL: http://orbit-api:3000
     expose:
       - "3000"

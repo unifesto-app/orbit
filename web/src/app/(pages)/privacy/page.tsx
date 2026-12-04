@@ -3,15 +3,15 @@ import Link from "next/link";
 import { CONTACT, OPEN_GRAPH, PRIVACY_UPDATED, X_HANDLE } from "../../site";
 import styles from "../legal.module.css";
 
-// The waitlist's privacy policy: exactly what the page and the API keep (api/src/prelaunch.ts, contract
-// InterestMeta) and why. A draft for the waitlist only, written to India's DPDP Act; a lawyer reviews it before launch
-// (orbit-plan.md, open item 17).
+// The website's privacy policy: exactly what the site and the API keep (the visit log, contract visit.ts; job
+// applications) and why. A draft written to India's DPDP Act; a lawyer reviews it before launch (orbit-plan.md, open
+// item 17). The waitlist was removed on 4 Dec 2026, merged into matching accounts; the policy says so.
 export const metadata: Metadata = {
   title: "Privacy Policy",
-  description: "What Orbit keeps when you join the waitlist, why, and how to have it deleted.",
+  description: "What Orbit keeps when you visit heyorbit.in or apply for a job, why, and how to have it deleted.",
   alternates: { canonical: "/privacy" },
-  openGraph: { ...OPEN_GRAPH, url: "/privacy", title: "Privacy Policy · Orbit", description: "What Orbit keeps when you join the waitlist, why, and how to have it deleted." },
-  twitter: { card: "summary_large_image", site: X_HANDLE, title: "Privacy Policy · Orbit", description: "What Orbit keeps when you join the waitlist, why, and how to have it deleted." },
+  openGraph: { ...OPEN_GRAPH, url: "/privacy", title: "Privacy Policy · Orbit", description: "What Orbit keeps when you visit heyorbit.in or apply for a job, why, and how to have it deleted." },
+  twitter: { card: "summary_large_image", site: X_HANDLE, title: "Privacy Policy · Orbit", description: "What Orbit keeps when you visit heyorbit.in or apply for a job, why, and how to have it deleted." },
 };
 
 export default function Privacy() {
@@ -22,35 +22,23 @@ export default function Privacy() {
       <p className={styles.updated}>Last updated {PRIVACY_UPDATED}</p>
 
       <p>
-        This policy covers the Orbit website at heyorbit.in (“Orbit”, “we”): its waitlist, and job applications sent from
-        its careers pages.
+        This policy covers the Orbit website at heyorbit.in (“Orbit”, “we”), and job applications sent from its careers
+        pages.
       </p>
 
       <h2>What we keep</h2>
-      <p>What you give us when you join:</p>
-      <ul>
-        <li>Your name, WhatsApp number, email address and date of birth.</li>
-        <li>The features you pick, if any.</li>
-      </ul>
-      <p>What your visit tells us when you join:</p>
-      <ul>
-        <li>Your IP address, and the country (and region and city, where available) our network provider reads from it.</li>
-        <li>Your browser and device: its name and version, language, time zone and screen size.</li>
-        <li>The page or link that brought you here, and any campaign tags on it.</li>
-        <li>When you joined.</li>
-      </ul>
       <p>
         Like most websites, our servers also keep a short access log (IP address, time, the page asked for and the browser)
         for up to 180 days, to keep the site secure. We don’t ask for payment details, and we don’t use advertising or
         analytics cookies.
       </p>
-      <p>What we count from every visit, whether or not you join:</p>
+      <p>What we count from every visit:</p>
       <ul>
         <li>
           The page you open, where you came from (as a name like Instagram or LinkedIn), the kind of device and browser,
           and the country, region and city our network provider reads from your IP address.
         </li>
-        <li>How long the page was on screen, how fast it loaded, and whether you started the form, got a code and joined, or sent a job application.</li>
+        <li>How long the page was on screen, how fast it loaded, and whether you sent a job application.</li>
       </ul>
       <p>
         We count visits to see which links bring people and how the site works for them. We use no cookies, and we don’t
@@ -69,21 +57,25 @@ export default function Privacy() {
         it’s in, we send you one email to say so.
       </p>
 
+      <h2>The waitlist</h2>
+      <p>
+        In December 2026 we closed the waitlist that heyorbit.in had. If you joined it with the WhatsApp number or email
+        address of an Orbit account, the date you joined was added to that account, with your name and date of birth where
+        the account had none. Every other entry, and everything else the waitlist kept, was deleted.
+      </p>
+
       <h2>Why we keep it</h2>
       <ul>
-        <li>To check the WhatsApp number is yours, with a 6-digit code.</li>
-        <li>To check you’re 18 or over. If you’re not, your entry isn’t kept.</li>
-        <li>To send you one email when you join, and to tell you by WhatsApp or email when Orbit opens.</li>
-        <li>To decide what to build first and where, from the features people pick.</li>
-        <li>To keep the waitlist free of bots and abuse.</li>
+        <li>To keep the site secure.</li>
         <li>To see which pages and links bring visitors, and to make the site faster.</li>
+        <li>To consider you for a role you apply for.</li>
       </ul>
       <p>We never sell your data or use it for advertising.</p>
 
       <h2>Your consent</h2>
       <p>
-        We keep this because you agree to it when you join. You can withdraw that at any time by writing to {mail}; we then
-        delete your entry.
+        We keep a job application because you agree to it when you send it. You can withdraw that at any time by writing to
+        {mail}; we then delete it.
       </p>
 
       <h2>Who handles it for us</h2>
@@ -97,23 +89,23 @@ export default function Privacy() {
       <p>They handle it only to provide these services to us.</p>
 
       <h2>How long we keep it</h2>
-      <p>Until Orbit opens and for up to 12 months after, unless you ask us to delete it sooner.</p>
+      <p>Visit counts and the access log, up to 180 days. Job applications, as above.</p>
 
       <h2>How we protect it</h2>
       <p>
-        It travels encrypted and is stored on our own servers. Only the Orbit staff who need it can see the waitlist, and
-        every time they look is recorded.
+        It travels encrypted and is stored on our own servers. Only the Orbit staff who need it can see it, and every
+        time they look is recorded.
       </p>
 
       <h2>Your rights</h2>
       <p>
         You can ask to see what we keep about you, to correct it, or to delete it, and you can name someone to act for you.
-        Write to {mail} from the details you joined with. We reply within 30 days. If you’re unhappy with our answer, you
+        Write to {mail} from the email address you used. We reply within 30 days. If you’re unhappy with our answer, you
         can complain to the Data Protection Board of India.
       </p>
 
       <h2>Under 18</h2>
-      <p>Orbit is for people 18 and over. If a date of birth shows someone is under 18, no waitlist entry is kept.</p>
+      <p>Orbit is for people 18 and over.</p>
 
       <h2>Changes</h2>
       <p>

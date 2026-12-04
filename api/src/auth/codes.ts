@@ -38,8 +38,9 @@ export type SendResult =
 // and by POST /me/papers/:id/code for a review account's phone. That code is kept instead of a new one and goes nowhere;
 // it's checked like any other, under the same limits, but as nothing is sent it neither waits on nor counts towards the
 // day's WhatsApp cap.
-// `scope` keeps a code for one purpose: "" is sign-in's (keys unchanged), "waitlist:" the landing page's, so a waitlist
-// code never signs anyone in and never replaces a sign-in code on its way. The send and try limits stay shared.
+// `scope` keeps a code for one purpose: "" is sign-in's (keys unchanged), "sign:<paper>:" signing's (the old waitlist had one
+// too), so a code in another scope never signs anyone in and never replaces a sign-in code on its way. The send and try
+// limits stay shared.
 export async function sendCode(store: Store, send: Sender, secret: string, to: Contact, ip: string, policy: SendPolicy = OPEN, now = Date.now(), scope = "", fixed?: string): Promise<SendResult> {
   const id = idOf(to);
   // Open to a review account whatever the gate says, as the owner set it up.

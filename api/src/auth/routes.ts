@@ -48,7 +48,7 @@ import { defaultWays, type Identity, relay, ways, type WaysConfig } from "./ways
 
 // `media` is where uploads go; without it (no bucket set) photo uploads say they aren't set up. Without `proof` (tests,
 // a laptop) nothing checks that requests come from Orbit itself.
-// `mail`: other emails than codes (the waitlist's welcome); without it they're skipped.
+// `mail`: other emails than codes (careers' application email); without it they're skipped.
 // `razorpay`: paying (payments/routes.ts); without it the pay routes answer 503 paymentsOff.
 // `ask`: Ask Orbit's model (ask.ts); without it POST /ask answers 503 askOff.
 export type Deps = { db: Db; store: Store; send: Sender; notify: Notify; secret: string; now?: () => number; codes?: SendPolicy; ways?: WaysConfig; media?: Media; proof?: ProofConfig; mail?: Mail; sesTopic?: string; razorpay?: Razorpay; ask?: AskModel; review?: ReviewConfig | null };

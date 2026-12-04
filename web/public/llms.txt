@@ -1,6 +1,6 @@
 # Orbit
 
-> There’s more to life beyond the usual. Orbit isn’t open yet; people can join the waitlist at https://heyorbit.in/waitlist.
+> There’s more to life beyond the usual. Orbit isn’t open yet; it opens soon.
 
 ## What Orbit will have
 
@@ -11,15 +11,9 @@
 - Comedians and bands you love: follow performers and tap “Loved it” after the show.
 - Hosting: hosts run their events, tickets and check-in on Orbit.
 
-## The waitlist
-
-- Join at https://heyorbit.in/waitlist with a name, a WhatsApp number (confirmed with a 6-digit WhatsApp code), an email address and a date of birth. Orbit is for people 18 and over.
-- Joining is free and is not an account. Orbit will say when it opens.
-
 ## Links
 
 - [Home](https://heyorbit.in): what Orbit is
-- [Waitlist](https://heyorbit.in/waitlist): join before launch
 - [Careers](https://heyorbit.in/careers)
 - [Terms](https://heyorbit.in/terms)
 - [Privacy Policy](https://heyorbit.in/privacy)

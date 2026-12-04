@@ -73,7 +73,7 @@ async function Opening({ params }: { params: PageProps<"/careers/[slug]">["param
         </>
       )}
       <h2 id="apply">Apply</h2>
-      {/* TURNSTILE_SITE_KEY (web.env) is read per request, as on the waitlist, so one build serves any key. */}
+      {/* TURNSTILE_SITE_KEY (web.env) is read per request, so one build serves any key. */}
       <ApplyForm action={apply.bind(null, o.slug)} turnstile={process.env.TURNSTILE_SITE_KEY} />
     </>
   );

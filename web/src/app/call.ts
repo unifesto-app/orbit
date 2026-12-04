@@ -1,8 +1,7 @@
 import { headers } from "next/headers";
 import { API_URL } from "./api";
 
-// The site's one way to send something to the API, for its Server Actions (the waitlist's actions.ts, careers'
-// careers/actions.ts). Kept out of those files: everything a "use server" file exports is an action anyone can call.
+// The site's one way to send something to the API, for its Server Actions (careers/actions.ts). Kept out of those files: everything a "use server" file exports is an action anyone can call.
 // POSTs to the API with the browser's address (Caddy's X-Forwarded-For), so its limits are per visitor, not per site.
 export async function call(path: string, body: unknown): Promise<{ ok: true } | { ok: false; code?: string; error: string }> {
   const xff = (await headers()).get("x-forwarded-for");

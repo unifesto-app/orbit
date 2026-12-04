@@ -8,7 +8,7 @@ import { isUuid } from "./http.ts";
 import { saveSettings } from "./me-notifications.ts";
 import type { EmailSwitch } from "@orbit/contract";
 import { readUnsubscribeToken, SWITCH_ABOUT } from "./notification-emails.ts";
-import { esc } from "./prelaunch-email.ts";
+import { esc } from "./email-frame.ts";
 
 // Email hygiene (notifications build plan, PR 6): SES's bounces and complaints through SNS fill email_suppressions,
 // which the notification pipeline skips (notifications.ts), and optional emails' one-click unsubscribe links.

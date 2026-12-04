@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { cache } from "react";
 import { API_URL } from "../../api";
 
-// The open openings, read from the API on each visit, never at build time (as the waitlist's count is), so a change
+// The open openings, read from the API on each visit, never at build time, so a change
 // saved in Galaxy shows within the API's minute of caching. Once per request: the page and its metadata share a read.
 // Null when the API can't be reached, so the page says so instead of "no openings".
 

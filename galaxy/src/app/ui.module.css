@@ -38,7 +38,7 @@
 .containerHeader {
   display: flex;
   align-items: center;
-  gap: 0.3em; /* a flex item drops its leading space: "Waitlist (260)" */
+  gap: 0.3em; /* a flex item drops its leading space: "People (260)" */
   min-height: 36px;
   color: var(--color-text-heading-default);
   font-size: 16px;

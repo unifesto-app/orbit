@@ -235,6 +235,7 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
             photo: null,
             city: null,
             interests: null,
+            waitlistedAt: null,
             suspensionReason: null,
             newDevicePhoneAt: null,
             platformOwner: false,

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deviceOf, sourceOf } from "./prelaunch.ts";
+import { deviceOf, sourceOf } from "./visit.ts";
 
 const IG = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36 Instagram 300.0.0.1.1 Android";
 const LI = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 [LinkedInApp]/9.32.5491";
@@ -20,7 +20,7 @@ test("deviceOf names the app and system", () => {
 test("sourceOf prefers utm_source, then the referrer, then the in-app browser", () => {
   const s = (r: Parameters<typeof sourceOf>[0]) => sourceOf(r);
   assert.equal(s({ utm: { utm_source: "ig" } }), "Instagram");
-  assert.equal(s({ utm: { utm_source: "waitlist" } }), "Shared by a member");
+  assert.equal(s({ utm: { utm_source: "waitlist" } }), "Shared by a member"); // the old waitlist's share links
   assert.equal(s({ utm: { utm_source: "NewsLetter" } }), "newsletter");
   assert.equal(s({ referrer: "https://l.instagram.com/?u=x" }), "Instagram");
   assert.equal(s({ referrer: "https://t.co/" }), "X");

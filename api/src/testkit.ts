@@ -36,7 +36,7 @@ export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: 
   let clock = Date.now();
   const secret = "test-secret-that-is-at-least-32-characters";
   const sent: { to: Contact; code: string }[] = [];
-  const mails: { to: string; subject: string; html: string; text: string; replyTo?: string }[] = []; // the welcome emails (prelaunch.ts)
+  const mails: { to: string; subject: string; html: string; text: string; replyTo?: string }[] = []; // what deliver() and careers emailed
   const notices: Notice[] = [];
   const store = memoryStore(() => clock);
   const media = { files: memoryFiles(), url: "https://api.test/media" };

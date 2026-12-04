@@ -10,10 +10,8 @@ export type DashboardStats = {
   // People: accounts (deleted ones never count), sign-ups a day for the last 30 days, and who used the app or site:
   // distinct people in the activity log (as Analytics counts them): active today, in the last 7 IST days and the last 30.
   people?: { total: number; today: number; week: number; prevWeek: number; days: DayCount[]; active: { day: number; week: number; month: number } };
-  // People: the waitlist (prelaunch interest).
-  waitlist?: { total: number; today: number; week: number; prevWeek: number; days: DayCount[] };
   // People: heyorbit.in's own visit log, the last 7 days (a visitor is a visitor-day, as on the Website page).
-  website?: { visitors: number; views: number; joined: number };
+  website?: { visitors: number; views: number };
   // Hosts and events: hosts that aren't archived, verified ones, new this week; follows of them.
   hosts?: { total: number; verified: number; week: number; follows: number };
   // Hosts and events: published events still to come, published this week, drafts, cancelled ever.

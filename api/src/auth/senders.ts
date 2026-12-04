@@ -143,8 +143,7 @@ export function mimeMessage(p: { from: string; to: string; subject: string; html
   ].join("\r\n");
 }
 
-// Amazon SES, from Orbit's sending domain (EMAIL_FROM): sign-in codes (emailSender), the waitlist's welcome email
-// (prelaunch.ts) and notifications alike.
+// Amazon SES, from Orbit's sending domain (EMAIL_FROM): sign-in codes (emailSender) and notifications alike.
 export const sesMail =
   (c: { from: string; send: SesSend; sendRaw?: SesRawSend }): Mail =>
   async (email, m) => {

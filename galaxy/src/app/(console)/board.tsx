@@ -9,7 +9,7 @@ import d from "./dashboard.module.css";
 
 const n = (v: number) => v.toLocaleString("en-IN");
 
-// A card: a title, and a round link to the page behind it. No prefetch: opening Prelaunch, Website or Analytics is
+// A card: a title, and a round link to the page behind it. No prefetch: opening Website or Analytics is
 // written to the audit log.
 export function Card({ title, href, className, children }: { title: string; href?: string; className?: string; children: ReactNode }) {
   return (

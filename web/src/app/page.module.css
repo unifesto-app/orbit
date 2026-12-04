@@ -10,8 +10,7 @@
   overflow-x: clip;
 }
 
-/* Home's header over the panel: the wordmark, which scrolls away with the page (bare, it would sit on the words below).
-   The waitlist pill joins it at the corner as the page scrolls (.dock). */
+/* Home's header over the panel: the wordmark, which scrolls away with the page (bare, it would sit on the words below). */
 .bar {
   position: absolute;
   top: 12px;
@@ -26,7 +25,8 @@
   pointer-events: none;
 }
 
-/* The tab bar's dark glass (DARK_TINT, Charcoal at 70%) with the glass's hairline and top highlight; a pill. */
+/* The tab bar's dark glass (DARK_TINT, Charcoal at 70%) with the glass's hairline and top highlight; a pill (the store
+   badges). */
 .capsule {
   display: inline-flex;
   align-items: center;
@@ -55,30 +55,7 @@
   transform: scale(0.98);
 }
 
-/* The waitlist pill's row (dock.tsx): pulled up into the hero's foot, then held at the navbar's height (sticky, in the
-   whole page) while the script glides the pill to the corner. The anchor, just before it, is where the row would be. */
-.anchor {
-  display: block;
-  height: 0;
-  margin-top: -68px; /* the pill's 44 and the hero's 24 below it */
-}
-
-.dock {
-  position: sticky;
-  top: 12px;
-  z-index: 10;
-  display: flex;
-  justify-content: center;
-  height: 44px;
-  pointer-events: none;
-}
-
-.dock .capsule {
-  transition: border-color 0.2s; /* no transform easing: the glide follows the scroll exactly */
-  will-change: transform;
-}
-
-/* The wordmark on its own, no capsule (owner, 22 Nov 2026: "remove the card for orbit logo"), level with the pill. */
+/* The wordmark on its own, no capsule (owner, 22 Nov 2026: "remove the card for orbit logo"). */
 .home {
   display: flex;
   align-items: center;
@@ -92,12 +69,12 @@
   height: 22px;
 }
 
-/* The hero: the line in its orbits on the page's own Charcoal. The waitlist pill sits centred at its foot (.dock). */
+/* The hero: the line in its orbits on the page's own Charcoal; "Opening soon" at its foot until the stores are live. */
 .panel {
   display: grid;
   justify-items: center;
   gap: var(--orbit-space-big);
-  padding: 64px 16px 92px; /* room at the foot for the waitlist pill (dock.tsx): 24 + 44 + 24 */
+  padding: 64px 16px 24px;
   text-align: center;
 }
 
@@ -114,7 +91,7 @@
 
 .section {
   margin-top: 40px;
-  scroll-margin-top: 72px; /* clear of the pinned capsules when an answer jumps here */
+  scroll-margin-top: 24px;
 }
 
 
@@ -321,7 +298,7 @@
   }
 }
 
-/* The foot, as Account's: the 3D wordmark, then the way in. */
+/* The foot, as Account's: the 3D wordmark, then the store badges once they're live. */
 .end {
   display: grid;
   justify-items: center;

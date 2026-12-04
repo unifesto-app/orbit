@@ -5,6 +5,9 @@ import { z } from "zod";
 // and Galaxy later. The catalog is code, so the database holds only what changes at run time (switches, wording).
 // Galaxy can switch a kind's channels off and reword it, but never change its level.
 
+// Where people write to Orbit: the legal pages, and the reply-to on every email (owner, 18 Nov 2026: "Use hello@heyorbit.in").
+export const CONTACT = "hello@heyorbit.in";
+
 export const APPS = ["orbit", "launch", "station", "crew"] as const; // people app, Orbit Event Partner, Orbit Play Partner, Orbit Crew
 export type InboxApp = (typeof APPS)[number];
 

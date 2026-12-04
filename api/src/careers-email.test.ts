@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { WAITLIST_CONTACT } from "@orbit/contract";
+import { CONTACT } from "@orbit/contract";
 import { applicationEmail } from "./careers-email.ts";
 
 const site = "https://example.test";
@@ -25,5 +25,5 @@ test("the greeting takes a first name, never one with a dot", () => {
 test("the role link and reply address", () => {
   const m = mail("Asha Rao");
   assert.ok(m.text.includes(`${site}/careers/designer-abc123`));
-  assert.equal(m.replyTo, WAITLIST_CONTACT);
+  assert.equal(m.replyTo, CONTACT);
 });

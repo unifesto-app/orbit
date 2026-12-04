@@ -23,6 +23,7 @@ type PersonFile = Person & {
   suspensionReason: string | null;
   deletionDue: string | null;
   roomBarredAt: string | null;
+  waitlistedAt: string | null; // joined the old heyorbit.in waitlist, merged by phone (4 Dec 2026)
   review: boolean; // an App Store or Play reviewer's account (api/src/auth/review.ts)
   owner: boolean | null; // null, with staff, for viewers without Staff
   staff: StaffFeature[] | null;
@@ -85,6 +86,7 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
             ["Email", p.email && <>{p.email} {verified(p.emailVerified)}</>],
             ["Date of birth", p.dob && day(p.dob)],
             ["Gender", p.gender],
+            ...(p.waitlistedAt ? [["Waitlist", `On the waitlist since ${day(p.waitlistedAt)}`] as [string, string]] : []),
             ...(p.staff ? [["Staff access", p.owner ? "Platform owner" : p.staff.length ? p.staff.map((f) => FEATURE_NAMES[f]).join(", ") : "None"] as [string, string]] : []),
             ...(p.suspensionReason ? [["Suspended for", p.suspensionReason] as [string, string]] : []),
             ...(p.roomBarredAt ? [["Rooms", <Badge key="r" tone="error">{`Barred from rooms since ${day(p.roomBarredAt)}`}</Badge>] as [string, ReactNode]] : []),

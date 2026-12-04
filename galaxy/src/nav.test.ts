@@ -12,7 +12,7 @@ const hrefs = (staff: Staff | null) => [
 // Each feature opens the pages its API routes answer (requireFeature in api/src), and a section with none goes.
 test("navFor shows only the pages a staff member's features open", () => {
   const cases: [StaffFeature[], string[]][] = [
-    [["people"], ["/", "/analytics", "/website", "/prelaunch", "/users", "/notifications", "/careers", "/tickets", "/papers"]],
+    [["people"], ["/", "/analytics", "/website", "/users", "/notifications", "/careers", "/tickets", "/papers"]],
     [["staff"], ["/", "/users", "/staff", "/documents", "/tickets", "/papers"]],
     [["queues"], ["/", "/support", "/reports", "/rooms", "/tickets", "/papers"]],
     [["hosts"], ["/", "/requests", "/hosts", "/teams", "/events", "/check-in", "/venues", "/slot-holds", "/documents", "/tickets", "/papers"]],
@@ -29,7 +29,7 @@ test("navFor shows only the pages a staff member's features open", () => {
 
 test("the platform owner sees every page", () => {
   const owner = hrefs(as([], true));
-  assert.equal(owner.length, 29);
+  assert.equal(owner.length, 28);
   assert.deepEqual(hrefs(as(["people", "hosts", "queues", "money", "platform", "staff"])), owner);
 });
 

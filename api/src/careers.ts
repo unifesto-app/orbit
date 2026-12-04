@@ -61,7 +61,7 @@ export async function pruneApplications(db: Db, media: Media | undefined, now: n
 
 export function careersRoutes({ db, store, secret, media, proof, mail, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
-  // As the waitlist (prelaunch.ts): once Turnstile is set up, an apply without a good token is refused, whatever PROOF says.
+  // Once Turnstile is set up, an apply without a good token is refused, whatever PROOF says.
   const proven = proof ? proofs(proof.turnstile ? { ...proof, enforce: true } : proof, store) : null;
   const cap = bodyLimit({ maxSize: 16 * 1024, onError: (c) => invalid(c) });
   const staff = [signedIn(db, secret, now), requireFeature(db, now, "people")] as const;
@@ -108,7 +108,7 @@ export function careersRoutes({ db, store, secret, media, proof, mail, now = Dat
     const bytes = file instanceof File && file.size <= RESUME_MAX_BYTES ? new Uint8Array(await file.arrayBuffer()) : null;
     if (!bytes || Buffer.from(bytes.subarray(0, 5)).toString("latin1") !== "%PDF-") return fail(c, 400, "notPdf", "Attach your résumé as a PDF.");
     const exists = await db.select({ id: applications.id }).from(applications).where(and(eq(applications.openingId, opening.id), eq(applications.email, a.data.email)));
-    // Already applied: the same 204 as a new one, the first kept, so nobody can learn who applied (as the waitlist).
+    // Already applied: the same 204 as a new one, the first kept, so nobody can learn who applied.
     const dup = () => c.body(null, 204);
     if (exists.length) return dup();
     if (!media) return fail(c, 503, "notSetUp", "Uploads aren't working right now. Try again later.");

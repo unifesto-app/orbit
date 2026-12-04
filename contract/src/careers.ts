@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Tally } from "./prelaunch.ts";
+import type { Tally } from "./visit.ts";
 import { Text } from "./text.ts";
 
 // Careers (owner, 22 Nov 2026: "careers page at heyorbit.in/careers, link to galaxy", "Openings + applications"):
@@ -41,8 +41,7 @@ export type OpeningPage = OpeningCard & Pick<Opening, "pay" | "about" | "does" |
 
 // POST /public/openings/:slug/apply, multipart: these fields as text (an empty one counts as left out), `resume` (a
 // PDF up to RESUME_MAX_BYTES, read by its bytes, not its name) and `turnstile` (the page's Cloudflare token). 204,
-// also when that email has already applied for this opening (the first is kept), as the waitlist answers a number
-// already on it, so nobody can learn who applied.
+// also when that email has already applied for this opening (the first is kept), so nobody can learn who applied.
 // Links are http(s) only: staff click them.
 const WebLink = z
   .string()

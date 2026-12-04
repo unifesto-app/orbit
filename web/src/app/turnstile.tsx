@@ -16,9 +16,8 @@ declare global {
   }
 }
 
-// Cloudflare Turnstile, as on Galaxy's login (galaxy/src/app/login/form.tsx): every waitlist code send and every job
-// application carries one of its tokens and the API checks it, so a script can't pump Orbit's WhatsApp or fill the
-// careers inbox through this site. It shows only when Cloudflare wants a click. A send waits for the token (up to 30 seconds; at once without one if the widget errs or its
+// Cloudflare Turnstile, as on Galaxy's login (galaxy/src/app/login/form.tsx): every job application carries one of its
+// tokens and the API checks it, so a script can't fill the careers inbox through this site. It shows only when Cloudflare wants a click. A send waits for the token (up to 30 seconds; at once without one if the widget errs or its
 // script can't load), and a token works once. Without a site key (a laptop) there's no widget, and sends go without one.
 // ponytail: a copy of Galaxy's hook; one shared package if Galaxy and the site ever need to change it together.
 export function useTurnstile(siteKey?: string) {
