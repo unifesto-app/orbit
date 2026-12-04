@@ -6606,6 +6606,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "fields": {
+          "name": "fields",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
         "body": {
           "name": "body",
           "type": "text",

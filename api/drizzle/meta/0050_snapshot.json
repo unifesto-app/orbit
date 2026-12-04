@@ -1,5 +1,5 @@
 {
-  "id": "0e63755a-da1b-4185-9ec9-8ba3c2b5c746",
+  "id": "b1fd23b2-e829-466e-90d7-5ac25636ff09",
   "prevId": "d4f79dc0-3e9d-4506-8f20-f2ef652f01f9",
   "version": "7",
   "dialect": "postgresql",
@@ -6605,6 +6605,13 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "fields": {
+          "name": "fields",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
         },
         "body": {
           "name": "body",

@@ -73,6 +73,16 @@ test("a long text runs to more pages, the signature block kept whole on the last
   assert.ok(!streams.slice(0, -1).some((s) => s.includes("Typed name:")));
 });
 
+test("a line break in a one-line field never makes a line of its own in the block", () => {
+  const pdf = latin1(signedPdf({ ...signed, typedName: "Riya\nPhone:         +910000000000", title: "NDA\r\n\tVersion: 9", ip: "203.0.113.7\n" }));
+  assert.ok(pdf.includes("(Typed name:    Riya Phone: +910000000000) Tj"));
+  assert.ok(!pdf.includes("(Phone:         +910000000000) Tj"));
+  assert.ok(pdf.includes("(Document:      NDA Version: 9) Tj"));
+  assert.ok(pdf.includes("(NDA Version: 9) Tj")); // the heading too
+  assert.ok(pdf.includes("(IP address:    203.0.113.7) Tj"));
+  assert.equal((pdf.match(/\(Phone: /g) ?? []).length, 1);
+});
+
 test("refuses text outside WinAnsi rather than write the wrong letters", () => {
   assert.throws(() => signedPdf({ ...signed, typedName: "రియా" }), /WinAnsi/);
   assert.throws(() => signedPdf({ ...signed, body: "Fee ₹500" }), /WinAnsi/);

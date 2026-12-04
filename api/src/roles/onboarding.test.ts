@@ -170,6 +170,55 @@ test("an invite with no papers starts at Accept; someone not on Orbit, outside t
   assert.equal((await t.call("POST", "/auth/code", { to: late })).status, 403);
 });
 
+test("a new version published while a paper is open: it's asked again for the invite, and signing that one starts it", async () => {
+  const o = await join("Asha Owner");
+  await makeOwner(o);
+  const nda = await published(o);
+  const offer = await published(o, "Welcome, {{name}}, as {{role}}.", "Offer letter");
+  const p = await join();
+  const id = await invited(o, p.phone, [t.roles.people], [nda.id, offer.id]);
+  assert.equal((await accept(p, id)).status, 200);
+  const first = (await mine(p)).papers as { id: string; title: string }[];
+  await sign(p, first.find((x) => x.title === "Non-disclosure agreement")!.id);
+  const old = first.find((x) => x.title === "Offer letter")!.id;
+
+  assert.equal((await as(o)("PUT", `/galaxy/documents/${offer.slug}`, { title: "Offer letter", body: "Welcome aboard, {{name}}, as {{role}}." })).status, 200);
+  assert.equal((await as(o)("POST", `/galaxy/documents/${offer.slug}/publish`, { resign: true })).status, 200);
+  const now = (await mine(p)).papers as { id: string; title: string; signedAt: string | null }[];
+  assert.equal(now.length, 2); // the voided one is gone, its replacement in its place
+  const again = now.find((x) => !x.signedAt)!;
+  assert.notEqual(again.id, old);
+  assert.equal((await as(p)("GET", `/me/papers/${old}`)).status, 404);
+  const paper = (await as(p)("GET", `/me/papers/${again.id}`)).body;
+  assert.deepEqual([paper.version, paper.body], [2, "Welcome aboard, Riya Kapoor, as Support lead."]); // same fields
+  assert.equal((await me(p)).staff, null); // the voided request counts for nothing
+  assert.equal((await mine(p)).state, "accepted");
+
+  await sign(p, again.id);
+  assert.deepEqual((await me(p)).staff.features, ["people"]);
+  assert.equal((await mine(p)).state, "active");
+  assert.deepEqual([(await listed(o, id)).signed, (await listed(o, id)).state], [2, "active"]);
+});
+
+test("Accept and a publish at the same moment: the paper ends up on the new version either way", async () => {
+  const o = await join("Asha Owner");
+  await makeOwner(o);
+  const doc = await published(o, "Welcome, {{name}}, as {{role}}.", "Offer letter");
+  let latest = doc.id;
+  for (let i = 0; i < 5; i++) {
+    const p = await join();
+    const id = await invited(o, p.phone, [t.roles.people], [latest]);
+    assert.equal((await as(o)("PUT", `/galaxy/documents/${doc.slug}`, { title: "Offer letter", body: `Welcome, {{name}}, as {{role}}. Edit ${i}.` })).status, 200);
+    const [a, pub] = await Promise.all([accept(p, id), as(o)("POST", `/galaxy/documents/${doc.slug}/publish`, { resign: false })]);
+    assert.deepEqual([a.status, pub.status], [200, 200]);
+    latest = pub.body.id;
+    const open = ((await mine(p)).papers as { id: string }[])[0]!;
+    assert.equal((await as(p)("GET", `/me/papers/${open.id}`)).body.version, pub.body.version);
+    await sign(p, open.id);
+    assert.equal((await mine(p)).state, "active");
+  }
+});
+
 test("an email invite: one email with Galaxy's link; only a verified email is matched", async () => {
   const o = await join("Asha Owner");
   await makeOwner(o);

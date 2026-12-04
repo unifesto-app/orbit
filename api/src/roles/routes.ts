@@ -778,7 +778,9 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
         const [row] = await tx.update(staffInvites).set({ userId: u.id, acceptedAt: at() }).where(eq(staffInvites.id, inv.id)).returning();
         for (const p of fresh.papers) {
           const [d] = await tx.select({ slug: documents.slug }).from(documents).where(eq(documents.id, p.documentId));
-          // A version published since the invite went is the one signed.
+          // A version published since the invite went is the one signed. The slug's newest row is share-locked, as a
+          // publish locks it: one at the same moment waits for this step, then asks these papers again on its version.
+          await tx.select({ id: documents.id }).from(documents).where(eq(documents.slug, d!.slug)).orderBy(desc(documents.version)).limit(1).for("share");
           const latest = await latestOf(tx, d!.slug);
           const asked = await askToSign(tx, { documentId: latest.id, userId: u.id, fields: p.fields, by: fresh.invitedBy, at: at(), inviteId: fresh.id }, (a) => a === "staff");
           if ("error" in asked) throw new NotAsked(latest.title, asked.error[1]);
