@@ -25,7 +25,7 @@ const BROKEN: ApiError = { error: "server", message: "Something went wrong on ou
 export async function apiFetch<T>(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
-  o: { body?: unknown; access?: string; xff?: string | null } = {},
+  o: { body?: unknown; access?: string; xff?: string | null; ua?: string | null } = {},
 ): Promise<Result<T>> {
   // A FormData body (an upload) goes as it is, and fetch sets its content-type; anything else goes as JSON.
   const form = o.body instanceof FormData;
@@ -39,6 +39,8 @@ export async function apiFetch<T>(
         [CLIENT_HEADER]: "galaxy",
         // The API's rate limits read the visitor's address (api/src/http.ts, clientIp), never Galaxy's.
         ...(o.xff ? { "x-forwarded-for": o.xff } : {}),
+        // The browser's, as a signature records it (api/src/sign/routes.ts), never Galaxy's server's.
+        ...(o.ua ? { "user-agent": o.ua } : {}),
       },
       body: o.body === undefined ? undefined : form ? (o.body as FormData) : JSON.stringify(o.body),
       signal: AbortSignal.timeout(15_000),

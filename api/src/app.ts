@@ -36,6 +36,7 @@ import { analyticsRoutes } from "./analytics.ts";
 import { dashboardRoutes } from "./dashboard.ts";
 import { visitRoutes } from "./visits.ts";
 import { rolesRoutes } from "./roles/routes.ts";
+import { signRoutes } from "./sign/routes.ts";
 import { sesHookRoutes, unsubscribeRoutes } from "./email-hygiene.ts";
 
 export const VERSION = "0.0.0";
@@ -88,6 +89,7 @@ export function createApp(deps?: Deps) {
     app.route("/", dashboardRoutes(deps));
     app.route("/", analyticsRoutes(deps));
     app.route("/", unsubscribeRoutes(deps));
+    app.route("/", signRoutes(deps));
     if (deps.sesTopic) app.route("/", sesHookRoutes({ db: deps.db, topicArn: deps.sesTopic, now: deps.now }));
   }
 
