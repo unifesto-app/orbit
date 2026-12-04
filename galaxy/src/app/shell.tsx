@@ -3,17 +3,20 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import type { Staff } from "@orbit/contract";
+import { Suspense, use, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
-import { crumbFor, home, isActive, sections, tokens, type NavItem } from "./nav";
+import { crumbFor, home, isActive, navFor, opens, tokens, type NavItem } from "./nav";
 import wordmark from "./orbit-wordmark.svg";
 import styles from "./shell.module.css";
+import { PageHeader } from "./ui";
 import ui from "./ui.module.css";
 
 // Same breakpoint as the AWS console: below it the side nav is a drawer.
 const DESKTOP = "(min-width: 689px)";
 
-export function Shell({ children, account }: { children: ReactNode; account: ReactNode }) {
+// `staff`: the signed-in person's access, from the layout's one read of /me. The nav and the page wait for it.
+export function Shell({ children, account, staff }: { children: ReactNode; account: ReactNode; staff: Promise<Staff | null> }) {
   // Desktop always shows the side nav. Phones open it as a drawer over the
   // page: everything else goes inert, focus moves in, and returns on close.
   const [drawer, setDrawer] = useState(false);
@@ -81,16 +84,18 @@ export function Shell({ children, account }: { children: ReactNode; account: Rea
             <Icon name="angle-left" />
           </button>
         </div>
-        {/* usePathname suspends on dynamic routes that aren't prerendered, so
-            only the links wait for it; the rest of the shell stays static. */}
-        <Suspense fallback={<NavLinks path={null} onNavigate={closeDrawer} />}>
-          <ActiveNavLinks onNavigate={closeDrawer} />
+        {/* usePathname suspends on dynamic routes that aren't prerendered, and the links wait for the person's
+            access, so only the links wait; the rest of the shell stays static. */}
+        <Suspense fallback={null}>
+          <ActiveNavLinks staff={staff} onNavigate={closeDrawer} />
         </Suspense>
       </nav>
       <div className={styles.backdrop} onClick={closeDrawer} />
 
       <main id="main" className={styles.main} inert={drawer}>
-        {children}
+        <Suspense fallback={null}>
+          <Gate staff={staff}>{children}</Gate>
+        </Suspense>
       </main>
 
       <footer className={styles.footer} inert={drawer}>
@@ -101,17 +106,16 @@ export function Shell({ children, account }: { children: ReactNode; account: Rea
   );
 }
 
-function ActiveNavLinks({ onNavigate }: { onNavigate: () => void }) {
-  return <NavLinks path={usePathname()} onNavigate={onNavigate} />;
-}
-
-function NavLinks({ path, onNavigate }: { path: string | null; onNavigate: () => void }) {
+// Only what this person can open: their API answers the rest with a 404.
+function ActiveNavLinks({ staff, onNavigate }: { staff: Promise<Staff | null>; onNavigate: () => void }) {
+  const path = usePathname();
+  const s = use(staff);
   const link = (item: NavItem) => (
     <li key={item.href}>
       <Link
         href={item.href}
         className={styles.navLink}
-        aria-current={path !== null && isActive(item, path) ? "page" : undefined}
+        aria-current={isActive(item, path) ? "page" : undefined}
         onClick={onNavigate}
       >
         {item.label}
@@ -121,8 +125,8 @@ function NavLinks({ path, onNavigate }: { path: string | null; onNavigate: () =>
 
   return (
     <>
-      <ul className={styles.navList}>{link(home)}</ul>
-      {sections.map((section) => (
+      {opens(s, home) && <ul className={styles.navList}>{link(home)}</ul>}
+      {navFor(s).map((section) => (
         <details key={section.title} className={styles.section} open>
           <summary>
             <Icon name="angle-down" />
@@ -132,6 +136,26 @@ function NavLinks({ path, onNavigate }: { path: string | null; onNavigate: () =>
         </details>
       ))}
     </>
+  );
+}
+
+// One "No access" in place of the page for an account with no staff access (Dashboard opens to any feature), and for a
+// page none of the person's features opens, where the API would answer a 404 or an error. Paths outside the nav pass.
+function Gate({ staff, children }: { staff: Promise<Staff | null>; children: ReactNode }) {
+  const s = use(staff);
+  const item = crumbFor(usePathname());
+  if (opens(s, home) && (!item || opens(s, item))) return children;
+  return (
+    <div className={ui.page}>
+      <PageHeader
+        title="No access"
+        description={
+          opens(s, home)
+            ? "Your staff access doesn't open this page. The platform owner can grant it in Staff."
+            : "This account has no staff access to Galaxy. Sign out, or ask the platform owner for access."
+        }
+      />
+    </div>
   );
 }
 
