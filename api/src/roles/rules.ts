@@ -59,7 +59,7 @@ export type Invite = { invitedAt: Date; userId: string | null; acceptedAt: Date 
 // Where it stands. Signed is done: its grants say whether they're waiting. Lapsed: unsigned INVITE_DAYS after it went.
 export const inviteState = (i: Invite, now: number) =>
   i.endedAt ? i.endReason! : i.signedAt ? "signed" : i.invitedAt.getTime() + INVITE_DAYS * DAY <= now ? "lapsed" : i.acceptedAt ? "accepted" : "invited";
-const open = (i: Invite, now: number) => ["invited", "accepted"].includes(inviteState(i, now));
+export const inviteOpen = (i: Invite, now: number) => ["invited", "accepted"].includes(inviteState(i, now));
 
 // Inviting: a holder of Staff, never to themselves, the platform owner, an app review account, or someone who already
 // has, or waits for, every role it gives. `account`: the account holding the phone or email, if any.
@@ -88,14 +88,14 @@ export function acceptInviteRule(i: Invite, mine: boolean, now: number): { ok: t
 // Declining: the person, until it's signed.
 export function declineRule(i: Invite, mine: boolean, now: number): { ok: true } | No<"notFound" | "notOpen"> {
   if (!mine) return { ok: false, error: "notFound" };
-  return open(i, now) ? { ok: true } : { ok: false, error: "notOpen" };
+  return inviteOpen(i, now) ? { ok: true } : { ok: false, error: "notOpen" };
 }
 
 // Withdrawing: any holder of Staff but the person it's for (who declines instead), until it's signed.
 export function withdrawRule(actor: Actor, i: Invite, now: number): { ok: true } | No<"forbidden" | "self" | "notOpen"> {
   if (!holds(actor, "staff")) return { ok: false, error: "forbidden" };
   if (i.userId === actor.id) return { ok: false, error: "self" };
-  return open(i, now) ? { ok: true } : { ok: false, error: "notOpen" };
+  return inviteOpen(i, now) ? { ok: true } : { ok: false, error: "notOpen" };
 }
 
 // Suspending or closing an account, or lifting it: People; never yourself or the platform owner; a staff account

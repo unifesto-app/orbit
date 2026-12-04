@@ -6,7 +6,7 @@ import { auditLog, hosts, signatures, staffGrants, staffInvites, staffRoles, tea
 import type { User } from "../auth/sessions.ts";
 import { type Env, fail, isUuid, type Notify } from "../http.ts";
 import { ownerOnly } from "../hosts/rules.ts";
-import { type Actor, addRule, holds, INVITE_DAYS, inviteState } from "./rules.ts";
+import { type Actor, addRule, holds, INVITE_DAYS, inviteOpen, inviteState } from "./rules.ts";
 
 // `ownerOnly` for queries: an archived host, or one archived and then suspended. `is not distinct from` keeps it
 // true or false when lift_to is null.
@@ -189,6 +189,15 @@ export async function papersDone(tx: Tx, inviteId: string, userId: string, at: D
   const [signed] = await tx.select({ n: count() }).from(signatures).where(and(eq(signatures.inviteId, inv.id), isNotNull(signatures.signedAt)));
   return signed!.n >= inv.papers.length ? startInvite(tx, inv, at, notify) : null;
 }
+
+// Whether an invite still takes papers (askToSign, sign/routes.ts: Accept, and a publish asking a paper again), held so
+// till the caller commits. Shared, after the paper's own rows, as a sign takes them: a withdraw locks the invite first
+// but never waits on a paper (endInvite skips a locked one), so it waits for this step and then voids the paper asked
+// here, or this waits for it and asks nothing.
+export const inviteStillOpen = async (tx: Tx, id: string, at: Date) => {
+  const [inv] = await tx.select().from(staffInvites).where(eq(staffInvites.id, id)).for("share");
+  return !!inv && inviteOpen(inv, at.getTime());
+};
 
 // Whether a phone or email gets a code while the opening gate is a list (auth/codes.ts): it has a staff invite that's
 // open, or that it signed, so a new staff member can sign in again later.

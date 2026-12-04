@@ -26,7 +26,7 @@ import type { Db } from "../db/index.ts";
 import { auditLog, documents, hosts, signatures, users } from "../db/schema.ts";
 import { fail, invalid, ipOf, isUuid, listPage, parse, signedIn, taken, type Tx } from "../http.ts";
 import { tellWaiting } from "../broadcasts.ts";
-import { onHost, papersDone, requireFeature, type StaffEnv } from "../roles/access.ts";
+import { inviteStillOpen, onHost, papersDone, requireFeature, type StaffEnv } from "../roles/access.ts";
 import { holds } from "../roles/rules.ts";
 import { signedPdf } from "./pdf.ts";
 import { askIssue, fill, isCurrent, istDay, notWinAnsi, publishIssue } from "./rules.ts";
@@ -108,6 +108,8 @@ export async function askToSign(
     return { error: [400, "blank", filled.missing.includes("name") ? "They have no name on their account yet. Give the name to put on the paper." : `Fill in {{${filled.missing[0]}}}.`] };
   const bad = notWinAnsi(filled.body);
   if (bad) return { error: [400, "unsupported", `Filled in, the text has ${bad}, which a signed copy can't hold yet. Give the name, role or host's name in Latin letters.`] };
+  // A staff invite's paper only while the invite is open: one withdrawn, declined or lapsed meanwhile takes no more.
+  if (b.inviteId && !(await inviteStillOpen(tx, b.inviteId, b.at))) return { error: [409, "inviteEnded", "Their staff invite has ended."] };
   // One open request per person, version and host (the index signatures_one_open): one already there, or asked at the
   // same moment (this insert waits for it), and nothing is written.
   const [row] = await tx
@@ -464,6 +466,10 @@ export function signRoutes({ db, store, send, notify, secret, now = Date.now, co
     const r = await mine(c);
     if (!r) return nothing(c);
     if (r.s.signedAt) return fail(c, 409, "signed", "You've signed this already.");
+    // A staff invite's paper starts staff access: not for an account set to be deleted. It also keeps this signing (its
+    // paper, then the account, in papersDone) from meeting the deletion run (the account, then its papers): the run
+    // takes only accounts this refuses.
+    if (r.s.inviteId && c.var.user.deletionDueAt) return fail(c, 409, "leaving", "Your account is set to be deleted. Keep it in the Orbit app, then sign.");
     const bad = notWinAnsi(b.name);
     if (bad) return fail(c, 400, "invalid", `Your name has ${bad}, which a signed copy can't hold yet. Type it in Latin letters.`);
     const u = c.var.user;

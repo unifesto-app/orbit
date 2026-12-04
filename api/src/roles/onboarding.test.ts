@@ -1,10 +1,10 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { StaffFeature } from "@orbit/contract";
 import { runDeletions } from "../auth/deletion.ts";
 import { testApp } from "../testkit.ts";
-import { auditLog, staffGrants, staffInvites, staffRoles, users } from "../db/schema.ts";
+import { auditLog, documents, signatures, staffGrants, staffInvites, staffRoles, users } from "../db/schema.ts";
 
 // Staff onboarding (Galaxy staff plan, PR 8): invite by phone or email, accept, sign the papers, roles start.
 
@@ -73,6 +73,12 @@ const sign = async (u: P, id: string) => {
 const listed = async (by: P, id: string) => ((await as(by)("GET", "/galaxy/staff/invites")).body as { id: string; state: string; signed: number }[]).find((i) => i.id === id)!;
 const audits = (action: string) => t.db.select().from(auditLog).where(eq(auditLog.action, action));
 const grantsOf = (u: P) => t.db.select().from(staffGrants).where(eq(staffGrants.userId, u.me.id));
+// Till a statement on the test database waits for a lock (one held by the test), or 3 s.
+const lockWait = async () => {
+  const waits = async () => (await t.db.execute(sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`)).length > 0;
+  for (let i = 0; i < 300 && !(await waits()); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(await waits());
+};
 
 test("the owner's invite: no access before the last signature, access at it", async () => {
   const o = await join("Asha Owner");
@@ -217,6 +223,90 @@ test("Accept and a publish at the same moment: the paper ends up on the new vers
     await sign(p, open.id);
     assert.equal((await mine(p)).state, "active");
   }
+
+  // The same, in a set order: a publish holds every version (as it locks them, newest first) while Accept runs. Accept
+  // waits for it, then asks the version it published.
+  const p = await join();
+  const id = await invited(o, p.phone, [t.roles.people], [latest]);
+  assert.equal((await as(o)("PUT", `/galaxy/documents/${doc.slug}`, { title: "Offer letter", body: "Welcome, {{name}}, as {{role}}. Last edit." })).status, 200);
+  let a!: ReturnType<typeof accept>;
+  await t.db.transaction(async (tx) => {
+    await tx.select().from(documents).where(eq(documents.slug, doc.slug)).orderBy(desc(documents.version)).for("update");
+    a = accept(p, id);
+    await lockWait();
+    await tx.update(documents).set({ publishedAt: new Date(t.now()), publishedBy: o.me.id }).where(and(eq(documents.slug, doc.slug), isNull(documents.publishedAt)));
+  });
+  assert.equal((await a).status, 200);
+  const open = ((await mine(p)).papers as { id: string }[])[0]!;
+  assert.equal((await as(p)("GET", `/me/papers/${open.id}`)).body.version, 7);
+});
+
+test("a publish while its invite ends: the paper is only voided, never asked again for it", async () => {
+  const o = await join("Asha Owner");
+  await makeOwner(o);
+  const doc = await published(o, "Welcome, {{name}}, as {{role}}.", "Offer letter");
+  const publish = async (i: number) => {
+    assert.equal((await as(o)("PUT", `/galaxy/documents/${doc.slug}`, { title: "Offer letter", body: `Welcome, {{name}}, as {{role}}. Edit ${i}.` })).status, 200);
+    return as(o)("POST", `/galaxy/documents/${doc.slug}/publish`, { resign: false });
+  };
+  const open = async (u: P) => ((await as(u)("GET", "/me/papers")).body.papers as unknown[]).length;
+  const why = async (paper: string) => (await audits("signatures.void")).find((a) => (a.data as { id: string }).id === paper)?.reason;
+  const ended = "not asked again: Their staff invite has ended.";
+
+  // Withdrawn while the publish holds its paper: the withdraw skipped that paper (endInvite) and holds the invite, so
+  // the publish waits for it, then finds it ended.
+  const p = await join();
+  const id = await invited(o, p.phone, [t.roles.people], [doc.id]);
+  assert.equal((await accept(p, id)).status, 200);
+  const old = (await mine(p)).papers[0].id;
+  let pub!: ReturnType<typeof publish>;
+  await t.db.transaction(async (tx) => {
+    await tx.select().from(staffInvites).where(eq(staffInvites.id, id)).for("update");
+    pub = publish(1);
+    await lockWait();
+    await tx.update(staffInvites).set({ endedAt: new Date(t.now()), endedBy: o.me.id, endReason: "withdrawn" }).where(eq(staffInvites.id, id));
+  });
+  const v2 = await pub;
+  assert.equal(v2.status, 200);
+  assert.equal(await open(p), 0);
+  assert.equal(await why(old), `Replaced by version 2, ${ended}`);
+
+  // Lapsed with its paper open.
+  const q = await join();
+  const late = await invited(o, q.phone, [t.roles.people], [v2.body.id]);
+  assert.equal((await accept(q, late)).status, 200);
+  const paper = (await mine(q)).papers[0].id;
+  t.tick(14 * DAY);
+  assert.equal((await publish(2)).status, 200);
+  assert.equal(await open(q), 0);
+  assert.equal(await why(paper), `Replaced by version 3, ${ended}`);
+});
+
+test("an account set to be deleted can't accept an invite or sign its papers, until it's kept", async () => {
+  const o = await join("Asha Owner");
+  await makeOwner(o);
+  const doc = await published(o);
+  const p = await join();
+  const q = await join();
+  const id = await invited(o, p.phone, [t.roles.people]);
+  const other = await invited(o, q.phone, [t.roles.people], [doc.id]);
+  assert.equal((await accept(q, other)).status, 200);
+  const paper = (await mine(q)).papers[0].id;
+  const leaving = (due: Date | null) => t.db.update(users).set({ deletionRequestedAt: due, deletionDueAt: due }).where(inArray(users.id, [p.me.id, q.me.id]));
+  await leaving(new Date(t.now() + 30 * DAY));
+
+  const r = await accept(p, id);
+  assert.deepEqual([r.status, r.body.error], [409, "leaving"]);
+  t.tick(31_000);
+  assert.equal((await as(q)("POST", `/me/papers/${paper}/code`)).status, 200);
+  const s = await as(q)("POST", `/me/papers/${paper}`, { name: "Riya Kapoor", code: t.lastCode(q.phone) });
+  assert.deepEqual([s.status, s.body.error], [409, "leaving"]);
+  assert.equal((await mine(q)).state, "accepted");
+
+  await leaving(null);
+  assert.equal((await accept(p, id)).status, 200);
+  await sign(q, paper);
+  assert.deepEqual([(await mine(p)).state, (await mine(q)).state], ["active", "active"]);
 });
 
 test("an email invite: one email with Galaxy's link; only a verified email is matched", async () => {
@@ -343,17 +433,22 @@ test("the last signature and a withdraw at the same moment: one wins, whole, and
   }
 });
 
-test("a deleted account's staff invites end, and keep no contact", async () => {
+test("a deleted account's staff invites end, and keep no contact; its unsigned papers go", async () => {
   const o = await join("Asha Owner");
   await makeOwner(o);
+  const doc = await published(o);
   const p = await join();
+  const q = await join();
   const id = await invited(o, p.phone, [t.roles.people]);
-  assert.equal((await as(p)("POST", "/me/deletion")).status, 200);
+  const took = await invited(o, q.phone, [t.roles.people], [doc.id]);
+  assert.equal((await accept(q, took)).status, 200);
+  for (const u of [p, q]) assert.equal((await as(u)("POST", "/me/deletion")).status, 200);
   t.tick(30 * DAY + 60_000);
   await runDeletions(t.db, t.notify, t.now());
-  const [row] = await t.db.select().from(staffInvites).where(eq(staffInvites.id, id));
-  assert.deepEqual([row!.contact, row!.endReason], ["deleted", "deleted"]);
+  const rows = await t.db.select().from(staffInvites).where(inArray(staffInvites.id, [id, took]));
+  assert.deepEqual(rows.map((r) => [r.contact, r.endReason]), [["deleted", "deleted"], ["deleted", "deleted"]]);
   assert.equal((await listed(o, id)).state, "deleted");
+  assert.equal((await t.db.select().from(signatures).where(eq(signatures.inviteId, took))).length, 0);
 });
 
 test("who may be invited, with what", async () => {

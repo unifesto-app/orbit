@@ -92,6 +92,7 @@ const ERRORS: Record<string, [403 | 404 | 409, string]> = {
   invited: [409, "There's already an open invite to them. Withdraw it to send a new one."],
   inviteLapsed: [409, "This invite lapsed after 14 days. Ask for a new one."],
   inviteGone: [409, "This invite can't be accepted any more. Ask for a new one."],
+  leaving: [409, "Your account is set to be deleted. Keep it in the Orbit app, then accept."],
 };
 const refuse = (c: Context, error: string) => fail(c, ERRORS[error]![0], error, ERRORS[error]![1]);
 
@@ -764,6 +765,9 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
     const ok = acceptInviteRule(inv, mineInvite(u, inv), now());
     if (!ok.ok) return refuse(c, ok.error === "lapsed" ? "inviteLapsed" : ok.error);
     if (isReview(u)) return refuse(c, "reviewAccount");
+    // Not while their account is set to be deleted (askToSign refuses the papers too), so the deletion run, which locks
+    // the account and then its invites, never meets this step, which locks the invite and then the account.
+    if (u.deletionDueAt) return refuse(c, "leaving");
     // Nobody signs for an invite that couldn't start: the inviter's add, as if now. Again when it starts.
     const [inviter] = await db.select().from(users).where(eq(users.id, inv.invitedBy));
     const add = addRule(await actorOf(db, inviter!, now()), { id: u.id, owner: u.platformOwner }, now());
@@ -779,7 +783,9 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
         for (const p of fresh.papers) {
           const [d] = await tx.select({ slug: documents.slug }).from(documents).where(eq(documents.id, p.documentId));
           // A version published since the invite went is the one signed. The slug's newest row is share-locked, as a
-          // publish locks it: one at the same moment waits for this step, then asks these papers again on its version.
+          // publish locks it first: one at the same moment waits for this step, then asks these papers again on its
+          // version; or this waits for it and reads its version below. (askToSign's own lock, on the version it's given,
+          // would wait and then find a newer one out.)
           await tx.select({ id: documents.id }).from(documents).where(eq(documents.slug, d!.slug)).orderBy(desc(documents.version)).limit(1).for("share");
           const latest = await latestOf(tx, d!.slug);
           const asked = await askToSign(tx, { documentId: latest.id, userId: u.id, fields: p.fields, by: fresh.invitedBy, at: at(), inviteId: fresh.id }, (a) => a === "staff");
@@ -795,6 +801,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
     } catch (e) {
       if (!(e instanceof NotAsked)) throw e;
       if (e.code === "asked") return fail(c, 409, "asked", `You already have ${e.title} to sign in My papers. Sign it, then accept this invite.`);
+      if (e.code === "leaving") return refuse(c, "leaving"); // set to be deleted since the check above
       return fail(c, 409, "cantAccept", "This invite needs a change by whoever sent it. Ask them for a new one.");
     }
   });

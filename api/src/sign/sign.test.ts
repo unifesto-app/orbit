@@ -425,11 +425,13 @@ test("publish voids open requests on earlier versions and asks again on the new 
   await as(s)("POST", "/galaxy/documents", { slug, audience: "staff", title: "NDA", body: "I, {{name}}, agree." });
   const v1 = (await as(s)("POST", `/galaxy/documents/${slug}/publish`, { resign: false })).body as { id: string };
   const pOld = await ask(s, v1.id, p, { fields: { name: "Riya K", role: "Intern" } });
-  // A staff invite's paper (PR 8): one already ended, so signing it starts nothing here.
+  // A staff invite's paper (PR 8), one of two, so signing it starts nothing here. (An ended invite's isn't asked again:
+  // onboarding.test.ts.)
   const at = new Date(t.now());
+  const two = [v1.id, v1.id].map((documentId) => ({ documentId, fields: {} }));
   const [inv] = await t.db
     .insert(staffInvites)
-    .values({ contact: p.phone, userId: p.me.id, roleIds: [t.roles.people], papers: [], reason: "Joining", invitedBy: s.me.id, invitedAt: at, endedAt: at, endedBy: s.me.id, endReason: "withdrawn" })
+    .values({ contact: p.phone, userId: p.me.id, roleIds: [t.roles.people], papers: two, reason: "Joining", invitedBy: s.me.id, invitedAt: at, acceptedAt: at })
     .returning();
   const invite = inv!.id;
   await t.db.update(signatures).set({ inviteId: invite }).where(eq(signatures.id, pOld));
