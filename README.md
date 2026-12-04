@@ -39,11 +39,11 @@ The API's tests need a Postgres: `createdb orbit_test` locally, or set `TEST_DAT
   - `REVIEW_CODE` and `REVIEW_EMAILS`: App Store and Play reviewers' sign-in (api/src/auth/review.ts). A 6-digit code and up to three emails, in order Orbit's, Event Partner's, Play Partner's reviewer. Those emails take that code and nothing is sent; the API makes their accounts (Event Partner's with a private demo host, Play Partner's with a private demo venue) at every start. Unset both to turn it off.
   - Off production, a channel without its settings prints codes to the API's log instead.
 
-## PM board and Claude Code
+## Tickets and Claude Code
 
-Galaxy's PM board (`/pm-board`, for staff with the Platform feature) and Claude Code share one board through the API (`api/src/pm`). Claude Code reaches it as the MCP server `orbit-pm` at `https://api.heyorbit.in/pm/mcp`.
+Galaxy's Tickets (`/tickets`, once the PM board at `/pm-board`, for any staff member) and Claude Code share one board through the API (`api/src/pm`). Claude Code reaches it as the MCP server `orbit-pm` at `https://api.heyorbit.in/pm/mcp`.
 
-- To connect a computer, the platform owner makes a token in Galaxy, PM board, Connect Claude, and runs the command shown there once:
+- To connect a computer, the platform owner makes a token in Galaxy, Tickets, Connect Claude, and runs the command shown there once:
 
   ```bash
   claude mcp add --scope user --transport http orbit-pm https://api.heyorbit.in/pm/mcp --header "Authorization: Bearer <token>"

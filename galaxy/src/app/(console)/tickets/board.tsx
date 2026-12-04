@@ -1,6 +1,6 @@
 "use client";
 
-import { PM_STATUSES, type PmStatus, type PmTaskRow, type PmTrack } from "@orbit/contract";
+import { type PmBoard, type PmPriority, PM_STATUSES, type PmStatus, type PmTaskRow } from "@orbit/contract";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState } from "react";
 import { Alert, Badge, ui } from "../../ui";
@@ -22,16 +22,18 @@ export const STATUS_NAMES: Record<PmStatus, string> = {
   PARKED: "Parked",
   DROPPED: "Dropped",
 };
+export const PRIORITY_NAMES: Record<PmPriority, string> = { low: "Low", normal: "Normal", high: "High", urgent: "Urgent" };
 const FLOW: PmStatus[] = ["PLANNED", "NEXT", "IN_PROGRESS", "BLOCKED", "IN_REVIEW", "DONE"];
 const SHELVED: PmStatus[] = ["PARKED", "DROPPED"];
 const CLOSED: PmStatus[] = ["DONE", "PARKED", "DROPPED"];
 
-export function Board({ tracks, tasks, today }: { tracks: PmTrack[]; tasks: PmTaskRow[]; today: string }) {
+export function Board({ tracks, tasks, staff, teams, today, me }: PmBoard & { today: string; me: string }) {
   const router = useRouter();
   const [shown, move] = useOptimistic(tasks, (all, m: { key: string; status: PmStatus }) => all.map((t) => (t.key === m.key ? { ...t, status: m.status } : t)));
   const [q, setQ] = useState("");
   const [track, setTrack] = useState<string | null>(null);
   const [shelved, setShelved] = useState(false);
+  const [mine, setMine] = useState(false);
   const [error, setError] = useState<string>();
   const [said, setSaid] = useState(""); // read out by screen readers after a move
   const [open, setOpen] = useState<string | null>(null); // a task key, or "" for a new task
@@ -50,7 +52,10 @@ export function Board({ tracks, tasks, today }: { tracks: PmTrack[]; tasks: PmTa
   const rank = Object.fromEntries(tracks.map((t, i) => [t.key, i]));
   const needle = q.trim().toLowerCase();
   const visible = shown.filter(
-    (t) => (!track || t.track === track) && (!needle || [t.key, t.title, t.owner ?? "", ...t.labels].some((s) => s.toLowerCase().includes(needle))),
+    (t) =>
+      (!track || t.track === track) &&
+      (!mine || t.assignee?.id === me) &&
+      (!needle || [t.key, t.title, t.owner ?? "", t.assignee?.name ?? "", t.team?.name ?? "", ...t.labels].some((s) => s.toLowerCase().includes(needle))),
   );
   // Done, newest first; the rest by due date, then the tracks' order, then their own.
   const byDue = (a: PmTaskRow, b: PmTaskRow) =>
@@ -74,7 +79,7 @@ export function Board({ tracks, tasks, today }: { tracks: PmTrack[]; tasks: PmTa
   return (
     <>
       <div className={ui.row}>
-        <input className={ui.input} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by key, title, owner or label" aria-label="Filter tasks" />
+        <input className={ui.input} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by key, title, owner, assignee, team or label" aria-label="Filter tasks" />
         <button type="button" className={`${ui.btn} ${ui.primary}`} onClick={() => setOpen("")}>
           New task
         </button>
@@ -84,6 +89,9 @@ export function Board({ tracks, tasks, today }: { tracks: PmTrack[]; tasks: PmTa
         </button>
         <label className={ui.row}>
           <input type="checkbox" checked={shelved} onChange={(e) => setShelved(e.target.checked)} /> Show parked and dropped
+        </label>
+        <label className={ui.row}>
+          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Mine
         </label>
       </div>
 
@@ -155,7 +163,9 @@ export function Board({ tracks, tasks, today }: { tracks: PmTrack[]; tasks: PmTa
                     )}
                     <div className={styles.cardFoot}>
                       <span className={ui.secondary}>
-                        {[t.owner, t.dueDate && `Due ${t.dueDate}`].filter(Boolean).join(" · ")}
+                        {[t.priority !== "normal" && PRIORITY_NAMES[t.priority], t.assignee && (t.assignee.name ?? "Unnamed"), t.owner, t.dueDate && `Due ${t.dueDate}`]
+                          .filter(Boolean)
+                          .join(" · ")}
                         {t.dueDate && t.dueDate < today && !CLOSED.includes(t.status) && <Badge tone="error">Overdue</Badge>}
                       </span>
                       <select className={styles.status} value={t.status} aria-label={`Status of ${t.key}`} onChange={(e) => change(t.key, e.target.value as PmStatus)}>
@@ -174,7 +184,7 @@ export function Board({ tracks, tasks, today }: { tracks: PmTrack[]; tasks: PmTa
         })}
       </div>
 
-      {open !== null && <TaskDialog taskKey={open || null} tracks={tracks} tasks={shown} defaultTrack={track ?? tracks[0]?.key ?? ""} onClose={() => setOpen(null)} />}
+      {open !== null && <TaskDialog taskKey={open || null} tracks={tracks} tasks={shown} staff={staff} teams={teams} defaultTrack={track ?? tracks[0]?.key ?? ""} onClose={() => setOpen(null)} />}
     </>
   );
 }

@@ -107,7 +107,8 @@ export const sections: { title: string; items: NavItem[] }[] = [
       // heyorbit.in/careers' openings and who applied (owner, 22 Nov 2026: "careers page at heyorbit.in/careers, link
       // to galaxy").
       { label: "Careers", href: "/careers", needs: ["people"] },
-      { label: "PM board", href: "/pm-board", needs: ["platform"] },
+      // Internal tickets, once the PM board, for any staff member (Galaxy staff plan, PR 6); Connect Claude is the owner's.
+      { label: "Tickets", href: "/tickets", needs: [...STAFF_FEATURES] },
       // The person's own papers to read and sign (GET /me/papers), for every account.
       { label: "My papers", href: "/papers", needs: [] },
     ],

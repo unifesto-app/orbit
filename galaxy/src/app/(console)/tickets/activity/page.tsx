@@ -8,7 +8,7 @@ import { PmHeader } from "../tabs";
 
 // Every change to the board and every note, newest first, from Galaxy and from Claude Code alike (API:
 // GET /galaxy/pm/activity). Messages are partly Claude's, so they're plain text.
-export const metadata: Metadata = { title: "PM activity" };
+export const metadata: Metadata = { title: "Tickets activity" };
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });

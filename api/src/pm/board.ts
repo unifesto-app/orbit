@@ -3,8 +3,9 @@ import { cleanLabels, type PmActivity, type PmBoard, type PmStatus, type PmTask,
 import { isSuspended } from "../auth/sessions.ts";
 import { randomToken, sha256 } from "../auth/tokens.ts";
 import type { Db } from "../db/index.ts";
-import { auditLog, pmActivity, pmTasks, pmTokens, pmTracks, users } from "../db/schema.ts";
+import { auditLog, pmActivity, pmTasks, pmTokens, pmTracks, staffGrants, staffRoles, users } from "../db/schema.ts";
 import { taken } from "../http.ts";
+import { started } from "../roles/access.ts";
 
 // The PM board, shared by Galaxy's routes and the MCP endpoint (routes.ts, mcp.ts), so both write the same rows and
 // every change carries who made it. Ported from Unifesto's board (backend/src/pm), with its races and leaks fixed.
@@ -34,9 +35,16 @@ const rowCols = {
   labels: pmTasks.labels,
   sortOrder: pmTasks.sortOrder,
   updatedAt: pmTasks.updatedAt,
+  priority: pmTasks.priority,
+  assigneeId: pmTasks.assigneeId,
+  assigneeName: users.name,
+  roleId: pmTasks.roleId,
+  teamName: staffRoles.name,
 };
-type Row = { key: string; trackKey: string; title: string; status: PmStatus; owner: string | null; dueDate: string | null; labels: string[]; sortOrder: number; updatedAt: Date };
-const row = (t: Row): PmTaskRow => ({
+// Rows with their assignee's and team's names.
+const rows = (db: Db | Tx) =>
+  db.select(rowCols).from(pmTasks).leftJoin(users, eq(users.id, pmTasks.assigneeId)).leftJoin(staffRoles, eq(staffRoles.id, pmTasks.roleId)).$dynamic();
+const row = (t: Awaited<ReturnType<typeof rows>>[number]): PmTaskRow => ({
   key: t.key,
   track: t.trackKey,
   title: t.title,
@@ -46,15 +54,40 @@ const row = (t: Row): PmTaskRow => ({
   labels: t.labels,
   sortOrder: t.sortOrder,
   updatedAt: t.updatedAt.toISOString(),
+  assignee: t.assigneeId ? { id: t.assigneeId, name: t.assigneeName } : null,
+  team: t.roleId ? { id: t.roleId, name: t.teamName! } : null,
+  priority: t.priority,
 });
+const one = async (db: Db | Tx, key: string) => row((await rows(db).where(eq(pmTasks.key, key)))[0]!);
+
+// Current staff, whom a task can be assigned to: the platform owner, and anyone with a started grant of an open role
+// (every role holds at least one permission), not deleted or suspended. `id` narrows it to one person.
+const staffOf = async (db: Db | Tx, at: Date, id?: string) =>
+  (
+    await db
+      .selectDistinct({ id: users.id, name: users.name, suspendedAt: users.suspendedAt, suspendedUntil: users.suspendedUntil })
+      .from(users)
+      .leftJoin(staffGrants, eq(staffGrants.userId, users.id))
+      .leftJoin(staffRoles, eq(staffRoles.id, staffGrants.roleId))
+      .where(and(id ? eq(users.id, id) : undefined, isNull(users.deletedAt), or(eq(users.platformOwner, true), started(at))))
+      .orderBy(asc(users.name))
+  )
+    .filter((u) => !isSuspended(u, at.getTime()))
+    .map(({ id, name }) => ({ id, name }));
+const teamsOf = (db: Db | Tx, id?: string) =>
+  db
+    .select({ id: staffRoles.id, name: staffRoles.name })
+    .from(staffRoles)
+    .where(and(id ? eq(staffRoles.id, id) : undefined, isNull(staffRoles.endedAt)))
+    .orderBy(asc(staffRoles.name));
 const order = [asc(pmTasks.trackKey), asc(pmTasks.sortOrder), asc(pmTasks.key)];
 
 // ponytail: the whole board in one answer, capped; tasks are never deleted, so leave out long-closed ones when it nears.
 const BOARD_MAX = 3000;
-export async function board(db: Db): Promise<PmBoard> {
+export async function board(db: Db, now: number): Promise<PmBoard> {
   const tracks = await db.select({ key: pmTracks.key, name: pmTracks.name, sortOrder: pmTracks.sortOrder }).from(pmTracks).orderBy(asc(pmTracks.sortOrder), asc(pmTracks.key));
-  const tasks = await db.select(rowCols).from(pmTasks).orderBy(...order).limit(BOARD_MAX);
-  return { tracks, tasks: tasks.map(row) };
+  const tasks = await rows(db).orderBy(...order).limit(BOARD_MAX);
+  return { tracks, tasks: tasks.map(row), staff: await staffOf(db, new Date(now)), teams: await teamsOf(db) };
 }
 
 const LIST_MAX = 200;
@@ -64,17 +97,17 @@ export async function listTasks(db: Db, f: { track?: string; statuses?: PmStatus
     f.statuses?.length ? inArray(pmTasks.status, f.statuses) : undefined,
     f.label ? arrayContains(pmTasks.labels, [f.label.trim().toLowerCase()]) : undefined,
   );
-  const rows = await db.select(rowCols).from(pmTasks).where(where).orderBy(...order).limit(LIST_MAX + 1);
-  if (rows.length <= LIST_MAX) return { total: rows.length, tasks: rows.map(row) };
+  const found = await rows(db).where(where).orderBy(...order).limit(LIST_MAX + 1);
+  if (found.length <= LIST_MAX) return { total: found.length, tasks: found.map(row) };
   const [n] = await db.select({ n: count() }).from(pmTasks).where(where);
-  return { total: n!.n, truncated: true, tasks: rows.slice(0, LIST_MAX).map(row) };
+  return { total: n!.n, truncated: true, tasks: found.slice(0, LIST_MAX).map(row) };
 }
 
 const activityCols = { id: pmActivity.id, key: pmTasks.key, actor: pmActivity.actor, message: pmActivity.message, at: pmActivity.createdAt };
 const entry = (a: { id: string; key: string | null; actor: string; message: string; at: Date }): PmActivity => ({ ...a, at: a.at.toISOString() });
 
 export async function getTask(db: Db, key: string): Promise<PmTask> {
-  const [t] = await db.select().from(pmTasks).where(eq(pmTasks.key, key));
+  const [t] = await db.select({ id: pmTasks.id, notes: pmTasks.notes }).from(pmTasks).where(eq(pmTasks.key, key));
   if (!t) throw new PmError(`No task ${key}.`, 404);
   const log = await db
     .select(activityCols)
@@ -83,7 +116,7 @@ export async function getTask(db: Db, key: string): Promise<PmTask> {
     .where(eq(pmActivity.taskId, t.id))
     .orderBy(desc(pmActivity.createdAt))
     .limit(20);
-  return { ...row(t), notes: t.notes, activity: log.map(entry) };
+  return { ...(await one(db, key)), notes: t.notes, activity: log.map(entry) };
 }
 
 export async function activity(db: Db, limit = 100): Promise<PmActivity[]> {
@@ -128,6 +161,9 @@ export async function upsertTask(db: Db, input: SaveTask, actor: PmActor, now: n
     dueDate: input.dueDate === undefined ? undefined : input.dueDate || null,
     sortOrder: input.sortOrder,
     labels: input.labels && cleanLabels(input.labels),
+    priority: input.priority,
+    assigneeId: input.assigneeId === undefined ? undefined : input.assigneeId || null,
+    roleId: input.roleId === undefined ? undefined : input.roleId || null,
   };
   try {
     return await db.transaction(async (tx) => {
@@ -135,6 +171,11 @@ export async function upsertTask(db: Db, input: SaveTask, actor: PmActor, now: n
         throw new PmError(`No track ${fields.trackKey}. Create it with upsert_track first.`, 404);
       }
       const [cur] = await tx.select().from(pmTasks).where(eq(pmTasks.key, input.key)).for("update");
+      // A new assignee must be on the staff now, a new team an open role; one already set stays when it no longer is.
+      const assignee = fields.assigneeId && fields.assigneeId !== cur?.assigneeId ? (await staffOf(tx, at, fields.assigneeId))[0] : undefined;
+      if (fields.assigneeId && fields.assigneeId !== cur?.assigneeId && !assignee) throw new PmError("That person isn't on the staff now. Pick someone who is.");
+      const team = fields.roleId && fields.roleId !== cur?.roleId ? (await teamsOf(tx, fields.roleId))[0] : undefined;
+      if (fields.roleId && fields.roleId !== cur?.roleId && !team) throw new PmError("That team isn't open now. Pick one that is.");
       if (!cur) {
         if (!fields.trackKey || !fields.title) throw new PmError(`No task ${input.key}. Give track and title to create it.`, 404);
         const [t] = await tx
@@ -142,7 +183,7 @@ export async function upsertTask(db: Db, input: SaveTask, actor: PmActor, now: n
           .values({ ...fields, key: input.key, trackKey: fields.trackKey, title: fields.title, labels: fields.labels ?? [], createdAt: at, updatedAt: at })
           .returning();
         await log(tx, actor, `Created ${t!.key} (${t!.status})`, t!.id, at);
-        return row(t!);
+        return one(tx, t!.key);
       }
       if (input.ifUpdatedAt && cur.updatedAt.getTime() !== Date.parse(input.ifUpdatedAt)) {
         throw new PmError(`${cur.key} changed since you opened it. Open it again to see what changed.`, 409);
@@ -154,15 +195,18 @@ export async function upsertTask(db: Db, input: SaveTask, actor: PmActor, now: n
       if (fields.dueDate !== undefined && fields.dueDate !== cur.dueDate) changes.push(`due ${fields.dueDate ?? "cleared"}`);
       // Item by item: ["a,b"] and ["a", "b"] are different labels.
       if (fields.labels && JSON.stringify(fields.labels) !== JSON.stringify(cur.labels)) changes.push(`labels ${fields.labels.join(", ") || "cleared"}`);
+      if (fields.priority !== undefined && fields.priority !== cur.priority) changes.push(`priority ${cur.priority} → ${fields.priority}`);
+      if (fields.assigneeId !== undefined && fields.assigneeId !== cur.assigneeId) changes.push(assignee ? `assigned to ${assignee.name ?? "someone unnamed"}` : "unassigned");
+      if (fields.roleId !== undefined && fields.roleId !== cur.roleId) changes.push(team ? `team ${team.name}` : "team cleared");
       const moved = fields.sortOrder !== undefined && fields.sortOrder !== cur.sortOrder; // reordering isn't logged
-      if (!changes.length && !moved) return row(cur);
+      if (!changes.length && !moved) return one(tx, cur.key);
       const [t] = await tx
         .update(pmTasks)
         .set({ ...fields, updatedAt: at })
         .where(eq(pmTasks.id, cur.id))
         .returning();
       if (changes.length) await log(tx, actor, `${t!.key}: ${changes.join(", ")}`, t!.id, at);
-      return row(t!);
+      return one(tx, t!.key);
     });
   } catch (e) {
     // Two creates of one new key at once: the second meets the first's row.

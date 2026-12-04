@@ -692,7 +692,7 @@ export const legalAcceptances = pgTable(
   (t) => [unique().on(t.userId, t.document, t.version)],
 );
 
-// ---------- The PM board (owner, 17 Nov 2026): Galaxy's /pm-board and Claude Code's "orbit-pm" (api/src/pm) ----------
+// ---------- The PM board (owner, 17 Nov 2026): Galaxy's /tickets and Claude Code's "orbit-pm" (api/src/pm) ----------
 
 // A workstream, keyed by a short code ("S", "P").
 export const pmTracks = pgTable("pm_tracks", {
@@ -720,6 +720,12 @@ export const pmTasks = pgTable(
     dueDate: date("due_date", { mode: "string" }),
     sortOrder: integer("sort_order").notNull().default(0),
     labels: text("labels").array().notNull().default(sql`'{}'::text[]`),
+    // Tickets (Galaxy staff plan, PR 6): assigned to a current staff member, and to a team, an open role.
+    assigneeId: uuid("assignee_id").references(() => users.id),
+    roleId: uuid("role_id").references(() => staffRoles.id),
+    priority: text("priority", { enum: ["low", "normal", "high", "urgent"] })
+      .notNull()
+      .default("normal"),
     createdAt: at("created_at").notNull().defaultNow(),
     updatedAt: at("updated_at").notNull().defaultNow(),
   },
