@@ -588,3 +588,66 @@ test("47 a staff member with only Queues reads and edits the board, but tokens a
   assert.equal((await g("POST", "/galaxy/pm/tokens", { name: "x" })).status, 404);
   assert.equal((await g("DELETE", `/galaxy/pm/tokens/${id}`)).status, 404);
 });
+
+test("48 an MCP upsert without priority keeps the one set", async () => {
+  const { token } = await setup();
+  await mkTrack(token);
+  await tool(token, "upsert_task", { key: "A48", track: "T", title: "Forty eight", priority: "urgent" });
+  assert.equal((await tool(token, "upsert_task", { key: "A48", title: "Renamed", status: "NEXT" })).data.priority, "urgent");
+  assert.equal((await tool(token, "get_task", { key: "A48" })).data.priority, "urgent");
+});
+
+test("49 re-saving a task whose assignee left staff, or whose account was scrubbed, still works", async () => {
+  const h = await join();
+  await give(h, "platform");
+  const g = as(h);
+  await galaxyTrack(g);
+  const cases: [string, (id: string) => Promise<unknown>][] = [
+    ["G49a", (id) => t.db.update(staffGrants).set({ endedAt: new Date(t.now()) }).where(eq(staffGrants.userId, id))],
+    ["G49b", (id) => t.db.update(users).set({ name: null, deletedAt: new Date(t.now()) }).where(eq(users.id, id))],
+  ];
+  for (const [key, gone] of cases) {
+    const a = await join();
+    await give(a, "money");
+    assert.equal((await g("PUT", "/galaxy/pm/tasks", { key, track: "G", title: "Forty nine", assigneeId: a.me.id })).status, 200);
+    await gone(a.me.id);
+    const r = await g("PUT", "/galaxy/pm/tasks", { key, title: "Still here", assigneeId: a.me.id, priority: "high" });
+    assert.equal(r.status, 200, key);
+    assert.equal(r.body.assignee.id, a.me.id, key);
+  }
+});
+
+test("50 a task on a retired team still reads through the board and get_task", async () => {
+  const { token } = await setup();
+  const h = await join();
+  await give(h, "platform");
+  const g = as(h);
+  await galaxyTrack(g);
+  const [role] = await t.db.insert(staffRoles).values({ name: `Retiring ${++n}`, permissions: ["queues"] }).returning();
+  assert.equal((await g("PUT", "/galaxy/pm/tasks", { key: "G50", track: "G", title: "Fifty", roleId: role!.id })).status, 200);
+  await t.db.update(staffRoles).set({ endedAt: new Date(t.now()) }).where(eq(staffRoles.id, role!.id));
+  const board = await g("GET", "/galaxy/pm/board");
+  assert.equal(board.status, 200);
+  assert.deepEqual(board.body.tasks.find((x: any) => x.key === "G50").team, { id: role!.id, name: role!.name });
+  assert.ok(!board.body.teams.some((x: any) => x.id === role!.id));
+  assert.equal((await g("GET", "/galaxy/pm/tasks/G50")).body.team.id, role!.id);
+  assert.equal((await tool(token, "get_task", { key: "G50" })).data.team.name, role!.name);
+  assert.equal((await g("PUT", "/galaxy/pm/tasks", { key: "G50", title: "Fifty, again", roleId: role!.id })).status, 200);
+});
+
+test("51 a suspended staff member isn't in the picker and can't be newly assigned", async () => {
+  const h = await join();
+  await give(h, "platform");
+  const g = as(h);
+  await galaxyTrack(g);
+  const s = await join();
+  await give(s, "queues");
+  await t.db.update(users).set({ suspendedAt: new Date(t.now()) }).where(eq(users.id, s.me.id));
+  assert.ok(!(await g("GET", "/galaxy/pm/board")).body.staff.some((x: any) => x.id === s.me.id));
+  const r = await g("PUT", "/galaxy/pm/tasks", { key: "G51", track: "G", title: "Fifty one", assigneeId: s.me.id });
+  assert.equal(r.status, 400);
+  assert.match(JSON.stringify(r.body), /on the staff now/);
+  // A suspension whose end has passed no longer counts.
+  await t.db.update(users).set({ suspendedUntil: new Date(t.now() - 1000) }).where(eq(users.id, s.me.id));
+  assert.equal((await g("PUT", "/galaxy/pm/tasks", { key: "G51", track: "G", title: "Fifty one", assigneeId: s.me.id })).status, 200);
+});

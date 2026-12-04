@@ -61,15 +61,19 @@ const row = (t: Awaited<ReturnType<typeof rows>>[number]): PmTaskRow => ({
 const one = async (db: Db | Tx, key: string) => row((await rows(db).where(eq(pmTasks.key, key)))[0]!);
 
 // Current staff, whom a task can be assigned to: the platform owner, and anyone with a started grant of an open role
-// (every role holds at least one permission). `id` narrows it to one person.
-const staffOf = (db: Db | Tx, at: Date, id?: string) =>
-  db
-    .selectDistinct({ id: users.id, name: users.name })
-    .from(users)
-    .leftJoin(staffGrants, eq(staffGrants.userId, users.id))
-    .leftJoin(staffRoles, eq(staffRoles.id, staffGrants.roleId))
-    .where(and(id ? eq(users.id, id) : undefined, isNull(users.deletedAt), or(eq(users.platformOwner, true), started(at))))
-    .orderBy(asc(users.name));
+// (every role holds at least one permission), not deleted or suspended. `id` narrows it to one person.
+const staffOf = async (db: Db | Tx, at: Date, id?: string) =>
+  (
+    await db
+      .selectDistinct({ id: users.id, name: users.name, suspendedAt: users.suspendedAt, suspendedUntil: users.suspendedUntil })
+      .from(users)
+      .leftJoin(staffGrants, eq(staffGrants.userId, users.id))
+      .leftJoin(staffRoles, eq(staffRoles.id, staffGrants.roleId))
+      .where(and(id ? eq(users.id, id) : undefined, isNull(users.deletedAt), or(eq(users.platformOwner, true), started(at))))
+      .orderBy(asc(users.name))
+  )
+    .filter((u) => !isSuspended(u, at.getTime()))
+    .map(({ id, name }) => ({ id, name }));
 const teamsOf = (db: Db | Tx, id?: string) =>
   db
     .select({ id: staffRoles.id, name: staffRoles.name })
