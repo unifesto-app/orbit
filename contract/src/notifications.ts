@@ -119,6 +119,7 @@ export const KINDS = {
   teamInvite: acct("must", "PIE", ["hostName", "role"], "host"),
   teamInviteWithdrawn: acct("must", "PIE", ["hostName", "contact"], "host"),
   staffDecision: acct("must", "PIE"),
+  staffInvite: acct("must", "E"), // to an invited email (Galaxy staff plan, PR 8); a phone gets the link from the inviter
   supportReply: acct("must", "PIE", [], "help"), // lands in the app it was asked from (`inboxApp`, by `app`)
   dataExportReady: acct("must", "IE"),
   // Lands in the app it was asked from: a Venue's in Play Partner, the rest in Event Partner (`inboxApp`, by `kind`).

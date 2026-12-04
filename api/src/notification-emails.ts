@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { type Channel, EMAIL_SWITCHES, type EmailSwitch, fillVars, formatPrice, inboxApp, isMust, KINDS, type NoticeKind, WAITLIST_CONTACT, type Wording } from "@orbit/contract";
+import { type Channel, EMAIL_SWITCHES, type EmailSwitch, fillVars, formatPrice, inboxApp, isMust, KINDS, type NoticeKind, ONBOARDING_LINK, WAITLIST_CONTACT, type Wording } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
 import { notificationTemplates } from "./db/schema.ts";
 import type { Tx } from "./http.ts";
@@ -80,6 +80,10 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     line: `${str(d.hostName)} invited you to their team. Sign in to Orbit with this number or email to answer. The invite lasts 14 days.`,
   }),
   teamInviteWithdrawn: (d) => ({ subject: `An invite at ${str(d.hostName)} was withdrawn`, line: `The invite to ${str(d.contact)} is no longer open.` }),
+  staffInvite: () => ({
+    subject: "You’re invited to Orbit’s staff",
+    line: `Sign in to Galaxy at ${ONBOARDING_LINK} with this email to answer. Your access starts once you’ve signed your papers. The invite lasts 14 days.`,
+  }),
   teamAccepted: (d) => ({ subject: `${str(d.name) || "Someone"} accepted your invite`, line: "Confirm them as Admin to start their role." }),
   teamRoleStarted: (d) => ({ subject: `Your role at ${str(d.hostName)} has started`, line: `You’re on the team as ${str(d.role)}.` }),
   teamRemoved: (d) => ({ subject: `You were removed from ${str(d.hostName)}`, line: "You no longer have access to this team." }),

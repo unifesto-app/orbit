@@ -1,7 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { STAFF_FEATURES } from "@orbit/contract";
-import { acceptRule, addRule, confirmRule, confirmSeatRule, endRule, endSeatRule, roleRule, suspendRule, type Actor, type Grant, type Seat } from "./rules.ts";
+import {
+  acceptInviteRule,
+  acceptRule,
+  addRule,
+  confirmRule,
+  confirmSeatRule,
+  declineRule,
+  endRule,
+  endSeatRule,
+  type Invite,
+  inviteRule,
+  inviteState,
+  roleRule,
+  suspendRule,
+  withdrawRule,
+  type Actor,
+  type Grant,
+  type Seat,
+} from "./rules.ts";
 
 // The Roles doc's staff and team rules, row by row.
 const NOW = Date.parse("2026-11-16T12:00:00Z");
@@ -95,4 +113,92 @@ test("withdrawing and removing", () => {
   assert.deepEqual(endSeatRule("admin2", true, { ...started, owner: true }, NOW), { ok: false, error: "owner" });
   assert.deepEqual(endSeatRule("x", true, started, NOW), { ok: false, error: "self" });
   assert.deepEqual(endSeatRule("crew", false, started, NOW), { ok: false, error: "forbidden" });
+});
+
+// ---------- Staff onboarding (PR 8) ----------
+
+const inv = (o: Partial<Invite> = {}): Invite => ({ invitedAt: new Date(NOW - DAY), userId: null, acceptedAt: null, signedAt: null, endedAt: null, endReason: null, ...o });
+const accepted = inv({ userId: "x", acceptedAt: new Date(NOW) });
+const signed = inv({ userId: "x", acceptedAt: new Date(NOW), signedAt: new Date(NOW) });
+const withdrawn = inv({ endedAt: new Date(NOW), endReason: "withdrawn" });
+const declined = inv({ userId: "x", acceptedAt: new Date(NOW), endedAt: new Date(NOW), endReason: "declined" });
+const old = inv({ invitedAt: new Date(NOW - 14 * DAY) }); // 14 days to the millisecond
+const oldAccepted = inv({ invitedAt: new Date(NOW - 14 * DAY), userId: "x", acceptedAt: new Date(NOW - DAY) });
+
+test("an invite's state; it lapses 14 days after it went, unsigned, accepted or not", () => {
+  const rows: [Invite, ReturnType<typeof inviteState>][] = [
+    [inv(), "invited"],
+    [inv({ invitedAt: new Date(NOW - 14 * DAY + 1) }), "invited"], // a millisecond to go
+    [old, "lapsed"],
+    [accepted, "accepted"],
+    [oldAccepted, "lapsed"],
+    [signed, "signed"],
+    [inv({ invitedAt: new Date(NOW - 30 * DAY), signedAt: new Date(NOW - 20 * DAY) }), "signed"], // signed in time: done
+    [withdrawn, "withdrawn"],
+    [declined, "declined"],
+    [inv({ invitedAt: new Date(NOW - 30 * DAY), endedAt: new Date(NOW), endReason: "withdrawn" }), "withdrawn"],
+  ];
+  for (const [i, want] of rows) assert.equal(inviteState(i, NOW), want);
+});
+
+test("inviting: a holder of Staff; never themselves, the owner, a review account, or someone with every role", () => {
+  const account = { id: "x", owner: false, review: false, holdsAll: false };
+  const rows: [Actor, typeof account | null, ReturnType<typeof inviteRule>][] = [
+    [staffA, null, { ok: true }], // nobody on Orbit with that contact yet
+    [staffA, account, { ok: true }],
+    [owner, account, { ok: true }],
+    [peopleOnly, null, { ok: false, error: "forbidden" }],
+    [nobody, account, { ok: false, error: "forbidden" }],
+    [staffA, { ...account, id: "a" }, { ok: false, error: "self" }],
+    [owner, { ...account, id: "owner", owner: true }, { ok: false, error: "self" }],
+    [staffA, { ...account, owner: true }, { ok: false, error: "owner" }],
+    [staffA, { ...account, review: true }, { ok: false, error: "reviewAccount" }],
+    [owner, { ...account, review: true }, { ok: false, error: "reviewAccount" }],
+    [staffA, { ...account, holdsAll: true }, { ok: false, error: "hasRoles" }], // some of them is fine
+  ];
+  for (const [actor, a, want] of rows) assert.deepEqual(inviteRule(actor, a), want, `${actor.id} ${JSON.stringify(a)}`);
+});
+
+test("accepting: only the person it's for, once, before it lapses", () => {
+  const rows: [Invite, boolean, ReturnType<typeof acceptInviteRule>][] = [
+    [inv(), true, { ok: true }],
+    [inv(), false, { ok: false, error: "notFound" }], // another account: as if it weren't there
+    [withdrawn, false, { ok: false, error: "notFound" }],
+    [accepted, true, { ok: false, error: "notWaiting" }],
+    [signed, true, { ok: false, error: "notWaiting" }],
+    [withdrawn, true, { ok: false, error: "notWaiting" }],
+    [declined, true, { ok: false, error: "notWaiting" }],
+    [old, true, { ok: false, error: "lapsed" }],
+  ];
+  for (const [i, mine, want] of rows) assert.deepEqual(acceptInviteRule(i, mine, NOW), want, JSON.stringify([i, mine]));
+});
+
+test("declining: only the person it's for, until it's signed", () => {
+  const rows: [Invite, boolean, ReturnType<typeof declineRule>][] = [
+    [inv(), true, { ok: true }],
+    [accepted, true, { ok: true }], // papers half signed
+    [inv(), false, { ok: false, error: "notFound" }],
+    [signed, true, { ok: false, error: "notOpen" }],
+    [withdrawn, true, { ok: false, error: "notOpen" }],
+    [declined, true, { ok: false, error: "notOpen" }],
+    [old, true, { ok: false, error: "notOpen" }],
+    [oldAccepted, true, { ok: false, error: "notOpen" }],
+  ];
+  for (const [i, mine, want] of rows) assert.deepEqual(declineRule(i, mine, NOW), want, JSON.stringify([i, mine]));
+});
+
+test("withdrawing: any holder of Staff but the person it's for, until it's signed", () => {
+  const rows: [Actor, Invite, ReturnType<typeof withdrawRule>][] = [
+    [staffA, inv(), { ok: true }],
+    [staffB, accepted, { ok: true }], // not only the inviter
+    [owner, accepted, { ok: true }],
+    [peopleOnly, inv(), { ok: false, error: "forbidden" }],
+    [nobody, accepted, { ok: false, error: "forbidden" }],
+    [{ ...staffB, id: "x" }, accepted, { ok: false, error: "self" }], // on staff already: they decline instead
+    [staffA, signed, { ok: false, error: "notOpen" }], // started: take the role away instead
+    [staffA, withdrawn, { ok: false, error: "notOpen" }],
+    [staffA, declined, { ok: false, error: "notOpen" }],
+    [staffA, old, { ok: false, error: "notOpen" }],
+  ];
+  for (const [actor, i, want] of rows) assert.deepEqual(withdrawRule(actor, i, NOW), want, `${actor.id} ${JSON.stringify(i)}`);
 });

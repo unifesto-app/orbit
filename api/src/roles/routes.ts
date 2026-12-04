@@ -1,15 +1,70 @@
 import { and, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lte, ne, notLike, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
-import { EditRole, GrantRoles, InviteAdmin, Lift, type NoticeKind, readPhone, SaveRole, STAFF_FEATURES, type StaffFeature, StaffReason, StartHost, Suspend } from "@orbit/contract";
+import {
+  EditRole,
+  GrantRoles,
+  InviteAdmin,
+  InviteStaff,
+  type InviteState,
+  Lift,
+  type MyStaffInvite,
+  type NoticeKind,
+  readPhone,
+  SaveRole,
+  STAFF_FEATURES,
+  type StaffFeature,
+  type StaffInvite,
+  StaffReason,
+  StartHost,
+  Suspend,
+} from "@orbit/contract";
 import type { Store } from "../auth/store.ts";
 import type { Db } from "../db/index.ts";
-import { auditLog, hosts, hostSlugs, sessions, staffGrants, staffRoles, teamRoles, users } from "../db/schema.ts";
+import { auditLog, documents, hosts, hostSlugs, sessions, signatures, staffGrants, staffInvites, staffRoles, teamRoles, users } from "../db/schema.ts";
 import { contactOf, type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
-import { activeFeatures, actorOf, adminsOf, changeable, holdersOf, masked, holdIfUnanswered, liftHostsOf, person, type StaffEnv, requireFeature, teamOf as teamOf_, tell } from "./access.ts";
+import {
+  activeFeatures,
+  actorOf,
+  adminsOf,
+  changeable,
+  endInvite,
+  holdersOf,
+  maskContact,
+  masked,
+  holdIfUnanswered,
+  liftHostsOf,
+  lock,
+  person,
+  type StaffEnv,
+  requireFeature,
+  teamOf as teamOf_,
+  tell,
+} from "./access.ts";
 import { slugFor } from "../slugs.ts";
 import { isReview } from "../auth/review.ts";
 import { tellWaiting } from "../broadcasts.ts";
-import { acceptRule, addRule, confirmRule, confirmSeatRule, endRule, endSeatRule, expired, holds, INVITE_DAYS, roleRule, suspendRule, waiting } from "./rules.ts";
+import { askToSign } from "../sign/routes.ts";
+import { fill, notWinAnsi } from "../sign/rules.ts";
+import {
+  acceptInviteRule,
+  acceptRule,
+  addRule,
+  confirmRule,
+  confirmSeatRule,
+  declineRule,
+  endRule,
+  endSeatRule,
+  expired,
+  holds,
+  INVITE_DAYS,
+  inviteOpen,
+  inviteRule,
+  inviteState,
+  roleRule,
+  suspendRule,
+  waiting,
+  withdrawRule,
+} from "./rules.ts";
 
 // Hosts and their teams, and Galaxy's staff and People tools (Orbit flows: Roles, Hosts and Galaxy).
 
@@ -34,12 +89,30 @@ const ERRORS: Record<string, [403 | 404 | 409, string]> = {
   lapsed: [409, "That invite lapsed after 14 days. Send a new one."],
   notOwner: [403, "Only the platform owner makes, edits and retires roles."],
   inUse: [409, "People hold this role, or are waiting for it. Take it from each of them first."],
+  reviewAccount: [409, "That's a demo account for app review. It can't have staff access."],
+  hasRoles: [409, "That account already has, or is waiting for, every role this invite gives."],
+  invited: [409, "There's already an open invite to them. Withdraw it to send a new one."],
+  inviteLapsed: [409, "This invite lapsed after 14 days. Ask for a new one."],
+  inviteGone: [409, "This invite can't be accepted any more. Ask for a new one."],
+  leaving: [409, "Your account is set to be deleted. Keep it in the Orbit app, then accept."],
+  noAccount: [409, "No Orbit account has this email yet. Invite their phone number."],
 };
 const refuse = (c: Context, error: string) => fail(c, ERRORS[error]![0], error, ERRORS[error]![1]);
 
 // Thrown by startHost for an account with neither phone nor email: the Admin seat needs a contact.
 export class NoContact extends Error {}
 export const noContact = (c: Context) => fail(c, 409, "noContact", "They need a phone or email on their account first.");
+
+// Thrown by an invite's Accept when one of its papers can't be asked for, so nothing of it is kept.
+class NotAsked extends Error {
+  title: string;
+  code: string;
+  constructor(title: string, code: string) {
+    super(code);
+    this.title = title;
+    this.code = code;
+  }
+}
 
 // A new host, live and unverified, with `u` as its owner and started Admin. POST /hosts and an approved Event Request.
 // A review account's host is private (auth/review.ts), so what an App Store or Play reviewer makes never shows in Orbit.
@@ -291,11 +364,6 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
       .where(eq(staffGrants.id, id));
     return r ? { ...r.grant, role: r.role } : null;
   };
-  // Locks these people's rows, in id order so two changes never wait on each other. Every change to someone's staff
-  // access locks them before reading what they hold, so two changes to one person take turns, and each reads what the
-  // other committed. "No key update", not "update": it still makes them take turns, but doesn't block the foreign-key
-  // checks of audit rows and grants that name them, which deadlocked a confirm against a cancel of the same grant.
-  const lock = (tx: Tx, ids: string[]) => tx.select().from(users).where(inArray(users.id, ids)).orderBy(users.id).for("no key update");
   // The acting holder of Staff, read again under that lock: access a change committed meanwhile took from them counts.
   const actorNow = async (tx: Tx, actorId: string, others: string[] = []) => actorOf(tx, (await lock(tx, [actorId, ...others])).find((u) => u.id === actorId)!, now());
   // Losing Staff takes the person's adds still waiting with it, so a holder removed for cause leaves nothing to confirm.
@@ -511,6 +579,272 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
     if (!ended.ok) return refuse(c, ended.error);
     await say([...new Set([...(await holders("staff")), g.userId])], "staffGrantEnded", { userId: g.userId, role: g.role.name, reason: b.reason, by: c.var.actor.id });
     return c.body(null, 204);
+  });
+
+  // ---------- Staff onboarding (Galaxy staff plan, PR 8): invite, papers signed, roles start ----------
+  // A holder of Staff invites a phone or email with roles and staff papers. The person whose verified phone or email it
+  // is accepts in Galaxy, which asks them for the papers; the last signature writes the grants (access.ts, papersDone).
+  // Giving more roles to someone already on staff stays the direct grant above.
+
+  type InviteRow = typeof staffInvites.$inferSelect;
+  const inviteById = async (id: string) => (isUuid(id) ? ((await db.select().from(staffInvites).where(eq(staffInvites.id, id)))[0] ?? null) : null);
+  const lockInvite = async (tx: Tx, id: string) => (await tx.select().from(staffInvites).where(eq(staffInvites.id, id)).for("update"))[0]!;
+  const expiresAt = (i: InviteRow) => new Date(i.invitedAt.getTime() + INVITE_DAYS * DAY).toISOString();
+  const latestOf = async (q: Db | Tx, slug: string) =>
+    (await q.select().from(documents).where(and(eq(documents.slug, slug), isNotNull(documents.publishedAt))).orderBy(desc(documents.version)).limit(1))[0]!;
+  // Where each invite stands. A signed one, by the person's open grants of its roles: waiting while any waits for a
+  // confirm, active while any has started, ended once none is left.
+  const statesOf = async (invs: InviteRow[]) => {
+    const ids = invs.filter((i) => i.signedAt).map((i) => i.userId!);
+    const open = ids.length
+      ? await db.select({ userId: staffGrants.userId, roleId: staffGrants.roleId, startsAt: staffGrants.startsAt }).from(staffGrants).where(and(inArray(staffGrants.userId, ids), isNull(staffGrants.endedAt)))
+      : [];
+    return (i: InviteRow): InviteState => {
+      const s = inviteState(i, now());
+      if (s !== "signed") return s;
+      const held = open.filter((g) => g.userId === i.userId && i.roleIds.includes(g.roleId));
+      return held.some((g) => !g.startsAt || g.startsAt.getTime() > now()) ? "waiting" : held.length ? "active" : "ended";
+    };
+  };
+  // Invites to one account take turns (POST, Accept): a lock only these take, first, so they never wait in a cycle with
+  // a sign or the deletion run, which lock the invite and the account in their own orders.
+  const inviteTurn = (tx: Tx, accountId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`staff-invite:${accountId}`}))`);
+
+  // GET /galaxy/staff/invites: the latest 100, newest first. They hold phones and emails, so each read is logged.
+  app.get("/galaxy/staff/invites", auth, staffOnly, async (c) => {
+    const rows = await db.select({ inv: staffInvites, by: users.name }).from(staffInvites).innerJoin(users, eq(users.id, staffInvites.invitedBy)).orderBy(desc(staffInvites.invitedAt)).limit(100);
+    const invs = rows.map((r) => r.inv);
+    const roleIds = [...new Set(invs.flatMap((i) => i.roleIds))];
+    const userIds = [...new Set(invs.flatMap((i) => (i.userId ? [i.userId] : [])))];
+    const roles = roleIds.length ? await db.select({ id: staffRoles.id, name: staffRoles.name }).from(staffRoles).where(inArray(staffRoles.id, roleIds)) : [];
+    const names = userIds.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds)) : [];
+    const signed = invs.length
+      ? await db
+          .select({ id: signatures.inviteId, n: count() })
+          .from(signatures)
+          .where(and(inArray(signatures.inviteId, invs.map((i) => i.id)), isNotNull(signatures.signedAt)))
+          .groupBy(signatures.inviteId)
+      : [];
+    const stateOf = await statesOf(invs);
+    await db.transaction((tx) => audit(tx, { actorId: c.var.actor.id, action: "staff.invite.list" }));
+    return c.json(
+      rows.map(({ inv: i, by }): StaffInvite => ({
+        id: i.id,
+        contact: inviteOpen(i, now()) ? i.contact : maskContact(i.contact), // in full only while it's open
+        state: stateOf(i),
+        roles: roles.filter((r) => i.roleIds.includes(r.id)),
+        papers: i.papers.length,
+        signed: signed.find((s) => s.id === i.id)?.n ?? 0,
+        invitedBy: { id: i.invitedBy, name: by },
+        invitedAt: i.invitedAt.toISOString(),
+        expiresAt: expiresAt(i),
+        user: i.userId ? { id: i.userId, name: names.find((n) => n.id === i.userId)?.name ?? null } : null,
+      })),
+    );
+  });
+
+  // POST /galaxy/staff/invites. An email is sent the Galaxy link; for a phone, the inviter shares it. Nobody's access
+  // changes until the papers are signed.
+  app.post("/galaxy/staff/invites", auth, staffOnly, async (c) => {
+    const b = await parse(c, InviteStaff);
+    if (!b) return invalid(c);
+    const to = contactOf(c, b.to);
+    if (to instanceof Response) return to;
+    const contact = to.kind === "phone" ? to.e164 : to.email;
+    const roleIds = [...new Set(b.roleIds)];
+    // Whoever holds the contact now, verified or not, for the rule's checks; Accept checks the verified one.
+    const [account] = await db.select().from(users).where(and(to.kind === "phone" ? eq(users.phone, contact) : eq(users.email, contact), isNull(users.deletedAt)));
+    const held = account
+      ? await db.selectDistinct({ roleId: staffGrants.roleId }).from(staffGrants).where(and(eq(staffGrants.userId, account.id), isNull(staffGrants.endedAt), inArray(staffGrants.roleId, roleIds)))
+      : [];
+    const ok = inviteRule(c.var.actor, account ? { id: account.id, owner: account.platformOwner, review: isReview(account), holdsAll: held.length === roleIds.length } : null);
+    if (!ok.ok) return refuse(c, ok.error);
+    // An email only for someone already on Orbit with it: signing up starts with a phone, and while the opening gate is
+    // a list, a phone nobody invited gets no code. A phone works for anyone.
+    if (to.kind === "email" && !account?.emailVerifiedAt) return refuse(c, "noAccount");
+    // Each paper a published staff document's latest version, with every blank but the person's name filled.
+    const docIds = [...new Set(b.papers.map((p) => p.documentId))];
+    if (docIds.length < b.papers.length) return fail(c, 400, "invalid", "Pick each paper once.");
+    const docs = docIds.length ? await db.select().from(documents).where(inArray(documents.id, docIds)) : [];
+    for (const p of b.papers) {
+      const d = docs.find((x) => x.id === p.documentId);
+      if (!d || d.audience !== "staff" || !d.publishedAt) return fail(c, 409, "notPublished", "Pick published staff papers only.");
+      if ((await latestOf(db, d.slug)).id !== d.id) return fail(c, 409, "newer", `A newer version of ${d.title} is out. Reload, then pick again.`);
+      const filled = fill(d.body, { name: p.fields.name ?? "-", date: "-", role: p.fields.role });
+      if ("missing" in filled) return fail(c, 400, "blank", `${d.title} has {{${filled.missing[0]}}} to fill. Give the role on the papers.`);
+      const bad = notWinAnsi(`${p.fields.name ?? ""}${p.fields.role ?? ""}`);
+      if (bad) return fail(c, 400, "unsupported", `The name or role has ${bad}, which a signed copy can't hold yet. Use Latin letters.`);
+    }
+    try {
+      const made = await db.transaction(async (tx) => {
+        // Shared locks, as a grant takes: a role retired meanwhile isn't offered.
+        const roles = await tx.select({ id: staffRoles.id, name: staffRoles.name }).from(staffRoles).where(and(inArray(staffRoles.id, roleIds), isNull(staffRoles.endedAt))).for("share");
+        if (roles.length !== roleIds.length) return null;
+        // One open invite per account too: none to its other phone or email, nor one it accepted (inviteTurn).
+        if (account) {
+          await inviteTurn(tx, account.id);
+          const theirs = [account.phone, account.email].filter((x): x is string => !!x);
+          const [other] = await tx
+            .select({ id: staffInvites.id })
+            .from(staffInvites)
+            .where(
+              and(
+                or(eq(staffInvites.userId, account.id), inArray(staffInvites.contact, theirs)),
+                ne(staffInvites.contact, contact),
+                isNull(staffInvites.endedAt),
+                isNull(staffInvites.signedAt),
+                gt(staffInvites.invitedAt, new Date(now() - INVITE_DAYS * DAY)),
+              ),
+            );
+          if (other) return "invited" as const;
+        }
+        // A lapsed invite to them ends here, so this one takes its place.
+        const [old] = await tx.select().from(staffInvites).where(and(eq(staffInvites.contact, contact), isNull(staffInvites.endedAt), isNull(staffInvites.signedAt))).for("update");
+        if (old && inviteState(old, now()) !== "lapsed") return "invited" as const;
+        if (old) await endInvite(tx, old.id, "lapsed", c.var.actor.id, at());
+        const [inv] = await tx.insert(staffInvites).values({ contact, roleIds, papers: b.papers, reason: b.reason, invitedBy: c.var.actor.id, invitedAt: at() }).returning();
+        // Never the contact itself: it stays on the invite, so a deleted person leaves none in the log.
+        await audit(tx, { actorId: c.var.actor.id, action: "staff.invite", reason: b.reason, data: { inviteId: inv!.id, by: to.kind, roles, papers: docIds, replaced: old?.id ?? null } });
+        if (to.kind === "email") await notify({ to: { contact }, kind: "staffInvite" }, tx);
+        return inv!;
+      });
+      if (!made) return fail(c, 404, "noRole", "That role has been retired, or isn't there. Reload and pick again.");
+      if (made === "invited") return refuse(c, made);
+      return c.json({ id: made.id, contact, state: "invited" }, 201);
+    } catch (e) {
+      if (taken(e)) return refuse(c, "invited"); // another invite to them landed at the same moment
+      throw e;
+    }
+  });
+
+  // POST /galaxy/staff/invites/:id/withdraw: until it's signed. Its unsigned papers go with it.
+  app.post("/galaxy/staff/invites/:id/withdraw", auth, staffOnly, async (c) => {
+    const b = await parse(c, StaffReason);
+    if (!b) return invalid(c);
+    const inv = await inviteById(c.req.param("id"));
+    if (!inv) return nothing(c);
+    const ok = withdrawRule(c.var.actor, inv, now());
+    if (!ok.ok) return refuse(c, ok.error);
+    const done = await db.transaction(async (tx) => {
+      const again = withdrawRule(c.var.actor, await lockInvite(tx, inv.id), now());
+      if (!again.ok) return again;
+      const voided = await endInvite(tx, inv.id, "withdrawn", c.var.actor.id, at());
+      await audit(tx, { actorId: c.var.actor.id, action: "staff.invite.withdraw", targetUser: inv.userId, reason: b.reason, data: { inviteId: inv.id, voided } });
+      return again;
+    });
+    return done.ok ? c.body(null, 204) : refuse(c, done.error);
+  });
+
+  // The invitee. An invite is theirs before Accept if it went to their verified phone or email, and after it if they
+  // accepted it.
+  const mineInvite = (u: Env["Variables"]["user"], i: InviteRow) => (i.userId ? i.userId === u.id : contactsOf(u).includes(i.contact));
+
+  // GET /me/staff-invite: the newest invite this account can answer or is onboarding through, or null.
+  app.get("/me/staff-invite", auth, async (c) => {
+    const u = c.var.user;
+    const mine = contactsOf(u);
+    const rows = await db
+      .select()
+      .from(staffInvites)
+      .where(and(isNull(staffInvites.endedAt), or(eq(staffInvites.userId, u.id), mine.length ? and(isNull(staffInvites.userId), inArray(staffInvites.contact, mine)) : undefined)))
+      .orderBy(desc(staffInvites.invitedAt));
+    // One accepted and under way comes first: Accept refuses another till it ends or starts.
+    const live = rows.filter((r) => inviteState(r, now()) !== "lapsed");
+    const inv = live.find((r) => r.acceptedAt && !r.signedAt) ?? live[0];
+    if (!inv) return c.json(null);
+    const roles = await db.select({ name: staffRoles.name }).from(staffRoles).where(inArray(staffRoles.id, inv.roleIds));
+    const [by] = await db.select({ name: users.name }).from(users).where(eq(users.id, inv.invitedBy));
+    const docIds = inv.papers.map((p) => p.documentId);
+    const papers = inv.acceptedAt
+      ? await db
+          .select({ id: signatures.id, title: documents.title, signedAt: signatures.signedAt })
+          .from(signatures)
+          .innerJoin(documents, eq(documents.id, signatures.documentId))
+          .where(and(eq(signatures.inviteId, inv.id), isNull(signatures.voidedAt)))
+          .orderBy(signatures.requestedAt)
+      : docIds.length
+        ? (await db.select({ title: documents.title }).from(documents).where(inArray(documents.id, docIds))).map((d) => ({ id: null, title: d.title, signedAt: null }))
+        : [];
+    return c.json({
+      id: inv.id,
+      state: (await statesOf([inv]))(inv),
+      roles: roles.map((r) => r.name),
+      invitedBy: by?.name ?? null,
+      expiresAt: expiresAt(inv),
+      papers: papers.map((p) => ({ ...p, signedAt: p.signedAt?.toISOString() ?? null })),
+    } satisfies MyStaffInvite);
+  });
+
+  // POST /me/staff-invite/:id/accept: asks for its papers, each the latest version of what was picked, in one step.
+  app.post("/me/staff-invite/:id/accept", auth, async (c) => {
+    const u = c.var.user;
+    const inv = await inviteById(c.req.param("id"));
+    if (!inv) return refuse(c, "notFound");
+    const ok = acceptInviteRule(inv, mineInvite(u, inv), now());
+    if (!ok.ok) return refuse(c, ok.error === "lapsed" ? "inviteLapsed" : ok.error);
+    if (isReview(u)) return refuse(c, "reviewAccount");
+    // Not while their account is set to be deleted (askToSign refuses the papers too).
+    if (u.deletionDueAt) return refuse(c, "leaving");
+    // Nobody signs for an invite that couldn't start: the inviter's add, as if now. Again when it starts.
+    const [inviter] = await db.select().from(users).where(eq(users.id, inv.invitedBy));
+    const add = addRule(await actorOf(db, inviter!, now()), { id: u.id, owner: u.platformOwner }, now());
+    if (!add.ok) return refuse(c, add.error === "forbidden" ? "inviteGone" : add.error);
+    const held = await db.selectDistinct({ roleId: staffGrants.roleId }).from(staffGrants).where(and(eq(staffGrants.userId, u.id), isNull(staffGrants.endedAt), inArray(staffGrants.roleId, inv.roleIds)));
+    if (held.length === inv.roleIds.length) return refuse(c, "hasRoles");
+    try {
+      const done = await db.transaction(async (tx) => {
+        await inviteTurn(tx, u.id);
+        const fresh = await lockInvite(tx, inv.id);
+        const again = acceptInviteRule(fresh, mineInvite(u, fresh), now());
+        if (!again.ok) return again;
+        // One under way per account: two invites can both reach it when they went out before it had both contacts.
+        const [other] = await tx
+          .select({ id: staffInvites.id })
+          .from(staffInvites)
+          .where(and(eq(staffInvites.userId, u.id), isNull(staffInvites.endedAt), isNull(staffInvites.signedAt), gt(staffInvites.invitedAt, new Date(now() - INVITE_DAYS * DAY))));
+        if (other) return "invited" as const;
+        await tx.update(staffInvites).set({ userId: u.id, acceptedAt: at() }).where(eq(staffInvites.id, inv.id));
+        for (const p of fresh.papers) {
+          const [d] = await tx.select({ slug: documents.slug }).from(documents).where(eq(documents.id, p.documentId));
+          // A version published since the invite went is the one signed. The slug's newest row is share-locked, as a
+          // publish locks it first: one at the same moment waits for this step, then asks these papers again on its
+          // version; or this waits for it and reads its version below. (askToSign's own lock, on the version it's given,
+          // would wait and then find a newer one out.)
+          await tx.select({ id: documents.id }).from(documents).where(eq(documents.slug, d!.slug)).orderBy(desc(documents.version)).limit(1).for("share");
+          const latest = await latestOf(tx, d!.slug);
+          const asked = await askToSign(tx, { documentId: latest.id, userId: u.id, fields: p.fields, by: fresh.invitedBy, at: at(), inviteId: fresh.id }, (a) => a === "staff");
+          if ("error" in asked) throw new NotAsked(latest.title, asked.error[1]);
+        }
+        await audit(tx, { actorId: u.id, action: "staff.invite.accept", targetUser: u.id, data: { inviteId: inv.id } });
+        return again;
+      });
+      if (done === "invited") return fail(c, 409, "invited", "You're already signing the papers of another staff invite. Finish or decline that one first.");
+      if (!done.ok) return refuse(c, done.error === "lapsed" ? "inviteLapsed" : done.error);
+      return c.json({ id: inv.id, state: "accepted" });
+    } catch (e) {
+      if (!(e instanceof NotAsked)) throw e;
+      if (e.code === "asked") return fail(c, 409, "asked", `You already have ${e.title} to sign in My papers. Sign it, then accept this invite.`);
+      if (e.code === "leaving") return refuse(c, "leaving"); // set to be deleted since the check above
+      return fail(c, 409, "cantAccept", "This invite needs a change by whoever sent it. Ask them for a new one.");
+    }
+  });
+
+  // POST /me/staff-invite/:id/decline: until it's signed. Its unsigned papers go with it.
+  app.post("/me/staff-invite/:id/decline", auth, async (c) => {
+    const u = c.var.user;
+    const inv = await inviteById(c.req.param("id"));
+    if (!inv) return refuse(c, "notFound");
+    const ok = declineRule(inv, mineInvite(u, inv), now());
+    if (!ok.ok) return refuse(c, ok.error);
+    const done = await db.transaction(async (tx) => {
+      const fresh = await lockInvite(tx, inv.id);
+      const again = declineRule(fresh, mineInvite(u, fresh), now());
+      if (!again.ok) return again;
+      const voided = await endInvite(tx, inv.id, "declined", u.id, at());
+      await audit(tx, { actorId: u.id, action: "staff.invite.decline", targetUser: u.id, data: { inviteId: inv.id, voided } });
+      return again;
+    });
+    return done.ok ? c.body(null, 204) : refuse(c, done.error);
   });
 
   // ---------- Galaxy: People ----------

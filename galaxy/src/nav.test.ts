@@ -52,7 +52,7 @@ test("canOpen gates a path by its nav item", () => {
   assert.equal(canOpen(null, "/"), false);
   assert.equal(canOpen(as([]), "/nope"), false);
   for (const staff of [null, as([]), as(["queues"])])
-    for (const path of ["/papers", "/papers/x", "/papers/x/pdf"]) assert.equal(canOpen(staff, path), true, path);
+    for (const path of ["/papers", "/papers/x", "/papers/x/pdf", "/onboarding"]) assert.equal(canOpen(staff, path), true, path);
   assert.equal(canOpen(as(["queues"]), "/documents"), false);
   assert.equal(canOpen(as(["hosts"]), "/documents/host-agreement"), true);
   assert.equal(canOpen(null, "/documents"), false);

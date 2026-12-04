@@ -30,8 +30,8 @@ import { identities, legalAcceptances, users } from "../db/schema.ts";
 import { unsuppress } from "../notifications.ts";
 import { clientIp, contactOf, type Env, fail, invalid, type Notify, parse, signedIn, suspended, taken } from "../http.ts";
 import { drop, linkOf, type Media, newKey, squareImage } from "../media.ts";
-import { clearLapsedSuspension, rolesOf } from "../roles/access.ts";
-import { checkCode, OPEN, RESEND_AFTER, sendCode, type Sender, type SendPolicy } from "./codes.ts";
+import { clearLapsedSuspension, invitedContact, rolesOf } from "../roles/access.ts";
+import { checkCode, idOf, OPEN, RESEND_AFTER, sendCode, type Sender, type SendPolicy } from "./codes.ts";
 import { proofs, type ProofConfig } from "./proof.ts";
 import { isReview, type ReviewConfig } from "./review.ts";
 import type { Mail } from "./senders.ts";
@@ -146,7 +146,9 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
     // nothing, so it needs no proof: Play's review devices fail Play Integrity (Play Partner rejected 4 Dec 2026).
     const refused = fixed ? null : await unproven(c, b.proof, proofOf.code);
     if (refused) return refused;
-    const r = await sendCode(store, send, secret, to, clientIp(c), codes, now(), "", fixed);
+    // While the gate is a list, a staff invite's phone or email still gets a code (Galaxy staff plan, PR 8).
+    const gate = codes.openTo && !codes.openTo.has(idOf(to)) && (await invitedContact(db, idOf(to), now())) ? { ...codes, openTo: null } : codes;
+    const r = await sendCode(store, send, secret, to, clientIp(c), gate, now(), "", fixed);
     if (r.ok) return c.json({ retryIn: RESEND_AFTER }); // also when the outcome is unsure: the code is kept, and they can ask again
     const byPhone = to.kind === "phone";
     switch (r.error) {

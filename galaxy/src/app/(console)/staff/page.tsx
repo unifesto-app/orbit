@@ -1,17 +1,17 @@
-import { STAFF_FEATURES, type StaffFeature, type StaffRole } from "@orbit/contract";
+import { type DocList, type InviteState, ONBOARDING_LINK, STAFF_FEATURES, type StaffFeature, type StaffInvite, type StaffRole } from "@orbit/contract";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { connection } from "next/server";
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../api";
-import { Alert, Badge, Container, day, FEATURE_NAMES, PageHeader, ui } from "../../ui";
+import { Alert, Badge, Container, day, FEATURE_NAMES, PageHeader, phone, ui } from "../../ui";
 import { Act } from "../act";
-import { confirmGrant, endGrant, retireRole, saveRole } from "../actions";
+import { confirmGrant, endGrant, inviteStaff, retireRole, saveRole, withdrawInvite } from "../actions";
 
 // Orbit's staff (Roles flow; API: /galaxy/staff and /galaxy/staff/roles), for holders of Staff. Each person holds roles,
 // and a role is a set of permissions. Only the platform owner makes, edits and retires roles; an edit reaches every
 // holder at once, and a role is retired once nobody holds it. An add starts once another holder of Staff confirms it,
 // never the one who added it nor the person; the platform owner's own adds start at once. Taking a role away is at once.
+// Someone new is invited by phone or email (PR 8): their roles are added that way once they've signed the papers picked.
 export const metadata: Metadata = { title: "Staff" };
 
 type Grant = {
@@ -57,12 +57,33 @@ function RoleFields({ role }: { role?: StaffRole }) {
   );
 }
 
+// An invite's state as a pill (Galaxy staff plan, PR 8).
+const INVITE_STATE: Record<InviteState, ReactNode> = {
+  invited: <Badge tone="info">Invited</Badge>,
+  accepted: <Badge tone="warning">Signing papers</Badge>,
+  waiting: <Badge tone="info">Waiting to be confirmed</Badge>,
+  active: <Badge tone="success">Active</Badge>,
+  ended: <Badge tone="neutral">Access ended</Badge>,
+  withdrawn: <Badge tone="neutral">Withdrawn</Badge>,
+  declined: <Badge tone="neutral">Declined</Badge>,
+  lapsed: <Badge tone="neutral">Lapsed</Badge>,
+  deleted: <Badge tone="neutral">Account deleted</Badge>,
+};
+
 async function List() {
   // Opening the list is written to the audit log, so it reads only for a real visit, never a link's prefetch.
   await connection();
-  const [r, roles, mine] = await Promise.all([read<Grant[]>("/galaxy/staff"), read<StaffRole[]>("/galaxy/staff/roles"), me()]);
+  const [r, roles, mine, invites, docs] = await Promise.all([
+    read<Grant[]>("/galaxy/staff"),
+    read<StaffRole[]>("/galaxy/staff/roles"),
+    me(),
+    read<StaffInvite[]>("/galaxy/staff/invites"),
+    read<DocList>("/galaxy/documents"),
+  ]);
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   if (!roles.ok) return <Alert>{roles.error.message}</Alert>;
+  if (!invites.ok) return <Alert>{invites.error.message}</Alert>;
+  const papers = docs.ok ? docs.data.documents.filter((d) => d.audience === "staff" && d.publishedId) : [];
   const self = mine.ok ? mine.data.id : null;
   const owner = mine.ok && !!mine.data.staff?.owner;
   const nameOf = (id: string) => (id === self ? "You" : (r.data.find((g) => g.userId === id)?.name ?? "Someone"));
@@ -74,9 +95,78 @@ async function List() {
 
   return (
     <>
-      <p className={ui.secondary}>
-        To add someone, find them in <Link href="/users">Users</Link> and choose Give access.
-      </p>
+      <Container title="Invites" count={invites.data.length}>
+        <Act
+          label="Invite"
+          action={inviteStaff}
+          hidden={{}}
+          who={told}
+          note="Logged. An email address is sent Galaxy’s link; for a phone number, send them the link below. Their access starts once they’ve signed every paper."
+        >
+          <label>
+            Phone number or email <span className={ui.secondary}>(a phone works for anyone, and signing sends a code to it; an email only if their Orbit account has it)</span>
+            <input className={ui.input} name="to" required maxLength={254} autoComplete="off" />
+          </label>
+          <fieldset className={ui.row}>
+            <legend className={ui.secondary}>Roles</legend>
+            {roles.data.map((role) => (
+              <label key={role.id} className={ui.row}>
+                <input type="checkbox" name="roleId" value={role.id} /> {role.name} <span className={ui.secondary}>{permissions(role.permissions)}</span>
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className={ui.row}>
+            <legend className={ui.secondary}>Papers to sign first</legend>
+            {papers.length === 0 && <span className={ui.secondary}>No published staff papers yet.</span>}
+            {papers.map((d) => (
+              <label key={d.slug} className={ui.row}>
+                <input type="checkbox" name="documentId" value={d.publishedId!} /> {d.title} <span className={ui.secondary}>version {d.published}</span>
+              </label>
+            ))}
+          </fieldset>
+          <label>
+            Role on the papers <span className={ui.secondary}>(fills {"{{role}}"})</span>
+            <input className={ui.input} name="paperRole" maxLength={120} />
+          </label>
+        </Act>
+        <p className={ui.secondary}>Invited by phone? Send them this link: {ONBOARDING_LINK}</p>
+        {invites.data.length > 0 && (
+          <table className={ui.table}>
+            <thead>
+              <tr>
+                <th>To</th>
+                <th>Roles</th>
+                <th>Papers signed</th>
+                <th>Invited by</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {invites.data.map((i) => (
+                <tr key={i.id}>
+                  <td>
+                    {i.contact.startsWith("+") ? phone(i.contact) : i.contact}
+                    {i.user && <span className={ui.secondary}> {i.user.name ?? "No name yet"}</span>}
+                  </td>
+                  <td>{i.roles.map((role) => role.name).join(", ")}</td>
+                  <td>{i.papers ? `${i.signed} of ${i.papers}` : "None"}</td>
+                  <td>{i.invitedBy.id === self ? "You" : (i.invitedBy.name ?? "Someone")}</td>
+                  <td>
+                    {INVITE_STATE[i.state]}
+                    {(i.state === "invited" || i.state === "accepted") && <span className={ui.secondary}> until {day(i.expiresAt)}</span>}
+                  </td>
+                  <td>
+                    {(i.state === "invited" || i.state === "accepted") && i.user?.id !== self && (
+                      <Act label="Withdraw" action={withdrawInvite} hidden={{ id: i.id }} who={told} note="Logged. Papers they haven’t signed are withdrawn with it." />
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Container>
 
       <Container title="Roles" count={roles.data.length}>
         <table className={ui.table}>
