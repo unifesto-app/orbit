@@ -559,6 +559,8 @@ export function signRoutes({ db, store, send, secret, now = Date.now, codes = OP
     if (!a.current) {
       const ask = { documentId: a.latest!.id, userId: host.ownerId, hostId: host.id, fields: { role: "Owner" }, by: c.var.user.id, at: new Date(now()) };
       const r = await db.transaction((tx) => askToSign(tx, ask, (x) => x === "host"));
+      if ("error" in r && r.error[1] === "leaving")
+        return fail(c, 409, "ownerLeaving", "The owner's Orbit account is set to be deleted, so they can't sign the agreement. If they keep their account, open this again.");
       if ("error" in r && r.error[1] !== "asked")
         return ["blank", "unsupported"].includes(r.error[1])
           ? fail(c, 409, "cantFill", "The agreement is filled in with the owner's name and the host's name, and a signed copy holds Latin letters only. Put both in Latin letters, then open this again.")

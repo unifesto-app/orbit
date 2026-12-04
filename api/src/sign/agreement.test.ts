@@ -2,7 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { and, eq, isNull } from "drizzle-orm";
 import { testApp } from "../testkit.ts";
-import { signatures, staffGrants, teamRoles } from "../db/schema.ts";
+import { signatures, staffGrants, teamRoles, users } from "../db/schema.ts";
 
 // Orbit's host agreement (PR 9): GET /hosts/:id/agreement, the owner signing it, and the one thing it holds back, a
 // host's payout ask. A payout that goes through once signed is in payments.test.ts.
@@ -110,4 +110,14 @@ test("the owner signs, an Admin reads but can't sign; one paper per version; pay
   await sign(owner, again.paper.id);
   assert.equal((await payout(owner)).body.error, "accountNotVerified");
   assert.equal((await open()).length, 0);
+});
+
+// Runs after the test above, so a host agreement is published.
+test("an owner whose account is set to be deleted is told so, not 'try again'", async () => {
+  const owner = await join("Asha Owner");
+  const host = (await as(owner)("POST", "/hosts", { name: "Jam Circle Two", kind: "comedy-group", city: "Hyderabad" })).body as { id: string };
+  await t.db.update(users).set({ deletionDueAt: new Date(t.now() + 30 * DAY) }).where(eq(users.id, owner.me.id));
+  const r = await as(owner)("GET", `/hosts/${host.id}/agreement`);
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error, "ownerLeaving");
 });
