@@ -12,19 +12,19 @@ const hrefs = (staff: Staff | null) => [
 // Each feature opens the pages its API routes answer (requireFeature in api/src), and a section with none goes.
 test("navFor shows only the pages a staff member's features open", () => {
   const cases: [StaffFeature[], string[]][] = [
-    [["people"], ["/", "/analytics", "/website", "/prelaunch", "/users", "/notifications"]],
-    [["staff"], ["/", "/users", "/staff"]],
-    [["queues"], ["/", "/support", "/reports", "/rooms"]],
-    [["hosts"], ["/", "/requests", "/hosts", "/teams", "/events", "/check-in", "/venues", "/slot-holds"]],
+    [["people"], ["/", "/analytics", "/website", "/prelaunch", "/users", "/notifications", "/tickets"]],
+    [["staff"], ["/", "/users", "/staff", "/tickets"]],
+    [["queues"], ["/", "/support", "/reports", "/rooms", "/tickets"]],
+    [["hosts"], ["/", "/requests", "/hosts", "/teams", "/events", "/check-in", "/venues", "/slot-holds", "/tickets"]],
     [
       ["money"],
-      ["/", "/money/payments", "/money/bookings", "/money/refunds", "/money/payouts", "/money/payout-accounts", "/money/fees", "/money/failed-webhooks"],
+      ["/", "/money/payments", "/money/bookings", "/money/refunds", "/money/payouts", "/money/payout-accounts", "/money/fees", "/money/failed-webhooks", "/tickets"],
     ],
-    [["platform"], ["/", "/app-content", "/notifications", "/pm-board"]],
-    [["queues", "staff"], ["/", "/users", "/support", "/reports", "/rooms", "/staff"]],
+    [["platform"], ["/", "/app-content", "/notifications", "/tickets"]],
+    [["queues", "staff"], ["/", "/users", "/support", "/reports", "/rooms", "/staff", "/tickets"]],
   ];
   for (const [features, want] of cases) assert.deepEqual(hrefs(as(features)), want, features.join(", "));
-  assert.deepEqual(navFor(as(["queues"])).map((s) => s.title), ["Community"]);
+  assert.deepEqual(navFor(as(["queues"])).map((s) => s.title), ["Community", "Company"]);
 });
 
 test("the platform owner sees every page", () => {
@@ -45,9 +45,10 @@ test("canOpen gates a path by its nav item", () => {
   assert.equal(canOpen(as(["queues"]), "/users/x"), false);
   assert.equal(canOpen(as(["queues"]), "/support/x"), true);
   assert.equal(canOpen(as(["queues"]), "/nope"), true);
-  for (const path of ["/", "/users/x", "/money/payments/abc", "/staff", "/pm-board", "/tokens", "/nope"])
+  for (const path of ["/", "/users/x", "/money/payments/abc", "/staff", "/tickets", "/tokens", "/nope"])
     assert.equal(canOpen(as([], true), path), true, path);
   for (const f of ["people", "hosts", "queues", "money", "platform", "staff"] as const) assert.equal(canOpen(as([f]), "/"), true, f);
+  for (const f of ["people", "hosts", "queues", "money", "platform", "staff"] as const) assert.equal(canOpen(as([f]), "/tickets/activity"), true, f);
   assert.equal(canOpen(null, "/"), false);
   assert.equal(canOpen(as([]), "/nope"), false);
 });

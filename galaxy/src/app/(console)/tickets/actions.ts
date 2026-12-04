@@ -4,7 +4,7 @@ import type { PmStatus, PmTask, SaveTask } from "@orbit/contract";
 import { refresh } from "next/cache";
 import { galaxy } from "../../../api";
 
-// The PM board's changes (API: /galaxy/pm/*), all Server Actions: the API checks the Platform feature, and the
+// The PM board's changes (API: /galaxy/pm/*), all Server Actions: the API checks staff access, and the
 // owner for tokens, on every call. Each answers with the API's message when it says no.
 
 type Saved = { error?: string };

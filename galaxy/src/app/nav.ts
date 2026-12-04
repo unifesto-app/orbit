@@ -97,7 +97,8 @@ export const sections: { title: string; items: NavItem[] }[] = [
     items: [
       // Who has access to Galaxy, feature by feature, for holders of Staff.
       { label: "Staff", href: "/staff", needs: ["staff"] },
-      { label: "PM board", href: "/pm-board", needs: ["platform"] },
+      // Internal tickets, once the PM board, for any staff member (Galaxy staff plan, PR 6); Connect Claude is the owner's.
+      { label: "Tickets", href: "/tickets", needs: [...STAFF_FEATURES] },
     ],
   },
 ];

@@ -18,7 +18,7 @@ export const ownerOnlySql = sql`(${hosts.status} = 'archived' or (${hosts.status
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 // Grants that have started and not ended, on roles that aren't retired.
-const started = (at: Date) => and(isNull(staffGrants.endedAt), isNotNull(staffGrants.startsAt), lte(staffGrants.startsAt, at), isNull(staffRoles.endedAt));
+export const started = (at: Date) => and(isNull(staffGrants.endedAt), isNotNull(staffGrants.startsAt), lte(staffGrants.startsAt, at), isNull(staffRoles.endedAt));
 
 // The permissions a person holds through their roles, each once, in STAFF_FEATURES order.
 export const activeFeatures = async (db: Db | Tx, userId: string, now: number) => {
