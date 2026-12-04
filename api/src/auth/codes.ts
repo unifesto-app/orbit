@@ -20,7 +20,8 @@ export const idOf = (c: Contact) => (c.kind === "phone" ? c.e164 : c.email);
 // Who may get a code, and when the team hears that too many are going out.
 // `openTo` is the opening gate (User flow): while it's set, only those numbers and emails get codes; everyone else
 // hears Orbit isn't open yet. Null opens Orbit to everyone; what stops a script then is the proof each send carries
-// (auth/proof.ts, checked by the route before this), once PROOF=enforce.
+// (auth/proof.ts, checked by the route before this, but for a review account's `fixed` code, which sends nothing),
+// once PROOF=enforce.
 // `dailyCap` is the platform-wide count per channel in a day (India's, from midnight) at which the team is alerted
 // (User flow, Account security). WhatsApp codes then stop until midnight, which caps the bill even if a script gets
 // past the proofs; email codes go on (owner, 17 Nov 2026).

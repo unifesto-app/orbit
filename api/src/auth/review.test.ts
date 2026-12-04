@@ -320,14 +320,21 @@ test("unset, review emails are ordinary emails: a real code is sent", async () =
 test("a review account needs no proof, as nothing is sent; every other email still does", async () => {
   const t2 = await testApp({ review, proof: { enforce: true, apple: { appIds: ["9AH3Z5C5DH.in.heyorbit.app"] } } });
   try {
+    // A real person on a review email is no review account: their sends still need the proof.
+    const at = new Date(t2.now());
+    await t2.db.insert(users).values({ name: "Real Person", phone: "+919876543210", phoneVerifiedAt: at, email: LAUNCH, emailVerifiedAt: at, dob: "1995-01-01" });
     await seedReview(t2.db, review, t2.now());
     // Play's review devices fail Play Integrity: the reviewer still gets in with the fixed code.
     assert.equal((await t2.call("POST", "/auth/code", { to: STATION })).status, 200);
     assert.equal((await t2.call("POST", "/auth/code/verify", { to: STATION, code: CODE, device })).body.step, "signedIn");
     assert.equal(t2.sent.length, 0);
-    const r = await t2.call("POST", "/auth/code", { to: "someone@example.com" });
-    assert.equal(r.status, 403);
-    assert.equal(r.body.error, "unproven");
+    for (const to of [LAUNCH, "someone@example.com"]) {
+      const r = await t2.call("POST", "/auth/code", { to });
+      assert.equal(r.status, 403, to);
+      assert.equal(r.body.error, "unproven");
+      // Nothing was kept, so the fixed code alone opens nothing.
+      assert.equal((await t2.call("POST", "/auth/code/verify", { to, code: CODE, device })).body.error, "codeExpired");
+    }
   } finally {
     await t2.close();
   }
