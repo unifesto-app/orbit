@@ -18,7 +18,7 @@ import { needsAccount, useSession, useSignedIn } from '../../session';
 import { space } from '../../theme';
 
 // The Hosts doc's kinds of host.
-const KINDS = ['College club', 'Comedy group', 'Jam circle', 'Café meetup', 'Startup community', 'Company', 'Housing society', 'Other'] as const;
+const KINDS = ['College', 'College club', 'Comedy group', 'Jam circle', 'Café meetup', 'Startup community', 'Company', 'Housing society', 'Workshop studio', 'Other'] as const;
 const CITIES = popularCities.slice(0, 6).map((c) => c.name);
 const CATEGORIES = categories.map((c) => c.label);
 const TICKETS = ['Free', 'Paid'] as const;

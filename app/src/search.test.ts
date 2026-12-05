@@ -10,7 +10,7 @@ const hosts = [
   { id: 'jam', name: 'Jam Circle', area: 'KBR Park' },
   { id: 'punch', name: 'Punchline', area: 'Jubilee Hills' },
 ];
-const ev = (id: string, hostId: string, title: string, startsAt: string, category: 'jams' | 'comedy', pricePaise = 0) => ({
+const ev = (id: string, hostId: string, title: string, startsAt: string, category: 'jams' | 'comedy' | 'fests', pricePaise = 0) => ({
   id,
   hostId,
   title,
@@ -40,6 +40,14 @@ test('text matches title, host, area or category, any case, and finds hosts by n
   assert.deepEqual(ids(search({ ...none, q: 'kbr' }, events, hosts, NOW)), ['jam', 'late']);
   assert.deepEqual(ids(search({ ...none, q: 'comedy' }, events, hosts, NOW)), ['mic']);
   assert.deepEqual(search({ ...none, q: ' jam ' }, events, hosts, NOW).hosts.map((h) => h.id), ['jam']);
+});
+
+test("a category's search words find its events, word by word, as the API does (F37)", () => {
+  const all = [...events, ev('fest', 'punch', 'Autumn Bash', '2026-11-27T19:00:00', 'fests'), ev('laughs', 'punch', 'Friday Laughs', '2026-11-27T21:00:00', 'comedy')];
+  assert.deepEqual(ids(search({ ...none, q: 'garba' }, all, hosts, NOW)), ['fest']);
+  // 'Friday Laughs' has neither word in its fields; only Comedy's words find it.
+  assert.deepEqual(ids(search({ ...none, q: 'standup' }, all, hosts, NOW)), ['mic', 'laughs']);
+  assert.deepEqual(ids(search({ ...none, q: 'open mic' }, all, hosts, NOW)), ['mic', 'laughs']);
 });
 
 test('chips narrow by When, Free and category', () => {

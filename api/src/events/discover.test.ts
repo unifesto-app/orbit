@@ -281,11 +281,16 @@ test("search: words across title, host, area and category; the description is no
   await tier(a, mix.id, { name: "VIP", pricePaise: 90000 });
   const ab = await publish(a, h.id, { title: "A_B" });
   const axb = await publish(a, h.id, { title: "AxB" });
+  const fest = await publish(a, h.id, { title: "Autumn Bash", category: "fests" });
   const s = async (q: string) => slugsOf(await pub(`/public/search?${q}`));
   assert.deepEqual(await s("q=acoustic"), [jam.slug]); // title
-  assert.deepEqual((await s("q=zebra")).sort(), [jam.slug, paid.slug, mix.slug, ab.slug, axb.slug].sort()); // host name
+  assert.deepEqual((await s("q=zebra")).sort(), [jam.slug, paid.slug, mix.slug, ab.slug, axb.slug, fest.slug].sort()); // host name
   assert.deepEqual(await s("q=banjara"), [jam.slug]); // area
   assert.deepEqual(await s("q=jams"), [jam.slug]); // category label
+  assert.deepEqual(await s("q=garba"), [fest.slug]); // a category's search word (F37)
+  assert.deepEqual(await s("q=garba+zebra"), [fest.slug]); // with a text word
+  assert.deepEqual(await s("q=garba+acoustic"), []);
+  assert.deepEqual((await s("q=open+mic")).sort(), [paid.slug, mix.slug, ab.slug, axb.slug].sort()); // Comedy's "open mic", word by word
   assert.deepEqual(await s("q=ACOUSTIC+zebra+banjara"), [jam.slug]); // every word, any field, any case
   assert.deepEqual(await s("q=acoustic+paid"), []);
   assert.deepEqual(await s("q=%25"), []); // a % is only itself
