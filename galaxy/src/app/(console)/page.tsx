@@ -14,8 +14,8 @@ import { inr } from "./money/tabs";
 // which sends only the blocks this staff member's features open, and for holders of People GET /galaxy/analytics too
 // (the day-by-day, platforms, ages and retention). Each read is written to the audit log.
 
-// The layout's "%s | Galaxy" template skips its own segment, so spell it out.
-export const metadata: Metadata = { title: { absolute: "Dashboard | Galaxy" } };
+// The layout's "%s | Orbit Galaxy" template skips its own segment, so spell it out.
+export const metadata: Metadata = { title: { absolute: "Dashboard | Orbit Galaxy" } };
 
 export default function Dashboard() {
   return (

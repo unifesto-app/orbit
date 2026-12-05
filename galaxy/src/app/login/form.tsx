@@ -151,7 +151,7 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
         })
       }
     >
-      <h1 className={styles.title}>Sign in to Galaxy</h1>
+      <h1 className={styles.title}>Sign in to Orbit Galaxy</h1>
       <p className={ui.secondary}>For Orbit’s staff. We’ll send a code on WhatsApp or by email.</p>
       <label className={styles.label}>
         Phone number or email
