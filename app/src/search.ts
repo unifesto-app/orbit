@@ -1,10 +1,10 @@
 // What the Search tab finds (Discover flow doc, Search, 15 Nov 2026). One box matches upcoming events by title, host,
-// area or category, case-insensitively, up to 100 characters; the app also finds hosts, by name, area or their one
-// line (so "turf", "badminton" or "gaming" finds the places to play; owner, 19 Nov 2026). Chips narrow
+// area, or category label or search words (categoriesFor, F37: the API's rule too), case-insensitively, up to 100
+// characters; the app also finds hosts, by name, area or their one line (so "turf", "badminton" or "gaming" finds the places to play; owner, 19 Nov 2026). Chips narrow
 // the events by When (counted in India time), Free and one category. Soonest first.
 // ponytail: an event counts as upcoming while its start is ahead, and When matches its start; both move to "until it
 // ends" and overlap once events carry an end time. Link-only, cancelled and sub-events are the API's to leave out.
-import { type CategorySlug, categories, MAX_QUERY, span, WHEN, type WhenChip } from '@orbit/contract';
+import { type CategorySlug, categories, categoriesFor, MAX_QUERY, span, WHEN, type WhenChip } from '@orbit/contract';
 // The chips moved to the contract so the API counts them the same way.
 export { MAX_QUERY, span, WHEN };
 export type When = WhenChip;
@@ -19,9 +19,10 @@ export function search<E extends Findable, H extends FindableHost>(f: Filters, e
   const needle = f.q.trim().slice(0, MAX_QUERY).toLowerCase();
   // Every word somewhere in the fields, so "cricket turf" finds "Turf and box cricket".
   const words = needle.split(/\s+/).filter(Boolean);
-  const has = (...texts: (string | undefined)[]) => {
+  // A word also matches when it finds the event's category (by label or search words), as the API does.
+  const has = (texts: (string | undefined)[], category?: CategorySlug) => {
     const hay = texts.join(' ').toLowerCase();
-    return words.every((w) => hay.includes(w));
+    return words.every((w) => hay.includes(w) || (!!category && categoriesFor(w).includes(category)));
   };
   const hostName = (id: string) => hosts.find((h) => h.id === id)?.name ?? '';
   const window = f.when && span(f.when, now);
@@ -30,7 +31,7 @@ export function search<E extends Findable, H extends FindableHost>(f: Filters, e
       const at = Date.parse(e.startsAt);
       return (
         (e.endsAt ? Date.parse(e.endsAt) > now : at >= now) &&
-        (!needle || has(e.title, hostName(e.hostId), e.area, label(e.category))) &&
+        (!needle || has([e.title, hostName(e.hostId), e.area], e.category)) &&
         (!window || (at >= window[0] && at < window[1])) &&
         (!f.free || e.pricePaise === 0) &&
         (!f.category || e.category === f.category)
@@ -39,7 +40,7 @@ export function search<E extends Findable, H extends FindableHost>(f: Filters, e
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   // Typed text finds hosts; a tile alone finds its places to play (none of them is free).
   const foundHosts = needle
-    ? hosts.filter((h) => has(h.name, h.area, h.about))
+    ? hosts.filter((h) => has([h.name, h.area, h.about]))
     : f.category && !f.free
       ? hosts.filter((h) => h.tile === f.category)
       : [];

@@ -20,6 +20,8 @@ test('a real host draws as its initials on a colour fixed by its id', () => {
 test("kinds read as the Hosts doc's words", () => {
   assert.equal(kindLabel('comedy-group'), 'Comedy group');
   assert.equal(kindLabel('cafe-meetup'), 'Café meetup');
+  assert.equal(kindLabel('college'), 'College');
+  assert.equal(kindLabel('workshop-studio'), 'Workshop studio');
   assert.equal(kindLabel('something-new'), 'Host');
 });
 

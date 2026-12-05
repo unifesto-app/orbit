@@ -75,7 +75,7 @@ const Terms = z.array(Text(1, 500)).max(20);
 // ---------- Kind details: what a category's page shows beyond the basics (kind details plan) ----------
 
 /** The kinds of fest a host can pick (outside the docs: the owner's to change). */
-export const FEST_TYPES = ["College cultural fest", "College tech fest", "Music festival", "Food festival", "Sports fest", "Community fest"] as const;
+export const FEST_TYPES = ["College cultural fest", "College tech fest", "Music festival", "Food festival", "Sports fest", "Community fest", "Festival night"] as const;
 
 // One flat object, every key optional: a category reads only its own keys (DETAIL_KEYS), so one stored for another
 // category is kept but never shown. Hackathon fields are descriptive: nothing enforces team size or judging yet.

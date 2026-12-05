@@ -1,7 +1,7 @@
 import { type AnyColumn, and, asc, count, desc, eq, gt, inArray, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { categories, detailsFor, EventCategory, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type PlaceCard, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
+import { categoriesFor, detailsFor, EventCategory, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type PlaceCard, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { bookings, eventInterests, events, eventSlugs, hosts, hostSlugs, stations, ticketTypes, users, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
@@ -167,14 +167,14 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
   });
 
   // GET /public/search?q&when&free&category&lat&lng&city: events soonest first, and hosts, by the app's word rule
-  // (app/src/search.ts): every word somewhere in title, host name, area or category label (Discover D7, D8).
+  // (app/src/search.ts): every word somewhere in title, host name, area, or category label or search words (Discover D7, D8; F37).
   app.get("/public/search", async (c) => {
     const r = Search.safeParse(c.req.query());
     if (!r.success) return invalid(c);
     const { q = "", when, free, category } = r.data;
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const needs = words.map((w) => {
-      const labelled = categories.filter((k) => k.label.toLowerCase().includes(w)).map((k) => k.slug);
+      const labelled = categoriesFor(w);
       return or(sql`concat_ws(' ', ${events.title}, ${hosts.name}, ${events.area}) ilike ${like(w)}`, labelled.length ? inArray(events.category, labelled) : undefined)!;
     });
     const t = ticketTypes;

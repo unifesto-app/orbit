@@ -195,6 +195,7 @@ test("EventDetails: team sizes in order, weights adding to 100, lists capped", (
   bad(EventDetails, { highlights: Array(7).fill("x") });
   bad(EventDetails, { festType: "Rave" });
   ok(EventDetails, { festType: "Music festival", highlights: ["Bands"] });
+  ok(EventDetails, { festType: "Festival night" });
   ok(EditEvent, { inRoom: true, minAge: 18, details: { language: "Hindi" } });
   bad(EditEvent, { minAge: 16 });
   ok(EditEventDetails, { minAge: null });

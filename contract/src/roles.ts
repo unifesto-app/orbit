@@ -12,6 +12,7 @@ export type StaffFeature = z.infer<typeof StaffFeature>;
 
 // Hosts (Orbit flows: Hosts, "Becoming a host"): start one with a name, a kind and a city from the city list.
 export const HOST_KINDS = {
+  college: "College",
   "college-club": "College club",
   "comedy-group": "Comedy group",
   "jam-circle": "Jam circle",
@@ -19,6 +20,7 @@ export const HOST_KINDS = {
   "startup-community": "Startup community",
   company: "Company",
   "housing-society": "Housing society",
+  "workshop-studio": "Workshop studio",
   venue: "Venue",
   performer: "Performer",
   other: "Other",
