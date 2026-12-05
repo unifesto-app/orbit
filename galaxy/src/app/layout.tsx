@@ -12,8 +12,11 @@ const text = DM_Sans({ variable: "--font-text", subsets: ["latin", "latin-ext"] 
 const script = Sacramento({ variable: "--font-script", weight: "400", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "Galaxy", template: "%s | Galaxy" },
+  // "Orbit" up front and no indexing: a brand-protection firm reported the bare "Sign in | Galaxy" page as phishing
+  // (Cloudflare abuse report 893f664e3fa2c04b, 30 Nov 2026).
+  title: { default: "Orbit Galaxy", template: "%s | Orbit Galaxy" },
   description: "Platform admin for Orbit",
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
