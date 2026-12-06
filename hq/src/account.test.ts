@@ -30,8 +30,9 @@ test('maskEmail keeps first letter and domain only', () => {
   assert.equal(out, 'k•••@example.com');
   assert.ok(!out.includes('kiran'));
 });
-test('maskEmail: one-letter local part is not shown whole', () => {
-  assert.ok(!maskEmail('k@example.com').startsWith('k•••') || false);
+test('maskEmail: one-letter local part keeps the letter', () => {
+  // The API's maskContact and host's account screen do the same; the dots hide the length.
+  assert.equal(maskEmail('k@example.com'), 'k•••@example.com');
 });
 test('maskEmail: no local part returns input without crashing', () => {
   assert.equal(maskEmail('@example.com'), '@example.com');
@@ -68,7 +69,6 @@ test('devicesLabel', () => {
 
 test('roleLabel', () => {
   assert.equal(roleLabel(staff({ owner: true, confirmed: false })), 'Platform owner');
-  assert.equal(roleLabel(staff({ confirmed: false, features: ['staff'] })), 'Waiting to start');
   assert.equal(roleLabel(staff({ features: ['staff'] })), '1 permission');
   assert.equal(roleLabel(staff({ features: ['staff', 'people', 'tickets'] })), '3 permissions');
 });

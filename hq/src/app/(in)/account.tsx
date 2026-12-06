@@ -3,7 +3,8 @@ import { useLoad } from '@orbit/mobile/load';
 import { color, font, space } from '@orbit/mobile/theme';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect } from 'react';
+import { AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { canOpenStaff, devicesLabel, initials, maskEmail, maskPhone, papersLabel, roleLabel } from '../../account';
@@ -13,10 +14,12 @@ import { Card, Header, Pill, Section, layout, styles as ui } from '../../ui';
 const WEB = 'https://hq.heyorbit.in'; // Galaxy's pages: My papers, Tickets, Staff
 const WWW = 'https://heyorbit.in'; // Orbit's terms and privacy pages
 const CHEVRON = require('../../../assets/chevron.png');
+const COULDNT = 'Couldn’t load';
+const failed = (load: { error: unknown; data: unknown }) => !!load.error && !load.data;
 const open = (url: string) => () => Linking.openURL(url).catch(() => {});
 
 // Account (Take 1, hq-canvas/Account.dc.html), in (in)/ so an account with no staff access reaches it too; it then
-// shows no Work. Reads only the person's own data: the session's `me`, GET /me/papers and GET /me/security. Lock and
+// shows no Work. A read that failed says "Couldn't load" on its row, and a tap reads it again. Reads only the person's own data: the session's `me`, GET /me/papers and GET /me/security. Lock and
 // Appearance are fixed text (no settings behind them yet). Delete account (PR 7) slots in as Sign-in's last row.
 export default function Account() {
   const insets = useSafeAreaInsets();
@@ -24,6 +27,12 @@ export default function Account() {
   const staff = me?.staff ?? null;
   const papers = useLoad<MyPapers>(me && staff ? `papers|${me.id}` : null, () => api.authed<MyPapers>('GET', '/me/papers'));
   const sec = useLoad<Security>(me ? `security|${me.id}` : null, () => api.authed<Security>('GET', '/me/security'));
+  const reloadPapers = papers.reload;
+  // A paper signed on the web shows on coming back.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && reloadPapers());
+    return () => sub.remove();
+  }, [reloadPapers]);
   if (!me) return null; // the root layout sends a signed-out phone to Sign in
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   return (
@@ -31,7 +40,7 @@ export default function Account() {
       <Header title="Account" onBack={back} />
 
       <View style={[ui.card, s.head]}>
-        <View style={s.circle}>
+        <View style={s.circle} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Text style={s.initials}>{initials(me.name)}</Text>
         </View>
         <View style={s.who}>
@@ -50,7 +59,11 @@ export default function Account() {
         <>
           <Section title="Work" />
           <Card>
-            <Line label="My papers" value={papersLabel(papers.data)} onPress={open(`${WEB}/papers`)} />
+            {failed(papers) ? (
+              <Line label="My papers" value={COULDNT} onPress={papers.reload} />
+            ) : (
+              <Line label="My papers" value={papersLabel(papers.data)} onPress={open(`${WEB}/papers`)} />
+            )}
             <Line label="My tickets" onPress={open(`${WEB}/tickets`)} />
             <Line label="Roles" value={roleLabel(staff)} onPress={canOpenStaff(staff) ? open(`${WEB}/staff`) : undefined} />
           </Card>
@@ -61,7 +74,7 @@ export default function Account() {
       <Card>
         {me.phone && <Line label="Phone" value={maskPhone(me.phone)} />}
         {me.email && <Line label="Email" value={maskEmail(me.email)} />}
-        <Line label="Devices" value={devicesLabel(sec.data)} />
+        <Line label="Devices" {...(failed(sec) ? { value: COULDNT, onPress: sec.reload } : { value: devicesLabel(sec.data) })} />
       </Card>
 
       <Section title="App" />
@@ -79,7 +92,7 @@ export default function Account() {
 
       <View style={s.end}>
         <Pill label="Sign out" onPress={signOut} />
-        <Text style={s.version}>Orbit HQ · Version {Constants.expoConfig?.version ?? '0.0.0'}</Text>
+        <Text style={s.version}>Orbit HQ · Version {Constants.expoConfig?.version ?? ''}</Text>
       </View>
     </ScrollView>
   );
