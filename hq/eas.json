@@ -1,0 +1,16 @@
+{
+  "cli": {
+    "version": ">= 18.8.1",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "hq": {
+      "corepack": true,
+      "autoIncrement": true,
+      "env": { "EXPO_PUBLIC_API_URL": "https://api.heyorbit.in" }
+    }
+  },
+  "submit": {
+    "hq": { "android": {"serviceAccountKeyPath": "../.secrets/play-publish.json", "track": "internal", "releaseStatus": "completed"} }
+  }
+}

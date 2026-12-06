@@ -5,6 +5,7 @@ packages:
   - web
   - app
   - host
+  - hq
   - mobile
   - galaxy
   - console

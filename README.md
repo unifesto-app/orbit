@@ -6,6 +6,7 @@ New app, API, website and contract for Orbit. Plan: see `docs/context/artifacts/
 - `app/` - Expo (TypeScript)
 - `web/` - Next.js (TypeScript), the public site at heyorbit.in
 - `galaxy/` - Next.js (TypeScript), the platform admin (Orbit admin)
+- `hq/` - Expo (TypeScript), the Orbit HQ staff phone app
 - `contract/` - zod schemas and types shared by the API, the app and the web
 - `tokens/` - brand and design tokens (colour, corners, gaps, type, glass, 3D) shared by the website, the app and Galaxy; `pnpm --filter @orbit/tokens build` regenerates `tokens.css` and `tokens.json`
 
@@ -34,10 +35,26 @@ The API's tests need a Postgres: `createdb orbit_test` locally, or set `TEST_DAT
   - WhatsApp: `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_ACCESS_TOKEN` (the approved `otp` template).
   - Email by Amazon SES: `SES_REGION`, with AWS credentials from the usual chain (on the server, the `orbit-box` instance role, allowed to send only as `@heyorbit.in`); `EMAIL_FROM` defaults to `Orbit <no-reply@updates.heyorbit.in>`.
   - `OPEN_TO`: the opening gate. `*` for everyone, or a comma-separated list of numbers and emails. Unset, nobody gets a code wherever codes really go out.
-  - Proof that a code send or Google's start comes from Orbit (`api/src/auth/proof.ts`): App Attest on iPhones (`APP_BUNDLE_ID`: the apps' bundle ids, comma-separated, the Orbit app first; they're also the Android packages Play Integrity takes, each proof naming its own, and one naming none being the first's; unset, the Orbit app and the host apps Orbit Event Partner, Play Partner and Crew; the API's `[proof] … App Attest for …` line at startup shows the list it took), Play Integrity on Android with `PLAY_INTEGRITY_KEY` (a Google Cloud service account's JSON key, its project linked to each app in Play Console's App integrity; list in `APP_BUNDLE_ID` only packages Orbit holds on Play, since a verdict trusts whoever publishes under a listed name) and `PLAY_CERTS` (comma-separated signing-certificate digests that pass without a Play install, copied from the API's `[proof]` log; only keys Orbit alone holds, never a debug keystore's), Turnstile on Galaxy's login with `TURNSTILE_SECRET` (and `TURNSTILE_SITE_KEY` in `galaxy.env`; the Cloudflare widget "Orbit (heyorbit.in)" covers heyorbit.in and its subdomains). `PROOF=enforce` refuses requests without one; unset, failures are only logged.
+  - Proof that a code send or Google's start comes from Orbit (`api/src/auth/proof.ts`): App Attest on iPhones (`APP_BUNDLE_ID`: the apps' bundle ids, comma-separated, the Orbit app first; they're also the Android packages Play Integrity takes, each proof naming its own, and one naming none being the first's; unset, the Orbit app, the host apps Orbit Event Partner, Play Partner and Crew, and Orbit HQ; the API's `[proof] … App Attest for …` line at startup shows the list it took), Play Integrity on Android with `PLAY_INTEGRITY_KEY` (a Google Cloud service account's JSON key, its project linked to each app in Play Console's App integrity; list in `APP_BUNDLE_ID` only packages Orbit holds on Play, since a verdict trusts whoever publishes under a listed name) and `PLAY_CERTS` (comma-separated signing-certificate digests that pass without a Play install, copied from the API's `[proof]` log; only keys Orbit alone holds, never a debug keystore's), Turnstile on Galaxy's login with `TURNSTILE_SECRET` (and `TURNSTILE_SITE_KEY` in `galaxy.env`; the Cloudflare widget "Orbit (heyorbit.in)" covers heyorbit.in and its subdomains). `PROOF=enforce` refuses requests without one; unset, failures are only logged.
   - `CODE_DAILY_CAP` (default 500): at this many codes in a day (from midnight IST) on a channel, the API logs an alert, and WhatsApp codes stop until midnight; email codes go on.
   - `REVIEW_CODE` and `REVIEW_EMAILS`: App Store and Play reviewers' sign-in (api/src/auth/review.ts). A 6-digit code and up to three emails, in order Orbit's, Event Partner's, Play Partner's reviewer. Those emails take that code and nothing is sent; the API makes their accounts (Event Partner's with a private demo host, Play Partner's with a private demo venue) at every start. Unset both to turn it off.
   - Off production, a channel without its settings prints codes to the API's log instead.
+
+## Orbit HQ app (hq/)
+
+The staff phone app (Expo), shown as Orbit HQ; the code keeps the `galaxy` codename. It signs in with a code (never makes an account), asks for the phone's passcode at launch and after a minute away, and lists the sections the person's staff permissions open (`contract/src/hqNav.ts`, shared with Galaxy's side nav); each row opens its page at hq.heyorbit.in until that section is built in the app. Staff install it from TestFlight and Play's internal testing track.
+
+If `APP_BUNDLE_ID` is set in `~/orbit/api.env`, it must list `in.heyorbit.hq` too, or HQ's sign-in codes are refused under `PROOF=enforce`.
+
+The owner's native steps:
+
+1. Apple Developer: App ID `in.heyorbit.hq` with App Attest on. App Store Connect: a new app "Orbit HQ" (or "Orbit HQ Staff" if the name is taken), bundle `in.heyorbit.hq`.
+2. `pnpm install` at the repo root, then `cd hq && npx eas init` (writes the EAS project id into `app.json`; commit it).
+3. On an iPhone: `cd hq && pnpm ios` (prebuild and a device run, Metro on 8082).
+4. Deploy the API with `in.heyorbit.hq` on the proof list first (see `APP_BUNDLE_ID` above).
+5. TestFlight: `eas build -p ios --profile hq`, then `eas submit -p ios --profile hq`. Add staff as internal testers (App Store Connect users, up to 100, no beta review), each with the smallest role and access to Orbit HQ only. A build lasts 90 days.
+6. Play: create the app `in.heyorbit.hq` in Play Console, link Play Integrity to the Google Cloud project `heyorbit-app` (App integrity › Play Integrity API), then `eas build -p android --profile hq` and `eas submit -p android --profile hq` (internal track), and add staff Google accounts as internal testers (up to 100).
+7. `node hq/scripts/app-icon.cjs` redraws the placeholder icon; replace it with the owner's design when there is one.
 
 ## Tickets and Claude Code
 

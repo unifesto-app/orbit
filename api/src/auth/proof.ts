@@ -65,9 +65,9 @@ export function readKey(held: string, appIds: readonly string[]): { app: string 
 }
 
 // The apps from APP_BUNDLE_ID (comma-separated bundle ids, the Orbit app first) under the Apple team: App Attest's app ids
-// and Play's packages (each app's Android package is its bundle id). Unset or empty: the Orbit app, then the host apps. A list that isn't bundle ids stops
+// and Play's packages (each app's Android package is its bundle id). Unset or empty: the Orbit app, the host apps, then Orbit HQ (the staff app). A list that isn't bundle ids stops
 // the API at startup, rather than refusing every phone later.
-export const DEFAULT_BUNDLES = ["in.heyorbit.app", "in.heyorbit.launch", "in.heyorbit.station", "in.heyorbit.crew"];
+export const DEFAULT_BUNDLES = ["in.heyorbit.app", "in.heyorbit.launch", "in.heyorbit.station", "in.heyorbit.crew", "in.heyorbit.hq"];
 export function appsFrom(bundleIds: string | undefined, team: string): { appIds: string[]; playPackages: string[] } {
   const listed = (bundleIds ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const bundles = listed.length ? listed : DEFAULT_BUNDLES;
