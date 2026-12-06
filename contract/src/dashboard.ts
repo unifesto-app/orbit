@@ -2,14 +2,24 @@
 // traction at a glance. GET /galaxy/dashboard, for any staff; each block only for holders of the feature that owns it
 // (Galaxy flow: the Dashboard filters by feature), so a block missing from the answer isn't theirs to see. Days are
 // India's (IST, a fixed UTC+5:30). "Today" is since midnight IST; "week" is the last 7 days, today included; "prevWeek"
-// the 7 before that, for the change.
+// the 7 before that, for the change. A 30-day series ("days") runs oldest first and ends today, so its last day is
+// "today", its last 7 add up to "week" and the 7 before those to "prevWeek".
 
 export type DayCount = { day: string; count: number }; // "2026-11-19"
 
 export type DashboardStats = {
   // People: accounts (deleted ones never count), sign-ups a day for the last 30 days, and who used the app or site:
   // distinct people in the activity log (as Analytics counts them): active today, in the last 7 IST days and the last 30.
-  people?: { total: number; today: number; week: number; prevWeek: number; days: DayCount[]; active: { day: number; week: number; month: number } };
+  // active.prevWeek: distinct people active in the 7 IST days before this week. active.days: distinct people active on
+  // each of the last 30 IST days (Analytics' "active" a day).
+  people?: {
+    total: number;
+    today: number;
+    week: number;
+    prevWeek: number;
+    days: DayCount[];
+    active: { day: number; week: number; month: number; prevWeek?: number; days?: DayCount[] };
+  };
   // People: heyorbit.in's own visit log, the last 7 days (a visitor is a visitor-day, as on the Website page).
   website?: { visitors: number; views: number };
   // Hosts and events: hosts that aren't archived, verified ones, new this week; follows of them.
@@ -17,11 +27,20 @@ export type DashboardStats = {
   // Hosts and events: published events still to come, published this week, drafts, cancelled ever.
   events?: { upcoming: number; week: number; drafts: number; cancelled: number };
   // Hosts and events: confirmed ticket bookings made this week and the week before, and the share of tickets checked
-  // in at events that ended in the last 30 days (as Analytics counts it; null with no tickets).
-  bookings?: { week: number; prevWeek: number; checkInRate: number | null };
+  // in at events that ended in the last 30 days (as Analytics counts it; null with no tickets). today and days: the same
+  // confirmed bookings made today and on each of the last 30 IST days.
+  bookings?: { week: number; prevWeek: number; checkInRate: number | null; today?: number; days?: DayCount[] };
   // Money: what buyers paid this week and the week before (payments that landed, a refund since included), and Orbit's
-  // part this week (buyer fee plus commission). Paise.
-  revenue?: { week: number; prevWeek: number; orbitWeek: number };
+  // part this week (buyer fee plus commission). today and days: what landed today and on each of the last 30 IST days.
+  // Paise.
+  revenue?: { week: number; prevWeek: number; orbitWeek: number; today?: number; days?: DayCount[] };
   // Staff: people holding at least one started, unended staff feature (the platform owner included).
   staff?: { active: number };
+  // What waits on staff, each as its Galaxy list counts it, and each only for holders of that list's feature:
+  // requests (Hosts): event requests still open; support (Queues): threads open, not yet answered; reports (Queues):
+  // open reports, less those about the viewer or on a host they're on, as the Reports list leaves them out; refunds
+  // (Money): refunds that failed; payouts (Money): payouts asked for, not yet paid or cancelled; payoutAccounts (Money):
+  // bank accounts still to check; tickets (any staff): PM tasks assigned to the viewer, not done, parked or dropped;
+  // papers (Staff or Hosts): papers asked to be signed, not signed or voided, of the documents the viewer's access opens.
+  waiting?: { requests?: number; support?: number; reports?: number; refunds?: number; payouts?: number; payoutAccounts?: number; tickets?: number; papers?: number };
 };

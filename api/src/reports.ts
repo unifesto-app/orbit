@@ -1,8 +1,10 @@
-import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Hono, type Context } from "hono";
 import { DecideReport, NewReport, REPORTS_PER_DAY, ReportStatus, type StaffReport, type StaffReportDetail } from "@orbit/contract";
 import type { Deps } from "./auth/routes.ts";
+import type { User } from "./auth/sessions.ts";
+import type { Db } from "./db/index.ts";
 import { auditLog, events, hosts, reports, roomMembers, users } from "./db/schema.ts";
 import { openable } from "./events/public.ts";
 import { fail, invalid, isUuid, parse, signedIn } from "./http.ts";
@@ -46,6 +48,20 @@ type Joined = { r: Row; u: typeof users.$inferSelect; openOnSubject: number; per
 
 // The host a report is about: its own, or its event's.
 const hostOf = (x: Joined) => (x.r.hostId ?? x.eventHost)!;
+
+/** Open reports as the Galaxy list shows them to `user`: less those about them, and those on a host they're on (onHost). */
+export async function openReports(db: Db, user: User, now: number) {
+  const host = sql<string>`coalesce(${reports.hostId}, ${events.hostId})`; // hostOf
+  const rows = await db
+    .select({ host, n: count() })
+    .from(reports)
+    .leftJoin(events, eq(events.id, reports.eventId))
+    .where(and(eq(reports.status, "open"), or(isNull(reports.subjectUserId), ne(reports.subjectUserId, user.id))))
+    .groupBy(host);
+  let n = 0;
+  for (const r of rows) if (!(await onHost(db, r.host, user, now))) n += r.n;
+  return n;
+}
 
 const toStaff = (x: Joined): StaffReport => {
   const m = masked(x.u);

@@ -74,19 +74,19 @@ test("1 gates: 401, 404, and each feature opens only its blocks, each read audit
   };
   const withOnly = async (f: string) => { const u = await join(); await give(u, f); return u; };
   const q = await withOnly("queues");
-  assert.deepEqual(await keys(q), []);
-  assert.deepEqual(await keys(await withOnly("people")), ["people", "website"]);
-  assert.deepEqual(await keys(await withOnly("hosts")), ["bookings", "events", "hosts"]);
-  assert.deepEqual(await keys(await withOnly("money")), ["revenue"]);
-  assert.deepEqual(await keys(await withOnly("staff")), ["staff"]);
+  assert.deepEqual(await keys(q), ["waiting"]); // tickets: any staff
+  assert.deepEqual(await keys(await withOnly("people")), ["people", "waiting", "website"]);
+  assert.deepEqual(await keys(await withOnly("hosts")), ["bookings", "events", "hosts", "waiting"]);
+  assert.deepEqual(await keys(await withOnly("money")), ["revenue", "waiting"]);
+  assert.deepEqual(await keys(await withOnly("staff")), ["staff", "waiting"]);
   const o = await join();
   await makeOwner(o);
-  assert.deepEqual(await keys(o), ["bookings", "events", "hosts", "people", "revenue", "staff", "website"]);
+  assert.deepEqual(await keys(o), ["bookings", "events", "hosts", "people", "revenue", "staff", "waiting", "website"]);
   const mine = (await t.db.select().from(auditLog).where(eq(auditLog.actorId, q.me.id))).filter((a) => a.action === "dashboard.view");
   assert.equal(mine.length, 1);
-  assert.deepEqual(mine[0]!.data, { blocks: [] });
+  assert.deepEqual(mine[0]!.data, { blocks: ["waiting"] });
   const owns = (await t.db.select().from(auditLog).where(eq(auditLog.actorId, o.me.id))).filter((a) => a.action === "dashboard.view");
-  assert.deepEqual((owns[0]!.data as any).blocks.sort(), ["bookings", "events", "hosts", "people", "revenue", "staff", "website"]);
+  assert.deepEqual((owns[0]!.data as any).blocks.sort(), ["bookings", "events", "hosts", "people", "revenue", "staff", "waiting", "website"]);
 });
 
 test("2 people: totals, windows, 30 days and active", async () => {
