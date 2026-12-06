@@ -1,0 +1,69 @@
+import type { Me } from "@orbit/contract";
+import type { Metadata } from "next";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { signedIn } from "../../../account";
+import { Alert } from "../login/form";
+import styles from "../login/login.module.css";
+import { deletesOn, showPhone } from "../login/words";
+import own from "./account.module.css";
+import { type Deletion, Delete, SignOut } from "./controls";
+
+export const metadata: Metadata = { title: "Your account", robots: { index: false } };
+
+// The one page behind sign-in on the site (owner, 6 Dec 2026: sign-in lands on an account page): who's signed in, Sign
+// out, and Delete account, which is the stores' web link for deleting an Orbit account (PM task P23). Everything else
+// about the account lives in the app. proxy.ts sends anyone signed out to /login first.
+export default function Account() {
+  return (
+    <div className={styles.panel}>
+      <Suspense fallback={null}>
+        <Body />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Body() {
+  await connection();
+  const [me, deletion] = await Promise.all([signedIn<Me>("GET", "/me"), signedIn<Deletion>("GET", "/me/deletion")]);
+  if (!me.ok) return <Alert error={me.error.message} />;
+  if (!deletion.ok) return <Alert error={deletion.error.message} />;
+  const m = me.data;
+  return (
+    <>
+      <div className={styles.step}>
+        <div className={styles.head}>
+          <h1 className={styles.title}>{m.name ?? "Your account"}</h1>
+          <p className={styles.line}>On Orbit since {new Date(m.since).toLocaleDateString("en-IN", { year: "numeric", timeZone: "Asia/Kolkata" })}</p>
+        </div>
+        <dl className={own.facts}>
+          <div>
+            <dt>WhatsApp</dt>
+            <dd>{m.phone ? showPhone(m.phone) : "None yet"}</dd>
+          </div>
+          <div>
+            <dt>Email</dt>
+            <dd>{m.email ?? "None yet"}</dd>
+          </div>
+        </dl>
+        <p className={styles.line}>Change these, and add Google, Apple or a passkey, in the Orbit app.</p>
+        <div className={styles.buttons}>
+          <SignOut />
+        </div>
+      </div>
+
+      <section className={own.section} aria-labelledby="delete-title">
+        <h2 id="delete-title" className={own.heading}>
+          Delete your account
+        </h2>
+        <Delete
+          info={deletion.data}
+          on={deletesOn()}
+          to={m.phone ?? m.email ?? ""}
+          turnstile={process.env.TURNSTILE_SITE_KEY}
+        />
+      </section>
+    </>
+  );
+}

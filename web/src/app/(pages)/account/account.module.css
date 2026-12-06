@@ -1,0 +1,47 @@
+/* The account page, on sign-in's panel (login.module.css). Two classes each, so they outrank the reading pages'
+   `.doc h2` and `.doc ul` ((pages)/legal.module.css). */
+
+.facts {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.facts div {
+  display: grid;
+  gap: 2px;
+}
+
+.facts dt {
+  font-size: 14px;
+  color: var(--orbit-text-2);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.section {
+  margin-top: 64px;
+}
+
+.section .heading {
+  margin: 0 0 16px;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 20px;
+}
+
+.section .sub {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 16px;
+}
+
+.section .list {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  color: var(--orbit-text-2);
+}

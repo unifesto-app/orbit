@@ -36,6 +36,11 @@ export default function Home() {
         <Link href="/" className={styles.home} aria-label="Orbit home">
           <Wordmark className={styles.mark} />
         </Link>
+        {/* The same words signed in or out: this page is prerendered and kept at Cloudflare for an hour, so it can't know.
+            /account opens sign-in first for anyone signed out (proxy.ts). */}
+        <Link href="/account" className={styles.capsule} prefetch={false}>
+          Sign in
+        </Link>
       </header>
 
       <section className={styles.panel}>
