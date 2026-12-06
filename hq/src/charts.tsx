@@ -18,7 +18,8 @@ const PEEK = 32; // how much of the next chart shows
 const GAP = 12;
 const DOT = 10;
 
-/** One 30-day chart in its card: title, the line with a wash under it, a dot on today, and three dates under it. */
+/** One 30-day chart in its card: title, the line with a wash under it, and three dates under it. Today's dot sits over the
+ * Svg, not in it, so it overhangs the right edge into the card's padding and never clips. */
 function Chart({ series, width }: { series: Series; width: number }) {
   const { days, title, show } = series;
   const p = plot(
@@ -67,9 +68,10 @@ export function Charts({ series }: { series: Series[] }) {
   const [at, setAt] = useState(0);
   if (!series.length) return null;
   const one = series.length === 1;
+  const page = Math.min(at, series.length - 1); // a refresh can bring fewer charts
   const slide = one ? width - 2 * layout.side : width - 2 * layout.side - PEEK;
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const n = Math.round(e.nativeEvent.contentOffset.x / (slide + GAP));
+    const n = Math.min(Math.max(Math.round(e.nativeEvent.contentOffset.x / (slide + GAP)), 0), series.length - 1);
     if (n !== at) setAt(n);
   };
   return (
@@ -91,7 +93,7 @@ export function Charts({ series }: { series: Series[] }) {
       {!one && (
         <View style={s.dots} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           {series.map((x, n) => (
-            <View key={x.id} style={[s.pageDot, n === at && s.pageDotOn]} />
+            <View key={x.id} style={[s.pageDot, n === page && s.pageDotOn]} />
           ))}
         </View>
       )}

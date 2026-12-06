@@ -2,7 +2,8 @@ import { type DashboardStats, type DayCount, navFor } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { color, font, space } from '@orbit/mobile/theme';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -23,7 +24,7 @@ const WAITING: { key: keyof NonNullable<DashboardStats['waiting']>; one: string;
   { key: 'refunds', one: 'failed refund', href: '/money/refunds' },
   { key: 'payouts', one: 'payout', href: '/money/payouts' },
   { key: 'payoutAccounts', one: 'payout account to check', many: 'payout accounts to check', href: '/money/payout-accounts' },
-  { key: 'tickets', one: 'ticket', href: '/tickets' },
+  { key: 'tickets', one: 'ticket for you', many: 'tickets for you', href: '/tickets' },
   // Papers staff asked others to sign, still out; not the viewer's own (those are Account's My papers).
   { key: 'papers', one: 'paper out for signing', many: 'papers out for signing', href: '/documents' },
 ];
@@ -38,13 +39,13 @@ function factsFor(title: string, d: DashboardStats): Facts | null {
     case 'Insights':
       return people ? { value: short(people.active.day), sub: 'Active today', days: people.active.days, now: people.active.week, last: people.active.prevWeek } : null;
     case 'Community':
-      return people ? { value: short(people.week), sub: `Sign-ups this week · ${short(people.total)} people`, days: people.days, now: people.week, last: people.prevWeek } : null;
+      return people ? { value: short(people.week), sub: 'Sign-ups this week', days: people.days, now: people.week, last: people.prevWeek } : null;
     case 'Hosts and events':
       if (bookings)
-        return { value: short(bookings.week), sub: events ? `Bookings this week · ${short(events.upcoming)} upcoming` : 'Bookings this week', days: bookings.days, now: bookings.week, last: bookings.prevWeek };
+        return { value: short(bookings.week), sub: 'Bookings this week', days: bookings.days, now: bookings.week, last: bookings.prevWeek };
       return events ? { value: short(events.upcoming), sub: 'Events to come' } : null;
     case 'Money':
-      return revenue ? { value: rupees(revenue.week), sub: `Paid this week · ${rupees(revenue.orbitWeek)} to Orbit`, days: revenue.days, now: revenue.week, last: revenue.prevWeek } : null;
+      return revenue ? { value: rupees(revenue.week), sub: 'Paid this week', days: revenue.days, now: revenue.week, last: revenue.prevWeek } : null;
     default:
       return null;
   }
@@ -57,10 +58,10 @@ function factsFor(title: string, d: DashboardStats): Facts | null {
 export default function Home() {
   const insets = useSafeAreaInsets();
   const me = useSession()?.me;
-  const dash = useLoad<DashboardStats>(me?.staff ? `dashboard|${me.id}` : null, () => api.authed<DashboardStats>('GET', '/galaxy/dashboard'));
-  const [pulled, setPulled] = useState(false);
-  const { data, error, reload } = dash;
-  useEffect(() => setPulled(false), [data, error]); // each answer is a new object, so this runs once it lands
+  const [pulled, setPulled] = useState(false); // a pull or Try again, until its answer lands
+  const { data, error, reload } = useLoad<DashboardStats>(me?.staff ? `dashboard|${me.id}` : null, () =>
+    api.authed<DashboardStats>('GET', '/galaxy/dashboard').then((r) => (setPulled(false), r)),
+  );
   if (!me?.staff) return null; // the gates above never let this happen
   const refresh = () => {
     setPulled(true);
@@ -72,6 +73,17 @@ export default function Home() {
       contentContainerStyle={{ paddingTop: insets.top + space.big, paddingBottom: insets.bottom + layout.block }}
       refreshControl={<RefreshControl refreshing={pulled} onRefresh={refresh} tintColor={color.secondary} />}
     >
+      <Svg style={s.wash} height={WASH + WASH_OVER} pointerEvents="none">
+        <Defs>
+          <LinearGradient id="wash" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={color.accent} stopOpacity={0.28} />
+            <Stop offset="0.5" stopColor={color.accent} stopOpacity={0.08} />
+            <Stop offset="1" stopColor={color.accent} stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height={WASH_OVER} fill={color.accent} fillOpacity={0.28} />
+        <Rect y={WASH_OVER} width="100%" height={WASH} fill="url(#wash)" />
+      </Svg>
       <Header
         title="Orbit HQ"
         right={
@@ -85,10 +97,10 @@ export default function Home() {
 
       {data ? (
         <Glance d={data} />
-      ) : error ? (
+      ) : error && !pulled ? (
         <View style={s.state}>
           <Text style={s.stateText}>Couldn’t load today’s numbers.</Text>
-          <Pill label="Try again" onPress={reload} />
+          <Pill label="Try again" onPress={refresh} />
         </View>
       ) : (
         <View style={s.state}>
@@ -147,8 +159,8 @@ function Glance({ d }: { d: DashboardStats }) {
     revenue?.today !== undefined && { label: 'Paid', value: rupees(revenue.today), now: revenue.week, last: revenue.prevWeek },
   ].filter((t) => !!t);
   const series: Series[] = [
-    people?.days?.length && { id: 'signups', title: 'Sign-ups', days: people.days, show: short },
     people?.active.days?.length && { id: 'active', title: 'Active people', days: people.active.days, show: short },
+    people?.days?.length && { id: 'signups', title: 'Sign-ups', days: people.days, show: short },
     bookings?.days?.length && { id: 'bookings', title: 'Bookings', days: bookings.days, show: short },
     revenue?.days?.length && { id: 'paid', title: 'Paid by buyers', days: revenue.days, show: rupees },
   ].filter((x): x is Series => !!x);
@@ -181,7 +193,10 @@ function Glance({ d }: { d: DashboardStats }) {
 }
 
 const ME = 44;
+const WASH = 360; // the Sage wash at the top, which scrolls with the page
+const WASH_OVER = 400; // its top shade carried on above the page, so a pull down never bares the band behind the status bar
 const s = StyleSheet.create({
+  wash: { position: 'absolute', top: -WASH_OVER, left: 0, right: 0 },
   me: { width: ME, height: ME, borderRadius: ME / 2, borderWidth: 2, borderColor: color.border, backgroundColor: color.raised, justifyContent: 'center', alignItems: 'center' },
   meInner: { width: ME - 6, height: ME - 6, borderRadius: (ME - 6) / 2, backgroundColor: color.fill, justifyContent: 'center', alignItems: 'center' },
   meText: { fontFamily: font.title, fontSize: 16, color: color.text },

@@ -21,9 +21,9 @@ test('one point is a level line across the full width', () => {
   clean(p);
 });
 
-test('a flat series lies along one level, no NaN', () => {
-  const p = plot([4, 4, 4, 4], W, H)!;
-  assert.equal(new Set(pts(p.line).map((q) => q.y)).size, 1);
+test('a flat nonzero series lies at mid-height, no NaN', () => {
+  const p = plot([4, 4, 4, 4], W, H, 4)!;
+  assert.ok(pts(p.line).every((q) => q.y === H / 2));
   clean(p);
 });
 
@@ -33,8 +33,9 @@ test('all zeros lie on the floor', () => {
   clean(p);
 });
 
-test('a rising series ends at top right', () => {
+test('a rising series runs from the floor to top right, scaled min to max', () => {
   const p = plot([1, 2, 3, 10], W, H)!;
+  assert.equal(pts(p.line)[0]!.y, H);
   assert.deepEqual(p.end, { x: W, y: 0 });
 });
 
@@ -43,11 +44,14 @@ test('end matches the last point', () => {
   assert.deepEqual(p.end, pts(p.line).at(-1));
 });
 
-test('pad keeps every point inside the box', () => {
+test('pad keeps points off the top and bottom; the line still runs edge to edge', () => {
   const pad = 6;
   const p = plot([2, 9, 0, 5, 7], W, H, pad)!;
-  for (const q of pts(p.line)) {
-    assert.ok(q.x >= pad && q.x <= W - pad, `x ${q.x} outside [${pad}, ${W - pad}]`);
+  const qs = pts(p.line);
+  assert.equal(qs[0]!.x, 0);
+  assert.equal(qs.at(-1)!.x, W);
+  for (const q of qs) {
+    assert.ok(q.x >= 0 && q.x <= W, `x ${q.x} outside [0, ${W}]`);
     assert.ok(q.y >= pad && q.y <= H - pad, `y ${q.y} outside [${pad}, ${H - pad}]`);
   }
 });
