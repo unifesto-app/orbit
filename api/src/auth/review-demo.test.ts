@@ -1,0 +1,192 @@
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { STAFF_FEATURES } from "@orbit/contract";
+import { testApp } from "../testkit.ts";
+import { auditLog, bookings, events, payments, refunds, reports, staffGrants, supportThreads, ticketTypes, users } from "../db/schema.ts";
+import { actorOf, holdersOf, rolesOf } from "../roles/access.ts";
+import { reviewFrom } from "./review.ts";
+import { seedReview } from "./review-seed.ts";
+import { startSession } from "./sessions.ts";
+import { dashboardSample, SAMPLES } from "./review-demo.ts";
+
+// The HQ App Review account is demo-safe (auth/review-demo.ts; build plan "Review account: demo-safe by default"): real
+// people's data never reaches it, and no staff route lets it through. Every registered route is walked, read from the
+// app itself, so a route added later is covered without touching this file.
+
+const CODE = "481203";
+const HQ = "hq-review@example.com";
+const review = reviewFrom(CODE, `orbit-review@example.com,launch-review@example.com,station-review@example.com,${HQ}`)!;
+const device = { name: "iPhone", client: "app" as const };
+
+// In real people's private data only: public host and event names are public, and public routes show them.
+const C = {
+  name: "Quillabeth Canarywhistle",
+  phone: "9811357924",
+  email: "quillabeth.canary@example.com",
+  staffName: "Thaddeus Canarybright",
+  staffPhone: "9822468135",
+  staffEmail: "thaddeus.canary@example.com",
+  payment: "pay_CanaryQ7x9Z2kLm",
+  refund: "rfnd_CanaryW3v8P1",
+  support: "Canary support: my locker code is 4417-QX",
+  report: "Canary report: the bouncer took my wallet QX-881",
+};
+const CANARIES = Object.values(C);
+const NOT_FOUND = { error: "notFound", message: "There's nothing here." };
+
+let t: Awaited<ReturnType<typeof testApp>>;
+let hqId: string;
+let access: string;
+let staffId: string;
+let ids: string[]; // path params: canary rows' ids, slugs and order id, and an id that is nobody's
+
+before(async () => {
+  t = await testApp({ review });
+  const as = (token: string) => (m: string, path: string, body?: unknown) => t.call(m, path, body, token);
+
+  // A real person, signed up the usual way, with an email, a public host and event, a paid booking with a refund,
+  // a support thread and a report.
+  t.tick(30_000);
+  assert.equal((await t.call("POST", "/auth/code", { to: C.phone })).status, 200);
+  const v = await t.call("POST", "/auth/code/verify", { to: C.phone, code: t.lastCode(`+91${C.phone}`), device });
+  const s = await t.call("POST", "/auth/signup", { signup: v.body.signup, name: C.name, dob: "1996-04-02", device });
+  assert.equal(s.body.step, "signedIn", JSON.stringify(s.body));
+  const person = as(s.body.access);
+  const personId = s.body.me.id as string;
+  await t.db.update(users).set({ email: C.email, emailVerifiedAt: new Date(t.now()) }).where(eq(users.id, personId));
+  const host = await person("POST", "/hosts", { name: "Sunday Jam", kind: "jam-circle", city: "Hyderabad" });
+  assert.equal(host.status, 201, JSON.stringify(host.body));
+  const at = new Date(t.now());
+  const [e] = await t.db
+    .insert(events)
+    .values({ hostId: host.body.id, slug: `jam-${randomUUID()}`, title: "Jam night", status: "published", startsAt: new Date(t.now() + 86_400_000), endsAt: new Date(t.now() + 90_000_000), publishedAt: at, createdBy: personId })
+    .returning();
+  const [tt] = await t.db.insert(ticketTypes).values({ eventId: e!.id, name: "General", pricePaise: 50_000 }).returning();
+  const [b] = await t.db.insert(bookings).values({ userId: personId, eventId: e!.id, ticketTypeId: tt!.id, quantity: 1, qr: randomUUID(), code: randomUUID(), createdAt: at }).returning();
+  const [p] = await t.db
+    .insert(payments)
+    .values({ kind: "ticket", userId: personId, hostId: host.body.id, eventId: e!.id, ticketTypeId: tt!.id, quantity: 1, unitPricePaise: 50_000, plan: "5+0", buyerFeeBps: 500, buyerFeePaise: 2_500, commissionBps: 0, commissionPaise: 0, feeIncluded: false, amountPaise: 52_500, razorpayOrderId: `order_${randomUUID()}`, razorpayPaymentId: C.payment, status: "paid", bookingId: b!.id, createdAt: at, updatedAt: at })
+    .returning();
+  const [r] = await t.db.insert(refunds).values({ paymentId: p!.id, razorpayPaymentId: C.payment, razorpayRefundId: C.refund, amountPaise: 52_500, reason: "Test", kind: "staff", status: "failed", createdAt: at, updatedAt: at }).returning();
+  assert.equal((await person("POST", "/me/support", { app: "orbit", body: C.support })).status, 201);
+  assert.equal((await person("POST", "/reports", { eventId: e!.id, reason: "scam", note: C.report })).status, 201);
+  const [thread] = await t.db.select().from(supportThreads).where(eq(supportThreads.userId, personId));
+  const [report] = await t.db.select().from(reports).where(eq(reports.userId, personId));
+
+  // A real staff member, holding People.
+  const [staff] = await t.db.insert(users).values({ name: C.staffName, phone: `+91${C.staffPhone}`, phoneVerifiedAt: at, email: C.staffEmail, emailVerifiedAt: at, dob: "1990-01-01" }).returning();
+  staffId = staff!.id;
+  await t.db.insert(staffGrants).values({ userId: staffId, roleId: t.roles.people, addedBy: staffId, addedAt: new Date(t.now() - 2 * 86_400_000), startsAt: new Date(t.now() - 86_400_000) });
+
+  ids = [randomUUID(), personId, staffId, host.body.id, host.body.slug, e!.id, e!.slug, tt!.id, b!.id, p!.id, p!.razorpayOrderId, r!.id, thread!.id, report!.id];
+
+  // The HQ reviewer, through the real seed and sign-in.
+  await seedReview(t.db, review, t.now());
+  t.tick(30_000);
+  assert.deepEqual((await t.call("POST", "/auth/code", { to: HQ })).body, { retryIn: 30 });
+  const signed = await t.call("POST", "/auth/code/verify", { to: HQ, code: CODE, device });
+  assert.equal(signed.body.step, "signedIn", JSON.stringify(signed.body));
+  hqId = signed.body.me.id;
+  access = signed.body.access;
+});
+after(() => t?.close());
+
+// A route's pattern with every param (and *) filled with `v`.
+const fill = (path: string, v: string) => path.replace(/:\w+(\{[^}]*\})?/g, encodeURIComponent(v)).replace(/\*/g, "x");
+// Each route once, or once per path value in `ids` if it has params: status and body text (some answers aren't JSON).
+async function* walk(routes: Iterable<[method: string, path: string]>, token: string) {
+  for (const [method, path] of routes)
+    for (const v of path.includes(":") ? ids : [""]) {
+      const url = fill(path, v);
+      t.tick(1_000);
+      const res = await t.app.request(url, {
+        method,
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "x-forwarded-for": "203.0.113.9" },
+        body: method === "GET" ? undefined : "{}",
+      });
+      yield { method, path, url, status: res.status, text: await res.text() };
+    }
+}
+// Every registered route as [method, path], once each (ALL as GET), read from the app itself.
+const registered = () => [...new Map(t.app.routes.map((r) => [`${r.method} ${r.path}`, [r.method === "ALL" ? "GET" : r.method, r.path] as [string, string]])).values()];
+
+test("the walk: no canary anywhere, and every /galaxy route answers 404 or exactly its sample", async () => {
+  // Every GET (and ALL, as GET), and every /galaxy route of any method. Non-GET routes outside /galaxy are skipped: they
+  // act on the account's own things (sign out, its devices, saves, deletion), which are the reviewer's to do, and walking
+  // them would sign the account out halfway or fill its own data with the walk's.
+  const all = registered();
+  const walked = all.filter(([m, path]) => m === "GET" || path.startsWith("/galaxy"));
+  const counts = {
+    get: walked.filter(([m]) => m === "GET").length,
+    galaxy: walked.filter(([, path]) => path.startsWith("/galaxy")).length,
+    galaxyOther: walked.filter(([m, path]) => m !== "GET" && path.startsWith("/galaxy")).length,
+    skipped: all.length - walked.length,
+  };
+  for await (const { method, path, url, status, text } of walk(walked, access)) {
+    for (const canary of CANARIES) assert.ok(!text.includes(canary), `${method} ${url} (${path}) shows "${canary}": ${text.slice(0, 300)}`);
+    if (!path.startsWith("/galaxy")) continue;
+    const sample = SAMPLES.get(`${method} ${path}`);
+    if (method !== "GET" || !sample) {
+      assert.equal(status, 404, `${method} ${url}: ${status} ${text.slice(0, 300)}`);
+      assert.deepEqual(JSON.parse(text), NOT_FOUND, `${method} ${url}`);
+    } else {
+      assert.equal(status, 200, `${method} ${url}: ${text.slice(0, 300)}`);
+      assert.deepEqual(JSON.parse(text), JSON.parse(JSON.stringify(sample(t.now()))), `${method} ${url}`);
+    }
+  }
+  assert.ok(counts.get > 80 && counts.galaxy > 100 && counts.galaxyOther > 50, JSON.stringify(counts));
+  console.log(`[walk] ${counts.get} GET routes, ${counts.galaxy} /galaxy routes (${counts.galaxyOther} not GET), ${counts.skipped} skipped`);
+
+  // No staff handler ran for it: each writes an audit row (the Dashboard's dashboard.view among them).
+  assert.deepEqual(await t.db.select().from(auditLog).where(eq(auditLog.actorId, hqId)), []);
+});
+
+test("the Dashboard's sample is the one requireFeature answers, keyed by the route as mounted", async () => {
+  const r = await t.call("GET", "/galaxy/dashboard", undefined, access);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, JSON.parse(JSON.stringify(dashboardSample(t.now()))));
+  // Home's numbers agree with each other, as the real answer's do.
+  const sum = (d: { count: number }[]) => d.reduce((n, x) => n + x.count, 0);
+  const days = (r.body.people.days as { day: string }[]).map((d) => d.day);
+  assert.equal(days.length, 30);
+  assert.equal(days[29], new Date(t.now() + 330 * 60_000).toISOString().slice(0, 10)); // today, in IST
+  for (const block of [r.body.people, r.body.bookings, r.body.revenue]) {
+    assert.equal(block.today, block.days[29].count);
+    assert.equal(block.week, sum(block.days.slice(23)));
+    assert.equal(block.prevWeek, sum(block.days.slice(16, 23)));
+  }
+  const a = r.body.people.active;
+  assert.equal(a.day, a.days[29].count);
+  assert.ok(a.week >= Math.max(...a.days.slice(23).map((d: { count: number }) => d.count)) && a.week <= sum(a.days.slice(23)));
+  assert.ok(a.prevWeek >= Math.max(...a.days.slice(16, 23).map((d: { count: number }) => d.count)) && a.prevWeek <= sum(a.days.slice(16, 23)));
+  assert.ok(a.month >= a.week && a.month <= r.body.people.total);
+  assert.deepEqual(Object.keys(r.body.waiting).sort(), ["papers", "payoutAccounts", "payouts", "refunds", "reports", "requests", "support", "tickets"]);
+
+  // Another review account gets no sample, only the 404.
+  t.tick(30_000);
+  await t.call("POST", "/auth/code", { to: "orbit-review@example.com" });
+  const o = await t.call("POST", "/auth/code/verify", { to: "orbit-review@example.com", code: CODE, device });
+  const other = await t.call("GET", "/galaxy/dashboard", undefined, o.body.access);
+  assert.equal(other.status, 404);
+  assert.deepEqual(other.body, NOT_FOUND);
+});
+
+test("it holds nothing: no features, never a holder, and staff to the hq app only as a demo", async () => {
+  const [u] = await t.db.select().from(users).where(eq(users.id, hqId));
+  assert.deepEqual(await actorOf(t.db, u!, t.now()), { id: hqId, owner: false, features: [] });
+  assert.equal((await rolesOf(t.db, u!, t.now())).staff?.demo, true);
+  for (const f of STAFF_FEATURES) assert.ok(!(await holdersOf(t.db, f, new Date(t.now()))).includes(hqId), f);
+  assert.ok((await holdersOf(t.db, "people", new Date(t.now()))).includes(staffId)); // the check can see a holder
+});
+
+// Runs last: it makes the staff member the platform owner.
+test("the canaries are where staff see them, so the walk would catch a leak", async () => {
+  await t.db.update(users).set({ platformOwner: true }).where(eq(users.id, staffId));
+  const s = await startSession(t.db, t.secret, staffId, { ...device, id: "owner" } as never, t.now(), "phone", null);
+  const seen = new Set<string>();
+  for await (const { text } of walk(registered().filter(([m, path]) => m === "GET" && path.startsWith("/galaxy")), s.access))
+    for (const canary of CANARIES) if (text.includes(canary)) seen.add(canary);
+  assert.deepEqual(CANARIES.filter((c) => !seen.has(c)), []);
+});

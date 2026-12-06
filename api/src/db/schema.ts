@@ -43,7 +43,7 @@ export const users = pgTable("users", {
   waitlistedAt: at("waitlisted_at"),
   // An App Store or Play reviewer's account (auth/review.ts): which app's, one each. Only the seed sets it. Kept through a
   // deletion's scrub, so the row stays out of analytics.
-  review: text("review", { enum: ["orbit", "launch", "station"] }).unique(),
+  review: text("review", { enum: ["orbit", "launch", "station", "hq"] }).unique(),
   createdAt: at("created_at").notNull().defaultNow(),
   updatedAt: at("updated_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("users_one_platform_owner").on(t.platformOwner).where(sql`${t.platformOwner}`)]);

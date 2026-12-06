@@ -55,6 +55,11 @@ async function finish(step: AuthStep, next: string): Promise<Outcome> {
     if (!joining(next)) return { error: "Finish signing up in the Orbit app first, then sign in here. Invited to Orbit’s staff? Open the link in your invite email." };
     return { signup: step.step === "phone" ? { step: "phone", token: step.signup } : { step: "aboutYou", token: step.signup, name: step.name } };
   }
+  // The hq app's App Review account (Staff.demo) looks like staff to that app only: its session ends here, as below.
+  if (step.me.staff?.demo) {
+    await apiFetch("POST", "/auth/signout", { access: step.access, xff: await xff() });
+    return { error: "The demo account works in the Orbit HQ app only." };
+  }
   // Their WhatsApp number signed in to an account without the email they started with: it goes onto that account, as
   // the app's "Add this email to your account?" answered yes, so an invite sent to that email is theirs. Both were
   // proven by a code just now.

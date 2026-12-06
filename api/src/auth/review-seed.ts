@@ -9,12 +9,13 @@ import { TERMS_VERSION } from "./routes.ts";
 // only sets the env and deploys. Each signs straight in: a phone, an adult date of birth and the terms on file. Event
 // Partner's is the Admin of a private demo host; Play Partner's runs a private demo venue with one station. Private
 // hosts have no public page, their events are link-only and their venues take no bookings from Orbit (hosts/routes.ts
-// `visible`, slots/routes.ts), so nothing a reviewer does reaches real people.
+// `visible`, slots/routes.ts), so nothing a reviewer does reaches real people. Orbit's and HQ's get the terms only: HQ's
+// looks like staff to the hq app and holds nothing (roles/access.ts rolesOf, requireFeature; auth/review-demo.ts).
 // An account found by users.review, the mark only this sets, so changing REVIEW_EMAILS moves the account to the new email.
 // An email already on a real person's account is left alone, and POST /auth/code then sends it a real code instead.
 // Under a lock, so two API starts at once seed once.
 
-const NAME: Record<ReviewApp, string> = { orbit: "App Review", launch: "App Review Events", station: "App Review Venue" };
+const NAME: Record<ReviewApp, string> = { orbit: "App Review", launch: "App Review Events", station: "App Review Venue", hq: "App Review HQ" };
 const DOB = "1990-01-01";
 const LOCK = 742020; // any fixed number: pg_advisory_xact_lock's key for this seed
 
@@ -50,7 +51,7 @@ export async function seedReview(db: Db, cfg: ReviewConfig, now = Date.now()) {
         : await tx.insert(users).values({ review: app, name: NAME[app], phone: reviewPhone(app), phoneVerifiedAt: at, email, emailVerifiedAt: at, dob: DOB, createdAt: at, updatedAt: at }).returning();
       const u = user!;
       await tx.insert(legalAcceptances).values({ userId: u.id, document: "terms", version: TERMS_VERSION, client: "app", acceptedAt: at }).onConflictDoNothing();
-      if (app === "orbit") return true;
+      if (app === "orbit" || app === "hq") return true;
 
       const kind = app === "station" ? "venue" : "other";
       // One that isn't archived (an archived one is left as the reviewer left it, and a new one made); Play Partner's must

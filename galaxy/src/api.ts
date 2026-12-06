@@ -22,4 +22,10 @@ export async function read<T>(path: string): Promise<Result<T>> {
   return r;
 }
 
-export const me = () => read<Me>("/me");
+// /me, as the console layout and every page read it. The hq app's App Review account (Staff.demo) has no staff access
+// here: the console shows it No access, and no page or nav opens anything for it. Sign-in already refuses it
+// (login/actions.ts), and the API answers it 404 on every staff route; this is the layer between.
+export const me = async (): Promise<Result<Me>> => {
+  const r = await read<Me>("/me");
+  return r.ok && r.data.staff?.demo ? { ok: true, data: { ...r.data, staff: null } } : r;
+};

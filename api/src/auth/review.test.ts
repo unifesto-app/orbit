@@ -2,9 +2,9 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { eq } from "drizzle-orm";
 import { testApp } from "../testkit.ts";
-import { activity, activityDays, hosts, staffGrants, stations, teamRoles, users, venues } from "../db/schema.ts";
+import { activity, activityDays, hosts, legalAcceptances, staffGrants, stations, teamRoles, users, venues } from "../db/schema.ts";
 import { activeCounts, sweepActivity } from "../analytics.ts";
-import { reviewFrom } from "./review.ts";
+import { reviewFrom, reviewPhone } from "./review.ts";
 import { resetReview, seedReview } from "./review-seed.ts";
 import { runDeletions } from "./deletion.ts";
 import { startSession } from "./sessions.ts";
@@ -12,8 +12,8 @@ import { startSession } from "./sessions.ts";
 // App Store and Play reviewers' sign-in (auth/review.ts, PM X20).
 
 const CODE = "481203";
-const [ORBIT, LAUNCH, STATION] = ["orbit-review@example.com", "launch-review@example.com", "station-review@example.com"];
-const review = reviewFrom(CODE, ` ${ORBIT}, ${LAUNCH.toUpperCase()},${STATION} `)!;
+const [ORBIT, LAUNCH, STATION, HQ] = ["orbit-review@example.com", "launch-review@example.com", "station-review@example.com", "hq-review@example.com"];
+const review = reviewFrom(CODE, ` ${ORBIT}, ${LAUNCH.toUpperCase()},${STATION}, ${HQ}`)!;
 const device = { name: "iPhone", client: "app" as const };
 
 // Everything logged while `f` runs, to check no code or review email is ever in it.
@@ -23,7 +23,7 @@ const orig = { log: console.log, error: console.error, warn: console.warn };
 before(() => Object.assign(console, { log: keep, error: keep, warn: keep }));
 after(() => {
   Object.assign(console, orig);
-  for (const line of logged) for (const secret of [CODE, ORBIT, LAUNCH, STATION]) assert.ok(!line.includes(secret), `logged: ${line}`);
+  for (const line of logged) for (const secret of [CODE, ORBIT, LAUNCH, STATION, HQ]) assert.ok(!line.includes(secret), `logged: ${line}`);
 });
 
 let t: Awaited<ReturnType<typeof testApp>>;
@@ -54,8 +54,8 @@ test("reviewFrom: off unless both are set, and refuses a weak code or a bad list
   assert.throws(() => reviewFrom(undefined, ORBIT));
   for (const weak of ["111111", "121212", "12345", "1234567", "abcdef"]) assert.throws(() => reviewFrom(weak, ORBIT), weak);
   assert.throws(() => reviewFrom(CODE, "not-an-email"));
-  assert.throws(() => reviewFrom(CODE, "a@x.in,b@x.in,c@x.in,d@x.in"));
-  assert.deepEqual(review.accounts.map((a) => [a.app, a.email]), [["orbit", ORBIT], ["launch", LAUNCH], ["station", STATION]]);
+  assert.throws(() => reviewFrom(CODE, "a@x.in,b@x.in,c@x.in,d@x.in,e@x.in"), /Orbit's, Event Partner's, Play Partner's, HQ's/);
+  assert.deepEqual(review.accounts.map((a) => [a.app, a.email]), [["orbit", ORBIT], ["launch", LAUNCH], ["station", STATION], ["hq", HQ]]);
 });
 
 test("each review account signs straight in with the fixed code, and nothing is sent", async () => {
@@ -76,6 +76,24 @@ test("each review account signs straight in with the fixed code, and nothing is 
   assert.equal(st.body.stations.length, 1);
 
   assert.equal(t.sent.length, 0);
+});
+
+test("HQ's review account: its own phone and name, the terms, no host, and staff only as a demo", async () => {
+  const h = await signIn(HQ);
+  assert.equal(h.me.phone, "+910000000004");
+  assert.equal(reviewPhone("hq"), "+910000000004");
+  assert.equal(h.me.name, "App Review HQ");
+  assert.equal(h.me.dob, "1990-01-01");
+  assert.deepEqual(h.me.teams, []);
+  assert.deepEqual(h.me.staff, { owner: false, features: ["people", "hosts", "queues", "money", "platform", "staff"], confirmed: true, demo: true });
+  const [u] = await t.db.select().from(users).where(eq(users.id, h.me.id));
+  assert.equal(u!.review, "hq");
+  assert.equal(u!.platformOwner, false);
+  assert.equal((await t.db.select().from(legalAcceptances).where(eq(legalAcceptances.userId, h.me.id))).filter((l) => l.document === "terms").length, 1);
+  assert.deepEqual(await t.db.select().from(hosts).where(eq(hosts.ownerId, h.me.id)), []);
+  assert.deepEqual(await t.db.select().from(staffGrants).where(eq(staffGrants.userId, h.me.id)), []);
+  // Orbit's reviewer is no demo staff.
+  assert.equal((await signIn(ORBIT)).me.staff, null);
 });
 
 test("the demo host and venue are private: no public page, no public slots", async () => {
@@ -128,34 +146,40 @@ test("the fixed code is used up once, like any code", async () => {
 });
 
 test("a review account's ways in and the account itself can't be changed", async () => {
-  const o = await signIn(ORBIT);
-  const as = (m: string, path: string, body?: unknown) => t.call(m, path, body, o.access);
-  for (const [m, path, body] of [
-    ["PUT", "/me/phone", { phone: "9876543210", code: "123456" }],
-    ["PUT", "/me/email", { email: "mine@example.com", code: "123456" }],
-    ["DELETE", "/me/email"],
-    ["POST", "/me/passkeys/options"],
-    ["POST", "/me/google", {}],
-    ["POST", "/me/apple", {}],
-    ["POST", "/me/ways", { token: "x" }],
-    ["POST", "/me/passkeys", {}],
-    ["DELETE", "/me/google"],
-  ] as [string, string, unknown?][]) {
-    const r = await as(m, path, body);
-    assert.equal(r.body?.error, "reviewAccount", `${m} ${path}: ${JSON.stringify(r.body)}`);
+  for (const email of [ORBIT, HQ]) {
+    const o = await signIn(email);
+    const as = (m: string, path: string, body?: unknown) => t.call(m, path, body, o.access);
+    for (const [m, path, body] of [
+      ["PUT", "/me/phone", { phone: "9876543210", code: "123456" }],
+      ["PUT", "/me/email", { email: "mine@example.com", code: "123456" }],
+      ["DELETE", "/me/email"],
+      ["POST", "/me/passkeys/options"],
+      ["POST", "/me/google", {}],
+      ["POST", "/me/apple", {}],
+      ["POST", "/me/ways", { token: "x" }],
+      ["POST", "/me/passkeys", {}],
+      ["DELETE", "/me/google"],
+    ] as [string, string, unknown?][]) {
+      const r = await as(m, path, body);
+      assert.equal(r.body?.error, "reviewAccount", `${email} ${m} ${path}: ${JSON.stringify(r.body)}`);
+    }
   }
 });
 
 test("Delete account asks as for anyone, but never runs, and the next start drops it", async () => {
-  const o = await signIn(ORBIT);
-  assert.equal((await t.call("POST", "/me/deletion", {}, o.access)).status, 200);
-  t.tick(31 * 86_400_000);
-  await runDeletions(t.db, t.notify, t.now());
-  const [u] = await t.db.select().from(users).where(eq(users.email, ORBIT));
-  assert.equal(u!.deletedAt, null);
-  await seedReview(t.db, review, t.now());
-  assert.equal((await t.db.select().from(users).where(eq(users.email, ORBIT)))[0]!.deletionDueAt, null);
-  await signIn(ORBIT);
+  for (const email of [ORBIT, HQ]) {
+    const o = await signIn(email);
+    assert.equal((await t.call("POST", "/me/deletion", {}, o.access)).status, 200);
+    assert.ok((await t.db.select().from(users).where(eq(users.email, email)))[0]!.deletionDueAt);
+    t.tick(31 * 86_400_000);
+    await runDeletions(t.db, t.notify, t.now());
+    const [u] = await t.db.select().from(users).where(eq(users.email, email));
+    assert.equal(u!.deletedAt, null);
+    assert.equal(u!.name, (await signIn(email)).me.name); // not scrubbed
+    await seedReview(t.db, review, t.now());
+    assert.equal((await t.db.select().from(users).where(eq(users.email, email)))[0]!.deletionDueAt, null);
+    await signIn(email);
+  }
 });
 
 test("every start signs the review accounts out, so a new code shuts out the old one", async () => {
@@ -191,7 +215,7 @@ test("reordering the emails moves each account to its new email", async () => {
   const swapped = reviewFrom(CODE, `${LAUNCH},${ORBIT}`)!;
   await seedReview(t.db, swapped, t.now());
   const byApp = Object.fromEntries((await t.db.select().from(users)).filter((u) => u.review).map((u) => [u.review, u.email]));
-  assert.deepEqual(byApp, { orbit: LAUNCH, launch: ORBIT, station: STATION });
+  assert.deepEqual(byApp, { orbit: LAUNCH, launch: ORBIT, station: STATION, hq: HQ });
   await seedReview(t.db, review, t.now());
 });
 
@@ -276,7 +300,7 @@ test("seeds at once on an empty database make each account once", async () => {
   const t2 = await testAppReview();
   try {
     await Promise.all([1, 2, 3].map(() => seedReview(t2.db, review, t2.now())));
-    assert.equal((await t2.db.select().from(users)).filter((u) => u.review).length, 3);
+    assert.equal((await t2.db.select().from(users)).filter((u) => u.review).length, 4);
     assert.equal((await t2.db.select().from(hosts)).length, 2);
   } finally {
     await t2.close();
@@ -313,7 +337,7 @@ test("Galaxy tags a review account, and analytics leave them out", async () => {
 
     await seedReview(t2.db, review, t2.now());
     const ids = (await t2.db.select().from(users)).filter((u) => u.review).map((u) => u.id);
-    assert.equal(ids.length, 3);
+    assert.equal(ids.length, 4);
     for (const id of ids) await t2.db.insert(activity).values({ userId: id, day: new Date(t2.now() + 330 * 60_000).toISOString().slice(0, 10), platform: "ios" });
 
     assert.equal(await dash(), d0);
