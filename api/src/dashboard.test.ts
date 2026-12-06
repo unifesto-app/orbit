@@ -84,7 +84,7 @@ test("1 gates: 401, 404, and each feature opens only its blocks, each read audit
   assert.deepEqual(await keys(o), ["bookings", "events", "hosts", "people", "revenue", "staff", "waiting", "website"]);
   const mine = (await t.db.select().from(auditLog).where(eq(auditLog.actorId, q.me.id))).filter((a) => a.action === "dashboard.view");
   assert.equal(mine.length, 1);
-  assert.deepEqual(mine[0]!.data, { blocks: ["waiting"] });
+  assert.deepEqual(mine[0]!.data, { blocks: ["waiting"], waiting: ["support", "reports", "tickets"] });
   const owns = (await t.db.select().from(auditLog).where(eq(auditLog.actorId, o.me.id))).filter((a) => a.action === "dashboard.view");
   assert.deepEqual((owns[0]!.data as any).blocks.sort(), ["bookings", "events", "hosts", "people", "revenue", "staff", "waiting", "website"]);
 });
@@ -375,6 +375,10 @@ test("13 waiting counts equal their lists", async () => {
   await rep({ hostId: f.hostId, status: "resolved" });
   await rep({ hostId: mine!.id });
   await rep({ eventId: f.eventId, subjectUserId: v.me.id });
+  // a host the viewer is on by their verified phone alone: the seat names no account
+  const [byContact] = await t.db.insert(hosts).values({ name: "Contact", slug: `h-${randomUUID()}`, kind: "venue", city: "Hyderabad", ownerId: f.owner, createdBy: f.owner }).returning({ id: hosts.id });
+  await t.db.insert(teamRoles).values({ hostId: byContact!.id, role: "admin", contact: `+91${v.p}`, userId: null, addedBy: f.owner, addedAt: new Date(t.now() - DAY), startedAt: new Date(t.now() - DAY) });
+  await rep({ hostId: byContact!.id });
 
   // refunds
   const payId = await pay(onDay(1), 5_000);
@@ -429,4 +433,49 @@ test("13 waiting counts equal their lists", async () => {
   const sp = (await dash(s)).waiting.papers;
   assert.equal(sp, (await list(s, "/galaxy/documents")).documents.reduce((n: number, x: any) => n + x.waiting, 0));
   assert.ok(sp < b.papers);
+});
+
+test("14 orbitWeek: paid this week only; week and days keep refunded and refundPending amounts", async () => {
+  const b = await banker();
+  const a = (await dash(b)).revenue;
+  await pay(onDay(1), 10_000, "refunded", 300);
+  await pay(onDay(2), 20_000, "refundPending", 200);
+  await pay(onDay(3), 40_000, "paid", 100);
+  await pay(onDay(8), 80_000, "paid", 500); // the week before
+  const r = (await dash(b)).revenue;
+  assert.equal(r.orbitWeek - a.orbitWeek, 100);
+  assert.equal(r.week - a.week, 70_000);
+  assert.equal(r.prevWeek - a.prevWeek, 80_000);
+  const d = dayDelta(a.days, r.days);
+  assert.equal(d[ist(onDay(1).getTime())], 10_000);
+  assert.equal(d[ist(onDay(2).getTime())], 20_000);
+});
+
+test("15 people.active.days is Analytics' active a day", async () => {
+  const u = await getReader();
+  const p = await newUser(onDay(30));
+  await session(p, 3);
+  await session(p, 12);
+  const dd = (await dash(u)).people.active.days;
+  const an = (await as(u)("GET", "/galaxy/analytics")).body.days;
+  assert.deepEqual(dd, an.map((x: any) => ({ day: x.day, count: x.active })));
+});
+
+test("16 papers by audience: a Hosts-only viewer counts host documents alone", async () => {
+  const f = await fx();
+  const h = await join();
+  await give(h, "hosts");
+  const a = (await dash(h)).waiting.papers;
+  const doc = async (audience: "staff" | "host") =>
+    (await t.db.insert(documents).values({ slug: `d-${randomUUID()}`, audience, title: "D", version: 1, body: "b", publishedAt: new Date(t.now()), createdBy: f.owner }).returning({ id: documents.id }))[0]!.id;
+  const sig = async (documentId: string) =>
+    t.db.insert(signatures).values({ documentId, userId: await newUser(onDay(20)), body: "b", bodySha256: "x", requestedBy: f.owner, requestedAt: new Date(t.now()) });
+  await sig(await doc("host"));
+  await sig(await doc("staff"));
+  await sig(await doc("staff"));
+  const b = (await dash(h)).waiting.papers;
+  assert.equal(b - a, 1);
+  const docs = (await list(h, "/galaxy/documents")).documents;
+  assert.ok(docs.every((x: any) => x.audience === "host"));
+  assert.equal(b, docs.reduce((n: number, x: any) => n + x.waiting, 0));
 });

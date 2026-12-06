@@ -168,7 +168,7 @@ export async function agreementOf(db: Db | Tx, host: { id: string; ownerId: stri
 }
 
 // A paper asked to be signed and still waiting: not signed, not voided. Documents' "waiting", and the Dashboard's.
-export const UNSIGNED = sql`${signatures.signedAt} is null and ${signatures.voidedAt} is null`;
+export const UNSIGNED = sql`(${signatures.signedAt} is null and ${signatures.voidedAt} is null)`;
 
 export function signRoutes({ db, store, send, notify, secret, now = Date.now, codes = OPEN, media, review }: Deps) {
   const app = new Hono<StaffEnv>();

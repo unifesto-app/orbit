@@ -8,6 +8,8 @@ import { Text } from "./text.ts";
 export const PM_STATUSES = ["NEXT", "PLANNED", "IN_PROGRESS", "BLOCKED", "IN_REVIEW", "DONE", "PARKED", "DROPPED"] as const;
 export const PmStatus = z.enum(PM_STATUSES);
 export type PmStatus = z.infer<typeof PmStatus>;
+// Done, or put aside: nothing left to do on these.
+export const PM_CLOSED: readonly PmStatus[] = ["DONE", "PARKED", "DROPPED"];
 export const PM_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 export const PmPriority = z.enum(PM_PRIORITIES);
 export type PmPriority = z.infer<typeof PmPriority>;

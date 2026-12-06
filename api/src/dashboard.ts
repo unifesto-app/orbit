@@ -1,6 +1,6 @@
 import { and, count, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { DOC_AUDIENCES, DOC_FEATURE, STAFF_FEATURES, type DashboardStats, type DayCount, type StaffFeature } from "@orbit/contract";
+import { DOC_AUDIENCES, DOC_FEATURE, PM_CLOSED, STAFF_FEATURES, type DashboardStats, type DayCount, type StaffFeature } from "@orbit/contract";
 import type { Deps } from "./auth/routes.ts";
 import { activeCounts, activeDays, addDays, bookingDays, checkInCounts, fill30, last30, revenueDays, startOf, ts, weeksOf } from "./analytics.ts";
 import { istDay } from "./activity.ts";
@@ -87,7 +87,7 @@ export function dashboardRoutes({ db, secret, now = Date.now }: Deps) {
     }
     // /galaxy/pm/board, any staff: the board's Mine, less Done and the shelved (parked, dropped).
     waiting.tickets = await n(
-      db.select({ n: count() }).from(pmTasks).where(and(eq(pmTasks.assigneeId, c.var.user.id), notInArray(pmTasks.status, ["DONE", "PARKED", "DROPPED"]))),
+      db.select({ n: count() }).from(pmTasks).where(and(eq(pmTasks.assigneeId, c.var.user.id), notInArray(pmTasks.status, [...PM_CLOSED]))),
     );
     if (has("staff") || has("hosts")) {
       // /galaxy/documents' "waiting", over the documents the viewer's access opens.
@@ -98,7 +98,7 @@ export function dashboardRoutes({ db, secret, now = Date.now }: Deps) {
     }
     body.waiting = waiting;
 
-    await db.insert(auditLog).values({ actorId: actor.id, action: "dashboard.view", data: { blocks: Object.keys(body) }, at: new Date(at) });
+    await db.insert(auditLog).values({ actorId: actor.id, action: "dashboard.view", data: { blocks: Object.keys(body), waiting: Object.keys(waiting) }, at: new Date(at) });
     return c.json(body satisfies DashboardStats);
   });
 
