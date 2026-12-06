@@ -1,11 +1,12 @@
 // Orbit HQ's parts, copied from Event Partner's (host/src/launch/ui.tsx): frosted pills for every button, glass fields,
 // outlined Charcoal cards of text rows between hairlines, never icons (a > on a row that opens is the one mark).
 import { DARK_TINT, Glass } from '@orbit/mobile/glass';
-import { functional } from '@orbit/tokens';
 import { color, font, space, stoneAt } from '@orbit/mobile/theme';
 import { Children, Fragment, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+
+import { changeOf } from './format';
 
 // The owner's layout numbers for every screen. @orbit/tokens has only the 6 corner and the 8 and 24 gaps, so the rest
 // live here.
@@ -21,7 +22,7 @@ export const layout = {
 } as const;
 
 const EDGE = 1; // a card's outline
-const MEDIUM = 'PlusJakartaSans_500Medium'; // headings and big numbers (loaded in app/_layout.tsx)
+export const MEDIUM = 'PlusJakartaSans_500Medium'; // headings and big numbers (loaded in app/_layout.tsx)
 const CHEVRON = require('../assets/chevron.png');
 
 export function Section({ title }: { title: string }) {
@@ -66,14 +67,13 @@ export function Stat({ value, label, change }: { value: string; label: string; c
   );
 }
 
-/** This week against last week, "+12%" or "−4%". No pill when there is no last week to compare (none, or zero). */
+/** This week against last week, "+12%" or "−4%" (format.ts). No pill when there is no last week to compare. */
 export function ChangePill({ now, last }: { now: number; last?: number | null }) {
-  if (!last) return null;
-  const pct = Math.round(((now - last) / last) * 100);
-  const tone = pct > 0 ? styles.up : pct < 0 ? styles.down : styles.flat;
+  const change = changeOf(now, last);
+  if (!change) return null;
   return (
-    <View style={[styles.change, tone]}>
-      <Text style={[styles.changeText, pct === 0 && styles.flatText]}>{pct > 0 ? `+${pct}%` : pct < 0 ? `\u2212${-pct}%` : '0%'}</Text>
+    <View style={[styles.change, styles[change.dir]]}>
+      <Text style={[styles.changeText, change.dir === 'flat' && styles.flatText]}>{change.text}</Text>
     </View>
   );
 }
@@ -170,21 +170,22 @@ export const styles = StyleSheet.create({
   title: { flex: 1, fontFamily: MEDIUM, fontSize: 24, lineHeight: 30, color: color.text },
   titleBack: { fontSize: 20, lineHeight: 26 },
   stat: { gap: 6 },
-  statValue: { fontFamily: MEDIUM, fontSize: 40, lineHeight: 44, letterSpacing: -1.2, color: color.text },
+  statValue: { fontFamily: MEDIUM, fontSize: 40, lineHeight: 40, letterSpacing: -1.2, color: color.text },
   statFoot: { flexDirection: 'row', alignItems: 'center', gap: space.small },
   statLabel: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   change: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
   up: { backgroundColor: color.accent },
-  down: { backgroundColor: functional.love },
+  down: { backgroundColor: color.love },
   flat: { backgroundColor: color.raised },
   changeText: { fontFamily: font.price, fontSize: 12, lineHeight: 16, color: color.onAccent },
   flatText: { color: color.text },
   pagePill: { height: 40, paddingHorizontal: 16, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' },
   pagePillCount: { fontFamily: font.title, fontSize: 14, color: color.text },
   pagePillText: { fontFamily: font.text, fontSize: 14, color: color.text },
-  graphCard: { padding: layout.pad, borderRadius: layout.corner, borderCurve: 'continuous', borderWidth: EDGE, borderColor: color.border, backgroundColor: color.card },
+  graphCard: { padding: layout.pad, borderRadius: layout.corner, borderCurve: 'continuous', borderWidth: EDGE, borderColor: color.border },
   pill: { height: 32, paddingHorizontal: 12, borderRadius: 16, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   pillText: { fontFamily: font.title, fontSize: 13, color: color.text },
+  out: { marginTop: space.big, marginHorizontal: layout.side, flexDirection: 'row' }, // a lone Sign out pill below the content
   off: { opacity: 0.4 },
   wide: { height: layout.button, borderRadius: layout.button / 2, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   wideText: { fontFamily: font.title, fontSize: 14, color: color.text },

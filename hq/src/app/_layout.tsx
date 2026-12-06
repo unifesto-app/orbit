@@ -38,6 +38,7 @@ export default function Layout() {
   const away = useRef<{ wall: number; mono: number } | null>(null);
   useEffect(() => {
     if (signedIn) void refreshMe(); // once a launch: the account as the API has it now
+    else setLocked(true); // signing out re-arms the lock, so the next sign-in in this run is asked for the passcode too
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, at launch or sign-in
   }, [signedIn]);
   // Away a minute or more locks it again.
