@@ -1,0 +1,131 @@
+// Home's graphs (hq-canvas/Home.dc.html): 30-day charts in a carousel with page dots, and the sections' sparklines. The
+// path maths is in chartPath.ts.
+import type { DayCount } from '@orbit/contract';
+import { color, font, stoneAt } from '@orbit/mobile/theme';
+import { useState } from 'react';
+import { type NativeScrollEvent, type NativeSyntheticEvent, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+
+import { plot } from './chartPath';
+import { dayLabel } from './format';
+import { GraphCard, MEDIUM, layout } from './ui';
+
+export type Series = { id: string; title: string; days: DayCount[]; show: (n: number) => string };
+
+const W = 300; // the chart's drawing box; it stretches to the card's width
+const H = 120;
+const PEEK = 32; // how much of the next chart shows
+const GAP = 12;
+const DOT = 10;
+
+/** One 30-day chart in its card: title, the line with a wash under it, a dot on today, and three dates under it. */
+function Chart({ series, width }: { series: Series; width: number }) {
+  const { days, title, show } = series;
+  const p = plot(
+    days.map((d) => d.count),
+    W,
+    H,
+    10,
+  );
+  const last = days[days.length - 1];
+  const mid = days[Math.floor((days.length - 1) / 2)];
+  return (
+    <View style={{ width }}>
+      <GraphCard>
+        <View style={s.head}>
+          <Text style={s.title}>{title}</Text>
+          <Text style={s.small}>Last 30 days</Text>
+        </View>
+        <View accessible accessibilityRole="image" accessibilityLabel={`${title} a day for the last 30 days${last ? `, ${show(last.count)} today` : ''}`}>
+          <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+            <Defs>
+              <LinearGradient id={`wash-${series.id}`} x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={color.accent} stopOpacity={0.4} />
+                <Stop offset="1" stopColor={color.accent} stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            {p && <Path d={p.area} fill={`url(#wash-${series.id})`} />}
+            {p && <Path d={p.line} fill="none" stroke={color.accent} strokeWidth={2} vectorEffect="non-scaling-stroke" />}
+          </Svg>
+          {p && <View style={[s.dot, { top: p.end.y - DOT / 2 }]} />}
+        </View>
+        {last && (
+          <View style={s.axis}>
+            <Text style={s.small}>{dayLabel(days[0]!.day)}</Text>
+            {days.length > 2 && mid && <Text style={s.small}>{dayLabel(mid.day)}</Text>}
+            <Text style={s.small}>Today</Text>
+          </View>
+        )}
+      </GraphCard>
+    </View>
+  );
+}
+
+/** The charts side by side, swiped one at a time, with a dot for each under them. Swiping only moves the dots. */
+export function Charts({ series }: { series: Series[] }) {
+  const { width } = useWindowDimensions();
+  const [at, setAt] = useState(0);
+  if (!series.length) return null;
+  const one = series.length === 1;
+  const slide = one ? width - 2 * layout.side : width - 2 * layout.side - PEEK;
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const n = Math.round(e.nativeEvent.contentOffset.x / (slide + GAP));
+    if (n !== at) setAt(n);
+  };
+  return (
+    <View style={s.carousel}>
+      <ScrollView
+        horizontal
+        scrollEnabled={!one}
+        showsHorizontalScrollIndicator={false}
+        snapToInterval={slide + GAP}
+        decelerationRate="fast"
+        onScroll={onScroll}
+        scrollEventThrottle={32}
+        contentContainerStyle={s.rail}
+      >
+        {series.map((x) => (
+          <Chart key={x.id} series={x} width={slide} />
+        ))}
+      </ScrollView>
+      {!one && (
+        <View style={s.dots} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          {series.map((x, n) => (
+            <View key={x.id} style={[s.pageDot, n === at && s.pageDotOn]} />
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const SW = 72; // a sparkline's box
+const SH = 28;
+
+/** A section row's small line, in the colour of its change. */
+export function Sparkline({ days, down = false }: { days: DayCount[]; down?: boolean }) {
+  const p = plot(
+    days.map((d) => d.count),
+    SW - 2,
+    SH,
+    3,
+  );
+  return (
+    <Svg width={SW} height={SH} viewBox={`-1 0 ${SW} ${SH}`}>
+      {p && <Path d={p.line} fill="none" stroke={down ? color.love : color.accent} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />}
+    </Svg>
+  );
+}
+
+const s = StyleSheet.create({
+  carousel: { marginTop: layout.block },
+  rail: { paddingHorizontal: layout.side, gap: GAP },
+  head: { marginBottom: 16, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
+  title: { fontFamily: MEDIUM, fontSize: 16, lineHeight: 22, color: color.text },
+  small: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.secondary },
+  dot: { position: 'absolute', right: -DOT / 2, width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: 2, borderColor: color.ground, backgroundColor: color.text },
+  axis: { marginTop: 8, flexDirection: 'row', justifyContent: 'space-between' },
+  dots: { marginTop: 8, flexDirection: 'row', justifyContent: 'center', gap: 6 },
+  pageDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: stoneAt(0.24) },
+  pageDotOn: { width: 18, backgroundColor: color.text },
+});
