@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { STAFF_FEATURES } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
-import { auditLog, bookings, events, payments, refunds, reports, staffGrants, supportThreads, ticketTypes, users } from "../db/schema.ts";
+import { auditLog, bookings, documents, events, payments, refunds, reports, staffGrants, staffInvites, supportThreads, ticketTypes, users } from "../db/schema.ts";
+import { razorpay } from "../payments/razorpay.ts";
 import { actorOf, holdersOf, rolesOf } from "../roles/access.ts";
 import { reviewFrom } from "./review.ts";
 import { seedReview } from "./review-seed.ts";
@@ -16,9 +17,12 @@ import { dashboardSample, SAMPLES } from "./review-demo.ts";
 // app itself, so a route added later is covered without touching this file.
 
 const CODE = "481203";
+const ORBIT = "orbit-review@example.com";
 const HQ = "hq-review@example.com";
-const review = reviewFrom(CODE, `orbit-review@example.com,launch-review@example.com,station-review@example.com,${HQ}`)!;
+const review = reviewFrom(CODE, `${ORBIT},launch-review@example.com,station-review@example.com,${HQ}`)!;
 const device = { name: "iPhone", client: "app" as const };
+// Paying on, so the pay routes reach their own checks: Razorpay knows of no payments.
+const rz = razorpay({ keyId: "rzp_test_abc", keySecret: "key-secret-for-tests", webhookSecret: "hook-secret-for-tests", fetch: async () => Response.json({ items: [] }) });
 
 // In real people's private data only: public host and event names are public, and public routes show them.
 const C = {
@@ -32,18 +36,21 @@ const C = {
   refund: "rfnd_CanaryW3v8P1",
   support: "Canary support: my locker code is 4417-QX",
   report: "Canary report: the bouncer took my wallet QX-881",
+  inviter: "Ottoline Canaryvane",
+  paper: "Canary staff paper QX-7731",
 };
 const CANARIES = Object.values(C);
 const NOT_FOUND = { error: "notFound", message: "There's nothing here." };
 
 let t: Awaited<ReturnType<typeof testApp>>;
 let hqId: string;
-let access: string;
+let personId: string;
 let staffId: string;
+let inviteId: string;
 let ids: string[]; // path params: canary rows' ids, slugs and order id, and an id that is nobody's
 
 before(async () => {
-  t = await testApp({ review });
+  t = await testApp({ review, razorpay: rz });
   const as = (token: string) => (m: string, path: string, body?: unknown) => t.call(m, path, body, token);
 
   // A real person, signed up the usual way, with an email, a public host and event, a paid booking with a refund,
@@ -54,7 +61,7 @@ before(async () => {
   const s = await t.call("POST", "/auth/signup", { signup: v.body.signup, name: C.name, dob: "1996-04-02", device });
   assert.equal(s.body.step, "signedIn", JSON.stringify(s.body));
   const person = as(s.body.access);
-  const personId = s.body.me.id as string;
+  personId = s.body.me.id;
   await t.db.update(users).set({ email: C.email, emailVerifiedAt: new Date(t.now()) }).where(eq(users.id, personId));
   const host = await person("POST", "/hosts", { name: "Sunday Jam", kind: "jam-circle", city: "Hyderabad" });
   assert.equal(host.status, 201, JSON.stringify(host.body));
@@ -80,7 +87,14 @@ before(async () => {
   staffId = staff!.id;
   await t.db.insert(staffGrants).values({ userId: staffId, roleId: t.roles.people, addedBy: staffId, addedAt: new Date(t.now() - 2 * 86_400_000), startsAt: new Date(t.now() - 86_400_000) });
 
-  ids = [randomUUID(), personId, staffId, host.body.id, host.body.slug, e!.id, e!.slug, tt!.id, b!.id, p!.id, p!.razorpayOrderId, r!.id, thread!.id, report!.id];
+  // A real staff invite to the email that becomes HQ's review email, sent before it did.
+  const [inviter] = await t.db.insert(users).values({ name: C.inviter, phone: "+919833557711", phoneVerifiedAt: at, dob: "1990-01-01" }).returning();
+  await t.db.insert(staffGrants).values({ userId: inviter!.id, roleId: t.roles.staff, addedBy: inviter!.id, addedAt: new Date(t.now() - 2 * 86_400_000), startsAt: new Date(t.now() - 86_400_000) });
+  const [doc] = await t.db.insert(documents).values({ slug: "staff-nda", audience: "staff", title: C.paper, version: 1, body: "Kept private.", publishedAt: at, publishedBy: inviter!.id, createdBy: inviter!.id }).returning();
+  const [inv] = await t.db.insert(staffInvites).values({ contact: HQ, roleIds: [t.roles.people], papers: [{ documentId: doc!.id, fields: {} }], reason: "Joining support", invitedBy: inviter!.id, invitedAt: at }).returning();
+  inviteId = inv!.id;
+
+  ids = [randomUUID(), personId, staffId, host.body.id, host.body.slug, e!.id, e!.slug, tt!.id, b!.id, p!.id, p!.razorpayOrderId, r!.id, thread!.id, report!.id, inviteId];
 
   // The HQ reviewer, through the real seed and sign-in.
   await seedReview(t.db, review, t.now());
@@ -89,21 +103,25 @@ before(async () => {
   const signed = await t.call("POST", "/auth/code/verify", { to: HQ, code: CODE, device });
   assert.equal(signed.body.step, "signedIn", JSON.stringify(signed.body));
   hqId = signed.body.me.id;
-  access = signed.body.access;
 });
 after(() => t?.close());
 
-// A route's pattern with every param (and *) filled with `v`.
-const fill = (path: string, v: string) => path.replace(/:\w+(\{[^}]*\})?/g, encodeURIComponent(v)).replace(/\*/g, "x");
-// Each route once, or once per path value in `ids` if it has params: status and body text (some answers aren't JSON).
-async function* walk(routes: Iterable<[method: string, path: string]>, token: string) {
+// A route's pattern with every param (and *) filled with `v`. Every request also carries ?app=orbit, which routes that
+// need it read (/me/support, /me/inbox) and the rest ignore.
+const fill = (path: string, v: string) => `${path.replace(/:\w+(\{[^}]*\})?/g, encodeURIComponent(v)).replace(/\*/g, "x")}?app=orbit`;
+let n = 0;
+// A new session of `userId`: the walk signs its sessions out.
+const fresh = async (userId: string) => (await startSession(t.db, t.secret, userId, { ...device, id: `walk-${++n}` } as never, t.now(), "phone", null)).access;
+// Each route once, or once per path value in `ids` if it has params, each request on a fresh session of `userId`, so a
+// route that signs out or changes the account never stops the walk: status and body text (some answers aren't JSON).
+async function* walk(routes: Iterable<[method: string, path: string]>, userId: string) {
   for (const [method, path] of routes)
     for (const v of path.includes(":") ? ids : [""]) {
       const url = fill(path, v);
-      t.tick(1_000);
+      t.tick(7_000); // a minute's limits (10 payment checks) never answer for the route
       const res = await t.app.request(url, {
         method,
-        headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "x-forwarded-for": "203.0.113.9" },
+        headers: { authorization: `Bearer ${await fresh(userId)}`, "content-type": "application/json", "x-forwarded-for": "203.0.113.9" },
         body: method === "GET" ? undefined : "{}",
       });
       yield { method, path, url, status: res.status, text: await res.text() };
@@ -111,24 +129,20 @@ async function* walk(routes: Iterable<[method: string, path: string]>, token: st
 }
 // Every registered route as [method, path], once each (ALL as GET), read from the app itself.
 const registered = () => [...new Map(t.app.routes.map((r) => [`${r.method} ${r.path}`, [r.method === "ALL" ? "GET" : r.method, r.path] as [string, string]])).values()];
+const isGalaxy = ([, path]: [string, string]) => path.startsWith("/galaxy");
 
-test("the walk: no canary anywhere, and every /galaxy route answers 404 or exactly its sample", async () => {
-  // Every GET (and ALL, as GET), and every /galaxy route of any method. Non-GET routes outside /galaxy are skipped: they
-  // act on the account's own things (sign out, its devices, saves, deletion), which are the reviewer's to do, and walking
-  // them would sign the account out halfway or fill its own data with the walk's.
-  const all = registered();
-  const walked = all.filter(([m, path]) => m === "GET" || path.startsWith("/galaxy"));
-  const counts = {
-    get: walked.filter(([m]) => m === "GET").length,
-    galaxy: walked.filter(([, path]) => path.startsWith("/galaxy")).length,
-    galaxyOther: walked.filter(([m, path]) => m !== "GET" && path.startsWith("/galaxy")).length,
-    skipped: all.length - walked.length,
-  };
-  for await (const { method, path, url, status, text } of walk(walked, access)) {
-    for (const canary of CANARIES) assert.ok(!text.includes(canary), `${method} ${url} (${path}) shows "${canary}": ${text.slice(0, 300)}`);
-    if (!path.startsWith("/galaxy")) continue;
-    const sample = SAMPLES.get(`${method} ${path}`);
-    if (method !== "GET" || !sample) {
+const noCanary = (method: string, url: string, text: string) => {
+  for (const canary of CANARIES) assert.ok(!text.includes(canary), `${method} ${url} shows "${canary}": ${text.slice(0, 300)}`);
+};
+// Every /galaxy route answers a review account exactly the 404, or for HQ's exactly the route's sample; never one not GET.
+async function galaxyWalk(userId: string, samples: boolean) {
+  const audits = (await t.db.select().from(auditLog).where(eq(auditLog.actorId, userId))).length;
+  let count = 0;
+  for await (const { method, path, url, status, text } of walk(registered().filter(isGalaxy), userId)) {
+    count++;
+    noCanary(method, url, text);
+    const sample = samples && method === "GET" ? SAMPLES.get(`${method} ${path}`) : undefined;
+    if (!sample) {
       assert.equal(status, 404, `${method} ${url}: ${status} ${text.slice(0, 300)}`);
       assert.deepEqual(JSON.parse(text), NOT_FOUND, `${method} ${url}`);
     } else {
@@ -136,15 +150,33 @@ test("the walk: no canary anywhere, and every /galaxy route answers 404 or exact
       assert.deepEqual(JSON.parse(text), JSON.parse(JSON.stringify(sample(t.now()))), `${method} ${url}`);
     }
   }
-  assert.ok(counts.get > 80 && counts.galaxy > 100 && counts.galaxyOther > 50, JSON.stringify(counts));
-  console.log(`[walk] ${counts.get} GET routes, ${counts.galaxy} /galaxy routes (${counts.galaxyOther} not GET), ${counts.skipped} skipped`);
-
   // No staff handler ran for it: each writes an audit row (the Dashboard's dashboard.view among them).
-  assert.deepEqual(await t.db.select().from(auditLog).where(eq(auditLog.actorId, hqId)), []);
+  assert.equal((await t.db.select().from(auditLog).where(eq(auditLog.actorId, userId))).length, audits);
+  return count;
+}
+
+test("the walk: no canary anywhere, and every /galaxy route answers 404 or exactly its sample", async () => {
+  const all = registered();
+  const galaxy = all.filter(isGalaxy);
+  const gets = all.filter((r) => r[0] === "GET" && !isGalaxy(r));
+  const rest = all.filter((r) => r[0] !== "GET" && !isGalaxy(r));
+  await galaxyWalk(hqId, true);
+  for await (const { method, url, text } of walk(gets, hqId)) noCanary(method, url, text);
+  // Last, for canaries only: the rest act on the account's own things (sign out, devices, saves, deletion, booking),
+  // which are the reviewer's to do, so what they answer is theirs.
+  for await (const { method, url, text } of walk(rest, hqId)) noCanary(method, url, text);
+  const counts = { galaxy: galaxy.length, galaxyNotGet: galaxy.filter((r) => r[0] !== "GET").length, gets: gets.length, rest: rest.length };
+  assert.ok(counts.galaxy > 100 && counts.galaxyNotGet > 50 && counts.gets > 50 && counts.rest > 50, JSON.stringify(counts));
+  console.log(`[walk] ${all.length} routes, ${n} requests: ${counts.galaxy} /galaxy (${counts.galaxyNotGet} not GET), ${counts.gets} other GET, ${counts.rest} other not GET`);
+
+  // The invite to its email stayed the real person's: unread, and never declined by the walk.
+  assert.equal((await t.call("GET", "/me/staff-invite", undefined, await fresh(hqId))).body, null);
+  const [inv] = await t.db.select().from(staffInvites).where(eq(staffInvites.id, inviteId));
+  assert.equal(inv!.endedAt, null);
 });
 
 test("the Dashboard's sample is the one requireFeature answers, keyed by the route as mounted", async () => {
-  const r = await t.call("GET", "/galaxy/dashboard", undefined, access);
+  const r = await t.call("GET", "/galaxy/dashboard", undefined, await fresh(hqId));
   assert.equal(r.status, 200);
   assert.deepEqual(r.body, JSON.parse(JSON.stringify(dashboardSample(t.now()))));
   // Home's numbers agree with each other, as the real answer's do.
@@ -166,8 +198,8 @@ test("the Dashboard's sample is the one requireFeature answers, keyed by the rou
 
   // Another review account gets no sample, only the 404.
   t.tick(30_000);
-  await t.call("POST", "/auth/code", { to: "orbit-review@example.com" });
-  const o = await t.call("POST", "/auth/code/verify", { to: "orbit-review@example.com", code: CODE, device });
+  await t.call("POST", "/auth/code", { to: ORBIT });
+  const o = await t.call("POST", "/auth/code/verify", { to: ORBIT, code: CODE, device });
   const other = await t.call("GET", "/galaxy/dashboard", undefined, o.body.access);
   assert.equal(other.status, 404);
   assert.deepEqual(other.body, NOT_FOUND);
@@ -181,12 +213,38 @@ test("it holds nothing: no features, never a holder, and staff to the hq app onl
   assert.ok((await holdersOf(t.db, "people", new Date(t.now()))).includes(staffId)); // the check can see a holder
 });
 
-// Runs last: it makes the staff member the platform owner.
-test("the canaries are where staff see them, so the walk would catch a leak", async () => {
-  await t.db.update(users).set({ platformOwner: true }).where(eq(users.id, staffId));
-  const s = await startSession(t.db, t.secret, staffId, { ...device, id: "owner" } as never, t.now(), "phone", null);
+test("whatever it holds: HQ's with all six roles, and Orbit's as the platform owner, still get only 404 or the sample", async () => {
+  for (const f of STAFF_FEATURES)
+    await t.db.insert(staffGrants).values({ userId: hqId, roleId: t.roles[f], addedBy: staffId, addedAt: new Date(t.now() - 2 * 86_400_000), startsAt: new Date(t.now() - 86_400_000) });
+  const [hq] = await t.db.select().from(users).where(eq(users.id, hqId));
+  assert.equal((await rolesOf(t.db, hq!, t.now())).staff?.demo, true); // never its real grants
+  await galaxyWalk(hqId, true);
+
+  const [orbit] = await t.db.update(users).set({ platformOwner: true }).where(eq(users.email, ORBIT)).returning();
+  try {
+    assert.equal((await rolesOf(t.db, orbit!, t.now())).staff, null);
+    for (const f of STAFF_FEATURES) {
+      const holders = await holdersOf(t.db, f, new Date(t.now()));
+      assert.ok(!holders.includes(hqId) && !holders.includes(orbit!.id), f);
+    }
+    await galaxyWalk(orbit!.id, false);
+  } finally {
+    await t.db.update(users).set({ platformOwner: false }).where(eq(users.id, orbit!.id));
+  }
+});
+
+// Run last: the second makes the staff member the platform owner.
+test("the canary person sees their own data on the routes outside /galaxy, so the walk would catch a leak there", async () => {
   const seen = new Set<string>();
-  for await (const { text } of walk(registered().filter(([m, path]) => m === "GET" && path.startsWith("/galaxy")), s.access))
+  for await (const { text } of walk(registered().filter((r) => r[0] === "GET" && !isGalaxy(r)), personId))
+    for (const canary of CANARIES) if (text.includes(canary)) seen.add(canary);
+  assert.deepEqual([C.name, C.phone, C.email, C.payment, C.support].filter((c) => !seen.has(c)), []);
+});
+
+test("the canaries are where staff see them, so the walk would catch a leak on /galaxy", async () => {
+  await t.db.update(users).set({ platformOwner: true }).where(eq(users.id, staffId));
+  const seen = new Set<string>();
+  for await (const { text } of walk(registered().filter((r) => r[0] === "GET" && isGalaxy(r)), staffId))
     for (const canary of CANARIES) if (text.includes(canary)) seen.add(canary);
   assert.deepEqual(CANARIES.filter((c) => !seen.has(c)), []);
 });

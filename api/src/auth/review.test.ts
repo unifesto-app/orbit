@@ -54,6 +54,7 @@ test("reviewFrom: off unless both are set, and refuses a weak code or a bad list
   assert.throws(() => reviewFrom(undefined, ORBIT));
   for (const weak of ["111111", "121212", "12345", "1234567", "abcdef"]) assert.throws(() => reviewFrom(weak, ORBIT), weak);
   assert.throws(() => reviewFrom(CODE, "not-an-email"));
+  assert.throws(() => reviewFrom(CODE, "a@x.in, b@x.in, A@x.in"), /twice/); // one email can't be two apps' reviewer
   assert.throws(() => reviewFrom(CODE, "a@x.in,b@x.in,c@x.in,d@x.in,e@x.in"), /Orbit's, Event Partner's, Play Partner's, HQ's/);
   assert.deepEqual(review.accounts.map((a) => [a.app, a.email]), [["orbit", ORBIT], ["launch", LAUNCH], ["station", STATION], ["hq", HQ]]);
 });

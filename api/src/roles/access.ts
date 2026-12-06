@@ -37,9 +37,9 @@ export async function actorOf(db: Db | Tx, u: User, now: number): Promise<Actor>
   return { id: u.id, owner: u.platformOwner, features: u.platformOwner ? STAFF_FEATURES : await activeFeatures(db, u.id, now) };
 }
 
-// What the app's mode switcher draws from: roles that have started only. The HQ app's App Review account (auth/review.ts)
-// looks like staff, so the hq app shows Home, and holds nothing: actorOf gives it no features and requireFeature answers
-// it samples or 404. Only /me shows this; nothing on the API side reads it.
+// What the app's mode switcher draws from: roles that have started only. A review account (auth/review.ts) never shows
+// real staff access, whatever it holds. HQ's looks like staff, so the hq app shows Home, and holds nothing: requireFeature
+// answers it samples or 404. Only /me shows this; nothing on the API side reads it.
 export async function rolesOf(db: Db, u: User, now: number): Promise<Roles> {
   const a = await actorOf(db, u, now);
   const seats = await db
@@ -57,12 +57,13 @@ export async function rolesOf(db: Db, u: User, now: number): Promise<Roles> {
     );
   return {
     teams: seats.map((s) => ({ hostId: s.hostId, kind: s.kind, name: s.name, owner: s.ownerId === u.id, admin: s.role === "admin", desk: s.role === "crew" && s.kind === "venue", events: {} })),
-    staff:
-      u.review === "hq"
+    staff: u.review
+      ? u.review === "hq"
         ? { owner: false, features: [...STAFF_FEATURES], confirmed: true, demo: true }
-        : a.owner || a.features.length
-          ? { owner: a.owner, features: [...a.features], confirmed: true }
-          : null,
+        : null
+      : a.owner || a.features.length
+        ? { owner: a.owner, features: [...a.features], confirmed: true }
+        : null,
   };
 }
 
@@ -70,8 +71,9 @@ export type StaffEnv = { Variables: Env["Variables"] & { actor: Actor } };
 
 // Staff routes, each behind the feature it needs (any one of `fs`). To anyone without it, Galaxy doesn't exist.
 // The phone's passcode on entering Galaxy (Roles decision 11) is the app's to ask; the API sees only the session.
-// An App Review account (auth/review.ts) never gets past here, whatever it holds, and nothing is read for it: HQ's gets
-// the route's sample answer if it has one (auth/review-demo.ts), and every review account gets the same 404 otherwise.
+// An App Review account (auth/review.ts) never gets past here, whatever it holds: no staff access is read for it and no
+// staff handler runs, so no audit row (signedIn before this has read its session and marked it active, as for anyone).
+// HQ's gets the route's sample answer if it has one (auth/review-demo.ts); every review account gets the same 404 otherwise.
 export const requireFeature = (db: Db, now: () => number, ...fs: StaffFeature[]) =>
   createMiddleware<StaffEnv>(async (c, next) => {
     const nothing = () => fail(c, 404, "notFound", "There's nothing here.");
@@ -134,13 +136,15 @@ export const onHost = async (db: Db | Tx, hostId: string, u: User, now: number) 
 export const hostsOn = async (db: Db | Tx, u: User, now: number) =>
   new Set(u.platformOwner ? [] : (await db.selectDistinct({ id: teamRoles.hostId }).from(teamRoles).where(seatsOf(u, now))).map((r) => r.id));
 
-// Everyone who holds a feature: the platform owner, and active grants of a role that has it.
+// Everyone who holds a feature: the platform owner, and active grants of a role that has it. Never a review account
+// (auth/review.ts), whatever it holds, so staff notices never reach one.
 export const holdersOf = async (db: Db | Tx, f: StaffFeature, at: Date) => {
-  const owners = await db.select({ id: users.id }).from(users).where(eq(users.platformOwner, true));
+  const owners = await db.select({ id: users.id }).from(users).where(and(eq(users.platformOwner, true), isNull(users.review)));
   const granted = await db
     .selectDistinct({ id: staffGrants.userId })
     .from(staffGrants)
     .innerJoin(staffRoles, eq(staffRoles.id, staffGrants.roleId))
+    .innerJoin(users, and(eq(users.id, staffGrants.userId), isNull(users.review)))
     .where(and(sql`${f} = any(${staffRoles.permissions})`, started(at)));
   return [...new Set([...owners, ...granted].map((r) => r.id))];
 };

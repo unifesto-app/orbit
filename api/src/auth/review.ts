@@ -27,7 +27,9 @@ export function reviewFrom(code?: string, emails?: string): ReviewConfig | null 
     if (!c || c === "abroad" || c.kind !== "email") throw new Error(`REVIEW_EMAILS entry ${i + 1} isn't an email`);
     return { app: REVIEW_APPS[i]!, email: c.email };
   });
-  return { code, emails: new Set(accounts.map((a) => a.email)), accounts };
+  const set = new Set(accounts.map((a) => a.email));
+  if (set.size < accounts.length) throw new Error("REVIEW_EMAILS lists an email twice: each app's reviewer needs their own");
+  return { code, emails: set, accounts };
 }
 
 // A review account is marked by users.review (which app's), set by the seed only (auth/review-seed.ts), so the mark holds

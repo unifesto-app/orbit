@@ -127,8 +127,8 @@ declare user-generated content only. Korea would show 19+ and needs a Korean rat
 ## App Review
 
 Contact: Abhinavtej Reddy, hello@heyorbit.in (phone entered by the owner). Sign-in: the review-only accounts from
-api/src/auth/review.ts (REVIEW_EMAILS in Orbit, Event Partner, Play Partner order; the fixed REVIEW_CODE as the
-password). Both are entered by the owner and never written here. Notes:
+api/src/auth/review.ts (four REVIEW_EMAILS, in Orbit, Event Partner, Play Partner, HQ order; the fixed REVIEW_CODE as
+the password). Both are entered by the owner and never written here. Notes:
 
 Orbit:
 ```
