@@ -1,0 +1,115 @@
+import { CONTACT, type MyPapers, type Security } from '@orbit/contract';
+import { useLoad } from '@orbit/mobile/load';
+import { color, font, space } from '@orbit/mobile/theme';
+import Constants from 'expo-constants';
+import { router } from 'expo-router';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { canOpenStaff, devicesLabel, initials, maskEmail, maskPhone, papersLabel, roleLabel } from '../../account';
+import { api, signOut, useSession } from '../../session';
+import { Card, Header, Pill, Section, layout, styles as ui } from '../../ui';
+
+const WEB = 'https://hq.heyorbit.in'; // Galaxy's pages: My papers, Tickets, Staff
+const WWW = 'https://heyorbit.in'; // Orbit's terms and privacy pages
+const CHEVRON = require('../../../assets/chevron.png');
+const open = (url: string) => () => Linking.openURL(url).catch(() => {});
+
+// Account (Take 1, hq-canvas/Account.dc.html), in (in)/ so an account with no staff access reaches it too; it then
+// shows no Work. Reads only the person's own data: the session's `me`, GET /me/papers and GET /me/security. Lock and
+// Appearance are fixed text (no settings behind them yet). Delete account (PR 7) slots in as Sign-in's last row.
+export default function Account() {
+  const insets = useSafeAreaInsets();
+  const me = useSession()?.me;
+  const staff = me?.staff ?? null;
+  const papers = useLoad<MyPapers>(me && staff ? `papers|${me.id}` : null, () => api.authed<MyPapers>('GET', '/me/papers'));
+  const sec = useLoad<Security>(me ? `security|${me.id}` : null, () => api.authed<Security>('GET', '/me/security'));
+  if (!me) return null; // the root layout sends a signed-out phone to Sign in
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  return (
+    <ScrollView style={ui.page} contentContainerStyle={{ paddingTop: insets.top + space.big, paddingBottom: insets.bottom + layout.block }}>
+      <Header title="Account" onBack={back} />
+
+      <View style={[ui.card, s.head]}>
+        <View style={s.circle}>
+          <Text style={s.initials}>{initials(me.name)}</Text>
+        </View>
+        <View style={s.who}>
+          <Text style={s.name} numberOfLines={2}>
+            {me.name ?? 'Your account'}
+          </Text>
+          {staff && (
+            <View style={s.tag}>
+              <Text style={s.tagText}>{roleLabel(staff)}</Text>
+            </View>
+          )}
+        </View>
+      </View>
+
+      {staff && (
+        <>
+          <Section title="Work" />
+          <Card>
+            <Line label="My papers" value={papersLabel(papers.data)} onPress={open(`${WEB}/papers`)} />
+            <Line label="My tickets" onPress={open(`${WEB}/tickets`)} />
+            <Line label="Roles" value={roleLabel(staff)} onPress={canOpenStaff(staff) ? open(`${WEB}/staff`) : undefined} />
+          </Card>
+        </>
+      )}
+
+      <Section title="Sign-in" />
+      <Card>
+        {me.phone && <Line label="Phone" value={maskPhone(me.phone)} />}
+        {me.email && <Line label="Email" value={maskEmail(me.email)} />}
+        <Line label="Devices" value={devicesLabel(sec.data)} />
+      </Card>
+
+      <Section title="App" />
+      <Card>
+        <Line label="Lock" value="After 1 min away" />
+        <Line label="Appearance" value="Dark" />
+      </Card>
+
+      <Section title="Help" />
+      <Card>
+        <Line label="Help and support" onPress={open(`mailto:${CONTACT}`)} />
+        <Line label="Terms" onPress={open(`${WWW}/terms`)} />
+        <Line label="Privacy" onPress={open(`${WWW}/privacy`)} />
+      </Card>
+
+      <View style={s.end}>
+        <Pill label="Sign out" onPress={signOut} />
+        <Text style={s.version}>Orbit HQ · Version {Constants.expoConfig?.version ?? '0.0.0'}</Text>
+      </View>
+    </ScrollView>
+  );
+}
+
+/** A row in a settings card: its label, a grey value, and a > when it opens something (nothing to open, no >). */
+function Line({ label, value, onPress }: { label: string; value?: string; onPress?: () => void }) {
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : 'text'} hitSlop={{ top: layout.pad / 2, bottom: layout.pad / 2 }} style={({ pressed }) => [ui.row, pressed && ui.pressed]}>
+      <Text style={ui.label}>{label}</Text>
+      {!!value && (
+        <Text style={s.value} numberOfLines={1}>
+          {value}
+        </Text>
+      )}
+      {onPress && <Image source={CHEVRON} style={ui.chevron} />}
+    </Pressable>
+  );
+}
+
+const CIRCLE = 72;
+const s = StyleSheet.create({
+  head: { marginTop: layout.block, flexDirection: 'row', alignItems: 'center', gap: layout.pad },
+  circle: { width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2, borderWidth: 2, borderColor: color.border, backgroundColor: color.fill, justifyContent: 'center', alignItems: 'center' },
+  initials: { fontFamily: font.title, fontSize: 24, color: color.text },
+  who: { flex: 1, gap: 6, alignItems: 'flex-start' },
+  name: { fontFamily: ui.title.fontFamily, fontSize: 22, lineHeight: 28, color: color.text },
+  tag: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: color.border },
+  tagText: { fontFamily: font.price, fontSize: 12, lineHeight: 16, color: color.text },
+  value: { flexShrink: 1, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
+  end: { marginTop: layout.section, alignItems: 'center', gap: layout.heading },
+  version: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.secondary },
+});
