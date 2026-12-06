@@ -42,6 +42,7 @@ import {
 } from "./access.ts";
 import { slugFor } from "../slugs.ts";
 import { isReview } from "../auth/review.ts";
+import { OPEN, type SendPolicy } from "../auth/codes.ts";
 import { tellWaiting } from "../broadcasts.ts";
 import { askToSign } from "../sign/routes.ts";
 import { fill, notWinAnsi } from "../sign/rules.ts";
@@ -68,7 +69,7 @@ import {
 
 // Hosts and their teams, and Galaxy's staff and People tools (Orbit flows: Roles, Hosts and Galaxy).
 
-type Deps = { db: Db; store: Store; notify: Notify; secret: string; now?: () => number };
+type Deps = { db: Db; store: Store; notify: Notify; secret: string; now?: () => number; codes?: SendPolicy };
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 const HOSTS_PER_DAY = 5;
@@ -130,7 +131,7 @@ export async function startHost(
   return h!;
 }
 
-export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps) {
+export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes = OPEN }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
   const at = () => new Date(now());
@@ -659,9 +660,10 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now }: Deps)
       : [];
     const ok = inviteRule(c.var.actor, account ? { id: account.id, owner: account.platformOwner, review: isReview(account), holdsAll: held.length === roleIds.length } : null);
     if (!ok.ok) return refuse(c, ok.error);
-    // An email only for someone already on Orbit with it: signing up starts with a phone, and while the opening gate is
-    // a list, a phone nobody invited gets no code. A phone works for anyone.
-    if (to.kind === "email" && !account?.emailVerifiedAt) return refuse(c, "noAccount");
+    // An email with no account on it yet: they sign up in Galaxy from the invite's link with it, adding their mobile
+    // number on the way. Only while the opening gate is open: as a list it would send that number no code (the invite
+    // lets only the email through). A phone works for anyone.
+    if (to.kind === "email" && !account?.emailVerifiedAt && codes.openTo) return refuse(c, "noAccount");
     // Each paper a published staff document's latest version, with every blank but the person's name filled.
     const docIds = [...new Set(b.papers.map((p) => p.documentId))];
     if (docIds.length < b.papers.length) return fail(c, 400, "invalid", "Pick each paper once.");

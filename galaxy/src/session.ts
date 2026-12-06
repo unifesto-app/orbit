@@ -85,3 +85,7 @@ export function safeNext(next: unknown) {
     return "/";
   }
 }
+
+// A staff invite's link lands on /onboarding. Signing in on the way there, Galaxy also runs sign-up (login/actions.ts).
+// A hint, not a check: the API's sign-up steps are open to anyone, and only staff and people onboarding get in.
+export const joining = (next: unknown) => safeNext(next).split("?")[0]!.replace(/(.)\/$/, "$1") === "/onboarding";

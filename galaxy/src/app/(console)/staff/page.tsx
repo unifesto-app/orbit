@@ -104,7 +104,7 @@ async function List() {
           note="Logged. An email address is sent Galaxy’s link; for a phone number, send them the link below. Their access starts once they’ve signed every paper."
         >
           <label>
-            Phone number or email <span className={ui.secondary}>(a phone works for anyone, and signing sends a code to it; an email only if their Orbit account has it)</span>
+            Phone number or email <span className={ui.secondary}>(either works: someone new to Orbit signs up from the link, adding the WhatsApp number their papers are signed with)</span>
             <input className={ui.input} name="to" required maxLength={254} autoComplete="off" />
           </label>
           <fieldset className={ui.row}>

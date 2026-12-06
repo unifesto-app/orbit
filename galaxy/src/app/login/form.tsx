@@ -4,10 +4,16 @@ import { useSearchParams } from "next/navigation";
 import Script from "next/script";
 import { type FormEvent, useEffect, useRef, useState, useTransition } from "react";
 import { ui } from "../ui";
-import { confirmMe, type Outcome, sendCode, verifyCode } from "./actions";
+import { aboutYou, confirmMe, type Outcome, sendCode, verifyCode } from "./actions";
 import styles from "./login.module.css";
 
-type Stage = { at: "contact" } | { at: "code"; to: string } | { at: "confirm"; to: string; ticket: string; name: string; since: number };
+// `signup` on the code and confirm stages: the phone step's token, while the WhatsApp number is being added (actions.ts).
+type Stage =
+  | { at: "contact" }
+  | { at: "code"; to: string; signup?: string }
+  | { at: "confirm"; to: string; ticket: string; name: string; since: number; signup?: string }
+  | { at: "phone"; token: string }
+  | { at: "about"; token: string; name: string | null };
 
 export function LoginForm({ turnstile }: { turnstile?: string }) {
   const check = useTurnstile(turnstile);
@@ -36,6 +42,104 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
   };
 
   const field = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
+  // A sign-up step next, for someone who came from a staff invite's link.
+  const signup = (r: Outcome) => {
+    if (r.signup?.step === "phone") setStage({ at: "phone", token: r.signup.token });
+    if (r.signup?.step === "aboutYou") setStage({ at: "about", token: r.signup.token, name: r.signup.name });
+  };
+  // Sign-up's way out: a step token lasts 15 minutes and works once, so a stuck step starts over from the email.
+  const again = (
+    <button
+      type="button"
+      className={styles.back}
+      onClick={() => {
+        setStage({ at: "contact" });
+        setError(null);
+      }}
+    >
+      Start again
+    </button>
+  );
+
+  if (stage.at === "phone")
+    return (
+      <form
+        key="phone"
+        method="post"
+        className={styles.form}
+        onSubmit={(e) =>
+          run(e, async (form) => {
+            const to = field(form, "phone");
+            // Another email here would take the place of the one they started with (auth/resolve.ts).
+            if (to.includes("@")) return { error: "Enter your WhatsApp number here, not an email." };
+            const r = await sendCode(to, await take());
+            if (!r.error) setStage({ at: "code", to, signup: stage.token });
+            return r;
+          })
+        }
+      >
+        <h1 className={styles.title}>Your WhatsApp number</h1>
+        <p className={ui.secondary}>Every Orbit account has one. We’ll send it a code.</p>
+        <label className={styles.label}>
+          WhatsApp number
+          <input className={`${ui.input} ${styles.input}`} name="phone" type="tel" autoComplete="tel" required autoFocus />
+        </label>
+        <Alert error={error} />
+        <div className={styles.buttons}>
+          <button className={`${ui.btn} ${ui.primary}`} disabled={pending}>
+            Send code
+          </button>
+        </div>
+        {again}
+      </form>
+    );
+
+  if (stage.at === "about")
+    return (
+      <form
+        key="about"
+        method="post"
+        className={styles.form}
+        onSubmit={(e) => run(e, (form) => aboutYou(stage.token, field(form, "name"), field(form, "dob"), next))}
+      >
+        <h1 className={styles.title}>About you</h1>
+        <label className={styles.label}>
+          Name
+          <input
+            className={`${ui.input} ${styles.input}`}
+            name="name"
+            defaultValue={stage.name ?? ""}
+            placeholder="Your full name"
+            autoComplete="name"
+            maxLength={100}
+            required
+            autoFocus
+          />
+        </label>
+        <label className={styles.label}>
+          Date of birth
+          <input className={`${ui.input} ${styles.input}`} name="dob" type="date" autoComplete="bday" required />
+        </label>
+        <p className={ui.secondary}>
+          {/* A new tab: the step's token lives only on this page. */}
+          By continuing you agree to the{" "}
+          <a href="https://heyorbit.in/terms" target="_blank" rel="noopener">
+            Terms
+          </a>{" "}
+          and{" "}
+          <a href="https://heyorbit.in/privacy" target="_blank" rel="noopener">
+            Privacy Policy
+          </a>
+        </p>
+        <Alert error={error} />
+        <div className={styles.buttons}>
+          <button className={`${ui.btn} ${ui.primary}`} disabled={pending}>
+            Create account
+          </button>
+        </div>
+        {again}
+      </form>
+    );
 
   if (stage.at === "confirm")
     return (
@@ -47,6 +151,7 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
           run(e, async () => {
             const r = await confirmMe(stage.ticket, next);
             if (r.error) setStage({ at: "contact" }); // the ticket works once
+            signup(r);
             return r;
           })
         }
@@ -66,8 +171,8 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
             type="button"
             className={ui.btnLink}
             onClick={() => {
-              setStage({ at: "contact" });
-              setError("Then this number is on someone else's Orbit account. Sign in with your own.");
+              setStage(stage.signup ? { at: "phone", token: stage.signup } : { at: "contact" });
+              setError(`Then this number is on someone else's Orbit account. ${stage.signup ? "Use your own number." : "Sign in with your own."}`);
             }}
           >
             Not me
@@ -84,8 +189,9 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
         className={styles.form}
         onSubmit={(e) =>
           run(e, async (form) => {
-            const r = await verifyCode(stage.to, field(form, "code"), next);
-            if (r.confirm) setStage({ at: "confirm", to: stage.to, ...r.confirm });
+            const r = await verifyCode(stage.to, field(form, "code"), next, stage.signup);
+            if (r.confirm) setStage({ at: "confirm", to: stage.to, ...r.confirm, signup: stage.signup });
+            signup(r);
             return r;
           })
         }
@@ -110,7 +216,7 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
         <Alert error={error} />
         <div className={styles.buttons}>
           <button className={`${ui.btn} ${ui.primary}`} disabled={pending}>
-            Sign in
+            {stage.signup ? "Continue" : "Sign in"}
           </button>
           <button
             type="button"
@@ -125,11 +231,11 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
           type="button"
           className={styles.back}
           onClick={() => {
-            setStage({ at: "contact" });
+            setStage(stage.signup ? { at: "phone", token: stage.signup } : { at: "contact" });
             setError(null);
           }}
         >
-          Use a different number or email
+          {stage.signup ? "Use a different number" : "Use a different number or email"}
         </button>
       </form>
     );
