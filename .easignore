@@ -29,6 +29,8 @@ app/ios/
 app/android/
 host/ios/
 host/android/
+hq/ios/
+hq/android/
 
 # server-side workspaces: only their package.json, so pnpm's frozen-lockfile install still sees every importer
 api/*
