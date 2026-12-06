@@ -156,8 +156,8 @@ async function ios(s, file, thumb) {
   await sharp(flat).toFile(file);
   await sharp(flat).resize(120).png().toFile(thumb);
 }
-// The host apps' icons (host/scripts/app-icon.cjs) draw with the same pieces.
-module.exports = { P, SYM, word, sym, svg, at, GROUND, GLASS_DEFS, onGlass };
+// The host apps' icons (host/scripts/app-icon.cjs) and HQ's splash (hq/scripts/splash.cjs) draw with the same pieces.
+module.exports = { P, SYM, DEFS, word, sym, svg, at, GROUND, GLASS_DEFS, onGlass };
 if (require.main === module) (async () => {
   fs.mkdirSync(path.join(out, 'icons'), { recursive: true });
   await ios(svg(GROUND + word(640)), path.join(out, 'icon.png'), path.join(out, 'icons', 'orbit-thumb.png'));

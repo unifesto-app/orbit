@@ -11,6 +11,7 @@ import { AccessibilityInfo, AppState, StyleSheet, Text, View } from 'react-nativ
 
 import { mustUnlock } from '../lock';
 import { refreshMe, signOut, useSession } from '../session';
+import { Splash } from '../splash';
 import { Pill } from '../ui';
 
 let auth: typeof import('expo-local-authentication') | null = null;
@@ -22,8 +23,8 @@ if (requireOptionalNativeModule('ExpoLocalAuthentication')) {
     auth = null;
   }
 }
-// The native splash stays up until the fonts load. expo-splash-screen checks for its own native module, so a build
-// without it skips both calls instead of crashing.
+// The native splash stays up until the fonts load, then src/splash.tsx takes over and fades out. expo-splash-screen
+// checks for its own native module, so a build without it skips both calls instead of crashing.
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const NO_PASSCODE = 'Set a passcode on this phone to use Orbit HQ.';
@@ -77,6 +78,7 @@ export default function Layout() {
           </Stack.Protected>
         </Stack>
       )}
+      <Splash />
     </>
   );
 }
