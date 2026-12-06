@@ -77,7 +77,7 @@ export function Shell({
         </button>
         <Link href="/" className={styles.logo}>
           <Image src={wordmark} alt="Orbit" priority />
-          <span className={ui.script}>Galaxy</span>
+          <span className={ui.script}>HQ</span>
         </Link>
         <Suspense fallback={<span className={styles.crumbs} />}>
           <Crumbs />
@@ -88,8 +88,8 @@ export function Shell({
         {account}
       </header>
 
-      <nav id="side-nav" ref={nav} className={styles.side} aria-label="Galaxy">
-        {/* No title: the top bar's logo already says Galaxy (owner, 3 Dec 2026). On phones this holds the drawer's close. */}
+      <nav id="side-nav" ref={nav} className={styles.side} aria-label="Orbit HQ">
+        {/* No title: the top bar's logo already says HQ (owner, 3 Dec 2026). On phones this holds the drawer's close. */}
         <div className={styles.sideHeader}>
           <button type="button" className={styles.iconButton} aria-label="Close navigation" onClick={closeDrawer}>
             <Icon name="angle-left" />
@@ -167,7 +167,7 @@ function Gate({ staff, onboarding, children }: { staff: Promise<Staff | null | u
         description={
           opens(s, home)
             ? "Your staff access doesn't open this page. The platform owner can grant it in Staff."
-            : "This account has no staff access to Galaxy. Sign out, or ask the platform owner for access."
+            : "This account has no staff access to Orbit HQ. Sign out, or ask the platform owner for access."
         }
       />
     </div>

@@ -84,7 +84,7 @@ export const InviteStaff = z.object({
   reason,
 });
 // Where an invite is answered: the email's link, and the one the inviter sends a phone.
-export const ONBOARDING_LINK = "https://galaxy.heyorbit.in/onboarding";
+export const ONBOARDING_LINK = "https://hq.heyorbit.in/onboarding";
 // Signed, by its grants: waiting for a second holder of Staff, active once started, ended once none is left. Lapsed:
 // unsigned 14 days after it was sent. Deleted: the person deleted their account.
 export type InviteState = "invited" | "accepted" | "waiting" | "active" | "ended" | "withdrawn" | "declined" | "lapsed" | "deleted";

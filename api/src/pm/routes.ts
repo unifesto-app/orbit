@@ -16,9 +16,9 @@ import { handle, type Rpc } from "./mcp.ts";
 type Deps = { db: Db; store: Store; secret: string; now?: () => number };
 type McpEnv = { Variables: { token: { id: string; name: string; userId: string } } };
 
-// "Galaxy: <name>", fixed part first and control characters gone, so a profile name can't pass for "Claude (laptop)"
+// "HQ: <name>" (older rows say "Galaxy: <name>"), fixed part first and control characters gone, so a profile name can't pass for "Claude (laptop)"
 // or start a new line in what Claude Code reads.
-const staffLabel = (name: string | null) => `Galaxy: ${(name ?? "").replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "Staff"}`;
+const staffLabel = (name: string | null) => `HQ: ${(name ?? "").replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "Staff"}`;
 
 const BODY_MAX = 256 * 1024;
 const BAD_MAX = 20; // failed sign-ins from one address in 10 minutes before it's turned away
@@ -122,7 +122,7 @@ export function pmRoutes({ db, store, secret, now = Date.now }: Deps) {
       if (Number(await store.get(`pm:bad:${ip}`)) >= BAD_MAX) return fail(c, 429, "tooMany", "Too many tries. Wait 10 minutes.");
       await store.incr(`pm:bad:${ip}`, 10 * 60_000);
       c.header("WWW-Authenticate", 'Bearer realm="orbit-pm"');
-      return fail(c, 401, "unauthorized", "A Claude Code token from Galaxy's Tickets, Connect Claude, is needed.");
+      return fail(c, 401, "unauthorized", "A Claude Code token from HQ's Tickets, Connect Claude, is needed.");
     }
     if ((await store.incr(`pm:use:${token.id}`, 60_000)) > CALLS_MAX) {
       c.header("Retry-After", "60");

@@ -153,7 +153,7 @@ export function analyticsRoutes({ db, secret, now = Date.now }: Deps) {
       db,
       // Not Galaxy's own sign-ins (its sessions are named "Galaxy · …"): staff at work aren't people using Orbit. Each
       // session's latest check: a later step-up code replaces how it began.
-      sql`select fresh_via as via, count(*)::int as count from sessions where created_at >= ${ts(at - 30 * DAY)} and fresh_via is not null and name not like 'Galaxy%' group by fresh_via`,
+      sql`select fresh_via as via, count(*)::int as count from sessions where created_at >= ${ts(at - 30 * DAY)} and fresh_via is not null and split_part(name, ' · ', 1) not in ('Galaxy', 'HQ') group by fresh_via`,
     );
     const VIA = { phone: "Phone code", email: "Email code", google: "Google", apple: "Apple", passkey: "Passkey" } as const;
     const signIns: Tally = ins.map((r) => ({ name: VIA[r.via], count: r.count })).sort(byCount);

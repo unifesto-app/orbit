@@ -220,7 +220,7 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
         // token wrote carry the token's name, not theirs.
         await tx
           .update(pmActivity)
-          .set({ actor: "Galaxy: Deleted account" })
+          .set({ actor: "HQ: Deleted account" })
           .where(and(eq(pmActivity.userId, u.id), isNull(pmActivity.tokenId)));
         await tx
           .update(users)

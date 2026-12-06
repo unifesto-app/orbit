@@ -36,7 +36,7 @@ const time = (v: unknown) => {
 };
 const METHOD: Record<string, string> = { email: "email", phone: "phone number", passkey: "passkey", google: "Google", apple: "Apple" };
 const THE_METHOD: Record<string, string> = { email: "your email", phone: "your phone number", passkey: "a passkey", google: "Google", apple: "Apple" };
-const AUDIT = "See the audit log in Galaxy.";
+const AUDIT = "See the audit log in Orbit HQ.";
 
 const UNCONFIRMED: Record<string, string> = {
   fewLeft: "It sold out",
@@ -82,7 +82,7 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
   teamInviteWithdrawn: (d) => ({ subject: `An invite at ${str(d.hostName)} was withdrawn`, line: `The invite to ${str(d.contact)} is no longer open.` }),
   staffInvite: () => ({
     subject: "You’re invited to Orbit’s staff",
-    line: `Sign in to Galaxy at ${ONBOARDING_LINK} with this email to answer. New to Orbit? You’ll add your mobile number and a few details there first. Your access starts once you’ve signed your papers. The invite lasts 14 days.`,
+    line: `Sign in to Orbit HQ at ${ONBOARDING_LINK} with this email to answer. New to Orbit? You’ll add your mobile number and a few details there first. Your access starts once you’ve signed your papers. The invite lasts 14 days.`,
   }),
   teamAccepted: (d) => ({ subject: `${str(d.name) || "Someone"} accepted your invite`, line: "Confirm them as Admin to start their role." }),
   teamRoleStarted: (d) => ({ subject: `Your role at ${str(d.hostName)} has started`, line: `You’re on the team as ${str(d.role)}.` }),
@@ -145,7 +145,7 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
   orbitNotice: (d) => ({ subject: str(d.title), line: str(d.text) }),
   broadcastWaiting: (d) => ({
     subject: "A broadcast is waiting for a second person",
-    line: `“${str(d.title)}” to ${str(d.audienceCount)} people. Confirm or cancel it in Galaxy, Notifications, Broadcasts.`,
+    line: `“${str(d.title)}” to ${str(d.audienceCount)} people. Confirm or cancel it in HQ, Notifications, Broadcasts.`,
   }),
   followedHostEvent: (d) => ({ subject: `${str(d.hostName) || "A host you follow"} has a new event`, line: str(d.title) }),
   // ponytail: `?? d.features` / `?? d.feature` read notices queued before grants moved to roles; drop them a week after

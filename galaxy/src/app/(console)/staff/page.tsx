@@ -101,7 +101,7 @@ async function List() {
           action={inviteStaff}
           hidden={{}}
           who={told}
-          note="Logged. An email address is sent Galaxy’s link; for a phone number, send them the link below. Their access starts once they’ve signed every paper."
+          note="Logged. An email address is sent HQ’s link; for a phone number, send them the link below. Their access starts once they’ve signed every paper."
         >
           <label>
             Phone number or email <span className={ui.secondary}>(either works: someone new to Orbit signs up from the link, adding the WhatsApp number their papers are signed with)</span>

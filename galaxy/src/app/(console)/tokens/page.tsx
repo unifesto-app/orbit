@@ -44,7 +44,7 @@ const statuses = [
 const badges = ["blue", "green", "yellow", "red", "grey"] as const;
 
 const typeScale = [
-  ["display-l", "Galaxy"],
+  ["display-l", "HQ"],
   ["heading-xl", "Hosts (128)"],
   ["heading-l", "Payouts"],
   ["heading-m", "Fee per host"],

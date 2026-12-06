@@ -61,7 +61,7 @@ export function ComposeForm() {
           </Field>
         )}
         {segment === "host" && (
-          <Field label="Host id" note="from the host’s page in Galaxy">
+          <Field label="Host id" note="from the host’s page in HQ">
             <input name="hostId" className={ui.input} required onChange={() => setCounted(false)} />
           </Field>
         )}

@@ -16,7 +16,7 @@ export default function Login() {
       <div className={styles.panel}>
         <div className={styles.logo}>
           <Image src={wordmark} alt="Orbit" priority />
-          <span className={ui.script}>Galaxy</span>
+          <span className={ui.script}>HQ</span>
         </div>
         {/* The form reads ?next=, a request value, so it waits behind the boundary. */}
         <Suspense fallback={null}>

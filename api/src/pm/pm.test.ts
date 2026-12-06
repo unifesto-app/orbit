@@ -305,7 +305,7 @@ test("24 last_used_at is set on first use, steady within 5 minutes, updated afte
 
 // ---------- Galaxy routes ----------
 
-test("25 a platform holder reads the board and writes tracks, tasks and notes as 'Galaxy: <name>'", async () => {
+test("25 a platform holder reads the board and writes tracks, tasks and notes as 'HQ: <name>'", async () => {
   const h = await join();
   await give(h, "platform");
   const g = as(h);
@@ -318,7 +318,7 @@ test("25 a platform holder reads the board and writes tracks, tasks and notes as
   assert.ok(board.tasks.some((x: any) => x.key === "G25"));
   const rows = await t.db.select().from(pmActivity).where(eq(pmActivity.taskId, await taskId("G25")));
   assert.ok(rows.length >= 2);
-  for (const r of rows) assert.equal(r.actor, "Galaxy: Riya Kapoor");
+  for (const r of rows) assert.equal(r.actor, "HQ: Riya Kapoor");
 });
 
 test("26 a stale ifUpdatedAt is 409", async () => {
@@ -358,7 +358,7 @@ test("28 staff actor strips control characters and collapses whitespace", async 
   await g("PUT", "/galaxy/pm/tasks", { key: "G28", track: "G", title: "Twenty eight" });
   const rows = await t.db.select().from(pmActivity).where(eq(pmActivity.taskId, await taskId("G28")));
   assert.ok(rows.length);
-  for (const r of rows) assert.equal(r.actor, "Galaxy: Ann Lee X");
+  for (const r of rows) assert.equal(r.actor, "HQ: Ann Lee X");
 });
 
 test("29 /pm/mcp 121st call on one token in a minute is 429", async () => {
@@ -467,7 +467,7 @@ test("40 GET /galaxy/pm/tasks/:key with a key failing the pattern is 404", async
   for (const k of ["%00", "-x", "a%20b"]) assert.equal((await as(h)("GET", `/galaxy/pm/tasks/${k}`)).status, 404, k);
 });
 
-test("41 deleting an account renames its Galaxy-written activity to 'Galaxy: Deleted account'", async () => {
+test("41 deleting an account renames its Galaxy-written activity to 'HQ: Deleted account'", async () => {
   const h = await join();
   await give(h, "platform");
   const g = as(h);
@@ -480,7 +480,7 @@ test("41 deleting an account renames its Galaxy-written activity to 'Galaxy: Del
   assert.ok((await runDeletions(t.db, async () => {}, t.now())) >= 1);
   const rows = await mine();
   assert.ok(rows.length);
-  for (const r of rows) assert.equal(r.actor, "Galaxy: Deleted account");
+  for (const r of rows) assert.equal(r.actor, "HQ: Deleted account");
 });
 
 // ---------- Tickets (Galaxy staff plan, PR 6) ----------

@@ -33,7 +33,7 @@ async function Body() {
   return (
     <>
       <Container title="Whole channel">
-        <p className={ui.secondary}>Stops every kind on that channel, Must kinds too, but never Galaxy staff emails. For when a provider is broken.</p>
+        <p className={ui.secondary}>Stops every kind on that channel, Must kinds too, but never HQ staff emails. For when a provider is broken.</p>
         <table className={ui.table}>
           <thead>
             <tr>

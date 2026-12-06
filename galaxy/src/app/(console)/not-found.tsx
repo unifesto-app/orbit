@@ -10,7 +10,7 @@ export default function NotFound() {
     <div className={ui.page}>
       <PageHeader
         title="Page not found"
-        description="This page doesn't exist, or this part of Galaxy isn't built yet."
+        description="This page doesn't exist, or this part of Orbit HQ isn't built yet."
       />
       <div>
         <Link href="/" className={ui.btn}>

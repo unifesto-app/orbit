@@ -19,7 +19,7 @@ const xff = async () => (await headers()).get("x-forwarded-for");
 async function device() {
   const h = await headers();
   const { browser, os } = userAgent({ headers: h });
-  const name = ["Galaxy", browser.name && `${browser.name}${os.name ? ` on ${os.name}` : ""}`].filter(Boolean).join(" · ");
+  const name = ["HQ", browser.name && `${browser.name}${os.name ? ` on ${os.name}` : ""}`].filter(Boolean).join(" · ");
   return { id: (await cookies()).get(DEVICE)?.value, name, client: "web" as const };
 }
 
@@ -65,7 +65,7 @@ async function finish(step: AuthStep, next: string): Promise<Outcome> {
     return {
       error: joining(next)
         ? "There’s no staff invite for this account. If your number is on an Orbit account with another email, sign in with that email, or ask for an invite to your number."
-        : "Galaxy is for Orbit's staff. Sign in with your staff account.",
+        : "Orbit HQ is for Orbit's staff. Sign in with your staff account.",
     };
   }
   const jar = await cookies();
