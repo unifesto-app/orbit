@@ -15,7 +15,7 @@ import { inr } from "./money/tabs";
 // (the day-by-day, platforms, ages and retention). Each read is written to the audit log.
 
 // The layout's "%s | Orbit Galaxy" template skips its own segment, so spell it out.
-export const metadata: Metadata = { title: { absolute: "Dashboard | Orbit Galaxy" } };
+export const metadata: Metadata = { title: { absolute: "Dashboard | Orbit HQ" } };
 
 export default function Dashboard() {
   return (

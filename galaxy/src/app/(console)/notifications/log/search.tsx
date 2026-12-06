@@ -10,7 +10,7 @@ import { kindName } from "../kind-name";
 
 // Why a send didn't go, in plain words (api/src/notifications.ts writes these reasons).
 const REASONS: Record<string, string> = {
-  killSwitch: "Switched off in Galaxy",
+  killSwitch: "Switched off in HQ",
   switchOff: "They switched it off",
   capReached: "Over the daily limit",
   noDevice: "No phone signed in",

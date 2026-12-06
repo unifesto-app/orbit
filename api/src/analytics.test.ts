@@ -221,6 +221,7 @@ test("5 sign-ins, ways, ages, genders, follows, deletions", async () => {
   await sess(C, "passkey", at(40)); // too old
   await sess(D, null, at(1));
   await t.db.insert(sessions).values({ userId: E, deviceHash: randomUUID(), client: "web", name: "Galaxy · Chrome on macOS", refreshHash: "x", freshVia: "google", createdAt: at(1), expiresAt: new Date(t.now() + DAY) });
+  await t.db.insert(sessions).values({ userId: E, deviceHash: randomUUID(), client: "web", name: "HQ · Safari on iOS", refreshHash: "x", freshVia: "google", createdAt: at(1), expiresAt: new Date(t.now() + DAY) });
   // follows
   const hs = await t.db
     .insert(hosts)
@@ -243,7 +244,7 @@ test("5 sign-ins, ways, ages, genders, follows, deletions", async () => {
   await newUser(at(50), { deletedAt: at(40) });
   const b = await stats();
   const s = delta(a.signIns, b.signIns);
-  assert.equal(s["Google"], 2); // the Galaxy session (also google, in range) isn't counted
+  assert.equal(s["Google"], 2); // the Galaxy and HQ sessions (also google, in range) aren't counted
   assert.equal(s["Passkey"] ?? 0, 0);
   const w = delta(a.ways, b.ways);
   assert.deepEqual([w["Phone"], w["Email"], w["Google"], w["Apple"], w["Passkey"]], [2, 2, 1, 1, 1]);

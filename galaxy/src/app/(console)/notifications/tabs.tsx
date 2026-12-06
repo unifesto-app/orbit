@@ -52,7 +52,7 @@ export const GROUPS: [GalaxyKind["group"], string][] = [
   ["events", "Events you hold a ticket for"],
   ["following", "Following and from Orbit"],
   ["host", "Host apps"],
-  ["staff", "Galaxy staff"],
+  ["staff", "HQ staff"],
 ];
 export const CHANNEL_NAMES: Record<Channel, string> = { email: "Email", push: "Push", inbox: "Inbox" };
 export { kindName } from "./kind-name";

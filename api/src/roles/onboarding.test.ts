@@ -508,7 +508,7 @@ test("an email invite under a list gate: only to an account with it verified; on
   await t.deliver();
   const sent = t.mails.filter((m) => m.to === email);
   assert.equal(sent.length, 1);
-  assert.match(sent[0]!.text, /https:\/\/galaxy\.heyorbit\.in\/onboarding/);
+  assert.match(sent[0]!.text, /https:\/\/hq\.heyorbit\.in\/onboarding/);
   t.tick(31_000);
   assert.equal((await t.call("POST", "/auth/code", { to: email })).status, 200); // past the gate
   assert.equal((await mine(p)).id, id);

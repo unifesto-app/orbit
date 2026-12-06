@@ -255,7 +255,7 @@ export function peopleRoutes({ db, secret, now = Date.now }: Deps) {
       });
       if (!done) return stale(c);
     } catch (err) {
-      if (unlinked(err)) return fail(c, 400, "noPerson", "One of those people isn't in Galaxy any more. Reload and try again.");
+      if (unlinked(err)) return fail(c, 400, "noPerson", "One of those people isn't in Orbit HQ any more. Reload and try again.");
       throw err;
     }
     return c.json(await lineup(e.id));

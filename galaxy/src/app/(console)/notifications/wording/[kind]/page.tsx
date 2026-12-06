@@ -47,7 +47,7 @@ async function Body({ params }: Pick<PageProps<"/notifications/wording/[kind]">,
           {c.editable ? (
             <>
               <p className={ui.secondary}>
-                {c.saved ? `Galaxy’s wording, saved ${when(c.saved.updatedAt)}${c.saved.by ? ` by ${c.saved.by}` : ""}.` : "The wording in code goes out."}
+                {c.saved ? `HQ’s wording, saved ${when(c.saved.updatedAt)}${c.saved.by ? ` by ${c.saved.by}` : ""}.` : "The wording in code goes out."}
               </p>
               <WordingEditor kind={kind} channel={c.channel} vars={vars} code={c.code} saved={c.saved} subjectOff={subjectOff} />
             </>
