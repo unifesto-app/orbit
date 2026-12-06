@@ -3,7 +3,9 @@
 // (Galaxy flow: the Dashboard filters by feature), so a block missing from the answer isn't theirs to see. Days are
 // India's (IST, a fixed UTC+5:30). "Today" is since midnight IST; "week" is the last 7 days, today included; "prevWeek"
 // the 7 before that, for the change. A 30-day series ("days") runs oldest first and ends today, so its last day is
-// "today", its last 7 add up to "week" and the 7 before those to "prevWeek".
+// "today", its last 7 add up to "week" and the 7 before those to "prevWeek". Not so for people.active, which counts
+// distinct people: its last day is active.day, and a person active on several days counts once in week and prevWeek,
+// so each is at most the sum of its days.
 
 export type DayCount = { day: string; count: number }; // "2026-11-19"
 
@@ -40,7 +42,7 @@ export type DashboardStats = {
   // requests (Hosts): event requests still open; support (Queues): threads open, not yet answered; reports (Queues):
   // open reports, less those about the viewer or on a host they're on, as the Reports list leaves them out; refunds
   // (Money): refunds that failed; payouts (Money): payouts asked for, not yet paid or cancelled; payoutAccounts (Money):
-  // bank accounts still to check; tickets (any staff): PM tasks assigned to the viewer, not done, parked or dropped;
+  // payout accounts (bank or UPI) still to check; tickets (any staff): PM tasks assigned to the viewer, not done, parked or dropped;
   // papers (Staff or Hosts): papers asked to be signed, not signed or voided, of the documents the viewer's access opens.
   waiting?: { requests?: number; support?: number; reports?: number; refunds?: number; payouts?: number; payoutAccounts?: number; tickets?: number; papers?: number };
 };

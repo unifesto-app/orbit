@@ -112,28 +112,27 @@ export const changeable = (h: typeof hosts.$inferSelect) => h.status === "live" 
 // Admin could shield a host from staff by inviting one of them, then withdrawing it or letting it lapse; and one they
 // accepted that was never confirmed stops counting when it lapses, since they can't leave a place that never started.
 // The platform owner is never locked out.
+const seatsOf = (u: User, now: number) => {
+  const mine = [u.phoneVerifiedAt && u.phone, u.emailVerifiedAt && u.email].filter((x): x is string => !!x);
+  return and(
+    mine.length ? or(eq(teamRoles.userId, u.id), inArray(teamRoles.contact, mine)) : eq(teamRoles.userId, u.id),
+    or(
+      and(
+        isNull(teamRoles.endedAt),
+        or(isNotNull(teamRoles.startedAt), and(isNotNull(teamRoles.acceptedAt), gt(teamRoles.addedAt, new Date(now - INVITE_DAYS * 24 * 3600 * 1000)))),
+      ),
+      and(isNotNull(teamRoles.startedAt), gt(teamRoles.endedAt, new Date(now - 30 * 24 * 3600 * 1000))),
+    ),
+  );
+};
 export const onHost = async (db: Db | Tx, hostId: string, u: User, now: number) => {
   if (u.platformOwner) return false;
-  const mine = [u.phoneVerifiedAt && u.phone, u.emailVerifiedAt && u.email].filter((x): x is string => !!x);
-  const [seat] = await db
-    .select({ id: teamRoles.id })
-    .from(teamRoles)
-    .where(
-      and(
-        eq(teamRoles.hostId, hostId),
-        mine.length ? or(eq(teamRoles.userId, u.id), inArray(teamRoles.contact, mine)) : eq(teamRoles.userId, u.id),
-        or(
-          and(
-            isNull(teamRoles.endedAt),
-            or(isNotNull(teamRoles.startedAt), and(isNotNull(teamRoles.acceptedAt), gt(teamRoles.addedAt, new Date(now - INVITE_DAYS * 24 * 3600 * 1000)))),
-          ),
-          and(isNotNull(teamRoles.startedAt), gt(teamRoles.endedAt, new Date(now - 30 * 24 * 3600 * 1000))),
-        ),
-      ),
-    )
-    .limit(1);
+  const [seat] = await db.select({ id: teamRoles.id }).from(teamRoles).where(and(eq(teamRoles.hostId, hostId), seatsOf(u, now))).limit(1);
   return !!seat;
 };
+// Every host onHost is true of, in one read: for lists that would otherwise ask onHost once per host.
+export const hostsOn = async (db: Db | Tx, u: User, now: number) =>
+  new Set(u.platformOwner ? [] : (await db.selectDistinct({ id: teamRoles.hostId }).from(teamRoles).where(seatsOf(u, now))).map((r) => r.id));
 
 // Everyone who holds a feature: the platform owner, and active grants of a role that has it.
 export const holdersOf = async (db: Db | Tx, f: StaffFeature, at: Date) => {
