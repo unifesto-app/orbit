@@ -2,12 +2,12 @@
 
 import { ADULT, ageOn, readContact, readPhone } from "@orbit/contract";
 import { unstable_rethrow, useRouter, useSearchParams } from "next/navigation";
-import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Orbits } from "../../brand";
 import { useTurnstile } from "../../turnstile";
 import { addEmail, confirm, keepAccount, type Next, type Outcome, type Question, resendCode, sendCode, signUp, verifyCode } from "./actions";
 import styles from "./login.module.css";
-import { longDay, sentTo } from "./words";
+import { DELETED, longDay, sentTo } from "./words";
 
 // The app's sign-in steps (app/src/app/login.tsx), as the Console runs them (console/src/app/login/form.tsx), drawn in
 // the site's look with the app's "In orbit" touches (owner, 6 Dec 2026: "Build in the site's look"): the orbits head the
@@ -18,6 +18,7 @@ import { longDay, sentTo } from "./words";
 
 type Step = { at: "start" } | Next | Question;
 
+const none = () => () => {};
 const today = (now: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(now); // "2026-12-06", in India
 
 export function LoginForm({ turnstile }: { turnstile?: string }) {
@@ -34,7 +35,8 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
   const router = useRouter();
   const params = useSearchParams();
   const next = params.get("next") ?? "/account";
-  const deleted = params.get("deleted"); // the account page sends them here after Delete, with the day it goes
+  // The day their account goes, when Delete on the account page just sent them here (none while the server renders).
+  const deleted = useSyncExternalStore(none, () => sessionStorage.getItem(DELETED), () => null);
   const [step, go] = useState<Step>({ at: "start" });
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useSend(setError);
@@ -83,7 +85,10 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
       then?.(o);
     });
 
-  const send = (to: string, signup?: string) => run(async () => sendCode(to, signup, await take()));
+  const send = (to: string, signup?: string) => {
+    sessionStorage.removeItem(DELETED); // said once
+    run(async () => sendCode(to, signup, await take()));
+  };
   const alert = <Alert error={error} />;
 
   switch (step.at) {
@@ -238,6 +243,7 @@ export function useSend(setError: (e: string) => void) {
         await job();
       } catch (e) {
         unstable_rethrow(e);
+        console.error(e);
         setError("Can’t reach Orbit right now. Check your connection and try again.");
       }
     });

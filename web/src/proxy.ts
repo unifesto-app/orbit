@@ -5,7 +5,7 @@ import { ACCESS, apiFetch, forget, keep, REFRESH, type Tokens } from "./session"
 // only a proxy or a Server Action can set cookies: a page that renewed the refresh token couldn't keep the new one. The
 // rest of the site never comes through here, so the homepage stays prerendered and cached at Cloudflare.
 export async function proxy(req: NextRequest) {
-  if (req.cookies.has(ACCESS)) return NextResponse.next();
+  if (req.cookies.get(ACCESS)?.value) return NextResponse.next();
 
   const refresh = req.cookies.get(REFRESH)?.value;
   const r = refresh ? await apiFetch<Tokens>("POST", "/auth/refresh", { body: { refresh }, xff: req.headers.get("x-forwarded-for") }) : null;

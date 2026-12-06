@@ -52,9 +52,7 @@ async function Body() {
           </div>
         </dl>
         <p className={styles.line}>Change these, and add Google, Apple or a passkey, in the Orbit app.</p>
-        <div className={styles.buttons}>
-          <SignOut />
-        </div>
+        <SignOut />
       </div>
 
       <section className={own.section} aria-labelledby="delete-title">

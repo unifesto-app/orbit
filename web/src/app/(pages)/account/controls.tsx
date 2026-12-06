@@ -3,10 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useTurnstile } from "../../turnstile";
-import { resendCode, signOut } from "../login/actions";
+import { resendCode, sendCode, signOut } from "../login/actions";
 import { Alert, Code, useSend } from "../login/form";
 import styles from "../login/login.module.css";
-import { longDay, sentTo } from "../login/words";
+import { codeTo, DELETED, longDay, sentTo } from "../login/words";
 import { confirmFresh, deleteAccount, keep } from "./actions";
 import own from "./account.module.css";
 
@@ -18,19 +18,21 @@ export function SignOut() {
   return (
     <>
       <Alert error={error} />
-      <button
-        type="button"
-        className="button"
-        disabled={busy}
-        onClick={() =>
-          start(async () => {
-            await signOut();
-            location.replace("/");
-          })
-        }
-      >
-        Sign out
-      </button>
+      <div className={styles.buttons}>
+        <button
+          type="button"
+          className="button"
+          disabled={busy}
+          onClick={() =>
+            start(async () => {
+              await signOut();
+              location.replace("/");
+            })
+          }
+        >
+          Sign out
+        </button>
+      </div>
     </>
   );
 }
@@ -85,14 +87,16 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
   const remove = async (tried?: string) => {
     const r = await deleteAccount();
     // Deleted and signed out: sign-in, loaded afresh, says when it goes. Nothing of the account stays in this tab.
-    if (r.dueAt) return location.replace(`/login?deleted=${encodeURIComponent(r.dueAt)}`);
-    // A code to the number. Held for a week after signing in with the number on a new phone: a code to the email, a way
-    // in from before then, lifts it (api/src/auth/security.ts heldUntil); an email added since doesn't, and the API says so.
-    const to = r.code === "needsFresh" ? (phone ?? email) : r.code === "held" && tried !== email ? email : null;
+    if (r.dueAt) {
+      sessionStorage.setItem(DELETED, r.dueAt);
+      return location.replace("/login");
+    }
+    const to = codeTo(r.code, tried, phone, email);
     if (to) {
-      const s = await resendCode(to, await take());
-      setError(s.error ?? null);
-      return setStage({ at: "fresh", to, wait: s.retryIn ?? 0 });
+      // A code sent there under 30 seconds ago still works (Cancel, then Delete again), as on sign-in.
+      const s = await sendCode(to, undefined, await take());
+      setError(s.error ?? (r.code === "held" ? (r.error ?? null) : null)); // held: why it's the email now
+      return setStage({ at: "fresh", to, wait: s.next?.at === "code" ? s.next.wait : 0 });
     }
     setError(r.error ?? null);
     setStage({ at: "info" });
@@ -158,8 +162,9 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
             onClick={() =>
               start(async () => {
                 const o = await keep();
-                setError(o.error ?? null);
-                if (!o.error) router.refresh();
+                const kept = !o.error || o.code === "notPending"; // notPending: kept already, in the app or another tab
+                setError(kept ? null : (o.error ?? null));
+                if (kept) router.refresh();
               })
             }
           >
