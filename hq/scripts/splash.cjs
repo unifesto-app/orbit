@@ -87,13 +87,14 @@ function font(buf) {
     for (let c = 0, first = 0; c < contours; first = ends[c] + 1, c++) {
       const pts = [];
       for (let i = first; i <= ends[c]; i++) pts.push(pt(i));
-      // Start on an on-curve point, or the midpoint of two off-curve ones.
+      // Start on an on-curve point (Sacramento's contours all have one).
       const s = pts.findIndex((p) => p.on);
-      const ring = s < 0 ? pts : [...pts.slice(s), ...pts.slice(0, s)];
-      const start = s < 0 ? { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 } : ring[0];
+      if (s < 0) throw new Error(`glyph ${g} has a contour with no on-curve point`);
+      const ring = [...pts.slice(s), ...pts.slice(0, s)];
+      const start = ring[0];
       d += `M${f(start.x)} ${f(start.y)}`;
       let ctrl = null;
-      for (const p of [...ring.slice(s < 0 ? 0 : 1), start]) {
+      for (const p of [...ring.slice(1), start]) {
         if (p.on || p === start) {
           d += ctrl ? `Q${f(ctrl.x)} ${f(ctrl.y)} ${f(p.x)} ${f(p.y)}` : `L${f(p.x)} ${f(p.y)}`;
           ctrl = null;
@@ -114,6 +115,7 @@ function font(buf) {
     const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
     for (const ch of text) {
       const g = glyphOf(ch.codePointAt(0));
+      if (!g) throw new Error(`no glyph for "${ch}"`); // it would draw .notdef
       const o = outline(g, x, y, scale);
       if (o) {
         d += o.d;
@@ -124,6 +126,7 @@ function font(buf) {
       }
       x += advance(g) * scale;
     }
+    if (![box.x0, box.y0, box.x1, box.y1].every(Number.isFinite)) throw new Error(`no ink in "${text}"`);
     return { d, box };
   };
 }

@@ -34,11 +34,18 @@ export function Section({ title }: { title: string }) {
 }
 
 /** A screen's title, beside a Back control where there is one; no description line. `right` holds Home's profile button. */
-export function Header({ title, onBack, right }: { title: string; onBack?: () => void; right?: ReactNode }) {
+export function Header({ title, onBack, backDisabled = false, right }: { title: string; onBack?: () => void; backDisabled?: boolean; right?: ReactNode }) {
   return (
     <View style={styles.header}>
       {onBack && (
-        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => pressed && styles.pressed}>
+        <Pressable
+          onPress={onBack}
+          disabled={backDisabled}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          accessibilityState={{ disabled: backDisabled }}
+          style={({ pressed }) => [backDisabled && styles.off, pressed && styles.pressed]}
+        >
           <Glass tint={DARK_TINT} style={styles.round}>
             <Svg width={18} height={18} viewBox="0 0 16 16">
               <Path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke={color.text} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
@@ -46,7 +53,7 @@ export function Header({ title, onBack, right }: { title: string; onBack?: () =>
           </Glass>
         </Pressable>
       )}
-      <Text style={[styles.title, onBack && styles.titleBack]} accessibilityRole="header" numberOfLines={1}>
+      <Text style={[styles.title, onBack && styles.titleBack]} accessibilityRole="header" numberOfLines={2}>
         {title}
       </Text>
       {right}

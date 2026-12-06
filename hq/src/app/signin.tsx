@@ -67,18 +67,17 @@ export default function SignIn() {
       (d) => go({ at: 'code', to, shown, until: Date.now() + d.retryIn * 1000 }),
     );
 
-  // Back waits for the answer to a request under way.
-  const back = () => !busy && go({ at: 'contact' });
   return (
     <KeyboardAvoidingView style={ui.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
-        contentContainerStyle={[styles.body, { paddingTop: insets.top + space.small, paddingBottom: insets.bottom + (step.at === 'contact' ? 42 : space.big) }]}
+        contentContainerStyle={[styles.body, { paddingTop: insets.top + space.small, paddingBottom: step.at === 'contact' ? Math.max(insets.bottom, 42) : insets.bottom + space.big }]}
         keyboardShouldPersistTaps="handled"
       >
         {step.at !== 'contact' && (
           <Header
             title={step.at === 'code' ? 'Enter the code' : step.at === 'confirm' ? 'Is this you?' : 'Finish in the Orbit app'}
-            onBack={back}
+            onBack={() => go({ at: 'contact' })}
+            backDisabled={busy} // Back waits for the answer to a request under way
           />
         )}
         {step.at === 'contact' ? (
@@ -187,12 +186,15 @@ function Code({ step, busy, error, onCode, onResend }: { step: Extract<Step, { a
   return (
     <View style={[styles.side, styles.content]}>
       {/* Six round cells drawn from one input laid over them, which takes typing, pasting and the phone's autofill. */}
-      <View style={styles.cells}>
-        {[0, 1, 2, 3, 4, 5].map((i) => (
-          <View key={i} style={[styles.cell, on && i === Math.min(code.length, 5) && styles.fieldOn]}>
-            {code[i] ? <Text style={styles.digit}>{code[i]}</Text> : on && i === code.length && <View style={styles.caret} />}
-          </View>
-        ))}
+      <View>
+        {/* Drawing only: screen readers read the input, not each cell. */}
+        <View style={styles.cellRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <View key={i} style={[styles.cell, on && i === Math.min(code.length, 5) && styles.fieldOn]}>
+              {code[i] ? <Text style={styles.digit}>{code[i]}</Text> : on && i === code.length && <View style={styles.caret} />}
+            </View>
+          ))}
+        </View>
         <TextInput
           style={styles.hidden}
           accessibilityLabel="6-digit code"
@@ -203,7 +205,6 @@ function Code({ step, busy, error, onCode, onResend }: { step: Extract<Step, { a
           keyboardType="number-pad"
           textContentType="oneTimeCode"
           autoComplete="one-time-code"
-          maxLength={6}
           caretHidden
           autoFocus
         />
@@ -268,12 +269,13 @@ const styles = StyleSheet.create({
   body: { flexGrow: 1 },
   side: { paddingHorizontal: layout.side },
   content: { marginTop: layout.block },
-  top: { flex: 1, minHeight: 120, alignItems: 'center', justifyContent: 'center' },
+  // The mockup's height: ORBIT's middle about 228 down an 844 screen (59 inset + 8 + 124 + half the 74 lockup).
+  top: { flex: 1, paddingTop: 124, paddingBottom: layout.block, alignItems: 'center' },
   lockup: { width: 300 * 0.62, height: 120 * 0.62 }, // the splash's 300 by 120, at the mockup's 62%
   title: { marginBottom: layout.block, fontFamily: MEDIUM, fontSize: 28, lineHeight: 34, color: color.text },
   field: { ...BOX, height: layout.button, paddingHorizontal: 20, borderRadius: layout.button / 2, fontFamily: font.text, fontSize: 16, color: color.text },
   fieldOn: { borderColor: stoneAt(0.56) },
-  cells: { flexDirection: 'row', gap: space.small },
+  cellRow: { flexDirection: 'row', gap: space.small },
   cell: { ...BOX, flex: 1, height: CELL, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   digit: { fontFamily: MEDIUM, fontSize: 24, color: color.text },
   caret: { width: 2, height: 26, borderRadius: 1, backgroundColor: color.text },
