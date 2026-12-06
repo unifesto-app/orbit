@@ -1,6 +1,6 @@
 "use client";
 
-import { type PmBoard, type PmPriority, PM_STATUSES, type PmStatus, type PmTaskRow } from "@orbit/contract";
+import { type PmBoard, type PmPriority, PM_CLOSED, PM_STATUSES, type PmStatus, type PmTaskRow } from "@orbit/contract";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState } from "react";
 import { Alert, Badge, ui } from "../../ui";
@@ -25,7 +25,6 @@ export const STATUS_NAMES: Record<PmStatus, string> = {
 export const PRIORITY_NAMES: Record<PmPriority, string> = { low: "Low", normal: "Normal", high: "High", urgent: "Urgent" };
 const FLOW: PmStatus[] = ["PLANNED", "NEXT", "IN_PROGRESS", "BLOCKED", "IN_REVIEW", "DONE"];
 const SHELVED: PmStatus[] = ["PARKED", "DROPPED"];
-const CLOSED: PmStatus[] = ["DONE", "PARKED", "DROPPED"];
 
 export function Board({ tracks, tasks, staff, teams, today, me }: PmBoard & { today: string; me: string }) {
   const router = useRouter();
@@ -101,7 +100,7 @@ export function Board({ tracks, tasks, staff, teams, today, me }: PmBoard & { to
         </button>
         {tracks.map((t) => (
           <button key={t.key} type="button" className={styles.chip} aria-pressed={track === t.key} onClick={() => setTrack(track === t.key ? null : t.key)}>
-            {t.key} · {t.name} <span className={ui.secondary}>{shown.filter((x) => x.track === t.key && !CLOSED.includes(x.status)).length}</span>
+            {t.key} · {t.name} <span className={ui.secondary}>{shown.filter((x) => x.track === t.key && !PM_CLOSED.includes(x.status)).length}</span>
           </button>
         ))}
       </div>
@@ -166,7 +165,7 @@ export function Board({ tracks, tasks, staff, teams, today, me }: PmBoard & { to
                         {[t.priority !== "normal" && PRIORITY_NAMES[t.priority], t.assignee && (t.assignee.name ?? "Unnamed"), t.owner, t.dueDate && `Due ${t.dueDate}`]
                           .filter(Boolean)
                           .join(" · ")}
-                        {t.dueDate && t.dueDate < today && !CLOSED.includes(t.status) && <Badge tone="error">Overdue</Badge>}
+                        {t.dueDate && t.dueDate < today && !PM_CLOSED.includes(t.status) && <Badge tone="error">Overdue</Badge>}
                       </span>
                       <select className={styles.status} value={t.status} aria-label={`Status of ${t.key}`} onChange={(e) => change(t.key, e.target.value as PmStatus)}>
                         {PM_STATUSES.map((x) => (

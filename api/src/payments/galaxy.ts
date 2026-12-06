@@ -36,6 +36,8 @@ const refundRow = (r: Ref, byName: string | null): RefundRow => ({
   status: r.status, razorpayRefundId: r.razorpayRefundId, attempts: r.attempts, nextAttemptAt: r.nextAttemptAt?.toISOString() ?? null,
   byName, createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(),
 });
+// Refunds that failed: the refunds queue's second list, and the Dashboard's waiting count.
+export const REFUNDS_FAILED = eq(refunds.status, "failed");
 const refundsWhere = async (db: Db, where: SQL) =>
   (await db.select({ r: refunds, by: users.name }).from(refunds).leftJoin(users, eq(users.id, refunds.by)).where(where).orderBy(desc(refunds.createdAt)).limit(200)).map(
     (x) => refundRow(x.r, x.by),
@@ -289,7 +291,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   app.get("/galaxy/money/refunds", ...staff, async (c) => {
     const out: RefundQueue = {
       open: await refundsWhere(db, inArray(refunds.status, ["requested", "sent"])),
-      failed: await refundsWhere(db, eq(refunds.status, "failed")),
+      failed: await refundsWhere(db, REFUNDS_FAILED),
     };
     return c.json(out);
   });
