@@ -82,7 +82,7 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
   teamInviteWithdrawn: (d) => ({ subject: `An invite at ${str(d.hostName)} was withdrawn`, line: `The invite to ${str(d.contact)} is no longer open.` }),
   staffInvite: () => ({
     subject: "You’re invited to Orbit’s staff",
-    line: `Sign in to Galaxy at ${ONBOARDING_LINK} with this email to answer. Your access starts once you’ve signed your papers. The invite lasts 14 days.`,
+    line: `Sign in to Galaxy at ${ONBOARDING_LINK} with this email to answer. New to Orbit? You’ll add your mobile number and a few details there first. Your access starts once you’ve signed your papers. The invite lasts 14 days.`,
   }),
   teamAccepted: (d) => ({ subject: `${str(d.name) || "Someone"} accepted your invite`, line: "Confirm them as Admin to start their role." }),
   teamRoleStarted: (d) => ({ subject: `Your role at ${str(d.hostName)} has started`, line: `You’re on the team as ${str(d.role)}.` }),

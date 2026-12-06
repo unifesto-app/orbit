@@ -11,8 +11,9 @@ import { auditLog, documents, signatures, staffGrants, staffInvites, staffRoles,
 // The opening gate is a list here, as on production before launch: everyone who signs up is added to it first, so only
 // the invited contacts in these tests are outside it.
 const gate = new Set<string>();
+const codes: { openTo: Set<string> | null; dailyCap: number } = { openTo: gate, dailyCap: Infinity }; // openTo null: open to all
 let t: Awaited<ReturnType<typeof testApp>>;
-before(async () => (t = await testApp({ codes: { openTo: gate, dailyCap: Infinity } })));
+before(async () => (t = await testApp({ codes })));
 after(() => t.close());
 
 const device = { name: "iPhone", client: "app" as const };
@@ -432,10 +433,67 @@ test("an account set to be deleted can't accept an invite or sign its papers, un
   assert.deepEqual([(await mine(p)).state, (await mine(q)).state], ["active", "active"]);
 });
 
-test("an email invite: only to an account with it verified; one email with Galaxy's link; matched while verified", async () => {
+test("with the gate open, an email invite goes out before the account: they sign up with it, add a mobile, and onboard", async () => {
   const o = await join("Asha Owner");
   await makeOwner(o);
-  // Nobody on Orbit has it: refused, as signing up starts with a phone the opening gate would turn away.
+  const email = "new.staff@example.com";
+  codes.openTo = null;
+  try {
+    const id = await invited(o, email, [t.roles.queues]);
+    await t.deliver();
+    assert.match(t.mails.filter((m) => m.to === email).at(-1)!.text, /add your mobile number/);
+    // Galaxy's sign-up from the invite's link: the email's code, then a mobile number and its code, then About you.
+    t.tick(31_000);
+    assert.equal((await t.call("POST", "/auth/code", { to: email })).status, 200);
+    const v = await t.call("POST", "/auth/code/verify", { to: email, code: t.lastCode(email), device });
+    assert.equal(v.body.step, "phone");
+    const p = digits();
+    t.tick(31_000);
+    assert.equal((await t.call("POST", "/auth/code", { to: p })).status, 200);
+    const v2 = await t.call("POST", "/auth/code/verify", { to: p, code: t.lastCode(`+91${p}`), device, signup: v.body.signup });
+    assert.equal(v2.body.step, "aboutYou");
+    const s = await t.call("POST", "/auth/signup", { signup: v2.body.signup, name: "Adithi Rao", dob: "2001-02-03", device });
+    assert.equal(s.body.step, "signedIn");
+    const u: P = { ...(s.body as { access: string; me: { id: string } }), phone: `+91${p}` };
+    assert.equal((await mine(u)).id, id);
+    await onboard(u, id);
+    assert.deepEqual((await me(u)).staff.features, ["queues"]);
+  } finally {
+    codes.openTo = gate;
+  }
+});
+
+test("with the gate open, an email invite to someone whose number is on Orbit: Galaxy adds the email, and the invite is theirs", async () => {
+  const o = await join("Asha Owner");
+  await makeOwner(o);
+  const p = await join("Riya Kapoor"); // an app account by phone, no email
+  const email = "riya.app@example.com";
+  codes.openTo = null;
+  try {
+    const id = await invited(o, email, [t.roles.queues]);
+    t.tick(31_000);
+    assert.equal((await t.call("POST", "/auth/code", { to: email })).status, 200);
+    const v = await t.call("POST", "/auth/code/verify", { to: email, code: t.lastCode(email), device });
+    assert.equal(v.body.step, "phone");
+    t.tick(31_000);
+    assert.equal((await t.call("POST", "/auth/code", { to: p.phone })).status, 200);
+    const v2 = await t.call("POST", "/auth/code/verify", { to: p.phone, code: t.lastCode(p.phone), device, signup: v.body.signup });
+    assert.equal(v2.body.step, "confirm"); // a browser this account hasn't used
+    const s = await t.call("POST", "/auth/confirm", { ticket: v2.body.ticket, me: true, device });
+    assert.deepEqual([s.body.step, s.body.me.id, s.body.addEmail.email], ["signedIn", p.me.id, email]);
+    const u: P = { access: s.body.access, me: s.body.me, phone: p.phone };
+    assert.equal(await mine(u), null); // not theirs till the email is on the account
+    assert.equal((await as(u)("POST", "/me/email", { token: s.body.addEmail.token })).status, 200); // what Galaxy does next
+    assert.equal((await mine(u)).id, id);
+  } finally {
+    codes.openTo = gate;
+  }
+});
+
+test("an email invite under a list gate: only to an account with it verified; one email with Galaxy's link; matched while verified", async () => {
+  const o = await join("Asha Owner");
+  await makeOwner(o);
+  // Nobody on Orbit has it: refused while the gate is a list, which would turn away the phone they sign up with.
   const none = await invite(o, "nobody.yet@example.com", [t.roles.queues]);
   assert.deepEqual([none.status, none.body.error, none.body.message], [409, "noAccount", "No Orbit account has this email yet. Invite their phone number."]);
   const email = "riya.onboard@example.com";

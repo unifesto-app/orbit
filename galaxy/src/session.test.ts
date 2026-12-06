@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { safeNext } from "./session.ts";
+import { joining, safeNext } from "./session.ts";
+
+test("joining: only a sign-in on the way to /onboarding", () => {
+  for (const next of ["/onboarding", "/onboarding?utm_source=mail", "/onboarding/"]) assert.equal(joining(next), true, next);
+  for (const next of ["/", "/staff", "/onboarding/x", "//evil.example/onboarding", "https://evil.example/onboarding", null]) assert.equal(joining(next), false, String(next));
+});
 
 // After sign-in Galaxy goes only to a path on itself, read the way a browser reads it.
 test("safeNext keeps paths on Galaxy and drops anything else", () => {
