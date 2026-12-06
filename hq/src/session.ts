@@ -104,11 +104,12 @@ export function useSession(): Session {
 }
 
 // This phone, as the API knows it: the id it gave this app's first sign-in, kept across sign-outs, so a later phone code
-// doesn't ask "Is this you?" again. Named for the app, so Sign-in and security lists "Orbit HQ · iPhone".
+// doesn't ask "Is this you?" again. Named for the app, so Sign-in and security lists "HQ · iPhone"; Analytics leaves
+// "HQ · …" sessions out of people's sign-ins, as Galaxy's.
 export function thisDevice(): Device {
   const id = kept.get(DEVICE);
   const phone = Constants.deviceName?.trim() || (Platform.OS === 'ios' ? 'iPhone' : 'Android phone');
-  return { ...(id && { id }), name: `Orbit HQ · ${phone}`.slice(0, 100), client: 'app' };
+  return { ...(id && { id }), name: `HQ · ${phone}`.slice(0, 100), client: 'app' };
 }
 
 // The sign-in's last step: keep the device id and the tokens, and show the account.

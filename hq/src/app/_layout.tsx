@@ -29,7 +29,7 @@ export default function Layout() {
   const session = useSession();
   const signedIn = !!session;
   const [locked, setLocked] = useState(mustUnlock(null));
-  const away = useRef<number | null>(null);
+  const away = useRef<{ wall: number; mono: number } | null>(null);
   useEffect(() => {
     if (signedIn) void refreshMe(); // once a launch: the account as the API has it now
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, at launch or sign-in
@@ -37,9 +37,9 @@ export default function Layout() {
   // Away a minute or more locks it again.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'background') away.current = Date.now();
+      if (state === 'background') away.current = { wall: Date.now(), mono: performance.now() };
       else if (state === 'active' && away.current !== null) {
-        if (mustUnlock(Date.now() - away.current)) setLocked(true);
+        if (mustUnlock({ wall: Date.now() - away.current.wall, mono: performance.now() - away.current.mono })) setLocked(true);
         away.current = null;
       }
     });
@@ -50,7 +50,12 @@ export default function Layout() {
     <>
       <StatusBar style="light" />
       {signedIn && locked ? (
-        <Lock onUnlock={() => setLocked(false)} />
+        <Lock
+          onUnlock={() => {
+            setLocked(false);
+            void refreshMe(); // an invite accepted or a role taken away while it was locked shows now
+          }}
+        />
       ) : (
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.ground } }}>
           <Stack.Protected guard={!signedIn}>
@@ -76,7 +81,8 @@ function Lock({ onUnlock }: { onUnlock: () => void }) {
     asking.current = true;
     try {
       if ((await auth.getEnrolledLevelAsync()) === auth.SecurityLevel.NONE) return setWhy(NO_PASSCODE);
-      const r = await auth.authenticateAsync({ promptMessage: 'Unlock Orbit HQ' });
+      // Android: only strong (class 3) biometrics, never a weak face unlock, before the passcode.
+      const r = await auth.authenticateAsync({ promptMessage: 'Unlock Orbit HQ', biometricsSecurityLevel: 'strong' });
       if (r.success) return onUnlock();
       setWhy(r.error === 'passcode_not_set' || r.error === 'not_enrolled' ? NO_PASSCODE : null);
     } catch {

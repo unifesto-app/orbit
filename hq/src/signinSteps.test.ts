@@ -3,10 +3,11 @@ import { test } from 'node:test';
 
 import { clock, initialsOf, secondsLeft, stepAfter } from './signinSteps.ts';
 
-test('"Is this you?" keeps the year the account began; an answer that would make an account goes to notStaff', () => {
+test('"Is this you?" keeps the year the account began; an account to make or finish goes elsewhere', () => {
   assert.deepEqual(stepAfter({ step: 'confirm', ticket: 't', name: 'A••• R•••', since: 2026 }), { at: 'confirm', ticket: 't', name: 'A••• R•••', since: 2026 });
-  assert.deepEqual(stepAfter({ step: 'phone', signup: 's' }), { at: 'notStaff' });
-  assert.deepEqual(stepAfter({ step: 'aboutYou', signup: 's', name: null }), { at: 'notStaff' });
+  assert.deepEqual(stepAfter({ step: 'phone', signup: 's' }), { at: 'elsewhere' });
+  assert.deepEqual(stepAfter({ step: 'aboutYou', signup: 's', name: null }), { at: 'elsewhere' });
+  assert.deepEqual(stepAfter({ step: 'aboutYou', signup: 's', name: 'Asha Rao' }), { at: 'elsewhere' }); // an account not set up yet
 });
 
 test('Resend counts down in whole seconds, never below nothing', () => {

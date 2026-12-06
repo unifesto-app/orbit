@@ -48,12 +48,12 @@ If `APP_BUNDLE_ID` is set in `~/orbit/api.env`, it must list `in.heyorbit.hq` to
 
 The owner's native steps:
 
-1. Apple Developer: App ID `in.heyorbit.hq` with App Attest on. App Store Connect: a new app "Orbit HQ" (or "Orbit HQ Staff" if the name is taken), bundle `in.heyorbit.hq`.
+1. Apple Developer: App ID `in.heyorbit.hq` with App Attest on. App Store Connect: a new app "Orbit HQ" (or "Orbit HQ Staff" if the name is taken), bundle `in.heyorbit.hq`. Play Console: create the app `in.heyorbit.hq` and link Play Integrity to the Google Cloud project `heyorbit-app` (App integrity › Play Integrity API), so Orbit holds the package before the API trusts it.
 2. `pnpm install` at the repo root, then `cd hq && npx eas init` (writes the EAS project id into `app.json`; commit it).
 3. On an iPhone: `cd hq && pnpm ios` (prebuild and a device run, Metro on 8082).
-4. Deploy the API with `in.heyorbit.hq` on the proof list first (see `APP_BUNDLE_ID` above).
+4. Deploy the API with `in.heyorbit.hq` on the proof list (see `APP_BUNDLE_ID` above), and the Orbit HQ rename (hq.heyorbit.in, which the home's rows open, and Analytics leaving "HQ · …" sign-ins out).
 5. TestFlight: `eas build -p ios --profile hq`, then `eas submit -p ios --profile hq`. Add staff as internal testers (App Store Connect users, up to 100, no beta review), each with the smallest role and access to Orbit HQ only. A build lasts 90 days.
-6. Play: create the app `in.heyorbit.hq` in Play Console, link Play Integrity to the Google Cloud project `heyorbit-app` (App integrity › Play Integrity API), then `eas build -p android --profile hq` and `eas submit -p android --profile hq` (internal track), and add staff Google accounts as internal testers (up to 100).
+6. Play: `eas build -p android --profile hq`. Upload the first AAB by hand on the internal testing track (Google's API refuses a new package's first upload); after that `eas submit -p android --profile hq` sends each build there as a draft, which you roll out in Play Console. Add staff Google accounts as internal testers (up to 100).
 7. `node hq/scripts/app-icon.cjs` redraws the placeholder icon; replace it with the owner's design when there is one.
 
 ## Tickets and Claude Code

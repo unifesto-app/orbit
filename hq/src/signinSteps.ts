@@ -1,20 +1,20 @@
 // Which sign-in screen follows the API's answer: host/src/signinSteps.ts, trimmed. A phone number or email, its code,
-// then "Is this you?" for a phone code on a new phone, or signed in. HQ never makes an account: an answer that would
-// start one (a WhatsApp number for an email new to Orbit, or About you) goes to notStaff, which sends the person back to
-// the number or email on their Orbit account. So Delete account (App Store 5.1.1(v)) doesn't apply. Pure, for Node's
-// tests.
+// then "Is this you?" for a phone code on a new phone, or signed in. HQ never makes or finishes an account: the API's
+// other answers (a WhatsApp number, or About you) come for a new account and also for one not set up yet (no phone, no
+// date of birth, the current terms not accepted), so both go to `elsewhere`, which sends the person to the Orbit app or
+// their staff invite. So Delete account (App Store 5.1.1(v)) doesn't apply. Pure, for Node's tests.
 import type { AuthStep } from '@orbit/contract';
 
 export type Step =
   | { at: 'contact' } // a phone number or email
   | { at: 'code'; to: string; shown: string; until: number } // `until`: when Resend opens
   | { at: 'confirm'; ticket: string; name: string; since: number } // `since`: the year the account began
-  | { at: 'notStaff' }; // no Orbit account there
+  | { at: 'elsewhere' }; // an account to make or finish, which HQ doesn't do
 
 // The screen after an answer from /auth/code/verify or /auth/confirm that isn't signed in yet.
 export function stepAfter(s: Exclude<AuthStep, { step: 'signedIn' }>): Step {
   if (s.step === 'confirm') return { at: 'confirm', ticket: s.ticket, name: s.name, since: s.since };
-  return { at: 'notStaff' };
+  return { at: 'elsewhere' };
 }
 
 // Whole seconds until Resend opens, never below 0.

@@ -11,6 +11,6 @@
     }
   },
   "submit": {
-    "hq": { "android": {"serviceAccountKeyPath": "../.secrets/play-publish.json", "track": "internal", "releaseStatus": "completed"} }
+    "hq": { "android": {"serviceAccountKeyPath": "../.secrets/play-publish.json", "track": "internal", "releaseStatus": "draft"} }
   }
 }

@@ -111,9 +111,9 @@ export default function SignIn() {
             onResend={() => send(step.to, step.shown)}
           />
         ) : step.at === 'confirm' ? (
-          <Confirm step={step} busy={busy} error={error} onAnswer={(me) => run(() => api.call<AuthStep>('POST', '/auth/confirm', { ticket: step.ticket, me, device: thisDevice() }), answer)} />
+          <Confirm step={step} busy={busy} error={error} onYes={() => run(() => api.call<AuthStep>('POST', '/auth/confirm', { ticket: step.ticket, me: true, device: thisDevice() }), answer)} onNo={() => go({ at: 'contact' })} />
         ) : (
-          <NotStaff onAgain={() => go({ at: 'contact' })} />
+          <Elsewhere onAgain={() => go({ at: 'contact' })} />
         )}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -205,7 +205,7 @@ function Code({ step, busy, error, onCode, onResend }: { step: Extract<Step, { a
   );
 }
 
-function Confirm({ step, busy, error, onAnswer }: { step: Extract<Step, { at: 'confirm' }>; busy: boolean; error: string | null; onAnswer: (me: boolean) => void }) {
+function Confirm({ step, busy, error, onYes, onNo }: { step: Extract<Step, { at: 'confirm' }>; busy: boolean; error: string | null; onYes: () => void; onNo: () => void }) {
   const initials = initialsOf(step.name);
   return (
     <>
@@ -222,24 +222,28 @@ function Confirm({ step, busy, error, onAnswer }: { step: Extract<Step, { at: 'c
       </View>
       <Problem text={error} />
       <View style={styles.gapBig}>
-        <Wide label="Yes, it’s me" disabled={busy} onPress={() => onAnswer(true)} />
+        <Wide label="Yes, it’s me" disabled={busy} onPress={onYes} />
       </View>
       <View style={styles.gapSmall}>
-        <Wide label="Not me, start fresh" muted disabled={busy} onPress={() => onAnswer(false)} />
+        {/* Not "start fresh": that would make a new account, which HQ never does. */}
+        <Wide label="Not me" muted disabled={busy} onPress={onNo} />
       </View>
       <Text style={styles.note}>For your safety, changing your email or deleting the account waits 7 days after a phone code on a new phone. An email code skips this.</Text>
     </>
   );
 }
 
-// No Orbit account at that number or email, so none of Orbit's staff: HQ never makes one.
-function NotStaff({ onAgain }: { onAgain: () => void }) {
+// An account to make (no Orbit account at that number or email) or to finish (no phone, no date of birth, new terms):
+// HQ does neither.
+function Elsewhere({ onAgain }: { onAgain: () => void }) {
   return (
     <>
       <Text style={styles.title} accessibilityRole="header">
-        No Orbit account here
+        Finish in the Orbit app
       </Text>
-      <Text style={styles.line}>Orbit HQ is for Orbit’s staff. Sign in with the number or email on your Orbit account.</Text>
+      <Text style={styles.line}>
+        Orbit HQ signs in only accounts that are already set up. Finish signing in in the Orbit app, or open your staff invite, then come back.
+      </Text>
       <View style={styles.gapBig}>
         <Wide label="Try again" onPress={onAgain} />
       </View>
