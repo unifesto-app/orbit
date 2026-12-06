@@ -24,7 +24,7 @@
       }
     },
     "plugins": [
-      "expo-router",
+      ["expo-router", { "sitemap": false }],
       "expo-font",
       "expo-secure-store",
       ["expo-local-authentication", { "faceIDPermission": "Orbit HQ uses Face ID to unlock." }],

@@ -1,11 +1,11 @@
 import { navFor } from '@orbit/contract';
 import { space } from '@orbit/mobile/theme';
 import { Fragment } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { signOut, useSession } from '../../../../session';
-import { Card, Header, Pill, Row, Section, layout, styles as ui } from '../../../../ui';
+import { Card, Header, Pill, Row, Section, styles as ui } from '../../../../ui';
 
 const WEB = 'https://hq.heyorbit.in'; // Orbit HQ on the web, until each section is built here
 
@@ -31,13 +31,9 @@ export default function Home() {
           </Card>
         </Fragment>
       ))}
-      <View style={s.out}>
+      <View style={ui.out}>
         <Pill label="Sign out" onPress={signOut} />
       </View>
     </ScrollView>
   );
 }
-
-const s = StyleSheet.create({
-  out: { marginTop: space.big, marginHorizontal: layout.side, flexDirection: 'row' },
-});
