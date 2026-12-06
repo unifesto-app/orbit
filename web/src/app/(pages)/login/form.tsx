@@ -1,7 +1,7 @@
 "use client";
 
 import { ADULT, ageOn, readContact, readPhone } from "@orbit/contract";
-import { useRouter, useSearchParams } from "next/navigation";
+import { unstable_rethrow, useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { Orbits } from "../../brand";
 import { useTurnstile } from "../../turnstile";
@@ -32,10 +32,12 @@ export function LoginForm({ turnstile }: { turnstile?: string }) {
 
 function Steps({ take }: { take: () => Promise<string | undefined> }) {
   const router = useRouter();
-  const next = useSearchParams().get("next") ?? "/account";
+  const params = useSearchParams();
+  const next = params.get("next") ?? "/account";
+  const deleted = params.get("deleted"); // the account page sends them here after Delete, with the day it goes
   const [step, go] = useState<Step>({ at: "start" });
   const [error, setError] = useState<string | null>(null);
-  const [busy, start] = useTransition();
+  const [busy, start] = useSend(setError);
   const later = useRef<Question[]>([]); // the questions after signing in still to ask
   const goTo = useRef("/account"); // where to go once they're answered (the server checked it)
 
@@ -87,7 +89,15 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
   switch (step.at) {
     case "start":
       return (
-        <Panel big title="Sign in or sign up" note="One account for the Orbit app and this site. We’ll send you a code.">
+        <Panel
+          big
+          title="Sign in or sign up"
+          note={
+            deleted && !Number.isNaN(Date.parse(deleted))
+              ? `Your account will be deleted on ${longDay(deleted)}. Sign in before then to keep it.`
+              : "One account for the Orbit app and this site. We’ll send you a code."
+          }
+        >
           <Start busy={busy} alert={alert} onContact={(to) => send(to)} />
         </Panel>
       );
@@ -216,6 +226,22 @@ function Start({ busy, alert, onContact }: { busy: boolean; alert: ReactNode; on
       </div>
     </form>
   );
+}
+
+// One request at a time, busy meanwhile. A request that throws (offline, or the server fell over) says so in the alert
+// rather than Next's error screen; Next's own redirect, thrown the same way, goes on through.
+export function useSend(setError: (e: string) => void) {
+  const [busy, start] = useTransition();
+  const send = (job: () => Promise<unknown>) =>
+    start(async () => {
+      try {
+        await job();
+      } catch (e) {
+        unstable_rethrow(e);
+        setError("Can’t reach Orbit right now. Check your connection and try again.");
+      }
+    });
+  return [busy, send] as const;
 }
 
 // The 6-digit code in six cells: one real field under them, so typing, pasting and the browser's offer all work. Filling

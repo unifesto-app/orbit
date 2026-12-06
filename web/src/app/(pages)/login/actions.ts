@@ -105,7 +105,7 @@ export async function keepAccount(): Promise<Outcome> {
   return r.ok ? {} : no(r);
 }
 
-// The page then loads the homepage afresh (account/sign-out.tsx).
+// The page then loads the homepage afresh (account/controls.tsx).
 export async function signOut() {
   const jar = await cookies();
   const access = jar.get(ACCESS)?.value;

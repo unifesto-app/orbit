@@ -1,7 +1,7 @@
 "use client";
 
 import Script from "next/script";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 declare global {
   interface Window {
@@ -26,14 +26,7 @@ export function useTurnstile(siteKey?: string) {
   const token = useRef<string | null>(null);
   const waiting = useRef<((t?: string) => void) | null>(null);
   const failed = useRef(false); // the script didn't load
-  useEffect(
-    () => () => {
-      if (id.current) window.turnstile?.remove(id.current);
-      id.current = null;
-    },
-    [],
-  );
-  const draw = () => {
+  const draw = useCallback(() => {
     if (!siteKey || !box.current || !window.turnstile || id.current) return;
     id.current = window.turnstile.render(box.current, {
       sitekey: siteKey,
@@ -45,7 +38,17 @@ export function useTurnstile(siteKey?: string) {
       "expired-callback": () => (token.current = null),
       "error-callback": () => waiting.current?.(), // send without one now; the API decides
     });
-  };
+  }, [siteKey]);
+  // Drawn here as well as when the script is ready: Next hides a page it leaves and shows it again on Back (React's
+  // Activity), which runs this again but not the script's onReady. Hidden, the widget and any token it gave go.
+  useEffect(() => {
+    draw();
+    return () => {
+      if (id.current) window.turnstile?.remove(id.current);
+      id.current = null;
+      token.current = null;
+    };
+  }, [draw]);
   const take = async () => {
     if (!siteKey || failed.current) return undefined;
     const t =

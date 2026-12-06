@@ -5,7 +5,7 @@
 // can use it.
 // ponytail: the third copy of this file (Galaxy's, the Console's); one shared package when they next change together.
 import { type ApiError, CLIENT_HEADER } from "@orbit/contract";
-import { API_URL } from "./app/api";
+import { API_URL } from "./app/api.ts";
 
 export const ACCESS = "ob_a";
 export const REFRESH = "ob_r";

@@ -2,12 +2,12 @@ import type { Me } from "@orbit/contract";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedIn } from "../../../account";
+import { ask, isOut } from "../../../account";
 import { Alert } from "../login/form";
 import styles from "../login/login.module.css";
 import { deletesOn, showPhone } from "../login/words";
 import own from "./account.module.css";
-import { type Deletion, Delete, SignOut } from "./controls";
+import { type Deletion, Delete, Leave, SignOut } from "./controls";
 
 export const metadata: Metadata = { title: "Your account", robots: { index: false } };
 
@@ -26,7 +26,11 @@ export default function Account() {
 
 async function Body() {
   await connection();
-  const [me, deletion] = await Promise.all([signedIn<Me>("GET", "/me"), signedIn<Deletion>("GET", "/me/deletion")]);
+  const [me, deletion] = await Promise.all([ask<Me>("GET", "/me"), ask<Deletion>("GET", "/me/deletion")]);
+  // No access cookie: an action on this page just signed out or deleted the account, and it goes on by itself
+  // (proxy.ts sends everyone else to sign-in before this runs).
+  if (!me || !deletion) return null;
+  if (isOut(me) || isOut(deletion)) return <Leave />;
   if (!me.ok) return <Alert error={me.error.message} />;
   if (!deletion.ok) return <Alert error={deletion.error.message} />;
   const m = me.data;
@@ -60,7 +64,8 @@ async function Body() {
         <Delete
           info={deletion.data}
           on={deletesOn()}
-          to={m.phone ?? m.email ?? ""}
+          phone={m.phone}
+          email={m.email}
           turnstile={process.env.TURNSTILE_SITE_KEY}
         />
       </section>
