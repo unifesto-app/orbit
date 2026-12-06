@@ -11,6 +11,8 @@
     }
   },
   "submit": {
-    "hq": { "android": {"serviceAccountKeyPath": "../.secrets/play-publish.json", "track": "internal", "releaseStatus": "draft"} }
+    "hq": {
+      "ios": { "ascAppId": "6843745790" },
+      "android": {"serviceAccountKeyPath": "../.secrets/play-publish.json", "track": "internal", "releaseStatus": "draft"} }
   }
 }
