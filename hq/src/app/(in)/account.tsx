@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { canOpenStaff, devicesLabel, initials, maskEmail, maskPhone, papersLabel, roleLabel } from '../../account';
 import { api, signOut, useSession } from '../../session';
-import { Card, Header, Pill, Section, layout, styles as ui } from '../../ui';
+import { Card, Header, MEDIUM, Pill, Section, layout, styles as ui } from '../../ui';
 
 const WEB = 'https://hq.heyorbit.in'; // Galaxy's pages: My papers, Tickets, Staff
 const WWW = 'https://heyorbit.in'; // Orbit's terms and privacy pages
@@ -119,7 +119,7 @@ const s = StyleSheet.create({
   circle: { width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2, borderWidth: 2, borderColor: color.border, backgroundColor: color.fill, justifyContent: 'center', alignItems: 'center' },
   initials: { fontFamily: font.title, fontSize: 24, color: color.text },
   who: { flex: 1, gap: 6, alignItems: 'flex-start' },
-  name: { fontFamily: ui.title.fontFamily, fontSize: 22, lineHeight: 28, color: color.text },
+  name: { fontFamily: MEDIUM, fontSize: 22, lineHeight: 28, color: color.text },
   tag: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: color.border },
   tagText: { fontFamily: font.price, fontSize: 12, lineHeight: 16, color: color.text },
   value: { flexShrink: 1, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
