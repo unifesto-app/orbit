@@ -8,6 +8,7 @@ import { AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { canOpenStaff, devicesLabel, initials, maskEmail, maskPhone, papersLabel, roleLabel } from '../../account';
+import { day } from '../../deleteSteps';
 import { api, signOut, useSession } from '../../session';
 import { Card, Header, MEDIUM, Pill, Section, layout, styles as ui } from '../../ui';
 
@@ -20,7 +21,8 @@ const open = (url: string) => () => Linking.openURL(url).catch(() => {});
 
 // Account (Take 1, hq-canvas/Account.dc.html), in (in)/ so an account with no staff access reaches it too; it then
 // shows no Work. A read that failed says "Couldn't load" on its row, and a tap reads it again. Reads only the person's own data: the session's `me`, GET /me/papers and GET /me/security. Lock and
-// Appearance are fixed text (no settings behind them yet). Delete account (PR 7) slots in as Sign-in's last row.
+// Appearance are fixed text (no settings behind them yet). Delete account is Sign-in's last row, red as the take has it,
+// with the date once a deletion is asked for; it opens (in)/delete.tsx.
 export default function Account() {
   const insets = useSafeAreaInsets();
   const me = useSession()?.me;
@@ -75,6 +77,7 @@ export default function Account() {
         {me.phone && <Line label="Phone" value={maskPhone(me.phone)} />}
         {me.email && <Line label="Email" value={maskEmail(me.email)} />}
         <Line label="Devices" {...(failed(sec) ? { value: COULDNT, onPress: sec.reload } : { value: devicesLabel(sec.data) })} />
+        <Line label="Delete account" value={me.deletionDue ? day(me.deletionDue) : undefined} danger onPress={() => router.push('/delete')} />
       </Card>
 
       <Section title="App" />
@@ -99,10 +102,10 @@ export default function Account() {
 }
 
 /** A row in a settings card: its label, a grey value, and a > when it opens something (nothing to open, no >). */
-function Line({ label, value, onPress }: { label: string; value?: string; onPress?: () => void }) {
+function Line({ label, value, danger = false, onPress }: { label: string; value?: string; danger?: boolean; onPress?: () => void }) {
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : 'text'} hitSlop={{ top: layout.pad / 2, bottom: layout.pad / 2 }} style={({ pressed }) => [ui.row, pressed && ui.pressed]}>
-      <Text style={ui.label}>{label}</Text>
+      <Text style={[ui.label, danger && s.danger]}>{label}</Text>
       {!!value && (
         <Text style={s.value} numberOfLines={1}>
           {value}
@@ -122,6 +125,7 @@ const s = StyleSheet.create({
   name: { fontFamily: MEDIUM, fontSize: 22, lineHeight: 28, color: color.text },
   tag: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: color.border },
   tagText: { fontFamily: font.price, fontSize: 12, lineHeight: 16, color: color.text },
+  danger: { color: color.love }, // Delete account, red as the take (Account.dc.html) has it
   value: { flexShrink: 1, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
   end: { marginTop: layout.section, alignItems: 'center', gap: layout.heading },
   version: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.secondary },
