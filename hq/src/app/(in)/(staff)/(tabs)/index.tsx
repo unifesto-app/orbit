@@ -1,40 +1,25 @@
 import { navFor } from '@orbit/contract';
 import { space } from '@orbit/mobile/theme';
-import { Redirect } from 'expo-router';
 import { Fragment } from 'react';
 import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { signOut, useSession } from '../session';
-import { Card, Pill, Row, Section, styles as ui } from '../ui';
+import { signOut, useSession } from '../../../../session';
+import { Card, Header, Pill, Row, Section, layout, styles as ui } from '../../../../ui';
 
 const WEB = 'https://hq.heyorbit.in'; // Orbit HQ on the web, until each section is built here
 
 // The home: the sections this person's staff permissions open, the same list as the web's side nav (@orbit/contract,
-// hqNav.ts). Each row opens its page on the web for now; each section comes into the app in a later PR. Signed in with no
-// staff access, it says so: an invite is answered on the web.
+// hqNav.ts). Each row opens its page on the web for now; each section comes into the app in a later PR. Only staff get
+// here: (staff)/_layout.tsx shows No access to everyone else.
 export default function Home() {
   const insets = useSafeAreaInsets();
   const session = useSession();
-  if (!session) return <Redirect href="/signin" />;
-  const { me } = session;
-  if (!me.staff)
-    return (
-      <View style={[ui.page, s.middle, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <Text style={ui.pageTitle} accessibilityRole="header">
-          No access
-        </Text>
-        <Text style={ui.note}>Orbit HQ is for Orbit’s staff. Ask someone who manages staff to invite you.</Text>
-        <View style={s.out}>
-          <Pill label="Sign out" onPress={signOut} />
-        </View>
-      </View>
-    );
+  const me = session?.me;
+  if (!me?.staff) return null; // the gates above never let this happen
   return (
     <ScrollView style={ui.page} contentContainerStyle={{ paddingTop: insets.top + space.big, paddingBottom: insets.bottom + space.big }}>
-      <Text style={ui.pageTitle} accessibilityRole="header">
-        Orbit HQ
-      </Text>
+      <Header title="Orbit HQ" />
       {me.name && <Text style={ui.note}>{me.name}</Text>}
       {navFor(me.staff).map((section) => (
         <Fragment key={section.title}>
@@ -54,6 +39,5 @@ export default function Home() {
 }
 
 const s = StyleSheet.create({
-  middle: { justifyContent: 'center' },
-  out: { marginTop: space.big, marginHorizontal: 20, flexDirection: 'row' },
+  out: { marginTop: space.big, marginHorizontal: layout.side, flexDirection: 'row' },
 });

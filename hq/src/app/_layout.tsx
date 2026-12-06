@@ -1,9 +1,10 @@
 import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold } from '@expo-google-fonts/dm-sans';
-import { PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans';
+import { PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans';
 import { color, font, space } from '@orbit/mobile/theme';
 import { requireOptionalNativeModule } from 'expo';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, StyleSheet, Text, View } from 'react-native';
@@ -21,11 +22,16 @@ if (requireOptionalNativeModule('ExpoLocalAuthentication')) {
     auth = null;
   }
 }
+// The native splash stays up until the fonts load. expo-splash-screen checks for its own native module, so a build
+// without it skips both calls instead of crashing.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
 const NO_PASSCODE = 'Set a passcode on this phone to use Orbit HQ.';
 
 export default function Layout() {
-  const [loaded, error] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold });
-  // Signed out it shows Sign in; signed in, the home (index), behind the lock while it's locked.
+  const [loaded, error] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold });
+  // Signed out it shows Sign in; signed in, the (in) group, behind the lock while it's locked. Every screen but Sign in
+  // lives in (in), so none can land outside this guard.
   const session = useSession();
   const signedIn = !!session;
   const [locked, setLocked] = useState(mustUnlock(null));
@@ -45,7 +51,11 @@ export default function Layout() {
     });
     return () => sub.remove();
   }, []);
-  if (!loaded && !error) return null;
+  const ready = loaded || !!error;
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
+  if (!ready) return null;
   return (
     <>
       <StatusBar style="light" />
@@ -62,7 +72,7 @@ export default function Layout() {
             <Stack.Screen name="signin" />
           </Stack.Protected>
           <Stack.Protected guard={signedIn}>
-            <Stack.Screen name="index" />
+            <Stack.Screen name="(in)" />
           </Stack.Protected>
         </Stack>
       )}
