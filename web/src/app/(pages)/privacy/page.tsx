@@ -8,8 +8,11 @@ import styles from "../legal.module.css";
 // (orbit-plan.md, open item 17). The waitlist was removed on 4 Dec 2026, merged into matching accounts; the policy says
 // so. Accounts were added on 6 Dec 2026 with sign-in on the site (owner: "also update the privacy page for accounts"),
 // from what the API keeps: users, sessions, identities, passkeys, legal_acceptances, activity (api/src/db/schema.ts),
-// codes (auth/codes.ts) and deletion (auth/deletion.ts). The apps link here too.
-const DESCRIPTION = "What Orbit keeps when you visit heyorbit.in, have an Orbit account or apply for a job, why, and how to have it deleted.";
+// codes (auth/codes.ts) and deletion (auth/deletion.ts). The apps link here too, so the owner asked the same day to
+// "also cover app data": bookings and payments, location, saves and follows, notifications, Ask Orbit, support,
+// reports, rooms, signing, hosting, photos and the phones' permissions, from the API's tables and sweeps and the apps'
+// app.json and host/app.config.ts.
+const DESCRIPTION = "What Orbit keeps when you visit heyorbit.in, use the Orbit apps or apply for a job, why, and how to have it deleted.";
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description: DESCRIPTION,
@@ -26,15 +29,15 @@ export default function Privacy() {
       <p className={styles.updated}>Last updated {PRIVACY_UPDATED}</p>
 
       <p>
-        This policy covers the Orbit website at heyorbit.in (“Orbit”, “we”), your Orbit account, which you can make here
-        or in the Orbit app, and job applications sent from its careers pages.
+        This policy covers the Orbit website at heyorbit.in (“Orbit”, “we”), the Orbit app, Orbit’s apps for hosts (Event
+        Partner, Play Partner and Crew), your Orbit account, and job applications sent from the careers pages.
       </p>
 
-      <h2>What we keep</h2>
+      <h2>Visiting this site</h2>
       <p>
-        Like most websites, our servers also keep a short access log (IP address, time, the page asked for and the browser)
-        for up to 180 days, to keep the site secure. We don’t ask for payment details, and we don’t use advertising or
-        analytics cookies.
+        Like most websites, our servers keep an access log of every request to the site and the apps (IP address, time,
+        the address asked for and the browser or app) for up to 180 days, to keep Orbit secure. This site doesn’t ask for
+        payment details, and we don’t use advertising or analytics cookies.
       </p>
       <p>What we count from every visit:</p>
       <ul>
@@ -87,6 +90,99 @@ export default function Privacy() {
         in can’t work without them, so we don’t ask before setting them.
       </p>
 
+      <h2>Bookings and payments</h2>
+      <p>
+        When you book a ticket or a slot, we keep the booking: what it’s for, how many, its ticket code and when you were
+        checked in. The host’s team at the door sees your name, how many you booked and when you came in. They can find
+        your ticket by your phone number, email or ticket code, but they never see your number or email. A venue’s team
+        sees the name on a slot booking.
+      </p>
+      <p>
+        Payments go through Razorpay. The app gives Razorpay your name, email and phone number to fill in its checkout, and
+        you type your card, UPI or bank details into Razorpay, never into Orbit. We keep the amount, what it paid for and
+        Razorpay’s references for each payment and refund. Payment methods you save in the app stay on your phone, and
+        checking a UPI ID asks Razorpay, which shows the name on it.
+      </p>
+      <p>
+        Hosts give us a bank account and IFSC, or a UPI ID, for their payouts. Their team sees only the bank and its last
+        four digits. Orbit staff who handle money see it in full, and every time they look is recorded.
+      </p>
+
+      <h2>Location</h2>
+      <p>
+        If you let the Orbit app use your location (only while you’re using it), it sends your position, rounded to about
+        100 metres, with each look at what’s near you. We use it to sort by distance and don’t keep it, apart from the
+        access log above. Your phone’s own map service turns it into a place name, which stays on your phone.
+      </p>
+
+      <h2>Saves, follows and interests</h2>
+      <p>
+        We keep the events you save and your lists, the hosts you follow, the interests you pick and the events you mark
+        as interested. They’re yours alone: an event shows how many people are interested, never who, and a host shows how
+        many followers it has once it has 10. “Loved it” stays on your phone.
+      </p>
+
+      <h2>Notifications</h2>
+      <p>
+        If you allow notifications, we keep your device’s push address, and Apple or Google deliver them. We keep your
+        inbox, and a record of what we sent and where, for 180 days, and delete a push address we haven’t seen for 270
+        days. You choose which notifications you get in the app. We keep a list of email addresses that bounced or marked
+        our emails as spam, even after an account is deleted, so we never write to them again.
+      </p>
+
+      <h2>Ask Orbit</h2>
+      <p>
+        When you ask Orbit something, we send Anthropic your question, the conversation so far, your first name, your
+        upcoming bookings and a list of upcoming public events, so it can write the answer. We keep your latest question
+        and its answer for 180 days to see how Ask Orbit is doing. Orbit staff can read them, and every time they do is
+        recorded. The rest of the conversation stays in the app and isn’t saved by us.
+      </p>
+
+      <h2>Support, reports and rooms</h2>
+      <p>
+        We keep your messages to Orbit support and our replies, and the staff who answer see your name, phone number and
+        email with them. When you report an event, host or person, staff see what you wrote with your name, phone number
+        and email; the report stays with what it’s about.
+      </p>
+      <p>
+        At a meetup with a room, checked-in guests can make a room card: a line about themselves and up to three ways to
+        reach them, like an Instagram handle. Other checked-in guests see your name, photo and line. Your ways to reach
+        you show only to people you both choose to connect with, and they keep them after the room closes, 7 days after
+        the event. You can block people. Orbit staff who handle reports can see room cards.
+      </p>
+
+      <h2>Signing papers</h2>
+      <p>
+        If you sign a paper on Orbit, like a host agreement or a staff letter, a code to your WhatsApp confirms it, and we
+        keep what you signed with your typed name, phone number, IP address and browser, and the signed PDF, as a legal
+        record. You and the staff who look after that paper can open it, and every time staff do is recorded.
+      </p>
+
+      <h2>Hosting on Orbit</h2>
+      <p>
+        If you run a host, we keep your requests to host, your host’s details and events, your team and the phone number
+        or email each invite went to (the host’s Admins see invites that are waiting), announcements with your name on
+        them, and your payout account, as above.
+      </p>
+
+      <h2>Photos</h2>
+      <p>
+        Your profile photo shows in rooms you join, and hosts’ logos and posters show with their events. Anyone with a
+        photo’s link can open it, and Cloudflare keeps a copy for up to a day. We remove the location and other hidden
+        details from photos when we save them.
+      </p>
+
+      <h2>What the apps ask your phone for</h2>
+      <ul>
+        <li>The Orbit app: your location while you use it, to show what’s near you; your photos, to pick a profile photo; and notifications.</li>
+        <li>Orbit’s apps for hosts: the camera, to scan tickets; your photos, to add posters; and notifications.</li>
+      </ul>
+      <p>
+        None of them asks for your contacts or microphone. You can turn any of these off in your phone’s settings. When
+        the Orbit app runs into an error, it sends Sentry a report of what went wrong and on what device, with searches and
+        locations removed.
+      </p>
+
       <h2>Deleting your account</h2>
       <p>
         You can delete your account in the Orbit app, under Account, or at <Link href="/account">heyorbit.in/account</Link>.
@@ -124,6 +220,8 @@ export default function Privacy() {
       <ul>
         <li>To keep the site and your account secure.</li>
         <li>To run your account: signing you in, and telling you about changes to it.</li>
+        <li>To sell you tickets and slots, let hosts check you in, and pay hosts.</li>
+        <li>To show you what’s on near you, and to answer what you ask Orbit.</li>
         <li>To see which pages and links bring visitors, how many people use Orbit, and to make the site faster.</li>
         <li>To consider you for a role you apply for.</li>
       </ul>
@@ -131,25 +229,30 @@ export default function Privacy() {
 
       <h2>Your consent</h2>
       <p>
-        We keep your account because you agree to it when you create it, and you can withdraw that by deleting it. We keep
+        We keep your account because you agree to it when you create it, and you can withdraw that by deleting it. The apps
+        use your location, photos, camera and notifications only once you allow them, and stop when you turn them off. We keep
         a job application because you agree to it when you send it. You can withdraw that at any time by writing to {mail};
         we then delete it.
       </p>
 
       <h2>Who handles it for us</h2>
       <ul>
-        <li>Amazon Web Services, which runs our servers and database and sends our emails.</li>
+        <li>Amazon Web Services, which runs our servers and database, stores photos and files, and sends our emails.</li>
         <li>Cloudflare, which runs our network and the check that you’re not a bot.</li>
+        <li>Razorpay, which takes payments, makes refunds and pays hosts.</li>
         <li>Meta, which delivers our WhatsApp messages.</li>
-        <li>Sentry, which tells us when something on our servers breaks.</li>
+        <li>Apple and Google, which deliver notifications to your phone, and Google, which checks the Android apps are genuine.</li>
+        <li>Sentry, which tells us when something on our servers or in the Orbit app breaks.</li>
         <li>Anthropic, which runs the model behind Ask Orbit and receives your first name, your bookings and what you ask it.</li>
       </ul>
       <p>They handle it only to provide these services to us.</p>
 
       <h2>How long we keep it</h2>
       <p>
-        Your account, until you delete it, as above. The days you use Orbit, 90 days. Sign-in codes, 10 minutes. Visit
-        counts and the access log, up to 180 days. Job applications, as above.
+        Your account, and what’s only yours in it, until you delete it, as above. Bookings and payments, 8 years, as our
+        books of account. Your inbox, what we sent you, Ask Orbit’s latest question and answer, visit counts and the access
+        log, up to 180 days. Push addresses, 270 days after we last see them. The days you use Orbit, 90 days. Sign-in
+        codes, 10 minutes. Job applications, as above.
       </p>
 
       <h2>How we protect it</h2>
