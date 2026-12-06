@@ -5,16 +5,14 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // Until launch the site is a few pages: the homepage, terms, privacy, careers, and sign-in with the account page
   // (owner, 18 Nov 2026: "remove /coming-soon", "add terms & privacy pages"; 22 Nov: "careers page at
-  // heyorbit.in/careers"; 6 Dec: "add login/signup to heyorbit.in website"). Any other address, old
+  // heyorbit.in/careers"; 6 Dec: "add login/signup to heyorbit.in website"; 7 Dec: /delete-account, the stores' link). Any other address, old
   // links like /coming-soon and /waitlist (gone 4 Dec 2026) too, opens /. Temporary (307), so search engines keep / as
   // the page. Left out: those pages, Next's own files, what search, link previews and emails read (robots, sitemap,
   // llms.txt, icons, social and email images), and /v, where the page sends its visits (app/v/route.ts). Regex: dots
   // escaped.
   async redirects() {
-    const keep = ["orb\\.webp", "home-on\\.webp", "terms$", "privacy$", "careers$", "careers/", "login$", "account$", "_next/", "__nextjs", "robots\\.txt", "sitemap\\.xml", "llms\\.txt", "icon\\.svg", "apple-icon", "favicon\\.ico", "opengraph-image", "twitter-image", "email/", "v$"];
+    const keep = ["orb\\.webp", "home-on\\.webp", "terms$", "privacy$", "careers$", "careers/", "login$", "account$", "delete-account$", "_next/", "__nextjs", "robots\\.txt", "sitemap\\.xml", "llms\\.txt", "icon\\.svg", "apple-icon", "favicon\\.ico", "opengraph-image", "twitter-image", "email/", "v$"];
     return [
-      // The stores' link for deleting an Orbit account (PM task P23): the account page, through sign-in.
-      { source: "/delete-account", destination: "/account", permanent: false },
       { source: `/:path((?!${keep.join("|")}).+)`, destination: "/", permanent: false },
     ];
   },
