@@ -15,9 +15,9 @@ import type { Security } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { useLoad } from '@orbit/mobile/load';
 import { color, font, space } from '@orbit/mobile/theme';
-import { router } from 'expo-router';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect, useNavigation } from 'expo-router';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Alert, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { type Deletion, GRACE_MS, type Step, type Via, afterSecurity, asSent, backFrom, blockerLine, confirmLine, day, dueOf, footOf, waysToConfirm } from '../../deleteSteps';
@@ -31,6 +31,13 @@ export default function Delete() {
   const [step, setStep] = useState<Step>({ at: 'delete' });
   const [busy, setBusy] = useState(false);
   const working = useRef(false); // `busy`, read at once: one request at a time
+  const live = useRef(true); // still on screen: one left mid-request (a swipe, the lock) never goes on to the deletion
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
   const [problem, setProblem] = useState<string | null>(null);
   const del = useLoad<Deletion>(me ? `deletion|${me.id}` : null, () => api.authed<Deletion>('GET', '/me/deletion'), { keep: true });
   // Said aloud when it appears: iOS has no live regions.
@@ -48,6 +55,27 @@ export default function Delete() {
     if (router.canGoBack()) router.back();
     else router.replace('/');
   };
+  // The system's back goes a step too, and neither while a request runs: iOS's edge swipe leaves only from Delete
+  // account, and Android's back button goes from Confirm it's you and the code to Delete account (host's request.tsx).
+  const navigation = useNavigation();
+  useEffect(() => {
+    navigation.setOptions({ gestureEnabled: step.at === 'delete' && !busy });
+  }, [navigation, step.at, busy]);
+  const at = useRef(step);
+  at.current = step;
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (working.current) return true;
+        const next = backFrom(at.current);
+        if (!next) return false;
+        setProblem(null);
+        setStep(next);
+        return true;
+      });
+      return () => sub.remove();
+    }, []),
+  );
 
   // One request at a time; its message shows under the step, or as an alert when `loud`. False when the API said no,
   // null when one was already under way.
@@ -75,7 +103,7 @@ export default function Delete() {
       () => api.authed<{ dueAt: string }>('POST', '/me/deletion'),
       ({ dueAt }) => {
         signOut(); // every session has ended on the API, this one too; the guards go to Sign in
-        Alert.alert('Account set to be deleted', `Your account will be deleted on ${day(dueAt)}. To keep it, sign in to the Orbit app before then and tap Keep my account.`);
+        Alert.alert('Account set to be deleted', `Your account will be deleted on ${day(dueAt)}. To keep it, sign in to Orbit HQ or the Orbit app before then and tap Keep my account.`);
       },
       true,
     ).then((ok) => {
@@ -89,12 +117,13 @@ export default function Delete() {
       () => api.authed<Security>('GET', '/me/security'),
       (sec) => {
         const next = afterSecurity(sec);
-        if (next === 'remove') void remove();
-        else go(next);
+        if (next !== 'remove') go(next);
+        else if (live.current) void remove();
       },
       true,
     );
-  // Keep my account: the pending deletion called off, and the account read again.
+  // Keep my account: the pending deletion called off, and the account read again; refused too, so a stale "set to be
+  // deleted" doesn't leave Keep on screen.
   const keep = () =>
     void run(
       () => api.authed('POST', '/me/deletion/keep'),
@@ -104,13 +133,23 @@ export default function Delete() {
         Alert.alert('Your account stays', 'It won’t be deleted.');
       },
       true,
-    );
+    ).then((ok) => {
+      if (ok !== false) return;
+      void refreshMe();
+      del.reload();
+    });
   const send = (via: Via, to: string, shown: string) =>
     void run(
       async () => asSent(await requestCode(to)),
       (d) => go({ at: 'code', via, to, shown, until: Date.now() + d.retryIn * 1000 }),
     );
-  const check = (via: Via, code: string) => run(() => api.authed('POST', '/me/fresh', { via, code }), () => void remove(), true);
+  const check = (via: Via, code: string) => run(
+      () => api.authed('POST', '/me/fresh', { via, code }),
+      () => {
+        if (live.current) void remove();
+      },
+      true,
+    );
 
   if (!me) return null; // the root layout sends a signed-out phone to Sign in
   const d = del.data;
