@@ -31,7 +31,7 @@ export default function Account() {
   const staff = me?.staff ?? null;
   const papers = useLoad<MyPapers>(me && staff ? `papers|${me.id}` : null, () => api.authed<MyPapers>('GET', '/me/papers'));
   const sec = useLoad<Security>(me ? `security|${me.id}` : null, () => api.authed<Security>('GET', '/me/security'));
-  const push = usePush(); // null on a build without push: no Notifications row
+  const push = usePush(); // null on a build without push, its status null until read: no Notifications row
   const reloadPapers = papers.reload;
   // A paper signed on the web shows on coming back.
   useEffect(() => {
@@ -85,7 +85,7 @@ export default function Account() {
 
       <Section title="App" />
       <Card>
-        {push && <Line label="Notifications" value={pushLabel(push.status)} onPress={push.tap} />}
+        {push?.status && <Line label="Notifications" value={pushLabel(push.status)} onPress={push.tap} />}
         <Line label="Lock" value="After 1 min away" />
         <Line label="Appearance" value="Dark" />
       </Card>

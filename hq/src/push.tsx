@@ -65,7 +65,7 @@ async function register() {
     token = (await N.getDevicePushTokenAsync()).data;
     sendToken();
   } catch {
-    token = null; // Android without the FCM project yet, or no network: tried again next launch
+    // Android without the FCM project yet, or no network: tried again next launch; a token read before stays
   }
 }
 // The phone's own prompt; granted, the token goes to the API.
@@ -85,11 +85,19 @@ export function setBadge(n: number) {
   N?.setBadgeCountAsync(n).catch(() => {});
 }
 
-/** Account's Notifications row: the status (read again on coming back from Settings) and its tap, or null on a build
- * without the module (no row). A tap asks while the phone still can, and opens Settings otherwise. */
-export function usePush(): { status: PushStatus; tap: () => void } | null {
-  const [status, setStatus] = useState<PushStatus>('off');
-  const read = useCallback(() => void pushStatus().then(setStatus), []);
+/** Account's Notifications row: the status (null until read; read again on coming back from Settings) and its tap, or
+ * null on a build without the module (no row). A tap asks while the phone still can, and opens Settings otherwise.
+ * Turned on in Settings, the token is read and sent then, not at the next launch. */
+export function usePush(): { status: PushStatus | null; tap: () => void } | null {
+  const [status, setStatus] = useState<PushStatus | null>(null);
+  const read = useCallback(
+    () =>
+      void pushStatus().then((s) => {
+        setStatus(s);
+        if (s === 'on' && !token) void register();
+      }),
+    [],
+  );
   useEffect(() => {
     if (!N) return;
     read();
@@ -101,13 +109,15 @@ export function usePush(): { status: PushStatus; tap: () => void } | null {
   return { status, tap };
 }
 
-// A tapped push, each once; held until the app can open it (`ready`), dropped without staff access.
+// A tapped push, each once; held until the app can open it (`ready`), dropped without staff access. A tap after a
+// minute away reaches JS before the root layout's AppState handler locks the app, so `relocks` holds it too: opened
+// then, the lock screen would take the Stack away under it.
 let opened: string | null = null;
 let held: import('expo-notifications').Notification | null = null;
-let can = { ready: false, staff: false };
+let can = { ready: false, staff: false, relocks: () => false };
 function openPush(n: import('expo-notifications').Notification) {
   if (n.request.identifier === opened) return;
-  if (!can.ready) {
+  if (!can.ready || can.relocks()) {
     held = n;
     return;
   }
@@ -121,7 +131,7 @@ function openPush(n: import('expo-notifications').Notification) {
 
 // Mount once at the root (src/app/_layout.tsx), `ready` when the Stack is up (signed in, unlocked): banners while the
 // app is open, a tapped push opens Notifications, the token at launch and sign-in, the one ask.
-export function PushHost({ ready }: { ready: boolean }) {
+export function PushHost({ ready, relocks }: { ready: boolean; relocks: () => boolean }) {
   const session = useSession();
   const id = session?.me.id ?? null;
   const staff = !!session?.me.staff;
@@ -134,16 +144,16 @@ export function PushHost({ ready }: { ready: boolean }) {
     }
   }, [id]);
   useEffect(() => {
-    can = { ready, staff };
+    can = { ready, staff, relocks };
     if (ready && held) openPush(held);
     if (ready && staff && N) {
       void pushStatus().then((s) => {
-        if (!shouldAsk(staff, kept.get(PUSH_ASKED) === '1', s)) return;
+        if (!can.ready || !shouldAsk(staff, kept.get(PUSH_ASKED) === '1', s)) return; // locked again meanwhile: next time
         kept.set(PUSH_ASKED, '1');
         void ask();
       });
     }
-  }, [ready, staff]);
+  }, [ready, staff, relocks]);
   useEffect(() => {
     if (!N) return;
     const n = N;

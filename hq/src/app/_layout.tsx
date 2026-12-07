@@ -6,7 +6,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, StyleSheet, Text, View } from 'react-native';
 
 import { mustUnlock } from '../lock';
@@ -38,6 +38,8 @@ export default function Layout() {
   const signedIn = !!session;
   const [locked, setLocked] = useState(mustUnlock(null));
   const away = useRef<{ wall: number; mono: number } | null>(null);
+  // Away long enough that coming back locks it: read by the handler below, and by a push tap, which can reach JS before it.
+  const relocks = useCallback(() => away.current !== null && mustUnlock({ wall: Date.now() - away.current.wall, mono: performance.now() - away.current.mono }), []);
   useEffect(() => {
     if (signedIn) void refreshMe(); // once a launch: the account as the API has it now
     else setLocked(true); // signing out re-arms the lock, so the next sign-in in this run is asked for the passcode too
@@ -48,7 +50,7 @@ export default function Layout() {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'background') away.current = { wall: Date.now(), mono: performance.now() };
       else if (state === 'active' && away.current !== null) {
-        if (mustUnlock({ wall: Date.now() - away.current.wall, mono: performance.now() - away.current.mono })) setLocked(true);
+        if (relocks()) setLocked(true);
         away.current = null;
       }
     });
@@ -79,7 +81,7 @@ export default function Layout() {
           </Stack.Protected>
         </Stack>
       )}
-      <PushHost ready={signedIn && !locked} />
+      <PushHost ready={signedIn && !locked} relocks={relocks} />
       <Splash />
     </>
   );
