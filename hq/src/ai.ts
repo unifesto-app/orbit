@@ -20,6 +20,7 @@ const MAX = { you: 1000, orbit: 8000 } as const;
 export function historyOf(messages: Message[]): AssistantRequest['messages'] {
   return messages
     .filter((m) => !m.waiting && !m.aside && m.text.trim())
-    .map((m) => ({ from: m.from, text: m.text.slice(0, MAX[m.from]) }))
+    // A cut through an emoji leaves half of it, which the API refuses (contract Text): that half goes too.
+    .map((m) => ({ from: m.from, text: m.text.slice(0, MAX[m.from]).replace(/[\uD800-\uDBFF]$/, '') }))
     .slice(-20);
 }

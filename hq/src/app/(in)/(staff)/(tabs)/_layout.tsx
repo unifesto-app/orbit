@@ -7,7 +7,8 @@ const TABS = [
   { name: 'search', href: '/search', label: 'Search', ...TAB_ICONS.search },
 ] as const;
 
-const ORB = { onPress: () => router.push('/ai') };
+// navigate, not push: a quick second tap doesn't stack a second chat.
+const ORB = { onPress: () => router.navigate('/ai') };
 
 export default function Tabs() {
   return <GlassTabs tabs={TABS} orb={ORB} />;

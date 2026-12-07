@@ -1,5 +1,5 @@
 // The apps' glass tabs, moved here from the people app (app/src/app/(tabs)/_layout.tsx) on 7 Dec 2026 so Orbit HQ can
-// use them too; the people app passes its chat orb, HQ none.
+// use them too; each passes its own chat orb (HQ's opens Orbit AI).
 // The people app's tabs (owner, 15 Nov 2026: "add Tab Nav", "Home Search"), our own since 19 Nov 2026 (owner, from a
 // reference AI app: "can i get same kind of tabs?", "make our own tab, that fits in both ios and android"): a glass
 // capsule low on the screen, the open tab under a lighter pill with its icon and label side by side, and the chat orb

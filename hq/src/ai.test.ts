@@ -13,6 +13,9 @@ test('historyOf sends only what was said, cut to the limits, the last 20', () =>
   const cut = historyOf([m('you', 'a'.repeat(1200)), m('orbit', 'b'.repeat(9000)), m('you', 'q')]);
   assert.equal(cut[0]!.text.length, 1000);
   assert.equal(cut[1]!.text.length, 8000);
+  // An emoji across the 8000 cut: its first half goes too, so the API doesn't refuse every later question.
+  const emoji = historyOf([m('you', 'a'), m('orbit', `${'b'.repeat(7999)}😀`), m('you', 'q')]);
+  assert.equal(emoji[1]!.text, 'b'.repeat(7999));
   const long = Array.from({ length: 31 }, (_, i) => m(i % 2 ? 'orbit' : 'you', `t${i}`));
   const last = historyOf(long);
   assert.equal(last.length, 20);

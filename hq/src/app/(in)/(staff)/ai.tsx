@@ -4,7 +4,7 @@ import { Mine, OrbitSays, Said } from '@orbit/mobile/orbitSays';
 import { color, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
@@ -53,14 +53,16 @@ export default function OrbitAI() {
     if (at !== epoch.current) return;
     if (!r.ok && r.status === 404) void refreshMe();
     const answer: Message = r.ok ? { id: wait.id, from: 'orbit', text: r.data.reply } : { id: wait.id, from: 'orbit', text: r.error.message, aside: true };
-    setMessages((m) => m.map((x) => (x.id === wait.id ? answer : x)));
+    // A question that got no answer stays on screen but isn't sent again.
+    setMessages((m) => m.map((x) => (x.id === wait.id ? answer : !r.ok && x.id === you.id ? { ...x, aside: true } : x)));
+    AccessibilityInfo.announceForAccessibility(answer.text); // the screen reader hears the reply, or why not
     out.current = false;
     setAsking(false);
   };
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const face = (
-    <View style={s.face} accessible accessibilityLabel="You">
+    <View style={s.face} accessible={false} importantForAccessibility="no-hide-descendants">
       <Text style={s.faceText}>{initials(name)}</Text>
     </View>
   );
@@ -88,7 +90,7 @@ export default function OrbitAI() {
               {m.from === 'you' ? (
                 <Mine text={m.text} face={face} />
               ) : (
-                <Said>{m.waiting ? <ActivityIndicator size="small" color={color.secondary} accessibilityLabel="Orbit is answering" /> : <Text style={[s.text, m.aside && s.aside]}>{m.text}</Text>}</Said>
+                <Said>{m.waiting ? <ActivityIndicator size="small" color={color.secondary} accessibilityLabel="Orbit is answering" /> : <Text style={[s.text, m.aside && s.aside]} selectable>{m.text}</Text>}</Said>
               )}
             </View>
           ))}
