@@ -93,6 +93,17 @@
   color: var(--orbit-text-2);
 }
 
+.toc.dense {
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+}
+
+.toc.dense a {
+  padding: 6px 0 6px 22px;
+  font-size: 14px;
+  outline-offset: -2px; /* the list's own scroll box would clip a ring drawn outside the link */
+}
+
 .toc a.cur {
   color: var(--orbit-text);
 }
@@ -141,10 +152,141 @@
   color: var(--orbit-text-2);
 }
 
+.doc section p + p,
+.doc section p + ul,
+.doc section ul + p {
+  margin-top: 12px;
+}
+
+.doc ul {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 17px;
+  line-height: 1.7;
+  color: var(--orbit-text-2);
+}
+
 .doc a {
   color: var(--orbit-text);
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+
+/* A page of steps (Delete account): a title and lead, then sections with three columns */
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 88px;
+  max-width: 1016px;
+  margin: 0 auto;
+  padding: 72px 0 32px;
+}
+
+.stepsTitle {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 760px;
+}
+
+.stepsTitle h1 {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 72px;
+  line-height: 1.04;
+}
+
+.stepsTitle .intro {
+  font-size: 20px;
+  line-height: 1.6;
+  color: var(--orbit-text);
+}
+
+.steps section {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.steps section > h2,
+.narrow > h2 {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 32px;
+  line-height: 1.2;
+}
+
+.steps p {
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--orbit-text-2);
+}
+
+.steps p a:not(:global(.button)) {
+  color: var(--orbit-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px 48px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+ul.three {
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+ul.three a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.narrow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+  max-width: 760px;
+}
+
+.steps .narrow h2 + p {
+  margin-top: -8px; /* the artboard's 12px under this heading */
+}
+
+.list h2 {
+  margin: 0 0 14px;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.list ul {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--orbit-text-2);
+}
+
+.steps .cta {
+  min-height: 52px;
+  padding: 0 28px;
+  font-size: 16px;
 }
 
 /* Footer */
@@ -211,6 +353,10 @@
   .toc {
     display: none;
   }
+
+  .three {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 720px) {
@@ -223,8 +369,18 @@
     font-size: 48px;
   }
 
-  .doc .intro {
+  .doc .intro,
+  .stepsTitle .intro {
     font-size: 18px;
+  }
+
+  .stepsTitle h1 {
+    font-size: 40px;
+  }
+
+  .steps section > h2,
+  .narrow > h2 {
+    font-size: 24px;
   }
 
   .doc h2 {
