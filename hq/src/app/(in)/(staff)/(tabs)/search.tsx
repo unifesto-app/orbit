@@ -4,7 +4,7 @@ import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { TAB_ICONS } from '@orbit/mobile/tabs';
 import { color, font, space, stoneAt } from '@orbit/mobile/theme';
 import { palette } from '@orbit/tokens';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -16,6 +16,7 @@ import {
   KIND_TITLE,
   type Group,
   type Kind,
+  type NoRead,
   kindsFor,
   readRecents,
   readsFor,
@@ -31,7 +32,7 @@ import { Header, MEDIUM, Section, layout, styles as ui } from '../../../../ui';
 const WEB = 'https://hq.heyorbit.in'; // Orbit HQ on the web, where each row's page is, as on Home
 const open = (path: string) => Linking.openURL(`${WEB}${path}`).catch(() => {});
 
-type Found = { q: string; groups: Group[] } | { q: string; failed: true } | { q: string; tooShort: true };
+type Found = { q: string; groups: Group[] } | { q: string; failed: true } | { q: string; why: NoRead };
 
 // Search (Take 1, hq-canvas/Search.dc.html and SearchResults.dc.html): one line, run on Return only, never per keystroke,
 // since every people and bookings search writes an audit row. It reads only what this person's features open
@@ -45,31 +46,41 @@ export default function Search() {
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<Found | null>(null);
   const [recents, setRecents] = useState<Recent[]>(() => readRecents(kept.get(SEARCHES)));
-  const seq = useRef(0); // the newest search; an older one's answer landing late is dropped
+  const seq = useRef(0); // the newest search; an older one's answer landing late (or after leaving) is dropped
+  const flying = useRef(false); // a search waiting on its answer: another Return waits for it
+  useEffect(() => () => void seq.current++, []);
   if (!me?.staff) return null; // the staff gate never lets this happen
   const staff = me.staff;
   const kinds = kindsFor(staff);
 
   const run = async (line: string) => {
     const q = line.trim();
-    if (!q) return;
+    if (!q || flying.current) return;
     setText(q);
-    const reads = readsFor(staff, q);
-    if (!reads.length) return setFound({ q, tooShort: true });
     const mine = ++seq.current;
+    const { reads, why } = readsFor(staff, q);
+    if (why) {
+      setBusy(false);
+      return setFound({ q, why });
+    }
+    flying.current = true;
     setBusy(true);
     const answers = await Promise.all(reads.map(async (read) => ({ read, data: await api.authed<unknown>('GET', read.path).then((r) => (r.ok ? r.data : null)) })));
-    if (mine !== seq.current) return;
+    if (mine !== seq.current) return; // cleared, or left, meanwhile
+    flying.current = false;
     setBusy(false);
     const groups = groupsOf(answers);
-    setFound(groups.length ? { q, groups } : { q, failed: true });
-    if (!groups.length) return;
-    const next = withRecent(recents, { q, kind: recentKind(q, groups) });
-    setRecents(next);
-    kept.set(SEARCHES, JSON.stringify(next));
+    if (groups.every((g) => g.failed)) return setFound({ q, failed: true });
+    setFound({ q, groups });
+    setRecents((list) => {
+      const next = withRecent(list, { q, kind: recentKind(q, groups) });
+      if (next !== list) kept.set(SEARCHES, JSON.stringify(next));
+      return next;
+    });
   };
   const clear = () => {
     seq.current++;
+    flying.current = false;
     setBusy(false);
     setText('');
     setFound(null);
@@ -124,7 +135,7 @@ export default function Search() {
           const label = k === 'all' ? 'All' : KIND_TITLE[k];
           return (
             <Pressable key={k} onPress={() => setAt(k)} accessibilityRole="button" accessibilityState={{ selected: on }} style={({ pressed }) => [s.chip, on && s.chipOn, pressed && ui.pressed]}>
-              <Text style={[s.chipText, on && s.chipTextOn]}>{counts ? `${label} ${counts[k]}` : label}</Text>
+              <Text style={[s.chipText, on && s.chipTextOn]}>{counts?.[k] !== undefined ? `${label} ${counts[k]}` : label}</Text>
             </Pressable>
           );
         })}
@@ -134,26 +145,34 @@ export default function Search() {
         <View style={s.state}>
           <ActivityIndicator color={color.secondary} />
         </View>
-      ) : found && 'tooShort' in found ? (
-        <Text style={s.plain}>Type at least 3 letters of a name, or a whole phone number, email or payment id.</Text>
+      ) : found && 'why' in found ? (
+        <Text style={s.plain}>
+          {found.why === 'short' ? 'Type a little more: at least 3 letters of a name, or a whole phone number, email or payment id.' : 'Your access can’t search this. Try a name or another kind of search.'}
+        </Text>
       ) : found && 'failed' in found ? (
         <Text style={s.plain}>Couldn’t search just now. Try again.</Text>
-      ) : shown && counts ? (
-        counts[at] === 0 ? (
+      ) : shown ? (
+        !shown.some((g) => g.failed || g.rows.length) ? (
           <Text style={s.plain}>Nothing found for “{found!.q}”.</Text>
         ) : (
           shown
-            .filter((g) => g.rows.length)
-            .map((g) => (
-              <View key={g.kind}>
-                <Section title={`${KIND_TITLE[g.kind]} · ${g.rows.length}`} />
-                <View style={s.rows}>
-                  {g.rows.map((r) => (
-                    <ResultRow key={r.id} row={r} q={found!.q} />
-                  ))}
+            .filter((g) => g.failed || g.rows.length)
+            .map((g) =>
+              g.failed ? (
+                <Text key={g.kind} style={s.plain}>
+                  Couldn’t load {KIND_TITLE[g.kind]}.
+                </Text>
+              ) : (
+                <View key={g.kind}>
+                  <Section title={`${KIND_TITLE[g.kind]} · ${g.rows.length}`} />
+                  <View style={s.rows}>
+                    {g.rows.map((r) => (
+                      <ResultRow key={r.id} row={r} q={found!.q} />
+                    ))}
+                  </View>
                 </View>
-              </View>
-            ))
+              ),
+            )
         )
       ) : (
         <>
