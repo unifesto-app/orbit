@@ -1,4 +1,4 @@
-// Run with `pnpm --filter @orbit/app test`. The snapshot was checked module for module against toqr (an independent
+// Run with `pnpm --filter @orbit/contract test`. The snapshot was checked module for module against toqr (an independent
 // encoder, under @expo/cli) at level M with the same mask; versions 1, 3, 4 and 6 and UTF-8 text matched too.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

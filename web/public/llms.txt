@@ -1,23 +1,25 @@
 # Orbit
 
-> There’s more to life beyond the usual. Orbit isn’t open yet; it opens soon.
+> There’s more to life beyond the usual. Fests in one click, turf, courts and gaming by the hour, hackathons, meetups, and the comedians and bands you love, on Orbit.
 
-## What Orbit will have
+## What’s on Orbit
 
-- Fests in one click: register for a fest in one go.
-- Turf, courts and gaming by the hour: book a slot at a turf, a court or a gaming café.
-- Hackathons with teams and results: teams, rounds, announcements and results in one place.
-- inRoom at meetups: see who else is at the meetup you’re at.
-- Comedians and bands you love: follow performers and tap “Loved it” after the show.
-- Hosting: hosts run their events, tickets and check-in on Orbit.
+- Events: comedy, jams, meetups, hackathons, fests, workshops, gaming, sports and run clubs, each with its own page.
+- Places to play: turf, courts and gaming cafés, by the hour.
+- The Orbit app: tickets, saves and the hosts you follow stay on your phone, and the door QR works without signal.
+- Hosting: hosts put events on Orbit with the Event Partner app; turf, courts and gaming cafés run their slots in Play Partner.
 
 ## Links
 
-- [Home](https://heyorbit.in): what Orbit is
+- [Home](https://heyorbit.in): what’s on this weekend and coming up, the categories, the app and hosting
 - [Explore](https://heyorbit.in/explore): what’s on this weekend, by category and city, and places to play
+- Event pages, https://heyorbit.in/event/<slug>: an event’s date, place, host, tickets and prices
+- Host pages, https://heyorbit.in/h/<slug>: a host and its events
 - [For hosts](https://heyorbit.in/for-hosts): the host apps and the fee
+- [Get the app](https://heyorbit.in/app): opens the App Store on an iPhone and Google Play on Android
 - [Careers](https://heyorbit.in/careers)
 - [Terms](https://heyorbit.in/terms)
 - [Privacy Policy](https://heyorbit.in/privacy)
+- [Delete account](https://heyorbit.in/delete-account)
 - [Instagram](https://www.instagram.com/heyorbit.in)
 - [X](https://x.com/HeyOrbitIn)

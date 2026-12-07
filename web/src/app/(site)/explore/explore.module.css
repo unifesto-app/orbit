@@ -74,62 +74,9 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orbit-text) 24%, transparent);
 }
 
-/* explore, then the categories in 3D type with a pearl between each */
+/* explore, then the categories (categories.tsx, styled in the shell) */
 .words {
   padding-bottom: 72px;
-}
-
-.script {
-  margin-bottom: 16px;
-  font-family: var(--script);
-  font-weight: 400;
-  font-size: 72px;
-  line-height: 1;
-}
-
-.cats {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  row-gap: 4px;
-  column-gap: 28px;
-  max-width: 1240px;
-}
-
-.catItem {
-  display: inline-flex;
-  align-items: center;
-  gap: 28px;
-}
-
-/* The one line of type in 3D (brand.tsx's deepType and #type3d, as the homepage's .deep) */
-.cat {
-  display: inline-block;
-  padding: 0 0.04em 0.16em 0;
-  margin-bottom: -0.16em;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: url(#type3d);
-  font-family: var(--display);
-  font-weight: var(--orbit-weight-headline);
-  font-size: 48px;
-  line-height: 1.2;
-  transition: transform 0.2s;
-}
-
-.cat.cat:hover {
-  text-decoration: none;
-  transform: translateY(-3px);
-}
-
-.pearl {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--pearl);
-  box-shadow: 0 4px 5px color-mix(in srgb, var(--orbit-shadow) 75%, transparent); /* depth.shadowOpacity */
 }
 
 /* This weekend, Places to play, results */
@@ -221,25 +168,6 @@
 
   .words {
     padding-bottom: 56px;
-  }
-
-  .script {
-    font-size: 56px;
-  }
-
-  .cats,
-  .catItem {
-    column-gap: 14px;
-  }
-
-  .cat {
-    font-size: 30px;
-  }
-
-  .pearl {
-    width: 10px;
-    height: 10px;
-    box-shadow: 0 2px 3px color-mix(in srgb, var(--orbit-shadow) 75%, transparent);
   }
 
   .section {

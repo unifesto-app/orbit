@@ -11,26 +11,6 @@ const stores =
     </a>
   ));
 
-// The old footer, for the pages not yet in the redesign. Each page's stylesheet places it.
-export function Foot({ className }: { className: string }) {
-  return (
-    <footer className={className}>
-      <p>{COPYRIGHT}</p>
-      <nav>
-        {stores}
-        <Link href="/careers">Careers</Link>
-        <Link href="/terms">Terms</Link>
-        <Link href="/privacy">Privacy</Link>
-        {SOCIAL.map(([name, url]) => (
-          <a key={name} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Orbit on ${name}`}>
-            {name}
-          </a>
-        ))}
-      </nav>
-    </footer>
-  );
-}
-
 // Instagram and X as their own glyphs, in Stone.
 const GLYPHS: Record<(typeof SOCIAL)[number][0], React.ReactNode> = {
   Instagram: (

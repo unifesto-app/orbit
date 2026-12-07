@@ -2,8 +2,8 @@ import { categories, eventStatus, type EventCard, formatPrice, HOST_KINDS, type 
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { deepType, Defs } from "../../brand";
 import { Art } from "../../cards";
+import { Categories } from "../../categories";
 import { cardWhen, initials } from "../../format";
 import { Icon } from "../../icons";
 import { OPEN_GRAPH, X_HANDLE } from "../../site";
@@ -89,23 +89,7 @@ function Top({ p }: { p: Params }) {
         </div>
       </section>
       <section className={s.words}>
-        <Defs />
-        <h1 className={s.script}>explore</h1>
-        <nav aria-label="Categories" className={s.cats}>
-          {categories.map((c, i) => (
-            <span key={c.slug} className={s.catItem}>
-              <Link
-                href={exploreHref(p, { category: p.category === c.slug ? undefined : c.slug })}
-                aria-current={p.category === c.slug ? "true" : undefined}
-                className={s.cat}
-                style={{ backgroundImage: deepType }}
-              >
-                {c.label}
-              </Link>
-              {i < categories.length - 1 && <span aria-hidden="true" className={s.pearl} />}
-            </span>
-          ))}
-        </nav>
+        <Categories as="h1" on={p.category} href={(slug) => exploreHref(p, { category: p.category === slug ? undefined : slug })} />
       </section>
     </>
   );

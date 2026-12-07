@@ -15,6 +15,12 @@ export function time(at: string): string {
 /** "Sun 14 Dec", India's day. */
 export const day = indiaDay;
 
+/** Home's date column: "14" over "Sun", India's day. */
+export function dateParts(at: string): { date: string; weekday: string } {
+  const [weekday = "", date = ""] = day(at).split(" ");
+  return { date, weekday };
+}
+
 /** "Sun 14 Dec, 7 pm". */
 export const when = (at: string) => `${day(at)}, ${time(at)}`;
 
