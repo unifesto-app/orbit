@@ -7,13 +7,13 @@ const nextConfig: NextConfig = {
   // (owner, 18 Nov 2026: "remove /coming-soon", "add terms & privacy pages"; 22 Nov: "careers page at
   // heyorbit.in/careers"; 6 Dec: "add login/signup to heyorbit.in website"; 7 Dec: /delete-account, the stores' link,
   // the redesign's /for-hosts, /explore, and
-  // its event pages, /event/<slug>, and host pages, /h/<slug>, public on deploy; the new Home at /, and /app, the link in
+  // its event pages, /event/<slug>, host pages, /h/<slug>, and people's pages, /p/<id>, public on deploy; the new Home at /, and /app, the link in
   // its QR, app/app/route.ts). Any other address, old links like /coming-soon and /waitlist (gone 4 Dec 2026) too, opens
   // /. Temporary (307), so search engines keep / as the page. Left out: those pages, Next's own files, what search, link
   // previews and emails read (robots, sitemap, llms.txt, icons, social and email images), /v, where the page sends its
   // visits (app/v/route.ts), and /app. Regex: dots escaped.
   async redirects() {
-    const keep = ["terms$", "privacy$", "careers$", "careers/", "login$", "account$", "delete-account$", "for-hosts$", "explore$", "event/", "h/", "_next/", "__nextjs", "robots\\.txt", "sitemap\\.xml", "llms\\.txt", "icon\\.svg", "apple-icon", "favicon\\.ico", "opengraph-image", "twitter-image", "email/", "v$", "app$"];
+    const keep = ["terms$", "privacy$", "careers$", "careers/", "login$", "account$", "delete-account$", "for-hosts$", "explore$", "event/", "h/", "p/", "_next/", "__nextjs", "robots\\.txt", "sitemap\\.xml", "llms\\.txt", "icon\\.svg", "apple-icon", "favicon\\.ico", "opengraph-image", "twitter-image", "email/", "v$", "app$"];
     return [
       { source: `/:path((?!${keep.join("|")}).+)`, destination: "/", permanent: false },
     ];

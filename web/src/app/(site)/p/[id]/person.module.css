@@ -1,0 +1,78 @@
+/* A person's page in the redesign's look (heyorbit.in redesign, 7 Dec 2026: the Performer artboard). Tokens only; the
+   head, buttons and Coming up are the event page's (event/[slug]/event.module.css), About and Past shows the host
+   page's (h/[slug]/host.module.css). */
+
+/* The disc, and the name and buttons beside it */
+.hero {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 72px;
+  align-items: center;
+  padding: 40px 0 96px;
+}
+
+/* Their initials, flat (the artboard's gradient disc and shadow left out, as on the account page). */
+.disc {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--orbit-moss);
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 120px;
+  line-height: 1;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  min-width: 0;
+}
+
+.hero .panel h1 {
+  font-size: 88px;
+  line-height: 1.02;
+  overflow-wrap: anywhere;
+}
+
+.headline {
+  font-size: 17px;
+  color: var(--orbit-text-2);
+}
+
+.actions {
+  align-items: center;
+}
+
+/* Their own links, small glass pills a step away from Share */
+.link {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+.link:first-of-type {
+  margin-left: 16px;
+}
+
+@media (max-width: 720px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .disc {
+    width: 176px;
+    font-size: 60px;
+  }
+
+  .hero .panel h1 {
+    font-size: 40px;
+  }
+
+  .link:first-of-type {
+    margin-left: 0;
+  }
+}

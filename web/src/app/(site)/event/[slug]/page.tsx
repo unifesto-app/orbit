@@ -13,8 +13,8 @@ import { Share } from "./share";
 
 // An event's page (heyorbit.in redesign, 7 Dec 2026: the Event artboard): its picture, the panel beside it (title, host,
 // status, when, where, price, Save and Share), then what the event has to say, and more on this weekend. Owner, 7 Dec:
-// no Book yet (web booking comes later). The host and its acts link to their host pages; people stay plain until they
-// have pages, and the tab bar waits until it exists.
+// no Book yet (web booking comes later). The host and its acts link to their host pages, its people to theirs
+// (/p/<id>), and the tab bar waits until it exists.
 
 export async function generateMetadata({ params }: PageProps<"/event/[slug]">): Promise<Metadata> {
   const slug = (await params).slug;
@@ -124,7 +124,7 @@ function Body({ e, status }: { e: PublicEvent; status: Status }) {
         <Section title="With">
           <ul role="list" className={s.with}>
             {e.people.map((p) => (
-              <Person key={p.id} name={p.name} line={p.role} />
+              <Person key={p.id} name={p.name} line={p.role} href={`/p/${p.id}`} />
             ))}
             {e.acts.map((h) => (
               <Person key={h.id} name={h.name} href={`/h/${h.slug}`} />
@@ -360,7 +360,7 @@ const Fact = ({ value, label }: { value: string; label?: string }) => (
   </div>
 );
 
-// An act links to its host page; people have no pages yet.
+// A person links to their page, an act to its host page.
 const Person = ({ name, line, href }: { name: string; line?: string; href?: string }) => (
   <li className={s.person}>
     <span aria-hidden="true" className={s.disc}>
