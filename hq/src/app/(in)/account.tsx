@@ -46,7 +46,11 @@ export default function Account() {
 
       <View style={[ui.card, s.head]}>
         <View style={s.circle} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <Text style={s.initials}>{initials(me.name)}</Text>
+          {me.photo ? (
+            <Image source={{ uri: me.photo }} style={s.photo} accessibilityIgnoresInvertColors />
+          ) : (
+            <Text style={s.initials}>{initials(me.name)}</Text>
+          )}
         </View>
         <View style={s.who}>
           <Text style={s.name} numberOfLines={2}>
@@ -125,6 +129,7 @@ const s = StyleSheet.create({
   head: { marginTop: layout.block, flexDirection: 'row', alignItems: 'center', gap: layout.pad },
   circle: { width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2, borderWidth: 2, borderColor: color.border, backgroundColor: color.fill, justifyContent: 'center', alignItems: 'center' },
   initials: { fontFamily: font.title, fontSize: 24, color: color.text },
+  photo: { width: CIRCLE - 4, height: CIRCLE - 4, borderRadius: (CIRCLE - 4) / 2 }, // inside the 2px rim
   who: { flex: 1, gap: 6, alignItems: 'flex-start' },
   name: { fontFamily: MEDIUM, fontSize: 22, lineHeight: 28, color: color.text },
   tag: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: color.border },

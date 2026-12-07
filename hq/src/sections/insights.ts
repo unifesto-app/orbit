@@ -4,7 +4,8 @@
 import type { AnalyticsStats, DashboardStats } from '@orbit/contract';
 
 import { dayLabel, whole } from '../format.ts';
-import { type Block, drawn, type HeatRow, type SectionModel } from './model.ts';
+import type { Block, HeatRow, SectionModel } from './model.ts';
+import { drawn } from './parts.ts';
 
 const DAY = 86_400_000;
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

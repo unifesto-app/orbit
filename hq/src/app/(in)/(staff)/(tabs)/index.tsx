@@ -6,7 +6,7 @@ import { color, font, space } from '@orbit/mobile/theme';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { initials } from '../../../../account';
@@ -125,7 +125,11 @@ export default function Home() {
             </Pressable>
             <Pressable onPress={() => router.push('/account')} accessibilityRole="button" accessibilityLabel="Your account" style={({ pressed }) => [s.me, pressed && ui.pressed]}>
               <View style={s.meInner}>
-                <Text style={s.meText}>{initials(me.name)}</Text>
+                {me.photo ? (
+                  <Image source={{ uri: me.photo }} style={s.meInner} accessibilityIgnoresInvertColors />
+                ) : (
+                  <Text style={s.meText}>{initials(me.name)}</Text>
+                )}
               </View>
             </Pressable>
           </View>

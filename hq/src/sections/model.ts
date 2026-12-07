@@ -70,18 +70,6 @@ export const builtKey = (title: string): SectionKey | null => {
   return key && BUILT[key] ? key : null;
 };
 
-/** The graph's days: the last 14. */
-export const last14 = (days: DayCount[]) => days.slice(-14);
-
-/** Whether a series has days to draw: a graph with none is left out. */
-export const drawn = (days?: DayCount[]): days is DayCount[] => !!days?.length;
-
-/** A facts block, or nothing when none of its facts are in the answer. */
-export const factsBlock = (heading: string, facts: (Fact | false | undefined)[]): Block[] => {
-  const shown = facts.filter((f): f is Fact => !!f);
-  return shown.length ? [{ kind: 'facts', heading, facts: shown }] : [];
-};
-
 export type Page = { label: string; href: string; value?: string };
 
 /** The section's web pages this person can open, in hqNav's order, each with its value when the model has one. Null when

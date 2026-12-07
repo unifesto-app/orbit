@@ -3,7 +3,8 @@
 import type { DashboardStats } from '@orbit/contract';
 
 import { whole } from '../format.ts';
-import { type Block, drawn, factsBlock, last14, type SectionModel } from './model.ts';
+import type { Block, SectionModel } from './model.ts';
+import { drawn, factsBlock, last14 } from './parts.ts';
 
 export function hosts(d: DashboardStats): SectionModel {
   const { events, bookings, hosts: h, waiting } = d;

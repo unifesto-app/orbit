@@ -3,7 +3,8 @@
 import type { DashboardStats, DayCount } from '@orbit/contract';
 
 import { plural, whole } from '../format.ts';
-import { drawn, factsBlock, type SectionModel } from './model.ts';
+import type { SectionModel } from './model.ts';
+import { drawn, factsBlock } from './parts.ts';
 
 /** Two series over the same last 14 days, matched by day; a day missing from one counts 0 there. */
 export function pairDays(a: DayCount[], b: DayCount[]): { days: DayCount[]; pair: DayCount[] } {
