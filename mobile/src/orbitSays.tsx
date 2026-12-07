@@ -3,7 +3,8 @@
 // sent with a tap. Home's Thanks for coming, What do you like? and location notices, and Search's Ask Orbit and
 // Nothing here yet. The bubbles are the chat's (src/app/chat.tsx): 20 round with the 6 tail corner on the speaker's
 // side, Orbit's Charcoal, yours lighter, answers outlined. Shared with the host apps (Orbit Station's Today) since 22 Nov
-// 2026; askOrbit, which opens the people app's chat, stays in app/src/orbitSays.tsx.
+// 2026; askOrbit, which opens the people app's chat, stays in app/src/orbitSays.tsx. Said and Mine, the two bubbles, are
+// exported so a chat can be built from them (Orbit HQ's Orbit AI, 7 Dec 2026).
 import type { ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -37,9 +38,7 @@ export function OrbitSays({
       </Said>
       {then && (
         <>
-          <View style={[styles.bubble, styles.mine]}>
-            <Text style={styles.text}>{then.mine}</Text>
-          </View>
+          <Mine text={then.mine} />
           <Said>
             <Text style={styles.text}>{then.reply}</Text>
           </Said>
@@ -66,7 +65,7 @@ export function OrbitSays({
 }
 
 // One of Orbit's bubbles, the orb at its foot.
-function Said({ children }: { children: ReactNode }) {
+export function Said({ children }: { children: ReactNode }) {
   return (
     <View style={styles.row}>
       <Image source={ORB} style={styles.orb} accessible accessibilityRole="image" accessibilityLabel="Orbit" />
@@ -75,10 +74,27 @@ function Said({ children }: { children: ReactNode }) {
   );
 }
 
+// Your bubble on the right, with `face` (your initials) beside it when given.
+export function Mine({ text, face }: { text: string; face?: ReactNode }) {
+  const bubble = (
+    <View style={[styles.bubble, styles.mine]}>
+      <Text style={styles.text}>{text}</Text>
+    </View>
+  );
+  if (!face) return bubble;
+  return (
+    <View style={[styles.row, styles.mineRow]}>
+      {bubble}
+      {face}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   // On the 20 margins, `top` below what's above it.
   says: { marginHorizontal: 20, gap: space.small },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: space.small },
+  mineRow: { justifyContent: 'flex-end' },
   orb: { width: 28, height: 28, borderRadius: 14 },
   bubble: { maxWidth: '80%', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, gap: 6 },
   theirs: { borderBottomLeftRadius: 6, backgroundColor: groundAt(0.6), borderColor: stoneAt(0.12) },
