@@ -2,8 +2,8 @@
 // Join for someone invited to the staff. Join takes the invite's email and a WhatsApp number at once: the email's code
 // comes first, and when the API then asks for a WhatsApp number (no account yet, or an invite's placeholder with no
 // phone), Join already has it, so its code goes straight out. Then About you for a new account, or "Is this you?" for a
-// number already on one. After signing in, the gate reads the invite. Pure, for Node's tests.
-import { type AuthStep, type Me, type MyStaffInvite, inviteUnderWay } from '@orbit/contract';
+// number already on one. After signing in, the gate reads the invite (onboarding.ts). Pure, for Node's tests.
+import type { AuthStep, Me } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { type Step as Shared, stepAfter, stepBack as sharedBack } from '@orbit/mobile/signinSteps';
 
@@ -41,12 +41,4 @@ export async function withEmail(r: Result<AuthStep>, start: (s: Signed) => void,
   let added = await add(token);
   if (!added.ok && (added.status === 0 || added.status >= 500)) added = await add(token);
   return added.ok ? { ok: true, data: { ...r.data, me: added.data } } : r;
-}
-
-// What a signed-in account without staff access sees (staff see the screens inside): papers to sign on the web for an
-// invite that's open, a wait once they're signed and access hasn't started (or has, and /me hasn't caught up), else No
-// access (no invite, or one that ended, was withdrawn, declined, lapsed or deleted).
-export function gateOf(invite: MyStaffInvite | null): 'papers' | 'waiting' | 'noAccess' {
-  if (invite?.state === 'waiting' || invite?.state === 'active') return 'waiting';
-  return invite && inviteUnderWay(invite.state) ? 'papers' : 'noAccess';
 }

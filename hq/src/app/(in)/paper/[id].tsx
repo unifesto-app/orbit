@@ -1,0 +1,184 @@
+// A paper of the staff invite (HQ build plan PR 21; Galaxy's /papers), in (in)/ so an account without staff access
+// reaches it: read it, then sign with a typed name and a code on WhatsApp (GET /me/papers/:id, POST /me/papers/:id/code,
+// POST /me/papers/:id). Event Partner's agreement.tsx, in HQ's look: one request at a time; signed meanwhile (a retry
+// after a lost answer) counts as signed; a paper that changed or went is read again (onboarding.ts's afterFail). The
+// code waits for a tap on Sign, never goes on the sixth digit: signing is deliberate. Signed, it goes back to the
+// invite, whose re-read on focus shows the progress.
+// ponytail: the signed PDF stays on the web (Galaxy's My papers); /me/papers/:id/pdf needs the auth header, so it would
+// need a download and a share sheet here.
+import type { Paper } from '@orbit/contract';
+import type { Result } from '@orbit/mobile/api';
+import { useLoad } from '@orbit/mobile/load';
+import { showPhone } from '@orbit/mobile/signin';
+import { color, font, space } from '@orbit/mobile/theme';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { CodeCells, Input } from '../../../fields';
+import { afterFail, shortDay } from '../../../onboarding';
+import { api, refreshMe, useSession } from '../../../session';
+import { clock, secondsLeft } from '../../../signinSteps';
+import { Header, Pill, Section, Wide, layout, styles as ui } from '../../../ui';
+
+const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
+export default function PaperScreen() {
+  const insets = useSafeAreaInsets();
+  const me = useSession()?.me;
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const paper = useLoad<Paper>(id ? `paper|${id}` : null, () => api.authed<Paper>('GET', `/me/papers/${id}`));
+  const [name, setName] = useState('');
+  const [code, setCode] = useState('');
+  const [sent, setSent] = useState<{ phone: string; until: number } | null>(null); // where the code went, and when Resend opens
+  const [said, setSaid] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false); // signed: Sign can't go twice
+  const working = useRef(false); // `busy`, read at once
+  // Another paper starts afresh: no code sent for it yet. Set while rendering, as @orbit/mobile/load does for its key.
+  const [shown, setShown] = useState(id);
+  if (shown !== id) {
+    setShown(id);
+    setSent(null);
+    setCode('');
+    setSaid(null);
+    setDone(false);
+  }
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!sent) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [sent]);
+  const say = (text: string) => {
+    setSaid(text);
+    AccessibilityInfo.announceForAccessibility(text); // iOS has no live regions
+  };
+
+  // Signed (or signed already): the account may now be staff, so read it, and go back to the invite.
+  const finish = () => {
+    setDone(true);
+    void refreshMe();
+    back();
+  };
+  async function run<T>(go: () => Promise<Result<T>>): Promise<T | null> {
+    if (working.current) return null;
+    working.current = true;
+    setBusy(true);
+    setSaid(null);
+    const r = await go();
+    working.current = false;
+    setBusy(false);
+    if (r.ok) return r.data;
+    const next = afterFail(r);
+    if (next.do === 'signed') finish();
+    else if (next.do === 'reload') {
+      setSent(null);
+      setCode('');
+      say(next.say);
+      paper.reload();
+    } else {
+      if (next.do === 'retry') setCode('');
+      say(next.say);
+    }
+    return null;
+  }
+  const send = async () => {
+    const r = await run(() => api.authed<{ retryIn: number; phone: string }>('POST', `/me/papers/${id}/code`));
+    if (!r) return;
+    setCode('');
+    setNow(Date.now());
+    setSent({ phone: r.phone, until: Date.now() + r.retryIn * 1000 });
+  };
+  const sign = async () => {
+    if (await run(() => api.authed<Paper>('POST', `/me/papers/${id}`, { name: name.trim(), code }))) finish();
+  };
+
+  const p = paper.data;
+  if (!me || (paper.loading && !p)) return <View style={ui.page} />; // no answer yet
+  const top = { paddingTop: insets.top + space.big, paddingBottom: insets.bottom + layout.block };
+  if (!p)
+    return (
+      <View style={[ui.page, top]}>
+        <Header title="" onBack={back} />
+        <Text style={ui.note}>{paper.error?.message}</Text>
+        <View style={ui.out}>
+          <Pill label="Try again" onPress={paper.reload} />
+        </View>
+      </View>
+    );
+  const left = sent ? secondsLeft(sent.until, now) : 0;
+  return (
+    <KeyboardAvoidingView style={ui.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={top} keyboardShouldPersistTaps="handled">
+        <Header title={p.title} onBack={back} backDisabled={busy} />
+        <Text style={s.body} selectable>
+          {p.body}
+        </Text>
+        <Text style={s.meta}>{`Version ${p.version}${p.host ? ` · for ${p.host.name}` : ''} · Sent ${shortDay(p.requestedAt)}`}</Text>
+        {p.signedAt ? (
+          <>
+            <Section title="Signed" />
+            <Text style={s.text}>{`Signed ${shortDay(p.signedAt)} as ${p.typedName}`}</Text>
+          </>
+        ) : (
+          <>
+            <Section title="Sign" />
+            {!sent ? (
+              <>
+                <Text style={s.text}>{`We send a 6-digit code on WhatsApp to ${me.phone ? showPhone(me.phone) : 'the number on your account'}. Your name and the code sign version ${p.version} as shown above.`}</Text>
+                {said && <Text style={s.error}>{said}</Text>}
+                <View style={s.button}>
+                  <Wide label={busy ? 'Sending…' : 'Send code'} disabled={busy} onPress={() => void send()} />
+                </View>
+              </>
+            ) : (
+              <View style={s.side}>
+                {/* The signer types their own name: nothing is filled in for them. */}
+                <Input
+                  accessibilityLabel="Your full name"
+                  placeholder="Your full name"
+                  value={name}
+                  onChangeText={setName}
+                  autoCapitalize="words"
+                  autoComplete="name"
+                  textContentType="name"
+                  autoCorrect={false}
+                  maxLength={120}
+                />
+                <View style={s.cells}>
+                  <CodeCells value={code} onChange={setCode} autoFocus />
+                </View>
+                <Text style={s.sent}>{`Sent on WhatsApp to ${sent.phone}`}</Text>
+                <Text style={s.fine}>{`Typing your name and the code signs version ${p.version} as shown above. Your phone number, network address, device and the time are kept with it.`}</Text>
+                {said && <Text style={s.errorIn}>{said}</Text>}
+                <View style={s.gapBig}>
+                  <Wide label={busy ? 'Signing…' : 'Sign'} disabled={busy || done || code.length !== 6 || name.trim().length < 2} onPress={() => void sign()} />
+                </View>
+                <View style={s.resend}>
+                  <Pill label={left > 0 ? `Resend in ${clock(left)}` : 'Resend the code'} onPress={left > 0 || busy ? undefined : () => void send()} />
+                </View>
+              </View>
+            )}
+          </>
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const s = StyleSheet.create({
+  side: { marginHorizontal: layout.side },
+  body: { marginTop: layout.block, marginHorizontal: layout.side, fontFamily: font.text, fontSize: 15, lineHeight: 24, color: color.text },
+  meta: { marginTop: layout.heading, marginHorizontal: layout.side, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  text: { marginHorizontal: layout.side, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
+  cells: { marginTop: space.small },
+  sent: { marginTop: layout.heading, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  fine: { marginTop: layout.heading, fontFamily: font.text, fontSize: 12, lineHeight: 17, color: color.secondary },
+  errorIn: { marginTop: 12, fontFamily: font.medium, fontSize: 14, lineHeight: 20, color: color.text }, // as Sign in's
+  error: { marginTop: 12, marginHorizontal: layout.side, fontFamily: font.medium, fontSize: 14, lineHeight: 20, color: color.text },
+  gapBig: { marginTop: layout.block },
+  button: { marginTop: layout.block, marginHorizontal: layout.side },
+  resend: { marginTop: layout.heading, flexDirection: 'row', justifyContent: 'center' },
+});

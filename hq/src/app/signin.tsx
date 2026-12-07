@@ -13,9 +13,10 @@ import type { Result } from '@orbit/mobile/api';
 import { readContact, readDob, readPhone, sentTo, toOf, typeDob } from '@orbit/mobile/signin';
 import { color, font, space, stoneAt } from '@orbit/mobile/theme';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Image, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
+import { AccessibilityInfo, Image, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BOX, CodeCells, Input, ON } from '../fields';
 import { Header, MEDIUM, Pill, Wide, layout, styles as ui } from '../ui';
 import { requestCode } from '../proof';
 import { api, signIn, startSignIn, thisDevice } from '../session';
@@ -167,30 +168,6 @@ function Problem({ text }: { text: string | null }) {
   return text ? <Text style={styles.error}>{text}</Text> : null;
 }
 
-// A field, plainly round, outlined brighter while it has the cursor. `prefix`: "+91" before a number, past a hairline.
-function Input({ prefix, ...input }: TextInputProps & { prefix?: string }) {
-  const [on, setOn] = useState(false);
-  return (
-    <View style={[styles.box, on && styles.fieldOn]}>
-      {prefix && (
-        <>
-          <Text style={styles.prefix}>{prefix}</Text>
-          <View style={styles.divider} />
-        </>
-      )}
-      <TextInput
-        style={styles.boxText}
-        placeholderTextColor={stoneAt(0.4)}
-        selectionColor={color.accent}
-        autoCorrect={false}
-        {...input}
-        onFocus={() => setOn(true)}
-        onBlur={() => setOn(false)}
-      />
-    </View>
-  );
-}
-
 // Orbit's terms and privacy, under the button that agrees to them.
 function Fine({ near = false }: { near?: boolean }) {
   return (
@@ -223,7 +200,7 @@ function Contact({ busy, error, onSend, onJoin }: { busy: boolean; error: string
           Sign in
         </Text>
         <TextInput
-          style={[styles.field, on && styles.fieldOn]}
+          style={[styles.field, on && ON]}
           accessibilityLabel="Phone number or email"
           value={text}
           onChangeText={setText}
@@ -328,38 +305,13 @@ function Code({ step, busy, error, onCode, onResend }: { step: Extract<Step, { a
   const left = secondsLeft(step.until, now);
   // A refused code clears, for the next try.
   const submit = (c: string) => void onCode(c).then((ok) => ok === false && setCode(''));
-  const type = (t: string) => {
-    const digits = t.replace(/\D/g, '').slice(0, 6);
+  const type = (digits: string) => {
     setCode(digits);
     if (digits.length === 6) submit(digits); // a full code goes at once, as the phone fills it from the message
   };
-  const [on, setOn] = useState(true); // autoFocus
   return (
     <View style={[styles.side, styles.content]}>
-      {/* Six round cells drawn from one input laid over them, which takes typing, pasting and the phone's autofill. */}
-      <View>
-        {/* Drawing only: screen readers read the input, not each cell. */}
-        <View style={styles.cellRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <View key={i} style={[styles.cell, on && i === Math.min(code.length, 5) && styles.fieldOn]}>
-              {code[i] ? <Text style={styles.digit}>{code[i]}</Text> : on && i === code.length && <View style={styles.caret} />}
-            </View>
-          ))}
-        </View>
-        <TextInput
-          style={styles.hidden}
-          accessibilityLabel="6-digit code"
-          value={code}
-          onChangeText={type}
-          onFocus={() => setOn(true)}
-          onBlur={() => setOn(false)}
-          keyboardType="number-pad"
-          textContentType="oneTimeCode"
-          autoComplete="one-time-code"
-          caretHidden
-          autoFocus
-        />
-      </View>
+      <CodeCells value={code} onChange={type} autoFocus />
       <Text style={styles.sent}>{step.shown}</Text>
       <Problem text={error} />
       <View style={styles.gapBig}>
@@ -420,10 +372,6 @@ function AboutYou({ prefill, busy, error, onDone }: { prefill: string | null; bu
   );
 }
 
-// A field and a code cell: plainly round, Stone at 6% inside a 16% outline, 56% while it has the cursor.
-const BOX = { borderWidth: 1, borderColor: stoneAt(0.16), backgroundColor: stoneAt(0.06) } as const;
-const CELL = 60;
-
 const styles = StyleSheet.create({
   body: { flexGrow: 1 },
   side: { paddingHorizontal: layout.side },
@@ -433,17 +381,7 @@ const styles = StyleSheet.create({
   lockup: { width: 300 * 0.62, height: 120 * 0.62 }, // the splash's 300 by 120, at the mockup's 62%
   title: { marginBottom: layout.block, fontFamily: MEDIUM, fontSize: 28, lineHeight: 34, color: color.text },
   field: { ...BOX, height: layout.button, paddingHorizontal: 20, borderRadius: layout.button / 2, fontFamily: font.text, fontSize: 16, color: color.text },
-  fieldOn: { borderColor: stoneAt(0.56) },
-  cellRow: { flexDirection: 'row', gap: space.small },
-  cell: { ...BOX, flex: 1, height: CELL, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  digit: { fontFamily: MEDIUM, fontSize: 24, color: color.text },
-  caret: { width: 2, height: 26, borderRadius: 1, backgroundColor: color.text },
-  hidden: { ...StyleSheet.absoluteFill, opacity: 0.01 }, // not 0, which some phones take as not there and skip for autofill
   sent: { marginTop: layout.heading, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
-  box: { ...BOX, height: layout.button, paddingHorizontal: 20, borderRadius: layout.button / 2, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  boxText: { flex: 1, height: '100%', fontFamily: font.text, fontSize: 16, color: color.text },
-  prefix: { fontFamily: font.text, fontSize: 16, color: color.secondary },
-  divider: { width: 1, height: 20, backgroundColor: stoneAt(0.24) },
   joinRow: { marginTop: layout.block, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.small },
   ask: { fontFamily: font.text, fontSize: 14, color: color.secondary },
   noInvite: { marginTop: layout.heading, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary, textAlign: 'center' },
