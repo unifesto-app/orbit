@@ -56,7 +56,8 @@ export const TAB_ICONS = {
   search: { icon: require('../assets/tabs/search.png'), on: require('../assets/tabs/search-on.png') },
 } as const;
 
-/** The tabs layout: the open tab's screen under a glass capsule of `tabs`, with the chat orb beside it if `orb`. */
+/** The tabs layout: the open tab's screen under a glass capsule of `tabs`, with the chat orb beside it if `orb`.
+ * Pass `tabs` as a constant: a new array each render rebuilds the drag handler, mid-drag too. */
 export function GlassTabs({ tabs, orb }: { tabs: readonly Tab[]; orb?: TabsOrb }) {
   const insets = useSafeAreaInsets();
   const bottom = barBottom(insets.bottom, Platform.OS === 'ios');

@@ -16,7 +16,7 @@ const sharp = require('sharp');
 const path = require('path');
 const { palette: P } = require(path.join(__dirname, '..', '..', 'tokens', 'tokens.json'));
 
-const PT = 44; // DISC in src/app/(tabs)/_layout.tsx
+const PT = 44; // DISC in mobile/src/tabs.tsx
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 // Degrees round the centre, clockwise from the right; the last stop meets the first, so there's no seam.
 const SWEEP = [
