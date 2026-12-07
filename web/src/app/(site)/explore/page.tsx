@@ -18,11 +18,11 @@ import { exploreHref, heading, narrowed, type Params, readParams, seo } from "./
 // tab bar's picker (`in`). Owner, 7 Dec: places have no price yet, so "From ₹…/hr" waits.
 
 // A category and a city are each a page search can find ("Comedy in Hyderabad", params.ts seo()). A view with words in
-// it, or whose list came back empty, stays out of the index; its links are still followed (8 Dec 2026).
+// it, or with nothing on, stays out of the index; its links are still followed (8 Dec 2026).
 export async function generateMetadata({ searchParams }: PageProps<"/explore">): Promise<Metadata> {
   const p = readParams(await searchParams);
   const { canonical, title, description } = seo(p);
-  const thin = !!p.q || (narrowed(p) && !(await search(p))?.events.length);
+  const thin = !!p.q || (await empty(p));
   return {
     title,
     description,
@@ -31,6 +31,18 @@ export async function generateMetadata({ searchParams }: PageProps<"/explore">):
     openGraph: { ...OPEN_GRAPH, url: canonical, title: `${title} · Orbit`, description },
     twitter: { card: "summary_large_image", site: X_HANDLE, title: `${title} · Orbit`, description },
   };
+}
+
+// Nothing on, by the same reads the page draws from: the results grid, or a city's This weekend and Places to play. A
+// read that failed (null) isn't "nothing on", so an API blip never takes a page out of the index.
+async function empty(p: Params): Promise<boolean> {
+  if (narrowed(p)) {
+    const r = await search(p);
+    return !!r && !r.events.length;
+  }
+  if (!p.in) return false;
+  const [wk, pl] = await Promise.all([search({ when: "weekend", in: p.in }), places(p.in)]);
+  return !!wk && !!pl && !wk.events.length && !pl.places.length;
 }
 
 // The fallback is the same page with nothing picked, so a chip or a category keeps the page in place while the list

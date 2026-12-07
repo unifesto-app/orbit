@@ -1,4 +1,4 @@
-import { categories, type EventCard } from "@orbit/contract";
+import type { EventCard } from "@orbit/contract";
 import type { MetadataRoute } from "next";
 import { connection } from "next/server";
 import { API_URL } from "./api";
@@ -16,7 +16,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE}/privacy`, lastModified: "2026-12-06", changeFrequency: "yearly", priority: 0.3 },
     { url: `${SITE}/careers`, lastModified: "2026-11-22", changeFrequency: "weekly", priority: 0.5 },
     { url: `${SITE}/for-hosts`, lastModified: "2026-12-07", changeFrequency: "monthly", priority: 0.6 },
-    ...categories.map((c) => explore(query({ category: c.slug }))),
     ...(await listed()),
   ];
 }
@@ -27,8 +26,8 @@ const explore = (qs: string) => ({ url: xml(`${SITE}/explore?${qs}`), changeFreq
 // Next writes <loc> as given (checked 8 Dec 2026, next 16.4.6), and a bare & makes the whole sitemap invalid XML.
 const xml = (url: string) => url.replaceAll("&", "&amp;");
 
-// From /public/discover, 100 a list at most; a failed read leaves only the pages above. Each city with a public event,
-// and each category in it, is an Explore view with something on.
+// From /public/discover, 100 a list at most; a failed read leaves only the pages above. Each category and city with a
+// public event, and each category in a city, is an Explore view with something on; an empty one would be noindexed.
 async function listed(): Promise<MetadataRoute.Sitemap> {
   await connection();
   const res = await fetch(`${API_URL}/public/discover`, { signal: AbortSignal.timeout(3000) }).catch(() => null);
@@ -38,9 +37,9 @@ async function listed(): Promise<MetadataRoute.Sitemap> {
   const views = new Set<string>();
   for (const e of events) {
     const p = readParams({ category: e.category ?? undefined, in: e.place?.city });
-    if (!p.in) continue;
-    views.add(query({ in: p.in }));
-    if (p.category) views.add(query(p));
+    if (p.category) views.add(query({ category: p.category }));
+    if (p.in) views.add(query({ in: p.in }));
+    if (p.category && p.in) views.add(query(p));
   }
   return [
     ...[...views].map(explore),

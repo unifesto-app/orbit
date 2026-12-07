@@ -18,6 +18,6 @@ async function read<T>(path: string): Promise<T | null> {
 const searched = cache((qs: string) => read<{ events: EventCard[]; hosts: HostCard[] }>(`/public/search?${qs}`));
 export const search = (p: Params) => searched(query(p));
 
-/** Places to play, in the city if one is picked. */
-export const places = (city: string | undefined) =>
-  read<{ places: PlaceCard[] }>(`/public/places${city ? `?${new URLSearchParams({ in: city })}` : ""}`);
+/** Places to play, in the city if one is picked. Once per request too, keyed on the city ("" for none). */
+const placed = cache((city: string) => read<{ places: PlaceCard[] }>(`/public/places${city ? `?${new URLSearchParams({ in: city })}` : ""}`));
+export const places = (city: string | undefined) => placed(city ?? "");
