@@ -1415,13 +1415,21 @@ test("a payout ask tells each holder of Money once (never the asker, or anyone o
   assert.ok((await audits("payouts.request")).includes(ask.body.id)); // the audit row stays
 });
 
-test("a refund that fails tells each holder of Money once, whichever way it fails and however often it's retried", async () => {
+test("a failed refund tells each holder of Money once a day per event, and a send's first throw not at all", async () => {
+  // From 10:00 India time, so the hours below stay inside one India day.
+  t.tick(DAY - ((t.now() + 330 * MIN) % DAY) + 10 * HOUR);
   const a = await join(), b = await join(), boss = await join(), other = await join(), hostsOnly = await join(), review = await reviewer();
   for (const u of [boss, other]) await give(u, "money");
   await give(hostsOnly, "hosts");
   for (const u of [boss, other, hostsOnly, b, review]) await mail(u);
   const { o } = await bought(a, b);
-  const id = (await paymentOf(o.orderId)).id;
+  const pay = await paymentOf(o.orderId);
+  const id = pay.id;
+  // This event's notices for `other` (the poller may retry older tests' refunds too, each new to this holder).
+  const mine = async () =>
+    (await t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, other.me.id), eq(inboxItems.kind, "staffRefundFailed"))))
+      .filter((i) => i.dedupeKey.includes(`:refund:${pay.eventId}:`))
+      .map((i) => i.text);
 
   // Razorpay says it failed (markRefund), twice: one notice.
   const made = await as(boss)("POST", `/galaxy/money/payments/${id}/refund`, { amountPaise: 500, reason: "Seat was broken" });
@@ -1431,22 +1439,32 @@ test("a refund that fails tells each holder of Money once, whichever way it fail
   assert.equal(await hook("refund.failed", { refund: { entity: first } }), 200);
   const got = await t.got(other.me.id, "staffRefundFailed");
   assert.deepEqual([got.inbox, got.email, got.rows], [1, 1, 2]);
-  assert.deepEqual(got.text, ["A refund of ₹5 on Open Mic Night failed."]);
+  assert.deepEqual(got.text, ["Refunds on Open Mic Night are failing."]);
   assert.equal((await t.got(boss.me.id, "staffRefundFailed")).inbox, 1);
   for (const u of [hostsOnly, b, review, a]) assert.equal((await t.got(u.me.id, "staffRefundFailed")).rows, 0);
 
-  // The send itself fails (sendRefund's catch), then again on the hourly retry: one notice for that refund too.
+  // Another refund on the same event failing the same day: still one.
+  const second = await as(boss)("POST", `/galaxy/money/payments/${id}/refund`, { amountPaise: 400, reason: "Seat was broken" });
+  const rz2 = rzState.refunds.find((x) => x.receipt === second.body.id)!;
+  rz2.status = "failed";
+  assert.equal(await hook("refund.failed", { refund: { entity: rz2 } }), 200);
+  assert.deepEqual(await mine(), ["Refunds on Open Mic Night are failing."]);
+
+  // The next India day, the send itself throws (sendRefund's catch): nothing on the first try, one notice once the
+  // hourly retry fails too, and no more after that.
+  t.tick(DAY);
   rzState.refundFails = true;
   try {
     const down = await as(boss)("POST", `/galaxy/money/payments/${id}/refund`, { amountPaise: 300, reason: "Seat was broken" });
     assert.equal(down.body.status, "failed");
-    assert.equal((await t.got(other.me.id, "staffRefundFailed")).inbox, 2);
+    assert.equal((await mine()).length, 1);
     t.tick(HOUR + MIN);
     await pollPayments({ db: t.db, rz, notify: t.notify, now: t.now() });
     assert.equal((await t.db.select().from(refunds).where(eq(refunds.id, down.body.id)))[0]!.attempts, 2);
-    // Once for this refund (the poller may retry older tests' refunds too, each new to this holder).
-    const mine = await t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, other.me.id), eq(inboxItems.dedupeKey, `staffRefundFailed:${other.me.id}:refund:${down.body.id}`)));
-    assert.deepEqual(mine.map((i) => i.text), ["A refund of ₹3 on Open Mic Night failed."]);
+    assert.equal((await mine()).length, 2);
+    t.tick(HOUR + MIN);
+    await pollPayments({ db: t.db, rz, notify: t.notify, now: t.now() });
+    assert.equal((await mine()).length, 2);
 
     // A failed notice: the refund is still made and marked failed.
     const undo = await t.breakStaffInbox();

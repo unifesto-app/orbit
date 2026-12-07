@@ -21,6 +21,7 @@ import type { Razorpay, RzPayment, RzRefund } from "./razorpay.ts";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
+const IST = 330 * MIN; // India time, fixed UTC+5:30: a failed-refund notice's day
 const ORDER_LIFE = 30 * MIN; // an order nobody paid is expired after this
 const POLL_AFTER = 5 * MIN; // the poller asks Razorpay about orders older than this
 const RETRY_FOR = 24 * HOUR; // a failed refund retries hourly for this long, then waits for staff in Galaxy
@@ -185,16 +186,18 @@ export async function markRefund(db: Db, notify: Notify, refundId: string, rz: P
   });
   if (failed) await refundFailedNotice(db, notify, refundId, now);
 }
-// Holders of Money hear of a failed refund once, ever (HQ PR 17): the key holds through the hourly retries and Galaxy's.
+// Holders of Money hear of a failed refund (HQ PR 17) once: the key holds through the hourly retries and Galaxy's. An
+// event's refunds share one a day (India time), so a cancelled event's hundreds failing together tell them once.
 const refundFailedNotice = async (db: Db, notify: Notify, refundId: string, now: number) => {
   try {
     const [r] = await db
-      .select({ amountPaise: refunds.amountPaise, title: events.title })
+      .select({ amountPaise: refunds.amountPaise, title: events.title, eventId: events.id })
       .from(refunds)
       .innerJoin(payments, eq(payments.id, refunds.paymentId))
       .leftJoin(events, eq(events.id, payments.eventId))
       .where(eq(refunds.id, refundId));
-    if (r) await tellQueue(db, notify, "money", "staffRefundFailed", { title: r.title, amountPaise: r.amountPaise }, `refund:${refundId}`, new Date(now));
+    const key = r?.eventId ? `refund:${r.eventId}:${new Date(now + IST).toISOString().slice(0, 10)}` : `refund:${refundId}`;
+    if (r) await tellQueue(db, notify, "money", "staffRefundFailed", { title: r.title, amountPaise: r.amountPaise }, key, new Date(now));
   } catch (e) {
     console.error(`[notify] staffRefundFailed not sent to staff (${(e as { code?: string })?.code ?? "error"})`);
   }
@@ -235,7 +238,8 @@ export async function sendRefund(db: Db, rz: Razorpay, notify: Notify, refundId:
       .set({ status: "failed", nextAttemptAt: retryAt(r.createdAt, now), updatedAt: new Date(now) })
       .where(and(eq(refunds.id, r.id), inArray(refunds.status, ["requested", "failed"])))
       .returning({ id: refunds.id });
-    if (moved.length) await refundFailedNotice(db, notify, r.id, now);
+    // From the second try on: a first try's blip (a timeout asking Razorpay) is tried again within the hour anyway.
+    if (moved.length && r.attempts >= 2) await refundFailedNotice(db, notify, r.id, now);
   }
 }
 

@@ -32,9 +32,9 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
   const auth = signedIn(db, secret, now);
   const at = () => new Date(now());
   const mineWaiting = (userId: string) => and(eq(eventRequests.userId, userId), inArray(eventRequests.status, WAITING));
-  // Holders of Hosts hear of a request waiting (HQ PR 17), the requester aside; the request's proposed names only.
-  const tellHosts = (r: Row, again: boolean, key: string) =>
-    tellQueue(db, notify, "hosts", "staffNewRequest", { name: r.host.name, title: r.event?.title ?? null, startsAt: r.event?.startsAt ?? null, again }, key, at(), (id) => id === r.userId);
+  // Holders of Hosts hear of a request waiting (HQ PR 17), the requester aside. Nothing the requester typed: it would go
+  // by email and to lock screens before staff saw it.
+  const tellHosts = (r: Row, again: boolean, key: string) => tellQueue(db, notify, "hosts", "staffNewRequest", { again }, key, at(), (id) => id === r.userId);
 
   // ---------- The requester ----------
 

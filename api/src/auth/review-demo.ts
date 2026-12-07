@@ -39,7 +39,7 @@ const series = (at: number, counts: number[]): DayCount[] => last30(at).map((day
 // HQ's inbox (GET /me/inbox?app=hq, me-notifications.ts): staff notices over the last few days, worded as the real rows
 // are (inboxFor), with made-up data and no names. Newest first; the first four unread.
 const NOTICES: [ago: number, kind: NoticeKind, data: Record<string, unknown>][] = [
-  [8 * 60_000, "staffNewRequest", { name: "The Daily Grind", title: "Open Mic Night", startsAt: "2026-12-20T13:30:00.000Z", again: false }],
+  [8 * 60_000, "staffNewRequest", { again: false }],
   [25 * 60_000, "staffRiskyAction", { action: "people.suspend", reason: "Repeated fake bookings" }],
   [70 * 60_000, "staffNewSupport", { app: "orbit" }],
   [2 * 3_600_000, "broadcastWaiting", { title: "New this weekend", audienceCount: 4_210 }],

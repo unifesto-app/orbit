@@ -163,7 +163,8 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     line: `${str(d.failed)} of ${str(d.total)} ${d.channel === "push" ? "pushes" : "emails"} failed in the last hour. See Sentry and the provider’s status page.`,
   }),
   // Staff queue notices (HQ build plan PR 17, roles/access.ts tellQueue). They travel by email and push, so never a
-  // person's name, contact or message: only a proposed host name, an event's title, a host's name. Subjects take no vars.
+  // person's name, contact or message, nor anything a request's sender typed before staff saw it: only an existing
+  // event's title or host's name. Subjects take no vars.
   staffNewRequest: (d) => ({ subject: d.again ? "An event request came back" : "A new event request", line: `${QUEUE.staffNewRequest(d)} Answer it in HQ, Hosts, Requests.` }),
   staffNewSupport: (d) => ({ subject: "A new support message", line: QUEUE.staffNewSupport(d) }),
   staffNewReport: (d) => ({ subject: "A new report", line: QUEUE.staffNewReport(d) }),
@@ -186,16 +187,12 @@ const R: Record<string, Var> = { reason: ["It broke the house rules"] };
 const SUPPORT_APP: Record<string, string> = { orbit: "the Orbit app", launch: "Orbit Event Partner", station: "Orbit Play Partner" };
 const REASON: Record<string, string> = { misleading: "misleading", scam: "a scam", unsafe: "unsafe", offensive: "offensive", spam: "spam", other: "another reason" };
 const QUEUE = {
-  staffNewRequest: (d: Data) =>
-    d.again
-      ? `${str(d.name)} sent their request again with the changes.`
-      : d.title
-        ? `${str(d.name)} asked to host ${str(d.title)}, ${day(d.startsAt)}.`
-        : `${str(d.name)} asked to host on Orbit.`,
+  staffNewRequest: (d: Data) => (d.again ? "An event request came back with the changes." : "A new event request is waiting."),
   staffNewSupport: (d: Data) => `A new message on Help from ${SUPPORT_APP[str(d.app)] ?? "the Orbit app"} is waiting.`,
   staffNewReport: (d: Data) => `${d.about === "person" ? `Someone in the room for ${str(d.title)}` : str(d.title)} was reported: ${REASON[str(d.reason)] ?? "another reason"}.`,
   staffPayoutAsked: (d: Data) => `${str(d.name)} asked for a payout of ${rupees(d.amountPaise)}${d.title ? ` for ${str(d.title)}` : ""}.`,
-  staffRefundFailed: (d: Data) => `A refund of ${rupees(d.amountPaise)}${d.title ? ` on ${str(d.title)}` : ""} failed.`,
+  // One a day per event (payments/routes.ts refundFailedNotice), so an event's refunds failing together tell staff once.
+  staffRefundFailed: (d: Data) => (d.title ? `Refunds on ${str(d.title)} are failing.` : `A refund of ${rupees(d.amountPaise)} failed.`),
 };
 const T: Record<string, Var> = { title: ["Open Mic Night"] };
 const SOON = "2026-12-05T13:30:00.000Z"; // 5 Dec, 7:00 pm in India
@@ -245,7 +242,7 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   staffHeavyPaging: { pages: [42] },
   broadcastWaiting: { title: ["New this weekend"], audienceCount: [4210] },
   providerFailing: { channel: ["push"], failed: [12], total: [40] },
-  staffNewRequest: { name: ["The Daily Grind"], ...T, startsAt: [SOON, day], again: [false] },
+  staffNewRequest: { again: [false] },
   staffNewSupport: { app: ["orbit", (v) => SUPPORT_APP[str(v)] ?? str(v)] },
   staffNewReport: { about: ["event"], ...T, reason: ["misleading", (v) => REASON[str(v)] ?? str(v)] },
   staffPayoutAsked: { name: ["Open Mic Club"], ...T, amountPaise: [1250000, rupees] },
@@ -256,7 +253,6 @@ export const varsOf = (kind: string) => VARS[kind as NoticeKind] ?? {};
 // The staff queue kinds' names and titles too (their subjects take no vars).
 export const SUBJECT_OFF: Partial<Record<NoticeKind, readonly string[]>> = {
   teamInvite: ["hostName"],
-  staffNewRequest: ["name", "title"],
   staffNewReport: ["title"],
   staffPayoutAsked: ["name", "title"],
   staffRefundFailed: ["title"],
@@ -279,7 +275,7 @@ const BRANCHES: Partial<Record<NoticeKind, readonly Channel[]>> = {
   bankChecked: ALL, // verified or not
   orbitNews: ALL, // a broadcast's words are its own title and text
   orbitNotice: ALL,
-  staffNewRequest: ALL, // with an event or none, or sent again
+  staffNewRequest: ALL, // new, or sent again
   staffNewReport: ALL, // a person, or an event or host
   staffPayoutAsked: ALL, // for an event or not
   staffRefundFailed: ALL, // with a title or not

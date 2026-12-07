@@ -153,8 +153,8 @@ export const tell = async (notify: Notify, ids: string[], kind: NoticeKind, data
   for (const userId of ids) await notify({ to: { userId }, kind, data, key });
 };
 // A staff queue notice (HQ build plan PR 17), sent after the action committed, to each holder of `f` that `skip` leaves.
-// It never throws: a failure is logged (the kind and the error code only) and the action stands. `key` makes a retry a
-// no-op (the notifier's dedupe key, per holder).
+// It never throws: a failure is logged (the kind and the error code only) and the action stands; a `skip` that fails for
+// one holder leaves that holder out, not the rest. `key` makes a retry a no-op (the notifier's dedupe key, per holder).
 export const tellQueue = async (
   db: Db,
   notify: Notify,
@@ -165,14 +165,23 @@ export const tellQueue = async (
   at: Date,
   skip?: (id: string) => boolean | Promise<boolean>,
 ) => {
-  try {
-    for (const userId of await holdersOf(db, f, at)) {
-      if (skip && (await skip(userId))) continue;
-      await notify({ to: { userId }, kind, data, key }); // no tx: the notifier runs and catches its own
-    }
-  } catch (e) {
+  const failed = (e: unknown) => {
     const err = e as { code?: string; cause?: { code?: string } };
     console.error(`[notify] ${kind} not sent to staff (${err?.cause?.code ?? err?.code ?? "error"})`);
+  };
+  let ids: string[];
+  try {
+    ids = await holdersOf(db, f, at);
+  } catch (e) {
+    return failed(e);
+  }
+  for (const userId of ids) {
+    try {
+      if (skip && (await skip(userId))) continue;
+      await notify({ to: { userId }, kind, data, key }); // no tx: the notifier runs and catches its own
+    } catch (e) {
+      failed(e);
+    }
   }
 };
 

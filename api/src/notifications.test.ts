@@ -481,9 +481,10 @@ test("staff kinds push to a holder's live HQ device", async () => {
 test("staff queue kinds' lines: every branch, plain, no ids", () => {
   const SOON = "2026-12-13T13:30:00.000Z"; // 13 Dec, 7 pm in India
   const lines: [NoticeKind, Record<string, unknown>, string][] = [
-    ["staffNewRequest", { name: "The Daily Grind", title: "Open Mic Night", startsAt: SOON, again: false }, "The Daily Grind asked to host Open Mic Night, 13 Dec."],
-    ["staffNewRequest", { name: "Corner Courts", title: null, startsAt: null, again: false }, "Corner Courts asked to host on Orbit."],
-    ["staffNewRequest", { name: "The Daily Grind", title: "Open Mic Night", startsAt: SOON, again: true }, "The Daily Grind sent their request again with the changes."],
+    ["staffNewRequest", { again: false }, "A new event request is waiting."],
+    // Nothing the requester typed, even when a payload carries it.
+    ["staffNewRequest", { name: "Riya Kapoor +919876543210", title: "Visit evil.example", again: false }, "A new event request is waiting."],
+    ["staffNewRequest", { again: true }, "An event request came back with the changes."],
     ["staffNewSupport", { app: "orbit" }, "A new message on Help from the Orbit app is waiting."],
     ["staffNewSupport", { app: "launch" }, "A new message on Help from Orbit Event Partner is waiting."],
     ["staffNewSupport", { app: "station" }, "A new message on Help from Orbit Play Partner is waiting."],
@@ -492,7 +493,7 @@ test("staff queue kinds' lines: every branch, plain, no ids", () => {
     ["staffNewReport", { about: "person", title: "Founders Meetup", reason: "other" }, "Someone in the room for Founders Meetup was reported: another reason."],
     ["staffPayoutAsked", { name: "Open Mic Club", title: "Open Mic Night", amountPaise: 1_250_000 }, "Open Mic Club asked for a payout of ₹12,500 for Open Mic Night."],
     ["staffPayoutAsked", { name: "Corner Courts", title: null, amountPaise: 1_250_000 }, "Corner Courts asked for a payout of ₹12,500."],
-    ["staffRefundFailed", { title: "Open Mic Night", amountPaise: 120_000 }, "A refund of ₹1,200 on Open Mic Night failed."],
+    ["staffRefundFailed", { title: "Open Mic Night", amountPaise: 120_000 }, "Refunds on Open Mic Night are failing."],
     ["staffRefundFailed", { title: null, amountPaise: 120_000 }, "A refund of ₹1,200 failed."],
   ];
   for (const [kind, data, text] of lines) {
@@ -505,7 +506,7 @@ test("staff queue kinds' lines: every branch, plain, no ids", () => {
   assert.match(emailFor("staffRefundFailed", lines[11]![1]).text, /send it again from HQ, Money, Refunds/);
 });
 
-test("tellQueue never throws: a notify that throws, a holders read that fails", async () => {
+test("tellQueue never throws: a notify that throws, a holders read that fails, a skip that fails for one holder", async () => {
   const a = await join(true);
   await t.db.insert(staffGrants).values({ userId: a.me.id, roleId: t.roles.money, addedBy: a.me.id, addedAt: new Date(t.now() - DAY), startsAt: new Date(t.now() - DAY) });
   const at = new Date(t.now());
@@ -514,6 +515,16 @@ test("tellQueue never throws: a notify that throws, a holders read that fails", 
   const broken = { select: () => { throw new Error("db down"); } } as unknown as typeof t.db;
   await tellQueue(broken, t.notify, "money", "staffRefundFailed", {}, "k", at);
   assert.equal((await rows("staffRefundFailed")).length, 0);
+  // A skip that fails for one holder leaves that holder out, not the rest.
+  const c = await join(true);
+  await t.db.insert(staffGrants).values({ userId: c.me.id, roleId: t.roles.money, addedBy: c.me.id, addedAt: new Date(t.now() - DAY), startsAt: new Date(t.now() - DAY) });
+  const failsForA = (id: string) => {
+    if (id === a.me.id) throw new Error("read down");
+    return false;
+  };
+  await tellQueue(t.db, t.notify, "money", "staffRefundFailed", { title: null, amountPaise: 500 }, "one", at, failsForA);
+  const told = async (id: string) => (await inbox(id)).filter((i) => i.kind === "staffRefundFailed").length;
+  assert.deepEqual([await told(a.me.id), await told(c.me.id)], [0, 1]);
   // And the same key twice: one notice.
   await tellQueue(t.db, t.notify, "money", "staffRefundFailed", { title: null, amountPaise: 500 }, "k", at);
   await tellQueue(t.db, t.notify, "money", "staffRefundFailed", { title: null, amountPaise: 500 }, "k", at);

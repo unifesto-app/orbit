@@ -90,6 +90,7 @@ export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: 
   const breakStaffInbox = async () => {
     await db.execute(sql`create or replace function test_no_staff() returns trigger language plpgsql as $$ begin
       if new.kind like 'staff%' then raise exception 'no staff notices'; end if; return new; end $$`);
+    await db.execute(sql`drop trigger if exists test_no_staff on inbox_items`);
     await db.execute(sql`create trigger test_no_staff before insert on inbox_items for each row execute function test_no_staff()`);
     return () => db.execute(sql`drop trigger test_no_staff on inbox_items`);
   };

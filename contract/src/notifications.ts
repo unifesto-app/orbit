@@ -225,7 +225,7 @@ export const KINDS = {
   broadcastWaiting: staff(["title", "audienceCount"]),
   providerFailing: staff(),
   // Galaxy staff: a queue item waiting, to the holders of its feature (roles/access.ts tellQueue)
-  staffNewRequest: staff(["name", "title", "startsAt", "again"]), // hosts
+  staffNewRequest: staff(["again"]), // hosts; nothing the requester typed (it would reach lock screens unvetted)
   staffNewSupport: staff(["app"]), // queues
   staffNewReport: staff(["about", "title", "reason"]), // queues
   staffPayoutAsked: staff(["name", "title", "amountPaise"]), // money

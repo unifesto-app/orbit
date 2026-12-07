@@ -98,7 +98,7 @@ export function supportRoutes({ db, store, notify, secret, now = Date.now }: Dep
       });
       if (sent) {
         // Never the message itself: it would travel by email and push.
-        if (sent.waiting) await tellQueue(db, notify, "queues", "staffNewSupport", { app: b.app }, sent.messageId, at(), (id) => id === userId);
+        if (sent.waiting) await tellQueue(db, notify, "queues", "staffNewSupport", { app: b.app }, `support:${sent.messageId}`, at(), (id) => id === userId);
         return c.json({ threadId: sent.threadId }, 201);
       }
     }

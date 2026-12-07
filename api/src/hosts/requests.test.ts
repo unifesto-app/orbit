@@ -336,7 +336,7 @@ test("a request sent, and sent again after changes, tells each holder of Hosts o
   const startsAt = new Date(Date.UTC(2027, 0, 13, 13, 30)).toISOString(); // 13 Jan, 7 pm in India
   const sent = await as(self)("POST", "/event-requests", { host: { ...host, name: "The Daily Grind" }, event: { ...event, startsAt } });
   assert.equal(sent.status, 201);
-  assert.deepEqual(await t.got(st.me.id, "staffNewRequest"), { inbox: 1, email: 1, rows: 2, text: ["The Daily Grind asked to host Open Mic Night, 13 Jan."] });
+  assert.deepEqual(await t.got(st.me.id, "staffNewRequest"), { inbox: 1, email: 1, rows: 2, text: ["A new event request is waiting."] }); // nothing the requester typed
   for (const u of [self, plain, review, other]) assert.equal((await t.got(u.me.id, "staffNewRequest")).rows, 0);
 
   assert.equal((await as(st)("POST", `/galaxy/event-requests/${sent.body.id}/changes`, { reason: "Add the area" })).status, 200);
@@ -344,7 +344,7 @@ test("a request sent, and sent again after changes, tells each holder of Hosts o
   assert.equal((await as(self)("PATCH", "/me/event-request", { host: { ...host, name: "The Daily Grind" }, event: { ...event, startsAt } })).status, 200);
   const again = await t.got(st.me.id, "staffNewRequest");
   assert.equal(again.inbox, 2);
-  assert.ok(again.text.includes("The Daily Grind sent their request again with the changes."));
+  assert.ok(again.text.includes("An event request came back with the changes."));
   assert.equal((await t.got(self.me.id, "staffNewRequest")).rows, 0);
 
   // A failed notice: the request still goes.
