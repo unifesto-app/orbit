@@ -104,8 +104,9 @@ export default function Home() {
               style={({ pressed }) => pressed && ui.pressed}
             >
               <Glass tint={DARK_TINT} style={ui.round}>
-                <Svg width={18} height={18} viewBox="0 0 20 20">
-                  <Path d="M10 2a5.5 5.5 0 0 0-5.5 5.5v3.2L3 13.5h14l-1.5-2.8V7.5A5.5 5.5 0 0 0 10 2ZM7.8 15h4.4a2.2 2.2 0 0 1-4.4 0Z" fill={color.text} />
+                <Svg width={20} height={20} viewBox="0 0 20 20">
+                  <Path d="M10 2.75a5 5 0 0 0-5 5v3.1l-1.5 2.4h13l-1.5-2.4v-3.1a5 5 0 0 0-5-5Z" fill="none" stroke={color.text} strokeWidth={1.6} strokeLinejoin="round" />
+                  <Path d="M8 16a2.1 2.1 0 0 0 4 0" fill="none" stroke={color.text} strokeWidth={1.6} strokeLinecap="round" />
                 </Svg>
                 {unread > 0 && <View style={s.dot} />}
               </Glass>
