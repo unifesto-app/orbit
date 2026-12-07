@@ -1,0 +1,25 @@
+"use server";
+
+import { ask, isOut } from "../../../../account";
+import { isId } from "../../../../session";
+import type { Toggle } from "../../../toggle";
+
+// Follow on a host's page (owner, 7 Dec 2026: "Build Follow now"): the app's Follow, for whoever is signed in. As Save
+// (event/[slug]/actions.ts), proxy.ts renews the session for these posts only.
+
+// ponytail: reads every host they follow to find one; the host's own read (/public/hosts/:slug with the token says
+// `following`) if that list gets long.
+export async function followingNow(hostId: string): Promise<Toggle> {
+  if (!isId(hostId)) return { out: false, on: false };
+  const r = await ask<{ id: string }[]>("GET", "/me/follows");
+  if (!r || isOut(r)) return { out: true };
+  return { out: false, on: r.ok && r.data.some((h) => h.id === hostId) };
+}
+
+// Followed, or not. An error keeps the button as it was.
+export async function setFollowing(hostId: string, on: boolean): Promise<Toggle> {
+  if (!isId(hostId) || typeof on !== "boolean") return { out: false, on: false };
+  const r = await ask<unknown>(on ? "POST" : "DELETE", `/hosts/${hostId}/follow`);
+  if (!r || isOut(r)) return { out: true };
+  return r.ok ? { out: false, on } : { out: false, on: !on, error: r.error.message };
+}

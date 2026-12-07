@@ -39,7 +39,9 @@ export const config = {
   matcher: [
     "/account",
     "/account/:path*",
-    // Only a Server Action carries next-action; a signed-out one runs without a token (above) and Save says to sign in.
+    // Only a Server Action carries next-action (Save, Follow); a signed-out one runs without a token (above) and the
+    // button says to sign in.
     { source: "/event/:slug", has: [{ type: "header", key: "next-action" }] },
+    { source: "/h/:slug", has: [{ type: "header", key: "next-action" }] },
   ],
 };

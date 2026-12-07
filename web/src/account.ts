@@ -4,7 +4,7 @@ import { ACCESS, apiFetch, type Result } from "./session";
 
 // A call to the Orbit API as whoever is signed in, from the account page or a Server Action (the Console's src/api.ts).
 // proxy.ts has already renewed the access token. Null without one.
-export async function ask<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<Result<T> | null> {
+export async function ask<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<Result<T> | null> {
   const access = (await cookies()).get(ACCESS)?.value;
   if (!access) return null;
   return apiFetch<T>(method, path, { body, access, xff: (await headers()).get("x-forwarded-for") });

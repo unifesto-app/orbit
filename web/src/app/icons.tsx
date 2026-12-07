@@ -31,3 +31,10 @@ export function Icon({ name, size = 20, filled }: { name: IconName; size?: numbe
     </svg>
   );
 }
+
+// The verified badge beside a host's name, in the accent.
+export const Verified = ({ size = 18 }: { size?: number }) => (
+  <span role="img" aria-label="Verified" style={{ display: "inline-flex", color: "var(--orbit-accent)" }}>
+    <Icon name="verified" size={size} />
+  </span>
+);

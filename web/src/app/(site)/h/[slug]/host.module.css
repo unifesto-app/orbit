@@ -1,0 +1,151 @@
+/* A host's page in the redesign's look (heyorbit.in redesign, 7 Dec 2026: the Host artboard). Tokens only; the panel's
+   head, facts, buttons and Coming up are the event page's own (event/[slug]/event.module.css). */
+
+/* The banner, and the panel beside it sitting on its foot */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 64px;
+  align-items: end;
+  padding: 24px 0 96px;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+/* The name's last word and the badge move to a new line together; a word too long for the line still breaks. */
+.keep {
+  display: inline-block;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  display: inline-block;
+  vertical-align: -3px;
+}
+
+.meta {
+  font-size: 16px;
+  color: var(--orbit-text-2);
+}
+
+.follow {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.big {
+  flex: 1;
+  min-height: 52px;
+  font-size: 16px;
+}
+
+.home {
+  font-size: 14px;
+  color: var(--orbit-text-2);
+}
+
+/* About and Past events, side by side */
+.duo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 64px;
+  padding-bottom: 32px;
+}
+
+.duo h2 {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 32px;
+  line-height: 1.2;
+}
+
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 620px;
+}
+
+.about h2 {
+  margin-bottom: 8px;
+}
+
+.about p {
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.about p + p {
+  color: var(--orbit-text-2);
+}
+
+.past {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.past h2 {
+  margin-bottom: 16px;
+}
+
+/* A past event: its picture small, then its title and day. The title takes the underline (doubled to outrank the
+   shell's link hover). */
+.row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  padding: 8px 0;
+}
+
+.row.row:hover {
+  text-decoration: none;
+}
+
+.row:hover .title {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.title {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 17px;
+  line-height: 1.3;
+}
+
+@media (max-width: 720px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  /* Full-bleed, square-cornered, as drawn */
+  .hero .banner {
+    margin: 0 -20px;
+    border-radius: 0;
+  }
+
+  .hero .panel h1 {
+    font-size: 30px;
+  }
+
+  .duo {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 56px;
+  }
+
+  .duo h2 {
+    font-size: 24px;
+  }
+
+  .row {
+    grid-template-columns: 80px minmax(0, 1fr);
+  }
+}

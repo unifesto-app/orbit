@@ -1,6 +1,7 @@
 "use server";
 
 import type { MySaves } from "@orbit/contract";
+import type { Toggle } from "../../../toggle";
 import { ask, isOut } from "../../../../account";
 import { isId } from "../../../../session";
 
@@ -8,21 +9,20 @@ import { isId } from "../../../../session";
 // signed in. A Server Action posts to the page's own address, and proxy.ts renews the session for those posts only, so
 // the page itself is the same for everyone and stays cached. `out`: nobody is signed in, or the API no longer takes the
 // session; the star then sends them to sign in.
-export type SaveState = { out: true } | { out: false; saved: boolean; error?: string };
 
 // ponytail: reads every save (with its card) to find one, at most the API's 1,000; a per-event read in the API if that
 // gets slow.
-export async function savedNow(eventId: string): Promise<SaveState> {
-  if (!isId(eventId)) return { out: false, saved: false };
+export async function savedNow(eventId: string): Promise<Toggle> {
+  if (!isId(eventId)) return { out: false, on: false };
   const r = await ask<MySaves>("GET", "/me/saves");
   if (!r || isOut(r)) return { out: true };
-  return { out: false, saved: r.ok && r.data.saved.some((s) => s.eventId === eventId) };
+  return { out: false, on: r.ok && r.data.saved.some((s) => s.eventId === eventId) };
 }
 
 // Saved on, or off (off is the app's unsave: out of every list too). An error keeps the star as it was.
-export async function setSaved(eventId: string, on: boolean): Promise<SaveState> {
-  if (!isId(eventId) || typeof on !== "boolean") return { out: false, saved: false };
+export async function setSaved(eventId: string, on: boolean): Promise<Toggle> {
+  if (!isId(eventId) || typeof on !== "boolean") return { out: false, on: false };
   const r = on ? await ask<null>("PUT", `/me/saves/${eventId}`) : await ask<null>("POST", "/me/saves/remove", { eventIds: [eventId] });
   if (!r || isOut(r)) return { out: true };
-  return r.ok ? { out: false, saved: on } : { out: false, saved: !on, error: r.error.message };
+  return r.ok ? { out: false, on } : { out: false, on: !on, error: r.error.message };
 }
