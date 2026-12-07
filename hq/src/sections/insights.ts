@@ -35,18 +35,25 @@ export function heatRows(days: { day: string; count: number }[]): HeatRow[] {
   });
 }
 
+/** A share above 0 that rounds to 0 is "<1%", so a platform that's there never reads as none. */
+const pctOf = (share: number) => {
+  const pct = Math.round(share * 100);
+  return pct === 0 && share > 0 ? '<1%' : `${pct}%`;
+};
+
 export function insights(d: DashboardStats, a?: AnalyticsStats | null): SectionModel {
   const { people, website } = d;
   const active = people?.active;
   const today = active ? whole(active.day) : '';
   const blocks: Block[] = [];
   if (a) {
+    const actives = a.days.map((x) => (Number.isFinite(x.active) ? x.active : 0));
     if (a.days.length) {
       blocks.push({
         kind: 'heat',
         heading: 'By day',
         rows: heatRows(a.days.map((x) => ({ day: x.day, count: x.active }))),
-        label: 'People active each day, the last 30 days, a row a week',
+        label: `People active each day, the last 30 days, a row a week, from ${whole(Math.min(...actives))} to ${whole(Math.max(...actives))} a day`,
       });
     }
     const shown = a.platforms.filter((p) => p.count > 0);
@@ -55,7 +62,7 @@ export function insights(d: DashboardStats, a?: AnalyticsStats | null): SectionM
     const top = a.days.reduce<(typeof a.days)[number] | null>((b, x) => (!b || x.active >= b.active ? x : b), null);
     const busiest = top && top.active > 0 ? `${weekdayLabel(top.day)}, ${whole(top.active)} active.` : undefined;
     if (shown.length || busiest)
-      blocks.push({ kind: 'platforms', shares: shown.map((p) => ({ name: p.name, pct: `${Math.round((p.count / total) * 100)}%`, count: p.count })), ...(busiest && { busiest }) });
+      blocks.push({ kind: 'platforms', shares: shown.map((p) => ({ name: p.name, pct: pctOf(p.count / total), count: p.count })), ...(busiest && { busiest }) });
     const cohort = [...a.retention].reverse().find((c) => c.size > 0 && c.weeks[0] != null);
     if (cohort) {
       const share = cohort.weeks[0]!;

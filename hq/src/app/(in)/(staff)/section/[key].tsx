@@ -50,7 +50,9 @@ export default function SectionScreen() {
       </View>
     );
   }
-  const model = data && build(data, more.data);
+  // Insights fills in once: the spinner stays until the analytics read has answered too, whichever way it went.
+  const ready = data && !(k === 'insights' && more.loading);
+  const model = ready ? build(data, more.data) : null;
   const refresh = () => {
     setPulled(true);
     reload();
@@ -68,7 +70,9 @@ export default function SectionScreen() {
         <>
           {model.hero && <HeroNumber hero={model.hero} />}
           {model.graph && <GraphBlock graph={model.graph} />}
-          {more.error && !pulled && <Text style={ui.note}>Couldn’t load the by-day numbers. Pull down to try again.</Text>}
+          {more.error && !pulled && (
+            <Text style={ui.note}>{more.data ? 'Couldn’t refresh the by-day numbers. Pull down to try again.' : 'Couldn’t load the by-day numbers.'}</Text>
+          )}
           {model.blocks.map((b, i) => (
             <BlockView key={`${b.kind}-${i}`} block={b} />
           ))}
@@ -125,8 +129,9 @@ function GraphBlock({ graph }: { graph: Graph }) {
                   <Pressable
                     key={r}
                     onPress={() => setWeekOn(r === 'Week')}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: on }}
+                    hitSlop={{ top: 8, bottom: 8 }}
                     style={[s.range, on && s.rangeOn]}
                   >
                     <Text style={[s.rangeText, on && s.rangeTextOn]}>{r}</Text>

@@ -94,6 +94,7 @@ test('Insights with both answers', () => {
   assert.deepEqual(m.blocks.map((b) => b.kind), ['heat', 'platforms', 'gauge', 'stat']);
   const heat = m.blocks[0]!;
   assert.ok(heat.kind === 'heat' && heat.heading === 'By day' && heat.rows.length === 5);
+  assert.equal(heat.label, 'People active each day, the last 30 days, a row a week, from 100 to 129 a day');
   assert.deepEqual(m.blocks[1], {
     kind: 'platforms',
     shares: [
@@ -145,4 +146,24 @@ test('platforms: zeros left out; busiest the latest on a tie, none when all zero
 test('Insights is built and opens in the app', () => {
   assert.equal(builtKey('Insights'), 'insights');
   assert.ok(BUILT.insights);
+});
+
+test('a share above 0 that rounds to 0 is "<1%"', () => {
+  const m = insights(dash, { ...analytics, platforms: [{ name: 'iOS', count: 999 }, { name: 'Web', count: 1 }] });
+  const p = m.blocks.find((b) => b.kind === 'platforms');
+  assert.ok(p?.kind === 'platforms');
+  assert.deepEqual(p.shares.map((x) => x.pct), ['100%', '<1%']);
+});
+
+test('a cohort with weeks[0] at 0 is a real 0% and shows', () => {
+  const m = insights(dash, { ...analytics, retention: [{ week: '2026-11-16', size: 40, weeks: [0, null, null, null] }] });
+  const g = m.blocks.find((b) => b.kind === 'gauge');
+  assert.ok(g?.kind === 'gauge');
+  assert.equal(g.share, 0);
+  assert.equal(g.value, '0%');
+});
+
+test('heat grid: a non-finite count counts as 0', () => {
+  const rows = heatRows(run('2026-11-02', [NaN, Infinity, 6, 3]));
+  assert.deepEqual(rows[0]!.cells.slice(0, 4), [0, 0, 2, 1]);
 });

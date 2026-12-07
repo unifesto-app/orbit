@@ -227,7 +227,7 @@ test("the Analytics sample agrees with the Dashboard's, as the real answers do",
   assert.deepEqual(a.revenue!.days, d.revenue!.days);
   assert.equal(a.revenue!.gross, sum(a.revenue!.days.map((x) => x.count)));
   assert.equal(sum(a.revenue!.kinds.map((x) => x.count)), a.revenue!.gross);
-  for (const t of [a.ages, a.genders]) assert.equal(sum(t.map((x) => x.count)), d.people!.total);
+  for (const tally of [a.ages, a.genders]) assert.equal(sum(tally.map((x) => x.count)), d.people!.total);
   assert.ok(sum(a.cities.map((x) => x.count)) <= d.people!.total);
   assert.ok(sum(a.platforms.map((x) => x.count)) >= a.active.month && a.platforms.every((x) => x.count <= a.active.month));
   // Eight Monday cohorts, newest last, each ending before this week; a week after is known once it has ended.
