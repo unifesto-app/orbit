@@ -112,7 +112,7 @@ Review-only account: no email is sent to it. It takes the fixed 6-digit code giv
 - Target audience: 18 and over only (the optional "restrict minors" declaration left off).
 - Data safety (saved): collected, not shared, encrypted in transit. Accounts are made in the app (Join, #239):
   "Username and other authentication" (email or phone plus a one-time code); delete-account link
-  https://heyorbit.in/delete-account. Name, user IDs, date of birth ("Other info") and device IDs required; email and
+  https://heyorbit.in/delete-account (names Orbit HQ and its steps since #256, live 7 Dec 2026). Name, user IDs, date of birth ("Other info") and device IDs required; email and
   phone optional (one of them signs in). Purposes: App functionality and Account management, plus Fraud prevention,
   security and compliance for device IDs. Device IDs also cover HQ's push token (PR 18, #254), and the signer's
   device and network address kept with signed papers (#245). Other user-generated content: Orbit AI's questions
@@ -122,6 +122,4 @@ Review-only account: no email is sent to it. It takes the fixed 6-digit code giv
 
 ### Still to do
 
-- heyorbit.in/delete-account names Event Partner and Play Partner but not Orbit HQ; Play wants the page to name the
-  app or developer. Fixed in #256 (open; live once merged and the web is deployed).
 - Screenshots for both stores, and the build with the #238 icon attached in App Store Connect.
