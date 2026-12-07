@@ -68,10 +68,11 @@ Delete account: tap your initials on Home > Account > Sign-in > Delete account. 
 
 - All of the above, with "Sign-in required" ticked and manual release after approval. The review user name and
   password are left for the owner to type.
-- App Privacy, published: name, email address, phone number, user ID, device ID and Other Data (date of birth). Each
-  one is used for App Functionality, linked to the user, and not used for tracking. HQ has no Sentry, analytics or push
-  token yet. The search audit log stores the kind of search and result ids, not the typed text, so there is no
-  search-history label.
+- App Privacy, published: name, email address, phone number, user ID, device ID, Other Data (date of birth) and Other
+  User Content (Orbit AI's questions, #247, added and republished 7 Dec 2026 on the owner's yes). Each one is used for
+  App Functionality, linked to the user, and not used for tracking. HQ has no Sentry or analytics; its push token is
+  covered by Device ID. The search audit log stores the kind of search and result ids, not the typed text, so there is
+  no search-history label.
 - Age rating: every answer None or No (calculated 4+), raised by hand to 18+ (Korea shows 19+). Content rights: no
   third-party content.
 - Pricing: Free; available in India only; distribution Public (never Private); Mac and Apple Vision Pro off (App
@@ -121,8 +122,6 @@ Review-only account: no email is sent to it. It takes the fixed 6-digit code giv
 
 ### Still to do
 
-- Apple App Privacy: add User Content › Other User Content (Orbit AI's questions), App Functionality, linked, not
-  tracking. Waits on the owner's yes, since it republishes the labels.
 - heyorbit.in/delete-account names Event Partner and Play Partner but not Orbit HQ; Play wants the page to name the
   app or developer.
 - Screenshots for both stores, and the build with the #238 icon attached in App Store Connect.
