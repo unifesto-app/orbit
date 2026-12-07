@@ -123,5 +123,5 @@ Review-only account: no email is sent to it. It takes the fixed 6-digit code giv
 ### Still to do
 
 - heyorbit.in/delete-account names Event Partner and Play Partner but not Orbit HQ; Play wants the page to name the
-  app or developer.
+  app or developer. Fixed in #256 (open; live once merged and the web is deployed).
 - Screenshots for both stores, and the build with the #238 icon attached in App Store Connect.
