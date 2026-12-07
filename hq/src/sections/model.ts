@@ -1,26 +1,43 @@
-// A section screen's content ((in)/(staff)/section/[key].tsx), worked out from GET /galaxy/dashboard. Pure, so node:test
-// runs it (sections.test.ts). One file per section turns the dashboard into a SectionModel; each part shows only when
-// its block is in the answer. A new section adds its file and a line in BUILT.
-import { type DashboardStats, type DayCount, navFor, type Staff } from '@orbit/contract';
+// A section screen's content ((in)/(staff)/section/[key].tsx), worked out from GET /galaxy/dashboard (and, for Insights,
+// GET /galaxy/analytics). Pure, so node:test runs it (sections.test.ts). One file per section turns the answers into a
+// SectionModel; each part shows only when its block is in the answer. A new section adds its file and a line in BUILT.
+import { type AnalyticsStats, type DashboardStats, type DayCount, navFor, type Staff } from '@orbit/contract';
 
 import { community } from './community.ts';
 import { hosts } from './hosts.ts';
+import { insights } from './insights.ts';
 import { money } from './money.ts';
 
-/** This week against last week, for a ChangePill. */
-export type Change = { now: number; last: number };
+/** This week against last week, for a ChangePill (none without a last week). */
+export type Change = { now: number; last?: number | null };
 
 export type Hero = { value: string; sub: string; change?: Change };
 
-/** The graph card: its title, what sits at its right (a value with its change, or a line of text), the last 14 days. */
-export type Graph = { title: string; right?: { value: string; change: Change } | { text: string }; days: DayCount[]; label: string };
+/** The graph card: its title, what sits at its right (a value with its change, or a line of text), and its days: bars of
+ * the last 14, or with `week` a line of the last 30 and a Week | Month toggle (Month first; `week` the last 7). */
+export type Graph = {
+  title: string;
+  right?: { value: string; change: Change } | { text: string };
+  days: DayCount[];
+  label: string;
+  week?: { days: DayCount[]; label: string };
+};
+
+/** A heat-grid row: its Monday's label and its 7 days, each a band 0 (low) to 2 (high), or null for no day. */
+export type HeatRow = { label: string; cells: (0 | 1 | 2 | null)[] };
+
+export type Share = { name: string; pct: string; count: number };
 
 export type Fact = { value: string; key: string; words: string };
 
 /** What follows the graph, each under its heading. */
 export type Block =
   | { kind: 'facts'; heading: string; facts: Fact[] }
-  | { kind: 'gauge'; heading: string; share: number; value: string; words: string; label: string; note: string };
+  | { kind: 'gauge'; heading: string; share: number; value: string; words: string; label: string; note: string }
+  | { kind: 'heat'; heading: string; rows: HeatRow[]; label: string }
+  // No heading: it follows the heat grid. `busiest`: "Sun 6 Dec, 212 active."
+  | { kind: 'platforms'; shares: Share[]; busiest?: string }
+  | { kind: 'stat'; heading: string; value: string; sub: string };
 
 /** `pages`: a value for some of the section's web pages, by their label in hqNav. */
 export type SectionModel = { hero?: Hero; graph?: Graph; blocks: Block[]; pages: Partial<Record<string, string>> };
@@ -41,7 +58,7 @@ export type SectionKey = keyof typeof TITLES;
 export const keyOf = (key: string): SectionKey | null => (Object.hasOwn(TITLES, key) ? (key as SectionKey) : null);
 
 /** The sections built in the app; the rest still open the web. */
-export const BUILT: Partial<Record<SectionKey, (d: DashboardStats) => SectionModel>> = { community, hosts, money };
+export const BUILT: Partial<Record<SectionKey, (d: DashboardStats, a?: AnalyticsStats | null) => SectionModel>> = { insights, community, hosts, money };
 
 /** The built section's key for an hqNav title, or null. */
 export const builtKey = (title: string): SectionKey | null => {
