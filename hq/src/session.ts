@@ -29,6 +29,7 @@ const REFRESH = 'orbit.refresh';
 const DEVICE = 'orbit.device';
 const ME = 'orbit.me';
 const INSTALLED = 'orbit.installed'; // in iOS's settings, which go with the app
+export const SEARCHES = 'orbit.searches'; // Search's Recent (search.ts), gone with the account on sign-out
 
 // The Keychain, read once and then from memory; writes go one after another, in order, so a sign-out's delete never
 // lands after the next sign-in's token. A read that fails (a launch before the first unlock) is signed out this time only.
@@ -61,6 +62,7 @@ const listeners = new Set<() => void>();
 function set(next: Session) {
   current = next;
   kept.set(ME, next ? JSON.stringify(next.me) : null);
+  if (!next) kept.set(SEARCHES, null);
   for (const on of listeners) on();
 }
 function readKept(): Session {
@@ -89,6 +91,7 @@ export const api = makeApi({
 if (Platform.OS === 'ios' && Settings.get(INSTALLED) !== 1) {
   if (kept.get(REFRESH)) api.signOut(); // the API hears with the old token; the Keychain's copy goes
   kept.set(ME, null);
+  kept.set(SEARCHES, null);
   Settings.set({ [INSTALLED]: 1 });
 }
 current = readKept();
