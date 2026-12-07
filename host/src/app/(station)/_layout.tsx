@@ -1,5 +1,5 @@
 // Orbit Station's tabs, Today, Money and Venue, on the Orbit app's own tab bar (owner, 22 Nov 2026: "the tab items same
-// as orbit app pls"; app/src/app/(tabs)/_layout.tsx): a dark glass capsule low on the screen, the open tab under a
+// as orbit app pls"; mobile/src/tabs.tsx): a dark glass capsule low on the screen, the open tab under a
 // lighter pill that springs to it, Phosphor filled icons beside DM Sans 600 labels (the open tab's in the Sage to Moss
 // gradient), shrinking to the open tab while the page scrolls down. Desk has no money, prices or settings (Roles by use
 // case), so it gets Today alone, with no bar. ONE_0 on hides Money (off since X10). Beside the bar, the round

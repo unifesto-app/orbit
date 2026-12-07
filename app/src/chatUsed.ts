@@ -1,5 +1,5 @@
 // Whether this phone has used the chat: sent a message or a suggestion (owner, 19 Nov 2026: "make the bubble disappear
-// after chat is used once"). The bubble over the tab bar's orb (src/app/(tabs)/_layout.tsx) stops for good once it has.
+// after chat is used once"). The bubble over the tab bar's orb (@orbit/mobile/tabs, passed in by src/app/(tabs)/_layout.tsx) stops for good once it has.
 // Saved on the phone and read back synchronously at launch, as the place is (src/place.ts).
 import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
