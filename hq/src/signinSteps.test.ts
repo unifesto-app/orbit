@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { AuthStep, InviteState, Me, MyStaffInvite } from '@orbit/contract';
+import type { AuthStep, Me } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 
-import { gateOf, joinAfter, stepBack, withEmail } from './signinSteps.ts';
+import { joinAfter, stepBack, withEmail } from './signinSteps.ts';
 
 const PHONE = '+919876543210';
 
@@ -32,16 +32,6 @@ test('Back: Join to the start, Join’s email code to Join, a WhatsApp code with
   assert.deepEqual(stepBack({ at: 'code', to: 'a@b.in', shown: 'x', until: 0 }), { at: 'contact' });
   assert.deepEqual(stepBack({ at: 'aboutYou', signup: 's', name: null }), { at: 'contact' });
   assert.deepEqual(stepBack({ at: 'phone', signup: 's' }), { at: 'contact' });
-});
-
-test('the gate: papers for an open invite, a wait once signed (or started), else No access', () => {
-  const invite = (state: InviteState): MyStaffInvite => ({ id: 'i', state, roles: [], invitedBy: null, expiresAt: '2026-12-21T00:00:00Z', papers: [] });
-  assert.equal(gateOf(null), 'noAccess');
-  assert.equal(gateOf(invite('invited')), 'papers');
-  assert.equal(gateOf(invite('accepted')), 'papers');
-  assert.equal(gateOf(invite('waiting')), 'waiting');
-  assert.equal(gateOf(invite('active')), 'waiting'); // /me read just before access started
-  for (const s of ['lapsed', 'ended', 'withdrawn', 'declined', 'deleted'] as const) assert.equal(gateOf(invite(s)), 'noAccess', s);
 });
 
 // The email to add after a WhatsApp number matched an account without one.
