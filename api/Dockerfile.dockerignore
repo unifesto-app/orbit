@@ -1,0 +1,21 @@
+# What the api image is built from: the root files pnpm needs, every package.json (so the lockfile check sees the
+# whole workspace), contract, tokens and api itself. A change anywhere else leaves this image cached.
+# Docker reads this file instead of the root .dockerignore for api/Dockerfile, so the root rules are repeated below.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!patches
+!contract
+!tokens
+!api
+!*/package.json
+**/node_modules
+**/.next
+**/.expo
+**/dist
+**/*.tsbuildinfo
+# Env files at any depth (web/.env.local holds real keys); servers get them from env_file at runtime.
+**/.env
+**/.env.*
