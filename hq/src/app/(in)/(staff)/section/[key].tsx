@@ -1,14 +1,14 @@
-import type { DashboardStats } from '@orbit/contract';
+import type { AnalyticsStats, DashboardStats } from '@orbit/contract';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
-import { color, font, space } from '@orbit/mobile/theme';
+import { color, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-import { Bars, Gauge } from '../../../../charts';
+import { BANDS, Bars, Gauge, HeatGrid, LineChart } from '../../../../charts';
 import { type Block, BUILT, type Fact, type Graph, type Hero, keyOf, type Page, pagesFor, TITLES } from '../../../../sections/model';
 import { api, useSession } from '../../../../session';
 import { ChangePill, GraphCard, Header, MEDIUM, Pill, Section, layout, styles as ui } from '../../../../ui';
@@ -18,8 +18,9 @@ const open = (path: string) => () => Linking.openURL(`${WEB}${path}`).catch(() =
 
 // A section screen (hq-canvas/Community, Hosts, Money .dc.html), from a Sections row on Home: the section's big number, a
 // graph of the last 14 days, its blocks and its web pages. Its content comes from sections/<key>.ts. GET /galaxy/dashboard
-// is read on open and on pull to refresh only, as on Home: each read writes an audit row, so no polling and no reading on
-// focus. A key that isn't built, or a section this person can't open, says so.
+// (and for Insights GET /galaxy/analytics too) is read on open and on pull to refresh only, as on Home: each read writes
+// an audit row, so no polling and no reading on focus. A key that isn't built, or a section this person can't open,
+// says so.
 export default function SectionScreen() {
   const insets = useSafeAreaInsets();
   const me = useSession()?.me;
@@ -29,9 +30,17 @@ export default function SectionScreen() {
   const build = k && BUILT[k];
   const title = k ? TITLES[k] : 'Orbit HQ';
   const shown = !!build && !!pagesFor(key, me?.staff ?? null);
-  const { data, error, reload } = useLoad<DashboardStats>(shown && me ? `dashboard|${me.id}` : null, () =>
-    api.authed<DashboardStats>('GET', '/galaxy/dashboard').then((r) => (setPulled(false), r)),
-  );
+  // The pull spinner stops once every read under way has answered.
+  const reading = useRef(0);
+  const read = <T,>(path: string) => () => {
+    reading.current++;
+    return api.authed<T>('GET', path).then((r) => {
+      if (--reading.current === 0) setPulled(false);
+      return r;
+    });
+  };
+  const { data, error, reload } = useLoad<DashboardStats>(shown && me ? `dashboard|${me.id}` : null, read('/galaxy/dashboard'));
+  const more = useLoad<AnalyticsStats>(shown && me && k === 'insights' ? `analytics|${me.id}` : null, read('/galaxy/analytics'));
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   if (!build || !shown || !me) {
     return (
@@ -41,10 +50,11 @@ export default function SectionScreen() {
       </View>
     );
   }
-  const model = data && build(data);
+  const model = data && build(data, more.data);
   const refresh = () => {
     setPulled(true);
     reload();
+    if (k === 'insights') more.reload();
   };
   return (
     <ScrollView
@@ -58,8 +68,9 @@ export default function SectionScreen() {
         <>
           {model.hero && <HeroNumber hero={model.hero} />}
           {model.graph && <GraphBlock graph={model.graph} />}
-          {model.blocks.map((b) => (
-            <BlockView key={b.heading} block={b} />
+          {more.error && !pulled && <Text style={ui.note}>Couldn’t load the by-day numbers. Pull down to try again.</Text>}
+          {model.blocks.map((b, i) => (
+            <BlockView key={`${b.kind}-${i}`} block={b} />
           ))}
         </>
       ) : error && !pulled ? (
@@ -99,13 +110,31 @@ function HeroNumber({ hero }: { hero: Hero }) {
 }
 
 function GraphBlock({ graph }: { graph: Graph }) {
-  const { right } = graph;
+  const { right, week } = graph;
+  const [weekOn, setWeekOn] = useState(false); // Month first
   return (
     <View style={s.card}>
       <GraphCard>
         <View style={s.graphHead}>
           <Text style={s.graphTitle}>{graph.title}</Text>
-          {!right ? null : 'text' in right ? (
+          {week ? (
+            <View style={s.toggle} accessibilityRole="radiogroup" accessibilityLabel="Range">
+              {(['Week', 'Month'] as const).map((r) => {
+                const on = (r === 'Week') === weekOn;
+                return (
+                  <Pressable
+                    key={r}
+                    onPress={() => setWeekOn(r === 'Week')}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    style={[s.range, on && s.rangeOn]}
+                  >
+                    <Text style={[s.rangeText, on && s.rangeTextOn]}>{r}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : !right ? null : 'text' in right ? (
             <Text style={s.sub}>{right.text}</Text>
           ) : (
             <View style={s.graphRight}>
@@ -114,7 +143,11 @@ function GraphBlock({ graph }: { graph: Graph }) {
             </View>
           )}
         </View>
-        <Bars days={graph.days} label={graph.label} />
+        {week ? (
+          <LineChart id="section" days={weekOn ? week.days : graph.days} label={weekOn ? week.label : graph.label} />
+        ) : (
+          <Bars days={graph.days} label={graph.label} />
+        )}
       </GraphCard>
     </View>
   );
@@ -148,8 +181,59 @@ function BlockView({ block }: { block: Block }) {
           <Text style={[s.sub, s.gaugeNote]}>{block.note}</Text>
         </>
       );
+    case 'heat':
+      return (
+        <>
+          <Section title={block.heading} />
+          <View style={s.card0}>
+            <GraphCard>
+              <HeatGrid rows={block.rows} label={block.label} />
+            </GraphCard>
+          </View>
+        </>
+      );
+    case 'platforms':
+      return (
+        <View style={s.platforms}>
+          {block.shares.length > 0 && (
+            <>
+              <View style={s.split} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                {block.shares.map((p, i) => (
+                  <View key={p.name} style={[s.splitPart, { flexGrow: p.count, backgroundColor: SPLIT[i % SPLIT.length] }]} />
+                ))}
+              </View>
+              <View style={s.shares}>
+                {block.shares.map((p) => (
+                  <View key={p.name} style={s.share} accessible>
+                    <Text style={s.sharePct}>{p.pct}</Text>
+                    <Text style={s.sub}>{p.name}</Text>
+                  </View>
+                ))}
+              </View>
+            </>
+          )}
+          {block.busiest && (
+            <Text style={s.busiest}>
+              <Text style={s.busiestKey}>Busiest day:</Text> {block.busiest}
+            </Text>
+          )}
+        </View>
+      );
+    case 'stat':
+      return (
+        <>
+          <Section title={block.heading} />
+          <View style={s.stat} accessible>
+            <Text style={s.statValue}>{block.value}</Text>
+            <Text style={s.sub}>{block.sub}</Text>
+          </View>
+        </>
+      );
   }
 }
+
+// The platform split's colours, in the tally's order: Sage, the pale Sage, Moss, then Stone.
+const SPLIT = [BANDS[1], BANDS[2], BANDS[0], stoneAt(0.24)];
 
 // Two to a row, so an odd one out keeps its column.
 const pairs = (facts: Fact[]) => facts.flatMap((f, i) => (i % 2 ? [] : [[f, facts[i + 1]] as const]));
@@ -207,6 +291,21 @@ const s = StyleSheet.create({
   factWords: { marginTop: 4, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   factKey: { fontFamily: MEDIUM, color: color.text },
   gaugeNote: { marginTop: 16, marginHorizontal: layout.side },
+  toggle: { padding: 3, borderWidth: 1, borderColor: color.border, borderRadius: 999, flexDirection: 'row' },
+  range: { paddingVertical: 4, paddingHorizontal: 14, borderRadius: 999 },
+  rangeOn: { backgroundColor: stoneAt(0.12) },
+  rangeText: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  rangeTextOn: { fontFamily: font.price, color: color.text },
+  platforms: { marginTop: layout.block, marginHorizontal: layout.side, gap: 16 },
+  split: { height: 6, flexDirection: 'row', gap: 4 },
+  splitPart: { flexBasis: 0, borderRadius: 3 },
+  shares: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  share: { gap: 4 },
+  sharePct: { fontFamily: MEDIUM, fontSize: 20, lineHeight: 26, color: color.text },
+  busiest: { fontFamily: font.text, fontSize: 13, lineHeight: 19, color: color.secondary },
+  busiestKey: { fontFamily: font.price, color: color.text },
+  stat: { marginHorizontal: layout.side, gap: space.small },
+  statValue: { fontFamily: MEDIUM, fontSize: 30, lineHeight: 30, letterSpacing: -0.9, color: color.text },
   pages: { marginHorizontal: layout.side, flexDirection: 'row', flexWrap: 'wrap', gap: space.small },
   pill: { height: 40, paddingLeft: 16, paddingRight: 12, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' },
   pillLabel: { fontFamily: MEDIUM, fontSize: 15, color: color.text },

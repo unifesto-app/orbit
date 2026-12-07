@@ -1,13 +1,16 @@
 // Home's graphs (hq-canvas/Home.dc.html): 30-day charts in a carousel with page dots, and the sections' sparklines; and
-// the section screens' bars and Check-in dial (Community, Hosts, Money .dc.html). The maths is in chartPath.ts.
+// the section screens' bars, dials and heat grid (Community, Hosts, Money, Insights .dc.html). The maths is in
+// chartPath.ts and sections/insights.ts.
 import type { DayCount } from '@orbit/contract';
 import { color, font, stoneAt } from '@orbit/mobile/theme';
+import { palette } from '@orbit/tokens';
 import { useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 
 import { barHeights, gaugeTicks, plot } from './chartPath';
 import { dayLabel } from './format';
+import type { HeatRow } from './sections/model';
 import { GraphCard, MEDIUM, layout } from './ui';
 
 export type Series = { id: string; title: string; days: DayCount[]; show: (n: number) => string };
@@ -18,10 +21,27 @@ const PEEK = 32; // how much of the next chart shows
 const GAP = 12;
 const DOT = 10;
 
-/** One 30-day chart in its card: title, the line with a wash under it, and three dates under it. Today's dot sits over the
- * Svg, not in it, so it overhangs the right edge into the card's padding and never clips. */
+/** One 30-day chart in its card: title, then the line (LineChart). */
 function Chart({ series, width }: { series: Series; width: number }) {
   const { days, title, show } = series;
+  const last = days[days.length - 1];
+  return (
+    <View style={{ width }}>
+      <GraphCard>
+        <View style={s.head}>
+          <Text style={s.title}>{title}</Text>
+          <Text style={s.small}>Last 30 days</Text>
+        </View>
+        <LineChart id={series.id} days={days} label={`${title} a day for the last 30 days${last ? `, ${show(last.count)} today` : ''}`} />
+      </GraphCard>
+    </View>
+  );
+}
+
+/** A series as a line with a wash under it, scaled lowest to highest, and three dates under it, read as one image. Today's
+ * dot sits over the Svg, not in it, so it overhangs the right edge into the card's padding and never clips. `id` keeps
+ * each chart's gradient its own. */
+export function LineChart({ id, days, label }: { id: string; days: DayCount[]; label: string }) {
   const p = plot(
     days.map((d) => d.count),
     W,
@@ -31,34 +51,28 @@ function Chart({ series, width }: { series: Series; width: number }) {
   const last = days[days.length - 1];
   const mid = days[Math.floor((days.length - 1) / 2)];
   return (
-    <View style={{ width }}>
-      <GraphCard>
-        <View style={s.head}>
-          <Text style={s.title}>{title}</Text>
-          <Text style={s.small}>Last 30 days</Text>
+    <>
+      <View accessible accessibilityRole="image" accessibilityLabel={label}>
+        <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id={`wash-${id}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={color.accent} stopOpacity={0.4} />
+              <Stop offset="1" stopColor={color.accent} stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          {p && <Path d={p.area} fill={`url(#wash-${id})`} />}
+          {p && <Path d={p.line} fill="none" stroke={color.accent} strokeWidth={2} vectorEffect="non-scaling-stroke" />}
+        </Svg>
+        {p && <View style={[s.dot, { top: p.end.y - DOT / 2 }]} />}
+      </View>
+      {last && (
+        <View style={s.axis}>
+          <Text style={s.small}>{dayLabel(days[0]!.day)}</Text>
+          {days.length > 2 && mid && <Text style={s.small}>{dayLabel(mid.day)}</Text>}
+          <Text style={s.small}>Today</Text>
         </View>
-        <View accessible accessibilityRole="image" accessibilityLabel={`${title} a day for the last 30 days${last ? `, ${show(last.count)} today` : ''}`}>
-          <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
-            <Defs>
-              <LinearGradient id={`wash-${series.id}`} x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={color.accent} stopOpacity={0.4} />
-                <Stop offset="1" stopColor={color.accent} stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
-            {p && <Path d={p.area} fill={`url(#wash-${series.id})`} />}
-            {p && <Path d={p.line} fill="none" stroke={color.accent} strokeWidth={2} vectorEffect="non-scaling-stroke" />}
-          </Svg>
-          {p && <View style={[s.dot, { top: p.end.y - DOT / 2 }]} />}
-        </View>
-        {last && (
-          <View style={s.axis}>
-            <Text style={s.small}>{dayLabel(days[0]!.day)}</Text>
-            {days.length > 2 && mid && <Text style={s.small}>{dayLabel(mid.day)}</Text>}
-            <Text style={s.small}>Today</Text>
-          </View>
-        )}
-      </GraphCard>
-    </View>
+      )}
+    </>
   );
 }
 
@@ -165,6 +179,38 @@ export function Gauge({ share, value, words, label }: { share: number; value: st
   );
 }
 
+// The heat grid's bands, low to high: Moss, Sage, and a pale Sage past it. The pale one is the mockup's
+// (Insights.dc.html) and has no token yet.
+const PALE_SAGE = '#b7baaf';
+export const BANDS = [palette.moss, color.accent, PALE_SAGE] as const;
+const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+/** The By day grid (Insights.dc.html): a row a week under M T W T F S S, its Monday at the left, each day in its band. */
+export function HeatGrid({ rows, label }: { rows: HeatRow[]; label: string }) {
+  return (
+    <View style={s.heat} accessible accessibilityRole="image" accessibilityLabel={label}>
+      <View style={s.heatRow}>
+        <View style={s.heatLabel} />
+        {WEEK.map((d, i) => (
+          <Text key={i} style={[s.small, s.heatCell, s.heatHead]}>
+            {d}
+          </Text>
+        ))}
+      </View>
+      {rows.map((r) => (
+        <View key={r.label} style={s.heatRow}>
+          <Text style={[s.small, s.heatLabel]} numberOfLines={1}>
+            {r.label}
+          </Text>
+          {r.cells.map((c, i) => (
+            <View key={i} style={[s.heatCell, s.heatDay, c !== null && { backgroundColor: BANDS[c] }]} />
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
   carousel: { marginTop: layout.block },
   rail: { paddingHorizontal: layout.side, gap: GAP },
@@ -179,5 +225,11 @@ const s = StyleSheet.create({
   bars: { height: BAR_H, flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   bar: { flex: 1, borderRadius: 3, backgroundColor: color.accent },
   today: { backgroundColor: color.text },
+  heat: { gap: 4 },
+  heatRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  heatLabel: { width: 44 },
+  heatCell: { flex: 1 },
+  heatHead: { textAlign: 'center' },
+  heatDay: { height: 30, borderRadius: 6 },
   gauge: { width: '100%', maxWidth: 240, aspectRatio: 240 / 142, alignSelf: 'center' },
 });

@@ -12,7 +12,7 @@ import { actorOf, holdersOf, rolesOf } from "../roles/access.ts";
 import { reviewFrom } from "./review.ts";
 import { seedReview } from "./review-seed.ts";
 import { startSession } from "./sessions.ts";
-import { dashboardSample, SAMPLES } from "./review-demo.ts";
+import { analyticsSample, dashboardSample, SAMPLES } from "./review-demo.ts";
 
 // The HQ App Review account is demo-safe (auth/review-demo.ts; build plan "Review account: demo-safe by default"): real
 // people's data never reaches it, and no staff route lets it through. Every registered route is walked, read from the
@@ -230,6 +230,43 @@ test("Orbit AI answers HQ's reviewer from the Dashboard's sample, with no audit 
   const rows = await t.db.select().from(askLog).where(eq(askLog.userId, hqId));
   assert.deepEqual(rows.map((x) => [x.question, x.surface]), [["How did this week go?", "hq"]]);
   assert.equal((await t.db.select().from(auditLog).where(eq(auditLog.actorId, hqId))).length, audits);
+});
+
+test("the Analytics sample agrees with the Dashboard's, as the real answers do", async () => {
+  const r = await t.call("GET", "/galaxy/analytics", undefined, await fresh(hqId));
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, JSON.parse(JSON.stringify(analyticsSample(t.now()))));
+  const a = analyticsSample(t.now());
+  const d = dashboardSample(t.now());
+  const sum = (ns: number[]) => ns.reduce((n, x) => n + x, 0);
+  const { prevWeek: _, days: activeDays, ...active } = d.people!.active;
+  assert.deepEqual(a.active, active);
+  assert.deepEqual(a.days.map((x) => ({ day: x.day, count: x.active })), activeDays);
+  assert.deepEqual(a.days.map((x) => ({ day: x.day, count: x.new })), d.people!.days);
+  for (const x of a.days) assert.equal(x.returning, x.active - x.new);
+  assert.equal(a.bookings.total, sum(a.bookings.days.map((x) => x.count)));
+  assert.equal(a.bookings.confirmed, sum(d.bookings!.days!.map((x) => x.count)));
+  assert.equal(a.bookings.total, a.bookings.confirmed + a.bookings.cancelled);
+  assert.equal(a.bookings.paid + a.bookings.free, a.bookings.confirmed);
+  assert.equal(sum(a.bookings.sources.map((x) => x.count)), a.bookings.confirmed);
+  assert.equal(a.checkIn.rate, d.bookings!.checkInRate);
+  assert.equal(a.checkIn.rate, Math.round((a.checkIn.admitted / a.checkIn.tickets) * 100) / 100);
+  assert.deepEqual(a.revenue!.days, d.revenue!.days);
+  assert.equal(a.revenue!.gross, sum(a.revenue!.days.map((x) => x.count)));
+  assert.equal(sum(a.revenue!.kinds.map((x) => x.count)), a.revenue!.gross);
+  for (const t of [a.ages, a.genders]) assert.equal(sum(t.map((x) => x.count)), d.people!.total);
+  assert.ok(sum(a.cities.map((x) => x.count)) <= d.people!.total);
+  assert.ok(sum(a.platforms.map((x) => x.count)) >= a.active.month && a.platforms.every((x) => x.count <= a.active.month));
+  // Eight Monday cohorts, newest last, each ending before this week; a week after is known once it has ended.
+  assert.equal(a.retention.length, 8);
+  for (const [i, c] of a.retention.entries()) {
+    assert.equal(new Date(`${c.week}T00:00:00Z`).getUTCDay(), 1);
+    if (i) assert.equal(Date.parse(c.week) - Date.parse(a.retention[i - 1]!.week), 7 * 86_400_000);
+    c.weeks.forEach((w, k) => assert.equal(w === null, Date.parse(c.week) + (7 * (k + 2) * 86_400_000) - 330 * 60_000 > t.now(), `${c.week} week ${k + 1}`));
+  }
+  assert.equal(a.retention.at(-1)!.weeks[0], null); // last week's sign-ups: this week hasn't ended
+  assert.notEqual(a.retention[0]!.weeks[3], null);
+  assert.ok(a.since! <= a.retention[0]!.week);
 });
 
 test("it holds nothing: no features, never a holder, and staff to the hq app only as a demo", async () => {

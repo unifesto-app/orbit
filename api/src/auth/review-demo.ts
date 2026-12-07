@@ -1,4 +1,5 @@
 import {
+  type AnalyticsStats,
   type DashboardStats,
   type DayCount,
   EVENT_STATUSES,
@@ -13,7 +14,8 @@ import {
   SUPPORT_STATUSES,
   type SupportApp,
 } from "@orbit/contract";
-import { last30, weeksOf } from "../analytics.ts";
+import { istDay } from "../activity.ts";
+import { addDays, last30, weeksOf } from "../analytics.ts";
 import { isUuid, pageOf } from "../http.ts";
 import { inboxFor } from "../notification-emails.ts";
 
@@ -81,6 +83,140 @@ export function dashboardSample(at: number): DashboardStats {
     staff: { active: 7 },
     waiting: { requests: 3, support: 5, reports: 2, refunds: 1, payouts: 4, payoutAccounts: 2, tickets: 6, papers: 1 },
   } satisfies Full<DashboardStats>;
+}
+
+// ---------- Insights: GET /galaxy/analytics, agreeing with the Dashboard's sample ----------
+// The same series: active a day is ACTIVE, of them new is SIGNUPS (everyone who signed up used the app that day), bookings
+// made a day are BOOKINGS (all confirmed) and a few cancelled ones, and paid a day is the Dashboard's. Tallies carry the
+// names analytics.ts gives them, in its order. People and cities are counts only.
+
+const DAY = 86_400_000;
+const IST = 330 * 60_000;
+const CANCELLED = [1, 0, 2, 0, 1, 3, 0, 1, 0, 0, 2, 1, 0, 2, 1, 0, 0, 3, 1, 0, 1, 0, 2, 0, 1, 2, 0, 1, 0, 1];
+const OLDER = 45; // sign-ups a day before the 30 days SIGNUPS covers, for the retention cohorts
+const BACK = [0.42, 0.34, 0.3, 0.27]; // the share back in the 1st to 4th week after sign-up, give or take a point
+const round2 = (v: number) => Math.round(v * 100) / 100;
+const total = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
+const byCount = (t: { name: string; count: number }[]) => [...t].sort((a, b) => b.count - a.count);
+
+export function analyticsSample(at: number): AnalyticsStats {
+  const today = istDay(at);
+  const days = last30(at);
+  const d = dashboardSample(at);
+  const people = d.people!;
+  const confirmed = total(BOOKINGS);
+  const cancelled = total(CANCELLED);
+  const paid = d.revenue!.days!;
+  const gross = total(paid.map((x) => x.count));
+  // As analytics.ts counts retention: the 8 full weeks before this one, Monday to Sunday; a week after sign-up is known
+  // once it has fully ended. The log began 89 days ago, before every cohort.
+  const since = addDays(today, -89);
+  const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+  const signupsOn = (day: string) => {
+    const i = days.indexOf(day);
+    return i < 0 ? OLDER : SIGNUPS[i]!;
+  };
+  const retention = Array.from({ length: 8 }, (_, w) => {
+    const week = addDays(monday, 7 * (w - 8));
+    return {
+      week,
+      size: total(Array.from({ length: 7 }, (_, i) => signupsOn(addDays(week, i)))),
+      weeks: BACK.map((share, k) => (Date.parse(`${addDays(week, 7 * (k + 2))}T00:00:00Z`) - IST <= at ? round2(share - 0.01 * (w % 3)) : null)),
+    };
+  });
+  return {
+    since,
+    active: { day: people.active.day, week: people.active.week, month: people.active.month },
+    days: days.map((day, i) => ({ day, active: ACTIVE[i]!, new: SIGNUPS[i]!, returning: ACTIVE[i]! - SIGNUPS[i]! })),
+    // Distinct people in 30 days on each; one on two platforms counts on both, so they add up to a little over the month.
+    platforms: byCount([
+      { name: "iOS", count: 5_480 },
+      { name: "Android", count: 4_010 },
+      { name: "Web", count: 620 },
+      { name: "App (older build)", count: 85 },
+    ]),
+    versions: byCount([
+      { name: "iOS 1.0.0", count: 1_910 },
+      { name: "Android 1.0.0", count: 1_540 },
+      { name: "iOS 0.9.2", count: 170 },
+      { name: "Android 0.9.2", count: 115 },
+    ]),
+    retention,
+    signIns: byCount([
+      { name: "Phone code", count: 6_240 },
+      { name: "Google", count: 2_310 },
+      { name: "Apple", count: 1_480 },
+      { name: "Email code", count: 640 },
+      { name: "Passkey", count: 390 },
+    ]),
+    ways: [
+      { name: "Phone", count: 15_870 },
+      { name: "Email", count: 9_420 },
+      { name: "Google", count: 5_960 },
+      { name: "Apple", count: 3_210 },
+      { name: "Passkey", count: 1_140 },
+    ],
+    // Every account in one band, one gender and at most one city: each adds up to people.total (cities to less).
+    ages: [
+      { name: "Under 18", count: 410 },
+      { name: "18–24", count: 7_920 },
+      { name: "25–34", count: 6_850 },
+      { name: "35–44", count: 1_930 },
+      { name: "45+", count: 640 },
+      { name: "Not given", count: 670 },
+    ],
+    genders: byCount([
+      { name: "Man", count: 9_310 },
+      { name: "Woman", count: 7_640 },
+      { name: "Not given", count: 860 },
+      { name: "Rather not say", count: 340 },
+      { name: "Non-binary", count: 180 },
+      { name: "Other", count: 90 },
+    ]),
+    cities: [
+      { name: "Hyderabad", count: 4_870 },
+      { name: "Bengaluru", count: 3_920 },
+      { name: "Chennai", count: 1_860 },
+      { name: "Pune", count: 1_540 },
+      { name: "Mumbai", count: 1_310 },
+      { name: "Delhi", count: 980 },
+      { name: "Visakhapatnam", count: 640 },
+      { name: "Kochi", count: 520 },
+      { name: "Vijayawada", count: 470 },
+      { name: "Ahmedabad", count: 380 },
+      { name: "Others", count: 1_190 },
+    ],
+    follows: { people: people.total, following: 2_140, p50: 2, p90: 6 }, // 5,130 follows, as hosts.follows
+    deletions: { pending: 6, month: 14 },
+    bookings: {
+      total: confirmed + cancelled,
+      confirmed,
+      cancelled,
+      tickets: Math.round(confirmed * 1.6),
+      days: days.map((day, i) => ({ day, count: BOOKINGS[i]! + CANCELLED[i]! })),
+      sources: byCount([
+        { name: "Orbit app", count: confirmed - 96 },
+        { name: "Host", count: 96 },
+      ]),
+      paid: confirmed, // every confirmed one paid: paid a day is BOOKINGS × TICKET
+      free: 0,
+      perBooking: { p50: 1, p90: 3 },
+    },
+    // The Dashboard's 82%.
+    checkIn: { events: 37, tickets: 1_250, admitted: 1_025, rate: d.bookings!.checkInRate, p50: 0.85, p10: 0.61 },
+    revenue: {
+      gross,
+      orbit: Math.round(gross * 0.05),
+      refunded: 4 * TICKET,
+      payments: confirmed,
+      days: paid,
+      kinds: [
+        { name: "Tickets", count: gross },
+        { name: "Slots", count: 0 },
+      ],
+      order: { p50: 29_900, p90: 99_800 },
+    },
+  } satisfies Full<AnalyticsStats>;
 }
 
 // ---------- Search: one made-up cast for People, Hosts, Events, Bookings, Payments and Support ----------
@@ -276,10 +412,11 @@ export function supportSample(at: number, query: Query = {}) {
 }
 
 // By method and the route's pattern as registered ("GET /galaxy/dashboard"; hono/route routePath), each given the
-// request's query. A Map, so no key reaches Object's own properties. Home reads the Dashboard; Search reads People,
-// Hosts, Events, Bookings, Payments and Support.
+// request's query. A Map, so no key reaches Object's own properties. Home reads the Dashboard; Insights the Analytics;
+// Search reads People, Hosts, Events, Bookings, Payments and Support.
 export const SAMPLES: ReadonlyMap<string, (at: number, query?: Query) => unknown> = new Map<string, (at: number, query?: Query) => unknown>([
   ["GET /galaxy/dashboard", dashboardSample],
+  ["GET /galaxy/analytics", analyticsSample],
   ["GET /galaxy/people", peopleSample],
   ["GET /galaxy/hosts", hostsSample],
   ["GET /galaxy/events", eventsSample],
