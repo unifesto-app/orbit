@@ -67,7 +67,7 @@
   color: var(--orbit-text-2);
 }
 
-/* The careers form's field (careers.module.css). */
+/* The careers form's field before the redesign of 7 Dec 2026. */
 .panel .input,
 .panel .phone {
   width: 100%;

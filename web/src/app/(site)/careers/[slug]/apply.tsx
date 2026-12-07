@@ -100,7 +100,7 @@ export function ApplyForm({ action, turnstile }: { action: (prev: Applied, data:
           {s.error}
         </p>
       )}
-      <button type="submit" className="button" disabled={pending}>
+      <button type="submit" className={`button ${styles.send}`} disabled={pending}>
         {pending ? "Sending…" : "Send application"}
       </button>
       {check.widget}
