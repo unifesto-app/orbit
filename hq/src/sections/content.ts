@@ -3,7 +3,8 @@
 import type { DashboardStats } from '@orbit/contract';
 
 import { short, whole } from '../format.ts';
-import { drawn, last14, type SectionModel } from './model.ts';
+import type { SectionModel } from './model.ts';
+import { drawn, last14 } from './parts.ts';
 
 export function content(d: DashboardStats): SectionModel {
   const { sends } = d;

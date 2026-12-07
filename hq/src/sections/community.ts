@@ -3,7 +3,8 @@
 import type { DashboardStats } from '@orbit/contract';
 
 import { whole } from '../format.ts';
-import { drawn, factsBlock, last14, type SectionModel } from './model.ts';
+import type { SectionModel } from './model.ts';
+import { drawn, factsBlock, last14 } from './parts.ts';
 
 export function community(d: DashboardStats): SectionModel {
   const { people, waiting } = d;

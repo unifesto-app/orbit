@@ -3,7 +3,8 @@
 import type { DashboardStats } from '@orbit/contract';
 
 import { rupees, rupeesWhole, whole } from '../format.ts';
-import { drawn, factsBlock, last14, type SectionModel } from './model.ts';
+import type { SectionModel } from './model.ts';
+import { drawn, factsBlock, last14 } from './parts.ts';
 
 export const FEES = '3%+2% · 5%'; // the two fee plans a host picks from (Fees page)
 
