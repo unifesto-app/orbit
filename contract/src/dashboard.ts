@@ -36,8 +36,18 @@ export type DashboardStats = {
   // part this week (buyer fee plus commission). today and days: what landed today and on each of the last 30 IST days.
   // Paise.
   revenue?: { week: number; prevWeek: number; orbitWeek: number; today?: number; days?: DayCount[] };
-  // Staff: people holding at least one started, unended staff feature (the platform owner included).
-  staff?: { active: number };
+  // Platform (Content): email and push notices tried a day, by the IST day the row was made: sent, delivered or failed,
+  // so handed to the provider or failed trying (queued, held, sending, skipped and dropped don't count). delivered: of
+  // those, the ones not failed (sent or delivered; a bounce turns a sent one failed). today, week and prevWeek are read
+  // off days, as the other series' are.
+  sends?: { today: number; week: number; prevWeek: number; days: DayCount[]; delivered: { week: number; days: DayCount[] } };
+  // Any staff: tickets (PM tasks) not done, parked or dropped now; and on each of the last 30 IST days, those opened
+  // (created) and those closed (moved from an open status to done, parked or dropped, as the board's activity log has
+  // it; a move between two closed statuses isn't a close, and a ticket made closed was never opened-and-closed).
+  tickets?: { open: number; opened: DayCount[]; closed: DayCount[] };
+  // Staff: people holding at least one started, unended staff feature (the platform owner included). invites: staff
+  // invites still open (not ended, not signed, not lapsed 14 days after they went), as the Staff page tells them.
+  staff?: { active: number; invites?: number };
   // What waits on staff, each as its Galaxy list counts it, and each only for holders of that list's feature:
   // requests (Hosts): event requests still open; support (Queues): threads open, not yet answered; reports (Queues):
   // open reports, less those about the viewer or on a host they're on, as the Reports list leaves them out; refunds

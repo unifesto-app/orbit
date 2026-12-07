@@ -208,6 +208,17 @@ test("the Dashboard's sample is the one requireFeature answers, keyed by the rou
   assert.ok(a.week >= Math.max(...a.days.slice(23).map((d: { count: number }) => d.count)) && a.week <= sum(a.days.slice(23)));
   assert.ok(a.prevWeek >= Math.max(...a.days.slice(16, 23).map((d: { count: number }) => d.count)) && a.prevWeek <= sum(a.days.slice(16, 23)));
   assert.ok(a.month >= a.week && a.month <= r.body.people.total);
+  const { sends, tickets } = r.body;
+  assert.equal(sends.today, sends.days[29].count);
+  assert.equal(sends.week, sum(sends.days.slice(23)));
+  assert.equal(sends.prevWeek, sum(sends.days.slice(16, 23)));
+  assert.equal(sends.delivered.week, sum(sends.delivered.days.slice(23)));
+  for (const series of [sends.days, sends.delivered.days, tickets.opened, tickets.closed]) {
+    assert.deepEqual(series.map((d: { day: string }) => d.day), days);
+    assert.ok(series.every((d: { count: number }) => Number.isInteger(d.count) && d.count >= 0));
+  }
+  assert.ok(sends.days.every((d: { count: number }, i: number) => sends.delivered.days[i].count <= d.count));
+  assert.ok(r.body.waiting.tickets <= tickets.open);
   assert.deepEqual(Object.keys(r.body.waiting).sort(), ["papers", "payoutAccounts", "payouts", "refunds", "reports", "requests", "support", "tickets"]);
 
   // Another review account gets no sample, only the 404.
