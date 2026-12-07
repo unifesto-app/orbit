@@ -1,8 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { ACCESS, apiFetch, forget, keep, REFRESH, type Tokens } from "./session";
 
-// The Console's (console/src/proxy.ts), for the one page behind sign-in, /account, and for an event page's Server
-// Actions (its Save star), never that page itself. Tokens are renewed here, because only a proxy or a Server Action can
+// The Console's (console/src/proxy.ts), for the pages behind sign-in, /account and booking an event
+// (/event/<slug>/book, its Server Actions too), and for an event or host page's Server Actions (Save, Follow), never
+// those pages themselves. Tokens are renewed here, because only a proxy or a Server Action can
 // set cookies: a page that renewed the refresh token couldn't keep the new one. Every other request skips this, so the
 // site's pages stay prerendered and cached at Cloudflare.
 export async function proxy(req: NextRequest) {
@@ -39,6 +40,7 @@ export const config = {
   matcher: [
     "/account",
     "/account/:path*",
+    "/event/:slug/book",
     // Only a Server Action carries next-action (Save, Follow); a signed-out one runs without a token (above) and the
     // button says to sign in.
     { source: "/event/:slug", has: [{ type: "header", key: "next-action" }] },

@@ -209,6 +209,8 @@ test("settle once: verify then the webhook gives one booking; a bad signature se
   assert.equal(rows[0]!.status, "confirmed");
   const row = await paymentOf(o.orderId);
   assert.deepEqual([row.status, row.razorpayPaymentId, row.bookingId, row.razorpayFeePaise], ["paid", p.id, v.body.bookingId, 2832]);
+  // Its link (heyorbit.in/t/<link>) says what was paid, fee included.
+  assert.equal((await t.call("POST", "/public/ticket", { link: rows[0]!.link })).body.paidPaise, o.amountPaise);
   assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, row.id))).length, 0);
   // They hold the ticket now: no second order.
   assert.equal((await pay(b, e)).body.error, "booked");

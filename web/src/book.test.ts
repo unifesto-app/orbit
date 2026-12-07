@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type PayOrder, PAYMENT_STATUSES, refundSays, type Verified } from "@orbit/contract";
+import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, reopen, SIGNED_OUT } from "./app/(plain)/event/[slug]/book/next.ts";
+
+// Book's rules for money (app/(plain)/event/[slug]/book/next.ts): once Razorpay has said paid, Pay never opens again but
+// on a bad signature, and an order someone is already paying never opens twice.
+
+const ok = (status: Verified["status"], bookingId: string | null = null, reason?: string) => ({ ok: true as const, data: { status, bookingId, reason } });
+const err = (error: string, status = 500) => ({ ok: false as const, status, error: { error, message: `said ${error}` } });
+const o: PayOrder = { orderId: "order_A", amountPaise: 10300, keyId: "rzp_test_x", already: true, breakdown: { pricePaise: 10000, feePaise: 300, feeIncluded: false, amountPaise: 10300 } };
+const every = [...PAYMENT_STATUSES, "confirming", "pending"] as const;
+
+test("after Razorpay says paid, nothing but a bad signature offers Pay again", () => {
+  assert.deepEqual(afterPaid(ok("paid", "b1")), { ticket: "b1" });
+  assert.deepEqual(afterPaid(ok("paid")), { wait: CONFIRMING });
+  assert.deepEqual(afterPaid(ok("confirming")), { wait: CONFIRMING });
+  assert.deepEqual(afterPaid(ok("pending")), { wait: CONFIRMING });
+  assert.deepEqual(afterPaid(err("server")), { wait: CONFIRMING });
+  assert.deepEqual(afterPaid(err("tooMany", 429)), { wait: CONFIRMING });
+  assert.deepEqual(afterPaid(null), { wait: SIGNED_OUT }); // signed out mid-payment: a wait, never off to sign-in
+  assert.deepEqual(afterPaid(err("badSignature", 400)), { say: "said badSignature" });
+  // Money back, or none taken: that order is done, pick again.
+  assert.deepEqual(afterPaid(ok("refundPending", null, "fewLeft")), { say: refundSays("fewLeft"), restart: true });
+  assert.deepEqual(afterPaid(ok("refunded")), { say: refundSays(), restart: true });
+  for (const s of ["failed", "expired"] as const) assert.deepEqual(afterPaid(ok(s)), { say: FAILED_LATE, restart: true });
+  for (const s of every) assert.ok(!("order" in afterPaid(ok(s))) && !("out" in afterPaid(ok(s))), s);
+});
+
+test("after checkout closes, Pay stays on the same order unless money moved", () => {
+  assert.deepEqual(afterClosed(ok("created")), { say: "Payment not completed. Nothing was charged." });
+  assert.deepEqual(afterClosed(ok("failed")), { say: "Payment failed. Try again, or pay another way." });
+  assert.ok("say" in afterClosed(ok("pending")) && !("restart" in afterClosed(ok("pending"))));
+  assert.deepEqual(afterClosed(ok("paid", "b1")), { ticket: "b1" });
+  assert.deepEqual(afterClosed(ok("confirming")), { wait: CONFIRMING });
+  assert.deepEqual(afterClosed(ok("refunded", null, "fewLeft")), { say: refundSays("fewLeft"), restart: true });
+  assert.deepEqual(afterClosed(null), { out: true });
+  assert.ok("say" in afterClosed(err("server")));
+});
+
+test("an order already open opens only if nothing was taken on it", () => {
+  for (const s of ["created", "failed", "expired"] as const) assert.deepEqual(reopen(o, ok(s)), { order: o });
+  assert.deepEqual(reopen(o, ok("pending")), { say: ALREADY });
+  assert.deepEqual(reopen(o, err("server")), { say: ALREADY });
+  assert.deepEqual(reopen(o, null), { out: true }); // signed out before paying: sign in, nothing to lose
+  assert.deepEqual(reopen(o, ok("paid", "b1")), { ticket: "b1" });
+  assert.deepEqual(reopen(o, ok("confirming")), { wait: CONFIRMING });
+});

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Art, PosterCard } from "../../../cards";
-import { day, festDays, initials, oneDay, priceRange, runtime, time, when } from "../../../format";
+import { day, directions, festDays, initials, oneDay, priceRange, runtime, time, when } from "../../../format";
 import { Icon, Verified } from "../../../icons";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import { event, now, weekend } from "./event";
@@ -12,9 +12,9 @@ import { Save } from "./save";
 import { Share } from "./share";
 
 // An event's page (heyorbit.in redesign, 7 Dec 2026: the Event artboard): its picture, the panel beside it (title, host,
-// status, when, where, price, Save and Share), then what the event has to say, and more on this weekend. Owner, 7 Dec:
-// no Book yet (web booking comes later). The host and its acts link to their host pages, its people to theirs
-// (/p/<id>), and the tab bar waits until it exists.
+// status, when, where, price, Save and Share), then what the event has to say, and more on this weekend.
+// Book opens /event/<slug>/book while booking is open (on a phone, a bar along the bottom in the tab bar's place). The
+// host and its acts link to their host pages, its people to theirs (/p/<id>).
 
 export async function generateMetadata({ params }: PageProps<"/event/[slug]">): Promise<Metadata> {
   const slug = (await params).slug;
@@ -80,6 +80,9 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
 
 function Panel({ e, status }: { e: PublicEvent; status: Status }) {
   const paid = e.tiers.some((t) => t.pricePaise > 0);
+  // Book while it's open (no waitlist on the web yet): beside Save and Share, and along the bottom on a phone.
+  const book = bookAction(status, !paid);
+  const canBook = book.can && status.kind !== "waitlist" && e.tiers.length > 0;
   return (
     <aside className={s.panel}>
       <div className={s.head}>
@@ -99,9 +102,25 @@ function Panel({ e, status }: { e: PublicEvent; status: Status }) {
         <Fact value={priceRange(e.tiers)} label={paid ? "Booking fee shown at checkout" : undefined} />
       </div>
       <div className={s.actions}>
+        {canBook && (
+          <Link href={`/event/${e.slug}/book`} prefetch={false} className={`button ${s.book}`}>
+            {book.label}
+          </Link>
+        )}
         <Save eventId={e.id} className={`button ${s.round}`} errorClassName={s.line} />
         <Share title={e.title} path={`/event/${e.slug}`} className={`button ${s.round}`} noteClassName={s.line} />
       </div>
+      {canBook && (
+        <div className={s.buy} role="region" aria-label="Book">
+          <span className={s.fact}>
+            <span className={s.buyPrice}>{!paid ? "Free" : `${new Set(e.tiers.map((t) => t.pricePaise)).size > 1 ? "Starting from " : ""}${formatPrice(e.pricePaise ?? 0)}`}</span>
+            <span className={s.buyWhen}>{`${day(e.startsAt)} · ${time(e.startsAt)}`}</span>
+          </span>
+          <Link href={`/event/${e.slug}/book`} prefetch={false} className={`button ${s.buyGo}`}>
+            {paid ? "Book" : book.label}
+          </Link>
+        </div>
+      )}
     </aside>
   );
 }
@@ -164,7 +183,7 @@ function Body({ e, status }: { e: PublicEvent; status: Status }) {
           <div>
             <a
               className={`button ${s.go}`}
-              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.place.lat !== null ? `${e.place.lat},${e.place.lng}` : `${e.place.venue}, ${e.place.address}`)}`}
+              href={directions(e.place)}
               target="_blank"
               rel="noopener noreferrer"
             >

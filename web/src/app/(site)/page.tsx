@@ -1,4 +1,4 @@
-import { categories, type EventCard, formatPrice, MAX_QUERY, qr, type WhenChip } from "@orbit/contract";
+import { categories, type EventCard, formatPrice, MAX_QUERY, qr, qrPath, type WhenChip } from "@orbit/contract";
 import type { Metadata } from "next";
 import { cacheLife } from "next/cache";
 import Link from "next/link";
@@ -215,17 +215,7 @@ function Top({ title, href }: { title: string; href: string }) {
 const QUIET = 4;
 const MODULES = qr(`${SITE}/app`);
 const QR_BOX = `${-QUIET} ${-QUIET} ${MODULES.length + 2 * QUIET} ${MODULES.length + 2 * QUIET}`;
-const QR_PATH = MODULES.map((row, y) => {
-  let d = "";
-  for (let i = 0; i < row.length; i++) {
-    if (!row[i]) continue;
-    let run = 1;
-    while (row[i + run]) run++;
-    d += `M${i} ${y}h${run}v1h${-run}z`;
-    i += run - 1;
-  }
-  return d;
-}).join("");
+const QR_PATH = qrPath(MODULES);
 
 // Who Orbit is, for search engines and AI answers (schema.org).
 const LD = {

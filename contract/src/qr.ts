@@ -196,3 +196,18 @@ function penalty(m: boolean[][]) {
     }
   return score + Math.max(0, Math.ceil(Math.abs(darkCount * 20 - n * n * 10) / (n * n)) - 1) * 10;
 }
+
+/** A QR's dark modules as one SVG path in module units, a rectangle per run in a row; the drawer adds the quiet zone. */
+export function qrPath(m: boolean[][]): string {
+  let d = "";
+  m.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      if (!row[x]) continue;
+      let run = 1;
+      while (row[x + run]) run++;
+      d += `M${x} ${y}h${run}v1h${-run}z`;
+      x += run - 1;
+    }
+  });
+  return d;
+}

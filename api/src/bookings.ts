@@ -1,15 +1,16 @@
 import { randomBytes, randomInt } from "node:crypto";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
-import { CODE_ALPHABET, CODE_LENGTH, type MyTickets, NewBooking, type Ticket } from "@orbit/contract";
+import { CODE_ALPHABET, CODE_LENGTH, type LinkedTicket, type MyTickets, NewBooking, type Ticket, TicketLink } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
-import { bookings, events, hosts, ticketTypes } from "./db/schema.ts";
+import { announcements, bookings, events, hosts, payments, ticketTypes } from "./db/schema.ts";
 import { cards, openable } from "./events/public.ts";
 import { fail, invalid, isUuid, parse, signedIn, taken, type Env } from "./http.ts";
 import { mine } from "./saves.ts";
 
 // Free registration and the ticket it gives (Orbit flows: Booking and tickets; P10.1, P12.1, P12.2). Signed in, and a
-// person only ever reads or cancels their own (anyone else's is a 404). Paid tiers are paid for (payments/routes.ts).
+// person only ever reads or cancels their own (anyone else's is a 404); the one read without sign-in is by the ticket's
+// own link (P12.4). Paid tiers are paid for (payments/routes.ts).
 // Tokens (qr, code, link) are never logged.
 
 type Deps = { db: Db; secret: string; now?: () => number };
@@ -186,6 +187,33 @@ export function bookingsRoutes({ db, secret, now = Date.now }: Deps) {
     });
     if (done instanceof Response) return done;
     return c.json((await tickets(db, [done]))[0]!);
+  });
+
+  // POST /public/ticket {link}: a confirmed ticket by its link, for the heyorbit.in/t/<link> page (contract
+  // TicketLink). No sign-in: the link is the ticket. Its booking and holder stay out; what was paid and the host's
+  // newest word to holders come in (one not-checked-in message only while nobody on it is in, as it was sent).
+  // ponytail: no rate limit; a link is 192 random bits, so asking at random finds nothing. Add one if reads get heavy.
+  app.post("/public/ticket", async (c) => {
+    c.header("cache-control", "no-store");
+    const b = await parse(c, TicketLink);
+    if (!b) return nothing(c);
+    const [row] = await db.select().from(bookings).where(and(eq(bookings.link, b.link), eq(bookings.status, "confirmed")));
+    if (!row) return nothing(c);
+    const [tk] = await tickets(db, [row]);
+    const [paid] = await db.select({ n: payments.amountPaise }).from(payments).where(eq(payments.bookingId, row.id)).limit(1);
+    const [says] = await db
+      .select({ text: announcements.text, at: announcements.createdAt })
+      .from(announcements)
+      .where(and(eq(announcements.eventId, row.eventId), row.admitted > 0 ? eq(announcements.audience, "everyone") : undefined))
+      .orderBy(desc(announcements.createdAt))
+      .limit(1);
+    const out: LinkedTicket = {
+      quantity: tk!.quantity, admitted: tk!.admitted, qr: tk!.qr!, code: tk!.code!,
+      ticketType: { name: tk!.ticketType.name, pricePaise: tk!.ticketType.pricePaise },
+      event: tk!.event, onlineLink: tk!.onlineLink, paidPaise: paid?.n ?? null,
+      hostSays: says ? { text: says.text, at: says.at.toISOString() } : null,
+    };
+    return c.json(out);
   });
 
   return app;

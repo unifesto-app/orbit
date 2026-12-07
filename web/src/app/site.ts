@@ -59,3 +59,13 @@ export const OPEN_GRAPH = {
   locale: "en_IN",
   images: [{ url: "/opengraph-image.png", width: 1200, height: 630, alt: "Orbit: There’s more to life beyond the usual." }],
 };
+
+// The page a path is, as the contract's PAGES names it for the visit log (visit.tsx): never a slug, an id or a ticket's
+// link. "/event/x/book" is booking, "/event/book" the event called book.
+const PATTERNS: Record<string, string> = { careers: "/careers/[slug]", event: "/event/[slug]", h: "/h/[slug]", p: "/p/[id]", t: "/t/[id]" };
+export function pageOf(path: string): string {
+  const parts = path.split("/"); // "/event/x/book" → ["", "event", "x", "book"]
+  const page = parts.length > 2 ? PATTERNS[parts[1]!] : undefined;
+  if (!page) return path;
+  return page === "/event/[slug]" && parts[3] === "book" ? "/event/[slug]/book" : page;
+}
