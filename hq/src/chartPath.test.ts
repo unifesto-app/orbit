@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { barHeights, gaugeTicks, plot } from './chartPath.ts';
+import { barHeights, gaugeTicks, pairHeights, plot } from './chartPath.ts';
 
 const W = 100;
 const H = 50;
@@ -89,4 +89,10 @@ test('gauge lights round(share × 19) ticks, left to right', () => {
   assert.deepEqual(ticks[0], { x1: 50, y1: 120, x2: 8, y2: 120, lit: true }); // left end, on the centre line
   assert.deepEqual(ticks[9], { x1: 120, y1: 50, x2: 120, y2: 8, lit: true }); // straight up
   assert.deepEqual(ticks[18], { x1: 190, y1: 120, x2: 232, y2: 120, lit: false });
+});
+
+test('paired bars share one max, with stubs for zeros', () => {
+  assert.deepEqual(pairHeights([2, 0, 4], [1, 3, 0], 120), [[60, 2, 120], [30, 90, 2]]); // max is 4, across both
+  assert.deepEqual(pairHeights([0, 0], [0, 0], 120), [[2, 2], [2, 2]]);
+  assert.deepEqual(pairHeights([0, 0], [5, 10], 120), [[2, 2], [60, 120]]); // an all-zero series beside a live one
 });

@@ -36,6 +36,12 @@ export function barHeights(values: readonly number[], height: number): number[] 
   return vs.map((v) => (top ? Math.max(STUB, Math.round((v / top) * height)) : STUB));
 }
 
+/** Paired bars (Company's opened and closed): both series' heights scaled to one shared highest day, with barHeights' stubs. */
+export function pairHeights(a: readonly number[], b: readonly number[], height: number): [number[], number[]] {
+  const hs = barHeights([...a, ...b], height);
+  return [hs.slice(0, a.length), hs.slice(a.length)];
+}
+
 export type Tick = { x1: number; y1: number; x2: number; y2: number; lit: boolean };
 
 export const TICKS = 19;
