@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: PageProps<"/careers/[slug]">)
 
 export default function OpeningScreen({ params }: PageProps<"/careers/[slug]">) {
   return (
-    <article>
+    <article className={styles.opening}>
       <Link href="/careers" className={styles.back}>
         All openings
       </Link>
@@ -41,40 +41,40 @@ async function Opening({ params }: { params: PageProps<"/careers/[slug]">["param
   const o = await opening((await params).slug);
   if (!o) return <p className={styles.note}>This opening can’t load right now. Try again in a minute.</p>;
   return (
-    <>
-      <h1>{o.title}</h1>
-      <p className={styles.facts}>
-        {[o.team, o.place].join(" · ")}
-        {o.pay && <span className={styles.pay}>{o.pay}</span>}
-      </p>
-      {o.about.split(/\n\s*\n/).map((p, i) => (
-        <p key={i} className={styles.about}>
-          {p.trim()}
-        </p>
-      ))}
-      {o.does.length > 0 && (
-        <>
-          <h2>What you’ll do</h2>
-          <ul>
-            {o.does.map((l) => (
-              <li key={l}>{l}</li>
-            ))}
-          </ul>
-        </>
-      )}
-      {o.needs.length > 0 && (
-        <>
-          <h2>What we’re looking for</h2>
-          <ul>
-            {o.needs.map((l) => (
-              <li key={l}>{l}</li>
-            ))}
-          </ul>
-        </>
-      )}
-      <h2 id="apply">Apply</h2>
-      {/* TURNSTILE_SITE_KEY (web.env) is read per request, so one build serves any key. */}
-      <ApplyForm action={apply.bind(null, o.slug)} turnstile={process.env.TURNSTILE_SITE_KEY} />
-    </>
+    <div className={styles.op}>
+      <div className={styles.body}>
+        <div className={styles.head}>
+          <h1>{o.title}</h1>
+          <p className={styles.facts}>
+            <span>{[o.team, o.place].join(" · ")}</span>
+            {o.pay && <span className={styles.pay}>{o.pay}</span>}
+          </p>
+        </div>
+        <div className={styles.about}>
+          {o.about.split(/\n\s*\n/).map((p, i) => (
+            <p key={i}>{p.trim()}</p>
+          ))}
+        </div>
+        {o.does.length > 0 && <Points title="What you’ll do" items={o.does} />}
+        {o.needs.length > 0 && <Points title="What we’re looking for" items={o.needs} />}
+      </div>
+      <section className={styles.apply} aria-labelledby="apply">
+        <h2 id="apply">Apply</h2>
+        {/* TURNSTILE_SITE_KEY (web.env) is read per request, so one build serves any key. */}
+        <ApplyForm action={apply.bind(null, o.slug)} turnstile={process.env.TURNSTILE_SITE_KEY} />
+      </section>
+    </div>
   );
 }
+
+// A list under its heading, each line after a small pearl.
+const Points = ({ title, items }: { title: string; items: string[] }) => (
+  <section className={styles.points}>
+    <h2>{title}</h2>
+    <ul role="list">
+      {items.map((l) => (
+        <li key={l}>{l}</li>
+      ))}
+    </ul>
+  </section>
+);

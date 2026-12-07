@@ -1,0 +1,443 @@
+/* Careers and an opening in the redesign's look (heyorbit.in redesign, 7 Dec 2026: Careers and CareersRole artboards).
+   Tokens only. */
+
+.careers,
+.opening {
+  display: flex;
+  flex-direction: column;
+}
+
+.careers {
+  gap: 28px;
+  padding-top: 72px;
+}
+
+.opening {
+  gap: 24px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding-top: 56px;
+}
+
+.careers h1 {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 96px;
+  line-height: 1.02;
+}
+
+.careers h2,
+.careers h3,
+.opening h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  line-height: 1.2;
+}
+
+.careers h2 {
+  font-size: 32px;
+}
+
+.careers h3,
+.opening h2 {
+  font-size: 26px;
+}
+
+.lead {
+  max-width: 760px;
+  font-size: 21px;
+  line-height: 1.6;
+}
+
+.soft,
+.note,
+.meta,
+.facts {
+  color: var(--orbit-text-2);
+}
+
+.space {
+  min-height: 240px; /* held while the openings stream in, so the footer doesn't jump */
+}
+
+.note {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.careers .note {
+  padding-top: 72px;
+}
+
+/* Open roles: the heading and the cities, each city a jump to its list */
+
+.open {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-top: 72px;
+}
+
+.none {
+  max-width: 760px;
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--orbit-text-2);
+}
+
+.none a {
+  color: var(--orbit-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.cities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.small {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+  padding-top: 16px;
+}
+
+.groups section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.groups h3 {
+  scroll-margin-top: 24px;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 64px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 0;
+}
+
+.list .row:hover {
+  text-decoration: none; /* the title alone is underlined */
+}
+
+.role {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 19px;
+  line-height: 1.35;
+}
+
+.row:hover .role {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.meta {
+  font-size: 15px;
+}
+
+/* One opening: what it is beside the Apply form */
+
+.back {
+  align-self: flex-start;
+  font-size: 15px;
+  color: var(--orbit-text-2);
+}
+
+.back::before {
+  content: "← ";
+}
+
+.op {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 96px;
+  align-items: start;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.opening h1 {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 52px;
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 15px;
+}
+
+.pay {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 18px;
+  line-height: 1.4;
+  color: var(--orbit-text);
+}
+
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-size: 17px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.points {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.points ul {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.points li {
+  position: relative;
+  padding-left: 24px;
+  font-size: 17px;
+  line-height: 1.55;
+}
+
+.points li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.55em;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pearl);
+  box-shadow: 0 2px 3px color-mix(in srgb, var(--orbit-shadow) 75%, transparent); /* depth.shadowOpacity */
+}
+
+/* Apply */
+
+.apply {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field > span:first-child {
+  font-size: 15px;
+  font-weight: var(--orbit-weight-title);
+}
+
+.field em {
+  font-style: normal;
+  font-weight: var(--orbit-weight-text);
+  color: var(--orbit-text-2);
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  border: 1px solid var(--orbit-border);
+  background: var(--orbit-ground);
+  color: var(--orbit-text);
+  font: inherit;
+  font-size: 16px; /* 16px or more, so phones don't zoom in */
+  transition: border-color 0.2s;
+}
+
+.field input {
+  height: 52px;
+  padding: 0 20px;
+  border-radius: var(--orbit-radius-pill);
+}
+
+.field textarea {
+  padding: 14px 20px;
+  border-radius: 22px; /* the artboard's round field, at a height a pill can't keep */
+  resize: vertical;
+}
+
+/* The résumé: the browser's own file picker, its button drawn as the site's glass */
+.field input.file {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 15px;
+  color: var(--orbit-text-2);
+}
+
+.file::file-selector-button {
+  min-height: 44px;
+  margin-right: 12px;
+  padding: 0 20px;
+  border: 1px solid var(--orbit-glass-border);
+  border-radius: var(--orbit-radius-pill);
+  background: var(--orbit-glass-background);
+  box-shadow: var(--orbit-glass-highlight);
+  color: var(--orbit-glass-label);
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.field input:focus,
+.field textarea:focus {
+  outline: none;
+  border-color: var(--orbit-accent);
+}
+
+/* The file picker has no border to colour, so it keeps a ring */
+.field input.file:focus-visible {
+  outline: 2px solid var(--orbit-accent);
+  outline-offset: 2px;
+}
+
+.field input::placeholder,
+.field textarea::placeholder {
+  color: var(--orbit-text-2);
+}
+
+.agree {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--orbit-text-2);
+  cursor: pointer;
+}
+
+.agree input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--orbit-accent);
+  cursor: pointer;
+}
+
+.agree a {
+  color: var(--orbit-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.error {
+  font-size: 15px;
+  font-weight: var(--orbit-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.send {
+  min-height: 52px;
+  font-size: 16px;
+}
+
+.done {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--orbit-text-2);
+}
+
+.doneTitle {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 19px;
+  color: var(--orbit-text);
+}
+
+@media (max-width: 960px) {
+  .op {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 56px;
+  }
+
+}
+
+/* Apply stays in view beside the text only where all of it fits (it's about 960px tall); on a shorter window a pinned
+   form would hide Send until the text ran out. */
+@media (min-width: 961px) and (min-height: 1100px) {
+  .apply {
+    position: sticky;
+    top: 96px;
+  }
+}
+
+@media (max-width: 720px) {
+  .careers h1 {
+    font-size: 56px;
+  }
+
+  .opening h1 {
+    font-size: 32px;
+  }
+
+  .careers h2 {
+    font-size: 24px;
+  }
+
+  .lead {
+    font-size: 18px;
+  }
+
+  .list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

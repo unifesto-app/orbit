@@ -19,14 +19,14 @@ export const metadata: Metadata = {
 
 export default function Careers() {
   return (
-    <article>
+    <article className={styles.careers}>
       <h1>Careers</h1>
       {/* In the owner's voice: short lines, their own positions, no place, and no numbers Orbit doesn't have yet. */}
       <p className={styles.lead}>
         Orbit is one place for what’s on beyond the usual: fests in one click, turf, courts and gaming by the hour, hackathons, meetups, and the
         comedians and bands people love.
       </p>
-      <p className={styles.lead}>
+      <p className={`${styles.lead} ${styles.soft}`}>
         We’re a small team, bootstrapped on purpose. One thing tells us we’re doing it right: people’s weekends get better. If you’d rather own a
         problem end to end than wait to be told what to build, you’ll fit right in.
       </p>
@@ -43,41 +43,43 @@ async function Openings() {
   if (!list) return <p className={styles.note}>Openings can’t load right now. Try again in a minute.</p>;
   if (!list.length)
     return (
-      <>
+      <div className={styles.open}>
         <h2>No openings right now</h2>
-        <p>If you’d like to build Orbit with us anyway, write to {mail} and tell us what you’d do.</p>
-      </>
+        <p className={styles.none}>If you’d like to build Orbit with us anyway, write to {mail} and tell us what you’d do.</p>
+      </div>
     );
   const cities = byCity(list);
   return (
     <>
-      <h2>Open roles</h2>
-      {cities.length > 1 && (
-        <nav className={styles.cities} aria-label="Cities">
-          {cities.map(({ city, id }) => (
-            <a key={id} href={`#${id}`}>
-              {city}
-            </a>
-          ))}
-        </nav>
-      )}
-      {cities.map(({ city, id, roles }) => (
-        <section key={id} aria-labelledby={id}>
-          <h3 id={id} className={styles.city}>
-            {city}
-          </h3>
-          <ul className={styles.list}>
-            {roles.map((o) => (
-              <li key={o.slug}>
-                <Link href={`/careers/${o.slug}`} className={styles.row}>
-                  <span className={styles.role}>{unsuffix(o.title, city)}</span>
-                  <span className={styles.meta}>{[o.team, unprefix(o.place, city)].filter(Boolean).join(" · ")}</span>
-                </Link>
-              </li>
+      <div className={styles.open}>
+        <h2>Open roles</h2>
+        {cities.length > 1 && (
+          <nav className={styles.cities} aria-label="Cities">
+            {cities.map(({ city, id }) => (
+              <a key={id} href={`#${id}`} className={`button ${styles.small}`}>
+                {city}
+              </a>
             ))}
-          </ul>
-        </section>
-      ))}
+          </nav>
+        )}
+      </div>
+      <div className={styles.groups}>
+        {cities.map(({ city, id, roles }) => (
+          <section key={id} aria-labelledby={id}>
+            <h3 id={id}>{city}</h3>
+            <ul role="list" className={styles.list}>
+              {roles.map((o) => (
+                <li key={o.slug}>
+                  <Link href={`/careers/${o.slug}`} className={styles.row}>
+                    <span className={styles.role}>{unsuffix(o.title, city)}</span>
+                    <span className={styles.meta}>{[o.team, unprefix(o.place, city)].filter(Boolean).join(" · ")}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
     </>
   );
 }
