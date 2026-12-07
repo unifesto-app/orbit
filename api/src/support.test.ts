@@ -225,6 +225,7 @@ test("Galaxy support search: validation, no q is still open only, Queues only", 
   assert.ok((await q(s, "")).body.threads.some((r: { id: string }) => r.id === open));
   await as(s)("POST", `/galaxy/support/${open}/reply`, { body: "Done" });
   assert.ok(!(await q(s, "")).body.threads.some((r: { id: string }) => r.id === open));
+  assert.ok((await q(s, "status=answered")).body.threads.some((r: { id: string }) => r.id === open)); // a given status still filters
   // Without Queues: 404.
   const p = await join();
   await t.db.insert(staffGrants).values({ userId: p.me.id, roleId: t.roles.hosts, addedBy: p.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });

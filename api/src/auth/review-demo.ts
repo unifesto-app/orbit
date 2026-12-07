@@ -224,13 +224,13 @@ export function paymentsSample(at: number, query: Query = {}) {
 export function eventsSample(at: number, query: Query = {}) {
   const { page, limit, offset } = pageOf(query.page);
   const { status, host } = query, q = (query.q ?? "").trim();
-  const rows =
-    q.length === 1 // the real one's 400
-      ? []
-      : EVENTS.filter(
+  const refused = q.length === 1 || (!!status && !(EVENT_STATUSES as readonly string[]).includes(status)) || (!!host && !isUuid(host)); // the real one's 400
+  const rows = refused
+    ? []
+    : EVENTS.filter(
           (e) =>
-            (!status || !(EVENT_STATUSES as readonly string[]).includes(status) || e.status === status) &&
-            (!host || !isUuid(host) || e.hostId === host) &&
+            (!status || e.status === status) &&
+            (!host || e.hostId === host) &&
             (!q || has(e.title, q) || e.slug === q.toLowerCase()),
         )
           .sort((a, b) => a.created - b.created)
@@ -245,12 +245,13 @@ export function eventsSample(at: number, query: Query = {}) {
   return { events: rows.slice(offset, offset + limit), total: rows.length, page, pageSize: limit } satisfies StaffEvents;
 }
 
-// Help threads, newest first, each `hours` since its last message. Made-up words about tickets, refunds and hosting.
+// Help threads, newest first, each `hours` since its last message and after its person signed up. Made-up words about
+// tickets, refunds and hosting; 704 is Tara's, after her refund (payment 3) settled.
 const SUPPORT: { id: string; userId: string; app: SupportApp; status: StaffSupportRow["status"]; hours: number; preview: string }[] = [
-  { id: uuid(701), userId: uuid(101), app: "orbit", status: "open", hours: 2, preview: "The QR on my ticket won't open at the gate. Can you send it again?" },
+  { id: uuid(701), userId: uuid(101), app: "orbit", status: "open", hours: 2, preview: "The QR on my ticket won't open in the app. Can you send it again?" },
   { id: uuid(702), userId: uuid(106), app: "station", status: "open", hours: 5, preview: "Can I hold a court every Sunday morning for a regular game?" },
   { id: uuid(703), userId: uuid(104), app: "launch", status: "answered", hours: 9, preview: "How do I add a second ticket type before I publish my event?" },
-  { id: uuid(704), userId: uuid(102), app: "orbit", status: "closed", hours: 40, preview: "My refund for the cancelled show hasn't reached my account yet." },
+  { id: uuid(704), userId: uuid(103), app: "orbit", status: "closed", hours: 40, preview: "My refund for Lantern Jam Night hasn't reached my account yet." },
 ];
 const PREVIEW = 140; // support.ts cuts the last message to this
 // As maskContact (roles/access.ts) masks a contact; not imported, since access.ts imports this file.
