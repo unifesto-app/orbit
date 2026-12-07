@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { countsOf, groupsOf, kindsFor, readRecents, readsFor, RECENT_CAP, recentKind, shapeOf, splitHit, withRecent } from './search.ts';
+
+const staff = (features: string[], owner = false) => ({ owner, confirmed: true, features }) as never;
+const paths = (s: never, q: string) => readsFor(s, q).reads.map((r) => r.path);
+const why = (s: never, q: string) => readsFor(s, q).why;
+
+test('shapeOf tells a Razorpay id, an email, a phone and a name apart', () => {
+  assert.equal(shapeOf('pay_N8x2LqT4'), 'razorpay');
+  assert.equal(shapeOf(' order_Abc123 '), 'razorpay');
+  assert.equal(shapeOf('riya@example.com'), 'email');
+  assert.equal(shapeOf('+91 98765 43210'), 'phone');
+  assert.equal(shapeOf('9876543210'), 'phone');
+  assert.equal(shapeOf('+1 415 555 0123'), 'name'); // abroad: no account has one
+  assert.equal(shapeOf('Riya'), 'name');
+  assert.equal(shapeOf('0f8fad5b-d9cb-469f-a165-70867728950e'), 'uuid');
+});
+
+test('a name: People, Hosts, and Bookings by person and by event', () => {
+  assert.deepEqual(paths(staff(['people', 'hosts', 'money']), 'Riya'), [
+    '/galaxy/people?q=Riya',
+    '/galaxy/hosts?q=Riya',
+    '/galaxy/bookings?person=Riya',
+    '/galaxy/bookings?event=Riya',
+  ]);
+});
+
+test('the owner holds every feature', () => {
+  assert.equal(paths(staff([], true), 'Riya').length, 4);
+  assert.deepEqual(kindsFor(staff([], true)), ['people', 'hosts', 'bookings', 'payments']);
+});
+
+test('bookings by person need People: Money alone searches by event only', () => {
+  assert.deepEqual(paths(staff(['money']), 'Open Mic'), ['/galaxy/bookings?event=Open%20Mic']);
+  assert.deepEqual(paths(staff(['money']), 'riya@example.com'), []);
+});
+
+test('a short name: Hosts from 2 characters, People and Bookings from 3', () => {
+  assert.deepEqual(paths(staff(['people', 'hosts', 'money']), 'ri'), ['/galaxy/hosts?q=ri']);
+  assert.deepEqual(paths(staff(['people', 'hosts', 'money']), 'r'), []);
+});
+
+test('a phone or email: People and Bookings by person, never Hosts or by event', () => {
+  const all = staff(['people', 'hosts', 'money']);
+  assert.deepEqual(paths(all, '+91 98765 43210'), ['/galaxy/people?q=%2B91%2098765%2043210', '/galaxy/bookings?person=%2B91%2098765%2043210']);
+  assert.deepEqual(paths(all, 'riya@example.com'), ['/galaxy/people?q=riya%40example.com', '/galaxy/bookings?person=riya%40example.com']);
+});
+
+test('Staff alone finds people by an exact contact, never by name', () => {
+  assert.deepEqual(paths(staff(['staff']), '9876543210'), ['/galaxy/people?q=9876543210']);
+  assert.deepEqual(paths(staff(['staff']), 'Riya'), []);
+  assert.deepEqual(kindsFor(staff(['staff'])), ['people']);
+});
+
+test('a Razorpay id reads Payments only, and only with Money', () => {
+  assert.deepEqual(paths(staff(['people', 'hosts', 'money']), 'pay_N8x2LqT4'), ['/galaxy/money/payments?q=pay_N8x2LqT4']);
+  assert.deepEqual(paths(staff(['people', 'hosts']), 'pay_N8x2LqT4'), []);
+});
+
+const booking = (id: string, status = 'confirmed') => ({
+  id, status, quantity: 2, userName: 'Riya Sharma', eventTitle: 'Open Mic Night', hostName: 'Loft', payment: { id: 'p', status: 'paid', amountPaise: 59800 },
+});
+
+test('groups: bookings from two reads merge without repeats, a kind whose reads all failed says so', () => {
+  const [, hosts, byPerson, byEvent] = readsFor(staff(['people', 'hosts', 'money']), 'Riya').reads;
+  const groups = groupsOf([
+    { read: readsFor(staff(['people']), 'Riya').reads[0]!, data: null },
+    { read: hosts!, data: [] },
+    { read: byPerson!, data: [booking('a'), booking('b')] },
+    { read: byEvent!, data: [booking('b'), booking('c', 'cancelled')] },
+  ]);
+  assert.deepEqual(groups.map((g) => [g.kind, g.failed ?? false, g.rows.map((r) => r.id)]), [
+    ['people', true, []],
+    ['hosts', false, []],
+    ['bookings', false, ['a', 'b', 'c']],
+  ]);
+  // People failed: its chip claims no count.
+  assert.deepEqual(countsOf(groups), { all: 3, hosts: 0, bookings: 3 });
+  assert.deepEqual(countsOf([{ kind: 'people', rows: [], failed: true }]), {});
+  const [first, , cancelled] = groups[2]!.rows;
+  assert.equal(first!.value, '₹598');
+  assert.equal(first!.face, 'ON');
+  assert.equal(first!.href, '/money/payments/p'); // paid: its payment's page
+  // free: the plain list, no query (a typed phone or email stays out of the browser's history)
+  assert.equal(groupsOf([{ read: byPerson!, data: [{ ...booking('f'), payment: null }] }])[0]!.rows[0]!.href, '/money/bookings');
+  assert.equal(cancelled!.value, 'Cancelled');
+});
+
+test('rows open their Galaxy page', () => {
+  const [people] = readsFor(staff(['people']), 'Riya').reads;
+  const [row] = groupsOf([{ read: people!, data: [{ id: 'u1', name: 'Riya Sharma', phone: '+919876543210', email: null, suspended: false, since: '2025-03-01T00:00:00Z' }] }])[0]!.rows;
+  assert.equal(groupsOf([{ read: people!, data: [{ id: 'a/b', name: 'X', phone: null, email: null, suspended: false, since: '2025' }] }])[0]!.rows[0]!.href, '/users/a%2Fb');
+  assert.deepEqual(row, { kind: 'people', id: 'u1', face: 'RS', title: 'Riya Sharma', sub: '+919876543210 · since 2025', value: '', href: '/users/u1' });
+});
+
+test('splitHit finds the match in any case', () => {
+  assert.deepEqual(splitHit('Riya Sharma', 'riya'), ['', 'Riya', ' Sharma']);
+  assert.deepEqual(splitHit('Riya Sharma', '987'), ['Riya Sharma', '', '']);
+});
+
+test('recents: newest first, deduped ignoring case, capped', () => {
+  let list = [{ q: 'Riya', kind: 'Person' }];
+  list = withRecent(list, { q: 'pay_1', kind: 'Payment' });
+  list = withRecent(list, { q: 'RIYA', kind: 'Person' });
+  assert.deepEqual(list.map((r) => r.q), ['RIYA', 'pay_1']);
+  for (let i = 0; i < 20; i++) list = withRecent(list, { q: `q${i}`, kind: 'Name' });
+  assert.equal(list.length, RECENT_CAP);
+  assert.equal(list[0]!.q, 'q19');
+  assert.deepEqual(readRecents('nonsense'), []);
+  assert.deepEqual(readRecents(JSON.stringify([{ q: 'a', kind: 'Name' }, { q: 1 }])), [{ q: 'a', kind: 'Name' }]);
+});
+
+test('recents never keep a phone, an email or an id: only names and Razorpay ids', () => {
+  const list = [{ q: 'Riya', kind: 'Person' }];
+  for (const q of ['+91 98765 43210', 'riya@example.com', '0f8fad5b-d9cb-469f-a165-70867728950e']) assert.equal(withRecent(list, { q, kind: 'Person' }), list);
+  assert.equal(withRecent(list, { q: 'order_Abc1', kind: 'Payment' })[0]!.q, 'order_Abc1');
+  // One kept before this rule goes on reading.
+  assert.deepEqual(readRecents(JSON.stringify([{ q: '9876543210', kind: 'Phone' }, { q: 'Riya', kind: 'Person' }])), list);
+});
+
+test('no read says why: too short, or their access can’t search it', () => {
+  assert.equal(why(staff(['people']), 'ri'), 'short');
+  assert.equal(why(staff(['staff']), 'Riya'), 'access'); // Staff alone: exact contacts only
+  assert.equal(why(staff(['hosts']), 'riya@example.com'), 'access');
+  assert.equal(why(staff(['money']), '9876543210'), 'access'); // by person needs People
+  assert.equal(why(staff(['people']), 'pay_1'), 'access');
+  assert.equal(why(staff(['people', 'hosts', 'money']), 'Riya'), undefined);
+});
+
+test('an Orbit id reads only bookings by event', () => {
+  const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  assert.deepEqual(paths(staff(['people', 'hosts', 'money']), id), [`/galaxy/bookings?event=${id}`]);
+  assert.equal(why(staff(['people', 'hosts']), id), 'access');
+});
+
+test('recentKind: a payment, or a name’s first hit', () => {
+  assert.equal(recentKind('pay_1', []), 'Payment');
+  assert.equal(recentKind('Riya', [{ kind: 'people', rows: [] }, { kind: 'bookings', rows: [{} as never] }]), 'Booking');
+  assert.equal(recentKind('Riya', []), 'Name');
+});

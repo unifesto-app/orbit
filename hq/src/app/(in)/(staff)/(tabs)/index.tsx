@@ -1,5 +1,6 @@
 import { type DashboardStats, type DayCount, navFor } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
+import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { color, font, space } from '@orbit/mobile/theme';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -59,6 +60,7 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const me = useSession()?.me;
   const [pulled, setPulled] = useState(false); // a pull or Try again, until its answer lands
+  const onTabScroll = useTabBarScroll(); // shrinks the tab bar on the way down
   const { data, error, reload } = useLoad<DashboardStats>(me?.staff ? `dashboard|${me.id}` : null, () =>
     api.authed<DashboardStats>('GET', '/galaxy/dashboard').then((r) => (setPulled(false), r)),
   );
@@ -71,6 +73,8 @@ export default function Home() {
     <ScrollView
       style={ui.page}
       contentContainerStyle={{ paddingTop: insets.top + space.big, paddingBottom: insets.bottom + layout.block }}
+      scrollEventThrottle={16}
+      onScroll={onTabScroll}
       refreshControl={<RefreshControl refreshing={pulled} onRefresh={refresh} tintColor={color.secondary} />}
     >
       <Svg style={s.wash} height={WASH + WASH_OVER} pointerEvents="none">
