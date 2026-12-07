@@ -3,16 +3,16 @@ import { PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans
 import { color, font, space } from '@orbit/mobile/theme';
 import { requireOptionalNativeModule } from 'expo';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, router, useFocusEffect } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, Keyboard, StyleSheet, Text, View } from 'react-native';
 
 import { mustUnlock } from '../lock';
 import { PushHost } from '../push';
 import { refreshMe, signOut, useSession } from '../session';
-import { Splash } from '../splash';
+import { Cover, Splash } from '../splash';
 import { Pill } from '../ui';
 
 let auth: typeof import('expo-local-authentication') | null = null;
@@ -32,25 +32,35 @@ const NO_PASSCODE = 'Set a passcode on this phone to use Orbit HQ.';
 
 export default function Layout() {
   const [loaded, error] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold });
-  // Signed out it shows Sign in; signed in, the (in) group, behind the lock while it's locked. Every screen but Sign in
-  // lives in (in), so none can land outside this guard.
+  // Signed out it shows Sign in; signed in, the (in) group, under the lock while it's locked, and Delete account. Every
+  // other screen lives in (in), so none can land outside the lock.
   const session = useSession();
   const signedIn = !!session;
   const [locked, setLocked] = useState(mustUnlock(null));
+  const [opened, setOpened] = useState(false); // unlocked since sign-in: until then nothing of (in) mounts or loads
+  const [covered, setCovered] = useState(false); // not in front: the app switcher's picture shows the splash, not staff data
   const away = useRef<{ wall: number; mono: number } | null>(null);
   // Away long enough that coming back locks it: read by the handler below, and by a push tap, which can reach JS before it.
   const relocks = useCallback(() => away.current !== null && mustUnlock({ wall: Date.now() - away.current.wall, mono: performance.now() - away.current.mono }), []);
   useEffect(() => {
     if (signedIn) void refreshMe(); // once a launch: the account as the API has it now
-    else setLocked(true); // signing out re-arms the lock, so the next sign-in in this run is asked for the passcode too
+    else {
+      setLocked(true); // signing out re-arms the lock, so the next sign-in in this run is asked for the passcode too
+      setOpened(false);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, at launch or sign-in
   }, [signedIn]);
-  // Away a minute or more locks it again.
+  // Away a minute or more locks it again. Covered from the moment it leaves the front: iOS's 'inactive' comes before the
+  // app switcher takes its picture. Best effort: JS can be late for it, and Android's recents picture needs FLAG_SECURE.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
+      setCovered(state !== 'active');
       if (state === 'background') away.current = { wall: Date.now(), mono: performance.now() };
       else if (state === 'active' && away.current !== null) {
-        if (relocks()) setLocked(true);
+        if (relocks()) {
+          Keyboard.dismiss(); // a field left focused under the lock takes no typing
+          setLocked(true);
+        }
         away.current = null;
       }
     });
@@ -64,25 +74,45 @@ export default function Layout() {
   return (
     <>
       <StatusBar style="light" />
-      {signedIn && locked ? (
-        <Lock
-          onUnlock={() => {
-            setLocked(false);
-            void refreshMe(); // an invite accepted or a role taken away while it was locked shows now
-          }}
-        />
-      ) : (
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.ground } }}>
-          <Stack.Protected guard={!signedIn}>
-            <Stack.Screen name="signin" />
-          </Stack.Protected>
-          <Stack.Protected guard={signedIn}>
-            <Stack.Screen name="(in)" />
-          </Stack.Protected>
-        </Stack>
-      )}
+      <Stack
+        screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.ground } }}
+        // The lock covers (in) and stays out of its way: relocked, (in) stays where it was under it, hidden from touch,
+        // VoiceOver and TalkBack, so unlocking goes back to the same screen. Delete account is a root screen above (in),
+        // so it opens over the lock and Back comes back to it.
+        screenLayout={({ route, children }) =>
+          route.name === '(in)' ? (
+            <View style={s.fill}>
+              {opened && (
+                <View style={s.fill} accessibilityElementsHidden={locked} importantForAccessibility={locked ? 'no-hide-descendants' : 'auto'}>
+                  {children}
+                </View>
+              )}
+              {locked && (
+                <Lock
+                  onUnlock={() => {
+                    setLocked(false);
+                    setOpened(true);
+                    void refreshMe(); // an invite accepted or a role taken away while it was locked shows now
+                  }}
+                />
+              )}
+            </View>
+          ) : (
+            children
+          )
+        }
+      >
+        <Stack.Protected guard={!signedIn}>
+          <Stack.Screen name="signin" />
+        </Stack.Protected>
+        <Stack.Protected guard={signedIn}>
+          <Stack.Screen name="(in)" />
+          <Stack.Screen name="delete" />
+        </Stack.Protected>
+      </Stack>
       <PushHost ready={signedIn && !locked} relocks={relocks} />
       <Splash />
+      {covered && <Cover />}
     </>
   );
 }
@@ -112,6 +142,17 @@ function Lock({ onUnlock }: { onUnlock: () => void }) {
     void ask();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on show
   }, []);
+  // Android's back leaves the app, as from any first screen, and never goes back a screen in what the lock hides. Only
+  // while it's in front: over it, Delete account's back is its own.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        BackHandler.exitApp();
+        return true;
+      });
+      return () => sub.remove();
+    }, []),
+  );
   // Said aloud when it appears: iOS has no live regions.
   useEffect(() => {
     if (why) AccessibilityInfo.announceForAccessibility(why);
@@ -125,14 +166,17 @@ function Lock({ onUnlock }: { onUnlock: () => void }) {
       <View style={s.pills}>
         <Pill label="Unlock" onPress={() => void ask()} />
         <Pill label="Sign out" onPress={signOut} />
+        {/* A phone with no passcode never unlocks, so an account made on it is deleted from here (App Store 5.1.1(v)). */}
+        <Pill label="Delete account" onPress={() => router.push('/delete')} />
       </View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.big, backgroundColor: color.ground },
+  fill: { flex: 1 },
+  page: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', padding: space.big, backgroundColor: color.ground },
   title: { fontFamily: font.headline, fontSize: 28, lineHeight: 34, letterSpacing: -0.3, color: color.text, textAlign: 'center' },
   line: { marginTop: space.small, fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.secondary, textAlign: 'center' },
-  pills: { marginTop: space.big, flexDirection: 'row', gap: space.small },
+  pills: { marginTop: space.big, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.small },
 });

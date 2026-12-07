@@ -1,4 +1,4 @@
-// Delete account's steps and words, pure for Node's tests; the screen is app/(in)/delete.tsx. Host's flow
+// Delete account's steps and words, pure for Node's tests; the screen is app/delete.tsx. Host's flow
 // (host/src/app/account.tsx), its inline logic lifted out here, on the API's GET /me/deletion and GET /me/security:
 // - Delete account: what goes, what blocks it, and the date; Keep my account once a deletion is asked for;
 // - Confirm it's you, when this device hasn't proved a way in for 10 minutes or is in the 7-day hold after "Is this

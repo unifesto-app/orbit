@@ -4,11 +4,12 @@
 import { useAccessibility } from '@orbit/mobile/glass';
 import { color } from '@orbit/mobile/theme';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Image, Platform, StyleSheet } from 'react-native';
+import { Animated, Image, Platform, StyleSheet, View } from 'react-native';
 
 export const LOCKUP = require('../assets/splash/lockup.png'); // 300 by 120 points
 // app.json's imageWidth: Android's splash keeps only a 192 circle in the middle, so the lockup is smaller there.
 const WIDTH = Platform.OS === 'android' ? 180 : 300;
+const SIZE = { width: WIDTH, height: (WIDTH * 120) / 300 };
 const HOLD = 300;
 const FADE = 300;
 
@@ -30,8 +31,17 @@ export function Splash() {
   if (!shown) return null;
   return (
     <Animated.View style={[styles.page, { opacity }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Image source={LOCKUP} style={{ width: WIDTH, height: (WIDTH * 120) / 300 }} />
+      <Image source={LOCKUP} style={SIZE} />
     </Animated.View>
+  );
+}
+
+// The splash, still, over everything while the app isn't in front (app/_layout.tsx): the app switcher's picture of it.
+export function Cover() {
+  return (
+    <View style={styles.page} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Image source={LOCKUP} style={SIZE} />
+    </View>
   );
 }
 

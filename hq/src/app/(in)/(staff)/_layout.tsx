@@ -16,15 +16,15 @@ import { Pill, styles as ui } from '../../../ui';
 // invite stands (invite.tsx): one to accept, papers to sign, a wait once they're signed; or No access. The invite is
 // read again whenever the account is: refreshMe after unlocking, on coming back to the app, and on coming back here from
 // a paper, so the last one signed (and access started) opens Home. Every one keeps Sign out and Delete account
-// ((in)/delete.tsx, App Store 5.1.1(v)).
+// (app/delete.tsx, App Store 5.1.1(v)).
 export const unstable_settings = { anchor: '(tabs)' };
 
 export default function Staff() {
   const insets = useSafeAreaInsets();
   const me = useSession()?.me;
   const outside = !!me && !me.staff; // signed in without staff access
-  // Keyed on the account. Unlocking remounts this screen, so that reads it afresh; coming back to the app or from a
-  // paper reads it again in place, the last answer staying up meanwhile.
+  // Keyed on the account. The first unlock mounts this screen, so that reads it; coming back to the app (relocked or not)
+  // or from a paper reads it again in place, the last answer staying up meanwhile.
   const invite = useLoad(outside ? me.id : null, () => api.authed<MyStaffInvite | null>('GET', '/me/staff-invite'));
   const { reload } = invite;
   useEffect(() => {
