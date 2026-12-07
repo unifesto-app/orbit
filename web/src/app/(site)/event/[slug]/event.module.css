@@ -72,11 +72,6 @@
   line-height: 1.3;
 }
 
-.verified {
-  display: inline-flex;
-  color: var(--orbit-accent);
-}
-
 .status {
   display: inline-flex;
   align-items: center;

@@ -1,9 +1,10 @@
 import { bookAction, categories, eventStatus, formatPrice, type PublicEvent, type Status, statusEvent } from "@orbit/contract";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { Art, PosterCard } from "../../../cards";
 import { day, festDays, initials, oneDay, priceRange, runtime, time, when } from "../../../format";
-import { Icon } from "../../../icons";
+import { Icon, Verified } from "../../../icons";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import { event, now, weekend } from "./event";
 import s from "./event.module.css";
@@ -12,14 +13,15 @@ import { Share } from "./share";
 
 // An event's page (heyorbit.in redesign, 7 Dec 2026: the Event artboard): its picture, the panel beside it (title, host,
 // status, when, where, price, Save and Share), then what the event has to say, and more on this weekend. Owner, 7 Dec:
-// no Book yet (web booking comes later); no links to host or performer pages, the tab bar or Follow until they exist.
+// no Book yet (web booking comes later). The host and its acts link to their host pages; people stay plain until they
+// have pages, and the tab bar waits until it exists.
 
 export async function generateMetadata({ params }: PageProps<"/event/[slug]">): Promise<Metadata> {
   const slug = (await params).slug;
   const e = await event(slug);
   // Couldn't read it: this "can't load" page stays out of search, and isn't taken for the homepage.
   if (!e) return { title: "Event", alternates: { canonical: `/event/${slug}` }, robots: { index: false } };
-  const description = (e.about ?? `${when(e.startsAt)} · ${e.place?.venue ?? "Online"}`).replace(/\s+/g, " ").trim().slice(0, 160);
+  const description = (e.about?.trim() || `${when(e.startsAt)} · ${e.place?.venue ?? "Online"}`).replace(/\s+/g, " ").trim().slice(0, 160);
   const url = `/event/${e.slug}`;
   const image = e.wide ?? e.poster;
   const images = image ? [{ url: image, alt: e.title }] : OPEN_GRAPH.images;
@@ -76,7 +78,7 @@ function Panel({ e, status }: { e: PublicEvent; status: Status }) {
       <div className={s.head}>
         <h1>{e.title}</h1>
         <span className={s.by}>
-          by {e.host.name}
+          by <HostName e={e} />
           {e.host.verified && <Verified />}
         </span>
         <span className={s.status}>
@@ -95,6 +97,12 @@ function Panel({ e, status }: { e: PublicEvent; status: Status }) {
       </div>
     </aside>
   );
+}
+
+// The host's page opens only for a public host, and a private host's events read as link-only (the API's
+// effectiveVisibility), as link-only events do: those name the host without a link, never one to a 404.
+function HostName({ e }: { e: PublicEvent }) {
+  return e.visibility === "public" ? <Link href={`/h/${e.host.slug}`}>{e.host.name}</Link> : e.host.name;
 }
 
 function Body({ e, status }: { e: PublicEvent; status: Status }) {
@@ -119,7 +127,7 @@ function Body({ e, status }: { e: PublicEvent; status: Status }) {
               <Person key={p.id} name={p.name} line={p.role} />
             ))}
             {e.acts.map((h) => (
-              <Person key={h.id} name={h.name} />
+              <Person key={h.id} name={h.name} href={`/h/${h.slug}`} />
             ))}
           </ul>
         </Section>
@@ -203,7 +211,7 @@ function Body({ e, status }: { e: PublicEvent; status: Status }) {
           )}
           <span className={s.fact}>
             <span className={s.hostName}>
-              {e.host.name}
+              <HostName e={e} />
               {e.host.verified && <Verified />}
             </span>
             {(kind || e.host.city) && <span className={s.label}>{[kind, e.host.city].filter(Boolean).join(" · ")}</span>}
@@ -352,22 +360,17 @@ const Fact = ({ value, label }: { value: string; label?: string }) => (
   </div>
 );
 
-const Person = ({ name, line }: { name: string; line?: string }) => (
+// An act links to its host page; people have no pages yet.
+const Person = ({ name, line, href }: { name: string; line?: string; href?: string }) => (
   <li className={s.person}>
     <span aria-hidden="true" className={s.disc}>
       {initials(name)}
     </span>
     <span className={s.fact}>
-      <span className={s.personName}>{name}</span>
+      <span className={s.personName}>{href ? <Link href={href}>{name}</Link> : name}</span>
       {line && <span className={s.label}>{line}</span>}
     </span>
   </li>
-);
-
-const Verified = () => (
-  <span role="img" aria-label="Verified" className={s.verified}>
-    <Icon name="verified" size={18} />
-  </span>
 );
 
 // schema.org Event for search (PM P6.8), public events only. Every "<" escaped so the event's own text can't end the

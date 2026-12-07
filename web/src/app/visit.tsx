@@ -57,7 +57,7 @@ export function Visit() {
     view = id;
     let visible = 0;
     let since = document.visibilityState === "visible" ? performance.now() : 0;
-    send({ kind: "view", id, path: path.startsWith("/careers/") ? "/careers/[slug]" : path.startsWith("/event/") ? "/event/[slug]" : path, ...pageFacts() });
+    send({ kind: "view", id, path: path.startsWith("/careers/") ? "/careers/[slug]" : path.startsWith("/event/") ? "/event/[slug]" : path.startsWith("/h/") ? "/h/[slug]" : path, ...pageFacts() });
     const leave = () => {
       if (since) visible += performance.now() - since;
       since = 0;
