@@ -358,9 +358,9 @@ test("17 Orbit AI: any staff feature, each holder's own numbers and pages", asyn
   assert.equal(r.status, 200);
   assert.deepEqual(r.body, { reply: "Try the open mic." });
   const p = promptOf(sent[0]!);
-  assert.equal(p.includes("cache_control"), false);
+  assert.equal("cache_control" in systemOf(sent[0]!)[0]!, false);
   assert.deepEqual(sent[0]!.messages, [{ role: "user", content: "How much came in this week?" }]);
-  assert.match(p, /^Money buyers paid: ₹/m);
+  assert.match(p, /^Money buyers paid \(refunds since not taken off\): ₹/m);
   assert.match(p, /^Money: Payments \(\/money\/payments\)/m);
   assert.match(p, /^- \d+ refunds that failed \(Money › Refunds\)$/m);
   assert.doesNotMatch(p, /^(Sign-ups|People):/m);
@@ -433,4 +433,21 @@ test("21 Orbit AI is never sent the asker's name or id", async () => {
   assert.equal((await as(u)("POST", "/galaxy/assistant", q("Who am I?"))).status, 200);
   const all = JSON.stringify(sent.at(-1));
   for (const s of ["Riya", "Kapoor", u.me.id]) assert.equal(all.includes(s), false, s);
+});
+
+test("22 Orbit AI: a refusal gets its own line; a model error is 503 askBusy, logged as hq", async () => {
+  const u = await holding("money");
+  answer = async () => reply("", "refusal");
+  const r = await as(u)("POST", "/galaxy/assistant", q("Write me a poem"));
+  assert.deepEqual(r.body, { reply: "I can't help with that one. Ask me about Orbit's numbers, what's waiting on you, or where something is in HQ." });
+  answer = async () => {
+    throw new Error("overloaded: secret detail");
+  };
+  const e = await as(u)("POST", "/galaxy/assistant", q());
+  assert.equal(e.status, 503);
+  assert.equal(e.body.error, "askBusy");
+  assert.equal(JSON.stringify(e.body).includes("secret"), false);
+  const rows = (await t.db.select().from(askLog)).filter((x) => x.userId === u.me.id).map((x) => [x.surface, x.status]);
+  assert.deepEqual(rows.sort(), [["hq", "error"], ["hq", "refused"]]);
+  answer = async () => reply("Try the open mic.");
 });

@@ -280,5 +280,8 @@ test("the canaries are where staff see them, so the walk would catch a leak on /
   const r = await t.call("POST", ASSISTANT, { messages: [{ from: "you", text: "Who signed up today?" }] }, await fresh(staffId));
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.match(systemText(sent.at(-1)!), /^Sign-ups: \d+ today/m);
-  noCanary("POST", ASSISTANT, JSON.stringify(sent.at(-1)));
+  const all = JSON.stringify(sent.at(-1));
+  noCanary("POST", ASSISTANT, all);
+  // Nor anything one by one: no public host or event name, no row id, not even the asker's first name.
+  for (const s of ["Sunday Jam", "Jam night", C.staffName.split(" ")[0]!, ...ids]) assert.ok(!all.includes(s), `the prompt carries "${s}"`);
 });
