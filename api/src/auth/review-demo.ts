@@ -63,19 +63,19 @@ const phoneOf = (q: string) => {
 
 // Newest first.
 const PEOPLE = [
-  { id: uuid(101), name: "Meera Lantern", phone: "+910000000101", email: "meera.lantern@example.com", suspended: false, hours: 5 },
   { id: uuid(102), name: "Kabir Monsoon", phone: "+910000000102", email: "kabir.monsoon@example.com", suspended: false, hours: 30 },
   { id: uuid(103), name: "Tara Pebble", phone: "+910000000103", email: null, suspended: false, hours: 80 },
+  { id: uuid(101), name: "Meera Lantern", phone: "+910000000101", email: "meera.lantern@example.com", suspended: false, hours: 100 },
   { id: uuid(104), name: "Rohan Kite", phone: "+910000000104", email: "rohan.kite@example.com", suspended: true, hours: 200 },
   { id: uuid(105), name: "Ira Marigold", phone: null, email: "ira.marigold@example.com", suspended: false, hours: 410 },
   { id: uuid(106), name: "Dev Saffron", phone: "+910000000106", email: "dev.saffron@example.com", suspended: false, hours: 900 },
 ];
-// Newest first. `plan`: the fee plan the host picked, which its payments carry.
+// `plan`: the fee plan the host picked, which its payments carry.
 const HOSTS = [
-  { id: uuid(201), slug: "pebble-run-crew", name: "Pebble Run Crew", city: "Chennai", status: "paused", verified: false, plan: "3+2", hours: 40 },
-  { id: uuid(202), slug: "marigold-comedy-house", name: "Marigold Comedy House", city: "Bengaluru", status: "live", verified: false, plan: "3+2", hours: 150 },
-  { id: uuid(203), slug: "lantern-jam-club", name: "Lantern Jam Club", city: "Hyderabad", status: "live", verified: true, plan: "5+0", hours: 300 },
-  { id: uuid(204), slug: "monsoon-courts", name: "Monsoon Courts", city: "Pune", status: "live", verified: true, plan: "5+0", hours: 700 },
+  { id: uuid(201), slug: "demo-pebble-run-crew", name: "Pebble Run Crew", city: "Chennai", status: "paused", verified: false, plan: "3+2" },
+  { id: uuid(202), slug: "demo-marigold-comedy-house", name: "Marigold Comedy House", city: "Bengaluru", status: "live", verified: false, plan: "3+2" },
+  { id: uuid(203), slug: "demo-lantern-jam-club", name: "Lantern Jam Club", city: "Hyderabad", status: "live", verified: true, plan: "5+0" },
+  { id: uuid(204), slug: "demo-monsoon-courts", name: "Monsoon Courts", city: "Pune", status: "live", verified: true, plan: "5+0" },
 ] as const;
 // Each with its one ticket type.
 const EVENTS = [
@@ -83,7 +83,8 @@ const EVENTS = [
   { id: uuid(302), hostId: uuid(202), title: "Marigold Open Mic", ticketTypeId: uuid(402), ticketTypeName: "Front rows", pricePaise: 29_900 },
   { id: uuid(303), hostId: uuid(201), title: "Pebble Sunrise 5K", ticketTypeId: uuid(403), ticketTypeName: "Runner", pricePaise: 19_900 },
 ];
-// Newest first. Each paid or refunded one made a booking (a refunded one's is cancelled); a failed one none.
+// Newest first, each after its person signed up. Each paid or refunded one made a booking (a refunded one's is
+// cancelled 2 hours later, and the refund settled an hour after that); a failed one none.
 const PAYMENTS = [
   { n: 1, userId: uuid(101), eventId: uuid(301), quantity: 2, status: "paid", hours: 6 },
   { n: 2, userId: uuid(102), eventId: uuid(302), quantity: 1, status: "paid", hours: 26 },
@@ -112,14 +113,15 @@ const paymentOf = (at: number, p: (typeof PAYMENTS)[number]): DemoPayment => {
     razorpayOrderId: `order_Demo${id}`, razorpayPaymentId: `pay_Demo${id}`,
     razorpayFeePaise: settled ? Math.round(amountPaise * 0.02) : null, razorpayTaxPaise: settled ? Math.round(amountPaise * 0.0036) : null,
     bookingId: settled ? uuid(500 + p.n) : null, slotBooked: false,
-    createdAt: ago(at, p.hours + 0.05), updatedAt: ago(at, p.hours),
+    createdAt: ago(at, p.hours + 0.05), updatedAt: ago(at, p.status === "refunded" ? p.hours - 3 : p.hours),
   };
 };
+const later = (iso: string, hours: number) => new Date(Date.parse(iso) + hours * HOUR).toISOString();
 const bookingOf = (p: DemoPayment): StaffBooking => {
   const e = EVENTS.find((x) => x.id === p.eventId)!;
   return {
-    id: p.bookingId!, status: p.status === "refunded" ? "cancelled" : "confirmed", quantity: p.quantity, createdAt: p.updatedAt,
-    cancelledAt: p.status === "refunded" ? new Date(Date.parse(p.updatedAt) + 2 * HOUR).toISOString() : null,
+    id: p.bookingId!, status: p.status === "refunded" ? "cancelled" : "confirmed", quantity: p.quantity, createdAt: later(p.createdAt, 0.05),
+    cancelledAt: p.status === "refunded" ? later(p.createdAt, 2) : null,
     userId: p.userId, eventId: e.id, userName: p.userName, eventTitle: e.title, hostId: p.hostId, hostName: p.hostName,
     ticketTypeName: e.ticketTypeName, pricePaise: e.pricePaise, payment: { id: p.id, status: p.status, amountPaise: p.amountPaise },
   };

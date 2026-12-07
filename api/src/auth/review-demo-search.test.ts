@@ -20,7 +20,7 @@ const device = { name: "iPhone", client: "app" as const };
 let t: Awaited<ReturnType<typeof testApp>>;
 let hq: string; // the reviewer's access token
 let staff: string; // a real staff member's, holding all six features
-let real: { name: string; hostSlug: string; payment: string };
+let real: { name: string; phone: string; hostSlug: string; payment: string };
 
 before(async () => {
   t = await testApp({ review });
@@ -44,7 +44,7 @@ before(async () => {
     .insert(payments)
     .values({ kind: "ticket", userId: personId, hostId: host.body.id, eventId: e!.id, ticketTypeId: tt!.id, quantity: 1, unitPricePaise: 50_000, plan: "5+0", buyerFeeBps: 500, buyerFeePaise: 2_500, commissionBps: 0, commissionPaise: 0, feeIncluded: false, amountPaise: 52_500, razorpayOrderId: `order_${randomUUID()}`, razorpayPaymentId: "pay_TestcaseA1", status: "paid", bookingId: b!.id, createdAt: at, updatedAt: at })
     .returning();
-  real = { name: "Zephyrine", hostSlug: host.body.slug, payment: p!.razorpayPaymentId! };
+  real = { name: "Zephyrine", phone, hostSlug: host.body.slug, payment: p!.razorpayPaymentId! };
 
   const [u] = await t.db.insert(users).values({ name: "Staff Testcase", phone: "+919822468000", phoneVerifiedAt: at, dob: "1990-01-01" }).returning();
   for (const f of STAFF_FEATURES)
@@ -72,7 +72,7 @@ test("each Search read answers the reviewer its sample for what was typed", asyn
   const cases: [string, Record<string, string>][] = [
     ["/galaxy/people", {}], ["/galaxy/people", { page: "2" }], ["/galaxy/people", { q: "meera" }], ["/galaxy/people", { q: "+91 00000 00103" }],
     ["/galaxy/people", { q: "KABIR.monsoon@example.com" }], ["/galaxy/people", { q: "me" }], ["/galaxy/people", { q: "nobody" }],
-    ["/galaxy/hosts", {}], ["/galaxy/hosts", { q: "jam" }], ["/galaxy/hosts", { q: "Monsoon-Courts" }], ["/galaxy/hosts", { q: "j" }], ["/galaxy/hosts", { q: "nope" }],
+    ["/galaxy/hosts", {}], ["/galaxy/hosts", { q: "jam" }], ["/galaxy/hosts", { q: "Demo-Monsoon-Courts" }], ["/galaxy/hosts", { q: "j" }], ["/galaxy/hosts", { q: "nope" }],
     ["/galaxy/bookings", {}], ["/galaxy/bookings", { person: "meera" }], ["/galaxy/bookings", { person: "0000000102" }], ["/galaxy/bookings", { event: "open mic" }],
     ["/galaxy/bookings", { person: "meera", event: "sunrise" }], ["/galaxy/bookings", { person: "ab" }],
     ["/galaxy/money/payments", {}], ["/galaxy/money/payments", { q: "pay_Demo0000000003" }], ["/galaxy/money/payments", { q: "order_Demo0000000005" }],
@@ -80,6 +80,15 @@ test("each Search read answers the reviewer its sample for what was typed", asyn
   ];
   for (const [path, query] of cases)
     assert.deepEqual(await get(hq, path, query), JSON.parse(JSON.stringify(SAMPLES.get(`GET ${path}`)!(t.now(), query))), `${path} ${JSON.stringify(query)}`);
+  // The real data in the table is never what it finds, so a sample that fell through to the database would fail here.
+  const misses: [string, Record<string, string>][] = [
+    ["/galaxy/people", { q: real.name }], ["/galaxy/people", { q: real.phone }], ["/galaxy/hosts", { q: real.hostSlug }],
+    ["/galaxy/bookings", { person: real.name }], ["/galaxy/money/payments", { q: real.payment }],
+  ];
+  for (const [path, query] of misses) {
+    const body = await get(hq, path, query);
+    assert.deepEqual(path.endsWith("payments") ? body.payments : body, [], `${path} ${JSON.stringify(query)}`);
+  }
 });
 
 test("the samples filter as the real routes do", () => {
@@ -95,7 +104,7 @@ test("the samples filter as the real routes do", () => {
   assert.deepEqual(peopleSample(at, { q: "nobody" }), []);
   assert.deepEqual(names(hostsSample(at, { q: "o" })), []);
   assert.deepEqual(names(hostsSample(at, { q: "JAM" })), ["Lantern Jam Club"]);
-  assert.deepEqual(names(hostsSample(at, { q: "monsoon-courts" })), ["Monsoon Courts"]);
+  assert.deepEqual(names(hostsSample(at, { q: "demo-monsoon-courts" })), ["Monsoon Courts"]);
   assert.equal(hostsSample(at).length, 4);
   assert.deepEqual(names(bookingsSample(at, { person: "meera" })), ["Meera Lantern", "Meera Lantern"]);
   assert.deepEqual(names(bookingsSample(at, { person: "+910000000102" })), ["Kabir Monsoon"]);
@@ -110,27 +119,34 @@ test("the samples filter as the real routes do", () => {
   assert.equal(paymentsSample(at).total, 6);
   // Every row points at the others.
   const ps = paymentsSample(at).payments;
-  for (const b of bookingsSample(at)) assert.equal(ps.find((p) => p.id === b.payment!.id)!.bookingId, b.id);
+  const since = new Map((peopleSample(at) as { people: { id: string; since: string }[] }).people.map((p) => [p.id, p.since]));
+  for (const p of ps) assert.ok(since.get(p.userId)! < p.createdAt, p.id); // signed up before paying
+  for (const b of bookingsSample(at)) {
+    const p = ps.find((x) => x.id === b.payment!.id)!;
+    assert.equal(p.bookingId, b.id);
+    assert.ok(p.createdAt < b.createdAt && (!b.cancelledAt || (b.createdAt < b.cancelledAt && b.cancelledAt < p.updatedAt)), b.id);
+  }
 });
 
-const keys = (o: object) => Object.keys(o).sort();
-test("each sample row has exactly the keys of the real route's, for staff holding all six features", async () => {
+// Same keys all the way down and the same type in each, where neither is null (one row's null is another's value).
+const sameShape = (a: unknown, b: unknown, at = "") => {
+  if (a === null || b === null) return;
+  assert.equal(typeof a, typeof b, at);
+  assert.equal(Array.isArray(a), Array.isArray(b), at);
+  if (Array.isArray(a) && Array.isArray(b)) {
+    assert.ok(a.length && b.length, `${at}: an empty list shows no shape`);
+    return sameShape(a[0], b[0], `${at}[0]`);
+  }
+  if (typeof a !== "object" || typeof b !== "object") return;
+  assert.deepEqual(Object.keys(a!).sort(), Object.keys(b!).sort(), at);
+  for (const k of Object.keys(a!)) sameShape((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${at}.${k}`);
+};
+test("each sample has exactly the shape of the real route's answer, for staff holding all six features", async () => {
   const at = t.now();
-  const list = await get(staff, "/galaxy/people");
-  const sample = peopleSample(at) as { people: object[] };
-  assert.deepEqual(keys(sample), keys(list));
-  assert.deepEqual(keys(sample.people[0]!), keys(list.people[0]));
-  assert.deepEqual(keys((peopleSample(at, { q: "meera" }) as object[])[0]!), keys((await get(staff, "/galaxy/people", { q: real.name }))[0]));
-
-  assert.deepEqual(keys(hostsSample(at)[0]!), keys((await get(staff, "/galaxy/hosts"))[0]));
-  assert.deepEqual(keys(hostsSample(at, { q: "jam" })[0]!), keys((await get(staff, "/galaxy/hosts", { q: real.hostSlug }))[0]));
-
-  const b = (await get(staff, "/galaxy/bookings", { person: real.name }))[0];
-  assert.deepEqual(keys(bookingsSample(at)[0]!), keys(b));
-  assert.deepEqual(keys(bookingsSample(at)[0]!.payment!), keys(b.payment));
-
-  const pays = await get(staff, "/galaxy/money/payments", { q: real.payment });
-  assert.equal(pays.payments.length, 1);
-  assert.deepEqual(keys(paymentsSample(at)), keys(pays));
-  assert.deepEqual(keys(paymentsSample(at).payments[0]!), keys(pays.payments[0]));
+  sameShape(peopleSample(at), await get(staff, "/galaxy/people"));
+  sameShape(peopleSample(at, { q: "meera" }), await get(staff, "/galaxy/people", { q: real.name }));
+  sameShape(hostsSample(at), await get(staff, "/galaxy/hosts"));
+  sameShape(hostsSample(at, { q: "jam" }), await get(staff, "/galaxy/hosts", { q: real.hostSlug }));
+  sameShape(bookingsSample(at), await get(staff, "/galaxy/bookings", { person: real.name }));
+  sameShape(paymentsSample(at), await get(staff, "/galaxy/money/payments", { q: real.payment }));
 });
