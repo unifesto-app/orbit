@@ -1,6 +1,7 @@
-import { type DashboardStats, type DayCount, PAYMENT_STATUSES, type PaymentList, type PaymentRow, type StaffBooking } from "@orbit/contract";
+import { type DashboardStats, type DayCount, type InboxPage, type NoticeKind, PAYMENT_STATUSES, type PaymentList, type PaymentRow, type StaffBooking } from "@orbit/contract";
 import { last30, weeksOf } from "../analytics.ts";
 import { isUuid, pageOf } from "../http.ts";
+import { inboxFor } from "../notification-emails.ts";
 
 // What the HQ app's App Review account sees (auth/review.ts; build plan "Review account: demo-safe by default"). It holds
 // no staff access, so requireFeature (roles/access.ts) never lets it reach a staff handler: on a route listed here it
@@ -19,6 +20,29 @@ const BOOKINGS = [22, 31, 19, 27, 44, 58, 49, 24, 21, 30, 35, 52, 61, 46, 25, 28
 const TICKET = 34_900; // paise: what an average booking paid, ₹349
 
 const series = (at: number, counts: number[]): DayCount[] => last30(at).map((day, i) => ({ day, count: counts[i]! }));
+
+// HQ's inbox (GET /me/inbox?app=hq, me-notifications.ts): staff notices over the last few days, worded as the real rows
+// are (inboxFor), with made-up data and no names. Newest first; the first three unread.
+const NOTICES: [ago: number, kind: NoticeKind, data: Record<string, unknown>][] = [
+  [25 * 60_000, "staffRiskyAction", { action: "people.suspend", reason: "Repeated fake bookings" }],
+  [2 * 3_600_000, "broadcastWaiting", { title: "New this weekend", audienceCount: 4_210 }],
+  [26 * 3_600_000, "providerFailing", { channel: "email", failed: 9, total: 31 }],
+  [2 * 86_400_000, "staffGrantAdded", { roles: ["Support"], reason: "Joining the support desk" }],
+  [3 * 86_400_000, "staffHeavyPaging", { pages: 40 }],
+  [5 * 86_400_000, "staffGrantStarted", { role: "Support", reason: "Joining the support desk" }],
+];
+const UNREAD = 3;
+
+export function inboxSample(at: number) {
+  return {
+    items: NOTICES.map(([ago, kind, data], i) => {
+      const w = inboxFor(kind, data);
+      return { id: `00000000-0000-4000-8000-00000000000${i + 1}`, at: new Date(at - ago).toISOString(), from: w.fromName, kind, type: "account", text: w.text, picture: null, opens: null, read: i >= UNREAD };
+    }),
+    unread: UNREAD,
+    next: null,
+  } satisfies InboxPage;
+}
 
 export function dashboardSample(at: number): DashboardStats {
   const signups = series(at, SIGNUPS);

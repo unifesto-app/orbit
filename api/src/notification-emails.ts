@@ -218,6 +218,7 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   staffGrantEnded: { role: ["Support"], ...R },
   staffRiskyAction: { action: ["notifications all email off"], ...R },
   staffHeavyPaging: { pages: [42] },
+  broadcastWaiting: { title: ["New this weekend"], audienceCount: [4210] },
   providerFailing: { channel: ["push"], failed: [12], total: [40] },
 };
 export const varsOf = (kind: string) => VARS[kind as NoticeKind] ?? {};
@@ -369,11 +370,29 @@ export function opensFor(kind: NoticeKind, data: Data = {}) {
   }
 }
 
+// HQ's inbox rows for the staff kinds: one short line each, where the email's line alone ("Role: Support. Reason: …")
+// wouldn't say what happened. The same data as the email; the audit log pointer stays in the email. Worded when the row
+// is written, so only today's payloads.
+const STAFF_INBOX: Partial<Record<NoticeKind, (d: Data) => string>> = {
+  staffGrantAdded: (d) => `Staff access given: ${list(d.roles)}. ${because(d)}`,
+  staffGrantStarted: (d) => `Staff access started: ${str(d.role)}. ${because(d)}`,
+  staffGrantEnded: (d) => `Staff access ended: ${str(d.role)}. ${because(d)}`,
+  staffRiskyAction: (d) => `Staff action: ${str(d.action)}. ${because(d)}`,
+  staffHeavyPaging: (d) => `Someone paged through ${str(d.pages)} pages of people today.`,
+  broadcastWaiting: (d) => `“${str(d.title)}” to ${str(d.audienceCount)} ${Number(d.audienceCount) === 1 ? "person" : "people"} is waiting for a second person.`,
+  providerFailing: (d) => `${d.channel === "push" ? "Push" : "Email"} is failing: ${str(d.failed)} of ${str(d.total)} failed in the last hour.`,
+};
+// "Reason: …" ending in one stop, whether or not the reason brought its own.
+const because = (d: Data) => {
+  const r = str(d.reason).trim();
+  return `Reason: ${r}${/[.!?]$/.test(r) ? "" : "."}`;
+};
+
 // `w`: Galaxy's inbox wording, if any. The sender stays the code's.
 export function inboxFor(kind: NoticeKind, data: Data = {}, w?: Wording | null) {
   const { subject, line } = words(kind, data);
   const base: { text: string; fromName: string; opens: ReturnType<typeof opensFor>; title?: string; body?: string } = {
-    text: w ? filled(kind, w.body, data) : line || subject,
+    text: w ? filled(kind, w.body, data) : (STAFF_INBOX[kind]?.(data) ?? (line || subject)),
     fromName: str(data.hostName) || "Orbit",
     opens: opensFor(kind, data),
   };

@@ -10,9 +10,11 @@ test("a kind has an inbox exactly when it names whose", () => {
   for (const [name, d] of kinds) assert.equal(d.inbox, d.app !== null, name);
 });
 
-test("staff kinds are email only, always", () => {
-  for (const [name, d] of kinds.filter(([, d]) => d.group === "staff")) {
-    assert.deepEqual([d.push, d.inbox, d.email, d.level], [false, false, "always", "must"], name);
+test("staff kinds always email and land in HQ's inbox, opening nothing, never pushed", () => {
+  const staff = kinds.filter(([, d]) => d.group === "staff");
+  assert.equal(staff.length, 7);
+  for (const [name, d] of staff) {
+    assert.deepEqual([d.push, d.inbox, d.email, d.level, d.app, d.opens], [false, true, "always", "must", "hq", null], name);
   }
 });
 
@@ -30,7 +32,7 @@ test("the role's app: crew, desk, else Event Partner", () => {
   assert.equal(inboxApp("teamRoleStarted", { role: "desk" }), "station");
   assert.equal(inboxApp("teamRoleStarted", { role: "admin" }), "launch");
   assert.equal(inboxApp("teamRemoved", {}), "launch");
-  assert.equal(inboxApp("staffRiskyAction"), null);
+  assert.equal(inboxApp("staffRiskyAction"), "hq");
 });
 
 test("a support reply lands in the app it was asked from, opening Help", () => {

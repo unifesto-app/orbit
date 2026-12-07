@@ -1,11 +1,14 @@
 import { and, count, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { APPS, FollowNotify, INBOX_PAGE, type InboxApp, type InboxPage, type InboxPicture, InboxRead, type NoticeKind, NotificationSettingsBody, PushDevice, type InboxType } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
 import { events, follows, hosts, inboxItems, notificationPrefs, pushDevices } from "./db/schema.ts";
 import { openable } from "./events/public.ts";
 import { fail, invalid, isUuid, parse, signedIn, type Env } from "./http.ts";
 import { settingsFor, switchDiffs } from "./notifications.ts";
+import { inboxSample } from "./auth/review-demo.ts";
+import type { User } from "./auth/sessions.ts";
+import { actorOf } from "./roles/access.ts";
 
 // The person's side of notifications (build plan PR 2): this phone's push token, the inbox, the settings and each
 // followed host's on/off. Only ever the signed-in person's own rows.
@@ -71,6 +74,16 @@ export function meNotificationsRoutes({ db, secret, now = Date.now }: Deps) {
   const auth = signedIn(db, secret, now);
   const at = () => new Date(now());
   const appOf = (s: string | undefined) => (APPS as readonly string[]).includes(s ?? "orbit") ? ((s ?? "orbit") as InboxApp) : null;
+  // HQ's inbox is for staff only, checked now: anyone without staff access (owner or a feature) gets the 404 staff routes
+  // give, so someone whose access has ended can't read their old rows. A review account holds none (requireFeature):
+  // HQ's gets its sample instead (auth/review-demo.ts), the rest the 404.
+  // Any staff access now, not the feature a row was sent under: the row's text is already in their email.
+  const staffNow = async (u: User) => {
+    if (u.review) return false;
+    const a = await actorOf(db, u, now());
+    return a.owner || a.features.length > 0;
+  };
+  const nothing = (c: Context<Env>) => fail(c, 404, "notFound", "There's nothing here.");
 
   // PUT /me/push-device: this sign-in's token. A token on any other row (another session, another account) moves here.
   app.put("/me/push-device", auth, async (c) => {
@@ -98,6 +111,7 @@ export function meNotificationsRoutes({ db, secret, now = Date.now }: Deps) {
     const before = c.req.query("before");
     const cur = before ? readCursor(before) : null;
     if (!box || (before && !cur)) return invalid(c);
+    if (box === "hq" && !(await staffNow(c.var.user))) return c.var.user.review === "hq" ? c.json(inboxSample(now())) : nothing(c);
     const mine = and(eq(inboxItems.userId, c.var.user.id), eq(inboxItems.app, box));
     const rows = await db
       .select({ item: inboxItems, stamp: sql<string>`to_char(${inboxItems.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')` })
@@ -131,6 +145,7 @@ export function meNotificationsRoutes({ db, secret, now = Date.now }: Deps) {
   app.post("/me/inbox/read", auth, async (c) => {
     const b = await parse(c, InboxRead);
     if (!b) return invalid(c);
+    if (b.app === "hq" && !(await staffNow(c.var.user))) return c.var.user.review === "hq" ? c.body(null, 204) : nothing(c); // the sample stays as it is
     const mine = and(eq(inboxItems.userId, c.var.user.id), eq(inboxItems.app, b.app), isNull(inboxItems.readAt));
     if (b.ids?.length !== 0) await db.update(inboxItems).set({ readAt: at() }).where(b.ids ? and(mine, inArray(inboxItems.id, b.ids)) : mine);
     return c.body(null, 204);

@@ -8,7 +8,7 @@ import { z } from "zod";
 // Where people write to Orbit: the legal pages, and the reply-to on every email (owner, 18 Nov 2026: "Use hello@heyorbit.in").
 export const CONTACT = "hello@heyorbit.in";
 
-export const APPS = ["orbit", "launch", "station", "crew"] as const; // people app, Orbit Event Partner, Orbit Play Partner, Orbit Crew
+export const APPS = ["orbit", "launch", "station", "crew", "hq"] as const; // people app, Orbit Event Partner, Orbit Play Partner, Orbit Crew, Orbit HQ
 export type InboxApp = (typeof APPS)[number];
 
 export const CHANNELS = ["email", "push", "inbox"] as const; // never WhatsApp: it carries sign-in codes only (owner, 26 Nov 2026)
@@ -103,7 +103,8 @@ const book = (level: Level, ch: string, type: InboxType = "ticket") => k("bookin
 const ev = (level: Level, ch: string, type: InboxType, vars: readonly string[] = []) => k("events", level, ch, "orbit", type, vars);
 const host = (level: Level, ch: string, app: InboxApp | "role" | null = "launch", vars: readonly string[] = [], opens?: KindDef["opens"]) =>
   k("host", level, ch, app, "account", vars, opens);
-const staff = (vars: readonly string[] = []) => k("staff", "must", "E", null, "account", vars);
+// Email, and HQ's inbox (read there by staff only: me-notifications.ts).
+const staff = (vars: readonly string[] = []) => k("staff", "must", "IE", "hq", "account", vars);
 
 const HOST = ["hostName"] as const;
 
@@ -215,13 +216,13 @@ export const KINDS = {
   judgeReady: host("normal", "E", null),
   judgeDue: host("normal", "E", null),
 
-  // Galaxy staff: email only, no inbox
+  // Galaxy staff: email and the HQ inbox, no push
   staffGrantAdded: staff(["roles", "reason"]),
   staffGrantStarted: staff(["role", "reason"]),
   staffGrantEnded: staff(["role", "reason"]),
   staffRiskyAction: staff(["action", "reason"]),
   staffHeavyPaging: staff(["pages"]),
-  broadcastWaiting: staff(),
+  broadcastWaiting: staff(["title", "audienceCount"]),
   providerFailing: staff(),
 } as const satisfies Record<string, KindDef>;
 
