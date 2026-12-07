@@ -87,7 +87,8 @@ Delete account: tap your initials on Home > Account > Sign-in > Delete account. 
 - Feature graphic: `feature-graphic.png` (1024 by 500, 24-bit PNG), Take 1 on canvas
   https://claude.ai/artifact/S1y9TDqC2VzYEv6bW86tBZ, approved 7 Dec 2026. Rebuild with
   `node hq/scripts/feature-graphic.cjs`. Uploaded and saved in the listing draft (owner's yes, 7 Dec 2026).
-- App icon: empty on Play. The 512 by 512 icon is `hq/assets/store/play-icon-512.png` (from #238).
+- App icon: `hq/assets/store/play-icon-512.png` (512 by 512, from #238), uploaded and saved in the listing draft
+  (owner's yes, 7 Dec 2026).
 - Screenshots: not taken yet. They come from the owner's phone signed in as the HQ review account (never the
   Simulator), once the build with the final icon is installed.
 - Sign-in details (App access), name "Review account". "Any other information" (500 max; the owner types the email and
