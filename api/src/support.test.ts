@@ -257,3 +257,35 @@ test("Galaxy support search is logged once, by thread ids only, never by what wa
   await q(s, "");
   assert.equal((await logs()).length, count + 1);
 });
+
+// HQ PR 17: holders of Queues hear when a thread starts waiting (new, or answered before), never of a message into a
+// thread already waiting; never the writer, nor the message itself.
+test("support: staff told once a thread starts waiting, not for each message", async () => {
+  const q = await staff(), a = await staff(), plain = await join();
+  for (const u of [q, a, plain]) await t.db.update(users).set({ email: `${u.me.id}@example.com`, emailVerifiedAt: new Date(t.now()) }).where(eq(users.id, u.me.id));
+  const one = await send(a, "My locker code is 4417");
+  assert.equal(one.status, 201);
+  const got = await t.got(q.me.id, "staffNewSupport");
+  assert.deepEqual(got, { inbox: 1, email: 1, rows: 2, text: ["A new message on Help from the Orbit app is waiting."] });
+  assert.equal((await t.got(a.me.id, "staffNewSupport")).rows, 0);
+  assert.equal((await t.got(plain.me.id, "staffNewSupport")).rows, 0);
+  assert.ok(!JSON.stringify(t.notices.filter((x) => x.kind === "staffNewSupport")).includes("4417"));
+
+  await send(a, "Still waiting");
+  assert.equal((await t.got(q.me.id, "staffNewSupport")).inbox, 1);
+  assert.equal((await as(q)("POST", `/galaxy/support/${one.body.threadId}/reply`, { body: "On it" })).status, 200);
+  await send(a, "Thanks, one more thing");
+  assert.equal((await t.got(q.me.id, "staffNewSupport")).inbox, 2);
+
+  await send(a, "From Play Partner", "station");
+  assert.ok((await t.got(q.me.id, "staffNewSupport")).text.includes("A new message on Help from Orbit Play Partner is waiting."));
+
+  const undo = await t.breakStaffInbox();
+  try {
+    const r = await send(a, "Event Partner question", "launch");
+    assert.equal(r.status, 201);
+    assert.ok((await t.db.select().from(supportThreads).where(eq(supportThreads.id, r.body.threadId))).length);
+  } finally {
+    await undo();
+  }
+});

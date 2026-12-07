@@ -8,7 +8,7 @@ import type { Db } from "./db/index.ts";
 import { auditLog, events, hosts, reports, roomMembers, users } from "./db/schema.ts";
 import { openable } from "./events/public.ts";
 import { fail, invalid, isUuid, parse, signedIn } from "./http.ts";
-import { hostsOn, masked, onHost, requireFeature, type StaffEnv } from "./roles/access.ts";
+import { hostsOn, masked, onHost, requireFeature, type StaffEnv, tellQueue } from "./roles/access.ts";
 import { roomOf, standing } from "./rooms.ts";
 
 // Reports (orbit-pm X15, contract/src/reports.ts): a person flags an event or a host from its page in the app; holders of
@@ -83,11 +83,29 @@ const toStaff = (x: Joined): StaffReport => {
   };
 };
 
-export function reportsRoutes({ db, store, secret, now = Date.now }: Deps) {
+export function reportsRoutes({ db, store, notify, secret, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
   const queues = requireFeature(db, now, "queues");
   const at = () => new Date(now());
+
+  // Holders of Queues hear of a new report (HQ PR 17), as the list shows it (shown): never the reporter, the person
+  // reported, or anyone on the host it's about. The subject's title or name and the reason only, never the note.
+  const tellStaff = async (id: string) => {
+    try {
+      const [x] = await joined().where(eq(reports.id, id));
+      if (!x) return;
+      const about = x.r.subjectUserId ? "person" : x.r.eventId ? "event" : "host";
+      const skip = async (uid: string) => {
+        if (uid === x.r.userId || uid === x.r.subjectUserId) return true;
+        const [u] = await db.select().from(users).where(eq(users.id, uid));
+        return !u || (await onHost(db, hostOf(x), u, now()));
+      };
+      await tellQueue(db, notify, "queues", "staffNewReport", { about, title: about === "host" ? x.hostName : x.eventTitle, reason: x.r.reason }, `report:${id}`, at(), skip);
+    } catch (e) {
+      console.error(`[notify] staffNewReport not sent to staff (${(e as { code?: string })?.code ?? "error"})`);
+    }
+  };
 
   // POST /reports {eventId | hostId | eventId + memberId, reason, note?}: {id}. Events: only ones whose page opens;
   // hosts: any that exists; people: any other card in a room the reporter has a card in and isn't removed or barred
@@ -133,7 +151,10 @@ export function reportsRoutes({ db, store, secret, now = Date.now }: Deps) {
         .values({ userId, eventId: b.eventId ?? null, hostId: b.hostId ?? null, subjectUserId, reason: b.reason, note: b.note || null, createdAt: at() })
         .onConflictDoNothing()
         .returning({ id: reports.id });
-      if (made) return c.json({ id: made.id }, 201);
+      if (made) {
+        await tellStaff(made.id);
+        return c.json({ id: made.id }, 201);
+      }
       const [have] = await db.select({ id: reports.id }).from(reports).where(and(eq(reports.userId, userId), eq(reports.status, "open"), subject));
       if (have) return c.json({ id: have.id });
     }

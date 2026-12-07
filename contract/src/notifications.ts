@@ -103,8 +103,8 @@ const book = (level: Level, ch: string, type: InboxType = "ticket") => k("bookin
 const ev = (level: Level, ch: string, type: InboxType, vars: readonly string[] = []) => k("events", level, ch, "orbit", type, vars);
 const host = (level: Level, ch: string, app: InboxApp | "role" | null = "launch", vars: readonly string[] = [], opens?: KindDef["opens"]) =>
   k("host", level, ch, app, "account", vars, opens);
-// Email, and HQ's inbox (read there by staff only: me-notifications.ts).
-const staff = (vars: readonly string[] = []) => k("staff", "must", "IE", "hq", "account", vars);
+// Email, HQ's inbox (read there by staff only: me-notifications.ts) and HQ's push (HQ build plan PR 17).
+const staff = (vars: readonly string[] = []) => k("staff", "must", "PIE", "hq", "account", vars);
 
 const HOST = ["hostName"] as const;
 
@@ -216,7 +216,7 @@ export const KINDS = {
   judgeReady: host("normal", "E", null),
   judgeDue: host("normal", "E", null),
 
-  // Galaxy staff: email and the HQ inbox, no push
+  // Galaxy staff: email, the HQ inbox and HQ's push
   staffGrantAdded: staff(["roles", "reason"]),
   staffGrantStarted: staff(["role", "reason"]),
   staffGrantEnded: staff(["role", "reason"]),
@@ -224,6 +224,12 @@ export const KINDS = {
   staffHeavyPaging: staff(["pages"]),
   broadcastWaiting: staff(["title", "audienceCount"]),
   providerFailing: staff(),
+  // Galaxy staff: a queue item waiting, to the holders of its feature (roles/access.ts tellQueue)
+  staffNewRequest: staff(["name", "title", "startsAt", "again"]), // hosts
+  staffNewSupport: staff(["app"]), // queues
+  staffNewReport: staff(["about", "title", "reason"]), // queues
+  staffPayoutAsked: staff(["name", "title", "amountPaise"]), // money
+  staffRefundFailed: staff(["title", "amountPaise"]), // money
 } as const satisfies Record<string, KindDef>;
 
 export type NoticeKind = keyof typeof KINDS;

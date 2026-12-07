@@ -1,12 +1,12 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import sharp from "sharp";
 import { HOST_AGREEMENT } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { testApp } from "./testkit.ts";
-import { auditLog, bookings, documents, events, failedWebhooks, hosts, payoutAccounts, payments, payouts, razorpayEvents, refunds, signatures, staffGrants, stationClaims, stations, teamRoles, users } from "./db/schema.ts";
+import { auditLog, bookings, documents, events, failedWebhooks, hosts, inboxItems, payoutAccounts, payments, payouts, razorpayEvents, refunds, signatures, staffGrants, stationClaims, stations, teamRoles, users } from "./db/schema.ts";
 import { galaxyEventsRoutes } from "./events/galaxy.ts";
 import { earningsOf, moneyRoutes, venueEarningsOf } from "./payments/galaxy.ts";
 import { paymentsRoutes, pollPayments, sendRefund } from "./payments/routes.ts";
@@ -1362,4 +1362,102 @@ test("venue payout: refunded in full after the ask, marking it paid is refused a
   assert.equal((await as(boss)("POST", `/galaxy/money/payments/${one.p.id}/refund`, { amountPaise: one.p.amountPaise, reason: "Venue closed" })).status, 201);
   const short = await as(boss)("POST", `/galaxy/money/payouts/${ask.body.id}/paid`, { utr: "UTR000000000201" });
   assert.deepEqual([short.status, short.body.error], [409, "short"]);
+});
+
+// ---------- HQ PR 17: staff queue notices for money ----------
+
+const mail = (u: P) => t.db.update(users).set({ email: `${u.p}@example.com`, emailVerifiedAt: new Date(t.now()) }).where(eq(users.id, u.me.id));
+// The one HQ review account (review is unique), holding Money.
+let rev: P | undefined;
+const reviewer = async () => {
+  if (rev) return rev;
+  rev = await join();
+  await give(rev, "money");
+  await t.db.update(users).set({ review: "hq" }).where(eq(users.id, rev.me.id));
+  return rev;
+};
+
+test("a payout ask tells each holder of Money once (never the asker, or anyone on the host), not as a staff action", async () => {
+  const a = await join(), b = await join(), boss = await join(), onIt = await join(), hostsOnly = await join(), plain = await join(), review = await reviewer();
+  for (const u of [a, boss, onIt]) await give(u, "money");
+  await give(hostsOnly, "hosts");
+  for (const u of [a, boss, onIt, hostsOnly, plain, review]) await mail(u);
+  const askable = async () => {
+    const e = await publish(a);
+    const o = (await pay(b, e)).body;
+    await verify(b, o.orderId, capture(o.orderId, o.amountPaise).id);
+    await account(e.hostId);
+    return e;
+  };
+  const broken = await askable(), e = await askable();
+  const at = new Date(t.now());
+  await t.db.insert(teamRoles).values({ hostId: e.hostId, role: "crew", contact: `+91${onIt.p}`, userId: onIt.me.id, addedBy: a.me.id, addedAt: at, acceptedAt: at, startedAt: at });
+  t.tick(DAY + 2 * HOUR + 3 * DAY + MIN);
+
+  // A notice that can't be written: the ask still stands.
+  const undo = await t.breakStaffInbox();
+  try {
+    const ask = await as(a)("POST", `/hosts/${broken.hostId}/payouts`, { eventId: broken.id, amountPaise: 100 });
+    assert.equal(ask.status, 201, JSON.stringify(ask.body));
+    assert.equal((await t.db.select().from(payouts).where(eq(payouts.id, ask.body.id))).length, 1);
+  } finally {
+    await undo();
+  }
+  assert.equal((await t.got(boss.me.id, "staffPayoutAsked")).inbox, 0);
+
+  const before = t.notices.length;
+  const ask = await as(a)("POST", `/hosts/${e.hostId}/payouts`, { eventId: e.id, amountPaise: 12_500 });
+  assert.equal(ask.status, 201, JSON.stringify(ask.body));
+  const [h] = await t.db.select({ name: hosts.name }).from(hosts).where(eq(hosts.id, e.hostId));
+  assert.deepEqual(await t.got(boss.me.id, "staffPayoutAsked"), { inbox: 1, email: 1, rows: 2, text: [`${h!.name} asked for a payout of ₹125 for Open Mic Night.`] });
+  for (const u of [a, onIt, hostsOnly, plain, review]) assert.equal((await t.got(u.me.id, "staffPayoutAsked")).rows, 0);
+  assert.ok(!t.notices.slice(before).some((x) => x.kind === "staffRiskyAction"));
+  assert.ok((await audits("payouts.request")).includes(ask.body.id)); // the audit row stays
+});
+
+test("a refund that fails tells each holder of Money once, whichever way it fails and however often it's retried", async () => {
+  const a = await join(), b = await join(), boss = await join(), other = await join(), hostsOnly = await join(), review = await reviewer();
+  for (const u of [boss, other]) await give(u, "money");
+  await give(hostsOnly, "hosts");
+  for (const u of [boss, other, hostsOnly, b, review]) await mail(u);
+  const { o } = await bought(a, b);
+  const id = (await paymentOf(o.orderId)).id;
+
+  // Razorpay says it failed (markRefund), twice: one notice.
+  const made = await as(boss)("POST", `/galaxy/money/payments/${id}/refund`, { amountPaise: 500, reason: "Seat was broken" });
+  const first = rzState.refunds.find((x) => x.receipt === made.body.id)!;
+  first.status = "failed";
+  assert.equal(await hook("refund.failed", { refund: { entity: first } }), 200);
+  assert.equal(await hook("refund.failed", { refund: { entity: first } }), 200);
+  const got = await t.got(other.me.id, "staffRefundFailed");
+  assert.deepEqual([got.inbox, got.email, got.rows], [1, 1, 2]);
+  assert.deepEqual(got.text, ["A refund of ₹5 on Open Mic Night failed."]);
+  assert.equal((await t.got(boss.me.id, "staffRefundFailed")).inbox, 1);
+  for (const u of [hostsOnly, b, review, a]) assert.equal((await t.got(u.me.id, "staffRefundFailed")).rows, 0);
+
+  // The send itself fails (sendRefund's catch), then again on the hourly retry: one notice for that refund too.
+  rzState.refundFails = true;
+  try {
+    const down = await as(boss)("POST", `/galaxy/money/payments/${id}/refund`, { amountPaise: 300, reason: "Seat was broken" });
+    assert.equal(down.body.status, "failed");
+    assert.equal((await t.got(other.me.id, "staffRefundFailed")).inbox, 2);
+    t.tick(HOUR + MIN);
+    await pollPayments({ db: t.db, rz, notify: t.notify, now: t.now() });
+    assert.equal((await t.db.select().from(refunds).where(eq(refunds.id, down.body.id)))[0]!.attempts, 2);
+    // Once for this refund (the poller may retry older tests' refunds too, each new to this holder).
+    const mine = await t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, other.me.id), eq(inboxItems.dedupeKey, `staffRefundFailed:${other.me.id}:refund:${down.body.id}`)));
+    assert.deepEqual(mine.map((i) => i.text), ["A refund of ₹3 on Open Mic Night failed."]);
+
+    // A failed notice: the refund is still made and marked failed.
+    const undo = await t.breakStaffInbox();
+    try {
+      const broke = await as(boss)("POST", `/galaxy/money/payments/${id}/refund`, { amountPaise: 200, reason: "Seat was broken" });
+      assert.equal(broke.status, 201);
+      assert.equal((await t.db.select().from(refunds).where(eq(refunds.id, broke.body.id)))[0]!.status, "failed");
+    } finally {
+      await undo();
+    }
+  } finally {
+    rzState.refundFails = false;
+  }
 });

@@ -3,9 +3,9 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { AskPayout, bankName, type HostMoney, type PayoutAccount, SetPayoutAccount } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
-import { auditLog, events, payoutAccounts, payouts, venues } from "../db/schema.ts";
+import { auditLog, events, payoutAccounts, payouts, users, venues } from "../db/schema.ts";
 import { type Env, fail, invalid, parse, signedIn } from "../http.ts";
-import { adminsOf, changeable, holdersOf, teamOf, tell } from "../roles/access.ts";
+import { adminsOf, changeable, holdersOf, onHost, teamOf, tell, tellQueue } from "../roles/access.ts";
 import { agreementOf } from "../sign/routes.ts";
 import { askPayout, earningsOf, venueEarningsOf, WAIT } from "./galaxy.ts";
 
@@ -90,7 +90,14 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
       return o;
     });
     if (done instanceof Response) return done;
-    await tellMoney("payouts.request", `${host.name} asked for ₹${(done.amountPaise / 100).toFixed(2)}`, userId);
+    // Holders of Money hear (HQ PR 17), the asker and anyone on the host aside: Galaxy refuses them its payout actions.
+    const [e] = done.eventId ? await db.select({ title: events.title }).from(events).where(eq(events.id, done.eventId)).catch(() => []) : [];
+    const skip = async (id: string) => {
+      if (id === userId) return true;
+      const [u] = await db.select().from(users).where(eq(users.id, id));
+      return !u || (await onHost(db, host.id, u, now()));
+    };
+    await tellQueue(db, notify, "money", "staffPayoutAsked", { name: host.name, title: e?.title ?? null, amountPaise: done.amountPaise }, `payout:${done.id}`, at(), skip);
     return c.json({ id: done.id }, 201);
   });
 

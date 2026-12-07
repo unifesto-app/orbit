@@ -323,3 +323,39 @@ test("a venue request's answers land in Play Partner, its email names Play Partn
   assert.match(emailFor("eventRequestAnswered", { decision: "changes", name: "Punchline", kind: "comedy-group", reason: "x" }).text, /Orbit Event Partner/);
   assert.equal(inboxApp("eventRequestAnswered", { kind: "comedy-group" }), "launch");
 });
+
+// HQ PR 17: holders of Hosts hear of each request waiting, once; never the requester, another feature's holder or a
+// review account. A notice that fails never fails the request.
+test("a request sent, and sent again after changes, tells each holder of Hosts once", async () => {
+  const mail = async (u: P) => void (await t.db.update(users).set({ email: `${u.me.id}@example.com`, emailVerifiedAt: new Date(t.now()) }).where(eq(users.id, u.me.id)));
+  const st = await staff(), self = await staff(), plain = await join(), review = await staff();
+  const other = await join();
+  await t.db.insert(staffGrants).values({ userId: other.me.id, roleId: t.roles.queues, addedBy: other.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  await t.db.update(users).set({ review: "hq" }).where(eq(users.id, review.me.id));
+  for (const u of [st, self, plain, review, other]) await mail(u);
+  const startsAt = new Date(Date.UTC(2027, 0, 13, 13, 30)).toISOString(); // 13 Jan, 7 pm in India
+  const sent = await as(self)("POST", "/event-requests", { host: { ...host, name: "The Daily Grind" }, event: { ...event, startsAt } });
+  assert.equal(sent.status, 201);
+  assert.deepEqual(await t.got(st.me.id, "staffNewRequest"), { inbox: 1, email: 1, rows: 2, text: ["The Daily Grind asked to host Open Mic Night, 13 Jan."] });
+  for (const u of [self, plain, review, other]) assert.equal((await t.got(u.me.id, "staffNewRequest")).rows, 0);
+
+  assert.equal((await as(st)("POST", `/galaxy/event-requests/${sent.body.id}/changes`, { reason: "Add the area" })).status, 200);
+  t.tick(1000);
+  assert.equal((await as(self)("PATCH", "/me/event-request", { host: { ...host, name: "The Daily Grind" }, event: { ...event, startsAt } })).status, 200);
+  const again = await t.got(st.me.id, "staffNewRequest");
+  assert.equal(again.inbox, 2);
+  assert.ok(again.text.includes("The Daily Grind sent their request again with the changes."));
+  assert.equal((await t.got(self.me.id, "staffNewRequest")).rows, 0);
+
+  // A failed notice: the request still goes.
+  const undo = await t.breakStaffInbox();
+  try {
+    const venue = await join();
+    const r = await as(venue)("POST", "/event-requests", { host: { ...host, kind: "venue", name: "Corner Courts" } });
+    assert.equal(r.status, 201);
+    assert.ok((await t.db.select().from(eventRequests).where(eq(eventRequests.id, r.body.id))).length);
+  } finally {
+    await undo();
+  }
+  assert.equal((await t.got(st.me.id, "staffNewRequest")).inbox, 2);
+});

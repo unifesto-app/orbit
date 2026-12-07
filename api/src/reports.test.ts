@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { testApp } from "./testkit.ts";
-import { auditLog, bookings, events, reports, staffGrants, ticketTypes, userBlocks, users } from "./db/schema.ts";
+import { auditLog, bookings, events, hosts, reports, staffGrants, ticketTypes, userBlocks, users } from "./db/schema.ts";
 import { runDeletions } from "./auth/deletion.ts";
 
 // Reports (X15): sending one, the Galaxy queue, and the event's calendar file. People in rooms (inRoom R2).
@@ -392,4 +392,52 @@ test("Galaxy: person reports show the person and the room; open count per person
   assert.equal((await as(q2)("POST", `/galaxy/reports/${xy}/resolve`, {})).body.error, "ownHost");
   assert.ok(!((await as(q2)("GET", "/galaxy/reports")).body.reports as any[]).some((r) => r.id === xy));
   assert.equal((await as(q)("POST", `/galaxy/reports/${xy}/dismiss`, {})).status, 200);
+});
+
+// HQ PR 17: holders of Queues hear of a new report as their list would show it: never the reporter, the person reported,
+// anyone on the reported host, another feature's holder or a review account; a second report on the same open subject
+// tells nobody again. The note never travels.
+test("a new report tells each holder of Queues who'd see it, once", async () => {
+  const grant = (u: P) => t.db.insert(staffGrants).values({ userId: u.me.id, roleId: t.roles.queues, addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  const mail = (u: P) => t.db.update(users).set({ email: `${u.p}@example.com`, emailVerifiedAt: new Date(t.now()) }).where(eq(users.id, u.me.id));
+  const q = await withFeature("queues"), owner = await withFeature("queues"), r = await withFeature("queues"), hostsOnly = await withFeature("hosts"), review = await withFeature("queues");
+  await t.db.update(users).set({ review: "hq" }).where(eq(users.id, review.me.id));
+  for (const u of [q, owner, r, hostsOnly, review]) await mail(u);
+  const h = await start(owner);
+  const e = await publish(owner, h.id, "Late Show");
+  const none = async (...us: P[]) => {
+    for (const u of us) assert.equal((await t.got(u.me.id, "staffNewReport")).rows, 0);
+  };
+
+  assert.equal((await as(r)("POST", "/reports", { eventId: e.id, reason: "scam", note: "Pay to 98765 43210" })).status, 201);
+  assert.deepEqual(await t.got(q.me.id, "staffNewReport"), { inbox: 1, email: 1, rows: 2, text: ["Late Show was reported: a scam."] });
+  await none(owner, r, hostsOnly, review);
+  assert.equal((await as(r)("POST", "/reports", { eventId: e.id, reason: "spam" })).status, 200); // the open one again
+  assert.equal((await t.got(q.me.id, "staffNewReport")).inbox, 1);
+  assert.ok(!JSON.stringify(t.notices.filter((x) => x.kind === "staffNewReport")).includes("98765"));
+
+  const [hn] = await t.db.select({ name: hosts.name }).from(hosts).where(eq(hosts.id, h.id));
+  assert.equal((await as(r)("POST", "/reports", { hostId: h.id, reason: "other" })).status, 201);
+  assert.ok((await t.got(q.me.id, "staffNewReport")).text.includes(`${hn!.name} was reported: another reason.`));
+  await none(owner);
+
+  // A person: never them, though they hold Queues.
+  const m = await meetup(await join());
+  const a = await guest(m), b = await guest(m);
+  await grant(b);
+  assert.equal((await report(a, m, b.member, "unsafe")).status, 201);
+  const [mt] = await t.db.select({ title: events.title }).from(events).where(eq(events.id, m.id));
+  assert.ok((await t.got(q.me.id, "staffNewReport")).text.includes(`Someone in the room for ${mt!.title} was reported: unsafe.`));
+  await none(b);
+  assert.equal((await report(a, m, b.member, "spam")).status, 200);
+  assert.equal((await t.got(q.me.id, "staffNewReport")).inbox, 3);
+
+  const undo = await t.breakStaffInbox();
+  try {
+    const x = await as(q)("POST", "/reports", { eventId: e.id, reason: "unsafe" });
+    assert.equal(x.status, 201);
+    assert.ok((await t.db.select().from(reports).where(eq(reports.id, x.body.id))).length);
+  } finally {
+    await undo();
+  }
 });

@@ -11,6 +11,7 @@ import { type Env, fail, invalid, isUuid, type Notify, parse, signedIn, taken, t
 import { mine } from "../saves.ts";
 import { confirmHold, lockHold } from "../slots/hold.ts";
 import { stationRow, tellTeam } from "../slots/routes.ts";
+import { tellQueue } from "../roles/access.ts";
 import type { Razorpay, RzPayment, RzRefund } from "./razorpay.ts";
 
 // Paying for a ticket (Money flow; Booking flow, "Paying"; X2). The app asks for an order (/pay), Razorpay's checkout
@@ -155,7 +156,7 @@ export async function settle(db: Db, notify: Notify, orderId: string, paid: Pick
 // its processed refunds cover it. A failure retries hourly for a day from the refund's start. The payer hears once.
 export async function markRefund(db: Db, notify: Notify, refundId: string, rz: Pick<RzRefund, "id" | "status">, now: number) {
   const at = new Date(now);
-  await db.transaction(async (tx) => {
+  const failed = await db.transaction(async (tx) => {
     const [r] = await tx.select().from(refunds).where(eq(refunds.id, refundId)).for("update");
     if (!r || r.status === "processed") return;
     // A failure of an earlier try, once a newer refund is on the row, says nothing about the newer one.
@@ -177,11 +178,27 @@ export async function markRefund(db: Db, notify: Notify, refundId: string, rz: P
       await notify({ to: { userId: p!.userId }, kind: "refundSent", data: { eventId: p!.eventId, amountPaise: r.amountPaise }, key: `refundSent:${r.id}` }, tx);
     } else if (rz.status === "failed") {
       await tx.update(refunds).set({ status: "failed", razorpayRefundId: rz.id, nextAttemptAt: retryAt(r.createdAt, now), updatedAt: at }).where(eq(refunds.id, r.id));
+      return true;
     } else {
       await tx.update(refunds).set({ status: "sent", razorpayRefundId: rz.id, nextAttemptAt: null, updatedAt: at }).where(eq(refunds.id, r.id));
     }
   });
+  if (failed) await refundFailedNotice(db, notify, refundId, now);
 }
+// Holders of Money hear of a failed refund once, ever (HQ PR 17): the key holds through the hourly retries and Galaxy's.
+const refundFailedNotice = async (db: Db, notify: Notify, refundId: string, now: number) => {
+  try {
+    const [r] = await db
+      .select({ amountPaise: refunds.amountPaise, title: events.title })
+      .from(refunds)
+      .innerJoin(payments, eq(payments.id, refunds.paymentId))
+      .leftJoin(events, eq(events.id, payments.eventId))
+      .where(eq(refunds.id, refundId));
+    if (r) await tellQueue(db, notify, "money", "staffRefundFailed", { title: r.title, amountPaise: r.amountPaise }, `refund:${refundId}`, new Date(now));
+  } catch (e) {
+    console.error(`[notify] staffRefundFailed not sent to staff (${(e as { code?: string })?.code ?? "error"})`);
+  }
+};
 // The next hourly try, or null once a day from the start has passed (Galaxy's Refunds shows it then).
 const retryAt = (start: Date, now: number) => (now + HOUR <= start.getTime() + RETRY_FOR ? new Date(now + HOUR) : null);
 
@@ -213,10 +230,12 @@ export async function sendRefund(db: Db, rz: Razorpay, notify: Notify, refundId:
   } catch (e) {
     console.error("[refunds]", r.id, (e as Error).message);
     // A sent one stays sent: an error asking about it says nothing about the refund itself (the claim retries it).
-    await db
+    const moved = await db
       .update(refunds)
       .set({ status: "failed", nextAttemptAt: retryAt(r.createdAt, now), updatedAt: new Date(now) })
-      .where(and(eq(refunds.id, r.id), inArray(refunds.status, ["requested", "failed"])));
+      .where(and(eq(refunds.id, r.id), inArray(refunds.status, ["requested", "failed"])))
+      .returning({ id: refunds.id });
+    if (moved.length) await refundFailedNotice(db, notify, r.id, now);
   }
 }
 

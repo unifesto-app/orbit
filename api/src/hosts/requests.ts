@@ -5,7 +5,7 @@ import type { Db } from "../db/index.ts";
 import { auditLog, eventRequests, users } from "../db/schema.ts";
 import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn, taken } from "../http.ts";
 import { newDraft } from "../events/routes.ts";
-import { holdersOf, masked, requireFeature, type StaffEnv, tell } from "../roles/access.ts";
+import { holdersOf, masked, requireFeature, type StaffEnv, tell, tellQueue } from "../roles/access.ts";
 import { isSuspended } from "../auth/sessions.ts";
 import { NoContact, noContact, startHost } from "../roles/routes.ts";
 
@@ -32,6 +32,9 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
   const auth = signedIn(db, secret, now);
   const at = () => new Date(now());
   const mineWaiting = (userId: string) => and(eq(eventRequests.userId, userId), inArray(eventRequests.status, WAITING));
+  // Holders of Hosts hear of a request waiting (HQ PR 17), the requester aside; the request's proposed names only.
+  const tellHosts = (r: Row, again: boolean, key: string) =>
+    tellQueue(db, notify, "hosts", "staffNewRequest", { name: r.host.name, title: r.event?.title ?? null, startsAt: r.event?.startsAt ?? null, again }, key, at(), (id) => id === r.userId);
 
   // ---------- The requester ----------
 
@@ -58,6 +61,7 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
         return r!;
       });
       if (!r) return fail(c, 429, "tooMany", `You can send ${SENDS_PER_DAY} requests a day. Try again tomorrow.`);
+      await tellHosts(r, false, `request:${r.id}`);
       return c.json(toOut(r), 201);
     } catch (e) {
       if (taken(e)) return fail(c, 409, "requestOpen", "You already have a request waiting. Edit or withdraw it first.");
@@ -80,7 +84,9 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       .set({ host: b.host, event: b.event, status: "open", note: null, decidedBy: null, decidedAt: null, updatedAt: at() })
       .where(and(eq(eventRequests.userId, c.var.user.id), eq(eventRequests.status, "changes")))
       .returning();
-    return r ? c.json(toOut(r)) : fail(c, 409, "notChanges", "You can edit your request only when Orbit asks for changes.");
+    if (!r) return fail(c, 409, "notChanges", "You can edit your request only when Orbit asks for changes.");
+    await tellHosts(r, true, `request:${r.id}:${r.updatedAt.getTime()}`);
+    return c.json(toOut(r));
   });
 
   // DELETE /me/event-request: withdraw the waiting one.

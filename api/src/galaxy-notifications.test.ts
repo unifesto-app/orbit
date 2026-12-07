@@ -115,7 +115,7 @@ test("the whole channel (*) stops Must kinds too; inbox off writes a skipped inb
   assert.equal((await as(st)("PUT", "/galaxy/notifications/switches/*/email", { off: true, reason: "SES is down" })).status, 200);
   // Staff emails still try SES: the alert that email is off goes out.
   const told = (await rowsOf(st.me.id, "staffRiskyAction")).filter((d) => (d.payload as any).reason === "SES is down");
-  assert.deepEqual(told.map((d) => [d.channel, d.status]), [["email", "queued"]]);
+  assert.deepEqual(told.map((d) => [d.channel, d.status]).sort(), [["email", "queued"], ["push", "skipped"]]); // no HQ device
   // The same switch again: nothing changes, nothing logged or emailed, the first who and why stay.
   const audits = async () => (await t.db.select().from(auditLog).where(eq(auditLog.action, "notifications.switch"))).length;
   const before = [await audits(), t.notices.length];
