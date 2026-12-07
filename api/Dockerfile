@@ -1,7 +1,11 @@
 # Built from the repo root: docker build -f api/Dockerfile .
 FROM node:24-slim
-RUN corepack enable
 WORKDIR /repo
+# pnpm at the version package.json names, in its own layer: a rebuilt image doesn't download it again.
+COPY package.json ./
+RUN corepack enable && corepack install
+# No pnpm update check.
+ENV npm_config_update_notifier=false
 COPY . .
 # pnpm's package store is kept between builds, so a rebuilt image installs from disk instead of the network.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store pnpm install --frozen-lockfile --store-dir /pnpm/store --filter @orbit/api...
