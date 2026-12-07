@@ -1,5 +1,6 @@
 // Delete account (App Store 5.1.1(v), Play's account deletion rule): host's flow (host/src/app/account.tsx), opened from
-// Account's Sign-in card and from No access, so an account with no staff access can delete too. Its steps and words are
+// Account's Sign-in card, from No access (an account with no staff access deletes too) and from the lock (a root screen,
+// so it opens above it: an account made on a phone with no passcode never unlocks). Its steps and words are
 // deleteSteps.ts:
 // - Delete account, on GET /me/deletion: the date, what blocks it (a host you started, the only holder of Staff), what
 //   goes, what is wiped and what stays. Delete asks once more in an alert, then reads GET /me/security;
@@ -20,11 +21,11 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, Alert, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { type Deletion, GRACE_MS, type Step, type Via, afterSecurity, asSent, backFrom, blockerLine, confirmLine, day, dueOf, footOf, waysToConfirm } from '../../deleteSteps';
-import { requestCode } from '../../proof';
-import { api, refreshMe, signOut, useSession } from '../../session';
-import { clock, secondsLeft } from '../../signinSteps';
-import { Field, Header, Pill, Section, Wide, layout, styles as ui } from '../../ui';
+import { type Deletion, GRACE_MS, type Step, type Via, afterSecurity, asSent, backFrom, blockerLine, confirmLine, day, dueOf, footOf, waysToConfirm } from '../deleteSteps';
+import { requestCode } from '../proof';
+import { api, refreshMe, signOut, useSession } from '../session';
+import { clock, secondsLeft } from '../signinSteps';
+import { Field, Header, Pill, Section, Wide, layout, styles as ui } from '../ui';
 
 export default function Delete() {
   const me = useSession()?.me;

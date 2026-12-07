@@ -24,7 +24,7 @@ const open = (url: string) => () => Linking.openURL(url).catch(() => {});
 // Account (Take 1, hq-canvas/Account.dc.html), in (in)/ so an account with no staff access reaches it too; it then
 // shows no Work. A read that failed says "Couldn't load" on its row, and a tap reads it again. Reads only the person's own data: the session's `me`, GET /me/papers and GET /me/security. Lock and
 // Appearance are fixed text (no settings behind them yet). Delete account is Sign-in's last row, red as the take has it,
-// with the date once a deletion is asked for; it opens (in)/delete.tsx.
+// with the date once a deletion is asked for; it opens app/delete.tsx.
 export default function Account() {
   const insets = useSafeAreaInsets();
   const me = useSession()?.me;

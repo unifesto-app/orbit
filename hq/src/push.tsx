@@ -7,10 +7,10 @@
 //   (PUT /me/push-device) once per account and token a launch. Signing out sends nothing: the device row goes with the
 //   session on the API.
 // - A tap on a push (or the one that launched the app) marks its inbox item read and opens Notifications, held while
-//   signed out or locked (no Stack to open it in) and dropped for an account without staff access. The app icon's
+//   signed out, locked or on Delete account, and dropped for an account without staff access. The app icon's
 //   number is the Notifications screen's unread count (setBadge). Android also needs google-services.json (app.config.ts).
 import { requireOptionalNativeModule } from 'expo';
-import { type Href, router } from 'expo-router';
+import { type Href, router, usePathname } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 
@@ -111,7 +111,8 @@ export function usePush(): { status: PushStatus | null; tap: () => void } | null
 
 // A tapped push, each once; held until the app can open it (`ready`), dropped without staff access. A tap after a
 // minute away reaches JS before the root layout's AppState handler locks the app, so `relocks` holds it too: opened
-// then, the lock screen would take the Stack away under it.
+// then, the lock screen would take the Stack away under it. Delete account holds it too: a root screen beside (in), so
+// opening Notifications over it would stack a second copy of the app; it opens once Delete account closes.
 let opened: string | null = null;
 let held: import('expo-notifications').Notification | null = null;
 let can = { ready: false, staff: false, relocks: () => false };
@@ -135,6 +136,8 @@ export function PushHost({ ready, relocks }: { ready: boolean; relocks: () => bo
   const session = useSession();
   const id = session?.me.id ?? null;
   const staff = !!session?.me.staff;
+  const path = usePathname();
+  const free = ready && path !== '/delete';
   useEffect(() => {
     me = id;
     if (id) sendToken();
@@ -144,16 +147,16 @@ export function PushHost({ ready, relocks }: { ready: boolean; relocks: () => bo
     }
   }, [id]);
   useEffect(() => {
-    can = { ready, staff, relocks };
-    if (ready && held) openPush(held);
-    if (ready && staff && N) {
+    can = { ready: free, staff, relocks };
+    if (free && held) openPush(held);
+    if (free && staff && N) {
       void pushStatus().then((s) => {
         if (!can.ready || !shouldAsk(staff, kept.get(PUSH_ASKED) === '1', s)) return; // locked again meanwhile: next time
         kept.set(PUSH_ASKED, '1');
         void ask();
       });
     }
-  }, [ready, staff, relocks]);
+  }, [free, staff, relocks]);
   useEffect(() => {
     if (!N) return;
     const n = N;

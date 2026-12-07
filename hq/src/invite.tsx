@@ -1,7 +1,7 @@
 // Your invite, the staff gate's page for an account invited to the staff (HQ build plan PR 21; Galaxy's /onboarding):
 // accept it, sign each paper ((in)/paper/[id].tsx), then wait for another staff member to confirm. The step is
 // onboarding.ts's. Pull down to read it again (the gate also does on focus and on coming back to the app), so a wait that
-// ends while the screen is open opens Home. Sign out and Delete account end every step ((in)/delete.tsx, App Store 5.1.1(v)).
+// ends while the screen is open opens Home. Sign out and Delete account end every step (app/delete.tsx, App Store 5.1.1(v)).
 import type { Me, MyStaffInvite } from '@orbit/contract';
 import { showPhone } from '@orbit/mobile/signin';
 import { color, font, space, stoneAt } from '@orbit/mobile/theme';
