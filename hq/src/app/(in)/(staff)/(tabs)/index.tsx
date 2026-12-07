@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { initials } from '../../../../account';
 import { Charts, type Series, Sparkline } from '../../../../charts';
 import { changeOf, plural, rupees, short } from '../../../../format';
-import { api, useSession } from '../../../../session';
+import { api, refreshMe, useSession } from '../../../../session';
 import { ChangePill, Header, MEDIUM, PagePill, Pill, Section, Stat, layout, styles as ui } from '../../../../ui';
 
 const WEB = 'https://hq.heyorbit.in'; // Orbit HQ on the web, until each section is built here
@@ -64,10 +64,17 @@ export default function Home() {
     api.authed<DashboardStats>('GET', '/galaxy/dashboard').then((r) => (setPulled(false), r)),
   );
   // The bell's dot: HQ's inbox count, read on coming into view (opening too) and on a pull. Only the count, so no audit
-  // row and fine to read on focus, unlike the dashboard. A failed read leaves the dot as it was.
+  // row and fine to read on focus, unlike the dashboard. A failed read leaves the dot as it was; a 404 is staff access
+  // ended, so the dot goes and the account is read again for the staff gate to show No access.
   const [unread, setUnread] = useState(0);
   const readUnread = useCallback(() => {
-    void api.authed<InboxPage>('GET', '/me/inbox?app=hq').then((r) => r.ok && setUnread(r.data.unread));
+    void api.authed<InboxPage>('GET', '/me/inbox?app=hq').then((r) => {
+      if (r.ok) setUnread(r.data.unread);
+      else if (r.status === 404) {
+        setUnread(0);
+        void refreshMe();
+      }
+    });
   }, []);
   useFocusEffect(readUnread);
   if (!me?.staff) return null; // the gates above never let this happen

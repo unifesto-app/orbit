@@ -13,7 +13,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export function dayLabel(at: string, now: number): string {
   const t = Date.parse(at);
   const ago = indiaDate(now) - indiaDate(t);
-  if (ago === 0) return 'Today';
+  if (ago <= 0) return 'Today'; // a time ahead of the phone's clock too
   if (ago === 1) return 'Yesterday';
   const d = new Date(t + IST); // its UTC fields read as India's
   const label = `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
@@ -59,4 +59,25 @@ export function markedRead<T extends Pick<InboxRow, 'id' | 'read'>>(items: reado
   const hit = (x: T) => !x.read && (!ids || ids.includes(x.id));
   const fresh = items.filter(hit).length;
   return { items: items.map((x) => (hit(x) ? { ...x, read: true } : x)), unread: ids ? Math.max(0, unread - fresh) : 0 };
+}
+
+// The marks made on this screen: rows read by id, and Mark all read's time (everything up to it). Kept for the screen's
+// life and laid over every page that arrives, so a page the API read before a POST landed can't bring an unread back.
+export type Marks = { ids: Set<string>; allAt: string | null };
+export type Box = { items: InboxRow[]; unread: number; next: string | null };
+
+const isMarked = (x: Pick<InboxRow, 'id' | 'at'>, m: Marks) => m.ids.has(x.id) || (!!m.allAt && Date.parse(x.at) <= Date.parse(m.allAt));
+
+/** A page from the API onto what's shown: a first page (`box` null) replaces it, a next one goes on the end without
+ * rows already there. The marks apply to its rows. The count is the API's less the page's rows the marks turned read;
+ * after Mark all read it is the unread rows newer than it, all on the first page. A next page never raises it. */
+export function mergePage(box: Box | null, page: Box, marks: Marks): Box {
+  const ids = new Set(box?.items.map((x) => x.id));
+  const fresh = page.items.filter((x) => !ids.has(x.id));
+  const flipped = fresh.filter((x) => !x.read && isMarked(x, marks)).length;
+  const items = [...(box?.items ?? []), ...fresh.map((x) => (!x.read && isMarked(x, marks) ? { ...x, read: true } : x))];
+  let unread = Math.max(0, page.unread - flipped);
+  if (marks.allAt) unread = items.filter((x) => !x.read).length;
+  if (box) unread = Math.min(unread, box.unread);
+  return { items, unread, next: page.next };
 }

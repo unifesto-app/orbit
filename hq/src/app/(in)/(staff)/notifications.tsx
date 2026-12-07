@@ -1,83 +1,100 @@
 import type { InboxPage, InboxRow } from '@orbit/contract';
 import { ORB } from '@orbit/mobile/orbitSays';
 import { color, font, space } from '@orbit/mobile/theme';
-import { router } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { initials } from '../../../account';
-import { fromLine, inboxDays, markedRead, timeLabel } from '../../../inbox';
-import { api } from '../../../session';
+import { type Box, fromLine, inboxDays, markedRead, type Marks, mergePage, timeLabel } from '../../../inbox';
+import { api, refreshMe } from '../../../session';
 import { Header, MEDIUM, Pill, layout, styles as ui } from '../../../ui';
 
-type Box = { items: InboxRow[]; unread: number; next: string | null };
 const FACE = 44;
+const PAGE = (before?: string) => `/me/inbox?app=hq${before ? `&before=${encodeURIComponent(before)}` : ''}`;
 
 // Notifications (hq-canvas/Notifications.dc.html), from the bell on Home: HQ's inbox (GET /me/inbox?app=hq), newest
 // first under India days, 30 a page, the next page when the list's end shows. Read on opening and on a pull; a pull
 // takes the first page again and drops older pages read in. A tap or Mark all read marks rows read here at once and
-// tells the API (POST /me/inbox/read); a failed call is put right by the next read. Rows open nothing yet.
+// tells the API (POST /me/inbox/read); the marks stay laid over every page read after (inbox.ts mergePage). A 404 is
+// staff access ended: the account is read again so the staff gate shows No access. Rows open nothing yet.
 export default function Notifications() {
   const insets = useSafeAreaInsets();
   const [box, setBox] = useState<Box | null>(null);
-  const [failed, setFailed] = useState(false); // the last first-page read
+  const [failed, setFailed] = useState<'no' | 'yes' | 'gone'>('no'); // the last first-page read; gone: a 404
+  const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle'); // the next page
   const [pulled, setPulled] = useState(false);
-  const [now, setNow] = useState(Date.now); // the day headings', taken with each first page
+  const [now, setNow] = useState(Date.now); // the day headings', taken on coming into view and on a pull
   const epoch = useRef(0); // bumped by each first-page read, so a next page asked before it is dropped
-  const more = useRef(false); // a next page's read under way
+  const first = useRef(false); // a first-page read under way: no next page meanwhile, its cursor would be the old list's
+  const moreOn = useRef(false); // a next page's read under way
+  const marks = useRef<Marks>({ ids: new Set(), allAt: null });
 
   const load = useCallback(async () => {
     const at = ++epoch.current;
-    const r = await api.authed<InboxPage>('GET', '/me/inbox?app=hq');
+    first.current = true;
+    const r = await api.authed<InboxPage>('GET', PAGE());
     if (at !== epoch.current) return;
-    setFailed(!r.ok);
+    first.current = false;
+    if (!r.ok && r.status === 404) void refreshMe();
+    setFailed(r.ok ? 'no' : r.status === 404 ? 'gone' : 'yes');
     if (r.ok) {
-      setBox(r.data);
-      setNow(Date.now());
+      setBox(mergePage(null, r.data, marks.current));
+      setMore('idle');
     }
   }, []);
   useEffect(() => void load(), [load]);
+  useFocusEffect(useCallback(() => setNow(Date.now()), []));
 
   const refresh = () => {
     setPulled(true);
+    setNow(Date.now());
     void load().finally(() => setPulled(false));
   };
   const loadMore = async () => {
-    if (!box?.next || more.current) return;
-    more.current = true;
+    if (!box?.next || moreOn.current || first.current) return;
+    moreOn.current = true;
+    setMore('loading');
     const at = epoch.current;
-    const r = await api.authed<InboxPage>('GET', `/me/inbox?app=hq&before=${encodeURIComponent(box.next)}`);
-    more.current = false;
-    if (!r.ok || at !== epoch.current) return; // failed: the list's end asks again
-    setBox((b) => {
-      if (!b) return b;
-      const ids = new Set(b.items.map((x) => x.id));
-      return { items: [...b.items, ...r.data.items.filter((x) => !ids.has(x.id))], next: r.data.next, unread: r.data.unread };
-    });
+    const r = await api.authed<InboxPage>('GET', PAGE(box.next));
+    moreOn.current = false;
+    if (at !== epoch.current) return;
+    if (!r.ok && r.status === 404) void refreshMe();
+    setMore(r.ok ? 'idle' : 'failed');
+    if (r.ok) setBox((b) => b && mergePage(b, r.data, marks.current));
   };
   const markRead = (ids?: string[]) => {
+    const m = marks.current;
+    if (ids) ids.forEach((id) => m.ids.add(id));
+    else {
+      // Up to now or the newest row shown, whichever is later, so a phone clock behind the API's still covers them all.
+      const newest = box?.items[0]?.at;
+      const nowIso = new Date().toISOString();
+      m.allAt = newest && Date.parse(newest) > Date.parse(nowIso) ? newest : nowIso;
+    }
     setBox((b) => b && { ...b, ...markedRead(b.items, b.unread, ids) });
     void api.authed('POST', '/me/inbox/read', { app: 'hq', ...(ids && { ids }) });
   };
 
-  const sections = box ? inboxDays(box.items, now).map((d) => ({ title: d.day, data: d.items })) : [];
+  const items = box?.items;
+  const sections = useMemo(() => (items ? inboxDays(items, now).map((d) => ({ title: d.day, data: d.items })) : []), [items, now]);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const header = (
     <>
       <Header title="Notifications" onBack={back} right={box && box.unread > 0 ? <Pill label="Mark all read" onPress={() => markRead()} /> : undefined} />
       {!box &&
-        (failed && !pulled ? (
+        (failed !== 'no' && !pulled ? (
           <View style={s.state}>
             <Text style={s.stateText}>Couldn’t load your notifications.</Text>
-            <Pill label="Try again" onPress={refresh} />
+            {failed === 'yes' && <Pill label="Try again" onPress={refresh} />}
           </View>
         ) : (
           <View style={s.state}>
             <ActivityIndicator color={color.secondary} />
           </View>
         ))}
-      {box && failed && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
+      {box && failed === 'yes' && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
       {box?.items.length === 0 && <Text style={[ui.note, s.empty]}>Nothing here yet.</Text>}
     </>
   );
@@ -97,7 +114,16 @@ export default function Notifications() {
       renderItem={({ item }) => <Row row={item} onPress={() => !item.read && markRead([item.id])} />}
       ItemSeparatorComponent={Gap}
       stickySectionHeadersEnabled={false}
-      onEndReached={() => void loadMore()}
+      onEndReached={() => more === 'idle' && void loadMore()}
+      ListFooterComponent={
+        more === 'loading' ? (
+          <ActivityIndicator style={s.foot} color={color.secondary} />
+        ) : more === 'failed' ? (
+          <View style={[s.foot, s.retry]}>
+            <Pill label="Couldn’t load more" spoken="Couldn’t load more. Try again" onPress={() => void loadMore()} />
+          </View>
+        ) : undefined
+      }
       refreshControl={<RefreshControl refreshing={pulled} onRefresh={refresh} tintColor={color.secondary} />}
     />
   );
@@ -105,15 +131,24 @@ export default function Notifications() {
 
 const Gap = () => <View style={s.gap} />;
 
+// "Unread. Staff action: x. Orbit · Risky action. 10:42": one stop between parts, never two.
+const spoken = (parts: (string | false)[]) =>
+  parts
+    .filter((p): p is string => !!p)
+    .map((p) => p.trim().replace(/[.!?]+$/, ''))
+    .join('. ');
+
 function Row({ row, onPress }: { row: InboxRow; onPress: () => void }) {
   const unread = !row.read;
   const from = fromLine(row);
   const at = timeLabel(row.at);
   return (
     <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${unread ? 'Unread. ' : ''}${row.text} ${from}, ${at}`}
+      onPress={unread ? onPress : undefined}
+      disabled={!unread}
+      accessibilityRole={unread ? 'button' : undefined}
+      accessibilityHint={unread ? 'Marks as read' : undefined}
+      accessibilityLabel={spoken([unread && 'Unread', row.text, from, at])}
       style={({ pressed }) => [s.row, pressed && ui.pressed]}
     >
       {row.from === 'Orbit' ? (
@@ -143,6 +178,8 @@ const s = StyleSheet.create({
   empty: { marginTop: layout.block },
   first: { marginTop: layout.block }, // the first day sits a block below the title, the rest a section apart
   gap: { height: layout.block },
+  foot: { marginTop: layout.block },
+  retry: { marginHorizontal: layout.side, flexDirection: 'row', justifyContent: 'center' },
   row: { paddingHorizontal: layout.side, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   face: { width: FACE, height: FACE, borderRadius: FACE / 2 },
   initials: { backgroundColor: color.fill, justifyContent: 'center', alignItems: 'center' },
