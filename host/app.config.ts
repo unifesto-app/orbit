@@ -11,10 +11,11 @@ if (!key || !Object.hasOwn(variants, key)) {
   throw new Error(`APP_VARIANT must be one of ${Object.keys(variants).join(', ')} (got ${key ? `"${key}"` : 'nothing'})`);
 }
 const v = variants[key as keyof typeof variants];
-// Android's Firebase file (FCM push), once the owner has put it in host/: one file holds all three apps, matched by
-// package name. Prebuild fails when googleServicesFile names a missing file, so it's set only when the file is there.
-// Never committed (.gitignore).
-const firebase = path.join(import.meta.dirname, 'google-services.json');
+// Android's Firebase file (FCM push): host/google-services.json on the owner's Mac, or on EAS's servers, where that
+// gitignored file isn't uploaded, the EAS file variable GOOGLE_SERVICES_JSON (its path). One file holds every app,
+// matched by package name. Prebuild fails when googleServicesFile names a missing file, so it's set only when the file
+// is there. Never committed (.gitignore).
+const firebase = process.env.GOOGLE_SERVICES_JSON ?? path.join(import.meta.dirname, 'google-services.json');
 
 const config: ExpoConfig = {
   name: v.label, // the home-screen name; the stores' full name is set in App Store Connect and Play Console
@@ -38,7 +39,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: v.id,
-    ...(fs.existsSync(firebase) && { googleServicesFile: './google-services.json' }),
+    ...(fs.existsSync(firebase) && { googleServicesFile: firebase }),
     adaptiveIcon: {
       foregroundImage: `./assets/icons/${key}-android.png`,
       monochromeImage: `./assets/icons/${key}-android-mono.png`,
