@@ -7,7 +7,8 @@ set -euo pipefail
 #
 # Needs on the server, in ~/orbit: the env files (api.env, web.env, galaxy.env; console.env is made empty if missing) and certs/ (origin.pem,
 # origin.key: the Cloudflare origin cert for heyorbit.in). Port 22 is closed: SSH goes through AWS Session
-# Manager with the `orbit` profile (`aws login --profile orbit`) and the key ~/.ssh/orbit-key.
+# Manager with the `orbit` profile (`aws login --profile orbit`) and the key ~/.ssh/orbit-key. Docker there needs the buildx
+# plugin (Ubuntu's docker-buildx): Compose builds through it, and drops its own builder in its next release.
 
 SERVER="${SERVER:-ubuntu@i-0ed25dbc7842ed78e}"
 KEY="${KEY:-$HOME/.ssh/orbit-key}"
@@ -53,7 +54,9 @@ if ! cmp -s Caddyfile.new Caddyfile 2>/dev/null; then
   [ -f Caddyfile ] || cp Caddyfile.new Caddyfile   # first deploy: a real file, not a directory, at the mount path
   changed=1
 fi
-docker compose up -d --build
+# No provenance attestation: the images never leave the box, and its per-build ID gave every build a new image ID, so
+# Compose restarted all four containers on every deploy, unchanged ones too.
+BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker compose up -d --build
 if [ "$changed" = 1 ]; then mv Caddyfile.new Caddyfile; docker compose restart caddy; else rm Caddyfile.new; fi
 docker compose ps
 REMOTE
