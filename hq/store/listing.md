@@ -104,13 +104,25 @@ Review-only account: no email is sent to it. It takes the fixed 6-digit code giv
 
 - Privacy policy https://heyorbit.in/privacy; Advertising ID: no; Government app: no; Financial features: none;
   Health features: none.
-- Data safety (draft; Play allows Save only after Target audience): collected, not shared, encrypted in transit; no
-  in-app account creation, staff log in with work accounts made outside the app; deletion link
+- Sign-in details: "Review account" with the text above; the owner typed the email and code and ticked full access.
+- Trader status: the account's trader status applies to this app; Terms of Service https://heyorbit.in/terms (owner).
+- Content rating: category "All other app types", contact hello@heyorbit.in. Online content Yes, because Orbit AI
+  (#247) shows AI-written replies; every other answer No. Result: Everyone (ESRB), PEGI 3, All ages (ClassInd).
+- Target audience: 18 and over only (the optional "restrict minors" declaration left off).
+- Data safety (saved): collected, not shared, encrypted in transit. Accounts are made in the app (Join, #239):
+  "Username and other authentication" (email or phone plus a one-time code); delete-account link
   https://heyorbit.in/delete-account. Name, user IDs, date of birth ("Other info") and device IDs required; email and
   phone optional (one of them signs in). Purposes: App functionality and Account management, plus Fraud prevention,
-  security and compliance for device IDs. Device IDs also cover HQ's push token (PR 18, #254): App functionality,
-  required, not shared. That was already ticked, as was Apple's Device ID (App Functionality, linked, no tracking). Switch account creation to in-app once Join ships.
-- Owner's own steps: the review email and code in Sign-in details, its "full access" attestation, IARC's terms on the
-  content rating, and App-level trader status and Terms of Service.
-- Waiting on those: Target audience (18 and over only; not appealing to children), the content rating answers
-  (category "All other app types", contact hello@heyorbit.in, every content question No), then Data safety's Save.
+  security and compliance for device IDs. Device IDs also cover HQ's push token (PR 18, #254), and the signer's
+  device and network address kept with signed papers (#245). Other user-generated content: Orbit AI's questions
+  (#247), kept in `ask_log` and answered by Anthropic as a service provider; collected, not shared, not ephemeral,
+  optional, App functionality.
+- Dashboard: 11 of 12 set-up tasks done; the store listing still needs 2 to 8 phone screenshots.
+
+### Still to do
+
+- Apple App Privacy: add User Content › Other User Content (Orbit AI's questions), App Functionality, linked, not
+  tracking. Waits on the owner's yes, since it republishes the labels.
+- heyorbit.in/delete-account names Event Partner and Play Partner but not Orbit HQ; Play wants the page to name the
+  app or developer.
+- Screenshots for both stores, and the build with the #238 icon attached in App Store Connect.
