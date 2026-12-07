@@ -108,7 +108,8 @@ Review-only account: no email is sent to it. It takes the fixed 6-digit code giv
   in-app account creation, staff log in with work accounts made outside the app; deletion link
   https://heyorbit.in/delete-account. Name, user IDs, date of birth ("Other info") and device IDs required; email and
   phone optional (one of them signs in). Purposes: App functionality and Account management, plus Fraud prevention,
-  security and compliance for device IDs. Switch account creation to in-app once Join ships.
+  security and compliance for device IDs. Device IDs also cover HQ's push token (PR 18, #254): App functionality,
+  required, not shared. That was already ticked, as was Apple's Device ID (App Functionality, linked, no tracking). Switch account creation to in-app once Join ships.
 - Owner's own steps: the review email and code in Sign-in details, its "full access" attestation, IARC's terms on the
   content rating, and App-level trader status and Terms of Service.
 - Waiting on those: Target audience (18 and over only; not appealing to children), the content rating answers
