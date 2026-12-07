@@ -1,5 +1,6 @@
-import type { DashboardStats, DayCount } from "@orbit/contract";
+import { type DashboardStats, type DayCount, PAYMENT_STATUSES, type PaymentList, type PaymentRow, type StaffBooking } from "@orbit/contract";
 import { last30, weeksOf } from "../analytics.ts";
+import { isUuid, pageOf } from "../http.ts";
 
 // What the HQ app's App Review account sees (auth/review.ts; build plan "Review account: demo-safe by default"). It holds
 // no staff access, so requireFeature (roles/access.ts) never lets it reach a staff handler: on a route listed here it
@@ -43,6 +44,148 @@ export function dashboardSample(at: number): DashboardStats {
   } satisfies Full<DashboardStats>;
 }
 
-// By method and the route's pattern as registered ("GET /galaxy/dashboard"; hono/route routePath). A Map, so no key
-// reaches Object's own properties. Release 1 reads the Dashboard only.
-export const SAMPLES: ReadonlyMap<string, (at: number) => unknown> = new Map([["GET /galaxy/dashboard", dashboardSample]]);
+// ---------- Search: one made-up cast for People, Hosts, Bookings and Payments ----------
+// Fixed ids so every row points at the others, times relative to now. Phones are +91 00000…, which no real number is
+// (so the sample reads any 10 digits, where the real search reads only 6 to 9 first); emails @example.com; Razorpay ids
+// say Demo. Each sample filters as its route does and answers in its shape, for someone holding all six features.
+
+type Query = Record<string, string>;
+const HOUR = 3_600_000;
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const ago = (at: number, hours: number) => new Date(at - hours * HOUR).toISOString();
+// ilike '%q%'
+const has = (s: string, q: string) => s.toLowerCase().includes(q.toLowerCase());
+// readPhone (contract/user.ts), taking any 10 digits.
+const phoneOf = (q: string) => {
+  const m = /^(?:\+91|91(?=\d{10}$)|0(?=\d{10}$))?(\d{10})$/.exec(q.replace(/[\s\-()]/g, ""));
+  return m ? `+91${m[1]}` : null;
+};
+
+// Newest first.
+const PEOPLE = [
+  { id: uuid(102), name: "Kabir Monsoon", phone: "+910000000102", email: "kabir.monsoon@example.com", suspended: false, hours: 30 },
+  { id: uuid(103), name: "Tara Pebble", phone: "+910000000103", email: null, suspended: false, hours: 80 },
+  { id: uuid(101), name: "Meera Lantern", phone: "+910000000101", email: "meera.lantern@example.com", suspended: false, hours: 100 },
+  { id: uuid(104), name: "Rohan Kite", phone: "+910000000104", email: "rohan.kite@example.com", suspended: true, hours: 200 },
+  { id: uuid(105), name: "Ira Marigold", phone: null, email: "ira.marigold@example.com", suspended: false, hours: 410 },
+  { id: uuid(106), name: "Dev Saffron", phone: "+910000000106", email: "dev.saffron@example.com", suspended: false, hours: 900 },
+];
+// `plan`: the fee plan the host picked, which its payments carry.
+const HOSTS = [
+  { id: uuid(201), slug: "demo-pebble-run-crew", name: "Pebble Run Crew", city: "Chennai", status: "paused", verified: false, plan: "3+2" },
+  { id: uuid(202), slug: "demo-marigold-comedy-house", name: "Marigold Comedy House", city: "Bengaluru", status: "live", verified: false, plan: "3+2" },
+  { id: uuid(203), slug: "demo-lantern-jam-club", name: "Lantern Jam Club", city: "Hyderabad", status: "live", verified: true, plan: "5+0" },
+  { id: uuid(204), slug: "demo-monsoon-courts", name: "Monsoon Courts", city: "Pune", status: "live", verified: true, plan: "5+0" },
+] as const;
+// Each with its one ticket type.
+const EVENTS = [
+  { id: uuid(301), hostId: uuid(203), title: "Lantern Jam Night", ticketTypeId: uuid(401), ticketTypeName: "General", pricePaise: 49_900 },
+  { id: uuid(302), hostId: uuid(202), title: "Marigold Open Mic", ticketTypeId: uuid(402), ticketTypeName: "Front rows", pricePaise: 29_900 },
+  { id: uuid(303), hostId: uuid(201), title: "Pebble Sunrise 5K", ticketTypeId: uuid(403), ticketTypeName: "Runner", pricePaise: 19_900 },
+];
+// Newest first, each after its person signed up. Each paid or refunded one made a booking (a refunded one's is
+// cancelled 2 hours later, and the refund settled an hour after that); a failed one none.
+const PAYMENTS = [
+  { n: 1, userId: uuid(101), eventId: uuid(301), quantity: 2, status: "paid", hours: 6 },
+  { n: 2, userId: uuid(102), eventId: uuid(302), quantity: 1, status: "paid", hours: 26 },
+  { n: 3, userId: uuid(103), eventId: uuid(301), quantity: 1, status: "refunded", hours: 50 },
+  { n: 4, userId: uuid(101), eventId: uuid(303), quantity: 1, status: "paid", hours: 75 },
+  { n: 5, userId: uuid(106), eventId: uuid(302), quantity: 3, status: "paid", hours: 120 },
+  { n: 6, userId: uuid(105), eventId: uuid(303), quantity: 1, status: "failed", hours: 140 },
+] as const;
+
+// The real row is the payments row as it is (paymentRow in payments/galaxy.ts), so it carries two fields PaymentRow doesn't.
+type DemoPayment = PaymentRow & { claimId: string | null; slotBooked: boolean };
+const paymentOf = (at: number, p: (typeof PAYMENTS)[number]): DemoPayment => {
+  const u = PEOPLE.find((x) => x.id === p.userId)!;
+  const e = EVENTS.find((x) => x.id === p.eventId)!;
+  const h = HOSTS.find((x) => x.id === e.hostId)!;
+  const price = e.pricePaise * p.quantity;
+  const [buyerFeeBps, commissionBps] = h.plan === "5+0" ? [500, 0] : [300, 200];
+  const amountPaise = price + Math.round((price * buyerFeeBps) / 10_000);
+  const id = String(p.n).padStart(10, "0");
+  const settled = p.status !== "failed";
+  return {
+    id: uuid(600 + p.n), kind: "ticket", status: p.status, userId: u.id, userName: u.name, hostId: h.id, hostName: h.name,
+    eventId: e.id, eventTitle: e.title, ticketTypeId: e.ticketTypeId, claimId: null, quantity: p.quantity, unitPricePaise: e.pricePaise,
+    plan: h.plan, buyerFeeBps, buyerFeePaise: amountPaise - price, commissionBps, commissionPaise: Math.round((price * commissionBps) / 10_000),
+    feeIncluded: false, gstFeePaise: 0, gstCommissionPaise: 0, amountPaise, merchant: "orbit",
+    razorpayOrderId: `order_Demo${id}`, razorpayPaymentId: `pay_Demo${id}`,
+    razorpayFeePaise: settled ? Math.round(amountPaise * 0.02) : null, razorpayTaxPaise: settled ? Math.round(amountPaise * 0.0036) : null,
+    bookingId: settled ? uuid(500 + p.n) : null, slotBooked: false,
+    createdAt: ago(at, p.hours + 0.05), updatedAt: ago(at, p.status === "refunded" ? p.hours - 3 : p.hours),
+  };
+};
+const later = (iso: string, hours: number) => new Date(Date.parse(iso) + hours * HOUR).toISOString();
+const bookingOf = (p: DemoPayment): StaffBooking => {
+  const e = EVENTS.find((x) => x.id === p.eventId)!;
+  return {
+    id: p.bookingId!, status: p.status === "refunded" ? "cancelled" : "confirmed", quantity: p.quantity, createdAt: later(p.createdAt, 0.05),
+    cancelledAt: p.status === "refunded" ? later(p.createdAt, 2) : null,
+    userId: p.userId, eventId: e.id, userName: p.userName, eventTitle: e.title, hostId: p.hostId, hostName: p.hostName,
+    ticketTypeName: e.ticketTypeName, pricePaise: e.pricePaise, payment: { id: p.id, status: p.status, amountPaise: p.amountPaise },
+  };
+};
+const payments = (at: number) => PAYMENTS.map((p) => paymentOf(at, p));
+
+// GET /galaxy/people?q= (roles/routes.ts): no q, a page of everyone; else up to 20 by exact phone or email, or by name.
+export function peopleSample(at: number, query: Query = {}) {
+  const rows = PEOPLE.map(({ hours, ...p }) => ({ ...p, since: ago(at, hours) }));
+  if (query.q === undefined) {
+    const { page, limit, offset } = pageOf(query.page);
+    return { people: rows.slice(offset, offset + limit), total: rows.length, page, pageSize: limit };
+  }
+  const q = query.q.trim();
+  if (q.length < 3) return []; // the real one's 400
+  const phone = phoneOf(q);
+  return rows.filter((p) => (phone ? p.phone === phone : q.includes("@") ? p.email === q.toLowerCase() : has(p.name, q))).slice(0, 20);
+}
+
+// GET /galaxy/hosts?q= (hosts/routes.ts): no q, the newest 50; else up to 20 by exact slug or by name, by name.
+export function hostsSample(_at: number, query: Query = {}) {
+  const q = (query.q ?? "").trim();
+  if (q.length === 1) return []; // the real one's 400
+  const rows = q ? HOSTS.filter((h) => h.slug === q.toLowerCase() || has(h.name, q)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 20) : HOSTS.slice(0, 50);
+  return rows.map(({ id, slug, name, city, status, verified }) => ({ id, slug, name, city, status, verified }));
+}
+
+// GET /galaxy/bookings?person=&event= (payments/galaxy.ts): by exact phone or email or by name, and/or by event id or
+// title; newest 100.
+export function bookingsSample(at: number, query: Query = {}): StaffBooking[] {
+  const person = (query.person ?? "").trim(), event = (query.event ?? "").trim();
+  if ((person && person.length < 3) || (event && event.length < 3)) return []; // the real one's 400
+  const phone = person ? phoneOf(person) : null;
+  const who = (userId: string) => {
+    const u = PEOPLE.find((x) => x.id === userId)!;
+    return !person || (phone ? u.phone === phone : person.includes("@") ? u.email === person.toLowerCase() : has(u.name, person));
+  };
+  return payments(at)
+    .filter((p) => p.bookingId && who(p.userId) && (!event || (isUuid(event) ? p.eventId === event : has(p.eventTitle!, event))))
+    .map(bookingOf)
+    .slice(0, 100);
+}
+
+// GET /galaxy/money/payments?status=&host=&event=&q=&page= (payments/galaxy.ts): `q` an exact Razorpay order or payment id.
+export function paymentsSample(at: number, query: Query = {}) {
+  const { page, limit, offset } = pageOf(query.page);
+  const { status, host, event } = query, q = query.q?.trim();
+  const rows = payments(at).filter(
+    (p) =>
+      (!status || !(PAYMENT_STATUSES as readonly string[]).includes(status) || p.status === status) &&
+      (!host || !isUuid(host) || p.hostId === host) &&
+      (!event || !isUuid(event) || p.eventId === event) &&
+      (!q || p.razorpayOrderId === q || p.razorpayPaymentId === q),
+  );
+  return { payments: rows.slice(offset, offset + limit), total: rows.length, page, pageSize: limit } satisfies PaymentList;
+}
+
+// By method and the route's pattern as registered ("GET /galaxy/dashboard"; hono/route routePath), each given the
+// request's query. A Map, so no key reaches Object's own properties. Home reads the Dashboard; Search reads People,
+// Hosts, Bookings and Payments.
+export const SAMPLES: ReadonlyMap<string, (at: number, query?: Query) => unknown> = new Map<string, (at: number, query?: Query) => unknown>([
+  ["GET /galaxy/dashboard", dashboardSample],
+  ["GET /galaxy/people", peopleSample],
+  ["GET /galaxy/hosts", hostsSample],
+  ["GET /galaxy/bookings", bookingsSample],
+  ["GET /galaxy/money/payments", paymentsSample],
+]);

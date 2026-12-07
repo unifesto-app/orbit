@@ -79,7 +79,7 @@ export const requireFeature = (db: Db, now: () => number, ...fs: StaffFeature[])
     const nothing = () => fail(c, 404, "notFound", "There's nothing here.");
     if (c.var.user.review) {
       const sample = c.var.user.review === "hq" ? SAMPLES.get(`${c.req.method} ${routePath(c)}`) : undefined;
-      return sample ? c.json(sample(now())) : nothing();
+      return sample ? c.json(sample(now(), c.req.query())) : nothing();
     }
     const actor = await actorOf(db, c.var.user, now());
     if (!fs.some((f) => holds(actor, f))) return nothing();

@@ -28,8 +28,9 @@ const ownHost = (c: Context) =>
 
 const halfUp = (n: number, d: number) => Math.floor((2 * n + d) / (2 * d));
 
-const paymentRow = (p: Pay, names: { userName: string | null; hostName: string; eventTitle: string | null }): PaymentRow => ({
-  ...p, ...names, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
+// The names only: callers pass their whole joined row, whose `p` would otherwise ride along as a second copy.
+const paymentRow = (p: Pay, { userName, hostName, eventTitle }: { userName: string | null; hostName: string; eventTitle: string | null }): PaymentRow => ({
+  ...p, userName, hostName, eventTitle, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
 });
 const refundRow = (r: Ref, byName: string | null): RefundRow => ({
   id: r.id, paymentId: r.paymentId, razorpayPaymentId: r.razorpayPaymentId, amountPaise: r.amountPaise, reason: r.reason, kind: r.kind,
