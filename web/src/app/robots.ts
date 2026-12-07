@@ -2,7 +2,9 @@ import type { MetadataRoute } from "next";
 import { SITE } from "./site";
 
 // Every page open to every crawler (owner, 18 Nov 2026: "google indexing should happen", "llms, chatgpt, claude, gemini
-// optimizations"). The AI crawlers are named too, so a reader sees they are welcome on purpose. Cloudflare's "Block AI
+// optimizations") but the personal ones: sign-in, the account and booking. A ticket's page (/t/<link>) is left open so
+// a crawler that finds a forwarded link reads its noindex header (next.config.ts) and drops it; disallowed, the bare
+// link could still be listed. The AI crawlers are named too, so a reader sees they are welcome on purpose. Cloudflare's "Block AI
 // bots" and "Managed robots.txt" settings override this file; both must stay off for heyorbit.in.
 const AI = [
   "GPTBot",
@@ -19,11 +21,13 @@ const AI = [
   "meta-externalagent",
 ];
 
+const PERSONAL = ["/login", "/account", "/event/*/book"];
+
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      { userAgent: "*", allow: "/" },
-      { userAgent: AI, allow: "/" },
+      { userAgent: "*", allow: "/", disallow: PERSONAL },
+      { userAgent: AI, allow: "/", disallow: PERSONAL },
     ],
     sitemap: `${SITE}/sitemap.xml`,
   };

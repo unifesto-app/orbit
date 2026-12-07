@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useReportWebVitals } from "next/web-vitals";
 import { useEffect } from "react";
+import { pageOf } from "./site";
 
 // The site's own visit log (contract visit.ts; owner, 19 Nov 2026: "website and pages analytics in galaxy web", "Our
 // own visit log"): a view when a page opens, and on leaving (each time the page is hidden) the time it was visible and
@@ -57,7 +58,7 @@ export function Visit() {
     view = id;
     let visible = 0;
     let since = document.visibilityState === "visible" ? performance.now() : 0;
-    send({ kind: "view", id, path: path.startsWith("/careers/") ? "/careers/[slug]" : path.startsWith("/event/") ? "/event/[slug]" : path.startsWith("/h/") ? "/h/[slug]" : path.startsWith("/p/") ? "/p/[id]" : path, ...pageFacts() });
+    send({ kind: "view", id, path: pageOf(path), ...pageFacts() });
     const leave = () => {
       if (since) visible += performance.now() - since;
       since = 0;

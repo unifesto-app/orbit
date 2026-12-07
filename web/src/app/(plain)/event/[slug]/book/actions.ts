@@ -1,0 +1,75 @@
+"use server";
+
+import { MAX_PER_BOOKING, type MyTickets, type PayOrder, type Ticket, type Verified } from "@orbit/contract";
+import { ask, isOut } from "../../../../../account";
+import { isId, type Result } from "../../../../../session";
+import { afterClosed, afterPaid, CONFIRMING, type Next, reopen, SIGNED_OUT, type Step } from "./next";
+
+// Booking an event on the web (heyorbit.in redesign, 7 Dec 2026: the Book artboard; P10.7): the app's booking API, as
+// whoever is signed in. proxy.ts renews the session for this page's posts. What a browser sends is anyone's to make up,
+// so every id is checked before it goes into a path, and the API checks the rest (seats, prices, who owns the order).
+// What each answer means is next.ts.
+
+const ORDER = /^order_[A-Za-z0-9]{1,40}$/;
+const PAYMENT = /^pay_[A-Za-z0-9]{1,40}$/;
+const SIGNATURE = /^[a-f0-9]{64}$/;
+const BAD: Next = { say: "Something went wrong. Reload the page and try again." };
+const pick = (eventId: unknown, ticketTypeId: unknown, quantity: unknown) =>
+  isId(eventId) && isId(ticketTypeId) && Number.isInteger(quantity) && (quantity as number) >= 1 && (quantity as number) <= MAX_PER_BOOKING;
+// Signed out, or a session the API no longer takes: null.
+async function asked<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<Result<T> | null> {
+  const r = await ask<T>(method, path, body);
+  return r && !isOut(r) ? r : null;
+}
+
+// Continue on a paid pick: the order, made on the host's fee plan, so Review shows the fee and total before Pay. An
+// order already open (another tab, or before a reload) opens only if nothing has been taken on it.
+export async function order(eventId: string, ticketTypeId: string, quantity: number): Promise<Next> {
+  if (!pick(eventId, ticketTypeId, quantity)) return BAD;
+  const r = await asked<PayOrder>("POST", `/events/${eventId}/pay`, { ticketTypeId, quantity });
+  if (!r?.ok) return refused(r, eventId, ticketTypeId);
+  if (!r.data.already) return { order: r.data };
+  const s = await ticket(reopen(r.data, await asked<Verified>("GET", `/payments/${r.data.orderId}`)));
+  return "wait" in s ? { ...s, orderId: r.data.orderId } : s; // Check again needs the order, which Book never held
+}
+
+// Register: a free ticket, booked at once.
+export async function register(eventId: string, ticketTypeId: string, quantity: number): Promise<Next> {
+  if (!pick(eventId, ticketTypeId, quantity)) return BAD;
+  const r = await asked<Ticket>("POST", `/events/${eventId}/book`, { ticketTypeId, quantity });
+  if (!r?.ok) return refused(r, eventId, ticketTypeId);
+  return r.data.link ? { link: r.data.link } : BAD;
+}
+
+// Razorpay's checkout said paid: the API checks the signature and asks Razorpay before it gives a ticket. Ids not as
+// Razorpay writes them: where the order stands instead.
+export async function verify(orderId: string, paymentId: string, signature: string): Promise<Next> {
+  if (!ORDER.test(orderId)) return BAD;
+  if (!PAYMENT.test(paymentId) || !SIGNATURE.test(signature)) return check(orderId, false);
+  return ticket(afterPaid(await asked<Verified>("POST", `/payments/${orderId}/verify`, { paymentId, signature })));
+}
+
+// Where the order stands: after checkout closed without saying paid (`closed`), or on Check again while confirming.
+export async function check(orderId: string, closed: boolean): Promise<Next> {
+  if (!ORDER.test(orderId)) return BAD;
+  const r = await asked<Verified>("GET", `/payments/${orderId}`);
+  return ticket(closed ? afterClosed(r) : afterPaid(r));
+}
+
+// A paid booking: its link, from the payer's own tickets.
+async function ticket(s: Step): Promise<Next> {
+  if (!("ticket" in s)) return s;
+  const t = await asked<Ticket>("GET", `/me/tickets/${s.ticket}`);
+  if (!t?.ok) return { wait: t ? CONFIRMING : SIGNED_OUT };
+  return t.data.link ? { link: t.data.link } : { say: "That ticket has been cancelled.", restart: true };
+}
+
+// Not booked: signed out, or the API's own line. Already holding this ticket type: its link too, so they can open it.
+async function refused(r: Result<unknown> | null, eventId: string, ticketTypeId: string): Promise<Next> {
+  if (!r) return { out: true };
+  if (r.ok) return BAD;
+  if (r.error.error !== "booked") return { say: r.error.message };
+  const mine = await asked<MyTickets>("GET", "/me/tickets");
+  const held = mine?.ok ? mine.data.upcoming.find((t) => t.event.id === eventId && t.ticketType.id === ticketTypeId && t.link) : undefined;
+  return { say: r.error.message, link: held?.link ?? undefined };
+}
