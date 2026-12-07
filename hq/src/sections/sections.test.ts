@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import type { DashboardStats, Staff } from '@orbit/contract';
+
+import { community } from './community.ts';
+import { hosts } from './hosts.ts';
+import { BUILT, builtKey, pagesFor } from './model.ts';
+import { money } from './money.ts';
+
+// 30 days, oldest first, ending today; counts 1..30 so the last 14 are 17..30.
+const days = Array.from({ length: 30 }, (_, i) => ({ day: `2026-11-${String(i + 1).padStart(2, '0')}`, count: i + 1 }));
+
+const full: DashboardStats = {
+  people: { total: 4812, today: 14, week: 96, prevWeek: 71, days, active: { day: 300, week: 900, month: 2000 } },
+  hosts: { total: 44, verified: 31, week: 2, follows: 900 },
+  events: { upcoming: 27, week: 4, drafts: 9, cancelled: 1 },
+  bookings: { week: 148, prevWeek: 120, checkInRate: 0.81, today: 21, days },
+  revenue: { week: 18_430_000, prevWeek: 15_600_000, orbitWeek: 921_500, today: 2_630_000, days },
+  waiting: { requests: 3, support: 5, reports: 2, refunds: 1, payouts: 2, payoutAccounts: 1, tickets: 4, papers: 0 },
+};
+
+const owner: Staff = { owner: true, features: [], confirmed: true };
+
+test('Community from a full answer', () => {
+  const m = community(full);
+  assert.deepEqual(m.hero, { value: '4,812', sub: 'Accounts · 14 new today' });
+  assert.deepEqual(m.graph?.right, { value: '96', change: { now: 96, last: 71 } });
+  assert.equal(m.graph?.title, 'Sign-ups');
+  assert.equal(m.graph?.label, 'Sign-ups a day for the last 14 days, 96 this week');
+  assert.deepEqual(m.blocks, [
+    {
+      kind: 'facts',
+      heading: 'Waiting',
+      facts: [
+        { value: '5', key: 'Support', words: 'open' },
+        { value: '2', key: 'Reports', words: 'open' },
+      ],
+    },
+  ]);
+  assert.deepEqual(m.pages, { Users: '4,812', Support: '5 open', Reports: '2 open' });
+});
+
+test('Hosts and events from a full answer', () => {
+  const m = hosts(full);
+  assert.deepEqual(m.hero, { value: '27', sub: 'Events coming up · 9 in draft' });
+  assert.equal(m.graph?.title, 'Bookings');
+  assert.deepEqual(m.graph?.right, { value: '148', change: { now: 148, last: 120 } });
+  assert.equal(m.graph?.label, 'Bookings a day for the last 14 days, 148 this week');
+  assert.deepEqual(m.blocks, [
+    {
+      kind: 'gauge',
+      heading: 'Check-in',
+      share: 0.81,
+      value: '81%',
+      words: 'scanned at the door',
+      label: '81% of tickets scanned at the door',
+      note: 'Tickets scanned at the door, at events that ended in the last 30 days.',
+    },
+    {
+      kind: 'facts',
+      heading: 'Hosts',
+      facts: [
+        { value: '44', key: 'Hosts', words: '31 verified' },
+        { value: '3', key: 'Requests', words: 'waiting' },
+      ],
+    },
+  ]);
+  assert.deepEqual(m.pages, { Requests: '3 waiting', Hosts: '44', Events: '27 coming up', 'Check-in': '81%' });
+});
+
+test('Money from a full answer', () => {
+  const m = money(full);
+  assert.deepEqual(m.hero, { value: '₹1,84,300', sub: 'Paid this week · ₹9,215 in fees', change: { now: 18_430_000, last: 15_600_000 } });
+  assert.deepEqual(m.graph?.right, { text: '₹26,300 today' });
+  assert.equal(m.graph?.title, 'Paid a day');
+  assert.equal(m.graph?.label, 'Rupees paid a day for the last 14 days, ₹26,300 today');
+  assert.deepEqual(m.blocks, [
+    {
+      kind: 'facts',
+      heading: 'To do',
+      facts: [
+        { value: '1', key: 'Refunds', words: 'failed' },
+        { value: '2', key: 'Payouts', words: 'asked' },
+        { value: '1', key: 'Payout accounts', words: 'to check' },
+      ],
+    },
+  ]);
+  assert.deepEqual(m.pages, {
+    Payments: '₹1.84L',
+    'Bookings and tickets': '148',
+    Refunds: '1 failed',
+    Payouts: '2 asked',
+    'Payout accounts': '1 to check',
+    Fees: '3%+2% · 5%',
+  });
+});
+
+test('the graphs take the last 14 days', () => {
+  for (const m of [community(full), hosts(full), money(full)]) {
+    assert.equal(m.graph?.days.length, 14);
+    assert.deepEqual(m.graph?.days[0], days[16]);
+    assert.deepEqual(m.graph?.days[13], days[29]);
+  }
+  const short = community({ ...full, people: { ...full.people!, days: days.slice(0, 5) } });
+  assert.equal(short.graph?.days.length, 5);
+});
+
+test('parts are left out when their block is missing', () => {
+  const none = { waiting: undefined };
+  const c = community({ ...full, ...none });
+  assert.deepEqual(c.blocks, []); // no queues, no Waiting
+  assert.deepEqual(c.pages, { Users: '4,812' });
+  assert.equal(community({}).hero, undefined);
+  assert.equal(community({}).graph, undefined);
+
+  const h = hosts({ ...full, bookings: { ...full.bookings!, checkInRate: null } });
+  assert.deepEqual(h.blocks.map((b) => b.kind), ['facts']); // no rate, no gauge
+  assert.equal(h.pages['Check-in'], undefined);
+  const bare = hosts({ events: full.events });
+  assert.ok(bare.hero);
+  assert.equal(bare.graph, undefined);
+  assert.deepEqual(bare.blocks, []);
+  assert.equal(hosts({ bookings: { week: 1, prevWeek: 0, checkInRate: 0.5 } }).graph, undefined); // no days
+
+  const m = money({ waiting: { payouts: 4 } });
+  assert.equal(m.hero, undefined); // no money block, no hero
+  assert.equal(m.graph, undefined);
+  assert.deepEqual(m.blocks, [{ kind: 'facts', heading: 'To do', facts: [{ value: '4', key: 'Payouts', words: 'asked' }] }]);
+  assert.deepEqual(m.pages, { Payouts: '4 asked', Fees: '3%+2% · 5%' });
+});
+
+test('zeros are shown, not dropped', () => {
+  const zero: DashboardStats = {
+    people: { total: 0, today: 0, week: 0, prevWeek: 0, days: [], active: { day: 0, week: 0, month: 0 } },
+    bookings: { week: 0, prevWeek: 0, checkInRate: 0, days: [] },
+    revenue: { week: 0, prevWeek: 0, orbitWeek: 0, today: 0, days: [] },
+    waiting: { requests: 0, support: 0, reports: 0, refunds: 0, payouts: 0, payoutAccounts: 0 },
+  };
+  assert.deepEqual(community(zero).hero, { value: '0', sub: 'Accounts · 0 new today' });
+  assert.deepEqual(community(zero).pages, { Users: '0', Support: '0 open', Reports: '0 open' });
+  const h = hosts(zero);
+  assert.equal(h.blocks[0]?.kind, 'gauge');
+  assert.equal(h.pages['Check-in'], '0%');
+  assert.equal(h.pages.Requests, '0 waiting');
+  const m = money(zero);
+  assert.deepEqual(m.hero, { value: '₹0', sub: 'Paid this week · ₹0 in fees', change: { now: 0, last: 0 } });
+  assert.deepEqual(m.graph?.right, { text: '₹0 today' });
+  assert.equal(m.pages.Refunds, '0 failed');
+});
+
+test('pages follow navFor: only what the person opens, in order, with values', () => {
+  assert.deepEqual(pagesFor('community', owner, community(full)), [
+    { label: 'Users', href: '/users', value: '4,812' },
+    { label: 'Support', href: '/support', value: '5 open' },
+    { label: 'Reports', href: '/reports', value: '2 open' },
+    { label: 'Rooms', href: '/rooms' },
+  ]);
+  const queues: Staff = { owner: false, features: ['queues'], confirmed: true };
+  assert.deepEqual(
+    pagesFor('community', queues, community(full))?.map((p) => p.label),
+    ['Support', 'Reports', 'Rooms'],
+  );
+  assert.equal(pagesFor('money', queues, null), null); // not open to them
+  assert.equal(pagesFor('insights', owner, null), null); // not built yet
+  assert.equal(pagesFor('nope', owner, null), null);
+  assert.equal(pagesFor('toString', owner, null), null);
+  const before = pagesFor('hosts', owner, null)!; // before the numbers land: the pages, no values
+  assert.equal(before.length, 7);
+  assert.ok(before.every((p) => p.value === undefined));
+});
+
+test('Home opens built sections in the app, the rest on the web', () => {
+  assert.equal(builtKey('Community'), 'community');
+  assert.equal(builtKey('Hosts and events'), 'hosts');
+  assert.equal(builtKey('Money'), 'money');
+  assert.equal(builtKey('Insights'), null);
+  assert.equal(builtKey('Company'), null);
+  assert.deepEqual(Object.keys(BUILT).sort(), ['community', 'hosts', 'money']);
+});

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { plot } from './chartPath.ts';
+import { barHeights, gaugeTicks, plot } from './chartPath.ts';
 
 const W = 100;
 const H = 50;
@@ -65,4 +65,28 @@ test('a negative value does not break it', () => {
 
 test('paths have no NaN or Infinity, even from bad input', () => {
   for (const v of [[1, 2, 3], [0], [NaN, 1], [Infinity, 2], [-1, -2]]) clean(plot(v, W, H, 2)!);
+});
+
+test('bars scale to the highest day; zeros are 2-tall stubs', () => {
+  assert.deepEqual(barHeights([0, 5, 10], 120), [2, 60, 120]);
+  assert.deepEqual(barHeights([0, 0, 0], 120), [2, 2, 2]);
+  assert.deepEqual(barHeights([1, 1000], 120), [2, 120]); // too small to see is a stub, not nothing
+  assert.deepEqual(barHeights([NaN, -3, 4], 120), [2, 2, 120]);
+  assert.deepEqual(barHeights([], 120), []);
+});
+
+test('gauge lights round(share × 19) ticks, left to right', () => {
+  const lit = (share: number) => gaugeTicks(share).filter((t) => t.lit).length;
+  assert.equal(lit(0), 0);
+  assert.equal(lit(0.5), 10); // 9.5 rounds up
+  assert.equal(lit(1), 19);
+  assert.equal(lit(0.81), 15);
+  assert.equal(lit(2), 19);
+  assert.equal(lit(-1), 0);
+  const ticks = gaugeTicks(0.5);
+  assert.equal(ticks.length, 19);
+  assert.ok(ticks.slice(0, 10).every((t) => t.lit) && ticks.slice(10).every((t) => !t.lit));
+  assert.deepEqual(ticks[0], { x1: 50, y1: 120, x2: 8, y2: 120, lit: true }); // left end, on the centre line
+  assert.deepEqual(ticks[9], { x1: 120, y1: 50, x2: 120, y2: 8, lit: true }); // straight up
+  assert.deepEqual(ticks[18], { x1: 190, y1: 120, x2: 232, y2: 120, lit: false });
 });

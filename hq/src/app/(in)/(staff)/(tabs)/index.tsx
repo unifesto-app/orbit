@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { initials } from '../../../../account';
 import { Charts, type Series, Sparkline } from '../../../../charts';
 import { changeOf, plural, rupees, short } from '../../../../format';
+import { builtKey } from '../../../../sections/model';
 import { api, refreshMe, useSession } from '../../../../session';
 import { ChangePill, Header, MEDIUM, PagePill, Pill, Section, Stat, layout, styles as ui } from '../../../../ui';
 
@@ -150,10 +151,11 @@ export default function Home() {
         {navFor(me.staff).map((section) => {
           const facts = data && factsFor(section.title, data);
           const change = facts?.now !== undefined ? changeOf(facts.now, facts.last) : null;
+          const key = builtKey(section.title); // a section built here opens here, the rest on the web
           return (
             <Pressable
               key={section.title}
-              onPress={open(section.items[0]!.href)}
+              onPress={key ? () => router.push(`/section/${key}`) : open(section.items[0]!.href)}
               accessibilityRole="button"
               accessibilityLabel={facts ? `${section.title}, ${facts.sub}, ${facts.value}${change ? `, ${change.text}` : ''}` : section.title}
               style={({ pressed }) => [s.row, pressed && ui.pressed]}

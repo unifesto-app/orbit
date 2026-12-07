@@ -1,0 +1,74 @@
+// A section screen's content ((in)/(staff)/section/[key].tsx), worked out from GET /galaxy/dashboard. Pure, so node:test
+// runs it (sections.test.ts). One file per section turns the dashboard into a SectionModel; each part shows only when
+// its block is in the answer. A new section adds its file and a line in BUILT.
+import { type DashboardStats, type DayCount, navFor, type Staff } from '@orbit/contract';
+
+import { community } from './community.ts';
+import { hosts } from './hosts.ts';
+import { money } from './money.ts';
+
+/** This week against last week, for a ChangePill. */
+export type Change = { now: number; last: number };
+
+export type Hero = { value: string; sub: string; change?: Change };
+
+/** The graph card: its title, what sits at its right (a value with its change, or a line of text), the last 14 days. */
+export type Graph = { title: string; right: { value: string; change: Change } | { text: string }; days: DayCount[]; label: string };
+
+export type Fact = { value: string; key: string; words: string };
+
+/** What follows the graph, each under its heading. */
+export type Block =
+  | { kind: 'facts'; heading: string; facts: Fact[] }
+  | { kind: 'gauge'; heading: string; share: number; value: string; words: string; label: string; note: string };
+
+/** `pages`: a value for some of the section's web pages, by their label in hqNav. */
+export type SectionModel = { hero?: Hero; graph?: Graph; blocks: Block[]; pages: Partial<Record<string, string>> };
+
+// Each section's key in the app's route (/section/<key>) and its title in hqNav.
+export const TITLES = {
+  insights: 'Insights',
+  community: 'Community',
+  hosts: 'Hosts and events',
+  money: 'Money',
+  content: 'Content',
+  company: 'Company',
+} as const;
+
+export type SectionKey = keyof typeof TITLES;
+
+/** A route's key as a section's, or null ("toString" isn't one). */
+export const keyOf = (key: string): SectionKey | null => (Object.hasOwn(TITLES, key) ? (key as SectionKey) : null);
+
+/** The sections built in the app; the rest still open the web. */
+export const BUILT: Partial<Record<SectionKey, (d: DashboardStats) => SectionModel>> = { community, hosts, money };
+
+/** The built section's key for an hqNav title, or null. */
+export const builtKey = (title: string): SectionKey | null => {
+  const key = (Object.keys(TITLES) as SectionKey[]).find((k) => TITLES[k] === title);
+  return key && BUILT[key] ? key : null;
+};
+
+/** The graph's days: the last 14. */
+export const last14 = (days: DayCount[]) => days.slice(-14);
+
+/** A facts block, or nothing when none of its facts are in the answer. */
+export const factsBlock = (heading: string, facts: (Fact | false | undefined)[]): Block[] => {
+  const shown = facts.filter((f): f is Fact => !!f);
+  return shown.length ? [{ kind: 'facts', heading, facts: shown }] : [];
+};
+
+export type Page = { label: string; href: string; value?: string };
+
+/** The section's web pages this person can open, in hqNav's order, each with its value when the model has one. Null when
+ * the key isn't a built section or the section isn't open to them. */
+export function pagesFor(key: string, staff: Staff | null, model?: SectionModel | null): Page[] | null {
+  const k = keyOf(key);
+  if (!k || !BUILT[k]) return null;
+  const section = navFor(staff).find((s) => s.title === TITLES[k]);
+  if (!section) return null;
+  return section.items.map((i) => {
+    const value = model?.pages[i.label];
+    return { label: i.label, href: i.href, ...(value !== undefined && { value }) };
+  });
+}

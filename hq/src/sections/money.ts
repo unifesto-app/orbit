@@ -1,0 +1,37 @@
+// Money (hq-canvas/Money.dc.html): what buyers paid, a day and this week, and the money queues. Amounts are paise.
+// Failed webhooks has no count in the dashboard yet, so it's left out.
+import type { DashboardStats } from '@orbit/contract';
+
+import { rupees, rupeesWhole, whole } from '../format.ts';
+import { factsBlock, last14, type SectionModel } from './model.ts';
+
+export const FEES = '3%+2% · 5%'; // the two fee plans a host picks from (Fees page)
+
+export function money(d: DashboardStats): SectionModel {
+  const { revenue, bookings, waiting } = d;
+  const refunds = waiting?.refunds;
+  const payouts = waiting?.payouts;
+  const accounts = waiting?.payoutAccounts;
+  const today = rupeesWhole(revenue?.today ?? 0);
+  return {
+    ...(revenue && {
+      hero: { value: rupeesWhole(revenue.week), sub: `Paid this week · ${rupeesWhole(revenue.orbitWeek)} in fees`, change: { now: revenue.week, last: revenue.prevWeek } },
+    }),
+    ...(revenue?.days && {
+      graph: { title: 'Paid a day', right: { text: `${today} today` }, days: last14(revenue.days), label: `Rupees paid a day for the last 14 days, ${today} today` },
+    }),
+    blocks: factsBlock('To do', [
+      refunds !== undefined && { value: whole(refunds), key: 'Refunds', words: 'failed' },
+      payouts !== undefined && { value: whole(payouts), key: 'Payouts', words: 'asked' },
+      accounts !== undefined && { value: whole(accounts), key: 'Payout accounts', words: 'to check' },
+    ]),
+    pages: {
+      ...(revenue && { Payments: rupees(revenue.week) }),
+      ...(bookings && { 'Bookings and tickets': whole(bookings.week) }),
+      ...(refunds !== undefined && { Refunds: `${whole(refunds)} failed` }),
+      ...(payouts !== undefined && { Payouts: `${whole(payouts)} asked` }),
+      ...(accounts !== undefined && { 'Payout accounts': `${whole(accounts)} to check` }),
+      Fees: FEES,
+    },
+  };
+}

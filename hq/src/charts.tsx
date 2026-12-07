@@ -1,12 +1,12 @@
-// Home's graphs (hq-canvas/Home.dc.html): 30-day charts in a carousel with page dots, and the sections' sparklines. The
-// path maths is in chartPath.ts.
+// Home's graphs (hq-canvas/Home.dc.html): 30-day charts in a carousel with page dots, and the sections' sparklines; and
+// the section screens' bars and Check-in dial (Community, Hosts, Money .dc.html). The maths is in chartPath.ts.
 import type { DayCount } from '@orbit/contract';
 import { color, font, stoneAt } from '@orbit/mobile/theme';
 import { useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 
-import { plot } from './chartPath';
+import { barHeights, gaugeTicks, plot } from './chartPath';
 import { dayLabel } from './format';
 import { GraphCard, MEDIUM, layout } from './ui';
 
@@ -119,6 +119,52 @@ export function Sparkline({ days, down = false }: { days: DayCount[]; down?: boo
   );
 }
 
+const BAR_H = 120;
+
+/** A section's bars, a day each (the last 14), scaled to the highest; today's in Stone, the rest Sage. Read as one image. */
+export function Bars({ days, label }: { days: DayCount[]; label: string }) {
+  const hs = barHeights(
+    days.map((d) => d.count),
+    BAR_H,
+  );
+  const mid = days[Math.floor((days.length - 1) / 2)];
+  return (
+    <>
+      <View style={s.bars} accessible accessibilityRole="image" accessibilityLabel={label}>
+        {hs.map((h, i) => (
+          <View key={days[i]!.day} style={[s.bar, { height: h }, i === hs.length - 1 && s.today]} />
+        ))}
+      </View>
+      {days.length > 0 && (
+        <View style={s.axis}>
+          <Text style={s.small}>{dayLabel(days[0]!.day)}</Text>
+          {days.length > 2 && mid && <Text style={s.small}>{dayLabel(mid.day)}</Text>}
+          <Text style={s.small}>Today</Text>
+        </View>
+      )}
+    </>
+  );
+}
+
+/** The Check-in dial (Hosts.dc.html): 19 ticks on a half circle, the share of them lit, the % and its words inside. */
+export function Gauge({ share, value, words, label }: { share: number; value: string; words: string; label: string }) {
+  return (
+    <View style={s.gauge} accessible accessibilityRole="image" accessibilityLabel={label}>
+      <Svg width="100%" height="100%" viewBox="0 0 240 142">
+        {gaugeTicks(share).map((t, i) => (
+          <Line key={i} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} stroke={t.lit ? color.accent : stoneAt(0.12)} strokeWidth={11} strokeLinecap="round" />
+        ))}
+        <SvgText x={120} y={110} textAnchor="middle" fontFamily={MEDIUM} fontSize={32} fill={color.text}>
+          {value}
+        </SvgText>
+        <SvgText x={120} y={138} textAnchor="middle" fontFamily={font.text} fontSize={13} fill={color.secondary}>
+          {words}
+        </SvgText>
+      </Svg>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
   carousel: { marginTop: layout.block },
   rail: { paddingHorizontal: layout.side, gap: GAP },
@@ -130,4 +176,8 @@ const s = StyleSheet.create({
   dots: { marginTop: 8, flexDirection: 'row', justifyContent: 'center', gap: 6 },
   pageDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: stoneAt(0.24) },
   pageDotOn: { width: 18, backgroundColor: color.text },
+  bars: { height: BAR_H, flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
+  bar: { flex: 1, borderRadius: 3, backgroundColor: color.accent },
+  today: { backgroundColor: color.text },
+  gauge: { width: '100%', maxWidth: 240, aspectRatio: 240 / 142, alignSelf: 'center' },
 });
