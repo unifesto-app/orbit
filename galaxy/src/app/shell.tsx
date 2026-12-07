@@ -77,7 +77,7 @@ export function Shell({
         </button>
         <Link href="/" className={styles.logo}>
           <Image src={wordmark} alt="Orbit" priority />
-          <span className={ui.script}>HQ</span>
+          <span className={ui.script}>hq</span>
         </Link>
         <Suspense fallback={<span className={styles.crumbs} />}>
           <Crumbs />

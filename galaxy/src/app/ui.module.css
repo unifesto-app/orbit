@@ -306,7 +306,7 @@ textarea.input {
   justify-content: flex-end;
 }
 
-/* The name "HQ" in Sacramento (layout.tsx), drawn as web's explore.module.css draws it: one thin weight, so a
+/* The name "hq", lower case as on the HQ app splash, in Sacramento (layout.tsx), drawn as web's explore.module.css draws it: one thin weight, so a
    hairline stroke fills it out. No tight line-height: under its natural height the capitals clip. */
 .script {
   font-family: var(--font-script), cursive;
