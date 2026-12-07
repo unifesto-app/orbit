@@ -167,7 +167,7 @@ export default function Home() {
     <View style={styles.screen}>
       <ScrollView
         showsVerticalScrollIndicator={false} // no side scroll line (owner, 15 Nov 2026)
-        // Clear of the tab bar: under the tabs the bottom safe area includes it ((tabs)/_layout.tsx).
+        // Clear of the tab bar: under the tabs the bottom safe area includes it (@orbit/mobile/tabs).
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
         scrollEventThrottle={16}
         onScroll={onTabScroll}>

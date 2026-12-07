@@ -1,6 +1,6 @@
 // The tab bar shrinks while a tab's screen scrolls down and comes back when it scrolls up (owner, 15 Nov 2026: "when
 // scroll make the tab small and remove text", again on our own bar 19 Nov: "shrink the bar on scroll like before").
-// A tab screen passes its scroll on with useTabBarScroll, as its Animated.event's listener; src/app/(tabs)/_layout.tsx
+// A tab screen passes its scroll on with useTabBarScroll, as its Animated.event's listener; src/tabs.tsx
 // provides where it goes.
 import { createContext, useContext } from 'react';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';

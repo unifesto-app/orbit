@@ -1,7 +1,7 @@
 // Regenerates src/icons.tsx from Phosphor's duotone icons (MIT) via the Iconify API.
 // Same source and icon keys as web/scripts/icons.mjs (plus the app's own), drawn with react-native-svg.
 // To add an icon: add `name: "phosphor-name-duotone"` below, then run `node app/scripts/icons.mjs`.
-// It also renders the tab bar's icons to PNGs in assets/tabs (the native tab bar takes images, not SVG), which needs
+// It also renders the tab bar's icons to PNGs in mobile/assets/tabs (the native tab bar takes images, not SVG), which needs
 // rsvg-convert (`brew install librsvg`).
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -154,13 +154,13 @@ for (const [key, name] of Object.entries(tabIcons)) {
   for (const [file, defs, paint] of [[key, "", "#000"], [`${key}-on`, lit, "url(#g)"]]) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">${defs}<path fill="${paint}" d="${d}"/></svg>`;
     for (const scale of [1, 2, 3]) {
-      const out = new URL(`../assets/tabs/${file}${scale > 1 ? `@${scale}x` : ""}.png`, import.meta.url);
+      const out = new URL(`../../mobile/assets/tabs/${file}${scale > 1 ? `@${scale}x` : ""}.png`, import.meta.url);
       const px = String(TAB_PT * scale);
       execFileSync("rsvg-convert", ["-w", px, "-h", px, "-o", out.pathname], { input: svg });
     }
   }
 }
-console.log(`assets/tabs: ${Object.keys(tabIcons).map((k) => `${k}, ${k}-on`).join(", ")}`);
+console.log(`mobile/assets/tabs: ${Object.keys(tabIcons).map((k) => `${k}, ${k}-on`).join(", ")}`);
 
 // The reactions, 192px squares: each its own body lit from the top left, a raw gloss and a soft Night shadow below, as
 // the kit's Shade (app-icon.cjs), its numbers in the glyph's 256 grid. The glyph fills the middle 62%, leaving room for

@@ -133,7 +133,7 @@ export default function Search() {
         contentContainerStyle={{
           // Starts under the pinned bar at its full height, so it doesn't move when the chips fold.
           paddingTop: insets.top + space.small + SEARCH_BOX + chips,
-          // Clear of the tab bar, as on Home: under the tabs the bottom safe area includes it ((tabs)/_layout.tsx).
+          // Clear of the tab bar, as on Home: under the tabs the bottom safe area includes it (@orbit/mobile/tabs).
           paddingBottom: insets.bottom + space.big,
         }}
       >
