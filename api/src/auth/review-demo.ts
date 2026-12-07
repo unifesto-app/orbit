@@ -6,6 +6,7 @@ import {
   type InboxPage,
   type NoticeKind,
   PAYMENT_STATUSES,
+  PLATFORMS,
   type PaymentList,
   type PaymentRow,
   type StaffBooking,
@@ -90,7 +91,6 @@ export function dashboardSample(at: number): DashboardStats {
 // made a day are BOOKINGS (all confirmed) and a few cancelled ones, and paid a day is the Dashboard's. Tallies carry the
 // names analytics.ts gives them, in its order. People and cities are counts only.
 
-const DAY = 86_400_000;
 const IST = 330 * 60_000;
 const CANCELLED = [1, 0, 2, 0, 1, 3, 0, 1, 0, 0, 2, 1, 0, 2, 1, 0, 0, 3, 1, 0, 1, 0, 2, 0, 1, 2, 0, 1, 0, 1];
 const OLDER = 45; // sign-ups a day before the 30 days SIGNUPS covers, for the retention cohorts
@@ -130,16 +130,16 @@ export function analyticsSample(at: number): AnalyticsStats {
     days: days.map((day, i) => ({ day, active: ACTIVE[i]!, new: SIGNUPS[i]!, returning: ACTIVE[i]! - SIGNUPS[i]! })),
     // Distinct people in 30 days on each; one on two platforms counts on both, so they add up to a little over the month.
     platforms: byCount([
-      { name: "iOS", count: 5_480 },
-      { name: "Android", count: 4_010 },
-      { name: "Web", count: 620 },
-      { name: "App (older build)", count: 85 },
+      { name: PLATFORMS.ios, count: 5_480 },
+      { name: PLATFORMS.android, count: 4_010 },
+      { name: PLATFORMS.web, count: 620 },
+      { name: PLATFORMS.app, count: 85 },
     ]),
     versions: byCount([
-      { name: "iOS 1.0.0", count: 1_910 },
-      { name: "Android 1.0.0", count: 1_540 },
-      { name: "iOS 0.9.2", count: 170 },
-      { name: "Android 0.9.2", count: 115 },
+      { name: `${PLATFORMS.ios} 1.0.0`, count: 1_910 },
+      { name: `${PLATFORMS.android} 1.0.0`, count: 1_540 },
+      { name: `${PLATFORMS.ios} 0.9.2`, count: 170 },
+      { name: `${PLATFORMS.android} 0.9.2`, count: 115 },
     ]),
     retention,
     signIns: byCount([
@@ -204,6 +204,8 @@ export function analyticsSample(at: number): AnalyticsStats {
     },
     // The Dashboard's 82%.
     checkIn: { events: 37, tickets: 1_250, admitted: 1_025, rate: d.bookings!.checkInRate, p50: 0.85, p10: 0.61 },
+    // Gross is the paid days only: the cancelled bookings never paid, and the 4 refunds are of payments made before these
+    // 30 days, so none of them is in gross.
     revenue: {
       gross,
       orbit: Math.round(gross * 0.05),
