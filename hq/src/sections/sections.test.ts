@@ -145,8 +145,22 @@ test('zeros are shown, not dropped', () => {
   assert.equal(h.pages.Requests, '0 waiting');
   const m = money(zero);
   assert.deepEqual(m.hero, { value: '₹0', sub: 'Paid this week · ₹0 in fees', change: { now: 0, last: 0 } });
-  assert.deepEqual(m.graph?.right, { text: '₹0 today' });
+  assert.equal(m.graph, undefined); // no days to draw
+  assert.equal(community(zero).graph, undefined);
+  assert.equal(h.graph, undefined);
   assert.equal(m.pages.Refunds, '0 failed');
+  const zeroDays = money({ revenue: { ...zero.revenue!, days: days.map((x) => ({ ...x, count: 0 })) } });
+  assert.deepEqual(zeroDays.graph?.right, { text: '₹0 today' }); // a zero day is still shown
+});
+
+test('Money: today from the last day when the answer has no today, else no right side', () => {
+  const { today: _, ...noToday } = full.revenue!;
+  const m = money({ revenue: { ...noToday, days: [...days.slice(0, 29), { day: '2026-11-30', count: 2_630_000 }] } });
+  assert.deepEqual(m.graph?.right, { text: '₹26,300 today' });
+  assert.equal(m.graph?.label, 'Rupees paid a day for the last 14 days, ₹26,300 today');
+  const bare = money({ revenue: { week: 0, prevWeek: 0, orbitWeek: 0 } });
+  assert.equal(bare.graph, undefined); // no days, no graph
+  assert.ok(bare.hero);
 });
 
 test('pages follow navFor: only what the person opens, in order, with values', () => {

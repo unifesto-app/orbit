@@ -13,7 +13,7 @@ export type Change = { now: number; last: number };
 export type Hero = { value: string; sub: string; change?: Change };
 
 /** The graph card: its title, what sits at its right (a value with its change, or a line of text), the last 14 days. */
-export type Graph = { title: string; right: { value: string; change: Change } | { text: string }; days: DayCount[]; label: string };
+export type Graph = { title: string; right?: { value: string; change: Change } | { text: string }; days: DayCount[]; label: string };
 
 export type Fact = { value: string; key: string; words: string };
 
@@ -51,6 +51,9 @@ export const builtKey = (title: string): SectionKey | null => {
 
 /** The graph's days: the last 14. */
 export const last14 = (days: DayCount[]) => days.slice(-14);
+
+/** Whether a series has days to draw: a graph with none is left out. */
+export const drawn = (days?: DayCount[]): days is DayCount[] => !!days?.length;
 
 /** A facts block, or nothing when none of its facts are in the answer. */
 export const factsBlock = (heading: string, facts: (Fact | false | undefined)[]): Block[] => {

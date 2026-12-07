@@ -3,15 +3,15 @@
 import type { DashboardStats } from '@orbit/contract';
 
 import { whole } from '../format.ts';
-import { factsBlock, last14, type SectionModel } from './model.ts';
+import { drawn, factsBlock, last14, type SectionModel } from './model.ts';
 
 export function community(d: DashboardStats): SectionModel {
   const { people, waiting } = d;
   const support = waiting?.support;
   const reports = waiting?.reports;
   return {
-    ...(people && {
-      hero: { value: whole(people.total), sub: `Accounts · ${whole(people.today)} new today` },
+    ...(people && { hero: { value: whole(people.total), sub: `Accounts · ${whole(people.today)} new today` } }),
+    ...(people && drawn(people.days) && {
       graph: {
         title: 'Sign-ups',
         right: { value: whole(people.week), change: { now: people.week, last: people.prevWeek } },

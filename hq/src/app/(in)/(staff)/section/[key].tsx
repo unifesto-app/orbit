@@ -88,7 +88,9 @@ function HeroNumber({ hero }: { hero: Hero }) {
   return (
     <View style={s.hero} accessible>
       <View style={s.heroTop}>
-        <Text style={s.heroValue}>{hero.value}</Text>
+        <Text style={s.heroValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+          {hero.value}
+        </Text>
         {hero.change && <ChangePill now={hero.change.now} last={hero.change.last} />}
       </View>
       <Text style={s.sub}>{hero.sub}</Text>
@@ -103,7 +105,7 @@ function GraphBlock({ graph }: { graph: Graph }) {
       <GraphCard>
         <View style={s.graphHead}>
           <Text style={s.graphTitle}>{graph.title}</Text>
-          {'text' in right ? (
+          {!right ? null : 'text' in right ? (
             <Text style={s.sub}>{right.text}</Text>
           ) : (
             <View style={s.graphRight}>

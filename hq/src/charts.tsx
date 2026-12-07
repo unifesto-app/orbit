@@ -127,7 +127,7 @@ export function Bars({ days, label }: { days: DayCount[]; label: string }) {
     days.map((d) => d.count),
     BAR_H,
   );
-  const mid = days[Math.floor((days.length - 1) / 2)];
+  const mid = days[Math.floor(days.length / 2)]; // 14 days: the 8th, as the mockups label it
   return (
     <>
       <View style={s.bars} accessible accessibilityRole="image" accessibilityLabel={label}>

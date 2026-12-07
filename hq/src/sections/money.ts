@@ -3,7 +3,7 @@
 import type { DashboardStats } from '@orbit/contract';
 
 import { rupees, rupeesWhole, whole } from '../format.ts';
-import { factsBlock, last14, type SectionModel } from './model.ts';
+import { drawn, factsBlock, last14, type SectionModel } from './model.ts';
 
 export const FEES = '3%+2% · 5%'; // the two fee plans a host picks from (Fees page)
 
@@ -12,13 +12,19 @@ export function money(d: DashboardStats): SectionModel {
   const refunds = waiting?.refunds;
   const payouts = waiting?.payouts;
   const accounts = waiting?.payoutAccounts;
-  const today = rupeesWhole(revenue?.today ?? 0);
+  const paidToday = revenue?.today ?? revenue?.days?.at(-1)?.count; // the last day is today's
+  const today = paidToday === undefined ? null : `${rupeesWhole(paidToday)} today`;
   return {
     ...(revenue && {
       hero: { value: rupeesWhole(revenue.week), sub: `Paid this week · ${rupeesWhole(revenue.orbitWeek)} in fees`, change: { now: revenue.week, last: revenue.prevWeek } },
     }),
-    ...(revenue?.days && {
-      graph: { title: 'Paid a day', right: { text: `${today} today` }, days: last14(revenue.days), label: `Rupees paid a day for the last 14 days, ${today} today` },
+    ...(revenue && drawn(revenue.days) && {
+      graph: {
+        title: 'Paid a day',
+        ...(today && { right: { text: today } }),
+        days: last14(revenue.days),
+        label: `Rupees paid a day for the last 14 days${today ? `, ${today}` : ''}`,
+      },
     }),
     blocks: factsBlock('To do', [
       refunds !== undefined && { value: whole(refunds), key: 'Refunds', words: 'failed' },

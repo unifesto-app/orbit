@@ -3,7 +3,7 @@
 import type { DashboardStats } from '@orbit/contract';
 
 import { whole } from '../format.ts';
-import { type Block, factsBlock, last14, type SectionModel } from './model.ts';
+import { type Block, drawn, factsBlock, last14, type SectionModel } from './model.ts';
 
 export function hosts(d: DashboardStats): SectionModel {
   const { events, bookings, hosts: h, waiting } = d;
@@ -26,7 +26,7 @@ export function hosts(d: DashboardStats): SectionModel {
       : [];
   return {
     ...(events && { hero: { value: whole(events.upcoming), sub: `Events coming up · ${whole(events.drafts)} in draft` } }),
-    ...(bookings?.days && {
+    ...(bookings && drawn(bookings.days) && {
       graph: {
         title: 'Bookings',
         right: { value: whole(bookings.week), change: { now: bookings.week, last: bookings.prevWeek } },
