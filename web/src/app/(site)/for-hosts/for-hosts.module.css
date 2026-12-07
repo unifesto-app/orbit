@@ -1,0 +1,249 @@
+/* For hosts in the redesign's look (heyorbit.in redesign, 7 Dec 2026: the ForHosts artboard). Tokens only. */
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 28px;
+  padding-top: 72px;
+}
+
+.hero h1 {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 96px;
+  line-height: 1.02;
+}
+
+.lead {
+  max-width: 640px;
+  font-size: 20px;
+  line-height: 1.55;
+  color: var(--orbit-text-2);
+}
+
+.jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.hero .cta {
+  /* .hero: outranks the global .button whatever order the sheets load in */
+  min-height: 52px;
+  padding: 0 28px;
+  font-size: 16px;
+}
+
+.section {
+  padding-bottom: 96px;
+}
+
+.section h2 {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 32px;
+  line-height: 1.2;
+}
+
+.soft,
+.head p {
+  color: var(--orbit-text-2);
+}
+
+.duo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 64px;
+}
+
+section.duo {
+  padding-top: 96px;
+}
+
+/* A host app */
+
+.app {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+  scroll-margin-top: 24px;
+}
+
+.icon {
+  display: block;
+  border-radius: 20px;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.head p {
+  font-size: 17px;
+  line-height: 1.55;
+}
+
+.points {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.points li {
+  position: relative;
+  padding-left: 24px; /* the 10px pearl, then 14px */
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.points li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.55em;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pearl);
+  box-shadow: 0 2px 3px color-mix(in srgb, var(--orbit-shadow) 75%, transparent); /* depth.shadowOpacity */
+}
+
+.crew {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.crew img {
+  flex: none;
+  display: block;
+  border-radius: 11px;
+}
+
+.crew > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.crewName {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 17px;
+  line-height: 1.3;
+}
+
+/* The fee */
+
+.fees,
+.start {
+  display: flex;
+  flex-direction: column;
+}
+
+.fees {
+  gap: 40px;
+}
+
+.fees > p {
+  font-size: 15px;
+}
+
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fee {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 72px;
+  line-height: 1;
+}
+
+.split {
+  margin-top: 8px;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.plan .soft,
+.three .soft {
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* How you start */
+
+.start {
+  gap: 32px;
+  padding-bottom: 32px;
+}
+
+.three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px 64px;
+}
+
+.three > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stepTitle {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 19px;
+  line-height: 1.35;
+}
+
+@media (max-width: 720px) {
+  .hero h1 {
+    font-size: 44px;
+  }
+
+  .section {
+    padding-bottom: 56px;
+  }
+
+  section.duo {
+    padding-top: 56px;
+  }
+
+  .start {
+    padding-bottom: 32px;
+  }
+
+  .section h2 {
+    font-size: 24px;
+  }
+
+  .duo {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 56px;
+  }
+
+  .fee {
+    font-size: 48px;
+  }
+
+  .three {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+}
