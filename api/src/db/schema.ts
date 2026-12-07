@@ -1263,9 +1263,9 @@ export const broadcasts = pgTable(
   (t) => [index().on(t.status), index().on(t.createdAt)],
 );
 
-// Every Ask Orbit question and its reply (ask.ts), for Galaxy's log and cost per day. Tokens are what the model billed;
-// `costMicroUsd` is them at the Ask Orbit model's prices (ASK_PRICES). An error row has no reply and no tokens. Deleted
-// with the account (auth/deletion.ts).
+// Every Ask Orbit question and its reply, and every Orbit AI one in the HQ app (ask.ts), for Galaxy's log and cost per
+// day (people's asks only). Tokens are what the model billed; `costMicroUsd` is them at the model's prices (ASK_PRICES).
+// An error row has no reply and no tokens. Deleted with the account (auth/deletion.ts).
 export const askLog = pgTable(
   "ask_log",
   {
@@ -1282,6 +1282,8 @@ export const askLog = pgTable(
     cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
     cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
     costMicroUsd: integer("cost_micro_usd").notNull().default(0),
+    // Where it was asked: people's Ask Orbit, or Orbit AI in the HQ app.
+    surface: text("surface", { enum: ["orbit", "hq"] }).notNull().default("orbit"),
   },
   (t) => [index().on(t.at), index().on(t.userId, t.at)],
 );

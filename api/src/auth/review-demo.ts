@@ -7,6 +7,7 @@ import { inboxFor } from "../notification-emails.ts";
 // no staff access, so requireFeature (roles/access.ts) never lets it reach a staff handler: on a route listed here it
 // gets this fixed answer, and on every other staff route the usual 404. Code, not rows: made-up numbers, typed by the
 // contract, with days relative to now, so nothing is seeded into real tables and real counts stay clean.
+// POST /galaxy/assistant (ask.ts), the one route not a GET HQ's account may use, answers it from dashboardSample.
 // A PR that makes a shipped hq screen read another staff route adds its sample here in the same PR, or the reviewer sees
 // that screen empty. Any change here gets a Fable review.
 

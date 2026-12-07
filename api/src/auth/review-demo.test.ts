@@ -1,10 +1,12 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import type Anthropic from "@anthropic-ai/sdk";
 import { eq } from "drizzle-orm";
 import { STAFF_FEATURES } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
-import { auditLog, bookings, documents, events, payments, refunds, reports, staffGrants, staffInvites, supportThreads, ticketTypes, users } from "../db/schema.ts";
+import { type AskModel, staffPrompt } from "../ask.ts";
+import { askLog, auditLog, bookings, documents, events, payments, refunds, reports, staffGrants, staffInvites, supportThreads, ticketTypes, users } from "../db/schema.ts";
 import { razorpay } from "../payments/razorpay.ts";
 import { actorOf, holdersOf, rolesOf } from "../roles/access.ts";
 import { reviewFrom } from "./review.ts";
@@ -41,6 +43,14 @@ const C = {
 };
 const CANARIES = Object.values(C);
 const NOT_FOUND = { error: "notFound", message: "There's nothing here." };
+// Orbit AI's model, faked: what it was sent is kept in `sent`.
+const sent: Anthropic.MessageCreateParamsNonStreaming[] = [];
+const fake: AskModel = async (p) => {
+  sent.push(p);
+  return { type: "message", role: "assistant", content: [{ type: "text", text: "A good week.", citations: null }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 5 } } as Anthropic.Message;
+};
+const ASSISTANT = "/galaxy/assistant";
+const systemText = (p: Anthropic.MessageCreateParamsNonStreaming) => (p.system as Anthropic.TextBlockParam[]).map((b) => b.text).join("\n");
 
 let t: Awaited<ReturnType<typeof testApp>>;
 let hqId: string;
@@ -50,7 +60,7 @@ let inviteId: string;
 let ids: string[]; // path params: canary rows' ids, slugs and order id, and an id that is nobody's
 
 before(async () => {
-  t = await testApp({ review, razorpay: rz });
+  t = await testApp({ review, razorpay: rz, ask: fake });
   const as = (token: string) => (m: string, path: string, body?: unknown) => t.call(m, path, body, token);
 
   // A real person, signed up the usual way, with an email, a public host and event, a paid booking with a refund,
@@ -134,7 +144,8 @@ const isGalaxy = ([, path]: [string, string]) => path.startsWith("/galaxy");
 const noCanary = (method: string, url: string, text: string) => {
   for (const canary of CANARIES) assert.ok(!text.includes(canary), `${method} ${url} shows "${canary}": ${text.slice(0, 300)}`);
 };
-// Every /galaxy route answers a review account exactly the 404, or for HQ's exactly the route's sample; never one not GET.
+// Every /galaxy route answers a review account exactly the 404, or for HQ's exactly the route's sample; never one not GET
+// but Orbit AI's, whose "{}" is 400 for HQ's (it reached the Dashboard's sample, not the 404).
 async function galaxyWalk(userId: string, samples: boolean) {
   const audits = (await t.db.select().from(auditLog).where(eq(auditLog.actorId, userId))).length;
   let count = 0;
@@ -142,7 +153,10 @@ async function galaxyWalk(userId: string, samples: boolean) {
     count++;
     noCanary(method, url, text);
     const sample = samples && method === "GET" ? SAMPLES.get(`${method} ${path}`) : undefined;
-    if (!sample) {
+    if (samples && method === "POST" && path === ASSISTANT) {
+      assert.equal(status, 400, `${method} ${url}: ${status} ${text.slice(0, 300)}`);
+      assert.equal(JSON.parse(text).error, "invalid");
+    } else if (!sample) {
       assert.equal(status, 404, `${method} ${url}: ${status} ${text.slice(0, 300)}`);
       assert.deepEqual(JSON.parse(text), NOT_FOUND, `${method} ${url}`);
     } else {
@@ -205,6 +219,19 @@ test("the Dashboard's sample is the one requireFeature answers, keyed by the rou
   assert.deepEqual(other.body, NOT_FOUND);
 });
 
+test("Orbit AI answers HQ's reviewer from the Dashboard's sample, with no audit row", async () => {
+  const audits = (await t.db.select().from(auditLog).where(eq(auditLog.actorId, hqId))).length;
+  sent.length = 0;
+  const r = await t.call("POST", ASSISTANT, { messages: [{ from: "you", text: "How did this week go?" }] }, await fresh(hqId));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body, { reply: "A good week." });
+  assert.equal(systemText(sent[0]!), staffPrompt(dashboardSample(t.now()), { owner: false, features: [...STAFF_FEATURES], confirmed: true, demo: true }, t.now()));
+  noCanary("POST", ASSISTANT, JSON.stringify(sent[0]));
+  const rows = await t.db.select().from(askLog).where(eq(askLog.userId, hqId));
+  assert.deepEqual(rows.map((x) => [x.question, x.surface]), [["How did this week go?", "hq"]]);
+  assert.equal((await t.db.select().from(auditLog).where(eq(auditLog.actorId, hqId))).length, audits);
+});
+
 test("it holds nothing: no features, never a holder, and staff to the hq app only as a demo", async () => {
   const [u] = await t.db.select().from(users).where(eq(users.id, hqId));
   assert.deepEqual(await actorOf(t.db, u!, t.now()), { id: hqId, owner: false, features: [] });
@@ -247,4 +274,11 @@ test("the canaries are where staff see them, so the walk would catch a leak on /
   for await (const { text } of walk(registered().filter((r) => r[0] === "GET" && isGalaxy(r)), staffId))
     for (const canary of CANARIES) if (text.includes(canary)) seen.add(canary);
   assert.deepEqual(CANARIES.filter((c) => !seen.has(c)), []);
+
+  // Orbit AI, asked by that same staff member with every block open: counts only, none of what the walk just saw.
+  sent.length = 0;
+  const r = await t.call("POST", ASSISTANT, { messages: [{ from: "you", text: "Who signed up today?" }] }, await fresh(staffId));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.match(systemText(sent.at(-1)!), /^Sign-ups: \d+ today/m);
+  noCanary("POST", ASSISTANT, JSON.stringify(sent.at(-1)));
 });

@@ -7,7 +7,8 @@ import { testApp } from "./testkit.ts";
 import { createApp } from "./app.ts";
 import { memoryStore } from "./auth/store.ts";
 import { runDeletions } from "./auth/deletion.ts";
-import { ASK_DAILY_CEILING, ASK_PRICES, type AskModel } from "./ask.ts";
+import type { StaffFeature } from "@orbit/contract";
+import { ASK_DAILY_CEILING, ASK_PRICES, ASSISTANT_DAILY_CEILING, type AskModel } from "./ask.ts";
 import { appContent, askLog, auditLog, events, hosts, staffGrants, users } from "./db/schema.ts";
 
 // Ask Orbit (X11), with a fake model: what it was sent is kept in `sent`, and `answer` says how it answers.
@@ -325,4 +326,111 @@ test("16 past everyone's daily ceiling Ask Orbit rests until the window ends", a
   assert.equal(r.body.error, "askOff");
   t.tick(DAY);
   assert.equal((await a("POST", "/ask", q())).status, 200);
+});
+
+// Orbit AI in the HQ app (POST /galaxy/assistant): counts only, its own limits, logged apart.
+
+// A new account holding one feature; `ended`, a grant that has ended.
+const holding = async (f: StaffFeature, ended = false) => {
+  const u = await join();
+  await t.db.insert(staffGrants).values({
+    userId: u.me.id, roleId: t.roles[f], addedBy: u.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY),
+    endedAt: ended ? new Date(t.now() - HOUR) : null,
+  });
+  return u;
+};
+const promptOf = (p: Anthropic.MessageCreateParamsNonStreaming) => {
+  assert.equal(systemOf(p).length, 1);
+  return systemOf(p)[0]!.text;
+};
+
+test("17 Orbit AI: any staff feature, each holder's own numbers and pages", async () => {
+  assert.equal((await t.call("POST", "/galaxy/assistant", q())).status, 401);
+  const none = await as(await join())("POST", "/galaxy/assistant", q());
+  assert.equal(none.status, 404);
+  assert.equal(none.body.error, "notFound");
+  assert.equal((await as(await holding("money", true))("POST", "/galaxy/assistant", q())).status, 404);
+
+  const money = as(await holding("money"));
+  assert.equal((await money("POST", "/galaxy/assistant", {})).status, 400);
+  sent.length = 0;
+  const r = await money("POST", "/galaxy/assistant", q("How much came in this week?"));
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { reply: "Try the open mic." });
+  const p = promptOf(sent[0]!);
+  assert.equal(p.includes("cache_control"), false);
+  assert.deepEqual(sent[0]!.messages, [{ role: "user", content: "How much came in this week?" }]);
+  assert.match(p, /^Money buyers paid: ₹/m);
+  assert.match(p, /^Money: Payments \(\/money\/payments\)/m);
+  assert.match(p, /^- \d+ refunds that failed \(Money › Refunds\)$/m);
+  assert.doesNotMatch(p, /^(Sign-ups|People):/m);
+  assert.equal(p.includes("Insights"), false);
+
+  sent.length = 0;
+  assert.equal((await as(await holding("people"))("POST", "/galaxy/assistant", q())).status, 200);
+  assert.match(promptOf(sent[0]!), /^Sign-ups: \d+ today, \d+ this week, \d+ last week\.$/m);
+  assert.match(promptOf(sent[0]!), /^Insights: Analytics \(\/analytics\), Website \(\/website\)$/m);
+});
+
+test("18 Orbit AI's asks are logged as hq, and Galaxy's App content shows people's only", async () => {
+  const s = as(await holding("platform"));
+  const asks = async () => {
+    const g = (await s("GET", "/galaxy/ask")).body as { days: { asks: number }[]; log: { question: string }[] };
+    return { total: g.days.reduce((x, d) => x + d.asks, 0), questions: g.log.map((l) => l.question) };
+  };
+  const before = await asks();
+  assert.equal((await s("POST", "/galaxy/assistant", q("Staff question 18"))).status, 200);
+  const [row] = await t.db.select().from(askLog).where(eq(askLog.question, "Staff question 18"));
+  assert.equal(row!.surface, "hq");
+  const staffOnly = await asks();
+  assert.equal(staffOnly.total, before.total);
+  assert.ok(!staffOnly.questions.includes("Staff question 18"));
+  assert.equal((await as(await join())("POST", "/ask", q("People question 18"))).status, 200);
+  const both = await asks();
+  assert.equal(both.total, before.total + 1);
+  assert.ok(both.questions.includes("People question 18") && !both.questions.includes("Staff question 18"));
+  const [theirs] = await t.db.select().from(askLog).where(eq(askLog.question, "People question 18"));
+  assert.equal(theirs!.surface, "orbit");
+});
+
+test("19 Orbit AI: thirty an hour, 150 a day, apart from the same account's Ask Orbit", async () => {
+  const u = await holding("money");
+  const a = as(u);
+  for (let i = 0; i < 30; i++) assert.equal((await a("POST", "/galaxy/assistant", q())).status, 200);
+  const r = await a("POST", "/galaxy/assistant", q());
+  assert.equal(r.status, 429);
+  assert.deepEqual(r.body, { error: "tooMany", message: "That's a lot of questions. Ask again in a little while." });
+  assert.equal(await t.store.get(`ask:h:${u.me.id}`), null);
+  assert.equal((await a("POST", "/ask", q())).status, 200);
+  assert.equal(await t.store.get(`assistant:d:${u.me.id}`), "30"); // the hour-refused one isn't counted
+  t.tick(HOUR);
+  assert.equal((await a("POST", "/galaxy/assistant", q())).status, 200);
+  await t.store.incr(`assistant:d:${u.me.id}`, DAY, 150);
+  assert.equal((await a("POST", "/galaxy/assistant", q())).status, 429);
+});
+
+test("20 Orbit AI: past everyone's ceiling, or with no model key, it rests and the model isn't asked", async () => {
+  const u = await holding("money");
+  await t.store.incr("assistant:all", DAY, ASSISTANT_DAILY_CEILING);
+  sent.length = 0;
+  const r = await as(u)("POST", "/galaxy/assistant", q());
+  assert.equal(r.status, 503);
+  assert.deepEqual(r.body, { error: "askOff", message: "Orbit AI is resting for now." });
+  assert.equal(sent.length, 0);
+  assert.equal((await as(await join())("POST", "/ask", q())).status, 200); // people's Ask Orbit has its own ceiling
+  t.tick(DAY);
+  assert.equal((await as(u)("POST", "/galaxy/assistant", q())).status, 200);
+
+  const bare = createApp({ db: t.db, store: memoryStore(t.now), secret: t.secret, now: t.now, send: async () => {}, notify: t.notify });
+  const off = await bare.request("/galaxy/assistant", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${u.access}` }, body: JSON.stringify(q()) });
+  assert.equal(off.status, 503);
+  assert.equal(((await off.json()) as any).error, "askOff");
+});
+
+test("21 Orbit AI is never sent the asker's name or id", async () => {
+  const u = await holding("people");
+  sent.length = 0;
+  assert.equal((await as(u)("POST", "/galaxy/assistant", q("Who am I?"))).status, 200);
+  const all = JSON.stringify(sent.at(-1));
+  for (const s of ["Riya", "Kapoor", u.me.id]) assert.equal(all.includes(s), false, s);
 });

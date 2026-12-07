@@ -20,12 +20,19 @@ export type AskRequest = z.infer<typeof AskRequest>;
 // (the model failed; try again in a minute).
 export type AskReply = { reply: string };
 
+// POST /galaxy/assistant (any staff feature): Orbit AI in the HQ app. The same conversation as POST /ask, answered only
+// from the caller's own Dashboard counts (GET /galaxy/dashboard for their features) and the HQ pages their access opens:
+// no person, host, event or payment one by one. Refusals as POST /ask's, and 404 to anyone without staff access.
+export const AssistantRequest = AskRequest;
+export type AssistantRequest = AskRequest;
+export type AssistantReply = AskReply;
+
 // PUT /galaxy/ask/switch (Platform): Ask Orbit on or off for everyone, at once.
 export const AskSwitch = z.object({ on: z.boolean() });
 
 export type AskStatus = "ok" | "refused" | "error";
 // GET /galaxy/ask (Platform): the switch, whether the server has a model key (never the key), cost per India day for
-// the last 30 full days, newest first, and the latest 50 asks.
+// the last 30 full days, newest first, and the latest 50 asks. People's asks only: Orbit AI's in HQ aren't here.
 export type AskAdmin = {
   on: boolean;
   keySet: boolean;
