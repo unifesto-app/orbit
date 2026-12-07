@@ -3,7 +3,7 @@
 import { ADULT, ageOn, readContact, readPhone } from "@orbit/contract";
 import { unstable_rethrow, useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { Orbits } from "../../brand";
+import { Wordmark } from "../../brand";
 import { useTurnstile } from "../../turnstile";
 import { addEmail, confirm, keepAccount, type Next, type Outcome, type Question, resendCode, sendCode, signUp, verifyCode } from "./actions";
 import styles from "./login.module.css";
@@ -181,11 +181,20 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
   }
 }
 
-// Each step: the orbits (full on the first step, smaller after, as the app's sheet), its title and a line under it.
+// Each step: the wordmark on two orbits (full on the first step, smaller after, as the app's sheet), its title and a
+// line under it.
 function Panel({ title, note, big, children }: { title: string; note?: string; big?: boolean; children: ReactNode }) {
   return (
     <div className={styles.step}>
-      <Orbits className={big ? styles.art : `${styles.art} ${styles.small}`} />
+      <div className={big ? styles.scene : `${styles.scene} ${styles.small}`} aria-hidden="true">
+        <svg className={styles.rings} viewBox="0 0 440 200">
+          <ellipse cx="220" cy="100" rx="214" ry="52" transform="rotate(-9 220 100)" />
+          <ellipse cx="220" cy="100" rx="170" ry="84" transform="rotate(16 220 100)" />
+          <circle cx="30" cy="128" r="9" fill="url(#body)" />
+          <circle cx="352" cy="164" r="6" fill="url(#body)" />
+        </svg>
+        <Wordmark className={styles.mark} decorative />
+      </div>
       <div className={styles.head}>
         <h1 className={styles.title}>{title}</h1>
         {note && <p className={styles.line}>{note}</p>}

@@ -1,0 +1,190 @@
+/* The account page in the redesign's look (heyorbit.in redesign, 7 Dec 2026: Account artboard). Tokens only. The code
+   cells, the alert and the word buttons are sign-in's (login.module.css). */
+
+.account {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  max-width: 880px;
+  margin: 0 auto;
+  padding-top: 64px;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+/* The person's initial, flat (the artboard's gradient disc and shadow left out). */
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 112px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--orbit-fill);
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 44px;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.title {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 56px;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.line {
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--orbit-text-2);
+  overflow-wrap: anywhere;
+}
+
+/* Each fact's value first, its label under it: dt stays first in the page, the row turns it round. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 64px;
+  margin: 0;
+}
+
+.facts div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  min-width: 0;
+}
+
+.facts dt {
+  font-size: 15px;
+  color: var(--orbit-text-2);
+}
+
+.facts dd {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 20px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.out {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+}
+
+.buttons > :global(.button) {
+  min-height: 52px;
+  padding: 0 28px;
+  font-size: 16px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  padding-top: 56px;
+}
+
+.heading {
+  margin: 0 0 10px;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 32px;
+  line-height: 1.2;
+}
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 32px;
+}
+
+.lists {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px 48px;
+  width: 100%;
+}
+
+.sub {
+  margin: 0 0 14px;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--orbit-text-2);
+}
+
+.sure {
+  margin-bottom: -16px; /* 16px down to its answers */
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 20px;
+  line-height: 1.35;
+}
+
+/* "Confirm it's you": sign-in's code cells, at sign-in's width. */
+.fresh {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 400px;
+}
+
+.fresh .sub {
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .avatar {
+    width: 72px;
+    font-size: 28px;
+  }
+
+  .title {
+    font-size: 32px;
+  }
+
+  .heading {
+    font-size: 24px;
+  }
+
+  .lists {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

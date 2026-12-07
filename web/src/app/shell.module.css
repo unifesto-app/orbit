@@ -2,6 +2,7 @@
    add their own classes here. */
 
 .page {
+  position: relative; /* /account's initial disc sits over the header (.me) */
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
@@ -43,6 +44,48 @@
 
 .main {
   flex: 1;
+}
+
+/* Sign-in's Close, a round glass button */
+.close {
+  width: 44px;
+  padding: 0;
+}
+
+/* On /account: the person's initial, flat, in Sign in's place. The account page draws it (it alone reads the session)
+   and it takes the header's corner; Sign in steps aside while that page is on screen (NoSignIn's flag). */
+.me {
+  position: absolute;
+  top: 22px; /* centred in the 88px header */
+  right: 64px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--orbit-fill);
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 17px;
+}
+
+.page a.me:hover {
+  text-decoration: none;
+}
+
+:global(html[data-account]) .signIn {
+  display: none;
+}
+
+/* A plain page (sign-in): one column, centred */
+.plain {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-top: 8px;
+  padding-bottom: 64px;
 }
 
 /* A reading page: the title across, the contents list beside the text */
@@ -342,6 +385,28 @@ ul.three a {
   color: var(--orbit-text-2);
 }
 
+/* The slim footer: the © line and three links */
+.slim {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding-top: 28px;
+  padding-bottom: 28px;
+  font-size: 14px;
+  color: var(--orbit-text-2);
+}
+
+.slim nav {
+  display: flex;
+  gap: 24px;
+}
+
+.slim a {
+  color: var(--orbit-text);
+}
+
 /* Too narrow for the contents list beside the text */
 @media (max-width: 960px) {
   .legal {
@@ -363,6 +428,10 @@ ul.three a {
   .pad {
     padding-left: 20px;
     padding-right: 20px;
+  }
+
+  .me {
+    right: 20px;
   }
 
   .title h1 {

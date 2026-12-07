@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Wordmark } from "./brand";
-import { COPYRIGHT, FOOTER_LINKS, SOCIAL, STORES, STORES_LIVE } from "./site";
+import { CONTACT, COPYRIGHT, FOOTER_LINKS, SOCIAL, STORES, STORES_LIVE } from "./site";
 import styles from "./shell.module.css";
 
 const stores =
@@ -70,6 +70,20 @@ export function Footer() {
       </div>
       <Wordmark className={styles.footMark} decorative />
       <p className={styles.copyright}>{COPYRIGHT}</p>
+    </footer>
+  );
+}
+
+// The slim footer under sign-in: the © line and Help, Terms, Privacy. There's no Help page: Help writes to Orbit.
+export function Slim() {
+  return (
+    <footer className={`${styles.pad} ${styles.slim}`}>
+      <p>{COPYRIGHT}</p>
+      <nav aria-label="Footer">
+        <a href={`mailto:${CONTACT}`}>Help</a>
+        <Link href="/terms">Terms</Link>
+        <Link href="/privacy">Privacy</Link>
+      </nav>
     </footer>
   );
 }

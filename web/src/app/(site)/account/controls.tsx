@@ -3,10 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useTurnstile } from "../../turnstile";
-import { resendCode, sendCode, signOut } from "../login/actions";
-import { Alert, Code, useSend } from "../login/form";
-import styles from "../login/login.module.css";
-import { codeTo, DELETED, longDay, sentTo } from "../login/words";
+import { resendCode, sendCode, signOut } from "../../(plain)/login/actions";
+import { Alert, Code, useSend } from "../../(plain)/login/form";
+import styles from "../../(plain)/login/login.module.css";
+import { codeTo, DELETED, longDay, sentTo } from "../../(plain)/login/words";
 import { confirmFresh, deleteAccount, keep } from "./actions";
 import own from "./account.module.css";
 
@@ -18,7 +18,7 @@ export function SignOut() {
   return (
     <>
       <Alert error={error} />
-      <div className={styles.buttons}>
+      <div className={own.buttons}>
         <button
           type="button"
           className="button"
@@ -35,6 +35,17 @@ export function SignOut() {
       </div>
     </>
   );
+}
+
+// The header's Sign in steps aside while this page is on screen (the page draws the person's initial there), by a flag on
+// <html>. A flag, not CSS on the page's own markup: Next keeps a page it leaves mounted and hidden (React's Activity), and
+// hiding runs this cleanup, so Sign in comes back on the next page.
+export function NoSignIn() {
+  useLayoutEffect(() => {
+    document.documentElement.dataset.account = "";
+    return () => void delete document.documentElement.dataset.account;
+  }, []);
+  return null;
 }
 
 // The API no longer takes this session (signed out on another device, or suspended): sign in again, by loading the page
@@ -108,9 +119,9 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
   if (stage.at === "fresh") {
     const { to } = stage;
     return (
-      <div className={styles.form}>
+      <div className={own.fresh}>
         <h3 className={own.sub}>Confirm it’s you</h3>
-        <p className={styles.line}>{sentTo(to)}</p>
+        <p className={own.line}>{sentTo(to)}</p>
         <Code
           key={to}
           phone={to.startsWith("+")}
@@ -151,10 +162,10 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
   // Set to be deleted already: they signed in since and chose Not now.
   if (info.dueAt)
     return (
-      <div className={styles.form}>
+      <div className={own.stage}>
         <p>Your account is set to be deleted on {longDay(info.dueAt)}.</p>
         {alert}
-        <div className={styles.buttons}>
+        <div className={own.buttons}>
           <button
             type="button"
             className="button"
@@ -176,17 +187,19 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
 
   const blocked = info.blockers.length > 0;
   return (
-    <div className={styles.form}>
-      <p className={styles.line}>Every device signs out now, and your account is deleted on {on}. Sign in before then to keep it.</p>
+    <div className={own.stage}>
+      <p className={own.line}>Every device signs out now, and your account is deleted on {on}. Sign in before then to keep it.</p>
       {blocked && <List title="Before it can go" items={info.blockers.map(say)} />}
-      <List title="What is deleted" items={info.deleted} />
-      <List title="What is wiped from what stays" items={info.scrubbed} />
-      <List title="What is kept" items={info.kept} />
+      <div className={own.lists}>
+        <List title="What is deleted" items={info.deleted} />
+        <List title="What is wiped from what stays" items={info.scrubbed} />
+        <List title="What is kept" items={info.kept} />
+      </div>
       {alert}
       {stage.at === "sure" ? (
         <>
-          <p>Delete your Orbit account?</p>
-          <div className={styles.buttons}>
+          <p className={own.sure}>Delete your Orbit account?</p>
+          <div className={own.buttons}>
             <button type="button" className="button" disabled={busy} onClick={() => start(remove)}>
               Yes, delete it
             </button>
@@ -196,7 +209,7 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
           </div>
         </>
       ) : (
-        <div className={styles.buttons}>
+        <div className={own.buttons}>
           <button type="button" className="button" disabled={blocked} onClick={() => setStage({ at: "sure" })}>
             Delete account
           </button>

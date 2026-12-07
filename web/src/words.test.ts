@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { codeTo } from "./app/(pages)/login/words.ts";
+import { codeTo } from "./app/(plain)/login/words.ts";
 
 // "Confirm it's you" before Delete: the code goes only to the account's own number or email, and a held delete tries
 // the email once, so it can't loop.
