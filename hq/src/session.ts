@@ -115,10 +115,18 @@ export function thisDevice(): Device {
   return { ...(id && { id }), name: `HQ · ${phone}`.slice(0, 100), client: 'app' };
 }
 
-// The sign-in's last step: keep the device id and the tokens, and show the account.
-export function signIn(done: { access: string; refresh: string; expiresIn: number; device: string; me: Me }) {
+type Done = { access: string; refresh: string; expiresIn: number; device: string; me: Me };
+// Keep the device id and the tokens: before a request made as the new account (Sign in's email to add), so a kill in
+// between leaves no session the phone forgot.
+export function startSignIn(done: Done) {
   kept.set(DEVICE, done.device);
   api.start(done);
+}
+
+// The sign-in's last step: show the account. `started`: startSignIn already ran, and the tokens may have renewed since,
+// so starting again would put back a spent refresh token.
+export function signIn(done: Done, started = false) {
+  if (!started) startSignIn(done);
   set({ me: done.me });
 }
 

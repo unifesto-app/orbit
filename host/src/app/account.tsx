@@ -15,6 +15,7 @@
 import type { Security } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { showPhone } from '@orbit/mobile/signin';
+import { clock, secondsLeft } from '@orbit/mobile/signinSteps';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
@@ -22,7 +23,6 @@ import { Alert, Text, View } from 'react-native';
 import { Card, Field, Note, Pill, Row, Section, Wide } from '../launch/ui';
 import { requestCode } from '../proof';
 import { api, refreshMe, signOut, useSession } from '../session';
-import { clock, secondsLeft } from '../signinSteps';
 import { Frame, s } from './request';
 
 type Blocker = { kind: 'ownsHost'; hostId: string; name: string } | { kind: 'onlyStaffHolder' };

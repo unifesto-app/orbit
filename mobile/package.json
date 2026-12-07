@@ -11,8 +11,12 @@
     "./api": "./src/api.ts",
     "./load": "./src/load.ts",
     "./signin": "./src/signin.ts",
+    "./signinSteps": "./src/signinSteps.ts",
     "./mark": "./src/mark.ts",
     "./tabs": "./src/tabs.tsx"
+  },
+  "scripts": {
+    "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@orbit/tokens": "workspace:*",

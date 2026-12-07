@@ -1,6 +1,7 @@
 // Which sign-in screen follows the API's answer (sign-in take, approved 22 Nov 2026; the Orbit app's own steps, User flow
-// doc). Codes only for now: a phone number or email, its code, then "Is this you?" for a phone code on a new phone, a
-// WhatsApp number for a new account started by email, About you for a new account, or signed in. Pure, for Node's tests.
+// doc), shared by the host apps (host/src/app/signin.tsx) and Orbit HQ (hq/src/signinSteps.ts adds Join). Codes only for
+// now: a phone number or email, its code, then "Is this you?" for a phone code on a new phone, a WhatsApp number for a
+// new account started by email, About you for a new account, or signed in. Pure, for Node's tests.
 import type { AuthStep } from '@orbit/contract';
 
 export type Step =

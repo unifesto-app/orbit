@@ -1,23 +1,25 @@
 // Signing in to Orbit HQ: host/src/app/signin.tsx (sign-in take, approved 22 Nov 2026), on the steps in
-// signinSteps.ts. Codes only: one field takes a phone number or an email, a 6-digit code comes on WhatsApp or by email,
-// and the API says what's next: "Is this you?" for a phone code on a new phone, or signed in. HQ never makes an account,
-// so an answer that would start one says HQ is for Orbit's staff instead. The care is host's:
+// signinSteps.ts. Codes only. Sign in: one field takes a phone number or an email, a 6-digit code comes on WhatsApp or
+// by email, and the API says what's next: "Is this you?" for a phone code on a new phone, a WhatsApp number or About
+// you for an account to make or finish, or signed in. Join, for someone invited to the staff: the invite's email and a
+// WhatsApp number together, the email's code, then the number's, then About you (or "Is this you?" for a number already
+// on an account). The care is host's:
 // - one request at a time, read at once, so a code filled in twice is sent once, and Back waits for the answer;
 // - a code sent under 30 seconds ago (Back, then the same number) still works, so it goes to the code screen;
 // - a step that took too long (its ticket ran out) starts again, with the API's word why;
 // - every message is the API's own, under the field, and read out by VoiceOver and TalkBack.
-import type { ApiError, AuthStep } from '@orbit/contract';
+import { ADULT, type ApiError, type AuthStep, type Me, ageOn } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
-import { readContact, sentTo, toOf } from '@orbit/mobile/signin';
+import { readContact, readDob, readPhone, sentTo, toOf, typeDob } from '@orbit/mobile/signin';
 import { color, font, space, stoneAt } from '@orbit/mobile/theme';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Image, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, Image, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Header, MEDIUM, Pill, Wide, layout, styles as ui } from '../ui';
 import { requestCode } from '../proof';
-import { api, signIn, thisDevice } from '../session';
-import { type Step, clock, initialsOf, secondsLeft, stepAfter } from '../signinSteps';
+import { api, signIn, startSignIn, thisDevice } from '../session';
+import { type Step, clock, initialsOf, joinAfter, secondsLeft, stepBack, withEmail } from '../signinSteps';
 import { LOCKUP } from '../splash';
 
 const WWW = 'https://heyorbit.in'; // Orbit's terms and privacy pages
@@ -28,6 +30,7 @@ export default function SignIn() {
   const [busy, setBusy] = useState(false);
   const working = useRef(false); // the same as `busy`, read at once
   const [error, setError] = useState<string | null>(null);
+  const [typed, setTyped] = useState({ email: '', phone: '' }); // Join's fields, kept for Back from the email's code
   const go = (s: Step) => {
     setError(null);
     setStep(s);
@@ -55,16 +58,31 @@ export default function SignIn() {
     setError(r.error.message);
     return false;
   }
-  const answer = (s: AuthStep) => (s.step === 'signedIn' ? signIn(s) : go(stepAfter(s))); // signed in: the guards take over
-  // A code to `to`. One sent there under 30 seconds ago still works, so that goes to the code screen as well.
-  const send = (to: string, shown: string) =>
+  // Signed in: the guards take over. A WhatsApp number asked for when Join has one: its code goes out with the sign-up,
+  // and a refusal (not open yet, too many) lands on the number step with the API's word why.
+  function answer(s: AuthStep, phone: string | null) {
+    if (s.step === 'signedIn') return signIn(s, !!s.addEmail); // an answer with an email to add was started by `auth`
+    const next = joinAfter(s, phone);
+    if (!('send' in next)) return go(next);
+    void send(next.send, sentTo({ kind: 'phone', e164: next.send }), next.signup).then((ok) => ok === false && setStep({ at: 'phone', signup: next.signup }));
+  }
+  // An answer from /auth/code/verify, /auth/confirm or /auth/signup. An email to add (withEmail) is said yes to inside
+  // the request, still busy, since signing in unmounts this screen.
+  const auth = (request: () => Promise<Result<AuthStep>>, phone: string | null = null) =>
+    run(
+      async () => withEmail(await request(), startSignIn, (token) => api.authed<Me>('POST', '/me/email', { token })),
+      (s) => answer(s, phone),
+    );
+  // A code to `to`. One sent there under 30 seconds ago still works, so that goes to the code screen as well. `join`:
+  // Join's WhatsApp number, on the email's code.
+  const send = (to: string, shown: string, signup?: string, join?: string) =>
     run(
       async () => {
         const r = await requestCode(to);
         const tooSoon = !r.ok && r.error.error === 'tooSoon' ? (r.error as ApiError).retryIn : undefined;
         return tooSoon !== undefined ? { ok: true as const, data: { retryIn: tooSoon } } : r;
       },
-      (d) => go({ at: 'code', to, shown, until: Date.now() + d.retryIn * 1000 }),
+      (d) => go({ at: 'code', to, shown, signup, join, until: Date.now() + d.retryIn * 1000 }),
     );
 
   return (
@@ -75,8 +93,8 @@ export default function SignIn() {
       >
         {step.at !== 'contact' && (
           <Header
-            title={step.at === 'code' ? 'Enter the code' : step.at === 'confirm' ? 'Is this you?' : 'Finish in the Orbit app'}
-            onBack={() => go({ at: 'contact' })}
+            title={TITLE[step.at]}
+            onBack={() => go(stepBack(step))}
             backDisabled={busy} // Back waits for the answer to a request under way
           />
         )}
@@ -90,6 +108,33 @@ export default function SignIn() {
               if (!c) return setError('Check the number or email.');
               void send(toOf(c), sentTo(c));
             }}
+            onJoin={() => go({ at: 'join' })}
+          />
+        ) : step.at === 'join' ? (
+          <Join
+            typed={typed}
+            onType={setTyped}
+            busy={busy}
+            error={error}
+            onSend={() => {
+              const c = readContact(typed.email);
+              if (!c || c === 'abroad' || c.kind !== 'email') return setError('Check the email.');
+              const phone = readPhone(typed.phone);
+              if (phone === 'abroad') return setError('Orbit takes Indian (+91) numbers only.');
+              if (!phone) return setError('Check the number.');
+              void send(c.email, sentTo(c), undefined, phone);
+            }}
+          />
+        ) : step.at === 'phone' ? (
+          <Phone
+            busy={busy}
+            error={error}
+            onSend={(text) => {
+              const phone = readPhone(text);
+              if (phone === 'abroad') return setError('Orbit takes Indian (+91) numbers only.');
+              if (!phone) return setError('Check the number.');
+              void send(phone, sentTo({ kind: 'phone', e164: phone }), step.signup);
+            }}
           />
         ) : step.at === 'code' ? (
           <Code
@@ -97,25 +142,73 @@ export default function SignIn() {
             step={step}
             busy={busy}
             error={error}
-            onCode={(code) => run(() => api.call<AuthStep>('POST', '/auth/code/verify', { to: step.to, code, device: thisDevice() }), answer)}
-            onResend={() => send(step.to, step.shown)}
+            onCode={(code) => auth(() => api.call<AuthStep>('POST', '/auth/code/verify', { to: step.to, code, device: thisDevice(), ...(step.signup && { signup: step.signup }) }), step.join ?? null)}
+            onResend={() => send(step.to, step.shown, step.signup, step.join)}
           />
         ) : step.at === 'confirm' ? (
-          <Confirm step={step} busy={busy} error={error} onYes={() => run(() => api.call<AuthStep>('POST', '/auth/confirm', { ticket: step.ticket, me: true, device: thisDevice() }), answer)} onNo={() => go({ at: 'contact' })} />
+          <Confirm step={step} busy={busy} error={error} onAnswer={(me) => auth(() => api.call<AuthStep>('POST', '/auth/confirm', { ticket: step.ticket, me, device: thisDevice() }))} />
         ) : (
-          <Elsewhere onAgain={() => go({ at: 'contact' })} />
+          <AboutYou
+            prefill={step.name}
+            busy={busy}
+            error={error}
+            onDone={(name, dob) => auth(() => api.call<AuthStep>('POST', '/auth/signup', { signup: step.signup, name, dob, device: thisDevice() }))}
+          />
         )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
+const TITLE = { code: 'Enter the code', confirm: 'Is this you?', join: 'Join Orbit HQ', phone: 'Add your WhatsApp number', aboutYou: 'About you' } as const;
+
 // The API's message, or one of ours, under what it's about.
 function Problem({ text }: { text: string | null }) {
   return text ? <Text style={styles.error}>{text}</Text> : null;
 }
 
-function Contact({ busy, error, onSend }: { busy: boolean; error: string | null; onSend: (text: string) => void }) {
+// A field, plainly round, outlined brighter while it has the cursor. `prefix`: "+91" before a number, past a hairline.
+function Input({ prefix, ...input }: TextInputProps & { prefix?: string }) {
+  const [on, setOn] = useState(false);
+  return (
+    <View style={[styles.box, on && styles.fieldOn]}>
+      {prefix && (
+        <>
+          <Text style={styles.prefix}>{prefix}</Text>
+          <View style={styles.divider} />
+        </>
+      )}
+      <TextInput
+        style={styles.boxText}
+        placeholderTextColor={stoneAt(0.4)}
+        selectionColor={color.accent}
+        autoCorrect={false}
+        {...input}
+        onFocus={() => setOn(true)}
+        onBlur={() => setOn(false)}
+      />
+    </View>
+  );
+}
+
+// Orbit's terms and privacy, under the button that agrees to them.
+function Fine({ near = false }: { near?: boolean }) {
+  return (
+    <Text style={[styles.fine, near && styles.fineNear]}>
+      By continuing you agree to Orbit’s{' '}
+      <Text style={styles.link} onPress={() => Linking.openURL(`${WWW}/terms`).catch(() => {})} accessibilityRole="link">
+        Terms
+      </Text>{' '}
+      and{' '}
+      <Text style={styles.link} onPress={() => Linking.openURL(`${WWW}/privacy`).catch(() => {})} accessibilityRole="link">
+        Privacy
+      </Text>
+      .
+    </Text>
+  );
+}
+
+function Contact({ busy, error, onSend, onJoin }: { busy: boolean; error: string | null; onSend: (text: string) => void; onJoin: () => void }) {
   const [text, setText] = useState('');
   const [on, setOn] = useState(false);
   const can = !!text.trim() && !busy;
@@ -151,19 +244,77 @@ function Contact({ busy, error, onSend }: { busy: boolean; error: string | null;
         <View style={styles.gap}>
           <Wide label={busy ? 'Sending…' : 'Continue'} disabled={!can} onPress={() => onSend(text)} />
         </View>
-        <Text style={styles.fine}>
-          By continuing you agree to Orbit’s{' '}
-          <Text style={styles.link} onPress={() => Linking.openURL(`${WWW}/terms`).catch(() => {})} accessibilityRole="link">
-            Terms
-          </Text>{' '}
-          and{' '}
-          <Text style={styles.link} onPress={() => Linking.openURL(`${WWW}/privacy`).catch(() => {})} accessibilityRole="link">
-            Privacy
-          </Text>
-          .
-        </Text>
+        <View style={styles.joinRow}>
+          <Text style={styles.ask}>New to the team?</Text>
+          <Pill label="Join with your invite" onPress={busy ? undefined : onJoin} />
+        </View>
+        <Fine />
       </View>
     </>
+  );
+}
+
+// The invite's email and a WhatsApp number at once: the email's code first, then the number's without asking again.
+function Join({ typed, onType, busy, error, onSend }: { typed: { email: string; phone: string }; onType: (t: { email: string; phone: string }) => void; busy: boolean; error: string | null; onSend: () => void }) {
+  const can = !!typed.email.trim() && !!typed.phone.trim() && !busy;
+  return (
+    <View style={[styles.side, styles.content]}>
+      <Input
+        accessibilityLabel="Email on your invite"
+        placeholder="Email on your invite"
+        value={typed.email}
+        onChangeText={(email) => onType({ ...typed, email })}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoComplete="email"
+        textContentType="emailAddress"
+      />
+      <View style={styles.gapTight}>
+        <Input
+          prefix="+91"
+          accessibilityLabel="WhatsApp number"
+          placeholder="WhatsApp number"
+          value={typed.phone}
+          onChangeText={(phone) => onType({ ...typed, phone })}
+          keyboardType="phone-pad"
+          autoComplete="tel"
+          textContentType="telephoneNumber"
+          returnKeyType="send"
+          onSubmitEditing={() => can && onSend()}
+        />
+      </View>
+      <Problem text={error} />
+      <View style={styles.gapBig}>
+        <Wide label={busy ? 'Sending…' : 'Send code'} disabled={!can} onPress={onSend} />
+      </View>
+      <Text style={styles.noInvite}>No invite yet? Ask your lead.</Text>
+    </View>
+  );
+}
+
+// An account to make or finish adds its WhatsApp number: started by email, or Join's number was refused.
+function Phone({ busy, error, onSend }: { busy: boolean; error: string | null; onSend: (text: string) => void }) {
+  const [text, setText] = useState('');
+  const can = !!text.trim() && !busy;
+  return (
+    <View style={[styles.side, styles.content]}>
+      <Input
+        prefix="+91"
+        accessibilityLabel="WhatsApp number"
+        placeholder="WhatsApp number"
+        value={text}
+        onChangeText={setText}
+        keyboardType="phone-pad"
+        autoComplete="tel"
+        textContentType="telephoneNumber"
+        returnKeyType="send"
+        onSubmitEditing={() => can && onSend(text)}
+      />
+      <Problem text={error} />
+      <View style={styles.gapBig}>
+        <Wide label={busy ? 'Sending…' : 'Continue'} disabled={!can} onPress={() => onSend(text)} />
+      </View>
+    </View>
   );
 }
 
@@ -221,7 +372,7 @@ function Code({ step, busy, error, onCode, onResend }: { step: Extract<Step, { a
   );
 }
 
-function Confirm({ step, busy, error, onYes, onNo }: { step: Extract<Step, { at: 'confirm' }>; busy: boolean; error: string | null; onYes: () => void; onNo: () => void }) {
+function Confirm({ step, busy, error, onAnswer }: { step: Extract<Step, { at: 'confirm' }>; busy: boolean; error: string | null; onAnswer: (me: boolean) => void }) {
   const initials = initialsOf(step.name);
   return (
     <View style={[styles.side, styles.content]}>
@@ -235,28 +386,36 @@ function Confirm({ step, busy, error, onYes, onNo }: { step: Extract<Step, { at:
       </View>
       <Problem text={error} />
       <View style={styles.gapBig}>
-        <Wide label="Yes, it’s me" disabled={busy} onPress={onYes} />
+        <Wide label="Yes, it’s me" disabled={busy} onPress={() => onAnswer(true)} />
       </View>
       <View style={styles.gapSmall}>
-        {/* Not "start fresh": that would make a new account, which HQ never does. */}
-        <Wide label="Not me" muted disabled={busy} onPress={onNo} />
+        <Wide label="Not me, start fresh" muted disabled={busy} onPress={() => onAnswer(false)} />
       </View>
       <Text style={styles.note}>For your safety, changing your email or deleting the account waits 7 days after a phone code on a new phone. An email code skips this.</Text>
     </View>
   );
 }
 
-// An account to make (no Orbit account at that number or email) or to finish (no phone, no date of birth, new terms):
-// HQ does neither.
-function Elsewhere({ onAgain }: { onAgain: () => void }) {
+// A new account's name and date of birth: no account under 18.
+function AboutYou({ prefill, busy, error, onDone }: { prefill: string | null; busy: boolean; error: string | null; onDone: (name: string, dob: string) => void }) {
+  const [name, setName] = useState(prefill ?? '');
+  const [typed, setTyped] = useState('');
+  const dob = readDob(typed, Date.now());
+  const age = dob ? ageOn(dob, Date.now()) : null;
+  const ok = !!name.trim() && age !== null && age >= ADULT;
   return (
     <View style={[styles.side, styles.content]}>
-      <Text style={styles.line}>
-        Orbit HQ signs in only accounts that are already set up. Finish signing in in the Orbit app, or open your staff invite, then come back.
-      </Text>
-      <View style={styles.gapBig}>
-        <Wide label="Try again" onPress={onAgain} />
+      <Input accessibilityLabel="Full name" placeholder="Full name" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" textContentType="name" maxLength={100} />
+      <View style={styles.gapTight}>
+        <Input accessibilityLabel="Date of birth" placeholder="Date of birth" value={typed} onChangeText={(t) => setTyped(typeDob(t))} keyboardType="number-pad" maxLength={10} />
       </View>
+      {age !== null && <Text style={styles.note}>{age >= ADULT ? `You’re ${age}.` : `Orbit is for people ${ADULT} and over.`}</Text>}
+      {typed.length === 10 && !dob && <Text style={styles.note}>Check the date.</Text>}
+      <Problem text={error} />
+      <View style={styles.gapBig}>
+        <Wide label={busy ? 'Making your account…' : 'Create account'} disabled={!ok || busy} onPress={() => dob && onDone(name.trim(), dob)} />
+      </View>
+      <Fine near />
     </View>
   );
 }
@@ -281,6 +440,15 @@ const styles = StyleSheet.create({
   caret: { width: 2, height: 26, borderRadius: 1, backgroundColor: color.text },
   hidden: { ...StyleSheet.absoluteFill, opacity: 0.01 }, // not 0, which some phones take as not there and skip for autofill
   sent: { marginTop: layout.heading, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  box: { ...BOX, height: layout.button, paddingHorizontal: 20, borderRadius: layout.button / 2, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  boxText: { flex: 1, height: '100%', fontFamily: font.text, fontSize: 16, color: color.text },
+  prefix: { fontFamily: font.text, fontSize: 16, color: color.secondary },
+  divider: { width: 1, height: 20, backgroundColor: stoneAt(0.24) },
+  joinRow: { marginTop: layout.block, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.small },
+  ask: { fontFamily: font.text, fontSize: 14, color: color.secondary },
+  noInvite: { marginTop: layout.heading, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary, textAlign: 'center' },
+  fineNear: { marginTop: layout.heading },
+  gapTight: { marginTop: space.small },
   fine: { marginTop: layout.section, fontFamily: font.text, fontSize: 12, lineHeight: 17, color: color.secondary, textAlign: 'center' },
   line: { fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.secondary },
   note: { marginTop: 12, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
