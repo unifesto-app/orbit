@@ -84,11 +84,12 @@ export function rowsOf(read: Read, data: unknown): Row[] {
         value: h.status === 'live' && h.verified ? 'Verified' : (HOST_WORD[h.status] ?? h.status), href: `/hosts/${h.id}`,
       }));
     case 'bookings':
-      // Galaxy has no booking page: its list, with the same search (read.web).
+      // Galaxy has no booking page: a paid one opens its payment, a free one the list with the same search (read.web).
       return (Array.isArray(data) ? (data as StaffBooking[]) : []).map((b) => ({
         kind: 'bookings', id: b.id, face: initials(b.eventTitle), title: `${b.userName ?? 'No name'} · ${tickets(b.quantity)}`,
         sub: `${b.eventTitle} · ${b.hostName}`,
-        value: BOOKING_WORD[b.status] || (b.payment ? rupees(b.payment.amountPaise) : 'Free'), href: read.web,
+        value: BOOKING_WORD[b.status] || (b.payment ? rupees(b.payment.amountPaise) : 'Free'),
+        href: b.payment ? `/money/payments/${b.payment.id}` : read.web,
       }));
     case 'payments':
       return ((data as PaymentList | null)?.payments ?? []).map((p) => ({

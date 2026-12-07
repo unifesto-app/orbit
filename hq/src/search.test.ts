@@ -77,7 +77,8 @@ test('groups: bookings from two reads merge without repeats, a failed read leave
   const [first, , cancelled] = groups[1]!.rows;
   assert.equal(first!.value, '₹598');
   assert.equal(first!.face, 'ON');
-  assert.equal(first!.href, '/money/bookings?person=Riya');
+  assert.equal(first!.href, '/money/payments/p'); // paid: its payment's page
+  assert.equal(groupsOf([{ read: byEvent!, data: [{ ...booking('f'), payment: null }] }])[0]!.rows[0]!.href, '/money/bookings?event=Riya');
   assert.equal(cancelled!.value, 'Cancelled');
 });
 
