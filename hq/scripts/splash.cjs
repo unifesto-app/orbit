@@ -156,7 +156,9 @@ const body =
 const svg = (s) =>
   Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W * s}" height="${H * s}" viewBox="0 0 ${W} ${H}"><defs>${DEFS}${HQ_DEFS}</defs>${body}</svg>`);
 
-(async () => {
+// HQ's app icon (hq/scripts/app-icon.cjs) draws the same "hq", bigger.
+module.exports = { W, H, HQ_DEFS, hq };
+if (require.main === module) (async () => {
   fs.mkdirSync(out, { recursive: true });
   for (const s of [1, 2, 3]) {
     const name = `lockup${s > 1 ? `@${s}x` : ''}.png`;
