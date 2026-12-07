@@ -1,0 +1,1 @@
+ALTER TABLE "ask_log" ADD COLUMN "surface" text DEFAULT 'orbit' NOT NULL;

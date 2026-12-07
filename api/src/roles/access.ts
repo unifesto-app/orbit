@@ -74,6 +74,7 @@ export type StaffEnv = { Variables: Env["Variables"] & { actor: Actor } };
 // An App Review account (auth/review.ts) never gets past here, whatever it holds: no staff access is read for it and no
 // staff handler runs, so no audit row (signedIn before this has read its session and marked it active, as for anyone).
 // HQ's gets the route's sample answer if it has one (auth/review-demo.ts); every review account gets the same 404 otherwise.
+// POST /galaxy/assistant answers HQ's review account before this, from the Dashboard's sample (ask.ts).
 export const requireFeature = (db: Db, now: () => number, ...fs: StaffFeature[]) =>
   createMiddleware<StaffEnv>(async (c, next) => {
     const nothing = () => fail(c, 404, "notFound", "There's nothing here.");
