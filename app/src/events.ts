@@ -10,7 +10,7 @@ import { kindLabel, markOf } from './hosts.ts';
 import type { makeApi, Result } from './api.ts';
 import type { PlanEvent, PlanHost, Place } from './home/layout';
 import type { MediaItem } from './media';
-import { indiaDay, indiaWhen } from './status.ts';
+import { indiaDay, indiaWhen, statusEvent } from './status.ts';
 import type { StatusEvent } from './status';
 
 export type Wide = { source: ImageSourcePropType; edge: string };
@@ -114,16 +114,12 @@ export const toPlace = (c: PlaceCard): Host & { tile: CategorySlug } => ({
 
 // An agenda slot's time in India: "7:30 PM" on a one-day event, "Sat 9:00 AM" when it spans days.
 const slot = (at: string, sameDay: boolean) => indiaWhen(at).replace(sameDay ? /^.* · / : /^(\w+) \d+ \w+ · /, sameDay ? '' : '$1 ');
-const every = <T>(xs: readonly T[], has: (x: T) => boolean) => xs.length > 0 && xs.every(has);
 
 // `near` is whether discover put it near you (Home's plan reads it instead of an area list).
 export function toEvent(c: EventCard | PublicEvent, near?: boolean): Event {
   const t = c.tiers;
   const full = c as Partial<PublicEvent>;
-  const sums = every(t, (x) => x.quantity !== null && x.left !== null);
-  const opens = every(t, (x) => !!x.salesStartAt);
-  const closes = every(t, (x) => !!x.salesEndAt);
-  const at = (k: 'salesStartAt' | 'salesEndAt') => t.map((x) => Date.parse(x[k]!));
+  const { capacity, left, salesOpen, salesClose } = statusEvent(c); // the same sums the website's page uses
   return {
     id: c.id,
     slug: c.slug,
@@ -139,9 +135,9 @@ export function toEvent(c: EventCard | PublicEvent, near?: boolean): Event {
     cancelled: c.status === 'cancelled',
     // ponytail: null (a published event with no tickets) reads as free; the API can't publish one, so it's only a guard.
     pricePaise: c.pricePaise ?? 0,
-    ...(sums && { capacity: t.reduce((n, x) => n + x.quantity!, 0), left: t.reduce((n, x) => n + x.left!, 0) }),
-    ...(opens && { salesOpen: new Date(Math.min(...at('salesStartAt'))).toISOString() }),
-    ...(closes && { salesClose: new Date(Math.max(...at('salesEndAt'))).toISOString() }),
+    ...(capacity !== undefined && { capacity, left }),
+    ...(salesOpen && { salesOpen }),
+    ...(salesClose && { salesClose }),
     // Not `seats`: that's places one ticket takes (a team ticket), which the API has no field for yet.
     ...(t.length > 1 && { tiers: t.map((x) => ({ name: x.name, pricePaise: x.pricePaise, soldOut: x.left !== null && x.left <= 0 })) }),
     poster: { source: { uri: c.poster ?? '' }, ratio: '3:4' },
