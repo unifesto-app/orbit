@@ -3,7 +3,8 @@ FROM node:24-slim
 RUN corepack enable
 WORKDIR /repo
 COPY . .
-RUN pnpm install --frozen-lockfile --filter @orbit/console...
+# pnpm's package store is kept between builds, so a rebuilt image installs from disk instead of the network.
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store pnpm install --frozen-lockfile --store-dir /pnpm/store --filter @orbit/console...
 RUN pnpm --filter @orbit/console build
 ENV NODE_ENV=production PORT=3000
 EXPOSE 3000

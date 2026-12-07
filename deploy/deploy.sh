@@ -70,7 +70,7 @@ trap 'rm -f "$PACK"' EXIT
 COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --no-fflags -C "$ROOT" \
   --exclude=node_modules --exclude=.git --exclude='^./docs' --exclude='*.log' --exclude='.env*' \
   --exclude=.next --exclude=.expo --exclude=dist \
-  --exclude='^./app/ios' --exclude='^./app/android' --exclude='^./host/ios' --exclude='^./host/android' --exclude='^./.claude' --exclude=.DS_Store \
+  --exclude='^./app/ios' --exclude='^./app/android' --exclude='^./host/ios' --exclude='^./host/android' --exclude='^./hq/ios' --exclude='^./hq/android' --exclude='^./.claude' --exclude=.DS_Store \
   -czf "$PACK" .
 
 echo "==> deploying to $SERVER:$REMOTE_DIR"
