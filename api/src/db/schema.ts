@@ -948,7 +948,7 @@ export const inboxItems = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    app: text("app", { enum: ["orbit", "launch", "station", "crew"] }).notNull(),
+    app: text("app", { enum: ["orbit", "launch", "station", "crew", "hq"] }).notNull(),
     kind: text("kind").notNull(),
     type: text("type").notNull(),
     fromName: text("from_name").notNull(), // "Orbit", or the host's name
@@ -1024,7 +1024,7 @@ export const pushDevices = pgTable(
   {
     sessionId: uuid("session_id").primaryKey().references(() => sessions.id, { onDelete: "cascade" }),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    app: text("app", { enum: ["orbit", "launch", "station", "crew"] }).notNull(),
+    app: text("app", { enum: ["orbit", "launch", "station", "crew", "hq"] }).notNull(),
     platform: text("platform", { enum: ["ios", "android"] }).notNull(),
     env: text("env", { enum: ["sandbox", "production"] }).notNull(),
     token: text("token").notNull().unique(),

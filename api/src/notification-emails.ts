@@ -369,11 +369,23 @@ export function opensFor(kind: NoticeKind, data: Data = {}) {
   }
 }
 
+// HQ's inbox rows for the staff kinds: one short line each, where the email's line alone ("Role: Support. Reason: …")
+// wouldn't say what happened. The same data as the email; the audit log pointer stays in the email.
+const STAFF_INBOX: Partial<Record<NoticeKind, (d: Data) => string>> = {
+  staffGrantAdded: (d) => `Staff access given: ${list(d.roles ?? d.features)}. Reason: ${str(d.reason)}.`,
+  staffGrantStarted: (d) => `Staff access started: ${str(d.role ?? d.feature)}. Reason: ${str(d.reason)}.`,
+  staffGrantEnded: (d) => `Staff access ended: ${str(d.role ?? d.feature)}. Reason: ${str(d.reason)}.`,
+  staffRiskyAction: (d) => `Staff action: ${str(d.action)}. Reason: ${str(d.reason)}.`,
+  staffHeavyPaging: (d) => `Someone paged through ${str(d.pages)} pages of people today.`,
+  broadcastWaiting: (d) => `“${str(d.title)}” to ${str(d.audienceCount)} people is waiting for a second person.`,
+  providerFailing: (d) => `${d.channel === "push" ? "Push" : "Email"} is failing: ${str(d.failed)} of ${str(d.total)} failed in the last hour.`,
+};
+
 // `w`: Galaxy's inbox wording, if any. The sender stays the code's.
 export function inboxFor(kind: NoticeKind, data: Data = {}, w?: Wording | null) {
   const { subject, line } = words(kind, data);
   const base: { text: string; fromName: string; opens: ReturnType<typeof opensFor>; title?: string; body?: string } = {
-    text: w ? filled(kind, w.body, data) : line || subject,
+    text: w ? filled(kind, w.body, data) : (STAFF_INBOX[kind]?.(data) ?? (line || subject)),
     fromName: str(data.hostName) || "Orbit",
     opens: opensFor(kind, data),
   };

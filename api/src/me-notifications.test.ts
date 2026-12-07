@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { and, asc, eq, like } from "drizzle-orm";
 import sharp from "sharp";
 import { KINDS, type NoticeKind, PUSH_SWITCHES } from "@orbit/contract";
-import { deliveries, events, follows, hosts, inboxItems, notificationPrefs, pushDevices, sessions, users } from "./db/schema.ts";
+import { deliveries, events, follows, hosts, inboxItems, notificationPrefs, pushDevices, sessions, staffGrants, users } from "./db/schema.ts";
+import { inboxSample } from "./auth/review-demo.ts";
 import { pruneNotifications, releaseHeld } from "./notifications.ts";
 import { testApp } from "./testkit.ts";
 
@@ -323,6 +324,51 @@ test("inbox: pages of 30 newest first with a cursor, the app's unread count, rea
   assert.equal((await as(a)("POST", "/me/inbox/read", { app: "orbit" })).status, 204);
   assert.equal((await as(a)("GET", "/me/inbox?app=orbit")).body.unread, 0);
   assert.equal((await as(a)("GET", "/me/inbox?app=launch")).body.unread, 1);
+});
+
+test("HQ's inbox: staff only, checked now; HQ's review account gets its sample, other review accounts the 404", async () => {
+  const NOT_FOUND = { error: "notFound", message: "There's nothing here." };
+  const a = await join(), staff = await join(), hq = await join(), orbit = await join();
+  await t.db.update(users).set({ review: "hq" }).where(eq(users.id, hq.me.id));
+  await t.db.update(users).set({ review: "orbit" }).where(eq(users.id, orbit.me.id));
+  const row = (u: A, i: number) => ({ userId: u.me.id, app: "hq" as const, kind: "staffRiskyAction", type: "account", fromName: "Orbit", text: `s${i}`, dedupeKey: `hq-${u.me.id}-${i}`, createdAt: new Date(t.now() - i * MIN) });
+  await t.db.insert(inboxItems).values([row(a, 1), row(staff, 1), row(staff, 2), row(hq, 1), row(orbit, 1)]);
+  const box = (u: A) => as(u)("GET", "/me/inbox?app=hq");
+  const read = (u: A) => as(u)("POST", "/me/inbox/read", { app: "hq" });
+  const unread = async (u: A) => (await t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, u.me.id), eq(inboxItems.app, "hq")))).filter((i) => !i.readAt).length;
+
+  // No staff access: the 404 for both, and nothing marked read.
+  for (const u of [a, orbit]) {
+    assert.deepEqual([(await box(u)).status, (await box(u)).body], [404, NOT_FOUND]);
+    assert.deepEqual([(await read(u)).status, (await read(u)).body], [404, NOT_FOUND]);
+    assert.equal(await unread(u), 1);
+  }
+  // Other apps unchanged for them.
+  assert.equal((await as(a)("GET", "/me/inbox?app=orbit")).status, 200);
+  assert.equal((await as(a)("POST", "/me/inbox/read", { app: "launch" })).status, 204);
+
+  // A staff member reads theirs.
+  const [grant] = await t.db.insert(staffGrants).values({ userId: staff.me.id, roleId: t.roles.money, addedBy: staff.me.id, addedAt: new Date(t.now() - DAY), startsAt: new Date(t.now() - DAY) }).returning();
+  const mine = await box(staff);
+  assert.deepEqual([mine.status, mine.body.unread, mine.body.items.map((i: { text: string }) => i.text)], [200, 2, ["s1", "s2"]]);
+  assert.equal((await read(staff)).status, 204);
+  assert.equal(await unread(staff), 0);
+  // Their grant ends: refused again, though the rows are still theirs.
+  await t.db.update(staffGrants).set({ endedAt: new Date(t.now()) }).where(eq(staffGrants.id, grant!.id));
+  t.tick(1);
+  assert.deepEqual([(await box(staff)).status, (await box(staff)).body], [404, NOT_FOUND]);
+  assert.equal((await read(staff)).status, 404);
+
+  // HQ's review account: exactly the sample, whatever rows it has; its read writes nothing.
+  const sample = await box(hq);
+  assert.equal(sample.status, 200);
+  assert.deepEqual(sample.body, JSON.parse(JSON.stringify(inboxSample(t.now()))));
+  assert.equal(sample.body.unread, sample.body.items.filter((i: { read: boolean }) => !i.read).length);
+  assert.ok(sample.body.items.length >= 5 && sample.body.next === null);
+  assert.equal((await read(hq)).status, 204);
+  assert.equal((await as(hq)("POST", "/me/inbox/read", { app: "hq", ids: [sample.body.items[0].id] })).status, 204);
+  assert.equal(await unread(hq), 1);
+  assert.deepEqual((await box(hq)).body, sample.body);
 });
 
 test("inbox: each row's picture is read from what it opens, and only while that is public", async () => {

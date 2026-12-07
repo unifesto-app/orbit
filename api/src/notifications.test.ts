@@ -5,11 +5,12 @@ import { and, eq, sql } from "drizzle-orm";
 import { KINDS, type NoticeKind } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { NotSent } from "./auth/senders.ts";
-import { deliveries, inboxItems, pushDevices, sessions, users } from "./db/schema.ts";
+import { deliveries, inboxItems, pushDevices, sessions, staffGrants, users } from "./db/schema.ts";
 import type { Notice } from "./http.ts";
 import { emailFor, inboxFor, opensFor } from "./notification-emails.ts";
 import { checkProviders, pruneNotifications } from "./notifications.ts";
 import type { Device, Push, PushMessage } from "./push.ts";
+import { holdersOf, tell } from "./roles/access.ts";
 import { testApp } from "./testkit.ts";
 
 // Notifications PR 1 against a real database: notify's rows, the worker's sends and retries, and the wording.
@@ -435,6 +436,33 @@ test("wording: every called kind builds a subject, text and html; data is escape
   }
   assert.deepEqual(inboxFor("teamRemoved", SAMPLES.teamRemoved), { text: "You no longer have access to this team.", fromName: "Hyderabad Runners", opens: null });
   assert.deepEqual(inboxFor("hostVerified", SAMPLES.hostVerified).text, "Hyderabad Runners is verified");
+});
+
+test("staff kinds land in a holder's HQ inbox with their own line, opening nothing, and still email", async () => {
+  const a = await join(true);
+  await t.db.insert(staffGrants).values({ userId: a.me.id, roleId: t.roles.people, addedBy: a.me.id, addedAt: new Date(t.now() - DAY), startsAt: new Date(t.now() - DAY) });
+  assert.ok((await holdersOf(t.db, "people", new Date(t.now()))).includes(a.me.id));
+  await tell(t.notify, [a.me.id], "staffRiskyAction", SAMPLES.staffRiskyAction!);
+  const [item] = await inbox(a.me.id);
+  assert.deepEqual([item!.app, item!.kind, item!.type, item!.fromName, item!.text, item!.opens], ["hq", "staffRiskyAction", "account", "Orbit", "Staff action: people.suspend. Reason: Spam.", null]);
+  const sent = await rows("staffRiskyAction");
+  assert.deepEqual(sent.map((d) => [d.channel, d.status, d.target]), [["email", "queued", a.email]]); // no push row
+  await t.deliver();
+  assert.equal(mailed.filter((m) => m.to === a.email).length, 1);
+
+  // Every staff kind's line: short, plain, never the email's bare "Role: …" or an id.
+  const lines = {
+    staffGrantAdded: "Staff access given: Support, Finance. Reason: New hire.",
+    staffGrantStarted: "Staff access started: Support. Reason: New hire.",
+    staffGrantEnded: "Staff access ended: Support. Reason: Left.",
+    staffRiskyAction: "Staff action: people.suspend. Reason: Spam.",
+    staffHeavyPaging: "Someone paged through 200 pages of people today.",
+    broadcastWaiting: "“Doors open early” to 120 people is waiting for a second person.",
+    providerFailing: "Email is failing: 6 of 25 failed in the last hour.",
+  };
+  const data: Record<string, Record<string, unknown>> = { ...SAMPLES, broadcastWaiting: { title: "Doors open early", audienceCount: 120 }, providerFailing: { channel: "email", failed: 6, total: 25 } };
+  for (const [kind, text] of Object.entries(lines)) assert.deepEqual(inboxFor(kind as NoticeKind, data[kind]), { text, fromName: "Orbit", opens: null }, kind);
+  assert.equal(inboxFor("providerFailing", { channel: "push", failed: 5, total: 24 }).text, "Push is failing: 5 of 24 failed in the last hour.");
 });
 
 test("inbox rows open the app's screen with the id from the data, or nothing without it", () => {
