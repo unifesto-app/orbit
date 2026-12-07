@@ -83,7 +83,7 @@ Delete account: tap your initials on Home > Account > Sign-in > Delete account. 
 - Short description: Orbit’s work app for its own staff. Joining is by invite only.
 - Full description: as the App Store description above.
 - Store settings: App, category Business (saved 7 Dec 2026). Contact details: email hello@heyorbit.in, website
-  https://heyorbit.in, no phone. These publish straight away, so they wait on the owner's yes.
+  https://heyorbit.in, no phone (published 7 Dec 2026 on the owner's yes; these go live straight away).
 - Store listing saved as a draft (name, short and full description). The temporary name "in.heyorbit.hq
   (unreviewed)" goes once these changes are sent for review.
 - Feature graphic: `feature-graphic.png` (1024 by 500, 24-bit PNG), Take 1 on canvas
