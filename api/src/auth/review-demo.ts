@@ -34,6 +34,7 @@ const ACTIVE = [1180, 1215, 1162, 1240, 1298, 1376, 1331, 1204, 1189, 1252, 1287
 const BOOKINGS = [22, 31, 19, 27, 44, 58, 49, 24, 21, 30, 35, 52, 61, 46, 25, 28, 33, 47, 63, 55, 29, 26, 34, 39, 57, 66, 51, 31, 37, 42];
 const TICKET = 34_900; // paise: what an average booking paid, ₹349
 const SENDS = [1620, 1585, 1710, 1544, 1802, 1930, 1876, 1598, 1561, 1690, 1735, 1912, 1968, 1704, 1577, 1640, 1722, 1885, 1994, 1810, 1603, 1582, 1668, 1749, 1903, 1987, 1836, 1615, 1694, 1758];
+const FAILED = [41, 28, 63, 35, 72, 54, 47, 22, 39, 58, 31, 86, 44, 26, 61, 33, 49, 77, 52, 38, 24, 57, 29, 68, 45, 90, 36, 53, 21, 64]; // of SENDS, a day
 const OPENED = [2, 1, 0, 3, 1, 2, 0, 0, 1, 2, 1, 3, 0, 1, 2, 0, 1, 1, 2, 0, 0, 1, 3, 2, 1, 0, 1, 2, 1, 1];
 const CLOSED = [1, 2, 1, 0, 2, 1, 0, 0, 2, 1, 1, 2, 1, 0, 1, 0, 2, 1, 1, 1, 0, 0, 2, 3, 1, 1, 0, 1, 2, 0];
 
@@ -68,7 +69,7 @@ export function dashboardSample(at: number): DashboardStats {
   const revenue = series(at, BOOKINGS.map((n) => n * TICKET));
   const paid = weeksOf(revenue);
   const sends = series(at, SENDS);
-  const delivered = series(at, SENDS.map((n) => Math.round(n * 0.97))); // never more than were sent
+  const delivered = series(at, SENDS.map((n, i) => n - FAILED[i]!)); // never more than were sent
   return {
     // today, week and prevWeek read off each series, as the real answer's are (analytics.ts weeksOf).
     people: {

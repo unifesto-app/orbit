@@ -21,6 +21,7 @@ import { realPerson } from "./auth/review.ts";
 
 // A close in the board's log (pm/board.ts upsertTask): "KEY: OLD → NEW, …", the status change first when there is one,
 // from an open status to a closed one. Matched on what follows "KEY: ", so a key never reads as a status.
+// Built from today's status names: a status renamed in PM_STATUSES stops matching the log rows written under its old name.
 // ponytail: a note (add_note, "KEY: text") worded exactly as a close would count; a status column on pm_activity, if that matters.
 const CLOSE = `^(${PM_STATUSES.filter((s) => !PM_CLOSED.includes(s)).join("|")}) → (${PM_CLOSED.join("|")})(,|$)`;
 
@@ -70,14 +71,11 @@ export async function dashboardOf(db: Db, actor: Actor, user: User, at: number):
   }
   if (has("money")) body.revenue = await revenueDays(db, at);
   if (has("staff")) {
-    // The same test as activeFeatures (started, not ended), plus the platform owner whether or not they hold a grant.
+    // active: the same test as activeFeatures (started, not ended), plus the platform owner whether or not they hold a
+    // grant. invites: open as roles/rules.ts inviteOpen has it: not ended, not signed, not lapsed (INVITE_DAYS gone by).
     body.staff = await one(
-      sql`select count(*)::int as active from (select user_id from staff_grants where ended_at is null and starts_at is not null and starts_at <= ${ts(at)} union select id from users where platform_owner and deleted_at is null) p`,
+      sql`select (select count(*) from (select user_id from staff_grants where ended_at is null and starts_at is not null and starts_at <= ${ts(at)} union select id from users where platform_owner and deleted_at is null) p)::int as active, (select count(*) from staff_invites where ended_at is null and signed_at is null and invited_at > ${ts(at - INVITE_DAYS * 86_400_000)})::int as invites`,
     );
-    // Open as roles/rules.ts inviteOpen has it: not ended, not signed, and not lapsed (lapsed once INVITE_DAYS have passed).
-    body.staff!.invites = (
-      await one<{ n: number }>(sql`select count(*)::int as n from staff_invites where ended_at is null and signed_at is null and invited_at > ${ts(at - INVITE_DAYS * 86_400_000)}`)
-    ).n;
   }
   if (has("platform")) {
     // Email and push tried (sent, delivered, failed) a day, and of them not failed.

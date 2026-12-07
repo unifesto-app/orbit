@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { testApp } from "./testkit.ts";
-import { upsertTask } from "./pm/board.ts";
+import { addNote, upsertTask } from "./pm/board.ts";
 import { activity, auditLog, bookings, deliveries, documents, eventRequests, events, follows, hosts, payments, payoutAccounts, payouts, pmTasks, pmTracks, refunds, reports, signatures, staffGrants, staffInvites, supportThreads, teamRoles, ticketTypes, users, visit } from "./db/schema.ts";
 
 let t: Awaited<ReturnType<typeof testApp>>;
@@ -547,6 +547,17 @@ test("18 tickets: any staff; open now, opened and closed a day from the board's 
   const dc = dayDelta(c.closed, e.closed);
   assert.deepEqual([dc[ist(late.getTime())], dc[ist(mid.getTime())]], [1, 1]);
   assert.equal(e.open - c.open, -2);
+  // opened at the same edge
+  const [o1, o2] = [k(), k()];
+  await upsertTask(t.db, { key: o1, track: "TK", title: "O1", status: "NEXT" } as any, actor, late.getTime());
+  await upsertTask(t.db, { key: o2, track: "TK", title: "O2", status: "NEXT" } as any, actor, mid.getTime());
+  const f = (await dash(u)).tickets;
+  const dop = dayDelta(e.opened, f.opened);
+  assert.deepEqual([dop[ist(late.getTime())], dop[ist(mid.getTime())]], [1, 1]);
+  // The known gap (ponytail in dashboard.ts): a note worded as a close counts as one.
+  await addNote(t.db, actor, "NEXT → DONE", o1, t.now());
+  await addNote(t.db, actor, "looks done to me", o1, t.now());
+  assert.equal(dayDelta(f.closed, (await dash(u)).tickets.closed)[today], 1);
 });
 
 test("19 staff.invites: Staff only; open as the invite list has it, lapsed, ended and signed left out", async () => {
@@ -564,3 +575,27 @@ test("19 staff.invites: Staff only; open as the invite list has it, lapsed, ende
   assert.equal((await dash(s)).staff.invites - a, 2);
 });
 const withFeature = async (f: string) => { const u = await join(); await give(u, f); return u; };
+
+test("20 the 30-day window starts at IST midnight 29 days back, for sends and tickets", async () => {
+  const u = await join();
+  await give(u, "platform");
+  const start = M() - 29 * DAY, before = new Date(start - 1000), first = new Date(start);
+  const a = await dash(u);
+  const send = (createdAt: Date) =>
+    t.db.insert(deliveries).values({ kind: "accountLifted", channel: "email", target: "x@example.com", dedupeKey: randomUUID(), payload: {}, status: "sent", runAt: createdAt, createdAt });
+  await send(before);
+  await send(first);
+  await t.db.insert(pmTracks).values({ key: "TW", name: "TW" }).onConflictDoNothing();
+  const actor = { label: "Test", userId: u.me.id };
+  for (const [i, at] of [before, first].entries()) {
+    const key = `TW${randomUUID().slice(0, 8)}`;
+    await upsertTask(t.db, { key, track: "TW", title: `W${i}`, status: "NEXT" } as any, actor, at.getTime());
+    await upsertTask(t.db, { key, status: "DONE" } as any, actor, at.getTime());
+  }
+  const b = await dash(u);
+  assert.equal(b.sends.days[0].day, ist(start));
+  for (const [x, y] of [[a.sends.days, b.sends.days], [a.tickets.opened, b.tickets.opened], [a.tickets.closed, b.tickets.closed]]) {
+    assert.equal(y[0].count - x[0].count, 1); // the row at 00:00 IST, not the one a second before
+    assert.equal(sum(y) - sum(x), 1);
+  }
+});
