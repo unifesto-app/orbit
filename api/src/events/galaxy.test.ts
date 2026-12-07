@@ -217,3 +217,43 @@ test("kind details read publicly by category; staff edit them in Galaxy, logged,
   assert.equal(refused.status, 403);
   assert.equal(refused.body.error, "ownHost");
 });
+
+test("?q= finds by part of a title in any case or by exact slug, narrowed by status and host; no match is empty", async () => {
+  const a = await join(), st = await staff();
+  const h = await start(a), h2 = await start(a);
+  const mk = async (host: string, title: string) => (await as(a)("POST", `/hosts/${host}/events`, { title })).body as { id: string; slug: string };
+  const m1 = await mk(h.id, "Zyxwv Lantern Quiz"), m2 = await mk(h2.id, "Zyxwv Lantern Slam");
+  await mk(h.id, "50%_off Zyxwv");
+  const ids = async (qs: string) => {
+    const r = await as(st)("GET", `/galaxy/events?${qs}`);
+    assert.equal(r.status, 200, qs);
+    return { ids: r.body.events.map((x: any) => x.id).sort(), total: r.body.total as number };
+  };
+  assert.deepEqual((await ids("q=zYXWV%20lantern")).ids, [m1.id, m2.id].sort());
+  assert.deepEqual(await ids(`q=${encodeURIComponent(m1.slug.toUpperCase())}`), { ids: [m1.id], total: 1 });
+  assert.deepEqual(await ids("q=qqqqnomatch"), { ids: [], total: 0 });
+  assert.deepEqual((await ids(`q=lantern&host=${h2.id}`)).ids, [m2.id]);
+  assert.deepEqual(await ids("q=lantern&status=published"), { ids: [], total: 0 });
+  assert.equal((await ids("q=lantern&status=draft")).total, 2);
+  // % and _ are literal.
+  assert.deepEqual(await ids("q=%25%25"), { ids: [], total: 0 });
+  assert.equal((await ids("q=0%25_o")).total, 1);
+  // 1 char is refused; whitespace only is no q.
+  const one = await as(st)("GET", "/galaxy/events?q=z");
+  assert.equal(one.status, 400);
+  assert.equal(one.body.error, "invalid");
+  assert.equal((await as(st)("GET", "/galaxy/events?q=%20%20")).status, 200);
+  assert.equal((await ids("q=%20%20")).total, (await ids("")).total);
+  assert.equal((await as(st)("GET", "/galaxy/events?q=%20z%20")).status, 400);
+  // Not logged.
+  assert.equal((await t.db.select().from(auditLog).where(eq(auditLog.actorId, st.me.id))).length, 0);
+});
+
+test("?q= is for holders of Hosts only", async () => {
+  const s = await join();
+  await t.db.insert(staffGrants).values({ userId: s.me.id, roleId: t.roles.queues, addedBy: s.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  assert.equal((await as(s)("GET", "/galaxy/events?q=open")).status, 404);
+  const m = await join();
+  await t.db.insert(staffGrants).values({ userId: m.me.id, roleId: t.roles.money, addedBy: m.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  assert.equal((await as(m)("GET", "/galaxy/events?q=open")).status, 404);
+});

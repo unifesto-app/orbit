@@ -1,14 +1,23 @@
 // Search's logic, pure for Node's tests (search.test.ts); the screen is app/(in)/(staff)/(tabs)/search.tsx. One typed
 // line fans out to the Galaxy reads this staff member's features open (their gates in api/src), each with the query
 // key Galaxy's own pages use, and the answers come back as rows grouped by kind.
-import { readPhone, type PaymentList, type Staff, type StaffBooking, type StaffFeature } from '@orbit/contract';
+import {
+  readPhone,
+  SUPPORT_APP_LABELS,
+  type PaymentList,
+  type Staff,
+  type StaffBooking,
+  type StaffEvents,
+  type StaffFeature,
+  type StaffSupportList,
+} from '@orbit/contract';
 
 import { initials } from './account.ts';
-import { rupees } from './format.ts';
+import { dayLabel, rupees } from './format.ts';
 
-export type Kind = 'people' | 'hosts' | 'bookings' | 'payments';
-export const KINDS: readonly Kind[] = ['people', 'hosts', 'bookings', 'payments'];
-export const KIND_TITLE: Record<Kind, string> = { people: 'People', hosts: 'Hosts', bookings: 'Bookings', payments: 'Payments' };
+export type Kind = 'people' | 'hosts' | 'events' | 'bookings' | 'payments' | 'support';
+export const KINDS: readonly Kind[] = ['people', 'hosts', 'events', 'bookings', 'payments', 'support'];
+export const KIND_TITLE: Record<Kind, string> = { people: 'People', hosts: 'Hosts', events: 'Events', bookings: 'Bookings', payments: 'Payments', support: 'Support' };
 
 /** What the line looks like: a Razorpay id, an Orbit id, an email, an Indian phone number, or else a name (or a host's link). */
 export type Shape = 'razorpay' | 'uuid' | 'email' | 'phone' | 'name';
@@ -24,9 +33,11 @@ export function shapeOf(q: string): Shape {
 // The platform owner holds every feature, whatever the list says.
 const has = (staff: Staff, f: StaffFeature) => staff.owner || staff.features.includes(f);
 
+// The feature each kind's route is gated on; People is also Staff's (kindsFor).
+const GATE: Record<Kind, StaffFeature> = { people: 'people', hosts: 'hosts', events: 'hosts', bookings: 'money', payments: 'money', support: 'queues' };
+
 /** The chips: the kinds this person can search at all. People is also Staff's, by an exact phone or email. */
-export const kindsFor = (staff: Staff): Kind[] =>
-  KINDS.filter((k) => (k === 'people' ? has(staff, 'people') || has(staff, 'staff') : has(staff, k === 'hosts' ? 'hosts' : 'money')));
+export const kindsFor = (staff: Staff): Kind[] => KINDS.filter((k) => has(staff, GATE[k]) || (k === 'people' && has(staff, 'staff')));
 
 /** One API read. */
 export type Read = { kind: Kind; path: string };
@@ -43,8 +54,8 @@ export function readsFor(staff: Staff, q: string): { reads: Read[]; why?: NoRead
     shape === 'razorpay' || shape === 'uuid'
       ? has(staff, 'money')
       : shape === 'name'
-        ? has(staff, 'people') || has(staff, 'hosts') || has(staff, 'money')
-        : has(staff, 'people') || has(staff, 'staff');
+        ? has(staff, 'people') || has(staff, 'hosts') || has(staff, 'money') || has(staff, 'queues')
+        : has(staff, 'people') || has(staff, 'staff') || has(staff, 'queues');
   return { reads, why: can ? 'short' : 'access' };
 }
 
@@ -68,11 +79,15 @@ function readsOf(staff: Staff, q: string): Read[] {
     reads.push({ kind: 'people', path: `/galaxy/people?q=${e}` });
   // GET /galaxy/hosts: a name or a link, 2+; a phone or email names no host.
   if (has(staff, 'hosts') && !exact && t.length >= 2) reads.push({ kind: 'hosts', path: `/galaxy/hosts?q=${e}` });
+  // GET /galaxy/events: Hosts, a title or a link, 2+.
+  if (has(staff, 'hosts') && !exact && t.length >= 2) reads.push({ kind: 'events', path: `/galaxy/events?q=${e}` });
   // GET /galaxy/bookings: Money, 3+; by person needs People too (else 403 needsPeople). A name is also an event title.
   if (has(staff, 'money') && t.length >= 3) {
     if (has(staff, 'people')) reads.push({ kind: 'bookings', path: `/galaxy/bookings?person=${e}` });
     if (!exact) reads.push({ kind: 'bookings', path: `/galaxy/bookings?event=${e}` });
   }
+  // GET /galaxy/support: Queues, a person's threads by contact or by name (3+).
+  if (has(staff, 'queues') && (exact || t.length >= 3)) reads.push({ kind: 'support', path: `/galaxy/support?q=${e}` });
   return reads;
 }
 
@@ -85,9 +100,12 @@ export type FoundHost = { id: string; slug: string; name: string; city: string |
 export type Row = { kind: Kind; id: string; face: string; title: string; sub: string; value: string; href: string };
 
 const year = (iso: string) => iso.slice(0, 4);
+// India's day of a moment, as "13 Dec".
+const istDay = (iso: string) => dayLabel(new Date(Date.parse(iso) + 330 * 60_000).toISOString().slice(0, 10));
 const tickets = (n: number) => `${n} ticket${n === 1 ? '' : 's'}`;
 const BOOKING_WORD: Record<StaffBooking['status'], string> = { confirmed: '', cancelled: 'Cancelled', cancelledByHost: 'Cancelled by host' };
 const HOST_WORD: Record<string, string> = { live: 'Live', paused: 'Paused', suspended: 'Suspended', archived: 'Archived' };
+const SUPPORT_WORD: Record<string, string> = { open: 'Open', answered: 'Answered', closed: 'Closed' };
 
 /** One read's answer as rows (an answer of an unexpected shape reads as none). */
 export function rowsOf(kind: Kind, data: unknown): Row[] {
@@ -105,6 +123,12 @@ export function rowsOf(kind: Kind, data: unknown): Row[] {
         sub: [`@${h.slug}`, h.city].filter(Boolean).join(' · '),
         value: h.status === 'live' && h.verified ? 'Verified' : (HOST_WORD[h.status] ?? h.status), href: `/hosts/${id(h.id)}`,
       }));
+    case 'events':
+      return ((data as StaffEvents | null)?.events ?? []).map((v) => ({
+        kind: 'events', id: v.id, face: initials(v.title), title: v.title,
+        sub: [v.host.name, v.startsAt && istDay(v.startsAt)].filter(Boolean).join(' · '),
+        value: v.status === 'draft' ? 'Draft' : v.status === 'cancelled' ? 'Cancelled' : tickets(v.sold), href: `/events/${id(v.id)}`,
+      }));
     case 'bookings':
       // Galaxy has no booking page: a paid one opens its payment, a free one the bookings list. No query on it: Galaxy's
       // page ignores one, and a typed phone or email must not sit in the browser's history.
@@ -119,6 +143,13 @@ export function rowsOf(kind: Kind, data: unknown): Row[] {
         kind: 'payments', id: p.id, face: initials(p.userName), title: p.razorpayPaymentId ?? p.razorpayOrderId,
         sub: [p.userName, p.eventTitle ?? p.hostName, p.status].filter(Boolean).join(' · '),
         value: rupees(p.amountPaise), href: `/money/payments/${id(p.id)}`,
+      }));
+    case 'support':
+      // No phone or email on the row, masked or not: the name and what they wrote say whose it is.
+      return ((data as StaffSupportList | null)?.threads ?? []).map((t) => ({
+        kind: 'support', id: t.id, face: initials(t.person.name), title: [t.person.name ?? 'No name', t.preview].filter(Boolean).join(' · '),
+        sub: `${SUPPORT_APP_LABELS[t.app]} · ${istDay(t.updatedAt)}`,
+        value: SUPPORT_WORD[t.status] ?? t.status, href: `/support/${id(t.id)}`,
       }));
   }
 }
@@ -162,7 +193,7 @@ export function splitHit(title: string, q: string): [string, string, string] {
 // ---------- Recent ----------
 export type Recent = { q: string; kind: string };
 export const RECENT_CAP = 8;
-const SINGULAR: Record<Kind, string> = { people: 'Person', hosts: 'Host', bookings: 'Booking', payments: 'Payment' };
+const SINGULAR: Record<Kind, string> = { people: 'Person', hosts: 'Host', events: 'Event', bookings: 'Booking', payments: 'Payment', support: 'Support' };
 
 /** What a past search was, as Recent shows it: a payment, or for a name the kind of its first hit. */
 export function recentKind(q: string, groups: Group[]): string {

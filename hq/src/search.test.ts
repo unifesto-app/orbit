@@ -18,18 +18,19 @@ test('shapeOf tells a Razorpay id, an email, a phone and a name apart', () => {
   assert.equal(shapeOf('0f8fad5b-d9cb-469f-a165-70867728950e'), 'uuid');
 });
 
-test('a name: People, Hosts, and Bookings by person and by event', () => {
+test('a name: People, Hosts, Events, and Bookings by person and by event', () => {
   assert.deepEqual(paths(staff(['people', 'hosts', 'money']), 'Riya'), [
     '/galaxy/people?q=Riya',
     '/galaxy/hosts?q=Riya',
+    '/galaxy/events?q=Riya',
     '/galaxy/bookings?person=Riya',
     '/galaxy/bookings?event=Riya',
   ]);
 });
 
 test('the owner holds every feature', () => {
-  assert.equal(paths(staff([], true), 'Riya').length, 4);
-  assert.deepEqual(kindsFor(staff([], true)), ['people', 'hosts', 'bookings', 'payments']);
+  assert.equal(paths(staff([], true), 'Riya').length, 6);
+  assert.deepEqual(kindsFor(staff([], true)), ['people', 'hosts', 'events', 'bookings', 'payments', 'support']);
 });
 
 test('bookings by person need People: Money alone searches by event only', () => {
@@ -37,8 +38,8 @@ test('bookings by person need People: Money alone searches by event only', () =>
   assert.deepEqual(paths(staff(['money']), 'riya@example.com'), []);
 });
 
-test('a short name: Hosts from 2 characters, People and Bookings from 3', () => {
-  assert.deepEqual(paths(staff(['people', 'hosts', 'money']), 'ri'), ['/galaxy/hosts?q=ri']);
+test('a short name: Hosts and Events from 2 characters, People and Bookings from 3', () => {
+  assert.deepEqual(paths(staff(['people', 'hosts', 'money']), 'ri'), ['/galaxy/hosts?q=ri', '/galaxy/events?q=ri']);
   assert.deepEqual(paths(staff(['people', 'hosts', 'money']), 'r'), []);
 });
 
@@ -64,7 +65,7 @@ const booking = (id: string, status = 'confirmed') => ({
 });
 
 test('groups: bookings from two reads merge without repeats, a kind whose reads all failed says so', () => {
-  const [, hosts, byPerson, byEvent] = readsFor(staff(['people', 'hosts', 'money']), 'Riya').reads;
+  const [, hosts, , byPerson, byEvent] = readsFor(staff(['people', 'hosts', 'money']), 'Riya').reads;
   const groups = groupsOf([
     { read: readsFor(staff(['people']), 'Riya').reads[0]!, data: null },
     { read: hosts!, data: [] },
@@ -139,4 +140,72 @@ test('recentKind: a payment, or a name’s first hit', () => {
   assert.equal(recentKind('pay_1', []), 'Payment');
   assert.equal(recentKind('Riya', [{ kind: 'people', rows: [] }, { kind: 'bookings', rows: [{} as never] }]), 'Booking');
   assert.equal(recentKind('Riya', []), 'Name');
+});
+
+// ---------- Events and Support ----------
+test('Hosts alone reads hosts and events for a name, nothing for a phone', () => {
+  assert.deepEqual(paths(staff(['hosts']), 'Riya'), ['/galaxy/hosts?q=Riya', '/galaxy/events?q=Riya']);
+  assert.deepEqual(paths(staff(['hosts']), '9876543210'), []);
+  assert.deepEqual(paths(staff(['hosts']), 'riya@example.com'), []);
+});
+
+test('Queues alone reads support only: a name of 3+, an exact phone or email; not 2 characters or a Razorpay id', () => {
+  const q = staff(['queues']);
+  assert.deepEqual(paths(q, 'Riya'), ['/galaxy/support?q=Riya']);
+  assert.deepEqual(paths(q, '+91 98765 43210'), ['/galaxy/support?q=%2B91%2098765%2043210']);
+  assert.deepEqual(paths(q, 'riya@example.com'), ['/galaxy/support?q=riya%40example.com']);
+  assert.deepEqual(paths(q, 'ri'), []);
+  assert.equal(why(q, 'ri'), 'short');
+  assert.deepEqual(paths(q, 'pay_N8x2LqT4'), []);
+  assert.equal(why(q, 'pay_N8x2LqT4'), 'access');
+  assert.deepEqual(kindsFor(q), ['support']);
+});
+
+test('with every feature, the reads go in order', () => {
+  const all = staff(['people', 'hosts', 'money', 'queues']);
+  assert.deepEqual(readsFor(all, 'Riya').reads.map((r) => r.kind), ['people', 'hosts', 'events', 'bookings', 'bookings', 'support']);
+  assert.deepEqual(readsFor(all, '9876543210').reads.map((r) => r.kind), ['people', 'bookings', 'support']);
+});
+
+const ev = (over = {}) => ({ id: 'e1', title: 'Open Mic Night', status: 'published', startsAt: '2026-12-13T20:00:00Z', host: { id: 'h', name: 'Loft' }, sold: 2, ...over });
+const th = (over = {}) => ({
+  id: 't/1', app: 'orbit', status: 'open', updatedAt: '2026-12-13T20:00:00Z', preview: 'Where is my ticket?',
+  person: { id: 'u', name: 'Riya Sharma', phone: '+91 ••••••3210', email: 'r•••@example.com' }, ...over,
+});
+const rows = (kind: 'events' | 'support', data: unknown) => groupsOf([{ read: { kind, path: '' }, data }])[0]!.rows;
+
+test('event rows: host and India’s day, value by status, href encoded', () => {
+  const [row] = rows('events', { events: [ev()] });
+  assert.deepEqual(row, { kind: 'events', id: 'e1', face: 'ON', title: 'Open Mic Night', sub: 'Loft · 14 Dec', value: '2 tickets', href: '/events/e1' });
+  assert.equal(rows('events', { events: [ev({ startsAt: null })] })[0]!.sub, 'Loft');
+  assert.equal(rows('events', { events: [ev({ status: 'draft' })] })[0]!.value, 'Draft');
+  assert.equal(rows('events', { events: [ev({ status: 'cancelled' })] })[0]!.value, 'Cancelled');
+  assert.equal(rows('events', { events: [ev({ sold: 1 })] })[0]!.value, '1 ticket');
+  assert.equal(rows('events', { events: [ev({ id: 'a/b' })] })[0]!.href, '/events/a%2Fb');
+});
+
+test('support rows: name and preview, the app and day, status word, no contact', () => {
+  const [row] = rows('support', { threads: [th()] });
+  assert.equal(row!.title, 'Riya Sharma · Where is my ticket?');
+  assert.equal(row!.sub, 'Orbit · 14 Dec');
+  assert.equal(row!.value, 'Open');
+  assert.equal(row!.href, '/support/t%2F1');
+  assert.equal(row!.kind, 'support');
+  assert.ok(!/3210|example/.test(JSON.stringify(row)));
+  assert.equal(rows('support', { threads: [th({ preview: '' })] })[0]!.title, 'Riya Sharma');
+  assert.equal(rows('support', { threads: [th({ person: { id: 'u', name: null, phone: null, email: null } })] })[0]!.title, 'No name · Where is my ticket?');
+  assert.equal(rows('support', { threads: [th({ app: 'launch', status: 'answered' })] })[0]!.sub, 'Event Partner · 14 Dec');
+  assert.equal(rows('support', { threads: [th({ app: 'station', status: 'closed' })] })[0]!.value, 'Closed');
+});
+
+test('events and support in groups: KINDS order; an odd shape is no rows; recentKind', () => {
+  const r = (kind: 'events' | 'support' | 'people' | 'hosts', data: unknown) => ({ read: { kind, path: '' }, data });
+  const groups = groupsOf([r('support', { threads: [th()] }), r('events', { events: [ev()] }), r('hosts', [])]);
+  assert.deepEqual(groups.map((g) => g.kind), ['hosts', 'events', 'support']);
+  for (const bad of [[], null]) {
+    assert.deepEqual(rows('events', bad), []);
+    assert.deepEqual(rows('support', bad), []);
+  }
+  assert.equal(recentKind('Riya', [{ kind: 'events', rows: [{} as never] }]), 'Event');
+  assert.equal(recentKind('Riya', [{ kind: 'support', rows: [{} as never] }]), 'Support');
 });

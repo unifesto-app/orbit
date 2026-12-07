@@ -1,4 +1,18 @@
-import { type DashboardStats, type DayCount, type InboxPage, type NoticeKind, PAYMENT_STATUSES, type PaymentList, type PaymentRow, type StaffBooking } from "@orbit/contract";
+import {
+  type DashboardStats,
+  type DayCount,
+  EVENT_STATUSES,
+  type InboxPage,
+  type NoticeKind,
+  PAYMENT_STATUSES,
+  type PaymentList,
+  type PaymentRow,
+  type StaffBooking,
+  type StaffEvents,
+  type StaffSupportRow,
+  SUPPORT_STATUSES,
+  type SupportApp,
+} from "@orbit/contract";
 import { last30, weeksOf } from "../analytics.ts";
 import { isUuid, pageOf } from "../http.ts";
 import { inboxFor } from "../notification-emails.ts";
@@ -68,7 +82,7 @@ export function dashboardSample(at: number): DashboardStats {
   } satisfies Full<DashboardStats>;
 }
 
-// ---------- Search: one made-up cast for People, Hosts, Bookings and Payments ----------
+// ---------- Search: one made-up cast for People, Hosts, Events, Bookings, Payments and Support ----------
 // Fixed ids so every row points at the others, times relative to now. Phones are +91 00000…, which no real number is
 // (so the sample reads any 10 digits, where the real search reads only 6 to 9 first); emails @example.com; Razorpay ids
 // say Demo. Each sample filters as its route does and answers in its shape, for someone holding all six features.
@@ -101,12 +115,14 @@ const HOSTS = [
   { id: uuid(203), slug: "demo-lantern-jam-club", name: "Lantern Jam Club", city: "Hyderabad", status: "live", verified: true, plan: "5+0" },
   { id: uuid(204), slug: "demo-monsoon-courts", name: "Monsoon Courts", city: "Pune", status: "live", verified: true, plan: "5+0" },
 ] as const;
-// Each with its one ticket type.
+// Each with its one ticket type. `created` hours ago, starting `starts` hours from now (a draft has no start yet). The
+// draft has no bookings, so the status filter has one of each to show.
 const EVENTS = [
-  { id: uuid(301), hostId: uuid(203), title: "Lantern Jam Night", ticketTypeId: uuid(401), ticketTypeName: "General", pricePaise: 49_900 },
-  { id: uuid(302), hostId: uuid(202), title: "Marigold Open Mic", ticketTypeId: uuid(402), ticketTypeName: "Front rows", pricePaise: 29_900 },
-  { id: uuid(303), hostId: uuid(201), title: "Pebble Sunrise 5K", ticketTypeId: uuid(403), ticketTypeName: "Runner", pricePaise: 19_900 },
-];
+  { id: uuid(301), hostId: uuid(203), slug: "demo-lantern-jam-night", title: "Lantern Jam Night", status: "published", created: 300, starts: 52, ticketTypeId: uuid(401), ticketTypeName: "General", pricePaise: 49_900 },
+  { id: uuid(302), hostId: uuid(202), slug: "demo-marigold-open-mic", title: "Marigold Open Mic", status: "published", created: 400, starts: 100, ticketTypeId: uuid(402), ticketTypeName: "Front rows", pricePaise: 29_900 },
+  { id: uuid(303), hostId: uuid(201), slug: "demo-pebble-sunrise-5k", title: "Pebble Sunrise 5K", status: "published", created: 500, starts: 170, ticketTypeId: uuid(403), ticketTypeName: "Runner", pricePaise: 19_900 },
+  { id: uuid(304), hostId: uuid(204), slug: "demo-monsoon-doubles-ladder", title: "Monsoon Doubles Ladder", status: "draft", created: 20, starts: null, ticketTypeId: uuid(404), ticketTypeName: "Pair", pricePaise: 39_900 },
+] as const;
 // Newest first, each after its person signed up. Each paid or refunded one made a booking (a refunded one's is
 // cancelled 2 hours later, and the refund settled an hour after that); a failed one none.
 const PAYMENTS = [
@@ -203,13 +219,69 @@ export function paymentsSample(at: number, query: Query = {}) {
   return { payments: rows.slice(offset, offset + limit), total: rows.length, page, pageSize: limit } satisfies PaymentList;
 }
 
+// GET /galaxy/events?status=&host=&q=&page= (events/galaxy.ts): `q` (2+) any part of the title or an exact slug; newest
+// first. `sold` is confirmed tickets: a paid payment's booking (a refunded one's is cancelled).
+export function eventsSample(at: number, query: Query = {}) {
+  const { page, limit, offset } = pageOf(query.page);
+  const { status, host } = query, q = (query.q ?? "").trim();
+  const rows =
+    q.length === 1 // the real one's 400
+      ? []
+      : EVENTS.filter(
+          (e) =>
+            (!status || !(EVENT_STATUSES as readonly string[]).includes(status) || e.status === status) &&
+            (!host || !isUuid(host) || e.hostId === host) &&
+            (!q || has(e.title, q) || e.slug === q.toLowerCase()),
+        )
+          .sort((a, b) => a.created - b.created)
+          .map((e) => {
+            const h = HOSTS.find((x) => x.id === e.hostId)!;
+            return {
+              id: e.id, slug: e.slug, title: e.title, status: e.status, startsAt: e.starts === null ? null : ago(at, -e.starts), city: h.city,
+              createdAt: ago(at, e.created), host: { id: h.id, name: h.name },
+              sold: PAYMENTS.filter((p) => p.eventId === e.id && p.status === "paid").reduce((n, p) => n + p.quantity, 0),
+            };
+          });
+  return { events: rows.slice(offset, offset + limit), total: rows.length, page, pageSize: limit } satisfies StaffEvents;
+}
+
+// Help threads, newest first, each `hours` since its last message. Made-up words about tickets, refunds and hosting.
+const SUPPORT: { id: string; userId: string; app: SupportApp; status: StaffSupportRow["status"]; hours: number; preview: string }[] = [
+  { id: uuid(701), userId: uuid(101), app: "orbit", status: "open", hours: 2, preview: "The QR on my ticket won't open at the gate. Can you send it again?" },
+  { id: uuid(702), userId: uuid(106), app: "station", status: "open", hours: 5, preview: "Can I hold a court every Sunday morning for a regular game?" },
+  { id: uuid(703), userId: uuid(104), app: "launch", status: "answered", hours: 9, preview: "How do I add a second ticket type before I publish my event?" },
+  { id: uuid(704), userId: uuid(102), app: "orbit", status: "closed", hours: 40, preview: "My refund for the cancelled show hasn't reached my account yet." },
+];
+const PREVIEW = 140; // support.ts cuts the last message to this
+// As maskContact (roles/access.ts) masks a contact; not imported, since access.ts imports this file.
+const mask = (c: string) => (c.startsWith("+") ? `+91 ••••••${c.slice(-4)}` : c.includes("@") ? `${c[0]}•••@${c.split("@")[1]}` : c);
+
+// GET /galaxy/support?status=&q= (support.ts): no q, up to 200 in one status (open unless given); with q (3+), up to 20
+// of the people found by exact phone or email or by name, in every status unless one is given. Contacts masked.
+export function supportSample(at: number, query: Query = {}) {
+  const { status } = query, q = query.q?.trim();
+  if (status !== undefined && !(SUPPORT_STATUSES as readonly string[]).includes(status)) return { threads: [] }; // the real one's 400
+  if (q !== undefined && q.length < 3) return { threads: [] }; // the real one's 400
+  const phone = q ? phoneOf(q) : null;
+  const threads: StaffSupportRow[] = SUPPORT.flatMap((t) => {
+    const u = PEOPLE.find((x) => x.id === t.userId)!;
+    const found = q === undefined ? t.status === (status ?? "open") : (!status || t.status === status) && (phone ? u.phone === phone : q.includes("@") ? u.email === q.toLowerCase() : has(u.name, q));
+    if (!found) return [];
+    const person = { id: u.id, name: u.name, phone: u.phone && mask(u.phone), email: u.email && mask(u.email) };
+    return [{ id: t.id, app: t.app, status: t.status, updatedAt: ago(at, t.hours), preview: t.preview.slice(0, PREVIEW), person }];
+  });
+  return { threads: threads.slice(0, q === undefined ? 200 : 20) };
+}
+
 // By method and the route's pattern as registered ("GET /galaxy/dashboard"; hono/route routePath), each given the
 // request's query. A Map, so no key reaches Object's own properties. Home reads the Dashboard; Search reads People,
-// Hosts, Bookings and Payments.
+// Hosts, Events, Bookings, Payments and Support.
 export const SAMPLES: ReadonlyMap<string, (at: number, query?: Query) => unknown> = new Map<string, (at: number, query?: Query) => unknown>([
   ["GET /galaxy/dashboard", dashboardSample],
   ["GET /galaxy/people", peopleSample],
   ["GET /galaxy/hosts", hostsSample],
+  ["GET /galaxy/events", eventsSample],
   ["GET /galaxy/bookings", bookingsSample],
   ["GET /galaxy/money/payments", paymentsSample],
+  ["GET /galaxy/support", supportSample],
 ]);
