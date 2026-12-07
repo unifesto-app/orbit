@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { testApp } from "./testkit.ts";
-import { activity, auditLog, bookings, documents, eventRequests, events, follows, hosts, payments, payoutAccounts, payouts, pmTasks, pmTracks, refunds, reports, signatures, staffGrants, supportThreads, teamRoles, ticketTypes, users, visit } from "./db/schema.ts";
+import { upsertTask } from "./pm/board.ts";
+import { activity, auditLog, bookings, deliveries, documents, eventRequests, events, follows, hosts, payments, payoutAccounts, payouts, pmTasks, pmTracks, refunds, reports, signatures, staffGrants, staffInvites, supportThreads, teamRoles, ticketTypes, users, visit } from "./db/schema.ts";
 
 let t: Awaited<ReturnType<typeof testApp>>;
 const DAY = 86_400_000, HOUR = 3_600_000, IST = 330 * 60_000;
@@ -74,19 +75,20 @@ test("1 gates: 401, 404, and each feature opens only its blocks, each read audit
   };
   const withOnly = async (f: string) => { const u = await join(); await give(u, f); return u; };
   const q = await withOnly("queues");
-  assert.deepEqual(await keys(q), ["waiting"]); // tickets: any staff
-  assert.deepEqual(await keys(await withOnly("people")), ["people", "waiting", "website"]);
-  assert.deepEqual(await keys(await withOnly("hosts")), ["bookings", "events", "hosts", "waiting"]);
-  assert.deepEqual(await keys(await withOnly("money")), ["revenue", "waiting"]);
-  assert.deepEqual(await keys(await withOnly("staff")), ["staff", "waiting"]);
+  assert.deepEqual(await keys(q), ["tickets", "waiting"]); // tickets: any staff
+  assert.deepEqual(await keys(await withOnly("people")), ["people", "tickets", "waiting", "website"]);
+  assert.deepEqual(await keys(await withOnly("hosts")), ["bookings", "events", "hosts", "tickets", "waiting"]);
+  assert.deepEqual(await keys(await withOnly("money")), ["revenue", "tickets", "waiting"]);
+  assert.deepEqual(await keys(await withOnly("staff")), ["staff", "tickets", "waiting"]);
+  assert.deepEqual(await keys(await withOnly("platform")), ["sends", "tickets", "waiting"]);
   const o = await join();
   await makeOwner(o);
-  assert.deepEqual(await keys(o), ["bookings", "events", "hosts", "people", "revenue", "staff", "waiting", "website"]);
+  assert.deepEqual(await keys(o), ["bookings", "events", "hosts", "people", "revenue", "sends", "staff", "tickets", "waiting", "website"]);
   const mine = (await t.db.select().from(auditLog).where(eq(auditLog.actorId, q.me.id))).filter((a) => a.action === "dashboard.view");
   assert.equal(mine.length, 1);
-  assert.deepEqual(mine[0]!.data, { blocks: ["waiting"], waiting: ["support", "reports", "tickets"] });
+  assert.deepEqual(mine[0]!.data, { blocks: ["tickets", "waiting"], waiting: ["support", "reports", "tickets"] });
   const owns = (await t.db.select().from(auditLog).where(eq(auditLog.actorId, o.me.id))).filter((a) => a.action === "dashboard.view");
-  assert.deepEqual((owns[0]!.data as any).blocks.sort(), ["bookings", "events", "hosts", "people", "revenue", "staff", "waiting", "website"]);
+  assert.deepEqual((owns[0]!.data as any).blocks.sort(), ["bookings", "events", "hosts", "people", "revenue", "sends", "staff", "tickets", "waiting", "website"]);
 });
 
 test("2 people: totals, windows, 30 days and active", async () => {
@@ -479,3 +481,86 @@ test("16 papers by audience: a Hosts-only viewer counts host documents alone", a
   assert.ok(docs.every((x: any) => x.audience === "host"));
   assert.equal(b, docs.reduce((n: number, x: any) => n + x.waiting, 0));
 });
+
+// ---------- Content and Company: sends, tickets, invites ----------
+
+test("17 sends: platform only; email and push tried by IST day, failed tried but not delivered", async () => {
+  const p = await join();
+  await give(p, "platform");
+  assert.equal((await dash(await getReader())).sends, undefined); // people, hosts, staff: no Platform
+  const a = (await dash(p)).sends;
+  assert.equal(a.days.length, 30);
+  assert.equal(a.days[29].day, ist(t.now()));
+  type St = "queued" | "held" | "sending" | "sent" | "delivered" | "failed" | "dropped" | "skipped";
+  const send = (createdAt: Date, status: St, channel: "email" | "push" | "inbox" = "email") =>
+    t.db.insert(deliveries).values({ kind: "accountLifted", channel, target: channel === "email" ? "x@example.com" : "", dedupeKey: randomUUID(), payload: {}, status, runAt: createdAt, createdAt });
+  const late = new Date(M() - 1000), mid = new Date(M()); // 18:29:59Z yesterday, IST midnight
+  await send(late, "sent");
+  await send(mid, "delivered");
+  await send(mid, "failed", "push");
+  await send(mid, "sent", "push");
+  for (const st of ["queued", "held", "sending", "dropped", "skipped"] as const) await send(mid, st);
+  await send(mid, "skipped", "inbox");
+  await send(onDay(9), "sent"); // the week before
+  await send(onDay(31), "sent"); // older than 30 days
+  const b = (await dash(p)).sends;
+  const d = dayDelta(a.days, b.days), dd = dayDelta(a.delivered.days, b.delivered.days);
+  const yday = ist(late.getTime()), today = ist(mid.getTime());
+  assert.deepEqual([d[yday], d[today], dd[yday], dd[today]], [1, 3, 1, 2]);
+  assert.deepEqual([b.today - a.today, b.week - a.week, b.prevWeek - a.prevWeek, b.delivered.week - a.delivered.week], [3, 4, 1, 3]);
+  assert.equal(sum(b.days.slice(23)), b.week);
+  assert.equal(sum(b.delivered.days.slice(23)), b.delivered.week);
+  assert.ok(b.days.every((x: any, i: number) => b.delivered.days[i].count <= x.count && b.delivered.days[i].day === x.day));
+});
+
+test("18 tickets: any staff; open now, opened and closed a day from the board's own log", async () => {
+  const u = await join();
+  await give(u, "queues");
+  const a = (await dash(u)).tickets;
+  assert.deepEqual([a.opened.length, a.closed.length, a.closed[29].day], [30, 30, ist(t.now())]);
+  await t.db.insert(pmTracks).values({ key: "TK", name: "TK" }).onConflictDoNothing();
+  const actor = { label: "Test", userId: u.me.id };
+  const save = (key: string, f: object) => upsertTask(t.db, { key, ...f } as any, actor, t.now());
+  const k = () => `TK${randomUUID().slice(0, 8)}`;
+  const [x, y, z, w] = [k(), k(), k(), k()];
+  await save(x, { track: "TK", title: "X", status: "NEXT" });
+  await save(x, { status: "IN_PROGRESS" });
+  await save(x, { status: "DONE", priority: "high" }); // a close, with another change logged alongside
+  await save(x, { status: "DROPPED" }); // closed to closed: not a close
+  await save(x, { status: "NEXT" }); // reopened
+  await save(x, { status: "PARKED" }); // closed again: counts again
+  await save(y, { track: "TK", title: "Y", status: "DONE" }); // made closed: opened, never closed
+  await save(z, { track: "TK", title: "Z", status: "BLOCKED" });
+  await save(z, { title: "Z2" }); // not a status change
+  await save(w, { track: "TK", title: "W", status: "PLANNED" });
+  const b = (await dash(u)).tickets;
+  const today = ist(t.now());
+  assert.equal(b.open - a.open, 2); // z, w
+  assert.equal(dayDelta(a.opened, b.opened)[today], 4);
+  assert.equal(dayDelta(a.closed, b.closed)[today], 2);
+  // a close at 18:29:59Z yesterday and one at IST midnight land on different days
+  const late = new Date(M() - 1000), mid = new Date(M());
+  const c = (await dash(u)).tickets;
+  await upsertTask(t.db, { key: z, status: "DONE" } as any, actor, late.getTime());
+  await upsertTask(t.db, { key: w, status: "DROPPED" } as any, actor, mid.getTime());
+  const e = (await dash(u)).tickets;
+  const dc = dayDelta(c.closed, e.closed);
+  assert.deepEqual([dc[ist(late.getTime())], dc[ist(mid.getTime())]], [1, 1]);
+  assert.equal(e.open - c.open, -2);
+});
+
+test("19 staff.invites: Staff only; open as the invite list has it, lapsed, ended and signed left out", async () => {
+  const s = await join();
+  await give(s, "staff");
+  assert.equal((await dash(await withFeature("people"))).staff, undefined);
+  const a = (await dash(s)).staff.invites;
+  const inv = (invitedAt: number, extra: object = {}) =>
+    t.db.insert(staffInvites).values({ contact: `${randomUUID()}@example.com`, roleIds: [t.roles.people], papers: [], reason: "r", invitedBy: s.me.id, invitedAt: new Date(invitedAt), ...extra });
+  await inv(t.now() - DAY); // open
+  await inv(t.now() - 14 * DAY + 1000, { acceptedAt: new Date(t.now() - HOUR) }); // accepted, a second from lapsing: open
+  await inv(t.now() - 14 * DAY); // lapsed
+  await inv(t.now() - DAY, { endedAt: new Date(t.now()), endedBy: s.me.id, endReason: "withdrawn" });
+  await inv(t.now() - DAY, { userId: s.me.id, acceptedAt: new Date(t.now() - HOUR), signedAt: new Date(t.now()) });
+  assert.equal((await dash(s)).staff.invites - a, 2);
+});
+const withFeature = async (f: string) => { const u = await join(); await give(u, f); return u; };

@@ -1,6 +1,6 @@
 import { and, count, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { DOC_AUDIENCES, DOC_FEATURE, PM_CLOSED, STAFF_FEATURES, type DashboardStats, type DayCount, type StaffFeature } from "@orbit/contract";
+import { DOC_AUDIENCES, DOC_FEATURE, PM_CLOSED, PM_STATUSES, STAFF_FEATURES, type DashboardStats, type DayCount, type StaffFeature } from "@orbit/contract";
 import type { Deps } from "./auth/routes.ts";
 import type { User } from "./auth/sessions.ts";
 import type { Db } from "./db/index.ts";
@@ -12,12 +12,17 @@ import { openReports } from "./reports.ts";
 import { UNSIGNED } from "./sign/routes.ts";
 import { signedIn } from "./http.ts";
 import { requireFeature, type StaffEnv } from "./roles/access.ts";
-import { type Actor, holds } from "./roles/rules.ts";
+import { type Actor, holds, INVITE_DAYS } from "./roles/rules.ts";
 import { realPerson } from "./auth/review.ts";
 
 // Galaxy's Dashboard (owner, 19 Nov 2026: "remove all in dashboard page", "add Analytics, Traction and all"). One read
 // for any staff; each block only if they hold the feature that owns it, and only those blocks are worked out.
 // Days are India's (IST, a fixed UTC+5:30), with Analytics' day math (analytics.ts).
+
+// A close in the board's log (pm/board.ts upsertTask): "KEY: OLD → NEW, …", the status change first when there is one,
+// from an open status to a closed one. Matched on what follows "KEY: ", so a key never reads as a status.
+// ponytail: a note (add_note, "KEY: text") worded exactly as a close would count; a status column on pm_activity, if that matters.
+const CLOSE = `^(${PM_STATUSES.filter((s) => !PM_CLOSED.includes(s)).join("|")}) → (${PM_CLOSED.join("|")})(,|$)`;
 
 // The Dashboard's numbers for this staff member: each block only if they hold its feature. Also Orbit AI's (ask.ts).
 export async function dashboardOf(db: Db, actor: Actor, user: User, at: number): Promise<DashboardStats> {
@@ -69,7 +74,32 @@ export async function dashboardOf(db: Db, actor: Actor, user: User, at: number):
     body.staff = await one(
       sql`select count(*)::int as active from (select user_id from staff_grants where ended_at is null and starts_at is not null and starts_at <= ${ts(at)} union select id from users where platform_owner and deleted_at is null) p`,
     );
+    // Open as roles/rules.ts inviteOpen has it: not ended, not signed, and not lapsed (lapsed once INVITE_DAYS have passed).
+    body.staff!.invites = (
+      await one<{ n: number }>(sql`select count(*)::int as n from staff_invites where ended_at is null and signed_at is null and invited_at > ${ts(at - INVITE_DAYS * 86_400_000)}`)
+    ).n;
   }
+  if (has("platform")) {
+    // Email and push tried (sent, delivered, failed) a day, and of them not failed.
+    const rows = await many<{ day: string; tried: number; ok: number }>(
+      sql`select to_char(created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day, count(*)::int as tried, (count(*) filter (where status in ('sent', 'delivered')))::int as ok from deliveries where channel in ('email', 'push') and status in ('sent', 'delivered', 'failed') and created_at >= ${startOf(last30(at)[0]!)} group by 1`,
+    );
+    const days = fill30(at, rows.map((r) => ({ day: r.day, count: r.tried })));
+    const delivered = fill30(at, rows.map((r) => ({ day: r.day, count: r.ok })));
+    body.sends = { ...weeksOf(days), days, delivered: { week: weeksOf(delivered).week, days: delivered } };
+  }
+  // Tickets, any staff: open now, and opened and closed a day.
+  const from = startOf(last30(at)[0]!);
+  body.tickets = {
+    open: await n(db.select({ n: count() }).from(pmTasks).where(notInArray(pmTasks.status, [...PM_CLOSED]))),
+    opened: fill30(at, await many<DayCount>(sql`select to_char(created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day, count(*)::int as count from pm_tasks where created_at >= ${from} group by 1`)),
+    closed: fill30(
+      at,
+      await many<DayCount>(
+        sql`select to_char(a.created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day, count(*)::int as count from pm_activity a join pm_tasks t on t.id = a.task_id where a.created_at >= ${from} and starts_with(a.message, t.key || ': ') and substr(a.message, length(t.key) + 3) ~ ${CLOSE} group by 1`,
+      ),
+    ),
+  };
 
   // What waits on staff, each as its Galaxy list counts it (the list's own where), only for that list's feature.
   const waiting: NonNullable<DashboardStats["waiting"]> = {};
