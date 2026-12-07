@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 
-import { barHeights, gaugeTicks, plot } from './chartPath';
+import { barHeights, gaugeTicks, pairHeights, plot } from './chartPath';
 import { dayLabel } from './format';
 import type { HeatRow } from './sections/model';
 import { GraphCard, MEDIUM, layout } from './ui';
@@ -135,25 +135,50 @@ export function Sparkline({ days, down = false }: { days: DayCount[]; down?: boo
 
 const BAR_H = 120;
 
-/** A section's bars, a day each (the last 14), scaled to the highest; today's in Stone, the rest Sage. Read as one image. */
-export function Bars({ days, label }: { days: DayCount[]; label: string }) {
-  const hs = barHeights(
-    days.map((d) => d.count),
-    BAR_H,
-  );
+/** A section's bars, a day each (the last 14), scaled to the highest; today's in Stone, the rest Sage. Read as one image.
+ * With `pair` (Company.dc.html), each day is two bars, `days` in Sage and `pair` in faint Stone, scaled to one shared
+ * highest, with a legend naming them (`names`) under the axis. */
+export function Bars({ days, pair, names = ['Opened', 'Closed'], label }: { days: DayCount[]; pair?: DayCount[]; names?: [string, string]; label: string }) {
+  const counts = days.map((d) => d.count);
+  const [hs, ps] = pair
+    ? pairHeights(
+        counts,
+        pair.map((d) => d.count),
+        BAR_H,
+      )
+    : [barHeights(counts, BAR_H), null];
   const mid = days[Math.floor(days.length / 2)]; // 14 days: the 8th, as the mockups label it
   return (
     <>
       <View style={s.bars} accessible accessibilityRole="image" accessibilityLabel={label}>
-        {hs.map((h, i) => (
-          <View key={days[i]!.day} style={[s.bar, { height: h }, i === hs.length - 1 && s.today]} />
-        ))}
+        {hs.map((h, i) =>
+          ps ? (
+            <View key={days[i]!.day} style={s.pairDay}>
+              <View style={[s.bar, { height: h }]} />
+              <View style={[s.bar, s.shut, { height: ps[i] ?? 2 }]} />
+            </View>
+          ) : (
+            <View key={days[i]!.day} style={[s.bar, { height: h }, i === hs.length - 1 && s.today]} />
+          ),
+        )}
       </View>
       {days.length > 0 && (
         <View style={s.axis}>
           <Text style={s.small}>{dayLabel(days[0]!.day)}</Text>
           {days.length > 2 && mid && <Text style={s.small}>{dayLabel(mid.day)}</Text>}
           <Text style={s.small}>Today</Text>
+        </View>
+      )}
+      {ps && (
+        <View style={s.legend} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <View style={s.key}>
+            <View style={s.swatch} />
+            <Text style={s.legendText}>{names[0]}</Text>
+          </View>
+          <View style={s.key}>
+            <View style={[s.swatch, s.shut]} />
+            <Text style={s.legendText}>{names[1]}</Text>
+          </View>
         </View>
       )}
     </>
@@ -231,5 +256,11 @@ const s = StyleSheet.create({
   heatCell: { flex: 1 },
   heatHead: { textAlign: 'center' },
   heatDay: { height: 30, borderRadius: 6 },
+  pairDay: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
+  shut: { backgroundColor: stoneAt(0.4) },
+  legend: { marginTop: 8, flexDirection: 'row', gap: 16 },
+  key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  swatch: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.accent },
+  legendText: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   gauge: { width: '100%', maxWidth: 240, aspectRatio: 240 / 142, alignSelf: 'center' },
 });

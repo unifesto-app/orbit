@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import type { DashboardStats, Staff } from '@orbit/contract';
 
 import { community } from './community.ts';
+import { company, pairDays } from './company.ts';
+import { content } from './content.ts';
 import { hosts } from './hosts.ts';
 import { BUILT, builtKey, pagesFor } from './model.ts';
 import { money } from './money.ts';
@@ -176,7 +178,6 @@ test('pages follow navFor: only what the person opens, in order, with values', (
     ['Support', 'Reports', 'Rooms'],
   );
   assert.equal(pagesFor('money', queues, null), null); // not open to them
-  assert.equal(pagesFor('content', owner, null), null); // not built yet
   assert.equal(pagesFor('nope', owner, null), null);
   assert.equal(pagesFor('toString', owner, null), null);
   const before = pagesFor('hosts', owner, null)!; // before the numbers land: the pages, no values
@@ -188,6 +189,92 @@ test('Home opens built sections in the app, the rest on the web', () => {
   assert.equal(builtKey('Community'), 'community');
   assert.equal(builtKey('Hosts and events'), 'hosts');
   assert.equal(builtKey('Money'), 'money');
-  assert.equal(builtKey('Company'), null);
-  assert.deepEqual(Object.keys(BUILT).sort(), ['community', 'hosts', 'insights', 'money']);
+  assert.equal(builtKey('Insights'), 'insights');
+  assert.equal(builtKey('Company'), 'company');
+  assert.equal(builtKey('Content'), 'content');
+  assert.deepEqual(Object.keys(BUILT).sort(), ['community', 'company', 'content', 'hosts', 'insights', 'money']);
+});
+
+// Content and Company (plan PR 20).
+const sends = { today: 1510, week: 12_400, prevWeek: 11_000, days, delivered: { week: 12_028, days } };
+const opened = days.map((x) => ({ ...x, count: x.count % 4 }));
+const closed = days.map((x) => ({ ...x, count: x.count % 3 }));
+const company0: DashboardStats = {
+  staff: { active: 7, invites: 2 },
+  tickets: { open: 4, opened, closed },
+  waiting: { tickets: 1, papers: 3 },
+};
+
+test('Content from a full answer', () => {
+  const m = content({ ...full, sends });
+  assert.deepEqual(m.hero, { value: '12.4k', sub: 'Sent this week · 97% delivered', change: { now: 12_400, last: 11_000 } });
+  assert.equal(m.graph?.title, 'Sent a day');
+  assert.deepEqual(m.graph?.right, { text: '1,510 today' });
+  assert.deepEqual(m.graph?.days, days.slice(-14));
+  assert.equal(m.graph?.label, 'Notifications sent a day for the last 14 days, 1,510 today');
+  assert.deepEqual(m.blocks, []);
+  assert.deepEqual(m.pages, { Notifications: '97% delivered' });
+});
+
+test('Content: a quiet week, and no sends block', () => {
+  const m = content({ sends: { ...sends, week: 0, delivered: { week: 0, days: [] } } });
+  assert.deepEqual(m.hero, { value: '0', sub: 'Sent this week', change: { now: 0, last: 11_000 } });
+  assert.deepEqual(m.pages, {});
+  const none = content(full);
+  assert.equal(none.hero, undefined);
+  assert.equal(none.graph, undefined);
+  assert.deepEqual(none.pages, {});
+  const people: Staff = { owner: false, features: ['people'], confirmed: true }; // no Platform: just the pages
+  assert.deepEqual(pagesFor('content', people, none), [{ label: 'Notifications', href: '/notifications' }]);
+});
+
+test('Company from a full answer', () => {
+  const m = company(company0);
+  assert.deepEqual(m.hero, { value: '7', sub: 'Staff · 2 invites open' });
+  assert.equal(m.graph?.title, 'Tickets');
+  assert.deepEqual(m.graph?.right, { text: '4 open' });
+  assert.deepEqual(m.graph?.days, opened.slice(-14));
+  assert.deepEqual(m.graph?.pair, closed.slice(-14));
+  assert.equal(m.graph?.label, 'Tickets opened and closed a day for the last 14 days, 4 still open');
+  assert.deepEqual(m.blocks, [
+    {
+      kind: 'facts',
+      heading: 'Team',
+      facts: [
+        { value: '4', key: 'Tickets', words: 'open, 1 yours' },
+        { value: '3', key: 'Papers', words: 'out for signing' },
+      ],
+    },
+  ]);
+  assert.deepEqual(m.pages, { Staff: '7', Tickets: '4 open' });
+});
+
+test('Company: parts left out with their blocks', () => {
+  const noStaff = company({ ...company0, staff: undefined });
+  assert.equal(noStaff.hero, undefined);
+  assert.equal(noStaff.pages.Staff, undefined);
+  assert.equal(company({ ...company0, staff: { active: 1, invites: 1 } }).hero?.sub, 'Staff · 1 invite open');
+  assert.deepEqual(company({ staff: { active: 7 } }).hero, { value: '7', sub: 'Staff' });
+
+  const noTickets = company({ ...company0, tickets: undefined });
+  assert.equal(noTickets.graph, undefined);
+  assert.deepEqual(noTickets.blocks, [{ kind: 'facts', heading: 'Team', facts: [{ value: '3', key: 'Papers', words: 'out for signing' }] }]);
+  assert.deepEqual(noTickets.pages, { Staff: '7' });
+
+  const notMine = company({ tickets: company0.tickets });
+  assert.deepEqual(notMine.blocks, [{ kind: 'facts', heading: 'Team', facts: [{ value: '4', key: 'Tickets', words: 'open' }] }]);
+  assert.equal(company({ tickets: { open: 0, opened: [], closed: [] } }).graph, undefined); // no days, no graph
+});
+
+test('Company: opened and closed matched by day', () => {
+  const a = [{ day: '2026-11-01', count: 1 }, { day: '2026-11-03', count: 3 }];
+  const b = [{ day: '2026-11-02', count: 2 }, { day: '2026-11-03', count: 5 }];
+  assert.deepEqual(pairDays(a, b), {
+    days: [{ day: '2026-11-01', count: 1 }, { day: '2026-11-02', count: 0 }, { day: '2026-11-03', count: 3 }],
+    pair: [{ day: '2026-11-01', count: 0 }, { day: '2026-11-02', count: 2 }, { day: '2026-11-03', count: 5 }],
+  });
+  const { days: d, pair } = pairDays(opened, closed.slice(5)); // closed starts later: still the same 14 days
+  assert.equal(d.length, 14);
+  assert.deepEqual(d.map((x) => x.day), pair.map((x) => x.day));
+  assert.deepEqual(pair, closed.slice(-14));
 });

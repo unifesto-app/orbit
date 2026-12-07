@@ -16,7 +16,7 @@ import { ChangePill, GraphCard, Header, MEDIUM, Pill, Section, layout, styles as
 const WEB = 'https://hq.heyorbit.in'; // Orbit HQ on the web, where each page still lives
 const open = (path: string) => () => Linking.openURL(`${WEB}${path}`).catch(() => {});
 
-// A section screen (hq-canvas/Community, Hosts, Money .dc.html), from a Sections row on Home: the section's big number, a
+// A section screen (hq-canvas/Community, Hosts, Money, Content, Company .dc.html), from a Sections row on Home: the section's big number, a
 // graph of the last 14 days, its blocks and its web pages. Its content comes from sections/<key>.ts. GET /galaxy/dashboard
 // (and for Insights GET /galaxy/analytics too) is read on open and on pull to refresh only, as on Home: each read writes
 // an audit row, so no polling and no reading on focus. A key that isn't built, or a section this person can't open,
@@ -151,7 +151,7 @@ function GraphBlock({ graph }: { graph: Graph }) {
         {week ? (
           <LineChart id="section" days={weekOn ? week.days : graph.days} label={weekOn ? week.label : graph.label} />
         ) : (
-          <Bars days={graph.days} label={graph.label} />
+          <Bars days={graph.days} pair={graph.pair} label={graph.label} />
         )}
       </GraphCard>
     </View>

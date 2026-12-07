@@ -4,6 +4,8 @@
 import { type AnalyticsStats, type DashboardStats, type DayCount, navFor, type Staff } from '@orbit/contract';
 
 import { community } from './community.ts';
+import { company } from './company.ts';
+import { content } from './content.ts';
 import { hosts } from './hosts.ts';
 import { insights } from './insights.ts';
 import { money } from './money.ts';
@@ -14,11 +16,13 @@ export type Change = { now: number; last?: number | null };
 export type Hero = { value: string; sub: string; change?: Change };
 
 /** The graph card: its title, what sits at its right (a value with its change, or a line of text), and its days: bars of
- * the last 14, or with `week` a line of the last 30 and a Week | Month toggle (Month first; `week` the last 7). */
+ * the last 14, or with `week` a line of the last 30 and a Week | Month toggle (Month first; `week` the last 7). `pair`: a
+ * second series on the same days, drawn beside each day's bar (Company's opened and closed). */
 export type Graph = {
   title: string;
   right?: { value: string; change: Change } | { text: string };
   days: DayCount[];
+  pair?: DayCount[];
   label: string;
   week?: { days: DayCount[]; label: string };
 };
@@ -58,7 +62,7 @@ export type SectionKey = keyof typeof TITLES;
 export const keyOf = (key: string): SectionKey | null => (Object.hasOwn(TITLES, key) ? (key as SectionKey) : null);
 
 /** The sections built in the app; the rest still open the web. */
-export const BUILT: Partial<Record<SectionKey, (d: DashboardStats, a?: AnalyticsStats | null) => SectionModel>> = { insights, community, hosts, money };
+export const BUILT: Partial<Record<SectionKey, (d: DashboardStats, a?: AnalyticsStats | null) => SectionModel>> = { insights, community, hosts, money, content, company };
 
 /** The built section's key for an hqNav title, or null. */
 export const builtKey = (title: string): SectionKey | null => {
