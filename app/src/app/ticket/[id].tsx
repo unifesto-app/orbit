@@ -1,7 +1,7 @@
 // A ticket (Booking doc, The ticket; Event day doc), opened from Account › Tickets, Home's ticket stack and the event
 // page. The event first, as a row that opens its page; then the QR the crew scans at the gate, big on a bright plate,
 // with how many it admits and the 8-character code they type when a QR won't scan; then what the booking is, and what
-// can be done with it. One QR per booking, admitting everyone on it. The QR is drawn on the phone (src/qr.ts), so it
+// can be done with it. One QR per booking, admitting everyone on it. The QR is drawn on the phone (contract/src/qr.ts), so it
 // shows with no signal.
 // Not here yet: Pass on, for free single tickets (it needs its own form), and a brighter screen at the gate
 // (expo-brightness, a native rebuild). No wallet pass in v1 (Booking decision 8).
@@ -14,7 +14,7 @@
 // and the event's online link while it's live. The last answer is kept on the phone (src/session.ts keepTicket), drawn
 // while it loads or with no signal. A cancelled one says so in plain words where the QR was. A free one can be
 // cancelled before the start. Mock ids keep the mock ticket.
-import { formatPrice, type Ticket as LiveTicket } from '@orbit/contract';
+import { formatPrice, qr, type Ticket as LiveTicket } from '@orbit/contract';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -32,7 +32,6 @@ import { openLink } from '../../openLink';
 import { type Event, type Host, toEvent, toHost } from '../../events';
 import { useLoad } from '../../load';
 import { events, hosts, now as mockNow } from '../../mock';
-import { qr } from '../../qr';
 import { BackBar, EventRow, Failed, HostSays, NotFound, TOP, Waiting } from '../../rows';
 import { api, keepTicket, keptTicket, real, ticketsChanged, useSession, useSignedIn } from '../../session';
 import { checkInLine, statusText, ticketsApi } from '../../tickets';

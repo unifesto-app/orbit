@@ -7,15 +7,6 @@ export const SITE = "https://heyorbit.in";
 export const DESCRIPTION =
   "There’s more to life beyond the usual. Fests in one click, turf, courts and gaming by the hour, hackathons, meetups, and the comedians and bands you love, on Orbit.";
 
-// Who Orbit is for, so the right people see themselves and the rest pass (owner, 19 Nov 2026), on the homepage.
-export const FIT = [
-  "You’ve said “there’s nothing to do this weekend” and didn’t quite believe it.",
-  "You usually hear about the good stuff a day late.",
-  "You’d try a jam, a comedy night or a hackathon with people you haven’t met yet.",
-  "You’d rather book the turf than plan it over twenty messages.",
-  "You want what’s on near you in one place, not spread across ten WhatsApp groups.",
-];
-
 // One address with Orbit's emails (their reply-to).
 export { CONTACT } from "@orbit/contract";
 export const LEGAL_UPDATED = "4 December 2026";
@@ -44,12 +35,21 @@ export const FOOTER_LINKS = [
 export const COPYRIGHT = "© 2027 Orbit";
 
 // Where to get the Orbit app (owner, 29 Nov 2026: store badges, ready for launch). Both apps are in review, India only;
-// flip STORES_LIVE to true once both are released, and the homepage end and every footer show these links.
+// flip STORES_LIVE to true once both are released, and every footer shows these links. Home's app section shows
+// them already (owner, 7 Dec 2026).
 export const STORES_LIVE = false;
 export const STORES = [
   ["App Store", "Download on the App Store", "https://apps.apple.com/in/app/id6834901997"],
   ["Google Play", "Get it on Google Play", "https://play.google.com/store/apps/details?id=in.heyorbit.app"],
 ] as const;
+
+/** Where heyorbit.in/app (Home's QR) sends a phone: an iPhone, iPad or iPod to the App Store, Android to Google Play,
+ * anything else to the homepage. (An iPad on iPadOS 13 and later says it's a Mac, so it gets the homepage.) */
+export function appStoreFor(userAgent: string | null): string {
+  if (/iPhone|iPad|iPod/.test(userAgent ?? "")) return STORES[0][2];
+  if (/Android/.test(userAgent ?? "")) return STORES[1][2];
+  return "/";
+}
 
 // Link previews for every page: a page that sets its own openGraph replaces the root's whole object, so each spreads
 // this (the image is app/opengraph-image.png).

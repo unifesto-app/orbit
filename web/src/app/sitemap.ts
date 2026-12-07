@@ -9,7 +9,7 @@ import { SITE } from "./site";
 // cacheComponents a sitemap that fetched without it would be frozen at build with whatever that read found.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
-    { url: SITE, lastModified: "2026-12-04", changeFrequency: "weekly", priority: 1 },
+    { url: SITE, lastModified: "2026-12-07", changeFrequency: "weekly", priority: 1 },
     { url: `${SITE}/explore`, lastModified: "2026-12-07", changeFrequency: "daily", priority: 0.8 },
     { url: `${SITE}/terms`, lastModified: "2026-12-04", changeFrequency: "yearly", priority: 0.3 },
     { url: `${SITE}/privacy`, lastModified: "2026-12-06", changeFrequency: "yearly", priority: 0.3 },

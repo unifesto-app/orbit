@@ -407,6 +407,59 @@ ul.three a {
   color: var(--orbit-text);
 }
 
+/* explore, then the categories in 3D type with a pearl between each (categories.tsx): Explore and Home */
+.script {
+  margin-bottom: 16px;
+  font-family: var(--script);
+  font-weight: 400;
+  font-size: 72px;
+  line-height: 1;
+}
+
+.cats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 4px;
+  column-gap: 28px;
+  max-width: 1240px;
+}
+
+.catItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 28px;
+}
+
+/* The one line of type in 3D (brand.tsx's deepType and #type3d) */
+.cat {
+  display: inline-block;
+  padding: 0 0.04em 0.16em 0;
+  margin-bottom: -0.16em;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: url(#type3d);
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: var(--cat, 48px);
+  line-height: 1.2;
+}
+
+/* No lift on hover: the redesign plan's list of AI tells. */
+.cat.cat:hover {
+  text-decoration: none;
+}
+
+.pearl {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--pearl);
+  box-shadow: 0 4px 5px color-mix(in srgb, var(--orbit-shadow) 75%, transparent); /* depth.shadowOpacity */
+}
+
 /* Too narrow for the contents list beside the text */
 @media (max-width: 960px) {
   .legal {
@@ -454,5 +507,24 @@ ul.three a {
 
   .doc h2 {
     font-size: 21px;
+  }
+
+  .script {
+    font-size: 56px;
+  }
+
+  .cats,
+  .catItem {
+    column-gap: 14px;
+  }
+
+  .cat {
+    font-size: var(--cat-phone, 30px);
+  }
+
+  .pearl {
+    width: 10px;
+    height: 10px;
+    box-shadow: 0 2px 3px color-mix(in srgb, var(--orbit-shadow) 75%, transparent);
   }
 }

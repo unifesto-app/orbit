@@ -1,4 +1,5 @@
-// QR codes, made on the phone so a ticket's QR shows with no signal (Booking doc: "It works offline in the app").
+// QR codes, made on the phone so a ticket's QR shows with no signal (Booking doc: "It works offline in the app"), and on
+// the web's Home (the app link).
 // Our own small encoder rather than a package: byte mode, error correction level M, versions 1 to 6 (up to 106
 // bytes), which covers a ticket's 32-character code with room to spare. Follows ISO/IEC 18004, laid out as Project
 // Nayuki's reference encoder does; checked module for module against toqr (qr.test.ts keeps a snapshot).
@@ -24,8 +25,8 @@ for (let i = 0, x = 1; i < 255; i++) {
   x <<= 1;
   if (x & 0x100) x ^= 0x11d;
 }
-for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
-const mul = (a: number, b: number) => (a && b ? EXP[LOG[a] + LOG[b]] : 0);
+for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255]!;
+const mul = (a: number, b: number) => (a && b ? EXP[LOG[a]! + LOG[b]!]! : 0);
 
 // Reed-Solomon: the `n` error correction codewords for a block.
 function correction(data: readonly number[], n: number) {
@@ -33,8 +34,8 @@ function correction(data: readonly number[], n: number) {
   for (let i = 0; i < n; i++) {
     const next = new Array<number>(gen.length + 1).fill(0);
     gen.forEach((c, j) => {
-      next[j] ^= c;
-      next[j + 1] ^= mul(c, EXP[i]);
+      next[j]! ^= c;
+      next[j + 1]! ^= mul(c, EXP[i]!);
     });
     gen = next;
   }
@@ -42,7 +43,7 @@ function correction(data: readonly number[], n: number) {
   for (const byte of data) {
     const factor = byte ^ (rem.shift() as number);
     rem.push(0);
-    for (let j = 0; j < n; j++) rem[j] ^= mul(gen[j + 1], factor);
+    for (let j = 0; j < n; j++) rem[j]! ^= mul(gen[j + 1]!, factor);
   }
   return rem;
 }
@@ -64,7 +65,7 @@ export function qr(text: string, mask?: number): boolean[][] {
   const bytes = Array.from(new TextEncoder().encode(text));
   const v = BLOCKS.findIndex(([, blocks]) => sum(blocks) * 8 >= 12 + bytes.length * 8) + 1;
   if (!v) throw new Error(`Too long for a QR here: ${bytes.length} bytes, at most 106`);
-  const [ec, blocks] = BLOCKS[v - 1];
+  const [ec, blocks] = BLOCKS[v - 1]!;
 
   // The data: byte mode, the length, the bytes, a terminator, then padding to the version's capacity.
   const capacity = sum(blocks) * 8;
@@ -82,19 +83,19 @@ export function qr(text: string, mask?: number): boolean[][] {
   for (let i = 0; i < bits.length; i += 8) data.push(bits.slice(i, i + 8).reduce((byte, bit) => (byte << 1) | bit, 0));
 
   // Split into blocks, add each block's correction, and interleave (every block is the same length up to version 6).
-  const split = blocks.map((n, b) => data.slice(b * blocks[0], b * blocks[0] + n));
+  const split = blocks.map((n, b) => data.slice(b * blocks[0]!, b * blocks[0]! + n));
   const fixes = split.map((block) => correction(block, ec));
   const words: number[] = [];
-  for (let i = 0; i < blocks[0]; i++) split.forEach((block) => words.push(block[i]));
-  for (let i = 0; i < ec; i++) fixes.forEach((fix) => words.push(fix[i]));
+  for (let i = 0; i < blocks[0]!; i++) split.forEach((block) => words.push(block[i]!));
+  for (let i = 0; i < ec; i++) fixes.forEach((fix) => words.push(fix[i]!));
 
   // The function patterns: timing lines, three finders, alignment patterns, and room for the format bits.
   const size = 17 + 4 * v;
   const dark = Array.from({ length: size }, () => new Array<boolean>(size).fill(false));
   const fixed = Array.from({ length: size }, () => new Array<boolean>(size).fill(false));
   const set = (x: number, y: number, on: boolean) => {
-    dark[y][x] = on;
-    fixed[y][x] = true;
+    dark[y]![x] = on;
+    fixed[y]![x] = true;
   };
   for (let i = 0; i < size; i++) {
     set(6, i, i % 2 === 0);
@@ -104,13 +105,13 @@ export function qr(text: string, mask?: number): boolean[][] {
     [3, 3],
     [size - 4, 3],
     [3, size - 4],
-  ])
+  ] as const)
     for (let dy = -4; dy <= 4; dy++)
       for (let dx = -4; dx <= 4; dx++) {
         const [x, y, ring] = [cx + dx, cy + dy, Math.max(Math.abs(dx), Math.abs(dy))];
         if (x >= 0 && x < size && y >= 0 && y < size) set(x, y, ring !== 2 && ring !== 4);
       }
-  const centres = ALIGN[v - 1];
+  const centres = ALIGN[v - 1]!;
   const last = size - 7;
   for (const ax of centres)
     for (const ay of centres) {
@@ -142,15 +143,15 @@ export function qr(text: string, mask?: number): boolean[][] {
       for (let j = 0; j < 2; j++) {
         const x = right - j;
         const y = ((right + 1) & 2) === 0 ? size - 1 - step : step;
-        if (!fixed[y][x] && i < words.length * 8) {
-          dark[y][x] = ((words[i >>> 3] >>> (7 - (i & 7))) & 1) === 1;
+        if (!fixed[y]![x] && i < words.length * 8) {
+          dark[y]![x] = ((words[i >>> 3]! >>> (7 - (i & 7))) & 1) === 1;
           i++;
         }
       }
   }
 
   const flip = (m: number) => {
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!fixed[y][x] && MASKS[m](x, y)) dark[y][x] = !dark[y][x];
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!fixed[y]![x] && MASKS[m]!(x, y)) dark[y]![x] = !dark[y]![x];
   };
   let best = mask ?? 0;
   if (mask === undefined) {
@@ -174,7 +175,7 @@ const sum = (ns: readonly number[]) => ns.reduce((a, b) => a + b, 0);
 function penalty(m: boolean[][]) {
   const n = m.length;
   let score = 0;
-  for (const line of [...m, ...m[0].map((_, x) => m.map((row) => row[x]))]) {
+  for (const line of [...m, ...m[0]!.map((_, x) => m.map((row) => row[x]))]) {
     let run = 1;
     for (let i = 1; i <= n; i++) {
       if (i < n && line[i] === line[i - 1]) run++;
@@ -190,8 +191,8 @@ function penalty(m: boolean[][]) {
   let darkCount = 0;
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
-      if (m[y][x]) darkCount++;
-      if (y < n - 1 && x < n - 1 && m[y][x] === m[y][x + 1] && m[y][x] === m[y + 1][x] && m[y][x] === m[y + 1][x + 1]) score += 3;
+      if (m[y]![x]) darkCount++;
+      if (y < n - 1 && x < n - 1 && m[y]![x] === m[y]![x + 1] && m[y]![x] === m[y + 1]![x] && m[y]![x] === m[y + 1]![x + 1]) score += 3;
     }
   return score + Math.max(0, Math.ceil(Math.abs(darkCount * 20 - n * n * 10) / (n * n)) - 1) * 10;
 }

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cardWhen, festDays, initials, priceRange, runtime, when } from "./app/format.ts";
+import { cardWhen, dateParts, festDays, initials, priceRange, runtime, when } from "./app/format.ts";
 
 test("dates, times and runtimes in India time, as the redesign writes them", () => {
   assert.equal(when("2026-12-13T13:30:00Z"), "Sun 13 Dec, 7 pm");
   assert.equal(when("2026-12-13T14:00:00Z"), "Sun 13 Dec, 7:30 pm");
   assert.equal(when("2026-12-13T18:30:00Z"), "Mon 14 Dec, 12 am");
+  assert.deepEqual(dateParts("2026-12-13T18:30:00Z"), { date: "14", weekday: "Mon" }); // past midnight in India
   assert.equal(cardWhen("2026-12-12T15:30:00Z", "2026-12-12T18:00:00Z"), "Sat 12 Dec · 9 pm");
   assert.equal(cardWhen("2026-12-12T04:30:00Z", "2026-12-13T12:30:00Z"), "Sat 12 to Sun 13 Dec");
   assert.equal(cardWhen("2026-12-31T04:30:00Z", "2027-01-01T12:30:00Z"), "Thu 31 Dec to Fri 1 Jan");

@@ -32,3 +32,4 @@ export * from "./support.ts";
 export * from "./rooms.ts";
 export * from "./sign.ts";
 export * from "./status.ts";
+export * from "./qr.ts";
