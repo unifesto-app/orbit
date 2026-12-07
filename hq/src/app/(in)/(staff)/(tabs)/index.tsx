@@ -1,9 +1,10 @@
-import { type DashboardStats, type DayCount, navFor } from '@orbit/contract';
+import { type DashboardStats, type DayCount, type InboxPage, navFor } from '@orbit/contract';
+import { DARK_TINT, Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
 import { color, font, space } from '@orbit/mobile/theme';
-import { router } from 'expo-router';
-import { useState } from 'react';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -62,10 +63,18 @@ export default function Home() {
   const { data, error, reload } = useLoad<DashboardStats>(me?.staff ? `dashboard|${me.id}` : null, () =>
     api.authed<DashboardStats>('GET', '/galaxy/dashboard').then((r) => (setPulled(false), r)),
   );
+  // The bell's dot: HQ's inbox count, read on coming into view (opening too) and on a pull. Only the count, so no audit
+  // row and fine to read on focus, unlike the dashboard. A failed read leaves the dot as it was.
+  const [unread, setUnread] = useState(0);
+  const readUnread = useCallback(() => {
+    void api.authed<InboxPage>('GET', '/me/inbox?app=hq').then((r) => r.ok && setUnread(r.data.unread));
+  }, []);
+  useFocusEffect(readUnread);
   if (!me?.staff) return null; // the gates above never let this happen
   const refresh = () => {
     setPulled(true);
     reload();
+    readUnread();
   };
   return (
     <ScrollView
@@ -87,11 +96,26 @@ export default function Home() {
       <Header
         title="Orbit HQ"
         right={
-          <Pressable onPress={() => router.push('/account')} accessibilityRole="button" accessibilityLabel="Your account" style={({ pressed }) => [s.me, pressed && ui.pressed]}>
-            <View style={s.meInner}>
-              <Text style={s.meText}>{initials(me.name)}</Text>
-            </View>
-          </Pressable>
+          <View style={s.buttons}>
+            <Pressable
+              onPress={() => router.push('/notifications')}
+              accessibilityRole="button"
+              accessibilityLabel={unread > 0 ? 'Notifications, unread' : 'Notifications'}
+              style={({ pressed }) => pressed && ui.pressed}
+            >
+              <Glass tint={DARK_TINT} style={ui.round}>
+                <Svg width={18} height={18} viewBox="0 0 20 20">
+                  <Path d="M10 2a5.5 5.5 0 0 0-5.5 5.5v3.2L3 13.5h14l-1.5-2.8V7.5A5.5 5.5 0 0 0 10 2ZM7.8 15h4.4a2.2 2.2 0 0 1-4.4 0Z" fill={color.text} />
+                </Svg>
+                {unread > 0 && <View style={s.dot} />}
+              </Glass>
+            </Pressable>
+            <Pressable onPress={() => router.push('/account')} accessibilityRole="button" accessibilityLabel="Your account" style={({ pressed }) => [s.me, pressed && ui.pressed]}>
+              <View style={s.meInner}>
+                <Text style={s.meText}>{initials(me.name)}</Text>
+              </View>
+            </Pressable>
+          </View>
         }
       />
 
@@ -199,6 +223,8 @@ const s = StyleSheet.create({
   wash: { position: 'absolute', top: -WASH_OVER, left: 0, right: 0 },
   me: { width: ME, height: ME, borderRadius: ME / 2, borderWidth: 2, borderColor: color.border, backgroundColor: color.raised, justifyContent: 'center', alignItems: 'center' },
   meInner: { width: ME - 6, height: ME - 6, borderRadius: (ME - 6) / 2, backgroundColor: color.fill, justifyContent: 'center', alignItems: 'center' },
+  buttons: { flexDirection: 'row', alignItems: 'center', gap: space.small },
+  dot: { position: 'absolute', top: 9, right: 10, width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: color.ground, backgroundColor: color.accent },
   meText: { fontFamily: font.title, fontSize: 16, color: color.text },
   state: { marginTop: layout.block, marginHorizontal: layout.side, minHeight: 120, justifyContent: 'center', alignItems: 'center', gap: layout.heading },
   stateText: { fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
