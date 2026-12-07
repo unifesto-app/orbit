@@ -278,3 +278,37 @@ test('Company: opened and closed matched by day', () => {
   assert.deepEqual(d.map((x) => x.day), pair.map((x) => x.day));
   assert.deepEqual(pair, closed.slice(-14));
 });
+
+test('Content: delivered is floored and capped at 100', () => {
+  const at = (week: number, delivered: number) => content({ sends: { ...sends, week, delivered: { week: delivered, days } } });
+  assert.equal(at(1000, 996).hero?.sub, 'Sent this week · 99% delivered');
+  assert.equal(at(1000, 996).pages.Notifications, '99% delivered');
+  assert.equal(at(10, 12).hero?.sub, 'Sent this week · 100% delivered');
+  assert.equal(at(10, 12).pages.Notifications, '100% delivered');
+});
+
+test('Content: no days, no graph, the hero stays', () => {
+  const m = content({ sends: { ...sends, days: [] } });
+  assert.equal(m.graph, undefined);
+  assert.equal(m.hero?.value, '12.4k');
+});
+
+test('Company: no open invites reads just Staff', () => {
+  assert.equal(company({ staff: { active: 7, invites: 0 } }).hero?.sub, 'Staff');
+});
+
+test('pairDays: last 14 of two offset lists, and one empty list', () => {
+  const shifted = days.map((x, i) => ({ day: `2026-11-${String(i + 2).padStart(2, '0')}`, count: x.count }));
+  const { days: d, pair } = pairDays(days, shifted); // 1–30 Nov and 2–31 Nov: 31 days in all
+  assert.equal(d.length, 14);
+  assert.equal(d[0]!.day, '2026-11-18');
+  assert.equal(d.at(-1)!.day, '2026-11-31');
+  assert.deepEqual(d.at(-1), { day: '2026-11-31', count: 0 }); // opened has no 31st
+  assert.deepEqual(pair.at(-1), { day: '2026-11-31', count: 30 });
+  assert.deepEqual(d.map((x) => x.day), pair.map((x) => x.day));
+
+  const one = pairDays(days, []);
+  assert.deepEqual(one.days, days.slice(-14));
+  assert.ok(one.pair.every((x) => x.count === 0) && one.pair.length === 14);
+  assert.deepEqual(pairDays([], []), { days: [], pair: [] });
+});

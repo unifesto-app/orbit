@@ -137,8 +137,8 @@ const BAR_H = 120;
 
 /** A section's bars, a day each (the last 14), scaled to the highest; today's in Stone, the rest Sage. Read as one image.
  * With `pair` (Company.dc.html), each day is two bars, `days` in Sage and `pair` in faint Stone, scaled to one shared
- * highest, with a legend naming them (`names`) under the axis. */
-export function Bars({ days, pair, names = ['Opened', 'Closed'], label }: { days: DayCount[]; pair?: DayCount[]; names?: [string, string]; label: string }) {
+ * highest, with a legend naming them under the axis. */
+export function Bars({ days, pair, label }: { days: DayCount[]; pair?: DayCount[]; label: string }) {
   const counts = days.map((d) => d.count);
   const [hs, ps] = pair
     ? pairHeights(
@@ -173,11 +173,11 @@ export function Bars({ days, pair, names = ['Opened', 'Closed'], label }: { days
         <View style={s.legend} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           <View style={s.key}>
             <View style={s.swatch} />
-            <Text style={s.legendText}>{names[0]}</Text>
+            <Text style={s.legendText}>Opened</Text>
           </View>
           <View style={s.key}>
             <View style={[s.swatch, s.shut]} />
-            <Text style={s.legendText}>{names[1]}</Text>
+            <Text style={s.legendText}>Closed</Text>
           </View>
         </View>
       )}

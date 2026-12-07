@@ -23,7 +23,7 @@ export function company(d: DashboardStats): SectionModel {
   const pairs = tickets && pairDays(tickets.opened, tickets.closed);
   return {
     ...(staff && {
-      hero: { value: whole(staff.active), sub: invites === undefined ? 'Staff' : `Staff · ${whole(invites)} ${plural(invites, 'invite')} open` },
+      hero: { value: whole(staff.active), sub: !invites ? 'Staff' : `Staff · ${whole(invites)} ${plural(invites, 'invite')} open` },
     }),
     ...(tickets && pairs && drawn(pairs.days) && {
       graph: {

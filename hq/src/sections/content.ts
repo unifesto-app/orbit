@@ -7,7 +7,8 @@ import { drawn, last14, type SectionModel } from './model.ts';
 
 export function content(d: DashboardStats): SectionModel {
   const { sends } = d;
-  const pct = sends?.week ? `${Math.round((sends.delivered.week / sends.week) * 100)}% delivered` : null;
+  // Floored and capped: 99.6% reads 99% while any failed, and never over 100.
+  const pct = sends?.week ? `${Math.min(100, Math.floor((sends.delivered.week / sends.week) * 100))}% delivered` : null;
   return {
     ...(sends && {
       hero: { value: short(sends.week), sub: pct ? `Sent this week · ${pct}` : 'Sent this week', change: { now: sends.week, last: sends.prevWeek } },
