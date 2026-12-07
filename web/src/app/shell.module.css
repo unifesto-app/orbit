@@ -1,0 +1,233 @@
+/* The redesign's shared look (heyorbit.in redesign, 7 Dec 2026), ported from the artboards. Tokens only. Later pages
+   add their own classes here. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.pad {
+  padding-left: 64px;
+  padding-right: 64px;
+}
+
+.page a {
+  text-decoration: none;
+}
+
+.page a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.page a:global(.button):hover {
+  text-decoration: none;
+}
+
+/* Header */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  height: 88px;
+}
+
+.headMark {
+  display: block;
+  width: auto;
+  height: 22px;
+}
+
+.main {
+  flex: 1;
+}
+
+/* A reading page: the title across, the contents list beside the text */
+
+.legal {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 680px);
+  grid-template-areas: "title title" "toc doc";
+  gap: 64px 96px;
+  max-width: 1016px;
+  margin: 0 auto;
+  padding: 72px 0 32px;
+}
+
+.title {
+  grid-area: title;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.title h1 {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 88px;
+  line-height: 1.02;
+}
+
+.title p {
+  font-size: 16px;
+  color: var(--orbit-text-2);
+}
+
+.toc {
+  grid-area: toc;
+  position: sticky;
+  top: 96px;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.toc a {
+  position: relative;
+  padding: 8px 0 8px 22px;
+  font-size: 15px;
+  color: var(--orbit-text-2);
+}
+
+.toc a.cur {
+  color: var(--orbit-text);
+}
+
+.toc a.cur::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--pearl);
+  box-shadow: 0 2px 3px color-mix(in srgb, var(--orbit-shadow) 75%, transparent); /* depth.shadowOpacity */
+}
+
+.doc {
+  grid-area: doc;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+
+.doc .intro {
+  font-size: 20px;
+  line-height: 1.6;
+  color: var(--orbit-text);
+}
+
+.doc section {
+  scroll-margin-top: 96px; /* a contents link lands inside the observer's band */
+}
+
+.doc h2 {
+  margin: 0 0 12px;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 24px;
+  line-height: 1.25;
+}
+
+.doc p {
+  font-size: 17px;
+  line-height: 1.7;
+  color: var(--orbit-text-2);
+}
+
+.doc a {
+  color: var(--orbit-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* Footer */
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  padding-top: 96px;
+  padding-bottom: 40px;
+}
+
+.footRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.footLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  font-weight: var(--orbit-weight-medium);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.social {
+  display: flex;
+  gap: 8px;
+}
+
+.social a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--orbit-text);
+}
+
+.footMark {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 80px;
+}
+
+.copyright {
+  margin-top: 56px;
+  font-size: 14px;
+  color: var(--orbit-text-2);
+}
+
+/* Too narrow for the contents list beside the text */
+@media (max-width: 960px) {
+  .legal {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "title" "doc";
+    gap: 40px;
+  }
+
+  .toc {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .pad {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .title h1 {
+    font-size: 48px;
+  }
+
+  .doc .intro {
+    font-size: 18px;
+  }
+
+  .doc h2 {
+    font-size: 21px;
+  }
+}

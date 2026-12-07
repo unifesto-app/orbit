@@ -30,6 +30,18 @@ export const SOCIAL = [
 ] as const;
 export const X_HANDLE = "@HeyOrbitIn";
 
+// The new footer's page links (heyorbit.in redesign, 7 Dec 2026). Explore and For hosts join the front of this list in
+// their own PRs, once those pages exist.
+export const FOOTER_LINKS = [
+  ["Careers", "/careers"],
+  ["Terms", "/terms"],
+  ["Privacy", "/privacy"],
+  ["Delete account", "/delete-account"],
+] as const;
+
+// Every footer's last line. The redesign's "© 2027 Unusual Studios Private Limited" waits on the company name's approval.
+export const COPYRIGHT = "© 2027 Orbit";
+
 // Where to get the Orbit app (owner, 29 Nov 2026: store badges, ready for launch). Both apps are in review, India only;
 // flip STORES_LIVE to true once both are released, and the homepage end and every footer show these links.
 export const STORES_LIVE = false;
