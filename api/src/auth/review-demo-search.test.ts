@@ -1,15 +1,17 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { STAFF_FEATURES } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
-import { bookings, events, payments, staffGrants, ticketTypes, users } from "../db/schema.ts";
+import { bookings, events, payments, staffGrants, supportMessages, supportThreads, ticketTypes, users } from "../db/schema.ts";
 import { reviewFrom } from "./review.ts";
 import { seedReview } from "./review-seed.ts";
 import { startSession } from "./sessions.ts";
-import { bookingsSample, hostsSample, paymentsSample, peopleSample, SAMPLES } from "./review-demo.ts";
+import { maskContact } from "../roles/access.ts";
+import { bookingsSample, eventsSample, hostsSample, paymentsSample, peopleSample, SAMPLES, supportSample } from "./review-demo.ts";
 
-// hq's Search screen on the HQ App Review account (auth/review-demo.ts): each of its four reads answers the sample for
+// hq's Search screen on the HQ App Review account (auth/review-demo.ts): each of its six reads answers the sample for
 // what was typed, filtered as the real route filters, in the real route's shape.
 
 const CODE = "481203";
@@ -45,6 +47,9 @@ before(async () => {
     .values({ kind: "ticket", userId: personId, hostId: host.body.id, eventId: e!.id, ticketTypeId: tt!.id, quantity: 1, unitPricePaise: 50_000, plan: "5+0", buyerFeeBps: 500, buyerFeePaise: 2_500, commissionBps: 0, commissionPaise: 0, feeIncluded: false, amountPaise: 52_500, razorpayOrderId: `order_${randomUUID()}`, razorpayPaymentId: "pay_TestcaseA1", status: "paid", bookingId: b!.id, createdAt: at, updatedAt: at })
     .returning();
   real = { name: "Zephyrine", phone, hostSlug: host.body.slug, payment: p!.razorpayPaymentId! };
+  // And a support thread, for the staff member to find and the reviewer never to.
+  const [th] = await t.db.insert(supportThreads).values({ userId: personId, app: "orbit", status: "open", createdAt: at, updatedAt: at }).returning();
+  await t.db.insert(supportMessages).values({ threadId: th!.id, from: "person", body: "Hello", createdAt: at } as never);
 
   const [u] = await t.db.insert(users).values({ name: "Staff Testcase", phone: "+919822468000", phoneVerifiedAt: at, dob: "1990-01-01" }).returning();
   for (const f of STAFF_FEATURES)
@@ -149,4 +154,82 @@ test("each sample has exactly the shape of the real route's answer, for staff ho
   sameShape(hostsSample(at, { q: "jam" }), await get(staff, "/galaxy/hosts", { q: real.hostSlug }));
   sameShape(bookingsSample(at), await get(staff, "/galaxy/bookings", { person: real.name }));
   sameShape(paymentsSample(at), await get(staff, "/galaxy/money/payments", { q: real.payment }));
+});
+
+test("events and support samples answer the reviewer for what was typed", async () => {
+  const cases: [string, Record<string, string>][] = [
+    ["/galaxy/events", {}], ["/galaxy/events", { q: "LANTERN" }], ["/galaxy/events", { q: "demo-pebble-sunrise-5k" }], ["/galaxy/events", { q: "l" }],
+    ["/galaxy/events", { status: "draft" }], ["/galaxy/events", { q: "nope" }], ["/galaxy/events", { status: "bogus" }], ["/galaxy/events", { host: "x" }],
+    ["/galaxy/support", {}], ["/galaxy/support", { q: "meera" }], ["/galaxy/support", { q: "+91 00000 00104" }],
+    ["/galaxy/support", { q: "MEERA.Lantern@example.com" }], ["/galaxy/support", { q: "me" }], ["/galaxy/support", { q: "tara", status: "closed" }],
+  ];
+  for (const [path, query] of cases)
+    assert.deepEqual(await get(hq, path, query), JSON.parse(JSON.stringify(SAMPLES.get(`GET ${path}`)!(t.now(), query))), `${path} ${JSON.stringify(query)}`);
+  const at = t.now();
+  const titles = (x: unknown) => (x as { events: { title: string }[] }).events.map((e) => e.title);
+  assert.deepEqual(titles(eventsSample(at, { q: "LANTERN" })), ["Lantern Jam Night"]);
+  assert.deepEqual(titles(eventsSample(at, { q: "demo-pebble-sunrise-5k" })), ["Pebble Sunrise 5K"]);
+  assert.deepEqual(eventsSample(at, { q: "l" }), { events: [], total: 0, page: 1, pageSize: 50 });
+  assert.deepEqual(titles(eventsSample(at, { status: "draft" })), ["Monsoon Doubles Ladder"]);
+  assert.equal(eventsSample(at).total, 4);
+  // The real one's 400s: an unknown status or a host that isn't an id.
+  for (const bad of [{ status: "bogus" }, { host: "x" }] as Record<string, string>[]) assert.deepEqual(eventsSample(at, bad), { events: [], total: 0, page: 1, pageSize: 50 });
+  const who = (x: unknown) => (x as { threads: { person: { name: string } }[] }).threads.map((r) => r.person.name);
+  assert.deepEqual(who(supportSample(at, { q: "meera" })), ["Meera Lantern"]);
+  assert.deepEqual(who(supportSample(at, { q: "+91 00000 00104" })), ["Rohan Kite"]);
+  assert.deepEqual(who(supportSample(at, { q: "MEERA.lantern@example.com" })), ["Meera Lantern"]);
+  assert.deepEqual(supportSample(at, { q: "me" }), { threads: [] });
+  assert.deepEqual(supportSample(at, { q: "tara", status: "open" }), { threads: [] });
+  assert.deepEqual(who(supportSample(at, { q: "tara", status: "closed" })), ["Tara Pebble"]);
+  // No q: open ones only.
+  const open = (supportSample(at) as { threads: { status: string }[] }).threads;
+  assert.ok(open.length && open.every((r) => r.status === "open"));
+  // Every thread is after its person signed up.
+  const since = new Map((peopleSample(at) as { people: { id: string; since: string }[] }).people.map((p) => [p.id, p.since]));
+  for (const status of ["open", "answered", "closed"])
+    for (const r of (supportSample(at, { status }) as { threads: { id: string; updatedAt: string; person: { id: string } }[] }).threads)
+      assert.ok(since.get(r.person.id)! < r.updatedAt, r.id);
+  // The real data is never what it finds.
+  assert.deepEqual((await get(hq, "/galaxy/events", { q: "Testcase" })).events, []);
+  assert.deepEqual((await get(hq, "/galaxy/support", { q: real.name })).threads, []);
+});
+
+test("events and support samples have the shape of the real routes' answers", async () => {
+  const at = t.now();
+  const [u] = await t.db.select().from(users).where(eq(users.phone, `+91${real.phone}`));
+  await t.db.update(users).set({ email: "zephyrine@example.org" }).where(eq(users.id, u!.id));
+  sameShape(eventsSample(at), await get(staff, "/galaxy/events"));
+  sameShape(eventsSample(at, { q: "lantern" }), await get(staff, "/galaxy/events", { q: "Testcase" }));
+  sameShape(supportSample(at), await get(staff, "/galaxy/support", { q: real.name }));
+});
+
+test("no support sample contact is unmasked, and the local mask is maskContact", () => {
+  const at = t.now();
+  const json = JSON.stringify(supportSample(at, { status: "closed", q: "tara" })) + JSON.stringify(supportSample(at, { q: "lantern" })) + JSON.stringify(supportSample(at, { q: "rohan", status: "answered" }));
+  const everyone = ["open", "answered", "closed"].map((status) => JSON.stringify(supportSample(at, { status })));
+  for (const j of [json, ...everyone]) {
+    assert.ok(!/\+910000000\d/.test(j), j);
+    assert.ok(!/[a-z.]+@example\.com/.test(j), j);
+  }
+  const people = (peopleSample(at) as { people: { id: string; phone: string | null; email: string | null }[] }).people;
+  const byPerson = new Map<string, { phone: string | null; email: string | null }>();
+  for (const status of ["open", "answered", "closed"])
+    for (const r of (supportSample(at, { status }) as { threads: { person: { id: string; phone: string | null; email: string | null } }[] }).threads) byPerson.set(r.person.id, r.person);
+  assert.ok(byPerson.size >= 3);
+  for (const [id, shown] of byPerson) {
+    const p = people.find((x) => x.id === id)!;
+    assert.equal(shown.phone, p.phone && maskContact(p.phone), id);
+    assert.equal(shown.email, p.email && maskContact(p.email), id);
+  }
+  // Every PEOPLE phone and email, through the sample's mask: found by exact contact, shown as maskContact would.
+  for (const p of people) {
+    for (const c of [p.phone, p.email]) {
+      if (!c) continue;
+      const found = (supportSample(at, { q: c.startsWith("+") ? c : c.toUpperCase() }) as { threads: { person: { id: string; phone: string | null; email: string | null } }[] }).threads;
+      for (const r of found) {
+        assert.equal(r.person.phone, p.phone && maskContact(p.phone), c);
+        assert.equal(r.person.email, p.email && maskContact(p.email), c);
+      }
+    }
+  }
 });

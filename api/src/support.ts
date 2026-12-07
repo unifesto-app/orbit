@@ -1,7 +1,8 @@
-import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, ne, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import {
   NewSupportMessage,
+  readPhone,
   SUPPORT_PER_DAY,
   SupportApp,
   SupportReply,
@@ -122,12 +123,30 @@ export function supportRoutes({ db, store, notify, secret, now = Date.now }: Dep
     return x ? { ...toRow(x.t, x.u, x.preview), createdAt: x.t.createdAt.toISOString(), messages: await messagesOf(db, id) } : null;
   };
 
-  // GET /galaxy/support?status=: the newest message first, 200 at most. Default: open.
+  // GET /galaxy/support?status=&q=: the newest message first, 200 at most. Default: open.
+  // With q (3+), up to 20 threads of the people found by exact phone or email, or by name, as the people search
+  // finds them, in every status unless one is given. Each search is logged, by thread ids only.
   // ponytail: one page of 200; page it (listPage) when the inbox grows past that.
   app.get("/galaxy/support", auth, queues, async (c) => {
-    const status = SupportStatus.safeParse(c.req.query("status") ?? "open");
-    if (!status.success) return invalid(c);
-    const rows = await joined().where(eq(supportThreads.status, status.data)).orderBy(desc(supportThreads.updatedAt), desc(supportThreads.id)).limit(LIST_MAX);
+    const raw = c.req.query("q"), given = c.req.query("status");
+    const status = given === undefined ? undefined : SupportStatus.safeParse(given);
+    if (status && !status.success) return invalid(c);
+    const newest = [desc(supportThreads.updatedAt), desc(supportThreads.id)];
+    if (raw === undefined) {
+      const rows = await joined().where(eq(supportThreads.status, status?.data ?? "open")).orderBy(...newest).limit(LIST_MAX);
+      return c.json({ threads: rows.map((x) => toRow(x.t, x.u, x.preview)) });
+    }
+    const q = raw.trim();
+    if (q.length < 3) return fail(c, 400, "invalid", "Type at least 3 characters.");
+    const phone = readPhone(q);
+    const by = typeof phone === "string" && phone !== "abroad" ? "phone" : q.includes("@") ? "email" : "name";
+    const who = by === "phone" ? eq(users.phone, phone as string) : by === "email" ? eq(users.email, q.toLowerCase()) : ilike(users.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`);
+    const rows = await joined()
+      .where(status ? and(who, eq(supportThreads.status, status.data!)) : who)
+      .orderBy(...newest)
+      .limit(20);
+    // Only ids are kept, never what was typed, so no contact stays in the log.
+    await db.transaction((tx) => tx.insert(auditLog).values({ actorId: c.var.actor.id, action: "support.search", data: { by, results: rows.map((x) => x.t.id) }, at: at() }));
     return c.json({ threads: rows.map((x) => toRow(x.t, x.u, x.preview)) });
   });
 

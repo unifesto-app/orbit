@@ -176,3 +176,84 @@ test("account deletion takes the person's threads and their messages", async () 
   assert.equal((await t.db.select().from(supportThreads).where(eq(supportThreads.userId, a.me.id))).length, 0);
   assert.equal((await t.db.select().from(supportMessages).where(eq(supportMessages.threadId, threadId))).length, 0);
 });
+
+// Search: GET /galaxy/support?q=
+const known = async (name: string, ph: string, email: string) => {
+  const u = await join(name);
+  await t.db.update(users).set({ phone: ph, email }).where(eq(users.id, u.me.id));
+  return u;
+};
+const q = (s: P, qs: string) => as(s)("GET", `/galaxy/support?${qs}`);
+const ids = (r: { body: { threads: { id: string }[] } }) => r.body.threads.map((x) => x.id).sort();
+
+test("Galaxy support search: by name, exact phone or email, every status unless given, at most 20, masked", async () => {
+  const s = await staff();
+  const a = await known("Quillon Zeppelin", "+919000011122", "quillon.z@example.com");
+  const b = await join("Other Person");
+  const open = (await send(a, "Where is my ticket?")).body.threadId as string;
+  const other = (await send(b, "Unrelated")).body.threadId as string;
+  void other;
+  assert.deepEqual(ids(await q(s, "q=zEPPel")), [open]);
+  assert.deepEqual(ids(await q(s, `q=${encodeURIComponent("+91 90000 11122")}`)), [open]);
+  assert.deepEqual(ids(await q(s, "q=9000011122")), [open]);
+  assert.deepEqual(ids(await q(s, "q=quillon.z%40EXAMPLE.com")), [open]);
+  assert.deepEqual((await q(s, "q=nobodyxyz")).body, { threads: [] });
+
+  // Contacts are masked.
+  const row = (await q(s, "q=zeppelin")).body.threads[0];
+  assert.equal(row.person.phone, "+91 ••••••1122");
+  assert.equal(row.person.email, "q•••@example.com");
+
+  // Every status unless one is given.
+  await as(s)("POST", `/galaxy/support/${open}/reply`, { body: "On its way" });
+  assert.deepEqual(ids(await q(s, "q=zeppelin")), [open]);
+  await as(s)("POST", `/galaxy/support/${open}/status`, { status: "closed" });
+  assert.deepEqual(ids(await q(s, "q=zeppelin")), [open]);
+  assert.deepEqual(ids(await q(s, "q=zeppelin&status=closed")), [open]);
+  assert.deepEqual((await q(s, "q=zeppelin&status=open")).body, { threads: [] });
+});
+
+test("Galaxy support search: validation, no q is still open only, Queues only", async () => {
+  const s = await staff();
+  const a = await known("Wendeline Okafor", "+919000022233", "wendeline@example.com");
+  const open = (await send(a, "Hi there")).body.threadId as string;
+  assert.equal((await q(s, "q=ab")).status, 400);
+  assert.equal((await q(s, "q=%20ab%20")).status, 400);
+  assert.equal((await q(s, "q=")).status, 400);
+  assert.equal((await q(s, "q=wendeline&status=nope")).status, 400);
+  // No q: default open, unchanged.
+  assert.ok((await q(s, "")).body.threads.some((r: { id: string }) => r.id === open));
+  await as(s)("POST", `/galaxy/support/${open}/reply`, { body: "Done" });
+  assert.ok(!(await q(s, "")).body.threads.some((r: { id: string }) => r.id === open));
+  assert.ok((await q(s, "status=answered")).body.threads.some((r: { id: string }) => r.id === open)); // a given status still filters
+  // Without Queues: 404.
+  const p = await join();
+  await t.db.insert(staffGrants).values({ userId: p.me.id, roleId: t.roles.hosts, addedBy: p.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  assert.equal((await q(p, "q=wendeline")).status, 404);
+  assert.equal((await q(await join(), "q=wendeline")).status, 404);
+});
+
+test("Galaxy support search is logged once, by thread ids only, never by what was typed", async () => {
+  const s = await staff();
+  const a = await known("Fenwick Aldersgate", "+919000033344", "fenwick.a@example.com");
+  const th = (await send(a, "Help")).body.threadId as string;
+  const logs = async () => (await t.db.select().from(auditLog).where(and(eq(auditLog.actorId, s.me.id), eq(auditLog.action, "support.search")))).sort((x, y) => x.at.getTime() - y.at.getTime());
+  const typed: [string, string, string][] = [["+91 90000 33344", "phone", "33344"], ["FENWICK.A@example.com", "email", "fenwick.a"], ["aldersgate", "name", "aldersgate"]];
+  let count = 0;
+  for (const [text, by] of typed) {
+    t.tick(1000);
+    assert.equal((await q(s, `q=${encodeURIComponent(text)}`)).status, 200);
+    const rows = await logs();
+    assert.equal(rows.length, ++count);
+    assert.deepEqual(rows.at(-1)!.data, { by, results: [th] });
+  }
+  // A search that finds nothing is logged too, with no ids.
+  await q(s, "q=zzznobody");
+  assert.deepEqual((await logs()).at(-1)!.data, { by: "name", results: [] });
+  const all = JSON.stringify(await logs()).toLowerCase();
+  for (const bad of ["90000 33344", "9000033344", "fenwick", "aldersgate", "example.com", "zzznobody"]) assert.ok(!all.includes(bad), bad);
+  // Refused searches and plain lists write nothing.
+  await q(s, "q=ab");
+  await q(s, "");
+  assert.equal((await logs()).length, count + 1);
+});

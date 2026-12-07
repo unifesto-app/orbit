@@ -35,7 +35,7 @@ const open = (path: string) => Linking.openURL(`${WEB}${path}`).catch(() => {});
 type Found = { q: string; groups: Group[] } | { q: string; failed: true } | { q: string; why: NoRead };
 
 // Search (Take 1, hq-canvas/Search.dc.html and SearchResults.dc.html): one line, run on Return only, never per keystroke,
-// since every people and bookings search writes an audit row. It reads only what this person's features open
+// since every people, bookings and support search writes an audit row. It reads only what this person's features open
 // (search.ts), and each row opens its page on the web.
 export default function Search() {
   const insets = useSafeAreaInsets();
@@ -223,7 +223,7 @@ export default function Search() {
 /** A found item: its face, the title with the typed part bold, a sub line and a value; it opens its page on the web. */
 function ResultRow({ row, q }: { row: Row; q: string }) {
   const [before, hit, after] = splitHit(row.title, q);
-  const person = row.kind === 'people';
+  const person = row.kind === 'people' || row.kind === 'support'; // a support thread is a person's: their face
   return (
     <Pressable
       onPress={() => open(row.href)}

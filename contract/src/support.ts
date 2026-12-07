@@ -34,7 +34,8 @@ export const SupportReply = z.object({ body: Text(1, SUPPORT_BODY_MAX) });
 export const SupportStatusBody = z.object({ status: z.enum(["open", "closed"]) });
 
 export type SupportPerson = { id: string; name: string | null; phone: string | null; email: string | null };
-// GET /galaxy/support?status=: the newest message first.
+// GET /galaxy/support?status=&q=: the newest message first. With q, a person's threads by exact phone or email or by
+// name, in every status unless one is given.
 export type StaffSupportRow = { id: string; app: SupportApp; status: SupportStatus; updatedAt: string; preview: string; person: SupportPerson };
 export type StaffSupportList = { threads: StaffSupportRow[] };
 // GET /galaxy/support/:id

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { CancelEvent, EditEventDetails, EventStatus, StaffReason, type StaffEvent, type StaffEvents } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
@@ -31,12 +31,15 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
   const hostsOnly = requireFeature(db, now, "hosts");
   const at = () => new Date(now());
 
-  // GET /galaxy/events?status=&host=&page=: newest first, each with its host and confirmed tickets.
+  // GET /galaxy/events?status=&host=&q=&page=: newest first, each with its host and confirmed tickets. `q` (2+) is a
+  // title, any part of it, or an exact slug; not logged, as the host search isn't.
   app.get("/galaxy/events", auth, hostsOnly, async (c) => {
-    const status = c.req.query("status"), host = c.req.query("host");
+    const status = c.req.query("status"), host = c.req.query("host"), q = (c.req.query("q") ?? "").trim();
     if (status && !EventStatus.safeParse(status).success) return invalid(c);
     if (host && !isUuid(host)) return invalid(c);
-    const where = and(...([status && eq(events.status, status as EventStatus), host && eq(events.hostId, host)].filter(Boolean) as SQL[]));
+    if (q.length === 1) return fail(c, 400, "invalid", "Type at least 2 characters.");
+    const found = q && or(ilike(events.title, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`), eq(events.slug, q.toLowerCase()));
+    const where = and(...([status && eq(events.status, status as EventStatus), host && eq(events.hostId, host), found].filter(Boolean) as SQL[]));
     const { page, limit, offset } = listPage(c);
     const rows = await db
       .select({
