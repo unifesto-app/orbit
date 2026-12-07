@@ -8,7 +8,7 @@ import { z } from "zod";
 
 // Every opening's page counts as one, "/careers/[slug]", and every event's as "/event/[slug]" (web visit.tsx), so the
 // list stays short.
-export const PAGES = ["/", "/terms", "/privacy", "/careers", "/careers/[slug]", "/for-hosts", "/delete-account", "/event/[slug]", "/h/[slug]"] as const;
+export const PAGES = ["/", "/terms", "/privacy", "/careers", "/careers/[slug]", "/for-hosts", "/explore", "/delete-account", "/event/[slug]", "/h/[slug]"] as const;
 
 // No NUL anywhere: Postgres refuses it in text and jsonb.
 const text = (max: number) => z.string().trim().max(max).refine((v) => !v.includes("\0"));

@@ -91,12 +91,16 @@ const num = (min: number, max: number) => z.string().regex(/^-?\d+(\.\d+)?$/).tr
 const Where = z
   .object({ lat: num(6, 37.5).optional(), lng: num(68, 97.5).optional(), city: z.string().trim().min(1).max(80).refine(noNul).optional() })
   .refine((b) => (b.lat === undefined) === (b.lng === undefined));
+// `in`: a city to keep the list to (the web's city picker). Not `city`, which the released app already sends to
+// /public/search as a location hint; filtering on it would change the app's results.
+const In = z.object({ in: z.string().trim().min(1).max(80).refine(noNul).optional() });
+const sameCity = (col: AnyColumn, city: string) => sql`lower(${col}) = ${city.toLowerCase()}`;
 const Search = z.object({
   q: z.string().max(MAX_QUERY).refine(noNul).optional(),
   when: z.enum(WHEN.map((w) => w.id) as [string, ...string[]]).optional(),
   free: z.enum(["1", "true", "0", "false"]).optional(),
   category: EventCategory.optional(),
-}).and(Where);
+}).and(Where).and(In);
 
 export function publicEventsRoutes({ db, now = Date.now }: Deps) {
   const app = new Hono();
@@ -166,12 +170,13 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
     return c.json({ near: terms.length ? await get(near) : [], elsewhere: await get(sql`not ${near}`) });
   });
 
-  // GET /public/search?q&when&free&category&lat&lng&city: events soonest first, and hosts, by the app's word rule
+  // GET /public/search?q&when&free&category&lat&lng&city&in: events soonest first, and hosts, by the app's word rule
   // (app/src/search.ts): every word somewhere in title, host name, area, or category label or search words (Discover D7, D8; F37).
+  // With `in`, events in that city plus online-only ones (as /public/discover treats a city), and hosts in it.
   app.get("/public/search", async (c) => {
     const r = Search.safeParse(c.req.query());
     if (!r.success) return invalid(c);
-    const { q = "", when, free, category } = r.data;
+    const { q = "", when, free, category, in: city } = r.data;
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const needs = words.map((w) => {
       const labelled = categoriesFor(w);
@@ -189,23 +194,24 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
         ? and(sql`exists (select 1 from ${t} where ${t.eventId} = ${events.id})`, sql`not exists (select 1 from ${t} where ${t.eventId} = ${events.id} and ${t.pricePaise} > 0)`)
         : undefined,
       category ? eq(events.category, category) : undefined,
+      city ? or(sameCity(events.city, city), and(eq(events.online, true), sql`${events.venue} is null`)) : undefined,
     );
     const found = await cards(db, { where, order: [asc(events.startsAt), asc(events.id)], limit: SEARCH_EVENTS, at: pointOf(r.data) });
     const foundHosts = words.length
       ? await db
           .select({ id: hosts.id, slug: hosts.slug, name: hosts.name, kind: hosts.kind, city: hosts.city, verifiedAt: hosts.verifiedAt, logo: hosts.logo })
           .from(hosts)
-          .where(and(visible, ...words.map((w) => sql`concat_ws(' ', ${hosts.name}, ${hosts.city}, ${hosts.about}) ilike ${like(w)}`)))
+          .where(and(visible, city ? sameCity(hosts.city, city) : undefined, ...words.map((w) => sql`concat_ws(' ', ${hosts.name}, ${hosts.city}, ${hosts.about}) ilike ${like(w)}`)))
           .orderBy(asc(hosts.name))
           .limit(SEARCH_HOSTS)
       : [];
     return c.json({ events: found, hosts: foundHosts.map((h): HostCard => ({ id: h.id, slug: h.slug, name: h.name, kind: h.kind, city: h.city, verified: !!h.verifiedAt, logo: h.logo })) });
   });
 
-  // GET /public/places?lat&lng: places to play (Play). A public, live Venue host (as /public/venues/:hostId/slots reads it)
-  // with a venue row and at least one live station; nearest first with a point, else by name.
+  // GET /public/places?lat&lng&in: places to play (Play). A public, live Venue host (as /public/venues/:hostId/slots reads it)
+  // with a venue row and at least one live station; nearest first with a point, else by name. With `in`, hosts in that city.
   app.get("/public/places", async (c) => {
-    const w = Where.safeParse(c.req.query());
+    const w = Where.and(In).safeParse(c.req.query());
     if (!w.success) return invalid(c);
     const p = pointOf(w.data);
     const dist = distance(p, venues.lat, venues.lng);
@@ -217,7 +223,7 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
       .from(venues)
       .innerJoin(hosts, eq(hosts.id, venues.hostId))
       .innerJoin(stations, and(eq(stations.hostId, venues.hostId), sql`${stations.archivedAt} is null`))
-      .where(and(visible, eq(hosts.kind, "venue")))
+      .where(and(visible, eq(hosts.kind, "venue"), w.data.in ? sameCity(hosts.city, w.data.in) : undefined))
       .groupBy(hosts.id, venues.hostId)
       .orderBy(...(p ? [asc(dist)] : []), asc(hosts.name), asc(hosts.id))
       .limit(PLACES_CAP); // ponytail: capped at 100; page when there are more

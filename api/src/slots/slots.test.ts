@@ -1073,6 +1073,13 @@ test("places to play: public, live venues with a live station, tiled and nearest
     const near = await listed("?lat=17.46&lng=78.34");
     assert.deepEqual(near.map((p) => p.name), ["Turf Park", "Pixel Lounge"]);
     assert.ok(near[0].distanceKm < near[1].distanceKm && near[0].distanceKm < 2);
+    // With in: only hosts in that city, in any case.
+    await t.db.update(hosts).set({ city: "Mumbai" }).where(eq(hosts.id, B));
+    assert.deepEqual((await listed("?in=hyderabad")).map((p) => p.name), ["Pixel Lounge"]);
+    assert.deepEqual((await listed("?in=Mumbai")).map((p) => p.name), ["Turf Park"]);
+    assert.deepEqual(await listed("?in=Pune"), []);
+    assert.equal((await t.call("GET", "/public/places?in=a%00b")).status, 400);
+    await t.db.update(hosts).set({ city: "Hyderabad" }).where(eq(hosts.id, B));
     assert.equal((await t.call("GET", "/public/places?lat=17.4")).status, 400);
     assert.equal((await t.call("GET", "/public/places?lat=1&lng=1")).status, 400); // outside India
     // Archiving B's turf leaves it gaming; a host that isn't public and live is left out.
