@@ -2,7 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
-import { CODE_ALPHABET, type MyTickets, type Ticket } from "@orbit/contract";
+import { CODE_ALPHABET, type LinkedTicket, type MyTickets, type Ticket } from "@orbit/contract";
 import { testApp } from "./testkit.ts";
 import { bookings, events, hosts, ticketTypes, users } from "./db/schema.ts";
 import { runDeletions } from "./auth/deletion.ts";
@@ -393,4 +393,39 @@ test("a deleted account can't book: signed out", async () => {
   const r = await book(b, e);
   assert.equal(r.status, 401);
   assert.equal((await t.db.select().from(bookings).where(eq(bookings.userId, b.me.id))).length, 0);
+});
+
+test("a ticket by its link: anyone with it reads it, signed out too; never its booking or holder; gone once cancelled", async () => {
+  const a = await join(), b = await join();
+  const e = await publish(a, { quantity: 50 });
+  const tk = (await book(b, e, 2)).body as Ticket;
+  const read = (link: unknown) => t.call("POST", "/public/ticket", { link });
+  const r = await read(tk.link);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const l = r.body as LinkedTicket;
+  assert.deepEqual([l.qr, l.code, l.quantity, l.admitted, l.event.id, l.onlineLink, l.paidPaise, l.hostSays], [tk.qr, tk.code, 2, 0, e.id, SECRET, null, null]);
+  assert.deepEqual(l.ticketType, { name: "General", pricePaise: 0 });
+  for (const k of ["id", "userId", "link", "status", "createdAt"]) assert.equal(k in l, false, k);
+  // Not cached anywhere on the way.
+  const res = await t.app.request("/public/ticket", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ link: tk.link }) });
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  // Unknown, malformed or missing links are all the same 404, never cached either.
+  for (const link of ["A".repeat(32), "short", `${tk.link}x`, tk.qr, 42, undefined]) assert.equal((await read(link)).status, 404, String(link));
+  const none = await t.app.request("/public/ticket", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ link: "A".repeat(32) }) });
+  assert.equal(none.headers.get("cache-control"), "no-store");
+  // The host's newest word to ticket holders comes with it.
+  assert.equal((await as(a)("POST", `/events/${e.id}/announcements`, { text: "Doors at 6:30", audience: "everyone" })).status, 201);
+  t.tick(1000);
+  assert.equal((await as(a)("POST", `/events/${e.id}/announcements`, { text: "Bring ID", audience: "notCheckedIn" })).status, 201);
+  assert.equal(((await read(tk.link)).body as LinkedTicket).hostSays?.text, "Bring ID");
+  await t.db.update(bookings).set({ admitted: 1 }).where(eq(bookings.id, tk.id));
+  assert.equal(((await read(tk.link)).body as LinkedTicket).hostSays?.text, "Doors at 6:30");
+  await t.db.update(bookings).set({ admitted: 0 }).where(eq(bookings.id, tk.id));
+  // Cancelled, by the holder or by the host cancelling the event: the link no longer reads.
+  assert.equal((await as(b)("POST", `/me/tickets/${tk.id}/cancel`)).status, 200);
+  assert.equal((await read(tk.link)).status, 404);
+  const other = (await book(b, e, 1)).body as Ticket;
+  assert.equal((await read(other.link)).status, 200);
+  assert.equal((await as(a)("POST", `/events/${e.id}/cancel`, { reason: "Rain" })).status, 200);
+  assert.equal((await read(other.link)).status, 404);
 });

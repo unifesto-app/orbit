@@ -40,5 +40,17 @@ export type Ticket = {
   onlineLink: string | null;
 };
 
+// POST /public/ticket {link}: a confirmed ticket by its link (heyorbit.in/t/<link>; P12.4), for whoever has the link,
+// signed in or not: anyone who has it can get in. The link goes in the body, never a path, so the API's logs and error
+// reports never hold it (the web's access log masks the page's own path: deploy/Caddyfile). A cancelled ticket has no link (it goes on a cancel), so it reads as an unknown one: a 404.
+export const TicketLink = z.object({ link: z.string().regex(/^[A-Za-z0-9_-]{32}$/) });
+export type LinkedTicket = Pick<Ticket, "quantity" | "admitted" | "event" | "onlineLink"> & {
+  qr: string;
+  code: string;
+  ticketType: { name: string; pricePaise: number };
+  paidPaise: number | null; // what was paid for it, any fee included; null when it was free
+  hostSays: { text: string; at: string } | null; // the host's newest announcement this holder would have had
+};
+
 // GET /me/tickets: upcoming (confirmed, until the event ends) soonest first; the rest, cancelled ones too, newest first.
 export type MyTickets = { upcoming: Ticket[]; past: Ticket[] };

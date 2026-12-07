@@ -132,6 +132,17 @@
   gap: 8px;
 }
 
+.actions .book {
+  flex: 1;
+  min-height: 52px;
+  font-size: 16px;
+}
+
+/* Book along the bottom, on a phone only */
+.buy {
+  display: none;
+}
+
 .actions .round {
   width: 52px;
   min-height: 52px;
@@ -359,6 +370,52 @@
 
   .panel {
     position: static;
+  }
+
+  /* Book moves to a bar along the bottom, in the tab bar's place */
+  .actions .book {
+    display: none;
+  }
+
+  .buy {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    height: 64px;
+    padding: 8px 8px 8px 22px;
+    border: 1px solid var(--orbit-glass-border);
+    border-radius: var(--orbit-radius-pill);
+    background: var(--orbit-glass-background);
+    box-shadow: var(--orbit-glass-highlight);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+  }
+
+  .buyPrice {
+    font-family: var(--display);
+    font-weight: var(--orbit-weight-title);
+    font-size: 16px;
+    line-height: 1.2;
+  }
+
+  .buyWhen {
+    font-size: 13px;
+    color: var(--orbit-text-2);
+  }
+
+  .buyGo {
+    min-height: 48px;
+    padding: 0 24px;
+  }
+
+  :global(body):has(.buy) :global(nav[aria-label="Main"]) {
+    display: none;
   }
 
   /* Full-bleed, square-cornered, as drawn */

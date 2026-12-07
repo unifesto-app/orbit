@@ -1,0 +1,280 @@
+/* Book in the redesign's look (heyorbit.in redesign, 7 Dec 2026: the Book artboard). Tokens only; facts and labels are
+   the event page's (event/[slug]/event.module.css), the steps Explore's segmented pill (explore/explore.module.css). */
+
+/* Across the plain frame from the top, not centred in it as sign-in is */
+.page {
+  align-self: stretch;
+  margin-bottom: auto;
+}
+
+.bk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 96px;
+  align-items: start;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 32px 0;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  min-width: 0;
+}
+
+/* The event: its picture small, the title and when beside it */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.thumb {
+  flex: none;
+  width: 96px;
+}
+
+.head h1 {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+.steps {
+  align-self: flex-start;
+}
+
+.steps button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.steps button:disabled {
+  cursor: default;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.section h2 {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+/* A ticket type: what it is, its price, and how many */
+.tier {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 24px;
+  align-items: center;
+  padding: 14px 0;
+}
+
+.tickets {
+  gap: 8px;
+}
+
+.tickets .small {
+  margin-top: 8px;
+}
+
+.price {
+  font-weight: var(--orbit-weight-price);
+  font-size: 17px;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.round {
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  font-size: 20px;
+}
+
+.round:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.n {
+  width: 20px;
+  text-align: center;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 17px;
+}
+
+.small,
+.notes {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--orbit-text-2);
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.u {
+  text-decoration: underline !important;
+  text-underline-offset: 4px;
+}
+
+/* What an answer says: a refusal, a refund, or "we're confirming" */
+.say {
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* The order, beside the steps */
+.sum {
+  position: sticky;
+  top: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.line {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.dim {
+  color: var(--orbit-text-2);
+}
+
+.total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  margin-top: 6px;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 18px;
+}
+
+.total span:last-child {
+  font-weight: var(--orbit-weight-display);
+  font-size: 26px;
+}
+
+.sum .small {
+  font-size: 14px;
+}
+
+.cta {
+  margin-top: 12px;
+  min-height: 52px;
+  font-size: 16px;
+}
+
+/* The order along the bottom, on a phone */
+.buy {
+  display: none;
+}
+
+/* Booking can't happen now */
+.shut {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 72px 0;
+}
+
+.shut h1 {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 32px;
+  line-height: 1.2;
+}
+
+.shut a {
+  text-decoration: underline !important;
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 720px) {
+  .bk {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 48px;
+    padding: 8px 0 16px;
+  }
+
+  .thumb {
+    width: 80px;
+  }
+
+  .sum {
+    position: static;
+  }
+
+  .sum .cta,
+  .sum .small:last-child {
+    display: none;
+  }
+
+  .tier {
+    gap: 12px;
+  }
+
+  /* Held to the bottom of the screen while the steps scroll, and resting above the footer at the end */
+  .buy {
+    position: sticky;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    height: 64px;
+    padding: 8px 8px 8px 22px;
+    border: 1px solid var(--orbit-glass-border);
+    border-radius: var(--orbit-radius-pill);
+    background: var(--orbit-glass-background);
+    box-shadow: var(--orbit-glass-highlight);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+  }
+
+  .buyTotal {
+    font-family: var(--display);
+    font-weight: var(--orbit-weight-title);
+    font-size: 16px;
+    line-height: 1.2;
+  }
+
+  .buyLine {
+    font-size: 13px;
+    color: var(--orbit-text-2);
+  }
+
+  .buyCta {
+    min-height: 48px;
+    padding: 0 24px;
+  }
+
+  .shut h1 {
+    font-size: 24px;
+  }
+}

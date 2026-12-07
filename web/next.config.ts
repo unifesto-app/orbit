@@ -8,14 +8,27 @@ const nextConfig: NextConfig = {
   // heyorbit.in/careers"; 6 Dec: "add login/signup to heyorbit.in website"; 7 Dec: /delete-account, the stores' link,
   // the redesign's /for-hosts, /explore, and
   // its event pages, /event/<slug>, host pages, /h/<slug>, and people's pages, /p/<id>, public on deploy; the new Home at /, and /app, the link in
-  // its QR, app/app/route.ts). Any other address, old links like /coming-soon and /waitlist (gone 4 Dec 2026) too, opens
+  // its QR, app/app/route.ts); booking an event on the web, /event/<slug>/book, and a ticket's own link, /t/<link>). Any other address, old links like /coming-soon and /waitlist (gone 4 Dec 2026) too, opens
   // /. Temporary (307), so search engines keep / as the page. Left out: those pages, Next's own files, what search, link
   // previews and emails read (robots, sitemap, llms.txt, icons, social and email images), /v, where the page sends its
   // visits (app/v/route.ts), and /app. Regex: dots escaped.
   async redirects() {
-    const keep = ["terms$", "privacy$", "careers$", "careers/", "login$", "account$", "delete-account$", "for-hosts$", "explore$", "event/", "h/", "p/", "_next/", "__nextjs", "robots\\.txt", "sitemap\\.xml", "llms\\.txt", "icon\\.svg", "apple-icon", "favicon\\.ico", "opengraph-image", "twitter-image", "email/", "v$", "app$"];
+    const keep = ["terms$", "privacy$", "careers$", "careers/", "login$", "account$", "delete-account$", "for-hosts$", "explore$", "event/", "h/", "p/", "t/", "_next/", "__nextjs", "robots\\.txt", "sitemap\\.xml", "llms\\.txt", "icon\\.svg", "apple-icon", "favicon\\.ico", "opengraph-image", "twitter-image", "email/", "v$", "app$"];
     return [
       { source: `/:path((?!${keep.join("|")}).+)`, destination: "/", permanent: false },
+    ];
+  },
+  // A ticket's link is the ticket: its page goes nowhere else (no Referer) and is never indexed, from the first byte (the
+  // page's own metadata says so too, but streamed late).
+  async headers() {
+    return [
+      {
+        source: "/t/:link",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
     ];
   },
   // A job application's PDF résumé passes through a Server Action: up to 5 MB, plus the form around it (the API caps

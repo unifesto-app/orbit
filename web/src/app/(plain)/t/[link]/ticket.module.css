@@ -1,0 +1,231 @@
+/* A ticket's page in the redesign's look (heyorbit.in redesign, 7 Dec 2026: the Ticket artboard). Tokens only; facts,
+   labels and notes are the event page's (event/[slug]/event.module.css). */
+
+/* Across the plain frame from the top, not centred in it as sign-in is */
+.page {
+  align-self: stretch;
+  margin-bottom: auto;
+}
+
+.tk {
+  display: grid;
+  grid-template-columns: 400px minmax(0, 1fr);
+  grid-template-areas: "qr ev" "qr rest";
+  gap: 48px 96px;
+  align-items: start;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 32px 0 32px;
+}
+
+/* The event: its picture small, the title and host beside it */
+.ev {
+  grid-area: ev;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.page a.ev:hover {
+  text-decoration: none;
+}
+
+.thumb {
+  flex: none;
+  width: 112px;
+}
+
+.ev h1 {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 40px;
+  line-height: 1.1;
+}
+
+/* The QR, then how many it admits and the code */
+.gate {
+  grid-area: qr;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.plate {
+  width: 100%;
+  max-width: 400px;
+  padding: 8px;
+  border-radius: 22px;
+  background: var(--orbit-stone);
+  box-shadow: 0 24px 48px color-mix(in srgb, var(--orbit-shadow) 50%, transparent);
+}
+
+.plate svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  fill: var(--orbit-ground);
+}
+
+.admits {
+  margin-top: 22px;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.code {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 22px;
+  line-height: 1.3;
+  letter-spacing: 0.16em;
+}
+
+.hint {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--orbit-text-2);
+}
+
+/* The rest: the host's word, the facts, the pills and the notes */
+.rest {
+  grid-area: rest;
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+  min-width: 0;
+}
+
+.says {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--orbit-radius);
+  background: var(--orbit-fill);
+  object-fit: cover;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 14px;
+}
+
+.bubbleSide {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bubble {
+  padding: 14px 18px;
+  border-radius: 22px 22px 22px 6px;
+  background: rgb(var(--orbit-stone-rgb) / 0.08);
+  font-size: 17px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.said {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--orbit-text-2);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px 40px;
+}
+
+.pills {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sm {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--orbit-text-2);
+}
+
+.notes a {
+  color: var(--orbit-text);
+  text-decoration: underline !important;
+  text-underline-offset: 4px;
+}
+
+/* A link that doesn't work */
+.gone {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 72px 0;
+}
+
+.gone h1 {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 32px;
+  line-height: 1.2;
+}
+
+.gone p {
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--orbit-text-2);
+}
+
+.gone a {
+  color: var(--orbit-text);
+  text-decoration: underline !important;
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 720px) {
+  .tk {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "ev" "qr" "rest";
+    gap: 32px;
+    padding-top: 8px;
+  }
+
+  .thumb {
+    width: 80px;
+  }
+
+  .ev h1 {
+    font-size: 24px;
+  }
+
+  .facts {
+    gap: 24px 20px;
+  }
+
+  .gone h1 {
+    font-size: 24px;
+  }
+}

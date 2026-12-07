@@ -68,3 +68,16 @@ export const initials = (name: string) =>
     .slice(0, 2)
     .map((w) => [...w][0]!.toUpperCase()) // [...w]: a whole emoji, not half of one
     .join("");
+
+type Place = { venue: string; address: string; lat: number | null; lng: number | null };
+
+/** Google Maps directions to a place: its point when it has one, else its name and address. */
+export const directions = (p: Place) =>
+  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.lat !== null ? `${p.lat},${p.lng}` : `${p.venue}, ${p.address}`)}`;
+
+/** A Google Calendar entry for an event, start to end: the browser's or the phone's calendar, nothing to install. */
+export function calendarLink(e: { title: string; startsAt: string; endsAt: string; place: Place | null }): string {
+  const stamp = (at: string) => new Date(at).toISOString().replace(/[-:]|\.\d{3}/g, "");
+  const where = e.place ? `&location=${encodeURIComponent(`${e.place.venue}, ${e.place.address}`)}` : "";
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(e.title)}&dates=${stamp(e.startsAt)}/${stamp(e.endsAt)}${where}`;
+}

@@ -7,9 +7,10 @@
 // ponytail: fixed lists until the API reads our Razorpay account's own (Unifesto's /v1/methods, cached). The UPI apps
 // show only when this phone has them (upiOnPhone, from Razorpay's Custom UI).
 
-import type { MyPayment, MyRefund, PayOrder, Verified } from '@orbit/contract';
-
+import { type MyPayment, type MyRefund, type PayOrder, refundSays, type Verified } from '@orbit/contract';
 import type { makeApi, Result } from './api.ts';
+
+export { refundSays }; // the web's booking says the same (contract money.ts)
 
 export type PayWith =
   | { kind: 'upiApp'; id: string; name?: string } // name: an app we don't list, as the phone names it
@@ -173,28 +174,6 @@ export const PAY_SAYS = {
   pending: 'If you approved it, your ticket appears here shortly. Otherwise nothing was charged.',
   unknown: 'We couldn’t check that payment. Pull down on Your tickets in a minute, or try again.',
 };
-
-/** Why a payment went back with no ticket (settle's reason, api/src/payments/routes.ts), in a short true line. */
-export function refundSays(reason?: string): string {
-  switch (reason) {
-    case 'fewLeft':
-      return PAY_SAYS.refunded;
-    case 'booked':
-      return 'You already have this ticket. We’ve refunded this payment in full.';
-    case 'cancelled':
-      return 'This event was cancelled. We’ve refunded you in full.';
-    case 'ended':
-      return 'This event has ended. We’ve refunded you in full.';
-    case 'closed':
-      return 'Booking closed while you were paying. We’ve refunded you in full.';
-    case 'notOpen':
-      return 'Booking isn’t open yet. We’ve refunded you in full.';
-    case 'tooMany':
-      return 'That’s more tickets than one person can book. We’ve refunded you in full.';
-    default:
-      return 'We couldn’t give you this ticket, so we’ve refunded you in full.';
-  }
-}
 
 /** What the booking sheet does next while paying. `again`: nothing was taken, so Pay can be tapped again; `reread`: the
  * event changed, so it's read again and the pick shown; `confirming`: never reopen checkout, the ticket comes later. */

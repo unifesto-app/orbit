@@ -58,6 +58,29 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 // "pending" (GET /payments/:orderId only): Razorpay has the attempt open, not paid, not failed (a UPI request unanswered).
 export type Verified = { status: PaymentStatus | "confirming" | "pending"; bookingId: string | null; reason?: string };
 
+/** Why a payment went back with no ticket (settle's reason, api/src/payments/routes.ts), in a short true line: the app's
+ * booking sheet and the web's Book say the same. */
+export function refundSays(reason?: string): string {
+  switch (reason) {
+    case "fewLeft":
+      return "That sold out while you were paying. We’ve refunded you in full.";
+    case "booked":
+      return "You already have this ticket. We’ve refunded this payment in full.";
+    case "cancelled":
+      return "This event was cancelled. We’ve refunded you in full.";
+    case "ended":
+      return "This event has ended. We’ve refunded you in full.";
+    case "closed":
+      return "Booking closed while you were paying. We’ve refunded you in full.";
+    case "notOpen":
+      return "Booking isn’t open yet. We’ve refunded you in full.";
+    case "tooMany":
+      return "That’s more tickets than one person can book. We’ve refunded you in full.";
+    default:
+      return "We couldn’t give you this ticket, so we’ve refunded you in full.";
+  }
+}
+
 // Galaxy's Money pages (staff with Money).
 export const REFUND_STATUSES = ["requested", "sent", "processed", "failed"] as const;
 export const StaffRefund = z.object({ amountPaise: z.number().int().min(1), reason: z.string().trim().min(3).max(500) });
