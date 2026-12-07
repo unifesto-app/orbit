@@ -3,7 +3,7 @@ import { PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans
 import { color, font, space } from '@orbit/mobile/theme';
 import { requireOptionalNativeModule } from 'expo';
 import { useFonts } from 'expo-font';
-import { Stack, router, useFocusEffect } from 'expo-router';
+import { Stack, router, useFocusEffect, useNavigationContainerRef } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -40,6 +40,7 @@ export default function Layout() {
   const [opened, setOpened] = useState(false); // unlocked since sign-in: until then nothing of (in) mounts or loads
   const [covered, setCovered] = useState(false); // not in front: the app switcher's picture shows the splash, not staff data
   const away = useRef<{ wall: number; mono: number } | null>(null);
+  const nav = useNavigationContainerRef();
   // Away long enough that coming back locks it: read by the handler below, and by a push tap, which can reach JS before it.
   const relocks = useCallback(() => away.current !== null && mustUnlock({ wall: Date.now() - away.current.wall, mono: performance.now() - away.current.mono }), []);
   useEffect(() => {
@@ -60,12 +61,20 @@ export default function Layout() {
         if (relocks()) {
           Keyboard.dismiss(); // a field left focused under the lock takes no typing
           setLocked(true);
+          // Delete account sits above the lock, so a relock leaves it: the lock is what comes back, and a request it left
+          // mid-way never goes on (delete.tsx's `live`). The focused route, all the way down (the root state starts with
+          // expo-router's own __root slot); typed `never` as HQ declares no param list.
+          const at = nav.getCurrentRoute() as { name: string } | undefined;
+          if (at?.name === 'delete') {
+            if (router.canGoBack()) router.back();
+            else router.replace('/');
+          }
         }
         away.current = null;
       }
     });
     return () => sub.remove();
-  }, []);
+  }, [nav, relocks]);
   const ready = loaded || !!error;
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});
