@@ -1,6 +1,6 @@
 // Signing in to any of Orbit's host apps, one screen for all three (sign-in take, approved 22 Nov 2026: https://claude.ai/artifact/BwnBQDW2N2hpihmrSSTnsg).
 // Codes only for now (owner, 22 Nov 2026: "Codes first"): one field takes a phone number or an email, a 6-digit code
-// comes on WhatsApp or by email, and the API says what's next (signinSteps.ts): "Is this you?" for a phone code on a new
+// comes on WhatsApp or by email, and the API says what's next (@orbit/mobile/signinSteps): "Is this you?" for a phone code on a new
 // phone, a WhatsApp number for a new account started by email, About you for a new account, or signed in. The steps and
 // their care are the Orbit app's (app/src/app/login.tsx; User flow doc), on one Orbit account for every app:
 // - one request at a time, read at once, so a code filled in twice is sent once, and Back waits for the answer;
@@ -13,6 +13,7 @@ import { ADULT, type ApiError, type AuthStep, ageOn } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { DARK_TINT, Glass } from '@orbit/mobile/glass';
 import { readContact, readDob, sentTo, toOf, typeDob } from '@orbit/mobile/signin';
+import { type Step, clock, initialsOf, secondsLeft, stepAfter, stepBack } from '@orbit/mobile/signinSteps';
 import { color, font, space } from '@orbit/mobile/theme';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -21,7 +22,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Field, Pill, Wide, styles as ui } from '../launch/ui';
 import { requestCode } from '../proof';
 import { api, signIn, thisDevice } from '../session';
-import { type Step, clock, initialsOf, secondsLeft, stepAfter, stepBack } from '../signinSteps';
 import { thisApp } from '../variant';
 
 const ICON = {
