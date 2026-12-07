@@ -1,12 +1,14 @@
-import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Hono, type Context } from "hono";
 import { DecideReport, NewReport, REPORTS_PER_DAY, ReportStatus, type StaffReport, type StaffReportDetail } from "@orbit/contract";
 import type { Deps } from "./auth/routes.ts";
+import type { User } from "./auth/sessions.ts";
+import type { Db } from "./db/index.ts";
 import { auditLog, events, hosts, reports, roomMembers, users } from "./db/schema.ts";
 import { openable } from "./events/public.ts";
 import { fail, invalid, isUuid, parse, signedIn } from "./http.ts";
-import { masked, onHost, requireFeature, type StaffEnv } from "./roles/access.ts";
+import { hostsOn, masked, onHost, requireFeature, type StaffEnv } from "./roles/access.ts";
 import { roomOf, standing } from "./rooms.ts";
 
 // Reports (orbit-pm X15, contract/src/reports.ts): a person flags an event or a host from its page in the app; holders of
@@ -46,6 +48,22 @@ type Joined = { r: Row; u: typeof users.$inferSelect; openOnSubject: number; per
 
 // The host a report is about: its own, or its event's.
 const hostOf = (x: Joined) => (x.r.hostId ?? x.eventHost)!;
+
+// Whether staff see a report in the list (and the Dashboard's count): not about them, not on a host they're on (`on`, hostsOn).
+const shown = (host: string, subjectUserId: string | null, userId: string, on: Set<string>) => !on.has(host) && subjectUserId !== userId;
+
+/** Open reports as the Galaxy list shows them to `user` (shown). */
+export async function openReports(db: Db, user: User, now: number) {
+  const host = sql<string>`coalesce(${reports.hostId}, ${events.hostId})`; // hostOf
+  const rows = await db
+    .select({ host, subject: reports.subjectUserId, n: count() })
+    .from(reports)
+    .leftJoin(events, eq(events.id, reports.eventId))
+    .where(eq(reports.status, "open"))
+    .groupBy(host, reports.subjectUserId);
+  const on = await hostsOn(db, user, now);
+  return rows.reduce((n, r) => n + (shown(r.host, r.subject, user.id, on) ? r.n : 0), 0);
+}
 
 const toStaff = (x: Joined): StaffReport => {
   const m = masked(x.u);
@@ -143,14 +161,13 @@ export function reportsRoutes({ db, store, secret, now = Date.now }: Deps) {
 
   // GET /galaxy/reports?status=: newest first, 200 at most. Default: open.
   // Reports on a host the viewer is on, or about the viewer, are left out, so a page may hold fewer than 200.
-  // ponytail: one page of 200 and an onHost read per host on it; page it (listPage) when the queue grows past that.
+  // ponytail: one page of 200; page it (listPage) when the queue grows past that.
   app.get("/galaxy/reports", auth, queues, async (c) => {
     const status = ReportStatus.safeParse(c.req.query("status") ?? "open");
     if (!status.success) return invalid(c);
     const rows = await joined().where(eq(reports.status, status.data)).orderBy(desc(reports.createdAt), desc(reports.id)).limit(LIST_MAX);
-    const mine = new Map<string, boolean>();
-    for (const h of new Set(rows.map(hostOf))) mine.set(h, await onHost(db, h, c.var.user, now()));
-    return c.json({ reports: rows.filter((x) => !mine.get(hostOf(x)) && x.r.subjectUserId !== c.var.user.id).map(toStaff) });
+    const on = await hostsOn(db, c.var.user, now());
+    return c.json({ reports: rows.filter((x) => shown(hostOf(x), x.r.subjectUserId, c.var.user.id, on)).map(toStaff) });
   });
 
   app.get("/galaxy/reports/:id", auth, queues, async (c) => {

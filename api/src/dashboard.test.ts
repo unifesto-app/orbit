@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { testApp } from "./testkit.ts";
-import { activity, auditLog, bookings, events, follows, hosts, payments, staffGrants, ticketTypes, users, visit } from "./db/schema.ts";
+import { activity, auditLog, bookings, documents, eventRequests, events, follows, hosts, payments, payoutAccounts, payouts, pmTasks, pmTracks, refunds, reports, signatures, staffGrants, supportThreads, teamRoles, ticketTypes, users, visit } from "./db/schema.ts";
 
 let t: Awaited<ReturnType<typeof testApp>>;
 const DAY = 86_400_000, HOUR = 3_600_000, IST = 330 * 60_000;
@@ -74,19 +74,19 @@ test("1 gates: 401, 404, and each feature opens only its blocks, each read audit
   };
   const withOnly = async (f: string) => { const u = await join(); await give(u, f); return u; };
   const q = await withOnly("queues");
-  assert.deepEqual(await keys(q), []);
-  assert.deepEqual(await keys(await withOnly("people")), ["people", "website"]);
-  assert.deepEqual(await keys(await withOnly("hosts")), ["bookings", "events", "hosts"]);
-  assert.deepEqual(await keys(await withOnly("money")), ["revenue"]);
-  assert.deepEqual(await keys(await withOnly("staff")), ["staff"]);
+  assert.deepEqual(await keys(q), ["waiting"]); // tickets: any staff
+  assert.deepEqual(await keys(await withOnly("people")), ["people", "waiting", "website"]);
+  assert.deepEqual(await keys(await withOnly("hosts")), ["bookings", "events", "hosts", "waiting"]);
+  assert.deepEqual(await keys(await withOnly("money")), ["revenue", "waiting"]);
+  assert.deepEqual(await keys(await withOnly("staff")), ["staff", "waiting"]);
   const o = await join();
   await makeOwner(o);
-  assert.deepEqual(await keys(o), ["bookings", "events", "hosts", "people", "revenue", "staff", "website"]);
+  assert.deepEqual(await keys(o), ["bookings", "events", "hosts", "people", "revenue", "staff", "waiting", "website"]);
   const mine = (await t.db.select().from(auditLog).where(eq(auditLog.actorId, q.me.id))).filter((a) => a.action === "dashboard.view");
   assert.equal(mine.length, 1);
-  assert.deepEqual(mine[0]!.data, { blocks: [] });
+  assert.deepEqual(mine[0]!.data, { blocks: ["waiting"], waiting: ["support", "reports", "tickets"] });
   const owns = (await t.db.select().from(auditLog).where(eq(auditLog.actorId, o.me.id))).filter((a) => a.action === "dashboard.view");
-  assert.deepEqual((owns[0]!.data as any).blocks.sort(), ["bookings", "events", "hosts", "people", "revenue", "staff", "website"]);
+  assert.deepEqual((owns[0]!.data as any).blocks.sort(), ["bookings", "events", "hosts", "people", "revenue", "staff", "waiting", "website"]);
 });
 
 test("2 people: totals, windows, 30 days and active", async () => {
@@ -198,4 +198,284 @@ test("7 bookings and revenue: this week against the one before, check-in as Anal
   const an = (await as(u)("GET", "/galaxy/analytics")).body;
   assert.equal(b.bookings.checkInRate, an.checkIn.rate);
   assert.notEqual(b.bookings.checkInRate, null); // this event's 4 confirmed tickets, 2 in
+});
+
+
+// ---------- series, IST day edges, waiting counts ----------
+const banker = async () => (bank ??= await (async () => { const u = await join(); await give(u, "money"); return u; })());
+let bank: P | undefined;
+let fixture: { owner: string; hostId: string; eventId: string; ttId: string } | undefined;
+const fx = async () => (fixture ??= await (async () => {
+  const owner = await newUser(onDay(0));
+  const [h] = await t.db.insert(hosts).values({ name: "H", slug: `h-${randomUUID()}`, kind: "venue", city: "Hyderabad", ownerId: owner, createdBy: owner }).returning({ id: hosts.id });
+  const [e] = await t.db.insert(events).values({ hostId: h!.id, slug: `e-${randomUUID()}`, title: "E", status: "published", startsAt: new Date(t.now() + 5 * DAY), createdBy: owner }).returning({ id: events.id });
+  const [tt] = await t.db.insert(ticketTypes).values({ eventId: e!.id, name: "General", pricePaise: 10_000 }).returning({ id: ticketTypes.id });
+  return { owner, hostId: h!.id, eventId: e!.id, ttId: tt!.id };
+})());
+const book = async (createdAt: Date, status: "confirmed" | "cancelled" = "confirmed") => {
+  const f = await fx();
+  await t.db.insert(bookings).values({ userId: await newUser(onDay(20)), eventId: f.eventId, ticketTypeId: f.ttId, quantity: 1, admitted: 0, status, qr: randomUUID(), code: randomUUID(), createdAt });
+};
+type PayStatus = "created" | "paid" | "refundPending" | "refunded" | "expired" | "failed";
+const pay = async (createdAt: Date, amountPaise: number, status: PayStatus = "paid", fee = 0) => {
+  const f = await fx();
+  return (await t.db.insert(payments).values({ kind: "ticket", userId: f.owner, hostId: f.hostId, eventId: f.eventId, ticketTypeId: f.ttId, quantity: 1, unitPricePaise: amountPaise, plan: "5+0", buyerFeeBps: 500, buyerFeePaise: fee, commissionBps: 0, commissionPaise: 0, feeIncluded: false, amountPaise, razorpayOrderId: `order_${randomUUID()}`, status, createdAt, updatedAt: createdAt }).returning({ id: payments.id }))[0]!.id;
+};
+const sum = (days: { count: number }[]) => days.reduce((x, d) => x + d.count, 0);
+const M = () => midnight(t.now()); // today's IST midnight, as UTC
+
+test("8 each feature opens only its blocks and its waiting counts; tickets for any staff", async () => {
+  const only = async (f: string) => { const u = await join(); await give(u, f); return dash(u); };
+  const w = async (f: string) => Object.keys((await only(f)).waiting).sort();
+  assert.deepEqual(await w("hosts"), ["papers", "requests", "tickets"]);
+  assert.deepEqual(await w("queues"), ["reports", "support", "tickets"]);
+  assert.deepEqual(await w("money"), ["payoutAccounts", "payouts", "refunds", "tickets"]);
+  assert.deepEqual(await w("staff"), ["papers", "tickets"]);
+  assert.deepEqual(await w("people"), ["tickets"]);
+  const people = await only("people");
+  assert.ok(people.people.days && people.people.active.days && people.people.active.prevWeek !== undefined);
+  assert.equal(people.bookings, undefined);
+  assert.equal(people.revenue, undefined);
+  const hosts = await only("hosts");
+  assert.equal(hosts.bookings.days.length, 30);
+  assert.equal(typeof hosts.bookings.today, "number");
+  assert.equal(hosts.people, undefined);
+  const money = await only("money");
+  assert.equal(money.revenue.days.length, 30);
+  assert.equal(money.bookings, undefined);
+  assert.equal(money.people, undefined);
+});
+
+test("9 IST day edges: 18:29:59Z and 18:30:00Z fall on different IST days", async () => {
+  const u = await getReader(), b = await banker();
+  await fx(); // its owner signs up today: before the first read
+  const before = await dash(u), beforeR = (await dash(b)).revenue;
+  const late = new Date(M() - 1000), mid = new Date(M()); // 18:29:59Z yesterday, IST midnight
+  assert.equal(late.toISOString().slice(11, 19), "18:29:59");
+  assert.equal(mid.toISOString().slice(11, 19), "18:30:00");
+  await book(late);
+  await book(mid);
+  await pay(late, 1_000);
+  await pay(mid, 20_000);
+  await newUser(late);
+  await newUser(mid);
+  const after = await dash(u), afterR = (await dash(b)).revenue;
+  const d = (k: "bookings" | "people") => dayDelta(before[k].days, after[k].days);
+  const yday = ist(late.getTime()), today = ist(mid.getTime());
+  assert.notEqual(yday, today);
+  for (const k of ["bookings", "people"] as const) {
+    assert.equal(d(k)[yday], 1, k);
+    assert.equal(d(k)[today], 1, k);
+    assert.equal(after[k].days[28].day, yday);
+    assert.equal(after[k].days[29].day, today);
+    assert.equal(after[k].today - before[k].today, 1, k); // only the midnight row is today
+  }
+  const dr = dayDelta(beforeR.days, afterR.days);
+  assert.equal(dr[yday], 1_000);
+  assert.equal(dr[today], 20_000);
+  assert.equal(afterR.today - beforeR.today, 20_000);
+});
+
+test("10 series invariants for bookings, revenue and sign-ups over 30 days", async () => {
+  const u = await getReader(), b = await banker();
+  for (let k = 0; k < 30; k++) {
+    for (let i = 0; i <= k % 4; i++) {
+      await book(onDay(k));
+      await newUser(onDay(k));
+    }
+    await pay(onDay(k), 1_000 * (k + 1));
+  }
+  const all = await dash(u), rev = (await dash(b)).revenue;
+  const today = ist(t.now());
+  for (const s of [all.bookings, all.people, rev]) {
+    assert.equal(s.days.length, 30);
+    assert.equal(s.days[29].day, today);
+    for (let i = 0; i < 30; i++) assert.equal(s.days[i].day, ist(t.now() - (29 - i) * DAY));
+    assert.equal(s.today, s.days[29].count);
+    assert.equal(s.week, sum(s.days.slice(23)));
+    assert.equal(s.prevWeek, sum(s.days.slice(16, 23)));
+  }
+  assert.ok(all.bookings.week > 0 && rev.prevWeek > 0 && all.people.prevWeek > 0);
+  assert.equal(all.people.active.days.length, 30);
+  assert.equal(all.people.active.days[29].day, today);
+});
+
+test("11 active: prevWeek is IST days -13..-7, days are distinct people a day, deleted and review accounts left out", async () => {
+  const u = await getReader();
+  const a = (await dash(u)).people.active;
+  const p1 = await newUser(onDay(30)), p2 = await newUser(onDay(30)), p3 = await newUser(onDay(30)), p4 = await newUser(onDay(30)), p5 = await newUser(onDay(30));
+  await session(p1, 13);
+  await session(p1, 7); // the same person twice in the window: one
+  await session(p2, 10);
+  await t.db.insert(activity).values({ userId: p2, day: ist(t.now() - 10 * DAY), platform: "ios" }); // a second platform, same day: still one
+  await session(p3, 6); // this week, not the one before
+  await session(p4, 14); // too old
+  const gone = await newUser(onDay(30), new Date(t.now() - HOUR));
+  await session(gone, 10);
+  const taken = new Set((await t.db.select({ r: users.review }).from(users)).map((x) => x.r));
+  const free = (["orbit", "launch", "station"] as const).find((r) => !taken.has(r));
+  assert.ok(free, "a free review slot");
+  const rv = (await t.db.insert(users).values({ createdAt: onDay(30), review: free }).returning({ id: users.id }))[0]!.id;
+  await session(rv, 10);
+  await session(p5, 10); // a second distinct person on day -10
+  const b = (await dash(u)).people.active;
+  assert.equal(b.prevWeek! - a.prevWeek!, 3); // p1, p2, p5
+  const d = dayDelta(a.days!, b.days!);
+  assert.equal(d[ist(t.now() - 10 * DAY)], 2); // p2 (two platforms) and p5
+  assert.equal(d[ist(t.now() - 13 * DAY)], 1);
+  assert.equal(d[ist(t.now() - 7 * DAY)], 1);
+  assert.equal(d[ist(t.now() - 14 * DAY)], 1); // p4 is in the series, not in prevWeek
+  assert.equal(b.week - a.week, 1);
+});
+
+test("12 revenue: landed payments count, created and failed do not; sums are paise past 2^31", async () => {
+  const b = await banker();
+  const a = (await dash(b)).revenue;
+  const k = 4;
+  await pay(onDay(k), 1_500_000_000, "paid", 75_000_000);
+  await pay(onDay(k), 1_500_000_000, "refundPending", 75_000_000);
+  await pay(onDay(k), 1_500_000_000, "refunded", 75_000_000);
+  await pay(onDay(k), 999, "created");
+  await pay(onDay(k), 999, "failed");
+  await pay(onDay(k), 999, "expired");
+  const r = (await dash(b)).revenue;
+  assert.equal(r.days[29 - k].count - a.days[29 - k].count, 4_500_000_000);
+  assert.equal(r.week - a.week, 4_500_000_000);
+  assert.equal(typeof r.week, "number");
+  assert.equal(r.orbitWeek - a.orbitWeek, 75_000_000); // fee kept on the paid one only
+});
+
+const delta = (a: any, b: any) => Object.fromEntries(Object.keys(b).map((k) => [k, b[k] - a[k]]));
+const list = async (u: P, path: string) => (await as(u)("GET", path)).body;
+
+test("13 waiting counts equal their lists", async () => {
+  const f = await fx();
+  const v = await join();
+  await give(v, "queues", "hosts", "money", "staff");
+  const sw = async () => (await dash(v)).waiting;
+  const a = await sw();
+  const user = () => newUser(onDay(20));
+
+  // requests: two open, one declined
+  const req = async (status: "open" | "declined") =>
+    t.db.insert(eventRequests).values({ userId: await user(), status, host: { name: "H", kind: "venue", city: "Hyderabad", about: null } as any });
+  await req("open"); await req("open"); await req("declined");
+
+  // support
+  const thread = async (status: "open" | "answered" | "closed") =>
+    t.db.insert(supportThreads).values({ userId: await user(), app: "orbit", status, createdAt: new Date(t.now()), updatedAt: new Date(t.now()) });
+  await thread("open"); await thread("answered"); await thread("closed");
+
+  // reports: two count; resolved, on a host the viewer is on, and about the viewer don't
+  const [mine] = await t.db.insert(hosts).values({ name: "Mine", slug: `h-${randomUUID()}`, kind: "venue", city: "Hyderabad", ownerId: f.owner, createdBy: f.owner }).returning({ id: hosts.id });
+  await t.db.insert(teamRoles).values({ hostId: mine!.id, role: "admin", contact: `+91${v.p}`, userId: v.me.id, addedBy: f.owner, addedAt: new Date(t.now() - DAY), acceptedAt: new Date(t.now() - DAY), startedAt: new Date(t.now() - DAY) });
+  const rep = async (x: object) => t.db.insert(reports).values({ userId: await user(), reason: "spam", ...x } as any);
+  await rep({ hostId: f.hostId });
+  await rep({ eventId: f.eventId });
+  await rep({ hostId: f.hostId, status: "resolved" });
+  await rep({ hostId: mine!.id });
+  await rep({ eventId: f.eventId, subjectUserId: v.me.id });
+  // a host the viewer is on by their verified phone alone: the seat names no account
+  const [byContact] = await t.db.insert(hosts).values({ name: "Contact", slug: `h-${randomUUID()}`, kind: "venue", city: "Hyderabad", ownerId: f.owner, createdBy: f.owner }).returning({ id: hosts.id });
+  await t.db.insert(teamRoles).values({ hostId: byContact!.id, role: "admin", contact: `+91${v.p}`, userId: null, addedBy: f.owner, addedAt: new Date(t.now() - DAY), startedAt: new Date(t.now() - DAY) });
+  await rep({ hostId: byContact!.id });
+
+  // refunds
+  const payId = await pay(onDay(1), 5_000);
+  const refund = (status: "requested" | "processed" | "failed") =>
+    t.db.insert(refunds).values({ paymentId: payId, razorpayPaymentId: `pay_${randomUUID()}`, amountPaise: 100, reason: "r", kind: "staff", status, createdAt: new Date(t.now()), updatedAt: new Date(t.now()) });
+  await refund("failed"); await refund("failed"); await refund("requested"); await refund("processed");
+
+  // payouts and accounts
+  const paidOut = (status: "requested" | "paid" | "cancelled", n: number) =>
+    t.db.insert(payouts).values({ hostId: f.hostId, amountPaise: 100, status, utr: status === "paid" ? `UTR${randomUUID().slice(0, 10).toUpperCase()}` : null, by: f.owner, at: new Date(t.now()), createdAt: new Date(t.now()) }).then(() => n);
+  await paidOut("requested", 1); await paidOut("requested", 2); await paidOut("paid", 0); await paidOut("cancelled", 0);
+  const account = async (state: "checking" | "verified") => {
+    const [h] = await t.db.insert(hosts).values({ name: "A", slug: `h-${randomUUID()}`, kind: "venue", city: "Hyderabad", ownerId: f.owner, createdBy: f.owner }).returning({ id: hosts.id });
+    await t.db.insert(payoutAccounts).values({ hostId: h!.id, kind: "upi", holder: "H", upi: "h@upi", bankName: "UPI", last4: "h@upi".slice(-4), state, createdAt: new Date(t.now()), updatedAt: new Date(t.now()) });
+  };
+  await account("checking"); await account("checking"); await account("verified");
+
+  // papers: staff and host documents, signed, voided and waiting
+  const doc = async (audience: "staff" | "host") =>
+    (await t.db.insert(documents).values({ slug: `d-${randomUUID()}`, audience, title: "D", version: 1, body: "b", publishedAt: new Date(t.now()), createdBy: f.owner }).returning({ id: documents.id }))[0]!.id;
+  const sig = async (documentId: string, x: object = {}) =>
+    t.db.insert(signatures).values({ documentId, userId: await user(), body: "b", bodySha256: "x", requestedBy: f.owner, requestedAt: new Date(t.now()), ...x });
+  const signed = { signedAt: new Date(t.now()), typedName: "N", phone: "+910000000000", ip: "1.1.1.1", pdfKey: "k" };
+  const sd = await doc("staff"), hd = await doc("host");
+  await sig(sd); await sig(sd); await sig(sd, signed); await sig(sd, { voidedAt: new Date(t.now()), voidedBy: f.owner });
+  await sig(hd);
+
+  // tickets: mine and not done, against done, parked, dropped and someone else's
+  await t.db.insert(pmTracks).values({ key: "TQ", name: "TQ" }).onConflictDoNothing();
+  const ticket = (status: "NEXT" | "IN_PROGRESS" | "DONE" | "PARKED" | "DROPPED", assigneeId: string | null) =>
+    t.db.insert(pmTasks).values({ key: `TQ${randomUUID().slice(0, 8)}`, trackKey: "TQ", title: "T", status, assigneeId });
+  await ticket("NEXT", v.me.id); await ticket("IN_PROGRESS", v.me.id);
+  await ticket("DONE", v.me.id); await ticket("PARKED", v.me.id); await ticket("DROPPED", v.me.id); await ticket("NEXT", f.owner);
+
+  const b = await sw();
+  const d = delta(a, b);
+  assert.deepEqual(d, { requests: 2, support: 1, reports: 2, refunds: 2, payouts: 2, payoutAccounts: 2, tickets: 2, papers: 3 });
+
+  // and each against its own list
+  assert.equal(b.requests, (await list(v, "/galaxy/event-requests")).total);
+  assert.equal(b.support, (await list(v, "/galaxy/support")).threads.length);
+  assert.equal(b.reports, (await list(v, "/galaxy/reports")).reports.length);
+  assert.equal(b.refunds, (await list(v, "/galaxy/money/refunds")).failed.length);
+  assert.equal(b.payouts, (await list(v, "/galaxy/money/payouts")).payouts.filter((x: any) => x.status === "requested").length);
+  assert.equal(b.payoutAccounts, (await list(v, "/galaxy/money/payout-accounts")).filter((x: any) => x.state === "checking").length);
+  assert.equal(b.papers, (await list(v, "/galaxy/documents")).documents.reduce((n: number, x: any) => n + x.waiting, 0));
+  assert.equal(b.tickets, (await list(v, "/galaxy/pm/board")).tasks.filter((x: any) => x.assignee?.id === v.me.id && !["DONE", "PARKED", "DROPPED"].includes(x.status)).length);
+
+  // a Staff-only viewer's papers are the staff documents alone, as their own list
+  const s = await join();
+  await give(s, "staff");
+  const sp = (await dash(s)).waiting.papers;
+  assert.equal(sp, (await list(s, "/galaxy/documents")).documents.reduce((n: number, x: any) => n + x.waiting, 0));
+  assert.ok(sp < b.papers);
+});
+
+test("14 orbitWeek: paid this week only; week and days keep refunded and refundPending amounts", async () => {
+  const b = await banker();
+  const a = (await dash(b)).revenue;
+  await pay(onDay(1), 10_000, "refunded", 300);
+  await pay(onDay(2), 20_000, "refundPending", 200);
+  await pay(onDay(3), 40_000, "paid", 100);
+  await pay(onDay(8), 80_000, "paid", 500); // the week before
+  const r = (await dash(b)).revenue;
+  assert.equal(r.orbitWeek - a.orbitWeek, 100);
+  assert.equal(r.week - a.week, 70_000);
+  assert.equal(r.prevWeek - a.prevWeek, 80_000);
+  const d = dayDelta(a.days, r.days);
+  assert.equal(d[ist(onDay(1).getTime())], 10_000);
+  assert.equal(d[ist(onDay(2).getTime())], 20_000);
+});
+
+test("15 people.active.days is Analytics' active a day", async () => {
+  const u = await getReader();
+  const p = await newUser(onDay(30));
+  await session(p, 3);
+  await session(p, 12);
+  const dd = (await dash(u)).people.active.days;
+  const an = (await as(u)("GET", "/galaxy/analytics")).body.days;
+  assert.deepEqual(dd, an.map((x: any) => ({ day: x.day, count: x.active })));
+});
+
+test("16 papers by audience: a Hosts-only viewer counts host documents alone", async () => {
+  const f = await fx();
+  const h = await join();
+  await give(h, "hosts");
+  const a = (await dash(h)).waiting.papers;
+  const doc = async (audience: "staff" | "host") =>
+    (await t.db.insert(documents).values({ slug: `d-${randomUUID()}`, audience, title: "D", version: 1, body: "b", publishedAt: new Date(t.now()), createdBy: f.owner }).returning({ id: documents.id }))[0]!.id;
+  const sig = async (documentId: string) =>
+    t.db.insert(signatures).values({ documentId, userId: await newUser(onDay(20)), body: "b", bodySha256: "x", requestedBy: f.owner, requestedAt: new Date(t.now()) });
+  await sig(await doc("host"));
+  await sig(await doc("staff"));
+  await sig(await doc("staff"));
+  const b = (await dash(h)).waiting.papers;
+  assert.equal(b - a, 1);
+  const docs = (await list(h, "/galaxy/documents")).documents;
+  assert.ok(docs.every((x: any) => x.audience === "host"));
+  assert.equal(b, docs.reduce((n: number, x: any) => n + x.waiting, 0));
 });

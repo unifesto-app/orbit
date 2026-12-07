@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { type AnalyticsStats, type CheckIn, PLATFORMS, type Platform } from "@orbit/contract";
+import { type AnalyticsStats, type CheckIn, type DayCount, PLATFORMS, type Platform } from "@orbit/contract";
 import { istDay } from "./activity.ts";
 import type { Deps } from "./auth/routes.ts";
 import type { Db } from "./db/index.ts";
@@ -12,28 +12,49 @@ import { realPerson, realPersonU } from "./auth/review.ts";
 
 // Galaxy's Analytics reading side (owner, 19 Nov 2026: "user analytics, mau, dau etc", "app analytics and more"). The
 // numbers come from the activity log (activity.ts), kept "90 days", then summed into activityDays by sweepActivity.
-// Days are India's (IST, a fixed UTC+5:30), as on the Dashboard.
+// Days are India's (IST, a fixed UTC+5:30). The day math below is the one definition, shared with the Dashboard.
 const DAY = 86_400_000;
 const IST = 330 * 60_000;
 const dayMs = (day: string) => Date.parse(`${day}T00:00:00Z`); // an IST day's label as a UTC time, for counting days
-const addDays = (day: string, n: number) => new Date(dayMs(day) + n * DAY).toISOString().slice(0, 10);
+export const addDays = (day: string, n: number) => new Date(dayMs(day) + n * DAY).toISOString().slice(0, 10);
+export const ts = (ms: number) => sql`${new Date(ms).toISOString()}::timestamptz`; // a raw template doesn't map a Date for the driver
+export const startOf = (day: string) => ts(dayMs(day) - IST); // an IST day's midnight
+/** The last 30 IST days, oldest first, today last. */
+export const last30 = (at: number) => Array.from({ length: 30 }, (_, i) => addDays(istDay(at), i - 29));
+/** Rows of {day, count} over the last 30 IST days, with the days missing from them as 0. */
+export const fill30 = (at: number, rows: DayCount[]): DayCount[] => {
+  const m = new Map(rows.map((r) => [r.day, r.count]));
+  return last30(at).map((day) => ({ day, count: m.get(day) ?? 0 }));
+};
+const sum = (days: DayCount[]) => days.reduce((n, d) => n + d.count, 0);
+/** Today, this week (the last 7 IST days) and the week before, read off a fill30 series, so they always agree with it. */
+export const weeksOf = (days: DayCount[]) => ({ today: days[29]!.count, week: sum(days.slice(23)), prevWeek: sum(days.slice(16, 23)) });
 
 type Tally = { name: string; count: number }[];
 const byCount = (a: { name: string; count: number }, b: { name: string; count: number }) => b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 const many = async <T>(db: Db, q: ReturnType<typeof sql>) => (await db.execute(q)) as unknown as T[];
 
-/** The one definition of "active": distinct people (accounts not deleted) in the activity log today, in the last 7 IST days, in the last 30. */
+/** The one definition of "active": distinct people (accounts not deleted) in the activity log today, in the last 7 IST days, in the last 30, and in the 7 IST days before this week. */
 export async function activeCounts(db: Db, at: number) {
   const today = istDay(at);
-  const [r] = await many<{ day: number; week: number; month: number }>(
+  const [r] = await many<{ day: number; week: number; month: number; prevWeek: number }>(
     db,
-    sql`select (count(distinct a.user_id) filter (where a.day = ${today}::date))::int as day, (count(distinct a.user_id) filter (where a.day >= ${addDays(today, -6)}::date))::int as week, (count(distinct a.user_id) filter (where a.day >= ${addDays(today, -29)}::date))::int as month from activity a join users u on u.id = a.user_id where u.deleted_at is null and ${realPersonU} and a.day >= ${addDays(today, -29)}::date`,
+    sql`select (count(distinct a.user_id) filter (where a.day = ${today}::date))::int as day, (count(distinct a.user_id) filter (where a.day >= ${addDays(today, -6)}::date))::int as week, (count(distinct a.user_id) filter (where a.day >= ${addDays(today, -29)}::date))::int as month, (count(distinct a.user_id) filter (where a.day >= ${addDays(today, -13)}::date and a.day < ${addDays(today, -6)}::date))::int as "prevWeek" from activity a join users u on u.id = a.user_id where u.deleted_at is null and ${realPersonU} and a.day >= ${addDays(today, -29)}::date`,
   );
   return r!;
 }
 
-const ts = (ms: number) => sql`${new Date(ms).toISOString()}::timestamptz`; // a raw template doesn't map a Date for the driver
-const startOf = (day: string) => ts(dayMs(day) - IST); // an IST day's midnight
+/** Active (as activeCounts) on each of the last 30 IST days, oldest first, and of them how many signed up that same IST day. */
+export async function activeDays(db: Db, at: number) {
+  const days = last30(at);
+  const rows = await many<{ day: string; active: number; new: number }>(
+    db,
+    sql`select to_char(a.day, 'YYYY-MM-DD') as day, count(distinct a.user_id)::int as active, (count(distinct a.user_id) filter (where (u.created_at at time zone 'Asia/Kolkata')::date = a.day))::int as new from activity a join users u on u.id = a.user_id where u.deleted_at is null and ${realPersonU} and a.day >= ${days[0]!}::date group by a.day`,
+  );
+  const m = new Map(rows.map((r) => [r.day, r]));
+  return days.map((day) => ({ day, active: m.get(day)?.active ?? 0, new: m.get(day)?.new ?? 0 }));
+}
+
 const round2 = (v: number | null) => (v === null ? null : Math.round(v * 100) / 100);
 // Money that landed: paid, or paid and given back since (refundPending, refunded). Revenue counts what came in; refunds
 // are shown on their own.
@@ -49,25 +70,25 @@ export async function checkInCounts(db: Db, at: number): Promise<CheckIn> {
   return { events: r!.events, tickets: r!.tickets, admitted: r!.admitted, rate: r!.tickets ? round2(r!.admitted / r!.tickets) : null, p50: round2(r!.p50), p10: round2(r!.p10) };
 }
 
-/** Confirmed ticket bookings made in the last 7 IST days, and the 7 before: the Dashboard's week, as Analytics' days count. */
-export async function bookingWeeks(db: Db, at: number) {
-  const today = istDay(at);
-  const [r] = await many<{ week: number; prev: number }>(
+/** Confirmed ticket bookings made on each of the last 30 IST days, and today, this week and the week before read off them: the Dashboard's. */
+export async function bookingDays(db: Db, at: number) {
+  const rows = await many<DayCount>(
     db,
-    sql`select (count(*) filter (where created_at >= ${startOf(addDays(today, -6))}))::int as week, (count(*) filter (where created_at < ${startOf(addDays(today, -6))}))::int as prev from bookings where status = 'confirmed' and created_at >= ${startOf(addDays(today, -13))}`,
+    sql`select to_char(created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day, count(*)::int as count from bookings where status = 'confirmed' and created_at >= ${startOf(last30(at)[0]!)} group by 1`,
   );
-  return { week: r!.week, prevWeek: r!.prev };
+  const days = fill30(at, rows);
+  return { ...weeksOf(days), days };
 }
 
-/** Paise that landed in the last 7 IST days and the 7 before, and Orbit's part (buyer fee plus commission) of the last 7, on payments not refunded. Sums are float8: sum() is bigint and ::int would fail past 2^31 paise; postgres.js gives float8 as a number. */
-export async function revenueWeeks(db: Db, at: number) {
-  const today = istDay(at);
-  const week = startOf(addDays(today, -6));
-  const [r] = await many<{ week: number; prev: number; orbit: number }>(
+/** Paise that landed on each of the last 30 IST days (refunded since included), today, this week and the week before read off them, and Orbit's part (buyer fee plus commission) of this week, on payments not refunded. Sums are float8: sum() is bigint and ::int would fail past 2^31 paise; postgres.js gives float8 as a number. */
+export async function revenueDays(db: Db, at: number) {
+  const rows = await many<{ day: string; count: number; orbit: number }>(
     db,
-    sql`select coalesce(sum(amount_paise) filter (where created_at >= ${week}), 0)::float8 as week, coalesce(sum(amount_paise) filter (where created_at < ${week}), 0)::float8 as prev, coalesce(sum(buyer_fee_paise + commission_paise) filter (where created_at >= ${week} and status = 'paid'), 0)::float8 as orbit from payments where status in ${LANDED} and created_at >= ${startOf(addDays(today, -13))}`,
+    sql`select to_char(created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day, sum(amount_paise)::float8 as count, coalesce(sum(buyer_fee_paise + commission_paise) filter (where status = 'paid'), 0)::float8 as orbit from payments where status in ${LANDED} and created_at >= ${startOf(last30(at)[0]!)} group by 1`,
   );
-  return { week: r!.week, prevWeek: r!.prev, orbitWeek: r!.orbit };
+  const days = fill30(at, rows);
+  const orbit = fill30(at, rows.map((r) => ({ day: r.day, count: r.orbit })));
+  return { ...weeksOf(days), orbitWeek: weeksOf(orbit).week, days };
 }
 
 export function analyticsRoutes({ db, secret, now = Date.now }: Deps) {
@@ -86,18 +107,9 @@ export function analyticsRoutes({ db, secret, now = Date.now }: Deps) {
       sql`select to_char(least((select min(day) from activity), (select min(day) from activity_days)), 'YYYY-MM-DD') as day`,
     );
 
-    const active = await activeCounts(db, at);
+    const { prevWeek: _, ...active } = await activeCounts(db, at); // the Dashboard's change; not on this page
 
-    const perDay = await many<{ day: string; active: number; new: number }>(
-      db,
-      sql`select to_char(a.day, 'YYYY-MM-DD') as day, count(distinct a.user_id)::int as active, (count(distinct a.user_id) filter (where (u.created_at at time zone 'Asia/Kolkata')::date = a.day))::int as new from activity a join users u on u.id = a.user_id where u.deleted_at is null and ${realPersonU} and a.day >= ${from30}::date group by a.day`,
-    );
-    const dayRow = new Map(perDay.map((r) => [r.day, r]));
-    const days = Array.from({ length: 30 }, (_, i) => {
-      const day = addDays(from30, i);
-      const r = dayRow.get(day);
-      return { day, active: r?.active ?? 0, new: r?.new ?? 0, returning: (r?.active ?? 0) - (r?.new ?? 0) };
-    });
+    const days = (await activeDays(db, at)).map((r) => ({ ...r, returning: r.active - r.new }));
 
     const plat = await many<{ platform: Platform; count: number }>(
       db,
@@ -212,10 +224,6 @@ export function analyticsRoutes({ db, secret, now = Date.now }: Deps) {
 
     // Bookings: every one made in the last 30 days, whatever became of it. A booking's payment is found through its event
     // (payments are indexed on event_id). Free: a confirmed booking without money that landed.
-    const fill = (rows: { day: string; count: number }[]) => {
-      const m = new Map(rows.map((r) => [r.day, r.count]));
-      return Array.from({ length: 30 }, (_, i) => ({ day: addDays(from30, i), count: m.get(addDays(from30, i)) ?? 0 }));
-    };
     const [bk] = await many<{ total: number; confirmed: number; cancelled: number; tickets: number; paid: number; p50: number | null; p90: number | null }>(
       db,
       sql`select count(*)::int as total, (count(*) filter (where status = 'confirmed'))::int as confirmed, (count(*) filter (where status <> 'confirmed'))::int as cancelled, coalesce(sum(quantity) filter (where status = 'confirmed'), 0)::int as tickets, (count(*) filter (where status = 'confirmed' and exists (select 1 from payments p where p.event_id = b.event_id and p.booking_id = b.id and p.status in ${LANDED})))::int as paid, (percentile_disc(0.5) within group (order by quantity) filter (where status = 'confirmed'))::int as p50, (percentile_disc(0.9) within group (order by quantity) filter (where status = 'confirmed'))::int as p90 from bookings b where created_at >= ${startOf(from30)}`,
@@ -234,7 +242,7 @@ export function analyticsRoutes({ db, secret, now = Date.now }: Deps) {
       confirmed: bk!.confirmed,
       cancelled: bk!.cancelled,
       tickets: bk!.tickets,
-      days: fill(bkDays),
+      days: fill30(at, bkDays),
       sources: src.map((r) => ({ name: SOURCE[r.source], count: r.count })).sort(byCount),
       paid: bk!.paid,
       free: bk!.confirmed - bk!.paid,
@@ -256,16 +264,12 @@ export function analyticsRoutes({ db, secret, now = Date.now }: Deps) {
         // Joined on the payment's own Razorpay id, as Money does: a paid-twice refund returns money never counted in gross.
         sql`select coalesce(sum(r.amount_paise), 0)::float8 as n from refunds r join payments p on p.id = r.payment_id and p.razorpay_payment_id = r.razorpay_payment_id where r.status = 'processed' and r.updated_at >= ${startOf(from30)}`,
       );
-      const pDays = await many<{ day: string; count: number }>(
-        db,
-        sql`select to_char(created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day, sum(amount_paise)::float8 as count from payments where status in ${LANDED} and created_at >= ${startOf(from30)} group by 1`,
-      );
       revenue = {
         gross: p!.gross,
         orbit: p!.orbit,
         refunded: rf!.n,
         payments: p!.payments,
-        days: fill(pDays),
+        days: (await revenueDays(db, at)).days,
         kinds: [
           { name: "Tickets", count: p!.tickets },
           { name: "Slots", count: p!.slots },

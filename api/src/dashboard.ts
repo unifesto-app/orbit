@@ -1,9 +1,13 @@
-import { sql } from "drizzle-orm";
+import { and, count, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { STAFF_FEATURES, type DashboardStats, type DayCount, type StaffFeature } from "@orbit/contract";
+import { DOC_AUDIENCES, DOC_FEATURE, PM_CLOSED, STAFF_FEATURES, type DashboardStats, type DayCount, type StaffFeature } from "@orbit/contract";
 import type { Deps } from "./auth/routes.ts";
-import { activeCounts, bookingWeeks, checkInCounts, revenueWeeks } from "./analytics.ts";
-import { auditLog } from "./db/schema.ts";
+import { activeCounts, activeDays, addDays, bookingDays, checkInCounts, fill30, last30, revenueDays, startOf, ts, weeksOf } from "./analytics.ts";
+import { istDay } from "./activity.ts";
+import { auditLog, documents, eventRequests, payoutAccounts, payouts, pmTasks, refunds, signatures, supportThreads } from "./db/schema.ts";
+import { REFUNDS_FAILED } from "./payments/galaxy.ts";
+import { openReports } from "./reports.ts";
+import { UNSIGNED } from "./sign/routes.ts";
 import { signedIn } from "./http.ts";
 import { requireFeature, type StaffEnv } from "./roles/access.ts";
 import { holds } from "./roles/rules.ts";
@@ -11,11 +15,7 @@ import { realPerson } from "./auth/review.ts";
 
 // Galaxy's Dashboard (owner, 19 Nov 2026: "remove all in dashboard page", "add Analytics, Traction and all"). One read
 // for any staff; each block only if they hold the feature that owns it, and only those blocks are worked out.
-// Days are India's (IST, a fixed UTC+5:30), as on the Website page.
-const DAY = 86_400_000;
-const IST = 330 * 60_000;
-const ist = (ms: number) => new Date(ms + IST).toISOString().slice(0, 10);
-const istMidnight = (ms: number) => ms - ((ms + IST) % DAY); // the last IST midnight, as a UTC time
+// Days are India's (IST, a fixed UTC+5:30), with Analytics' day math (analytics.ts).
 
 export function dashboardRoutes({ db, secret, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
@@ -24,37 +24,30 @@ export function dashboardRoutes({ db, secret, now = Date.now }: Deps) {
     const at = now(); // one clock for the whole answer
     const actor = c.var.actor;
     const has = (f: StaffFeature) => holds(actor, f);
-    const ts = (ms: number) => sql`${new Date(ms).toISOString()}::timestamptz`; // a raw template doesn't map a Date for the driver
-    const today = ts(istMidnight(at));
-    const week = ts(istMidnight(at) - 6 * DAY);
-    const prev = ts(istMidnight(at) - 13 * DAY);
-    const from30 = ts(istMidnight(at) - 29 * DAY);
+    const week = startOf(addDays(istDay(at), -6));
     const one = async <T>(q: ReturnType<typeof sql>) => ((await db.execute(q)) as unknown as T[])[0]!;
     const many = async <T>(q: ReturnType<typeof sql>) => (await db.execute(q)) as unknown as T[];
-
-    // Sign-ups of a table by created_at: totals, the week against the one before, and 30 days with the gaps filled.
-    const counts = async (table: ReturnType<typeof sql>, where: ReturnType<typeof sql>) => {
-      const t = await one<{ total: number; today: number; week: number; prev: number }>(
-        sql`select count(*)::int as total, (count(*) filter (where created_at >= ${today}))::int as today, (count(*) filter (where created_at >= ${week}))::int as week, (count(*) filter (where created_at >= ${prev} and created_at < ${week}))::int as prev from ${table} where ${where}`,
-      );
-      const rows = await many<{ day: string; count: number }>(
-        sql`select to_char(created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day, count(*)::int as count from ${table} where ${where} and created_at >= ${from30} group by 1`,
-      );
-      const byDay = new Map(rows.map((r) => [r.day, r.count]));
-      const days: DayCount[] = Array.from({ length: 30 }, (_, i) => {
-        const day = ist(at - (29 - i) * DAY);
-        return { day, count: byDay.get(day) ?? 0 };
-      });
-      return { total: t.total, today: t.today, week: t.week, prevWeek: t.prev, days };
-    };
+    const n = async (q: Promise<{ n: number }[]>) => (await q)[0]!.n;
 
     // One query at a time: all at once would hold every pooled connection.
     const body: DashboardStats = {};
     if (has("people")) {
+      const people = sql`deleted_at is null and ${realPerson}`;
+      const { total } = await one<{ total: number }>(sql`select count(*)::int as total from users where ${people}`);
+      // Sign-ups a day; today and the weeks are read off the same 30 days.
+      const days = fill30(
+        at,
+        await many<DayCount>(
+          sql`select to_char(created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day, count(*)::int as count from users where ${people} and created_at >= ${startOf(last30(at)[0]!)} group by 1`,
+        ),
+      );
       body.people = {
-        ...(await counts(sql`users`, sql`deleted_at is null and ${realPerson}`)),
-        // As Analytics counts: distinct people in the activity log, today, the last 7 IST days, the last 30.
-        active: await activeCounts(db, at),
+        total,
+        ...weeksOf(days),
+        days,
+        // As Analytics counts: distinct people in the activity log, today, the last 7 IST days, the last 30, the 7 before
+        // this week, and on each of the last 30 days.
+        active: { ...(await activeCounts(db, at)), days: (await activeDays(db, at)).map((d) => ({ day: d.day, count: d.active })) },
       };
       // As the Website page counts: a visitor is a visitor-day.
       body.website = await one(
@@ -69,9 +62,10 @@ export function dashboardRoutes({ db, secret, now = Date.now }: Deps) {
         sql`select (count(*) filter (where status = 'published' and starts_at >= ${ts(at)}))::int as upcoming, (count(*) filter (where published_at >= ${week}))::int as week, (count(*) filter (where status = 'draft'))::int as drafts, (count(*) filter (where status = 'cancelled'))::int as cancelled from events`,
       );
       // As Analytics counts them (analytics.ts): confirmed ticket bookings, and the 30-day check-in rate.
-      body.bookings = { ...(await bookingWeeks(db, at)), checkInRate: (await checkInCounts(db, at)).rate };
+      const b = await bookingDays(db, at);
+      body.bookings = { week: b.week, prevWeek: b.prevWeek, checkInRate: (await checkInCounts(db, at)).rate, today: b.today, days: b.days };
     }
-    if (has("money")) body.revenue = await revenueWeeks(db, at);
+    if (has("money")) body.revenue = await revenueDays(db, at);
     if (has("staff")) {
       // The same test as activeFeatures (started, not ended), plus the platform owner whether or not they hold a grant.
       body.staff = await one(
@@ -79,7 +73,32 @@ export function dashboardRoutes({ db, secret, now = Date.now }: Deps) {
       );
     }
 
-    await db.insert(auditLog).values({ actorId: actor.id, action: "dashboard.view", data: { blocks: Object.keys(body) }, at: new Date(at) });
+    // What waits on staff, each as its Galaxy list counts it (the list's own where), only for that list's feature.
+    const waiting: NonNullable<DashboardStats["waiting"]> = {};
+    if (has("hosts")) waiting.requests = await n(db.select({ n: count() }).from(eventRequests).where(eq(eventRequests.status, "open"))); // /galaxy/event-requests
+    if (has("queues")) {
+      waiting.support = await n(db.select({ n: count() }).from(supportThreads).where(eq(supportThreads.status, "open"))); // /galaxy/support
+      waiting.reports = await openReports(db, c.var.user, at); // /galaxy/reports
+    }
+    if (has("money")) {
+      waiting.refunds = await n(db.select({ n: count() }).from(refunds).where(REFUNDS_FAILED)); // /galaxy/money/refunds, failed
+      waiting.payouts = await n(db.select({ n: count() }).from(payouts).where(eq(payouts.status, "requested"))); // /galaxy/money/payouts
+      waiting.payoutAccounts = await n(db.select({ n: count() }).from(payoutAccounts).where(eq(payoutAccounts.state, "checking"))); // /galaxy/money/payout-accounts
+    }
+    // /galaxy/pm/board, any staff: the board's Mine, less Done and the shelved (parked, dropped).
+    waiting.tickets = await n(
+      db.select({ n: count() }).from(pmTasks).where(and(eq(pmTasks.assigneeId, c.var.user.id), notInArray(pmTasks.status, [...PM_CLOSED]))),
+    );
+    if (has("staff") || has("hosts")) {
+      // /galaxy/documents' "waiting", over the documents the viewer's access opens.
+      const mine = DOC_AUDIENCES.filter((a) => has(DOC_FEATURE[a]));
+      waiting.papers = await n(
+        db.select({ n: count() }).from(signatures).innerJoin(documents, eq(documents.id, signatures.documentId)).where(and(inArray(documents.audience, mine), UNSIGNED)),
+      );
+    }
+    body.waiting = waiting;
+
+    await db.insert(auditLog).values({ actorId: actor.id, action: "dashboard.view", data: { blocks: Object.keys(body), waiting: Object.keys(waiting) }, at: new Date(at) });
     return c.json(body satisfies DashboardStats);
   });
 

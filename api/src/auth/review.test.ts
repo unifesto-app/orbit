@@ -321,7 +321,8 @@ test("Galaxy tags a review account, and analytics leave them out", async () => {
     assert.deepEqual(a1.active, a0.active);
     assert.deepEqual(a1.follows, a0.follows);
     assert.deepEqual(a1.ages, a0.ages);
-    assert.deepEqual(await activeCounts(t2.db, t2.now()), a0.active);
+    const { prevWeek: _, ...active } = await activeCounts(t2.db, t2.now()); // Analytics leaves the Dashboard's prevWeek out
+    assert.deepEqual(active, a0.active);
 
     // Past the 90 days the log keeps, none of theirs reaches the summed history.
     await t2.db.insert(activity).values({ userId: ids[0]!, day: "2020-01-01", platform: "ios" });
