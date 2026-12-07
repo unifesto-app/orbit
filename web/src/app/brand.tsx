@@ -1,4 +1,5 @@
 import { depth, palette, role } from "@orbit/tokens";
+import { useId } from "react";
 
 // The brand kit's pieces (https://claude.ai/artifact/R9S2HUVQ9q4PAHC9YPPBQ2), drawn inline so nothing is a file to load:
 // the wordmark, the four symbols on tilted, crossing orbits (never a bullseye), and the one shading they share.
@@ -48,16 +49,23 @@ export function Defs() {
 // The one line of type in 3D: the wordmark's lighter ramp, clipped to the letters.
 export const deepType = `linear-gradient(175deg, ${depth.wordmark.map(([at, colour]) => `${colour} ${at * 100}%`).join(", ")})`;
 
+// The pearl in CSS (the contents list's current section, set as --pearl by the (site) layout): the symbols' body, lit
+// from the top-left.
+export const pearl = `radial-gradient(circle at 34% 30%, ${depth.symbol.map(([at, colour]) => `${colour} ${at * 100}%`).join(", ")})`;
+
 // ORBIT in 3D, as on the kit's cover (owner, 18 Nov 2026: "for orbit logo, use not nrml one"). The filter is in the
 // drawing's own units, so the gloss and shadow scale with the logo. The kit keeps it flat under 48 px; the owner chose 3D.
-export function Wordmark({ className }: { className?: string }) {
+// Its ids are per drawing, as a page can carry two; `decorative` hides a second one from screen readers.
+export function Wordmark({ className, decorative }: { className?: string; decorative?: boolean }) {
+  const id = useId();
+  const label = decorative ? { "aria-hidden": true } : { role: "img", "aria-label": "Orbit" };
   return (
-    <svg role="img" aria-label="Orbit" viewBox="36 -742 5431 802" className={className} overflow="visible">
+    <svg {...label} viewBox="36 -742 5431 802" className={className} overflow="visible">
       <defs>
-        <radialGradient id="wmBody" cx="0.36" cy="0.3" r="0.85">
+        <radialGradient id={`${id}b`} cx="0.36" cy="0.3" r="0.85">
           {stops(depth.wordmark)}
         </radialGradient>
-        <filter id="wm3d" x="-10%" y="-40%" width="120%" height="200%" colorInterpolationFilters="sRGB">
+        <filter id={`${id}f`} x="-10%" y="-40%" width="120%" height="200%" colorInterpolationFilters="sRGB">
           <feGaussianBlur in="SourceAlpha" stdDeviation="42" result="height" />
           <feSpecularLighting in="height" surfaceScale="8" specularConstant="1.2" specularExponent="26" lightingColor={palette.stone} result="spec">
             <feDistantLight azimuth={depth.light.azimuth} elevation={depth.light.elevation} />
@@ -74,7 +82,7 @@ export function Wordmark({ className }: { className?: string }) {
           </feMerge>
         </filter>
       </defs>
-      <g fill="url(#wmBody)" filter="url(#wm3d)">
+      <g fill={`url(#${id}b)`} filter={`url(#${id}f)`}>
         <path d="M855 0C1052 0 1185 -149 1185 -341C1185 -536 1054 -682 855 -682H365C167 -682 36 -539 36 -341C36 -148 170 0 365 0ZM786 -300C786 -164 750 -118 668 -118H532C456 -118 422 -165 422 -300V-409C422 -530 453 -565 532 -565H668C755 -565 786 -532 786 -409Z" />
         <path transform="translate(1266,0)" d="M1236 0C1248 0 1254 -8 1254 -16C1254 -21 1252 -28 1247 -32L971 -315C1078 -331 1166 -395 1166 -508C1166 -611 1075 -682 954 -682H80C62 -682 53 -673 53 -656V-27C53 -9 62 0 80 0H423C441 0 450 -9 450 -27V-565H673C736 -565 768 -541 768 -498C768 -455 736 -430 673 -430H536C518 -430 510 -421 510 -404V-373C510 -355 516 -347 527 -336L828 -27C846 -8 869 0 894 0Z" />
         <path transform="translate(2575,0)" d="M913 0C1083 0 1157 -104 1157 -205C1157 -305 1093 -368 1050 -382C1078 -396 1129 -427 1129 -510C1129 -617 1062 -682 930 -682H62C45 -682 36 -673 36 -656V-27C36 -9 45 0 62 0ZM656 -313C731 -313 763 -282 763 -217C763 -153 731 -118 656 -118H421V-565H673C739 -565 760 -538 760 -498C760 -458 739 -430 673 -430H510C493 -430 484 -421 484 -404V-339C484 -322 493 -313 510 -313Z" />
