@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { changeOf } from './format.ts';
+import { changeOf, dayLabel, plural, rupees, short } from './format.ts';
 
 test('no pill without a last week to compare', () => {
   assert.equal(changeOf(5, null), null);
@@ -21,4 +21,43 @@ test('up, down and flat, rounded, with a real minus sign', () => {
 test('a huge rise is capped at +999%', () => {
   assert.deepEqual(changeOf(1000, 1), { text: '+999%', dir: 'up' });
   assert.deepEqual(changeOf(0, 100), { text: '−100%', dir: 'down' });
+});
+
+test('rupees from paise', () => {
+  assert.equal(rupees(0), '₹0');
+  assert.equal(rupees(95000), '₹950');
+  assert.equal(rupees(18_400_000), '₹1.84L');
+  assert.equal(rupees(2_300_000_000), '₹2.3Cr');
+  assert.equal(rupees(-95000), '−₹950');
+  assert.equal(rupees(95050.5), '₹951'); // non-integer paise
+});
+
+test('rupees roll up at the unit edges', () => {
+  assert.equal(rupees(9_995_000), '₹1L'); // 99,950 rupees, not ₹100k
+  assert.equal(rupees(99_900_000), '₹9.99L');
+  assert.equal(rupees(999_500_000), '₹1Cr');
+});
+
+test('short counts', () => {
+  assert.equal(short(0), '0');
+  assert.equal(short(950), '950');
+  assert.equal(short(12_400), '12.4k');
+  assert.equal(short(184_000), '1.84L');
+  assert.equal(short(23_000_000), '2.3Cr');
+  assert.equal(short(-12_400), '−12.4k');
+  assert.equal(short(-12_400).charCodeAt(0), 0x2212);
+});
+
+test('dayLabel has no timezone shift', () => {
+  assert.equal(dayLabel('2026-11-07'), '7 Nov');
+  assert.equal(dayLabel('2026-01-01'), '1 Jan');
+  assert.equal(dayLabel('2026-12-31'), '31 Dec');
+});
+
+test('plural', () => {
+  assert.equal(plural(0, 'refund'), 'refunds');
+  assert.equal(plural(1, 'refund'), 'refund');
+  assert.equal(plural(2, 'refund'), 'refunds');
+  assert.equal(plural(2, 'person', 'people'), 'people');
+  assert.equal(plural(1, 'person', 'people'), 'person');
 });
