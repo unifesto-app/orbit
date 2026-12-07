@@ -176,7 +176,7 @@ test('pages follow navFor: only what the person opens, in order, with values', (
     ['Support', 'Reports', 'Rooms'],
   );
   assert.equal(pagesFor('money', queues, null), null); // not open to them
-  assert.equal(pagesFor('insights', owner, null), null); // not built yet
+  assert.equal(pagesFor('content', owner, null), null); // not built yet
   assert.equal(pagesFor('nope', owner, null), null);
   assert.equal(pagesFor('toString', owner, null), null);
   const before = pagesFor('hosts', owner, null)!; // before the numbers land: the pages, no values
@@ -188,7 +188,6 @@ test('Home opens built sections in the app, the rest on the web', () => {
   assert.equal(builtKey('Community'), 'community');
   assert.equal(builtKey('Hosts and events'), 'hosts');
   assert.equal(builtKey('Money'), 'money');
-  assert.equal(builtKey('Insights'), null);
   assert.equal(builtKey('Company'), null);
-  assert.deepEqual(Object.keys(BUILT).sort(), ['community', 'hosts', 'money']);
+  assert.deepEqual(Object.keys(BUILT).sort(), ['community', 'hosts', 'insights', 'money']);
 });
