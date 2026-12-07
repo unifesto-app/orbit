@@ -25,8 +25,13 @@ import { clock, secondsLeft } from '../../../signinSteps';
 import { Header, Pill, Section, Wide, layout, styles as ui } from '../../../ui';
 
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
-type Sent = { phone: string; until: number }; // where the code went, and when Resend opens
+type Sent = { phone: string; until: number; at: number }; // where the code went, when Resend opens, when it went
 const sentFor = new Map<string, Sent>(); // by paper id
+const CODE_LIFE = 10 * 60_000; // the API's CODE_TTL: an older code is spent, so its fields don't come back
+const sentTo = (id: string) => {
+  const s = sentFor.get(id);
+  return s && Date.now() - s.at < CODE_LIFE ? s : null;
+};
 const GONE = 'That paper isn’t for this account, or has gone.';
 
 export default function PaperScreen() {
@@ -37,7 +42,7 @@ export default function PaperScreen() {
   const paper = useLoad<Paper>(ok ? `paper|${id}` : null, () => api.authed<Paper>('GET', `/me/papers/${id}`));
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const [sent, setSentNow] = useState<Sent | null>(() => sentFor.get(id) ?? null);
+  const [sent, setSentNow] = useState<Sent | null>(() => sentTo(id));
   const setSent = (to: Sent | null) => {
     if (to) sentFor.set(id, to);
     else sentFor.delete(id);
@@ -48,17 +53,17 @@ export default function PaperScreen() {
   const [done, setDone] = useState(false); // signed: Sign can't go twice
   const working = useRef(false); // `busy`, read at once
   const live = useRef(true); // still on screen: a late answer navigates only from here
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    live.current = true; // again after a StrictMode re-run
+    return () => {
       live.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
   // Another paper starts afresh, with its own code if one went. Set while rendering, as @orbit/mobile/load does for its key.
   const [shown, setShown] = useState(id);
   if (shown !== id) {
     setShown(id);
-    setSentNow(sentFor.get(id) ?? null);
+    setSentNow(sentTo(id));
     setName('');
     setCode('');
     setSaid(null);
@@ -95,6 +100,7 @@ export default function PaperScreen() {
     if (next.do === 'signed') finish();
     else if (next.do === 'back') {
       setSent(null);
+      AccessibilityInfo.announceForAccessibility('This paper changed or was withdrawn. Here’s your invite again.');
       if (live.current) back();
     } else {
       if (next.do === 'retry') setCode('');
@@ -107,7 +113,7 @@ export default function PaperScreen() {
     if (!r) return;
     setCode('');
     setNow(Date.now());
-    setSent({ phone: r.phone, until: Date.now() + r.retryIn * 1000 });
+    setSent({ phone: r.phone, until: Date.now() + r.retryIn * 1000, at: Date.now() });
   };
   const sign = async () => {
     if (await run(() => api.authed<Paper>('POST', `/me/papers/${id}`, { name: name.trim(), code }))) finish();
