@@ -24,10 +24,11 @@
       }
     },
     "plugins": [
-      "expo-router",
+      ["expo-router", { "sitemap": false }],
       "expo-font",
       "expo-secure-store",
-      ["expo-local-authentication", { "faceIDPermission": "Orbit HQ uses Face ID to unlock." }]
+      ["expo-local-authentication", { "faceIDPermission": "Orbit HQ uses Face ID to unlock." }],
+      ["expo-splash-screen", { "backgroundColor": "#121215" }]
     ],
     "owner": "unifesto-app",
     "extra": { "eas": { "projectId": "59580e95-85d7-4bdc-ab46-e92f1c53f3a9" } }
