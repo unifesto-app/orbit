@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, StyleSheet, Text, View } from 'react-native';
 
 import { mustUnlock } from '../lock';
+import { PushHost } from '../push';
 import { refreshMe, signOut, useSession } from '../session';
 import { Splash } from '../splash';
 import { Pill } from '../ui';
@@ -78,6 +79,7 @@ export default function Layout() {
           </Stack.Protected>
         </Stack>
       )}
+      <PushHost ready={signedIn && !locked} />
       <Splash />
     </>
   );

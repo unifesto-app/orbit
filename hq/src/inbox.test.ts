@@ -36,6 +36,11 @@ test('the from line names the kind', () => {
   assert.equal(fromLine({ from: 'Orbit', kind: 'staffRiskyAction' }), 'Orbit · Risky action');
   assert.equal(fromLine({ from: 'Orbit', kind: 'staffGrantEnded' }), 'Orbit · Access');
   assert.equal(fromLine({ from: 'Orbit', kind: 'providerFailing' }), 'Orbit · Delivery');
+  assert.equal(fromLine({ from: 'Orbit', kind: 'staffNewRequest' }), 'Orbit · Event request');
+  assert.equal(fromLine({ from: 'Orbit', kind: 'staffNewSupport' }), 'Orbit · Support');
+  assert.equal(fromLine({ from: 'Orbit', kind: 'staffNewReport' }), 'Orbit · Report');
+  assert.equal(fromLine({ from: 'Orbit', kind: 'staffPayoutAsked' }), 'Orbit · Payouts');
+  assert.equal(fromLine({ from: 'Orbit', kind: 'staffRefundFailed' }), 'Orbit · Refund');
   assert.equal(fromLine({ from: 'Orbit', kind: 'eventRequestAnswered' }), 'Orbit');
 });
 

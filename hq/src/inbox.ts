@@ -36,6 +36,11 @@ const KIND: Partial<Record<NoticeKind, string>> = {
   broadcastWaiting: 'Broadcast',
   providerFailing: 'Delivery',
   supportReply: 'Support',
+  staffNewRequest: 'Event request',
+  staffNewSupport: 'Support',
+  staffNewReport: 'Report',
+  staffPayoutAsked: 'Payouts',
+  staffRefundFailed: 'Refund',
 };
 
 /** "Orbit · Risky action". */

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { initials } from '../../../account';
 import { type Box, fromLine, inboxDays, markedRead, type Marks, mergePage, timeLabel } from '../../../inbox';
+import { setBadge } from '../../../push';
 import { api, refreshMe } from '../../../session';
 import { Header, MEDIUM, Pill, layout, styles as ui } from '../../../ui';
 
@@ -76,6 +77,11 @@ export default function Notifications() {
     setBox((b) => b && { ...b, ...markedRead(b.items, b.unread, ids) });
     void api.authed('POST', '/me/inbox/read', { app: 'hq', ...(ids && { ids }) });
   };
+
+  const unread = box?.unread;
+  useEffect(() => {
+    if (unread !== undefined) setBadge(unread); // the app icon's number
+  }, [unread]);
 
   const items = box?.items;
   const sections = useMemo(() => (items ? inboxDays(items, now).map((d) => ({ title: d.day, data: d.items })) : []), [items, now]);
