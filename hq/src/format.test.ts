@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { changeOf, dayLabel, plural, rupees, short } from './format.ts';
+import { changeOf, dayLabel, plural, rupees, rupeesWhole, short, whole } from './format.ts';
 
 test('no pill without a last week to compare', () => {
   assert.equal(changeOf(5, null), null);
@@ -60,4 +60,26 @@ test('plural', () => {
   assert.equal(plural(2, 'refund'), 'refunds');
   assert.equal(plural(2, 'person', 'people'), 'people');
   assert.equal(plural(1, 'person', 'people'), 'person');
+});
+
+test('whole counts with Indian grouping', () => {
+  assert.equal(whole(0), '0');
+  assert.equal(whole(950), '950');
+  assert.equal(whole(4812), '4,812');
+  assert.equal(whole(184_300), '1,84,300');
+  assert.equal(whole(12_345_678), '1,23,45,678');
+  assert.equal(whole(100_000_000), '10,00,00,000');
+  assert.equal(whole(4811.6), '4,812');
+  assert.equal(whole(-4812), '−4,812');
+  assert.equal(whole(-4812).charCodeAt(0), 0x2212);
+  assert.equal(whole(-0.2), '0'); // no minus on a rounded zero
+  assert.equal(whole(NaN), '0');
+});
+
+test('whole rupees from paise', () => {
+  assert.equal(rupeesWhole(0), '₹0');
+  assert.equal(rupeesWhole(18_430_000), '₹1,84,300');
+  assert.equal(rupeesWhole(921_500), '₹9,215');
+  assert.equal(rupeesWhole(95_050), '₹951');
+  assert.equal(rupeesWhole(-95_000), '−₹950');
 });

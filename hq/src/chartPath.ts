@@ -25,3 +25,29 @@ export function plot(values: readonly number[], width: number, height: number, p
   const line = `M${points.map((p) => `${p.x},${p.y}`).join(' L')}`;
   return { line, area: `${line} L${at(width)},${at(height)} L0,${at(height)} Z`, end: points[points.length - 1]! };
 }
+
+const STUB = 2; // a zero day still shows as a sliver on the floor
+
+/** A section's bars (charts.tsx Bars): each day's height in a box `height` tall, scaled to the highest day, as the mockups
+ * draw them. A zero, a negative or a day too small to see is a 2-tall stub; all zeros are all stubs. */
+export function barHeights(values: readonly number[], height: number): number[] {
+  const vs = values.map((v) => (Number.isFinite(v) && v > 0 ? v : 0));
+  const top = Math.max(0, ...vs);
+  return vs.map((v) => (top ? Math.max(STUB, Math.round((v / top) * height)) : STUB));
+}
+
+export type Tick = { x1: number; y1: number; x2: number; y2: number; lit: boolean };
+
+export const TICKS = 19;
+
+/** The Check-in dial's ticks (hq-canvas/Hosts.dc.html): 19 on a half circle round (120, 120), left to right, from radius
+ * 70 to 112; the first round(share × 19) lit. The share is clamped to 0–1. */
+export function gaugeTicks(share: number): Tick[] {
+  const lit = Math.round(Math.min(Math.max(Number.isFinite(share) ? share : 0, 0), 1) * TICKS);
+  return Array.from({ length: TICKS }, (_, i) => {
+    const a = Math.PI - (i * Math.PI) / (TICKS - 1);
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    return { x1: at(120 + 70 * c), y1: at(120 - 70 * s), x2: at(120 + 112 * c), y2: at(120 - 112 * s), lit: i < lit };
+  });
+}

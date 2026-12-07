@@ -38,6 +38,23 @@ export function rupees(paise: number): string {
   return s.startsWith('−') ? `−₹${s.slice(1)}` : `₹${s}`;
 }
 
+/** A whole count with Indian grouping, the last three figures then twos: 950, 4,812, 1,84,300, 1,00,00,000. A real minus
+ * sign. Written out, not Intl, which Hermes may lack. */
+export function whole(n: number): string {
+  if (!Number.isFinite(n)) return '0';
+  const v = Math.round(Math.abs(n));
+  const digits = String(v);
+  const head = digits.slice(0, -3);
+  const grouped = head ? `${head.replace(/\B(?=(\d{2})+$)/g, ',')},${digits.slice(-3)}` : digits;
+  return v && n < 0 ? `−${grouped}` : grouped;
+}
+
+/** Paise as whole rupees with Indian grouping: ₹1,84,300, −₹950. */
+export function rupeesWhole(paise: number): string {
+  const s = whole(paise / 100);
+  return s.startsWith('−') ? `−₹${s.slice(1)}` : `₹${s}`;
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** A dashboard day ("2026-11-07") as a chart's axis says it: "7 Nov". */
