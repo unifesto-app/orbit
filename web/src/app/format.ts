@@ -1,0 +1,64 @@
+import { formatPrice, indiaDay } from "@orbit/contract";
+
+// Dates, times, runtimes and prices as the redesign writes them (heyorbit.in redesign, 7 Dec 2026), in India time
+// (UTC+5:30, no summer time) whatever the reader's clock: "Sun 14 Dec, 7 pm", "Sat 13 to Sun 14 Dec". Pure, so
+// format.test.ts runs it on Node.
+
+/** "7 pm", "7:30 pm", "12 am". */
+export function time(at: string): string {
+  const d = new Date(Date.parse(at) + 330 * 60_000);
+  const h = d.getUTCHours();
+  const m = d.getUTCMinutes();
+  return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "am" : "pm"}`;
+}
+
+/** "Sun 14 Dec", India's day. */
+export const day = indiaDay;
+
+/** "Sun 14 Dec, 7 pm". */
+export const when = (at: string) => `${day(at)}, ${time(at)}`;
+
+/** Whether it starts and ends on one India day. */
+export const oneDay = (startsAt: string, endsAt: string) => day(startsAt) === day(endsAt);
+
+/** "Sat 13 to Sun 14 Dec", or "Wed 31 Dec to Thu 1 Jan" across a month. */
+export function days(startsAt: string, endsAt: string): string {
+  const [a, b] = [day(startsAt), day(endsAt)];
+  const month = (s: string) => s.slice(s.lastIndexOf(" "));
+  return `${month(a) === month(b) ? a.slice(0, a.lastIndexOf(" ")) : a} to ${b}`;
+}
+
+/** A fest's days: "One day, 10 am to 11 pm", or "3 days, Fri 27 to Sun 29 Nov" (India's calendar days). */
+export function festDays(startsAt: string, endsAt: string): string {
+  if (oneDay(startsAt, endsAt)) return `One day, ${time(startsAt)} to ${time(endsAt)}`;
+  const n = (at: string) => Math.floor((Date.parse(at) + 330 * 60_000) / 86_400_000);
+  return `${n(endsAt) - n(startsAt) + 1} days, ${days(startsAt, endsAt)}`;
+}
+
+/** "45 min", "90 min", "2 hours", "2.5 hours": minutes up to two hours unless it's whole hours. */
+export function runtime(startsAt: string, endsAt: string): string {
+  const mins = Math.round((Date.parse(endsAt) - Date.parse(startsAt)) / 60_000);
+  if (mins < 60 || (mins <= 120 && mins % 60)) return `${mins} min`;
+  const h = Math.round(mins / 30) / 2;
+  return `${h} hour${h === 1 ? "" : "s"}`;
+}
+
+/** A card's when: "Sat 13 Dec · 9 pm", or its days when it runs past one. */
+export const cardWhen = (startsAt: string, endsAt: string) => (oneDay(startsAt, endsAt) ? `${day(startsAt)} · ${time(startsAt)}` : days(startsAt, endsAt));
+
+/** Its tickets' prices: "Free", "₹199", or "₹199 to ₹299". */
+export function priceRange(tiers: readonly { pricePaise: number }[]): string {
+  if (!tiers.length) return formatPrice(0);
+  const p = tiers.map((t) => t.pricePaise);
+  const [lo, hi] = [Math.min(...p), Math.max(...p)];
+  return lo === hi ? formatPrice(lo) : `${formatPrice(lo)} to ${formatPrice(hi)}`;
+}
+
+/** "Kabir Mehta" → "KM". */
+export const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => [...w][0]!.toUpperCase()) // [...w]: a whole emoji, not half of one
+    .join("");

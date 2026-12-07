@@ -1,0 +1,404 @@
+/* An event's page in the redesign's look (heyorbit.in redesign, 7 Dec 2026: the Event artboard). Tokens only. */
+
+.space {
+  min-height: 100vh; /* held while the event streams in: the footer waits below the fold, so nothing on screen jumps */
+}
+
+.note {
+  padding: 72px 0;
+  font-size: 18px;
+  color: var(--orbit-text-2);
+}
+
+/* The picture, the panel beside it (sticky), and the body under the picture */
+.ev {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 64px;
+  align-items: start;
+  padding: 24px 0 96px;
+}
+
+.ph {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.panel {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  position: sticky;
+  top: 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.body {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 64px;
+  max-width: 760px;
+}
+
+/* The panel */
+
+.head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.head h1 {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 44px;
+  line-height: 1.08;
+}
+
+.by,
+.hostName {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.by {
+  font-weight: var(--orbit-weight-medium);
+  font-size: 17px;
+  line-height: 1.3;
+}
+
+.verified {
+  display: inline-flex;
+  color: var(--orbit-accent);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: var(--orbit-weight-title);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.open {
+  background: var(--orbit-accent);
+}
+
+.soon {
+  box-shadow: inset 0 0 0 1.5px var(--orbit-accent);
+}
+
+.closed {
+  background: var(--orbit-text-2);
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.value {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.label {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--orbit-text-2);
+}
+
+.actions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.actions .round {
+  width: 52px;
+  min-height: 52px;
+  padding: 0;
+}
+
+/* Save's error and Share's "Link copied": a line under the buttons */
+.line {
+  order: 1; /* after both buttons, whichever of them it belongs to */
+  flex-basis: 100%;
+  font-size: 14px;
+  color: var(--orbit-text-2);
+}
+
+.line:empty {
+  position: absolute; /* still there for the screen reader, but takes no room while it says nothing */
+}
+
+/* The body */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.section h2,
+.more h2 {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.section p {
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.section p + p {
+  color: var(--orbit-text-2);
+}
+
+.f4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.f4 .value {
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+.list,
+.plain,
+.with,
+.tiers {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plain {
+  gap: 4px;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.with {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 24px 40px;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.disc {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--orbit-fill);
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 18px;
+}
+
+.personName {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 17px;
+  line-height: 1.3;
+}
+
+.person .label {
+  font-size: 14px;
+}
+
+.tiers {
+  gap: 0;
+  margin-top: -12px; /* each row's own 12px above */
+}
+
+.tiers li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding: 12px 0;
+}
+
+.tiers .value {
+  line-height: 1.3;
+}
+
+.price {
+  flex: none;
+  font-weight: var(--orbit-weight-price);
+  font-size: 18px;
+}
+
+.go {
+  gap: 10px;
+}
+
+.qa {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.qa h3 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.section .qa p {
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--orbit-text-2);
+}
+
+.terms {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--orbit-text-2);
+}
+
+.host {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.logo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--orbit-radius);
+  background: var(--orbit-fill);
+  object-fit: cover;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 20px;
+}
+
+.hostName {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 19px;
+  line-height: 1.3;
+}
+
+/* More this weekend */
+
+.more {
+  padding-bottom: 96px;
+}
+
+.more h2 {
+  margin-bottom: 24px;
+  font-size: 32px;
+}
+
+.wk {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+}
+
+@media (max-width: 720px) {
+  .ev {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+
+  .ph,
+  .panel,
+  .body {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .panel {
+    position: static;
+  }
+
+  /* Full-bleed, square-cornered, as drawn */
+  .ev .ph {
+    margin: 0 -20px;
+    border-radius: 0;
+  }
+
+  .section h2 {
+    font-size: 22px;
+  }
+
+  .more {
+    padding-bottom: 56px;
+  }
+
+  .more h2 {
+    font-size: 24px;
+  }
+
+  .f4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* A sideways scroller, each card most of the screen wide */
+  .wk {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    margin-right: -20px;
+    padding-right: 20px;
+  }
+
+  .wk > a {
+    flex: 0 0 78%;
+    scroll-snap-align: start;
+  }
+}

@@ -17,11 +17,14 @@ export const IDLE_DAYS = 30;
 export type Tokens = { access: string; refresh: string; expiresIn: number };
 export type Result<T> = { ok: true; data: T } | { ok: false; status: number; error: ApiError };
 
-const OFFLINE: ApiError = { error: "offline", message: "Can't reach Orbit right now. Try again in a minute." };
+// What a browser sends a Server Action is anyone's to make up: an id goes into an API path only as a UUID.
+export const isId = (x: unknown): x is string => typeof x === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
+
+const OFFLINE: ApiError ={ error: "offline", message: "Can't reach Orbit right now. Try again in a minute." };
 const BROKEN: ApiError = { error: "server", message: "Something went wrong on our side. Try again in a minute." };
 
 export async function apiFetch<T>(
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   o: { body?: unknown; access?: string; xff?: string | null } = {},
 ): Promise<Result<T>> {

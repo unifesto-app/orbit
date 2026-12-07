@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { safeNext } from "./session.ts";
+import { isId, safeNext } from "./session.ts";
+
+test("isId lets only a UUID into an API path", () => {
+  assert.ok(isId("e0000000-0000-4000-8000-000000000001"));
+  for (const x of ["../../auth/signout", "e0000000-0000-4000-8000-000000000001/x", "", 42, null, undefined, { id: 1 }]) assert.ok(!isId(x), String(x));
+});
 
 // After sign-in the site goes only to a path on itself, read the way a browser reads it; anything else is the account page.
 test("safeNext keeps paths on the site and drops anything else", () => {

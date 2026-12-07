@@ -6,8 +6,9 @@ import { z } from "zod";
 // place, times), never the address, browser string or link. Each visitor is a code over the address's network and
 // browser, keyed by a salt that is random each day and deleted after it, so a code can't be remade once its day is over.
 
-// Every opening's page counts as one, "/careers/[slug]" (web visit.tsx), so the list stays short.
-export const PAGES = ["/", "/terms", "/privacy", "/careers", "/careers/[slug]", "/for-hosts", "/delete-account"] as const;
+// Every opening's page counts as one, "/careers/[slug]", and every event's as "/event/[slug]" (web visit.tsx), so the
+// list stays short.
+export const PAGES = ["/", "/terms", "/privacy", "/careers", "/careers/[slug]", "/for-hosts", "/delete-account", "/event/[slug]"] as const;
 
 // No NUL anywhere: Postgres refuses it in text and jsonb.
 const text = (max: number) => z.string().trim().max(max).refine((v) => !v.includes("\0"));

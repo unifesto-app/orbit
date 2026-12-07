@@ -1,0 +1,35 @@
+import { type EventCard, EventSlug, type PublicEvent } from "@orbit/contract";
+import { notFound, permanentRedirect } from "next/navigation";
+import { connection } from "next/server";
+import { cache } from "react";
+import { API_URL } from "../../../api";
+
+// An event's page, read from the API on each visit (as careers/openings.ts), once per request: the page and its
+// metadata share it. A draft or unknown link is the site's 404; any old link the event has had moves to its current one.
+// Null when the API can't be reached, so the page says so.
+
+const get = async (path: string) => {
+  await connection();
+  return fetch(`${API_URL}${path}`, { signal: AbortSignal.timeout(3000) }).catch(() => null);
+};
+
+export const event = cache(async (slug: string): Promise<PublicEvent | null> => {
+  if (!EventSlug.safeParse(slug).success) notFound();
+  const res = await get(`/public/events/${slug}`);
+  if (res?.status === 404) notFound();
+  const e: PublicEvent | null = res?.ok ? await res.json().catch(() => null) : null;
+  // ponytail: inside the page's Suspense this streams as a client-side redirect, not a 308; a 308 needs proxy.ts.
+  if (e && e.slug !== slug) permanentRedirect(`/event/${e.slug}`);
+  return e;
+});
+
+// What else is on this weekend in its city, without it: the first four. None when the read fails.
+export const weekend = cache(async (e: Pick<PublicEvent, "id" | "place">): Promise<EventCard[]> => {
+  const q = new URLSearchParams({ when: "weekend", ...(e.place && { city: e.place.city }) });
+  const res = await get(`/public/search?${q}`);
+  const r: { events?: EventCard[] } | null = res?.ok ? await res.json().catch(() => null) : null;
+  return (r?.events ?? []).filter((c) => c.id !== e.id).slice(0, 4);
+});
+
+// Read with the page, so its status (Booking open, Filling fast…) is as of this request.
+export const now = () => Date.now();
