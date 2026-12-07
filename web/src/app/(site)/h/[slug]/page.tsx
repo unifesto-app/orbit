@@ -1,11 +1,11 @@
-import { HOST_KINDS } from "@orbit/contract";
+import { HOST_KINDS, type PublicHost } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Art, PosterCard } from "../../../cards";
 import { day, initials } from "../../../format";
 import { Verified } from "../../../icons";
-import { OPEN_GRAPH, X_HANDLE } from "../../../site";
+import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import ev from "../../event/[slug]/event.module.css";
 import { Share } from "../../event/[slug]/share";
 import { Follow } from "./follow";
@@ -53,6 +53,7 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
   const meta = [HOST_KINDS[h.kind], h.followers !== null && `${h.followers.toLocaleString("en-IN")} followers`].filter(Boolean).join(" · ");
   return (
     <>
+      <JsonLd h={h} />
       <div className={s.hero}>
         {/* The banner whole-width on its 4:3, or a flat fill of the same shape */}
         <Art e={{ wide: h.banner, poster: null, tone: null }} alt="" className={s.banner} />
@@ -134,4 +135,21 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
       )}
     </>
   );
+}
+
+// Who the host is, for search engines and AI answers (schema.org, 8 Dec 2026). Only a public host's page opens (host.ts),
+// so every one drawn is public. Its words are the host's, so `<` is escaped. Its own website is its sameAs.
+function JsonLd({ h }: { h: PublicHost }) {
+  const ld = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: h.name,
+    url: `${SITE}/h/${h.slug}`,
+    ...(h.logo && { logo: h.logo }),
+    ...(h.banner && { image: h.banner }),
+    ...(h.about && { description: h.about.slice(0, 5000) }),
+    ...(h.city && { address: { "@type": "PostalAddress", addressLocality: h.city, addressCountry: "IN" } }),
+    ...(h.website && { sameAs: [h.website] }),
+  };
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />;
 }

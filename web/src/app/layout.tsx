@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   title: { default: "Orbit: There’s more to life beyond the usual.", template: "%s · Orbit" },
   description: DESCRIPTION,
   applicationName: "Orbit",
-  alternates: { canonical: "/" },
+  // No canonical here (8 Dec 2026): every page without its own inherited "/", and told search it was a copy of Home.
   openGraph: { ...OPEN_GRAPH, url: "/", title: "Orbit: There’s more to life beyond the usual.", description: DESCRIPTION },
   twitter: { card: "summary_large_image", site: X_HANDLE, title: "Orbit: There’s more to life beyond the usual.", description: DESCRIPTION },
   formatDetection: { telephone: false },

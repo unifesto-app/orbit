@@ -49,3 +49,19 @@ export function heading(p: Params): string {
   );
   return parts.length ? parts.map((x, i) => (i ? x.toLowerCase() : x)).join(", ") : "Results";
 }
+
+// What search reads of a view (8 Dec 2026): a category and a city make a page of their own ("Comedy in Hyderabad"), with
+// its own canonical, title and description; the words, the day and Free are ways of looking at one, and point to it.
+export const DESCRIPTION = "What’s on this weekend, by category and city, and places to play by the hour, on Orbit.";
+
+/** The canonical path, the title (the root adds " · Orbit") and the description for a view. */
+export function seo(p: Params): { canonical: string; title: string; description: string } {
+  const label = categories.find((c) => c.slug === p.category)?.label;
+  const city = p.in;
+  if (!label && !city) return { canonical: "/explore", title: "Explore", description: DESCRIPTION };
+  return {
+    canonical: exploreHref({ category: p.category, in: city }, {}),
+    title: label ? (city ? `${label} in ${city}` : label) : `What’s on in ${city}`,
+    description: `Dates, places and ticket prices for ${label?.toLowerCase() ?? "events"}${city ? ` in ${city}` : ""}, on Orbit.`,
+  };
+}

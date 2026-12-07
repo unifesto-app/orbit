@@ -21,18 +21,25 @@ export async function generateMetadata({ params }: PageProps<"/event/[slug]">): 
   const e = await event(slug);
   // Couldn't read it: this "can't load" page stays out of search, and isn't taken for the homepage.
   if (!e) return { title: "Event", alternates: { canonical: `/event/${slug}` }, robots: { index: false } };
-  const description = (e.about?.trim() || `${when(e.startsAt)} · ${e.place?.venue ?? "Online"}`).replace(/\s+/g, " ").trim().slice(0, 160);
+  // The facts first, so a search result answers "when, where, how much" before the about (8 Dec 2026): "Comedy night,
+  // Pune · Sat 13 Dec", then "Sat 13 Dec, 9 pm · The Venue, Pune · From ₹299. About…".
+  const title = `${e.title}, ${e.place?.city ?? "Online"} · ${day(e.startsAt)}`;
+  const prices = e.tiers.map((t) => t.pricePaise);
+  const lo = Math.min(...prices);
+  const price = !prices.length ? null : prices.every((p) => p === 0) ? "Free" : lo === 0 ? priceRange(e.tiers) : `From ${formatPrice(lo)}`;
+  const facts = [when(e.startsAt), e.place ? `${e.place.venue}, ${e.place.city}` : "Online", price].filter(Boolean).join(" · ");
+  const description = `${facts}. ${e.about ?? ""}`.replace(/\s+/g, " ").trim().slice(0, 160);
   const url = `/event/${e.slug}`;
   const image = e.wide ?? e.poster;
   const images = image ? [{ url: image, alt: e.title }] : OPEN_GRAPH.images;
   return {
-    title: e.title,
+    title,
     description,
     alternates: { canonical: url },
     // Link-only events stay out of search, and so do cancelled ones.
     ...((e.visibility === "link" || e.status === "cancelled") && { robots: { index: false } }),
-    openGraph: { ...OPEN_GRAPH, url, title: `${e.title} · Orbit`, description, images },
-    twitter: { card: "summary_large_image", site: X_HANDLE, title: `${e.title} · Orbit`, description, images },
+    openGraph: { ...OPEN_GRAPH, url, title: `${title} · Orbit`, description, images },
+    twitter: { card: "summary_large_image", site: X_HANDLE, title: `${title} · Orbit`, description, images },
   };
 }
 
@@ -384,10 +391,15 @@ function JsonLd({ e, open }: { e: PublicEvent; open: boolean }) {
   };
   const online = e.online && { "@type": "VirtualLocation", url };
   const image = [e.wide, e.poster].filter(Boolean);
+  const performer = [
+    ...e.acts.map((a) => ({ "@type": "PerformingGroup", name: a.name, url: `${SITE}/h/${a.slug}` })),
+    ...e.people.map((p) => ({ "@type": "Person", name: p.name, url: `${SITE}/p/${p.id}` })),
+  ];
   const ld = {
     "@context": "https://schema.org",
     "@type": "Event",
     name: e.title,
+    url,
     startDate: e.startsAt,
     endDate: e.endsAt,
     eventStatus: `https://schema.org/${e.status === "cancelled" ? "EventCancelled" : "EventScheduled"}`,
@@ -395,12 +407,17 @@ function JsonLd({ e, open }: { e: PublicEvent; open: boolean }) {
     location: place && online ? [place, online] : (place ?? online ?? undefined),
     ...(image.length && { image }),
     ...(e.about && { description: e.about.slice(0, 5000) }),
-    organizer: { "@type": "Organization", name: e.host.name },
+    // JsonLd is drawn for public events only, whose host is public too, so its page opens.
+    organizer: { "@type": "Organization", name: e.host.name, url: `${SITE}/h/${e.host.slug}`, ...(e.host.logo && { logo: e.host.logo }) },
+    ...(performer.length && { performer }),
+    ...(e.tiers.length && e.tiers.every((t) => t.pricePaise === 0) && { isAccessibleForFree: true }),
+    ...(e.minAge && { typicalAgeRange: `${e.minAge}-` }),
     offers: e.tiers.map((t) => ({
       "@type": "Offer",
       name: t.name,
       price: t.pricePaise / 100,
       priceCurrency: "INR",
+      ...(t.salesStartAt && { validFrom: t.salesStartAt }),
       // In stock only while booking is open; otherwise (not yet, closed, cancelled or over) nothing, unless it sold out.
       ...(t.left !== null && t.left <= 0 ? { availability: "https://schema.org/SoldOut" } : open && { availability: "https://schema.org/InStock" }),
       url,

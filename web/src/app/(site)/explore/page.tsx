@@ -6,25 +6,32 @@ import { Art } from "../../cards";
 import { Categories } from "../../categories";
 import { cardWhen, initials } from "../../format";
 import { Icon } from "../../icons";
-import { OPEN_GRAPH, X_HANDLE } from "../../site";
+import { OPEN_GRAPH, SITE, X_HANDLE } from "../../site";
 import ev from "../event/[slug]/event.module.css";
 import { now } from "../event/[slug]/event";
 import { places, search } from "./explore";
 import s from "./explore.module.css";
-import { exploreHref, heading, narrowed, type Params, readParams } from "./params";
+import { exploreHref, heading, narrowed, type Params, readParams, seo } from "./params";
 
 // heyorbit.in/explore (heyorbit.in redesign, 7 Dec 2026: the Search artboard): the search field, the When and Free
 // chips, the categories, then This weekend and Places to play, or one grid of what the search found. The city is the
 // tab bar's picker (`in`). Owner, 7 Dec: places have no price yet, so "From ₹…/hr" waits.
 
-const DESCRIPTION = "What’s on this weekend, by category and city, and places to play by the hour, on Orbit.";
-export const metadata: Metadata = {
-  title: "Explore",
-  description: DESCRIPTION,
-  alternates: { canonical: "/explore" },
-  openGraph: { ...OPEN_GRAPH, url: "/explore", title: "Explore · Orbit", description: DESCRIPTION },
-  twitter: { card: "summary_large_image", site: X_HANDLE, title: "Explore · Orbit", description: DESCRIPTION },
-};
+// A category and a city are each a page search can find ("Comedy in Hyderabad", params.ts seo()). A view with words in
+// it, or whose list came back empty, stays out of the index; its links are still followed (8 Dec 2026).
+export async function generateMetadata({ searchParams }: PageProps<"/explore">): Promise<Metadata> {
+  const p = readParams(await searchParams);
+  const { canonical, title, description } = seo(p);
+  const thin = !!p.q || (narrowed(p) && !(await search(p))?.events.length);
+  return {
+    title,
+    description,
+    alternates: { canonical },
+    ...(thin && { robots: { index: false, follow: true } }),
+    openGraph: { ...OPEN_GRAPH, url: canonical, title: `${title} · Orbit`, description },
+    twitter: { card: "summary_large_image", site: X_HANDLE, title: `${title} · Orbit`, description },
+  };
+}
 
 // The fallback is the same page with nothing picked, so a chip or a category keeps the page in place while the list
 // loads, rather than blanking it.
@@ -182,6 +189,7 @@ async function Results({ p }: { p: Params }) {
     <>
       {r.events.length > 0 && (
         <section className={s.section}>
+          <ItemList events={r.events} />
           <h2>{heading(p)}</h2>
           <Events events={r.events} />
         </section>
@@ -198,6 +206,17 @@ async function Results({ p }: { p: Params }) {
       )}
     </>
   );
+}
+
+// The events shown, in order, for search engines and AI answers (schema.org ItemList). Titles are the API's text, so
+// `<` is escaped.
+function ItemList({ events }: { events: EventCard[] }) {
+  const ld = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    itemListElement: events.map((e, i) => ({ "@type": "ListItem", position: i + 1, url: `${SITE}/event/${e.slug}`, name: e.title })),
+  };
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />;
 }
 
 // A host as a row: its logo or initials, its name, and one line under it.

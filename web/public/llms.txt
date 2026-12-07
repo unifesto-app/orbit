@@ -9,6 +9,13 @@
 - The Orbit app: tickets, saves and the hosts you follow stay on your phone, and the door QR works without signal.
 - Hosting: hosts put events on Orbit with the Event Partner app; turf, courts and gaming cafés run their slots in Play Partner.
 
+## Facts
+
+- Orbit has fests in one click, turf, courts and gaming by the hour, hackathons, meetups, and the comedians and bands you love.
+- Tickets, saves and the hosts you follow live in the Orbit app, and the door QR works without signal.
+- Hosts pick one of two fees when they start: 3% + 2% (3% from the buyer, 2% from the host; on a ₹1,200 ticket the buyer pays ₹1,236 and the host gets ₹1,176) or 5% + 0% (5% from the buyer, nothing from the host; on a ₹1,200 ticket the buyer pays ₹1,260 and the host gets ₹1,200). Free events have no fee.
+- Explore by category and city: https://heyorbit.in/explore?category=<slug>&in=<City>, or either part alone. Category slugs: comedy, jams, meetups, hackathons, fests, workshops, gaming, sports, run-clubs, events.
+
 ## Links
 
 - [Home](https://heyorbit.in): what’s on this weekend and coming up, the categories, the app and hosting

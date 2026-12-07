@@ -1,4 +1,5 @@
 import { categories, type EventCard, formatPrice, MAX_QUERY, qr, type WhenChip } from "@orbit/contract";
+import type { Metadata } from "next";
 import { cacheLife } from "next/cache";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -9,7 +10,7 @@ import c from "../cards.module.css";
 import { Categories } from "../categories";
 import { dateParts, time } from "../format";
 import { Icon } from "../icons";
-import { DESCRIPTION, SITE, SOCIAL, STORES } from "../site";
+import { CONTACT, DESCRIPTION, SITE, SOCIAL, STORES, STORES_LIVE } from "../site";
 import ev from "./event/[slug]/event.module.css";
 import x from "./explore/explore.module.css";
 import h from "./home.module.css";
@@ -19,6 +20,9 @@ import h from "./home.module.css";
 // minute, below), and the city the tab bar keeps lives in the browser. Owner, 7 Dec: the app section shows the QR and
 // both stores now; both host buttons go to For hosts until the host apps are out. The lists stream in; a list that's
 // empty or didn't load is left out, with no error.
+
+// Home's own canonical, no longer the root layout's (every page inherited it, 8 Dec 2026).
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 export default function Home() {
   return (
@@ -231,12 +235,19 @@ const LD = {
       "@type": "Organization",
       "@id": `${SITE}/#org`,
       name: "Orbit",
+      alternateName: ["heyorbit", "Orbit: Events, Gigs, Meetups"], // the handle, and the stores' name
       url: SITE,
-      logo: `${SITE}/apple-icon.png`,
+      logo: { "@type": "ImageObject", url: `${SITE}/apple-icon.png`, width: 180, height: 180 }, // app/apple-icon.png's size
       slogan: "There’s more to life beyond the usual.",
       description: DESCRIPTION,
       areaServed: { "@type": "Country", name: "India" },
-      sameAs: SOCIAL.map(([, url]) => url),
+      contactPoint: { "@type": "ContactPoint", contactType: "customer support", email: CONTACT, areaServed: "IN", availableLanguage: ["en"] },
+      // LinkedIn here only, not in SOCIAL (that's the footer's); the stores once both apps are out.
+      sameAs: [
+        ...SOCIAL.map(([, url]) => url),
+        "https://www.linkedin.com/showcase/heyorbit-in",
+        ...(STORES_LIVE ? STORES.map(([, , url]) => url) : []),
+      ],
     },
     { "@type": "WebSite", "@id": `${SITE}/#site`, name: "Orbit", url: SITE, inLanguage: "en-IN", publisher: { "@id": `${SITE}/#org` } },
   ],
