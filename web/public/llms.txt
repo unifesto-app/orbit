@@ -15,6 +15,7 @@
 - [Explore](https://heyorbit.in/explore): what’s on this weekend, by category and city, and places to play
 - Event pages, https://heyorbit.in/event/<slug>: an event’s date, place, host, tickets and prices
 - Host pages, https://heyorbit.in/h/<slug>: a host and its events
+- Performer pages, https://heyorbit.in/p/<id>: a performer, their links and their shows
 - [For hosts](https://heyorbit.in/for-hosts): the host apps and the fee
 - [Get the app](https://heyorbit.in/app): opens the App Store on an iPhone and Google Play on Android
 - [Careers](https://heyorbit.in/careers)

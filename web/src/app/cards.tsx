@@ -22,13 +22,13 @@ export function Art({ e, alt, className }: { e: Pick<EventCard, "wide" | "poster
   );
 }
 
-/** A poster card: its picture, title, when and where, and its lowest price. */
-export function PosterCard({ e }: { e: EventCard }) {
+/** A poster card: its picture, title, when and where (or `line` in their place), and its lowest price. */
+export function PosterCard({ e, line }: { e: EventCard; line?: string }) {
   return (
     <Link href={`/event/${e.slug}`} className={s.card}>
       <Art e={e} alt="" />
       <span className={s.title}>{e.title}</span>
-      <span className={s.meta}>{[cardWhen(e.startsAt, e.endsAt), e.place ? e.place.venue : "Online"].join(" · ")}</span>
+      <span className={s.meta}>{line ?? [cardWhen(e.startsAt, e.endsAt), e.place ? e.place.venue : "Online"].join(" · ")}</span>
       <span className={s.price}>{formatPrice(e.pricePaise ?? 0)}</span>
     </Link>
   );
