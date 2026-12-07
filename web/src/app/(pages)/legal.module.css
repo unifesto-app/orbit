@@ -35,12 +35,6 @@
   line-height: 1.05;
 }
 
-.updated {
-  margin-top: 12px;
-  font-size: 14px;
-  color: var(--orbit-text-2);
-}
-
 .doc h2 {
   margin-top: 40px;
   font-family: var(--display);
