@@ -1,4 +1,4 @@
-import { isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Contact, StaffFeature } from "@orbit/contract";
 import { createApp } from "./app.ts";
 import type { Sender, SendPolicy } from "./auth/codes.ts";
@@ -7,7 +7,7 @@ import type { ReviewConfig } from "./auth/review.ts";
 import { memoryStore } from "./auth/store.ts";
 import type { WaysConfig } from "./auth/ways.ts";
 import { connect, migrateDb } from "./db/index.ts";
-import { staffRoles } from "./db/schema.ts";
+import { deliveries, inboxItems, staffRoles } from "./db/schema.ts";
 import type { Mail } from "./auth/senders.ts";
 import type { Push } from "./push.ts";
 import type { Notice, Notify } from "./http.ts";
@@ -80,5 +80,20 @@ export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: 
   // One object for every app, as a second testApp in a file empties the database and makes them anew.
   for (const r of await db.select().from(staffRoles).where(isNull(staffRoles.createdBy))) roles[r.permissions[0]!] = r.id;
 
-  return { db, app, store, call, sent, mails, notices, notify, deliver, lastCode, media, secret, roles, close, tick: (ms: number) => void (clock += ms), now: () => clock };
+  // A staff queue notice (HQ PR 17) as one person got it: HQ inbox rows, queued emails, and every deliveries row.
+  const got = async (userId: string, kind: string) => {
+    const inbox = await db.select().from(inboxItems).where(and(eq(inboxItems.userId, userId), eq(inboxItems.kind, kind), eq(inboxItems.app, "hq")));
+    const rows = await db.select().from(deliveries).where(and(eq(deliveries.userId, userId), eq(deliveries.kind, kind)));
+    return { inbox: inbox.length, email: rows.filter((r) => r.channel === "email" && r.status === "queued").length, rows: rows.length, text: inbox.map((i) => i.text) };
+  };
+  // Every staff inbox write fails until the returned function is called: a notice that can't be written.
+  const breakStaffInbox = async () => {
+    await db.execute(sql`create or replace function test_no_staff() returns trigger language plpgsql as $$ begin
+      if new.kind like 'staff%' then raise exception 'no staff notices'; end if; return new; end $$`);
+    await db.execute(sql`drop trigger if exists test_no_staff on inbox_items`);
+    await db.execute(sql`create trigger test_no_staff before insert on inbox_items for each row execute function test_no_staff()`);
+    return () => db.execute(sql`drop trigger test_no_staff on inbox_items`);
+  };
+
+  return { db, app, store, call, got, breakStaffInbox, sent, mails, notices, notify, deliver, lastCode, media, secret, roles, close, tick: (ms: number) => void (clock += ms), now: () => clock };
 }

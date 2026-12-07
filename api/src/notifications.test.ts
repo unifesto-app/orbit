@@ -10,7 +10,7 @@ import type { Notice } from "./http.ts";
 import { emailFor, inboxFor, opensFor } from "./notification-emails.ts";
 import { checkProviders, pruneNotifications } from "./notifications.ts";
 import type { Device, Push, PushMessage } from "./push.ts";
-import { holdersOf, tell } from "./roles/access.ts";
+import { holdersOf, tell, tellQueue } from "./roles/access.ts";
 import { testApp } from "./testkit.ts";
 
 // Notifications PR 1 against a real database: notify's rows, the worker's sends and retries, and the wording.
@@ -446,7 +446,8 @@ test("staff kinds land in a holder's HQ inbox with their own line, opening nothi
   const [item] = await inbox(a.me.id);
   assert.deepEqual([item!.app, item!.kind, item!.type, item!.fromName, item!.text, item!.opens], ["hq", "staffRiskyAction", "account", "Orbit", "Staff action: people.suspend. Reason: Spam.", null]);
   const sent = await rows("staffRiskyAction");
-  assert.deepEqual(sent.map((d) => [d.channel, d.status, d.target]), [["email", "queued", a.email]]); // no push row
+  // HQ's push too (PR 17): skipped with no HQ device, queued to a live one.
+  assert.deepEqual(sent.map((d) => [d.channel, d.status, d.reason, d.target]).sort(), [["email", "queued", null, a.email], ["push", "skipped", "noDevice", ""]]);
   await t.deliver();
   assert.equal(mailed.filter((m) => m.to === a.email).length, 1);
 
@@ -466,6 +467,68 @@ test("staff kinds land in a holder's HQ inbox with their own line, opening nothi
   assert.equal(inboxFor("broadcastWaiting", { title: "Hi", audienceCount: 1 }).text, "“Hi” to 1 person is waiting for a second person.");
   assert.equal(inboxFor("staffRiskyAction", { action: "x", reason: "Spam." }).text, "Staff action: x. Reason: Spam.");
   assert.equal(inboxFor("staffGrantEnded", { role: "Support", reason: "Why?" }).text, "Staff access ended: Support. Reason: Why?");
+});
+
+test("staff kinds push to a holder's live HQ device", async () => {
+  const a = await join(true);
+  const [s] = await t.db.select().from(sessions).where(eq(sessions.userId, a.me.id));
+  await t.db.insert(pushDevices).values({ userId: a.me.id, sessionId: s!.id, app: "hq", platform: "ios", env: "production", token: "hq-token", seenAt: new Date(t.now()) });
+  await tell(t.notify, [a.me.id], "staffNewSupport", { app: "orbit" });
+  const sent = await rows("staffNewSupport");
+  assert.deepEqual(sent.map((d) => [d.channel, d.status, d.target]).sort(), [["email", "queued", a.email], ["push", "queued", s!.id]]);
+});
+
+test("staff queue kinds' lines: every branch, plain, no ids", () => {
+  const SOON = "2026-12-13T13:30:00.000Z"; // 13 Dec, 7 pm in India
+  const lines: [NoticeKind, Record<string, unknown>, string][] = [
+    ["staffNewRequest", { again: false }, "A new event request is waiting."],
+    // Nothing the requester typed, even when a payload carries it.
+    ["staffNewRequest", { name: "Riya Kapoor +919876543210", title: "Visit evil.example", again: false }, "A new event request is waiting."],
+    ["staffNewRequest", { again: true }, "An event request came back with the changes."],
+    ["staffNewSupport", { app: "orbit" }, "A new message on Help from the Orbit app is waiting."],
+    ["staffNewSupport", { app: "launch" }, "A new message on Help from Orbit Event Partner is waiting."],
+    ["staffNewSupport", { app: "station" }, "A new message on Help from Orbit Play Partner is waiting."],
+    ["staffNewReport", { about: "event", title: "Late Show", reason: "misleading" }, "Late Show was reported: misleading."],
+    ["staffNewReport", { about: "host", title: "Punchline", reason: "scam" }, "Punchline was reported: a scam."],
+    ["staffNewReport", { about: "person", title: "Founders Meetup", reason: "other" }, "Someone in the room for Founders Meetup was reported: another reason."],
+    ["staffPayoutAsked", { name: "Open Mic Club", title: "Open Mic Night", amountPaise: 1_250_000 }, "Open Mic Club asked for a payout of ₹12,500 for Open Mic Night."],
+    ["staffPayoutAsked", { name: "Corner Courts", title: null, amountPaise: 1_250_000 }, "Corner Courts asked for a payout of ₹12,500."],
+    ["staffRefundFailed", { title: "Open Mic Night", amountPaise: 120_000 }, "Refunds on Open Mic Night are failing."],
+    ["staffRefundFailed", { title: null, amountPaise: 120_000 }, "A refund of ₹1,200 failed."],
+  ];
+  for (const [kind, data, text] of lines) {
+    assert.deepEqual(inboxFor(kind, data), { text, fromName: "Orbit", opens: null }, text);
+    const e = emailFor(kind, data);
+    assert.ok(!/[!{}]/.test(e.subject) && !e.subject.includes(String(data.name ?? "~")) && !e.subject.includes(String(data.title ?? "~")), e.subject);
+    assert.ok(e.text.includes(text) && e.text.includes("staff access on Orbit"), kind);
+  }
+  assert.equal(emailFor("staffNewRequest", lines[2]![1]).subject, "An event request came back");
+  assert.match(emailFor("staffRefundFailed", lines[11]![1]).text, /send it again from HQ, Money, Refunds/);
+});
+
+test("tellQueue never throws: a notify that throws, a holders read that fails, a skip that fails for one holder", async () => {
+  const a = await join(true);
+  await t.db.insert(staffGrants).values({ userId: a.me.id, roleId: t.roles.money, addedBy: a.me.id, addedAt: new Date(t.now() - DAY), startsAt: new Date(t.now() - DAY) });
+  const at = new Date(t.now());
+  await tellQueue(t.db, async () => { throw new Error("down"); }, "money", "staffRefundFailed", {}, "k", at);
+  await tellQueue(t.db, t.notify, "money", "staffRefundFailed", {}, "k", at, () => { throw new Error("skip down"); });
+  const broken = { select: () => { throw new Error("db down"); } } as unknown as typeof t.db;
+  await tellQueue(broken, t.notify, "money", "staffRefundFailed", {}, "k", at);
+  assert.equal((await rows("staffRefundFailed")).length, 0);
+  // A skip that fails for one holder leaves that holder out, not the rest.
+  const c = await join(true);
+  await t.db.insert(staffGrants).values({ userId: c.me.id, roleId: t.roles.money, addedBy: c.me.id, addedAt: new Date(t.now() - DAY), startsAt: new Date(t.now() - DAY) });
+  const failsForA = (id: string) => {
+    if (id === a.me.id) throw new Error("read down");
+    return false;
+  };
+  await tellQueue(t.db, t.notify, "money", "staffRefundFailed", { title: null, amountPaise: 500 }, "one", at, failsForA);
+  const told = async (id: string) => (await inbox(id)).filter((i) => i.kind === "staffRefundFailed").length;
+  assert.deepEqual([await told(a.me.id), await told(c.me.id)], [0, 1]);
+  // And the same key twice: one notice.
+  await tellQueue(t.db, t.notify, "money", "staffRefundFailed", { title: null, amountPaise: 500 }, "k", at);
+  await tellQueue(t.db, t.notify, "money", "staffRefundFailed", { title: null, amountPaise: 500 }, "k", at);
+  assert.equal((await inbox(a.me.id)).filter((i) => i.kind === "staffRefundFailed").length, 1);
 });
 
 test("inbox rows open the app's screen with the id from the data, or nothing without it", () => {
@@ -738,10 +801,11 @@ test("providers: over 20% failing of at least 20 alerts Platform holders once an
   const [first, ...more] = await run("email", [[19, "sent", null], [6, "failed", "unknown"]]);
   assert.equal(more.length, 0);
   assert.deepEqual(first!.data, { channel: "email", failed: 6, total: 25 });
-  const sent = await rows("providerFailing");
+  const emailed = async () => (await rows("providerFailing")).filter((d) => d.channel === "email"); // and a push row (HQ PR 17)
+  const sent = await emailed();
   assert.deepEqual([sent.length, sent[0]!.userId, sent[0]!.status, sent[0]!.target], [1, owner.me.id, "queued", owner.email]);
   await check();
-  assert.equal((await rows("providerFailing")).length, 1);
+  assert.equal((await emailed()).length, 1);
 
   // Push too, and rows waiting on a retry after unknown or throttled count as failing.
   const [push] = await run("push", [[17, "sent", null], [2, "delivered", null], [3, "queued", "throttled"], [2, "sending", "unknown"]]);

@@ -41,22 +41,25 @@ const CLOSED = [1, 2, 1, 0, 2, 1, 0, 0, 2, 1, 1, 2, 1, 0, 1, 0, 2, 1, 1, 1, 0, 0
 const series = (at: number, counts: number[]): DayCount[] => last30(at).map((day, i) => ({ day, count: counts[i]! }));
 
 // HQ's inbox (GET /me/inbox?app=hq, me-notifications.ts): staff notices over the last few days, worded as the real rows
-// are (inboxFor), with made-up data and no names. Newest first; the first three unread.
+// are (inboxFor), with made-up data and no names. Newest first; the first four unread.
 const NOTICES: [ago: number, kind: NoticeKind, data: Record<string, unknown>][] = [
+  [8 * 60_000, "staffNewRequest", { again: false }],
   [25 * 60_000, "staffRiskyAction", { action: "people.suspend", reason: "Repeated fake bookings" }],
+  [70 * 60_000, "staffNewSupport", { app: "orbit" }],
   [2 * 3_600_000, "broadcastWaiting", { title: "New this weekend", audienceCount: 4_210 }],
+  [5 * 3_600_000, "staffRefundFailed", { title: "Open Mic Night", amountPaise: 120_000 }],
   [26 * 3_600_000, "providerFailing", { channel: "email", failed: 9, total: 31 }],
   [2 * 86_400_000, "staffGrantAdded", { roles: ["Support"], reason: "Joining the support desk" }],
   [3 * 86_400_000, "staffHeavyPaging", { pages: 40 }],
   [5 * 86_400_000, "staffGrantStarted", { role: "Support", reason: "Joining the support desk" }],
 ];
-const UNREAD = 3;
+const UNREAD = 4;
 
 export function inboxSample(at: number) {
   return {
     items: NOTICES.map(([ago, kind, data], i) => {
       const w = inboxFor(kind, data);
-      return { id: `00000000-0000-4000-8000-00000000000${i + 1}`, at: new Date(at - ago).toISOString(), from: w.fromName, kind, type: "account", text: w.text, picture: null, opens: null, read: i >= UNREAD };
+      return { id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`, at: new Date(at - ago).toISOString(), from: w.fromName, kind, type: "account", text: w.text, picture: null, opens: null, read: i >= UNREAD };
     }),
     unread: UNREAD,
     next: null,

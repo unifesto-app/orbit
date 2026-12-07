@@ -152,6 +152,38 @@ export const holdersOf = async (db: Db | Tx, f: StaffFeature, at: Date) => {
 export const tell = async (notify: Notify, ids: string[], kind: NoticeKind, data: Record<string, unknown>, key?: string) => {
   for (const userId of ids) await notify({ to: { userId }, kind, data, key });
 };
+// A staff queue notice (HQ build plan PR 17), sent after the action committed, to each holder of `f` that `skip` leaves.
+// It never throws: a failure is logged (the kind and the error code only) and the action stands; a `skip` that fails for
+// one holder leaves that holder out, not the rest. `key` makes a retry a no-op (the notifier's dedupe key, per holder).
+export const tellQueue = async (
+  db: Db,
+  notify: Notify,
+  f: StaffFeature,
+  kind: NoticeKind,
+  data: Record<string, unknown>,
+  key: string,
+  at: Date,
+  skip?: (id: string) => boolean | Promise<boolean>,
+) => {
+  const failed = (e: unknown) => {
+    const err = e as { code?: string; cause?: { code?: string } };
+    console.error(`[notify] ${kind} not sent to staff (${err?.cause?.code ?? err?.code ?? "error"})`);
+  };
+  let ids: string[];
+  try {
+    ids = await holdersOf(db, f, at);
+  } catch (e) {
+    return failed(e);
+  }
+  for (const userId of ids) {
+    try {
+      if (skip && (await skip(userId))) continue;
+      await notify({ to: { userId }, kind, data, key }); // no tx: the notifier runs and catches its own
+    } catch (e) {
+      failed(e);
+    }
+  }
+};
 
 // Locks these people's rows, in id order so two changes never wait on each other. Every change to someone's staff
 // access locks them before reading what they hold, so two changes to one person take turns, and each reads what the

@@ -17,7 +17,7 @@ import type { Deps } from "./auth/routes.ts";
 import type { Db } from "./db/index.ts";
 import { auditLog, supportMessages, supportThreads, users } from "./db/schema.ts";
 import { fail, invalid, isUuid, parse, signedIn, taken, type Tx } from "./http.ts";
-import { masked, requireFeature, type StaffEnv } from "./roles/access.ts";
+import { masked, requireFeature, type StaffEnv, tellQueue } from "./roles/access.ts";
 
 // Help and support (orbit-pm X16, contract/src/support.ts): Write to us on Help in the Orbit app, Event Partner and Play
 // Partner. A person keeps one thread per app until staff close it (the partial unique index support_threads_one_live);
@@ -60,7 +60,7 @@ const messagesOf = async (q: Db | Tx, threadId: string): Promise<SupportMessage[
 // The person's thread for this app that isn't closed, if any.
 const liveThread = (q: Db | Tx, userId: string, app: SupportApp) =>
   q
-    .select({ id: supportThreads.id })
+    .select({ id: supportThreads.id, status: supportThreads.status })
     .from(supportThreads)
     .where(and(eq(supportThreads.userId, userId), eq(supportThreads.app, app), ne(supportThreads.status, "closed")));
 
@@ -86,16 +86,21 @@ export function supportRoutes({ db, store, notify, secret, now = Date.now }: Dep
     // Two sends at once: the index lets one insert win, and the other finds its thread. The live thread that blocked the
     // insert may be closed before it's read: then it's tried once more.
     for (let tries = 0; tries < 2; tries++) {
-      const threadId = await db.transaction(async (tx) => {
+      const sent = await db.transaction(async (tx) => {
         const when = at();
-        await tx.insert(supportThreads).values({ userId, app: b.app, createdAt: when, updatedAt: when }).onConflictDoNothing();
+        const made = await tx.insert(supportThreads).values({ userId, app: b.app, createdAt: when, updatedAt: when }).onConflictDoNothing().returning({ id: supportThreads.id });
         const [t] = await liveThread(tx, userId, b.app).for("update");
         if (!t) return null;
         await tx.update(supportThreads).set({ status: "open", updatedAt: when }).where(eq(supportThreads.id, t.id));
-        await tx.insert(supportMessages).values({ threadId: t.id, from: "person", body: b.body, createdAt: when });
-        return t.id;
+        const [m] = await tx.insert(supportMessages).values({ threadId: t.id, from: "person", body: b.body, createdAt: when }).returning({ id: supportMessages.id });
+        // Staff hear when the thread starts waiting: new, or answered before this. An open one is already waiting.
+        return { threadId: t.id, messageId: m!.id, waiting: made.length > 0 || t.status !== "open" };
       });
-      if (threadId) return c.json({ threadId }, 201);
+      if (sent) {
+        // Never the message itself: it would travel by email and push.
+        if (sent.waiting) await tellQueue(db, notify, "queues", "staffNewSupport", { app: b.app }, `support:${sent.messageId}`, at(), (id) => id === userId);
+        return c.json({ threadId: sent.threadId }, 201);
+      }
     }
     return fail(c, 409, "busy", "That didn't go through. Try again.");
   });

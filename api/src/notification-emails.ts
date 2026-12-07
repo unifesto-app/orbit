@@ -162,6 +162,17 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     subject: `Orbit ${d.channel === "push" ? "push" : "email"} sending is failing`,
     line: `${str(d.failed)} of ${str(d.total)} ${d.channel === "push" ? "pushes" : "emails"} failed in the last hour. See Sentry and the provider’s status page.`,
   }),
+  // Staff queue notices (HQ build plan PR 17, roles/access.ts tellQueue). They travel by email and push, so never a
+  // person's name, contact or message, nor anything a request's sender typed before staff saw it: only an existing
+  // event's title or host's name. Subjects take no vars.
+  staffNewRequest: (d) => ({ subject: d.again ? "An event request came back" : "A new event request", line: `${QUEUE.staffNewRequest(d)} Answer it in HQ, Hosts, Requests.` }),
+  staffNewSupport: (d) => ({ subject: "A new support message", line: QUEUE.staffNewSupport(d) }),
+  staffNewReport: (d) => ({ subject: "A new report", line: QUEUE.staffNewReport(d) }),
+  staffPayoutAsked: (d) => ({ subject: "A payout was asked for", line: QUEUE.staffPayoutAsked(d) }),
+  staffRefundFailed: (d) => ({
+    subject: "A refund failed",
+    line: `${QUEUE.staffRefundFailed(d)} Orbit tries again each hour for a day; after that, send it again from HQ, Money, Refunds.`,
+  }),
 };
 
 // The data each kind's wording may use, as {name}, with a sample (Galaxy's preview and test send) and how it's shown
@@ -172,6 +183,17 @@ const list = (v: unknown) => (Array.isArray(v) ? v.join(", ") : str(v));
 const rupees = (v: unknown) => formatPrice(Number(v) || 0);
 const H: Record<string, Var> = { hostName: ["Open Mic Club"] };
 const R: Record<string, Var> = { reason: ["It broke the house rules"] };
+// Staff queue lines (WORDS, STAFF_INBOX): the inbox and push say these; the email adds where to act.
+const SUPPORT_APP: Record<string, string> = { orbit: "the Orbit app", launch: "Orbit Event Partner", station: "Orbit Play Partner" };
+const REASON: Record<string, string> = { misleading: "misleading", scam: "a scam", unsafe: "unsafe", offensive: "offensive", spam: "spam", other: "another reason" };
+const QUEUE = {
+  staffNewRequest: (d: Data) => (d.again ? "An event request came back with the changes." : "A new event request is waiting."),
+  staffNewSupport: (d: Data) => `A new message on Help from ${SUPPORT_APP[str(d.app)] ?? "the Orbit app"} is waiting.`,
+  staffNewReport: (d: Data) => `${d.about === "person" ? `Someone in the room for ${str(d.title)}` : str(d.title)} was reported: ${REASON[str(d.reason)] ?? "another reason"}.`,
+  staffPayoutAsked: (d: Data) => `${str(d.name)} asked for a payout of ${rupees(d.amountPaise)}${d.title ? ` for ${str(d.title)}` : ""}.`,
+  // One a day per event (payments/routes.ts refundFailedNotice), so an event's refunds failing together tell staff once.
+  staffRefundFailed: (d: Data) => (d.title ? `Refunds on ${str(d.title)} are failing.` : `A refund of ${rupees(d.amountPaise)} failed.`),
+};
 const T: Record<string, Var> = { title: ["Open Mic Night"] };
 const SOON = "2026-12-05T13:30:00.000Z"; // 5 Dec, 7:00 pm in India
 export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
@@ -220,10 +242,21 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   staffHeavyPaging: { pages: [42] },
   broadcastWaiting: { title: ["New this weekend"], audienceCount: [4210] },
   providerFailing: { channel: ["push"], failed: [12], total: [40] },
+  staffNewRequest: { again: [false] },
+  staffNewSupport: { app: ["orbit", (v) => SUPPORT_APP[str(v)] ?? str(v)] },
+  staffNewReport: { about: ["event"], ...T, reason: ["misleading", (v) => REASON[str(v)] ?? str(v)] },
+  staffPayoutAsked: { name: ["Open Mic Club"], ...T, amountPaise: [1250000, rupees] },
+  staffRefundFailed: { ...T, amountPaise: [120000, rupees] },
 };
 export const varsOf = (kind: string) => VARS[kind as NoticeKind] ?? {};
 // Variables kept out of a kind's email subject: teamInvite's host name is typed by whoever invites (see WORDS).
-export const SUBJECT_OFF: Partial<Record<NoticeKind, readonly string[]>> = { teamInvite: ["hostName"] };
+// The staff queue kinds' names and titles too (their subjects take no vars).
+export const SUBJECT_OFF: Partial<Record<NoticeKind, readonly string[]>> = {
+  teamInvite: ["hostName"],
+  staffNewReport: ["title"],
+  staffPayoutAsked: ["name", "title"],
+  staffRefundFailed: ["title"],
+};
 // Channels whose code wording changes with the data (a decision, an end date or none, a fallback name), which one saved
 // wording can't follow: edited in code only. Email is the subject + line; push and inbox the line, else the subject.
 const ALL: readonly Channel[] = ["email", "push", "inbox"];
@@ -242,6 +275,10 @@ const BRANCHES: Partial<Record<NoticeKind, readonly Channel[]>> = {
   bankChecked: ALL, // verified or not
   orbitNews: ALL, // a broadcast's words are its own title and text
   orbitNotice: ALL,
+  staffNewRequest: ALL, // new, or sent again
+  staffNewReport: ALL, // a person, or an event or host
+  staffPayoutAsked: ALL, // for an event or not
+  staffRefundFailed: ALL, // with a title or not
 };
 export const branches = (kind: string, channel: Channel) => BRANCHES[kind as NoticeKind]?.includes(channel) ?? false;
 export const samplesOf = (kind: string): Data => Object.fromEntries(Object.entries(varsOf(kind)).map(([n, [v]]) => [n, v]));
@@ -381,6 +418,7 @@ const STAFF_INBOX: Partial<Record<NoticeKind, (d: Data) => string>> = {
   staffHeavyPaging: (d) => `Someone paged through ${str(d.pages)} pages of people today.`,
   broadcastWaiting: (d) => `“${str(d.title)}” to ${str(d.audienceCount)} ${Number(d.audienceCount) === 1 ? "person" : "people"} is waiting for a second person.`,
   providerFailing: (d) => `${d.channel === "push" ? "Push" : "Email"} is failing: ${str(d.failed)} of ${str(d.total)} failed in the last hour.`,
+  ...QUEUE,
 };
 // "Reason: …" ending in one stop, whether or not the reason brought its own.
 const because = (d: Data) => {
