@@ -8,7 +8,8 @@ import styles from "../../shell.module.css";
 // and say what is deleted or kept, and for how long, to someone not signed in, so it's a page of its own rather than the
 // sign-in that /account goes through (owner, 7 Dec 2026: "Build page, then switch"). The lists are the API's
 // (api/src/auth/deletion.ts: WHAT, plus what its day-30 sweep also deletes), and the paths are the Orbit app's
-// (app/src/app/account/index.tsx) and the host apps' (host/src/app/account.tsx): keep all three in step.
+// (app/src/app/account/index.tsx), the host apps' (host/src/app/account.tsx) and Orbit HQ's (hq/src/app/(in)/account.tsx,
+// and No access in hq/src/app/(in)/(staff)/_layout.tsx): keep them all in step.
 const DESCRIPTION = "How to delete your Orbit account, in the app or on this site, and what is deleted and kept.";
 export const metadata: Metadata = {
   title: "Delete your Orbit account",
@@ -45,8 +46,8 @@ export default function DeleteAccount() {
       <div className={styles.stepsTitle}>
         <h1>Delete your Orbit account</h1>
         <p className={styles.intro}>
-          One Orbit account works in the Orbit app, in Orbit’s apps for hosts (Event Partner, Play Partner and Crew) and on
-          heyorbit.in. Deleting it deletes it everywhere.
+          One Orbit account works in the Orbit app, in Orbit’s apps for hosts (Event Partner, Play Partner and Crew), in
+          Orbit HQ for Orbit’s staff and on heyorbit.in. Deleting it deletes it everywhere.
         </p>
       </div>
 
@@ -60,7 +61,8 @@ export default function DeleteAccount() {
           </li>
           <li>
             In Orbit Event Partner, Orbit Play Partner or Orbit Crew: tap Account (on Event Partner’s Host tab, Play
-            Partner’s Venue tab or Crew’s main screen), then choose Delete account.
+            Partner’s Venue tab or Crew’s main screen), then choose Delete account. In Orbit HQ: tap your initials on Home
+            to open Account, then choose Delete account under Sign-in (or on the No access screen, if you see that).
           </li>
           <li>
             On this site: <Link href="/account">sign in at heyorbit.in/account</Link> and choose Delete account.
