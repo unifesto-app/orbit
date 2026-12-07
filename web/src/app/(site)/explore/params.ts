@@ -1,0 +1,51 @@
+import { allCities, categories, type CategorySlug, MAX_QUERY, WHEN, type WhenChip } from "@orbit/contract";
+
+// Explore's URL: what it reads, the links that change one part of it, and the heading for what it shows. Anything that
+// isn't valid is dropped, so the API only ever gets what it takes. Pure, so explore.test.ts runs it on Node.
+
+export type Params = { q?: string; when?: WhenChip; free?: true; category?: CategorySlug; in?: string };
+type Raw = Record<string, string | string[] | undefined>;
+
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+/** A city's own name from any case, or undefined when it isn't one of ours. */
+export const cityNamed = (v: string | null | undefined) => {
+  const n = v?.trim().toLowerCase();
+  return n ? allCities.find((c) => c.name.toLowerCase() === n)?.name : undefined;
+};
+
+export function readParams(raw: Raw): Params {
+  const q = one(raw.q)?.replaceAll("\0", "").trim().slice(0, MAX_QUERY);
+  const when = WHEN.find((w) => w.id === one(raw.when))?.id;
+  const category = categories.find((c) => c.slug === one(raw.category))?.slug;
+  const city = cityNamed(one(raw.in));
+  return { ...(q && { q }), ...(when && { when }), ...(one(raw.free) === "1" && { free: true as const }), ...(category && { category }), ...(city && { in: city }) };
+}
+
+/** The query string, in one order, without the empty parts ("" when there are none). */
+export function query(p: Params): string {
+  const s = new URLSearchParams();
+  if (p.q) s.set("q", p.q);
+  if (p.when) s.set("when", p.when);
+  if (p.free) s.set("free", "1");
+  if (p.category) s.set("category", p.category);
+  if (p.in) s.set("in", p.in);
+  return s.toString();
+}
+
+/** /explore with some parts changed (undefined drops one). */
+export const exploreHref = (p: Params, change: Partial<Record<keyof Params, unknown>>) => {
+  const qs = query({ ...p, ...change } as Params);
+  return qs ? `/explore?${qs}` : "/explore";
+};
+
+/** Whether anything narrows the list: then Explore shows one results grid instead of This weekend and Places. */
+export const narrowed = (p: Params) => !!(p.q || p.when || p.free || p.category);
+
+/** "Comedy, this weekend", "Free, next 7 days", or "Results" for a plain query. */
+export function heading(p: Params): string {
+  const parts = [categories.find((c) => c.slug === p.category)?.label, p.free && "Free", WHEN.find((w) => w.id === p.when)?.label].filter(
+    (x): x is string => !!x,
+  );
+  return parts.length ? parts.map((x, i) => (i ? x.toLowerCase() : x)).join(", ") : "Results";
+}

@@ -30,9 +30,9 @@ export const SOCIAL = [
 ] as const;
 export const X_HANDLE = "@HeyOrbitIn";
 
-// The new footer's page links (heyorbit.in redesign, 7 Dec 2026). Explore joins the front of this list in its own PR,
-// once that page exists.
+// The new footer's page links (heyorbit.in redesign, 7 Dec 2026), Explore first.
 export const FOOTER_LINKS = [
+  ["Explore", "/explore"],
   ["For hosts", "/for-hosts"],
   ["Careers", "/careers"],
   ["Terms", "/terms"],

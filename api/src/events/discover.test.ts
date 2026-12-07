@@ -309,6 +309,24 @@ test("search: words across title, host, area and category; the description is no
   assert.equal((await pub("/public/discover?city=a%00b")).status, 400);
 });
 
+test("search with in: events in that city and online-only ones, hosts in it; city alone filters nothing", async () => {
+  await clear();
+  const a = await join();
+  const hyd = await start(a, "Walrus Hyderabad Club");
+  const bom = (await as(a)("POST", "/hosts", { name: "Walrus Mumbai Club", kind: "comedy-group", city: "Mumbai" })).body as { id: string; slug: string };
+  const here = await publish(a, hyd.id, { title: "Walrus Here" });
+  const there = await publish(a, bom.id, { title: "Walrus There", place: { ...place, city: "Mumbai", lat: 19.07, lng: 72.87 } });
+  const online = await publish(a, bom.id, { title: "Walrus Online", place: null });
+  const s = (q: string) => pub(`/public/search?${q}`);
+  assert.deepEqual(slugsOf(await s("q=walrus&in=hyderabad")).sort(), [here.slug, online.slug].sort()); // any case
+  assert.deepEqual(idsOf(await s("q=walrus&in=Hyderabad"), "hosts"), [hyd.slug]);
+  assert.deepEqual(slugsOf(await s("in=Mumbai")).sort(), [there.slug, online.slug].sort());
+  // The app's `city` is a hint, not a filter.
+  assert.equal(slugsOf(await s("q=walrus&city=Hyderabad")).length, 3);
+  assert.equal(idsOf(await s("q=walrus&city=Hyderabad"), "hosts").length, 2);
+  for (const bad of ["in=", "in=a%00b", `in=${"x".repeat(81)}`]) assert.equal((await s(bad)).status, 400, bad);
+});
+
 test("search never returns what the public can't see, and no host that isn't public and live", async () => {
   await clear();
   const a = await join();

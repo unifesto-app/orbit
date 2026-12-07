@@ -14,6 +14,7 @@
 ## Links
 
 - [Home](https://heyorbit.in): what Orbit is
+- [Explore](https://heyorbit.in/explore): what’s on this weekend, by category and city, and places to play
 - [For hosts](https://heyorbit.in/for-hosts): the host apps and the fee
 - [Careers](https://heyorbit.in/careers)
 - [Terms](https://heyorbit.in/terms)

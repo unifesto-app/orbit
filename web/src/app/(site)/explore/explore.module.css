@@ -1,0 +1,264 @@
+/* Explore in the redesign's look (heyorbit.in redesign, 7 Dec 2026: the Search artboard). Tokens only; the logo square,
+   the lines and the status dot are the event page's own (event/[slug]/event.module.css). */
+
+/* The search field and the chips */
+.top {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 40px 0 72px;
+}
+
+.field {
+  position: relative;
+  display: flex;
+  max-width: 960px;
+}
+
+.field svg {
+  position: absolute;
+  left: 24px;
+  top: 21px;
+  pointer-events: none;
+}
+
+.field input {
+  flex: 1;
+  min-width: 0;
+  height: 64px;
+  padding: 0 28px 0 60px;
+  border: 1px solid var(--orbit-border); /* the round field's own border, the one line on the page */
+  border-radius: var(--orbit-radius-pill);
+  background: var(--orbit-ground);
+  font-size: 20px;
+}
+
+.field input::placeholder {
+  color: var(--orbit-text-2);
+}
+
+.chips {
+  display: flex;
+  gap: 8px;
+}
+
+/* A glass pill holding its chips; the one that's on gets the tab bar's lit fill */
+.seg {
+  display: inline-flex;
+  flex: none;
+  height: 48px;
+  padding: 4px;
+  border: 1px solid var(--orbit-glass-border);
+  border-radius: var(--orbit-radius-pill);
+  background: var(--orbit-glass-background);
+  box-shadow: var(--orbit-glass-highlight);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 18px;
+  border-radius: var(--orbit-radius-pill);
+  font-weight: var(--orbit-weight-title);
+  font-size: 14px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.chip.chip:hover {
+  text-decoration: none;
+}
+
+.on {
+  background: color-mix(in srgb, var(--orbit-text) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orbit-text) 24%, transparent);
+}
+
+/* explore, then the categories in 3D type with a pearl between each */
+.words {
+  padding-bottom: 72px;
+}
+
+.script {
+  margin-bottom: 16px;
+  font-family: var(--script);
+  font-weight: 400;
+  font-size: 72px;
+  line-height: 1;
+}
+
+.cats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 4px;
+  column-gap: 28px;
+  max-width: 1240px;
+}
+
+.catItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 28px;
+}
+
+/* The one line of type in 3D (brand.tsx's deepType and #type3d, as the homepage's .deep) */
+.cat {
+  display: inline-block;
+  padding: 0 0.04em 0.16em 0;
+  margin-bottom: -0.16em;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: url(#type3d);
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 48px;
+  line-height: 1.2;
+  transition: transform 0.2s;
+}
+
+.cat.cat:hover {
+  text-decoration: none;
+  transform: translateY(-3px);
+}
+
+.pearl {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--pearl);
+  box-shadow: 0 4px 5px color-mix(in srgb, var(--orbit-shadow) 75%, transparent); /* depth.shadowOpacity */
+}
+
+/* This weekend, Places to play, results */
+.section {
+  padding-bottom: 96px;
+}
+
+.section h2 {
+  margin-bottom: 24px;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 32px;
+  line-height: 1.2;
+}
+
+.none {
+  font-size: 18px;
+  color: var(--orbit-text-2);
+}
+
+/* Rows, two columns of them: an event (its picture, its lines, the price) or a host (its logo, name and a line). The
+   name takes the underline (doubled to outrank the shell's link hover). */
+.rows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 64px;
+  margin-top: -12px; /* each row's own 12px above */
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+  padding: 12px 0;
+}
+
+.ev {
+  grid-template-columns: 144px minmax(0, 1fr) auto;
+}
+
+.status {
+  margin-top: 6px;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.price {
+  font-weight: var(--orbit-weight-price);
+  font-size: 16px;
+}
+
+.row.row:hover {
+  text-decoration: none;
+}
+
+.row:hover .name {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.name {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-title);
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+@media (max-width: 720px) {
+  .top {
+    padding: 24px 0 56px;
+  }
+
+  .field input {
+    height: 56px;
+    padding-left: 54px;
+    font-size: 17px;
+  }
+
+  .field svg {
+    left: 20px;
+    top: 17px;
+  }
+
+  /* The chips wrap to a second line, so Free is never cut off */
+  .chips {
+    flex-wrap: wrap;
+  }
+
+  .words {
+    padding-bottom: 56px;
+  }
+
+  .script {
+    font-size: 56px;
+  }
+
+  .cats,
+  .catItem {
+    column-gap: 14px;
+  }
+
+  .cat {
+    font-size: 30px;
+  }
+
+  .pearl {
+    width: 10px;
+    height: 10px;
+    box-shadow: 0 2px 3px color-mix(in srgb, var(--orbit-shadow) 75%, transparent);
+  }
+
+  .section {
+    padding-bottom: 56px;
+  }
+
+  .section h2 {
+    font-size: 24px;
+  }
+
+  .rows {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .row {
+    gap: 14px;
+  }
+
+  .ev {
+    grid-template-columns: 104px minmax(0, 1fr) auto;
+  }
+}
