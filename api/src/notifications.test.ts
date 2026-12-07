@@ -463,6 +463,9 @@ test("staff kinds land in a holder's HQ inbox with their own line, opening nothi
   const data: Record<string, Record<string, unknown>> = { ...SAMPLES, broadcastWaiting: { title: "Doors open early", audienceCount: 120 }, providerFailing: { channel: "email", failed: 6, total: 25 } };
   for (const [kind, text] of Object.entries(lines)) assert.deepEqual(inboxFor(kind as NoticeKind, data[kind]), { text, fromName: "Orbit", opens: null }, kind);
   assert.equal(inboxFor("providerFailing", { channel: "push", failed: 5, total: 24 }).text, "Push is failing: 5 of 24 failed in the last hour.");
+  assert.equal(inboxFor("broadcastWaiting", { title: "Hi", audienceCount: 1 }).text, "“Hi” to 1 person is waiting for a second person.");
+  assert.equal(inboxFor("staffRiskyAction", { action: "x", reason: "Spam." }).text, "Staff action: x. Reason: Spam.");
+  assert.equal(inboxFor("staffGrantEnded", { role: "Support", reason: "Why?" }).text, "Staff access ended: Support. Reason: Why?");
 });
 
 test("inbox rows open the app's screen with the id from the data, or nothing without it", () => {

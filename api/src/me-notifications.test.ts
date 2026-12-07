@@ -1,6 +1,6 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { and, asc, eq, like } from "drizzle-orm";
+import { and, asc, eq, isNotNull, like } from "drizzle-orm";
 import sharp from "sharp";
 import { KINDS, type NoticeKind, PUSH_SWITCHES } from "@orbit/contract";
 import { deliveries, events, follows, hosts, inboxItems, notificationPrefs, pushDevices, sessions, staffGrants, users } from "./db/schema.ts";
@@ -329,6 +329,7 @@ test("inbox: pages of 30 newest first with a cursor, the app's unread count, rea
 test("HQ's inbox: staff only, checked now; HQ's review account gets its sample, other review accounts the 404", async () => {
   const NOT_FOUND = { error: "notFound", message: "There's nothing here." };
   const a = await join(), staff = await join(), hq = await join(), orbit = await join();
+  await t.db.update(users).set({ review: null }).where(isNotNull(users.review)); // one account per app's review mark
   await t.db.update(users).set({ review: "hq" }).where(eq(users.id, hq.me.id));
   await t.db.update(users).set({ review: "orbit" }).where(eq(users.id, orbit.me.id));
   const row = (u: A, i: number) => ({ userId: u.me.id, app: "hq" as const, kind: "staffRiskyAction", type: "account", fromName: "Orbit", text: `s${i}`, dedupeKey: `hq-${u.me.id}-${i}`, createdAt: new Date(t.now() - i * MIN) });
@@ -369,6 +370,54 @@ test("HQ's inbox: staff only, checked now; HQ's review account gets its sample, 
   assert.equal((await as(hq)("POST", "/me/inbox/read", { app: "hq", ids: [sample.body.items[0].id] })).status, 204);
   assert.equal(await unread(hq), 1);
   assert.deepEqual((await box(hq)).body, sample.body);
+});
+
+test("HQ's inbox: a review account's real grants or ownership never open it; query variants; the owner reads it", async () => {
+  const NOT_FOUND = { error: "notFound", message: "There's nothing here." };
+  const CANARY = "Canary hq row: payout QX-4417";
+  const hq = await join(), orbit = await join(), owner = await join(), plain = await join();
+  await t.db.update(users).set({ review: null }).where(isNotNull(users.review)); // one account per app's review mark
+  await t.db.update(users).set({ review: "hq" }).where(eq(users.id, hq.me.id));
+  // Orbit's review account as platform owner; HQ's holding real grants of every role.
+  await t.db.update(users).set({ review: "orbit", platformOwner: true }).where(eq(users.id, orbit.me.id));
+  for (const roleId of Object.values(t.roles))
+    await t.db.insert(staffGrants).values({ userId: hq.me.id, roleId, addedBy: hq.me.id, addedAt: new Date(t.now() - DAY), startsAt: new Date(t.now() - DAY) });
+  const row = (u: A, text = CANARY) => ({ userId: u.me.id, app: "hq" as const, kind: "staffRiskyAction", type: "account", fromName: "Orbit", text, dedupeKey: `hqc-${u.me.id}`, createdAt: new Date(t.now() - MIN) });
+  const [hqRow] = await t.db.insert(inboxItems).values(row(hq)).returning();
+  const [orbitRow] = await t.db.insert(inboxItems).values(row(orbit)).returning();
+  const readAt = async (id: string) => (await t.db.select().from(inboxItems).where(eq(inboxItems.id, id)))[0]!.readAt;
+  try {
+    const got = await as(hq)("GET", "/me/inbox?app=hq");
+    assert.equal(got.status, 200);
+    assert.deepEqual(got.body, JSON.parse(JSON.stringify(inboxSample(t.now()))));
+    assert.ok(!JSON.stringify(got.body).includes(CANARY));
+    assert.equal((await as(hq)("POST", "/me/inbox/read", { app: "hq" })).status, 204);
+    assert.equal((await as(hq)("POST", "/me/inbox/read", { app: "hq", ids: [hqRow!.id] })).status, 204);
+    for (const r of [await as(orbit)("GET", "/me/inbox?app=hq"), await as(orbit)("POST", "/me/inbox/read", { app: "hq" })]) assert.deepEqual([r.status, r.body], [404, NOT_FOUND]);
+    assert.equal(await readAt(hqRow!.id), null);
+    assert.equal(await readAt(orbitRow!.id), null);
+  } finally {
+    await t.db.update(users).set({ platformOwner: false }).where(eq(users.id, orbit.me.id));
+  }
+
+  // Query variants: the app is matched exactly, and the first ?app= is the one read.
+  assert.equal((await as(plain)("GET", "/me/inbox?app=HQ")).status, 400);
+  assert.equal((await as(plain)("POST", "/me/inbox/read", { app: "HQ" })).status, 400);
+  assert.deepEqual((await as(plain)("GET", "/me/inbox?app=hq&app=orbit")).body, NOT_FOUND);
+  // Reading another app by id never reaches an hq row.
+  const [plainRow] = await t.db.insert(inboxItems).values(row(plain, "p1")).returning();
+  assert.equal((await as(plain)("POST", "/me/inbox/read", { app: "orbit", ids: [plainRow!.id] })).status, 204);
+  assert.equal(await readAt(plainRow!.id), null);
+
+  // The platform owner, with no grants, reads theirs.
+  await t.db.update(users).set({ platformOwner: true }).where(eq(users.id, owner.me.id));
+  try {
+    await t.db.insert(inboxItems).values(row(owner, "o1"));
+    const r = await as(owner)("GET", "/me/inbox?app=hq");
+    assert.deepEqual([r.status, r.body.unread, r.body.items.map((i: { text: string }) => i.text)], [200, 1, ["o1"]]);
+  } finally {
+    await t.db.update(users).set({ platformOwner: false }).where(eq(users.id, owner.me.id));
+  }
 });
 
 test("inbox: each row's picture is read from what it opens, and only while that is public", async () => {

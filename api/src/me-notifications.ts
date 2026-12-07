@@ -77,6 +77,7 @@ export function meNotificationsRoutes({ db, secret, now = Date.now }: Deps) {
   // HQ's inbox is for staff only, checked now: anyone without staff access (owner or a feature) gets the 404 staff routes
   // give, so someone whose access has ended can't read their old rows. A review account holds none (requireFeature):
   // HQ's gets its sample instead (auth/review-demo.ts), the rest the 404.
+  // Any staff access now, not the feature a row was sent under: the row's text is already in their email.
   const staffNow = async (u: User) => {
     if (u.review) return false;
     const a = await actorOf(db, u, now());

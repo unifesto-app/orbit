@@ -222,7 +222,7 @@ export const KINDS = {
   staffGrantEnded: staff(["role", "reason"]),
   staffRiskyAction: staff(["action", "reason"]),
   staffHeavyPaging: staff(["pages"]),
-  broadcastWaiting: staff(),
+  broadcastWaiting: staff(["title", "audienceCount"]),
   providerFailing: staff(),
 } as const satisfies Record<string, KindDef>;
 
