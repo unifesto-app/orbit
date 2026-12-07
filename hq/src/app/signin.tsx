@@ -8,20 +8,18 @@
 // - every message is the API's own, under the field, and read out by VoiceOver and TalkBack.
 import type { ApiError, AuthStep } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
-import { DARK_TINT, Glass } from '@orbit/mobile/glass';
 import { readContact, sentTo, toOf } from '@orbit/mobile/signin';
-import { color, font, space } from '@orbit/mobile/theme';
+import { color, font, space, stoneAt } from '@orbit/mobile/theme';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Image, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Field, Pill, Wide, styles as ui } from '../ui';
+import { Header, MEDIUM, Pill, Wide, layout, styles as ui } from '../ui';
 import { requestCode } from '../proof';
 import { api, signIn, thisDevice } from '../session';
 import { type Step, clock, initialsOf, secondsLeft, stepAfter } from '../signinSteps';
+import { LOCKUP } from '../splash';
 
-const ICON = require('../../assets/icon.png');
-const BACK = require('../../assets/chevron.png');
 const WWW = 'https://heyorbit.in'; // Orbit's terms and privacy pages
 
 export default function SignIn() {
@@ -70,25 +68,17 @@ export default function SignIn() {
     );
 
   return (
-    <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={ui.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
-        contentContainerStyle={[styles.body, { paddingTop: insets.top + (step.at === 'contact' ? 68 : 14), paddingBottom: insets.bottom + space.big }]}
+        contentContainerStyle={[styles.body, { paddingTop: insets.top + space.small, paddingBottom: step.at === 'contact' ? Math.max(insets.bottom, 42) : insets.bottom + space.big }]}
         keyboardShouldPersistTaps="handled"
       >
         {step.at !== 'contact' && (
-          <Pressable
-            onPress={() => go({ at: 'contact' })}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            accessibilityState={{ disabled: busy }}
-            hitSlop={4}
-            style={({ pressed }) => [styles.back, busy && styles.off, pressed && ui.pressed]}
-          >
-            <Glass tint={DARK_TINT} style={styles.backCircle}>
-              <Image source={BACK} style={styles.backMark} />
-            </Glass>
-          </Pressable>
+          <Header
+            title={step.at === 'code' ? 'Enter the code' : step.at === 'confirm' ? 'Is this you?' : 'Finish in the Orbit app'}
+            onBack={() => go({ at: 'contact' })}
+            backDisabled={busy} // Back waits for the answer to a request under way
+          />
         )}
         {step.at === 'contact' ? (
           <Contact
@@ -127,20 +117,28 @@ function Problem({ text }: { text: string | null }) {
 
 function Contact({ busy, error, onSend }: { busy: boolean; error: string | null; onSend: (text: string) => void }) {
   const [text, setText] = useState('');
+  const [on, setOn] = useState(false);
   const can = !!text.trim() && !busy;
   return (
     <>
-      <Image source={ICON} style={styles.icon} accessibilityLabel="Orbit HQ" />
-      <Text style={styles.title} accessibilityRole="header">
-        Orbit HQ
-      </Text>
-      <Text style={styles.line}>For Orbit’s staff. Use the phone number or email on your Orbit account.</Text>
-      <View style={styles.gapBig}>
-        <Field
-          label="Phone number or email"
+      {/* The splash's lockup, smaller, in the room above the form. */}
+      <View style={styles.top}>
+        <Image source={LOCKUP} style={styles.lockup} accessibilityLabel="Orbit HQ" />
+      </View>
+      <View style={styles.side}>
+        <Text style={styles.title} accessibilityRole="header">
+          Sign in
+        </Text>
+        <TextInput
+          style={[styles.field, on && styles.fieldOn]}
+          accessibilityLabel="Phone number or email"
           value={text}
           onChangeText={setText}
-          placeholder="98765 43210 or you@example.com"
+          onFocus={() => setOn(true)}
+          onBlur={() => setOn(false)}
+          placeholder="Phone number or email"
+          placeholderTextColor={stoneAt(0.4)}
+          selectionColor={color.accent}
           keyboardType="email-address"
           autoCapitalize="none"
           autoCorrect={false}
@@ -149,23 +147,22 @@ function Contact({ busy, error, onSend }: { busy: boolean; error: string | null;
           returnKeyType="send"
           onSubmitEditing={() => can && onSend(text)}
         />
-      </View>
-      <Problem text={error} />
-      <View style={styles.gap}>
-        <Wide label={busy ? 'Sending…' : 'Continue'} disabled={!can} onPress={() => onSend(text)} />
-      </View>
-      <Text style={styles.note}>A 6-digit code comes on WhatsApp, or by email.</Text>
-      <Text style={[styles.note, styles.foot]}>
-        By continuing you agree to Orbit’s{' '}
-        <Text style={styles.link} onPress={() => Linking.openURL(`${WWW}/terms`).catch(() => {})} accessibilityRole="link">
-          Terms
-        </Text>{' '}
-        and{' '}
-        <Text style={styles.link} onPress={() => Linking.openURL(`${WWW}/privacy`).catch(() => {})} accessibilityRole="link">
-          Privacy
+        <Problem text={error} />
+        <View style={styles.gap}>
+          <Wide label={busy ? 'Sending…' : 'Continue'} disabled={!can} onPress={() => onSend(text)} />
+        </View>
+        <Text style={styles.fine}>
+          By continuing you agree to Orbit’s{' '}
+          <Text style={styles.link} onPress={() => Linking.openURL(`${WWW}/terms`).catch(() => {})} accessibilityRole="link">
+            Terms
+          </Text>{' '}
+          and{' '}
+          <Text style={styles.link} onPress={() => Linking.openURL(`${WWW}/privacy`).catch(() => {})} accessibilityRole="link">
+            Privacy
+          </Text>
+          .
         </Text>
-        .
-      </Text>
+      </View>
     </>
   );
 }
@@ -185,33 +182,49 @@ function Code({ step, busy, error, onCode, onResend }: { step: Extract<Step, { a
     setCode(digits);
     if (digits.length === 6) submit(digits); // a full code goes at once, as the phone fills it from the message
   };
+  const [on, setOn] = useState(true); // autoFocus
   return (
-    <>
-      <Text style={styles.title} accessibilityRole="header">
-        Enter the code
-      </Text>
-      <Text style={styles.line}>{step.shown}.</Text>
-      <View style={styles.gapBig}>
-        <Field label="6-digit code" code value={code} onChangeText={type} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="sms-otp" maxLength={6} autoFocus />
+    <View style={[styles.side, styles.content]}>
+      {/* Six round cells drawn from one input laid over them, which takes typing, pasting and the phone's autofill. */}
+      <View>
+        {/* Drawing only: screen readers read the input, not each cell. */}
+        <View style={styles.cellRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <View key={i} style={[styles.cell, on && i === Math.min(code.length, 5) && styles.fieldOn]}>
+              {code[i] ? <Text style={styles.digit}>{code[i]}</Text> : on && i === code.length && <View style={styles.caret} />}
+            </View>
+          ))}
+        </View>
+        <TextInput
+          style={styles.hidden}
+          accessibilityLabel="6-digit code"
+          value={code}
+          onChangeText={type}
+          onFocus={() => setOn(true)}
+          onBlur={() => setOn(false)}
+          keyboardType="number-pad"
+          textContentType="oneTimeCode"
+          autoComplete="one-time-code"
+          caretHidden
+          autoFocus
+        />
       </View>
+      <Text style={styles.sent}>{step.shown}</Text>
       <Problem text={error} />
-      <View style={styles.gap}>
+      <View style={styles.gapBig}>
         <Wide label={busy ? 'Checking…' : 'Continue'} disabled={code.length !== 6 || busy} onPress={() => submit(code)} />
       </View>
       <View style={styles.pills}>
         <Pill label={left > 0 ? `Resend in ${clock(left)}` : 'Resend the code'} onPress={left > 0 || busy ? undefined : onResend} />
       </View>
-    </>
+    </View>
   );
 }
 
 function Confirm({ step, busy, error, onYes, onNo }: { step: Extract<Step, { at: 'confirm' }>; busy: boolean; error: string | null; onYes: () => void; onNo: () => void }) {
   const initials = initialsOf(step.name);
   return (
-    <>
-      <Text style={styles.title} accessibilityRole="header">
-        Is this you?
-      </Text>
+    <View style={[styles.side, styles.content]}>
       <Text style={styles.line}>This number already has an Orbit account. Sign in only if it’s yours.</Text>
       <View style={[ui.card, styles.account]} accessible accessibilityLabel={`${step.name}, on Orbit since ${step.since}`}>
         <View style={styles.initials}>{initials ? <Text style={styles.initialsText}>{initials}</Text> : null}</View>
@@ -229,7 +242,7 @@ function Confirm({ step, busy, error, onYes, onNo }: { step: Extract<Step, { at:
         <Wide label="Not me" muted disabled={busy} onPress={onNo} />
       </View>
       <Text style={styles.note}>For your safety, changing your email or deleting the account waits 7 days after a phone code on a new phone. An email code skips this.</Text>
-    </>
+    </View>
   );
 }
 
@@ -237,39 +250,47 @@ function Confirm({ step, busy, error, onYes, onNo }: { step: Extract<Step, { at:
 // HQ does neither.
 function Elsewhere({ onAgain }: { onAgain: () => void }) {
   return (
-    <>
-      <Text style={styles.title} accessibilityRole="header">
-        Finish in the Orbit app
-      </Text>
+    <View style={[styles.side, styles.content]}>
       <Text style={styles.line}>
         Orbit HQ signs in only accounts that are already set up. Finish signing in in the Orbit app, or open your staff invite, then come back.
       </Text>
       <View style={styles.gapBig}>
         <Wide label="Try again" onPress={onAgain} />
       </View>
-    </>
+    </View>
   );
 }
 
+// A field and a code cell: plainly round, Stone at 6% inside a 16% outline, 56% while it has the cursor.
+const BOX = { borderWidth: 1, borderColor: stoneAt(0.16), backgroundColor: stoneAt(0.06) } as const;
+const CELL = 60;
+
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: color.ground },
-  body: { flexGrow: 1, paddingHorizontal: 20 },
-  back: { alignSelf: 'flex-start', marginLeft: -4, marginBottom: 32 },
-  off: { opacity: 0.4 },
-  backCircle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  backMark: { width: 18, height: 18, tintColor: color.text, transform: [{ scaleX: -1 }] },
-  icon: { width: 72, height: 72, borderRadius: 16, marginBottom: space.big },
-  title: { fontFamily: font.headline, fontSize: 28, lineHeight: 34, letterSpacing: -0.3, color: color.text },
-  line: { marginTop: space.small, fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.secondary },
+  body: { flexGrow: 1 },
+  side: { paddingHorizontal: layout.side },
+  content: { marginTop: layout.block },
+  // The mockup's height: ORBIT's middle about 228 down an 844 screen (59 inset + 8 + 124 + half the 74 lockup).
+  top: { flex: 1, paddingTop: 124, paddingBottom: layout.block, alignItems: 'center' },
+  lockup: { width: 300 * 0.62, height: 120 * 0.62 }, // the splash's 300 by 120, at the mockup's 62%
+  title: { marginBottom: layout.block, fontFamily: MEDIUM, fontSize: 28, lineHeight: 34, color: color.text },
+  field: { ...BOX, height: layout.button, paddingHorizontal: 20, borderRadius: layout.button / 2, fontFamily: font.text, fontSize: 16, color: color.text },
+  fieldOn: { borderColor: stoneAt(0.56) },
+  cellRow: { flexDirection: 'row', gap: space.small },
+  cell: { ...BOX, flex: 1, height: CELL, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  digit: { fontFamily: MEDIUM, fontSize: 24, color: color.text },
+  caret: { width: 2, height: 26, borderRadius: 1, backgroundColor: color.text },
+  hidden: { ...StyleSheet.absoluteFill, opacity: 0.01 }, // not 0, which some phones take as not there and skip for autofill
+  sent: { marginTop: layout.heading, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  fine: { marginTop: layout.section, fontFamily: font.text, fontSize: 12, lineHeight: 17, color: color.secondary, textAlign: 'center' },
+  line: { fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.secondary },
   note: { marginTop: 12, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   small: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
-  foot: { marginTop: 'auto', paddingTop: space.big },
   link: { color: color.text, textDecorationLine: 'underline' },
   error: { marginTop: 12, fontFamily: font.medium, fontSize: 14, lineHeight: 20, color: color.text },
-  gapBig: { marginTop: 32 },
-  gap: { marginTop: 16 },
+  gapBig: { marginTop: layout.block },
+  gap: { marginTop: layout.heading },
   gapSmall: { marginTop: 12 },
-  pills: { marginTop: 16, flexDirection: 'row', flexWrap: 'wrap', gap: space.small },
+  pills: { marginTop: layout.heading, flexDirection: 'row', justifyContent: 'center', gap: space.small },
   account: { marginTop: space.big, flexDirection: 'row', alignItems: 'center', gap: 12 },
   initials: { width: 48, height: 48, borderRadius: 24, backgroundColor: color.fill, alignItems: 'center', justifyContent: 'center' },
   initialsText: { fontFamily: font.headline, fontSize: 16, color: color.text },
