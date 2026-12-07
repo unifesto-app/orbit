@@ -38,7 +38,9 @@ export const Team = z.object({
   events: z.record(z.string(), z.enum(["Curator", "Co-curator", "Crew"])), // empty until events exist
 });
 export type Team = z.infer<typeof Team>;
-export const Staff = z.object({ owner: z.boolean(), features: z.array(StaffFeature), confirmed: z.boolean() });
+// `demo`: the HQ app's App Review account (api/src/auth/review.ts). It looks like staff so the hq app shows Home, and
+// holds nothing: every staff route answers it a fixed sample or 404 (api/src/auth/review-demo.ts). Galaxy refuses it.
+export const Staff = z.object({ owner: z.boolean(), features: z.array(StaffFeature), confirmed: z.boolean(), demo: z.boolean().optional() });
 export type Staff = z.infer<typeof Staff>;
 export const Roles = z.object({ teams: z.array(Team), staff: Staff.nullable() });
 export type Roles = z.infer<typeof Roles>;

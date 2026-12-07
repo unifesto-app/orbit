@@ -741,9 +741,11 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
   // accepted it.
   const mineInvite = (u: Env["Variables"]["user"], i: InviteRow) => (i.userId ? i.userId === u.id : contactsOf(u).includes(i.contact));
 
-  // GET /me/staff-invite: the newest invite this account can answer or is onboarding through, or null.
+  // GET /me/staff-invite: the newest invite this account can answer or is onboarding through, or null. Never one for a
+  // review account (auth/review.ts): an invite sent to an email before it became a review email is a real person's.
   app.get("/me/staff-invite", auth, async (c) => {
     const u = c.var.user;
+    if (isReview(u)) return c.json(null);
     const mine = contactsOf(u);
     const rows = await db
       .select()
@@ -831,9 +833,10 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     }
   });
 
-  // POST /me/staff-invite/:id/decline: until it's signed. Its unsigned papers go with it.
+  // POST /me/staff-invite/:id/decline: until it's signed. Its unsigned papers go with it. A review account has none.
   app.post("/me/staff-invite/:id/decline", auth, async (c) => {
     const u = c.var.user;
+    if (isReview(u)) return refuse(c, "notFound");
     const inv = await inviteById(c.req.param("id"));
     if (!inv) return refuse(c, "notFound");
     const ok = declineRule(inv, mineInvite(u, inv), now());

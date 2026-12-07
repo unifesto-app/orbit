@@ -11,7 +11,8 @@ import styles from "../shell.module.css";
 export default function ConsoleLayout({ children }: LayoutProps<"/">) {
   const signedIn = me();
   // Only a read that worked can say "no access" (staff null). A failed one is undefined: an empty nav, and each page
-  // shows the API's error. Sign-in's redirect is Account's to throw.
+  // shows the API's error. Sign-in's redirect is Account's to throw. The hq app's demo account reads as staff null
+  // here (me(), api.ts), so it gets No access too.
   const staff = signedIn.then((r) => (r.ok ? r.data.staff : undefined), () => undefined);
   // No access, but a staff invite still under way: Onboarding instead of "No access" (Galaxy staff plan, PR 8).
   const onboarding = staff
