@@ -1,4 +1,5 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
+import { withMainActivity } from 'expo/config-plugins';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -8,7 +9,26 @@ import path from 'node:path';
 // set only when the file is there. The file is never committed (.gitignore).
 const firebase = process.env.GOOGLE_SERVICES_JSON ?? path.join(import.meta.dirname, 'google-services.json');
 
-export default ({ config }: ConfigContext): ExpoConfig => ({
-  ...(config as ExpoConfig),
-  android: { ...config.android, ...(fs.existsSync(firebase) && { googleServicesFile: firebase }) },
-});
+// Android's recents picture of HQ shows no staff data: FLAG_SECURE on the window, set in MainActivity.onCreate before
+// anything draws and again whenever Android makes the screen anew. JS can be too late for that picture, which is why
+// the JS cover is for iOS. It also blocks screenshots and screen recording of HQ on Android (owner's call, 7 Dec 2026).
+// A native change: it reaches phones only in a new build. An unexpected MainActivity fails the prebuild loudly.
+export function secureWindow(src: string): string {
+  if (src.includes('FLAG_SECURE')) return src; // prebuild without --clean runs on its own output
+  const at = /^([ \t]*)super\.onCreate\(/m.exec(src);
+  if (!at) throw new Error('hq/app.config.ts: no super.onCreate( in MainActivity.kt to set FLAG_SECURE before');
+  return `${src.slice(0, at.index)}${at[1]}window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)\n${src.slice(at.index)}`;
+}
+
+export default ({ config }: ConfigContext): ExpoConfig =>
+  withMainActivity(
+    {
+      ...(config as ExpoConfig),
+      android: { ...config.android, ...(fs.existsSync(firebase) && { googleServicesFile: firebase }) },
+    },
+    (c) => {
+      if (c.modResults.language !== 'kt') throw new Error('hq/app.config.ts: MainActivity is not Kotlin; FLAG_SECURE line not added');
+      c.modResults.contents = secureWindow(c.modResults.contents);
+      return c;
+    },
+  );
