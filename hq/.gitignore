@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Firebase (FCM push), put here by the owner; app.config.ts adds it when present
+google-services.json

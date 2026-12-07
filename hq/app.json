@@ -13,7 +13,7 @@
       "bundleIdentifier": "in.heyorbit.hq",
       "appleTeamId": "9AH3Z5C5DH",
       "infoPlist": { "ITSAppUsesNonExemptEncryption": false },
-      "entitlements": { "com.apple.developer.devicecheck.appattest-environment": "production" }
+      "entitlements": { "com.apple.developer.devicecheck.appattest-environment": "production", "aps-environment": "production" }
     },
     "android": {
       "package": "in.heyorbit.hq",
@@ -27,6 +27,7 @@
       ["expo-router", { "sitemap": false }],
       "expo-font",
       "expo-secure-store",
+      ["expo-notifications", { "color": "#869381", "defaultChannel": "default" }],
       ["expo-local-authentication", { "faceIDPermission": "Orbit HQ uses Face ID to unlock." }],
       [
         "expo-splash-screen",
