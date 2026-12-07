@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { InviteState, MyStaffInvite } from '@orbit/contract';
 
-import { afterFail, shortDay, stepOf } from './onboarding.ts';
+import { afterFail, isPaperId, shortDay, stepOf } from './onboarding.ts';
 
 type P = MyStaffInvite['papers'][number];
 const invite = (state: InviteState, papers: P[] = []): MyStaffInvite => ({ id: 'i', state, roles: ['Support'], invitedBy: 'Asha', expiresAt: '2026-12-21T00:00:00Z', papers });
@@ -43,8 +43,8 @@ test('a retry after a lost answer that comes back signed counts as signed', () =
   assert.deepEqual(afterFail(fail(409, 'signed')), { do: 'signed' });
 });
 
-test('a paper that changed or went is read again', () => {
-  for (const [status, e] of [[409, 'newer'], [409, 'notOpen'], [404, 'notFound']] as const) assert.equal(afterFail(fail(status, e)).do, 'reload', e);
+test('a paper that changed or went goes back to the invite, which lists the new one', () => {
+  for (const [status, e] of [[409, 'newer'], [409, 'notOpen'], [404, 'notFound']] as const) assert.equal(afterFail(fail(status, e)).do, 'back', e);
 });
 
 test('offline, the API down or anything else keeps the name and code: just say it', () => {
@@ -55,4 +55,9 @@ test('offline, the API down or anything else keeps the name and code: just say i
 test('a day in India', () => {
   assert.equal(shortDay('2026-12-21T00:00:00Z'), '21 Dec');
   assert.equal(shortDay('2026-12-20T19:00:00Z'), '21 Dec'); // 00:30 the next day in India
+});
+
+test('only a paper id reaches the API path', () => {
+  assert.ok(isPaperId('0b3f6c2e-4a1d-4e8b-9c7a-1f2e3d4c5b6a'));
+  for (const id of ['', 'x', '../staff-invite/0b3f6c2e-4a1d-4e8b-9c7a-1f2e3d4c5b6a/accept', '0b3f6c2e-4a1d-4e8b-9c7a-1f2e3d4c5b6a/code', ['a'], undefined]) assert.equal(isPaperId(id), false, String(id));
 });

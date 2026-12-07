@@ -33,16 +33,17 @@ export function stepOf(invite: MyStaffInvite | null): Onboarding {
   }
 }
 
-export type AfterFail = { do: 'signed' } | { do: 'reload'; say: string } | { do: 'retry'; say: string } | { do: 'say'; say: string };
+export type AfterFail = { do: 'signed' } | { do: 'back' } | { do: 'retry'; say: string } | { do: 'say'; say: string };
 
 // A failed code-send or signing. `signed`: signed already, a retry after a lost answer, so it counts as done and is never
-// signed again. A paper that changed or went (a newer version, withdrawn) is read again, its code gone with it. A wrong,
+// signed again. A paper that changed or went (a newer version asks anew under a new id; withdrawn) goes back to the
+// invite, whose re-read lists the new paper or ends in No access: this id is spent, so reading it again can't help. A wrong,
 // expired or spent code clears for the next. Anything else (offline, the API down, a code too soon) keeps the name and
 // the code, so trying again is one tap: the API signs at most once, and a second try answers `signed`.
 export function afterFail(r: { status: number; error: Pick<ApiError, 'error' | 'message'> }): AfterFail {
   const e = r.error.error;
   if (e === 'signed') return { do: 'signed' };
-  if (r.status === 404 || e === 'newer' || e === 'notOpen') return { do: 'reload', say: 'This paper changed meanwhile, so here it is again. Read it, then sign.' };
+  if (r.status === 404 || e === 'newer' || e === 'notOpen') return { do: 'back' };
   if (e === 'wrongCode' || e === 'codeExpired' || e === 'tooMany') return { do: 'retry', say: r.error.message };
   return { do: 'say', say: r.error.message };
 }
@@ -50,3 +51,6 @@ export function afterFail(r: { status: number; error: Pick<ApiError, 'error' | '
 const IST = 5.5 * 3_600_000;
 /** A moment as its day in India: "21 Dec". */
 export const shortDay = (at: string) => dayLabel(new Date(Date.parse(at) + IST).toISOString().slice(0, 10));
+
+// A paper's id as the API gives it. A deep link (orbithq://paper/<anything>) is checked before it goes into a path.
+export const isPaperId = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);

@@ -1,9 +1,11 @@
 // A paper of the staff invite (HQ build plan PR 21; Galaxy's /papers), in (in)/ so an account without staff access
 // reaches it: read it, then sign with a typed name and a code on WhatsApp (GET /me/papers/:id, POST /me/papers/:id/code,
 // POST /me/papers/:id). Event Partner's agreement.tsx, in HQ's look: one request at a time; signed meanwhile (a retry
-// after a lost answer) counts as signed; a paper that changed or went is read again (onboarding.ts's afterFail). The
+// after a lost answer) counts as signed; a paper that changed or went goes back to the invite (onboarding.ts's afterFail). The
 // code waits for a tap on Sign, never goes on the sixth digit: signing is deliberate. Signed, it goes back to the
-// invite, whose re-read on focus shows the progress.
+// invite, whose re-read on focus shows the progress. A late answer for a screen already left (swiped back, locked)
+// navigates nowhere. Where a paper's code went is kept for the app's life, so locking while reading WhatsApp, or Back
+// and in again, comes back to the code fields instead of a Send code the API refuses as too soon.
 // ponytail: the signed PDF stays on the web (Galaxy's My papers); /me/papers/:id/pdf needs the auth header, so it would
 // need a download and a share sheet here.
 import type { Paper } from '@orbit/contract';
@@ -17,30 +19,47 @@ import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleShe
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CodeCells, Input } from '../../../fields';
-import { afterFail, shortDay } from '../../../onboarding';
+import { afterFail, isPaperId, shortDay } from '../../../onboarding';
 import { api, refreshMe, useSession } from '../../../session';
 import { clock, secondsLeft } from '../../../signinSteps';
 import { Header, Pill, Section, Wide, layout, styles as ui } from '../../../ui';
 
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
+type Sent = { phone: string; until: number }; // where the code went, and when Resend opens
+const sentFor = new Map<string, Sent>(); // by paper id
+const GONE = 'That paper isn’t for this account, or has gone.';
 
 export default function PaperScreen() {
   const insets = useSafeAreaInsets();
   const me = useSession()?.me;
   const { id } = useLocalSearchParams<{ id: string }>();
-  const paper = useLoad<Paper>(id ? `paper|${id}` : null, () => api.authed<Paper>('GET', `/me/papers/${id}`));
+  const ok = isPaperId(id); // a deep link may carry anything: only a paper id goes into the path
+  const paper = useLoad<Paper>(ok ? `paper|${id}` : null, () => api.authed<Paper>('GET', `/me/papers/${id}`));
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const [sent, setSent] = useState<{ phone: string; until: number } | null>(null); // where the code went, and when Resend opens
+  const [sent, setSentNow] = useState<Sent | null>(() => sentFor.get(id) ?? null);
+  const setSent = (to: Sent | null) => {
+    if (to) sentFor.set(id, to);
+    else sentFor.delete(id);
+    setSentNow(to);
+  };
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false); // signed: Sign can't go twice
   const working = useRef(false); // `busy`, read at once
-  // Another paper starts afresh: no code sent for it yet. Set while rendering, as @orbit/mobile/load does for its key.
+  const live = useRef(true); // still on screen: a late answer navigates only from here
+  useEffect(
+    () => () => {
+      live.current = false;
+    },
+    [],
+  );
+  // Another paper starts afresh, with its own code if one went. Set while rendering, as @orbit/mobile/load does for its key.
   const [shown, setShown] = useState(id);
   if (shown !== id) {
     setShown(id);
-    setSent(null);
+    setSentNow(sentFor.get(id) ?? null);
+    setName('');
     setCode('');
     setSaid(null);
     setDone(false);
@@ -58,9 +77,10 @@ export default function PaperScreen() {
 
   // Signed (or signed already): the account may now be staff, so read it, and go back to the invite.
   const finish = () => {
+    sentFor.delete(id);
     setDone(true);
     void refreshMe();
-    back();
+    if (live.current) back();
   };
   async function run<T>(go: () => Promise<Result<T>>): Promise<T | null> {
     if (working.current) return null;
@@ -73,11 +93,9 @@ export default function PaperScreen() {
     if (r.ok) return r.data;
     const next = afterFail(r);
     if (next.do === 'signed') finish();
-    else if (next.do === 'reload') {
+    else if (next.do === 'back') {
       setSent(null);
-      setCode('');
-      say(next.say);
-      paper.reload();
+      if (live.current) back();
     } else {
       if (next.do === 'retry') setCode('');
       say(next.say);
@@ -102,10 +120,12 @@ export default function PaperScreen() {
     return (
       <View style={[ui.page, top]}>
         <Header title="" onBack={back} />
-        <Text style={ui.note}>{paper.error?.message}</Text>
-        <View style={ui.out}>
-          <Pill label="Try again" onPress={paper.reload} />
-        </View>
+        <Text style={ui.note}>{ok && paper.status !== 404 ? paper.error?.message : GONE}</Text>
+        {ok && paper.status !== 404 && (
+          <View style={ui.out}>
+            <Pill label="Try again" onPress={paper.reload} />
+          </View>
+        )}
       </View>
     );
   const left = sent ? secondsLeft(sent.until, now) : 0;

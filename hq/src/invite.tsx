@@ -1,16 +1,17 @@
 // Your invite, the staff gate's page for an account invited to the staff (HQ build plan PR 21; Galaxy's /onboarding):
 // accept it, sign each paper ((in)/paper/[id].tsx), then wait for another staff member to confirm. The step is
-// onboarding.ts's. Sign out and Delete account end every step ((in)/delete.tsx, App Store 5.1.1(v)).
+// onboarding.ts's. Pull down to read it again (the gate also does on focus and on coming back to the app), so a wait that
+// ends while the screen is open opens Home. Sign out and Delete account end every step ((in)/delete.tsx, App Store 5.1.1(v)).
 import type { Me, MyStaffInvite } from '@orbit/contract';
 import { showPhone } from '@orbit/mobile/signin';
 import { color, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router } from 'expo-router';
 import { Fragment, useRef, useState } from 'react';
-import { AccessibilityInfo, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { type Onboarding, shortDay } from './onboarding';
-import { api, signOut } from './session';
+import { api, refreshMe, signOut } from './session';
 import { Header, MEDIUM, Pill, Stat, Wide, layout, styles as ui } from './ui';
 
 const CHEVRON = require('../assets/chevron.png');
@@ -19,8 +20,20 @@ type Shown = Exclude<Onboarding, { at: 'noAccess' }>;
 
 export function Invite({ invite, step, me, reload }: { invite: MyStaffInvite; step: Shown; me: Me; reload: () => void }) {
   const insets = useSafeAreaInsets();
+  const [pulled, setPulled] = useState(false);
+  const pull = () => {
+    setPulled(true);
+    void refreshMe().then(() => {
+      setPulled(false);
+      reload();
+    });
+  };
   return (
-    <ScrollView style={ui.page} contentContainerStyle={{ paddingTop: insets.top + space.big, paddingBottom: insets.bottom + layout.block }}>
+    <ScrollView
+      style={ui.page}
+      contentContainerStyle={{ paddingTop: insets.top + space.big, paddingBottom: insets.bottom + layout.block }}
+      refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={color.secondary} />}
+    >
       <Header title="Your invite" />
       {step.at === 'accept' ? <Accept invite={invite} me={me} reload={reload} /> : <Progress invite={invite} step={step} />}
       <View style={s.end}>
