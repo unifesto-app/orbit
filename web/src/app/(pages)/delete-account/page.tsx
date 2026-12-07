@@ -50,7 +50,7 @@ export default function DeleteAccount() {
       <h2>How to delete it</h2>
       <ul>
         <li>
-          In the Orbit app (Orbit: Beyond the Usual): tap your profile at the top of Home to open Account, then choose Delete
+          In the Orbit app (Orbit: Events, Gigs, Meetups): tap your profile at the top of Home to open Account, then choose Delete
           account.
         </li>
         <li>
