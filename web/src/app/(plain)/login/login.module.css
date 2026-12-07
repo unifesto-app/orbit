@@ -1,0 +1,290 @@
+/* Sign-in in the redesign's look (heyorbit.in redesign, 7 Dec 2026: Login artboard), in the (plain) frame. Tokens
+   only; the fields are careers.module.css's. The account page uses the code cells, buttons and alert too. */
+
+.panel {
+  width: 100%;
+  max-width: 400px;
+}
+
+.step,
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.step {
+  gap: 32px;
+}
+
+/* The wordmark on two tilted orbits with two pearls: full on the first step, smaller after. Wider than the panel, centred
+   over it. */
+.scene {
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 440px;
+  max-width: calc(100vw - 40px);
+  aspect-ratio: 440 / 200;
+  margin-bottom: -8px; /* the artboard's 24px down to the title */
+}
+
+.scene.small {
+  width: 240px;
+}
+
+.rings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.rings ellipse {
+  fill: none;
+  stroke: var(--orbit-accent);
+  stroke-width: 1.5;
+}
+
+.rings ellipse + ellipse {
+  stroke: var(--orbit-moss);
+}
+
+.mark {
+  position: relative;
+  display: block;
+  width: 300px;
+  height: auto;
+}
+
+.small .mark {
+  width: 160px;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+}
+
+.title {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 32px;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+/* A line under a title or field: where the code went, the age, the terms. */
+.line {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--orbit-text-2);
+  overflow-wrap: anywhere;
+}
+
+.step .line a {
+  /* .step: outranks the shell's `.page a` (no underline) whatever order the sheets load in */
+  color: var(--orbit-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.label {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: var(--orbit-weight-title);
+}
+
+.input,
+.phone {
+  width: 100%;
+  height: 56px;
+  border: 1px solid var(--orbit-border);
+  border-radius: var(--orbit-radius-pill);
+  background: var(--orbit-ground);
+  color: var(--orbit-text);
+  font-size: 17px; /* 16px or more, so phones don't zoom in */
+  font-weight: var(--orbit-weight-text);
+  transition: border-color 0.2s;
+}
+
+.input {
+  padding: 0 22px;
+}
+
+.input:focus,
+.phone:focus-within {
+  outline: none;
+  border-color: var(--orbit-accent);
+}
+
+.form input::placeholder {
+  color: var(--orbit-text-2);
+}
+
+/* +91 inside the WhatsApp field, as in the app. */
+.phone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 22px;
+}
+
+.phone span {
+  color: var(--orbit-text-2);
+}
+
+.phone input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  font-size: 17px;
+}
+
+/* Six cells over one real field, which takes the typing and pasting. */
+.cells {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cells input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  border: 0;
+  caret-color: transparent;
+  cursor: text;
+}
+
+.cell {
+  display: grid;
+  place-items: center;
+  height: 64px;
+  border: 1px solid var(--orbit-border);
+  border-radius: var(--orbit-radius);
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 26px;
+  transition: border-color 0.2s;
+}
+
+.cells:focus-within .cell[data-at] {
+  border-color: var(--orbit-accent);
+}
+
+/* The answer across the panel, the other choices as words under it. */
+.buttons {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.buttons > :global(.button) {
+  width: 100%;
+  min-height: 52px;
+  font-size: 16px;
+}
+
+.text {
+  align-self: center;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--orbit-text);
+  font-weight: var(--orbit-weight-title);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.text:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.text:disabled {
+  color: var(--orbit-text-2);
+  cursor: default;
+}
+
+.alert {
+  font-size: 15px;
+  font-weight: var(--orbit-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+/* "Is this you?": a monogram and the masked name, centred. */
+.who {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 16px;
+}
+
+.who + .line {
+  text-align: center;
+}
+
+.monogram {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--orbit-fill);
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-display);
+  font-size: 26px;
+}
+
+.who p {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.who strong {
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: var(--orbit-weight-headline);
+  line-height: 1.3;
+}
+
+.who p span {
+  font-size: 15px;
+  color: var(--orbit-text-2);
+}
+
+/* The email "Add this email to your account?" asks about. */
+.value {
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: var(--orbit-weight-title);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .mark {
+    width: 240px;
+  }
+
+  .small .mark {
+    width: 150px;
+  }
+}
