@@ -295,7 +295,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
       if (taken(e)) return fail(c, 409, "onTeam", "You're already on this team, or have accepted a place on it.");
       throw e;
     }
-    await notify({ to: { userId: seat.addedBy }, kind: "teamAccepted", data: { seatId: seat.id, hostId: seat.hostId, name: c.var.user.name } });
+    await notify({ to: { userId: seat.addedBy }, kind: "teamAccepted", data: { seatId: seat.id, hostId: seat.hostId, name: c.var.user.name, role: seat.role === "crew" ? "desk" : "admin" } });
     return c.json({ id: seat.id, status: seat.role === "crew" ? "started" : "accepted" });
   });
 
