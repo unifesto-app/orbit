@@ -44,6 +44,8 @@ test("a Venue's team gets its host notices in Play Partner", () => {
   assert.equal(inboxApp("teamRemoved", { hostKind: "venue" }), "station");
   assert.equal(inboxApp("staffRiskyAction", { hostKind: "venue" }), "hq");
   assert.equal(inboxApp("teamInvite", { hostKind: "venue" }), "orbit");
+  // A Venue's own event is run in Event Partner, so its notices stay there.
+  assert.equal(inboxApp("eventTakenDown", { hostKind: "venue", eventId: "e1" }), "launch");
 });
 
 test("a support reply lands in the app it was asked from, opening Help", () => {

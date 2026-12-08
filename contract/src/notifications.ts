@@ -39,7 +39,8 @@ export type KindDef = {
   email: "always" | "fallback" | false; // "fallback": only when the push didn't land
   // Whose inbox it lands in; null with no inbox. "role": the role's app, from data.role (crew → crew, desk → station,
   // anything else → launch). "launch" and "role" both go to station when data.hostKind is "venue": a Venue's team,
-  // Admins and Desk alike, works in Play Partner.
+  // Admins and Desk alike, works in Play Partner. One about an event (data.eventId) stays in Event Partner, where a
+  // Venue's events are run.
   app: InboxApp | "role" | null;
   type: InboxType;
   // The screen it opens in the people app (app/src/inbox.ts Opens); the API fills the id from the data (eventId,
@@ -242,7 +243,7 @@ export const inboxApp = (kind: NoticeKind, data?: Record<string, unknown>): Inbo
   if (kind === "eventRequestAnswered") return data?.kind === "venue" ? "station" : "launch";
   if (kind === "supportReply") return (APPS as readonly unknown[]).includes(data?.app) ? (data!.app as InboxApp) : "orbit";
   const app: InboxApp | "role" | null = KINDS[kind].app;
-  if ((app === "launch" || app === "role") && data?.hostKind === "venue") return "station";
+  if ((app === "launch" || app === "role") && data?.hostKind === "venue" && data.eventId === undefined) return "station";
   if (app !== "role") return app;
   return data?.role === "crew" ? "crew" : data?.role === "desk" ? "station" : "launch";
 };
