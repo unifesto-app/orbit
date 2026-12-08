@@ -78,7 +78,7 @@ test("1 gates: 401, 404, and each feature opens only its blocks, each read audit
   assert.deepEqual(await keys(q), ["tickets", "waiting"]); // tickets: any staff
   assert.deepEqual(await keys(await withOnly("people")), ["people", "tickets", "waiting", "website"]);
   assert.deepEqual(await keys(await withOnly("hosts")), ["bookings", "events", "hosts", "tickets", "waiting"]);
-  assert.deepEqual(await keys(await withOnly("money")), ["revenue", "tickets", "waiting"]);
+  assert.deepEqual(await keys(await withOnly("money")), ["bookings", "revenue", "tickets", "waiting"]); // Money's pages hold Bookings
   assert.deepEqual(await keys(await withOnly("staff")), ["staff", "tickets", "waiting"]);
   assert.deepEqual(await keys(await withOnly("platform")), ["sends", "tickets", "waiting"]);
   const o = await join();
@@ -244,7 +244,7 @@ test("8 each feature opens only its blocks and its waiting counts; tickets for a
   assert.equal(hosts.people, undefined);
   const money = await only("money");
   assert.equal(money.revenue.days.length, 30);
-  assert.equal(money.bookings, undefined);
+  assert.equal(money.bookings.days.length, 30); // the Bookings page is Money's
   assert.equal(money.people, undefined);
 });
 
