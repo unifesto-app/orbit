@@ -2,7 +2,6 @@ import { categories, type EventCard, formatPrice, MAX_QUERY, qr, qrPath, type Wh
 import type { Metadata } from "next";
 import { cacheLife } from "next/cache";
 import Link from "next/link";
-import { connection } from "next/server";
 import { cache, Suspense } from "react";
 import { API_URL } from "../api";
 import { PosterCard } from "../cards";
@@ -18,8 +17,8 @@ import h from "./home.module.css";
 // Orbit's Home (heyorbit.in redesign, 7 Dec 2026: the Home artboard): the line and a search, this weekend, the
 // categories, what's coming up, then the app and hosting. Every city: the lists are the same for everyone (kept a
 // minute, below), and the city the tab bar keeps lives in the browser. Owner, 7 Dec: the app section shows the QR and
-// both stores now; both host buttons go to For hosts until the host apps are out. The lists stream in; a list that's
-// empty or didn't load is left out, with no error.
+// both stores now; both host buttons go to For hosts until the host apps are out. The lists come with the page (a move
+// within the site streams them in); a list that's empty or didn't load is left out, with no error.
 
 // Home's own canonical, no longer the root layout's (every page inherited it, 8 Dec 2026).
 export const metadata: Metadata = { alternates: { canonical: "/" } };
@@ -78,26 +77,24 @@ export default function Home() {
   );
 }
 
-// Both lists, once per request for both sections. connection() keeps them out of the build (there's no API there); a
-// failed read shows neither, and isn't kept.
-const lists = cache(async () => {
-  await connection();
-  return kept().catch(() => ({ weekend: [], upcoming: [] }));
-});
+// Both lists, once per request for both sections.
+const lists = cache(() => kept());
 
 // This weekend's first four, then the next 7 days' soonest six not already shown (what "See all" opens). Home is the
 // busiest page and the API serves the apps too, so the reads are kept in this server for a minute and refreshed behind
-// the scenes, rather than made on every view.
+// the scenes, rather than made on every view. Kept this long, they're part of the page Next prerenders (9 Dec 2026):
+// the lists come in the page's first HTML, not a moment after it, when the holds below had already painted and then
+// gave way, and the page jumped (PageSpeed: layout shift 0.236). A failed read is an empty list, kept a minute like any
+// other: the build has no API, so that's what it prerenders, and the first view after a deploy brings the real lists.
 async function kept(): Promise<{ weekend: EventCard[]; upcoming: EventCard[] }> {
   "use cache";
   cacheLife({ stale: 30, revalidate: 60, expire: 300 });
-  const [wk, week] = await Promise.all([events("weekend"), events("week")]);
+  const [wk, week] = await Promise.all([events("weekend"), events("week")]).catch(() => [[], []]);
   const weekend = wk.slice(0, 4);
   const shown = new Set(weekend.map((e) => e.id));
   return { weekend, upcoming: week.filter((e) => !shown.has(e.id)).slice(0, 6) };
 }
 
-// Throws when the API can't answer, so a failure is never what's kept.
 async function events(when: WhenChip): Promise<EventCard[]> {
   const res = await fetch(`${API_URL}/public/search?when=${when}`, { signal: AbortSignal.timeout(3000) });
   if (!res.ok) throw new Error(`/public/search ${res.status}`);
