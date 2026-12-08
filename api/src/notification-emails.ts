@@ -84,7 +84,11 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     subject: "You’re invited to Orbit’s staff",
     line: `Sign in to Orbit HQ at ${ONBOARDING_LINK} with this email to answer. New to Orbit? You’ll add your mobile number and a few details there first. Your access starts once you’ve signed your papers. The invite lasts 14 days.`,
   }),
-  teamAccepted: (d) => ({ subject: `${str(d.name) || "Someone"} accepted your invite`, line: "Confirm them as Admin to start their role." }),
+  // Desk starts on accept (roles/routes.ts); an Admin waits for the adder's confirm.
+  teamAccepted: (d) => ({
+    subject: `${str(d.name) || "Someone"} accepted your invite`,
+    line: d.role === "desk" ? `${str(d.name) || "Someone"} is on the counter now, as Desk.` : "Confirm them as Admin to start their role.",
+  }),
   teamRoleStarted: (d) => ({ subject: `Your role at ${str(d.hostName)} has started`, line: `You’re on the team as ${str(d.role)}.` }),
   teamRemoved: (d) => ({ subject: `You were removed from ${str(d.hostName)}`, line: "You no longer have access to this team." }),
   teamLeft: (d) => ({ subject: `${str(d.name) || "Someone"} left ${str(d.hostName)}` }),
@@ -104,6 +108,7 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
         : { subject: "Your request to host was declined", line: `Reason: ${str(d.reason)}.` },
   slotFreedAgain: (d) => ({ subject: `A slot at ${str(d.hostName)} is free again`, line: `${str(d.station)}, ${dayTime(d.start)}. Book it before someone else does.` }),
   slotBooked: (d) => ({ subject: `New booking at ${str(d.hostName)}`, line: `${str(d.count)} × ${str(d.station)}, ${dayTime(d.start)}.` }),
+  slotCancelled: (d) => ({ subject: `Booking cancelled at ${str(d.hostName)}`, line: `${str(d.count)} × ${str(d.station)}, ${dayTime(d.start)}.` }),
   // Paying (payments/routes.ts): `reason` is the check that failed when the money landed.
   soldOutWhilePaying: (d) => ({
     subject: "We refunded your payment",
@@ -263,7 +268,7 @@ const ALL: readonly Channel[] = ["email", "push", "inbox"];
 const BRANCHES: Partial<Record<NoticeKind, readonly Channel[]>> = {
   signInMethodChangeHeld: ALL,
   accountSuspended: ALL,
-  teamAccepted: ["email"],
+  teamAccepted: ALL, // Desk or Admin
   teamLeft: ALL,
   hostParentSet: ALL,
   eventRequestAnswered: ALL,

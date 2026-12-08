@@ -10,7 +10,7 @@ import { seatCheck, tokens } from "../bookings.ts";
 import { type Env, fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Tx } from "../http.ts";
 import { mine } from "../saves.ts";
 import { confirmHold, lockHold } from "../slots/hold.ts";
-import { stationRow, tellTeam } from "../slots/routes.ts";
+import { stationRow, tellCancelled, tellTeam } from "../slots/routes.ts";
 import { tellQueue } from "../roles/access.ts";
 import type { Razorpay, RzPayment, RzRefund } from "./razorpay.ts";
 
@@ -466,6 +466,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
         const [any] = await tx.select({ id: payments.id }).from(payments).where(eq(payments.claimId, claimId)).limit(1);
         if (any) return { no: true } as const;
         await tx.update(stationClaims).set({ status: "released", updatedAt: at }).where(eq(stationClaims.id, claimId));
+        await tellCancelled(tx, notify, h);
         return { id: null, back: 0 };
       }
       if (!p.razorpayPaymentId) return { no: true } as const;
@@ -473,6 +474,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       await tx.update(stationClaims).set({ status: "refunded", updatedAt: at }).where(eq(stationClaims.id, claimId));
       await tx.update(payments).set({ status: "refundPending", updatedAt: at }).where(eq(payments.id, p.id));
       const id = back > 0 ? await autoRefund(tx, p, p.razorpayPaymentId, "Cancelled by the player", at, back, "request") : null;
+      await tellCancelled(tx, notify, h);
       return { id, back };
     });
     if (!r) return nothing(c);

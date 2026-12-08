@@ -2,7 +2,7 @@ import { and, count, countDistinct, eq, gt, gte, inArray, isNull, lt, lte, notIn
 import { inboxApp, type InboxApp, isMust, KINDS, type NoticeKind, type NotificationSettings, SWITCH_KEYS, type SwitchKey } from "@orbit/contract";
 import { type Mail, NotSent } from "./auth/senders.ts";
 import type { Db } from "./db/index.ts";
-import { broadcasts, deliveries, emailSuppressions, events, inboxItems, notificationPrefs, notificationSwitches, pushDevices, sessions, users } from "./db/schema.ts";
+import { broadcasts, deliveries, emailSuppressions, events, hosts, inboxItems, notificationPrefs, notificationSwitches, pushDevices, sessions, users } from "./db/schema.ts";
 import { isUuid, type Notice, type Notify, type Tx } from "./http.ts";
 import { emailFor, inboxFor, optionalSwitch, pushFor, unsubscribeToken, wordingFor } from "./notification-emails.ts";
 import type { Push } from "./push.ts";
@@ -189,7 +189,14 @@ export function createNotifier({ db, now }: { db: Db; now: () => number }): Noti
     const contact = "contact" in n.to ? n.to.contact : null;
     const address = addressOf(contact, person);
     const dedupeKey = n.key ? `${n.kind}:${contact ?? userId}:${n.key}` : crypto.randomUUID(); // no key: no dedupe (D3)
-    const payload = clean(n.data);
+    // A host's notice carries its host's kind, so a Venue's lands in Play Partner (inboxApp) in the item and the push.
+    let data = n.data;
+    const hostId = data?.hostId;
+    if ((def.app === "launch" || def.app === "role") && typeof hostId === "string" && isUuid(hostId) && data?.hostKind === undefined) {
+      const [h] = await q.select({ kind: hosts.kind }).from(hosts).where(eq(hosts.id, hostId));
+      if (h) data = { ...data, hostKind: h.kind };
+    }
+    const payload = clean(data);
     const row = { userId, contact, kind: n.kind, dedupeKey, payload, runAt: at, createdAt: at, broadcastId: n.broadcastId ?? null };
     const log = (v: Pick<typeof deliveries.$inferInsert, "channel" | "status" | "reason" | "target" | "inboxItemId"> & { runAt?: Date }) =>
       q.insert(deliveries).values({ ...row, ...v }).onConflictDoNothing({ target: [deliveries.dedupeKey, deliveries.channel, deliveries.target] });
