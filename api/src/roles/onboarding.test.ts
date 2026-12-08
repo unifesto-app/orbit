@@ -845,3 +845,37 @@ test("Onboarding shows the invite accepted and under way, not a newer one", asyn
   assert.equal(shown.id, byEmail);
   assert.equal(shown.state, "accepted");
 });
+
+// Roles get split and retired after someone joins (owner, 8 Dec 2026). A signed invite then shows the roles they hold now,
+// and stays active while they hold any, whichever invite or grant gave it; never a retired role.
+test("a signed invite shows the person's roles as they are now", async () => {
+  const o = await join("Asha Owner");
+  await makeOwner(o);
+  const make = async (name: string, permissions: string[]) => {
+    const r = await as(o)("POST", "/galaxy/staff/roles", { name, permissions, reason: "Roles by segment" });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    return r.body.id as string;
+  };
+  const old = await make("Everything desk", ["users", "careers"]);
+  const p = await join();
+  const id = await invited(o, p.phone, [old]);
+  await onboard(p, id);
+  const shown = async () => {
+    const i = (await as(o)("GET", "/galaxy/staff/invites")).body.find((x: { id: string }) => x.id === id);
+    return [i.state, i.roles.map((r: { name: string }) => r.name)];
+  };
+  assert.deepEqual(await shown(), ["active", ["Everything desk"]]);
+
+  // Split into two segments: given directly, the old role taken away and retired.
+  const hiring = await make("Hiring desk", ["careers"]), accounts = await make("Accounts desk", ["users"]);
+  assert.equal((await as(o)("POST", "/galaxy/staff/grants", { userId: p.me.id, roleIds: [hiring, accounts], reason: "Roles by segment" })).status, 201);
+  const [g] = (await grantsOf(p)).filter((x) => x.roleId === old);
+  assert.equal((await as(o)("DELETE", `/galaxy/staff/grants/${g!.id}`, { reason: "Roles by segment" })).status, 204);
+  assert.equal((await as(o)("PATCH", `/galaxy/staff/roles/${old}`, { retire: true, reason: "Roles by segment" })).status, 200);
+  assert.deepEqual(await shown(), ["active", ["Accounts desk", "Hiring desk"]]);
+  assert.deepEqual([(await mine(p)).state, (await mine(p)).roles], ["active", ["Accounts desk", "Hiring desk"]]);
+
+  // Nothing left: ended, with no roles.
+  for (const x of await grantsOf(p)) if (!x.endedAt) assert.equal((await as(o)("DELETE", `/galaxy/staff/grants/${x.id}`, { reason: "Left Orbit" })).status, 204);
+  assert.deepEqual(await shown(), ["ended", []]);
+});

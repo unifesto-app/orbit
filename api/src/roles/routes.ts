@@ -593,18 +593,21 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
   const expiresAt = (i: InviteRow) => new Date(i.invitedAt.getTime() + INVITE_DAYS * DAY).toISOString();
   const latestOf = async (q: Db | Tx, slug: string) =>
     (await q.select().from(documents).where(and(eq(documents.slug, slug), isNotNull(documents.publishedAt))).orderBy(desc(documents.version)).limit(1))[0]!;
-  // Where each invite stands. A signed one, by the person's open grants of its roles: waiting while any waits for a
-  // confirm, active while any has started, ended once none is left.
+  // Where each invite stands, and its roles. A signed one, by the person's open grants, whichever invite or grant gave
+  // them: waiting while any waits for a confirm, active while any has started, ended once none is left; and the roles
+  // shown are those they hold now. Roles get renamed, split and retired, so the ones it was sent with go stale (owner,
+  // 8 Dec 2026, after the roles were split by segment).
   const statesOf = async (invs: InviteRow[]) => {
     const ids = invs.filter((i) => i.signedAt).map((i) => i.userId!);
     const open = ids.length
       ? await db.select({ userId: staffGrants.userId, roleId: staffGrants.roleId, startsAt: staffGrants.startsAt }).from(staffGrants).where(and(inArray(staffGrants.userId, ids), isNull(staffGrants.endedAt)))
       : [];
-    return (i: InviteRow): InviteState => {
+    return (i: InviteRow): { state: InviteState; roleIds: string[] } => {
       const s = inviteState(i, now());
-      if (s !== "signed") return s;
-      const held = open.filter((g) => g.userId === i.userId && i.roleIds.includes(g.roleId));
-      return held.some((g) => !g.startsAt || g.startsAt.getTime() > now()) ? "waiting" : held.length ? "active" : "ended";
+      if (s !== "signed") return { state: s, roleIds: i.roleIds };
+      const held = open.filter((g) => g.userId === i.userId);
+      const state = held.some((g) => !g.startsAt || g.startsAt.getTime() > now()) ? "waiting" : held.length ? "active" : "ended";
+      return { state, roleIds: [...new Set(held.map((g) => g.roleId))] };
     };
   };
   // Invites to one account take turns (POST, Accept): a lock only these take, first, so they never wait in a cycle with
@@ -615,9 +618,11 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
   app.get("/galaxy/staff/invites", auth, staffOnly, async (c) => {
     const rows = await db.select({ inv: staffInvites, by: users.name }).from(staffInvites).innerJoin(users, eq(users.id, staffInvites.invitedBy)).orderBy(desc(staffInvites.invitedAt)).limit(100);
     const invs = rows.map((r) => r.inv);
-    const roleIds = [...new Set(invs.flatMap((i) => i.roleIds))];
+    const stateOf = await statesOf(invs);
+    const standing = new Map(invs.map((i) => [i.id, stateOf(i)]));
+    const roleIds = [...new Set([...standing.values()].flatMap((s) => s.roleIds))];
     const userIds = [...new Set(invs.flatMap((i) => (i.userId ? [i.userId] : [])))];
-    const roles = roleIds.length ? await db.select({ id: staffRoles.id, name: staffRoles.name }).from(staffRoles).where(inArray(staffRoles.id, roleIds)) : [];
+    const roles = roleIds.length ? await db.select({ id: staffRoles.id, name: staffRoles.name }).from(staffRoles).where(inArray(staffRoles.id, roleIds)).orderBy(staffRoles.name) : [];
     const names = userIds.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds)) : [];
     const signed = invs.length
       ? await db
@@ -626,14 +631,13 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
           .where(and(inArray(signatures.inviteId, invs.map((i) => i.id)), isNotNull(signatures.signedAt)))
           .groupBy(signatures.inviteId)
       : [];
-    const stateOf = await statesOf(invs);
     await db.transaction((tx) => audit(tx, { actorId: c.var.actor.id, action: "staff.invite.list" }));
     return c.json(
       rows.map(({ inv: i, by }): StaffInvite => ({
         id: i.id,
         contact: inviteOpen(i, now()) ? i.contact : maskContact(i.contact), // in full only while it's open
-        state: stateOf(i),
-        roles: roles.filter((r) => i.roleIds.includes(r.id)),
+        state: standing.get(i.id)!.state,
+        roles: roles.filter((r) => standing.get(i.id)!.roleIds.includes(r.id)),
         papers: i.papers.length,
         signed: signed.find((s) => s.id === i.id)?.n ?? 0,
         invitedBy: { id: i.invitedBy, name: by },
@@ -756,7 +760,8 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     const live = rows.filter((r) => inviteState(r, now()) !== "lapsed");
     const inv = live.find((r) => r.acceptedAt && !r.signedAt) ?? live[0];
     if (!inv) return c.json(null);
-    const roles = await db.select({ name: staffRoles.name }).from(staffRoles).where(inArray(staffRoles.id, inv.roleIds));
+    const where = (await statesOf([inv]))(inv);
+    const roles = where.roleIds.length ? await db.select({ name: staffRoles.name }).from(staffRoles).where(inArray(staffRoles.id, where.roleIds)).orderBy(staffRoles.name) : [];
     const [by] = await db.select({ name: users.name }).from(users).where(eq(users.id, inv.invitedBy));
     const docIds = inv.papers.map((p) => p.documentId);
     const papers = inv.acceptedAt
@@ -771,7 +776,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
         : [];
     return c.json({
       id: inv.id,
-      state: (await statesOf([inv]))(inv),
+      state: where.state,
       roles: roles.map((r) => r.name),
       invitedBy: by?.name ?? null,
       expiresAt: expiresAt(inv),
