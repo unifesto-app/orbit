@@ -177,13 +177,14 @@ test("wording that branches on the data is code only: GET editable false, PUT an
     ["PUT", `${T}/eventRequestAnswered/inbox`],
     ["POST", `${T}/eventRequestAnswered/inbox/test`],
     ["PUT", `${T}/teamAccepted/email`],
+    ["PUT", `${T}/teamAccepted/inbox`], // Desk or Admin
     ["PUT", `${T}/hostAnnouncement/email`],
   ] as const) {
     const r = await as(st)(m, path, { subject: "S", body: "B", readAt: null });
     assert.deepEqual([r.status, r.body.error], [400, "branches"], path);
   }
-  assert.equal((await as(st)("PUT", `${T}/teamAccepted/inbox`, { body: "B", readAt: null })).status, 200); // its line doesn't branch
-  await as(st)("DELETE", `${T}/teamAccepted/inbox`);
+  assert.equal((await as(st)("PUT", `${T}/hostAnnouncement/inbox`, { body: "B", readAt: null })).status, 200); // its line doesn't branch
+  await as(st)("DELETE", `${T}/hostAnnouncement/inbox`);
 });
 
 test("teamInvite's subject can't use {hostName}; subject and title are one line", async () => {

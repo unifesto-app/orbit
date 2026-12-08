@@ -5,7 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { KINDS, type NoticeKind } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { NotSent } from "./auth/senders.ts";
-import { deliveries, inboxItems, pushDevices, sessions, staffGrants, users } from "./db/schema.ts";
+import { deliveries, hosts, inboxItems, pushDevices, sessions, staffGrants, users } from "./db/schema.ts";
 import type { Notice } from "./http.ts";
 import { emailFor, inboxFor, opensFor } from "./notification-emails.ts";
 import { checkProviders, pruneNotifications } from "./notifications.ts";
@@ -402,6 +402,7 @@ const SAMPLES: Partial<Record<NoticeKind, Record<string, unknown>>> = {
   slotConfirmed: { claimId: "c", hostId: "h", hostName: "Turf 9", station: "5-a-side", start: "2026-11-26T12:30:00.000Z", count: 1, code: "K7QX2M4P" },
   slotFreedAgain: { alertId: "a", hostId: "h", venueId: "h", hostName: "Turf 9", station: "5-a-side", start: "2026-11-26T12:30:00.000Z" },
   slotBooked: { claimId: "c", hostId: "h", hostName: "Turf 9", station: "5-a-side", start: "2026-11-26T12:30:00.000Z", count: 1 },
+  slotCancelled: { claimId: "c", hostId: "h", hostName: "Turf 9", station: "5-a-side", start: "2026-11-26T12:30:00.000Z", count: 1 },
   staffGrantAdded: { userId: "u", roles: ["Support", "Finance"], reason: "New hire", by: "b", startsAt: null, grants: ["g"] },
   staffGrantStarted: { userId: "u", role: "Support", reason: "New hire", by: "b" },
   staffGrantEnded: { userId: "u", role: "Support", reason: "Left", by: "b" },
@@ -436,6 +437,30 @@ test("wording: every called kind builds a subject, text and html; data is escape
   }
   assert.deepEqual(inboxFor("teamRemoved", SAMPLES.teamRemoved), { text: "You no longer have access to this team.", fromName: "Hyderabad Runners", opens: null });
   assert.deepEqual(inboxFor("hostVerified", SAMPLES.hostVerified).text, "Hyderabad Runners is verified");
+  assert.equal(inboxFor("teamAccepted", { ...SAMPLES.teamAccepted, role: "desk" }).text, "Asha is on the counter now, as Desk.");
+  assert.equal(inboxFor("teamAccepted", { role: "desk" }).text, "Someone is on the counter now, as Desk.");
+  assert.equal(inboxFor("teamAccepted", { ...SAMPLES.teamAccepted, role: "admin" }).text, "Confirm them as Admin to start their role.");
+  assert.equal(emailFor("slotCancelled", SAMPLES.slotCancelled).subject, "Booking cancelled at Turf 9");
+});
+
+test("a host notice carries its host's kind: a Venue's lands in Play Partner, an event host's in Event Partner", async () => {
+  const a = await join();
+  const hostOf = async (kind: "venue" | "comedy-group") =>
+    (await t.db.insert(hosts).values({ name: "H", slug: `h-${randomBytes(6).toString("hex")}`, kind, city: "Hyderabad", ownerId: a.me.id, createdBy: a.me.id }).returning({ id: hosts.id }))[0]!.id;
+  for (const [kind, app] of [["venue", "station"], ["comedy-group", "launch"]] as const) {
+    const hostId = await hostOf(kind);
+    await t.notify({ to: { userId: a.me.id }, kind: "payoutPaid", data: { hostId, amountPaise: 100, utr: "U1" }, key: hostId });
+    const [item] = (await inbox(a.me.id)).filter((i) => i.dedupeKey.endsWith(hostId));
+    assert.equal(item!.app, app, kind);
+    const [d] = await t.db.select().from(deliveries).where(eq(deliveries.dedupeKey, item!.dedupeKey)).limit(1);
+    assert.equal((d!.payload as { hostKind?: string }).hostKind, kind);
+  }
+  // A malformed or unknown host id never throws: the notice lands where it did.
+  for (const hostId of ["not-a-uuid", "00000000-0000-4000-8000-000000000000"]) {
+    await t.notify({ to: { userId: a.me.id }, kind: "payoutPaid", data: { hostId, amountPaise: 100, utr: "U1" }, key: hostId });
+    const [item] = (await inbox(a.me.id)).filter((i) => i.dedupeKey.endsWith(hostId));
+    assert.equal(item!.app, "launch");
+  }
 });
 
 test("staff kinds land in a holder's HQ inbox with their own line, opening nothing, and still email", async () => {

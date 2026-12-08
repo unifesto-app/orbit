@@ -1334,6 +1334,27 @@ test("slot pay: the venue's earnings and a venue payout; a player's cancel undoe
   assert.equal((await as(three.b)("POST", `/venues/${three.h}/holds/${three.claimId}/cancel`)).body.error, "cantCancel");
 });
 
+test("slot cancel: every one on the venue's team, Admin and Desk, gets one slotCancelled in Play Partner; a retry sends nothing", async () => {
+  const x = await paidSlot();
+  const desk = await join();
+  const at = new Date(t.now());
+  await t.db.insert(teamRoles).values({ hostId: x.h, role: "crew", contact: `+91${desk.p}`, userId: desk.me.id, addedBy: x.a.me.id, addedAt: at, acceptedAt: at, startedAt: at });
+  const cancelled = (u: P) => t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, u.me.id), eq(inboxItems.kind, "slotCancelled")));
+  assert.equal((await as(x.b)("POST", `/venues/${x.h}/holds/${x.claimId}/cancel`)).status, 200);
+  const [host] = await t.db.select().from(hosts).where(eq(hosts.id, x.h));
+  for (const u of [x.a, desk]) {
+    const items = await cancelled(u);
+    assert.equal(items.length, 1);
+    assert.deepEqual([items[0]!.app, items[0]!.fromName], ["station", host!.name]);
+    assert.match(items[0]!.text, /^1 × Gaming PC, /);
+  }
+  assert.equal((await cancelled(x.b)).length, 0);
+  const notices = t.notices.length;
+  assert.equal((await as(x.b)("POST", `/venues/${x.h}/holds/${x.claimId}/cancel`)).status, 200);
+  assert.ok(!t.notices.slice(notices).some((n) => n.kind === "slotCancelled"));
+  for (const u of [x.a, desk]) assert.equal((await cancelled(u)).length, 1);
+});
+
 test("venueEarningsOf: slot money waits 3 days after the slot ends; a player's cancel undoes the whole sale", async () => {
   const one = await paidSlot();
   const earned = (await venueEarningsOf(t.db, one.h, t.now())).earningsPaise;

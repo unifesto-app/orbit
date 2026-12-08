@@ -78,6 +78,19 @@ const counterStation = (s: Station): CounterStation => ({
 // A booking just confirmed (free here, paid in payments/routes.ts settle): everyone on the venue's team (Admins and
 // Desk) hears of it in Orbit Play Partner, in the caller's transaction, once per claim.
 export async function tellTeam(tx: Tx, notify: Notify, claim: Held) {
+  const { team, data } = await venueTeam(tx, claim);
+  for (const t of team) await notify({ to: { userId: t.id! }, kind: "slotBooked", data, key: claim.id }, tx);
+  // And the player, with the code they show at the counter (a paid slot settles while the app may be closed).
+  if (claim.userId && claim.code)
+    await notify({ to: { userId: claim.userId }, kind: "slotConfirmed", data: { ...data, code: claim.code }, key: `booked:${claim.id}` }, tx);
+}
+// The player cancelled their own slot (payments/routes.ts): the same team hears of it, once per claim.
+export async function tellCancelled(tx: Tx, notify: Notify, claim: Held) {
+  const { team, data } = await venueTeam(tx, claim);
+  for (const t of team) await notify({ to: { userId: t.id! }, kind: "slotCancelled", data, key: claim.id }, tx);
+}
+// The venue's team (started, not ended, with an account) and the words about this claim.
+async function venueTeam(tx: Tx, claim: Held) {
   const [v] = await tx
     .select({ hostId: hosts.id, hostName: hosts.name, station: stations.name })
     .from(stations)
@@ -88,10 +101,7 @@ export async function tellTeam(tx: Tx, notify: Notify, claim: Held) {
     .from(teamRoles)
     .where(and(eq(teamRoles.hostId, v!.hostId), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt), isNotNull(teamRoles.userId)));
   const data = { claimId: claim.id, hostId: v!.hostId, hostName: v!.hostName, station: v!.station, start: claim.startsAt.toISOString(), count: claim.count };
-  for (const t of team) await notify({ to: { userId: t.id! }, kind: "slotBooked", data, key: claim.id }, tx);
-  // And the player, with the code they show at the counter (a paid slot settles while the app may be closed).
-  if (claim.userId && claim.code)
-    await notify({ to: { userId: claim.userId }, kind: "slotConfirmed", data: { ...data, code: claim.code }, key: `booked:${claim.id}` }, tx);
+  return { team, data };
 }
 
 export const stationRow = (s: Station): StationRow => ({

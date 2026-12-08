@@ -1,8 +1,8 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { eq, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { testApp } from "../testkit.ts";
-import { auditLog, hosts, staffGrants, staffRoles, teamRoles, users } from "../db/schema.ts";
+import { auditLog, hosts, inboxItems, staffGrants, staffRoles, teamRoles, users } from "../db/schema.ts";
 
 let t: Awaited<ReturnType<typeof testApp>>;
 before(async () => (t = await testApp()));
@@ -73,6 +73,19 @@ test("admin invite by phone: accept, then confirm", async () => {
   assert.ok(t.notices.some((x) => x.kind === "teamAccepted" && (x.to as any).userId === a.me.id));
   assert.equal((await as(a)("POST", `/hosts/${h.id}/team/${inv.body.id}/confirm`)).status, 200);
   assert.deepEqual((await me(b)).teams, [{ hostId: h.id, kind: "comedy-group", name: "Punchline Collective", owner: false, admin: true, desk: false, events: {} }]);
+});
+
+test("desk invite accepted: the adder hears it started, as Desk, in Play Partner", async () => {
+  const a = await join(), b = await join();
+  const h = (await as(a)("POST", "/hosts", { name: "Pixel Lounge", kind: "venue", city: "Hyderabad" })).body;
+  const inv = await as(a)("POST", `/hosts/${h.id}/team`, { to: b.p, role: "desk" });
+  assert.equal(inv.status, 201);
+  assert.equal((await as(b)("POST", `/invites/${inv.body.id}/accept`)).body.status, "started");
+  const told = t.notices.filter((x) => x.kind === "teamAccepted" && (x.to as any).userId === a.me.id);
+  assert.equal(told.length, 1);
+  assert.equal((told[0]!.data as any).role, "desk");
+  const items = await t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, a.me.id), eq(inboxItems.kind, "teamAccepted")));
+  assert.deepEqual(items.map((i) => [i.app, i.text]), [["station", "Riya Kapoor is on the counter now, as Desk."]]);
 });
 
 test("invite responses don't reveal accounts", async () => {
