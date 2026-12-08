@@ -11,9 +11,10 @@ const nextConfig: NextConfig = {
   // its QR, app/app/route.ts); booking an event on the web, /event/<slug>/book, and a ticket's own link, /t/<link>). Any other address, old links like /coming-soon and /waitlist (gone 4 Dec 2026) too, opens
   // /. Temporary (307), so search engines keep / as the page. Left out: those pages, Next's own files, what search, link
   // previews and emails read (robots, sitemap, llms.txt, icons, social and email images), /v, where the page sends its
-  // visits (app/v/route.ts), and /app. Regex: dots escaped.
+  // visits (app/v/route.ts), and /app. Also /.well-known/: tools read files there as JSON or text, so one the site
+  // doesn't have answers 404, not Home's HTML (PageSpeed, 9 Dec 2026: "ARD manifest is invalid"). Regex: dots escaped.
   async redirects() {
-    const keep = ["terms$", "privacy$", "careers$", "careers/", "login$", "account$", "delete-account$", "for-hosts$", "explore$", "event/", "h/", "p/", "t/", "_next/", "__nextjs", "robots\\.txt", "sitemap\\.xml", "llms\\.txt", "icon\\.svg", "apple-icon", "favicon\\.ico", "opengraph-image", "twitter-image", "email/", "v$", "app$"];
+    const keep = ["terms$", "privacy$", "careers$", "careers/", "login$", "account$", "delete-account$", "for-hosts$", "explore$", "event/", "h/", "p/", "t/", "\\.well-known/", "_next/", "__nextjs", "robots\\.txt", "sitemap\\.xml", "llms\\.txt", "icon\\.svg", "apple-icon", "favicon\\.ico", "opengraph-image", "twitter-image", "email/", "v$", "app$"];
     return [
       { source: `/:path((?!${keep.join("|")}).+)`, destination: "/", permanent: false },
     ];
