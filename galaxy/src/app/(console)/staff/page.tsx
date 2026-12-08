@@ -144,7 +144,7 @@ async function List() {
                     {i.contact.startsWith("+") ? phone(i.contact) : i.contact}
                     {i.user && <span className={ui.secondary}> {i.user.name ?? "No name yet"}</span>}
                   </td>
-                  <td>{i.roles.map((role) => role.name).join(", ")}</td>
+                  <td>{i.roles.length ? i.roles.map((role) => role.name).join(", ") : "None"}</td>
                   <td>{i.papers ? `${i.signed} of ${i.papers}` : "None"}</td>
                   <td>{i.invitedBy.id === self ? "You" : (i.invitedBy.name ?? "Someone")}</td>
                   <td>
