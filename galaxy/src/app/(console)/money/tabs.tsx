@@ -1,7 +1,7 @@
 import type { PaymentStatus, RefundRow } from "@orbit/contract";
 import { Badge, PageHeader, ui } from "../../ui";
 import { Act } from "../act";
-import { PageLink } from "../page-link";
+import Link from "next/link";
 import { retryRefund } from "./actions";
 
 // Money's pages (Money flow; X2), each its own address and its own link in the side nav (nav.ts), with no tab strip
@@ -42,8 +42,9 @@ export const STATUS: Record<PaymentStatus, [string, "success" | "info" | "warnin
 const KINDS = { auto: "Automatic", staff: "Staff", request: "Asked for" } as const;
 const TONES = { requested: "neutral", sent: "info", processed: "success", failed: "error" } as const;
 
-// Refunds as a table, on Refunds and on one payment; `retry` adds Send again for failed ones.
-export function RefundTable({ rows, retry }: { rows: RefundRow[]; retry?: boolean }) {
+// Refunds as a table, on Refunds and on one payment; `retry` adds Send again for failed ones. `payments`: the viewer holds
+// Payments, so the payment links. A flag, not PageLink: client files import this one, and PageLink reads cookies.
+export function RefundTable({ rows, retry, payments }: { rows: RefundRow[]; retry?: boolean; payments: boolean }) {
   return (
     <table className={ui.table}>
       <thead>
@@ -69,9 +70,13 @@ export function RefundTable({ rows, retry }: { rows: RefundRow[]; retry?: boolea
             <td>{f.reason}</td>
             <td>{f.attempts}</td>
             <td>
-              <PageLink page="payments" href={`/money/payments/${f.paymentId}`}>
-                {f.razorpayPaymentId ?? "Open"}
-              </PageLink>
+              {payments ? (
+                <Link href={`/money/payments/${f.paymentId}`} prefetch={false}>
+                  {f.razorpayPaymentId ?? "Open"}
+                </Link>
+              ) : (
+                (f.razorpayPaymentId ?? "—")
+              )}
             </td>
             <td>{when(f.createdAt)}</td>
             {retry && (
