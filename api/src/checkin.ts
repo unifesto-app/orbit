@@ -7,7 +7,7 @@ import {
 import type { Db } from "./db/index.ts";
 import { auditLog, bookings, events, hosts, users } from "./db/schema.ts";
 import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn, type Tx } from "./http.ts";
-import { changeable, holdersOf, onHost, requireFeature, type StaffEnv, teamOf } from "./roles/access.ts";
+import { changeable, holdersOf, onHost, requirePage, type StaffEnv, teamOf } from "./roles/access.ts";
 
 // Check-in at the door (X5; Orbit flows: Event day). Any started seat on the event's host (Admin or Crew; Desk is a crew
 // seat on a Venue host, the same rule) scans a ticket, admits a group's count and undoes a mis-tap. Every write locks
@@ -207,7 +207,7 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
   });
 
   // ---------- Galaxy: Hosts ----------
-  const hostsOnly = requireFeature(db, now, "hosts");
+  const hostsOnly = requirePage(db, now, "check-in");
   const eventOut = (e: { id: string; title: string; hostId: string; hostName: string; startsAt: Date | null; endsAt: Date | null }, n?: { booked: number; in: number }): CheckInEvent => ({
     id: e.id, title: e.title, hostId: e.hostId, hostName: e.hostName, startsAt: e.startsAt!.toISOString(), endsAt: e.endsAt!.toISOString(),
     booked: n?.booked ?? 0, in: n?.in ?? 0,
@@ -257,7 +257,7 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
     if (await onHost(db, found.hostId, c.var.user, now()))
       return fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
     const actor = c.var.actor.id;
-    const told = await holdersOf(db, "hosts", at());
+    const told = await holdersOf(db, ["check-in"], at());
     const done = await db.transaction(async (tx) => {
       const r = (await locked(tx, eq(bookings.id, id)))!;
       if (stale(r.b, b.from, b.total)) return { stale: r.b };

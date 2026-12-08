@@ -26,7 +26,7 @@ async function Thread({ params }: Pick<PageProps<"/support/[id]">, "params">) {
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   const t = r.data;
   // A person's page is People's; holders of Queues alone see the name.
-  const people = viewer.ok && !!viewer.data.staff?.features.includes("people");
+  const people = viewer.ok && !!viewer.data.staff?.pages.includes("users");
   const name = who(t.person);
 
   const pairs: [string, ReactNode][] = [

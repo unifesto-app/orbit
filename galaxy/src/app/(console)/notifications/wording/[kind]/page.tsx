@@ -30,7 +30,7 @@ async function Body({ params }: Pick<PageProps<"/notifications/wording/[kind]">,
   const { kind } = await params;
   // Nothing here without Platform, nor for a kind the catalog doesn't know, as the API answers.
   const who = await me();
-  if (!(who.ok && who.data.staff?.features.includes("platform"))) notFound();
+  if (!(who.ok && who.data.staff?.pages.includes("notifications"))) notFound();
   const r = await read<GalaxyWording>(`/galaxy/notifications/templates/${encodeURIComponent(kind)}`);
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   const { vars, subjectOff, channels } = r.data;

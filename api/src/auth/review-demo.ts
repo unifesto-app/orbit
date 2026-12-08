@@ -21,7 +21,7 @@ import { isUuid, pageOf } from "../http.ts";
 import { inboxFor } from "../notification-emails.ts";
 
 // What the HQ app's App Review account sees (auth/review.ts; build plan "Review account: demo-safe by default"). It holds
-// no staff access, so requireFeature (roles/access.ts) never lets it reach a staff handler: on a route listed here it
+// no staff access, so requirePage (roles/access.ts) never lets it reach a staff handler: on a route listed here it
 // gets this fixed answer, and on every other staff route the usual 404. Code, not rows: made-up numbers, typed by the
 // contract, with days relative to now, so nothing is seeded into real tables and real counts stay clean.
 // POST /galaxy/assistant (ask.ts), the one route not a GET HQ's account may use, answers it from dashboardSample.

@@ -17,7 +17,7 @@ const BOOKED: Record<BookingStatus, [string, "success" | "neutral" | "warning"]>
 
 // The newest bookings, or found by person (with People) or event, then cancel one. After a cancel the same search runs
 // again so the row shows it. `first`: the newest, read with the page.
-export function BookingSearch({ people, first }: { people: boolean; first: FoundBookings }) {
+export function BookingSearch({ people, payments, first }: { people: boolean; payments: boolean; first: FoundBookings }) {
   const [found, search] = useActionState(searchBookings, first);
   const again = () => {
     const f = new FormData();
@@ -65,10 +65,12 @@ export function BookingSearch({ people, first }: { people: boolean; first: Found
                       <div className={ui.secondary}>{b.hostName}</div>
                     </td>
                     <td>
-                      {b.payment ? (
+                      {b.payment && payments ? (
                         <Link href={`/money/payments/${b.payment.id}`} prefetch={false}>
                           {inr(b.payment.amountPaise)}, {STATUS[b.payment.status][0]}
                         </Link>
+                      ) : b.payment ? (
+                        `${inr(b.payment.amountPaise)}, ${STATUS[b.payment.status][0]}`
                       ) : (
                         "–"
                       )}
@@ -80,7 +82,7 @@ export function BookingSearch({ people, first }: { people: boolean; first: Found
                           label="Cancel"
                           action={cancelBooking}
                           hidden={{ id: b.id }}
-                          who={b.payment ? "Refunded in full. Everyone with Money sees this" : "Everyone with Money sees this"}
+                          who={b.payment ? "Refunded in full. Everyone with Bookings sees this" : "Everyone with Bookings sees this"}
                           onDone={again}
                         />
                       )}

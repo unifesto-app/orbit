@@ -4,14 +4,14 @@ import { bodyLimit } from "hono/body-limit";
 import {
   CheckAccount, type EventEarnings, type FailedWebhook, type HostFees, NewPayout, PAYMENT_STATUSES, type PaymentDetail, type PaymentList, type PaymentRow,
   MoneyReason, PayoutPaid, type Payouts, readPhone, type RefundQueue, type RefundRow, SetFees, type StaffBooking, type StaffPayoutAccount, StaffRefund,
-  type VenueEarnings,
+  type VenueEarnings, type StaffPage,
 } from "@orbit/contract";
 import { alias } from "drizzle-orm/pg-core";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, failedWebhooks, hosts, payments, payoutAccounts, payouts, refunds, stationClaims, ticketTypes, users } from "../db/schema.ts";
 import { fail, invalid, isUuid, listPage, PAGE_SIZE, parse, signedIn, taken, type Tx } from "../http.ts";
-import { adminsOf, holdersOf, onHost, requireFeature, type StaffEnv, tell } from "../roles/access.ts";
+import { adminsOf, holdersOf, onHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
 import { holds } from "../roles/rules.ts";
 import { lockHold } from "../slots/hold.ts";
 import { askedBack, CLAIM, refundPaid, sendRefund } from "./routes.ts";
@@ -193,14 +193,14 @@ export async function askPayout(
 
 export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
-  const staff = [signedIn(db, secret, now), requireFeature(db, now, "money")] as const;
+  const staff = (p: StaffPage) => [signedIn(db, secret, now), requirePage(db, now, p)] as const;
   const cap = bodyLimit({ maxSize: 8 * 1024, onError: (c) => invalid(c) });
   const at = () => new Date(now());
-  // The audit row with the change, and the email to every holder of Money after.
+  // The audit row with the change, and the email after to every holder of the page it was done on.
   const logged = (tx: Tx, actorId: string, action: string, reason: string, data: Record<string, unknown>, targetHost?: string) =>
     tx.insert(auditLog).values({ actorId, action, reason, data, targetHost, at: at() });
-  const tellMoney = async (action: string, reason: string, by: string) =>
-    tell(notify, await holdersOf(db, "money", at()), "staffRiskyAction", { action, reason, by });
+  const tellMoney = async (page: StaffPage, action: string, reason: string, by: string) =>
+    tell(notify, await holdersOf(db, [page], at()), "staffRiskyAction", { action, reason, by });
 
   const named = (q = db) =>
     q
@@ -211,7 +211,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       .leftJoin(events, eq(events.id, payments.eventId));
 
   // GET /galaxy/money/payments?status=&host=&event=&q=&page=: newest first. `q`: a Razorpay order or payment id.
-  app.get("/galaxy/money/payments", ...staff, async (c) => {
+  app.get("/galaxy/money/payments", ...staff("payments"), async (c) => {
     const { page, limit, offset } = listPage(c);
     const status = c.req.query("status"), host = c.req.query("host"), event = c.req.query("event"), q = c.req.query("q")?.trim();
     const where = and(
@@ -227,7 +227,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   });
 
   // GET /galaxy/money/payments/:id: one payment, its refunds and what can still go back.
-  app.get("/galaxy/money/payments/:id", ...staff, async (c) => {
+  app.get("/galaxy/money/payments/:id", ...staff("payments"), async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return fail(c, 404, "notFound", "There's nothing here.");
     const [r] = await named().where(eq(payments.id, id));
@@ -247,7 +247,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   // paid payment's booking never changes, so reading it unlocked first is safe). A slot's payment taken back whole frees
   // its slot (the claim refunded, so it stops counting and the scanner refuses it); the hold's locks (person first) come
   // before the paid payment's, as account deletion takes them. One already checked in stays as it is.
-  app.post("/galaxy/money/payments/:id/refund", cap, ...staff, async (c) => {
+  app.post("/galaxy/money/payments/:id/refund", cap, ...staff("payments"), async (c) => {
     if (!rz) return fail(c, 503, "paymentsOff", "Razorpay isn't set up on this server.");
     const id = c.req.param("id");
     if (!isUuid(id)) return fail(c, 404, "notFound", "There's nothing here.");
@@ -283,13 +283,13 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     });
     if (made instanceof Response) return made;
     await sendRefund(db, rz, notify, made, now(), true);
-    await tellMoney("money.refund", b.reason, actorId);
+    await tellMoney("payments", "money.refund", b.reason, actorId);
     const [r] = await refundsWhere(db, eq(refunds.id, made));
     return c.json(r, 201);
   });
 
   // GET /galaxy/money/refunds: still on their way (asked or sent), and failed ones; failed ones out of retries wait here.
-  app.get("/galaxy/money/refunds", ...staff, async (c) => {
+  app.get("/galaxy/money/refunds", ...staff("refunds"), async (c) => {
     const out: RefundQueue = {
       open: await refundsWhere(db, inArray(refunds.status, ["requested", "sent"])),
       failed: await refundsWhere(db, REFUNDS_FAILED),
@@ -298,7 +298,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   });
 
   // POST /galaxy/money/refunds/:id/retry {reason}: a failed refund, sent again now (found again if Razorpay has it).
-  app.post("/galaxy/money/refunds/:id/retry", cap, ...staff, async (c) => {
+  app.post("/galaxy/money/refunds/:id/retry", cap, ...staff("refunds"), async (c) => {
     if (!rz) return fail(c, 503, "paymentsOff", "Razorpay isn't set up on this server.");
     const id = c.req.param("id");
     if (!isUuid(id)) return fail(c, 404, "notFound", "There's nothing here.");
@@ -327,13 +327,13 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       return had ? fail(c, 409, "notFailed", "Only a failed refund not being sent right now can be sent again.") : fail(c, 404, "notFound", "There's nothing here.");
     }
     await sendRefund(db, rz, notify, id, now());
-    await tellMoney("money.refund.retry", b.reason, c.var.actor.id);
+    await tellMoney("refunds", "money.refund.retry", b.reason, c.var.actor.id);
     return c.json((await refundsWhere(db, eq(refunds.id, id)))[0]);
   });
 
   // GET /galaxy/money/payouts: every payout, newest first (slot money has no event), with who asked, each event's
   // earnings and each Venue's slot money.
-  app.get("/galaxy/money/payouts", ...staff, async (c) => {
+  app.get("/galaxy/money/payouts", ...staff("payouts"), async (c) => {
     const asker = alias(users, "asker");
     const rows = await db
       .select({ o: payouts, hostName: hosts.name, eventTitle: events.title, byName: users.name, askedByName: asker.name })
@@ -362,7 +362,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
 
   // POST /galaxy/money/payouts {eventId | hostId, amountPaise, reason}: up to what the event, or the Venue's slot money,
   // has available (askPayout).
-  app.post("/galaxy/money/payouts", cap, ...staff, async (c) => {
+  app.post("/galaxy/money/payouts", cap, ...staff("payouts"), async (c) => {
     const b = await parse(c, NewPayout);
     if (!b) return invalid(c);
     const [e] = b.eventId && isUuid(b.eventId) ? await db.select({ hostId: events.hostId }).from(events).where(eq(events.id, b.eventId)) : [];
@@ -376,7 +376,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       return o;
     });
     if (done instanceof Response) return done;
-    await tellMoney("money.payout.create", b.reason, actorId);
+    await tellMoney("payouts", "money.payout.create", b.reason, actorId);
     return c.json({ id: done.id }, 201);
   });
 
@@ -407,7 +407,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     });
 
   // POST /galaxy/money/payouts/:id/paid {utr, reason?}: transferred; the UTR is never reused.
-  app.post("/galaxy/money/payouts/:id/paid", cap, ...staff, async (c) => {
+  app.post("/galaxy/money/payouts/:id/paid", cap, ...staff("payouts"), async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return fail(c, 404, "notFound", "There's nothing here.");
     const b = await parse(c, PayoutPaid);
@@ -427,12 +427,12 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     if (o === "unverified") return fail(c, 409, "accountNotVerified", "This host's bank account isn't verified. Check it on Accounts first.");
     if (o === "short") return fail(c, 409, "short", "Refunds since this ask leave less than its amount. Cancel it and pay what's available.");
     await tell(notify, await adminsOf(db, o.hostId), "payoutPaid", { hostId: o.hostId, amountPaise: o.amountPaise, utr: b.utr.toUpperCase() });
-    await tellMoney("money.payout.paid", reason, c.var.actor.id);
+    await tellMoney("payouts", "money.payout.paid", reason, c.var.actor.id);
     return c.json({ ok: true });
   });
 
   // POST /galaxy/money/payouts/:id/cancel {reason}: the host's Admins see the reason.
-  app.post("/galaxy/money/payouts/:id/cancel", cap, ...staff, async (c) => {
+  app.post("/galaxy/money/payouts/:id/cancel", cap, ...staff("payouts"), async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return fail(c, 404, "notFound", "There's nothing here.");
     const b = await parse(c, MoneyReason);
@@ -442,13 +442,13 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     if (o === "notOpen") return fail(c, 409, "notOpen", "Only a requested payout can be cancelled.");
     if (typeof o === "string") throw new Error(o); // only paid checks the account and the amount
     await tell(notify, await adminsOf(db, o.hostId), "payoutCancelled", { hostId: o.hostId, amountPaise: o.amountPaise, reason: b.reason });
-    await tellMoney("money.payout.cancel", b.reason, c.var.actor.id);
+    await tellMoney("payouts", "money.payout.cancel", b.reason, c.var.actor.id);
     return c.json({ ok: true });
   });
 
   // GET /galaxy/money/payout-accounts: where each host is paid, in full (Money holders check them by hand against a
   // cancelled cheque or statement), those still to check first.
-  app.get("/galaxy/money/payout-accounts", ...staff, async (c) => {
+  app.get("/galaxy/money/payout-accounts", ...staff("payout-accounts"), async (c) => {
     const rows = await db
       .select({ a: payoutAccounts, hostName: hosts.name, checkedByName: users.name })
       .from(payoutAccounts)
@@ -469,7 +469,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   // account's updatedAt); a replacement since then is checked afresh. The host's Admins hear; nothing of the number is
   // logged.
   for (const action of ["verify", "reject"] as const)
-    app.post(`/galaxy/money/payout-accounts/:hostId/${action}`, cap, ...staff, async (c) => {
+    app.post(`/galaxy/money/payout-accounts/:hostId/${action}`, cap, ...staff("payout-accounts"), async (c) => {
       const id = c.req.param("hostId");
       if (!isUuid(id)) return fail(c, 404, "notFound", "There's nothing here.");
       const b = await parse(c, CheckAccount);
@@ -492,12 +492,12 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       if (done instanceof Response) return done;
       const [h] = await db.select({ name: hosts.name }).from(hosts).where(eq(hosts.id, id));
       await tell(notify, await adminsOf(db, id), "bankChecked", { hostId: id, hostName: h!.name, state, reason: action === "reject" ? b.reason : null });
-      await tellMoney(`money.account.${action}`, b.reason, actorId);
+      await tellMoney("payout-accounts", `money.account.${action}`, b.reason, actorId);
       return c.json({ ok: true });
     });
 
   // GET /galaxy/money/fees?q=&page=: hosts by name with their fee plan.
-  app.get("/galaxy/money/fees", ...staff, async (c) => {
+  app.get("/galaxy/money/fees", ...staff("fees"), async (c) => {
     const { page, limit, offset } = listPage(c);
     const q = c.req.query("q")?.trim();
     const where = q ? ilike(hosts.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`) : undefined;
@@ -508,7 +508,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   });
 
   // PUT /galaxy/money/fees/:hostId {plan, feeIncluded, reason}: for sales from now on; past payments keep their terms.
-  app.put("/galaxy/money/fees/:hostId", cap, ...staff, async (c) => {
+  app.put("/galaxy/money/fees/:hostId", cap, ...staff("fees"), async (c) => {
     const id = c.req.param("hostId");
     if (!isUuid(id)) return fail(c, 404, "notFound", "There's nothing here.");
     const b = await parse(c, SetFees);
@@ -521,12 +521,12 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     });
     if (!h) return fail(c, 404, "notFound", "There's nothing here.");
     await tell(notify, await adminsOf(db, h.id), "feeChange", { hostId: h.id, hostName: h.name, plan: b.plan, feeIncluded: b.feeIncluded });
-    await tellMoney("money.fees", b.reason, actorId);
+    await tellMoney("fees", "money.fees", b.reason, actorId);
     return c.json({ ok: true });
   });
 
   // GET /galaxy/money/failed-webhooks: the last 200 refused.
-  app.get("/galaxy/money/failed-webhooks", ...staff, async (c) => {
+  app.get("/galaxy/money/failed-webhooks", ...staff("failed-webhooks"), async (c) => {
     const rows = await db.select().from(failedWebhooks).orderBy(desc(failedWebhooks.receivedAt)).limit(200);
     const out: FailedWebhook[] = rows.map((r) => ({ id: r.id, receivedAt: r.receivedAt.toISOString(), reason: r.reason, excerpt: r.excerpt }));
     return c.json(out);
@@ -539,12 +539,12 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   // least) and/or of an event (its id, or by title), newest first, each with its ticket and payment; with neither, the
   // newest 100 of all. Logged by ids only.
   // ponytail: no index on bookings.created_at alone, so the unfiltered list sorts the table; add one if it grows large.
-  // Finding a person also needs People, as People's own search does; by event, Money is enough. No entry code: staff
+  // Finding a person also needs Users, as Users' own search does; by event, Bookings is enough. No entry code: staff
   // never need the gate's credential.
-  app.get("/galaxy/bookings", ...staff, async (c) => {
+  app.get("/galaxy/bookings", ...staff("bookings"), async (c) => {
     const person = c.req.query("person")?.trim() ?? "", event = c.req.query("event")?.trim() ?? "";
     if ((person && person.length < 3) || (event && event.length < 3)) return fail(c, 400, "invalid", "Type at least 3 characters of a person or an event.");
-    if (person && !holds(c.var.actor, "people")) return fail(c, 403, "needsPeople", "Finding bookings by person needs People. Search by event instead.");
+    if (person && !holds(c.var.actor, "users")) return fail(c, 403, "needsPeople", "Finding bookings by person needs Users. Search by event instead.");
     const phone = person ? readPhone(person) : null;
     const by = !person ? null : typeof phone === "string" && phone !== "abroad" ? "phone" : person.includes("@") ? "email" : "name";
     const who =
@@ -580,7 +580,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   // ponytail: a second payment landing on this booking's order at the same moment (paid twice: settle locks the payment,
   // then nothing else) can deadlock with this, as with a holder's cancel or account deletion; Postgres aborts one with
   // 40P01, no money moves wrongly, and pressing Cancel again works. Lock the payment first everywhere if it's ever seen.
-  app.post("/galaxy/bookings/:id/cancel", cap, ...staff, async (c) => {
+  app.post("/galaxy/bookings/:id/cancel", cap, ...staff("bookings"), async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return fail(c, 404, "notFound", "There's nothing here.");
     const b = await parse(c, MoneyReason);
@@ -607,7 +607,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     // After the answer; a refund that doesn't go is the poller's after 15 minutes.
     if (rz && done.length)
       void Promise.all(done.map((r) => sendRefund(db, rz, notify, r, now(), true))).catch(() => console.error("[refunds] after booking cancel", done.join(",")));
-    await tellMoney("bookings.cancel", b.reason, actorId);
+    await tellMoney("bookings", "bookings.cancel", b.reason, actorId);
     return c.json({ ok: true, refunded: done.length > 0 });
   });
 

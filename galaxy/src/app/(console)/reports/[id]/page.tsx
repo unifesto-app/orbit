@@ -1,4 +1,4 @@
-import { REPORT_REASON_LABELS, type StaffReportDetail } from "@orbit/contract";
+import { hasPage, REPORT_REASON_LABELS, type StaffReportDetail } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
@@ -27,12 +27,15 @@ async function Report({ params }: Pick<PageProps<"/reports/[id]">, "params">) {
   const [r, viewer] = await Promise.all([read<StaffReportDetail>(`/galaxy/reports/${encodeURIComponent(id)}`), me()]);
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   const q = r.data;
-  // A person's page is People's; holders of Queues alone see the name.
-  const people = viewer.ok && !!viewer.data.staff?.features.includes("people");
-  // The event's and host's pages are Hosts'; holders of Queues alone see the name.
-  const hostsToo = viewer.ok && !!viewer.data.staff?.features.includes("hosts");
+  const staff = viewer.ok ? viewer.data.staff : null;
+  // A person's page is Users'; holders of Reports alone see the name.
+  const people = hasPage(staff, "users");
   const name = q.reporter.name ?? "No name yet";
   const s = q.subject;
+  // A host's page is Hosts', an event's Events', a room Rooms'; holders of Reports alone see the name.
+  const subjectPage = s.kind === "host" ? "hosts" : "events";
+  const hostsToo = s.kind !== "person" && hasPage(staff, subjectPage);
+  const rooms = hasPage(staff, "rooms");
   const kind = KINDS[s.kind];
   // No prefetch: opening a host's page is written to the audit log.
   const subject = hostsToo ? (
@@ -43,9 +46,9 @@ async function Report({ params }: Pick<PageProps<"/reports/[id]">, "params">) {
     q.subject.name
   );
 
-  // Rooms are Queues', so anyone here may open one. No prefetch: opening a room is written to the audit log.
+  // No prefetch: opening a room is written to the audit log.
   const room =
-    s.kind === "person" ? (
+    s.kind === "person" && rooms ? (
       <Link href={`/rooms/${s.id}${s.person.memberId ? `#${s.person.memberId}` : ""}`} prefetch={false}>
         {s.person.memberId ? "Their card in the room" : "The room"}
       </Link>
@@ -86,13 +89,13 @@ async function Report({ params }: Pick<PageProps<"/reports/[id]">, "params">) {
           <div className={ui.page}>
             <p className={ui.secondary}>
               {s.kind === "person" ? (
-                <>To remove their card or bar them from rooms, open {room}.</>
+                room ? <>To remove their card or bar them from rooms, open {room}.</> : "Ask someone with Rooms to remove their card or bar them."
               ) : hostsToo ? (
                 <>
                   To unpublish, cancel or suspend, open the {kind.toLowerCase()}&apos;s page: {subject}.
                 </>
               ) : (
-                "Ask someone with Hosts to act on it."
+                `Ask someone with ${s.kind === "host" ? "Hosts" : "Events"} to act on it.`
               )}
             </p>
             <Act label="Resolve" action={resolveReport} hidden={{ id: q.id }} who="Staff see this; the reporter doesn't" optional />

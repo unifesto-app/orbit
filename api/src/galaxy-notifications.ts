@@ -27,7 +27,7 @@ import { auditLog, deliveries, inboxItems, notificationSwitches, notificationTem
 import { fail, invalid, isUuid, parse, signedIn } from "./http.ts";
 import { branches, clearWording, fill, inboxFor, pushFor, samplesOf, SUBJECT_OFF, varsOf, words } from "./notification-emails.ts";
 import { killedFor, liveDevices } from "./notifications.ts";
-import { holdersOf, requireFeature, type StaffEnv, tell } from "./roles/access.ts";
+import { holdersOf, requirePage, type StaffEnv, tell } from "./roles/access.ts";
 import { holds } from "./roles/rules.ts";
 
 // Galaxy's Notifications (build plan PR 7): the catalog with Galaxy's kill switches, and the delivery log by person.
@@ -41,8 +41,8 @@ const maskEmail = (a: string) => `${a[0]}***@${a.split("@")[1]}`;
 export function galaxyNotificationsRoutes({ db, secret, notify, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
-  const readers = requireFeature(db, now, "platform", "people");
-  const platform = requireFeature(db, now, "platform");
+  const readers = requirePage(db, now, "notifications", "users");
+  const platform = requirePage(db, now, "notifications");
 
   // GET /galaxy/notifications/kinds: every kind in the catalog with its channels and which of them are switched off.
   app.get("/galaxy/notifications/kinds", auth, readers, async (c) => {
@@ -83,7 +83,7 @@ export function galaxyNotificationsRoutes({ db, secret, notify, now = Date.now }
     });
     if (!changed) return c.json({ kind, channel: ch, off: b.off });
     const action = `notifications ${all ? "all" : kind} ${ch} ${b.off ? "off" : "on"}`;
-    await tell(notify, await holdersOf(db, "platform", at), "staffRiskyAction", { action, reason: b.reason, by: actorId });
+    await tell(notify, await holdersOf(db, ["notifications"], at), "staffRiskyAction", { action, reason: b.reason, by: actorId });
     return c.json({ kind, channel: ch, off: b.off });
   });
 
@@ -127,7 +127,7 @@ export function galaxyNotificationsRoutes({ db, secret, notify, now = Date.now }
       r.d.channel === "email" ? (r.d.target.includes("@") ? maskEmail(r.d.target) : null) : r.d.channel === "push" && r.d.target ? (r.platform ? `${r.platform} · ${r.app}` : "a removed device") : null;
     const body: DeliveryLog = {
       // The name is People's to see; Platform alone gets the id, to match rows up.
-      person: person ? { id: person.id, name: holds(c.var.actor, "people") ? person.name : null } : null,
+      person: person ? { id: person.id, name: holds(c.var.actor, "users") ? person.name : null } : null,
       deliveries: rows.map((r) => ({
         id: r.d.id,
         kind: r.d.kind,

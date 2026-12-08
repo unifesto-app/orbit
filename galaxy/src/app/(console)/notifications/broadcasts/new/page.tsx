@@ -22,7 +22,7 @@ export default function NewBroadcast() {
 
 async function Body() {
   const r = await me();
-  if (!(r.ok && r.data.staff?.features.includes("platform"))) notFound();
+  if (!(r.ok && r.data.staff?.pages.includes("notifications"))) notFound();
   return (
     <Container title="New broadcast">
       <ComposeForm />

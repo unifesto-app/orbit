@@ -17,7 +17,7 @@ import type { Deps } from "./auth/routes.ts";
 import type { Db } from "./db/index.ts";
 import { auditLog, supportMessages, supportThreads, users } from "./db/schema.ts";
 import { fail, invalid, isUuid, parse, signedIn, taken, type Tx } from "./http.ts";
-import { masked, requireFeature, type StaffEnv, tellQueue } from "./roles/access.ts";
+import { masked, requirePage, type StaffEnv, tellQueue } from "./roles/access.ts";
 
 // Help and support (orbit-pm X16, contract/src/support.ts): Write to us on Help in the Orbit app, Event Partner and Play
 // Partner. A person keeps one thread per app until staff close it (the partial unique index support_threads_one_live);
@@ -73,7 +73,7 @@ const toRow = (t: Thread, u: typeof users.$inferSelect, preview: string | null):
 export function supportRoutes({ db, store, notify, secret, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
-  const queues = requireFeature(db, now, "queues");
+  const queues = requirePage(db, now, "support");
   const at = () => new Date(now());
 
   // POST /me/support {app, body}: {threadId}. Into the person's thread for that app that isn't closed (open again),
@@ -98,7 +98,7 @@ export function supportRoutes({ db, store, notify, secret, now = Date.now }: Dep
       });
       if (sent) {
         // Never the message itself: it would travel by email and push.
-        if (sent.waiting) await tellQueue(db, notify, "queues", "staffNewSupport", { app: b.app }, `support:${sent.messageId}`, at(), (id) => id === userId);
+        if (sent.waiting) await tellQueue(db, notify, ["support"], "staffNewSupport", { app: b.app }, `support:${sent.messageId}`, at(), (id) => id === userId);
         return c.json({ threadId: sent.threadId }, 201);
       }
     }

@@ -7,7 +7,7 @@ import type { Deps } from "./auth/routes.ts";
 import type { Db } from "./db/index.ts";
 import { auditLog, visit } from "./db/schema.ts";
 import { bucketOf, fail, invalid, ipOf, parse, signedIn } from "./http.ts";
-import { requireFeature, type StaffEnv } from "./roles/access.ts";
+import { requirePage, type StaffEnv } from "./roles/access.ts";
 
 // The site's own visit log (contract/src/visit.ts): the web's server posts what a browser did on a page, Galaxy reads the
 // sums. A row keeps only what the sums use: the page, a source name, app and system names, Cloudflare's place and
@@ -97,7 +97,7 @@ export function visitRoutes({ db, store, secret, now = Date.now }: Deps) {
   });
 
   // GET /galaxy/website/stats: the last 30 IST days, for holders of People. Each read is logged.
-  app.get("/galaxy/website/stats", signedIn(db, secret, now), requireFeature(db, now, "people"), async (c) => {
+  app.get("/galaxy/website/stats", signedIn(db, secret, now), requirePage(db, now, "website"), async (c) => {
     const at = now(); // one clock for the whole answer
     await db.insert(auditLog).values({ actorId: c.var.actor.id, action: "website.stats", data: {}, at: new Date(at) });
     const today = ist(at);

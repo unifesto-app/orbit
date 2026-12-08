@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 import { testApp } from "../testkit.ts";
-import { auditLog, bookings, events, staffGrants } from "../db/schema.ts";
+import { auditLog, bookings, events, staffGrants, staffRoles } from "../db/schema.ts";
 
 // Galaxy's Events (X1): the list, one event, unpublish and cancel; and the host's fee plan.
 
@@ -53,7 +53,7 @@ const publish = async (u: P, hostId: string) => {
 };
 const R = { reason: "Checked with the host" };
 
-test("Galaxy's event routes are for holders of Hosts only", async () => {
+test("Galaxy's event routes are for holders of Events only", async () => {
   const a = await join(), nobody = await join();
   const e = await publish(a, (await start(a)).id);
   for (const [m, path, body] of [
@@ -122,6 +122,24 @@ test("unpublish is refused once anyone has booked, and goes back to draft otherw
   const own = await start(st);
   const mine = await publish(st, own.id);
   assert.equal((await as(st)("POST", `/galaxy/events/${mine.id}/unpublish`, R)).status, 403);
+});
+
+// A move is told to its own page's holders: an unpublish reaches Events, never a role with only Hosts, which can't make it either.
+test("an unpublish is told to Events holders, not to a Hosts-only role", async () => {
+  const a = await join();
+  const [ev, ho] = await t.db.insert(staffRoles).values([{ name: "Events desk", permissions: ["events"] }, { name: "Hosts desk", permissions: ["hosts"] }]).returning();
+  const grant = async (roleId: string) => {
+    const s = await join();
+    await t.db.insert(staffGrants).values({ userId: s.me.id, roleId, addedBy: s.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+    return s;
+  };
+  const doer = await grant(ev!.id), peer = await grant(ev!.id), hostsOnly = await grant(ho!.id);
+  const e = await publish(a, (await start(a)).id);
+  assert.equal((await as(hostsOnly)("POST", `/galaxy/events/${e.id}/unpublish`, R)).status, 404);
+  assert.equal((await as(doer)("POST", `/galaxy/events/${e.id}/unpublish`, R)).status, 200);
+  const told = (u: P) => t.notices.some((x) => x.kind === "staffRiskyAction" && x.data?.action === "events.unpublish" && "userId" in x.to && x.to.userId === u.me.id);
+  assert.ok(told(peer));
+  assert.ok(!told(hostsOnly));
 });
 
 test("Galaxy cancels as the host does: its bookings with it", async () => {

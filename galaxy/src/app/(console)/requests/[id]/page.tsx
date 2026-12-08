@@ -5,6 +5,7 @@ import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../../api";
 import { Alert, Container, PageHeader, Pairs, phone, ui } from "../../../ui";
 import { Act } from "../../act";
+import { PageLink } from "../../page-link";
 import { approveRequest, askChanges, declineRequest } from "../../actions";
 import { RequestBadge, time } from "../status";
 
@@ -28,7 +29,7 @@ async function Request({ params }: Pick<PageProps<"/requests/[id]">, "params">) 
   const q = r.data;
   const e = q.event;
   // A person's page is People's; holders of Hosts alone see the name.
-  const people = viewer.ok && !!viewer.data.staff?.features.includes("people");
+  const people = viewer.ok && !!viewer.data.staff?.pages.includes("users");
   // The API refuses a staff member answering their own request (403 self), the owner aside; hide the buttons too.
   const own = viewer.ok && viewer.data.id === q.user.id && !viewer.data.staff?.owner;
   const name = q.user.name ?? "No name yet";
@@ -44,7 +45,7 @@ async function Request({ params }: Pick<PageProps<"/requests/[id]">, "params">) 
   ];
   if (q.note) pairs.push(["Reason given", q.note]);
   // No prefetch: opening a host's page is written to the audit log.
-  if (q.hostId) pairs.push(["Host", <Link key="h" href={`/hosts/${q.hostId}`} prefetch={false}>Open the new host</Link>]);
+  if (q.hostId) pairs.push(["Host", <PageLink key="h" page="hosts" href={`/hosts/${q.hostId}`}>Open the new host</PageLink>]);
 
   return (
     <div className={ui.page}>

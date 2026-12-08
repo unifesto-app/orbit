@@ -10,7 +10,7 @@ import type { Media } from "./media.ts";
 import { proofs } from "./auth/proof.ts";
 import { applications, auditLog, openings } from "./db/schema.ts";
 import { bucketOf, fail, invalid, ipOf, isUuid, listPage, parse, signedIn, taken, unlinked } from "./http.ts";
-import { requireFeature, type StaffEnv } from "./roles/access.ts";
+import { requirePage, type StaffEnv } from "./roles/access.ts";
 import { slugFor } from "./slugs.ts";
 import { ist, markVisit, top } from "./visits.ts";
 import type { Db } from "./db/index.ts";
@@ -64,7 +64,7 @@ export function careersRoutes({ db, store, secret, media, proof, mail, now = Dat
   // Once Turnstile is set up, an apply without a good token is refused, whatever PROOF says.
   const proven = proof ? proofs(proof.turnstile ? { ...proof, enforce: true } : proof, store) : null;
   const cap = bodyLimit({ maxSize: 16 * 1024, onError: (c) => invalid(c) });
-  const staff = [signedIn(db, secret, now), requireFeature(db, now, "people")] as const;
+  const staff = [signedIn(db, secret, now), requirePage(db, now, "careers")] as const;
   const firstIssue = (r: { error: { issues: { message: string }[] } }) => r.error.issues[0]!.message;
   const audit = (actorId: string, action: string, data: object) => db.insert(auditLog).values({ actorId, action, data, at: new Date(now()) });
   const dropResume = async (key: string) => {

@@ -197,7 +197,7 @@ const refundFailedNotice = async (db: Db, notify: Notify, refundId: string, now:
       .leftJoin(events, eq(events.id, payments.eventId))
       .where(eq(refunds.id, refundId));
     const key = r?.eventId ? `refund:${r.eventId}:${new Date(now + IST).toISOString().slice(0, 10)}` : `refund:${refundId}`;
-    if (r) await tellQueue(db, notify, "money", "staffRefundFailed", { title: r.title, amountPaise: r.amountPaise }, key, new Date(now));
+    if (r) await tellQueue(db, notify, ["refunds"], "staffRefundFailed", { title: r.title, amountPaise: r.amountPaise }, key, new Date(now));
   } catch (e) {
     console.error(`[notify] staffRefundFailed not sent to staff (${(e as { code?: string })?.code ?? "error"})`);
   }

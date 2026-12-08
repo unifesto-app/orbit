@@ -6,7 +6,7 @@ import type { Deps } from "./auth/routes.ts";
 import { appContent, auditLog, users } from "./db/schema.ts";
 import { fail, invalid, parse, signedIn } from "./http.ts";
 import { contentImage, dropContent, linkOf, newKey } from "./media.ts";
-import { requireFeature, type StaffEnv } from "./roles/access.ts";
+import { requirePage, type StaffEnv } from "./roles/access.ts";
 
 // App content: the words in the app that Orbit writes (ads, help answers, chat chips), kept as one row per list and
 // edited in Galaxy's App content page (owner, 19 Nov 2026: "build CMS for Orbit App in galaxy web"). The lists and their
@@ -27,7 +27,7 @@ export function contentRoutes({ db, secret, media, now = Date.now }: Deps) {
   });
 
   // GET /galaxy/app-content: what's live, and when and by whom each list was last saved.
-  app.get("/galaxy/app-content", signedIn(db, secret, now), requireFeature(db, now, "platform"), async (c) => {
+  app.get("/galaxy/app-content", signedIn(db, secret, now), requirePage(db, now, "app-content"), async (c) => {
     const all = await db
       .select({ key: appContent.key, value: appContent.value, updatedAt: appContent.updatedAt, by: users.name })
       .from(appContent)
@@ -49,7 +49,7 @@ export function contentRoutes({ db, secret, media, now = Date.now }: Deps) {
     "/galaxy/app-content/image",
     bodyLimit({ maxSize: PHOTO_MAX_BYTES + 16 * 1024, onError: (c) => fail(c, 413, "tooBig", tooBig) }),
     signedIn(db, secret, now),
-    requireFeature(db, now, "platform"),
+    requirePage(db, now, "app-content"),
     async (c) => {
       if (!media) return fail(c, 503, "notSetUp", "Uploads aren't working right now. Try again later.");
       const shape = c.req.query("shape") ?? "";
@@ -75,7 +75,7 @@ export function contentRoutes({ db, secret, media, now = Date.now }: Deps) {
 
   // PUT /galaxy/app-content/:key: replace one whole list. `at` is when the page read it (null if never saved); a list
   // saved by someone else since is refused with 409, so two staff can't silently undo each other.
-  app.put("/galaxy/app-content/:key", cap, signedIn(db, secret, now), requireFeature(db, now, "platform"), async (c) => {
+  app.put("/galaxy/app-content/:key", cap, signedIn(db, secret, now), requirePage(db, now, "app-content"), async (c) => {
     const key = c.req.param("key");
     if (!isContentKey(key)) return fail(c, 404, "notFound", "There's nothing here.");
     const b = await parse(c, SaveContent);

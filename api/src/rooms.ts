@@ -19,7 +19,7 @@ import type { User } from "./auth/sessions.ts";
 import { auditLog, bookings, events, hosts, roomAsks, roomMembers, userBlocks, users } from "./db/schema.ts";
 import type { Db } from "./db/index.ts";
 import { fail, invalid, isUuid, parse, signedIn, type Tx } from "./http.ts";
-import { holdersOf, onHost, requireFeature, type StaffEnv } from "./roles/access.ts";
+import { holdersOf, onHost, requirePage, type StaffEnv } from "./roles/access.ts";
 
 // inRoom (mock-leftovers plan, Feature 3; contract/src/rooms.ts). A room is a published meetup with inRoom on, on a live
 // host. A guest is let in once their confirmed booking has someone checked in; they join by putting up a card. Until
@@ -82,7 +82,7 @@ export const standing = async (db: Db, now: () => number, room: Room, u: User): 
 export function roomsRoutes({ db, store, secret, notify, media, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
-  const queues = requireFeature(db, now, "queues");
+  const queues = requirePage(db, now, "rooms");
   const at = () => new Date(now());
 
   // Who can show at all: a card staff haven't removed, of an account not deleted, suspended or barred.
@@ -406,7 +406,7 @@ export function roomsRoutes({ db, store, secret, notify, media, now = Date.now }
     if (r instanceof Response) return r;
     const { room, m } = r;
     const actor = c.var.actor.id;
-    const holders = await holdersOf(db, "queues", at());
+    const holders = await holdersOf(db, ["rooms"], at());
     const done = await db.transaction(async (tx) => {
       const [gone] = await tx.update(roomMembers).set({ removedAt: at(), removedBy: actor }).where(and(eq(roomMembers.id, m.id), isNull(roomMembers.removedAt))).returning();
       if (!gone) return false;
@@ -426,7 +426,7 @@ export function roomsRoutes({ db, store, secret, notify, media, now = Date.now }
     if (r instanceof Response) return r;
     const { room, m } = r;
     const actor = c.var.actor.id;
-    const holders = await holdersOf(db, "queues", at());
+    const holders = await holdersOf(db, ["rooms"], at());
     const done = await db.transaction(async (tx) => {
       const [barred] = await tx
         .update(users)
@@ -460,7 +460,7 @@ export function roomsRoutes({ db, store, secret, notify, media, now = Date.now }
       .orderBy(desc(auditLog.at))
       .limit(1);
     if (last?.hostId && (await onHost(db, last.hostId, c.var.user, now()))) return ownHost(c);
-    const holders = await holdersOf(db, "queues", at());
+    const holders = await holdersOf(db, ["rooms"], at());
     const done = await db.transaction(async (tx) => {
       const [lifted] = await tx.update(users).set({ inRoomBarredAt: null, inRoomBarredBy: null }).where(and(eq(users.id, u.id), isNotNull(users.inRoomBarredAt))).returning({ id: users.id });
       if (!lifted) return false;

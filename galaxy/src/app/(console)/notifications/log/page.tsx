@@ -22,11 +22,11 @@ export default function DeliveryLogPage() {
   );
 }
 
-// Nothing here without Platform or People, as the API answers.
+// Nothing here without Notifications or Users, as the API answers.
 async function Body() {
   const r = await me();
-  const features = r.ok ? (r.data.staff?.features ?? []) : [];
-  if (!features.includes("platform") && !features.includes("people")) notFound();
+  const pages = r.ok ? (r.data.staff?.pages ?? []) : [];
+  if (!pages.includes("notifications") && !pages.includes("users")) notFound();
   const sent = await read<DeliveryLog>("/galaxy/notifications/deliveries");
-  return <LogSearch people={features.includes("people")} first={sent.ok ? { q: "", log: sent.data } : { q: "", error: sent.error.message }} />;
+  return <LogSearch people={pages.includes("users")} first={sent.ok ? { q: "", log: sent.data } : { q: "", error: sent.error.message }} />;
 }

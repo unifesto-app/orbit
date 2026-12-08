@@ -63,7 +63,7 @@ async function Body() {
                 <td>
                   <div className={ui.row}>
                     {a.state !== "verified" && (
-                      <Act label="Verify" action={checkAccount} hidden={{ id: a.hostId, seen: a.updatedAt, verdict: "verify" }} who="Everyone with Money sees this; the host's Admins are told it's verified" />
+                      <Act label="Verify" action={checkAccount} hidden={{ id: a.hostId, seen: a.updatedAt, verdict: "verify" }} who="Everyone with Payout accounts sees this; the host's Admins are told it's verified" />
                     )}
                     {a.state !== "rejected" && (
                       <Act label="Reject" action={checkAccount} hidden={{ id: a.hostId, seen: a.updatedAt, verdict: "reject" }} who="The host's Admins see this" />

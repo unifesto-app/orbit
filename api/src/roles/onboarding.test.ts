@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import type { StaffFeature } from "@orbit/contract";
+import { FEATURE_PAGES, type StaffFeature } from "@orbit/contract";
 import { runDeletions } from "../auth/deletion.ts";
 import { testApp } from "../testkit.ts";
 import { auditLog, documents, signatures, staffGrants, staffInvites, staffRoles, users } from "../db/schema.ts";
@@ -123,7 +123,7 @@ test("the owner's invite: no access before the last signature, access at it", as
   assert.equal((await grantsOf(p)).length, 0);
   assert.equal((await mine(p)).state, "accepted");
   await sign(p, papers[1]!.id);
-  assert.deepEqual((await me(p)).staff, { owner: false, features: ["people", "queues"], confirmed: true });
+  assert.deepEqual((await me(p)).staff, { owner: false, pages: ["analytics", "website", "users", "support", "reports", "rooms", "careers"], features: ["people", "queues"], confirmed: true });
   assert.equal((await mine(p)).state, "active");
   assert.deepEqual([(await listed(o, id)).state, (await listed(o, id)).signed], ["active", 2]);
   const grants = await grantsOf(p);
@@ -134,7 +134,7 @@ test("the owner's invite: no access before the last signature, access at it", as
     assert.equal((await audits(action)).filter((a) => (a.data as { inviteId: string }).inviteId === id).length, 1, action);
   const [start] = (await audits("staff.invite.start")).filter((a) => (a.data as { inviteId: string }).inviteId === id);
   const given = (start!.data as { roles: { name: string; permissions: string[] }[] }).roles.map((r) => [r.name, r.permissions]);
-  assert.deepEqual(given.sort(), [["People", ["people"]], ["Queues", ["queues"]]]); // as a grant's audit line has them
+  assert.deepEqual(given.sort(), [["People", [...FEATURE_PAGES.people]], ["Queues", [...FEATURE_PAGES.queues]]]); // as a grant's audit line has them
   assert.equal((await audits("signatures.request")).filter((a) => a.targetUser === p.me.id && a.actorId === o.me.id).length, 2);
   assert.ok(t.notices.some((x) => x.kind === "staffGrantAdded" && (x.data as { userId: string }).userId === p.me.id && (x.data as { startsAt: string | null }).startsAt));
   assert.equal((await as(p)("POST", `/me/staff-invite/${id}/decline`)).status, 409); // signed: it's done
@@ -206,7 +206,7 @@ test("someone not on Orbit, outside the opening gate, gets a code while invited 
   assert.equal((await listed(o, wid)).state, "ended");
 
   // Every role it gives retired before the last signature: nothing starts, the invite ends, and it's closed.
-  const role = await as(o)("POST", "/galaxy/staff/roles", { name: "Night desk", permissions: ["queues"], reason: "For the night shift" });
+  const role = await as(o)("POST", "/galaxy/staff/roles", { name: "Night desk", permissions: ["support"], reason: "For the night shift" });
   assert.equal(role.status, 201, JSON.stringify(role.body));
   const r = digits();
   const rid = await invited(o, r, [role.body.id]);
@@ -288,16 +288,16 @@ test("Accept is refused for the inviter, the owner, an app review account, and w
 test("a role edited between the invite and the start: it starts as it is then", async () => {
   const o = await join("Asha Owner");
   await makeOwner(o);
-  const role = await as(o)("POST", "/galaxy/staff/roles", { name: "Payout desk", permissions: ["money"], reason: "For payouts" });
+  const role = await as(o)("POST", "/galaxy/staff/roles", { name: "Payout desk", permissions: ["payments"], reason: "For payouts" });
   assert.equal(role.status, 201, JSON.stringify(role.body));
   const p = await join();
   const id = await invited(o, p.phone, [role.body.id]);
   assert.equal((await accept(p, id)).status, 200);
-  assert.equal((await as(o)("PATCH", `/galaxy/staff/roles/${role.body.id}`, { name: "Payout desk", permissions: ["money", "queues"], reason: "Refunds too" })).status, 200);
+  assert.equal((await as(o)("PATCH", `/galaxy/staff/roles/${role.body.id}`, { name: "Payout desk", permissions: ["payments", "support"], reason: "Refunds too" })).status, 200);
   await sign(p, (await mine(p)).papers[0].id);
   assert.deepEqual((await me(p)).staff.features.sort(), ["money", "queues"]);
   const [start] = (await audits("staff.invite.start")).filter((x) => (x.data as { inviteId: string }).inviteId === id);
-  assert.deepEqual((start!.data as { roles: { permissions: string[] }[] }).roles[0]!.permissions.sort(), ["money", "queues"]);
+  assert.deepEqual((start!.data as { roles: { permissions: string[] }[] }).roles[0]!.permissions.sort(), ["payments", "support"]);
 });
 
 test("a new version published while a paper is open: it's asked again for the invite, and signing that one starts it", async () => {
@@ -747,7 +747,7 @@ test("who may be invited, with what", async () => {
   // Every role it gives held already: refused; one more than they hold: fine.
   await t.db.insert(staffGrants).values({ userId: p.me.id, roleId: t.roles.people, addedBy: o.me.id, addedAt: new Date(t.now()), startsAt: new Date(t.now()) });
   assert.deepEqual(await code(invite(a, p.phone, [t.roles.people])), [409, "hasRoles"]);
-  const [retired] = await t.db.insert(staffRoles).values({ name: "Old desk", permissions: ["money"], endedAt: new Date(t.now()) }).returning();
+  const [retired] = await t.db.insert(staffRoles).values({ name: "Old desk", permissions: ["payments"], endedAt: new Date(t.now()) }).returning();
   assert.deepEqual(await code(invite(a, p.phone, [t.roles.people, retired!.id])), [404, "noRole"]);
 
   // Papers: published staff documents, their latest version, blanks filled.

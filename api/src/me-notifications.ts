@@ -75,13 +75,13 @@ export function meNotificationsRoutes({ db, secret, now = Date.now }: Deps) {
   const at = () => new Date(now());
   const appOf = (s: string | undefined) => (APPS as readonly string[]).includes(s ?? "orbit") ? ((s ?? "orbit") as InboxApp) : null;
   // HQ's inbox is for staff only, checked now: anyone without staff access (owner or a feature) gets the 404 staff routes
-  // give, so someone whose access has ended can't read their old rows. A review account holds none (requireFeature):
+  // give, so someone whose access has ended can't read their old rows. A review account holds none (requirePage):
   // HQ's gets its sample instead (auth/review-demo.ts), the rest the 404.
   // Any staff access now, not the feature a row was sent under: the row's text is already in their email.
   const staffNow = async (u: User) => {
     if (u.review) return false;
     const a = await actorOf(db, u, now());
-    return a.owner || a.features.length > 0;
+    return a.owner || a.pages.length > 0;
   };
   const nothing = (c: Context<Env>) => fail(c, 404, "notFound", "There's nothing here.");
 

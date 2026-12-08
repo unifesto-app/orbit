@@ -124,7 +124,7 @@ async function Body() {
                   <td>{inr(e.availablePaise)}</td>
                   <td>
                     {e.availablePaise > 0 && (
-                      <Act label="New payout" action={newPayout} hidden={e.eventId ? { eventId: e.eventId } : { hostId: e.hostId }} who="Everyone with Money sees this">
+                      <Act label="New payout" action={newPayout} hidden={e.eventId ? { eventId: e.eventId } : { hostId: e.hostId }} who="Everyone with Payouts sees this">
                         <label>
                           Amount in rupees, up to {inr(e.availablePaise)}
                           <input className={ui.input} name="rupees" type="number" min="0.01" step="0.01" max={e.availablePaise / 100} required />
@@ -177,7 +177,7 @@ async function Body() {
                   <td>{inr(v.availablePaise)}</td>
                   <td>
                     {v.availablePaise > 0 && (
-                      <Act label="New payout" action={newPayout} hidden={{ hostId: v.hostId }} who="Everyone with Money sees this">
+                      <Act label="New payout" action={newPayout} hidden={{ hostId: v.hostId }} who="Everyone with Payouts sees this">
                         <label>
                           Amount in rupees, up to {inr(v.availablePaise)}
                           <input className={ui.input} name="rupees" type="number" min="0.01" step="0.01" max={v.availablePaise / 100} required />

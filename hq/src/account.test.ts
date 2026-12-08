@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import { canOpenStaff, devicesLabel, initials, maskEmail, maskPhone, papersLabel, roleLabel } from './account.ts';
 
 const papers = (...signed: boolean[]) => ({ papers: signed.map((s) => ({ signedAt: s ? '2026-12-01' : null })) }) as never;
-const staff = (o: { owner?: boolean; confirmed?: boolean; features?: string[] }) =>
-  ({ owner: false, confirmed: true, features: [], ...o }) as never;
+const staff = (o: { owner?: boolean; confirmed?: boolean; pages?: string[] }) =>
+  ({ owner: false, confirmed: true, pages: [], features: [], ...o }) as never;
 
 test('maskPhone hides the middle of an Indian number', () => {
   const out = maskPhone('+919876543210');
@@ -69,12 +69,12 @@ test('devicesLabel', () => {
 
 test('roleLabel', () => {
   assert.equal(roleLabel(staff({ owner: true, confirmed: false })), 'Platform owner');
-  assert.equal(roleLabel(staff({ features: ['staff'] })), '1 permission');
-  assert.equal(roleLabel(staff({ features: ['staff', 'people', 'tickets'] })), '3 permissions');
+  assert.equal(roleLabel(staff({ pages: ['staff'] })), '1 page');
+  assert.equal(roleLabel(staff({ pages: ['staff', 'users', 'refunds'] })), '3 pages');
 });
 
 test('canOpenStaff', () => {
   assert.equal(canOpenStaff(staff({ owner: true })), true);
-  assert.equal(canOpenStaff(staff({ features: ['people', 'staff'] })), true);
-  assert.equal(canOpenStaff(staff({ features: ['people'] })), false);
+  assert.equal(canOpenStaff(staff({ pages: ['users', 'staff'] })), true);
+  assert.equal(canOpenStaff(staff({ pages: ['users'] })), false);
 });

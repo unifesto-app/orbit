@@ -10,7 +10,7 @@ import { TERMS_VERSION } from "./routes.ts";
 // Partner's is the Admin of a private demo host; Play Partner's runs a private demo venue with one station. Private
 // hosts have no public page, their events are link-only and their venues take no bookings from Orbit (hosts/routes.ts
 // `visible`, slots/routes.ts), so nothing a reviewer does reaches real people. Orbit's and HQ's get the terms only: HQ's
-// looks like staff to the hq app and holds nothing (roles/access.ts rolesOf, requireFeature; auth/review-demo.ts).
+// looks like staff to the hq app and holds nothing (roles/access.ts rolesOf, requirePage; auth/review-demo.ts).
 // An account found by users.review, the mark only this sets, so changing REVIEW_EMAILS moves the account to the new email.
 // An email already on a real person's account is left alone, and POST /auth/code then sends it a real code instead.
 // Under a lock, so two API starts at once seed once.

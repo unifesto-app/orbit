@@ -7,7 +7,7 @@ import {
 import type { Db } from "./db/index.ts";
 import { auditLog, eventActs, eventPeople, events, festItems, hosts, persons, users } from "./db/schema.ts";
 import { fail, invalid, isUuid, parse, signedIn, type Tx, unlinked } from "./http.ts";
-import { onHost, requireFeature, type StaffEnv } from "./roles/access.ts";
+import { onHost, requirePage, type StaffEnv } from "./roles/access.ts";
 import { cards } from "./events/public.ts";
 
 // People on events and what's inside a fest (orbit-pm X14). Staff with Hosts keep them in Galaxy; anyone reads them
@@ -108,7 +108,7 @@ export async function lineupOf(db: Db, eventId: string, category: string | null)
 export function peopleRoutes({ db, secret, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
-  const hostsOnly = requireFeature(db, now, "hosts");
+  const hostsOnly = requirePage(db, now, "events");
   const at = () => new Date(now());
 
   // GET /public/people/:id: the person and the events they're on that the lists would show (published, public, on a

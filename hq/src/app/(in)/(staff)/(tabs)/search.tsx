@@ -35,7 +35,7 @@ const open = (path: string) => Linking.openURL(`${WEB}${path}`).catch(() => {});
 type Found = { q: string; groups: Group[] } | { q: string; failed: true } | { q: string; why: NoRead };
 
 // Search (Take 1, hq-canvas/Search.dc.html and SearchResults.dc.html): one line, run on Return only, never per keystroke,
-// since every people, bookings and support search writes an audit row. It reads only what this person's features open
+// since every people, bookings and support search writes an audit row. It reads only what this person's pages open
 // (search.ts), and each row opens its page on the web.
 export default function Search() {
   const insets = useSafeAreaInsets();

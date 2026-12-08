@@ -8,7 +8,7 @@ import type { Db } from "./db/index.ts";
 import { auditLog, events, hosts, reports, roomMembers, users } from "./db/schema.ts";
 import { openable } from "./events/public.ts";
 import { fail, invalid, isUuid, parse, signedIn } from "./http.ts";
-import { hostsOn, masked, onHost, requireFeature, type StaffEnv, tellQueue } from "./roles/access.ts";
+import { hostsOn, masked, onHost, requirePage, type StaffEnv, tellQueue } from "./roles/access.ts";
 import { roomOf, standing } from "./rooms.ts";
 
 // Reports (orbit-pm X15, contract/src/reports.ts): a person flags an event or a host from its page in the app; holders of
@@ -86,7 +86,7 @@ const toStaff = (x: Joined): StaffReport => {
 export function reportsRoutes({ db, store, notify, secret, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
-  const queues = requireFeature(db, now, "queues");
+  const queues = requirePage(db, now, "reports");
   const at = () => new Date(now());
 
   // Holders of Queues hear of a new report (HQ PR 17), as the list shows it (shown): never the reporter, the person
@@ -101,7 +101,7 @@ export function reportsRoutes({ db, store, notify, secret, now = Date.now }: Dep
         const [u] = await db.select().from(users).where(eq(users.id, uid));
         return !u || (await onHost(db, hostOf(x), u, now()));
       };
-      await tellQueue(db, notify, "queues", "staffNewReport", { about, title: about === "host" ? x.hostName : x.eventTitle, reason: x.r.reason }, `report:${id}`, at(), skip);
+      await tellQueue(db, notify, ["reports"], "staffNewReport", { about, title: about === "host" ? x.hostName : x.eventTitle, reason: x.r.reason }, `report:${id}`, at(), skip);
     } catch (e) {
       console.error(`[notify] staffNewReport not sent to staff (${(e as { code?: string })?.code ?? "error"})`);
     }

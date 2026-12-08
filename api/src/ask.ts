@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { and, asc, desc, eq, gt, gte, lt, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { type AskAdmin, type AskReply, AskRequest, AskSwitch, type AskStatus, AssistantRequest, type AssistantReply, type DashboardStats, navFor, readContent, type Staff, STAFF_FEATURES } from "@orbit/contract";
+import { type AskAdmin, type AskReply, AskRequest, AskSwitch, type AskStatus, AssistantRequest, type AssistantReply, type DashboardStats, featuresOf, navFor, readContent, type Staff, STAFF_FEATURES, STAFF_PAGES } from "@orbit/contract";
 import { dashboardSample } from "./auth/review-demo.ts";
 import type { Deps } from "./auth/routes.ts";
 import { dashboardOf } from "./dashboard.ts";
@@ -10,7 +10,7 @@ import type { Db } from "./db/index.ts";
 import { appContent, askLog, auditLog, bookings, events, ticketTypes, users } from "./db/schema.ts";
 import { cards, listed } from "./events/public.ts";
 import { fail, invalid, parse, signedIn } from "./http.ts";
-import { requireFeature, type StaffEnv } from "./roles/access.ts";
+import { requirePage, type StaffEnv } from "./roles/access.ts";
 
 // Ask Orbit (X11): the chat's assistant, one reply per POST /ask. No tools: everything it may say is put in front of it
 // (staff knowledge, Help answers, the person's bookings, what's coming up), and it's told to say it doesn't know
@@ -274,24 +274,24 @@ export function askRoutes({ db, secret, ask, now = Date.now, store }: Deps) {
   // the HQ pages their access opens, with no tools, so no person, host, event or payment reaches the model one by one,
   // nor the caller's own name. Refusals as POST /ask's, its own limits (30 an hour, 150 a day, 500 for everyone),
   // logged in ask_log as "hq", apart from people's asks; no audit row (the log row is the record) and no Ask switch.
-  // HQ's App Review account is answered from the Dashboard's sample before requireFeature (which would 404 it): the one
-  // route not a GET it may use. Other review accounts and anyone without staff access get requireFeature's 404.
+  // HQ's App Review account is answered from the Dashboard's sample before requirePage (which would 404 it): the one
+  // route not a GET it may use. Other review accounts and anyone without staff access get requirePage's 404.
   app.post(
     "/galaxy/assistant",
     bodyLimit({ maxSize: 128 * 1024, onError: (c) => invalid(c) }),
     signedIn(db, secret, now),
     async (c, next) => {
       if (c.var.user.review !== "hq") return next();
-      return assistant(c, async (at) => dashboardSample(at), { owner: false, features: [...STAFF_FEATURES], confirmed: true, demo: true });
+      return assistant(c, async (at) => dashboardSample(at), { owner: false, pages: [...STAFF_PAGES], features: [...STAFF_FEATURES], confirmed: true, demo: true });
     },
-    requireFeature(db, now, ...STAFF_FEATURES),
+    requirePage(db, now, ...STAFF_PAGES),
     async (c) => {
       const actor = c.var.actor;
-      return assistant(c, (at) => dashboardOf(db, actor, c.var.user, at), { owner: actor.owner, features: [...actor.features], confirmed: true });
+      return assistant(c, (at) => dashboardOf(db, actor, c.var.user, at), { owner: actor.owner, pages: [...actor.pages], features: featuresOf(actor.pages), confirmed: true });
     },
   );
 
-  const platform = [signedIn(db, secret, now), requireFeature(db, now, "platform")] as const;
+  const platform = [signedIn(db, secret, now), requirePage(db, now, "app-content")] as const;
 
   // GET /galaxy/ask: the switch, whether a model key is set (never the key), cost per India day for 30 full days (from
   // India midnight 29 days back), and the latest 50 asks. Reading people's questions is logged.

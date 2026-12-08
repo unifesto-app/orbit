@@ -25,20 +25,20 @@ export default function Users({ searchParams }: PageProps<"/users">) {
 async function Body({ searchParams }: Pick<PageProps<"/users">, "searchParams">) {
   await connection(); // the list is written to the audit log: never for a prefetch
   const r = await me();
-  const features = r.ok ? [...(r.data.staff?.features ?? [])] : [];
-  // Holders of People list and search; holders of Staff alone search, to give someone access. Anyone else: not found.
-  if (!features.includes("people") && !features.includes("staff")) notFound();
+  const pages = r.ok ? [...(r.data.staff?.pages ?? [])] : [];
+  // Holders of Users list and search; holders of Staff alone search, to give someone access. Anyone else: not found.
+  if (!pages.includes("users") && !pages.includes("staff")) notFound();
   const raw = (await searchParams).page;
   const page = Array.isArray(raw) ? raw[0] : raw; // the API answers page 1 for anything it can't read
   const [list, roles] = await Promise.all([
-    features.includes("people") ? read<Listing>(`/galaxy/people?page=${encodeURIComponent(page ?? "1")}`) : null,
-    features.includes("staff") ? read<StaffRole[]>("/galaxy/staff/roles") : null, // what Give access offers
+    pages.includes("users") ? read<Listing>(`/galaxy/people?page=${encodeURIComponent(page ?? "1")}`) : null,
+    pages.includes("staff") ? read<StaffRole[]>("/galaxy/staff/roles") : null, // what Give access offers
   ]);
   return (
     <>
       {list && !list.ok && <Alert>{list.error.message}</Alert>}
       {roles && !roles.ok && <Alert>{roles.error.message}</Alert>}
-      <PeopleSearch features={features} self={r.ok ? r.data.id : null} list={list?.ok ? list.data : null} roles={roles?.ok ? roles.data : []} />
+      <PeopleSearch pages={pages} self={r.ok ? r.data.id : null} list={list?.ok ? list.data : null} roles={roles?.ok ? roles.data : []} />
     </>
   );
 }

@@ -466,7 +466,7 @@ test("a host notice carries its host's kind: a Venue's lands in Play Partner, an
 test("staff kinds land in a holder's HQ inbox with their own line, opening nothing, and still email", async () => {
   const a = await join(true);
   await t.db.insert(staffGrants).values({ userId: a.me.id, roleId: t.roles.people, addedBy: a.me.id, addedAt: new Date(t.now() - DAY), startsAt: new Date(t.now() - DAY) });
-  assert.ok((await holdersOf(t.db, "people", new Date(t.now()))).includes(a.me.id));
+  assert.ok((await holdersOf(t.db, ["users"], new Date(t.now()))).includes(a.me.id));
   await tell(t.notify, [a.me.id], "staffRiskyAction", SAMPLES.staffRiskyAction!);
   const [item] = await inbox(a.me.id);
   assert.deepEqual([item!.app, item!.kind, item!.type, item!.fromName, item!.text, item!.opens], ["hq", "staffRiskyAction", "account", "Orbit", "Staff action: people.suspend. Reason: Spam.", null]);
@@ -535,10 +535,10 @@ test("tellQueue never throws: a notify that throws, a holders read that fails, a
   const a = await join(true);
   await t.db.insert(staffGrants).values({ userId: a.me.id, roleId: t.roles.money, addedBy: a.me.id, addedAt: new Date(t.now() - DAY), startsAt: new Date(t.now() - DAY) });
   const at = new Date(t.now());
-  await tellQueue(t.db, async () => { throw new Error("down"); }, "money", "staffRefundFailed", {}, "k", at);
-  await tellQueue(t.db, t.notify, "money", "staffRefundFailed", {}, "k", at, () => { throw new Error("skip down"); });
+  await tellQueue(t.db, async () => { throw new Error("down"); }, ["refunds"], "staffRefundFailed", {}, "k", at);
+  await tellQueue(t.db, t.notify, ["refunds"], "staffRefundFailed", {}, "k", at, () => { throw new Error("skip down"); });
   const broken = { select: () => { throw new Error("db down"); } } as unknown as typeof t.db;
-  await tellQueue(broken, t.notify, "money", "staffRefundFailed", {}, "k", at);
+  await tellQueue(broken, t.notify, ["refunds"], "staffRefundFailed", {}, "k", at);
   assert.equal((await rows("staffRefundFailed")).length, 0);
   // A skip that fails for one holder leaves that holder out, not the rest.
   const c = await join(true);
@@ -547,12 +547,12 @@ test("tellQueue never throws: a notify that throws, a holders read that fails, a
     if (id === a.me.id) throw new Error("read down");
     return false;
   };
-  await tellQueue(t.db, t.notify, "money", "staffRefundFailed", { title: null, amountPaise: 500 }, "one", at, failsForA);
+  await tellQueue(t.db, t.notify, ["refunds"], "staffRefundFailed", { title: null, amountPaise: 500 }, "one", at, failsForA);
   const told = async (id: string) => (await inbox(id)).filter((i) => i.kind === "staffRefundFailed").length;
   assert.deepEqual([await told(a.me.id), await told(c.me.id)], [0, 1]);
   // And the same key twice: one notice.
-  await tellQueue(t.db, t.notify, "money", "staffRefundFailed", { title: null, amountPaise: 500 }, "k", at);
-  await tellQueue(t.db, t.notify, "money", "staffRefundFailed", { title: null, amountPaise: 500 }, "k", at);
+  await tellQueue(t.db, t.notify, ["refunds"], "staffRefundFailed", { title: null, amountPaise: 500 }, "k", at);
+  await tellQueue(t.db, t.notify, ["refunds"], "staffRefundFailed", { title: null, amountPaise: 500 }, "k", at);
   assert.equal((await inbox(a.me.id)).filter((i) => i.kind === "staffRefundFailed").length, 1);
 });
 

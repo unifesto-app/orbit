@@ -457,7 +457,7 @@ export async function checkProviders({ db, notify, now }: { db: Db; notify: Noti
   for (const { channel, failed, total } of counts) {
     if (total < 20 || failed * 5 <= total) continue;
     console.error(`[providers] ${channel} failing: ${failed}/${total} in the last hour`);
-    await tell(notify, await holdersOf(db, "platform", at), "providerFailing", { channel, failed, total }, `${channel}:${hour}`);
+    await tell(notify, await holdersOf(db, ["notifications"], at), "providerFailing", { channel, failed, total }, `${channel}:${hour}`);
   }
 }
 

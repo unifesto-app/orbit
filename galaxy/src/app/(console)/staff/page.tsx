@@ -1,14 +1,15 @@
-import { type DocList, type InviteState, ONBOARDING_LINK, STAFF_FEATURES, type StaffFeature, type StaffInvite, type StaffRole } from "@orbit/contract";
+import { describePages, type DocList, type InviteState, ONBOARDING_LINK, type StaffPage, type StaffInvite, type StaffRole } from "@orbit/contract";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../api";
-import { Alert, Badge, Container, day, FEATURE_NAMES, PageHeader, phone, ui } from "../../ui";
+import { Alert, Badge, Container, day, PageHeader, phone, ui } from "../../ui";
 import { Act } from "../act";
 import { confirmGrant, endGrant, inviteStaff, retireRole, saveRole, withdrawInvite } from "../actions";
+import { PagesField } from "./pages-field";
 
 // Orbit's staff (Roles flow; API: /galaxy/staff and /galaxy/staff/roles), for holders of Staff. Each person holds roles,
-// and a role is a set of permissions. Only the platform owner makes, edits and retires roles; an edit reaches every
+// and a role is a set of HQ pages, each its own permission. Only the platform owner makes, edits and retires roles; an edit reaches every
 // holder at once, and a role is retired once nobody holds it. An add starts once another holder of Staff confirms it,
 // never the one who added it nor the person; the platform owner's own adds start at once. Taking a role away is at once.
 // Someone new is invited by phone or email (PR 8): their roles are added that way once they've signed the papers picked.
@@ -18,13 +19,13 @@ type Grant = {
   id: string;
   userId: string;
   name: string | null;
-  role: { id: string; name: string; permissions: StaffFeature[] };
+  role: { id: string; name: string; permissions: StaffPage[] };
   addedBy: string;
   status: "waitingConfirm" | "startsLater" | "active";
   startsAt: string | null;
 };
 
-const permissions = (ps: StaffFeature[]) => ps.map((f) => FEATURE_NAMES[f]).join(", ");
+const permissions = (ps: StaffPage[]) => describePages(ps);
 
 export default function Staff() {
   return (
@@ -37,7 +38,7 @@ export default function Staff() {
   );
 }
 
-// A role's name and its permissions, ticked; for a new role, or one being edited.
+// A role's name and its pages, ticked; for a new role, or one being edited.
 function RoleFields({ role }: { role?: StaffRole }) {
   return (
     <>
@@ -45,14 +46,8 @@ function RoleFields({ role }: { role?: StaffRole }) {
         Name
         <input className={ui.input} name="name" required maxLength={60} defaultValue={role?.name} />
       </label>
-      <fieldset className={ui.row}>
-        <legend className={ui.secondary}>Permissions</legend>
-        {STAFF_FEATURES.map((f) => (
-          <label key={f} className={ui.row}>
-            <input type="checkbox" name="permission" value={f} defaultChecked={role?.permissions.includes(f)} /> {FEATURE_NAMES[f]}
-          </label>
-        ))}
-      </fieldset>
+      {/* Keyed by the pages, so a saved edit shows the role as it now is. */}
+      <PagesField key={role?.permissions.join()} held={role?.permissions} />
     </>
   );
 }
@@ -173,7 +168,7 @@ async function List() {
           <thead>
             <tr>
               <th>Name</th>
-              <th>Permissions</th>
+              <th>Pages</th>
               <th>People</th>
               {owner && <th>Actions</th>}
             </tr>
@@ -271,7 +266,7 @@ async function List() {
           </table>
         </Container>
       ))}
-      <p className={ui.secondary}>The platform owner has every permission and isn’t listed.</p>
+      <p className={ui.secondary}>The platform owner has every page and isn’t listed.</p>
     </>
   );
 }

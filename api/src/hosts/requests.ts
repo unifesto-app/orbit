@@ -5,7 +5,7 @@ import type { Db } from "../db/index.ts";
 import { auditLog, eventRequests, users } from "../db/schema.ts";
 import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn, taken } from "../http.ts";
 import { newDraft } from "../events/routes.ts";
-import { holdersOf, masked, requireFeature, type StaffEnv, tell, tellQueue } from "../roles/access.ts";
+import { holdersOf, masked, requirePage, type StaffEnv, tell, tellQueue } from "../roles/access.ts";
 import { isSuspended } from "../auth/sessions.ts";
 import { NoContact, noContact, startHost } from "../roles/routes.ts";
 
@@ -34,7 +34,7 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
   const mineWaiting = (userId: string) => and(eq(eventRequests.userId, userId), inArray(eventRequests.status, WAITING));
   // Holders of Hosts hear of a request waiting (HQ PR 17), the requester aside. Nothing the requester typed: it would go
   // by email and to lock screens before staff saw it.
-  const tellHosts = (r: Row, again: boolean, key: string) => tellQueue(db, notify, "hosts", "staffNewRequest", { again }, key, at(), (id) => id === r.userId);
+  const tellHosts = (r: Row, again: boolean, key: string) => tellQueue(db, notify, ["requests"], "staffNewRequest", { again }, key, at(), (id) => id === r.userId);
 
   // ---------- The requester ----------
 
@@ -96,7 +96,7 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
   });
 
   // ---------- Galaxy: Hosts ----------
-  const hostsOnly = requireFeature(db, now, "hosts");
+  const hostsOnly = requirePage(db, now, "requests");
   const forStaff = (r: Row, u: typeof users.$inferSelect): StaffEventRequest => {
     const m = masked(u);
     return { ...toOut(r), user: { id: m.id, name: m.name, phone: m.phone, email: m.email }, decidedBy: r.decidedBy };
@@ -168,7 +168,7 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
           if (done === "self") return fail(c, 403, "self", "Staff never answer their own request. Ask another staff member with this access.");
           if (done === "notOpen") return fail(c, 409, "notOpen", "That request isn't waiting for this answer any more.");
           if (done === "unavailable") return fail(c, 409, "unavailable", "The account that sent this can't run a host right now.");
-          await tell(notify, await holdersOf(db, "hosts", at()), "staffRiskyAction", { action: `requests.${action}`, requestId: id, reason: b.reason, by: actor });
+          await tell(notify, await holdersOf(db, ["requests"], at()), "staffRiskyAction", { action: `requests.${action}`, requestId: id, reason: b.reason, by: actor });
           const [u] = await db.select().from(users).where(eq(users.id, done.userId));
           return c.json(forStaff(done, u!));
         } catch (e) {

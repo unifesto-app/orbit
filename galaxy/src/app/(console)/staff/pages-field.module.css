@@ -1,0 +1,19 @@
+/* A role's pages: each section a heading with its box, its pages in a row below it. No border: no box inside the form. */
+.group {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-s);
+}
+
+.group legend {
+  padding: 0;
+  margin-bottom: var(--space-xs);
+  font-weight: 600;
+}
+
+.group + .group {
+  margin-top: var(--space-s);
+}

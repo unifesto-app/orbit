@@ -1,11 +1,11 @@
 import { and, count, desc, eq, ilike, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
-import { EditHost, HostSlug, type HostPage, type NoticeKind, SetParent, StaffReason, VerifyHost } from "@orbit/contract";
+import { EditHost, HostSlug, type HostPage, type NoticeKind, SetParent, type StaffPage, StaffReason, VerifyHost } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { auditLog, follows, hosts, hostSlugs, payouts, teamRoles, users, venues } from "../db/schema.ts";
 import { type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
-import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, requireFeature, type StaffEnv, teamOf, tell } from "../roles/access.ts";
+import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, requirePage, type StaffEnv, teamOf, tell } from "../roles/access.ts";
 import { type Action, parentRule, statusRule } from "./rules.ts";
 import { isReview } from "../auth/review.ts";
 import { agreementOf } from "../sign/routes.ts";
@@ -21,12 +21,14 @@ const SHOWN_FROM = 10; // Discover decision 16: a host's follower count shows fr
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 const visible = and(eq(hosts.visibility, "public"), eq(hosts.status, "live")); // what the public sees
 
-// A staff action on a host: its Admins hear it, and every holder of Hosts, who see what staff do (as in Roles).
+// A staff action on a host: its Admins hear it, and every holder of the page it was done on (Hosts, or Events for an
+// event), who see what staff do (as in Roles).
 export async function sayStaff(
   db: Db, notify: Notify, at: Date, h: { id: string; name: string }, kind: NoticeKind, extra: Record<string, unknown>, action: string, reason: string, by: string,
+  page: StaffPage = "hosts",
 ) {
   await tell(notify, await adminsOf(db, h.id), kind, { hostId: h.id, hostName: h.name, ...extra });
-  await tell(notify, await holdersOf(db, "hosts", at), "staffRiskyAction", { action, hostId: h.id, reason, by });
+  await tell(notify, await holdersOf(db, [page], at), "staffRiskyAction", { action, hostId: h.id, reason, by });
 }
 
 export function hostsRoutes({ db, notify, secret, now = Date.now }: Deps) {
@@ -200,7 +202,8 @@ export function hostsRoutes({ db, notify, secret, now = Date.now }: Deps) {
   });
 
   // ---------- Galaxy: Hosts and events ----------
-  const hostsOnly = requireFeature(db, now, "hosts");
+  const hostsOnly = requirePage(db, now, "hosts");
+  const teamsOnly = requirePage(db, now, "teams");
   const hostById = async (id: string) => (isUuid(id) ? ((await db.select().from(hosts).where(eq(hosts.id, id)))[0] ?? null) : null);
   const ownHost = (c: Context) =>
     fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
@@ -247,7 +250,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now }: Deps) {
 
   // GET /galaxy/teams?page=: every started seat on every host's team, newest first: who runs which host. Names only,
   // as on a host's page, so like the host search it isn't logged.
-  app.get("/galaxy/teams", auth, hostsOnly, async (c) => {
+  app.get("/galaxy/teams", auth, teamsOnly, async (c) => {
     const { page, limit, offset } = listPage(c);
     const live = and(isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt));
     const rows = await db

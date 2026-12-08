@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import type { AgendaItem, AutoMessages, BroadcastChannel, BroadcastSegment, EventDetails, FaqItem, PersonLink, RequestEvent, RequestHost, RoomReach, SignFields, Week } from "@orbit/contract";
+import type { AgendaItem, AutoMessages, BroadcastChannel, BroadcastSegment, EventDetails, FaqItem, PersonLink, RequestEvent, RequestHost, RoomReach, SignFields, StaffPage, Week } from "@orbit/contract";
 
 // The User flow's tables (Orbit flows: User). Migrated people keep their Unifesto ids, so `id` takes any UUID.
 // Phone and email are the ways in by code; Google and Apple live in `identities`, passkeys in `passkeys`.
@@ -551,11 +551,13 @@ export const slotAlerts = pgTable(
   ],
 );
 
-// A staff role: a set of permissions (@orbit/contract's STAFF_FEATURES), made, edited and retired by the platform owner
-// only. An edit reaches every holder on their next request. A retired role (`endedAt`) gives nothing and is never given
+// A staff role: a set of HQ pages (@orbit/contract's STAFF_PAGES; six features until migration 0052), made, edited and
+// retired by the platform owner only. An edit reaches every holder on their next request. A retired role (`endedAt`) gives nothing and is never given
 // again; it is retired only once nobody holds it, and its row stays for the grants that named it. `createdBy` null:
 // one of the six the migration from features to roles made.
-const PERMISSIONS = ["people", "hosts", "queues", "money", "platform", "staff"] as const;
+const PERMISSIONS = [
+  "analytics", "website", "users", "support", "reports", "rooms", "requests", "hosts", "teams", "events", "check-in", "venues", "slot-holds", "payments", "bookings", "refunds", "payouts", "payout-accounts", "fees", "failed-webhooks", "app-content", "notifications", "staff", "careers",
+] as const satisfies readonly StaffPage[];
 export const staffRoles = pgTable(
   "staff_roles",
   {
@@ -569,7 +571,7 @@ export const staffRoles = pgTable(
   },
   (t) => [
     uniqueIndex("staff_roles_one_name").on(sql`lower(${t.name})`).where(sql`${t.endedAt} is null`),
-    check("staff_roles_permissions", sql`cardinality(${t.permissions}) > 0 and ${t.permissions} <@ array['people', 'hosts', 'queues', 'money', 'platform', 'staff']::text[]`),
+    check("staff_roles_permissions", sql`cardinality(${t.permissions}) > 0 and ${t.permissions} <@ array['analytics', 'website', 'users', 'support', 'reports', 'rooms', 'requests', 'hosts', 'teams', 'events', 'check-in', 'venues', 'slot-holds', 'payments', 'bookings', 'refunds', 'payouts', 'payout-accounts', 'fees', 'failed-webhooks', 'app-content', 'notifications', 'staff', 'careers']::text[]`),
   ],
 );
 

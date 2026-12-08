@@ -1,15 +1,15 @@
 import { z } from "zod";
-import type { StaffFeature } from "./roles.ts";
+import type { StaffPage } from "./roles.ts";
 import { Text } from "./text.ts";
 
 // Document signing (Galaxy staff plan, PR 7): templates typed in Galaxy, published as numbered versions, and signed
 // with a typed name plus a code sent to the signer's verified phone. A signed copy is kept as a PDF (api/src/sign/).
 
-// Who signs a document: staff, or a host's owner. `DOC_FEATURE`: the staff feature that manages each in Galaxy.
+// Who signs a document: staff, or a host's owner. `DOC_PAGE`: the HQ page whose holders manage each in Galaxy.
 export const DOC_AUDIENCES = ["staff", "host"] as const;
 export const DocAudience = z.enum(DOC_AUDIENCES);
 export type DocAudience = z.infer<typeof DocAudience>;
-export const DOC_FEATURE: Record<DocAudience, StaffFeature> = { staff: "staff", host: "hosts" };
+export const DOC_PAGE: Record<DocAudience, StaffPage> = { staff: "staff", host: "hosts" };
 
 // The blanks a template may hold, as {{name}}. Filled when a signature is asked for: name (the person's, or the one
 // given), date (that day in India), role (given), host (the host's name; host documents only).

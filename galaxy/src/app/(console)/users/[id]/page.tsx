@@ -1,10 +1,10 @@
-import type { StaffFeature, StaffRole } from "@orbit/contract";
+import { describePages, type StaffPage, type StaffRole } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../../api";
-import { Alert, Badge, Container, day, FEATURE_NAMES, PageHeader, Pairs, phone, ui } from "../../../ui";
+import { Alert, Badge, Container, day, PageHeader, Pairs, phone, ui } from "../../../ui";
 import { type Person, unbarFromRooms } from "../../actions";
 import { Act } from "../../act";
 import { HostStatus } from "../../hosts/status";
@@ -26,7 +26,7 @@ type PersonFile = Person & {
   waitlistedAt: string | null; // joined the old heyorbit.in waitlist, merged by phone (4 Dec 2026)
   review: boolean; // an App Store or Play reviewer's account (api/src/auth/review.ts)
   owner: boolean | null; // null, with staff, for viewers without Staff
-  staff: StaffFeature[] | null;
+  staff: StaffPage[] | null;
   hosts: { id: string; slug: string; name: string; status: string; owner: boolean }[];
   devices: { name: string; client: "app" | "web"; since: string; lastActive: string }[];
   history: { action: string; by: string | null; reason: string | null; at: string }[];
@@ -62,8 +62,8 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
   const [r, viewer] = await Promise.all([read<PersonFile>(`/galaxy/people/${encodeURIComponent(id)}`), me()]);
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   const p = r.data;
-  const features = viewer.ok ? [...(viewer.data.staff?.features ?? [])] : [];
-  const roles = features.includes("staff") ? await read<StaffRole[]>("/galaxy/staff/roles") : null; // what Give access offers
+  const pages = viewer.ok ? [...(viewer.data.staff?.pages ?? [])] : [];
+  const roles = pages.includes("staff") ? await read<StaffRole[]>("/galaxy/staff/roles") : null; // what Give access offers
   const verified = (yes: boolean) => <span className={ui.secondary}>{yes ? "Verified" : "Not verified"}</span>;
 
   return (
@@ -87,7 +87,7 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
             ["Date of birth", p.dob && day(p.dob)],
             ["Gender", p.gender],
             ...(p.waitlistedAt ? [["Waitlist", `On the waitlist since ${day(p.waitlistedAt)}`] as [string, string]] : []),
-            ...(p.staff ? [["Staff access", p.owner ? "Platform owner" : p.staff.length ? p.staff.map((f) => FEATURE_NAMES[f]).join(", ") : "None"] as [string, string]] : []),
+            ...(p.staff ? [["Staff access", p.owner ? "Platform owner" : p.staff.length ? describePages(p.staff) : "None"] as [string, string]] : []),
             ...(p.suspensionReason ? [["Suspended for", p.suspensionReason] as [string, string]] : []),
             ...(p.roomBarredAt ? [["Rooms", <Badge key="r" tone="error">{`Barred from rooms since ${day(p.roomBarredAt)}`}</Badge>] as [string, ReactNode]] : []),
             ...(p.deletionDue ? [["Deletion", <Badge key="d" tone="warning">{`Deletes on ${day(p.deletionDue)} unless they keep the account`}</Badge>] as [string, ReactNode]] : []),
@@ -112,7 +112,7 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
                 <tr key={h.id}>
                   <td>
                     {/* A host's page is Hosts'. No prefetch: opening it is written to the audit log. */}
-                    {features.includes("hosts") ? (
+                    {pages.includes("hosts") ? (
                       <Link href={`/hosts/${h.id}`} prefetch={false}>
                         {h.name}
                       </Link>
@@ -187,8 +187,8 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
 
       {viewer.ok && viewer.data.id !== p.id && (
         <Container title="Actions">
-          <PersonActions person={p} features={features} roles={roles?.ok ? roles.data : []} stack />
-          {p.roomBarredAt && features.includes("queues") && <Act label="Lift bar from rooms" action={unbarFromRooms} hidden={{ id: p.id }} who="Staff see this" />}
+          <PersonActions person={p} pages={pages} roles={roles?.ok ? roles.data : []} stack />
+          {p.roomBarredAt && pages.includes("rooms") && <Act label="Lift bar from rooms" action={unbarFromRooms} hidden={{ id: p.id }} who="Staff see this" />}
         </Container>
       )}
     </div>

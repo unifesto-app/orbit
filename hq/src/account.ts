@@ -35,10 +35,10 @@ export const papersLabel = (p: MyPapers | null) => {
 // Devices' value: "2 signed in", or nothing until it loads.
 export const devicesLabel = (s: Security | null) => (s ? `${s.devices.length} signed in` : '');
 
-// The staff access as one name, for the head pill and the Roles row. `me` carries features, not role names.
+// The staff access as one name, for the head pill and the Roles row. `me` carries pages, not role names.
 export const roleLabel = (staff: Staff) =>
-  staff.owner ? 'Platform owner' : `${staff.features.length} permission${staff.features.length === 1 ? '' : 's'}`;
+  staff.owner ? 'Platform owner' : `${staff.pages.length} page${staff.pages.length === 1 ? '' : 's'}`;
 
 // Roles opens Galaxy's Staff page only for those it opens to (holders of Staff, and the owner); for anyone else there's
 // no page listing their own roles, so the row only reads.
-export const canOpenStaff = (staff: Staff) => staff.owner || staff.features.includes('staff');
+export const canOpenStaff = (staff: Staff) => staff.owner || staff.pages.includes('staff');

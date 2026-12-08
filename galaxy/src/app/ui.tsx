@@ -1,4 +1,3 @@
-import type { StaffFeature } from "@orbit/contract";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import ui from "./ui.module.css";
@@ -28,16 +27,6 @@ export function Container({ title, count, children }: { title: string; count?: n
     </section>
   );
 }
-
-// Staff features by the names the app's Galaxy uses (app/src/galaxy/data.ts).
-export const FEATURE_NAMES: Record<StaffFeature, string> = {
-  people: "People",
-  hosts: "Hosts and events",
-  queues: "Queues",
-  money: "Money",
-  platform: "Platform",
-  staff: "Staff",
-};
 
 // "+919000000101" as Indian numbers are read, "+91 90000 00101". A masked one passes through.
 export const phone = (e164: string) => e164.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2");

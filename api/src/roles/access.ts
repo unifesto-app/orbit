@@ -1,7 +1,7 @@
-import { and, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, arrayOverlaps, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import { routePath } from "hono/route";
-import { type NoticeKind, type Roles, STAFF_FEATURES, type StaffFeature, type Team } from "@orbit/contract";
+import { featuresOf, type NoticeKind, type Roles, STAFF_FEATURES, STAFF_PAGES, type StaffPage, type Team } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { auditLog, documents, hosts, signatures, staffGrants, staffInvites, staffRoles, teamRoles, users } from "../db/schema.ts";
 import type { User } from "../auth/sessions.ts";
@@ -23,22 +23,22 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 // Grants that have started and not ended, on roles that aren't retired.
 export const started = (at: Date) => and(isNull(staffGrants.endedAt), isNotNull(staffGrants.startsAt), lte(staffGrants.startsAt, at), isNull(staffRoles.endedAt));
 
-// The permissions a person holds through their roles, each once, in STAFF_FEATURES order.
-export const activeFeatures = async (db: Db | Tx, userId: string, now: number) => {
+// The pages a person holds through their roles, each once, in STAFF_PAGES order.
+export const activePages = async (db: Db | Tx, userId: string, now: number) => {
   const rows = await db
-    .selectDistinct({ f: sql<string>`unnest(${staffRoles.permissions})` })
+    .selectDistinct({ p: sql<string>`unnest(${staffRoles.permissions})` })
     .from(staffGrants)
     .innerJoin(staffRoles, eq(staffRoles.id, staffGrants.roleId))
     .where(and(eq(staffGrants.userId, userId), started(new Date(now))));
-  return STAFF_FEATURES.filter((f) => rows.some((r) => r.f === f));
+  return STAFF_PAGES.filter((p) => rows.some((r) => r.p === p));
 };
 
 export async function actorOf(db: Db | Tx, u: User, now: number): Promise<Actor> {
-  return { id: u.id, owner: u.platformOwner, features: u.platformOwner ? STAFF_FEATURES : await activeFeatures(db, u.id, now) };
+  return { id: u.id, owner: u.platformOwner, pages: u.platformOwner ? STAFF_PAGES : await activePages(db, u.id, now) };
 }
 
 // What the app's mode switcher draws from: roles that have started only. A review account (auth/review.ts) never shows
-// real staff access, whatever it holds. HQ's looks like staff, so the hq app shows Home, and holds nothing: requireFeature
+// real staff access, whatever it holds. HQ's looks like staff, so the hq app shows Home, and holds nothing: requirePage
 // answers it samples or 404. Only /me shows this; nothing on the API side reads it.
 export async function rolesOf(db: Db, u: User, now: number): Promise<Roles> {
   const a = await actorOf(db, u, now);
@@ -59,23 +59,24 @@ export async function rolesOf(db: Db, u: User, now: number): Promise<Roles> {
     teams: seats.map((s) => ({ hostId: s.hostId, kind: s.kind, name: s.name, owner: s.ownerId === u.id, admin: s.role === "admin", desk: s.role === "crew" && s.kind === "venue", events: {} })),
     staff: u.review
       ? u.review === "hq"
-        ? { owner: false, features: [...STAFF_FEATURES], confirmed: true, demo: true }
+        ? { owner: false, pages: [...STAFF_PAGES], features: [...STAFF_FEATURES], confirmed: true, demo: true }
         : null
-      : a.owner || a.features.length
-        ? { owner: a.owner, features: [...a.features], confirmed: true }
+      : a.owner || a.pages.length
+        ? { owner: a.owner, pages: [...a.pages], features: featuresOf(a.pages), confirmed: true }
         : null,
   };
 }
 
 export type StaffEnv = { Variables: Env["Variables"] & { actor: Actor } };
 
-// Staff routes, each behind the feature it needs (any one of `fs`). To anyone without it, Galaxy doesn't exist.
+// Staff routes, each behind the HQ page that reads it (any one of `ps`; STAFF_PAGES for any staff member). To anyone
+// without it, Galaxy doesn't exist.
 // The phone's passcode on entering Galaxy (Roles decision 11) is the app's to ask; the API sees only the session.
 // An App Review account (auth/review.ts) never gets past here, whatever it holds: no staff access is read for it and no
 // staff handler runs, so no audit row (signedIn before this has read its session and marked it active, as for anyone).
 // HQ's gets the route's sample answer if it has one (auth/review-demo.ts); every review account gets the same 404 otherwise.
 // POST /galaxy/assistant answers HQ's review account before this, from the Dashboard's sample (ask.ts).
-export const requireFeature = (db: Db, now: () => number, ...fs: StaffFeature[]) =>
+export const requirePage = (db: Db, now: () => number, ...ps: readonly StaffPage[]) =>
   createMiddleware<StaffEnv>(async (c, next) => {
     const nothing = () => fail(c, 404, "notFound", "There's nothing here.");
     if (c.var.user.review) {
@@ -83,7 +84,7 @@ export const requireFeature = (db: Db, now: () => number, ...fs: StaffFeature[])
       return sample ? c.json(sample(now(), c.req.query())) : nothing();
     }
     const actor = await actorOf(db, c.var.user, now());
-    if (!fs.some((f) => holds(actor, f))) return nothing();
+    if (!ps.some((p) => holds(actor, p))) return nothing();
     c.set("actor", actor);
     await next();
   });
@@ -137,28 +138,28 @@ export const onHost = async (db: Db | Tx, hostId: string, u: User, now: number) 
 export const hostsOn = async (db: Db | Tx, u: User, now: number) =>
   new Set(u.platformOwner ? [] : (await db.selectDistinct({ id: teamRoles.hostId }).from(teamRoles).where(seatsOf(u, now))).map((r) => r.id));
 
-// Everyone who holds a feature: the platform owner, and active grants of a role that has it. Never a review account
-// (auth/review.ts), whatever it holds, so staff notices never reach one.
-export const holdersOf = async (db: Db | Tx, f: StaffFeature, at: Date) => {
+// Everyone who holds any of these pages: the platform owner, and active grants of a role that has one. Never a review
+// account (auth/review.ts), whatever it holds, so staff notices never reach one.
+export const holdersOf = async (db: Db | Tx, ps: readonly StaffPage[], at: Date) => {
   const owners = await db.select({ id: users.id }).from(users).where(and(eq(users.platformOwner, true), isNull(users.review)));
   const granted = await db
     .selectDistinct({ id: staffGrants.userId })
     .from(staffGrants)
     .innerJoin(staffRoles, eq(staffRoles.id, staffGrants.roleId))
     .innerJoin(users, and(eq(users.id, staffGrants.userId), isNull(users.review)))
-    .where(and(sql`${f} = any(${staffRoles.permissions})`, started(at)));
+    .where(and(arrayOverlaps(staffRoles.permissions, [...ps]), started(at)));
   return [...new Set([...owners, ...granted].map((r) => r.id))];
 };
 export const tell = async (notify: Notify, ids: string[], kind: NoticeKind, data: Record<string, unknown>, key?: string) => {
   for (const userId of ids) await notify({ to: { userId }, kind, data, key });
 };
-// A staff queue notice (HQ build plan PR 17), sent after the action committed, to each holder of `f` that `skip` leaves.
+// A staff queue notice (HQ build plan PR 17), sent after the action committed, to each holder of `ps` that `skip` leaves.
 // It never throws: a failure is logged (the kind and the error code only) and the action stands; a `skip` that fails for
 // one holder leaves that holder out, not the rest. `key` makes a retry a no-op (the notifier's dedupe key, per holder).
 export const tellQueue = async (
   db: Db,
   notify: Notify,
-  f: StaffFeature,
+  ps: readonly StaffPage[],
   kind: NoticeKind,
   data: Record<string, unknown>,
   key: string,
@@ -171,7 +172,7 @@ export const tellQueue = async (
   };
   let ids: string[];
   try {
-    ids = await holdersOf(db, f, at);
+    ids = await holdersOf(db, ps, at);
   } catch (e) {
     return failed(e);
   }
@@ -226,7 +227,7 @@ export async function startInvite(tx: Tx, inv: InviteRow, at: Date, notify: Noti
   await tx.insert(auditLog).values({ actorId: userId, action: "staff.invite.start", targetUser: userId, reason: inv.reason, data, at });
   // As a direct grant tells them: everyone with Staff.
   const told = { userId, roles: roles.map((r) => r.name), reason: inv.reason, by: inv.invitedBy, startsAt: ok.startsAt?.toISOString() ?? null, grants: data.grants };
-  for (const id of await holdersOf(tx, "staff", at)) await notify({ to: { userId: id }, kind: "staffGrantAdded", data: told }, tx);
+  for (const id of await holdersOf(tx, ["staff"], at)) await notify({ to: { userId: id }, kind: "staffGrantAdded", data: told }, tx);
   return { startsAt: ok.startsAt };
 }
 

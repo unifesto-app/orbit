@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import { eq } from "drizzle-orm";
-import { STAFF_FEATURES } from "@orbit/contract";
+import { STAFF_FEATURES, STAFF_PAGES } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
 import { type AskModel, staffPrompt } from "../ask.ts";
 import { askLog, auditLog, bookings, documents, events, payments, refunds, reports, staffGrants, staffInvites, supportThreads, ticketTypes, users } from "../db/schema.ts";
@@ -189,7 +189,7 @@ test("the walk: no canary anywhere, and every /galaxy route answers 404 or exact
   assert.equal(inv!.endedAt, null);
 });
 
-test("the Dashboard's sample is the one requireFeature answers, keyed by the route as mounted", async () => {
+test("the Dashboard's sample is the one requirePage answers, keyed by the route as mounted", async () => {
   const r = await t.call("GET", "/galaxy/dashboard", undefined, await fresh(hqId));
   assert.equal(r.status, 200);
   assert.deepEqual(r.body, JSON.parse(JSON.stringify(dashboardSample(t.now()))));
@@ -236,7 +236,7 @@ test("Orbit AI answers HQ's reviewer from the Dashboard's sample, with no audit 
   const r = await t.call("POST", ASSISTANT, { messages: [{ from: "you", text: "How did this week go?" }] }, await fresh(hqId));
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(r.body, { reply: "A good week." });
-  assert.equal(systemText(sent[0]!), staffPrompt(dashboardSample(t.now()), { owner: false, features: [...STAFF_FEATURES], confirmed: true, demo: true }, t.now()));
+  assert.equal(systemText(sent[0]!), staffPrompt(dashboardSample(t.now()), { owner: false, pages: [...STAFF_PAGES], features: [...STAFF_FEATURES], confirmed: true, demo: true }, t.now()));
   noCanary("POST", ASSISTANT, JSON.stringify(sent[0]));
   const rows = await t.db.select().from(askLog).where(eq(askLog.userId, hqId));
   assert.deepEqual(rows.map((x) => [x.question, x.surface]), [["How did this week go?", "hq"]]);
@@ -282,10 +282,10 @@ test("the Analytics sample agrees with the Dashboard's, as the real answers do",
 
 test("it holds nothing: no features, never a holder, and staff to the hq app only as a demo", async () => {
   const [u] = await t.db.select().from(users).where(eq(users.id, hqId));
-  assert.deepEqual(await actorOf(t.db, u!, t.now()), { id: hqId, owner: false, features: [] });
+  assert.deepEqual(await actorOf(t.db, u!, t.now()), { id: hqId, owner: false, pages: [] });
   assert.equal((await rolesOf(t.db, u!, t.now())).staff?.demo, true);
-  for (const f of STAFF_FEATURES) assert.ok(!(await holdersOf(t.db, f, new Date(t.now()))).includes(hqId), f);
-  assert.ok((await holdersOf(t.db, "people", new Date(t.now()))).includes(staffId)); // the check can see a holder
+  for (const p of STAFF_PAGES) assert.ok(!(await holdersOf(t.db, [p], new Date(t.now()))).includes(hqId), p);
+  assert.ok((await holdersOf(t.db, ["users"], new Date(t.now()))).includes(staffId)); // the check can see a holder
 });
 
 test("whatever it holds: HQ's with all six roles, and Orbit's as the platform owner, still get only 404 or the sample", async () => {
@@ -298,9 +298,9 @@ test("whatever it holds: HQ's with all six roles, and Orbit's as the platform ow
   const [orbit] = await t.db.update(users).set({ platformOwner: true }).where(eq(users.email, ORBIT)).returning();
   try {
     assert.equal((await rolesOf(t.db, orbit!, t.now())).staff, null);
-    for (const f of STAFF_FEATURES) {
-      const holders = await holdersOf(t.db, f, new Date(t.now()));
-      assert.ok(!holders.includes(hqId) && !holders.includes(orbit!.id), f);
+    for (const p of STAFF_PAGES) {
+      const holders = await holdersOf(t.db, [p], new Date(t.now()));
+      assert.ok(!holders.includes(hqId) && !holders.includes(orbit!.id), p);
     }
     await galaxyWalk(orbit!.id, false);
   } finally {

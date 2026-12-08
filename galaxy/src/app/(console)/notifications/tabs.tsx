@@ -21,7 +21,7 @@ const Tab = ({ t, current }: { t: (typeof TABS)[number]; current: Key }) => (
 );
 async function PlatformTabs({ current }: { current: Key }) {
   const who = await me();
-  if (!(who.ok && who.data.staff?.features.includes("platform"))) return null;
+  if (!(who.ok && who.data.staff?.pages.includes("notifications"))) return null;
   return (
     <>
       <Tab t={TABS[2]} current={current} />

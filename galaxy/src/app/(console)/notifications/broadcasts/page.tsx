@@ -29,7 +29,7 @@ async function Body() {
   const items = r.data.items;
   return (
     <>
-      {who.ok && who.data.staff?.features.includes("platform") && (
+      {who.ok && who.data.staff?.pages.includes("notifications") && (
         <div className={ui.row}>
           <Link href="/notifications/broadcasts/new" prefetch={false} className={`${ui.btn} ${ui.primary}`}>
             New broadcast

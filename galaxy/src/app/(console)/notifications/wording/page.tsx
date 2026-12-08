@@ -24,7 +24,7 @@ export default function WordingPage() {
 
 async function Body() {
   const who = await me();
-  if (!(who.ok && who.data.staff?.features.includes("platform"))) notFound();
+  if (!(who.ok && who.data.staff?.pages.includes("notifications"))) notFound();
   const r = await read<GalaxyKinds>("/galaxy/notifications/kinds");
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   return GROUPS.map(([group, title]) => {
