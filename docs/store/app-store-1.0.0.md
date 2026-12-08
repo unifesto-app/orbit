@@ -9,16 +9,16 @@ price Free, available in India only (not in new territories), manual release aft
 
 ## Orbit (in.heyorbit.app, ASC 6834901997), build 2
 
-- Name: Orbit: Beyond the Usual (1.0.0 only; Play renamed to "Orbit: Events, Gigs, Meetups" on 7 Dec 2026, iOS takes it with the next version)
+- Name: Orbit: Events, Gigs, Meetups (was "Orbit: Beyond the Usual"; Play renamed 7 Dec 2026, iOS on 8 Dec when 1.0.0 was pulled from review and resubmitted)
 - Subtitle: Fests, comedy, turf and gaming
 - Category: Entertainment, then Lifestyle
 - Keywords: events,hyderabad,hackathon,standup,jam,meetup,tickets,cricket,court,cafe,college,open mic,weekend
-- Promotional text: There’s more to live beyond the usual. Fests in one click, hackathons, comedy, jams and meetups, plus turf, courts and gaming by the hour.
+- Promotional text: There’s more to life beyond the usual. Fests in one click, hackathons, comedy, jams and meetups, plus turf, courts and gaming by the hour.
 
 Description:
 
 ```
-There’s more to live beyond the usual.
+There’s more to life beyond the usual.
 
 Orbit is one app for what’s on in your city: fests, hackathons, comedy, jams and meetups, plus turf, courts and gaming cafés you can book by the hour.
 
