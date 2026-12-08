@@ -845,6 +845,11 @@ test("pages: a role opens only the pages it names, not the rest of their section
     "/galaxy/support", "/galaxy/analytics", "/galaxy/app-content", "/galaxy/staff", "/galaxy/documents"];
   for (const path of opens) assert.equal((await as(a)("GET", path)).status, 200, path);
   for (const path of shut) assert.equal((await as(a)("GET", path)).status, 404, path);
+  // Writes too: Refunds alone doesn't refund a payment, start a payout, check an account, set fees or cancel a booking.
+  const id = "00000000-0000-4000-8000-000000000000";
+  for (const [m, path] of [["POST", `/galaxy/money/payments/${id}/refund`], ["POST", "/galaxy/money/payouts"], ["POST", `/galaxy/money/payout-accounts/${id}/verify`],
+    ["PUT", `/galaxy/money/fees/${id}`], ["POST", `/galaxy/bookings/${id}/cancel`]])
+    assert.equal((await as(a)(m!, path!, { reason: "Host asked" })).status, 404, path);
   // The Dashboard sends only its pages' blocks: refunds waiting, no revenue (Payments) and no host numbers (Hosts).
   const d = (await as(a)("GET", "/galaxy/dashboard")).body;
   assert.ok(d.waiting && "refunds" in d.waiting && !("payouts" in d.waiting));

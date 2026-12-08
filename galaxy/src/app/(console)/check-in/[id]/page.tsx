@@ -1,10 +1,10 @@
 import type { CheckInEventPage } from "@orbit/contract";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../../api";
 import { Alert, Container, PageHeader, Pairs, ui } from "../../../ui";
 import { Act } from "../../act";
+import { PageLink } from "../../page-link";
 import { undoCheckIn } from "../../actions";
 import { time } from "../../requests/status";
 
@@ -34,7 +34,7 @@ async function Body({ params }: Pick<PageProps<"/check-in/[id]">, "params">) {
         <Pairs
           pairs={[
             // No prefetch: opening a host's page is written to the audit log.
-            ["Host", <Link key="h" href={`/hosts/${e.hostId}`} prefetch={false}>{e.hostName}</Link>],
+            ["Host", <PageLink key="h" page="hosts" href={`/hosts/${e.hostId}`}>{e.hostName}</PageLink>],
             ["Starts", time(e.startsAt)],
             ["Ends", time(e.endsAt)],
             ["Booked", String(e.booked)],

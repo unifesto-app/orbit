@@ -1,8 +1,8 @@
-import type { AnalyticsStats, DashboardStats } from "@orbit/contract";
+import { type AnalyticsStats, type DashboardStats, hasPage, type StaffPage } from "@orbit/contract";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
-import { read } from "../../api";
+import { me, read } from "../../api";
 import { Alert, Container, PageHeader, ui } from "../ui";
 import { Big, Card, Gauge, Small } from "./board";
 import { Audience, DayArea } from "./dashboard";
@@ -35,8 +35,10 @@ const weekday = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString
 
 async function Body() {
   await connection(); // read on each visit: written to the audit log
-  const r = await read<DashboardStats>("/galaxy/dashboard");
+  const [r, viewer] = await Promise.all([read<DashboardStats>("/galaxy/dashboard"), me()]);
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  // A card links to its page only for those who hold it.
+  const to = (page: StaffPage, href: string) => (hasPage(viewer.ok ? viewer.data.staff : null, page) ? href : undefined);
   const { people, website, hosts, events, bookings, revenue, staff } = r.data;
   if (!people && !website && !hosts && !events && !bookings && !revenue && !staff)
     return (
@@ -44,7 +46,7 @@ async function Body() {
         <p className={ui.secondary}>Nothing here for your access yet: the Dashboard shows each page’s numbers to those who hold it.</p>
       </Container>
     );
-  // Analytics is People's: only its holders get the day-by-day. A failed read leaves those cards out, not the page.
+  // The people block is Analytics': only its holders get the day-by-day. A failed read leaves those cards out, not the page.
   const a = people ? await read<AnalyticsStats>("/galaxy/analytics") : null;
   const t = a?.ok ? a.data : null;
 
@@ -54,7 +56,7 @@ async function Body() {
         <div className={d.board}>
           {people && (
             <>
-              <Card title="Accounts" href="/users">
+              <Card title="Accounts" href={to("users", "/users")}>
                 <Big value={n(people.total)} />
                 <p className={d.sub}>+{n(people.today)} today</p>
               </Card>
@@ -124,7 +126,7 @@ async function Body() {
           </Card>
         )}
         {bookings && (
-          <Card title="Bookings" href="/money/bookings">
+          <Card title="Bookings" href={to("bookings", "/money/bookings") ?? to("check-in", "/check-in")}>
             <Small value={n(bookings.week)} now={bookings.week} before={bookings.prevWeek} />
             <p className={d.sub}>This week, {bookings.checkInRate === null ? "no check-ins yet" : `${Math.round(bookings.checkInRate * 100)}% checked in over 30 days`}</p>
           </Card>

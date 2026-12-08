@@ -1,7 +1,7 @@
 import type { PaymentStatus, RefundRow } from "@orbit/contract";
-import Link from "next/link";
 import { Badge, PageHeader, ui } from "../../ui";
 import { Act } from "../act";
+import { PageLink } from "../page-link";
 import { retryRefund } from "./actions";
 
 // Money's pages (Money flow; X2), each its own address and its own link in the side nav (nav.ts), with no tab strip
@@ -69,14 +69,14 @@ export function RefundTable({ rows, retry }: { rows: RefundRow[]; retry?: boolea
             <td>{f.reason}</td>
             <td>{f.attempts}</td>
             <td>
-              <Link href={`/money/payments/${f.paymentId}`} prefetch={false}>
+              <PageLink page="payments" href={`/money/payments/${f.paymentId}`}>
                 {f.razorpayPaymentId ?? "Open"}
-              </Link>
+              </PageLink>
             </td>
             <td>{when(f.createdAt)}</td>
             {retry && (
               <td>
-                <Act label="Send again" action={retryRefund} hidden={{ id: f.id }} who="Everyone with Money sees this" />
+                <Act label="Send again" action={retryRefund} hidden={{ id: f.id }} who="Everyone with Refunds sees this" />
               </td>
             )}
           </tr>

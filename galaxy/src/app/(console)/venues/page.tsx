@@ -1,9 +1,9 @@
 import type { StaffVenue, StaffVenues } from "@orbit/contract";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../api";
 import { Alert, Badge, Container, PageHeader, phone, ui } from "../../ui";
+import { PageLink } from "../page-link";
 import { time } from "../requests/status";
 
 // Venues (X9; API: GET /galaxy/venues), for holders of Hosts: every Venue host, A to Z. An approved venue request makes
@@ -59,10 +59,9 @@ async function Body() {
               return (
                 <tr key={host.id}>
                   <td>
-                    {/* No prefetch: opening a host's page is written to the audit log. */}
-                    <Link href={`/hosts/${host.id}`} prefetch={false}>
+                    <PageLink page="hosts" href={`/hosts/${host.id}`}>
                       {host.name}
-                    </Link>
+                    </PageLink>
                   </td>
                   <td>
                     <VenueBadge {...v} />

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { me, read } from "../../../api";
 import { HostStatus } from "../hosts/status";
+import { PageLink } from "../page-link";
 import { Alert, Container, day, PageHeader, Pages, ui } from "../../ui";
 
 // Team members (Galaxy flow, Hosts; API: GET /galaxy/teams), for holders of Hosts and events: everyone on a host's
@@ -60,9 +61,9 @@ async function List({ searchParams }: Pick<PageProps<"/teams">, "searchParams">)
                   )}
                 </td>
                 <td>
-                  <Link href={`/hosts/${s.hostId}`} prefetch={false}>
+                  <PageLink page="hosts" href={`/hosts/${s.hostId}`}>
                     {s.host}
-                  </Link>
+                  </PageLink>
                 </td>
                 <td>
                   {s.role[0]!.toUpperCase() + s.role.slice(1)}

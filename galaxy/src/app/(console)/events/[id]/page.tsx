@@ -1,10 +1,10 @@
 import { categories, type ContentAdmin, type StaffEvent, type StaffLineup, type StaffPerson } from "@orbit/contract";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { galaxy, read } from "../../../../api";
 import { Alert, Container, PageHeader, Pairs, ui } from "../../../ui";
 import { Act } from "../../act";
+import { PageLink } from "../../page-link";
 import { cancelEvent, unpublishEvent } from "../../actions";
 import { time } from "../../requests/status";
 import { KindDetails } from "../details";
@@ -58,7 +58,7 @@ async function Event({ params, searchParams }: Pick<PageProps<"/events/[id]">, "
         <Pairs
           pairs={[
             ["Status", <EventBadge key="s" status={e.status} />],
-            ["Host", <Link key="h" href={`/hosts/${host.id}`} prefetch={false}>{host.name}</Link>],
+            ["Host", <PageLink key="h" page="hosts" href={`/hosts/${host.id}`}>{host.name}</PageLink>],
             ["Category", categories.find((c) => c.slug === e.category)?.label ?? e.category],
             ["Starts", e.startsAt && time(e.startsAt)],
             ["Ends", e.endsAt && time(e.endsAt)],

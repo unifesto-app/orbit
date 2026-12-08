@@ -82,8 +82,9 @@ export const Team = z.object({
 export type Team = z.infer<typeof Team>;
 // `demo`: the HQ app's App Review account (api/src/auth/review.ts). It looks like staff so the hq app shows Home, and
 // holds nothing: every staff route answers it a fixed sample or 404 (api/src/auth/review-demo.ts). Galaxy refuses it.
-// `pages`: plain text, so an older app still reads a page added later. `features`: for HQ builds from before pages.
-export const Staff = z.object({ owner: z.boolean(), pages: z.array(z.string()), features: z.array(StaffFeature), confirmed: z.boolean(), demo: z.boolean().optional() });
+// `pages`: plain text, so an older app still reads a page added later; none in an account saved before pages, until the
+// app reads /me again. `features`: for HQ builds from before pages.
+export const Staff = z.object({ owner: z.boolean(), pages: z.array(z.string()).default([]), features: z.array(StaffFeature), confirmed: z.boolean(), demo: z.boolean().optional() });
 export type Staff = z.infer<typeof Staff>;
 export const Roles = z.object({ teams: z.array(Team), staff: Staff.nullable() });
 export type Roles = z.infer<typeof Roles>;

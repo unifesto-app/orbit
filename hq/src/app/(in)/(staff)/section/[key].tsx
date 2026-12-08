@@ -1,4 +1,4 @@
-import type { AnalyticsStats, DashboardStats } from '@orbit/contract';
+import { type AnalyticsStats, type DashboardStats, hasPage } from '@orbit/contract';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
 import { color, font, space, stoneAt } from '@orbit/mobile/theme';
@@ -40,7 +40,9 @@ export default function SectionScreen() {
     });
   };
   const { data, error, reload } = useLoad<DashboardStats>(shown && me ? `dashboard|${me.id}` : null, read('/galaxy/dashboard'));
-  const more = useLoad<AnalyticsStats>(shown && me && k === 'insights' ? `analytics|${me.id}` : null, read('/galaxy/analytics'));
+  // The by-day numbers are Analytics': someone with Website alone reads only the Dashboard.
+  const byDay = k === 'insights' && hasPage(me?.staff, 'analytics');
+  const more = useLoad<AnalyticsStats>(shown && me && byDay ? `analytics|${me.id}` : null, read('/galaxy/analytics'));
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   if (!build || !shown || !me) {
     return (
@@ -51,12 +53,12 @@ export default function SectionScreen() {
     );
   }
   // Insights fills in once: the spinner stays until the analytics read has answered too, whichever way it went.
-  const ready = data && !(k === 'insights' && more.loading);
+  const ready = data && !(byDay && more.loading);
   const model = ready ? build(data, more.data) : null;
   const refresh = () => {
     setPulled(true);
     reload();
-    if (k === 'insights') more.reload();
+    if (byDay) more.reload();
   };
   return (
     <ScrollView

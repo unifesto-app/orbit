@@ -14,7 +14,7 @@ import { kindColumns } from "./rules.ts";
 // Galaxy's Events (X1), for holders of Hosts: every host's events, one with its tickets, and staff's two moves on a
 // published one: back to draft while nobody has booked, or cancel with a reason (the host's own cancel, `cancelling`, paid
 // tickets refunded in full).
-// Each move is logged and told to the host's Admins and every holder of Hosts, as the host tools do (`sayStaff`). Staff never act on
+// Each move is logged and told to the host's Admins and every holder of Events, as the host tools do (`sayStaff`). Staff never act on
 // a host they're on (Roles flow).
 
 type Deps = { db: Db; notify: Notify; secret: string; now?: () => number; razorpay?: Razorpay };
@@ -28,12 +28,12 @@ const ownHost = (c: Context) =>
 export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
-  const hostsOnly = requirePage(db, now, "events");
+  const eventsOnly = requirePage(db, now, "events");
   const at = () => new Date(now());
 
   // GET /galaxy/events?status=&host=&q=&page=: newest first, each with its host and confirmed tickets. `q` (2+) is a
   // title, any part of it, or an exact slug; not logged, as the host search isn't.
-  app.get("/galaxy/events", auth, hostsOnly, async (c) => {
+  app.get("/galaxy/events", auth, eventsOnly, async (c) => {
     const status = c.req.query("status"), host = c.req.query("host"), q = (c.req.query("q") ?? "").trim();
     if (status && !EventStatus.safeParse(status).success) return invalid(c);
     if (host && !isUuid(host)) return invalid(c);
@@ -66,7 +66,7 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
   });
 
   // GET /galaxy/events/:id
-  app.get("/galaxy/events/:id", auth, hostsOnly, async (c) => {
+  app.get("/galaxy/events/:id", auth, eventsOnly, async (c) => {
     const id = c.req.param("id");
     const [row] = isUuid(id) ? await db.select().from(events).innerJoin(hosts, eq(hosts.id, events.hostId)).where(eq(events.id, id)) : [];
     if (!row) return nothing(c);
@@ -102,13 +102,13 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
     });
     if (done instanceof Response) return done;
     const [h] = await db.select({ name: hosts.name, visibility: hosts.visibility }).from(hosts).where(eq(hosts.id, done.hostId));
-    await sayStaff(db, notify, at(), { id: done.hostId, name: h!.name }, "eventTakenDown", { eventId: id, title: done.title, action, reason }, action, reason, actor);
+    await sayStaff(db, notify, at(), { id: done.hostId, name: h!.name }, "eventTakenDown", { eventId: id, title: done.title, action, reason }, action, reason, actor, "events");
     return c.json(toTeamEvent(done, h!.visibility));
   };
 
   // POST /galaxy/events/:id/unpublish: published back to draft, only while it has never had a booking (a cancelled one
   // included: its holder has a ticket for an event that was live). Its first publish time is kept, as a republish keeps it.
-  app.post("/galaxy/events/:id/unpublish", auth, hostsOnly, async (c) => {
+  app.post("/galaxy/events/:id/unpublish", auth, eventsOnly, async (c) => {
     const b = await parse(c, StaffReason);
     if (!b) return invalid(c);
     return act(c, "events.unpublish", b.reason, async (tx, cur) => {
@@ -120,7 +120,7 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
   });
 
   // POST /galaxy/events/:id/cancel: as the host's own cancel, with staff as who cancelled it.
-  app.post("/galaxy/events/:id/cancel", auth, hostsOnly, async (c) => {
+  app.post("/galaxy/events/:id/cancel", auth, eventsOnly, async (c) => {
     const b = await parse(c, CancelEvent);
     if (!b) return invalid(c);
     let back: string[] = [];
@@ -136,7 +136,7 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
 
   // PATCH /galaxy/events/:id/details: what the category's page shows, the meetup's inRoom switch (start lock or not:
   // staff fix what hosts can't) and the age, merged as the host's PATCH does (kindColumns). Page content, so no reason and nobody told; the audit row keeps what was sent.
-  app.patch("/galaxy/events/:id/details", auth, hostsOnly, async (c) => {
+  app.patch("/galaxy/events/:id/details", auth, eventsOnly, async (c) => {
     const b = await parse(c, EditEventDetails);
     if (!b) return invalid(c);
     const id = c.req.param("id");

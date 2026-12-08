@@ -46,7 +46,8 @@ function RoleFields({ role }: { role?: StaffRole }) {
         Name
         <input className={ui.input} name="name" required maxLength={60} defaultValue={role?.name} />
       </label>
-      <PagesField held={role?.permissions} />
+      {/* Keyed by the pages, so a saved edit shows the role as it now is. */}
+      <PagesField key={role?.permissions.join()} held={role?.permissions} />
     </>
   );
 }

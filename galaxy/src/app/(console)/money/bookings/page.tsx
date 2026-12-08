@@ -30,5 +30,5 @@ async function Body() {
   if (!pages.includes("bookings")) notFound();
   const b = await read<StaffBooking[]>("/galaxy/bookings");
   const first = b.ok ? { person: "", event: "", bookings: b.data } : { person: "", event: "", error: b.error.message };
-  return <BookingSearch people={pages.includes("users")} first={first} />;
+  return <BookingSearch people={pages.includes("users")} payments={pages.includes("payments")} first={first} />;
 }

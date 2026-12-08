@@ -4,7 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import {
   CheckAccount, type EventEarnings, type FailedWebhook, type HostFees, NewPayout, PAYMENT_STATUSES, type PaymentDetail, type PaymentList, type PaymentRow,
   MoneyReason, PayoutPaid, type Payouts, readPhone, type RefundQueue, type RefundRow, SetFees, type StaffBooking, type StaffPayoutAccount, StaffRefund,
-  type VenueEarnings, FEATURE_PAGES, type StaffPage,
+  type VenueEarnings, type StaffPage,
 } from "@orbit/contract";
 import { alias } from "drizzle-orm/pg-core";
 import type { Deps } from "../auth/routes.ts";
@@ -196,11 +196,11 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   const staff = (p: StaffPage) => [signedIn(db, secret, now), requirePage(db, now, p)] as const;
   const cap = bodyLimit({ maxSize: 8 * 1024, onError: (c) => invalid(c) });
   const at = () => new Date(now());
-  // The audit row with the change, and the email to every holder of Money after.
+  // The audit row with the change, and the email after to every holder of the page it was done on.
   const logged = (tx: Tx, actorId: string, action: string, reason: string, data: Record<string, unknown>, targetHost?: string) =>
     tx.insert(auditLog).values({ actorId, action, reason, data, targetHost, at: at() });
-  const tellMoney = async (action: string, reason: string, by: string) =>
-    tell(notify, await holdersOf(db, FEATURE_PAGES.money, at()), "staffRiskyAction", { action, reason, by });
+  const tellMoney = async (page: StaffPage, action: string, reason: string, by: string) =>
+    tell(notify, await holdersOf(db, [page], at()), "staffRiskyAction", { action, reason, by });
 
   const named = (q = db) =>
     q
@@ -283,7 +283,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     });
     if (made instanceof Response) return made;
     await sendRefund(db, rz, notify, made, now(), true);
-    await tellMoney("money.refund", b.reason, actorId);
+    await tellMoney("payments", "money.refund", b.reason, actorId);
     const [r] = await refundsWhere(db, eq(refunds.id, made));
     return c.json(r, 201);
   });
@@ -327,7 +327,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       return had ? fail(c, 409, "notFailed", "Only a failed refund not being sent right now can be sent again.") : fail(c, 404, "notFound", "There's nothing here.");
     }
     await sendRefund(db, rz, notify, id, now());
-    await tellMoney("money.refund.retry", b.reason, c.var.actor.id);
+    await tellMoney("refunds", "money.refund.retry", b.reason, c.var.actor.id);
     return c.json((await refundsWhere(db, eq(refunds.id, id)))[0]);
   });
 
@@ -376,7 +376,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       return o;
     });
     if (done instanceof Response) return done;
-    await tellMoney("money.payout.create", b.reason, actorId);
+    await tellMoney("payouts", "money.payout.create", b.reason, actorId);
     return c.json({ id: done.id }, 201);
   });
 
@@ -427,7 +427,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     if (o === "unverified") return fail(c, 409, "accountNotVerified", "This host's bank account isn't verified. Check it on Accounts first.");
     if (o === "short") return fail(c, 409, "short", "Refunds since this ask leave less than its amount. Cancel it and pay what's available.");
     await tell(notify, await adminsOf(db, o.hostId), "payoutPaid", { hostId: o.hostId, amountPaise: o.amountPaise, utr: b.utr.toUpperCase() });
-    await tellMoney("money.payout.paid", reason, c.var.actor.id);
+    await tellMoney("payouts", "money.payout.paid", reason, c.var.actor.id);
     return c.json({ ok: true });
   });
 
@@ -442,7 +442,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     if (o === "notOpen") return fail(c, 409, "notOpen", "Only a requested payout can be cancelled.");
     if (typeof o === "string") throw new Error(o); // only paid checks the account and the amount
     await tell(notify, await adminsOf(db, o.hostId), "payoutCancelled", { hostId: o.hostId, amountPaise: o.amountPaise, reason: b.reason });
-    await tellMoney("money.payout.cancel", b.reason, c.var.actor.id);
+    await tellMoney("payouts", "money.payout.cancel", b.reason, c.var.actor.id);
     return c.json({ ok: true });
   });
 
@@ -492,7 +492,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       if (done instanceof Response) return done;
       const [h] = await db.select({ name: hosts.name }).from(hosts).where(eq(hosts.id, id));
       await tell(notify, await adminsOf(db, id), "bankChecked", { hostId: id, hostName: h!.name, state, reason: action === "reject" ? b.reason : null });
-      await tellMoney(`money.account.${action}`, b.reason, actorId);
+      await tellMoney("payout-accounts", `money.account.${action}`, b.reason, actorId);
       return c.json({ ok: true });
     });
 
@@ -521,7 +521,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     });
     if (!h) return fail(c, 404, "notFound", "There's nothing here.");
     await tell(notify, await adminsOf(db, h.id), "feeChange", { hostId: h.id, hostName: h.name, plan: b.plan, feeIncluded: b.feeIncluded });
-    await tellMoney("money.fees", b.reason, actorId);
+    await tellMoney("fees", "money.fees", b.reason, actorId);
     return c.json({ ok: true });
   });
 
@@ -607,7 +607,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     // After the answer; a refund that doesn't go is the poller's after 15 minutes.
     if (rz && done.length)
       void Promise.all(done.map((r) => sendRefund(db, rz, notify, r, now(), true))).catch(() => console.error("[refunds] after booking cancel", done.join(",")));
-    await tellMoney("bookings.cancel", b.reason, actorId);
+    await tellMoney("bookings", "bookings.cancel", b.reason, actorId);
     return c.json({ ok: true, refunded: done.length > 0 });
   });
 

@@ -69,6 +69,8 @@ export async function dashboardOf(db: Db, actor: Actor, user: User, at: number):
     body.events = await one(
       sql`select (count(*) filter (where status = 'published' and starts_at >= ${ts(at)}))::int as upcoming, (count(*) filter (where published_at >= ${week}))::int as week, (count(*) filter (where status = 'draft'))::int as drafts, (count(*) filter (where status = 'cancelled'))::int as cancelled from events`,
     );
+  }
+  if (has("bookings") || has("check-in")) {
     // As Analytics counts them (analytics.ts): confirmed ticket bookings, and the 30-day check-in rate.
     const b = await bookingDays(db, at);
     body.bookings = { week: b.week, prevWeek: b.prevWeek, checkInRate: (await checkInCounts(db, at)).rate, today: b.today, days: b.days };

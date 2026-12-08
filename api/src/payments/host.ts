@@ -1,7 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { AskPayout, bankName, FEATURE_PAGES, type HostMoney, type PayoutAccount, SetPayoutAccount } from "@orbit/contract";
+import { AskPayout, bankName, type HostMoney, type PayoutAccount, SetPayoutAccount } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
 import { auditLog, events, payoutAccounts, payouts, users, venues } from "../db/schema.ts";
 import { type Env, fail, invalid, parse, signedIn } from "../http.ts";
@@ -32,8 +32,9 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
     const t = await teamOf(db, c.req.param("id")!, c.var.user.id);
     return t?.mine.role === "admin" ? t.host : null;
   };
+  // A host's payout account waiting to be checked: holders of Payout accounts, who check it.
   const tellMoney = async (action: string, reason: string, by: string) =>
-    tell(notify, await holdersOf(db, FEATURE_PAGES.money, at()), "staffRiskyAction", { action, reason, by });
+    tell(notify, await holdersOf(db, ["payout-accounts"], at()), "staffRiskyAction", { action, reason, by });
 
   // GET /hosts/:id/money: the fee plan, the account (masked), each event's earnings, a Venue's slot money, and the
   // last 100 payouts.

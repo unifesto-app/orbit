@@ -5,6 +5,7 @@ import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../../api";
 import { Alert, Container, PageHeader, Pairs, phone, ui } from "../../../ui";
 import { Act } from "../../act";
+import { PageLink } from "../../page-link";
 import { approveRequest, askChanges, declineRequest } from "../../actions";
 import { RequestBadge, time } from "../status";
 
@@ -44,7 +45,7 @@ async function Request({ params }: Pick<PageProps<"/requests/[id]">, "params">) 
   ];
   if (q.note) pairs.push(["Reason given", q.note]);
   // No prefetch: opening a host's page is written to the audit log.
-  if (q.hostId) pairs.push(["Host", <Link key="h" href={`/hosts/${q.hostId}`} prefetch={false}>Open the new host</Link>]);
+  if (q.hostId) pairs.push(["Host", <PageLink key="h" page="hosts" href={`/hosts/${q.hostId}`}>Open the new host</PageLink>]);
 
   return (
     <div className={ui.page}>
