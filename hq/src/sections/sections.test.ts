@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { DashboardStats, Staff } from '@orbit/contract';
+import { type DashboardStats, FEATURE_PAGES, type Staff } from '@orbit/contract';
 
 import { community } from './community.ts';
 import { company, pairDays } from './company.ts';
@@ -22,7 +22,7 @@ const full: DashboardStats = {
   waiting: { requests: 3, support: 5, reports: 2, refunds: 1, payouts: 2, payoutAccounts: 1, tickets: 4, papers: 0 },
 };
 
-const owner: Staff = { owner: true, features: [], confirmed: true };
+const owner: Staff = { owner: true, pages: [], features: [], confirmed: true };
 
 test('Community from a full answer', () => {
   const m = community(full);
@@ -172,7 +172,7 @@ test('pages follow navFor: only what the person opens, in order, with values', (
     { label: 'Reports', href: '/reports', value: '2 open' },
     { label: 'Rooms', href: '/rooms' },
   ]);
-  const queues: Staff = { owner: false, features: ['queues'], confirmed: true };
+  const queues: Staff = { owner: false, pages: [...FEATURE_PAGES.queues], features: ['queues'], confirmed: true };
   assert.deepEqual(
     pagesFor('community', queues, community(full))?.map((p) => p.label),
     ['Support', 'Reports', 'Rooms'],
@@ -224,7 +224,7 @@ test('Content: a quiet week, and no sends block', () => {
   assert.equal(none.hero, undefined);
   assert.equal(none.graph, undefined);
   assert.deepEqual(none.pages, {});
-  const people: Staff = { owner: false, features: ['people'], confirmed: true }; // no Platform: just the pages
+  const people: Staff = { owner: false, pages: [...FEATURE_PAGES.people], features: ['people'], confirmed: true }; // no Platform: just the pages
   assert.deepEqual(pagesFor('content', people, none), [{ label: 'Notifications', href: '/notifications' }]);
 });
 

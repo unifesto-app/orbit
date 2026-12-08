@@ -1,6 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { eq } from "drizzle-orm";
+import { STAFF_PAGES } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
 import { activity, activityDays, hosts, legalAcceptances, staffGrants, stations, teamRoles, users, venues } from "../db/schema.ts";
 import { activeCounts, sweepActivity } from "../analytics.ts";
@@ -86,7 +87,7 @@ test("HQ's review account: its own phone and name, the terms, no host, and staff
   assert.equal(h.me.name, "App Review HQ");
   assert.equal(h.me.dob, "1990-01-01");
   assert.deepEqual(h.me.teams, []);
-  assert.deepEqual(h.me.staff, { owner: false, features: ["people", "hosts", "queues", "money", "platform", "staff"], confirmed: true, demo: true });
+  assert.deepEqual(h.me.staff, { owner: false, pages: [...STAFF_PAGES], features: ["people", "hosts", "queues", "money", "platform", "staff"], confirmed: true, demo: true });
   const [u] = await t.db.select().from(users).where(eq(users.id, h.me.id));
   assert.equal(u!.review, "hq");
   assert.equal(u!.platformOwner, false);

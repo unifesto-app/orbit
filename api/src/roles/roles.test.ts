@@ -601,28 +601,29 @@ test("roles: only the platform owner makes, edits and retires them; holders of S
   const owner = await join(), s = await join(), nobody = await join();
   await makeOwner(owner);
   await give(s, "staff");
-  const body = { name: "Support", permissions: ["queues"], reason: "new team" };
+  const body = { name: "Support", permissions: ["support"], reason: "new team" };
   const logged = async () => (await t.db.select().from(auditLog)).length;
   const before = await logged();
   const no = await as(s)("POST", "/galaxy/staff/roles", body);
   assert.equal(no.status, 403);
   assert.equal(no.body.error, "notOwner");
-  const made = await as(owner)("POST", "/galaxy/staff/roles", { ...body, permissions: ["queues", "people", "queues"] });
+  const made = await as(owner)("POST", "/galaxy/staff/roles", { ...body, permissions: ["support", "users", "support"] });
   assert.equal(made.status, 201);
-  assert.deepEqual(made.body.permissions, ["people", "queues"]); // once each, in STAFF_FEATURES order
+  assert.deepEqual(made.body.permissions, ["users", "support"]); // once each, in STAFF_PAGES order
   const id = made.body.id;
-  for (const b of [{ name: "Support desk", permissions: ["queues"], reason: "rename it" }, { retire: true, reason: "not needed" }]) {
+  for (const b of [{ name: "Support desk", permissions: ["support"], reason: "rename it" }, { retire: true, reason: "not needed" }]) {
     const r = await as(s)("PATCH", `/galaxy/staff/roles/${id}`, b);
     assert.equal(r.status, 403);
     assert.equal(r.body.error, "notOwner");
   }
   const list = await as(s)("GET", "/galaxy/staff/roles");
   assert.equal(list.status, 200);
-  assert.deepEqual(list.body.find((r: { id: string }) => r.id === id), { id, name: "Support", permissions: ["people", "queues"], holders: 0 });
+  assert.deepEqual(list.body.find((r: { id: string }) => r.id === id), { id, name: "Support", permissions: ["users", "support"], holders: 0 });
   assert.ok(list.body.some((r: { name: string }) => r.name === "Hosts and events")); // a starter role
   for (const [m, path] of [["GET", "/galaxy/staff/roles"], ["POST", "/galaxy/staff/roles"], ["PATCH", `/galaxy/staff/roles/${id}`]])
     assert.equal((await as(nobody)(m!, path!, m === "GET" ? undefined : body)).status, 404);
-  for (const bad of [{ ...body, permissions: [] }, { ...body, permissions: ["root"] }, { ...body, name: " " }, { name: "X", permissions: ["people"] }])
+  // A feature name from before pages isn't a page.
+  for (const bad of [{ ...body, permissions: [] }, { ...body, permissions: ["root"] }, { ...body, permissions: ["people"] }, { ...body, name: " " }, { name: "X", permissions: ["users"] }])
     assert.equal((await as(owner)("POST", "/galaxy/staff/roles", bad)).status, 400);
   const dup = await as(owner)("POST", "/galaxy/staff/roles", { ...body, name: " SUPPORT " });
   assert.equal(dup.status, 409);
@@ -630,7 +631,7 @@ test("roles: only the platform owner makes, edits and retires them; holders of S
   // Only the create was logged, with its before and after, and everyone with Staff was told.
   assert.equal((await logged()) - before, 1);
   const [row] = (await audits("staff.role.create")).filter((a) => roleIdOf(a) === id);
-  assert.deepEqual(row!.data, { roleId: id, before: null, after: { name: "Support", permissions: ["people", "queues"] } });
+  assert.deepEqual(row!.data, { roleId: id, before: null, after: { name: "Support", permissions: ["users", "support"] } });
   assert.equal(row!.reason, "new team");
   assert.ok(t.notices.some((n) => n.kind === "staffRiskyAction" && (n.data as any).action === "staff.role.create" && (n.to as any).userId === s.me.id));
 });
@@ -641,19 +642,20 @@ test("roles: an edit reaches every holder on their next request; a retired role 
   const r = await role(owner, "Ops", ["hosts"]);
   assert.equal((await as(owner)("POST", "/galaxy/staff/grants", { userId: a.me.id, roleIds: [r.id], reason: "joins ops" })).status, 201);
   assert.equal((await as(owner)("POST", "/galaxy/staff/grants", { userId: b.me.id, roleIds: [r.id], reason: "joins ops" })).status, 201);
-  // /me keeps its shape: the permissions, never the roles.
-  for (const u of [a, b]) assert.deepEqual((await me(u)).staff, { owner: false, features: ["hosts"], confirmed: true });
+  // /me keeps its shape: the pages (and the features older HQ builds read), never the roles.
+  for (const u of [a, b]) assert.deepEqual((await me(u)).staff, { owner: false, pages: ["hosts"], features: ["hosts"], confirmed: true });
   assert.equal((await as(a)("GET", "/galaxy/people")).status, 404);
   const grants = (await as(owner)("GET", "/galaxy/staff")).body.filter((g: { userId: string }) => g.userId === a.me.id);
   assert.deepEqual(grants.map((g: { role: unknown; status: string }) => [g.role, g.status]), [[{ id: r.id, name: "Ops", permissions: ["hosts"] }, "active"]]);
 
-  const e = await as(owner)("PATCH", `/galaxy/staff/roles/${r.id}`, { name: "Operations", permissions: ["people", "hosts"], reason: "ops answers people" });
+  const e = await as(owner)("PATCH", `/galaxy/staff/roles/${r.id}`, { name: "Operations", permissions: ["users", "hosts"], reason: "ops answers people" });
   assert.equal(e.status, 200);
-  assert.deepEqual(e.body, { id: r.id, name: "Operations", permissions: ["people", "hosts"], holders: 2 });
+  assert.deepEqual(e.body, { id: r.id, name: "Operations", permissions: ["users", "hosts"], holders: 2 });
+  for (const u of [a, b]) assert.deepEqual((await me(u)).staff.pages, ["users", "hosts"]);
   for (const u of [a, b]) assert.deepEqual((await me(u)).staff.features, ["people", "hosts"]);
   assert.equal((await as(a)("GET", "/galaxy/people")).status, 200);
   const [edit] = (await audits("staff.role.edit")).filter((x) => roleIdOf(x) === r.id);
-  assert.deepEqual(edit!.data, { roleId: r.id, before: { name: "Ops", permissions: ["hosts"] }, after: { name: "Operations", permissions: ["people", "hosts"] }, alsoEnded: [] });
+  assert.deepEqual(edit!.data, { roleId: r.id, before: { name: "Ops", permissions: ["hosts"] }, after: { name: "Operations", permissions: ["users", "hosts"] }, alsoEnded: [] });
 
   // Retired with holders (only by hand: the API refuses it), it gives them nothing at once.
   await t.db.update(staffRoles).set({ endedAt: new Date(t.now()) }).where(eq(staffRoles.id, r.id));
@@ -672,7 +674,7 @@ test("roles: retiring waits until nobody holds it, waiting or started; the name 
   const owner = await join(), s = await join(), x = await join(), y = await join();
   await makeOwner(owner);
   await give(s, "staff");
-  const r = await role(owner, "Finance", ["money"]);
+  const r = await role(owner, "Finance", ["payments"]);
   const w = await as(s)("POST", "/galaxy/staff/grants", { userId: x.me.id, roleIds: [r.id], reason: "joins finance" });
   assert.equal(w.body[0].status, "waitingConfirm");
   const retire = () => as(owner)("PATCH", `/galaxy/staff/roles/${r.id}`, { retire: true, reason: "folded into ops" });
@@ -688,18 +690,18 @@ test("roles: retiring waits until nobody holds it, waiting or started; the name 
   const ok = await retire();
   assert.equal(ok.status, 200);
   const [row] = (await audits("staff.role.retire")).filter((z) => roleIdOf(z) === r.id);
-  assert.deepEqual(row!.data, { roleId: r.id, before: { name: "Finance", permissions: ["money"] }, after: null, alsoEnded: [] });
+  assert.deepEqual(row!.data, { roleId: r.id, before: { name: "Finance", permissions: ["payments"] }, after: null, alsoEnded: [] });
   assert.equal((await retire()).body.error, "notOpen");
   const g = await as(owner)("POST", "/galaxy/staff/grants", { userId: y.me.id, roleIds: [r.id], reason: "joins finance" });
   assert.equal(g.body.error, "noRole");
-  await role(owner, "finance", ["money", "people"]); // a retired role's name can be used again
+  await role(owner, "finance", ["payments", "users"]); // a retired role's name can be used again
 });
 
 test("roles: two roles sharing a permission; ending one keeps it", async () => {
   const owner = await join(), p = await join();
   await makeOwner(owner);
-  const desk = await role(owner, "Support desk", ["people", "queues"]);
-  const safety = await role(owner, "Safety", ["queues"]);
+  const desk = await role(owner, "Support desk", ["users", "support"]);
+  const safety = await role(owner, "Safety", ["support"]);
   const g = await as(owner)("POST", "/galaxy/staff/grants", { userId: p.me.id, roleIds: [desk.id, safety.id, desk.id], reason: "support lead" });
   assert.equal(g.status, 201);
   assert.equal(g.body.length, 2); // one grant per role
@@ -713,7 +715,7 @@ test("roles: two roles sharing a permission; ending one keeps it", async () => {
   const ended = t.notices.find((n) => n.kind === "staffGrantEnded" && (n.data as { userId: string }).userId === p.me.id)!;
   assert.equal((ended.data as { role: string }).role, "Support desk");
   const [end] = (await audits("staff.end")).filter((a) => a.targetUser === p.me.id);
-  assert.deepEqual((end!.data as { role: unknown }).role, { id: desk.id, name: "Support desk", permissions: ["people", "queues"] });
+  assert.deepEqual((end!.data as { role: unknown }).role, { id: desk.id, name: "Support desk", permissions: ["users", "support"] });
   // The same role again while one is open: refused.
   const again = await as(owner)("POST", "/galaxy/staff/grants", { userId: p.me.id, roleIds: [safety.id], reason: "again" });
   assert.equal(again.status, 409);
@@ -725,7 +727,7 @@ test("roles: losing Staff takes waiting adds only once no role gives Staff", asy
   await makeOwner(owner);
   await give(y, "staff");
   await give(w, "staff");
-  const leads = await role(owner, "Leads", ["people", "staff"]);
+  const leads = await role(owner, "Leads", ["users", "staff"]);
   await give(x, "staff");
   await hold(x, leads.id);
   const first = await as(x)("POST", "/galaxy/staff/grants", { userId: z.me.id, roleIds: [t.roles.hosts], reason: "for the team" });
@@ -743,7 +745,7 @@ test("roles: losing Staff takes waiting adds only once no role gives Staff", asy
   await hold(v, gate.id);
   const third = await as(v)("POST", "/galaxy/staff/grants", { userId: z.me.id, roleIds: [t.roles.money], reason: "for the team" });
   assert.equal(third.body[0].status, "waitingConfirm");
-  assert.equal((await as(owner)("PATCH", `/galaxy/staff/roles/${gate.id}`, { name: "Gatekeepers", permissions: ["people"], reason: "no more adds" })).status, 200);
+  assert.equal((await as(owner)("PATCH", `/galaxy/staff/roles/${gate.id}`, { name: "Gatekeepers", permissions: ["users"], reason: "no more adds" })).status, 200);
   assert.equal((await as(w)("POST", `/galaxy/staff/grants/${third.body[0].id}/confirm`, { reason: "checked it" })).status, 409);
   const [edit] = (await audits("staff.role.edit")).filter((a) => roleIdOf(a) === gate.id);
   assert.deepEqual((edit!.data as { alsoEnded: string[] }).alsoEnded, [third.body[0].id]);
@@ -754,15 +756,15 @@ test("roles: losing Staff takes waiting adds only once no role gives Staff", asy
 test("roles: refusals change nothing and write no audit row", async () => {
   const owner = await join(), p = await join();
   await makeOwner(owner);
-  const r = await role(owner, "Moderators", ["queues"]);
+  const r = await role(owner, "Moderators", ["support"]);
   assert.equal((await as(owner)("POST", "/galaxy/staff/grants", { userId: p.me.id, roleIds: [r.id], reason: "joins mods" })).status, 201);
-  const gone = await role(owner, "Old desk", ["queues"]);
+  const gone = await role(owner, "Old desk", ["support"]);
   assert.equal((await as(owner)("PATCH", `/galaxy/staff/roles/${gone.id}`, { retire: true, reason: "not needed" })).status, 200);
   const logged = async () => (await t.db.select().from(auditLog)).length;
   const before = await logged();
   const tries: [string, string, object, string][] = [
     ["PATCH", `/galaxy/staff/roles/${r.id}`, { retire: true, reason: "not needed" }, "inUse"],
-    ["PATCH", `/galaxy/staff/roles/${gone.id}`, { name: "Old desk", permissions: ["queues"], reason: "bring it back" }, "notOpen"],
+    ["PATCH", `/galaxy/staff/roles/${gone.id}`, { name: "Old desk", permissions: ["support"], reason: "bring it back" }, "notOpen"],
     ["POST", "/galaxy/staff/grants", { userId: p.me.id, roleIds: [gone.id], reason: "joins desk" }, "noRole"],
     ["POST", "/galaxy/staff/grants", { userId: p.me.id, roleIds: [t.roles.people, r.id], reason: "again" }, "hasRole"],
   ];
@@ -776,14 +778,14 @@ test("roles: a non-owner's add of a role with Staff and Money waits for a second
   await makeOwner(owner);
   await give(s, "staff");
   await give(s2, "staff");
-  const fin = await role(owner, "Finance leads", ["money", "staff"]);
+  const fin = await role(owner, "Finance leads", ["payments", "staff"]);
   const g = await as(s)("POST", "/galaxy/staff/grants", { userId: p.me.id, roleIds: [fin.id], reason: "runs finance" });
   assert.equal(g.body[0].status, "waitingConfirm");
   assert.equal((await me(p)).staff, null);
   assert.equal((await as(s2)("POST", `/galaxy/staff/grants/${g.body[0].id}/confirm`, { reason: "met them" })).status, 200);
   assert.deepEqual((await me(p)).staff.features, ["money", "staff"]);
   const [row] = (await audits("staff.confirm")).filter((a) => a.targetUser === p.me.id);
-  assert.deepEqual((row!.data as { role: unknown }).role, { id: fin.id, name: "Finance leads", permissions: ["money", "staff"] });
+  assert.deepEqual((row!.data as { role: unknown }).role, { id: fin.id, name: "Finance leads", permissions: ["payments", "staff"] });
 });
 
 test("roles: two changes at once that take someone's last Staff still take their waiting adds", async () => {
@@ -804,7 +806,7 @@ test("roles: two changes at once that take someone's last Staff still take their
       as(y1)("DELETE", `/galaxy/staff/grants/${g1}`, { reason: "removed for cause" }),
       i % 2
         ? as(y2)("DELETE", `/galaxy/staff/grants/${g2}`, { reason: "removed for cause" })
-        : as(owner)("PATCH", `/galaxy/staff/roles/${leads.id}`, { name: leads.name, permissions: ["people"], reason: "no more adds" }),
+        : as(owner)("PATCH", `/galaxy/staff/roles/${leads.id}`, { name: leads.name, permissions: ["users"], reason: "no more adds" }),
     ]);
     assert.deepEqual(rs.map((r) => r.status < 300), [true, true]);
     assert.ok(!(await me(x)).staff?.features.includes("staff"));
@@ -820,7 +822,7 @@ test("deletion: another holder of Staff through any role lets the platform owner
   await makeOwner(owner);
   const blocked = async () => (await as(owner)("GET", "/me/deletion", undefined)).body.blockers.some((b: { kind: string }) => b.kind === "onlyStaffHolder");
   assert.equal(await blocked(), true);
-  const both = await role(owner, "People and staff", ["people", "staff"]);
+  const both = await role(owner, "People and staff", ["users", "staff"]);
   await t.db.insert(staffGrants).values({ userId: waits.me.id, roleId: both.id, addedBy: owner.me.id, addedAt: new Date(t.now()) }); // not confirmed
   const old = await role(owner, "Old staff", ["staff", "hosts"]);
   await hold(retired, old.id);
@@ -828,4 +830,23 @@ test("deletion: another holder of Staff through any role lets the platform owner
   assert.equal(await blocked(), true);
   await hold(holds, both.id);
   assert.equal(await blocked(), false);
+});
+
+// Each page is its own permission (owner, 8 Dec 2026: "need each section/page access"): a role with one page of a
+// section reads that page's routes and none of its neighbours'.
+test("pages: a role opens only the pages it names, not the rest of their section", async () => {
+  const owner = await join(), a = await join();
+  await makeOwner(owner);
+  await hold(a, (await role(owner, "Refund desk", ["refunds", "teams", "venues"])).id);
+  assert.deepEqual((await me(a)).staff, { owner: false, pages: ["teams", "venues", "refunds"], features: ["hosts", "money"], confirmed: true });
+  const opens = ["/galaxy/money/refunds", "/galaxy/teams", "/galaxy/venues", "/galaxy/dashboard", "/galaxy/pm/board"];
+  const shut = ["/galaxy/money/payments", "/galaxy/money/payouts", "/galaxy/money/fees", "/galaxy/money/payout-accounts", "/galaxy/money/failed-webhooks",
+    "/galaxy/bookings", "/galaxy/hosts", "/galaxy/events", "/galaxy/slot-holds", "/galaxy/check-in", "/galaxy/event-requests", "/galaxy/people?q=abc",
+    "/galaxy/support", "/galaxy/analytics", "/galaxy/app-content", "/galaxy/staff", "/galaxy/documents"];
+  for (const path of opens) assert.equal((await as(a)("GET", path)).status, 200, path);
+  for (const path of shut) assert.equal((await as(a)("GET", path)).status, 404, path);
+  // The Dashboard sends only its pages' blocks: refunds waiting, no revenue (Payments) and no host numbers (Hosts).
+  const d = (await as(a)("GET", "/galaxy/dashboard")).body;
+  assert.ok(d.waiting && "refunds" in d.waiting && !("payouts" in d.waiting));
+  assert.ok(!d.revenue && !d.hosts && !d.people);
 });

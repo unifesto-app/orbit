@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
+import { FEATURE_PAGES, STAFF_FEATURES, STAFF_PAGES } from "@orbit/contract";
 import { connect, migrateDb } from "../db/index.ts";
 import { taken } from "../http.ts";
 
@@ -22,11 +23,14 @@ test("grants move from features to roles, and nobody's access changes", async ()
     cpSync(fileURLToPath(new URL("../../drizzle", import.meta.url)), dir, { recursive: true });
     const file = join(dir, "meta/_journal.json");
     const journal = JSON.parse(readFileSync(file, "utf8")) as { entries: { tag: string }[] };
-    const at = journal.entries.findIndex((e) => e.tag.endsWith("_staff_roles"));
-    assert.ok(at > 0);
-    journal.entries = journal.entries.slice(0, at);
-    writeFileSync(file, JSON.stringify(journal));
-    await migrate(db, { migrationsFolder: dir });
+    // Migrates the copy up to, not including, the migration named by `tag`.
+    const upTo = async (tag: string) => {
+      const at = journal.entries.findIndex((e) => e.tag.endsWith(tag));
+      assert.ok(at > 0, tag);
+      writeFileSync(file, JSON.stringify({ ...journal, entries: journal.entries.slice(0, at) }));
+      await migrate(db, { migrationsFolder: dir });
+    };
+    await upTo("_staff_roles");
 
     const rows = async <T,>(q: ReturnType<typeof sql>) => [...(await db.execute(q))] as T[];
     const [a, b, c] = (await rows<{ id: string }>(sql`insert into users (name) values ('A'), ('B'), ('C') returning id`)).map((r) => r.id);
@@ -51,7 +55,7 @@ test("grants move from features to roles, and nobody's access changes", async ()
     const grantsBefore = await rows<{ id: string; f: string; ended_at: Date | null; starts_at: Date | null }>(
       sql`select id, feature as f, ended_at, starts_at from staff_grants order by id`,
     );
-    await migrateDb(db);
+    await upTo("_staff_pages"); // features to pages is checked below
     const after = await rows(sql`select g.user_id, array_agg(distinct p order by p) from staff_grants g
       join staff_roles r on r.id = g.role_id, unnest(r.permissions) p
       where g.ended_at is null and g.starts_at <= now() group by 1 order by 1`);
@@ -76,6 +80,25 @@ test("grants move from features to roles, and nobody's access changes", async ()
     // Still one open grant per person per role.
     const open = (await rows<{ role_id: string }>(sql`select role_id from staff_grants where user_id = ${a} and ended_at is null limit 1`))[0]!.role_id;
     await assert.rejects(db.execute(sql`insert into staff_grants (user_id, role_id, added_by, added_at) values (${a}, ${open}, ${a}, now())`), (e) => taken(e));
+
+    // Features to pages (owner, 8 Dec 2026: "need each section/page access"): each role's features become the pages
+    // they opened in full, in STAFF_PAGES order, so each person opens the same pages as before.
+    await db.execute(sql`insert into staff_roles (name, permissions, created_by) values ('Desk', array['queues', 'people'], ${a})`);
+    const pagesBefore = await rows<{ user_id: string; fs: string[] }>(sql`select g.user_id, array_agg(distinct p order by p) as fs from staff_grants g
+      join staff_roles r on r.id = g.role_id, unnest(r.permissions) p where g.ended_at is null group by 1 order by 1`);
+    await migrateDb(db);
+    const pagesAfter = await rows<{ user_id: string; ps: string[] }>(sql`select g.user_id, array_agg(distinct p order by p) as ps from staff_grants g
+      join staff_roles r on r.id = g.role_id, unnest(r.permissions) p where g.ended_at is null group by 1 order by 1`);
+    const pagesOf = (fs: string[]) => STAFF_FEATURES.filter((f) => fs.includes(f)).flatMap((f) => FEATURE_PAGES[f]).sort();
+    assert.deepEqual(pagesAfter, pagesBefore.map((r) => ({ user_id: r.user_id, ps: pagesOf(r.fs) })));
+    const paged = await rows<{ name: string; permissions: string[] }>(sql`select name, permissions from staff_roles order by name`);
+    const starters = { "Hosts and events": "hosts", Money: "money", People: "people", Platform: "platform", Queues: "queues", Staff: "staff" } as const;
+    for (const r of paged) {
+      const want = r.name === "Desk" ? STAFF_PAGES.filter((p) => [...FEATURE_PAGES.people, ...FEATURE_PAGES.queues].includes(p)) : FEATURE_PAGES[starters[r.name as keyof typeof starters]];
+      assert.deepEqual(r.permissions, [...want], r.name);
+    }
+    // A feature is no longer a permission.
+    await assert.rejects(db.execute(sql`insert into staff_roles (name, permissions) values ('Old', array['people'])`));
   } finally {
     rmSync(dir, { recursive: true, force: true });
     await close();

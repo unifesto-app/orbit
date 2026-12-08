@@ -11,8 +11,8 @@ import {
   type NoticeKind,
   readPhone,
   SaveRole,
-  STAFF_FEATURES,
-  type StaffFeature,
+  STAFF_PAGES,
+  type StaffPage,
   type StaffInvite,
   StaffReason,
   StartHost,
@@ -23,7 +23,7 @@ import type { Db } from "../db/index.ts";
 import { auditLog, documents, hosts, hostSlugs, sessions, signatures, staffGrants, staffInvites, staffRoles, teamRoles, users } from "../db/schema.ts";
 import { contactOf, type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
 import {
-  activeFeatures,
+  activePages,
   actorOf,
   adminsOf,
   changeable,
@@ -36,7 +36,7 @@ import {
   lock,
   person,
   type StaffEnv,
-  requireFeature,
+  requirePage,
   teamOf as teamOf_,
   tell,
 } from "./access.ts";
@@ -137,7 +137,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
   const at = () => new Date(now());
   const audit = (tx: Tx, row: Omit<typeof auditLog.$inferInsert, "at">) => tx.insert(auditLog).values({ ...row, at: at() });
 
-  const holders = (f: StaffFeature) => holdersOf(db, f, at());
+  const holders = (p: StaffPage) => holdersOf(db, [p], at());
   const say = (ids: string[], kind: NoticeKind, data: Record<string, unknown>) => tell(notify, ids, kind, data);
 
   // ---------- Hosts and teams ----------
@@ -355,7 +355,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
   });
 
   // ---------- Galaxy: Platform › Staff ----------
-  const staffOnly = requireFeature(db, now, "staff");
+  const staffOnly = requirePage(db, now, "staff");
   const grantById = async (id: string) => {
     if (!isUuid(id)) return null;
     const [r] = await db
@@ -373,7 +373,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     const dropped: string[] = [];
     if (userIds.length) await lock(tx, userIds);
     for (const userId of userIds) {
-      if ((await activeFeatures(tx, userId, now())).includes("staff")) continue;
+      if ((await activePages(tx, userId, now())).includes("staff")) continue;
       const rows = await tx
         .update(staffGrants)
         .set({ endedAt: at(), endedBy: by })
@@ -853,15 +853,15 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
   });
 
   // ---------- Galaxy: People ----------
-  const peopleOnly = requireFeature(db, now, "people");
+  const peopleOnly = requirePage(db, now, "users");
   // Holders of Staff search too, to find who to give access to.
-  const peopleOrStaff = requireFeature(db, now, "people", "staff");
+  const peopleOrStaff = requirePage(db, now, "users", "staff");
   // GET /galaxy/people?q=: by exact phone or email, or by name; without q, every account, newest first (People only).
-  // Contacts show in full to holders of People, masked to holders of Staff alone. Every read is logged, by ids only.
+  // Contacts show in full to holders of Users, masked to holders of Staff alone. Every read is logged, by ids only.
   app.get("/galaxy/people", auth, peopleOrStaff, async (c) => {
-    const shown = holds(c.var.actor, "people") ? person : masked;
+    const shown = holds(c.var.actor, "users") ? person : masked;
     if (c.req.query("q") === undefined) {
-      if (!holds(c.var.actor, "people")) return refuse(c, "forbidden");
+      if (!holds(c.var.actor, "users")) return refuse(c, "forbidden");
       const { page, limit, offset } = listPage(c);
       const live = isNull(users.deletedAt); // a deleted account's row stays, scrubbed, for bookings and payments
       const rows = await db.select().from(users).where(live).orderBy(desc(users.createdAt), desc(users.id)).limit(limit).offset(offset);
@@ -875,7 +875,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
         .select({ n: count() })
         .from(auditLog)
         .where(and(eq(auditLog.actorId, c.var.actor.id), eq(auditLog.action, "people.list"), gte(auditLog.at, dayStart)));
-      if (today!.n % HEAVY_PAGES === 0) await say(await holders("people"), "staffHeavyPaging", { by: c.var.actor.id, pages: today!.n });
+      if (today!.n % HEAVY_PAGES === 0) await say(await holders("users"), "staffHeavyPaging", { by: c.var.actor.id, pages: today!.n });
       return c.json({ people: rows.map(person), total: total!.n, page, pageSize: limit });
     }
     const q = (c.req.query("q") ?? "").trim();
@@ -883,7 +883,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     const phone = readPhone(q);
     const exact = typeof phone === "string" && phone !== "abroad" ? eq(users.phone, phone) : q.includes("@") ? eq(users.email, q.toLowerCase()) : null;
     // Holders of Staff alone find someone to give access to by their exact number or email; browsing by name is People's.
-    if (!exact && !holds(c.var.actor, "people")) return fail(c, 400, "invalid", "Search by their exact phone number or email.");
+    if (!exact && !holds(c.var.actor, "users")) return fail(c, 400, "invalid", "Search by their exact phone number or email.");
     const where = exact ?? ilike(users.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`);
     const rows = await db.select().from(users).where(and(where, isNull(users.deletedAt))).limit(20);
     // Only ids are kept, never the phone or email typed, so a deleted person leaves no contact in the log.
@@ -900,7 +900,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     if (!u) return fail(c, 404, "notFound", "No account with that id.");
     // Staff access, and the staff.* rows in the history, are for holders of Staff, as the Staff page is.
     const seesStaff = holds(c.var.actor, "staff");
-    const staff = !seesStaff ? null : u.platformOwner ? [...STAFF_FEATURES] : await activeFeatures(db, u.id, now());
+    const staff = !seesStaff ? null : u.platformOwner ? [...STAFF_PAGES] : await activePages(db, u.id, now());
     const onHosts = await db
       .select({ id: hosts.id, slug: hosts.slug, name: hosts.name, status: hosts.status, ownerId: hosts.ownerId })
       .from(teamRoles)
@@ -980,7 +980,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
       return ids;
     });
     await notify({ to: { userId: target.id }, kind: "accountSuspended", data: { until: b.until, reason: b.reason } });
-    await say(await holders("people"), "staffRiskyAction", { action: "people.suspend", userId: target.id, reason: b.reason, by: c.var.actor.id });
+    await say(await holders("users"), "staffRiskyAction", { action: "people.suspend", userId: target.id, reason: b.reason, by: c.var.actor.id });
     return c.json({ id: target.id, suspended: true, hosts: held });
   });
 
@@ -1001,7 +1001,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     });
     await notify({ to: { userId: target.id }, kind: "accountLifted", data: {} });
     await tellWaiting(db, notify, target.id, at());
-    await say(await holders("people"), "staffRiskyAction", { action: "people.lift", userId: target.id, reason: b.reason, by: c.var.actor.id });
+    await say(await holders("users"), "staffRiskyAction", { action: "people.lift", userId: target.id, reason: b.reason, by: c.var.actor.id });
     return c.json({ id: target.id, suspended: false });
   });
 

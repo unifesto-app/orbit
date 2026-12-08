@@ -76,9 +76,11 @@ export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: 
 
   const deliver = (push?: Push) => runDeliveries({ db, mail, push, now: () => clock, unsubscribe: { secret, url: "https://api.test" } });
 
-  // The six one-permission roles the migration makes, by permission: tests give staff access with `roleId: t.roles.people`.
-  // One object for every app, as a second testApp in a file empties the database and makes them anew.
-  for (const r of await db.select().from(staffRoles).where(isNull(staffRoles.createdBy))) roles[r.permissions[0]!] = r.id;
+  // The six starter roles the migrations make, one per old feature and holding its pages (FEATURE_PAGES), by that
+  // feature: tests give staff access with `roleId: t.roles.people`. One object for every app, as a second testApp in a
+  // file empties the database and makes them anew.
+  const starters: Record<string, StaffFeature> = { People: "people", "Hosts and events": "hosts", Queues: "queues", Money: "money", Platform: "platform", Staff: "staff" };
+  for (const r of await db.select().from(staffRoles).where(isNull(staffRoles.createdBy))) roles[starters[r.name]!] = r.id;
 
   // A staff queue notice (HQ PR 17) as one person got it: HQ inbox rows, queued emails, and every deliveries row.
   const got = async (userId: string, kind: string) => {

@@ -4,7 +4,7 @@ import { StaffReason, type StaffSlotHolds, type StaffVenues } from "@orbit/contr
 import type { Deps } from "../auth/routes.ts";
 import { auditLog, hosts, slotAlerts, stationClaims, stations, users, venues } from "../db/schema.ts";
 import { fail, invalid, isUuid, parse, signedIn } from "../http.ts";
-import { holdersOf, requireFeature, type StaffEnv, tell } from "../roles/access.ts";
+import { holdersOf, requirePage, type StaffEnv, tell } from "../roles/access.ts";
 import { lockHold } from "./hold.ts";
 
 // Galaxy's Slot holds, for holders of Hosts (venues are hosts): the holds running now, with a release for a stuck one,
@@ -18,7 +18,7 @@ const MAX_ROWS = 300;
 export function galaxySlotsRoutes({ db, secret, notify, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
-  const staff = requireFeature(db, now, "hosts");
+  const staff = requirePage(db, now, "slot-holds");
 
   app.get("/galaxy/slot-holds", auth, staff, async (c) => {
     const at = new Date(now());
@@ -71,7 +71,7 @@ export function galaxySlotsRoutes({ db, secret, notify, now = Date.now }: Deps) 
       return k.host;
     });
     if (!done) return fail(c, 404, "notFound", "That hold has already ended.");
-    await tell(notify, await holdersOf(db, "hosts", at), "staffRiskyAction", { action: "slots.releaseHold", hostId: done.id, reason: b.reason, by: actorId });
+    await tell(notify, await holdersOf(db, ["slot-holds"], at), "staffRiskyAction", { action: "slots.releaseHold", hostId: done.id, reason: b.reason, by: actorId });
     return c.body(null, 204);
   });
 
@@ -85,7 +85,7 @@ export function galaxySlotsRoutes({ db, secret, notify, now = Date.now }: Deps) 
 export function galaxyVenuesRoutes({ db, secret, now = Date.now }: Pick<Deps, "db" | "secret" | "now">) {
   const app = new Hono<StaffEnv>();
 
-  app.get("/galaxy/venues", signedIn(db, secret, now), requireFeature(db, now, "hosts"), async (c) => {
+  app.get("/galaxy/venues", signedIn(db, secret, now), requirePage(db, now, "venues"), async (c) => {
     const rows = await db.select().from(hosts).leftJoin(venues, eq(venues.hostId, hosts.id)).where(eq(hosts.kind, "venue")).orderBy(asc(hosts.name), asc(hosts.id));
     const ids = rows.map((r) => r.hosts.id);
     const all = ids.length ? await db.select().from(stations).where(inArray(stations.hostId, ids)).orderBy(asc(stations.createdAt), asc(stations.id)) : [];

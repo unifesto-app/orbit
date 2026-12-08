@@ -1,4 +1,4 @@
-import { AddNote, CreatePmToken, GetTask, SaveTask, STAFF_FEATURES, UpsertTrack } from "@orbit/contract";
+import { AddNote, CreatePmToken, GetTask, SaveTask, STAFF_PAGES, UpsertTrack } from "@orbit/contract";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
@@ -6,7 +6,7 @@ import type { z } from "zod";
 import type { Store } from "../auth/store.ts";
 import type { Db } from "../db/index.ts";
 import { clientIp, fail, isUuid, signedIn } from "../http.ts";
-import { requireFeature, type StaffEnv } from "../roles/access.ts";
+import { requirePage, type StaffEnv } from "../roles/access.ts";
 import { activity, addNote, board, createToken, getTask, listTokens, PmError, type PmActor, resolveToken, revokeToken, upsertTask, upsertTrack } from "./board.ts";
 import { handle, type Rpc } from "./mcp.ts";
 
@@ -28,7 +28,7 @@ const BATCH_MAX = 20;
 export function pmRoutes({ db, store, secret, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
-  const staffOnly = requireFeature(db, now, ...STAFF_FEATURES); // any staff member
+  const staffOnly = requirePage(db, now, ...STAFF_PAGES); // any staff member
   const sized = bodyLimit({ maxSize: BODY_MAX, onError: (c) => fail(c, 413, "tooLarge", "That's too much at once.") });
   // Tokens are the platform owner's alone; to anyone else these routes don't exist.
   const owner = createMiddleware<StaffEnv>(async (c, next) => (c.var.actor.owner ? next() : fail(c, 404, "notFound", "There's nothing here.")));

@@ -1,4 +1,4 @@
-import { DOC_AUDIENCES, DOC_FEATURE, type DocAudience, type DocList } from "@orbit/contract";
+import { DOC_AUDIENCES, DOC_PAGE, type DocAudience, type DocList } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -28,7 +28,7 @@ async function List() {
   const [r, mine] = await Promise.all([read<DocList>("/galaxy/documents"), me()]);
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   const staff = mine.ok ? mine.data.staff : null;
-  const audiences = DOC_AUDIENCES.filter((a) => staff && (staff.owner || staff.features.includes(DOC_FEATURE[a])));
+  const audiences = DOC_AUDIENCES.filter((a) => staff && (staff.owner || staff.pages.includes(DOC_PAGE[a])));
   const docs = r.data.documents;
 
   return (

@@ -4,7 +4,7 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
   DOC_AUDIENCES,
-  DOC_FEATURE,
+  DOC_PAGE,
   type DocAudience,
   type DocDetail,
   type DocList,
@@ -29,7 +29,7 @@ import type { Db } from "../db/index.ts";
 import { auditLog, documents, hosts, signatures, staffInvites, users } from "../db/schema.ts";
 import { fail, invalid, ipOf, isUuid, listPage, parse, signedIn, taken, type Tx } from "../http.ts";
 import { tellWaiting } from "../broadcasts.ts";
-import { endInvite, inviteStillOpen, onHost, papersDone, requireFeature, type StaffEnv, teamOf } from "../roles/access.ts";
+import { endInvite, inviteStillOpen, onHost, papersDone, requirePage, type StaffEnv, teamOf } from "../roles/access.ts";
 import { holds, inviteOpen } from "../roles/rules.ts";
 import { signedPdf } from "./pdf.ts";
 import { askIssue, fill, isCurrent, istDay, notWinAnsi, publishIssue } from "./rules.ts";
@@ -37,7 +37,7 @@ import { askIssue, fill, isCurrent, istDay, notWinAnsi, publishIssue } from "./r
 // Document signing (Galaxy staff plan, PR 7; contract/src/sign.ts). Galaxy types templates, publishes numbered
 // versions and asks people to sign a filled copy; the signer reads it, gets a code on their verified phone, and signs
 // with their typed name. The signed PDF goes to the private bucket under signed/, never under /media, and is read only
-// by its signer and, audit-logged, by holders of the feature that owns the document (DOC_FEATURE).
+// by its signer and, audit-logged, by holders of the page that owns the document (DOC_PAGE).
 
 type Doc = typeof documents.$inferSelect;
 type Sig = typeof signatures.$inferSelect;
@@ -173,10 +173,10 @@ export const UNSIGNED = sql`(${signatures.signedAt} is null and ${signatures.voi
 export function signRoutes({ db, store, send, notify, secret, now = Date.now, codes = OPEN, media, review }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
-  const staff = [auth, requireFeature(db, now, "staff", "hosts")] as const;
+  const staff = [auth, requirePage(db, now, "staff", "hosts")] as const;
   // A document's text is up to 50,000 characters, up to 4 bytes each.
   const cap = bodyLimit({ maxSize: 256 * 1024, onError: (c) => fail(c, 413, "tooLarge", "That's too much at once.") });
-  const opens = (c: Context<StaffEnv>, a: DocAudience) => holds(c.var.actor, DOC_FEATURE[a]);
+  const opens = (c: Context<StaffEnv>, a: DocAudience) => holds(c.var.actor, DOC_PAGE[a]);
   const audit = (tx: Db | Tx, row: Omit<typeof auditLog.$inferInsert, "at">) => tx.insert(auditLog).values({ ...row, at: new Date(now()) });
   // Removing a file nothing will point at. A failure leaves it behind, logged.
   const drop = (key: string) => media!.files.remove(key).catch((e) => console.error(`[sign] couldn't delete ${key}`, e));
@@ -284,7 +284,7 @@ export function signRoutes({ db, store, send, notify, secret, now = Date.now, co
   app.post("/galaxy/documents", cap, ...staff, async (c) => {
     const b = await parse(c, NewDocument);
     if (!b) return invalid(c);
-    if (!opens(c, b.audience)) return fail(c, 403, "forbidden", b.audience === "staff" ? "Staff documents need Staff access." : "Host documents need Hosts and events access.");
+    if (!opens(c, b.audience)) return fail(c, 403, "forbidden", b.audience === "staff" ? "Staff documents need Staff access." : "Host documents need Hosts access.");
     // Payouts wait on the host document of this name (agreementOf): as a staff document it would hold nothing back, for good.
     if (b.slug === HOST_AGREEMENT && b.audience !== "host") return fail(c, 400, "hostOnly", `"${HOST_AGREEMENT}" is Orbit's host agreement, so it's a host document. Pick Hosts.`);
     try {

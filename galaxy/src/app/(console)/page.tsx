@@ -11,7 +11,7 @@ import { inr } from "./money/tabs";
 
 // The Dashboard (owner, 19 Nov 2026: "remove all in dashboard page", "add Analytics, Traction and all"; 3 Dec 2026: a
 // board of cards like a reference shot, in Orbit's palette): Orbit's traction at a glance. API: GET /galaxy/dashboard,
-// which sends only the blocks this staff member's features open, and for holders of People GET /galaxy/analytics too
+// which sends only the blocks this staff member's pages open, and for holders of Analytics GET /galaxy/analytics too
 // (the day-by-day, platforms, ages and retention). Each read is written to the audit log.
 
 // The layout's "%s | Orbit Galaxy" template skips its own segment, so spell it out.
@@ -41,7 +41,7 @@ async function Body() {
   if (!people && !website && !hosts && !events && !bookings && !revenue && !staff)
     return (
       <Container title="Traction">
-        <p className={ui.secondary}>Nothing here for your access yet: the Dashboard shows People, Hosts and events, Money and Staff numbers to those who hold them.</p>
+        <p className={ui.secondary}>Nothing here for your access yet: the Dashboard shows each page’s numbers to those who hold it.</p>
       </Container>
     );
   // Analytics is People's: only its holders get the day-by-day. A failed read leaves those cards out, not the page.

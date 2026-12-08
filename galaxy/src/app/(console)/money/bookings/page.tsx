@@ -23,12 +23,12 @@ export default function Bookings() {
   );
 }
 
-// Nothing here without Money, as the API answers.
+// Nothing here without Bookings, as the API answers.
 async function Body() {
   const r = await me();
-  const features = r.ok ? (r.data.staff?.features ?? []) : [];
-  if (!features.includes("money")) notFound();
+  const pages = r.ok ? (r.data.staff?.pages ?? []) : [];
+  if (!pages.includes("bookings")) notFound();
   const b = await read<StaffBooking[]>("/galaxy/bookings");
   const first = b.ok ? { person: "", event: "", bookings: b.data } : { person: "", event: "", error: b.error.message };
-  return <BookingSearch people={features.includes("people")} first={first} />;
+  return <BookingSearch people={pages.includes("users")} first={first} />;
 }

@@ -28,9 +28,9 @@ async function Report({ params }: Pick<PageProps<"/reports/[id]">, "params">) {
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   const q = r.data;
   // A person's page is People's; holders of Queues alone see the name.
-  const people = viewer.ok && !!viewer.data.staff?.features.includes("people");
+  const people = viewer.ok && !!viewer.data.staff?.pages.includes("users");
   // The event's and host's pages are Hosts'; holders of Queues alone see the name.
-  const hostsToo = viewer.ok && !!viewer.data.staff?.features.includes("hosts");
+  const hostsToo = viewer.ok && !!viewer.data.staff?.pages.includes("hosts");
   const name = q.reporter.name ?? "No name yet";
   const s = q.subject;
   const kind = KINDS[s.kind];

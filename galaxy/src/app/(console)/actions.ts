@@ -248,7 +248,7 @@ export async function grantRoles(_: Done, f: FormData) {
 const role = (f: FormData) => ({ name: text(f, "name"), permissions: f.getAll("permission").map(String), reason: text(f, "reason") });
 export async function saveRole(_: Done, f: FormData) {
   const b = role(f);
-  if (!b.permissions.length) return { error: "Tick at least one permission." };
+  if (!b.permissions.length) return { error: "Tick at least one page." };
   return f.get("id") ? run("PATCH", `/galaxy/staff/roles/${path(f, "id")}`, b) : run("POST", "/galaxy/staff/roles", b);
 }
 export async function retireRole(_: Done, f: FormData) {

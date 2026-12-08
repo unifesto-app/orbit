@@ -1,7 +1,7 @@
 import { type DocAudience, PLACEHOLDERS, type Placeholder } from "@orbit/contract";
 
 // Document signing's decisions (contract/src/sign.ts), pure so each is tested as a table in rules.test.ts. Who manages
-// a document in Galaxy is the contract's DOC_FEATURE.
+// a document in Galaxy is the contract's DOC_PAGE.
 
 // What pdf.ts can write: Windows-1252, the PDF's WinAnsiEncoding. That is Latin-1's printable characters, which keep
 // their own byte, and these 27 in its 0x80 to 0x9F, where Latin-1 has control codes: the curly quotes, dashes, bullet

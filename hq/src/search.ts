@@ -1,5 +1,5 @@
 // Search's logic, pure for Node's tests (search.test.ts); the screen is app/(in)/(staff)/(tabs)/search.tsx. One typed
-// line fans out to the Galaxy reads this staff member's features open (their gates in api/src), each with the query
+// line fans out to the Galaxy reads this staff member's pages open (their gates in api/src), each with the query
 // key Galaxy's own pages use, and the answers come back as rows grouped by kind.
 import {
   readPhone,
@@ -8,7 +8,7 @@ import {
   type Staff,
   type StaffBooking,
   type StaffEvents,
-  type StaffFeature,
+  type StaffPage,
   type StaffSupportList,
 } from '@orbit/contract';
 
@@ -30,11 +30,11 @@ export function shapeOf(q: string): Shape {
   return typeof phone === 'string' && phone !== 'abroad' ? 'phone' : 'name';
 }
 
-// The platform owner holds every feature, whatever the list says.
-const has = (staff: Staff, f: StaffFeature) => staff.owner || staff.features.includes(f);
+// The platform owner holds every page, whatever the list says.
+const has = (staff: Staff, p: StaffPage) => staff.owner || staff.pages.includes(p);
 
-// The feature each kind's route is gated on; People is also Staff's (kindsFor).
-const GATE: Record<Kind, StaffFeature> = { people: 'people', hosts: 'hosts', events: 'hosts', bookings: 'money', payments: 'money', support: 'queues' };
+// The page each kind's route is gated on; People is also Staff's (kindsFor).
+const GATE: Record<Kind, StaffPage> = { people: 'users', hosts: 'hosts', events: 'events', bookings: 'bookings', payments: 'payments', support: 'support' };
 
 /** The chips: the kinds this person can search at all. People is also Staff's, by an exact phone or email. */
 export const kindsFor = (staff: Staff): Kind[] => KINDS.filter((k) => has(staff, GATE[k]) || (k === 'people' && has(staff, 'staff')));
@@ -51,11 +51,13 @@ export function readsFor(staff: Staff, q: string): { reads: Read[]; why?: NoRead
   // Whether any length of this shape would read something: else it's their access, not the line.
   const shape = shapeOf(q);
   const can =
-    shape === 'razorpay' || shape === 'uuid'
-      ? has(staff, 'money')
-      : shape === 'name'
-        ? has(staff, 'people') || has(staff, 'hosts') || has(staff, 'money') || has(staff, 'queues')
-        : has(staff, 'people') || has(staff, 'staff') || has(staff, 'queues');
+    shape === 'razorpay'
+      ? has(staff, 'payments')
+      : shape === 'uuid'
+        ? has(staff, 'bookings')
+        : shape === 'name'
+          ? has(staff, 'users') || has(staff, 'hosts') || has(staff, 'events') || has(staff, 'bookings') || has(staff, 'support')
+          : has(staff, 'users') || has(staff, 'staff') || has(staff, 'support');
   return { reads, why: can ? 'short' : 'access' };
 }
 
@@ -67,27 +69,27 @@ function readsOf(staff: Staff, q: string): Read[] {
   const reads: Read[] = [];
   // A Razorpay id is only ever a payment's; an Orbit id is read only as an event's (the bookings route takes one).
   if (shape === 'razorpay') {
-    if (has(staff, 'money')) reads.push({ kind: 'payments', path: `/galaxy/money/payments?q=${e}` });
+    if (has(staff, 'payments')) reads.push({ kind: 'payments', path: `/galaxy/money/payments?q=${e}` });
     return reads;
   }
   if (shape === 'uuid') {
-    if (has(staff, 'money')) reads.push({ kind: 'bookings', path: `/galaxy/bookings?event=${e}` });
+    if (has(staff, 'bookings')) reads.push({ kind: 'bookings', path: `/galaxy/bookings?event=${e}` });
     return reads;
   }
-  // GET /galaxy/people: People by name (3+) or contact; Staff alone by an exact contact only.
-  if ((has(staff, 'people') && (exact || t.length >= 3)) || (has(staff, 'staff') && exact))
+  // GET /galaxy/people: Users by name (3+) or contact; Staff alone by an exact contact only.
+  if ((has(staff, 'users') && (exact || t.length >= 3)) || (has(staff, 'staff') && exact))
     reads.push({ kind: 'people', path: `/galaxy/people?q=${e}` });
   // GET /galaxy/hosts: a name or a link, 2+; a phone or email names no host.
   if (has(staff, 'hosts') && !exact && t.length >= 2) reads.push({ kind: 'hosts', path: `/galaxy/hosts?q=${e}` });
-  // GET /galaxy/events: Hosts, a title or a link, 2+.
-  if (has(staff, 'hosts') && !exact && t.length >= 2) reads.push({ kind: 'events', path: `/galaxy/events?q=${e}` });
-  // GET /galaxy/bookings: Money, 3+; by person needs People too (else 403 needsPeople). A name is also an event title.
-  if (has(staff, 'money') && t.length >= 3) {
-    if (has(staff, 'people')) reads.push({ kind: 'bookings', path: `/galaxy/bookings?person=${e}` });
+  // GET /galaxy/events: Events, a title or a link, 2+.
+  if (has(staff, 'events') && !exact && t.length >= 2) reads.push({ kind: 'events', path: `/galaxy/events?q=${e}` });
+  // GET /galaxy/bookings: Bookings, 3+; by person needs Users too (else 403 needsPeople). A name is also an event title.
+  if (has(staff, 'bookings') && t.length >= 3) {
+    if (has(staff, 'users')) reads.push({ kind: 'bookings', path: `/galaxy/bookings?person=${e}` });
     if (!exact) reads.push({ kind: 'bookings', path: `/galaxy/bookings?event=${e}` });
   }
-  // GET /galaxy/support: Queues, a person's threads by contact or by name (3+).
-  if (has(staff, 'queues') && (exact || t.length >= 3)) reads.push({ kind: 'support', path: `/galaxy/support?q=${e}` });
+  // GET /galaxy/support: Support, a person's threads by contact or by name (3+).
+  if (has(staff, 'support') && (exact || t.length >= 3)) reads.push({ kind: 'support', path: `/galaxy/support?q=${e}` });
   return reads;
 }
 

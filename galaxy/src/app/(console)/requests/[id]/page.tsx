@@ -28,7 +28,7 @@ async function Request({ params }: Pick<PageProps<"/requests/[id]">, "params">) 
   const q = r.data;
   const e = q.event;
   // A person's page is People's; holders of Hosts alone see the name.
-  const people = viewer.ok && !!viewer.data.staff?.features.includes("people");
+  const people = viewer.ok && !!viewer.data.staff?.pages.includes("users");
   // The API refuses a staff member answering their own request (403 self), the owner aside; hide the buttons too.
   const own = viewer.ok && viewer.data.id === q.user.id && !viewer.data.staff?.owner;
   const name = q.user.name ?? "No name yet";

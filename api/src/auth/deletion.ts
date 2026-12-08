@@ -31,7 +31,7 @@ export async function blockersOf(db: Db | Tx, u: User, now: number): Promise<Blo
   const out: Blocker[] = owned.map((h) => ({ kind: "ownsHost", hostId: h.id, name: h.name }));
   if (u.platformOwner) {
     // The platform owner stays while nobody else holds Staff, through any role (Roles doc).
-    if (!(await holdersOf(db, "staff", new Date(now))).some((id) => id !== u.id)) out.push({ kind: "onlyStaffHolder" });
+    if (!(await holdersOf(db, ["staff"], new Date(now))).some((id) => id !== u.id)) out.push({ kind: "onlyStaffHolder" });
   }
   return out;
 }

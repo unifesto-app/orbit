@@ -4,11 +4,53 @@ import { RequestSignature } from "./sign.ts";
 
 // Roles (Orbit flows: Roles, settled 16 Nov 2026): a person's host teams and staff access, as the API sends them.
 
-// Orbit's staff: each holds roles the platform owner makes, and a role is a set of these permissions. The platform
-// owner holds every one.
+// Orbit's staff: each holds roles the platform owner makes, and a role is a set of HQ pages, each its own permission
+// (owner, 8 Dec 2026: "need each section/page access"). Each page is one of hqNav's items (hqNav.ts), and the API routes
+// it reads are gated by it (requirePage in api/src). The platform owner holds every one.
+export const STAFF_PAGES = [
+  "analytics",
+  "website",
+  "users",
+  "support",
+  "reports",
+  "rooms",
+  "requests",
+  "hosts",
+  "teams",
+  "events",
+  "check-in",
+  "venues",
+  "slot-holds",
+  "payments",
+  "bookings",
+  "refunds",
+  "payouts",
+  "payout-accounts",
+  "fees",
+  "failed-webhooks",
+  "app-content",
+  "notifications",
+  "staff",
+  "careers",
+] as const;
+export const StaffPage = z.enum(STAFF_PAGES);
+export type StaffPage = z.infer<typeof StaffPage>;
+
+// The six permissions a role was until 8 Dec 2026, now only for HQ phone builds from before pages (1.0.0), which draw
+// their sections from them. `FEATURE_PAGES`: the pages each one opened in full (the 0052 migration turned each role's
+// features into these); /me lists a feature while the person holds any of its pages.
 export const STAFF_FEATURES = ["people", "hosts", "queues", "money", "platform", "staff"] as const;
 export const StaffFeature = z.enum(STAFF_FEATURES);
 export type StaffFeature = z.infer<typeof StaffFeature>;
+export const FEATURE_PAGES: Record<StaffFeature, readonly StaffPage[]> = {
+  people: ["analytics", "website", "users", "careers"],
+  hosts: ["requests", "hosts", "teams", "events", "check-in", "venues", "slot-holds"],
+  queues: ["support", "reports", "rooms"],
+  money: ["payments", "bookings", "refunds", "payouts", "payout-accounts", "fees", "failed-webhooks"],
+  platform: ["app-content", "notifications"],
+  staff: ["staff"],
+};
+export const featuresOf = (pages: readonly string[]) => STAFF_FEATURES.filter((f) => FEATURE_PAGES[f].some((p) => pages.includes(p)));
 
 // Hosts (Orbit flows: Hosts, "Becoming a host"): start one with a name, a kind and a city from the city list.
 export const HOST_KINDS = {
@@ -40,7 +82,8 @@ export const Team = z.object({
 export type Team = z.infer<typeof Team>;
 // `demo`: the HQ app's App Review account (api/src/auth/review.ts). It looks like staff so the hq app shows Home, and
 // holds nothing: every staff route answers it a fixed sample or 404 (api/src/auth/review-demo.ts). Galaxy refuses it.
-export const Staff = z.object({ owner: z.boolean(), features: z.array(StaffFeature), confirmed: z.boolean(), demo: z.boolean().optional() });
+// `pages`: plain text, so an older app still reads a page added later. `features`: for HQ builds from before pages.
+export const Staff = z.object({ owner: z.boolean(), pages: z.array(z.string()), features: z.array(StaffFeature), confirmed: z.boolean(), demo: z.boolean().optional() });
 export type Staff = z.infer<typeof Staff>;
 export const Roles = z.object({ teams: z.array(Team), staff: Staff.nullable() });
 export type Roles = z.infer<typeof Roles>;
@@ -65,15 +108,15 @@ export const Lift = z.object({ reason: z.string().trim().min(3).max(500) });
 const reason = z.string().trim().min(3).max(500);
 export const GrantRoles = z.object({ userId: z.uuid(), roleIds: z.array(z.uuid()).min(1).max(50), reason });
 export const StaffReason = z.object({ reason }); // confirming or taking away a role, or retiring one
-// A role, made, renamed and retired by the platform owner only. Its permissions come back in STAFF_FEATURES order, once each.
+// A role, made, renamed and retired by the platform owner only. Its pages come back in STAFF_PAGES order, once each.
 export const SaveRole = z.object({
   name: z.string().trim().min(1).max(60),
-  permissions: z.array(StaffFeature).min(1).transform((ps) => STAFF_FEATURES.filter((f) => ps.includes(f))),
+  permissions: z.array(StaffPage).min(1).transform((ps) => STAFF_PAGES.filter((p) => ps.includes(p))),
   reason,
 });
 export const EditRole = z.union([SaveRole, StaffReason.extend({ retire: z.literal(true) })]); // PATCH: edit, or retire
 // GET /galaxy/staff/roles: the open roles; `holders`: people with it, waiting or started.
-export const StaffRole = z.object({ id: z.string(), name: z.string(), permissions: z.array(StaffFeature), holders: z.number() });
+export const StaffRole = z.object({ id: z.string(), name: z.string(), permissions: z.array(StaffPage), holders: z.number() });
 export type StaffRole = z.infer<typeof StaffRole>;
 
 // Galaxy, Staff › Invite (Galaxy staff plan, PR 8): a phone or email, the roles it gives, the staff papers to sign first

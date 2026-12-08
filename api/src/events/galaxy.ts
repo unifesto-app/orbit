@@ -5,7 +5,7 @@ import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, hosts, ticketTypes } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn } from "../http.ts";
-import { onHost, requireFeature, type StaffEnv } from "../roles/access.ts";
+import { onHost, requirePage, type StaffEnv } from "../roles/access.ts";
 import { sayStaff } from "../hosts/routes.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
 import { cancelling, cancelRefused, sendBack, toTeamEvent, toTicket } from "./routes.ts";
@@ -28,7 +28,7 @@ const ownHost = (c: Context) =>
 export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
-  const hostsOnly = requireFeature(db, now, "hosts");
+  const hostsOnly = requirePage(db, now, "events");
   const at = () => new Date(now());
 
   // GET /galaxy/events?status=&host=&q=&page=: newest first, each with its host and confirmed tickets. `q` (2+) is a

@@ -29,7 +29,7 @@ async function List({ searchParams }: Pick<PageProps<"/teams">, "searchParams">)
   const [r, viewer] = await Promise.all([read<Seats>(`/galaxy/teams?page=${encodeURIComponent(page ?? "1")}`), me()]);
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   // A person's page is People's; holders of Hosts alone see the name.
-  const people = viewer.ok && !!viewer.data.staff?.features.includes("people");
+  const people = viewer.ok && !!viewer.data.staff?.pages.includes("users");
 
   return (
     <Container title="Team members" count={r.data.total}>

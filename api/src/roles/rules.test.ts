@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { STAFF_FEATURES } from "@orbit/contract";
+import { STAFF_PAGES } from "@orbit/contract";
 import {
   acceptInviteRule,
   acceptRule,
@@ -24,11 +24,11 @@ import {
 // The Roles doc's staff and team rules, row by row.
 const NOW = Date.parse("2026-11-16T12:00:00Z");
 const DAY = 24 * 3600 * 1000;
-const owner: Actor = { id: "owner", owner: true, features: STAFF_FEATURES };
-const staffA: Actor = { id: "a", owner: false, features: ["staff"] };
-const staffB: Actor = { id: "b", owner: false, features: ["staff", "people"] };
-const peopleOnly: Actor = { id: "p", owner: false, features: ["people"] };
-const nobody: Actor = { id: "n", owner: false, features: [] };
+const owner: Actor = { id: "owner", owner: true, pages: STAFF_PAGES };
+const staffA: Actor = { id: "a", owner: false, pages: ["staff"] };
+const staffB: Actor = { id: "b", owner: false, pages: ["staff", "users"] };
+const peopleOnly: Actor = { id: "p", owner: false, pages: ["users"] };
+const nobody: Actor = { id: "n", owner: false, pages: [] };
 
 test("giving a feature", () => {
   assert.deepEqual(addRule(staffA, { id: "x", owner: false }, NOW), { ok: true, startsAt: null }); // waits for a confirm
@@ -73,7 +73,7 @@ test("making, editing and retiring a role: the platform owner only; retiring onc
     [staffB, "create", null, { ok: false, error: "notOwner" }], // holding Staff isn't enough
     [staffA, "edit", open, { ok: false, error: "notOwner" }],
     [staffA, "retire", open, { ok: false, error: "notOwner" }],
-    [{ ...staffA, features: STAFF_FEATURES }, "create", null, { ok: false, error: "notOwner" }], // nor is every permission
+    [{ ...staffA, pages: STAFF_PAGES }, "create", null, { ok: false, error: "notOwner" }], // nor is every permission
     [nobody, "retire", open, { ok: false, error: "notOwner" }],
   ];
   for (const [actor, op, role, want] of rows) assert.deepEqual(roleRule(actor, op, role), want, `${actor.id} ${op}`);

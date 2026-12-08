@@ -1,6 +1,6 @@
 import { and, count, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { DOC_AUDIENCES, DOC_FEATURE, PM_CLOSED, PM_STATUSES, STAFF_FEATURES, type DashboardStats, type DayCount, type StaffFeature } from "@orbit/contract";
+import { DOC_AUDIENCES, DOC_PAGE, PM_CLOSED, PM_STATUSES, STAFF_PAGES, type DashboardStats, type DayCount, type StaffPage } from "@orbit/contract";
 import type { Deps } from "./auth/routes.ts";
 import type { User } from "./auth/sessions.ts";
 import type { Db } from "./db/index.ts";
@@ -11,12 +11,12 @@ import { REFUNDS_FAILED } from "./payments/galaxy.ts";
 import { openReports } from "./reports.ts";
 import { UNSIGNED } from "./sign/routes.ts";
 import { signedIn } from "./http.ts";
-import { requireFeature, type StaffEnv } from "./roles/access.ts";
+import { requirePage, type StaffEnv } from "./roles/access.ts";
 import { type Actor, holds, INVITE_DAYS } from "./roles/rules.ts";
 import { realPerson } from "./auth/review.ts";
 
 // Galaxy's Dashboard (owner, 19 Nov 2026: "remove all in dashboard page", "add Analytics, Traction and all"). One read
-// for any staff; each block only if they hold the feature that owns it, and only those blocks are worked out.
+// for any staff; each block only if they hold the page that owns it, and only those blocks are worked out.
 // Days are India's (IST, a fixed UTC+5:30), with Analytics' day math (analytics.ts).
 
 // A close in the board's log (pm/board.ts upsertTask): "KEY: OLD → NEW, …", the status change first when there is one,
@@ -25,9 +25,9 @@ import { realPerson } from "./auth/review.ts";
 // ponytail: a note (add_note, "KEY: text") worded exactly as a close would count; a status column on pm_activity, if that matters.
 const CLOSE = `^(${PM_STATUSES.filter((s) => !PM_CLOSED.includes(s)).join("|")}) → (${PM_CLOSED.join("|")})(,|$)`;
 
-// The Dashboard's numbers for this staff member: each block only if they hold its feature. Also Orbit AI's (ask.ts).
+// The Dashboard's numbers for this staff member: each block only if they hold its page. Also Orbit AI's (ask.ts).
 export async function dashboardOf(db: Db, actor: Actor, user: User, at: number): Promise<DashboardStats> {
-  const has = (f: StaffFeature) => holds(actor, f);
+  const has = (p: StaffPage) => holds(actor, p);
   const week = startOf(addDays(istDay(at), -6));
   const one = async <T>(q: ReturnType<typeof sql>) => ((await db.execute(q)) as unknown as T[])[0]!;
   const many = async <T>(q: ReturnType<typeof sql>) => (await db.execute(q)) as unknown as T[];
@@ -35,7 +35,7 @@ export async function dashboardOf(db: Db, actor: Actor, user: User, at: number):
 
   // One query at a time: all at once would hold every pooled connection.
   const body: DashboardStats = {};
-  if (has("people")) {
+  if (has("analytics")) {
     const people = sql`deleted_at is null and ${realPerson}`;
     const { total } = await one<{ total: number }>(sql`select count(*)::int as total from users where ${people}`);
     // Sign-ups a day; today and the weeks are read off the same 30 days.
@@ -53,6 +53,8 @@ export async function dashboardOf(db: Db, actor: Actor, user: User, at: number):
       // this week, and on each of the last 30 days.
       active: { ...(await activeCounts(db, at)), days: (await activeDays(db, at)).map((d) => ({ day: d.day, count: d.active })) },
     };
+  }
+  if (has("website")) {
     // As the Website page counts: a visitor is a visitor-day.
     body.website = await one(
       sql`select count(distinct (visitor, (at at time zone 'Asia/Kolkata')::date))::int as visitors, count(*)::int as views from visit where at >= ${week}`,
@@ -62,6 +64,8 @@ export async function dashboardOf(db: Db, actor: Actor, user: User, at: number):
     body.hosts = await one(
       sql`select count(*)::int as total, (count(*) filter (where verified_at is not null))::int as verified, (count(*) filter (where created_at >= ${week}))::int as week, (select count(*) from follows f join hosts h on h.id = f.host_id where h.status <> 'archived')::int as follows from hosts where status <> 'archived'`,
     );
+  }
+  if (has("events")) {
     body.events = await one(
       sql`select (count(*) filter (where status = 'published' and starts_at >= ${ts(at)}))::int as upcoming, (count(*) filter (where published_at >= ${week}))::int as week, (count(*) filter (where status = 'draft'))::int as drafts, (count(*) filter (where status = 'cancelled'))::int as cancelled from events`,
     );
@@ -69,15 +73,15 @@ export async function dashboardOf(db: Db, actor: Actor, user: User, at: number):
     const b = await bookingDays(db, at);
     body.bookings = { week: b.week, prevWeek: b.prevWeek, checkInRate: (await checkInCounts(db, at)).rate, today: b.today, days: b.days };
   }
-  if (has("money")) body.revenue = await revenueDays(db, at);
+  if (has("payments")) body.revenue = await revenueDays(db, at);
   if (has("staff")) {
-    // active: the same test as activeFeatures (started, not ended), plus the platform owner whether or not they hold a
+    // active: the same test as activePages (started, not ended), plus the platform owner whether or not they hold a
     // grant. invites: open as roles/rules.ts inviteOpen has it: not ended, not signed, not lapsed (INVITE_DAYS gone by).
     body.staff = await one(
       sql`select (select count(*) from (select user_id from staff_grants where ended_at is null and starts_at is not null and starts_at <= ${ts(at)} union select id from users where platform_owner and deleted_at is null) p)::int as active, (select count(*) from staff_invites where ended_at is null and signed_at is null and invited_at > ${ts(at - INVITE_DAYS * 86_400_000)})::int as invites`,
     );
   }
-  if (has("platform")) {
+  if (has("notifications")) {
     // Email and push tried (sent, delivered, failed) a day, and of them not failed.
     const rows = await many<{ day: string; tried: number; ok: number }>(
       sql`select to_char(created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day, count(*)::int as tried, (count(*) filter (where status in ('sent', 'delivered')))::int as ok from deliveries where channel in ('email', 'push') and status in ('sent', 'delivered', 'failed') and created_at >= ${startOf(last30(at)[0]!)} group by 1`,
@@ -99,25 +103,21 @@ export async function dashboardOf(db: Db, actor: Actor, user: User, at: number):
     ),
   };
 
-  // What waits on staff, each as its Galaxy list counts it (the list's own where), only for that list's feature.
+  // What waits on staff, each as its Galaxy list counts it (the list's own where), only for that list's page.
   const waiting: NonNullable<DashboardStats["waiting"]> = {};
-  if (has("hosts")) waiting.requests = await n(db.select({ n: count() }).from(eventRequests).where(eq(eventRequests.status, "open"))); // /galaxy/event-requests
-  if (has("queues")) {
-    waiting.support = await n(db.select({ n: count() }).from(supportThreads).where(eq(supportThreads.status, "open"))); // /galaxy/support
-    waiting.reports = await openReports(db, user, at); // /galaxy/reports
-  }
-  if (has("money")) {
-    waiting.refunds = await n(db.select({ n: count() }).from(refunds).where(REFUNDS_FAILED)); // /galaxy/money/refunds, failed
-    waiting.payouts = await n(db.select({ n: count() }).from(payouts).where(eq(payouts.status, "requested"))); // /galaxy/money/payouts
-    waiting.payoutAccounts = await n(db.select({ n: count() }).from(payoutAccounts).where(eq(payoutAccounts.state, "checking"))); // /galaxy/money/payout-accounts
-  }
+  if (has("requests")) waiting.requests = await n(db.select({ n: count() }).from(eventRequests).where(eq(eventRequests.status, "open"))); // /galaxy/event-requests
+  if (has("support")) waiting.support = await n(db.select({ n: count() }).from(supportThreads).where(eq(supportThreads.status, "open"))); // /galaxy/support
+  if (has("reports")) waiting.reports = await openReports(db, user, at); // /galaxy/reports
+  if (has("refunds")) waiting.refunds = await n(db.select({ n: count() }).from(refunds).where(REFUNDS_FAILED)); // /galaxy/money/refunds, failed
+  if (has("payouts")) waiting.payouts = await n(db.select({ n: count() }).from(payouts).where(eq(payouts.status, "requested"))); // /galaxy/money/payouts
+  if (has("payout-accounts")) waiting.payoutAccounts = await n(db.select({ n: count() }).from(payoutAccounts).where(eq(payoutAccounts.state, "checking"))); // /galaxy/money/payout-accounts
   // /galaxy/pm/board, any staff: the board's Mine, less Done and the shelved (parked, dropped).
   waiting.tickets = await n(
     db.select({ n: count() }).from(pmTasks).where(and(eq(pmTasks.assigneeId, user.id), notInArray(pmTasks.status, [...PM_CLOSED]))),
   );
   if (has("staff") || has("hosts")) {
     // /galaxy/documents' "waiting", over the documents the viewer's access opens.
-    const mine = DOC_AUDIENCES.filter((a) => has(DOC_FEATURE[a]));
+    const mine = DOC_AUDIENCES.filter((a) => has(DOC_PAGE[a]));
     waiting.papers = await n(
       db.select({ n: count() }).from(signatures).innerJoin(documents, eq(documents.id, signatures.documentId)).where(and(inArray(documents.audience, mine), UNSIGNED)),
     );
@@ -129,7 +129,7 @@ export async function dashboardOf(db: Db, actor: Actor, user: User, at: number):
 export function dashboardRoutes({ db, secret, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
 
-  app.get("/galaxy/dashboard", signedIn(db, secret, now), requireFeature(db, now, ...STAFF_FEATURES), async (c) => {
+  app.get("/galaxy/dashboard", signedIn(db, secret, now), requirePage(db, now, ...STAFF_PAGES), async (c) => {
     const at = now(); // one clock for the whole answer
     const actor = c.var.actor;
     const body = await dashboardOf(db, actor, c.var.user, at);

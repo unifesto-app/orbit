@@ -564,7 +564,7 @@ test("46 a team must be an open role: a retired one is refused", async () => {
   await give(h, "platform");
   const g = as(h);
   await galaxyTrack(g);
-  const [gone] = await t.db.insert(staffRoles).values({ name: `Gone ${++n}`, permissions: ["queues"], endedAt: new Date(t.now()) }).returning();
+  const [gone] = await t.db.insert(staffRoles).values({ name: `Gone ${++n}`, permissions: ["support"], endedAt: new Date(t.now()) }).returning();
   const r = await g("PUT", "/galaxy/pm/tasks", { key: "G46", track: "G", title: "Forty six", roleId: gone!.id });
   assert.equal(r.status, 400);
   assert.match(JSON.stringify(r.body), /isn't open/);
@@ -623,7 +623,7 @@ test("50 a task on a retired team still reads through the board and get_task", a
   await give(h, "platform");
   const g = as(h);
   await galaxyTrack(g);
-  const [role] = await t.db.insert(staffRoles).values({ name: `Retiring ${++n}`, permissions: ["queues"] }).returning();
+  const [role] = await t.db.insert(staffRoles).values({ name: `Retiring ${++n}`, permissions: ["support"] }).returning();
   assert.equal((await g("PUT", "/galaxy/pm/tasks", { key: "G50", track: "G", title: "Fifty", roleId: role!.id })).status, 200);
   await t.db.update(staffRoles).set({ endedAt: new Date(t.now()) }).where(eq(staffRoles.id, role!.id));
   const board = await g("GET", "/galaxy/pm/board");

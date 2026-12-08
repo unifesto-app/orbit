@@ -1,4 +1,4 @@
-import type { StaffFeature } from "@orbit/contract";
+import type { StaffPage } from "@orbit/contract";
 
 // Who may make roles, give, confirm and take them, act on people, and run a host's team (Orbit flows: Roles). Pure, so
 // each rule is tested as a table in rules.test.ts; the routes load the rows and apply the answer.
@@ -6,8 +6,8 @@ import type { StaffFeature } from "@orbit/contract";
 const DAY = 24 * 3600 * 1000;
 export const INVITE_DAYS = 14;
 
-export type Actor = { id: string; owner: boolean; features: readonly StaffFeature[] };
-export const holds = (a: Actor, f: StaffFeature) => a.owner || a.features.includes(f);
+export type Actor = { id: string; owner: boolean; pages: readonly StaffPage[] };
+export const holds = (a: Actor, p: StaffPage) => a.owner || a.pages.includes(p);
 
 type No<E extends string> = { ok: false; error: E };
 
@@ -98,10 +98,10 @@ export function withdrawRule(actor: Actor, i: Invite, now: number): { ok: true }
   return inviteOpen(i, now) ? { ok: true } : { ok: false, error: "notOpen" };
 }
 
-// Suspending or closing an account, or lifting it: People; never yourself or the platform owner; a staff account
+// Suspending or closing an account, or lifting it: Users; never yourself or the platform owner; a staff account
 // needs Staff as well.
 export function suspendRule(actor: Actor, target: { id: string; owner: boolean; staff: boolean }): { ok: true } | No<"forbidden" | "self" | "owner" | "needsStaff"> {
-  if (!holds(actor, "people")) return { ok: false, error: "forbidden" };
+  if (!holds(actor, "users")) return { ok: false, error: "forbidden" };
   if (target.id === actor.id) return { ok: false, error: "self" };
   if (target.owner) return { ok: false, error: "owner" };
   if (target.staff && !holds(actor, "staff")) return { ok: false, error: "needsStaff" };

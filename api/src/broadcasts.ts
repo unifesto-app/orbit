@@ -7,7 +7,7 @@ import type { Deps } from "./auth/routes.ts";
 import type { Db } from "./db/index.ts";
 import { auditLog, bookings, broadcasts, deliveries, events, follows, hosts, users } from "./db/schema.ts";
 import { fail, invalid, isUuid, type Notify, parse, signedIn } from "./http.ts";
-import { holdersOf, requireFeature, type StaffEnv, tell } from "./roles/access.ts";
+import { holdersOf, requirePage, type StaffEnv, tell } from "./roles/access.ts";
 
 // Broadcasts (notifications build plan PR 9): Platform writes one to a segment, a second Platform holder confirms it,
 // and the minute tick sends it in batches with a saved cursor. With no other Platform holder, the author confirms their
@@ -40,7 +40,7 @@ const missing = async (db: Db, s: BroadcastSegment) =>
 // The Platform holders who could confirm: everyone but the author who isn't suspended, deleted or closing their account.
 // Here only: holdersOf itself still counts them, as every staff email goes to them.
 const othersOf = async (db: Db, authorId: string, at: Date) => {
-  const ids = (await holdersOf(db, "platform", at)).filter((h) => h !== authorId);
+  const ids = (await holdersOf(db, ["notifications"], at)).filter((h) => h !== authorId);
   if (!ids.length) return [];
   const rows = await db
     .select({ id: users.id })
@@ -91,7 +91,7 @@ const withNames = (db: Db) =>
 export function broadcastsRoutes({ db, secret, notify, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
-  const platform = requireFeature(db, now, "platform");
+  const platform = requirePage(db, now, "notifications");
   const base = "/galaxy/notifications/broadcasts";
 
   // GET …/broadcasts: the latest 100, newest first, with who wrote and who confirmed each.
@@ -207,7 +207,7 @@ export function broadcastsRoutes({ db, secret, notify, now = Date.now }: Deps) {
       const [b] = await db.select({ status: broadcasts.status }).from(broadcasts).where(eq(broadcasts.id, id));
       return b ? fail(c, 409, "notCancellable", `This broadcast is ${b.status}, so it can't be cancelled.`) : nothing(c);
     }
-    await tell(notify, await holdersOf(db, "platform", at), "staffRiskyAction", { action: "broadcast cancelled", reason: body.reason, by: actor });
+    await tell(notify, await holdersOf(db, ["notifications"], at), "staffRiskyAction", { action: "broadcast cancelled", reason: body.reason, by: actor });
     return c.json({ id, status: "cancelled" });
   });
 
@@ -218,7 +218,7 @@ export function broadcastsRoutes({ db, secret, notify, now = Date.now }: Deps) {
 // waiting that someone else wrote, or one written while its author was alone would wait unseen. Nothing if they don't
 // hold Platform; the notice key is the broadcast, so a second call tells no one twice.
 export async function tellWaiting(db: Db, notify: Notify, userId: string, at: Date) {
-  if (!(await holdersOf(db, "platform", at)).includes(userId)) return;
+  if (!(await holdersOf(db, ["notifications"], at)).includes(userId)) return;
   const rows = await db
     .select()
     .from(broadcasts)

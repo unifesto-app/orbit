@@ -29,7 +29,7 @@ export default function Kinds() {
 async function Body() {
   const [r, who] = await Promise.all([read<GalaxyKinds>("/galaxy/notifications/kinds"), me()]);
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
-  const can = who.ok && !!who.data.staff?.features.includes("platform");
+  const can = who.ok && !!who.data.staff?.pages.includes("notifications");
   return (
     <>
       <Container title="Whole channel">

@@ -153,7 +153,7 @@ function ActiveNavLinks({ staff, onNavigate }: { staff: Promise<Staff | null | u
 }
 
 // One "No access" in place of the page for an account with no staff access (Dashboard opens to any feature), and for a
-// page none of the person's features opens, where the API would answer a 404 or an error. A failed read of /me
+// page none of the person's pages opens, where the API would answer a 404 or an error. A failed read of /me
 // (undefined) isn't No access: the page shows the API's own error. An invited account goes to Onboarding instead.
 function Gate({ staff, onboarding, children }: { staff: Promise<Staff | null | undefined>; onboarding: Promise<boolean>; children: ReactNode }) {
   const s = use(staff);

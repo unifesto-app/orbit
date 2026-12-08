@@ -6,7 +6,7 @@ import type { Deps } from "./auth/routes.ts";
 import type { Db } from "./db/index.ts";
 import { auditLog } from "./db/schema.ts";
 import { signedIn } from "./http.ts";
-import { requireFeature, type StaffEnv } from "./roles/access.ts";
+import { requirePage, type StaffEnv } from "./roles/access.ts";
 import { holds } from "./roles/rules.ts";
 import { realPerson, realPersonU } from "./auth/review.ts";
 
@@ -94,7 +94,7 @@ export async function revenueDays(db: Db, at: number) {
 export function analyticsRoutes({ db, secret, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
 
-  app.get("/galaxy/analytics", signedIn(db, secret, now), requireFeature(db, now, "people"), async (c) => {
+  app.get("/galaxy/analytics", signedIn(db, secret, now), requirePage(db, now, "analytics"), async (c) => {
     const at = now(); // one clock for the whole answer
     const today = istDay(at);
     const from30 = addDays(today, -29);
@@ -253,7 +253,7 @@ export function analyticsRoutes({ db, secret, now = Date.now }: Deps) {
 
     // Revenue: Money holders only. Others get bookings' paid/free counts (read through payments) but never an amount.
     let revenue: AnalyticsStats["revenue"] = null;
-    if (holds(c.var.actor, "money")) {
+    if (holds(c.var.actor, "payments")) {
       const [p] = await many<{ gross: number; orbit: number; payments: number; tickets: number; slots: number; p50: number | null; p90: number | null }>(
         db,
         // percentile_disc: a real payment's amount, never one between two.

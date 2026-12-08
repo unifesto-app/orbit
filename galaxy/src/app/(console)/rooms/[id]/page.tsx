@@ -28,7 +28,7 @@ async function Room({ params }: Pick<PageProps<"/rooms/[id]">, "params">) {
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   const { room, members } = r.data;
   // A person's page is People's; holders of Queues alone see the name.
-  const people = viewer.ok && !!viewer.data.staff?.features.includes("people");
+  const people = viewer.ok && !!viewer.data.staff?.pages.includes("users");
 
   return (
     <div className={ui.page}>

@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { FEATURE_PAGES, type StaffFeature } from '@orbit/contract';
+
 import { countsOf, groupsOf, kindsFor, readRecents, readsFor, RECENT_CAP, recentKind, shapeOf, splitHit, withRecent } from './search.ts';
 
-const staff = (features: string[], owner = false) => ({ owner, confirmed: true, features }) as never;
+// By the old features, each as the pages it opened (FEATURE_PAGES), so every case reads as it did before pages.
+const staff = (features: string[], owner = false) =>
+  ({ owner, confirmed: true, features, pages: features.flatMap((f) => FEATURE_PAGES[f as StaffFeature] ?? [f]) }) as never;
 const paths = (s: never, q: string) => readsFor(s, q).reads.map((r) => r.path);
 const why = (s: never, q: string) => readsFor(s, q).why;
 
