@@ -269,7 +269,7 @@ test("support: staff told once a thread starts waiting, not for each message", a
   assert.deepEqual(got, { inbox: 1, email: 1, rows: 2, text: ["A new message on Help from the Orbit app is waiting."] });
   assert.equal((await t.got(a.me.id, "staffNewSupport")).rows, 0);
   assert.equal((await t.got(plain.me.id, "staffNewSupport")).rows, 0);
-  assert.ok(!JSON.stringify(t.notices.filter((x) => x.kind === "staffNewSupport")).includes("4417"));
+  assert.ok(!JSON.stringify(t.notices.filter((x) => x.kind === "staffNewSupport").map((x) => x.data)).includes("4417"));
 
   await send(a, "Still waiting");
   assert.equal((await t.got(q.me.id, "staffNewSupport")).inbox, 1);

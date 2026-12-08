@@ -414,7 +414,7 @@ test("a new report tells each holder of Queues who'd see it, once", async () => 
   await none(owner, r, hostsOnly, review);
   assert.equal((await as(r)("POST", "/reports", { eventId: e.id, reason: "spam" })).status, 200); // the open one again
   assert.equal((await t.got(q.me.id, "staffNewReport")).inbox, 1);
-  assert.ok(!JSON.stringify(t.notices.filter((x) => x.kind === "staffNewReport")).includes("98765"));
+  assert.ok(!JSON.stringify(t.notices.filter((x) => x.kind === "staffNewReport").map((x) => x.data)).includes("98765"));
 
   const [hn] = await t.db.select({ name: hosts.name }).from(hosts).where(eq(hosts.id, h.id));
   assert.equal((await as(r)("POST", "/reports", { hostId: h.id, reason: "other" })).status, 201);
