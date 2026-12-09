@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { and, eq, like } from "drizzle-orm";
 import sharp from "sharp";
 import { testApp } from "./testkit.ts";
-import { deliveries, events, hosts, inboxItems, teamRoles, users } from "./db/schema.ts";
+import { bookings, deliveries, events, hosts, inboxItems, teamRoles, users } from "./db/schema.ts";
 import { emailFor } from "./notification-emails.ts";
 import { sendReminders } from "./announcements.ts";
 
@@ -51,8 +51,8 @@ const publish = async (u: P, startsIn = 3 * DAY, endsIn = startsIn + 2 * HOUR) =
   return { id: e.id, tier, host: h.id };
 };
 type E = Awaited<ReturnType<typeof publish>>;
-const book = async (u: P, e: E) => {
-  const r = await as(u)("POST", `/events/${e.id}/book`, { ticketTypeId: e.tier, quantity: 1 });
+const book = async (u: P, e: E, quantity = 1, tier = e.tier) => {
+  const r = await as(u)("POST", `/events/${e.id}/book`, { ticketTypeId: tier, quantity });
   assert.equal(r.status, 201);
   return r.body as { id: string };
 };
@@ -88,17 +88,44 @@ test("an announcement reaches every ticket holder by push and inbox (its email r
   assert.equal(list.body.items[0].reached, 2);
   assert.equal(list.body.items[0].author, "Riya Kapoor");
   assert.equal(list.body.left, 2);
+  assert.equal(list.body.holders, 2);
+  assert.equal(list.body.notIn, 2);
   assert.deepEqual(list.body.autoMessages, { tomorrow: true, startingSoon: true, thanks: true });
 });
 
-test("notCheckedIn is kept and reaches holders (no admits are recorded yet); bad text and audience refused", async () => {
-  const host = await join(), a = await join();
+test("notCheckedIn reaches only holders with nobody admitted, and the GET counts the same people; bad text and audience refused", async () => {
+  const host = await join(), a = await join(), b = await join(), c = await join(), d = await join(), f = await join();
   const e = await publish(host);
-  await book(a, e);
+  const vip = (await as(host)("POST", `/events/${e.id}/tickets`, { name: "VIP", pricePaise: 0 })).body.id as string;
+  const admit = (id: string, n: number) => t.db.update(bookings).set({ admitted: n, checkedInAt: new Date(t.now()) }).where(eq(bookings.id, id));
+  await admit((await book(a, e)).id, 1); // in
+  await admit((await book(b, e, 3)).id, 1); // a part-admitted group: in
+  await book(c, e); // not in
+  await admit((await book(d, e)).id, 1); // one of two ticket types admitted: in
+  await book(d, e, 1, vip);
+  assert.equal((await as(f)("POST", `/me/tickets/${(await book(f, e)).id}/cancel`)).status, 200); // cancelled: neither
+  const counts = async () => {
+    const g = await as(host)("GET", `/events/${e.id}/announcements`);
+    return { holders: g.body.holders, notIn: g.body.notIn, reached: g.body.items.map((i: { reached: number }) => i.reached) };
+  };
+  assert.deepEqual(await counts(), { holders: 4, notIn: 1, reached: [] });
+
   const r = await as(host)("POST", `/events/${e.id}/announcements`, { text: "Not here yet? Gate 2", audience: "notCheckedIn" });
   assert.equal(r.status, 201);
   assert.equal(r.body.audience, "notCheckedIn");
-  assert.equal((await inbox(a, "hostAnnouncement")).length, 1);
+  assert.equal(r.body.reached, 1);
+  assert.deepEqual(await Promise.all([a, b, c, d].map(async (u) => (await inbox(u, "hostAnnouncement")).length)), [0, 0, 1, 0]);
+  t.tick(1_000);
+  assert.equal((await as(host)("POST", `/events/${e.id}/announcements`, { text: "Doors at 7" })).body.reached, 4);
+  assert.deepEqual(await Promise.all([a, b, c, d].map(async (u) => (await inbox(u, "hostAnnouncement")).length)), [1, 1, 2, 1]);
+  assert.deepEqual(await counts(), { holders: 4, notIn: 1, reached: [4, 1] });
+
+  await admit((await t.db.select().from(bookings).where(eq(bookings.userId, c.me.id)))[0]!.id, 1);
+  t.tick(1_000);
+  const none = await as(host)("POST", `/events/${e.id}/announcements`, { text: "Last call", audience: "notCheckedIn" });
+  assert.equal(none.status, 201);
+  assert.equal(none.body.reached, 0);
+  assert.deepEqual(await Promise.all([a, b, c, d, f].map(async (u) => (await inbox(u, "hostAnnouncement")).length)), [1, 1, 2, 1, 0]);
   for (const body of [{ text: "   " }, { text: "x".repeat(501) }, { text: "hi", audience: "vips" }])
     assert.equal((await as(host)("POST", `/events/${e.id}/announcements`, body)).status, 400);
 });
