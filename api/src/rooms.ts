@@ -103,7 +103,7 @@ export function roomsRoutes({ db, store, secret, notify, media, now = Date.now }
         m: roomMembers,
         name: users.name,
         photo: users.photo,
-        host: sql<boolean>`exists (select 1 from team_roles t where t.host_id = ${room.hostId} and t.user_id = ${roomMembers.userId} and t.started_at is not null and t.ended_at is null)`,
+        host: sql<boolean>`exists (select 1 from team_roles t where t.host_id = ${room.hostId} and t.user_id = ${roomMembers.userId} and t.event_id is null and t.started_at is not null and t.ended_at is null)`,
       })
       .from(roomMembers)
       .innerJoin(users, eq(users.id, roomMembers.userId))

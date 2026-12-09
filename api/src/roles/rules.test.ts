@@ -8,11 +8,16 @@ import {
   confirmRule,
   confirmSeatRule,
   declineRule,
+  doorClosed,
   endRule,
   endSeatRule,
+  eventInviteRule,
+  eventSeatOf,
+  type EventRole,
   type Invite,
   inviteRule,
   inviteState,
+  managesSeat,
   roleRule,
   suspendRule,
   withdrawRule,
@@ -24,6 +29,7 @@ import {
 // The Roles doc's staff and team rules, row by row.
 const NOW = Date.parse("2026-11-16T12:00:00Z");
 const DAY = 24 * 3600 * 1000;
+const HOUR = 3600 * 1000;
 const owner: Actor = { id: "owner", owner: true, pages: STAFF_PAGES };
 const staffA: Actor = { id: "a", owner: false, pages: ["staff"] };
 const staffB: Actor = { id: "b", owner: false, pages: ["staff", "users"] };
@@ -201,4 +207,65 @@ test("withdrawing: any holder of Staff but the person it's for, until it's signe
     [staffA, old, { ok: false, error: "notOpen" }],
   ];
   for (const [actor, i, want] of rows) assert.deepEqual(withdrawRule(actor, i, NOW), want, `${actor.id} ${JSON.stringify(i)}`);
+});
+
+// ---------- Event seats (B10) ----------
+
+test("an event's door closes 3 hours after its end, to the millisecond; one with no end never has", () => {
+  const endsAt = new Date(NOW);
+  assert.equal(doorClosed({ endsAt }, NOW + 3 * HOUR), false);
+  assert.equal(doorClosed({ endsAt }, NOW + 3 * HOUR + 1), true);
+  assert.equal(doorClosed({ endsAt: null }, NOW + 365 * DAY), false);
+});
+
+test("who someone is on an event: Admin first, then their seat on it till its door closes, then Desk; another event's seat is nothing", () => {
+  const A = { id: "A", endsAt: new Date(NOW + DAY) };
+  const admin = { role: "admin", eventId: null };
+  const desk = { role: "crew", eventId: null };
+  const leadA = { role: "lead", eventId: "A" };
+  const crewA = { role: "crew", eventId: "A" };
+  const crewB = { role: "crew", eventId: "B" };
+  const leadB = { role: "lead", eventId: "B" };
+  const over = NOW + DAY + 3 * HOUR + 1;
+  const rows: [{ role: string; eventId: string | null }[], number, string | null][] = [
+    [[], NOW, null],
+    [[admin], NOW, "admin"],
+    [[admin], over, "admin"], // an Admin's seat is on the host: no door ends it
+    [[leadA], NOW, "lead"],
+    [[crewA], NOW, "crew"],
+    [[crewA], NOW + DAY + 3 * HOUR, "crew"], // the door's last moment
+    [[crewA], over, null],
+    [[leadA], over, null],
+    [[crewB], NOW, null], // a seat on one event gives nothing on another
+    [[leadB, crewB], NOW, null],
+    [[desk], NOW, "crew"], // Desk works every event's door, as before event seats
+    [[desk], over, "crew"],
+    [[crewA, admin], NOW, "admin"],
+    [[desk, leadA], NOW, "lead"],
+    [[leadA, desk], over, "crew"],
+  ];
+  for (const [seats, now, want] of rows) assert.equal(eventSeatOf(seats, A, now)?.role ?? null, want, JSON.stringify([seats, now - NOW]));
+  assert.equal(eventSeatOf([crewA], { id: "A", endsAt: null }, NOW + 365 * DAY)?.role, "crew"); // no end yet: no door to close
+});
+
+test("adding to an event's team: an Admin its lead or Crew, its lead Crew alone; Crew and strangers nobody", () => {
+  const rows: [EventRole | null, "lead" | "crew", ReturnType<typeof eventInviteRule>][] = [
+    ["admin", "lead", { ok: true }],
+    ["admin", "crew", { ok: true }],
+    ["lead", "crew", { ok: true }],
+    ["lead", "lead", { ok: false, error: "adminOnly" }],
+    ["crew", "crew", { ok: false, error: "forbidden" }],
+    ["crew", "lead", { ok: false, error: "forbidden" }],
+    [null, "crew", { ok: false, error: "forbidden" }],
+  ];
+  for (const [actor, role, want] of rows) assert.deepEqual(eventInviteRule(actor, role), want, `${actor} ${role}`);
+  const manages: [EventRole | null, string, boolean][] = [
+    ["admin", "lead", true],
+    ["admin", "crew", true],
+    ["lead", "crew", true],
+    ["lead", "lead", false], // never the lead, themselves included
+    ["crew", "crew", false],
+    [null, "crew", false],
+  ];
+  for (const [actor, role, want] of manages) assert.equal(managesSeat(actor, role), want, `${actor} ${role}`);
 });

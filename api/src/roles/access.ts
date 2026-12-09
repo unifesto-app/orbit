@@ -1,15 +1,15 @@
-import { and, arrayOverlaps, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, arrayOverlaps, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import { routePath } from "hono/route";
 import { featuresOf, type NoticeKind, type Roles, STAFF_FEATURES, STAFF_PAGES, type StaffPage, type Team } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { auditLog, documents, hosts, signatures, staffGrants, staffInvites, staffRoles, teamRoles, users } from "../db/schema.ts";
+import { auditLog, documents, events, hosts, signatures, staffGrants, staffInvites, staffRoles, teamRoles, users } from "../db/schema.ts";
 import type { User } from "../auth/sessions.ts";
 import { type Env, fail, isUuid, type Notify } from "../http.ts";
 import { ownerOnly } from "../hosts/rules.ts";
 import { currentOn } from "../sign/routes.ts";
 import { SAMPLES } from "../auth/review-demo.ts";
-import { type Actor, addRule, holds, INVITE_DAYS, inviteOpen, inviteState } from "./rules.ts";
+import { type Actor, addRule, DOOR_CLOSES_AFTER, type EventRole, eventSeatOf, holds, INVITE_DAYS, inviteOpen, inviteState } from "./rules.ts";
 
 // `ownerOnly` for queries: an archived host, or one archived and then suspended. `is not distinct from` keeps it
 // true or false when lift_to is null.
@@ -43,20 +43,32 @@ export async function actorOf(db: Db | Tx, u: User, now: number): Promise<Actor>
 export async function rolesOf(db: Db, u: User, now: number): Promise<Roles> {
   const a = await actorOf(db, u, now);
   const seats = await db
-    .select({ hostId: hosts.id, name: hosts.name, ownerId: hosts.ownerId, kind: hosts.kind, role: teamRoles.role })
+    .select({ hostId: hosts.id, name: hosts.name, ownerId: hosts.ownerId, kind: hosts.kind, role: teamRoles.role, eventId: teamRoles.eventId })
     .from(teamRoles)
     .innerJoin(hosts, eq(hosts.id, teamRoles.hostId))
+    .leftJoin(events, eq(events.id, teamRoles.eventId))
     // An archived host is closed to all but its owner, also while staff suspend it.
     .where(
       and(
         eq(teamRoles.userId, u.id),
         isNotNull(teamRoles.startedAt),
         isNull(teamRoles.endedAt),
+        seatLive(now),
         or(sql`not ${ownerOnlySql}`, eq(hosts.ownerId, u.id)),
       ),
     );
+  // One team per host: its seat on the host (Admin, Desk) and its seats on the host's events, so each app knows where to
+  // send the person (a lead to their event, Crew to its door).
+  const teams = new Map<string, Team>();
+  for (const s of seats) {
+    const t = teams.get(s.hostId) ?? { hostId: s.hostId, kind: s.kind, name: s.name, owner: s.ownerId === u.id, admin: false, desk: false, events: {}, eventRoles: {} };
+    if (s.eventId) t.eventRoles[s.eventId] = s.role === "lead" ? "lead" : "crew";
+    else if (s.role === "admin") t.admin = true;
+    else t.desk = s.kind === "venue";
+    teams.set(s.hostId, t);
+  }
   return {
-    teams: seats.map((s) => ({ hostId: s.hostId, kind: s.kind, name: s.name, owner: s.ownerId === u.id, admin: s.role === "admin", desk: s.role === "crew" && s.kind === "venue", events: {} })),
+    teams: [...teams.values()],
     staff: u.review
       ? u.review === "hq"
         ? { owner: false, pages: [...STAFF_PAGES], features: [...STAFF_FEATURES], confirmed: true, demo: true }
@@ -89,13 +101,14 @@ export const requirePage = (db: Db, now: () => number, ...ps: readonly StaffPage
     await next();
   });
 
-// The person's open seat on a host, if it has started.
+// The person's open seat on the host itself (Admin, Desk), if it has started. Never a seat on one of its events: that
+// gives nothing on the host (eventTeamOf below).
 const seatOf = async (db: Db, hostId: string, userId: string) =>
   (
     await db
       .select()
       .from(teamRoles)
-      .where(and(eq(teamRoles.hostId, hostId), eq(teamRoles.userId, userId), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt)))
+      .where(and(eq(teamRoles.hostId, hostId), eq(teamRoles.userId, userId), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt), isNull(teamRoles.eventId)))
   )[0] ?? null;
 
 // The host in the path and the person's started seat on it.
@@ -107,6 +120,33 @@ export const teamOf = async (db: Db, hostId: string, userId: string) => {
   return mine ? { host, mine } : null;
 };
 
+// Who someone is on one event (B10): "admin" of its host, its "lead", "crew" (its own Crew, or Desk on its host), or
+// nobody (null, the usual 404). Every event route asks this and nothing else (B11): a seat on one event gives nothing on
+// another, and ends with its door (rules.ts, eventSeatOf). Read from the tables on every request, as teamOf is; `mine`
+// is the seat that answered (no event: an Admin's or Desk's). An archived host is its owner's alone, as in teamOf.
+export const eventTeamOf = async (db: Db | Tx, eventId: string, userId: string, now: number) => {
+  if (!isUuid(eventId)) return null;
+  const [row] = await db.select({ event: events, host: hosts }).from(events).innerJoin(hosts, eq(hosts.id, events.hostId)).where(eq(events.id, eventId));
+  if (!row || (ownerOnly(row.host) && row.host.ownerId !== userId)) return null;
+  const seats = await db
+    .select()
+    .from(teamRoles)
+    .where(
+      and(
+        eq(teamRoles.hostId, row.host.id),
+        eq(teamRoles.userId, userId),
+        isNotNull(teamRoles.startedAt),
+        isNull(teamRoles.endedAt),
+        or(isNull(teamRoles.eventId), eq(teamRoles.eventId, row.event.id)),
+      ),
+    );
+  const mine = eventSeatOf(seats, row.event, now);
+  return mine ? { ...row, mine, role: mine.role as EventRole } : null;
+};
+
+// A seat that hasn't ended with its event's door (rules.ts, doorClosed), for a query that left-joins the seat's event.
+export const seatLive = (now: number) => or(isNull(teamRoles.eventId), isNull(events.endsAt), gte(events.endsAt, new Date(now - DOOR_CLOSES_AFTER)));
+
 // Team changes need a live or paused host; a suspended one's team can still read (Hosts flow).
 export const changeable = (h: typeof hosts.$inferSelect) => h.status === "live" || h.status === "paused";
 
@@ -115,15 +155,24 @@ export const changeable = (h: typeof hosts.$inferSelect) => h.status === "live" 
 // waiting (14 days), or one that had started and ended in the last 30 days. An invite they never accepted doesn't, or an
 // Admin could shield a host from staff by inviting one of them, then withdrawing it or letting it lapse; and one they
 // accepted that was never confirmed stops counting when it lapses, since they can't leave a place that never started.
+// A seat on one event ends with its door, with no ended_at: a started one counts as one that ended then, and one accepted
+// and never confirmed stops counting then, as it would on lapsing.
 // The platform owner is never locked out.
 const seatsOf = (u: User, now: number) => {
   const mine = [u.phoneVerifiedAt && u.phone, u.emailVerifiedAt && u.email].filter((x): x is string => !!x);
+  // A seat with no event, or on one whose door closed no more than `ms` ago (or is still open).
+  const doorWithin = (ms: number) =>
+    sql`(${teamRoles.eventId} is null or exists (select 1 from events e where e.id = ${teamRoles.eventId}
+         and (e.ends_at is null or e.ends_at >= ${new Date(now - ms - DOOR_CLOSES_AFTER).toISOString()}::timestamptz)))`;
   return and(
     mine.length ? or(eq(teamRoles.userId, u.id), inArray(teamRoles.contact, mine)) : eq(teamRoles.userId, u.id),
     or(
       and(
         isNull(teamRoles.endedAt),
-        or(isNotNull(teamRoles.startedAt), and(isNotNull(teamRoles.acceptedAt), gt(teamRoles.addedAt, new Date(now - INVITE_DAYS * 24 * 3600 * 1000)))),
+        or(
+          and(isNotNull(teamRoles.startedAt), doorWithin(30 * 24 * 3600 * 1000)),
+          and(isNotNull(teamRoles.acceptedAt), gt(teamRoles.addedAt, new Date(now - INVITE_DAYS * 24 * 3600 * 1000)), doorWithin(0)),
+        ),
       ),
       and(isNotNull(teamRoles.startedAt), gt(teamRoles.endedAt, new Date(now - 30 * 24 * 3600 * 1000))),
     ),

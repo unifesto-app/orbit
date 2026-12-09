@@ -77,20 +77,31 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
   // A fixed subject: the host name is typed by whoever invites, so it stays in the body.
   teamInvite: (d) => ({
     subject: "You’re invited to a team on Orbit",
-    line: `${str(d.hostName)} invited you to their team. Sign in to Orbit with this number or email to answer. The invite lasts 14 days.`,
+    line: `${str(d.hostName)} invited you to their team${d.eventTitle ? ` for ${str(d.eventTitle)}, as ${roleName(d.role)}` : ""}. Sign in to Orbit with this number or email to answer. The invite lasts 14 days.`,
   }),
   teamInviteWithdrawn: (d) => ({ subject: `An invite at ${str(d.hostName)} was withdrawn`, line: `The invite to ${str(d.contact)} is no longer open.` }),
   staffInvite: () => ({
     subject: "You’re invited to Orbit’s staff",
     line: `Sign in to Orbit HQ at ${ONBOARDING_LINK} with this email to answer. New to Orbit? You’ll add your mobile number and a few details there first. Your access starts once you’ve signed your papers. The invite lasts 14 days.`,
   }),
-  // Desk starts on accept (roles/routes.ts); an Admin waits for the adder's confirm.
+  // Desk and an event's Crew start on accept (roles/routes.ts); an Admin or Event lead waits for the adder's confirm.
   teamAccepted: (d) => ({
     subject: `${str(d.name) || "Someone"} accepted your invite`,
-    line: d.role === "desk" ? `${str(d.name) || "Someone"} is on the counter now, as Desk.` : "Confirm them as Admin to start their role.",
+    line:
+      d.role === "desk"
+        ? `${str(d.name) || "Someone"} is on the counter now, as Desk.`
+        : d.role === "crew"
+          ? `${str(d.name) || "Someone"} is on the door now, as Crew.`
+          : `Confirm them as ${roleName(d.role)} to start their role.`,
   }),
-  teamRoleStarted: (d) => ({ subject: `Your role at ${str(d.hostName)} has started`, line: `You’re on the team as ${roleName(d.role)}.` }),
-  teamRemoved: (d) => ({ subject: `You were removed from ${str(d.hostName)}`, line: "You no longer have access to this team." }),
+  teamRoleStarted: (d) => ({
+    subject: `Your role at ${str(d.hostName)} has started`,
+    line: d.eventTitle ? `You’re on ${str(d.eventTitle)} as ${roleName(d.role)}.` : `You’re on the team as ${roleName(d.role)}.`,
+  }),
+  teamRemoved: (d) => ({
+    subject: `You were removed from ${str(d.hostName)}`,
+    line: d.eventTitle ? `You’re no longer on the team for ${str(d.eventTitle)}.` : "You no longer have access to this team.",
+  }),
   teamLeft: (d) => ({ subject: `${str(d.name) || "Someone"} left ${str(d.hostName)}` }),
   hostStatus: (d) => ({ subject: `${str(d.hostName)} is now ${str(d.status)}` }),
   hostVerified: (d) => ({ subject: `${str(d.hostName)} is verified` }),
@@ -191,7 +202,7 @@ type Var = [sample: unknown, show?: (v: unknown) => string];
 const method = (v: unknown) => METHOD[str(v)] ?? str(v);
 const list = (v: unknown) => (Array.isArray(v) ? v.join(", ") : str(v));
 const rupees = (v: unknown) => formatPrice(Number(v) || 0);
-const ROLE: Record<string, string> = { admin: "Admin", desk: "Desk", crew: "Crew" };
+const ROLE: Record<string, string> = { admin: "Admin", desk: "Desk", crew: "Crew", lead: "Event lead" };
 const roleName = (v: unknown) => ROLE[str(v)] ?? str(v);
 const H: Record<string, Var> = { hostName: ["Open Mic Club"] };
 const R: Record<string, Var> = { reason: ["It broke the house rules"] };

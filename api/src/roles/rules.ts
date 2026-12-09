@@ -129,6 +129,36 @@ export function confirmSeatRule(actorId: string, actorIsAdmin: boolean, s: Seat,
   return { ok: true };
 }
 
+// ---------- Event seats (B10): an Event lead or Crew on one event ----------
+
+export type EventRole = "admin" | "lead" | "crew";
+const HOUR = 3600 * 1000;
+// An event's check-in closes 3 hours after its end (the door, checkin.ts), and every seat on that event ends with it,
+// worked out on read: no job ends it. An event with no end yet hasn't a door to close.
+export const DOOR_CLOSES_AFTER = 3 * HOUR;
+export const doorClosed = (e: { endsAt: Date | null }, now: number) => !!e.endsAt && now > e.endsAt.getTime() + DOOR_CLOSES_AFTER;
+
+// Who someone is on one event, from their started, open seats on its host: an Admin of the host first; then their own
+// seat on this event, until its door closes; then Desk (a crew seat with no event), who works every event's door, as
+// before event seats. A seat on another event gives nothing here. The seat that answers, or null for nobody.
+export function eventSeatOf<S extends { role: string; eventId: string | null }>(seats: S[], event: { id: string; endsAt: Date | null }, now: number): S | null {
+  return (
+    seats.find((s) => !s.eventId && s.role === "admin") ??
+    (doorClosed(event, now) ? undefined : seats.find((s) => s.eventId === event.id)) ??
+    seats.find((s) => !s.eventId && s.role === "crew") ??
+    null
+  );
+}
+
+// Adding to an event's team: an Admin adds its lead or Crew; its lead adds Crew. Never Crew, nor anyone off it.
+export function eventInviteRule(actor: EventRole | null, role: "lead" | "crew"): { ok: true } | No<"forbidden" | "adminOnly"> {
+  if (actor === "admin") return { ok: true };
+  if (actor === "lead" && role === "crew") return { ok: true };
+  return { ok: false, error: actor === "lead" ? "adminOnly" : "forbidden" };
+}
+// Removing someone from it, or withdrawing their invite, follows the same line: an Admin any seat, the lead Crew's.
+export const managesSeat = (actor: EventRole | null, role: string) => actor === "admin" || (actor === "lead" && role === "crew");
+
 // Withdrawing an invite or removing someone: any Admin, never the owner, and never yourself (that's leaving).
 export function endSeatRule(actorId: string, actorIsAdmin: boolean, s: Seat & { owner: boolean }, now: number): { ok: true; reason: "withdrawn" | "removed" } | No<"forbidden" | "owner" | "self" | "notOpen"> {
   if (!actorIsAdmin) return { ok: false, error: "forbidden" };

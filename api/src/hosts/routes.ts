@@ -10,7 +10,7 @@ import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, follows, hosts, hostSlugs, payments, payouts, refunds, stationClaims, stations, teamRoles, users, venues } from "../db/schema.ts";
 import { type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
 import { contentImage, drop, linkOf, type Media, newKey, squareImage } from "../media.ts";
-import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, requirePage, type StaffEnv, teamOf, tell } from "../roles/access.ts";
+import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, requirePage, seatLive, type StaffEnv, teamOf, tell } from "../roles/access.ts";
 import { type Action, isBusy, parentRule, statusRule } from "./rules.ts";
 import { isReview } from "../auth/review.ts";
 import { agreementOf } from "../sign/routes.ts";
@@ -156,7 +156,10 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
         // accept refuses on a host that's no longer a Venue.
         if (b.kind !== undefined && b.kind !== "venue" && cur!.kind === "venue") {
           const [v] = await tx.select({ id: venues.hostId }).from(venues).where(eq(venues.hostId, host.id));
-          const [desk] = await tx.select({ id: teamRoles.id }).from(teamRoles).where(and(eq(teamRoles.hostId, host.id), eq(teamRoles.role, "crew"), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt)));
+          const [desk] = await tx
+            .select({ id: teamRoles.id })
+            .from(teamRoles)
+            .where(and(eq(teamRoles.hostId, host.id), eq(teamRoles.role, "crew"), isNull(teamRoles.eventId), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt)));
           if (v || desk) return "venue" as const;
         }
         if (b.slug && b.slug !== cur!.slug) {
@@ -384,7 +387,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
       .select({ userId: teamRoles.userId, name: users.name, role: teamRoles.role })
       .from(teamRoles)
       .innerJoin(users, eq(users.id, teamRoles.userId))
-      .where(and(eq(teamRoles.hostId, h.id), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt)));
+      .where(and(eq(teamRoles.hostId, h.id), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt), isNull(teamRoles.eventId)));
     const [owner] = await db.select().from(users).where(eq(users.id, h.ownerId));
     const [parent] = h.parentId ? await db.select({ id: hosts.id, slug: hosts.slug, name: hosts.name }).from(hosts).where(eq(hosts.id, h.parentId)) : [];
     const clubs = await db.select({ id: hosts.id, slug: hosts.slug, name: hosts.name, status: hosts.status }).from(hosts).where(eq(hosts.parentId, h.id)).orderBy(hosts.name);
@@ -402,23 +405,30 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
     });
   });
 
-  // GET /galaxy/teams?page=: every started seat on every host's team, newest first: who runs which host. Names only,
-  // as on a host's page, so like the host search it isn't logged.
+  // GET /galaxy/teams?page=: every started seat on every host's team, newest first: who runs which host, and who leads or
+  // crews which event (`event`, until its check-in closes). Names only, as on a host's page, so like the host search it
+  // isn't logged.
   app.get("/galaxy/teams", auth, teamsOnly, async (c) => {
     const { page, limit, offset } = listPage(c);
-    const live = and(isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt));
+    const live = and(isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt), seatLive(now()));
     const rows = await db
-      .select({ id: teamRoles.id, userId: teamRoles.userId, name: users.name, role: teamRoles.role, since: teamRoles.startedAt, hostId: hosts.id, host: hosts.name, status: hosts.status, ownerId: hosts.ownerId })
+      .select({
+        id: teamRoles.id, userId: teamRoles.userId, name: users.name, role: teamRoles.role, since: teamRoles.startedAt, hostId: hosts.id, host: hosts.name, status: hosts.status,
+        ownerId: hosts.ownerId, eventId: events.id, eventTitle: events.title,
+      })
       .from(teamRoles)
       .innerJoin(users, eq(users.id, teamRoles.userId))
       .innerJoin(hosts, eq(hosts.id, teamRoles.hostId))
+      .leftJoin(events, eq(events.id, teamRoles.eventId))
       .where(live)
       .orderBy(desc(teamRoles.startedAt), desc(teamRoles.id))
       .limit(limit)
       .offset(offset);
-    const [total] = await db.select({ n: count() }).from(teamRoles).where(live);
+    const [total] = await db.select({ n: count() }).from(teamRoles).leftJoin(events, eq(events.id, teamRoles.eventId)).where(live);
     return c.json({
-      seats: rows.map(({ ownerId, since, ...s }) => ({ ...s, owner: ownerId === s.userId, since: since!.toISOString() })),
+      seats: rows.map(({ ownerId, since, eventId, eventTitle, ...s }) => ({
+        ...s, owner: ownerId === s.userId, since: since!.toISOString(), event: eventId ? { id: eventId, title: eventTitle! } : null,
+      })),
       total: total!.n,
       page,
       pageSize: limit,
