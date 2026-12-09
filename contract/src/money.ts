@@ -157,7 +157,8 @@ export type AccountState = "checking" | "verified" | "rejected";
 // As the host apps see it: never the number or the UPI ID. `until`: the 72 hours a check takes, while checking.
 // `reason`: why staff rejected it.
 export type PayoutAccount = { kind: "bank" | "upi"; bankName: string; last4: string; holder: string; state: AccountState; reason: string | null; until: string | null };
-// POST /hosts/:id/payouts: an event's money (`eventId`), or with none a Venue's slot money.
+// POST /hosts/:id/payouts: an event's money (`eventId`). With none, a Venue's slot money, or on an event host one ask
+// across its ready events, oldest first (B8). Answers PayoutAsked.
 export const AskPayout = z.object({ eventId: z.uuid().optional(), amountPaise: z.number().int().min(1) });
 // One event's money with its scheduled end; its payout opens 3 days after (`opensAt`, null with no end set).
 export type HostEventMoney = EventEarnings & { eventId: string; eventTitle: string; endsAt: string | null; opensAt: string | null };
@@ -165,14 +166,17 @@ export type HostPayout = {
   id: string; eventId: string | null; eventTitle: string | null; amountPaise: number; status: PayoutStatus;
   utr: string | null; reason: string | null; askedAt: string; at: string;
 };
+// An ask's payouts, one per event it took from, oldest event first (one for an event's or a Venue's ask). `id`: the first.
+export type PayoutAsked = { id: string; payouts: HostPayout[] };
 // A Venue's earnings on one India day (YYYY-MM-DD): its slot sales by the day the slot starts.
 export type EarnedDay = { day: string; earningsPaise: number };
 // What the venue's counter took for walk-ins since `from` (this India week's Monday, 00:00): the venue's own cash,
 // never in earnings or payouts.
 export type CounterCash = { from: string; walkIns: number; totalPaise: number };
-// GET /hosts/:id/money. `venue`: Venue hosts only; `days`: the last 30, oldest first, today last.
+// GET /hosts/:id/money. `venue`: Venue hosts only; `days`: the last 30, oldest first, today last. `readyPaise`: what one
+// ask with no event can take now, on an event host (null on a Venue: its ask is its slot money).
 export type HostMoney = {
-  plan: FeePlan; feeIncluded: boolean; account: PayoutAccount | null; events: HostEventMoney[];
+  plan: FeePlan; feeIncluded: boolean; account: PayoutAccount | null; events: HostEventMoney[]; readyPaise: number | null;
   venue: (VenueEarnings & { days: EarnedDay[]; cash: CounterCash }) | null; payouts: HostPayout[];
 };
 // Galaxy's Payout accounts: every detail, for holders of Money. `seen` on verify and reject: the account's updatedAt as

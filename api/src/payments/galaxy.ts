@@ -11,7 +11,7 @@ import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, failedWebhooks, hosts, payments, payoutAccounts, payouts, refunds, stationClaims, stations, ticketTypes, users } from "../db/schema.ts";
 import { fail, invalid, isUuid, listPage, PAGE_SIZE, parse, signedIn, taken, type Tx } from "../http.ts";
-import { adminsOf, holdersOf, onHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
+import { adminsOf, changeable, holdersOf, onHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
 import { holds } from "../roles/rules.ts";
 import { lockHold } from "../slots/hold.ts";
 import { askedBack, CLAIM, refundPaid, sendRefund } from "./routes.ts";
@@ -182,17 +182,58 @@ async function venuePot(db: Db | Tx, hostId: string, now: number): Promise<{ ear
   return { earnings, days: t?.days ?? new Map<number, number>() };
 }
 
+// What an ask can take from: an event's money, a Venue's slot money (`eventId` null), or an event host's ready events.
+type Pot = { eventId: string | null; availablePaise: number };
+
+// An event host's events one ask can take from (B8): ended 3 days ago (WAIT) and with no ask open, oldest end first,
+// each with what's available (none: no sales). `lock`: their rows, in id order, as an event's own ask locks its one, so
+// two asks never take the same money; the caller holds the host's lock first, as event routes take host then event.
+// ponytail: tallies every sale of the host's ready events on each read; per-event totals as rows when hosts have hundreds.
+export async function readyEvents(db: Db | Tx, hostId: string, now: number, lock = false): Promise<(Pot & { eventId: string })[]> {
+  const q = db.select({ id: events.id, endsAt: events.endsAt }).from(events).where(and(eq(events.hostId, hostId), lte(events.endsAt, new Date(now - WAIT)))).orderBy(events.id);
+  const ended = lock ? await q.for("update") : await q;
+  if (!ended.length) return [];
+  const open = await db.selectDistinct({ id: payouts.eventId }).from(payouts).where(and(inArray(payouts.eventId, ended.map((e) => e.id)), eq(payouts.status, "requested")));
+  const free = ended.filter((e) => !open.some((o) => o.id === e.id));
+  const money = new Map((await earningsOf(db, { eventIds: free.map((e) => e.id) }, new Date(now))).map((e) => [e.eventId!, e.availablePaise]));
+  return free
+    .filter((e) => money.has(e.id))
+    .sort((x, y) => x.endsAt!.getTime() - y.endsAt!.getTime() || (x.id < y.id ? -1 : 1))
+    .map((e) => ({ eventId: e.id, availablePaise: money.get(e.id)! }));
+}
+
+// What one ask can take from these pots. Each counts from 0: an event below 0 is refunds after it was paid, which the
+// host sees as nothing to ask for, not a debt.
+// B50 nets a host's cancel here: an event its cancel took below 0 comes off the others' total, so the ask is what's left.
+export const askable = (pots: Pot[]) => pots.reduce((s, p) => s + Math.max(0, p.availablePaise), 0);
+
+// The amount over the pots in their order, each giving up to what it has: one payout per pot it takes from, adding up
+// to the amount in whole paise. None when the amount is more than askable.
+export function spread(pots: Pot[], amountPaise: number): Pot[] | null {
+  if (amountPaise > askable(pots)) return null;
+  const out: Pot[] = [];
+  let rest = amountPaise;
+  for (const p of pots) {
+    const take = Math.min(rest, Math.max(0, p.availablePaise));
+    if (take > 0) out.push({ eventId: p.eventId, availablePaise: take });
+    rest -= take;
+  }
+  return out;
+}
+
 type No = { no: [400 | 404 | 409, string, string, object?] };
-// One payout asked for: an event's (`eventId`), or a Venue's slot money (`hostId` alone). Serialised by the row lock of
-// the event, or of the host for slot money, so two asks never both take what's available. Staff (Galaxy) may ask any
-// time for up to what's available. A host's Admin (`fromHost`, with the host's id) asks only for its own, once the
-// account is verified, for an event 3 days after its scheduled end and while no other ask for it is open, and for slot
-// money at most once a week.
+// A payout asked for: an event's (`eventId`), a Venue's slot money (`hostId` alone), or a host Admin's one ask across an
+// event host's ready events (`hostId` alone, B8), one payout per event, oldest first. Serialised by the row lock of the
+// event, or of the host (and then each ready event) with no event, so two asks never both take what's available. Staff
+// (Galaxy) may ask any time for up to what's available. A host's Admin (`fromHost`, with the host's id) asks only for its
+// own, while the host is live or paused, once the account is verified: for an event 3 days after its scheduled end and
+// while no other ask for it is open, across events for those (Q2: no weekly limit), and for slot money at most once a
+// week. Answers the payouts made, in the pots' order.
 export async function askPayout(
   tx: Tx, b: { eventId?: string; hostId?: string; amountPaise: number; reason?: string }, who: { id: string; fromHost: boolean }, now: number,
-): Promise<typeof payouts.$inferSelect | No> {
+): Promise<(typeof payouts.$inferSelect)[] | No> {
   const at = new Date(now);
-  let hostId: string, left: number;
+  let hostId: string, pots: Pot[];
   if (b.eventId) {
     const [e] = await tx.select({ id: events.id, hostId: events.hostId, endsAt: events.endsAt }).from(events).where(eq(events.id, b.eventId)).for("update");
     if (!e || (b.hostId && e.hostId !== b.hostId)) return { no: [404, "notFound", "There's nothing here."] };
@@ -203,27 +244,36 @@ export async function askPayout(
       if (open) return { no: [409, "askOpen", "You've already asked for this event's money. Orbit pays that first."] };
     }
     hostId = e.hostId;
-    left = (await earningsOf(tx, { eventIds: [e.id] }, at))[0]?.availablePaise ?? 0;
+    pots = [{ eventId: e.id, availablePaise: (await earningsOf(tx, { eventIds: [e.id] }, at))[0]?.availablePaise ?? 0 }];
   } else {
     // No key update: enough to serialise asks, without holding up rows that point at the host.
-    const [h] = await tx.select({ id: hosts.id }).from(hosts).where(eq(hosts.id, b.hostId!)).for("no key update");
+    const [h] = await tx.select().from(hosts).where(eq(hosts.id, b.hostId!)).for("no key update");
     if (!h) return { no: [404, "notFound", "There's nothing here."] };
+    // Read again under the lock: archiving (which waits on open asks) may have landed since the route looked.
+    if (who.fromHost && !changeable(h)) return { no: [409, "hostClosed", "This host can't ask for payouts right now."] };
     hostId = h.id;
-    const v = await venueEarningsOf(tx, h.id, now);
-    if (who.fromHost && v.nextAskAt) return { no: [409, "weekly", `You can ask once a week. Your next ask is from ${indiaDay(Date.parse(v.nextAskAt))}.`] };
-    left = v.availablePaise;
+    if (who.fromHost && h.kind !== "venue") {
+      pots = await readyEvents(tx, h.id, now, true);
+      if (!askable(pots)) return { no: [409, "nothingReady", "Nothing is ready to ask for. An event's money is ready 3 days after it ends; one already asked for is paid first."] };
+    } else {
+      const v = await venueEarningsOf(tx, h.id, now);
+      if (who.fromHost && v.nextAskAt) return { no: [409, "weekly", `You can ask once a week. Your next ask is from ${indiaDay(Date.parse(v.nextAskAt))}.`] };
+      pots = [{ eventId: null, availablePaise: v.availablePaise }];
+    }
   }
   if (who.fromHost) {
     const [a] = await tx.select({ state: payoutAccounts.state }).from(payoutAccounts).where(eq(payoutAccounts.hostId, hostId));
     if (a?.state !== "verified") return { no: [409, "accountNotVerified", a ? "Orbit pays once your bank account is verified." : "Add where you get paid first."] };
   }
-  left = Math.max(0, left);
-  if (b.amountPaise > left) return { no: [400, "tooMuch", `At most ₹${(left / 100).toFixed(2)} is available${b.eventId ? " for this event" : ""}.`, { availablePaise: left }] };
-  const [o] = await tx
+  const parts = spread(pots, b.amountPaise);
+  if (!parts) {
+    const left = askable(pots);
+    return { no: [400, "tooMuch", `At most ₹${(left / 100).toFixed(2)} is available${b.eventId ? " for this event" : ""}.`, { availablePaise: left }] };
+  }
+  return tx
     .insert(payouts)
-    .values({ hostId, eventId: b.eventId ?? null, amountPaise: b.amountPaise, reason: b.reason ?? null, askedBy: who.id, fromHost: who.fromHost, by: who.id, at, createdAt: at })
+    .values(parts.map((p) => ({ hostId, eventId: p.eventId, amountPaise: p.availablePaise, reason: b.reason ?? null, askedBy: who.id, fromHost: who.fromHost, by: who.id, at, createdAt: at })))
     .returning();
-  return o!;
 }
 
 export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }: Deps) {
@@ -405,8 +455,9 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     if (hostOf && (await onHost(db, hostOf, c.var.user, now()))) return ownHost(c);
     const actorId = c.var.actor.id;
     const done = await db.transaction(async (tx) => {
-      const o = await askPayout(tx, b, { id: actorId, fromHost: false }, now());
-      if ("no" in o) return fail(c, ...o.no);
+      const made = await askPayout(tx, b, { id: actorId, fromHost: false }, now());
+      if ("no" in made) return fail(c, ...made.no);
+      const o = made[0]!; // staff's is one event's, or one Venue's slot money
       await logged(tx, actorId, "money.payout.create", b.reason, { payoutId: o.id, eventId: o.eventId, amountPaise: b.amountPaise }, o.hostId);
       return o;
     });

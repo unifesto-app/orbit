@@ -8,7 +8,7 @@ import { runDeletions } from "./auth/deletion.ts";
 import { testApp } from "./testkit.ts";
 import { auditLog, bookings, documents, events, failedWebhooks, hosts, inboxItems, payoutAccounts, payments, payouts, razorpayEvents, refunds, signatures, staffGrants, stationClaims, stations, teamRoles, users } from "./db/schema.ts";
 import { galaxyEventsRoutes } from "./events/galaxy.ts";
-import { earningsOf, moneyRoutes, venueEarningsOf } from "./payments/galaxy.ts";
+import { askable, earningsOf, moneyRoutes, spread, venueEarningsOf } from "./payments/galaxy.ts";
 import { paymentsRoutes, pollPayments, sendRefund } from "./payments/routes.ts";
 import { razorpay, type RzPayment, type RzRefund } from "./payments/razorpay.ts";
 
@@ -76,9 +76,9 @@ const give = (u: P, feature: "money" | "people" | "hosts") =>
 const place = { venue: "Hall", address: "Road 1", area: "Jubilee Hills", city: "Hyderabad", lat: 17.4, lng: 78.4 };
 const iso = (ms: number) => new Date(t.now() + ms).toISOString();
 let hn = 0;
-// A published event on its own host with one paid ticket type.
-const publish = async (u: P, tier: object = {}) => {
-  const h = (await as(u)("POST", "/hosts", { name: `Pay Club ${++hn}`, kind: "comedy-group", city: "Hyderabad" })).body as { id: string };
+// A published event with one paid ticket type, on its own host or on `hostId`.
+const publish = async (u: P, tier: object = {}, hostId?: string) => {
+  const h = hostId ? { id: hostId } : ((await as(u)("POST", "/hosts", { name: `Pay Club ${++hn}`, kind: "comedy-group", city: "Hyderabad" })).body as { id: string });
   const e = (await as(u)("POST", `/hosts/${h.id}/events`, { title: "Open Mic Night" })).body as { id: string };
   const form = new FormData();
   const png = await sharp({ create: { width: 900, height: 1200, channels: 3, background: "#1D372A" } }).png().toBuffer();
@@ -1056,6 +1056,7 @@ test("host agreement: no payout ask till the owner signs, then it goes; a versio
     await publishAgreement(false, "{{host}} agrees.");
 
     assert.deepEqual([(await ask()).status, (await ask()).body.error], [409, "agreementNeeded"]);
+    assert.equal((await as(a)("POST", `/hosts/${e.hostId}/payouts`, { amountPaise: 100 })).body.error, "agreementNeeded"); // one ask across events too
     await signIt();
     const yes = await ask();
     assert.equal(yes.status, 201, JSON.stringify(yes.body));
@@ -1614,4 +1615,120 @@ test("a failed refund tells each holder of Money once a day per event, and a sen
   } finally {
     rzState.refundFails = false;
   }
+});
+
+// ---------- B8: one ask across an event host's ready events ----------
+
+test("spread: oldest first, each up to what it has, adding up to the amount; an event below 0 counts as 0; more than there is takes nothing", () => {
+  const pots = [{ eventId: "a", availablePaise: 500 }, { eventId: "b", availablePaise: -200 }, { eventId: "c", availablePaise: 0 }, { eventId: "d", availablePaise: 301 }];
+  assert.equal(askable(pots), 801);
+  assert.deepEqual(spread(pots, 499), [{ eventId: "a", availablePaise: 499 }]);
+  assert.deepEqual(spread(pots, 501), [{ eventId: "a", availablePaise: 500 }, { eventId: "d", availablePaise: 1 }]);
+  assert.deepEqual(spread(pots, 801), [{ eventId: "a", availablePaise: 500 }, { eventId: "d", availablePaise: 301 }]);
+  assert.equal(spread(pots, 802), null);
+  assert.equal(spread([], 1), null);
+});
+
+// Events on one host, each ending a day after the one before, with one paid ticket each.
+const hostWithEvents = async (a: P, b: P, count: number) => {
+  const made: E[] = [];
+  for (let i = 0; i < count; i++) {
+    if (i) t.tick(DAY);
+    const e = await publish(a, {}, made[0]?.hostId);
+    const o = (await pay(b, e)).body;
+    assert.equal((await verify(b, o.orderId, capture(o.orderId, o.amountPaise).id)).body.status, "paid");
+    made.push(e);
+  }
+  return made;
+};
+const moneyOf = async (a: P, h: string) => (await as(a)("GET", `/hosts/${h}/money`)).body;
+
+test("one ask across events: nothing ready, the bank first, oldest first in one payout each, a part amount, an event already asked left out, staff told once", async () => {
+  const a = await join(), b = await join(), boss = await join();
+  await give(boss, "money");
+  await mail(boss);
+  const [first, second, third] = await hostWithEvents(a, b, 3);
+  const h = first!.hostId;
+  await account(h, "checking");
+  const ask = (amountPaise: number) => as(a)("POST", `/hosts/${h}/payouts`, { amountPaise });
+
+  // None has ended 3 days ago.
+  assert.equal((await moneyOf(a, h)).readyPaise, 0);
+  const early = await ask(100);
+  assert.deepEqual([early.status, early.body.error], [409, "nothingReady"]);
+
+  // The first two are ready, the third isn't; each earned 1,200 less the 2% commission.
+  t.tick(3 * DAY + 2 * HOUR + MIN);
+  const m = await moneyOf(a, h);
+  const each = m.events.find((x: { eventId: string }) => x.eventId === first!.id).availablePaise;
+  assert.equal(each, 117_600);
+  assert.equal(m.readyPaise, 2 * each);
+  assert.equal((await ask(100)).body.error, "accountNotVerified");
+  await t.db.update(payoutAccounts).set({ state: "verified" }).where(eq(payoutAccounts.hostId, h));
+
+  // An event with its own ask open is left out.
+  const own = await as(a)("POST", `/hosts/${h}/payouts`, { eventId: second!.id, amountPaise: 100 });
+  assert.equal(own.status, 201, JSON.stringify(own.body));
+  assert.equal((await moneyOf(a, h)).readyPaise, each);
+  const over = await ask(each + 1);
+  assert.deepEqual([over.status, over.body.error, over.body.availablePaise], [400, "tooMuch", each]);
+  assert.equal((await as(boss)("POST", `/galaxy/money/payouts/${own.body.id}/cancel`, { reason: "Ask for both" })).status, 200);
+
+  // A part amount: all of the oldest, the rest from the next. One payout each, one audit row each, staff hear once.
+  const sent = t.notices.length;
+  const part = await ask(150_000);
+  assert.equal(part.status, 201, JSON.stringify(part.body));
+  assert.deepEqual(
+    part.body.payouts.map((p: { eventId: string; eventTitle: string; amountPaise: number; status: string }) => [p.eventId, p.eventTitle, p.amountPaise, p.status]),
+    [[first!.id, "Open Mic Night", each, "requested"], [second!.id, "Open Mic Night", 150_000 - each, "requested"]],
+  );
+  assert.equal(part.body.id, part.body.payouts[0].id);
+  const rows = await t.db.select().from(payouts).where(inArray(payouts.id, part.body.payouts.map((p: { id: string }) => p.id)));
+  assert.ok(rows.every((r) => r.hostId === h && r.fromHost && r.askedBy === a.me.id && r.status === "requested"));
+  for (const p of part.body.payouts) assert.ok((await audits("payouts.request")).includes(p.id));
+  const [named] = await t.db.select({ name: hosts.name }).from(hosts).where(eq(hosts.id, h));
+  assert.ok((await t.got(boss.me.id, "staffPayoutAsked")).text.includes(`${named!.name} asked for a payout of ₹1,500 for 2 events.`));
+  assert.equal(t.notices.slice(sent).filter((x) => x.kind === "staffPayoutAsked" && (x.to as any).userId === boss.me.id).length, 1);
+
+  // Both now have an ask open, and the third isn't ready: nothing to ask for, though the second has money left.
+  assert.equal((await moneyOf(a, h)).readyPaise, 0);
+  assert.equal((await ask(1)).body.error, "nothingReady");
+  assert.equal(await earnedOn(boss, second!.id).then((x) => x.availablePaise), 2 * each - 150_000);
+
+  // The third once ready: all of it, as one payout named for its event. No weekly limit (Q2).
+  t.tick(2 * DAY);
+  assert.equal((await moneyOf(a, h)).readyPaise, each);
+  const all = await ask(each);
+  assert.deepEqual(all.body.payouts.map((p: { eventId: string; amountPaise: number }) => [p.eventId, p.amountPaise]), [[third!.id, each]]);
+  const told = (await t.got(boss.me.id, "staffPayoutAsked")).text;
+  assert.equal(told.length, 3); // the event's own ask, the part amount, this
+  assert.ok(told.includes(`${named!.name} asked for a payout of ₹1,176 for Open Mic Night.`));
+});
+
+test("one ask across events: two at once take the money once; with an event's own ask at once, no event is asked for past what it has", async () => {
+  const a = await join(), b = await join(), boss = await join();
+  await give(boss, "money");
+  const [first, second] = await hostWithEvents(a, b, 2);
+  const h = first!.hostId;
+  await account(h);
+  t.tick(4 * DAY + 2 * HOUR + MIN); // both ended 3 days ago
+  const all = (await moneyOf(a, h)).readyPaise as number;
+  assert.ok(all > 0);
+
+  const [x, y] = await Promise.all([1, 2].map(() => as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: all })));
+  assert.deepEqual([x!.status, y!.status].sort(), [201, 409]);
+  const [won, lost] = x!.status === 201 ? [x!, y!] : [y!, x!];
+  assert.equal(lost.body.error, "nothingReady");
+  assert.equal(won.body.payouts.length, 2);
+  for (const p of won.body.payouts) assert.equal((await as(boss)("POST", `/galaxy/money/payouts/${p.id}/cancel`, { reason: "Race test" })).status, 200);
+
+  // Staff paying the oldest event and the host asking across both, at once: one of them gets it, never both.
+  const [s, o] = await Promise.all([
+    as(boss)("POST", "/galaxy/money/payouts", { eventId: first!.id, amountPaise: all / 2, reason: "Paid by Orbit" }),
+    as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: all }),
+  ]);
+  assert.deepEqual([s!.status, o!.status].sort(), [201, 400]);
+  for (const e of [first!, second!]) assert.ok((await earnedOn(boss, e.id)).availablePaise >= 0);
+  const open = await t.db.select().from(payouts).where(and(eq(payouts.hostId, h), eq(payouts.status, "requested")));
+  assert.equal(open.reduce((n, p) => n + p.amountPaise, 0), s!.status === 201 ? all / 2 : all);
 });
