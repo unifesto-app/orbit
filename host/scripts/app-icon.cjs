@@ -1,3 +1,6 @@
+// 10 Dec 2026: Event Partner (launch) and Play Partner (station) are now the Take 4 indigo set, drawn by
+// docs/context/artifacts/orbit-icons/export.py (owner's Mac, untracked). Running this puts their old green icons back;
+// Crew is still drawn here.
 // The host apps' icons (owner, 23 Nov 2026, after "logo's are not good at all", then "add glass pill and center. symbol
 // behind"): the main Glass icon's centred glass pill with ORBIT on it, and one big 3D symbol of the brand's four behind
 // it, frosted where the glass covers it. Event Partner the spark, Play Partner the pearl (a ball), Crew the star; the

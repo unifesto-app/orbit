@@ -23,7 +23,7 @@ const config: ExpoConfig = {
   version: '1.0.0',
   platforms: ['ios', 'android'],
   orientation: 'portrait',
-  icon: `./assets/icons/${key}.png`, // drawn by scripts/app-icon.cjs
+  icon: `./assets/icons/${key}.png`, // launch, station: docs/context/artifacts/orbit-icons/export.py; crew: scripts/app-icon.cjs
   userInterfaceStyle: 'dark',
   scheme: v.scheme,
   ios: {
@@ -43,7 +43,8 @@ const config: ExpoConfig = {
     adaptiveIcon: {
       foregroundImage: `./assets/icons/${key}-android.png`,
       monochromeImage: `./assets/icons/${key}-android-mono.png`,
-      backgroundColor: '#121215', // Charcoal
+      // the iOS icon's ground: Iris for Event Partner, Indigo for Play Partner, Charcoal for Crew
+      backgroundColor: key === 'launch' ? '#8E7ECF' : key === 'station' ? '#493F6F' : '#121215',
     },
   },
   plugins: [
