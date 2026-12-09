@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 import { testApp } from "../testkit.ts";
-import { auditLog, bookings, events, staffGrants, staffRoles } from "../db/schema.ts";
+import { auditLog, bookings, events, inboxItems, staffGrants, staffRoles } from "../db/schema.ts";
 
 // Galaxy's Events (X1): the list, one event, unpublish and cancel; and the host's fee plan.
 
@@ -154,6 +154,17 @@ test("Galaxy cancels as the host does: its bookings with it", async () => {
   assert.equal(bk!.status, "cancelledByHost");
   assert.equal((await as(st)("POST", `/galaxy/events/${e.id}/cancel`, R)).body.error, "notNow");
   assert.equal((await t.db.select().from(auditLog).where(eq(auditLog.action, "events.cancel"))).length, 1);
+  // Its holder is told once, from Orbit: staff cancelled it, not the host.
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const inbox = () => t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, b.me.id), eq(inboxItems.kind, "eventCancelled")));
+  for (let i = 0; i < 40 && !(await inbox()).length; i++) await sleep(50);
+  await sleep(300);
+  const got = t.notices.filter((x) => x.kind === "eventCancelled" && "userId" in x.to && x.to.userId === b.me.id);
+  assert.equal(got.length, 1);
+  assert.deepEqual(got[0]!.data, { eventId: e.id, title: "Open Mic Night", reason: "The venue closed" });
+  const items = await inbox();
+  assert.equal(items.length, 1);
+  assert.equal(items[0]!.fromName, "Orbit");
 });
 
 test("a host's Admins pick its fee plan; 3% + 2% until they do", async () => {

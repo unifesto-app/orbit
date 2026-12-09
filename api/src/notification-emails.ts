@@ -89,7 +89,7 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     subject: `${str(d.name) || "Someone"} accepted your invite`,
     line: d.role === "desk" ? `${str(d.name) || "Someone"} is on the counter now, as Desk.` : "Confirm them as Admin to start their role.",
   }),
-  teamRoleStarted: (d) => ({ subject: `Your role at ${str(d.hostName)} has started`, line: `You’re on the team as ${str(d.role)}.` }),
+  teamRoleStarted: (d) => ({ subject: `Your role at ${str(d.hostName)} has started`, line: `You’re on the team as ${roleName(d.role)}.` }),
   teamRemoved: (d) => ({ subject: `You were removed from ${str(d.hostName)}`, line: "You no longer have access to this team." }),
   teamLeft: (d) => ({ subject: `${str(d.name) || "Someone"} left ${str(d.hostName)}` }),
   hostStatus: (d) => ({ subject: `${str(d.hostName)} is now ${str(d.status)}` }),
@@ -115,6 +115,11 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     line: `${UNCONFIRMED[str(d.reason)] ?? "We couldn’t confirm your ticket"} while you were paying, so we refunded you in full, fee included.`,
   }),
   paidTwice: () => ({ subject: "We refunded your second payment", line: "You paid twice, so we refunded the second payment in full." }),
+  // The line stands alone: it is also the inbox row and the push. refundPaise is what this cancel sends back (a remainder after a part refund).
+  eventCancelled: (d) => ({
+    subject: `${str(d.title)} is cancelled`,
+    line: `${str(d.title)} is cancelled. ${because(d)}${Number(d.refundPaise) > 0 ? ` ${formatPrice(Number(d.refundPaise))} comes back to you.` : ""}`,
+  }),
   refundSent: (d) => ({
     subject: "Your refund is on its way",
     line: `${formatPrice(Number(d.amountPaise) || 0)} is on its way back to you. It takes 5 to 7 working days to reach your account.`,
@@ -186,6 +191,8 @@ type Var = [sample: unknown, show?: (v: unknown) => string];
 const method = (v: unknown) => METHOD[str(v)] ?? str(v);
 const list = (v: unknown) => (Array.isArray(v) ? v.join(", ") : str(v));
 const rupees = (v: unknown) => formatPrice(Number(v) || 0);
+const ROLE: Record<string, string> = { admin: "Admin", desk: "Desk", crew: "Crew" };
+const roleName = (v: unknown) => ROLE[str(v)] ?? str(v);
 const H: Record<string, Var> = { hostName: ["Open Mic Club"] };
 const R: Record<string, Var> = { reason: ["It broke the house rules"] };
 // Staff queue lines (WORDS, STAFF_INBOX): the inbox and push say these; the email adds where to act.
@@ -210,7 +217,7 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   teamInvite: H,
   teamInviteWithdrawn: { ...H, contact: ["riya@example.com"] },
   teamAccepted: { name: ["Riya Kapoor"] },
-  teamRoleStarted: { ...H, role: ["admin"] },
+  teamRoleStarted: { ...H, role: ["admin", roleName] },
   teamRemoved: H,
   teamLeft: { ...H, name: ["Riya Kapoor"] },
   hostStatus: { ...H, status: ["live"] },
@@ -222,6 +229,7 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   eventRequestAnswered: { decision: ["approved"], name: ["Open Mic Club"], ...R },
   soldOutWhilePaying: { reason: ["fewLeft", (v) => UNCONFIRMED[str(v)] ?? str(v)] },
   paidTwice: {},
+  eventCancelled: { ...T, ...R, refundPaise: [49900, rupees] },
   refundSent: { amountPaise: [49900, rupees] },
   payoutPaid: { amountPaise: [1250000, rupees], utr: ["HDFCN52026112612345"] },
   payoutCancelled: { amountPaise: [1250000, rupees], ...R },
@@ -284,6 +292,7 @@ const BRANCHES: Partial<Record<NoticeKind, readonly Channel[]>> = {
   staffNewReport: ALL, // a person, or an event or host
   staffPayoutAsked: ALL, // for an event or not
   staffRefundFailed: ALL, // with a title or not
+  eventCancelled: ALL, // money coming back or not
 };
 export const branches = (kind: string, channel: Channel) => BRANCHES[kind as NoticeKind]?.includes(channel) ?? false;
 export const samplesOf = (kind: string): Data => Object.fromEntries(Object.entries(varsOf(kind)).map(([n, [v]]) => [n, v]));

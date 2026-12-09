@@ -7,7 +7,7 @@ import { runDeletions } from "./auth/deletion.ts";
 import { NotSent } from "./auth/senders.ts";
 import { deliveries, hosts, inboxItems, pushDevices, sessions, staffGrants, users } from "./db/schema.ts";
 import type { Notice } from "./http.ts";
-import { emailFor, inboxFor, opensFor } from "./notification-emails.ts";
+import { emailFor, inboxFor, opensFor, pushFor } from "./notification-emails.ts";
 import { checkProviders, pruneNotifications } from "./notifications.ts";
 import type { Device, Push, PushMessage } from "./push.ts";
 import { holdersOf, tell, tellQueue } from "./roles/access.ts";
@@ -138,7 +138,7 @@ test("account state: a suspended account gets Must kinds only", async () => {
   await t.db.update(users).set({ suspendedAt: new Date(t.now()), suspendedUntil: null }).where(eq(users.id, a.me.id));
   await t.notify({ to: { userId: a.me.id }, kind: "accountSuspended", data: { until: null, reason: "Spam" } });
   assert.equal((await rows("accountSuspended"))[0]!.status, "queued");
-  await t.notify({ to: { userId: a.me.id }, kind: "teamRoleStarted", data: { hostName: "Hyderabad Runners", role: "crew" } });
+  await t.notify({ to: { userId: a.me.id }, kind: "teamRoleStarted", data: { hostName: "Hyderabad Runners", role: "desk" } });
   const started = await rows("teamRoleStarted");
   assert.deepEqual(started.map((d) => [d.channel, d.status, d.reason]), [["email", "skipped", "accountState"]]);
   assert.equal((await inbox(a.me.id)).length, 0);
@@ -317,7 +317,7 @@ test("notify on its own: a failed write is all or nothing, and never throws at i
 
 test("optional kinds write the inbox and queue the email (held until PR 6)", async () => {
   const a = await join(true);
-  await t.notify({ to: { userId: a.me.id }, kind: "teamRoleStarted", data: { hostName: "Club", role: "crew" } });
+  await t.notify({ to: { userId: a.me.id }, kind: "teamRoleStarted", data: { hostName: "Club", role: "desk" } });
   assert.equal((await inbox(a.me.id)).filter((i) => i.kind === "teamRoleStarted").length, 1);
   const mail = (await rows("teamRoleStarted")).find((d) => d.channel === "email")!;
   assert.deepEqual([mail.status, mail.reason], ["queued", null]);
@@ -388,7 +388,7 @@ const SAMPLES: Partial<Record<NoticeKind, Record<string, unknown>>> = {
   teamInvite: { seatId: "s", hostId: "h", hostName: "Hyderabad Runners", role: "admin" },
   teamInviteWithdrawn: { hostId: "h", hostName: "Hyderabad Runners", contact: "+919876543210" },
   teamAccepted: { seatId: "s", hostId: "h", name: "Asha" },
-  teamRoleStarted: { hostId: "h", hostName: "Hyderabad Runners", role: "crew" },
+  teamRoleStarted: { hostId: "h", hostName: "Hyderabad Runners", role: "desk" },
   teamRemoved: { hostId: "h", hostName: "Hyderabad Runners" },
   teamLeft: { hostId: "h", hostName: "Hyderabad Runners", name: "Asha" },
   hostStatus: { hostId: "h", hostName: "Hyderabad Runners", status: "paused" },
@@ -441,6 +441,28 @@ test("wording: every called kind builds a subject, text and html; data is escape
   assert.equal(inboxFor("teamAccepted", { role: "desk" }).text, "Someone is on the counter now, as Desk.");
   assert.equal(inboxFor("teamAccepted", { ...SAMPLES.teamAccepted, role: "admin" }).text, "Confirm them as Admin to start their role.");
   assert.equal(emailFor("slotCancelled", SAMPLES.slotCancelled).subject, "Booking cancelled at Turf 9");
+});
+
+test("wording: eventCancelled names the reason with one stop, and the money only when some comes back", () => {
+  const base = { eventId: "e", title: "Open Mic Night", hostName: "Jam Circle" };
+  const free = { ...base, reason: "Venue flooded" };
+  const paid = { ...base, reason: "Venue flooded.", refundPaise: 49900 };
+  const freeLine = "Open Mic Night is cancelled. Reason: Venue flooded.";
+  const paidLine = "Open Mic Night is cancelled. Reason: Venue flooded. ₹499 comes back to you.";
+  for (const [d, line] of [[free, freeLine], [paid, paidLine], [{ ...free, refundPaise: 0 }, freeLine]] as const) {
+    const e = emailFor("eventCancelled", d);
+    assert.equal(e.subject, "Open Mic Night is cancelled");
+    assert.ok(e.text.includes(line), e.text);
+    assert.equal(inboxFor("eventCancelled", d).text, line);
+    assert.deepEqual(pushFor("eventCancelled", d), { title: "Jam Circle", body: line, opens: { to: "ticket", event: "e" } });
+  }
+  assert.equal(inboxFor("eventCancelled", { eventId: "e", title: "Open Mic Night", reason: "Rain" }).fromName, "Orbit");
+});
+
+test("wording: teamRoleStarted names the role", () => {
+  assert.equal(inboxFor("teamRoleStarted", { hostName: "Club", role: "desk" }).text, "You’re on the team as Desk.");
+  assert.equal(inboxFor("teamRoleStarted", { hostName: "Club", role: "admin" }).text, "You’re on the team as Admin.");
+  assert.equal(inboxFor("teamRoleStarted", { hostName: "Club", role: "crew" }).text, "You’re on the team as Crew.");
 });
 
 test("a host notice carries its host's kind: a Venue's lands in Play Partner, an event host's in Event Partner", async () => {
