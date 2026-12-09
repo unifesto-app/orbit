@@ -16,7 +16,7 @@
     }
   },
   "submit": {
-    "event-partner": { "android": {"serviceAccountKeyPath": "../.secrets/play-publish.json", "track": "production", "releaseStatus": "draft"} },
-    "play-partner": { "android": {"serviceAccountKeyPath": "../.secrets/play-publish.json", "track": "production", "releaseStatus": "draft"} }
+    "event-partner": { "android": {"serviceAccountKeyPath": "../.secrets/play-publish.json", "track": "production", "releaseStatus": "draft"}, "ios": {"ascAppId": "6840257197"} },
+    "play-partner": { "android": {"serviceAccountKeyPath": "../.secrets/play-publish.json", "track": "production", "releaseStatus": "draft"}, "ios": {"ascAppId": "6840257296"} }
   }
 }
