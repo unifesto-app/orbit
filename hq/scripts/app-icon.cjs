@@ -1,3 +1,5 @@
+// 10 Dec 2026: replaced by the Take 4 indigo icon, drawn by docs/context/artifacts/orbit-icons/export.py (owner's Mac,
+// untracked). Running this puts the old green icon back.
 // Orbit HQ's icon (owner approved Take 2, 7 Dec 2026, canvas https://claude.ai/artifact/T2qBLjsid6K8BrXwVQRef6): the
 // splash lockup (hq/scripts/splash.cjs) made to read as an icon. "hq" in Sacramento, in the wordmark's 3D, 6.6 times its
 // splash size and a little thicker so it holds at 60 px, over ORBIT at 30% running 900 wide, so O R and I T show either

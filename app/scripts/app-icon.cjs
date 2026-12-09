@@ -1,3 +1,6 @@
+// 10 Dec 2026: the main icon (icon.png, android-icon-*.png, icons/orbit-thumb.png) is now the Take 4 indigo set, drawn by
+// docs/context/artifacts/orbit-icons/export.py (owner's Mac, untracked). Running this puts the old green main icon back;
+// the alternates below are still drawn here.
 // The app icons (owner, 16 Nov 2026: "add app logo"; 19 Nov 2026: "build new app icons"), in the brand kit's look
 // (https://claude.ai/artifact/R9S2HUVQ9q4PAHC9YPPBQ2, drawn inline in web/src/app/brand.tsx): the 3D ORBIT, the symbols
 // on tilted, crossing orbits, the green palette from @orbit/tokens, Charcoal ground. The lockup never moves: ORBIT
