@@ -249,6 +249,7 @@ export const EventRow = z.object({
   sold: z.number(), // confirmed tickets (each booking's quantity)
   checkedIn: z.number(), // of those, admitted at the door
   capacity: z.number().nullable(), // the ticket types' quantities summed; null with none, or any without a limit
+  refundsOpen: z.number(), // refund asks nobody has answered yet, the host's to answer or Orbit's (B9)
 });
 export type EventRow = z.infer<typeof EventRow>;
 

@@ -108,6 +108,31 @@ export type RefundRow = {
 export type PaymentList = { payments: PaymentRow[]; total: number; page: number; pageSize: number };
 export type PaymentDetail = { payment: PaymentRow; refunds: RefundRow[]; refundablePaise: number };
 export type RefundQueue = { open: RefundRow[]; failed: RefundRow[] };
+
+// ---------- Refund asks (B9): a buyer asks for a paid ticket's price back; the host's Admins answer, then Orbit ----------
+
+// POST /me/tickets/:id/refund-request: the buyer's words, which the host and Orbit read.
+export const AskRefund = z.object({ reason: z.string().trim().min(3).max(500) });
+// POST /hosts/:id/refund-requests/:rid/approve: a note the buyer reads, if any. Declining takes MoneyReason (the
+// buyer reads why), and so does every answer from Galaxy, which is logged.
+export const ApproveRefund = z.object({ reason: z.string().trim().min(3).max(500).optional() });
+export const REFUND_ASK_STATUSES = ["open", "approved", "declined", "closed"] as const;
+export type RefundAskStatus = (typeof REFUND_ASK_STATUSES)[number];
+// An ask as it reads now: an open one whose ticket went another way first (the event cancelled, Orbit cancelled or
+// refunded it in full) is closed, as nobody can answer it any more.
+export const askStatus = (stored: "open" | "approved" | "declined", booking: BookingStatus): RefundAskStatus =>
+  stored === "open" && booking !== "confirmed" ? "closed" : stored;
+// One ask, for the host's Admins and Galaxy. `amountPaise`: what the buyer gets back, the price paid less anything
+// already refunded on it, never the buyer fee (Orbit's); worked out again when it's approved. `earningsPaise`: what
+// this ticket earns the host now, which an approve takes to ₹0. `decides`: whose call it is now, null once it isn't
+// open: the host's Admins until `hostUntil` (3 days after the ask, or 24 hours before the start, whichever comes
+// first) while the host is live or paused, else Orbit. `answer`: the decider's reason, which the buyer reads.
+export type RefundAsk = {
+  id: string; bookingId: string; eventId: string; eventTitle: string; startsAt: string; hostId: string; hostName: string;
+  buyerName: string | null; ticketTypeName: string; quantity: number; paidPaise: number; amountPaise: number; earningsPaise: number;
+  reason: string; status: RefundAskStatus; decides: "host" | "orbit" | null; hostUntil: string;
+  answer: string | null; decidedAs: "host" | "orbit" | null; decidedAt: string | null; createdAt: string;
+};
 export type PayoutStatus = "requested" | "paid" | "cancelled";
 // `eventId` null: a Venue's slot money. `fromHost`: a host Admin asked (Event Partner, Play Partner), else staff.
 export type PayoutRow = {

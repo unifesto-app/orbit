@@ -7,13 +7,14 @@ import {
   VerifyHost,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { auditLog, bookings, events, follows, hosts, hostSlugs, payments, payouts, refunds, stationClaims, stations, teamRoles, users, venues } from "../db/schema.ts";
+import { auditLog, bookings, events, follows, hosts, hostSlugs, payments, payouts, refundRequests, refunds, stationClaims, stations, teamRoles, users, venues } from "../db/schema.ts";
 import { type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
 import { contentImage, drop, linkOf, type Media, newKey, squareImage } from "../media.ts";
 import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, requirePage, type StaffEnv, teamOf, tell } from "../roles/access.ts";
 import { type Action, isBusy, parentRule, statusRule } from "./rules.ts";
 import { isReview } from "../auth/review.ts";
 import { agreementOf } from "../sign/routes.ts";
+import { OPEN_ASK } from "../payments/refund-requests.ts";
 
 // Hosts without events: profile, owner status, follows and the public read, and Galaxy's host tools
 // (Orbit flows: Hosts, Galaxy, Discover and Roles).
@@ -40,7 +41,7 @@ export async function sayStaff(
 // What stands between the owner and pausing or archiving (pause and archive's `busy`, and GET /hosts/:id/closing):
 // published events with a confirmed booking that haven't ended, a venue's paid slot bookings still ahead (checked in
 // and not ended is someone playing now; a hold paid after the pause is refused and refunded, slots/hold.ts), refunds
-// not yet processed, and payouts asked for. Each kind of booking gives its three soonest; the merge keeps three.
+// not yet processed and refund asks not yet answered (B9), and payouts asked for. Each kind of booking gives its three soonest; the merge keeps three.
 export async function closingOf(q: Db | Tx, hostId: string, now: Date): Promise<HostClosing> {
   const ev = and(eq(events.hostId, hostId), eq(events.status, "published"), gt(events.endsAt, now));
   const evFirst = await q
@@ -70,6 +71,12 @@ export async function closingOf(q: Db | Tx, hostId: string, now: Date): Promise<
     .from(refunds)
     .innerJoin(payments, eq(payments.id, refunds.paymentId))
     .where(and(eq(payments.hostId, hostId), ne(refunds.status, "processed")));
+  const [ra] = await q
+    .select({ n: count() })
+    .from(refundRequests)
+    .innerJoin(bookings, eq(bookings.id, refundRequests.bookingId))
+    .innerJoin(events, eq(events.id, refundRequests.eventId))
+    .where(and(eq(events.hostId, hostId), OPEN_ASK));
   const [po] = await q
     .select({ n: count(), sum: sql<number>`coalesce(sum(${payouts.amountPaise}), 0)`.mapWith(Number) })
     .from(payouts)
@@ -81,13 +88,13 @@ export async function closingOf(q: Db | Tx, hostId: string, now: Date): Promise<
   // Never fewer than were listed, so `more` stays at 0 or above and what's listed stays busy.
   const n = Math.max(evAll!.n + slAll!.n, all.length);
   const last = [evAll!.last, slAll!.last].filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0];
-  const blockers = { bookings: n, refunds: rf!.n, payouts: po!.n };
+  const blockers = { bookings: n, refunds: rf!.n + ra!.n, payouts: po!.n };
   return {
     busy: isBusy(blockers),
     bookings: all.map((b) => ({ ...b, startsAt: b.startsAt.toISOString(), endsAt: b.endsAt!.toISOString() })),
     more: n - all.length,
     lastEndsAt: last?.toISOString() ?? null,
-    refunds: rf!.n,
+    refunds: rf!.n + ra!.n,
     payout: po!.n ? { amountPaise: po!.sum, count: po!.n } : null,
   };
 }

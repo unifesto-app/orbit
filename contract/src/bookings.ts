@@ -38,6 +38,17 @@ export type Ticket = {
   ticketType: { id: string; name: string; pricePaise: number };
   event: EventCard;
   onlineLink: string | null;
+  refundAsk: TicketRefundAsk | null; // the holder's ask for a refund on it, if they made one
+};
+// The holder's ask (POST /me/tickets/:id/refund-request answers it too): one per ticket. `amountPaise` is what comes back
+// if it's approved (the price, never the buyer fee); `answer` is the host's or Orbit's reason. Closed: the ticket went
+// another way before anyone answered (the event was cancelled, say), so the ask is moot.
+export type TicketRefundAsk = {
+  status: "open" | "approved" | "declined" | "closed";
+  amountPaise: number;
+  answer: string | null;
+  createdAt: string;
+  decidedAt: string | null;
 };
 
 // POST /public/ticket {link}: a confirmed ticket by its link (heyorbit.in/t/<link>; P12.4), for whoever has the link,

@@ -56,8 +56,8 @@ const orderOf = (p: Pay, keyId: string, already: boolean): PayOrder => ({
 
 // An automatic refund row (the whole of one Razorpay payment unless `amount` says less), sent after the transaction
 // commits by whoever made it; the poller only takes it after FIRST_TRY.
-// `kind` "request": the payer's own cancel.
-const autoRefund = async (tx: Tx, p: Pay, razorpayPaymentId: string, reason: string, at: Date, amount = p.amountPaise, kind: "auto" | "request" = "auto") => {
+// `kind` "request": the payer's own cancel, or their refund ask approved (refund-requests.ts).
+export const autoRefund = async (tx: Tx, p: Pay, razorpayPaymentId: string, reason: string, at: Date, amount = p.amountPaise, kind: "auto" | "request" = "auto") => {
   const [r] = await tx
     .insert(refunds)
     .values({ paymentId: p.id, razorpayPaymentId, amountPaise: amount, reason, kind, nextAttemptAt: new Date(at.getTime() + FIRST_TRY), createdAt: at, updatedAt: at })

@@ -1166,6 +1166,39 @@ export const refunds = pgTable(
   ],
 );
 
+// A buyer's ask for a paid ticket's price back (B9, payments/refund-requests.ts), one per ticket, with their reason.
+// The host's Admins answer it, then Orbit (who decides is worked out when it's read, never stored). Approved: the
+// booking is cancelled and `refundId` sends the price, less anything already refunded (`amountPaise`, set again then);
+// the buyer fee stays Orbit's. `answer`: the decider's reason, which the buyer reads; `decidedAs`: host or Orbit staff.
+export const refundRequests = pgTable(
+  "refund_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    bookingId: uuid("booking_id").notNull().unique().references(() => bookings.id),
+    paymentId: uuid("payment_id").notNull().references(() => payments.id),
+    eventId: uuid("event_id").notNull().references(() => events.id),
+    reason: text("reason").notNull(),
+    amountPaise: integer("amount_paise").notNull(),
+    status: text("status", { enum: ["open", "approved", "declined"] }).notNull().default("open"),
+    answer: text("answer"),
+    decidedBy: uuid("decided_by").references(() => users.id),
+    decidedAs: text("decided_as", { enum: ["host", "orbit"] }),
+    decidedAt: at("decided_at"),
+    refundId: uuid("refund_id").references(() => refunds.id),
+    createdAt: at("created_at").notNull(),
+    updatedAt: at("updated_at").notNull(),
+  },
+  (t) => [
+    check("refund_requests_amount_positive", sql`${t.amountPaise} > 0`),
+    check("refund_requests_status", sql`${t.status} in ('open', 'approved', 'declined')`),
+    // Answered all at once: who, as what and when, or none of it while open.
+    check("refund_requests_decided", sql`(${t.status} = 'open') = (${t.decidedAt} is null) and (${t.decidedAt} is null) = (${t.decidedAs} is null)`),
+    check("refund_requests_refund_if_approved", sql`(${t.refundId} is not null) = (${t.status} = 'approved')`),
+    index().on(t.eventId, t.status),
+    index().on(t.status, t.createdAt),
+  ],
+);
+
 // Bank transfers to hosts, by hand, each with its UTR once paid (6 to 40 characters, stored upper case, never reused).
 // `eventId` null: a Venue's slot money, asked for as one (X4). `askedBy`: who asked, a host Admin (`fromHost`) or staff.
 export const payouts = pgTable(

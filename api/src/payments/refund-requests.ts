@@ -1,0 +1,281 @@
+import { and, asc, desc, eq, type SQL } from "drizzle-orm";
+import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { ApproveRefund, AskRefund, askStatus, type BookingStatus, MoneyReason, type RefundAsk, type TicketRefundAsk } from "@orbit/contract";
+import type { Deps } from "../auth/routes.ts";
+import type { Db } from "../db/index.ts";
+import { auditLog, bookings, events, hosts, payments, refundRequests, ticketTypes, users } from "../db/schema.ts";
+import { fail, invalid, isUuid, type Notify, parse, signedIn, type Tx } from "../http.ts";
+import { adminsOf, holdersOf, onHost, requirePage, type StaffEnv, teamOf, tell } from "../roles/access.ts";
+import { mine } from "../saves.ts";
+import { refundsOf, saleMoney } from "./galaxy.ts";
+import { askedBack, autoRefund, sendRefund } from "./routes.ts";
+
+// Refund asks (B9; Money flow, Refunds; P14.1, H13.2, H13.3). A ticket's buyer asks for its price back, with a reason,
+// before the event starts and before anyone on it is in. The host's Admins answer until 24 hours before the start or 3
+// days after the ask, whichever comes first, and while the host is live or paused; then Orbit's staff, in Galaxy's
+// Refunds. Whose call it is is worked out on every read and under the answer's locks, so no job moves it. Approved,
+// the booking is cancelled (its seats free) and the price comes back through the refund engine as a "request" refund,
+// so the host earns nothing on the sale (saleMoney); the buyer fee stays Orbit's. The buyer hears either way, and the
+// host's Admins hear of each ask.
+
+const HOUR = 3600_000;
+const DAY = 24 * HOUR;
+const HOST_FOR = 3 * DAY; // the host's Admins answer within this of the ask…
+const BEFORE_START = DAY; // …and never in the last day before the start
+
+// When the host's Admins stop answering an ask.
+export const hostUntil = (createdAt: Date, startsAt: Date) => new Date(Math.min(createdAt.getTime() + HOST_FOR, startsAt.getTime() - BEFORE_START));
+// Whose call an open ask is at `now`: the host's Admins until hostUntil while the host can act (live or paused), else
+// Orbit's, so a suspended host's asks go to Orbit at once.
+export const decides = (a: { createdAt: Date; startsAt: Date; hostStatus: string }, now: number): "host" | "orbit" =>
+  now < hostUntil(a.createdAt, a.startsAt).getTime() && (a.hostStatus === "live" || a.hostStatus === "paused") ? "host" : "orbit";
+
+// Asks nobody has answered whose ticket still stands (askStatus "open"), for counts: joined to their bookings.
+export const OPEN_ASK = and(eq(refundRequests.status, "open"), eq(bookings.status, "confirmed"));
+
+// What a buyer's own ask sends back: what they paid less the buyer fee, less everything already asked back on it. With
+// the fee on top that's the price; with the fee in the price, the price less the fee in it, as a player's slot cancel.
+// `asked`: askedBack, or refundsOf's sum for it (the same refunds).
+const backOf = (p: typeof payments.$inferSelect, asked: number) => p.amountPaise - p.buyerFeePaise - asked;
+
+const india = (d: Date) => d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
+const off = (c: Context) => fail(c, 503, "paymentsOff", "Refunds aren't working right now. Try again later.");
+const ownHost = (c: Context) =>
+  fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
+
+// The holder's view of their ask (Ticket.refundAsk).
+type Ask = typeof refundRequests.$inferSelect;
+export const ticketAsk = (r: Ask, booking: BookingStatus): TicketRefundAsk => ({
+  status: askStatus(r.status, booking), amountPaise: r.amountPaise, answer: r.answer, createdAt: r.createdAt.toISOString(), decidedAt: r.decidedAt?.toISOString() ?? null,
+});
+
+// Asks as the host's Admins and Galaxy read them, newest first unless `order` says otherwise. An open one's amount is
+// worked out afresh (a staff refund since the ask leaves less); an answered one's is what it was answered with.
+// ponytail: 500 at most, no paging; a page when a host or the queue has more.
+async function asksWhere(db: Db, where: SQL | undefined, now: number, order = desc(refundRequests.createdAt)): Promise<RefundAsk[]> {
+  const rows = await db
+    .select({
+      r: refundRequests, p: payments, booking: { status: bookings.status, quantity: bookings.quantity }, eventTitle: events.title, startsAt: events.startsAt,
+      hostId: hosts.id, hostName: hosts.name, hostStatus: hosts.status, buyerName: users.name, ticketTypeName: ticketTypes.name,
+    })
+    .from(refundRequests)
+    .innerJoin(bookings, eq(bookings.id, refundRequests.bookingId))
+    .innerJoin(payments, eq(payments.id, refundRequests.paymentId))
+    .innerJoin(events, eq(events.id, refundRequests.eventId))
+    .innerJoin(hosts, eq(hosts.id, events.hostId))
+    .innerJoin(users, eq(users.id, bookings.userId))
+    .innerJoin(ticketTypes, eq(ticketTypes.id, bookings.ticketTypeId))
+    .where(where)
+    .orderBy(order)
+    .limit(500);
+  const back = await refundsOf(db, rows.map((x) => x.p.id));
+  return rows.map(({ r, p, booking, startsAt, hostStatus, ...x }) => {
+    const status = askStatus(r.status, booking.status);
+    const starts = startsAt!; // asked only of a published event, which has its start
+    return {
+      id: r.id, bookingId: r.bookingId, eventId: r.eventId, eventTitle: x.eventTitle, startsAt: starts.toISOString(), hostId: x.hostId, hostName: x.hostName,
+      buyerName: x.buyerName, ticketTypeName: x.ticketTypeName, quantity: booking.quantity, paidPaise: p.amountPaise,
+      amountPaise: status === "open" ? Math.max(0, backOf(p, back.get(p.id)?.n ?? 0)) : r.amountPaise,
+      earningsPaise: saleMoney(p, back.get(p.id)).earnings, reason: r.reason, status,
+      decides: status === "open" ? decides({ createdAt: r.createdAt, startsAt: starts, hostStatus }, now) : null,
+      hostUntil: hostUntil(r.createdAt, starts).toISOString(), answer: r.answer, decidedAs: r.decidedAs, decidedAt: r.decidedAt?.toISOString() ?? null,
+      createdAt: r.createdAt.toISOString(),
+    };
+  });
+}
+
+// Galaxy's queue: open asks that are Orbit's to answer now, oldest first.
+// ponytail: reads every open ask (asksWhere's 500) and keeps Orbit's here; a stored switch time if there are ever more.
+export const orbitAsks = async (db: Db, now: number) => (await asksWhere(db, OPEN_ASK, now, asc(refundRequests.createdAt))).filter((a) => a.decides === "orbit");
+
+type No = { no: [404 | 409, string, string] };
+// One open ask answered by the host's Admin (`as` "host", on `hostId`) or by Orbit's staff, each only while it's
+// theirs. Approve cancels the booking and writes the refund, which the caller sends once this commits. Locks, in the
+// order Galaxy's booking cancel and account deletion take them: the holder, the booking, its payment, then the ask. So
+// a second answer, the event's cancel, a staff refund or a check-in at the same moment either waits for this and then
+// finds the ask answered or the ticket gone, or goes first and this finds the same: one refund, never two.
+async function answer(
+  tx: Tx, notify: Notify, id: string, verdict: "approved" | "declined", reason: string | null,
+  who: { userId: string; as: "host" | "orbit"; hostId?: string }, now: number,
+): Promise<No | { ask: Ask; hostId: string; buyerId: string; refundId: string | null }> {
+  const at = new Date(now);
+  // An ask's booking, payment, event and holder never change, so reading them unlocked first is safe.
+  const [seen] = await tx
+    .select({ bookingId: refundRequests.bookingId, paymentId: refundRequests.paymentId, buyerId: bookings.userId, hostId: events.hostId })
+    .from(refundRequests)
+    .innerJoin(bookings, eq(bookings.id, refundRequests.bookingId))
+    .innerJoin(events, eq(events.id, refundRequests.eventId))
+    .where(eq(refundRequests.id, id));
+  if (!seen || (who.hostId && seen.hostId !== who.hostId)) return { no: [404, "notFound", "There's nothing here."] };
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, seen.buyerId)).for("update");
+  const [bk] = await tx.select().from(bookings).where(eq(bookings.id, seen.bookingId)).for("update");
+  const [p] = await tx.select().from(payments).where(eq(payments.id, seen.paymentId)).for("update");
+  const [r] = await tx.select().from(refundRequests).where(eq(refundRequests.id, id)).for("update");
+  if (r!.status !== "open") return { no: [409, "answered", "This ask has already been answered."] };
+  if (bk!.status !== "confirmed") return { no: [409, "closed", "This ticket was cancelled or refunded another way, so there's nothing to answer."] };
+  const [e] = await tx
+    .select({ title: events.title, startsAt: events.startsAt, hostStatus: hosts.status })
+    .from(events)
+    .innerJoin(hosts, eq(hosts.id, events.hostId))
+    .where(eq(events.id, r!.eventId));
+  const theirs = decides({ createdAt: r!.createdAt, startsAt: e!.startsAt!, hostStatus: e!.hostStatus }, now);
+  if (theirs !== who.as)
+    return who.as === "host"
+      ? { no: [409, "withOrbit", "This ask is Orbit's to answer now."] }
+      : { no: [409, "withHost", `The host answers this ask until ${india(hostUntil(r!.createdAt, e!.startsAt!))}.`] };
+  let refundId: string | null = null;
+  let amount = r!.amountPaise;
+  if (verdict === "approved") {
+    if (bk!.admitted > 0) return { no: [409, "checkedIn", "They've checked in, so this ticket can't be refunded."] };
+    // A confirmed paid ticket's payment is paid: a staff refund of all that's left cancels the booking with it.
+    if (p!.status !== "paid" || !p!.razorpayPaymentId) return { no: [409, "closed", "This ticket was cancelled or refunded another way, so there's nothing to answer."] };
+    amount = backOf(p!, await askedBack(tx, p!));
+    if (amount <= 0) return { no: [409, "nothingBack", "What was paid for this ticket, less the buyer fee, has already been refunded. Decline it."] };
+    await tx.update(bookings).set({ status: "cancelled", cancelledAt: at, link: null }).where(eq(bookings.id, bk!.id));
+    await tx.update(payments).set({ status: "refundPending", updatedAt: at }).where(eq(payments.id, p!.id));
+    refundId = await autoRefund(tx, p!, p!.razorpayPaymentId, `Asked for by the buyer; approved by ${who.as === "host" ? "the host" : "Orbit"}`, at, amount, "request");
+  }
+  const [ask] = await tx
+    .update(refundRequests)
+    .set({ status: verdict, amountPaise: amount, answer: reason, decidedBy: who.userId, decidedAs: who.as, decidedAt: at, refundId, updatedAt: at })
+    .where(eq(refundRequests.id, id))
+    .returning();
+  // With the answer, so a rollback takes the notice too; refundSent follows once Razorpay has sent the money.
+  const key = `refundAsk:${id}`;
+  await notify(
+    verdict === "approved"
+      ? { to: { userId: seen.buyerId }, kind: "refundApproved", data: { eventId: r!.eventId, title: e!.title, amountPaise: amount }, key }
+      : { to: { userId: seen.buyerId }, kind: "refundDeclined", data: { eventId: r!.eventId, title: e!.title, reason }, key },
+    tx,
+  );
+  return { ask: ask!, hostId: seen.hostId, buyerId: seen.buyerId, refundId };
+}
+
+export function refundRequestsRoutes({ db, secret, notify, razorpay: rz, now = Date.now }: Deps) {
+  const app = new Hono<StaffEnv>();
+  const auth = signedIn(db, secret, now);
+  const staff = [auth, requirePage(db, now, "refunds")] as const;
+  const cap = bodyLimit({ maxSize: 4 * 1024, onError: (c) => invalid(c) });
+  const at = () => new Date(now());
+  const one = async (id: string) => (await asksWhere(db, eq(refundRequests.id, id), now()))[0]!;
+
+  // POST /me/tickets/:id/refund-request {reason}: the holder's own paid ticket, still confirmed, nobody on it in, before
+  // the event starts. One ask a ticket: a retry of an open one gets it back (200), one answered isn't asked again.
+  // Locks: the person (mine), then the ticket, as its cancel takes them, so an event's cancel or a check-in at the same
+  // moment is waited for and refused on, or waits for this.
+  app.post("/me/tickets/:id/refund-request", cap, auth, async (c) => {
+    const id = c.req.param("id");
+    if (!isUuid(id)) return nothing(c);
+    const b = await parse(c, AskRefund);
+    if (!b) return invalid(c);
+    const userId = c.var.user.id;
+    const done = await mine(db, c, userId, async (tx) => {
+      const [bk] = await tx.select().from(bookings).where(and(eq(bookings.id, id), eq(bookings.userId, userId))).for("update");
+      if (!bk) return nothing(c);
+      const [had] = await tx.select().from(refundRequests).where(eq(refundRequests.bookingId, bk.id));
+      if (had) return askStatus(had.status, bk.status) === "open" ? { ask: had, bk, fresh: null } : fail(c, 409, "asked", "You've already asked for a refund on this ticket.");
+      if (bk.status !== "confirmed") return fail(c, 409, "notNow", "This ticket is already cancelled.");
+      if (bk.admitted > 0) return fail(c, 409, "checkedIn", "You've checked in, so this ticket can't be refunded.");
+      const e = (
+        await tx
+          .select({ title: events.title, status: events.status, startsAt: events.startsAt, hostId: events.hostId, hostStatus: hosts.status })
+          .from(events)
+          .innerJoin(hosts, eq(hosts.id, events.hostId))
+          .where(eq(events.id, bk.eventId))
+      )[0]!;
+      if (e.status !== "published" || !e.startsAt || e.startsAt.getTime() <= now()) return fail(c, 409, "started", "The event has started, so a refund can't be asked for now.");
+      const [p] = await tx.select().from(payments).where(and(eq(payments.bookingId, bk.id), eq(payments.status, "paid")));
+      if (!p?.razorpayPaymentId) return fail(c, 409, "notPaid", "This ticket wasn't paid for in Orbit, so there's nothing to refund.");
+      const amount = backOf(p, await askedBack(tx, p));
+      if (amount <= 0) return fail(c, 409, "nothingBack", "What you paid for this ticket has already come back.");
+      const [ask] = await tx
+        .insert(refundRequests)
+        .values({ bookingId: bk.id, paymentId: p.id, eventId: bk.eventId, reason: b.reason, amountPaise: amount, createdAt: at(), updatedAt: at() })
+        .returning();
+      return { ask: ask!, bk, fresh: { title: e.title, hostId: e.hostId, hostStatus: e.hostStatus, startsAt: e.startsAt } };
+    });
+    if (done instanceof Response) return done;
+    if (done.fresh) {
+      // Every Admin, with the amount and until when it's theirs; never the buyer's name or words (lock screens).
+      const e = done.fresh;
+      const theirs = decides({ createdAt: done.ask.createdAt, startsAt: e.startsAt, hostStatus: e.hostStatus }, now()) === "host";
+      await tell(notify, await adminsOf(db, e.hostId), "refundRequested", {
+        hostId: e.hostId, eventId: done.ask.eventId, title: e.title, amountPaise: done.ask.amountPaise,
+        until: theirs ? hostUntil(done.ask.createdAt, e.startsAt).toISOString() : null,
+      }, `refundAsk:${done.ask.id}`);
+    }
+    return c.json(ticketAsk(done.ask, done.bk.status), done.fresh ? 201 : 200);
+  });
+
+  // GET /hosts/:id/refund-requests?event=: the host's asks, newest first, for its Admins; anyone else gets the same 404
+  // as GET /hosts/:id/money. `event`: one event's.
+  app.get("/hosts/:id/refund-requests", auth, async (c) => {
+    const t = await teamOf(db, c.req.param("id"), c.var.user.id);
+    if (t?.mine.role !== "admin") return nothing(c);
+    const event = c.req.query("event");
+    return c.json(await asksWhere(db, and(eq(events.hostId, t.host.id), event && isUuid(event) ? eq(refundRequests.eventId, event) : undefined), now()));
+  });
+
+  // GET /galaxy/money/refund-requests: the asks that are Orbit's to answer (orbitAsks).
+  app.get("/galaxy/money/refund-requests", ...staff, async (c) => c.json(await orbitAsks(db, now())));
+
+  for (const verdict of ["approve", "decline"] as const) {
+    const as = verdict === "approve" ? "approved" : "declined";
+
+    // POST /hosts/:id/refund-requests/:rid/approve {reason?} | decline {reason}: an Admin, while the ask is the host's.
+    // The buyer reads the reason. Logged on the host.
+    app.post(`/hosts/:id/refund-requests/:rid/${verdict}`, cap, auth, async (c) => {
+      const rid = c.req.param("rid");
+      const b = await parse(c, verdict === "approve" ? ApproveRefund : MoneyReason);
+      if (!b) return invalid(c);
+      const t = await teamOf(db, c.req.param("id"), c.var.user.id);
+      if (t?.mine.role !== "admin" || !isUuid(rid)) return nothing(c);
+      if (verdict === "approve" && !rz) return off(c);
+      const userId = c.var.user.id;
+      const done = await db.transaction(async (tx) => {
+        const a = await answer(tx, notify, rid, as, b.reason ?? null, { userId, as: "host", hostId: t.host.id }, now());
+        if ("no" in a) return a;
+        await tx.insert(auditLog).values({
+          actorId: userId, action: `refunds.${verdict}`, reason: b.reason ?? null, targetHost: a.hostId, targetUser: a.buyerId,
+          data: { askId: rid, bookingId: a.ask.bookingId, refundId: a.refundId, amountPaise: verdict === "approve" ? a.ask.amountPaise : null }, at: at(),
+        });
+        return a;
+      });
+      if ("no" in done) return fail(c, ...done.no);
+      if (done.refundId) await sendRefund(db, rz!, notify, done.refundId, now(), true);
+      return c.json(await one(rid));
+    });
+
+    // POST /galaxy/money/refund-requests/:rid/approve | decline {reason}: holders of Refunds, once the ask is Orbit's,
+    // never on a host they're on. The buyer reads the reason; it's logged and emailed to every holder of Refunds.
+    app.post(`/galaxy/money/refund-requests/:rid/${verdict}`, cap, ...staff, async (c) => {
+      const rid = c.req.param("rid");
+      if (!isUuid(rid)) return nothing(c);
+      const b = await parse(c, MoneyReason);
+      if (!b) return invalid(c);
+      if (verdict === "approve" && !rz) return fail(c, 503, "paymentsOff", "Razorpay isn't set up on this server.");
+      const [h] = await db.select({ hostId: events.hostId }).from(refundRequests).innerJoin(events, eq(events.id, refundRequests.eventId)).where(eq(refundRequests.id, rid));
+      if (!h) return nothing(c);
+      if (await onHost(db, h.hostId, c.var.user, now())) return ownHost(c);
+      const actorId = c.var.actor.id;
+      const action = `money.refundAsk.${verdict}`;
+      const done = await db.transaction(async (tx) => {
+        const a = await answer(tx, notify, rid, as, b.reason, { userId: actorId, as: "orbit" }, now());
+        if ("no" in a) return a;
+        await tx.insert(auditLog).values({
+          actorId, action, reason: b.reason, targetHost: a.hostId, targetUser: a.buyerId,
+          data: { askId: rid, bookingId: a.ask.bookingId, refundId: a.refundId, amountPaise: verdict === "approve" ? a.ask.amountPaise : null }, at: at(),
+        });
+        return a;
+      });
+      if ("no" in done) return fail(c, ...done.no);
+      if (done.refundId) await sendRefund(db, rz!, notify, done.refundId, now(), true);
+      await tell(notify, await holdersOf(db, ["refunds"], at()), "staffRiskyAction", { action, reason: b.reason, by: actorId });
+      return c.json(await one(rid));
+    });
+  }
+
+  return app;
+}

@@ -22,6 +22,9 @@ async function run(method: "POST" | "PUT", url: string, body: unknown): Promise<
 export const refund = async (_: Done, f: FormData) =>
   run("POST", `/galaxy/money/payments/${id(f)}/refund`, { amountPaise: paise(f), reason: text(f, "reason") });
 export const retryRefund = async (_: Done, f: FormData) => run("POST", `/galaxy/money/refunds/${id(f)}/retry`, { reason: text(f, "reason") });
+// A buyer's refund ask that is Orbit's to answer: approve (the ticket cancelled, the price back) or decline.
+export const answerAsk = async (_: Done, f: FormData) =>
+  run("POST", `/galaxy/money/refund-requests/${id(f)}/${text(f, "verdict") === "approve" ? "approve" : "decline"}`, { reason: text(f, "reason") });
 // An event's payout, or (a hostId and no event) a Venue's slot money.
 export const newPayout = async (_: Done, f: FormData) =>
   run("POST", "/galaxy/money/payouts", {
