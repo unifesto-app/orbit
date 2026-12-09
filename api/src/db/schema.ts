@@ -66,7 +66,7 @@ export const hosts = pgTable("hosts", {
     .references(() => users.id),
   about: text("about"), // plain text
   website: text("website"), // https only
-  // ponytail: logo and banner aren't editable yet; uploads are their own slice, and the Unifesto migration fills them.
+  // Uploaded by PUT /hosts/:id/logo (square) and /banner (4:3); whole links to /media/hosts/...
   logo: text("logo"),
   banner: text("banner"),
   // Private: no public page, and its events are link-only (Hosts flow).

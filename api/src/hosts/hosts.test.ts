@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { eq } from "drizzle-orm";
 import postgres from "postgres";
 import { sign } from "hono/jwt";
+import sharp from "sharp";
 import { testApp } from "../testkit.ts";
 import { runDeletions } from "../auth/deletion.ts";
-import { auditLog, follows, hosts, staffGrants, users } from "../db/schema.ts";
+import { auditLog, follows, hosts, staffGrants, teamRoles, users } from "../db/schema.ts";
 
 let t: Awaited<ReturnType<typeof testApp>>;
 // A second connection that holds a row lock, to make two requests meet in a chosen order.
@@ -656,4 +657,83 @@ test("galaxy teams lists a host's starter as an owner Admin; hosts staff only; j
   assert.equal(seat.host, "Teams Listing Collective");
   assert.ok(r.body.total >= 1);
   assert.equal((await as(st)("GET", "/galaxy/teams?page=junk")).body.page, 1);
+});
+
+// ---------- Logo and banner (HQ-look B1) ----------
+
+const png = (w: number, h: number) => sharp({ create: { width: w, height: h, channels: 3, background: "#1D372A" } }).png().toBuffer();
+const put = async (u: P, hostId: string, what: "logo" | "banner", bytes: Uint8Array) => {
+  const form = new FormData();
+  form.set("image", new File([bytes as BlobPart], "i.png", { type: "image/png" }));
+  const res = await t.app.request(`/hosts/${hostId}/${what}`, { method: "PUT", headers: { authorization: `Bearer ${u.access}`, "x-forwarded-for": "203.0.113.7" }, body: form });
+  return { status: res.status, body: (await res.json()) as any };
+};
+const stored = (link: string) => t.media.files.keys().includes(link.slice("https://api.test/media/".length));
+
+test("logo: square saves and shows on the host page; another shape or not an image is refused", async () => {
+  const a = await join();
+  const h = await start(a);
+  const r = await put(a, h.id, "logo", await png(600, 600));
+  assert.equal(r.status, 200);
+  assert.match(r.body.logo, new RegExp(`^https://api\\.test/media/hosts/${h.id}/[\\w-]{22}\\.webp$`));
+  assert.ok(stored(r.body.logo));
+  assert.equal((await as(a)("GET", `/hosts/${h.id}`)).body.logo, r.body.logo);
+  const wide = await put(a, h.id, "logo", await png(1200, 900));
+  assert.deepEqual([wide.status, wide.body.error], [400, "wrongShape"]);
+  const junk = await put(a, h.id, "logo", new TextEncoder().encode("not a picture"));
+  assert.deepEqual([junk.status, junk.body.error], [400, "notImage"]);
+  assert.equal((await row(h.id)).logo, r.body.logo);
+});
+
+test("banner: 4:3 saves; another shape or too small is refused; over 5 MB is too big", async () => {
+  const a = await join();
+  const h = await start(a);
+  const r = await put(a, h.id, "banner", await png(1200, 900));
+  assert.equal(r.status, 200);
+  assert.equal((await as(a)("GET", `/hosts/${h.id}`)).body.banner, r.body.banner);
+  const sq = await put(a, h.id, "banner", await png(900, 900));
+  assert.deepEqual([sq.status, sq.body.error], [400, "wrongShape"]);
+  const small = await put(a, h.id, "banner", await png(400, 300));
+  assert.deepEqual([small.status, small.body.error], [400, "tooSmall"]);
+  const big = await put(a, h.id, "banner", new Uint8Array(5 * 1024 * 1024 + 1));
+  assert.deepEqual([big.status, big.body.error], [413, "tooBig"]);
+  assert.equal((await row(h.id)).banner, r.body.banner);
+});
+
+test("logo and banner: only an Admin of a host that can change", async () => {
+  const a = await join(), crew = await join(), out = await join(), st = await staff("hosts");
+  const h = await start(a);
+  const at = new Date(t.now());
+  await t.db.insert(teamRoles).values({ hostId: h.id, role: "crew", contact: `+91${crew.p}`, userId: crew.me.id, addedBy: a.me.id, addedAt: at, acceptedAt: at, startedAt: at });
+  const sq = await png(600, 600);
+  for (const u of [crew, out]) {
+    assert.equal((await put(u, h.id, "logo", sq)).status, 404);
+    assert.equal((await as(u)("DELETE", `/hosts/${h.id}/banner`)).status, 404);
+  }
+  assert.equal((await put(a, "not-a-host", "logo", sq)).status, 404);
+  assert.equal((await as(st)("POST", `/galaxy/hosts/${h.id}/suspend`, R)).status, 200);
+  const r = await put(a, h.id, "logo", sq);
+  assert.deepEqual([r.status, r.body.error], [409, "hostClosed"]);
+  assert.equal((await as(a)("DELETE", `/hosts/${h.id}/logo`)).body.error, "hostClosed");
+  const g = await start(a, "Archived Collective");
+  await as(a)("POST", `/hosts/${g.id}/archive`);
+  assert.equal((await put(a, g.id, "banner", await png(1200, 900))).body.error, "hostClosed");
+  assert.equal(t.media.files.keys().filter((k) => k.startsWith(`hosts/${h.id}/`) || k.startsWith(`hosts/${g.id}/`)).length, 0); // nothing left behind
+});
+
+test("logo and banner: replacing deletes the old file; DELETE clears it, and again is fine", async () => {
+  const a = await join();
+  const h = await start(a);
+  const one = (await put(a, h.id, "banner", await png(1200, 900))).body.banner;
+  const two = (await put(a, h.id, "banner", await png(1600, 1200))).body.banner;
+  assert.ok(!stored(one) && stored(two));
+  const logo = (await put(a, h.id, "logo", await png(300, 300))).body.logo;
+  assert.deepEqual((await as(a)("DELETE", `/hosts/${h.id}/banner`)).body, { banner: null });
+  assert.ok(!stored(two));
+  assert.equal((await row(h.id)).banner, null);
+  assert.equal((await row(h.id)).logo, logo); // the other one stays
+  const again = await as(a)("DELETE", `/hosts/${h.id}/banner`);
+  assert.deepEqual([again.status, again.body], [200, { banner: null }]);
+  assert.deepEqual((await as(a)("DELETE", `/hosts/${h.id}/logo`)).body, { logo: null });
+  assert.ok(!stored(logo));
 });

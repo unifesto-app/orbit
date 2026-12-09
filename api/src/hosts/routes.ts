@@ -1,10 +1,14 @@
 import { and, count, desc, eq, ilike, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
-import { EditHost, HostSlug, type HostPage, type NoticeKind, SetParent, type StaffPage, StaffReason, VerifyHost } from "@orbit/contract";
+import {
+  type BannerSaved, EditHost, HostSlug, type HostPage, type LogoSaved, type NoticeKind, PHOTO_MAX_BYTES, SetParent, type StaffPage, StaffReason, VerifyHost,
+} from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { auditLog, follows, hosts, hostSlugs, payouts, teamRoles, users, venues } from "../db/schema.ts";
 import { type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
+import { contentImage, drop, linkOf, type Media, newKey, squareImage } from "../media.ts";
 import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, requirePage, type StaffEnv, teamOf, tell } from "../roles/access.ts";
 import { type Action, parentRule, statusRule } from "./rules.ts";
 import { isReview } from "../auth/review.ts";
@@ -13,12 +17,13 @@ import { agreementOf } from "../sign/routes.ts";
 // Hosts without events: profile, owner status, follows and the public read, and Galaxy's host tools
 // (Orbit flows: Hosts, Galaxy, Discover and Roles).
 
-type Deps = { db: Db; notify: Notify; secret: string; now?: () => number };
+type Deps = { db: Db; notify: Notify; secret: string; now?: () => number; media?: Media };
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Host = typeof hosts.$inferSelect;
 
 const SHOWN_FROM = 10; // Discover decision 16: a host's follower count shows from 10
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
+const TOO_BIG = "That image is over 5 MB.";
 const visible = and(eq(hosts.visibility, "public"), eq(hosts.status, "live")); // what the public sees
 
 // A staff action on a host: its Admins hear it, and every holder of the page it was done on (Hosts, or Events for an
@@ -31,7 +36,7 @@ export async function sayStaff(
   await tell(notify, await holdersOf(db, [page], at), "staffRiskyAction", { action, hostId: h.id, reason, by });
 }
 
-export function hostsRoutes({ db, notify, secret, now = Date.now }: Deps) {
+export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
   // Signed in when a token comes, so `following` can be filled; otherwise anyone may read.
@@ -148,6 +153,81 @@ export function hostsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       await say((await adminsOf(db, host.id)).filter((id) => id !== c.var.user.id), "hostStatus", { hostId: host.id, hostName: host.name, status: done.status });
       return c.json({ id: host.id, status: done.status });
     });
+
+  // ---------- Logo and banner (HQ-look B1) ----------
+
+  // Swaps the host's logo or banner under the host's lock, with the Admin seat read again (as PATCH does), and hands back
+  // the old link to delete after the commit. "gone" and "closed" are refusals; nothing changed.
+  const setImage = (hostId: string, userId: string, field: "logo" | "banner", link: string | null) =>
+    db.transaction(async (tx) => {
+      const [cur] = await tx.select().from(hosts).where(eq(hosts.id, hostId)).for("update");
+      const [seat] = await tx
+        .select({ id: teamRoles.id })
+        .from(teamRoles)
+        .where(and(eq(teamRoles.hostId, hostId), eq(teamRoles.userId, userId), eq(teamRoles.role, "admin"), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt)));
+      if (!seat) return "gone" as const;
+      if (!changeable(cur!)) return "closed" as const;
+      await tx.update(hosts).set({ [field]: link, updatedAt: at() }).where(eq(hosts.id, hostId));
+      return { was: cur![field] };
+    });
+  const saved = (field: "logo" | "banner", link: string | null): LogoSaved | BannerSaved => (field === "logo" ? { logo: link } : { banner: link });
+  const hostClosed = (c: Context) => fail(c, 409, "hostClosed", "This host can't be edited right now.");
+  const adminOf = async (c: Context<StaffEnv>) => {
+    const t = await teamOf(db, c.req.param("id") ?? "", c.var.user.id);
+    return t?.mine.role === "admin" ? t.host : null;
+  };
+
+  // The image from the form's `image`, resaved as a WebP in its shape, never cropped. The new file goes in first; a
+  // refusal or a throw removes it again, and the old one is deleted only after the commit.
+  const upload = async (c: Context<StaffEnv>, field: "logo" | "banner") => {
+    const host = await adminOf(c);
+    if (!host) return nothing(c);
+    if (!media) return fail(c, 503, "notSetUp", "Uploads aren't working right now. Try again later.");
+    if (!changeable(host)) return hostClosed(c);
+    const file = (await c.req.parseBody().catch(() => null))?.image;
+    if (!(file instanceof File)) return invalid(c);
+    if (file.size > PHOTO_MAX_BYTES) return fail(c, 413, "tooBig", TOO_BIG);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const image = field === "logo" ? await squareImage(bytes) : await contentImage(bytes, "wide");
+    if ("error" in image) {
+      if (image.error === "notSquare") return fail(c, 400, "wrongShape", "The logo needs to be square. Crop it square and try again.");
+      if (image.error === "wrongShape") return fail(c, 400, "wrongShape", "That image isn't 4:3. Make it 1200 × 900.");
+      if (image.error === "tooSmall") return fail(c, 400, "tooSmall", "That image is too small to look sharp on a phone. Make it 1200 × 900.");
+      return fail(c, 400, "notImage", "That file isn't an image we can use. Choose a JPG, PNG or WebP.");
+    }
+    const key = newKey("hosts", host.id);
+    await media.files.put(key, image.bytes, "image/webp");
+    const link = linkOf(media, key);
+    const unused = () => media.files.remove(key).catch((e) => console.error(`[media] couldn't delete ${key}`, e));
+    const done = await setImage(host.id, c.var.user.id, field, link).catch(async (e) => {
+      await unused();
+      throw e;
+    });
+    if (done === "gone" || done === "closed") {
+      await unused();
+      return done === "gone" ? nothing(c) : hostClosed(c);
+    }
+    await drop(media, done.was, "hosts", host.id); // committed: only the old file goes
+    return c.json(saved(field, link));
+  };
+  // Clearing: already none is fine.
+  const clear = async (c: Context<StaffEnv>, field: "logo" | "banner") => {
+    const host = await adminOf(c);
+    if (!host) return nothing(c);
+    if (!changeable(host)) return hostClosed(c);
+    const done = await setImage(host.id, c.var.user.id, field, null);
+    if (done === "gone") return nothing(c);
+    if (done === "closed") return hostClosed(c);
+    if (media) await drop(media, done.was, "hosts", host.id);
+    return c.json(saved(field, null));
+  };
+  const tooBig = bodyLimit({ maxSize: PHOTO_MAX_BYTES + 16 * 1024, onError: (c) => fail(c, 413, "tooBig", TOO_BIG) });
+
+  // PUT /hosts/:id/logo: square. PUT /hosts/:id/banner: 4:3, at least 800 wide. DELETE either clears it.
+  app.put("/hosts/:id/logo", tooBig, auth, (c) => upload(c, "logo"));
+  app.put("/hosts/:id/banner", tooBig, auth, (c) => upload(c, "banner"));
+  app.delete("/hosts/:id/logo", auth, (c) => clear(c, "logo"));
+  app.delete("/hosts/:id/banner", auth, (c) => clear(c, "banner"));
 
   // ---------- Follows (Discover flow: Follow keeps a host, gives no role) ----------
 
