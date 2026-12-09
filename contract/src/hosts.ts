@@ -16,7 +16,8 @@ export const FEE_PLANS = { "3+2": "3% from buyer + 2% from you", "5+0": "5% from
 export const FeePlan = z.enum(Object.keys(FEE_PLANS) as [keyof typeof FEE_PLANS, ...(keyof typeof FEE_PLANS)[]]);
 export type FeePlan = z.infer<typeof FeePlan>;
 
-// PATCH /hosts/:id: Admins change any of these. Logo and banner come with uploads.
+// PATCH /hosts/:id: Admins change any of these. Logo and banner are uploads: PUT /hosts/:id/logo (square) and
+// PUT /hosts/:id/banner (4:3), each cleared by DELETE.
 export const EditHost = z
   .object({
     name: z.string().trim().min(1).max(100),
@@ -30,6 +31,10 @@ export const EditHost = z
   })
   .partial()
   .refine((b) => Object.keys(b).length > 0, "Change at least one thing");
+
+// PUT and DELETE /hosts/:id/logo and /banner: the saved link, null once cleared.
+export type LogoSaved = { logo: string | null };
+export type BannerSaved = { banner: string | null };
 
 // PUT /galaxy/hosts/:id/parent: make it a club of another host, or null to clear. A risky action, so a reason.
 export const SetParent = z.object({ parentId: z.uuid().nullable(), reason: z.string().trim().min(3).max(500) });
@@ -85,3 +90,23 @@ export type HostStats = {
   saves: number;
   newSaves: number;
 };
+
+// GET /hosts/:id/closing (the owner only), and the body of the `busy` refusal from pause and archive: what stands between
+// the owner and pausing or archiving. Nothing is in the way when `busy` is false.
+export const ClosingBooking = z.object({
+  kind: z.enum(["event", "slot"]),
+  id: z.string(), // the event's, or the slot booking's (its station claim)
+  name: z.string(), // the event's title, or the station's name
+  startsAt: z.string(), // ISO
+  endsAt: z.string(),
+  booked: z.number(), // tickets confirmed for the event, or stations the slot booking takes
+});
+export const HostClosing = z.object({
+  busy: z.boolean(),
+  bookings: z.array(ClosingBooking), // the first three, soonest start first
+  more: z.number(), // how many beyond those three
+  lastEndsAt: z.string().nullable(), // when the last of them all ends (all, not just the three)
+  refunds: z.number(), // refunds to buyers not yet processed
+  payout: z.object({ amountPaise: z.number(), count: z.number() }).nullable(), // asked, not yet paid or cancelled
+});
+export type HostClosing = z.infer<typeof HostClosing>;

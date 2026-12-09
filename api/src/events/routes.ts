@@ -6,7 +6,7 @@ import {
   SetEventActs, type TeamEvent, type TicketType, type WideSaved,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { bookings, events, eventSlugs, follows, hosts, payments, teamRoles, ticketTypes } from "../db/schema.ts";
+import { bookings, events, eventSlugs, follows, hosts, payments, refunds, teamRoles, ticketTypes } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Env, unlinked } from "../http.ts";
 import { contentImage, drop, linkOf, type Media, newKey } from "../media.ts";
@@ -90,13 +90,20 @@ export async function newDraft(
 // Galaxy: its confirmed bookings are cancelled with it in the same transaction (the event's lock keeps a booking from
 // landing in between), and every paid one goes back in full, fee included: the refunds are written here and sent once
 // it commits (`sendBack`; the poller sends any that didn't go). Answers the columns to write and the refunds, or why not.
-// ponytail: the notices to holders come with H13.5; a refund tells its buyer once Razorpay has processed it.
-export async function cancelling(tx: Tx, cur: Event, by: string, reason: string, at: Date): Promise<{ error: "notNow" | "ended" } | { set: Partial<typeof events.$inferInsert>; back: string[] }> {
+// `holders` are the people whose confirmed bookings it cancelled, told once it commits (`tellHolders`); a refund also
+// tells its buyer once Razorpay has processed it.
+export async function cancelling(
+  tx: Tx, cur: Event, by: string, reason: string, at: Date,
+): Promise<{ error: "notNow" | "ended" } | { set: Partial<typeof events.$inferInsert>; back: string[]; holders: string[] }> {
   if (cur.status !== "published") return { error: "notNow" } as const;
   if (stageOf(cur, at.getTime()) === "past") return { error: "ended" } as const;
-  await tx.update(bookings).set({ status: "cancelledByHost", cancelledAt: at, link: null }).where(and(eq(bookings.eventId, cur.id), eq(bookings.status, "confirmed")));
+  const gone = await tx
+    .update(bookings)
+    .set({ status: "cancelledByHost", cancelledAt: at, link: null })
+    .where(and(eq(bookings.eventId, cur.id), eq(bookings.status, "confirmed")))
+    .returning({ userId: bookings.userId });
   const back = await refundPaid(tx, eq(payments.eventId, cur.id), "The event was cancelled", at);
-  return { set: { status: "cancelled", cancelledAt: at, cancelledBy: by, cancelReason: reason }, back };
+  return { set: { status: "cancelled", cancelledAt: at, cancelledBy: by, cancelReason: reason }, back, holders: [...new Set(gone.map((g) => g.userId))] };
 }
 export const cancelRefused = (c: Context, error: "notNow" | "ended", status: string) =>
   error === "notNow" ? fail(c, 409, "notNow", `You can't cancel an event that is ${status}.`) : fail(c, 409, "ended", "This event has ended, so it can't be cancelled.");
@@ -106,6 +113,31 @@ export function sendBack(db: Db, rz: Razorpay | undefined, notify: Notify, back:
   void (async () => {
     for (const id of back) await sendRefund(db, rz, notify, id, now(), true);
   })().catch(() => console.error("[refunds] after cancel", back.join(",")));
+}
+// A cancel's notice to each holder, after the answer and in the background; the cancel stands whatever happens here.
+// No hostName (Galaxy's cancel) makes it come from Orbit. refundPaise is what this cancel's refunds send them.
+// ponytail: one notify per holder, awaited in turn, in memory, as tellFollowers; a fan-out row when events run to thousands.
+export function tellHolders(db: Db, notify: Notify, holders: string[], back: string[], data: { eventId: string; title: string; reason: string; hostName?: string }) {
+  if (!holders.length) return;
+  void (async () => {
+    const paid = back.length
+      ? await db
+          .select({ userId: payments.userId, paise: sql<number>`sum(${refunds.amountPaise})::int` })
+          .from(refunds)
+          .innerJoin(payments, eq(payments.id, refunds.paymentId))
+          .where(inArray(refunds.id, back))
+          .groupBy(payments.userId)
+          .catch(() => (console.error("[cancel] refund sums not read"), [])) // told without the amount beats not told
+      : [];
+    const money = new Map(paid.map((p) => [p.userId, p.paise]));
+    for (const userId of holders) {
+      const refundPaise = money.get(userId) ?? 0;
+      await notify({ to: { userId }, kind: "eventCancelled", key: data.eventId, data: { ...data, ...(refundPaise > 0 ? { refundPaise } : {}) } });
+    }
+  })().catch((err) => {
+    const x = err as { code?: string; cause?: { code?: string } };
+    console.error(`[cancel] holders not told (${x.cause?.code ?? x.code ?? "error"})`);
+  });
 }
 
 export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Date.now }: Deps) {
@@ -320,12 +352,12 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   };
 
   // Moves an event from one status to the next. `step` reads the locked event and answers the columns to write, or a refusal.
-  const move = async (c: Context<Env>, step: (cur: Event, tx: Tx) => Promise<Response | Partial<typeof events.$inferInsert>>) => {
+  const move = async (c: Context<Env>, step: (cur: Event, tx: Tx, host: typeof hosts.$inferSelect) => Promise<Response | Partial<typeof events.$inferInsert>>) => {
     const got = await adminOfEvent(c.req.param("id") ?? "", c.var.user.id);
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
     const done = await locked(c, got, async (tx, host, cur) => {
-      const set = await step(cur, tx);
+      const set = await step(cur, tx, host);
       if (set instanceof Response) return set;
       const [row] = await tx.update(events).set({ ...set, updatedAt: at() }).where(eq(events.id, cur.id)).returning();
       return { row: row!, host: host.visibility };
@@ -384,13 +416,18 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     const b = await parse(c, CancelEvent);
     if (!b) return invalid(c);
     let back: string[] = [];
-    const res = await move(c, async (cur, tx) => {
+    let tell = () => {};
+    const res = await move(c, async (cur, tx, host) => {
       const r = await cancelling(tx, cur, c.var.user.id, b.reason, at());
       if ("error" in r) return cancelRefused(c, r.error, cur.status);
       back = r.back;
+      tell = () => tellHolders(db, notify, r.holders, r.back, { eventId: cur.id, title: cur.title, reason: b.reason, hostName: host.name });
       return r.set;
     });
-    if (res.status === 200) sendBack(db, rz, notify, back, now);
+    if (res.status === 200) {
+      sendBack(db, rz, notify, back, now);
+      tell();
+    }
     return res;
   });
 

@@ -35,10 +35,13 @@ export async function seatsTaken(db: Db | Tx, tierIds: string[]): Promise<Map<st
   return new Map(rows.map((r) => [r.id, r.n]));
 }
 
-// What book() and paying check, under book()'s locks: the caller holds the person (mine), and this takes the event
-// shared (so a host's cancel or ticket edit waits for it, and it for them), then the ticket type, under which the
-// confirmed seats are counted: never oversold. `paid`: the caller is paying, so the tier must have a price (book() is
-// for free ones). Settling a payment runs it again, so a seat taken while someone paid is caught there.
+// What book() and paying check, under book()'s locks: the caller holds the person (mine), and this takes the event and
+// its host shared (so a host's cancel or ticket edit, or the owner's pause or archive, waits for it, and it for them:
+// one that lands first is re-checked against `openable`), then the ticket type, under which the
+// confirmed seats are counted: never oversold. The event comes before its host here, while the host's event routes take
+// the host first: safe only because both take the host shared; taking it any stronger on either side would deadlock.
+// `paid`: the caller is paying, so the tier must have a price (book() is for free ones). Settling a payment runs it
+// again, so a seat taken while someone paid is caught there.
 export type Refusal = { error: string; status: 400 | 404 | 409; message: string; extra?: object };
 export async function seatCheck(
   tx: Tx,
@@ -51,7 +54,7 @@ export async function seatCheck(
     .from(events)
     .innerJoin(hosts, eq(hosts.id, events.hostId))
     .where(and(eq(events.id, i.eventId), openable))
-    .for("share", { of: events });
+    .for("share", { of: [events, hosts] });
   if (!e) return no(404, "notFound", "There's nothing here.");
   if (e.status === "cancelled") return no(409, "cancelled", "This event has been cancelled.");
   if (!e.endsAt || e.endsAt.getTime() <= now) return no(409, "ended", "This event has ended.");
@@ -106,8 +109,8 @@ export function bookingsRoutes({ db, secret, now = Date.now }: Deps) {
 
   // POST /events/:id/book {ticketTypeId, quantity}: booked in Orbit's app, so `source` is "orbit" (d16: a client can't
   // set its own attribution; host and other sources come with their own routes). A free seat is taken at once, no hold
-  // (holds are for paid checkout). Locks, in this order everywhere: the person (mine), then seatCheck's event and ticket
-  // type.
+  // (holds are for paid checkout). Locks, in this order: the person (mine), then seatCheck's event and its host (shared;
+  // see seatCheck on why the host after the event is safe), then the ticket type.
   app.post("/events/:id/book", auth, async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return nothing(c);
