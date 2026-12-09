@@ -165,10 +165,10 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
         .select({ id: teamRoles.id })
         .from(teamRoles)
         .where(and(eq(teamRoles.hostId, hostId), eq(teamRoles.userId, userId), eq(teamRoles.role, "admin"), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt)));
-      if (!seat) return "gone" as const;
-      if (!changeable(cur!)) return "closed" as const;
+      if (!cur || !seat) return "gone" as const;
+      if (!changeable(cur)) return "closed" as const;
       await tx.update(hosts).set({ [field]: link, updatedAt: at() }).where(eq(hosts.id, hostId));
-      return { was: cur![field] };
+      return { was: cur[field] };
     });
   const saved = (field: "logo" | "banner", link: string | null): LogoSaved | BannerSaved => (field === "logo" ? { logo: link } : { banner: link });
   const hostClosed = (c: Context) => fail(c, 409, "hostClosed", "This host can't be edited right now.");

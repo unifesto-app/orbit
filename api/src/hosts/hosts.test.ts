@@ -701,12 +701,13 @@ test("banner: 4:3 saves; another shape or too small is refused; over 5 MB is too
 });
 
 test("logo and banner: only an Admin of a host that can change", async () => {
-  const a = await join(), crew = await join(), out = await join(), st = await staff("hosts");
+  const a = await join(), crew = await join(), out = await join(), other = await join(), st = await staff("hosts");
   const h = await start(a);
+  await start(other, "Other Collective"); // an Admin, of another host
   const at = new Date(t.now());
   await t.db.insert(teamRoles).values({ hostId: h.id, role: "crew", contact: `+91${crew.p}`, userId: crew.me.id, addedBy: a.me.id, addedAt: at, acceptedAt: at, startedAt: at });
   const sq = await png(600, 600);
-  for (const u of [crew, out]) {
+  for (const u of [crew, out, other]) {
     assert.equal((await put(u, h.id, "logo", sq)).status, 404);
     assert.equal((await as(u)("DELETE", `/hosts/${h.id}/banner`)).status, 404);
   }
