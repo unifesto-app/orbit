@@ -108,6 +108,31 @@ export type RefundRow = {
 export type PaymentList = { payments: PaymentRow[]; total: number; page: number; pageSize: number };
 export type PaymentDetail = { payment: PaymentRow; refunds: RefundRow[]; refundablePaise: number };
 export type RefundQueue = { open: RefundRow[]; failed: RefundRow[] };
+
+// ---------- Refund asks (B9): a buyer asks for a paid ticket's price back; the host's Admins answer, then Orbit ----------
+
+// POST /me/tickets/:id/refund-request: the buyer's words, which the host and Orbit read.
+export const AskRefund = z.object({ reason: z.string().trim().min(3).max(500) });
+// POST /hosts/:id/refund-requests/:rid/approve: a note the buyer reads, if any. Declining takes MoneyReason (the
+// buyer reads why), and so does every answer from Galaxy, which is logged.
+export const ApproveRefund = z.object({ reason: z.string().trim().min(3).max(500).optional() });
+export const REFUND_ASK_STATUSES = ["open", "approved", "declined", "closed"] as const;
+export type RefundAskStatus = (typeof REFUND_ASK_STATUSES)[number];
+// An ask as it reads now: an open one whose ticket went another way first (the event cancelled, Orbit cancelled or
+// refunded it in full) is closed, as nobody can answer it any more.
+export const askStatus = (stored: "open" | "approved" | "declined", booking: BookingStatus): RefundAskStatus =>
+  stored === "open" && booking !== "confirmed" ? "closed" : stored;
+// One ask, for the host's Admins and Galaxy. `amountPaise`: what the buyer gets back, the price paid less anything
+// already refunded on it, never the buyer fee (Orbit's); worked out again when it's approved. `earningsPaise`: what
+// this ticket earns the host now, which an approve takes to ₹0. `decides`: whose call it is now, null once it isn't
+// open: the host's Admins until `hostUntil` (3 days after the ask, or 24 hours before the start, whichever comes
+// first) while the host is live or paused, else Orbit. `answer`: the decider's reason, which the buyer reads.
+export type RefundAsk = {
+  id: string; bookingId: string; eventId: string; eventTitle: string; startsAt: string; hostId: string; hostName: string;
+  buyerName: string | null; ticketTypeName: string; quantity: number; paidPaise: number; amountPaise: number; earningsPaise: number;
+  reason: string; status: RefundAskStatus; decides: "host" | "orbit" | null; hostUntil: string;
+  answer: string | null; decidedAs: "host" | "orbit" | null; decidedAt: string | null; createdAt: string;
+};
 export type PayoutStatus = "requested" | "paid" | "cancelled";
 // `eventId` null: a Venue's slot money. `fromHost`: a host Admin asked (Event Partner, Play Partner), else staff.
 export type PayoutRow = {
@@ -157,7 +182,8 @@ export type AccountState = "checking" | "verified" | "rejected";
 // As the host apps see it: never the number or the UPI ID. `until`: the 72 hours a check takes, while checking.
 // `reason`: why staff rejected it.
 export type PayoutAccount = { kind: "bank" | "upi"; bankName: string; last4: string; holder: string; state: AccountState; reason: string | null; until: string | null };
-// POST /hosts/:id/payouts: an event's money (`eventId`), or with none a Venue's slot money.
+// POST /hosts/:id/payouts: an event's money (`eventId`). With none, a Venue's slot money, or on an event host one ask
+// across its ready events, oldest first (B8). Answers PayoutAsked.
 export const AskPayout = z.object({ eventId: z.uuid().optional(), amountPaise: z.number().int().min(1) });
 // One event's money with its scheduled end; its payout opens 3 days after (`opensAt`, null with no end set).
 export type HostEventMoney = EventEarnings & { eventId: string; eventTitle: string; endsAt: string | null; opensAt: string | null };
@@ -165,14 +191,17 @@ export type HostPayout = {
   id: string; eventId: string | null; eventTitle: string | null; amountPaise: number; status: PayoutStatus;
   utr: string | null; reason: string | null; askedAt: string; at: string;
 };
+// An ask's payouts, one per event it took from, oldest event first (one for an event's or a Venue's ask). `id`: the first.
+export type PayoutAsked = { id: string; payouts: HostPayout[] };
 // A Venue's earnings on one India day (YYYY-MM-DD): its slot sales by the day the slot starts.
 export type EarnedDay = { day: string; earningsPaise: number };
 // What the venue's counter took for walk-ins since `from` (this India week's Monday, 00:00): the venue's own cash,
 // never in earnings or payouts.
 export type CounterCash = { from: string; walkIns: number; totalPaise: number };
-// GET /hosts/:id/money. `venue`: Venue hosts only; `days`: the last 30, oldest first, today last.
+// GET /hosts/:id/money. `venue`: Venue hosts only; `days`: the last 30, oldest first, today last. `readyPaise`: what one
+// ask with no event can take now, on an event host (null on a Venue: its ask is its slot money).
 export type HostMoney = {
-  plan: FeePlan; feeIncluded: boolean; account: PayoutAccount | null; events: HostEventMoney[];
+  plan: FeePlan; feeIncluded: boolean; account: PayoutAccount | null; events: HostEventMoney[]; readyPaise: number | null;
   venue: (VenueEarnings & { days: EarnedDay[]; cash: CounterCash }) | null; payouts: HostPayout[];
 };
 // Galaxy's Payout accounts: every detail, for holders of Money. `seen` on verify and reject: the account's updatedAt as

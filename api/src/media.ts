@@ -32,6 +32,17 @@ export const drop = async (m: Media, link: string | null, kind: Kind, ownerId: s
   if (key) await m.files.remove(key).catch((e) => console.error(`[media] couldn't delete ${key}`, e));
 };
 
+// A copy of an owner's file under another owner, with a key of its own, so two events never share a file and deleting
+// one's leaves the other's (B6). Null when the link isn't one this API made for `from`, or its file is gone.
+export const copyFile = async (m: Media, link: string | null, kind: Kind, from: string, to: string) => {
+  const key = keyOf(m, link, kind, from);
+  const file = key ? await m.files.get(key) : null;
+  if (!file) return null;
+  const made = newKey(kind, to);
+  await m.files.put(made, file.bytes, file.type);
+  return linkOf(m, made);
+};
+
 // An App content image (owner, 19 Nov 2026: "Ad strips image uplaod also instead of text", "also add custom ads in
 // carousel"): any staff may replace another's, so the owner segment is the uploader and any uploader's file may go.
 export const dropContent = async (m: Media, link: string | null) => {

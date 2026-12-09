@@ -143,9 +143,10 @@ export type EditEventDetails = z.infer<typeof EditEventDetails>;
 
 const endsAfterStart = (b: { startsAt?: string | null; endsAt?: string | null }) => !b.startsAt || !b.endsAt || Date.parse(b.endsAt) > Date.parse(b.startsAt);
 
-// POST /hosts/:id/events: a draft starts from its name (Hosts flow).
-export const NewEvent = z.object({ title: Text(1, 120) });
+// POST /hosts/:id/events: a draft starts from its name (Hosts flow) and, optionally, its category.
+export const NewEvent = z.object({ title: Text(1, 120), category: EventCategory.optional() });
 export type NewEvent = z.infer<typeof NewEvent>;
+// POST /events/:id/copy takes no body and answers a TeamEvent: a new draft with the page, tickets and acts, and no date.
 
 // PATCH /events/:id: Admins change any of these. Drafts save from their name on, so nothing else is required here;
 // what publishing needs is checked at publish (H5.3). Null takes a draft's category or date back to "not yet".
@@ -249,6 +250,7 @@ export const EventRow = z.object({
   sold: z.number(), // confirmed tickets (each booking's quantity)
   checkedIn: z.number(), // of those, admitted at the door
   capacity: z.number().nullable(), // the ticket types' quantities summed; null with none, or any without a limit
+  refundsOpen: z.number(), // refund asks nobody has answered yet, the host's to answer or Orbit's (B9)
 });
 export type EventRow = z.infer<typeof EventRow>;
 

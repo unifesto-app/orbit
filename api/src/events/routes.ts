@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lte, max, ne, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -6,11 +7,12 @@ import {
   SetEventActs, type TeamEvent, type TicketType, type WideSaved,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { bookings, events, eventSlugs, follows, hosts, payments, refunds, teamRoles, ticketTypes } from "../db/schema.ts";
+import { bookings, eventActs, events, eventSlugs, follows, hosts, payments, refundRequests, refunds, teamRoles, ticketTypes } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Env, unlinked } from "../http.ts";
-import { contentImage, drop, linkOf, type Media, newKey } from "../media.ts";
+import { contentImage, copyFile, drop, linkOf, type Media, newKey } from "../media.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
+import { OPEN_ASK } from "../payments/refund-requests.ts";
 import { refundPaid, sendRefund } from "../payments/routes.ts";
 import { actsOf, setActs, toTeamAct } from "../people.ts";
 import { changeable, teamOf } from "../roles/access.ts";
@@ -62,25 +64,27 @@ const rowColumns = {
   startsAt: events.startsAt, endsAt: events.endsAt, timezone: events.timezone, area: events.area, city: events.city, online: events.online,
 };
 
-// sold and checkedIn count the confirmed bookings' tickets and admits; capacity sums the ticket types' quantities.
-type Counts = { sold: number; checkedIn: number; capacity: number | null };
-export const toRow = (e: Pick<Event, keyof typeof rowColumns>, host: HostVisibility, { sold = 0, checkedIn = 0, capacity = null }: Partial<Counts> = {}): EventRow => ({
+// sold and checkedIn count the confirmed bookings' tickets and admits; capacity sums the ticket types' quantities;
+// refundsOpen counts the refund asks nobody has answered (OPEN_ASK).
+type Counts = { sold: number; checkedIn: number; capacity: number | null; refundsOpen: number };
+export const toRow = (e: Pick<Event, keyof typeof rowColumns>, host: HostVisibility, { sold = 0, checkedIn = 0, capacity = null, refundsOpen = 0 }: Partial<Counts> = {}): EventRow => ({
   id: e.id, slug: e.slug, status: e.status, visibility: effectiveVisibility(host, e.visibility), title: e.title, category: e.category,
   startsAt: iso(e.startsAt), endsAt: iso(e.endsAt), timezone: e.timezone, area: e.area, city: e.city, online: e.online,
-  sold, checkedIn, capacity,
+  sold, checkedIn, capacity, refundsOpen,
 });
 
-// A draft on the host, from its name and whatever else is known. POST /hosts/:id/events and an approved Event Request.
+// A draft on the host, from its name and whatever else is known. POST /hosts/:id/events, a copy, and an approved Event Request.
 export async function newDraft(
   tx: Tx,
   host: { id: string; visibility: HostVisibility },
-  fields: { title: string } & Partial<Pick<typeof events.$inferInsert, "category" | "startsAt">>,
+  // Never a published or cancelled stamp: this makes drafts.
+  fields: { title: string } & Partial<Omit<typeof events.$inferInsert, "status" | "publishedAt" | "cancelledAt" | "cancelledBy" | "cancelReason">>,
   userId: string,
   at: Date,
 ) {
   const [e] = await tx
     .insert(events)
-    .values({ ...fields, hostId: host.id, slug: slugFor(fields.title, "event"), status: "draft", visibility: host.visibility === "private" ? "link" : "public", createdBy: userId, createdAt: at, updatedAt: at })
+    .values({ ...fields, hostId: host.id, slug: slugFor(fields.title, "event"), status: "draft", visibility: host.visibility === "private" ? "link" : (fields.visibility ?? "public"), createdBy: userId, createdAt: at, updatedAt: at })
     .returning();
   await tx.insert(eventSlugs).values({ slug: e!.slug, eventId: e!.id, createdAt: at });
   return e!;
@@ -164,7 +168,22 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         .where(and(eq(teamRoles.hostId, hostId), eq(teamRoles.userId, userId), eq(teamRoles.role, "admin"), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt)))
     )[0] ?? null;
 
-  // POST /hosts/:id/events: a draft starts from its name (Hosts flow). A private host's events are link-only.
+  // The host and the person's seat are read again under a lock: a suspension or removal since the first read stands.
+  // A shared lock: staff's suspension and the owner's status moves take the host FOR UPDATE and wait for it, while
+  // two edits on one host don't wait for each other. (A seat removal doesn't lock the host; the re-read covers it.)
+  // Then room for one more draft. Answers the host, or why not.
+  const room = async (tx: Tx, hostId: string, userId: string) => {
+    const [cur] = await tx.select().from(hosts).where(eq(hosts.id, hostId)).for("share");
+    if (!(await adminSeat(tx, hostId, userId))) return "gone" as const;
+    if (!changeable(cur!)) return "closed" as const;
+    const [drafts] = await tx.select({ n: count() }).from(events).where(and(eq(events.hostId, hostId), eq(events.status, "draft")));
+    if (drafts!.n >= MAX_DRAFTS) return "tooMany" as const;
+    return cur!;
+  };
+  const noRoom = (c: Context, why: "gone" | "closed" | "tooMany") =>
+    why === "gone" ? nothing(c) : why === "closed" ? closed(c) : fail(c, 409, "tooManyDrafts", `This host has ${MAX_DRAFTS} drafts. Finish or delete some first.`);
+
+  // POST /hosts/:id/events: a draft starts from its name, and its category if picked (Hosts flow). A private host's events are link-only.
   app.post("/hosts/:id/events", auth, async (c) => {
     const b = await parse(c, NewEvent);
     if (!b) return invalid(c);
@@ -174,20 +193,12 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     if (!changeable(t.host)) return closed(c);
     for (let tries = 0; ; tries++) {
       try {
-        // The host and the person's seat are read again under a lock: a suspension or removal since the first read stands.
-        // A shared lock: staff's suspension and the owner's status moves take the host FOR UPDATE and wait for it, while
-        // two edits on one host don't wait for each other. (A seat removal doesn't lock the host; the re-read covers it.)
         const made = await db.transaction(async (tx) => {
-          const [cur] = await tx.select().from(hosts).where(eq(hosts.id, t.host.id)).for("share");
-          if (!(await adminSeat(tx, t.host.id, userId))) return "gone" as const;
-          if (!changeable(cur!)) return "closed" as const;
-          const [drafts] = await tx.select({ n: count() }).from(events).where(and(eq(events.hostId, cur!.id), eq(events.status, "draft")));
-          if (drafts!.n >= MAX_DRAFTS) return "tooMany" as const;
-          return { e: await newDraft(tx, cur!, { title: b.title }, userId, at()), host: cur!.visibility };
+          const host = await room(tx, t.host.id, userId);
+          if (typeof host === "string") return host;
+          return { e: await newDraft(tx, host, { title: b.title, category: b.category }, userId, at()), host: host.visibility };
         });
-        if (made === "gone") return nothing(c);
-        if (made === "closed") return closed(c);
-        if (made === "tooMany") return fail(c, 409, "tooManyDrafts", `This host has ${MAX_DRAFTS} drafts. Finish or delete some first.`);
+        if (typeof made === "string") return noRoom(c, made);
         return c.json(toTeamEvent(made.e, made.host), 201);
       } catch (e) {
         // Six random characters met another event's slug: try again with a fresh one.
@@ -195,6 +206,86 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         throw e;
       }
     }
+  });
+
+  // POST /events/:id/copy: a new draft on the same host from any of its events, a cancelled or past one too: the page,
+  // pictures as files of its own, the ticket types and the acts, and no date. The source doesn't change. Event people and
+  // fest items are staff's, set in Galaxy, so they stay behind. The pictures are copied first, as picture() does: a
+  // refusal or a throw removes them again.
+  app.post("/events/:id/copy", auth, async (c) => {
+    const userId = c.var.user.id;
+    const got = await adminOfEvent(c.req.param("id"), userId);
+    if (!got) return nothing(c);
+    if (!changeable(got.host)) return closed(c);
+    const src = got.event;
+    const id = randomUUID(); // made here: the pictures' keys need it
+    const made: string[] = [];
+    const unused = async () => {
+      for (const link of made) await drop(media!, link, "events", id);
+    };
+    const copy = async (link: string | null) => {
+      const out = media ? await copyFile(media, link, "events", src.id, id) : null;
+      if (out) made.push(out);
+      return out;
+    };
+    let poster: string | null, wide: string | null;
+    try {
+      poster = await copy(src.poster);
+      wide = await copy(src.wide);
+    } catch (e) {
+      await unused();
+      throw e;
+    }
+    // A slug clash tries again with the same id and pictures; any other throw removes them. Only a throw before the
+    // commit gets there: the answer is made after.
+    const make = async () => {
+      for (let tries = 0; ; tries++) {
+        try {
+          return await db.transaction(async (tx) => {
+            const host = await room(tx, src.hostId, userId);
+            if (typeof host === "string") return host;
+            const when = at();
+            const e = await newDraft(tx, host, {
+              id, title: src.title, category: src.category, timezone: src.timezone,
+              venue: src.venue, address: src.address, area: src.area, city: src.city, lat: src.lat, lng: src.lng, placeId: src.placeId,
+              online: src.online, onlineLink: src.onlineLink, visibility: src.visibility,
+              // ponytail: agenda items keep the source's instants, so on a new date the times of day carry over but the days
+              // don't; shifting them with the date comes with repeats (B14) or the editor.
+              about: src.about, agenda: src.agenda, faq: src.faq, terms: src.terms, vibes: src.vibes,
+              details: src.details, inRoom: src.inRoom, minAge: src.minAge,
+              poster, posterTone: poster && src.posterTone, wide, wideEdge: wide && src.wideEdge, wideTone: wide && src.wideTone,
+            }, userId, when);
+            // Ticket types without their sales window, which is dates.
+            const tiers = await tx.select().from(ticketTypes).where(eq(ticketTypes.eventId, src.id)).orderBy(asc(ticketTypes.sortOrder), asc(ticketTypes.createdAt));
+            if (tiers.length) await tx.insert(ticketTypes).values(tiers.map((k) => ({
+              eventId: id, name: k.name, pricePaise: k.pricePaise, quantity: k.quantity, note: k.note, perPersonLimit: k.perPersonLimit, sortOrder: k.sortOrder,
+              createdAt: when, updatedAt: when,
+            })));
+            // Acts whose host is public and live, as setActs asks of a new one; the rest stay behind.
+            const acts = await tx
+              .select({ hostId: eventActs.hostId })
+              .from(eventActs)
+              .innerJoin(hosts, and(eq(hosts.id, eventActs.hostId), eq(hosts.visibility, "public"), eq(hosts.status, "live")))
+              .where(eq(eventActs.eventId, src.id))
+              .orderBy(asc(eventActs.position));
+            if (acts.length) await tx.insert(eventActs).values(acts.map((a, position) => ({ eventId: id, hostId: a.hostId, position, addedBy: userId, addedAt: when })));
+            return { e, host: host.visibility };
+          });
+        } catch (e) {
+          if (taken(e) && tries < 2) continue;
+          throw e;
+        }
+      }
+    };
+    const done = await make().catch(async (e) => {
+      await unused();
+      throw e;
+    });
+    if (typeof done === "string") {
+      await unused();
+      return noRoom(c, done);
+    }
+    return c.json(toTeamEvent(done.e, done.host), 201);
   });
 
   // GET /hosts/:id/events: Admins read the host's drafts, upcoming and past.
@@ -232,9 +323,17 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       .innerJoin(events, eq(events.id, ticketTypes.eventId))
       .where(mine)
       .groupBy(ticketTypes.eventId);
+    const asks = await db
+      .select({ id: refundRequests.eventId, n: sql<number>`count(*)::int` })
+      .from(refundRequests)
+      .innerJoin(bookings, eq(bookings.id, refundRequests.bookingId))
+      .innerJoin(events, eq(events.id, refundRequests.eventId))
+      .where(and(mine, OPEN_ASK))
+      .groupBy(refundRequests.eventId);
     const sold = new Map(counts.map(({ id, ...n }) => [id, n]));
     const cap = new Map(caps.map((r) => [r.id, r.capacity]));
-    const row = (e: (typeof drafts)[number]) => toRow(e, v, { ...sold.get(e.id), capacity: cap.get(e.id) ?? null });
+    const open = new Map(asks.map((r) => [r.id, r.n]));
+    const row = (e: (typeof drafts)[number]) => toRow(e, v, { ...sold.get(e.id), capacity: cap.get(e.id) ?? null, refundsOpen: open.get(e.id) ?? 0 });
     const out: HostEvents = { drafts: drafts.map(row), upcoming: upcoming.map(row), past: past.map(row) };
     return c.json(out);
   });

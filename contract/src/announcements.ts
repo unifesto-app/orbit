@@ -17,5 +17,6 @@ export type AutoMessages = { tomorrow: boolean; startingSoon: boolean; thanks: b
 export const AUTO_MESSAGES_ON: AutoMessages = { tomorrow: true, startingSoon: true, thanks: true };
 export const AutoMessagesBody = z.object({ tomorrow: z.boolean().optional(), startingSoon: z.boolean().optional(), thanks: z.boolean().optional() });
 
-// GET /events/:id/announcements: newest first, what's left of today's 3, and the switches.
-export type EventAnnouncements = { items: Announcement[]; left: number; autoMessages: AutoMessages };
+// GET /events/:id/announcements: newest first, what's left of today's 3, and the switches. holders = people with a live
+// ticket; notIn = those with nobody on their tickets admitted, exactly who a notCheckedIn send reaches.
+export type EventAnnouncements = { items: Announcement[]; left: number; autoMessages: AutoMessages; holders: number; notIn: number };

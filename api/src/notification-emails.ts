@@ -135,6 +135,17 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     subject: "Your refund is on its way",
     line: `${formatPrice(Number(d.amountPaise) || 0)} is on its way back to you. It takes 5 to 7 working days to reach your account.`,
   }),
+  // Refund asks (payments/refund-requests.ts). The host's carries no buyer's name or words (they reach lock screens);
+  // the Event Partner screen shows them. `until`: when the host's answer is due, null when Orbit answers it.
+  refundRequested: (d) => ({
+    subject: "Someone asked for a refund",
+    line: `A refund of ${formatPrice(Number(d.amountPaise) || 0)} was asked for on ${str(d.title)}. ${d.until ? `Answer by ${dayTime(d.until)}, or Orbit will.` : "Orbit answers this one."}`,
+  }),
+  refundApproved: (d) => ({
+    subject: "Your refund is approved",
+    line: `Your refund for ${str(d.title)} is approved. ${formatPrice(Number(d.amountPaise) || 0)} comes back to you, and the ticket is cancelled.`,
+  }),
+  refundDeclined: (d) => ({ subject: "Your refund wasn’t approved", line: `Your refund for ${str(d.title)} wasn’t approved. ${because(d)} Your ticket still stands.` }),
   payoutPaid: (d) => ({ subject: "Your payout is on its way", line: `${formatPrice(Number(d.amountPaise) || 0)} was sent to your bank account. UTR ${str(d.utr)}.` }),
   payoutCancelled: (d) => ({ subject: "A payout was cancelled", line: `${formatPrice(Number(d.amountPaise) || 0)}. Reason: ${str(d.reason)}.` }),
   bankChanged: (d) => ({
@@ -242,6 +253,9 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   paidTwice: {},
   eventCancelled: { ...T, ...R, refundPaise: [49900, rupees] },
   refundSent: { amountPaise: [49900, rupees] },
+  refundRequested: { ...T, amountPaise: [120000, rupees], until: [SOON, dayTime] },
+  refundApproved: { ...T, amountPaise: [120000, rupees] },
+  refundDeclined: { ...T, reason: ["The show is still on, and tickets aren’t refundable"] },
   payoutPaid: { amountPaise: [1250000, rupees], utr: ["HDFCN52026112612345"] },
   payoutCancelled: { amountPaise: [1250000, rupees], ...R },
   bankChanged: H,
@@ -307,6 +321,7 @@ const BRANCHES: Partial<Record<NoticeKind, readonly Channel[]>> = {
   staffPayoutAsked: ALL, // for an event or not
   staffRefundFailed: ALL, // with a title or not
   eventCancelled: ALL, // money coming back or not
+  refundRequested: ALL, // the host's to answer, or Orbit's
 };
 export const branches = (kind: string, channel: Channel) => BRANCHES[kind as NoticeKind]?.includes(channel) ?? false;
 export const samplesOf = (kind: string): Data => Object.fromEntries(Object.entries(varsOf(kind)).map(([n, [v]]) => [n, v]));

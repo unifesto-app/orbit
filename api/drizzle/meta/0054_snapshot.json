@@ -1,5 +1,5 @@
 {
-  "id": "1d31c9c9-f1b6-4703-b5b0-69bcdaa9e7ee",
+  "id": "321ac588-d411-46ab-bead-ba2ee4a4a245",
   "prevId": "44406b0d-9b96-4595-b956-f56f9a58fd77",
   "version": "7",
   "dialect": "postgresql",
@@ -5440,6 +5440,243 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.refund_requests": {
+      "name": "refund_requests",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "booking_id": {
+          "name": "booking_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payment_id": {
+          "name": "payment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_paise": {
+          "name": "amount_paise",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'open'"
+        },
+        "answer": {
+          "name": "answer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_by": {
+          "name": "decided_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_as": {
+          "name": "decided_as",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refund_id": {
+          "name": "refund_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "refund_requests_event_id_status_index": {
+          "name": "refund_requests_event_id_status_index",
+          "columns": [
+            {
+              "expression": "event_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "refund_requests_status_created_at_index": {
+          "name": "refund_requests_status_created_at_index",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "refund_requests_booking_id_bookings_id_fk": {
+          "name": "refund_requests_booking_id_bookings_id_fk",
+          "tableFrom": "refund_requests",
+          "tableTo": "bookings",
+          "columnsFrom": [
+            "booking_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "refund_requests_payment_id_payments_id_fk": {
+          "name": "refund_requests_payment_id_payments_id_fk",
+          "tableFrom": "refund_requests",
+          "tableTo": "payments",
+          "columnsFrom": [
+            "payment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "refund_requests_event_id_events_id_fk": {
+          "name": "refund_requests_event_id_events_id_fk",
+          "tableFrom": "refund_requests",
+          "tableTo": "events",
+          "columnsFrom": [
+            "event_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "refund_requests_decided_by_users_id_fk": {
+          "name": "refund_requests_decided_by_users_id_fk",
+          "tableFrom": "refund_requests",
+          "tableTo": "users",
+          "columnsFrom": [
+            "decided_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "refund_requests_refund_id_refunds_id_fk": {
+          "name": "refund_requests_refund_id_refunds_id_fk",
+          "tableFrom": "refund_requests",
+          "tableTo": "refunds",
+          "columnsFrom": [
+            "refund_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "refund_requests_booking_id_unique": {
+          "name": "refund_requests_booking_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "booking_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "refund_requests_amount_positive": {
+          "name": "refund_requests_amount_positive",
+          "value": "\"refund_requests\".\"amount_paise\" > 0"
+        },
+        "refund_requests_status": {
+          "name": "refund_requests_status",
+          "value": "\"refund_requests\".\"status\" in ('open', 'approved', 'declined')"
+        },
+        "refund_requests_decided": {
+          "name": "refund_requests_decided",
+          "value": "(\"refund_requests\".\"status\" = 'open') = (\"refund_requests\".\"decided_at\" is null) and (\"refund_requests\".\"decided_at\" is null) = (\"refund_requests\".\"decided_as\" is null)"
+        },
+        "refund_requests_refund_if_approved": {
+          "name": "refund_requests_refund_if_approved",
+          "value": "(\"refund_requests\".\"refund_id\" is not null) = (\"refund_requests\".\"status\" = 'approved')"
+        },
+        "refund_requests_declined_why": {
+          "name": "refund_requests_declined_why",
+          "value": "\"refund_requests\".\"status\" <> 'declined' or \"refund_requests\".\"answer\" is not null"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.refunds": {
       "name": "refunds",
       "schema": "",
@@ -8066,12 +8303,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "contact": {
           "name": "contact",
           "type": "text",
@@ -8145,7 +8376,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"team_roles\".\"ended_at\" is null and \"team_roles\".\"event_id\" is null",
+          "where": "\"team_roles\".\"ended_at\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -8167,67 +8398,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"team_roles\".\"ended_at\" is null and \"team_roles\".\"user_id\" is not null and \"team_roles\".\"event_id\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "team_roles_one_open_per_event_contact": {
-          "name": "team_roles_one_open_per_event_contact",
-          "columns": [
-            {
-              "expression": "event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "contact",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"team_roles\".\"ended_at\" is null and \"team_roles\".\"event_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "team_roles_one_open_per_event_person": {
-          "name": "team_roles_one_open_per_event_person",
-          "columns": [
-            {
-              "expression": "event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"team_roles\".\"ended_at\" is null and \"team_roles\".\"user_id\" is not null and \"team_roles\".\"event_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "team_roles_one_lead_per_event": {
-          "name": "team_roles_one_lead_per_event",
-          "columns": [
-            {
-              "expression": "event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"team_roles\".\"ended_at\" is null and \"team_roles\".\"role\" = 'lead'",
+          "where": "\"team_roles\".\"ended_at\" is null and \"team_roles\".\"user_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -8261,21 +8432,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "team_roles_event_id_index": {
-          "name": "team_roles_event_id_index",
-          "columns": [
-            {
-              "expression": "event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -8290,19 +8446,6 @@
             "id"
           ],
           "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "team_roles_event_id_events_id_fk": {
-          "name": "team_roles_event_id_events_id_fk",
-          "tableFrom": "team_roles",
-          "tableTo": "events",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
           "onUpdate": "no action"
         },
         "team_roles_user_id_users_id_fk": {
@@ -8348,12 +8491,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "team_roles_role_scope": {
-          "name": "team_roles_role_scope",
-          "value": "(\"team_roles\".\"role\" = 'admin' and \"team_roles\".\"event_id\" is null) or (\"team_roles\".\"role\" = 'lead' and \"team_roles\".\"event_id\" is not null) or \"team_roles\".\"role\" = 'crew'"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.ticket_types": {

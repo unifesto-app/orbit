@@ -106,7 +106,7 @@ export const HostClosing = z.object({
   bookings: z.array(ClosingBooking), // the first three, soonest start first
   more: z.number(), // how many beyond those three
   lastEndsAt: z.string().nullable(), // when the last of them all ends (all, not just the three)
-  refunds: z.number(), // refunds to buyers not yet processed
+  refunds: z.number(), // refunds to buyers not yet processed, and refund asks not yet answered
   payout: z.object({ amountPaise: z.number(), count: z.number() }).nullable(), // asked, not yet paid or cancelled
 });
 export type HostClosing = z.infer<typeof HostClosing>;
