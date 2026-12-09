@@ -71,7 +71,9 @@ export async function closingOf(q: Db | Tx, hostId: string, now: Date): Promise<
   const all = [...evFirst.map((b) => ({ kind: "event" as const, ...b, startsAt: b.startsAt! })), ...slFirst.map((b) => ({ kind: "slot" as const, ...b }))]
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
     .slice(0, 3);
-  const n = evAll!.n + slAll!.n;
+  // The statements don't share a snapshot: a cancel between a first-three read and its count could leave the count short.
+  // Never fewer than were listed, so `more` stays at 0 or above and what's listed stays busy.
+  const n = Math.max(evAll!.n + slAll!.n, all.length);
   const last = [evAll!.last, slAll!.last].filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0];
   const blockers = { bookings: n, refunds: rf!.n, payouts: po!.n };
   return {
@@ -186,8 +188,9 @@ export function hostsRoutes({ db, notify, secret, now = Date.now }: Deps) {
   // POST /hosts/:id/pause | resume | archive | restore: the owner only. A suspended host is staff's to lift. The host row
   // is locked FOR UPDATE while pause and archive count what's in the way and move: a ticket booking holds it shared
   // (bookings.ts seatCheck) and a slot hold too (slots/hold.ts), so one mid-flight is waited for and counted, and one
-  // after waits and finds the host no longer live. FOR UPDATE, not NO KEY UPDATE, so a row pointing at the host (a
-  // payout ask) waits as well.
+  // after waits and finds the host no longer live. FOR UPDATE, not NO KEY UPDATE, so a payout ask already inserting (its
+  // row points at the host) is waited for and counted. ponytail: an ask that starts after still lands once this commits,
+  // as askPayout doesn't re-check the host's status under a lock (payments/galaxy.ts, B8).
   for (const action of ["pause", "resume", "archive", "restore"] as Action[])
     app.post(`/hosts/:id/${action}`, auth, async (c) => {
       const t = await teamOf(db, c.req.param("id"), c.var.user.id);
@@ -201,14 +204,14 @@ export function hostsRoutes({ db, notify, secret, now = Date.now }: Deps) {
         const ok = statusRule(cur!.status, action, blockers);
         if (!ok.ok) return { error: ok.error, status: cur!.status, closing };
         await tx.update(hosts).set({ status: ok.to, updatedAt: at() }).where(eq(hosts.id, host.id));
-        return { to: ok.to };
+        return { to: ok.to, name: cur!.name };
       });
       if (done === "gone") return nothing(c);
       if ("error" in done)
         return done.error === "busy"
           ? fail(c, 409, "busy", "Not yet. Wait until every booking has ended and no refund or payout is open.", done.closing!)
           : fail(c, 409, "notNow", `You can't ${action} a host that is ${done.status}.`);
-      await say((await adminsOf(db, host.id)).filter((id) => id !== c.var.user.id), "hostStatus", { hostId: host.id, hostName: host.name, status: done.to });
+      await say((await adminsOf(db, host.id)).filter((id) => id !== c.var.user.id), "hostStatus", { hostId: host.id, hostName: done.name, status: done.to });
       return c.json({ id: host.id, status: done.to });
     });
 

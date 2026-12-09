@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import postgres from "postgres";
 import { sign } from "hono/jwt";
 import { testApp } from "../testkit.ts";
@@ -725,7 +725,7 @@ test("pause and archive wait for each thing in the way, alone; resume never does
   const e3 = await anEvent(h3.id, a, -2 * DAY, -DAY);
   await aRefund(h3.id, e3, buyer, "failed");
   await busy(h3.id);
-  await t.db.update(refunds).set({ status: "processed" });
+  await t.db.update(refunds).set({ status: "processed" }).where(inArray(refunds.paymentId, t.db.select({ id: payments.id }).from(payments).where(eq(payments.hostId, h3.id))));
   assert.equal((await as(a)("POST", `/hosts/${h3.id}/archive`)).status, 200);
   // A payout asked for.
   const h4 = await start(a, "Payout Host");
