@@ -1,11 +1,14 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { eq, inArray } from "drizzle-orm";
 import postgres from "postgres";
 import { sign } from "hono/jwt";
+import sharp from "sharp";
 import { testApp } from "../testkit.ts";
 import { runDeletions } from "../auth/deletion.ts";
-import { auditLog, follows, hosts, staffGrants, users } from "../db/schema.ts";
+import { seatCheck } from "../bookings.ts";
+import { auditLog, bookings, events, follows, hosts, payments, payouts, refunds, staffGrants, stationClaims, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 
 let t: Awaited<ReturnType<typeof testApp>>;
 // A second connection that holds a row lock, to make two requests meet in a chosen order.
@@ -656,4 +659,250 @@ test("galaxy teams lists a host's starter as an owner Admin; hosts staff only; j
   assert.equal(seat.host, "Teams Listing Collective");
   assert.ok(r.body.total >= 1);
   assert.equal((await as(st)("GET", "/galaxy/teams?page=junk")).body.page, 1);
+});
+
+// ---------- What stands in the way of a pause or archive (B2) ----------
+
+const inH = (ms: number) => new Date(t.now() + ms);
+// A published event with a free ticket type, `from` and `to` from now.
+const anEvent = async (hostId: string, by: P, from: number, to: number, title = "Open mic") => {
+  const [e] = await t.db.insert(events).values({ hostId, slug: `e-${randomUUID()}`, title, status: "published", startsAt: inH(from), endsAt: inH(to), publishedAt: inH(-DAY), createdBy: by.me.id }).returning();
+  const [tt] = await t.db.insert(ticketTypes).values({ eventId: e!.id, name: "General" }).returning();
+  return { id: e!.id, tt: tt!.id };
+};
+const aBooking = (e: { id: string; tt: string }, who: P, quantity = 1, status: "confirmed" | "cancelled" = "confirmed") =>
+  t.db.insert(bookings).values({ userId: who.me.id, eventId: e.id, ticketTypeId: e.tt, quantity, status, qr: randomUUID(), code: randomUUID() });
+// A Venue's station, and a claim on it `from` and `to` from now.
+const aStation = async (hostId: string, name = "Gaming PC") => {
+  await t.db.insert(venues).values({ hostId, address: "1 Road", area: "Madhapur", lat: 17.44, lng: 78.39, deskPhone: "+919999999999", week: Array(7).fill([9, 23]) }).onConflictDoNothing();
+  return (await t.db.insert(stations).values({ hostId, name, unit: "PC", tile: "gaming", count: 10, whole: false, step: 60, pricePaise: 10_000 }).returning())[0]!.id;
+};
+const aClaim = (stationId: string, from: number, to: number, status: "held" | "paid" | "checked_in" | "refunded", count = 1, kind: "booking" | "walkin" = "booking") =>
+  t.db.insert(stationClaims).values({ stationId, kind, status, count, startsAt: inH(from), endsAt: inH(to), holdEndsAt: status === "held" ? inH(10 * 60_000) : null });
+const aRefund = async (hostId: string, e: { id: string; tt: string }, who: P, status: "requested" | "sent" | "failed" | "processed") => {
+  const [p] = await t.db.insert(payments).values({
+    kind: "ticket", userId: who.me.id, hostId, eventId: e.id, ticketTypeId: e.tt, quantity: 1, unitPricePaise: 10_000, plan: "5+0", buyerFeeBps: 500, buyerFeePaise: 500,
+    commissionBps: 0, commissionPaise: 0, feeIncluded: false, amountPaise: 10_500, razorpayOrderId: `order_${randomUUID()}`, status: "refundPending", createdAt: inH(0), updatedAt: inH(0),
+  }).returning();
+  await t.db.insert(refunds).values({ paymentId: p!.id, razorpayPaymentId: `pay_${randomUUID()}`, amountPaise: 10_500, reason: "r", kind: "staff", status, createdAt: inH(0), updatedAt: inH(0) });
+};
+const aPayout = (hostId: string, by: P, amountPaise: number, status: "requested" | "paid" | "cancelled" = "requested") =>
+  t.db.insert(payouts).values({ hostId, amountPaise, status, utr: status === "paid" ? `UTR${randomUUID().slice(0, 10).toUpperCase()}` : null, by: by.me.id, at: inH(0), createdAt: inH(0) });
+
+test("pause and archive wait for each thing in the way, alone; resume never does", async () => {
+  const a = await join(), buyer = await join();
+  const busy = async (hostId: string) => {
+    for (const action of ["pause", "archive"]) {
+      const r = await as(a)("POST", `/hosts/${hostId}/${action}`);
+      assert.equal(r.status, 409, action);
+      assert.equal(r.body.error, "busy");
+      assert.equal(r.body.busy, true);
+    }
+    assert.equal((await row(hostId)).status, "live");
+  };
+  // An event with a booking, until it ends.
+  const h1 = await start(a, "Event Host");
+  const e = await anEvent(h1.id, a, HOUR, 3 * HOUR);
+  await aBooking(e, buyer, 2);
+  await busy(h1.id);
+  t.tick(3 * HOUR + 1000);
+  assert.equal((await as(a)("POST", `/hosts/${h1.id}/pause`)).body.status, "paused");
+  assert.equal((await as(a)("POST", `/hosts/${h1.id}/resume`)).body.status, "live");
+  // A venue's paid slot booking ahead; then it's checked in and still on; holds, walk-ins and refunded ones never count.
+  const h2 = await start(a, "Venue Host");
+  const st = await aStation(h2.id);
+  await aClaim(st, HOUR, 2 * HOUR, "paid");
+  await busy(h2.id);
+  await t.db.update(stationClaims).set({ status: "checked_in" }).where(eq(stationClaims.stationId, st));
+  t.tick(HOUR + 1000);
+  await busy(h2.id);
+  t.tick(HOUR);
+  await aClaim(st, HOUR, 2 * HOUR, "held");
+  await aClaim(st, HOUR, 2 * HOUR, "refunded");
+  await aClaim(st, -HOUR, 2 * HOUR, "checked_in", 1, "walkin");
+  assert.equal((await as(a)("POST", `/hosts/${h2.id}/pause`)).status, 200);
+  // A refund not yet processed.
+  const h3 = await start(a, "Refund Host");
+  const e3 = await anEvent(h3.id, a, -2 * DAY, -DAY);
+  await aRefund(h3.id, e3, buyer, "failed");
+  await busy(h3.id);
+  await t.db.update(refunds).set({ status: "processed" }).where(inArray(refunds.paymentId, t.db.select({ id: payments.id }).from(payments).where(eq(payments.hostId, h3.id))));
+  assert.equal((await as(a)("POST", `/hosts/${h3.id}/archive`)).status, 200);
+  // A payout asked for.
+  const h4 = await start(a, "Payout Host");
+  await aPayout(h4.id, a, 5000);
+  await busy(h4.id);
+  await t.db.update(payouts).set({ status: "cancelled" }).where(eq(payouts.hostId, h4.id));
+  assert.equal((await as(a)("POST", `/hosts/${h4.id}/pause`)).status, 200);
+  // Nothing at all, or only a cancelled booking.
+  const h5 = await start(a, "Quiet Host");
+  await aBooking(await anEvent(h5.id, a, HOUR, 2 * HOUR), buyer, 1, "cancelled");
+  assert.equal((await as(a)("POST", `/hosts/${h5.id}/archive`)).status, 200);
+});
+
+test("what's in the way: the three soonest of both kinds, the rest counted, the last end, refunds and payouts", async () => {
+  const a = await join(), b = await join(), c = await join();
+  const h = await start(a, "Busy Host");
+  const late = await anEvent(h.id, a, 2 * DAY, 2 * DAY + 3 * HOUR, "Late show");
+  await aBooking(late, b, 2);
+  await aBooking(late, c, 1);
+  const soon = await anEvent(h.id, a, 5 * HOUR, 6 * HOUR, "Early show");
+  await aBooking(soon, b, 1);
+  await aBooking(await anEvent(h.id, a, HOUR, 2 * HOUR, "Nobody came"), b, 1, "cancelled");
+  const st = await aStation(h.id, "PS5");
+  await aClaim(st, HOUR, 2 * HOUR, "paid", 2);
+  await aClaim(st, 3 * DAY, 3 * DAY + HOUR, "paid", 1);
+  await aRefund(h.id, late, b, "requested");
+  await aRefund(h.id, late, c, "sent");
+  await aRefund(h.id, late, c, "processed");
+  await aPayout(h.id, a, 30_000);
+  await aPayout(h.id, a, 50_000);
+  await aPayout(h.id, a, 70_000, "paid");
+  const [slot] = await t.db.select().from(stationClaims).where(eq(stationClaims.stationId, st)).orderBy(stationClaims.startsAt);
+  const want = {
+    busy: true,
+    bookings: [
+      { kind: "slot", id: slot!.id, name: "PS5", startsAt: inH(HOUR).toISOString(), endsAt: inH(2 * HOUR).toISOString(), booked: 2 },
+      { kind: "event", id: soon.id, name: "Early show", startsAt: inH(5 * HOUR).toISOString(), endsAt: inH(6 * HOUR).toISOString(), booked: 1 },
+      { kind: "event", id: late.id, name: "Late show", startsAt: inH(2 * DAY).toISOString(), endsAt: inH(2 * DAY + 3 * HOUR).toISOString(), booked: 3 },
+    ],
+    more: 1,
+    lastEndsAt: inH(3 * DAY + HOUR).toISOString(),
+    refunds: 2,
+    payout: { amountPaise: 80_000, count: 2 },
+  };
+  const g = await as(a)("GET", `/hosts/${h.id}/closing`);
+  assert.equal(g.status, 200);
+  assert.deepEqual(g.body, want);
+  const p = await as(a)("POST", `/hosts/${h.id}/pause`);
+  const { error, message, ...rest } = p.body;
+  assert.equal(error, "busy");
+  assert.ok(message);
+  assert.deepEqual(rest, want);
+});
+
+test("GET /closing is the owner's alone", async () => {
+  const a = await join(), b = await join(), out = await join();
+  const h = await start(a);
+  await addAdmin(a, h.id, b);
+  const g = await as(a)("GET", `/hosts/${h.id}/closing`);
+  assert.equal(g.status, 200);
+  assert.deepEqual(g.body, { busy: false, bookings: [], more: 0, lastEndsAt: null, refunds: 0, payout: null });
+  assert.equal((await as(b)("GET", `/hosts/${h.id}/closing`)).status, 404); // an Admin, not the owner
+  assert.equal((await as(out)("GET", `/hosts/${h.id}/closing`)).status, 404);
+  assert.equal((await as(a)("GET", `/hosts/not-a-uuid/closing`)).status, 404);
+});
+
+test("a booking mid-flight when the owner pauses is waited for and counted", async () => {
+  const a = await join(), buyer = await join();
+  const h = await start(a);
+  const e = await anEvent(h.id, a, DAY, DAY + HOUR);
+  let paused: Promise<any>;
+  await t.db.transaction(async (tx) => {
+    const ok = await seatCheck(tx, { userId: buyer.me.id, eventId: e.id, ticketTypeId: e.tt, quantity: 1, paid: false }, t.now());
+    assert.ok(!("error" in ok));
+    await tx.insert(bookings).values({ userId: buyer.me.id, eventId: e.id, ticketTypeId: e.tt, quantity: 1, qr: randomUUID(), code: randomUUID() });
+    paused = as(a)("POST", `/hosts/${h.id}/pause`);
+    await sleep(400); // the pause is waiting on the host's row
+  });
+  const r = await paused!;
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error, "busy");
+  assert.equal((await row(h.id)).status, "live");
+});
+
+test("a booking arriving while the host is being paused is refused", async () => {
+  const a = await join(), buyer = await join();
+  const h = await start(a);
+  const e = await anEvent(h.id, a, DAY, DAY + HOUR);
+  let booked: Promise<any>;
+  await lock.begin(async (sql: any) => {
+    await sql`select 1 from hosts where id = ${h.id} for update`;
+    await sql`update hosts set status = 'paused' where id = ${h.id}`;
+    booked = as(buyer)("POST", `/events/${e.id}/book`, { ticketTypeId: e.tt, quantity: 1 });
+    await sleep(400); // the booking is waiting on the host's row
+  });
+  const r = await booked!;
+  assert.equal(r.status, 404);
+  assert.equal((await t.db.select().from(bookings).where(eq(bookings.eventId, e.id))).length, 0);
+});
+
+// ---------- Logo and banner (HQ-look B1) ----------
+
+const png = (w: number, h: number) => sharp({ create: { width: w, height: h, channels: 3, background: "#1D372A" } }).png().toBuffer();
+const put = async (u: P, hostId: string, what: "logo" | "banner", bytes: Uint8Array) => {
+  const form = new FormData();
+  form.set("image", new File([bytes as BlobPart], "i.png", { type: "image/png" }));
+  const res = await t.app.request(`/hosts/${hostId}/${what}`, { method: "PUT", headers: { authorization: `Bearer ${u.access}`, "x-forwarded-for": "203.0.113.7" }, body: form });
+  return { status: res.status, body: (await res.json()) as any };
+};
+const stored = (link: string) => t.media.files.keys().includes(link.slice("https://api.test/media/".length));
+
+test("logo: square saves and shows on the host page; another shape or not an image is refused", async () => {
+  const a = await join();
+  const h = await start(a);
+  const r = await put(a, h.id, "logo", await png(600, 600));
+  assert.equal(r.status, 200);
+  assert.match(r.body.logo, new RegExp(`^https://api\\.test/media/hosts/${h.id}/[\\w-]{22}\\.webp$`));
+  assert.ok(stored(r.body.logo));
+  assert.equal((await as(a)("GET", `/hosts/${h.id}`)).body.logo, r.body.logo);
+  const wide = await put(a, h.id, "logo", await png(1200, 900));
+  assert.deepEqual([wide.status, wide.body.error], [400, "wrongShape"]);
+  const junk = await put(a, h.id, "logo", new TextEncoder().encode("not a picture"));
+  assert.deepEqual([junk.status, junk.body.error], [400, "notImage"]);
+  assert.equal((await row(h.id)).logo, r.body.logo);
+});
+
+test("banner: 4:3 saves; another shape or too small is refused; over 5 MB is too big", async () => {
+  const a = await join();
+  const h = await start(a);
+  const r = await put(a, h.id, "banner", await png(1200, 900));
+  assert.equal(r.status, 200);
+  assert.equal((await as(a)("GET", `/hosts/${h.id}`)).body.banner, r.body.banner);
+  const sq = await put(a, h.id, "banner", await png(900, 900));
+  assert.deepEqual([sq.status, sq.body.error], [400, "wrongShape"]);
+  const small = await put(a, h.id, "banner", await png(400, 300));
+  assert.deepEqual([small.status, small.body.error], [400, "tooSmall"]);
+  const big = await put(a, h.id, "banner", new Uint8Array(5 * 1024 * 1024 + 1));
+  assert.deepEqual([big.status, big.body.error], [413, "tooBig"]);
+  assert.equal((await row(h.id)).banner, r.body.banner);
+});
+
+test("logo and banner: only an Admin of a host that can change", async () => {
+  const a = await join(), crew = await join(), out = await join(), other = await join(), st = await staff("hosts");
+  const h = await start(a);
+  await start(other, "Other Collective"); // an Admin, of another host
+  const at = new Date(t.now());
+  await t.db.insert(teamRoles).values({ hostId: h.id, role: "crew", contact: `+91${crew.p}`, userId: crew.me.id, addedBy: a.me.id, addedAt: at, acceptedAt: at, startedAt: at });
+  const sq = await png(600, 600);
+  for (const u of [crew, out, other]) {
+    assert.equal((await put(u, h.id, "logo", sq)).status, 404);
+    assert.equal((await as(u)("DELETE", `/hosts/${h.id}/banner`)).status, 404);
+  }
+  assert.equal((await put(a, "not-a-host", "logo", sq)).status, 404);
+  assert.equal((await as(st)("POST", `/galaxy/hosts/${h.id}/suspend`, R)).status, 200);
+  const r = await put(a, h.id, "logo", sq);
+  assert.deepEqual([r.status, r.body.error], [409, "hostClosed"]);
+  assert.equal((await as(a)("DELETE", `/hosts/${h.id}/logo`)).body.error, "hostClosed");
+  const g = await start(a, "Archived Collective");
+  await as(a)("POST", `/hosts/${g.id}/archive`);
+  assert.equal((await put(a, g.id, "banner", await png(1200, 900))).body.error, "hostClosed");
+  assert.equal(t.media.files.keys().filter((k) => k.startsWith(`hosts/${h.id}/`) || k.startsWith(`hosts/${g.id}/`)).length, 0); // nothing left behind
+});
+
+test("logo and banner: replacing deletes the old file; DELETE clears it, and again is fine", async () => {
+  const a = await join();
+  const h = await start(a);
+  const one = (await put(a, h.id, "banner", await png(1200, 900))).body.banner;
+  const two = (await put(a, h.id, "banner", await png(1600, 1200))).body.banner;
+  assert.ok(!stored(one) && stored(two));
+  const logo = (await put(a, h.id, "logo", await png(300, 300))).body.logo;
+  assert.deepEqual((await as(a)("DELETE", `/hosts/${h.id}/banner`)).body, { banner: null });
+  assert.ok(!stored(two));
+  assert.equal((await row(h.id)).banner, null);
+  assert.equal((await row(h.id)).logo, logo); // the other one stays
+  const again = await as(a)("DELETE", `/hosts/${h.id}/banner`);
+  assert.deepEqual([again.status, again.body], [200, { banner: null }]);
+  assert.deepEqual((await as(a)("DELETE", `/hosts/${h.id}/logo`)).body, { logo: null });
+  assert.ok(!stored(logo));
 });

@@ -8,7 +8,7 @@ import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn } from ".
 import { onHost, requirePage, type StaffEnv } from "../roles/access.ts";
 import { sayStaff } from "../hosts/routes.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
-import { cancelling, cancelRefused, sendBack, toTeamEvent, toTicket } from "./routes.ts";
+import { cancelling, cancelRefused, sendBack, tellHolders, toTeamEvent, toTicket } from "./routes.ts";
 import { kindColumns } from "./rules.ts";
 
 // Galaxy's Events (X1), for holders of Hosts: every host's events, one with its tickets, and staff's two moves on a
@@ -124,13 +124,19 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
     const b = await parse(c, CancelEvent);
     if (!b) return invalid(c);
     let back: string[] = [];
+    let tell = () => {};
     const res = await act(c, "events.cancel", b.reason, async (tx, cur) => {
       const r = await cancelling(tx, cur, c.var.actor.id, b.reason, at());
       if ("error" in r) return cancelRefused(c, r.error, cur.status);
       back = r.back;
+      // No hostName: staff cancelled it, so it comes from Orbit (the host's Admins hear by eventTakenDown).
+      tell = () => tellHolders(db, notify, r.holders, r.back, { eventId: cur.id, title: cur.title, reason: b.reason });
       return r.set;
     });
-    if (res.status === 200) sendBack(db, rz, notify, back, now);
+    if (res.status === 200) {
+      sendBack(db, rz, notify, back, now);
+      tell();
+    }
     return res;
   });
 

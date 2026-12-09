@@ -1,24 +1,30 @@
-import { and, count, desc, eq, ilike, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, count, countDistinct, desc, eq, gt, ilike, inArray, isNotNull, isNull, max, ne, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
-import { EditHost, HostSlug, type HostPage, type NoticeKind, SetParent, type StaffPage, StaffReason, VerifyHost } from "@orbit/contract";
+import {
+  type BannerSaved, EditHost, type HostClosing, HostSlug, type HostPage, type LogoSaved, type NoticeKind, PHOTO_MAX_BYTES, SetParent, type StaffPage, StaffReason,
+  VerifyHost,
+} from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { auditLog, follows, hosts, hostSlugs, payouts, teamRoles, users, venues } from "../db/schema.ts";
+import { auditLog, bookings, events, follows, hosts, hostSlugs, payments, payouts, refunds, stationClaims, stations, teamRoles, users, venues } from "../db/schema.ts";
 import { type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
+import { contentImage, drop, linkOf, type Media, newKey, squareImage } from "../media.ts";
 import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, requirePage, type StaffEnv, teamOf, tell } from "../roles/access.ts";
-import { type Action, parentRule, statusRule } from "./rules.ts";
+import { type Action, isBusy, parentRule, statusRule } from "./rules.ts";
 import { isReview } from "../auth/review.ts";
 import { agreementOf } from "../sign/routes.ts";
 
 // Hosts without events: profile, owner status, follows and the public read, and Galaxy's host tools
 // (Orbit flows: Hosts, Galaxy, Discover and Roles).
 
-type Deps = { db: Db; notify: Notify; secret: string; now?: () => number };
+type Deps = { db: Db; notify: Notify; secret: string; now?: () => number; media?: Media };
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Host = typeof hosts.$inferSelect;
 
 const SHOWN_FROM = 10; // Discover decision 16: a host's follower count shows from 10
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
+const TOO_BIG = "That image is over 5 MB.";
 const visible = and(eq(hosts.visibility, "public"), eq(hosts.status, "live")); // what the public sees
 
 // A staff action on a host: its Admins hear it, and every holder of the page it was done on (Hosts, or Events for an
@@ -31,7 +37,62 @@ export async function sayStaff(
   await tell(notify, await holdersOf(db, [page], at), "staffRiskyAction", { action, hostId: h.id, reason, by });
 }
 
-export function hostsRoutes({ db, notify, secret, now = Date.now }: Deps) {
+// What stands between the owner and pausing or archiving (pause and archive's `busy`, and GET /hosts/:id/closing):
+// published events with a confirmed booking that haven't ended, a venue's paid slot bookings still ahead (checked in
+// and not ended is someone playing now; a hold paid after the pause is refused and refunded, slots/hold.ts), refunds
+// not yet processed, and payouts asked for. Each kind of booking gives its three soonest; the merge keeps three.
+export async function closingOf(q: Db | Tx, hostId: string, now: Date): Promise<HostClosing> {
+  const ev = and(eq(events.hostId, hostId), eq(events.status, "published"), gt(events.endsAt, now));
+  const evFirst = await q
+    .select({ id: events.id, name: events.title, startsAt: events.startsAt, endsAt: events.endsAt, booked: sql<number>`sum(${bookings.quantity})::int` })
+    .from(events)
+    .innerJoin(bookings, and(eq(bookings.eventId, events.id), eq(bookings.status, "confirmed")))
+    .where(ev)
+    .groupBy(events.id)
+    .orderBy(asc(events.startsAt), asc(events.id))
+    .limit(3);
+  const [evAll] = await q
+    .select({ n: countDistinct(events.id), last: max(events.endsAt) })
+    .from(events)
+    .innerJoin(bookings, and(eq(bookings.eventId, events.id), eq(bookings.status, "confirmed")))
+    .where(ev);
+  const sl = and(eq(stations.hostId, hostId), eq(stationClaims.kind, "booking"), inArray(stationClaims.status, ["paid", "checked_in"]), gt(stationClaims.endsAt, now));
+  const slFirst = await q
+    .select({ id: stationClaims.id, name: stations.name, startsAt: stationClaims.startsAt, endsAt: stationClaims.endsAt, booked: stationClaims.count })
+    .from(stationClaims)
+    .innerJoin(stations, eq(stations.id, stationClaims.stationId))
+    .where(sl)
+    .orderBy(asc(stationClaims.startsAt), asc(stationClaims.id))
+    .limit(3);
+  const [slAll] = await q.select({ n: count(), last: max(stationClaims.endsAt) }).from(stationClaims).innerJoin(stations, eq(stations.id, stationClaims.stationId)).where(sl);
+  const [rf] = await q
+    .select({ n: count() })
+    .from(refunds)
+    .innerJoin(payments, eq(payments.id, refunds.paymentId))
+    .where(and(eq(payments.hostId, hostId), ne(refunds.status, "processed")));
+  const [po] = await q
+    .select({ n: count(), sum: sql<number>`coalesce(sum(${payouts.amountPaise}), 0)`.mapWith(Number) })
+    .from(payouts)
+    .where(and(eq(payouts.hostId, hostId), eq(payouts.status, "requested")));
+  const all = [...evFirst.map((b) => ({ kind: "event" as const, ...b, startsAt: b.startsAt! })), ...slFirst.map((b) => ({ kind: "slot" as const, ...b }))]
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+    .slice(0, 3);
+  // The statements don't share a snapshot: a cancel between a first-three read and its count could leave the count short.
+  // Never fewer than were listed, so `more` stays at 0 or above and what's listed stays busy.
+  const n = Math.max(evAll!.n + slAll!.n, all.length);
+  const last = [evAll!.last, slAll!.last].filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0];
+  const blockers = { bookings: n, refunds: rf!.n, payouts: po!.n };
+  return {
+    busy: isBusy(blockers),
+    bookings: all.map((b) => ({ ...b, startsAt: b.startsAt.toISOString(), endsAt: b.endsAt!.toISOString() })),
+    more: n - all.length,
+    lastEndsAt: last?.toISOString() ?? null,
+    refunds: rf!.n,
+    payout: po!.n ? { amountPaise: po!.sum, count: po!.n } : null,
+  };
+}
+
+export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
   // Signed in when a token comes, so `following` can be filled; otherwise anyone may read.
@@ -130,24 +191,117 @@ export function hostsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     return c.json(await pageOf(h!, c.var.user.id));
   });
 
-  // POST /hosts/:id/pause | resume | archive | restore: the owner only. A suspended host is staff's to lift.
+  // POST /hosts/:id/pause | resume | archive | restore: the owner only. A suspended host is staff's to lift. The host row
+  // is locked FOR UPDATE while pause and archive count what's in the way and move: a ticket booking holds it shared
+  // (bookings.ts seatCheck) and a slot hold too (slots/hold.ts), so one mid-flight is waited for and counted, and one
+  // after waits and finds the host no longer live. FOR UPDATE, not NO KEY UPDATE, so a payout ask already inserting (its
+  // row points at the host) is waited for and counted. ponytail: an ask that starts after still lands once this commits,
+  // as askPayout doesn't re-check the host's status under a lock (payments/galaxy.ts, B8).
   for (const action of ["pause", "resume", "archive", "restore"] as Action[])
     app.post(`/hosts/:id/${action}`, auth, async (c) => {
       const t = await teamOf(db, c.req.param("id"), c.var.user.id);
       if (!t || t.host.ownerId !== c.var.user.id) return nothing(c);
       const { host } = t;
-      // ponytail: events with bookings and refunds open still count as none; payouts asked for and not yet paid or
-      // cancelled (X4) do count, as a paused or archived host can't ask, and Orbit shouldn't pay one mid-close.
-      const [{ n: openMoney }] = (await db.select({ n: count() }).from(payouts).where(and(eq(payouts.hostId, host.id), eq(payouts.status, "requested")))) as [{ n: number }];
-      const ok = statusRule(host.status, action, { eventsWithBookings: 0, openMoney });
-      const notNow = () => fail(c, 409, "notNow", `You can't ${action} a host that is ${host.status}.`);
-      if (!ok.ok) return ok.error === "busy" ? fail(c, 409, "busy", "Wait until every event with bookings has ended and no payout or refund is open.") : notNow();
-      // Only if it's still where we read it, so two requests can't both win.
-      const [done] = await db.update(hosts).set({ status: ok.to, updatedAt: at() }).where(and(eq(hosts.id, host.id), eq(hosts.status, host.status))).returning();
-      if (!done) return notNow();
-      await say((await adminsOf(db, host.id)).filter((id) => id !== c.var.user.id), "hostStatus", { hostId: host.id, hostName: host.name, status: done.status });
-      return c.json({ id: host.id, status: done.status });
+      const done = await db.transaction(async (tx) => {
+        const [cur] = await tx.select().from(hosts).where(eq(hosts.id, host.id)).for("update");
+        if (cur!.ownerId !== c.var.user.id) return "gone" as const;
+        const closing = action === "pause" || action === "archive" ? await closingOf(tx, host.id, at()) : null;
+        const blockers = closing ? { bookings: closing.bookings.length + closing.more, refunds: closing.refunds, payouts: closing.payout?.count ?? 0 } : { bookings: 0, refunds: 0, payouts: 0 };
+        const ok = statusRule(cur!.status, action, blockers);
+        if (!ok.ok) return { error: ok.error, status: cur!.status, closing };
+        await tx.update(hosts).set({ status: ok.to, updatedAt: at() }).where(eq(hosts.id, host.id));
+        return { to: ok.to, name: cur!.name };
+      });
+      if (done === "gone") return nothing(c);
+      if ("error" in done)
+        return done.error === "busy"
+          ? fail(c, 409, "busy", "Not yet. Wait until every booking has ended and no refund or payout is open.", done.closing!)
+          : fail(c, 409, "notNow", `You can't ${action} a host that is ${done.status}.`);
+      await say((await adminsOf(db, host.id)).filter((id) => id !== c.var.user.id), "hostStatus", { hostId: host.id, hostName: done.name, status: done.to });
+      return c.json({ id: host.id, status: done.to });
     });
+
+  // GET /hosts/:id/closing: the owner only (anyone else, Admins too, gets the same 404 as the actions).
+  app.get("/hosts/:id/closing", auth, async (c) => {
+    const t = await teamOf(db, c.req.param("id"), c.var.user.id);
+    if (!t || t.host.ownerId !== c.var.user.id) return nothing(c);
+    return c.json(await closingOf(db, t.host.id, at()));
+  });
+
+  // ---------- Logo and banner (HQ-look B1) ----------
+
+  // Swaps the host's logo or banner under the host's lock, with the Admin seat read again (as PATCH does), and hands back
+  // the old link to delete after the commit. "gone" and "closed" are refusals; nothing changed.
+  const setImage = (hostId: string, userId: string, field: "logo" | "banner", link: string | null) =>
+    db.transaction(async (tx) => {
+      const [cur] = await tx.select().from(hosts).where(eq(hosts.id, hostId)).for("update");
+      const [seat] = await tx
+        .select({ id: teamRoles.id })
+        .from(teamRoles)
+        .where(and(eq(teamRoles.hostId, hostId), eq(teamRoles.userId, userId), eq(teamRoles.role, "admin"), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt)));
+      if (!cur || !seat) return "gone" as const;
+      if (!changeable(cur)) return "closed" as const;
+      await tx.update(hosts).set({ [field]: link, updatedAt: at() }).where(eq(hosts.id, hostId));
+      return { was: cur[field] };
+    });
+  const saved = (field: "logo" | "banner", link: string | null): LogoSaved | BannerSaved => (field === "logo" ? { logo: link } : { banner: link });
+  const hostClosed = (c: Context) => fail(c, 409, "hostClosed", "This host can't be edited right now.");
+  const adminOf = async (c: Context<StaffEnv>) => {
+    const t = await teamOf(db, c.req.param("id") ?? "", c.var.user.id);
+    return t?.mine.role === "admin" ? t.host : null;
+  };
+
+  // The image from the form's `image`, resaved as a WebP in its shape, never cropped. The new file goes in first; a
+  // refusal or a throw removes it again, and the old one is deleted only after the commit.
+  const upload = async (c: Context<StaffEnv>, field: "logo" | "banner") => {
+    const host = await adminOf(c);
+    if (!host) return nothing(c);
+    if (!media) return fail(c, 503, "notSetUp", "Uploads aren't working right now. Try again later.");
+    if (!changeable(host)) return hostClosed(c);
+    const file = (await c.req.parseBody().catch(() => null))?.image;
+    if (!(file instanceof File)) return invalid(c);
+    if (file.size > PHOTO_MAX_BYTES) return fail(c, 413, "tooBig", TOO_BIG);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const image = field === "logo" ? await squareImage(bytes) : await contentImage(bytes, "wide");
+    if ("error" in image) {
+      if (image.error === "notSquare") return fail(c, 400, "wrongShape", "The logo needs to be square. Crop it square and try again.");
+      if (image.error === "wrongShape") return fail(c, 400, "wrongShape", "That image isn't 4:3. Make it 1200 × 900.");
+      if (image.error === "tooSmall") return fail(c, 400, "tooSmall", "That image is too small to look sharp on a phone. Make it 1200 × 900.");
+      return fail(c, 400, "notImage", "That file isn't an image we can use. Choose a JPG, PNG or WebP.");
+    }
+    const key = newKey("hosts", host.id);
+    await media.files.put(key, image.bytes, "image/webp");
+    const link = linkOf(media, key);
+    const unused = () => media.files.remove(key).catch((e) => console.error(`[media] couldn't delete ${key}`, e));
+    const done = await setImage(host.id, c.var.user.id, field, link).catch(async (e) => {
+      await unused();
+      throw e;
+    });
+    if (done === "gone" || done === "closed") {
+      await unused();
+      return done === "gone" ? nothing(c) : hostClosed(c);
+    }
+    await drop(media, done.was, "hosts", host.id); // committed: only the old file goes
+    return c.json(saved(field, link));
+  };
+  // Clearing: already none is fine.
+  const clear = async (c: Context<StaffEnv>, field: "logo" | "banner") => {
+    const host = await adminOf(c);
+    if (!host) return nothing(c);
+    if (!changeable(host)) return hostClosed(c);
+    const done = await setImage(host.id, c.var.user.id, field, null);
+    if (done === "gone") return nothing(c);
+    if (done === "closed") return hostClosed(c);
+    if (media) await drop(media, done.was, "hosts", host.id);
+    return c.json(saved(field, null));
+  };
+  const tooBig = bodyLimit({ maxSize: PHOTO_MAX_BYTES + 16 * 1024, onError: (c) => fail(c, 413, "tooBig", TOO_BIG) });
+
+  // PUT /hosts/:id/logo: square. PUT /hosts/:id/banner: 4:3, at least 800 wide. DELETE either clears it.
+  app.put("/hosts/:id/logo", tooBig, auth, (c) => upload(c, "logo"));
+  app.put("/hosts/:id/banner", tooBig, auth, (c) => upload(c, "banner"));
+  app.delete("/hosts/:id/logo", auth, (c) => clear(c, "logo"));
+  app.delete("/hosts/:id/banner", auth, (c) => clear(c, "banner"));
 
   // ---------- Follows (Discover flow: Follow keeps a host, gives no role) ----------
 

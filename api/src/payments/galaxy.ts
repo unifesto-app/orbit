@@ -44,21 +44,42 @@ const refundsWhere = async (db: Db, where: SQL) =>
     (x) => refundRow(x.r, x.by),
   );
 
-const DAY = 24 * 3600_000;
-const IST = 330 * 60_000;
+export const DAY = 24 * 3600_000;
+export const IST = 330 * 60_000;
 export const WAIT = 3 * DAY; // after an event's or a slot's end, before its money can be asked for (Money decision 10)
 const WEEK = 7 * DAY; // between a Venue's asks (Play)
-const indiaMidnight = (t: number) => Math.floor((t + IST) / DAY) * DAY - IST;
+export const indiaMidnight = (t: number) => Math.floor((t + IST) / DAY) * DAY - IST;
 export const indiaDay = (t: number) => new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 
+// What came back on each sale (refundsOf) and what the host earns on it (saleMoney). Only refunds of the sale's own
+// Razorpay payment count (a paid-twice refund is the buyer's own money), summed per payment.
+export async function refundsOf(db: Db | Tx, paymentIds: string[]): Promise<Map<string, { n: number; cancel: boolean }>> {
+  if (!paymentIds.length) return new Map();
+  const rows = await db
+    .select({ id: refunds.paymentId, n: sql<number>`sum(${refunds.amountPaise})::int`, cancel: sql<boolean>`bool_or(${refunds.kind} = 'request')` })
+    .from(refunds)
+    .innerJoin(payments, and(eq(payments.id, refunds.paymentId), eq(payments.razorpayPaymentId, refunds.razorpayPaymentId)))
+    .where(inArray(refunds.paymentId, paymentIds))
+    .groupBy(refunds.paymentId);
+  return new Map(rows.map(({ id, ...r }) => [id, r]));
+}
+// One sale that gave a ticket or booked a slot: the price, less the commission and any fee the host included (both
+// handed back in proportion to the price refunded), less the price refunded. A refund counts against the price first;
+// any fee on top it hands back is Orbit's. A player's own cancel of a slot (a "request" refund) undoes the whole sale:
+// the fee it kept is Orbit's.
+type SaleTerms = Pick<Pay, "unitPricePaise" | "quantity" | "commissionPaise" | "buyerFeePaise" | "feeIncluded">;
+export function saleMoney(p: SaleTerms, r: { n: number; cancel: boolean } | undefined) {
+  const price = p.unitPricePaise * p.quantity;
+  const undone = r?.cancel ? price : Math.min(r?.n ?? 0, price);
+  const commission = p.commissionPaise - halfUp(p.commissionPaise * undone, price);
+  const included = p.feeIncluded ? p.buyerFeePaise - halfUp(p.buyerFeePaise * undone, price) : 0;
+  return { price, undone, commission, included, earnings: price - commission - included - undone };
+}
+
 // Each event's numbers, and each venue's slot money (one pot per venue, `eventId` null), worked out here once (Money
-// flow, "Your earnings"). Per sale that gave a ticket or booked a slot: the price, less the commission and any fee the
-// host included (both handed back in proportion to the price refunded), less the price refunded. Only refunds of the
-// sale's own Razorpay payment count (a paid-twice refund is the buyer's own money). A refund counts against the price
-// first; any fee on top it hands back is Orbit's. A player's own cancel of a slot (a "request" refund) undoes the whole
-// sale: the fee it kept is Orbit's. Paid out and requested payouts come off what's available, and so does a slot's
-// money until 3 days after the slot ends (WAIT; `waitingPaise`, the last of it ready by `opensBy`): its player can
-// cancel it until it starts, and the venue's money is paid after the slot is played.
+// flow, "Your earnings"), sale by sale with saleMoney. Paid out and requested payouts come off what's available, and
+// so does a slot's money until 3 days after the slot ends (WAIT; `waitingPaise`, the last of it ready by `opensBy`): its
+// player can cancel it until it starts, and the venue's money is paid after the slot is played.
 // ponytail: reads every sale asked for; per-event totals kept as rows when there are tens of thousands.
 export type Only = { eventIds: string[] } | { venue: string };
 // `days`: a venue's earnings by the India midnight its slot starts on (Play Partner's Money chart).
@@ -73,16 +94,7 @@ async function tally(db: Db | Tx, only: Only | undefined, at: Date): Promise<Tal
     .leftJoin(stationClaims, eq(stationClaims.id, payments.claimId))
     .innerJoin(hosts, eq(hosts.id, payments.hostId))
     .where(and(or(isNotNull(payments.bookingId), eq(payments.slotBooked, true)), scope));
-  const ids = sold.map((s) => s.p.id);
-  const refunded = ids.length
-    ? await db
-        .select({ id: refunds.paymentId, n: sql<number>`sum(${refunds.amountPaise})::int`, cancel: sql<boolean>`bool_or(${refunds.kind} = 'request')` })
-        .from(refunds)
-        .innerJoin(payments, and(eq(payments.id, refunds.paymentId), eq(payments.razorpayPaymentId, refunds.razorpayPaymentId)))
-        .where(inArray(refunds.paymentId, ids))
-        .groupBy(refunds.paymentId)
-    : [];
-  const back = new Map(refunded.map((r) => [r.id, r]));
+  const back = await refundsOf(db, sold.map((s) => s.p.id));
   const outs = await db
     .select({ eventId: payouts.eventId, hostId: payouts.hostId, status: payouts.status, n: sql<number>`sum(${payouts.amountPaise})::int` })
     .from(payouts)
@@ -96,12 +108,7 @@ async function tally(db: Db | Tx, only: Only | undefined, at: Date): Promise<Tal
       eventId: p.eventId, eventTitle: title, hostId: p.hostId, hostName, bookings: 0, waitingPaise: 0, opensBy: 0, days: new Map(),
       salesPaise: 0, commissionPaise: 0, includedPaise: 0, refundedPaise: 0, earningsPaise: 0, paidOutPaise: 0, requestedPaise: 0, availablePaise: 0,
     };
-    const price = p.unitPricePaise * p.quantity;
-    const r = back.get(p.id);
-    const undone = r?.cancel ? price : Math.min(r?.n ?? 0, price);
-    const commission = p.commissionPaise - halfUp(p.commissionPaise * undone, price);
-    const included = p.feeIncluded ? p.buyerFeePaise - halfUp(p.buyerFeePaise * undone, price) : 0;
-    const earnings = price - commission - included - undone;
+    const { price, undone, commission, included, earnings } = saleMoney(p, back.get(p.id));
     e.bookings += 1;
     e.salesPaise += price;
     e.commissionPaise += commission;

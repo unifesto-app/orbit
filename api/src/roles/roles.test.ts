@@ -86,6 +86,24 @@ test("desk invite accepted: the adder hears it started, as Desk, in Play Partner
   assert.equal((told[0]!.data as any).role, "desk");
   const items = await t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, a.me.id), eq(inboxItems.kind, "teamAccepted")));
   assert.deepEqual(items.map((i) => [i.app, i.text]), [["station", "Riya Kapoor is on the counter now, as Desk."]]);
+  // The accepter hears their Desk role started, in Play Partner.
+  const mine = t.notices.filter((x) => x.kind === "teamRoleStarted" && (x.to as any).userId === b.me.id);
+  assert.equal(mine.length, 1);
+  assert.deepEqual([mine[0]!.key, mine[0]!.data], [inv.body.id, { hostId: h.id, hostName: "Pixel Lounge", role: "desk" }]);
+  const started = await t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, b.me.id), eq(inboxItems.kind, "teamRoleStarted")));
+  assert.deepEqual(started.map((i) => [i.app, i.text]), [["station", "You’re on the team as Desk."]]);
+});
+
+test("an Admin's accept starts nothing yet: one teamRoleStarted, as admin, on confirm", async () => {
+  const a = await join(), b = await join();
+  const h = await startHost(a);
+  const inv = await as(a)("POST", `/hosts/${h.id}/team`, { to: b.p });
+  const started = () => t.notices.filter((x) => x.kind === "teamRoleStarted" && (x.to as any).userId === b.me.id);
+  assert.equal((await as(b)("POST", `/invites/${inv.body.id}/accept`)).body.status, "accepted");
+  assert.equal(started().length, 0);
+  assert.equal((await as(a)("POST", `/hosts/${h.id}/team/${inv.body.id}/confirm`)).status, 200);
+  assert.equal(started().length, 1);
+  assert.equal((started()[0]!.data as any).role, "admin");
 });
 
 test("invite responses don't reveal accounts", async () => {

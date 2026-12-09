@@ -5,6 +5,7 @@ import { authRoutes, type Deps } from "./auth/routes.ts";
 import { deletionRoutes } from "./auth/deletion.ts";
 import { securityRoutes } from "./auth/security.ts";
 import { eventsRoutes } from "./events/routes.ts";
+import { statsRoutes } from "./events/stats.ts";
 import { galaxyEventsRoutes } from "./events/galaxy.ts";
 import { galaxySlotsRoutes, galaxyVenuesRoutes } from "./slots/galaxy.ts";
 import { announcementsRoutes } from "./announcements.ts";
@@ -58,6 +59,7 @@ export function createApp(deps?: Deps) {
     app.route("/", hostsRoutes(deps));
     app.route("/", requestsRoutes(deps));
     app.route("/", eventsRoutes(deps));
+    app.route("/", statsRoutes(deps));
     app.route("/", galaxyEventsRoutes(deps));
     app.route("/", announcementsRoutes(deps));
     app.route("/", publicEventsRoutes(deps));
