@@ -288,6 +288,9 @@ const BRANCHES: Partial<Record<NoticeKind, readonly Channel[]>> = {
   signInMethodChangeHeld: ALL,
   accountSuspended: ALL,
   teamAccepted: ALL, // Desk or Admin
+  teamInvite: ALL, // to a host, or to one of its events
+  teamRoleStarted: ALL, // on the host or an event
+  teamRemoved: ALL, // from the host or an event
   teamLeft: ALL,
   hostParentSet: ALL,
   eventRequestAnswered: ALL,
@@ -323,6 +326,7 @@ export async function wordingFor(q: Db | Tx, kind: string, channel: Channel, sen
     const draft = sent.payload._draft;
     return draft && typeof draft === "object" ? (draft as Wording) : null;
   }
+  if (branches(kind, channel)) return null; // saved before it branched
   if (!cache || cache.until < Date.now()) {
     const rows = await q.select().from(notificationTemplates);
     cache = { until: Date.now() + 60_000, rows: new Map(rows.map((r) => [`${r.kind}:${r.channel}`, r])) };

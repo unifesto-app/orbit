@@ -80,7 +80,7 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 const HOSTS_PER_DAY = 5;
 const INVITES_PER_DAY = 20; // per inviter; and 1 a day per address, so the invite email is no relay
-const EVENT_INVITES_PER_DAY = 10; // to one address from one host's events
+const EVENT_INVITES_PER_DAY = 10; // event invites to one address, from any host
 const DAY = 24 * 3600 * 1000;
 const IST = 5.5 * 3600 * 1000; // India is UTC+5:30, with no daylight saving
 const HEAVY_PAGES = 20; // 1,000 accounts: a day of honest support work rarely pages this far
@@ -470,9 +470,8 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     if (lead && !lapsed(lead)) return fail(c, 409, "hasLead", "This event has its Event lead. Remove them, or withdraw that invite, first.");
     const tooMany = () => fail(c, 429, "tooMany", "Too many tries today. Try again tomorrow.");
     if ((await store.incr(`invite:${c.var.user.id}`, DAY)) > INVITES_PER_DAY) return tooMany();
-    // One person crews several of a host's events, so not the host invite's one a day per address.
-    // ponytail: a per-host cap per address; one across hosts if hosts are made to send invites.
-    if ((await store.incr(`invited:${contact}:${t.host.id}`, DAY)) > EVENT_INVITES_PER_DAY) return tooMany();
+    // One person crews several events, so not the host invite's one a day per address, but still a cap across Orbit.
+    if ((await store.incr(`invited:${contact}:events`, DAY)) > EVENT_INVITES_PER_DAY) return tooMany();
     let seat;
     try {
       seat = await db.transaction(async (tx) => {

@@ -1084,7 +1084,6 @@ test("removing someone from an event: an Admin anyone, the lead Crew; off the ho
   assert.ok(t.notices.some((x) => x.kind === "teamInviteWithdrawn" && (x.to as any).userId === lead.me.id));
   // Crew who become an Admin, then are removed from the host, keep nothing on its events.
   await seatOn(a, e, c, "crew");
-  t.tick(DAY); // one invite a day to an address
   const adminSeat = await addAdmin(a, h.id, c);
   assert.equal(await roleOn(e, c), "admin");
   assert.equal((await as(a)("DELETE", `/hosts/${h.id}/team/${adminSeat}`)).status, 204);
@@ -1114,6 +1113,18 @@ test("one person crews several of a host's events in a day, and is asked to its 
   assert.equal((await as(a)("POST", `/hosts/${h.id}/team`, { to: b.p })).status, 201);
 });
 
+test("ten event invites a day to one address, whichever hosts send them", async () => {
+  const a = await join(), b = await join(), to = phone();
+  const e = await newEvent(a, (await startHost(a)).id), f = await newEvent(b, (await startHost(b)).id);
+  for (let i = 0; i < 10; i++) {
+    const r = await as(a)("POST", `/events/${e}/team`, { to, role: "crew" });
+    assert.equal(r.status, 201);
+    assert.equal((await as(a)("DELETE", `/events/${e}/team/${r.body.id}`)).status, 204);
+  }
+  const r = await as(b)("POST", `/events/${f}/team`, { to, role: "crew" });
+  assert.deepEqual([r.status, r.body.error], [429, "tooMany"]);
+});
+
 test("a cancelled event takes no team: invite, accept and confirm refused, its invites hidden", async () => {
   const a = await join(), lead = await join(), crew = await join();
   const h = await startHost(a);
@@ -1136,7 +1147,6 @@ test("leaving a host leaves its events", async () => {
   const e = await newEvent(a, h.id);
   await timed(e, 10 * DAY);
   await seatOn(a, e, b, "crew");
-  t.tick(DAY);
   await addAdmin(a, h.id, b);
   assert.equal((await as(b)("POST", `/hosts/${h.id}/leave`)).status, 204);
   assert.equal(await roleOn(e, b), null);

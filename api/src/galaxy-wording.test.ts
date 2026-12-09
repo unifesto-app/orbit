@@ -178,6 +178,7 @@ test("wording that branches on the data is code only: GET editable false, PUT an
     ["POST", `${T}/eventRequestAnswered/inbox/test`],
     ["PUT", `${T}/teamAccepted/email`],
     ["PUT", `${T}/teamAccepted/inbox`], // Desk or Admin
+    ["PUT", `${T}/teamInvite/email`], // to a host or an event
     ["PUT", `${T}/hostAnnouncement/email`],
   ] as const) {
     const r = await as(st)(m, path, { subject: "S", body: "B", readAt: null });
@@ -187,17 +188,11 @@ test("wording that branches on the data is code only: GET editable false, PUT an
   await as(st)("DELETE", `${T}/hostAnnouncement/inbox`);
 });
 
-test("teamInvite's subject can't use {hostName}; subject and title are one line", async () => {
+test("teamInvite keeps {hostName} out of its subject; subject and title are one line", async () => {
   const st = await platform();
-  const put = (b: object) => as(st)("PUT", `${T}/teamInvite/email`, { readAt: null, ...b });
-  const r = await put({ subject: "Join {hostName}", body: "B" });
-  assert.equal(r.status, 400);
-  assert.match(r.body.message, /\{hostName\}/);
   assert.equal((await as(st)("GET", `${T}/teamInvite`)).body.subjectOff[0], "hostName");
-  assert.equal((await put({ subject: "Line\none", body: "B" })).status, 400);
+  assert.equal((await as(st)("PUT", `${T}/teamInviteWithdrawn/email`, { subject: "Line\none", body: "B", readAt: null })).status, 400);
   assert.equal((await as(st)("PUT", `${T}/eventTomorrow/push`, { title: "A\r\nB", body: "B", readAt: null })).status, 400);
-  assert.equal((await put({ subject: "You're invited", body: "{hostName} invited you." })).status, 200);
-  await as(st)("DELETE", `${T}/teamInvite/email`);
 });
 
 test("a test push that doesn't land never falls back to email; a kill switch refuses the test", async () => {
