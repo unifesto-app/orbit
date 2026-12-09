@@ -16,7 +16,8 @@ export const FEE_PLANS = { "3+2": "3% from buyer + 2% from you", "5+0": "5% from
 export const FeePlan = z.enum(Object.keys(FEE_PLANS) as [keyof typeof FEE_PLANS, ...(keyof typeof FEE_PLANS)[]]);
 export type FeePlan = z.infer<typeof FeePlan>;
 
-// PATCH /hosts/:id: Admins change any of these. Logo and banner come with uploads.
+// PATCH /hosts/:id: Admins change any of these. Logo and banner are uploads: PUT /hosts/:id/logo (square) and
+// PUT /hosts/:id/banner (4:3), each cleared by DELETE.
 export const EditHost = z
   .object({
     name: z.string().trim().min(1).max(100),
@@ -30,6 +31,10 @@ export const EditHost = z
   })
   .partial()
   .refine((b) => Object.keys(b).length > 0, "Change at least one thing");
+
+// PUT and DELETE /hosts/:id/logo and /banner: the saved link, null once cleared.
+export type LogoSaved = { logo: string | null };
+export type BannerSaved = { banner: string | null };
 
 // PUT /galaxy/hosts/:id/parent: make it a club of another host, or null to clear. A risky action, so a reason.
 export const SetParent = z.object({ parentId: z.uuid().nullable(), reason: z.string().trim().min(3).max(500) });
