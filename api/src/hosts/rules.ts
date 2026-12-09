@@ -2,8 +2,10 @@
 
 export type Status = "live" | "paused" | "suspended" | "archived";
 export type Action = "pause" | "resume" | "archive" | "restore";
-// What an owner's pause or archive must wait for.
-export type Blockers = { eventsWithBookings: number; openMoney: number };
+// What an owner's pause or archive must wait for: bookings (events and a venue's slot bookings) not yet ended, refunds
+// not yet processed, payouts asked for and not yet paid or cancelled.
+export type Blockers = { bookings: number; refunds: number; payouts: number };
+export const isBusy = (b: Blockers) => b.bookings > 0 || b.refunds > 0 || b.payouts > 0;
 
 // Archived, or archived and then suspended by staff (a lift puts it back archived): the host has ended, and only its
 // owner may open it. `ownerOnlySql` in roles/access.ts is the same test for queries.
@@ -20,7 +22,7 @@ const MOVES: Record<Action, { from: Status[]; to: Status }> = {
 export function statusRule(from: Status, action: Action, blockers: Blockers): { ok: true; to: Status } | { ok: false; error: "notNow" | "busy" } {
   const move = MOVES[action];
   if (!move.from.includes(from)) return { ok: false, error: "notNow" };
-  if ((action === "pause" || action === "archive") && (blockers.eventsWithBookings > 0 || blockers.openMoney > 0)) return { ok: false, error: "busy" };
+  if ((action === "pause" || action === "archive") && isBusy(blockers)) return { ok: false, error: "busy" };
   return { ok: true, to: move.to };
 }
 

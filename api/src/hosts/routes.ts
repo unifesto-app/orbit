@@ -1,12 +1,12 @@
-import { and, count, desc, eq, ilike, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, count, countDistinct, desc, eq, gt, ilike, inArray, isNotNull, isNull, max, ne, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
-import { EditHost, HostSlug, type HostPage, type NoticeKind, SetParent, type StaffPage, StaffReason, VerifyHost } from "@orbit/contract";
+import { EditHost, type HostClosing, HostSlug, type HostPage, type NoticeKind, SetParent, type StaffPage, StaffReason, VerifyHost } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { auditLog, follows, hosts, hostSlugs, payouts, teamRoles, users, venues } from "../db/schema.ts";
+import { auditLog, bookings, events, follows, hosts, hostSlugs, payments, payouts, refunds, stationClaims, stations, teamRoles, users, venues } from "../db/schema.ts";
 import { type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
 import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, requirePage, type StaffEnv, teamOf, tell } from "../roles/access.ts";
-import { type Action, parentRule, statusRule } from "./rules.ts";
+import { type Action, isBusy, parentRule, statusRule } from "./rules.ts";
 import { isReview } from "../auth/review.ts";
 import { agreementOf } from "../sign/routes.ts";
 
@@ -29,6 +29,59 @@ export async function sayStaff(
 ) {
   await tell(notify, await adminsOf(db, h.id), kind, { hostId: h.id, hostName: h.name, ...extra });
   await tell(notify, await holdersOf(db, [page], at), "staffRiskyAction", { action, hostId: h.id, reason, by });
+}
+
+// What stands between the owner and pausing or archiving (pause and archive's `busy`, and GET /hosts/:id/closing):
+// published events with a confirmed booking that haven't ended, a venue's paid slot bookings still ahead (checked in
+// and not ended is someone playing now; a hold paid after the pause is refused and refunded, slots/hold.ts), refunds
+// not yet processed, and payouts asked for. Each kind of booking gives its three soonest; the merge keeps three.
+export async function closingOf(q: Db | Tx, hostId: string, now: Date): Promise<HostClosing> {
+  const ev = and(eq(events.hostId, hostId), eq(events.status, "published"), gt(events.endsAt, now));
+  const evFirst = await q
+    .select({ id: events.id, name: events.title, startsAt: events.startsAt, endsAt: events.endsAt, booked: sql<number>`sum(${bookings.quantity})::int` })
+    .from(events)
+    .innerJoin(bookings, and(eq(bookings.eventId, events.id), eq(bookings.status, "confirmed")))
+    .where(ev)
+    .groupBy(events.id)
+    .orderBy(asc(events.startsAt), asc(events.id))
+    .limit(3);
+  const [evAll] = await q
+    .select({ n: countDistinct(events.id), last: max(events.endsAt) })
+    .from(events)
+    .innerJoin(bookings, and(eq(bookings.eventId, events.id), eq(bookings.status, "confirmed")))
+    .where(ev);
+  const sl = and(eq(stations.hostId, hostId), eq(stationClaims.kind, "booking"), inArray(stationClaims.status, ["paid", "checked_in"]), gt(stationClaims.endsAt, now));
+  const slFirst = await q
+    .select({ id: stationClaims.id, name: stations.name, startsAt: stationClaims.startsAt, endsAt: stationClaims.endsAt, booked: stationClaims.count })
+    .from(stationClaims)
+    .innerJoin(stations, eq(stations.id, stationClaims.stationId))
+    .where(sl)
+    .orderBy(asc(stationClaims.startsAt), asc(stationClaims.id))
+    .limit(3);
+  const [slAll] = await q.select({ n: count(), last: max(stationClaims.endsAt) }).from(stationClaims).innerJoin(stations, eq(stations.id, stationClaims.stationId)).where(sl);
+  const [rf] = await q
+    .select({ n: count() })
+    .from(refunds)
+    .innerJoin(payments, eq(payments.id, refunds.paymentId))
+    .where(and(eq(payments.hostId, hostId), ne(refunds.status, "processed")));
+  const [po] = await q
+    .select({ n: count(), sum: sql<number>`coalesce(sum(${payouts.amountPaise}), 0)`.mapWith(Number) })
+    .from(payouts)
+    .where(and(eq(payouts.hostId, hostId), eq(payouts.status, "requested")));
+  const all = [...evFirst.map((b) => ({ kind: "event" as const, ...b, startsAt: b.startsAt! })), ...slFirst.map((b) => ({ kind: "slot" as const, ...b }))]
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+    .slice(0, 3);
+  const n = evAll!.n + slAll!.n;
+  const last = [evAll!.last, slAll!.last].filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0];
+  const blockers = { bookings: n, refunds: rf!.n, payouts: po!.n };
+  return {
+    busy: isBusy(blockers),
+    bookings: all.map((b) => ({ ...b, startsAt: b.startsAt.toISOString(), endsAt: b.endsAt!.toISOString() })),
+    more: n - all.length,
+    lastEndsAt: last?.toISOString() ?? null,
+    refunds: rf!.n,
+    payout: po!.n ? { amountPaise: po!.sum, count: po!.n } : null,
+  };
 }
 
 export function hostsRoutes({ db, notify, secret, now = Date.now }: Deps) {
@@ -130,24 +183,41 @@ export function hostsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     return c.json(await pageOf(h!, c.var.user.id));
   });
 
-  // POST /hosts/:id/pause | resume | archive | restore: the owner only. A suspended host is staff's to lift.
+  // POST /hosts/:id/pause | resume | archive | restore: the owner only. A suspended host is staff's to lift. The host row
+  // is locked FOR UPDATE while pause and archive count what's in the way and move: a ticket booking holds it shared
+  // (bookings.ts seatCheck) and a slot hold too (slots/hold.ts), so one mid-flight is waited for and counted, and one
+  // after waits and finds the host no longer live. FOR UPDATE, not NO KEY UPDATE, so a row pointing at the host (a
+  // payout ask) waits as well.
   for (const action of ["pause", "resume", "archive", "restore"] as Action[])
     app.post(`/hosts/:id/${action}`, auth, async (c) => {
       const t = await teamOf(db, c.req.param("id"), c.var.user.id);
       if (!t || t.host.ownerId !== c.var.user.id) return nothing(c);
       const { host } = t;
-      // ponytail: events with bookings and refunds open still count as none; payouts asked for and not yet paid or
-      // cancelled (X4) do count, as a paused or archived host can't ask, and Orbit shouldn't pay one mid-close.
-      const [{ n: openMoney }] = (await db.select({ n: count() }).from(payouts).where(and(eq(payouts.hostId, host.id), eq(payouts.status, "requested")))) as [{ n: number }];
-      const ok = statusRule(host.status, action, { eventsWithBookings: 0, openMoney });
-      const notNow = () => fail(c, 409, "notNow", `You can't ${action} a host that is ${host.status}.`);
-      if (!ok.ok) return ok.error === "busy" ? fail(c, 409, "busy", "Wait until every event with bookings has ended and no payout or refund is open.") : notNow();
-      // Only if it's still where we read it, so two requests can't both win.
-      const [done] = await db.update(hosts).set({ status: ok.to, updatedAt: at() }).where(and(eq(hosts.id, host.id), eq(hosts.status, host.status))).returning();
-      if (!done) return notNow();
-      await say((await adminsOf(db, host.id)).filter((id) => id !== c.var.user.id), "hostStatus", { hostId: host.id, hostName: host.name, status: done.status });
-      return c.json({ id: host.id, status: done.status });
+      const done = await db.transaction(async (tx) => {
+        const [cur] = await tx.select().from(hosts).where(eq(hosts.id, host.id)).for("update");
+        if (cur!.ownerId !== c.var.user.id) return "gone" as const;
+        const closing = action === "pause" || action === "archive" ? await closingOf(tx, host.id, at()) : null;
+        const blockers = closing ? { bookings: closing.bookings.length + closing.more, refunds: closing.refunds, payouts: closing.payout?.count ?? 0 } : { bookings: 0, refunds: 0, payouts: 0 };
+        const ok = statusRule(cur!.status, action, blockers);
+        if (!ok.ok) return { error: ok.error, status: cur!.status, closing };
+        await tx.update(hosts).set({ status: ok.to, updatedAt: at() }).where(eq(hosts.id, host.id));
+        return { to: ok.to };
+      });
+      if (done === "gone") return nothing(c);
+      if ("error" in done)
+        return done.error === "busy"
+          ? fail(c, 409, "busy", "Not yet. Wait until every booking has ended and no refund or payout is open.", done.closing!)
+          : fail(c, 409, "notNow", `You can't ${action} a host that is ${done.status}.`);
+      await say((await adminsOf(db, host.id)).filter((id) => id !== c.var.user.id), "hostStatus", { hostId: host.id, hostName: host.name, status: done.to });
+      return c.json({ id: host.id, status: done.to });
     });
+
+  // GET /hosts/:id/closing: the owner only (anyone else, Admins too, gets the same 404 as the actions).
+  app.get("/hosts/:id/closing", auth, async (c) => {
+    const t = await teamOf(db, c.req.param("id"), c.var.user.id);
+    if (!t || t.host.ownerId !== c.var.user.id) return nothing(c);
+    return c.json(await closingOf(db, t.host.id, at()));
+  });
 
   // ---------- Follows (Discover flow: Follow keeps a host, gives no role) ----------
 
