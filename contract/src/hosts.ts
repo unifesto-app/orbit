@@ -73,3 +73,23 @@ export const HostPage = PublicHost.omit({ followers: true, following: true }).ex
   feePlan: FeePlan,
 });
 export type HostPage = z.infer<typeof HostPage>;
+
+// GET /hosts/:id/closing (the owner only), and the body of the `busy` refusal from pause and archive: what stands between
+// the owner and pausing or archiving. Nothing is in the way when `busy` is false.
+export const ClosingBooking = z.object({
+  kind: z.enum(["event", "slot"]),
+  id: z.string(), // the event's, or the slot booking's (its station claim)
+  name: z.string(), // the event's title, or the station's name
+  startsAt: z.string(), // ISO
+  endsAt: z.string(),
+  booked: z.number(), // tickets confirmed for the event, or stations the slot booking takes
+});
+export const HostClosing = z.object({
+  busy: z.boolean(),
+  bookings: z.array(ClosingBooking), // the first three, soonest start first
+  more: z.number(), // how many beyond those three
+  lastEndsAt: z.string().nullable(), // when the last of them all ends (all, not just the three)
+  refunds: z.number(), // refunds to buyers not yet processed
+  payout: z.object({ amountPaise: z.number(), count: z.number() }).nullable(), // asked, not yet paid or cancelled
+});
+export type HostClosing = z.infer<typeof HostClosing>;

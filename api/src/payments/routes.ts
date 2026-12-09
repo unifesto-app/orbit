@@ -132,7 +132,7 @@ export async function settle(db: Db, notify: Notify, orderId: string, paid: Pick
       await tellTeam(tx, notify, ok.claim);
       return { status: "paid", bookingId: null, refundIds: [] };
     }
-    // book()'s locks: the person, then seatCheck's event and ticket type.
+    // book()'s locks: the person, then seatCheck's event and its host (shared), then the ticket type.
     const [u] = await tx.select({ id: users.id }).from(users).where(and(eq(users.id, p.userId), isNull(users.deletedAt))).for("update");
     const ok = u
       ? await seatCheck(tx, { userId: p.userId, eventId: p.eventId!, ticketTypeId: p.ticketTypeId!, quantity: p.quantity, paid: true }, now)
