@@ -1,0 +1,2 @@
+ALTER TABLE "station_claims" ADD COLUMN "cash_paise" integer;--> statement-breakpoint
+ALTER TABLE "station_claims" ADD CONSTRAINT "station_claims_cash_walk_ins" CHECK ("station_claims"."cash_paise" is null or ("station_claims"."kind" = 'walkin' and "station_claims"."cash_paise" >= 0));

@@ -100,6 +100,16 @@ export const walkInStart = (step: number, now: number) => {
   return Math.floor((now + IST) / s) * s - IST;
 };
 
+/** Where a walk-in for `hrs` from now runs: from the current step to that many hours on, or to closing if sooner. None
+ * while it's shut. The span the counter charges for, and the one walkIn checks. */
+export function walkInSpan(week: Week, step: number, now: number, hrs: number): { ok: true; start: number; end: number } | { ok: false; line: string } {
+  const { opens, closes, state } = hours(week, now);
+  if (state === "before") return { ok: false, line: `Opens at ${timeLabel(opens)}` };
+  if (state === "after") return { ok: false, line: "Closed for the day" };
+  const start = walkInStart(step, now);
+  return { ok: true, start, end: Math.min(start + hrs * HOUR, closes) };
+}
+
 /**
  * A walk-in of `count` for `hours` from the current step, or why not. Bookings already in beat it, so it's refused with
  * the line the counter shows: "Only 1 free until 7:00 PM" when too few are free now, "2 free only until 7:00 PM" when they
@@ -114,11 +124,10 @@ export function walkIn(
   count: number,
   clock = now, // when holds are read against: a future block starts at `now` but a hold lapses by the real clock
 ): { ok: true; start: number; end: number } | { ok: false; line: string } {
-  const { opens, closes: close, state } = hours(week, now);
-  if (state === "before") return { ok: false, line: `Opens at ${timeLabel(opens)}` };
-  if (state === "after") return { ok: false, line: "Closed for the day" };
-  const start = walkInStart(s.step, now);
-  const end = Math.min(start + hrs * HOUR, close);
+  const span = walkInSpan(week, s.step, now, hrs);
+  if (!span.ok) return span;
+  const { start, end } = span;
+  const close = hours(week, now).closes;
   const n = (at: number) => taken(claims, s, at, clock).free;
   // The step it starts in is checked from now, so a station freed early this step is free for it.
   for (let at = start; at < end; at += s.step * MIN) {

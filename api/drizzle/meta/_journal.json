@@ -365,6 +365,13 @@
       "when": 1796748858941,
       "tag": "0052_staff_pages",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796801095576,
+      "tag": "0053_walk_in_cash",
+      "breakpoints": true
     }
   ]
 }

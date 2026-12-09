@@ -509,6 +509,9 @@ export const stationClaims = pgTable(
     // holds, walk-ins and blocks. Never logged.
     qr: text("qr").unique(),
     code: text("code").unique(),
+    // What the counter took for a walk-in, worked out by the API (slotPrice from its step start), never sent by the
+    // client. Null for bookings, blocks, the piece a minus splits off, and walk-ins from before it was kept. Never paid out.
+    cashPaise: integer("cash_paise"),
     createdBy: uuid("created_by").references(() => users.id), // who added it at the counter, or the player for a hold
     createdAt: at("created_at").notNull().defaultNow(),
     updatedAt: at("updated_at").notNull().defaultNow(),
@@ -518,6 +521,7 @@ export const stationClaims = pgTable(
     check("station_claims_ends_after_starts", sql`${t.endsAt} > ${t.startsAt}`),
     check("station_claims_held_has_end", sql`${t.status} <> 'held' or ${t.holdEndsAt} is not null`),
     check("station_claims_admitted_in_count", sql`${t.admitted} between 0 and ${t.count}`),
+    check("station_claims_cash_walk_ins", sql`${t.cashPaise} is null or (${t.kind} = 'walkin' and ${t.cashPaise} >= 0)`),
     index().on(t.stationId, t.startsAt),
     index().on(t.userId),
   ],

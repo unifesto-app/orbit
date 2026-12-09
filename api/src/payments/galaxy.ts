@@ -1,15 +1,15 @@
-import { and, desc, eq, gt, ilike, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
   CheckAccount, type EventEarnings, type FailedWebhook, type HostFees, NewPayout, PAYMENT_STATUSES, type PaymentDetail, type PaymentList, type PaymentRow,
   MoneyReason, PayoutPaid, type Payouts, readPhone, type RefundQueue, type RefundRow, SetFees, type StaffBooking, type StaffPayoutAccount, StaffRefund,
-  type VenueEarnings, type StaffPage,
+  type VenueEarnings, type StaffPage, type HostMoney,
 } from "@orbit/contract";
 import { alias } from "drizzle-orm/pg-core";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
-import { auditLog, bookings, events, failedWebhooks, hosts, payments, payoutAccounts, payouts, refunds, stationClaims, ticketTypes, users } from "../db/schema.ts";
+import { auditLog, bookings, events, failedWebhooks, hosts, payments, payoutAccounts, payouts, refunds, stationClaims, stations, ticketTypes, users } from "../db/schema.ts";
 import { fail, invalid, isUuid, listPage, PAGE_SIZE, parse, signedIn, taken, type Tx } from "../http.ts";
 import { adminsOf, holdersOf, onHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
 import { holds } from "../roles/rules.ts";
@@ -61,12 +61,13 @@ export const indiaDay = (t: number) => new Date(t).toLocaleDateString("en-IN", {
 // cancel it until it starts, and the venue's money is paid after the slot is played.
 // ponytail: reads every sale asked for; per-event totals kept as rows when there are tens of thousands.
 export type Only = { eventIds: string[] } | { venue: string };
-type Tally = EventEarnings & { bookings: number; waitingPaise: number; opensBy: number };
+// `days`: a venue's earnings by the India midnight its slot starts on (Play Partner's Money chart).
+type Tally = EventEarnings & { bookings: number; waitingPaise: number; opensBy: number; days: Map<number, number> };
 async function tally(db: Db | Tx, only: Only | undefined, at: Date): Promise<Tally[]> {
   if (only && "eventIds" in only && !only.eventIds.length) return [];
   const scope = !only ? undefined : "eventIds" in only ? inArray(payments.eventId, only.eventIds) : and(eq(payments.kind, "slot"), eq(payments.hostId, only.venue));
   const sold = await db
-    .select({ p: payments, title: events.title, hostName: hosts.name, endsAt: stationClaims.endsAt })
+    .select({ p: payments, title: events.title, hostName: hosts.name, endsAt: stationClaims.endsAt, startsAt: stationClaims.startsAt })
     .from(payments)
     .leftJoin(events, eq(events.id, payments.eventId))
     .leftJoin(stationClaims, eq(stationClaims.id, payments.claimId))
@@ -89,10 +90,10 @@ async function tally(db: Db | Tx, only: Only | undefined, at: Date): Promise<Tal
     .groupBy(payouts.eventId, payouts.hostId, payouts.status);
   const keyOf = (eventId: string | null, hostId: string) => eventId ?? `venue:${hostId}`;
   const by = new Map<string, Tally>();
-  for (const { p, title, hostName, endsAt } of sold) {
+  for (const { p, title, hostName, endsAt, startsAt } of sold) {
     const key = keyOf(p.eventId, p.hostId);
     const e = by.get(key) ?? {
-      eventId: p.eventId, eventTitle: title, hostId: p.hostId, hostName, bookings: 0, waitingPaise: 0, opensBy: 0,
+      eventId: p.eventId, eventTitle: title, hostId: p.hostId, hostName, bookings: 0, waitingPaise: 0, opensBy: 0, days: new Map(),
       salesPaise: 0, commissionPaise: 0, includedPaise: 0, refundedPaise: 0, earningsPaise: 0, paidOutPaise: 0, requestedPaise: 0, availablePaise: 0,
     };
     const price = p.unitPricePaise * p.quantity;
@@ -107,6 +108,8 @@ async function tally(db: Db | Tx, only: Only | undefined, at: Date): Promise<Tal
     e.includedPaise += included;
     e.refundedPaise += undone;
     e.earningsPaise += earnings;
+    const day = startsAt && indiaMidnight(startsAt.getTime());
+    if (day) e.days.set(day, (e.days.get(day) ?? 0) + earnings);
     const opens = p.slotBooked && endsAt ? endsAt.getTime() + WAIT : 0;
     if (opens > at.getTime()) {
       e.waitingPaise += earnings;
@@ -124,12 +127,36 @@ async function tally(db: Db | Tx, only: Only | undefined, at: Date): Promise<Tal
   return [...by.values()];
 }
 export const earningsOf = async (db: Db | Tx, only: Only | undefined, at: Date): Promise<EventEarnings[]> =>
-  (await tally(db, only, at)).map(({ bookings: _b, waitingPaise: _w, opensBy: _o, ...e }) => e);
+  (await tally(db, only, at)).map(({ bookings: _b, waitingPaise: _w, opensBy: _o, days: _d, ...e }) => e);
 
 // A Venue's slot money (X4): earningsOf's venue pot, with when it can be asked for (`opensAt`, `nextAskAt`). Payouts
 // with no event are this money's. Available goes below 0 when refunds come after an ask, as earningsOf's; the apps
 // show 0.
-export async function venueEarningsOf(db: Db | Tx, hostId: string, now: number): Promise<VenueEarnings> {
+export const venueEarningsOf = async (db: Db | Tx, hostId: string, now: number): Promise<VenueEarnings> => (await venuePot(db, hostId, now)).earnings;
+
+// Play Partner's Money (B3): the venue's earnings, the last 30 India days of them (oldest first, today last, empty days
+// as 0; a sale goes on the day its slot starts), and the cash its counter took for walk-ins this India week. The cash
+// is the venue's own: it never enters earnings or payouts.
+export async function venueMoneyOf(db: Db | Tx, hostId: string, now: number) {
+  const { earnings, days } = await venuePot(db, hostId, now);
+  const today = indiaMidnight(now);
+  const from = today - ((new Date(today + IST).getUTCDay() + 6) % 7) * DAY; // this India week's Monday
+  const [c] = await db
+    .select({ n: sql<number>`count(*)::int`, total: sql<number>`coalesce(sum(${stationClaims.cashPaise}), 0)::int` })
+    .from(stationClaims)
+    .innerJoin(stations, eq(stations.id, stationClaims.stationId))
+    .where(and(eq(stations.hostId, hostId), isNotNull(stationClaims.cashPaise), gte(stationClaims.startsAt, new Date(from)), lte(stationClaims.startsAt, new Date(now))));
+  return {
+    ...earnings,
+    days: Array.from({ length: 30 }, (_, i) => {
+      const d = today - (29 - i) * DAY;
+      return { day: new Date(d + IST).toISOString().slice(0, 10), earningsPaise: days.get(d) ?? 0 };
+    }),
+    cash: { from: new Date(from).toISOString(), walkIns: c!.n, totalPaise: c!.total },
+  } satisfies HostMoney["venue"];
+}
+
+async function venuePot(db: Db | Tx, hostId: string, now: number): Promise<{ earnings: VenueEarnings; days: Map<number, number> }> {
   const [t] = await tally(db, { venue: hostId }, new Date(now));
   const [h] = t ? [{ name: t.hostName }] : await db.select({ name: hosts.name }).from(hosts).where(eq(hosts.id, hostId));
   const [o] = await db
@@ -139,12 +166,13 @@ export async function venueEarningsOf(db: Db | Tx, hostId: string, now: number):
   const last = o?.last ? new Date(o.last).getTime() : 0;
   // From the start of the day a week after the host's last ask; a cancelled one, or one staff made, doesn't count.
   const next = last ? indiaMidnight(last + WEEK) : 0;
-  return {
+  const earnings: VenueEarnings = {
     hostId, hostName: h?.name ?? "", bookings: t?.bookings ?? 0,
     salesPaise: t?.salesPaise ?? 0, commissionPaise: t?.commissionPaise ?? 0, includedPaise: t?.includedPaise ?? 0, refundedPaise: t?.refundedPaise ?? 0,
     earningsPaise: t?.earningsPaise ?? 0, paidOutPaise: t?.paidOutPaise ?? 0, requestedPaise: t?.requestedPaise ?? 0, waitingPaise: t?.waitingPaise ?? 0,
     opensAt: t?.opensBy ? new Date(t.opensBy).toISOString() : null, availablePaise: t?.availablePaise ?? 0, nextAskAt: next > now ? new Date(next).toISOString() : null,
   };
+  return { earnings, days: t?.days ?? new Map<number, number>() };
 }
 
 type No = { no: [400 | 404 | 409, string, string, object?] };

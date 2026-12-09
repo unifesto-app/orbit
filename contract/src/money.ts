@@ -165,9 +165,15 @@ export type HostPayout = {
   id: string; eventId: string | null; eventTitle: string | null; amountPaise: number; status: PayoutStatus;
   utr: string | null; reason: string | null; askedAt: string; at: string;
 };
-// GET /hosts/:id/money. `venue`: Venue hosts only.
+// A Venue's earnings on one India day (YYYY-MM-DD): its slot sales by the day the slot starts.
+export type EarnedDay = { day: string; earningsPaise: number };
+// What the venue's counter took for walk-ins since `from` (this India week's Monday, 00:00): the venue's own cash,
+// never in earnings or payouts.
+export type CounterCash = { from: string; walkIns: number; totalPaise: number };
+// GET /hosts/:id/money. `venue`: Venue hosts only; `days`: the last 30, oldest first, today last.
 export type HostMoney = {
-  plan: FeePlan; feeIncluded: boolean; account: PayoutAccount | null; events: HostEventMoney[]; venue: VenueEarnings | null; payouts: HostPayout[];
+  plan: FeePlan; feeIncluded: boolean; account: PayoutAccount | null; events: HostEventMoney[];
+  venue: (VenueEarnings & { days: EarnedDay[]; cash: CounterCash }) | null; payouts: HostPayout[];
 };
 // Galaxy's Payout accounts: every detail, for holders of Money. `seen` on verify and reject: the account's updatedAt as
 // staff saw it, so a replacement since then isn't verified unseen.

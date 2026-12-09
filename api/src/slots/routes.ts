@@ -2,7 +2,7 @@ import { and, asc, count, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from 
 import { Hono, type Context } from "hono";
 import {
   Admit, type CounterStation, EditStation, FreeOne, type InTheWay, NewBlock, NewHold, NewSlotAlert, NewStation, type PublicSlots, type SlotAlert, type SlotClaim,
-  type SlotHold, slotPrice, type StationRow, VENUE_GONE, VenueSetup, type VenueDay, type VenueSettings, WalkIn, type Week,
+  type SlotHold, slotPrice, type StationRow, VENUE_GONE, VenueSetup, type VenueDay, type VenueSettings, WalkIn, type WalkInPrice, WalkInPriceQuery, type Week,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { hosts, slotAlerts, stationClaims, stations, teamRoles, users, venues } from "../db/schema.ts";
@@ -10,10 +10,11 @@ import { fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Env } 
 import { changeable, teamOf } from "../roles/access.ts";
 import { type AlertResult, askAlert } from "./alerts.ts";
 import { confirmHold, type Held, type HoldResult, hold, lockHold, SLOT_DAYS, toClaim } from "./hold.ts";
-import { door, hours, HOUR, MIN, admitTo, openOn, outsideWeek, publicStarts, scanRefusal, stranded, taken as takenAt, timeLabel, walkIn } from "./rules.ts";
+import { door, hours, HOUR, MIN, admitTo, openOn, outsideWeek, publicStarts, scanRefusal, stranded, taken as takenAt, timeLabel, walkIn, walkInSpan } from "./rules.ts";
 
 // A Venue's setup and its counter (Orbit flows: Play, "Setting up a venue" and "At the desk"). Admins set the venue up
-// and edit it; Admins and Desk (a crew seat on a Venue host) run the counter. Desk never sees a price.
+// and edit it; Admins and Desk (a crew seat on a Venue host) run the counter. Desk never sees a price list, only what
+// one walk-in costs (GET …/walk-ins/price).
 // The capacity guarantee: a station type's row is locked for update by every write that adds a claim, then its live
 // claims are read and the pure rule (rules.ts) decides. Two writes on one station never run side by side.
 
@@ -111,6 +112,16 @@ export const stationRow = (s: Station): StationRow => ({
   offPeak: s.offPeakFrom === null ? null : { from: s.offPeakFrom, to: s.offPeakTo!, weekdays: s.offPeakWeekdays!, pricePaise: s.offPeakPaise! },
   games: s.games,
 });
+
+// A half hour on a station that starts on the hour: not a length it sells.
+const halfOnHour = (s: Station, hrs: number) => s.step === 60 && !Number.isInteger(hrs);
+// What the counter takes for a walk-in of `hrs` from `t`: from its step's start to that many hours on, or to closing.
+// walkIn may start it at `t` instead (a station freed early this step); the price stays what the desk was shown. The
+// price read and the POST both call this.
+const walkInPrice = (s: Station, week: Week, t: number, hrs: number, cnt: number, coop: boolean) => {
+  const span = walkInSpan(week, s.step, t, hrs);
+  return span.ok ? { ok: true as const, pricePaise: slotPrice(stationRow(s), span.start, (span.end - span.start) / HOUR, cnt, coop) } : span;
+};
 
 export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
   const app = new Hono<Env>();
@@ -384,22 +395,43 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     if (!venue) return GONE;
     const s = await lockStation(tx, host.id, stationId);
     if (!s || s.archivedAt) return GONE;
+    if (halfOnHour(s, hrs)) return no(400, "invalid", "Check what you typed and try again.");
     const claims = (await claimsOf(tx, s.id, ref)).map(toClaim);
     const fit = walkIn(claims, venue.week, { id: s.id, step: s.step as 30 | 60, count: s.count }, ref, hrs, cnt, now());
     return fit.ok ? { s, start: fit.start, end: fit.end } : no(409, "noRoom", fit.line);
   };
 
-  // POST /venues/:hostId/walk-ins: someone at the counter, from the current step.
+  // GET /venues/:hostId/walk-ins/price?stationId&hours&count&coop: what the counter takes for that walk-in now, for any
+  // seat (Desk too: one amount, no price list). Room isn't checked here; the POST does that under the lock.
+  app.get("/venues/:hostId/walk-ins/price", auth, async (c) => {
+    const seat = await seatOn(c.req.param("hostId"), c.var.user.id);
+    if (!seat) return nothing(c);
+    const [venue] = await db.select().from(venues).where(eq(venues.hostId, seat.host.id));
+    if (!venue) return noVenue(c);
+    const q = WalkInPriceQuery.safeParse(c.req.query());
+    if (!q.success) return invalid(c);
+    const [s] = await db.select().from(stations).where(and(eq(stations.id, q.data.stationId), eq(stations.hostId, seat.host.id)));
+    if (!s || s.archivedAt) return nothing(c);
+    if (halfOnHour(s, q.data.hours)) return invalid(c);
+    const p = walkInPrice(s, venue.week, now(), q.data.hours, q.data.count, q.data.coop ?? false);
+    return p.ok ? c.json({ pricePaise: p.pricePaise } satisfies WalkInPrice) : fail(c, 409, "noRoom", p.line);
+  });
+
+  // POST /venues/:hostId/walk-ins: someone at the counter, from the current step. What they paid is kept (cashPaise),
+  // worked out here; the reply has no money in it.
   app.post("/venues/:hostId/walk-ins", auth, async (c) => {
     const b = await parse(c, WalkIn);
     if (!b) return invalid(c);
     return write(c, c.req.param("hostId"), false, "share", async (tx, { host, venue, userId }) => {
-      const p = await place(tx, host, venue, b.stationId, now(), b.hours, b.count);
+      const t = now();
+      const p = await place(tx, host, venue, b.stationId, t, b.hours, b.count);
       if ("no" in p) return p;
+      const cash = walkInPrice(p.s, venue!.week, t, b.hours, b.count, b.coop ?? false);
       const [row] = await tx
         .insert(stationClaims)
         .values({
           stationId: p.s.id, kind: "walkin", status: "checked_in", count: b.count, startsAt: new Date(p.start), endsAt: new Date(p.end), admitted: b.count,
+          cashPaise: cash.ok ? cash.pricePaise : null,
           checkedInAt: at(), checkedInBy: userId, createdBy: userId, createdAt: at(), updatedAt: at(),
         })
         .returning();
@@ -431,8 +463,9 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
         const [row] = await tx.update(stationClaims).set({ status: "freed", endsAt: at(), updatedAt: at() }).where(eq(stationClaims.id, w.id)).returning();
         return { json: await oneClaim(row!) };
       }
+      // The piece split off carries no cash: it stays on the walk-in it came from, so a minus never moves the week's takings.
       const { id: _id, ...rest } = one;
-      const [row] = await tx.insert(stationClaims).values({ ...rest, status: "freed", endsAt: at(), updatedAt: at() }).returning();
+      const [row] = await tx.insert(stationClaims).values({ ...rest, cashPaise: null, status: "freed", endsAt: at(), updatedAt: at() }).returning();
       return { json: await oneClaim(row!) };
     });
   });

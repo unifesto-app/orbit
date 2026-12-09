@@ -1372,6 +1372,84 @@ test("venueEarningsOf: slot money waits 3 days after the slot ends; a player's c
   assert.deepEqual([v.bookings, v.refundedPaise, v.commissionPaise, v.includedPaise, v.earningsPaise, v.waitingPaise], [1, 50000, 0, 0, 0, 0]);
 });
 
+// B3: Play Partner's Money by day, and the counter's cash.
+const indiaDate = (ms: number) => new Date(ms + IST).toISOString().slice(0, 10);
+
+test("venue money by day: 30 India days, today last, adding up to the earnings; a slot's sale goes on its day", async () => {
+  const boss = await join();
+  await give(boss, "money");
+  const { a, b, h, stationId, claimId, start } = await heldSlot();
+  const paid = async (id: string) => {
+    const o = (await payHold(b, h, id)).body;
+    assert.equal((await verify(b, o.orderId, capture(o.orderId, o.amountPaise).id)).body.status, "paid");
+    return paymentOf(o.orderId);
+  };
+  const slot = async (at: number, hours = 1) => {
+    const r = await as(b)("POST", `/venues/${h}/holds`, { stationId, start: new Date(at).toISOString(), hours, count: 1 });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    return r.body.id as string;
+  };
+  const venue = async () => (await as(a)("GET", `/hosts/${h}/money`)).body.venue as { earningsPaise: number; days: { day: string; earningsPaise: number }[] };
+  await paid(claimId); // on day 0: 33 days back by the end
+  const old = (await venue()).earningsPaise;
+  assert.ok(old > 0);
+
+  t.tick(20 * DAY);
+  const d = (k: number) => start + (20 + k) * DAY;
+  await paid(await slot(d(0)));
+  const part = await paid(await slot(d(1)));
+  assert.equal((await as(boss)("POST", `/galaxy/money/payments/${part.id}/refund`, { amountPaise: 10000, reason: "Lag" })).status, 201);
+  const gone = await slot(d(2));
+  await paid(gone);
+  assert.equal((await as(b)("POST", `/venues/${h}/holds/${gone}/cancel`)).status, 200);
+  t.tick(HOUR); // three holds an hour
+  await paid(await slot(d(3) + HOUR, 2));
+  t.tick(13 * DAY);
+
+  const v = await venue();
+  assert.equal(v.days.length, 30);
+  assert.equal(v.days.at(-1)!.day, indiaDate(t.now()));
+  assert.equal(v.days[0]!.day, indiaDate(t.now() - 29 * DAY));
+  assert.equal(v.days.reduce((n, x) => n + x.earningsPaise, 0), v.earningsPaise - old);
+  assert.ok(!v.days.some((x) => x.day === indiaDate(start)));
+  const on = (k: number) => v.days.find((x) => x.day === indiaDate(d(k)))!.earningsPaise;
+  assert.ok(on(0) > 0 && on(1) > 0 && on(1) < on(0) && on(3) > on(0));
+  assert.equal(on(2), 0); // the player's cancel undid it
+  assert.equal(v.days.filter((x) => x.earningsPaise !== 0).length, 3);
+});
+
+test("counter cash: this India week's walk-ins, never in earnings or payouts", async () => {
+  const boss = await join();
+  await give(boss, "money");
+  const { a, b, h, claimId, start } = await heldSlot();
+  const o = (await payHold(b, h, claimId)).body;
+  await verify(b, o.orderId, capture(o.orderId, o.amountPaise).id);
+  await account(h);
+  const pcs = await as(a)("POST", `/venues/${h}/stations`, { name: "Console", unit: "PS5", count: 5, pricePaise: 20000, tile: "gaming" });
+  assert.equal(pcs.status, 201);
+  const walk = (hours: number, count: number) => as(a)("POST", `/venues/${h}/walk-ins`, { stationId: pcs.body.id, hours, count });
+  assert.equal((await walk(1, 1)).status, 201); // last week by the time we read
+  t.tick(start + 7 * DAY - 20 * MIN - t.now()); // 6:40 PM, a week on; the slot's money is ready
+  const money = async () => (await as(a)("GET", `/hosts/${h}/money`)).body.venue;
+  const staffSees = async () => (await as(boss)("GET", "/galaxy/money/payouts")).body.venues.find((x: { hostId: string }) => x.hostId === h);
+  const before = await money();
+  const galaxyBefore = await staffSees();
+  assert.deepEqual([before.cash.walkIns, before.cash.totalPaise], [0, 0]);
+  assert.ok(before.availablePaise > 0);
+
+  assert.equal((await walk(1, 2)).status, 201); // 2 × ₹200
+  assert.equal((await walk(0.5, 1)).status, 201); // ₹100
+  const after = await money();
+  assert.deepEqual([after.cash.walkIns, after.cash.totalPaise], [2, 50000]);
+  const from = Date.parse(after.cash.from);
+  assert.deepEqual([new Date(from + IST).getUTCDay(), (from + IST) % DAY], [1, 0]); // a Monday, at midnight
+  assert.ok(from <= t.now() && t.now() < from + 7 * DAY);
+  assert.deepEqual([after.earningsPaise, after.availablePaise, after.salesPaise, after.bookings], [before.earningsPaise, before.availablePaise, before.salesPaise, before.bookings]);
+  assert.deepEqual(await staffSees(), galaxyBefore);
+  const ask = await as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: after.availablePaise + 1 });
+  assert.deepEqual([ask.status, ask.body.error], [400, "tooMuch"]);
+});
+
 test("venue payout: refunded in full after the ask, marking it paid is refused as short", async () => {
   const boss = await join();
   await give(boss, "money");
