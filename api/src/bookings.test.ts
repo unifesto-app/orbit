@@ -1,10 +1,10 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 import { CODE_ALPHABET, type LinkedTicket, type MyTickets, type Ticket } from "@orbit/contract";
 import { testApp } from "./testkit.ts";
-import { bookings, events, hosts, ticketTypes, users } from "./db/schema.ts";
+import { bookings, events, hosts, inboxItems, ticketTypes, users } from "./db/schema.ts";
 import { runDeletions } from "./auth/deletion.ts";
 
 // Free registration and tickets (Booking and tickets doc; P10.1, P12.1, P12.2).
@@ -279,6 +279,52 @@ test("a host's cancel cancels the free bookings with it", async () => {
   const m = await mine(b);
   assert.equal(m.upcoming.length, 0);
   assert.equal(m.past[0]!.status, "cancelledByHost");
+});
+
+// Cancel notices go in the background (events/routes.ts tellHolders): wait up to 2 s for them to land.
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const until = async <T>(read: () => Promise<T>, ok: (v: T) => boolean) => {
+  for (let i = 0; i < 40; i++) {
+    const v = await read();
+    if (ok(v)) return v;
+    await sleep(50);
+  }
+  return read();
+};
+const cancelNotices = (u: P) => t.notices.filter((x) => x.kind === "eventCancelled" && "userId" in x.to && x.to.userId === u.me.id);
+
+test("a host's cancel tells each holder once, with the reason; not someone who cancelled their own, not twice", async () => {
+  const host = await join(), a = await join(), b = await join(), c = await join();
+  const e = await publish(host, { quantity: 10 }, { more: [{ name: "Balcony", pricePaise: 0, quantity: 10 }] });
+  assert.equal((await book(a, e, 2, e.tiers[0])).status, 201);
+  assert.equal((await book(a, e, 1, e.tiers[1])).status, 201);
+  assert.equal((await book(b, e)).status, 201);
+  const ct = (await book(c, e)).body as Ticket;
+  assert.equal((await as(c)("POST", `/me/tickets/${ct.id}/cancel`)).status, 200);
+  assert.equal((await as(host)("POST", `/events/${e.id}/cancel`, { reason: "Venue flooded" })).status, 200);
+  const [h] = await t.db.select({ name: hosts.name }).from(hosts).where(eq(hosts.id, e.hostId));
+  for (const u of [a, b]) {
+    const got = await until(async () => cancelNotices(u), (v) => v.length > 0);
+    assert.equal(got.length, 1);
+    assert.equal(got[0]!.key, e.id);
+    assert.deepEqual(got[0]!.data, { eventId: e.id, title: "Open Mic Night", reason: "Venue flooded", hostName: h!.name });
+    const [item] = await until(
+      () => t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, u.me.id), eq(inboxItems.kind, "eventCancelled"))),
+      (v) => v.length > 0,
+    );
+    assert.equal(item!.app, "orbit");
+    assert.equal(item!.fromName, h!.name);
+    assert.match(item!.text, /Venue flooded/);
+    assert.deepEqual(item!.opens, { to: "ticket", event: e.id });
+  }
+  await sleep(300);
+  assert.equal(cancelNotices(c).length, 0);
+  const again = await as(host)("POST", `/events/${e.id}/cancel`, { reason: "Again" });
+  assert.equal(again.status, 409);
+  assert.equal(again.body.error, "notNow");
+  await sleep(300);
+  assert.equal(cancelNotices(a).length, 1);
+  assert.equal(cancelNotices(b).length, 1);
 });
 
 test("a ticket type with bookings: price locked, quantity not below taken, can't be deleted", async () => {

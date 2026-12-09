@@ -272,6 +272,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
           );
         // A Desk seat starts here, so it gets the checks an Admin's confirm makes: the host still has a counter and can
         // change its team, and whoever sent it is still one of its Admins.
+        let hostName: string | null = null;
         if (seat.role === "crew") {
           const [h] = await tx.select().from(hosts).where(eq(hosts.id, seat.hostId)).for("share");
           if (!h || h.kind !== "venue" || !changeable(h)) return "closed" as const;
@@ -280,16 +281,19 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
             .from(teamRoles)
             .where(and(eq(teamRoles.hostId, h.id), eq(teamRoles.userId, seat.addedBy), eq(teamRoles.role, "admin"), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt)));
           if (!adder) return undefined;
+          hostName = h.name;
         }
         const [row] = await tx
           .update(teamRoles)
           .set({ userId: c.var.user.id, acceptedAt: at(), ...(seat.role === "crew" ? { startedAt: at() } : {}) })
           .where(and(eq(teamRoles.id, seat.id), isNull(teamRoles.acceptedAt), isNull(teamRoles.endedAt)))
           .returning();
-        return row;
+        return row && { row, hostName };
       });
       if (done === "closed") return fail(c, 409, "hostClosed", "This host can't change its team right now.");
       if (!done) return refuse(c, "notWaiting");
+      // A Desk seat started: it lands in Play Partner (the notifier reads the host's kind). An Admin's starts on confirm.
+      if (seat.role === "crew") await notify({ to: { userId: c.var.user.id }, kind: "teamRoleStarted", key: seat.id, data: { hostId: seat.hostId, hostName: done.hostName, role: "desk" } });
     } catch (e) {
       // One open place per person on a host: an invite by phone and another by email can't both be accepted.
       if (taken(e)) return fail(c, 409, "onTeam", "You're already on this team, or have accepted a place on it.");
