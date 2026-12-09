@@ -117,10 +117,14 @@ export const stationRow = (s: Station): StationRow => ({
 const halfOnHour = (s: Station, hrs: number) => s.step === 60 && !Number.isInteger(hrs);
 // What the counter takes for a walk-in of `hrs` from `t`: from its step's start to that many hours on, or to closing.
 // walkIn may start it at `t` instead (a station freed early this step); the price stays what the desk was shown. The
-// price read and the POST both call this.
+// price read and the POST both call this. Null when it isn't a walk-in this station sells: a half hour on an hourly
+// station, co-op with no co-op rate, or an amount past what a column holds.
 const walkInPrice = (s: Station, week: Week, t: number, hrs: number, cnt: number, coop: boolean) => {
+  if (halfOnHour(s, hrs) || (coop && !s.coopPaise)) return null;
   const span = walkInSpan(week, s.step, t, hrs);
-  return span.ok ? { ok: true as const, pricePaise: slotPrice(stationRow(s), span.start, (span.end - span.start) / HOUR, cnt, coop) } : span;
+  if (!span.ok) return span;
+  const pricePaise = slotPrice(stationRow(s), span.start, (span.end - span.start) / HOUR, cnt, coop);
+  return pricePaise > 2_147_483_647 ? null : { ok: true as const, pricePaise, end: span.end };
 };
 
 export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
@@ -412,13 +416,14 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     if (!q.success) return invalid(c);
     const [s] = await db.select().from(stations).where(and(eq(stations.id, q.data.stationId), eq(stations.hostId, seat.host.id)));
     if (!s || s.archivedAt) return nothing(c);
-    if (halfOnHour(s, q.data.hours)) return invalid(c);
     const p = walkInPrice(s, venue.week, now(), q.data.hours, q.data.count, q.data.coop ?? false);
-    return p.ok ? c.json({ pricePaise: p.pricePaise } satisfies WalkInPrice) : fail(c, 409, "noRoom", p.line);
+    if (!p) return invalid(c);
+    return p.ok ? c.json({ pricePaise: p.pricePaise, end: iso(p.end) } satisfies WalkInPrice) : fail(c, 409, "noRoom", p.line);
   });
 
   // POST /venues/:hostId/walk-ins: someone at the counter, from the current step. What they paid is kept (cashPaise),
-  // worked out here; the reply has no money in it.
+  // worked out here; the reply has no money in it. Sent the amount the sheet showed, a different one now (the clock
+  // crossed off-peak or closing, an Admin changed the price) is refused with the new one, and nothing is kept.
   app.post("/venues/:hostId/walk-ins", auth, async (c) => {
     const b = await parse(c, WalkIn);
     if (!b) return invalid(c);
@@ -427,11 +432,14 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       const p = await place(tx, host, venue, b.stationId, t, b.hours, b.count);
       if ("no" in p) return p;
       const cash = walkInPrice(p.s, venue!.week, t, b.hours, b.count, b.coop ?? false);
+      if (!cash || !cash.ok) return no(400, "invalid", "Check what you typed and try again.");
+      if (b.pricePaise !== undefined && b.pricePaise !== cash.pricePaise)
+        return no(409, "priceChanged", "The price just changed. Check it and tap again.", { pricePaise: cash.pricePaise });
       const [row] = await tx
         .insert(stationClaims)
         .values({
           stationId: p.s.id, kind: "walkin", status: "checked_in", count: b.count, startsAt: new Date(p.start), endsAt: new Date(p.end), admitted: b.count,
-          cashPaise: cash.ok ? cash.pricePaise : null,
+          cashPaise: cash.pricePaise,
           checkedInAt: at(), checkedInBy: userId, createdBy: userId, createdAt: at(), updatedAt: at(),
         })
         .returning();

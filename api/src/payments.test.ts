@@ -1374,6 +1374,7 @@ test("venueEarningsOf: slot money waits 3 days after the slot ends; a player's c
 
 // B3: Play Partner's Money by day, and the counter's cash.
 const indiaDate = (ms: number) => new Date(ms + IST).toISOString().slice(0, 10);
+const indiaMidnight = (ms: number) => ms - ((ms + IST) % DAY);
 
 test("venue money by day: 30 India days, today last, adding up to the earnings; a slot's sale goes on its day", async () => {
   const boss = await join();
@@ -1404,18 +1405,28 @@ test("venue money by day: 30 India days, today last, adding up to the earnings; 
   assert.equal((await as(b)("POST", `/venues/${h}/holds/${gone}/cancel`)).status, 200);
   t.tick(HOUR); // three holds an hour
   await paid(await slot(d(3) + HOUR, 2));
+  const night = d(3) + 5.5 * HOUR; // 12:30 AM in India, still the day before in UTC
+  assert.notEqual(new Date(night).toISOString().slice(0, 10), indiaDate(night));
+  await paid(await slot(night));
   t.tick(13 * DAY);
+  // Booked for tomorrow, not played: earned, on no day yet.
+  const ahead = (await venue()).earningsPaise;
+  t.tick(HOUR);
+  await paid(await slot(start + 34 * DAY));
 
   const v = await venue();
+  const future = v.earningsPaise - ahead;
+  assert.ok(future > 0);
   assert.equal(v.days.length, 30);
   assert.equal(v.days.at(-1)!.day, indiaDate(t.now()));
   assert.equal(v.days[0]!.day, indiaDate(t.now() - 29 * DAY));
-  assert.equal(v.days.reduce((n, x) => n + x.earningsPaise, 0), v.earningsPaise - old);
+  assert.equal(v.days.reduce((n, x) => n + x.earningsPaise, 0), v.earningsPaise - old - future);
   assert.ok(!v.days.some((x) => x.day === indiaDate(start)));
   const on = (k: number) => v.days.find((x) => x.day === indiaDate(d(k)))!.earningsPaise;
   assert.ok(on(0) > 0 && on(1) > 0 && on(1) < on(0) && on(3) > on(0));
   assert.equal(on(2), 0); // the player's cancel undid it
-  assert.equal(v.days.filter((x) => x.earningsPaise !== 0).length, 3);
+  assert.equal(v.days.find((x) => x.day === indiaDate(night))!.earningsPaise, on(0));
+  assert.equal(v.days.filter((x) => x.earningsPaise !== 0).length, 4);
 });
 
 test("counter cash: this India week's walk-ins, never in earnings or payouts", async () => {
@@ -1427,7 +1438,7 @@ test("counter cash: this India week's walk-ins, never in earnings or payouts", a
   await account(h);
   const pcs = await as(a)("POST", `/venues/${h}/stations`, { name: "Console", unit: "PS5", count: 5, pricePaise: 20000, tile: "gaming" });
   assert.equal(pcs.status, 201);
-  const walk = (hours: number, count: number) => as(a)("POST", `/venues/${h}/walk-ins`, { stationId: pcs.body.id, hours, count });
+  const walk = (hours: number, count: number, stationId = pcs.body.id, host = h) => as(a)("POST", `/venues/${host}/walk-ins`, { stationId, hours, count });
   assert.equal((await walk(1, 1)).status, 201); // last week by the time we read
   t.tick(start + 7 * DAY - 20 * MIN - t.now()); // 6:40 PM, a week on; the slot's money is ready
   const money = async () => (await as(a)("GET", `/hosts/${h}/money`)).body.venue;
@@ -1437,10 +1448,20 @@ test("counter cash: this India week's walk-ins, never in earnings or payouts", a
   assert.deepEqual([before.cash.walkIns, before.cash.totalPaise], [0, 0]);
   assert.ok(before.availablePaise > 0);
 
-  assert.equal((await walk(1, 2)).status, 201); // 2 × ₹200
+  assert.equal((await walk(1, 3)).status, 201); // 3 × ₹200
   assert.equal((await walk(0.5, 1)).status, 201); // ₹100
+  const free = await as(a)("POST", `/venues/${h}/stations`, { name: "Board games", unit: "table", count: 2, pricePaise: 0, tile: "gaming" });
+  assert.equal((await walk(1, 1, free.body.id)).status, 201); // ₹0 is still a walk-in
+  // Another venue's walk-ins are its own.
+  const h2 = (await as(a)("POST", "/hosts", { name: `Slot Club ${++hn}`, kind: "venue", city: "Hyderabad" })).body.id as string;
+  assert.equal((await as(a)("PUT", `/venues/${h2}`, { address: "1 Road", area: "Madhapur", lat: 17.4, lng: 78.4, deskPhone: "+914012345678", week: Array(7).fill([11, 26]) })).status, 201);
+  const other = await as(a)("POST", `/venues/${h2}/stations`, { name: "PC", unit: "PC", count: 2, pricePaise: 30000, tile: "gaming" });
+  assert.equal((await walk(1, 1, other.body.id, h2)).status, 201);
   const after = await money();
-  assert.deepEqual([after.cash.walkIns, after.cash.totalPaise], [2, 50000]);
+  assert.deepEqual([after.cash.walkIns, after.cash.totalPaise], [3, 70000]);
+  // A minus leaves the takings as they were.
+  assert.equal((await as(a)("POST", `/venues/${h}/walk-ins/free`, { stationId: pcs.body.id })).status, 200);
+  assert.deepEqual((await money()).cash, after.cash);
   const from = Date.parse(after.cash.from);
   assert.deepEqual([new Date(from + IST).getUTCDay(), (from + IST) % DAY], [1, 0]); // a Monday, at midnight
   assert.ok(from <= t.now() && t.now() < from + 7 * DAY);
@@ -1448,6 +1469,15 @@ test("counter cash: this India week's walk-ins, never in earnings or payouts", a
   assert.deepEqual(await staffSees(), galaxyBefore);
   const ask = await as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: after.availablePaise + 1 });
   assert.deepEqual([ask.status, ask.body.error], [400, "tooMuch"]);
+
+  // The week's edge: 11:30 PM on a Sunday is last week once Monday has begun; midnight is this week's.
+  const sunday = indiaMidnight(t.now()) + ((7 - new Date(t.now() + IST).getUTCDay()) % 7) * DAY + 23.5 * HOUR;
+  t.tick(sunday - t.now() + (sunday <= t.now() ? 7 * DAY : 0));
+  assert.equal((await walk(0.5, 1)).status, 201);
+  t.tick(30 * MIN);
+  assert.equal((await walk(0.5, 1)).status, 201);
+  const monday = (await money()).cash;
+  assert.deepEqual([Date.parse(monday.from), monday.walkIns, monday.totalPaise], [t.now(), 1, 10000]);
 });
 
 test("venue payout: refunded in full after the ask, marking it paid is refused as short", async () => {

@@ -369,11 +369,12 @@ test("a walk-in's price: from its step, per half hour, co-op, up to closing; the
     const paise = async (stationId: string, hours: number, count = 1, coop?: boolean) => {
       const r = await price(w.admin, stationId, hours, count, coop);
       assert.equal(r.status, 200, JSON.stringify(r.body));
-      assert.deepEqual(Object.keys(r.body), ["pricePaise"]);
+      assert.deepEqual(Object.keys(r.body), ["pricePaise", "end"]);
       return r.body.pricePaise as number;
     };
-    // 6:20 PM: from the 6:00 step.
+    // 6:20 PM: from the 6:00 step, till 7.
     assert.equal(await paise(pc.id, 1), 10000);
+    assert.equal((await price(w.admin, pc.id, 1)).body.end, iso(w.base + 40 * MIN));
     assert.equal(await paise(pc.id, 2, 3), 60000);
     assert.equal(await paise(early.id, 1), 6000); // off-peak till 7
     assert.equal(await paise(early.id, 2), 6000 + 10000); // out of it at 7
@@ -388,11 +389,17 @@ test("a walk-in's price: from its step, per half hour, co-op, up to closing; the
       price(w.admin, pc.id, 0.75),
       price(w.admin, pc.id, 0),
       price(w.admin, "nope", 1),
+      price(w.admin, turf.id, 1, 1, true), // no co-op rate
     ])
       assert.equal((await bad).status, 400);
     assert.equal((await w.as(w.admin)("POST", `/venues/${A}/walk-ins`, { stationId: turf.id, hours: 1.5, count: 1 })).status, 400);
     assert.equal((await w.as(w.admin)("POST", `/venues/${A}/walk-ins`, { stationId: pc.id, hours: 1, count: 2, coop: true })).status, 400);
+    assert.equal((await w.as(w.admin)("POST", `/venues/${A}/walk-ins`, { stationId: turf.id, hours: 1, count: 1, coop: true })).status, 400);
     assert.equal((await price(w.admin, "00000000-0000-4000-8000-000000000000", 1)).status, 404);
+    // Past what a column holds: ₹1,00,000 an hour × 14 × 200.
+    const dear = await w.station(A, { name: "Dear", unit: "PC", count: 200, pricePaise: 10_000_000, tile: "gaming" });
+    assert.equal((await price(w.admin, dear.id, 14, 200)).status, 400);
+    assert.equal((await w.wi(w.admin, A, dear.id, 14, 200)).status, 400);
 
     // Desk sees the amount; no seat, nothing.
     const desk = await price(w.desk, pc.id, 1);
@@ -417,10 +424,26 @@ test("a walk-in's price: from its step, per half hour, co-op, up to closing; the
     assert.equal(await cashOf(freed.body.id), null);
     assert.equal(await cashOf(three.body.id), quoted);
 
+    // Quoted at 6:59:58 PM, tapped at 7:00:02: off-peak ended between, so the tap is refused with the new amount.
+    t.tick(w.base + 40 * MIN - 2000 - t.now());
+    assert.equal(await paise(early.id, 1), 3000 + 5000);
+    t.tick(4000);
+    const walks = async () => (await t.db.select().from(stationClaims).where(eq(stationClaims.stationId, early.id))).length;
+    const stale = await w.as(w.desk)("POST", `/venues/${A}/walk-ins`, { stationId: early.id, hours: 1, count: 1, pricePaise: 8000 });
+    assert.deepEqual([stale.status, stale.body.error, stale.body.pricePaise], [409, "priceChanged", 10000]);
+    assert.equal(await walks(), 0);
+    const fresh = await w.as(w.desk)("POST", `/venues/${A}/walk-ins`, { stationId: early.id, hours: 1, count: 1, pricePaise: 10000 });
+    assert.equal(fresh.status, 201);
+    assert.equal(await cashOf(fresh.body.id), 10000);
+
     // 1:20 AM: two hours run only to closing at 2.
-    t.tick(7 * HOUR);
+    t.tick(w.base + 7 * HOUR - t.now());
     assert.equal(ist(t.now()), "1:20");
     assert.equal(await paise(pc.id, 2), 10000);
+    assert.equal((await price(w.admin, pc.id, 2)).body.end, iso(w.base + 7 * HOUR + 40 * MIN));
+    // Archived: nothing to price.
+    assert.equal((await w.as(w.admin)("PATCH", `/venues/${A}/stations/${turf.id}`, { archived: true })).status, 200);
+    assert.equal((await price(w.admin, turf.id, 1)).status, 404);
     // 3 AM: shut, with the counter's line.
     t.tick(100 * MIN);
     const shut = await price(w.admin, pc.id, 1);

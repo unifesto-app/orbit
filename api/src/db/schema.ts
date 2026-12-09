@@ -510,7 +510,8 @@ export const stationClaims = pgTable(
     qr: text("qr").unique(),
     code: text("code").unique(),
     // What the counter took for a walk-in, worked out by the API (slotPrice from its step start), never sent by the
-    // client. Null for bookings, blocks, the piece a minus splits off, and walk-ins from before it was kept. Never paid out.
+    // client. Rung up at the tap: a minus (even an undo of a mis-tap) doesn't change it. Null for bookings, blocks, the
+    // piece a minus splits off, and walk-ins from before it was kept. Never paid out.
     cashPaise: integer("cash_paise"),
     createdBy: uuid("created_by").references(() => users.id), // who added it at the counter, or the player for a hold
     createdAt: at("created_at").notNull().defaultNow(),
