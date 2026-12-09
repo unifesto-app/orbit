@@ -100,7 +100,7 @@ async function venueTeam(tx: Tx, claim: Held) {
   const team = await tx
     .select({ id: teamRoles.userId })
     .from(teamRoles)
-    .where(and(eq(teamRoles.hostId, v!.hostId), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt), isNotNull(teamRoles.userId)));
+    .where(and(eq(teamRoles.hostId, v!.hostId), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt), isNotNull(teamRoles.userId), isNull(teamRoles.eventId)));
   const data = { claimId: claim.id, hostId: v!.hostId, hostName: v!.hostName, station: v!.station, start: claim.startsAt.toISOString(), count: claim.count };
   return { team, data };
 }
@@ -173,7 +173,7 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
         const [mine] = await tx
           .select({ role: teamRoles.role })
           .from(teamRoles)
-          .where(and(eq(teamRoles.hostId, hostId), eq(teamRoles.userId, userId), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt)));
+          .where(and(eq(teamRoles.hostId, hostId), eq(teamRoles.userId, userId), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt), isNull(teamRoles.eventId)));
         if (!mine || (adminOnly && mine.role !== "admin")) return GONE;
         if (!changeable(host!)) return CLOSED;
         if (host!.kind !== "venue") return GONE; // a kind change that landed since the first read

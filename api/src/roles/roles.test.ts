@@ -2,7 +2,8 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { and, eq, isNull } from "drizzle-orm";
 import { testApp } from "../testkit.ts";
-import { auditLog, hosts, inboxItems, staffGrants, staffRoles, teamRoles, users } from "../db/schema.ts";
+import { auditLog, events, hosts, inboxItems, staffGrants, staffRoles, teamRoles, users } from "../db/schema.ts";
+import { eventTeamOf, onHost } from "./access.ts";
 
 let t: Awaited<ReturnType<typeof testApp>>;
 before(async () => (t = await testApp()));
@@ -53,7 +54,7 @@ test("start a host", async () => {
   for (const b of bad) assert.equal((await as(a)("POST", "/hosts", { name: "X", ...b })).status, 400);
   const h = await startHost(a);
   assert.match(h.slug, /^punchline-collective-[0-9a-f]{6}$/);
-  assert.deepEqual((await me(a)).teams, [{ hostId: h.id, kind: "comedy-group", name: "Punchline Collective", owner: true, admin: true, desk: false, events: {} }]);
+  assert.deepEqual((await me(a)).teams, [{ hostId: h.id, kind: "comedy-group", name: "Punchline Collective", owner: true, admin: true, desk: false, events: {}, eventRoles: {} }]);
   for (let i = 0; i < 4; i++) assert.equal((await as(a)("POST", "/hosts", { name: "More", kind: "other", city: "Hyderabad" })).status, 201);
   const r = await as(a)("POST", "/hosts", { name: "Sixth", kind: "other", city: "Hyderabad" });
   assert.equal(r.status, 429);
@@ -72,7 +73,7 @@ test("admin invite by phone: accept, then confirm", async () => {
   assert.deepEqual((await me(b)).teams, []);
   assert.ok(t.notices.some((x) => x.kind === "teamAccepted" && (x.to as any).userId === a.me.id));
   assert.equal((await as(a)("POST", `/hosts/${h.id}/team/${inv.body.id}/confirm`)).status, 200);
-  assert.deepEqual((await me(b)).teams, [{ hostId: h.id, kind: "comedy-group", name: "Punchline Collective", owner: false, admin: true, desk: false, events: {} }]);
+  assert.deepEqual((await me(b)).teams, [{ hostId: h.id, kind: "comedy-group", name: "Punchline Collective", owner: false, admin: true, desk: false, events: {}, eventRoles: {} }]);
 });
 
 test("desk invite accepted: the adder hears it started, as Desk, in Play Partner", async () => {
@@ -885,4 +886,300 @@ test("pages: a role opens only the pages it names, not the rest of their section
   const d = (await as(a)("GET", "/galaxy/dashboard")).body;
   assert.ok(d.waiting && "refunds" in d.waiting && !("payouts" in d.waiting));
   assert.ok(!d.revenue && !d.hosts && !d.people);
+});
+
+// ---------- Event seats (B10): an Event lead and Crew on one event ----------
+
+const newEvent = async (u: P, hostId: string, title = "Open Mic Night") => {
+  const r = await as(u)("POST", `/hosts/${hostId}/events`, { title });
+  assert.equal(r.status, 201);
+  return r.body.id as string;
+};
+// The event ends `endsIn` from now, after two hours.
+const timed = (id: string, endsIn: number) =>
+  t.db.update(events).set({ startsAt: new Date(t.now() + endsIn - 2 * HOUR), endsAt: new Date(t.now() + endsIn) }).where(eq(events.id, id));
+// The access helper's answer, as every event route will read it (B11).
+const roleOn = async (eventId: string, u: P) => (await eventTeamOf(t.db, eventId, u.me.id, t.now()))?.role ?? null;
+// Invited to an event and accepted; a lead also confirmed by whoever added them.
+const seatOn = async (by: P, eventId: string, who: P, role: "lead" | "crew") => {
+  const inv = await as(by)("POST", `/events/${eventId}/team`, { to: who.p, role });
+  assert.equal(inv.status, 201, JSON.stringify(inv.body));
+  assert.equal((await as(who)("POST", `/invites/${inv.body.id}/accept`)).status, 200);
+  if (role === "lead") assert.equal((await as(by)("POST", `/events/${eventId}/team/${inv.body.id}/confirm`)).status, 200);
+  return inv.body.id as string;
+};
+const inbox = (kind: string, u: P) => t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, u.me.id), eq(inboxItems.kind, kind)));
+
+test("event lead: invite, accept, and nothing starts until the Admin who added them confirms", async () => {
+  const a = await join(), b = await join(), c = await join();
+  const h = await startHost(a);
+  const e = await newEvent(a, h.id);
+  await addAdmin(a, h.id, c);
+  const inv = await as(a)("POST", `/events/${e}/team`, { to: b.p, role: "lead" });
+  assert.equal(inv.status, 201);
+  const sent = t.notices.find((x) => x.kind === "teamInvite" && (x.to as any).contact === e164(b.p))!;
+  assert.deepEqual(sent.data, { seatId: inv.body.id, hostId: h.id, hostName: "Punchline Collective", eventId: e, eventTitle: "Open Mic Night", role: "lead" });
+  assert.deepEqual((await as(b)("GET", "/me/invites?events=1")).body, [
+    { id: inv.body.id, hostId: h.id, hostName: "Punchline Collective", role: "lead", accepted: false, eventId: e, eventTitle: "Open Mic Night" },
+  ]);
+  assert.deepEqual((await as(b)("GET", "/me/invites")).body, []); // builds from before event seats don't ask for them
+  assert.equal((await as(b)("POST", `/invites/${inv.body.id}/accept`)).body.status, "accepted");
+  const told = t.notices.filter((x) => x.kind === "teamAccepted" && (x.to as any).userId === a.me.id);
+  assert.deepEqual(told.at(-1)!.data, { seatId: inv.body.id, hostId: h.id, eventId: e, name: "Riya Kapoor", role: "lead" });
+  // Accepted isn't started: nothing on the event, nothing in /me, no notice.
+  assert.equal(await roleOn(e, b), null);
+  assert.deepEqual((await me(b)).teams, []);
+  assert.equal((await as(b)("GET", `/events/${e}/team`)).status, 404);
+  assert.ok(!t.notices.some((x) => x.kind === "teamRoleStarted" && (x.to as any).userId === b.me.id));
+  // The confirm can't be skipped: not by the lead, not by another Admin, not through the host's own confirm.
+  assert.equal((await as(b)("POST", `/events/${e}/team/${inv.body.id}/confirm`)).status, 404);
+  assert.equal((await as(c)("POST", `/events/${e}/team/${inv.body.id}/confirm`)).status, 404);
+  assert.equal((await as(a)("POST", `/hosts/${h.id}/team/${inv.body.id}/confirm`)).status, 404);
+  assert.equal(await roleOn(e, b), null);
+  // The adder confirms: it starts, once, and they hear it in Event Partner.
+  assert.equal((await as(a)("POST", `/events/${e}/team/${inv.body.id}/confirm`)).body.status, "started");
+  assert.equal((await as(a)("POST", `/events/${e}/team/${inv.body.id}/confirm`)).status, 409);
+  assert.equal(await roleOn(e, b), "lead");
+  // `events` stays empty for builds from before event seats, which sign out on a value they don't know.
+  assert.deepEqual((await me(b)).teams, [{ hostId: h.id, kind: "comedy-group", name: "Punchline Collective", owner: false, admin: false, desk: false, events: {}, eventRoles: { [e]: "lead" } }]);
+  assert.deepEqual((await inbox("teamRoleStarted", b)).map((i) => [i.app, i.text]), [["launch", "You’re on Open Mic Night as Event lead."]]);
+  // The host's own team lists its Admins only.
+  assert.deepEqual((await as(a)("GET", `/hosts/${h.id}/team`)).body.members.map((m: any) => m.role), ["admin", "admin"]);
+});
+
+test("event Crew start on Accept and hear it in Orbit Crew, a Venue's too", async () => {
+  const a = await join(), b = await join();
+  const h = (await as(a)("POST", "/hosts", { name: "Pixel Lounge", kind: "venue", city: "Hyderabad" })).body;
+  const e = await newEvent(a, h.id, "Retro Night");
+  const inv = await as(a)("POST", `/events/${e}/team`, { to: b.p, role: "crew" });
+  assert.equal((await as(b)("POST", `/invites/${inv.body.id}/accept`)).body.status, "started");
+  assert.equal(await roleOn(e, b), "crew");
+  // Crew on one event of a Venue isn't its Desk.
+  assert.deepEqual((await me(b)).teams, [{ hostId: h.id, kind: "venue", name: "Pixel Lounge", owner: false, admin: false, desk: false, events: {}, eventRoles: { [e]: "crew" } }]);
+  const mine = t.notices.filter((x) => x.kind === "teamRoleStarted" && (x.to as any).userId === b.me.id);
+  assert.deepEqual(
+    mine.map((x) => [x.key, x.data]),
+    [[inv.body.id, { hostId: h.id, hostName: "Pixel Lounge", eventId: e, eventTitle: "Retro Night", role: "crew" }]],
+  );
+  assert.deepEqual((await inbox("teamRoleStarted", b)).map((i) => [i.app, i.text]), [["crew", "You’re on Retro Night as Crew."]]);
+  assert.deepEqual((await inbox("teamAccepted", a)).map((i) => [i.app, i.text]), [["launch", "Riya Kapoor is on the door now, as Crew."]]);
+});
+
+test("a lead adds Crew to their own event only; Crew add nobody; the team is for its Admins and lead", async () => {
+  const a = await join(), lead = await join(), crew = await join(), x = await join(), y = await join(), stranger = await join();
+  const h = await startHost(a);
+  const e = await newEvent(a, h.id), other = await newEvent(a, h.id, "Other Night");
+  await seatOn(a, e, lead, "lead");
+  await seatOn(lead, e, crew, "crew");
+  assert.equal(await roleOn(e, crew), "crew");
+  const no = async (u: P, eventId: string, role: string) => {
+    const r = await as(u)("POST", `/events/${eventId}/team`, { to: x.p, role });
+    return [r.status, r.body.error];
+  };
+  assert.deepEqual(await no(lead, e, "lead"), [403, "adminOnly"]);
+  assert.deepEqual(await no(lead, other, "crew"), [404, "notFound"]);
+  assert.deepEqual(await no(crew, e, "crew"), [404, "notFound"]);
+  assert.deepEqual(await no(stranger, e, "crew"), [404, "notFound"]);
+  // Someone on the host itself has every event already.
+  assert.deepEqual([(await as(a)("POST", `/events/${e}/team`, { to: a.p, role: "crew" })).body.error], ["onTeam"]);
+  // Admins and the lead read the team; whoever may withdraw an invite sees it.
+  const inv = await as(a)("POST", `/events/${e}/team`, { to: y.p, role: "crew" });
+  for (const u of [a, lead]) {
+    const r = (await as(u)("GET", `/events/${e}/team`)).body;
+    assert.deepEqual(r.members.map((m: any) => [m.userId, m.role]).sort(), [[lead.me.id, "lead"], [crew.me.id, "crew"]].sort());
+    assert.deepEqual(r.invites.map((i: any) => [i.id, i.role, i.contact, i.accepted]), [[inv.body.id, "crew", e164(y.p), false]]);
+  }
+  for (const [u, eventId] of [[crew, e], [stranger, e], [lead, other]] as const) assert.equal((await as(u)("GET", `/events/${eventId}/team`)).status, 404);
+});
+
+test("one lead per event: to change it, remove the lead first; a lapsed lead invite stands in nobody's way", async () => {
+  const a = await join(), b = await join(), c = await join(), d = await join();
+  const h = await startHost(a);
+  const e = await newEvent(a, h.id);
+  await timed(e, 30 * DAY);
+  const first = await seatOn(a, e, b, "lead");
+  const two = await as(a)("POST", `/events/${e}/team`, { to: c.p, role: "lead" });
+  assert.deepEqual([two.status, two.body.error], [409, "hasLead"]);
+  assert.equal((await as(a)("DELETE", `/events/${e}/team/${first}`)).status, 204);
+  assert.equal(await roleOn(e, b), null);
+  assert.deepEqual((await inbox("teamRemoved", b)).map((i) => i.app), ["launch"]);
+  assert.equal((await as(a)("POST", `/events/${e}/team`, { to: c.p, role: "lead" })).status, 201);
+  assert.equal((await as(a)("POST", `/events/${e}/team`, { to: d.p, role: "lead" })).body.error, "hasLead");
+  t.tick(15 * DAY); // c never answered
+  assert.equal((await as(a)("POST", `/events/${e}/team`, { to: d.p, role: "lead" })).status, 201);
+  const leads = await t.db.select().from(teamRoles).where(and(eq(teamRoles.eventId, e), eq(teamRoles.role, "lead")));
+  assert.deepEqual(leads.map((l) => l.endReason).sort(), ["expired", "removed", null].sort());
+});
+
+test("a seat on an event ends when its check-in closes, worked out on read", async () => {
+  const a = await join(), lead = await join(), crew = await join(), late = await join(), st = await join();
+  await give(st, "hosts");
+  const h = await startHost(a);
+  const e = await newEvent(a, h.id);
+  await timed(e, DAY);
+  await seatOn(a, e, lead, "lead");
+  const crewSeat = await seatOn(lead, e, crew, "crew");
+  const waiting = await as(a)("POST", `/events/${e}/team`, { to: late.p, role: "crew" });
+  const listed = async () => (await as(st)("GET", "/galaxy/teams")).body.seats.filter((s: any) => s.hostId === h.id).map((s: any) => [s.role, s.event?.title ?? null]);
+  assert.deepEqual((await listed()).sort(), [["admin", null], ["crew", "Open Mic Night"], ["lead", "Open Mic Night"]].sort());
+  t.tick(DAY + 3 * HOUR); // the door's last moment
+  assert.equal(await roleOn(e, crew), "crew");
+  t.tick(1);
+  for (const u of [lead, crew]) {
+    assert.equal(await roleOn(e, u), null);
+    assert.deepEqual((await me(u)).teams, []);
+  }
+  assert.equal(await roleOn(e, a), "admin");
+  assert.equal((await as(lead)("GET", `/events/${e}/team`)).status, 404);
+  assert.deepEqual((await as(a)("GET", `/events/${e}/team`)).body, { members: [], invites: [] });
+  assert.deepEqual((await as(late)("GET", "/me/invites?events=1")).body, []);
+  assert.equal((await as(late)("POST", `/invites/${waiting.body.id}/accept`)).body.error, "eventOver");
+  assert.equal((await as(a)("POST", `/events/${e}/team`, { to: phone(), role: "crew" })).body.error, "eventOver");
+  assert.equal((await as(a)("DELETE", `/events/${e}/team/${crewSeat}`)).body.error, "notOpen");
+  assert.deepEqual(await listed(), [["admin", null]]);
+});
+
+test("a seat on one event gives nothing on another event or on the host", async () => {
+  const a = await join(), lead = await join(), crew = await join();
+  const h = await startHost(a);
+  const e = await newEvent(a, h.id), other = await newEvent(a, h.id, "Other Night");
+  await seatOn(a, e, lead, "lead");
+  await seatOn(a, e, crew, "crew");
+  for (const u of [lead, crew]) {
+    assert.equal(await roleOn(other, u), null);
+    const tries: [string, string, unknown?][] = [
+      ["GET", `/hosts/${h.id}`],
+      ["GET", `/hosts/${h.id}/team`],
+      ["GET", `/hosts/${h.id}/events`],
+      ["GET", `/hosts/${h.id}/stats`],
+      ["GET", `/hosts/${h.id}/money`],
+      ["GET", `/hosts/${h.id}/payout-account`],
+      ["POST", `/hosts/${h.id}/team`, { to: phone() }],
+      ["POST", `/hosts/${h.id}/events`, { title: "Mine" }],
+      ["POST", `/hosts/${h.id}/leave`],
+      ["POST", `/hosts/${h.id}/check-in/scan`, { eventId: other, text: "ABCDEFGH" }],
+      ["GET", `/events/${other}/team`],
+      ["POST", `/events/${other}/team`, { to: phone(), role: "crew" }],
+    ];
+    for (const [m, path, body] of tries) assert.equal((await as(u)(m, path, body)).status, 404, `${m} ${path}`);
+  }
+});
+
+test("removing someone from an event: an Admin anyone, the lead Crew; off the host is off its events", async () => {
+  const a = await join(), lead = await join(), crew = await join(), crew2 = await join(), b = await join(), c = await join();
+  const h = await startHost(a);
+  const e = await newEvent(a, h.id);
+  await timed(e, 10 * DAY);
+  const leadSeat = await seatOn(a, e, lead, "lead");
+  await seatOn(lead, e, crew, "crew");
+  const crew2Seat = await seatOn(a, e, crew2, "crew");
+  assert.equal((await as(crew)("DELETE", `/events/${e}/team/${crew2Seat}`)).status, 404);
+  assert.equal((await as(lead)("DELETE", `/events/${e}/team/${leadSeat}`)).status, 404);
+  assert.equal((await as(lead)("DELETE", `/events/${e}/team/${crew2Seat}`)).status, 204);
+  assert.equal(await roleOn(e, crew2), null);
+  assert.deepEqual((await inbox("teamRemoved", crew2)).map((i) => i.app), ["crew"]);
+  // A withdrawn invite tells whoever sent it.
+  const inv = await as(lead)("POST", `/events/${e}/team`, { to: b.p, role: "crew" });
+  assert.equal((await as(a)("DELETE", `/events/${e}/team/${inv.body.id}`)).status, 204);
+  assert.ok(t.notices.some((x) => x.kind === "teamInviteWithdrawn" && (x.to as any).userId === lead.me.id));
+  // Crew who become an Admin, then are removed from the host, keep nothing on its events.
+  await seatOn(a, e, c, "crew");
+  const adminSeat = await addAdmin(a, h.id, c);
+  assert.equal(await roleOn(e, c), "admin");
+  assert.equal((await as(a)("DELETE", `/hosts/${h.id}/team/${adminSeat}`)).status, 204);
+  assert.equal(await roleOn(e, c), null);
+  assert.deepEqual((await me(c)).teams, []);
+});
+
+test("a Crew invite from a lead who's gone starts nothing", async () => {
+  const a = await join(), lead = await join(), b = await join();
+  const h = await startHost(a);
+  const e = await newEvent(a, h.id);
+  const leadSeat = await seatOn(a, e, lead, "lead");
+  const inv = await as(lead)("POST", `/events/${e}/team`, { to: b.p, role: "crew" });
+  assert.equal((await as(a)("DELETE", `/events/${e}/team/${leadSeat}`)).status, 204);
+  const acc = await as(b)("POST", `/invites/${inv.body.id}/accept`);
+  assert.deepEqual([acc.status, acc.body.error], [409, "notWaiting"]);
+  assert.equal(await roleOn(e, b), null);
+});
+
+test("one person crews several of a host's events in a day, and is asked to its team the same day", async () => {
+  const a = await join(), b = await join();
+  const h = await startHost(a);
+  const e1 = await newEvent(a, h.id), e2 = await newEvent(a, h.id, "Second Night");
+  await seatOn(a, e1, b, "crew");
+  await seatOn(a, e2, b, "crew");
+  assert.deepEqual((await me(b)).teams[0].eventRoles, { [e1]: "crew", [e2]: "crew" });
+  assert.equal((await as(a)("POST", `/hosts/${h.id}/team`, { to: b.p })).status, 201);
+});
+
+test("ten event invites a day to one address, whichever hosts send them", async () => {
+  const a = await join(), b = await join(), to = phone();
+  const e = await newEvent(a, (await startHost(a)).id), f = await newEvent(b, (await startHost(b)).id);
+  for (let i = 0; i < 10; i++) {
+    const r = await as(a)("POST", `/events/${e}/team`, { to, role: "crew" });
+    assert.equal(r.status, 201);
+    assert.equal((await as(a)("DELETE", `/events/${e}/team/${r.body.id}`)).status, 204);
+  }
+  const r = await as(b)("POST", `/events/${f}/team`, { to, role: "crew" });
+  assert.deepEqual([r.status, r.body.error], [429, "tooMany"]);
+});
+
+test("a cancelled event takes no team: invite, accept and confirm refused, its invites hidden", async () => {
+  const a = await join(), lead = await join(), crew = await join();
+  const h = await startHost(a);
+  const e = await newEvent(a, h.id);
+  const leadInv = await as(a)("POST", `/events/${e}/team`, { to: lead.p, role: "lead" });
+  assert.equal((await as(lead)("POST", `/invites/${leadInv.body.id}/accept`)).status, 200);
+  const crewInv = await as(a)("POST", `/events/${e}/team`, { to: crew.p, role: "crew" });
+  await t.db.update(events).set({ status: "cancelled" }).where(eq(events.id, e));
+  assert.equal((await as(a)("POST", `/events/${e}/team`, { to: phone(), role: "crew" })).body.error, "eventCancelled");
+  assert.equal((await as(a)("POST", `/events/${e}/team/${leadInv.body.id}/confirm`)).body.error, "eventCancelled");
+  assert.deepEqual((await as(crew)("GET", "/me/invites?events=1")).body, []);
+  assert.equal((await as(crew)("POST", `/invites/${crewInv.body.id}/accept`)).body.error, "eventCancelled");
+  assert.equal(await roleOn(e, lead), null);
+  assert.equal(await roleOn(e, crew), null);
+});
+
+test("leaving a host leaves its events", async () => {
+  const a = await join(), b = await join();
+  const h = await startHost(a);
+  const e = await newEvent(a, h.id);
+  await timed(e, 10 * DAY);
+  await seatOn(a, e, b, "crew");
+  await addAdmin(a, h.id, b);
+  assert.equal((await as(b)("POST", `/hosts/${h.id}/leave`)).status, 204);
+  assert.equal(await roleOn(e, b), null);
+  const [row] = await t.db.select().from(teamRoles).where(and(eq(teamRoles.eventId, e), eq(teamRoles.userId, b.me.id)));
+  assert.equal(row!.endReason, "left");
+});
+
+test("Desk works every event of its Venue as Crew, and reads no event team; an archived host is its owner's alone", async () => {
+  const a = await join(), desk = await join(), crew = await join();
+  const h = (await as(a)("POST", "/hosts", { name: "Pixel Lounge", kind: "venue", city: "Hyderabad" })).body;
+  const e = await newEvent(a, h.id);
+  const inv = await as(a)("POST", `/hosts/${h.id}/team`, { to: desk.p, role: "desk" });
+  assert.equal((await as(desk)("POST", `/invites/${inv.body.id}/accept`)).status, 200);
+  assert.equal(await roleOn(e, desk), "crew");
+  assert.equal((await as(desk)("GET", `/events/${e}/team`)).status, 404);
+  assert.equal((await as(desk)("POST", `/events/${e}/team`, { to: crew.p, role: "crew" })).status, 404);
+  await seatOn(a, e, crew, "crew");
+  await t.db.update(hosts).set({ status: "archived" }).where(eq(hosts.id, h.id));
+  assert.deepEqual([await roleOn(e, a), await roleOn(e, desk), await roleOn(e, crew)], ["admin", null, null]);
+});
+
+test("staff on an event's team can't act on its host until 30 days after its door; an unconfirmed lead, until the door", async () => {
+  const a = await join(), crew = await join(), lead = await join();
+  const h = await startHost(a);
+  const e = await newEvent(a, h.id);
+  await timed(e, DAY);
+  await seatOn(a, e, crew, "crew");
+  const inv = await as(a)("POST", `/events/${e}/team`, { to: lead.p, role: "lead" });
+  assert.equal((await as(lead)("POST", `/invites/${inv.body.id}/accept`)).status, 200);
+  const on = async (u: P) => onHost(t.db, h.id, (await t.db.select().from(users).where(eq(users.id, u.me.id)))[0]!, t.now());
+  assert.deepEqual([await on(crew), await on(lead)], [true, true]);
+  t.tick(DAY + 3 * HOUR + 1); // the door closed
+  assert.deepEqual([await on(crew), await on(lead)], [true, false]);
+  t.tick(30 * DAY);
+  assert.equal(await on(crew), false);
 });

@@ -2,9 +2,11 @@ import { and, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lte, 
 import { Hono, type Context } from "hono";
 import {
   EditRole,
+  type EventTeam,
   GrantRoles,
   InviteAdmin,
   InviteStaff,
+  InviteToEvent,
   type InviteState,
   Lift,
   type MyStaffInvite,
@@ -20,7 +22,7 @@ import {
 } from "@orbit/contract";
 import type { Store } from "../auth/store.ts";
 import type { Db } from "../db/index.ts";
-import { auditLog, documents, hosts, hostSlugs, sessions, signatures, staffGrants, staffInvites, staffRoles, teamRoles, users } from "../db/schema.ts";
+import { auditLog, documents, events, hosts, hostSlugs, sessions, signatures, staffGrants, staffInvites, staffRoles, teamRoles, users } from "../db/schema.ts";
 import { contactOf, type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
 import {
   activePages,
@@ -28,6 +30,7 @@ import {
   adminsOf,
   changeable,
   endInvite,
+  eventTeamOf as eventTeamOf_,
   holdersOf,
   maskContact,
   masked,
@@ -53,14 +56,17 @@ import {
   confirmRule,
   confirmSeatRule,
   declineRule,
+  doorClosed,
   endRule,
   endSeatRule,
+  eventInviteRule,
   expired,
   holds,
   INVITE_DAYS,
   inviteOpen,
   inviteRule,
   inviteState,
+  managesSeat,
   roleRule,
   suspendRule,
   waiting,
@@ -74,6 +80,7 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 const HOSTS_PER_DAY = 5;
 const INVITES_PER_DAY = 20; // per inviter; and 1 a day per address, so the invite email is no relay
+const EVENT_INVITES_PER_DAY = 10; // event invites to one address, from any host
 const DAY = 24 * 3600 * 1000;
 const IST = 5.5 * 3600 * 1000; // India is UTC+5:30, with no daylight saving
 const HEAVY_PAGES = 20; // 1,000 accounts: a day of honest support work rarely pages this far
@@ -97,6 +104,9 @@ const ERRORS: Record<string, [403 | 404 | 409, string]> = {
   inviteGone: [409, "This invite can't be accepted any more. Ask for a new one."],
   leaving: [409, "Your account is set to be deleted. Keep it in the Orbit app, then accept."],
   noAccount: [409, "No Orbit account has this email yet. Invite their phone number."],
+  adminOnly: [403, "Only an Admin adds an Event lead."],
+  eventOver: [409, "Check-in for this event has closed, and its team with it."],
+  eventCancelled: [409, "This event is cancelled."],
 };
 const refuse = (c: Context, error: string) => fail(c, ERRORS[error]![0], error, ERRORS[error]![1]);
 
@@ -143,8 +153,9 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
   // ---------- Hosts and teams ----------
 
   const teamOf = (hostId: string, userId: string) => teamOf_(db, hostId, userId);
+  // A seat on the host itself. One on its events is the event team routes' (below), never these.
   const seatById = async (hostId: string, seatId: string) =>
-    isUuid(seatId) ? ((await db.select().from(teamRoles).where(and(eq(teamRoles.id, seatId), eq(teamRoles.hostId, hostId))))[0] ?? null) : null;
+    isUuid(seatId) ? ((await db.select().from(teamRoles).where(and(eq(teamRoles.id, seatId), eq(teamRoles.hostId, hostId), isNull(teamRoles.eventId))))[0] ?? null) : null;
   const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 
   // POST /hosts: Start a host. Live at once, unverified, with the starter as its owner and Admin.
@@ -175,7 +186,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
       .select({ seat: teamRoles, name: users.name })
       .from(teamRoles)
       .leftJoin(users, eq(users.id, teamRoles.userId))
-      .where(and(eq(teamRoles.hostId, t.host.id), isNull(teamRoles.endedAt)))
+      .where(and(eq(teamRoles.hostId, t.host.id), isNull(teamRoles.endedAt), isNull(teamRoles.eventId)))
       .orderBy(desc(teamRoles.addedAt));
     const members = rows
       .filter((r) => r.seat.startedAt)
@@ -192,6 +203,13 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     return c.json({ members, invites });
   });
 
+  // Off the host is off its events too: someone removed from it, or leaving it, keeps no seat on one of them.
+  const offEventsOf = (tx: Tx, hostId: string, userId: string, by: string, reason: "removed" | "left") =>
+    tx
+      .update(teamRoles)
+      .set({ endedAt: at(), endedBy: by, endReason: reason })
+      .where(and(eq(teamRoles.hostId, hostId), eq(teamRoles.userId, userId), isNotNull(teamRoles.eventId), isNull(teamRoles.endedAt)));
+
   // POST /hosts/:id/team: invite an Admin, or a Venue's Desk, by phone or email. The answer is the same whether or not they're on Orbit.
   app.post("/hosts/:id/team", auth, async (c) => {
     const b = await parse(c, InviteAdmin);
@@ -207,7 +225,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     const desk = b.role === "desk";
     if (desk && host.kind !== "venue") return fail(c, 400, "notVenue", "Desk is for a Venue's counter.");
 
-    const [open] = await db.select().from(teamRoles).where(and(eq(teamRoles.hostId, host.id), eq(teamRoles.contact, contact), isNull(teamRoles.endedAt)));
+    const [open] = await db.select().from(teamRoles).where(and(eq(teamRoles.hostId, host.id), eq(teamRoles.contact, contact), isNull(teamRoles.endedAt), isNull(teamRoles.eventId)));
     const invited = () => fail(c, 409, "invited", "They already have an invite waiting. Withdraw it to send a new one.");
     if (open && !expired(open, now())) return open.startedAt ? fail(c, 409, "onTeam", "They're already on this team.") : invited();
     const tooMany = () => fail(c, 429, "tooMany", "Too many tries today. Try again tomorrow.");
@@ -231,22 +249,31 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
   // The person's verified phone and email: an invite is theirs only if it went to one of them.
   const contactsOf = (u: Env["Variables"]["user"]) => [u.phoneVerifiedAt && u.phone, u.emailVerifiedAt && u.email].filter((x): x is string => !!x);
 
-  // GET /me/invites: team roles waiting for this account.
+  // GET /me/invites: team roles waiting for this account. With ?events=1, ones on an event too, naming it (`eventId`,
+  // `eventTitle`; null for the host itself) until it's cancelled or its check-in closes (Accept refuses it then). Builds
+  // from before event seats don't ask: they'd draw a lead's invite with no name, and an event's Crew as Desk.
   app.get("/me/invites", auth, async (c) => {
     const mine = contactsOf(c.var.user);
     if (!mine.length) return c.json([]);
+    const withEvents = c.req.query("events") === "1";
     const rows = await db
-      .select({ seat: teamRoles, hostName: hosts.name })
+      .select({ seat: teamRoles, hostName: hosts.name, eventTitle: events.title, endsAt: events.endsAt, eventStatus: events.status })
       .from(teamRoles)
       .innerJoin(hosts, eq(hosts.id, teamRoles.hostId))
+      .leftJoin(events, eq(events.id, teamRoles.eventId))
       .where(and(inArray(teamRoles.contact, mine), isNull(teamRoles.endedAt), isNull(teamRoles.startedAt)));
     return c.json(
-      rows.filter((r) => waiting(r.seat, now())).map((r) => ({ id: r.seat.id, hostId: r.seat.hostId, hostName: r.hostName, role: r.seat.role, accepted: !!r.seat.acceptedAt })),
+      rows
+        .filter((r) => waiting(r.seat, now()) && (r.seat.eventId ? withEvents && !doorClosed(r, now()) && r.eventStatus !== "cancelled" : true))
+        .map((r) => ({
+          id: r.seat.id, hostId: r.seat.hostId, hostName: r.hostName, role: r.seat.role, accepted: !!r.seat.acceptedAt, eventId: r.seat.eventId, eventTitle: r.eventTitle,
+        })),
     );
   });
 
-  // POST /invites/:id/accept. An Admin role then waits for the adder to confirm it's the right person. A crew seat (Desk)
-  // starts on Accept: it holds no money and edits nothing, and the Roles review asked for no confirm step.
+  // POST /invites/:id/accept. An Admin or Event lead then waits for the adder to confirm it's the right person (an
+  // Event lead too: owner, 9 Dec 2026, Q8). A crew seat, Desk or an event's Crew, starts on Accept: it holds no money and
+  // edits nothing, and the Roles review asked for no confirm step.
   app.post("/invites/:id/accept", auth, async (c) => {
     const id = c.req.param("id");
     const [seat] = isUuid(id) ? await db.select().from(teamRoles).where(eq(teamRoles.id, id)) : [];
@@ -255,6 +282,9 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     if (isReview(c.var.user)) return fail(c, 409, "reviewAccount", "This is a demo account for app review, so it can't join a team.");
     const ok = acceptRule(seat, contactsOf(c.var.user).includes(seat.contact), now());
     if (!ok.ok) return refuse(c, ok.error);
+    const starts = seat.role === "crew";
+    // The role as notices and the adder name it: crew on the host itself is Desk.
+    const role = seat.eventId ? seat.role : seat.role === "crew" ? "desk" : "admin";
     try {
       const done = await db.transaction(async (tx) => {
         // Their own places on this host that lapsed unconfirmed don't stand in the way of this one.
@@ -270,37 +300,49 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
               lte(teamRoles.addedAt, new Date(now() - INVITE_DAYS * DAY)),
             ),
           );
-        // A Desk seat starts here, so it gets the checks an Admin's confirm makes: the host still has a counter and can
-        // change its team, and whoever sent it is still one of its Admins.
-        let hostName: string | null = null;
-        if (seat.role === "crew") {
-          const [h] = await tx.select().from(hosts).where(eq(hosts.id, seat.hostId)).for("share");
-          if (!h || h.kind !== "venue" || !changeable(h)) return "closed" as const;
-          const [adder] = await tx
+        const [h] = await tx.select().from(hosts).where(eq(hosts.id, seat.hostId)).for("share");
+        // A seat on an event: while the event stands and its door is open, and never for someone on the host itself,
+        // who has every event already.
+        const [event] = seat.eventId ? await tx.select().from(events).where(eq(events.id, seat.eventId)).for("share") : [];
+        if (seat.eventId) {
+          if (!event || event.status === "cancelled") return "eventCancelled" as const;
+          if (doorClosed(event, now())) return "eventOver" as const;
+          const [onHost] = await tx
             .select({ id: teamRoles.id })
             .from(teamRoles)
-            .where(and(eq(teamRoles.hostId, h.id), eq(teamRoles.userId, seat.addedBy), eq(teamRoles.role, "admin"), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt)));
-          if (!adder) return undefined;
-          hostName = h.name;
+            .where(and(eq(teamRoles.hostId, seat.hostId), eq(teamRoles.userId, c.var.user.id), isNull(teamRoles.eventId), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt)));
+          if (onHost) return "onHost" as const;
         }
+        // A seat that starts here gets the checks a confirm makes: the host can still change its team (Desk: and still
+        // has a counter), and whoever sent it still may: one of its Admins, or for an event's Crew, that event's lead,
+        // read in the same statement as the start (none left: it's no longer waiting).
+        if (starts && (!h || !changeable(h) || (!seat.eventId && h.kind !== "venue"))) return "closed" as const;
+        const adderMay = sql`exists (select 1 from team_roles a where a.host_id = ${seat.hostId} and a.user_id = ${seat.addedBy}
+          and a.started_at is not null and a.ended_at is null
+          and ((a.role = 'admin' and a.event_id is null) or (a.role = 'lead' and a.event_id = ${seat.eventId})))`;
         const [row] = await tx
           .update(teamRoles)
-          .set({ userId: c.var.user.id, acceptedAt: at(), ...(seat.role === "crew" ? { startedAt: at() } : {}) })
-          .where(and(eq(teamRoles.id, seat.id), isNull(teamRoles.acceptedAt), isNull(teamRoles.endedAt)))
+          .set({ userId: c.var.user.id, acceptedAt: at(), ...(starts ? { startedAt: at() } : {}) })
+          .where(and(eq(teamRoles.id, seat.id), isNull(teamRoles.acceptedAt), isNull(teamRoles.endedAt), starts ? adderMay : undefined))
           .returning();
-        return row && { row, hostName };
+        return row && { row, hostName: h?.name ?? null, eventTitle: event?.title ?? null };
       });
       if (done === "closed") return fail(c, 409, "hostClosed", "This host can't change its team right now.");
+      if (done === "eventCancelled" || done === "eventOver") return refuse(c, done);
+      if (done === "onHost") return fail(c, 409, "onTeam", "You're on this host's team, so you have this event already.");
       if (!done) return refuse(c, "notWaiting");
-      // A Desk seat started: it lands in Play Partner (the notifier reads the host's kind). An Admin's starts on confirm.
-      if (seat.role === "crew") await notify({ to: { userId: c.var.user.id }, kind: "teamRoleStarted", key: seat.id, data: { hostId: seat.hostId, hostName: done.hostName, role: "desk" } });
+      // Desk or Crew started: Desk lands in Play Partner (the notifier reads the host's kind), Crew in Orbit Crew (the
+      // event's id keeps a Venue's out of Play Partner). An Admin's or lead's starts on confirm.
+      const about = { hostId: seat.hostId, hostName: done.hostName, ...(seat.eventId && { eventId: seat.eventId, eventTitle: done.eventTitle }) };
+      if (starts) await notify({ to: { userId: c.var.user.id }, kind: "teamRoleStarted", key: seat.id, data: { ...about, role } });
     } catch (e) {
-      // One open place per person on a host: an invite by phone and another by email can't both be accepted.
+      // One open place per person on a host, and on an event: an invite by phone and another by email can't both be accepted.
       if (taken(e)) return fail(c, 409, "onTeam", "You're already on this team, or have accepted a place on it.");
       throw e;
     }
-    await notify({ to: { userId: seat.addedBy }, kind: "teamAccepted", data: { seatId: seat.id, hostId: seat.hostId, name: c.var.user.name, role: seat.role === "crew" ? "desk" : "admin" } });
-    return c.json({ id: seat.id, status: seat.role === "crew" ? "started" : "accepted" });
+    const event = seat.eventId ? { eventId: seat.eventId } : {};
+    await notify({ to: { userId: seat.addedBy }, kind: "teamAccepted", data: { seatId: seat.id, hostId: seat.hostId, ...event, name: c.var.user.name, role } });
+    return c.json({ id: seat.id, status: starts ? "started" : "accepted" });
   });
 
   // POST /hosts/:id/team/:seat/confirm: the adder confirms it's the right person, and the Admin role starts.
@@ -333,11 +375,15 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
         : ok.error === "self"
           ? fail(c, 403, "self", "To step down, leave the team instead.")
           : refuse(c, ok.error);
-    const [ended] = await db
-      .update(teamRoles)
-      .set({ endedAt: at(), endedBy: c.var.user.id, endReason: ok.reason })
-      .where(and(eq(teamRoles.id, seat.id), isNull(teamRoles.endedAt)))
-      .returning();
+    const ended = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(teamRoles)
+        .set({ endedAt: at(), endedBy: c.var.user.id, endReason: ok.reason })
+        .where(and(eq(teamRoles.id, seat.id), isNull(teamRoles.endedAt)))
+        .returning();
+      if (row && ok.reason === "removed") await offEventsOf(tx, t.host.id, seat.userId!, c.var.user.id, "removed");
+      return row;
+    });
     if (!ended) return refuse(c, "notOpen");
     if (ok.reason === "removed") await holdIfUnanswered(db, t.host.id, at());
     const data = { hostId: t.host.id, hostName: t.host.name };
@@ -352,9 +398,142 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     const t = await teamOf(c.req.param("id"), c.var.user.id);
     if (!t) return nothing(c);
     if (t.host.ownerId === c.var.user.id) return fail(c, 403, "owner", "The owner can't leave. Ask Orbit to change the owner first.");
-    await db.update(teamRoles).set({ endedAt: at(), endedBy: c.var.user.id, endReason: "left" }).where(and(eq(teamRoles.id, t.mine.id), isNull(teamRoles.endedAt)));
+    await db.transaction(async (tx) => {
+      await tx.update(teamRoles).set({ endedAt: at(), endedBy: c.var.user.id, endReason: "left" }).where(and(eq(teamRoles.id, t.mine.id), isNull(teamRoles.endedAt)));
+      await offEventsOf(tx, t.host.id, c.var.user.id, c.var.user.id, "left");
+    });
     await holdIfUnanswered(db, t.host.id, at());
     await say(await adminsOf(db, t.host.id), "teamLeft", { hostId: t.host.id, hostName: t.host.name, name: c.var.user.name });
+    return c.body(null, 204);
+  });
+
+  // ---------- Event teams (B10): an Event lead and Crew on one event ----------
+  // Admins add an event's lead and its Crew; the lead adds Crew (Hosts flow, Team and roles). A lead starts once the
+  // Admin who added them confirms (owner, 9 Dec 2026, Q8); Crew on Accept. Every seat on an event ends when its check-in
+  // closes, worked out on read. Who someone is on an event is eventTeamOf's answer alone.
+
+  const eventTeamOf = (eventId: string, userId: string) => eventTeamOf_(db, eventId, userId, now());
+  const eventSeatById = async (eventId: string, seatId: string) =>
+    isUuid(seatId) ? ((await db.select().from(teamRoles).where(and(eq(teamRoles.id, seatId), eq(teamRoles.eventId, eventId))))[0] ?? null) : null;
+  // What an event's notices carry. The event's id also keeps a Venue's out of Play Partner (inboxApp).
+  const aboutEvent = (t: { host: typeof hosts.$inferSelect; event: typeof events.$inferSelect }) => ({
+    hostId: t.host.id, hostName: t.host.name, eventId: t.event.id, eventTitle: t.event.title,
+  });
+  const eventRole = (r: string) => (r === "lead" ? "lead" : "crew") as "lead" | "crew";
+  // Not theirs to touch is the same 404 as no such event or seat.
+  const deny = (c: Context, error: string) => (error === "forbidden" ? nothing(c) : refuse(c, error));
+
+  // GET /events/:id/team: its Admins and its lead. The waiting invites are for whoever may withdraw them.
+  app.get("/events/:id/team", auth, async (c) => {
+    const t = await eventTeamOf(c.req.param("id"), c.var.user.id);
+    if (!t || t.role === "crew") return nothing(c);
+    if (doorClosed(t.event, now())) return c.json({ members: [], invites: [] } satisfies EventTeam);
+    const rows = await db
+      .select({ seat: teamRoles, name: users.name })
+      .from(teamRoles)
+      .leftJoin(users, eq(users.id, teamRoles.userId))
+      .where(and(eq(teamRoles.eventId, t.event.id), isNull(teamRoles.endedAt)))
+      .orderBy(desc(teamRoles.addedAt));
+    return c.json({
+      members: rows.filter((r) => r.seat.startedAt).map((r) => ({ id: r.seat.id, userId: r.seat.userId!, name: r.name, role: eventRole(r.seat.role) })),
+      invites: rows
+        .filter((r) => waiting(r.seat, now()) && managesSeat(t.role, r.seat.role))
+        .map((r) => ({
+          id: r.seat.id, contact: r.seat.contact, role: eventRole(r.seat.role), sentAt: r.seat.addedAt.toISOString(), accepted: !!r.seat.acceptedAt,
+          acceptedBy: r.seat.acceptedAt ? r.name : null, addedBy: r.seat.addedBy,
+        })),
+    } satisfies EventTeam);
+  });
+
+  // POST /events/:id/team: invite its lead or Crew by phone or email. The answer is the same whether or not they're on Orbit.
+  app.post("/events/:id/team", auth, async (c) => {
+    const b = await parse(c, InviteToEvent);
+    if (!b) return invalid(c);
+    const to = contactOf(c, b.to);
+    if (to instanceof Response) return to;
+    const contact = to.kind === "phone" ? to.e164 : to.email;
+    const t = await eventTeamOf(c.req.param("id"), c.var.user.id);
+    const ok = eventInviteRule(t?.role ?? null, b.role);
+    if (!t || !ok.ok) return deny(c, ok.ok ? "forbidden" : ok.error);
+    if (!changeable(t.host)) return fail(c, 409, "hostClosed", "This host can't change its team right now.");
+    if (t.event.status === "cancelled") return refuse(c, "eventCancelled");
+    if (doorClosed(t.event, now())) return refuse(c, "eventOver");
+    const lapsed = (s: typeof teamRoles.$inferSelect | undefined) => !!s && expired(s, now());
+    // Someone on the host itself, or invited to it (Admin, Desk), has every event already.
+    const [onHost] = await db.select().from(teamRoles).where(and(eq(teamRoles.hostId, t.host.id), eq(teamRoles.contact, contact), isNull(teamRoles.eventId), isNull(teamRoles.endedAt)));
+    if (onHost && !lapsed(onHost)) return fail(c, 409, "onTeam", "They're on this host's team, or invited to it, so they'd have this event already.");
+    const [open] = await db.select().from(teamRoles).where(and(eq(teamRoles.eventId, t.event.id), eq(teamRoles.contact, contact), isNull(teamRoles.endedAt)));
+    const invited = () => fail(c, 409, "invited", "They already have an invite waiting. Withdraw it to send a new one.");
+    if (open && !lapsed(open)) return open.startedAt ? fail(c, 409, "onTeam", "They're already on this event's team.") : invited();
+    // One lead per event, waiting or started: to change it, remove them first.
+    const [lead] = b.role === "lead" ? await db.select().from(teamRoles).where(and(eq(teamRoles.eventId, t.event.id), eq(teamRoles.role, "lead"), isNull(teamRoles.endedAt))) : [];
+    if (lead && !lapsed(lead)) return fail(c, 409, "hasLead", "This event has its Event lead. Remove them, or withdraw that invite, first.");
+    const tooMany = () => fail(c, 429, "tooMany", "Too many tries today. Try again tomorrow.");
+    if ((await store.incr(`invite:${c.var.user.id}`, DAY)) > INVITES_PER_DAY) return tooMany();
+    // One person crews several events, so not the host invite's one a day per address, but still a cap across Orbit.
+    if ((await store.incr(`invited:${contact}:events`, DAY)) > EVENT_INVITES_PER_DAY) return tooMany();
+    let seat;
+    try {
+      seat = await db.transaction(async (tx) => {
+        const gone = [open, lead].filter(lapsed).map((s) => s!.id);
+        if (gone.length) await tx.update(teamRoles).set({ endedAt: at(), endReason: "expired" }).where(inArray(teamRoles.id, gone));
+        const [s] = await tx.insert(teamRoles).values({ hostId: t.host.id, eventId: t.event.id, role: b.role, contact, addedBy: c.var.user.id, addedAt: at() }).returning();
+        return s!;
+      });
+    } catch (e) {
+      if (taken(e)) return invited(); // another invite to them, or another lead, landed at the same moment
+      throw e;
+    }
+    await notify({ to: { contact }, kind: "teamInvite", data: { seatId: seat.id, ...aboutEvent(t), role: b.role } });
+    return c.json({ id: seat.id, contact, status: "waiting" }, 201);
+  });
+
+  // POST /events/:id/team/:seat/confirm: the Admin who added a lead confirms it's the right person, and the lead starts.
+  // Their Admin seat is read again in the same statement, so one removed meanwhile confirms nothing.
+  app.post("/events/:id/team/:seat/confirm", auth, async (c) => {
+    const t = await eventTeamOf(c.req.param("id"), c.var.user.id);
+    const seat = t && (await eventSeatById(t.event.id, c.req.param("seat")));
+    if (!t || !seat) return nothing(c);
+    const ok = confirmSeatRule(c.var.user.id, t.role === "admin", seat, now());
+    if (!ok.ok) return deny(c, ok.error);
+    if (!changeable(t.host)) return fail(c, 409, "hostClosed", "This host can't change its team right now.");
+    if (t.event.status === "cancelled") return refuse(c, "eventCancelled");
+    if (doorClosed(t.event, now())) return refuse(c, "eventOver");
+    const [done] = await db
+      .update(teamRoles)
+      .set({ startedAt: at() })
+      .where(
+        and(
+          eq(teamRoles.id, seat.id),
+          isNull(teamRoles.startedAt),
+          isNull(teamRoles.endedAt),
+          sql`exists (select 1 from team_roles a where a.host_id = ${t.host.id} and a.user_id = ${c.var.user.id} and a.role = 'admin'
+                      and a.event_id is null and a.started_at is not null and a.ended_at is null)`,
+        ),
+      )
+      .returning();
+    if (!done) return refuse(c, "notWaiting");
+    await notify({ to: { userId: seat.userId! }, kind: "teamRoleStarted", key: seat.id, data: { ...aboutEvent(t), role: seat.role } });
+    return c.json({ id: seat.id, status: "started" });
+  });
+
+  // DELETE /events/:id/team/:seat: withdraw an invite, or take someone off the event, at once. An Admin any seat; the
+  // lead Crew's.
+  app.delete("/events/:id/team/:seat", auth, async (c) => {
+    const t = await eventTeamOf(c.req.param("id"), c.var.user.id);
+    const seat = t && (await eventSeatById(t.event.id, c.req.param("seat")));
+    if (!t || !seat) return nothing(c);
+    const ok = endSeatRule(c.var.user.id, managesSeat(t.role, seat.role), { ...seat, owner: false }, now());
+    if (!ok.ok) return ok.error === "self" ? fail(c, 403, "self", "Ask an Admin to take you off this event.") : deny(c, ok.error);
+    if (doorClosed(t.event, now())) return refuse(c, "notOpen"); // every seat on it ended with its door
+    const [ended] = await db
+      .update(teamRoles)
+      .set({ endedAt: at(), endedBy: c.var.user.id, endReason: ok.reason })
+      .where(and(eq(teamRoles.id, seat.id), isNull(teamRoles.endedAt)))
+      .returning();
+    if (!ended) return refuse(c, "notOpen");
+    if (ok.reason === "removed") await notify({ to: { userId: seat.userId! }, kind: "teamRemoved", data: { ...aboutEvent(t), role: seat.role } });
+    else if (seat.addedBy !== c.var.user.id) await notify({ to: { userId: seat.addedBy }, kind: "teamInviteWithdrawn", data: { ...aboutEvent(t), contact: seat.contact } });
     return c.body(null, 204);
   });
 
@@ -914,7 +1093,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
       .select({ id: hosts.id, slug: hosts.slug, name: hosts.name, status: hosts.status, ownerId: hosts.ownerId })
       .from(teamRoles)
       .innerJoin(hosts, eq(hosts.id, teamRoles.hostId))
-      .where(and(eq(teamRoles.userId, u.id), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt)))
+      .where(and(eq(teamRoles.userId, u.id), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt), isNull(teamRoles.eventId)))
       .orderBy(hosts.name);
     const devices = await db
       .select({ name: sessions.name, client: sessions.client, since: sessions.createdAt, lastActive: sessions.lastActiveAt })

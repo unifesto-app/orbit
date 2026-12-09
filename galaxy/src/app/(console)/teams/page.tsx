@@ -7,10 +7,16 @@ import { PageLink } from "../page-link";
 import { Alert, Container, day, PageHeader, Pages, ui } from "../../ui";
 
 // Team members (Galaxy flow, Hosts; API: GET /galaxy/teams), for holders of Hosts and events: everyone on a host's
-// team, newest first. Admin is the only role so far; Curator, Co-curator and Crew join with the Hosts flow's roles.
+// team, newest first: its Admins and Desk, and each event's lead and Crew until that event's check-in closes.
 export const metadata: Metadata = { title: "Team members" };
 
-type Seat = { id: string; userId: string; name: string | null; role: string; since: string; hostId: string; host: string; status: string; owner: boolean };
+type Seat = {
+  id: string; userId: string; name: string | null; role: string; since: string; hostId: string; host: string; status: string; owner: boolean;
+  event: { id: string; title: string } | null;
+};
+// Crew on the host itself is a Venue's Desk; on an event, its Crew.
+const ROLES: Record<string, string> = { admin: "Admin", lead: "Event lead", crew: "Crew" };
+const roleOf = (s: Seat) => (s.role === "crew" && !s.event ? "Desk" : (ROLES[s.role] ?? s.role));
 type Seats = { seats: Seat[]; total: number; page: number; pageSize: number };
 
 export default function Teams({ searchParams }: PageProps<"/teams">) {
@@ -42,6 +48,7 @@ async function List({ searchParams }: Pick<PageProps<"/teams">, "searchParams">)
             <tr>
               <th>Name</th>
               <th>Host</th>
+              <th>Event</th>
               <th>Role</th>
               <th>Since</th>
               <th>Host status</th>
@@ -66,7 +73,14 @@ async function List({ searchParams }: Pick<PageProps<"/teams">, "searchParams">)
                   </PageLink>
                 </td>
                 <td>
-                  {s.role[0]!.toUpperCase() + s.role.slice(1)}
+                  {s.event && (
+                    <PageLink page="events" href={`/events/${s.event.id}`}>
+                      {s.event.title}
+                    </PageLink>
+                  )}
+                </td>
+                <td>
+                  {roleOf(s)}
                   {s.owner && ", Owner"}
                 </td>
                 <td>{day(s.since)}</td>

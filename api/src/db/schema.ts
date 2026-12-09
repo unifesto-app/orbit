@@ -155,8 +155,9 @@ export const listEvents = pgTable(
   ],
 );
 
-// A place on a host's team, from invite to end. Admin or crew; crew with no event on a Venue host is Desk (Play: the
-// counter). Event roles come with events.
+// A place on a host's team, from invite to end. With no event: Admin, or crew on a Venue host, which is Desk (Play: the
+// counter). On one event (B10): its Event lead or its Crew, which end when its check-in closes (roles/rules.ts,
+// doorClosed) and give nothing on the host or its other events (roles/access.ts, eventTeamOf).
 // An invite is keyed by the phone or email it was sent to; no account is made for it. Rows end, never go, so who was
 // on a team stays known (staff can't act on a host they left in the last 30 days).
 export const teamRoles = pgTable(
@@ -166,7 +167,10 @@ export const teamRoles = pgTable(
     hostId: uuid("host_id")
       .notNull()
       .references(() => hosts.id),
-    role: text("role", { enum: ["admin", "crew"] }).notNull(),
+    role: text("role", { enum: ["admin", "lead", "crew"] }).notNull(),
+    // The one event the seat is on, set from the event's own row. A deleted event takes its seats: never set null, which
+    // would make an event's Crew the host's Desk.
+    eventId: uuid("event_id").references(() => events.id, { onDelete: "cascade" }),
     contact: text("contact").notNull(), // E.164 or lowercased email the invite went to
     userId: uuid("user_id").references(() => users.id), // set on Accept
     addedBy: uuid("added_by")
@@ -180,11 +184,18 @@ export const teamRoles = pgTable(
     endReason: text("end_reason", { enum: ["withdrawn", "removed", "left", "expired", "deleted"] }),
   },
   (t) => [
-    uniqueIndex("team_roles_one_open_per_contact").on(t.hostId, t.contact).where(sql`${t.endedAt} is null`),
-    // One open place per person on a host, so removing them removes them.
-    uniqueIndex("team_roles_one_open_per_person").on(t.hostId, t.userId).where(sql`${t.endedAt} is null and ${t.userId} is not null`),
+    // One open place per contact and per person on the host itself, so removing them removes them; and the same on each
+    // event. A lapsed invite is ended (`expired`) by the next one, so it never holds these.
+    uniqueIndex("team_roles_one_open_per_contact").on(t.hostId, t.contact).where(sql`${t.endedAt} is null and ${t.eventId} is null`),
+    uniqueIndex("team_roles_one_open_per_person").on(t.hostId, t.userId).where(sql`${t.endedAt} is null and ${t.userId} is not null and ${t.eventId} is null`),
+    uniqueIndex("team_roles_one_open_per_event_contact").on(t.eventId, t.contact).where(sql`${t.endedAt} is null and ${t.eventId} is not null`),
+    uniqueIndex("team_roles_one_open_per_event_person").on(t.eventId, t.userId).where(sql`${t.endedAt} is null and ${t.userId} is not null and ${t.eventId} is not null`),
+    uniqueIndex("team_roles_one_lead_per_event").on(t.eventId).where(sql`${t.endedAt} is null and ${t.role} = 'lead'`),
+    // An Admin is on the whole host and a lead on one event; crew is either (Desk, or an event's Crew).
+    check("team_roles_role_scope", sql`(${t.role} = 'admin' and ${t.eventId} is null) or (${t.role} = 'lead' and ${t.eventId} is not null) or ${t.role} = 'crew'`),
     index().on(t.userId),
     index().on(t.contact),
+    index().on(t.eventId), // a deleted event's cascade
   ],
 );
 

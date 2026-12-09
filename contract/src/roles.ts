@@ -69,7 +69,8 @@ export const HOST_KINDS = {
 } as const;
 export const HostKind = z.enum(Object.keys(HOST_KINDS) as [keyof typeof HOST_KINDS, ...(keyof typeof HOST_KINDS)[]]);
 
-// Only roles that have started: an invite not yet accepted, or an Admin not yet confirmed, adds nothing.
+// Only roles that have started: an invite not yet accepted, or an Admin or Event lead not yet confirmed, adds nothing.
+// One per host the person has any seat on: on the host itself (`admin`, `desk`), or only on some of its events.
 export const Team = z.object({
   hostId: z.string(),
   kind: z.string(), // a HostKind; plain text so an older app still reads a kind added later
@@ -77,7 +78,12 @@ export const Team = z.object({
   owner: z.boolean(),
   admin: z.boolean(),
   desk: z.boolean(), // a Venue's counter seat: role crew with no event (Play: At the desk)
-  events: z.record(z.string(), z.enum(["Curator", "Co-curator", "Crew"])), // empty until events exist
+  // Always empty, as builds from before event seats read it: their contract allows only these names here, and the app
+  // parses its kept /me on every start, so anything else would sign them out. Event seats are `eventRoles`.
+  events: z.record(z.string(), z.enum(["Curator", "Co-curator", "Crew"])),
+  // An event's id → their seat on it, Event lead or Crew, till its check-in closes (3 hours after its end); then it's
+  // gone (B10). Missing from a /me kept before it, so it defaults.
+  eventRoles: z.record(z.string(), z.enum(["lead", "crew"])).default({}),
 });
 export type Team = z.infer<typeof Team>;
 // `demo`: the HQ app's App Review account (api/src/auth/review.ts). It looks like staff so the hq app shows Home, and
@@ -100,6 +106,16 @@ export const StartHost = z.object({
 // POST /hosts/:id/team: a phone number or email, the same field as sign-in.
 // `role: "desk"` is for a Venue's counter; absent means Admin.
 export const InviteAdmin = z.object({ to: z.string().min(1).max(254), role: z.enum(["admin", "desk"]).optional() });
+
+// POST /events/:id/team (B10): an Admin adds the event's lead or its Crew; the lead adds Crew. A lead starts once
+// whoever added them confirms (POST /events/:id/team/:seat/confirm), Crew on Accept (POST /invites/:id/accept).
+export const InviteToEvent = z.object({ to: z.string().min(1).max(254), role: z.enum(["lead", "crew"]) });
+// GET /events/:id/team, for its Admins and its lead: who's on it, and the invites waiting (an Admin sees every one, the
+// lead Crew's). Empty once its check-in has closed, as every seat on it has ended.
+export type EventTeam = {
+  members: { id: string; userId: string; name: string | null; role: "lead" | "crew" }[];
+  invites: { id: string; contact: string; role: "lead" | "crew"; sentAt: string; accepted: boolean; acceptedBy: string | null; addedBy: string }[];
+};
 
 // Galaxy, People: suspending needs a reason; no `until` closes the account for good.
 export const Suspend = z.object({ reason: z.string().trim().min(3).max(500), until: z.iso.datetime().nullable() });

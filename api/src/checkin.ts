@@ -8,6 +8,7 @@ import type { Db } from "./db/index.ts";
 import { auditLog, bookings, events, hosts, users } from "./db/schema.ts";
 import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn, type Tx } from "./http.ts";
 import { changeable, holdersOf, onHost, requirePage, type StaffEnv, teamOf } from "./roles/access.ts";
+import { doorClosed } from "./roles/rules.ts";
 
 // Check-in at the door (X5; Orbit flows: Event day). Any started seat on the event's host (Admin or Crew; Desk is a crew
 // seat on a Venue host, the same rule) scans a ticket, admits a group's count and undoes a mis-tap. Every write locks
@@ -31,9 +32,10 @@ const REFUSED: Record<ScanRefusal, string> = {
 };
 
 // The door: from 24 hours before the start to 3 hours after the end (as host/src/launch/day.ts checkInOpen).
+// Its close is when every seat on the event ends too (roles/rules.ts, doorClosed).
 export const doorShut = (e: { startsAt: Date | null; endsAt: Date | null }, now: number): "early" | "ended" | null => {
   if (!e.startsAt || !e.endsAt || now < e.startsAt.getTime() - DAY) return "early";
-  return now > e.endsAt.getTime() + 3 * HOUR ? "ended" : null;
+  return doorClosed(e, now) ? "ended" : null;
 };
 // Why a booking can't be let in now, in the scanner's order: cancelled, then the door.
 const refusal = (b: Row, e: { startsAt: Date | null; endsAt: Date | null }, now: number): ScanRefusal | null =>
