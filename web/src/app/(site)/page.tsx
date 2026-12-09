@@ -85,9 +85,12 @@ const lists = cache(() => kept());
 // the scenes, rather than made on every view. Kept this long, they're part of the page Next prerenders (9 Dec 2026):
 // the lists come in the page's first HTML, not a moment after it, when the holds below had already painted and then
 // gave way, and the page jumped (PageSpeed: layout shift 0.236). A failed read is an empty list, kept a minute like any
-// other: the build has no API, so that's what it prerenders, and the first view after a deploy brings the real lists.
+// other: the build has no API, so that's what it prerenders. The first view after a deploy still gets those empty lists
+// and starts the refresh; the views after it get the real ones.
 async function kept(): Promise<{ weekend: EventCard[]; upcoming: EventCard[] }> {
   "use cache";
+  // Each value is at Next's limit for prerendering: stale under 30, revalidate 0 or expire under 300 makes Home stream
+  // its lists again, and the page jumps.
   cacheLife({ stale: 30, revalidate: 60, expire: 300 });
   const [wk, week] = await Promise.all([events("weekend"), events("week")]).catch(() => [[], []]);
   const weekend = wk.slice(0, 4);
