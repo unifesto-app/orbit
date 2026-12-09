@@ -202,8 +202,8 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
   // is locked FOR UPDATE while pause and archive count what's in the way and move: a ticket booking holds it shared
   // (bookings.ts seatCheck) and a slot hold too (slots/hold.ts), so one mid-flight is waited for and counted, and one
   // after waits and finds the host no longer live. FOR UPDATE, not NO KEY UPDATE, so a payout ask already inserting (its
-  // row points at the host) is waited for and counted. ponytail: an ask that starts after still lands once this commits,
-  // as askPayout doesn't re-check the host's status under a lock (payments/galaxy.ts, B8).
+  // row points at the host) is waited for and counted. An ask that starts after finds the host closed: askPayout reads it
+  // again under the host's lock (payments/galaxy.ts).
   for (const action of ["pause", "resume", "archive", "restore"] as Action[])
     app.post(`/hosts/:id/${action}`, auth, async (c) => {
       const t = await teamOf(db, c.req.param("id"), c.var.user.id);

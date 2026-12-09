@@ -1,16 +1,17 @@
 import { and, count, desc, eq, gt, gte, isNotNull, isNull, lte, notExists, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
-import { ANNOUNCEMENTS_A_DAY, type AutoMessages, AutoMessagesBody, type EventAnnouncements, NewAnnouncement, type NoticeKind } from "@orbit/contract";
+import { ANNOUNCEMENTS_A_DAY, type Audience, type AutoMessages, AutoMessagesBody, type EventAnnouncements, NewAnnouncement, type NoticeKind } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
 import { announcements, bookings, events, hosts, inboxItems, teamRoles, users } from "./db/schema.ts";
 import { fail, invalid, isUuid, type Notify, parse, signedIn, type Tx, type Env } from "./http.ts";
 import { changeable, teamOf } from "./roles/access.ts";
 
 // Host announcements and the automatic reminders (notifications build plan PR 10). A ticket holder is anyone with a
-// confirmed booking on the event. Admins send and switch; any started seat on the host (Crew too) reads. Event roles
-// (Event lead) come with H3.3 and join here. Anyone else gets the usual 404.
-// ponytail: bookings have no check-in yet (Crew slice), so "notCheckedIn" reaches every holder until admits are recorded;
-// Thanks goes to every holder for the same reason.
+// confirmed booking on the event; a holder is "not in" while nobody on any of their tickets for the event is admitted
+// (bookings.admitted, checkin.ts). The GET's notIn is exactly who a notCheckedIn send reaches. Admins send and switch;
+// any started seat on the host (Crew too) reads. Event roles (Event lead) come with H3.3 and join here. Anyone else gets
+// the usual 404.
+// ponytail: Thanks goes to every holder, admitted or not.
 
 type Deps = { db: Db; notify: Notify; secret: string; now?: () => number };
 
@@ -22,9 +23,11 @@ const AFTER = 7 * DAY; // announcements close a week after the end
 const istDay = (t: number) => Math.floor((t + IST) / DAY) * DAY - IST; // the start of t's India day
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 
-// The people holding a live ticket for an event.
-const holders = async (q: Db | Tx, eventId: string) =>
-  (await q.selectDistinct({ userId: bookings.userId }).from(bookings).where(and(eq(bookings.eventId, eventId), eq(bookings.status, "confirmed")))).map((r) => r.userId);
+// The people holding a live ticket for an event, or for "notCheckedIn" those with nobody on their tickets admitted.
+const holders = async (q: Db | Tx, eventId: string, audience: Audience = "everyone") => {
+  const all = q.select({ userId: bookings.userId }).from(bookings).where(and(eq(bookings.eventId, eventId), eq(bookings.status, "confirmed"))).groupBy(bookings.userId);
+  return (await (audience === "notCheckedIn" ? all.having(sql`sum(${bookings.admitted}) = 0`) : all)).map((r) => r.userId);
+};
 
 const sentToday = async (q: Db | Tx, eventId: string, now: number) =>
   (await q.select({ n: count() }).from(announcements).where(and(eq(announcements.eventId, eventId), gte(announcements.createdAt, new Date(istDay(now))))))[0]!.n;
@@ -66,7 +69,7 @@ export function announcementsRoutes({ db, notify, secret, now = Date.now }: Deps
       if (cur!.endsAt && now() > cur!.endsAt.getTime() + AFTER) return fail(c, 409, "ended", "This event ended more than a week ago, so announcements are closed.");
       if ((await sentToday(tx, cur!.id, now())) >= ANNOUNCEMENTS_A_DAY)
         return fail(c, 429, "tooMany", `You've sent ${ANNOUNCEMENTS_A_DAY} announcements for this event today. Try again tomorrow.`);
-      const ids = await holders(tx, cur!.id);
+      const ids = await holders(tx, cur!.id, b.audience);
       const [row] = await tx
         .insert(announcements)
         .values({ eventId: cur!.id, authorId: userId, text: b.text, audience: b.audience, reached: ids.length, createdAt: new Date(now()) })
@@ -93,6 +96,9 @@ export function announcementsRoutes({ db, notify, secret, now = Date.now }: Deps
       items: rows.map((r) => ({ ...r, author: r.author ?? null, createdAt: r.createdAt.toISOString() })),
       left: Math.max(0, ANNOUNCEMENTS_A_DAY - (await sentToday(db, got.event.id, now()))),
       autoMessages: got.event.autoMessages,
+      // ponytail: counts by listing ids; a count query when events reach thousands of holders.
+      holders: (await holders(db, got.event.id)).length,
+      notIn: (await holders(db, got.event.id, "notCheckedIn")).length,
     };
     return c.json(body);
   });

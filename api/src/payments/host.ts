@@ -1,13 +1,13 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { AskPayout, bankName, type HostMoney, type PayoutAccount, SetPayoutAccount } from "@orbit/contract";
+import { AskPayout, bankName, type HostMoney, type HostPayout, type PayoutAccount, type PayoutAsked, SetPayoutAccount } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
 import { auditLog, events, payoutAccounts, payouts, users, venues } from "../db/schema.ts";
 import { type Env, fail, invalid, parse, signedIn } from "../http.ts";
 import { adminsOf, changeable, holdersOf, onHost, teamOf, tell, tellQueue } from "../roles/access.ts";
 import { agreementOf } from "../sign/routes.ts";
-import { askPayout, earningsOf, venueMoneyOf, WAIT } from "./galaxy.ts";
+import { askable, askPayout, earningsOf, readyEvents, venueMoneyOf, WAIT } from "./galaxy.ts";
 
 // A host's own money (Money flow: Your earnings, Bank account and payouts; X4), for its Admins in Event Partner and Play
 // Partner: the numbers worked out on the server (earningsOf, venueMoneyOf), asking for a payout, and where Orbit
@@ -21,6 +21,11 @@ const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here."
 const masked = (a: typeof payoutAccounts.$inferSelect): PayoutAccount => ({
   kind: a.kind, bankName: a.bankName, last4: a.last4, holder: a.holder, state: a.state, reason: a.reason,
   until: a.state === "checking" ? new Date(a.updatedAt.getTime() + CHECK).toISOString() : null,
+});
+// A cancel's reason is written for the host; any other is staff's note.
+const hostPayout = (o: typeof payouts.$inferSelect, eventTitle: string | null): HostPayout => ({
+  id: o.id, eventId: o.eventId, eventTitle, amountPaise: o.amountPaise, status: o.status, utr: o.utr, reason: o.status === "cancelled" ? o.reason : null,
+  askedAt: o.createdAt.toISOString(), at: o.at.toISOString(),
 });
 
 export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: Deps) {
@@ -36,8 +41,8 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
   const tellMoney = async (action: string, reason: string, by: string) =>
     tell(notify, await holdersOf(db, ["payout-accounts"], at()), "staffRiskyAction", { action, reason, by });
 
-  // GET /hosts/:id/money: the fee plan, the account (masked), each event's earnings, a Venue's slot money (by day, and
-  // its counter's cash this week), and the last 100 payouts.
+  // GET /hosts/:id/money: the fee plan, the account (masked), each event's earnings, what one ask can take on an event
+  // host, a Venue's slot money (by day, and its counter's cash this week), and the last 100 payouts.
   app.get("/hosts/:id/money", auth, async (c) => {
     const host = await adminOf(c);
     if (!host) return nothing(c);
@@ -61,17 +66,15 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
         // Below 0 when refunds came after an ask; the host sees nothing to ask for, not a debt.
         return { ...e, eventId: e.eventId!, eventTitle: e.eventTitle!, availablePaise: Math.max(0, e.availablePaise), endsAt: end?.toISOString() ?? null, opensAt: end ? new Date(end.getTime() + WAIT).toISOString() : null };
       }),
+      readyPaise: host.kind === "venue" ? null : askable(await readyEvents(db, host.id, now())),
       venue: venue ? await venueMoneyOf(db, host.id, now()).then((v) => ({ ...v, availablePaise: Math.max(0, v.availablePaise) })) : null,
-      payouts: rows.map(({ o, eventTitle }) => ({
-        // A cancel's reason is written for the host; any other is staff's note.
-        id: o.id, eventId: o.eventId, eventTitle, amountPaise: o.amountPaise, status: o.status, utr: o.utr, reason: o.status === "cancelled" ? o.reason : null,
-        askedAt: o.createdAt.toISOString(), at: o.at.toISOString(),
-      })),
+      payouts: rows.map(({ o, eventTitle }) => hostPayout(o, eventTitle)),
     };
     return c.json(out);
   });
 
-  // POST /hosts/:id/payouts {eventId?, amountPaise}: an Admin asks; askPayout says when it can't. Orbit pays it by bank
+  // POST /hosts/:id/payouts {eventId?, amountPaise}: an Admin asks; askPayout says when it can't. With no event on an
+  // event host, one ask spreads over its ready events (B8); the answer lists each event's payout. Orbit pays each by bank
   // transfer and marks it paid with the UTR in Galaxy.
   app.post("/hosts/:id/payouts", cap, auth, async (c) => {
     const b = await parse(c, AskPayout);
@@ -85,21 +88,27 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
       return fail(c, 409, "agreementNeeded", "Payouts wait until this host's owner signs Orbit's host agreement, from the Money tab in Event Partner or Play Partner. Don't see it there? Update the app.");
     const userId = c.var.user.id;
     const done = await db.transaction(async (tx) => {
-      const o = await askPayout(tx, { ...b, hostId: host.id }, { id: userId, fromHost: true }, now());
-      if ("no" in o) return fail(c, ...o.no);
-      await tx.insert(auditLog).values({ actorId: userId, action: "payouts.request", targetHost: host.id, data: { payoutId: o.id, eventId: o.eventId, amountPaise: o.amountPaise }, at: at() });
-      return o;
+      const made = await askPayout(tx, { ...b, hostId: host.id }, { id: userId, fromHost: true }, now());
+      if ("no" in made) return fail(c, ...made.no);
+      await tx.insert(auditLog).values(made.map((o) => ({ actorId: userId, action: "payouts.request", targetHost: host.id, data: { payoutId: o.id, eventId: o.eventId, amountPaise: o.amountPaise }, at: at() })));
+      return made;
     });
     if (done instanceof Response) return done;
-    // Holders of Money hear (HQ PR 17), the asker and anyone on the host aside: Galaxy refuses them its payout actions.
-    const [e] = done.eventId ? await db.select({ title: events.title }).from(events).where(eq(events.id, done.eventId)).catch(() => []) : [];
+    const ids = done.flatMap((o) => (o.eventId ? [o.eventId] : []));
+    const titles = new Map(ids.length ? (await db.select({ id: events.id, title: events.title }).from(events).where(inArray(events.id, ids)).catch(() => [])).map((e) => [e.id, e.title]) : []);
+    const titleOf = (o: (typeof done)[number]) => (o.eventId && titles.get(o.eventId)) ?? null;
+    // Holders of Money hear once, with the total (HQ PR 17), the asker and anyone on the host aside: Galaxy refuses them
+    // its payout actions.
     const skip = async (id: string) => {
       if (id === userId) return true;
       const [u] = await db.select().from(users).where(eq(users.id, id));
       return !u || (await onHost(db, host.id, u, now()));
     };
-    await tellQueue(db, notify, ["payouts"], "staffPayoutAsked", { name: host.name, title: e?.title ?? null, amountPaise: done.amountPaise }, `payout:${done.id}`, at(), skip);
-    return c.json({ id: done.id }, 201);
+    const total = done.reduce((s, o) => s + o.amountPaise, 0);
+    const title = done.length > 1 ? `${done.length} events` : titleOf(done[0]!);
+    await tellQueue(db, notify, ["payouts"], "staffPayoutAsked", { name: host.name, title, amountPaise: total }, `payout:${done[0]!.id}`, at(), skip);
+    const out: PayoutAsked = { id: done[0]!.id, payouts: done.map((o) => hostPayout(o, titleOf(o))) };
+    return c.json(out, 201);
   });
 
   // GET /hosts/:id/payout-account: masked, or null.

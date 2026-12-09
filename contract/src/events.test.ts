@@ -39,6 +39,8 @@ test("NewEvent is a trimmed name", () => {
   bad(NewEvent, { title: "   " });
   ok(NewEvent, { title: "x".repeat(120) });
   bad(NewEvent, { title: "x".repeat(121) });
+  assert.deepEqual(NewEvent.parse({ title: "Open mic", category: "comedy" }), { title: "Open mic", category: "comedy" });
+  bad(NewEvent, { title: "Open mic", category: "not-a-category" });
 });
 
 const t1 = "2026-12-01T18:00:00+05:30";

@@ -4,7 +4,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import postgres from "postgres";
 import { HostEvents, TeamEvent } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
-import { events, eventSlugs, hosts, teamRoles } from "../db/schema.ts";
+import { eventActs, events, eventSlugs, hosts, teamRoles, ticketTypes } from "../db/schema.ts";
 
 let t: Awaited<ReturnType<typeof testApp>>;
 // A second connection that holds the host's row lock, so a change can land while requests wait on it.
@@ -464,4 +464,114 @@ test("kind details, inRoom and age round-trip; once it has started, the host can
   assert.equal((await as(a)("PATCH", `/events/${e.id}`, { category: "meetups" })).body.error, "started");
   await seed(e.id, { category: "meetups", startsAt: ahead(HOUR), endsAt: ahead(2 * HOUR) });
   assert.equal((await as(a)("PATCH", `/events/${e.id}`, { inRoom: false })).body.inRoom, false);
+});
+
+test("a new draft may start with a category; an unknown one is refused", async () => {
+  const a = await join();
+  const h = await start(a);
+  const r = await as(a)("POST", `/hosts/${h.id}/events`, { title: "Open Mic", category: "comedy" });
+  assert.equal(r.status, 201);
+  assert.equal(TeamEvent.parse(r.body).category, "comedy");
+  assert.equal((await as(a)("POST", `/hosts/${h.id}/events`, { title: "Open Mic", category: "not-a-category" })).status, 400);
+  assert.equal((await draft(a, h.id)).category, null);
+});
+
+// A picture straight in the test bucket under the event, as an upload leaves it.
+const picture = async (eventId: string, bytes: number[]) => {
+  const key = `events/${eventId}/${"a".repeat(18)}${String(++n).padStart(4, "0")}.webp`;
+  await t.media.files.put(key, new Uint8Array(bytes), "image/webp");
+  return `${t.media.url}/${key}`;
+};
+const keyOf = (link: string) => link.slice(t.media.url.length + 1);
+const copy = (u: P, id: string) => as(u)("POST", `/events/${id}/copy`);
+
+test("a copy is a new draft with the page, its own pictures, the tickets and the live acts, and no date", async () => {
+  const a = await join();
+  const h = await start(a);
+  const act = await start(a, "Live Act"), hidden = await start(a, "Hidden Act");
+  await t.db.update(hosts).set({ status: "paused" }).where(eq(hosts.id, hidden.id));
+  const src = await draft(a, h.id, "Big Night");
+  const poster = await picture(src.id, [1, 2, 3]), wide = await picture(src.id, [4, 5]);
+  const page = {
+    category: "comedy", about: "Laughs", faq: [{ q: "Parking?", a: "Yes" }], terms: ["No refunds"], vibes: ["Chill"],
+    agenda: [{ at: "2026-12-20T13:00:00.000Z", item: "Doors" }], online: true, onlineLink: "https://meet.example.com/x",
+    details: {}, minAge: 18 as const, timezone: "Asia/Kolkata", ...place, placeId: "place-1",
+  };
+  await seed(src.id, {
+    ...page, status: "published", publishedAt: ago(DAY), startsAt: ahead(DAY), endsAt: ahead(DAY + HOUR),
+    poster, posterTone: "#111111", wide, wideEdge: "#222222", wideTone: "#333333",
+  });
+  await t.db.insert(ticketTypes).values([
+    { eventId: src.id, name: "Early", pricePaise: 10000, quantity: 20, note: "Hurry", perPersonLimit: 4, sortOrder: 0, salesStartAt: ago(DAY), salesEndAt: ahead(HOUR) },
+    { eventId: src.id, name: "Door", pricePaise: 20000, quantity: null, sortOrder: 1, salesStartAt: ago(DAY), salesEndAt: ahead(DAY) },
+  ]);
+  await t.db.insert(eventActs).values([{ eventId: src.id, hostId: hidden.id, position: 0 }, { eventId: src.id, hostId: act.id, position: 1 }]);
+  const before = await row(src.id);
+
+  const r = await copy(a, src.id);
+  assert.equal(r.status, 201);
+  const c = TeamEvent.parse(r.body);
+  const got = await row(c.id);
+  assert.notEqual(c.id, src.id);
+  assert.notEqual(c.slug, src.slug);
+  assert.deepEqual(await slugsOf(c.id), [c.slug]);
+  assert.equal(c.status, "draft");
+  for (const k of ["startsAt", "endsAt", "publishedAt", "cancelledAt", "cancelledBy", "cancelReason"] as const) assert.equal(got[k], null, k);
+  for (const k of Object.keys(page) as (keyof typeof page)[]) assert.deepEqual(got[k], before[k], k);
+  assert.equal(got.title, "Big Night");
+  assert.deepEqual([got.posterTone, got.wideEdge, got.wideTone], ["#111111", "#222222", "#333333"]);
+  for (const [mine, theirs] of [[got.poster!, poster], [got.wide!, wide]] as const) {
+    assert.notEqual(mine, theirs);
+    assert.match(keyOf(mine), new RegExp(`^events/${c.id}/[\\w-]{22}\\.webp$`));
+    assert.deepEqual((await t.media.files.get(keyOf(mine)))!.bytes, (await t.media.files.get(keyOf(theirs)))!.bytes);
+  }
+
+  const tiers = await t.db.select().from(ticketTypes).where(eq(ticketTypes.eventId, c.id)).orderBy(ticketTypes.sortOrder);
+  assert.deepEqual(tiers.map((k) => [k.name, k.pricePaise, k.quantity, k.note, k.perPersonLimit, k.sortOrder, k.salesStartAt, k.salesEndAt]), [
+    ["Early", 10000, 20, "Hurry", 4, 0, null, null],
+    ["Door", 20000, null, null, 10, 1, null, null],
+  ]);
+  const acts = await t.db.select().from(eventActs).where(eq(eventActs.eventId, c.id));
+  assert.deepEqual(acts.map((x) => [x.hostId, x.position, x.addedBy]), [[act.id, 0, a.me.id]]);
+  assert.deepEqual(await row(src.id), before); // the source doesn't change
+  assert.ok(await t.media.files.get(keyOf(poster)));
+  assert.ok(await t.media.files.get(keyOf(wide)));
+});
+
+test("a copy with no pictures has none; a cancelled source copies; a link-only one stays link-only", async () => {
+  const a = await join();
+  const h = await start(a);
+  const src = await draft(a, h.id);
+  await seed(src.id, { status: "cancelled", cancelledAt: ago(HOUR), cancelledBy: a.me.id, cancelReason: "Rain", visibility: "link" });
+  const r = await copy(a, src.id);
+  assert.equal(r.status, 201);
+  const c = TeamEvent.parse(r.body);
+  assert.deepEqual([c.status, c.visibility, c.poster, c.wide, c.tone, c.cancelReason], ["draft", "link", null, null, null, null]);
+});
+
+test("a copy counts against the 50 drafts and leaves no file behind when refused", async () => {
+  const a = await join();
+  const h = await start(a);
+  const src = await draft(a, h.id);
+  await seed(src.id, { poster: await picture(src.id, [9]), posterTone: "#000000" });
+  await t.db.insert(events).values(
+    Array.from({ length: 49 }, (_, i) => ({ hostId: h.id, slug: `copies-${i}-cccccc`, title: `Draft ${i}`, createdBy: a.me.id })),
+  );
+  const files = t.media.files.keys().length;
+  const r = await copy(a, src.id);
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error, "tooManyDrafts");
+  assert.equal(t.media.files.keys().length, files);
+});
+
+test("only the host's Admins may copy", async () => {
+  const a = await join(), out = await join();
+  const h = await start(a);
+  const src = await draft(a, h.id);
+  assert.equal((await t.call("POST", `/events/${src.id}/copy`)).status, 401);
+  assert.equal((await copy(out, src.id)).status, 404);
+  assert.equal((await copy(a, "not-a-uuid")).status, 404);
+  // An Admin of another host can't copy this host's event onto theirs, or anywhere.
+  await start(out, "Another Collective");
+  assert.equal((await copy(out, src.id)).status, 404);
 });
