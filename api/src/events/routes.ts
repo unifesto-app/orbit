@@ -126,6 +126,7 @@ export function tellHolders(db: Db, notify: Notify, holders: string[], back: str
           .innerJoin(payments, eq(payments.id, refunds.paymentId))
           .where(inArray(refunds.id, back))
           .groupBy(payments.userId)
+          .catch(() => (console.error("[cancel] refund sums not read"), [])) // told without the amount beats not told
       : [];
     const money = new Map(paid.map((p) => [p.userId, p.paise]));
     for (const userId of holders) {
