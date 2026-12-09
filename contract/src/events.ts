@@ -255,7 +255,9 @@ export type EventRow = z.infer<typeof EventRow>;
 // GET /events/:id/stats, for the host's Admins. Days are India days ("YYYY-MM-DD"). `days`: tickets sold a day (confirmed
 // bookings, by the day booked) from when sales opened (published, or the first booking if earlier) to today, or to the
 // end once it has ended. `types`: every ticket type in order, with its confirmed tickets. `paid`: what a cancel would
-// send back now, over the payments still paid: the tickets, their prices, the fees paid on top, and the money back.
+// send back now, over the payments still paid: the tickets, and the money back (backPaise) split into the prices and the
+// fees paid on top, each net of any partial refund (which comes off the price first), so pricesPaise + buyerFeesPaise =
+// backPaise.
 export type EventStats = {
   days: { day: string; tickets: number }[];
   types: { id: string; name: string; sold: number; quantity: number | null }[];

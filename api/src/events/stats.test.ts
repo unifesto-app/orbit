@@ -1,9 +1,10 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import type { EventStats, HostStats } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
-import { bookings, events, follows, payments, refunds, saves, teamRoles, ticketTypes, users } from "../db/schema.ts";
+import { bookings, events, follows, payments, refunds, saves, stationClaims, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { earningsOf } from "../payments/galaxy.ts";
 
 // GET /hosts/:id/stats and GET /events/:id/stats (events/stats.ts), and EventRow's capacity and checkedIn.
@@ -152,10 +153,39 @@ test("a refund lowers the day it was sold on, in proportion, never the day refun
   const all = (await earningsOf(t.db, { eventIds: [e.id] }, new Date(t.now())))[0]!.earningsPaise;
   assert.equal(total(s.weeks), all);
 
-  // What a cancel would send back now: each payment less what's asked back on it.
+  // What a cancel would send back now: each payment less what's asked back on it, the refund off the price first.
+  // 3+2: 15,600 back = 15,000 of price + the 600 fee; 5+0 included: 15,000 back, all price.
   const st = await eventStats(a, e.id);
-  assert.deepEqual(st.paid, { tickets: 4, pricesPaise: 40_000, buyerFeesPaise: 600, backPaise: 20_600 - 5_000 + 20_000 - 5_000 });
+  assert.deepEqual(st.paid, { tickets: 4, pricesPaise: 30_000, buyerFeesPaise: 600, backPaise: 30_600 });
   assert.deepEqual(st.types.map((x) => [x.id, x.sold]), [[t1, 2], [t2, 2]]);
+  // A refund past the price eats into the fee on top: 20,300 of 20,600 leaves 300, all fee.
+  const t3 = await type(e.id, null, 2), t4 = await type(e.id, null, 3), t5 = await type(e.id, null, 4);
+  await refund(await sale(e, t3, onDay(4)), 20_300);
+  // Gone back, or going: not paid any more, so left out. So is another event's sale.
+  for (const [tt, status] of [[t4, "refundPending"], [t5, "refunded"]] as const) {
+    const p = await sale(e, tt, onDay(4));
+    await t.db.update(payments).set({ status }).where(eq(payments.id, p.id));
+  }
+  const other = await event(a, h);
+  await sale(other, await type(other.id), onDay(4));
+  const st2 = await eventStats(a, e.id);
+  assert.deepEqual(st2.paid, { tickets: 6, pricesPaise: 30_000, buyerFeesPaise: 900, backPaise: 30_900 });
+});
+
+test("the host's earnings leave out slot money and other hosts' sales", async () => {
+  const a = await join(), b = await join();
+  const h = await start(a), other = await start(b);
+  const e = await event(a, h), o = await event(b, other);
+  await sale(e, await type(e.id), onDay(1));
+  await sale(o, await type(o.id), onDay(1));
+  // The same host as a Venue, with a slot paid for on the same day.
+  await t.db.insert(venues).values({ hostId: h, address: "1 Road", area: "X", lat: 17.4, lng: 78.4, deskPhone: "+914012345678", week: [null, null, null, null, null, null, null] });
+  const [st] = await t.db.insert(stations).values({ hostId: h, name: "PC", unit: "PC", tile: "gaming", count: 4, whole: false, step: 60, pricePaise: 10_000 }).returning({ id: stations.id });
+  const [cl] = await t.db.insert(stationClaims).values({ stationId: st!.id, kind: "booking", status: "paid", count: 1, startsAt: onDay(1), endsAt: new Date(onDay(1).getTime() + HOUR), userId: b.me.id }).returning({ id: stationClaims.id });
+  await t.db.insert(payments).values({ kind: "slot", userId: b.me.id, hostId: h, claimId: cl!.id, slotBooked: true, quantity: 1, unitPricePaise: 10_000, plan: "3+2", buyerFeeBps: 300, buyerFeePaise: 300, commissionBps: 200, commissionPaise: 200, feeIncluded: false, amountPaise: 10_300, razorpayOrderId: `order_${randomUUID()}`, razorpayPaymentId: `pay_${randomUUID()}`, status: "paid", createdAt: onDay(1), updatedAt: onDay(1) });
+  const s = await hostStats(a, h);
+  assert.deepEqual([dayOf(s, 1).tickets, dayOf(s, 1).earningsPaise], [2, 19_600]);
+  assert.equal(total(s.weeks), 19_600);
 });
 
 test("the India day turns at 18:30 UTC, the week window likewise; followers and saves in the week", async () => {

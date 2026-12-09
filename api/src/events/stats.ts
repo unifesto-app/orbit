@@ -88,15 +88,18 @@ export async function eventStats(db: Db, event: Ev, now: number): Promise<EventS
   ).map((t) => ({ id: t.id, name: t.name, sold: byType.get(t.id) ?? 0, quantity: t.quantity }));
 
   // What a cancel sends back now (refundPaid): each paid payment less what's been asked back on it (askedBack's rule,
-  // which refundsOf shares).
+  // which refundsOf shares). A partial refund leaves a payment paid: as in saleMoney, it counts against the price first
+  // and the rest against the fee on top, so prices + fees = back.
   const paidRows = await db.select().from(payments).where(and(eq(payments.eventId, event.id), eq(payments.status, "paid")));
   const asked = await refundsOf(db, paidRows.map((p) => p.id));
   const paid = { tickets: 0, pricesPaise: 0, buyerFeesPaise: 0, backPaise: 0 };
   for (const p of paidRows) {
+    const n = asked.get(p.id)?.n ?? 0, price = p.unitPricePaise * p.quantity;
+    const back = Math.max(0, p.amountPaise - n), prices = price - Math.min(n, price);
     paid.tickets += p.quantity;
-    paid.pricesPaise += p.unitPricePaise * p.quantity;
-    paid.buyerFeesPaise += p.feeIncluded ? 0 : p.buyerFeePaise;
-    paid.backPaise += Math.max(0, p.amountPaise - (asked.get(p.id)?.n ?? 0));
+    paid.pricesPaise += prices;
+    paid.buyerFeesPaise += back - prices;
+    paid.backPaise += back;
   }
   return { days, types, paid };
 }
