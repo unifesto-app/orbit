@@ -248,8 +248,19 @@ export const EventRow = z.object({
   online: z.boolean(),
   sold: z.number(), // confirmed tickets (each booking's quantity)
   checkedIn: z.number(), // of those, admitted at the door
+  capacity: z.number().nullable(), // the ticket types' quantities summed; null with none, or any without a limit
 });
 export type EventRow = z.infer<typeof EventRow>;
+
+// GET /events/:id/stats, for the host's Admins. Days are India days ("YYYY-MM-DD"). `days`: tickets sold a day (confirmed
+// bookings, by the day booked) from when sales opened (published, or the first booking if earlier) to today, or to the
+// end once it has ended. `types`: every ticket type in order, with its confirmed tickets. `paid`: what a cancel would
+// send back now, over the payments still paid: the tickets, their prices, the fees paid on top, and the money back.
+export type EventStats = {
+  days: { day: string; tickets: number }[];
+  types: { id: string; name: string; sold: number; quantity: number | null }[];
+  paid: { tickets: number; pricesPaise: number; buyerFeesPaise: number; backPaise: number };
+};
 
 // GET /hosts/:id/events: drafts, upcoming and past.
 export const HostEvents = z.object({ drafts: z.array(EventRow), upcoming: z.array(EventRow), past: z.array(EventRow) });

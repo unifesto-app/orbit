@@ -62,11 +62,12 @@ const rowColumns = {
   startsAt: events.startsAt, endsAt: events.endsAt, timezone: events.timezone, area: events.area, city: events.city, online: events.online,
 };
 
-// ponytail: checkedIn is 0 until the door scanner records admits on bookings (Crew slice); sold counts confirmed tickets.
-export const toRow = (e: Pick<Event, keyof typeof rowColumns>, host: HostVisibility, sold = 0): EventRow => ({
+// sold and checkedIn count the confirmed bookings' tickets and admits; capacity sums the ticket types' quantities.
+type Counts = { sold: number; checkedIn: number; capacity: number | null };
+export const toRow = (e: Pick<Event, keyof typeof rowColumns>, host: HostVisibility, { sold = 0, checkedIn = 0, capacity = null }: Partial<Counts> = {}): EventRow => ({
   id: e.id, slug: e.slug, status: e.status, visibility: effectiveVisibility(host, e.visibility), title: e.title, category: e.category,
   startsAt: iso(e.startsAt), endsAt: iso(e.endsAt), timezone: e.timezone, area: e.area, city: e.city, online: e.online,
-  sold, checkedIn: 0,
+  sold, checkedIn, capacity,
 });
 
 // A draft on the host, from its name and whatever else is known. POST /hosts/:id/events and an approved Event Request.
@@ -185,15 +186,23 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       .where(and(mine, ne(events.status, "draft"), lte(events.endsAt, when)))
       .orderBy(desc(events.endsAt))
       .limit(PAST_SHOWN);
-    // Tickets sold per event, in one grouped count over the host's confirmed bookings.
+    // Tickets sold and admitted per event, in one grouped count over the host's confirmed bookings; capacity in another
+    // over its ticket types (null when any has no limit).
     const counts = await db
-      .select({ id: bookings.eventId, n: sql<number>`sum(${bookings.quantity})::int` })
+      .select({ id: bookings.eventId, sold: sql<number>`sum(${bookings.quantity})::int`, checkedIn: sql<number>`sum(${bookings.admitted})::int` })
       .from(bookings)
       .innerJoin(events, eq(events.id, bookings.eventId))
       .where(and(mine, eq(bookings.status, "confirmed")))
       .groupBy(bookings.eventId);
-    const sold = new Map(counts.map((r) => [r.id, r.n]));
-    const row = (e: (typeof drafts)[number]) => toRow(e, v, sold.get(e.id) ?? 0);
+    const caps = await db
+      .select({ id: ticketTypes.eventId, capacity: sql<number | null>`case when bool_or(${ticketTypes.quantity} is null) then null else sum(${ticketTypes.quantity})::int end` })
+      .from(ticketTypes)
+      .innerJoin(events, eq(events.id, ticketTypes.eventId))
+      .where(mine)
+      .groupBy(ticketTypes.eventId);
+    const sold = new Map(counts.map(({ id, ...n }) => [id, n]));
+    const cap = new Map(caps.map((r) => [r.id, r.capacity]));
+    const row = (e: (typeof drafts)[number]) => toRow(e, v, { ...sold.get(e.id), capacity: cap.get(e.id) ?? null });
     const out: HostEvents = { drafts: drafts.map(row), upcoming: upcoming.map(row), past: past.map(row) };
     return c.json(out);
   });

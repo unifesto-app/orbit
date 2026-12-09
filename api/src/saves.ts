@@ -226,11 +226,14 @@ export function savesRoutes({ db, secret, now = Date.now }: Deps) {
 // How many saved an event, from 10 up (Saved doc, P9.3); never who. Suspended and deleted accounts don't count.
 // ponytail: counted live, not refreshed daily as the doc says.
 export const SAVES_SHOWN_FROM = 10;
+// The savers who count, on saves joined to users: not deleted, not suspended now. Also the host's stats (events/stats.ts).
+export const counted = (now: Date) =>
+  and(sql`${users.deletedAt} is null`, sql`not (${users.suspendedAt} is not null and (${users.suspendedUntil} is null or ${users.suspendedUntil} > ${now.toISOString()}::timestamptz))`);
 export async function savedCount(db: Db, eventId: string, now: Date) {
   const [r] = await db
     .select({ n: count() })
     .from(saves)
     .innerJoin(users, eq(users.id, saves.userId))
-    .where(and(eq(saves.eventId, eventId), sql`${users.deletedAt} is null`, sql`not (${users.suspendedAt} is not null and (${users.suspendedUntil} is null or ${users.suspendedUntil} > ${now.toISOString()}::timestamptz))`));
+    .where(and(eq(saves.eventId, eventId), counted(now)));
   return r!.n >= SAVES_SHOWN_FROM ? r!.n : null;
 }

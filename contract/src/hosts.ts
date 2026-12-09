@@ -68,3 +68,20 @@ export const HostPage = PublicHost.omit({ followers: true, following: true }).ex
   feePlan: FeePlan,
 });
 export type HostPage = z.infer<typeof HostPage>;
+
+// GET /hosts/:id/stats, for its Admins. India days ("YYYY-MM-DD"), in rolling windows that end today: `week` is today and
+// the 6 days before, `lastWeek` the 7 before those; `days` the 30 ending today (oldest first), `lastDays` the 30 before;
+// `weeks` 12 of 7 days, oldest first, the last being `week`. Tickets: confirmed bookings, on the day booked. Earnings:
+// ticket sales less commission, any included fee and refunds, on the day sold (a refund lowers the day it was sold on).
+// New followers and saves: in `week`, still following or saved now.
+export type HostStats = {
+  week: { tickets: number; earningsPaise: number };
+  lastWeek: { tickets: number; earningsPaise: number };
+  days: { day: string; tickets: number; earningsPaise: number }[];
+  lastDays: { tickets: number; earningsPaise: number };
+  weeks: { from: string; earningsPaise: number }[];
+  followers: number;
+  newFollowers: number;
+  saves: number;
+  newSaves: number;
+};
