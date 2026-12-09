@@ -1,12 +1,15 @@
-import { hasPage, type RefundQueue } from "@orbit/contract";
+import { hasPage, type RefundAsk, type RefundQueue } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { me, read } from "../../../../api";
 import { Alert, Container, ui } from "../../../ui";
-import { MoneyHeader, RefundTable } from "../tabs";
+import { Act } from "../../act";
+import { answerAsk } from "../actions";
+import { inr, MoneyHeader, RefundTable, when } from "../tabs";
 
-// Money › Refunds (API: GET /galaxy/money/refunds): those on their way, and those Razorpay refused, which the poller
-// retries hourly for a day and staff can send again.
+// Money › Refunds (API: GET /galaxy/money/refunds and /galaxy/money/refund-requests): buyers' refund asks that are
+// Orbit's to answer (the host's Admins didn't within 3 days, or the event is less than a day away), then refunds on
+// their way, and those Razorpay refused, which the poller retries hourly for a day and staff can send again.
 export const metadata: Metadata = { title: "Refunds" };
 
 export default function Refunds() {
@@ -21,11 +24,15 @@ export default function Refunds() {
 }
 
 async function Body() {
-  const [r, who] = await Promise.all([read<RefundQueue>("/galaxy/money/refunds"), me()]);
+  const [r, asks, who] = await Promise.all([read<RefundQueue>("/galaxy/money/refunds"), read<RefundAsk[]>("/galaxy/money/refund-requests"), me()]);
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  if (!asks.ok) return <Alert>{asks.error.message}</Alert>;
   const payments = who.ok && hasPage(who.data.staff, "payments");
   return (
     <>
+      <Container title="Asked for" count={asks.data.length}>
+        {asks.data.length === 0 ? <p className={ui.secondary}>No refund asks for Orbit to answer.</p> : <AskTable rows={asks.data} />}
+      </Container>
       <Container title="Failed" count={r.data.failed.length}>
         {r.data.failed.length === 0 ? <p className={ui.secondary}>None failed.</p> : <RefundTable rows={r.data.failed} retry payments={payments} />}
       </Container>
@@ -33,5 +40,51 @@ async function Body() {
         {r.data.open.length === 0 ? <p className={ui.secondary}>Nothing on the way.</p> : <RefundTable rows={r.data.open} payments={payments} />}
       </Container>
     </>
+  );
+}
+
+// Each ask with its money in its own columns: what the buyer paid, what an approve sends back (the price, never the
+// buyer fee), and what comes off the host's earnings for the event.
+function AskTable({ rows }: { rows: RefundAsk[] }) {
+  return (
+    <table className={ui.table}>
+      <thead>
+        <tr>
+          <th>Event</th>
+          <th>Host</th>
+          <th>Buyer</th>
+          <th>Paid</th>
+          <th>Back to buyer</th>
+          <th>Off host earnings</th>
+          <th>Their reason</th>
+          <th>Asked</th>
+          <th>Starts</th>
+          <th />
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((a) => (
+          <tr key={a.id}>
+            <td>{a.eventTitle}</td>
+            <td>{a.hostName}</td>
+            <td>
+              {a.buyerName ?? "–"}, {a.ticketTypeName} × {a.quantity}
+            </td>
+            <td>{inr(a.paidPaise)}</td>
+            <td>{inr(a.amountPaise)}</td>
+            <td>−{inr(a.earningsPaise)}</td>
+            <td>{a.reason}</td>
+            <td>{when(a.createdAt)}</td>
+            <td>{when(a.startsAt)}</td>
+            <td>
+              <div className={ui.row}>
+                <Act label="Approve" action={answerAsk} hidden={{ id: a.id, verdict: "approve" }} who="The buyer reads this" note="The ticket is cancelled and the price goes back. Logged, and everyone with Refunds is emailed." />
+                <Act label="Decline" action={answerAsk} hidden={{ id: a.id, verdict: "decline" }} who="The buyer reads this" />
+              </div>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

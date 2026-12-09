@@ -7,11 +7,12 @@ import {
   SetEventActs, type TeamEvent, type TicketType, type WideSaved,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { bookings, eventActs, events, eventSlugs, follows, hosts, payments, refunds, teamRoles, ticketTypes } from "../db/schema.ts";
+import { bookings, eventActs, events, eventSlugs, follows, hosts, payments, refundRequests, refunds, teamRoles, ticketTypes } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Env, unlinked } from "../http.ts";
 import { contentImage, copyFile, drop, linkOf, type Media, newKey } from "../media.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
+import { OPEN_ASK } from "../payments/refund-requests.ts";
 import { refundPaid, sendRefund } from "../payments/routes.ts";
 import { actsOf, setActs, toTeamAct } from "../people.ts";
 import { changeable, teamOf } from "../roles/access.ts";
@@ -63,12 +64,13 @@ const rowColumns = {
   startsAt: events.startsAt, endsAt: events.endsAt, timezone: events.timezone, area: events.area, city: events.city, online: events.online,
 };
 
-// sold and checkedIn count the confirmed bookings' tickets and admits; capacity sums the ticket types' quantities.
-type Counts = { sold: number; checkedIn: number; capacity: number | null };
-export const toRow = (e: Pick<Event, keyof typeof rowColumns>, host: HostVisibility, { sold = 0, checkedIn = 0, capacity = null }: Partial<Counts> = {}): EventRow => ({
+// sold and checkedIn count the confirmed bookings' tickets and admits; capacity sums the ticket types' quantities;
+// refundsOpen counts the refund asks nobody has answered (OPEN_ASK).
+type Counts = { sold: number; checkedIn: number; capacity: number | null; refundsOpen: number };
+export const toRow = (e: Pick<Event, keyof typeof rowColumns>, host: HostVisibility, { sold = 0, checkedIn = 0, capacity = null, refundsOpen = 0 }: Partial<Counts> = {}): EventRow => ({
   id: e.id, slug: e.slug, status: e.status, visibility: effectiveVisibility(host, e.visibility), title: e.title, category: e.category,
   startsAt: iso(e.startsAt), endsAt: iso(e.endsAt), timezone: e.timezone, area: e.area, city: e.city, online: e.online,
-  sold, checkedIn, capacity,
+  sold, checkedIn, capacity, refundsOpen,
 });
 
 // A draft on the host, from its name and whatever else is known. POST /hosts/:id/events, a copy, and an approved Event Request.
@@ -321,9 +323,17 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       .innerJoin(events, eq(events.id, ticketTypes.eventId))
       .where(mine)
       .groupBy(ticketTypes.eventId);
+    const asks = await db
+      .select({ id: refundRequests.eventId, n: sql<number>`count(*)::int` })
+      .from(refundRequests)
+      .innerJoin(bookings, eq(bookings.id, refundRequests.bookingId))
+      .innerJoin(events, eq(events.id, refundRequests.eventId))
+      .where(and(mine, OPEN_ASK))
+      .groupBy(refundRequests.eventId);
     const sold = new Map(counts.map(({ id, ...n }) => [id, n]));
     const cap = new Map(caps.map((r) => [r.id, r.capacity]));
-    const row = (e: (typeof drafts)[number]) => toRow(e, v, { ...sold.get(e.id), capacity: cap.get(e.id) ?? null });
+    const open = new Map(asks.map((r) => [r.id, r.n]));
+    const row = (e: (typeof drafts)[number]) => toRow(e, v, { ...sold.get(e.id), capacity: cap.get(e.id) ?? null, refundsOpen: open.get(e.id) ?? 0 });
     const out: HostEvents = { drafts: drafts.map(row), upcoming: upcoming.map(row), past: past.map(row) };
     return c.json(out);
   });

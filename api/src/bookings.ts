@@ -3,10 +3,11 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { CODE_ALPHABET, CODE_LENGTH, type LinkedTicket, type MyTickets, NewBooking, type Ticket, TicketLink } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
-import { announcements, bookings, events, hosts, payments, ticketTypes } from "./db/schema.ts";
+import { announcements, bookings, events, hosts, payments, refundRequests, ticketTypes } from "./db/schema.ts";
 import { cards, openable } from "./events/public.ts";
 import { fail, invalid, isUuid, parse, signedIn, taken, type Env } from "./http.ts";
 import { mine } from "./saves.ts";
+import { ticketAsk } from "./payments/refund-requests.ts";
 
 // Free registration and the ticket it gives (Orbit flows: Booking and tickets; P10.1, P12.1, P12.2). Signed in, and a
 // person only ever reads or cancels their own (anyone else's is a 404); the one read without sign-in is by the ticket's
@@ -81,8 +82,8 @@ export async function seatCheck(
 // A confirmed booking's random tokens: a QR, the 8-character code and the link.
 export const tokens = () => ({ qr: token(), code: code(), link: token() });
 
-// The holder's view of bookings: each with its event card (cancelled and off-the-air events too: it's their ticket) and,
-// only while confirmed, the tokens and the event's online link.
+// The holder's view of bookings: each with its event card (cancelled and off-the-air events too: it's their ticket),
+// only while confirmed the tokens and the event's online link, and their refund ask if they made one.
 async function tickets(db: Db, rows: Row[]): Promise<Ticket[]> {
   if (!rows.length) return [];
   const ids = [...new Set(rows.map((r) => r.eventId))];
@@ -91,6 +92,7 @@ async function tickets(db: Db, rows: Row[]): Promise<Ticket[]> {
   const tiers = new Map(
     (await db.select({ id: ticketTypes.id, name: ticketTypes.name, pricePaise: ticketTypes.pricePaise }).from(ticketTypes).where(inArray(ticketTypes.id, rows.map((r) => r.ticketTypeId)))).map((t) => [t.id, t]),
   );
+  const asks = new Map((await db.select().from(refundRequests).where(inArray(refundRequests.bookingId, rows.map((r) => r.id)))).map((a) => [a.bookingId, a]));
   return rows.map((r) => {
     const live = r.status === "confirmed";
     return {
@@ -98,6 +100,7 @@ async function tickets(db: Db, rows: Row[]): Promise<Ticket[]> {
       qr: live ? r.qr : null, code: live ? r.code : null, link: live ? r.link : null,
       createdAt: r.createdAt.toISOString(), cancelledAt: r.cancelledAt?.toISOString() ?? null,
       ticketType: tiers.get(r.ticketTypeId)!, event: byId.get(r.eventId)!, onlineLink: live ? (links.get(r.eventId) ?? null) : null,
+      refundAsk: asks.has(r.id) ? ticketAsk(asks.get(r.id)!, r.status) : null,
     };
   });
 }
@@ -181,7 +184,7 @@ export function bookingsRoutes({ db, secret, now = Date.now }: Deps) {
       const [e] = await tx.select({ startsAt: events.startsAt }).from(events).where(eq(events.id, row.eventId));
       if (!e!.startsAt || e!.startsAt.getTime() <= now()) return fail(c, 409, "started", "The event has started, so this ticket can't be cancelled.");
       const [tier] = await tx.select({ pricePaise: ticketTypes.pricePaise }).from(ticketTypes).where(eq(ticketTypes.id, row.ticketTypeId));
-      // ponytail: a paid ticket isn't cancelled by its holder here; asking for a refund comes with the refund requests queue.
+      // A paid ticket's holder asks for a refund instead (payments/refund-requests.ts).
       if (tier!.pricePaise > 0) return fail(c, 409, "notFree", "A paid ticket is refunded, not cancelled.");
       // ponytail: qr and code stay on the row (unique, so never reused); the scan slice must check status, not just find
       // the token, so a cancelled ticket's QR is refused at the gate.

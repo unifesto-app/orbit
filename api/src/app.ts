@@ -21,6 +21,7 @@ import { bookingsRoutes } from "./bookings.ts";
 import { paymentsRoutes } from "./payments/routes.ts";
 import { moneyRoutes } from "./payments/galaxy.ts";
 import { hostMoneyRoutes } from "./payments/host.ts";
+import { refundRequestsRoutes } from "./payments/refund-requests.ts";
 import { checkInRoutes } from "./checkin.ts";
 import { slotsRoutes } from "./slots/routes.ts";
 import { hostsRoutes } from "./hosts/routes.ts";
@@ -74,6 +75,7 @@ export function createApp(deps?: Deps) {
     app.route("/", paymentsRoutes(deps));
     app.route("/", moneyRoutes(deps));
     app.route("/", hostMoneyRoutes(deps));
+    app.route("/", refundRequestsRoutes(deps));
     app.route("/", checkInRoutes(deps));
     app.route("/", slotsRoutes(deps));
     app.route("/", galaxyVenuesRoutes(deps));
