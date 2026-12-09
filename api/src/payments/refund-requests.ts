@@ -245,7 +245,9 @@ export function refundRequestsRoutes({ db, secret, notify, razorpay: rz, now = D
       if (verdict === "approve" && !rz) return off(c);
       const userId = c.var.user.id;
       const done = await db.transaction(async (tx) => {
-        // The seat again under the host's shared lock, host first as everywhere: an Admin removed meanwhile doesn't answer.
+        // The seat again, under the host's shared lock as PATCH reads it: an Admin removed since the first read doesn't answer.
+        // ponytail: a removal landing while answer() waits on the ticket's locks still slips by; a seat lock would cycle with a
+        // removal that suspends the host.
         await tx.select({ id: hosts.id }).from(hosts).where(eq(hosts.id, t.host.id)).for("share");
         const [seat] = await tx
           .select({ id: teamRoles.id })
