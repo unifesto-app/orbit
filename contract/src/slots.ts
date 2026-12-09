@@ -65,8 +65,30 @@ export const EditStation = z
   .refine(cheaper, { message: CHEAPER, path: ["offPeak"] });
 export type EditStation = z.infer<typeof EditStation>;
 
-export const WalkIn = z.object({ stationId: z.uuid(), hours: z.number().int().min(1).max(14), count: z.number().int().min(1).max(200) });
+// A walk-in runs in half hours (the API refuses a half on a station whose step is an hour). Co-op is one station shared
+// by two, so its count is 1.
+const COOP_ONE = { message: "Co-op is one station.", path: ["coop"] };
+const coopOne = (w: { coop?: boolean; count: number }) => !w.coop || w.count === 1;
+const walkInHours = z.number().min(0.5).max(14).multipleOf(0.5);
+const walkInCount = z.number().int().min(1).max(200);
+// `pricePaise`: the amount the sheet showed (older apps omit it); a different one now is refused, so the cash kept is
+// what Desk was shown.
+export const WalkIn = z
+  .object({ stationId: z.uuid(), hours: walkInHours, count: walkInCount, coop: z.boolean().optional(), pricePaise: z.number().int().min(0).optional() })
+  .refine(coopOne, COOP_ONE);
 export type WalkIn = z.infer<typeof WalkIn>;
+// GET /venues/:hostId/walk-ins/price: what the counter takes for that walk-in now, before the tap. As WalkIn, from the
+// query string.
+export const WalkInPriceQuery = z
+  .object({
+    stationId: z.uuid(),
+    hours: z.coerce.number().pipe(walkInHours),
+    count: z.coerce.number().pipe(walkInCount),
+    coop: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
+  })
+  .refine(coopOne, COOP_ONE);
+// `end`: when the walk-in would run to (short near closing, or for a tap late in a step), as the POST would store it.
+export type WalkInPrice = { pricePaise: number; end: string };
 export const FreeOne = z.object({ stationId: z.uuid() });
 export type FreeOne = z.infer<typeof FreeOne>;
 export const NewBlock = z.object({

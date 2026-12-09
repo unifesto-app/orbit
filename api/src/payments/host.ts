@@ -7,10 +7,10 @@ import { auditLog, events, payoutAccounts, payouts, users, venues } from "../db/
 import { type Env, fail, invalid, parse, signedIn } from "../http.ts";
 import { adminsOf, changeable, holdersOf, onHost, teamOf, tell, tellQueue } from "../roles/access.ts";
 import { agreementOf } from "../sign/routes.ts";
-import { askPayout, earningsOf, venueEarningsOf, WAIT } from "./galaxy.ts";
+import { askPayout, earningsOf, venueMoneyOf, WAIT } from "./galaxy.ts";
 
 // A host's own money (Money flow: Your earnings, Bank account and payouts; X4), for its Admins in Event Partner and Play
-// Partner: the numbers worked out on the server (earningsOf, venueEarningsOf), asking for a payout, and where Orbit
+// Partner: the numbers worked out on the server (earningsOf, venueMoneyOf), asking for a payout, and where Orbit
 // pays. Anyone else gets the same 404 as PATCH /hosts/:id. A bank account goes back masked (the bank's name and the
 // last 4): the number and the UPI ID are for Galaxy's Money holders alone, and never logged.
 
@@ -36,8 +36,8 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
   const tellMoney = async (action: string, reason: string, by: string) =>
     tell(notify, await holdersOf(db, ["payout-accounts"], at()), "staffRiskyAction", { action, reason, by });
 
-  // GET /hosts/:id/money: the fee plan, the account (masked), each event's earnings, a Venue's slot money, and the
-  // last 100 payouts.
+  // GET /hosts/:id/money: the fee plan, the account (masked), each event's earnings, a Venue's slot money (by day, and
+  // its counter's cash this week), and the last 100 payouts.
   app.get("/hosts/:id/money", auth, async (c) => {
     const host = await adminOf(c);
     if (!host) return nothing(c);
@@ -61,7 +61,7 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
         // Below 0 when refunds came after an ask; the host sees nothing to ask for, not a debt.
         return { ...e, eventId: e.eventId!, eventTitle: e.eventTitle!, availablePaise: Math.max(0, e.availablePaise), endsAt: end?.toISOString() ?? null, opensAt: end ? new Date(end.getTime() + WAIT).toISOString() : null };
       }),
-      venue: venue ? await venueEarningsOf(db, host.id, now()).then((v) => ({ ...v, availablePaise: Math.max(0, v.availablePaise) })) : null,
+      venue: venue ? await venueMoneyOf(db, host.id, now()).then((v) => ({ ...v, availablePaise: Math.max(0, v.availablePaise) })) : null,
       payouts: rows.map(({ o, eventTitle }) => ({
         // A cancel's reason is written for the host; any other is staff's note.
         id: o.id, eventId: o.eventId, eventTitle, amountPaise: o.amountPaise, status: o.status, utr: o.utr, reason: o.status === "cancelled" ? o.reason : null,
