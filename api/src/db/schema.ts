@@ -1194,6 +1194,7 @@ export const refundRequests = pgTable(
     // Answered all at once: who, as what and when, or none of it while open.
     check("refund_requests_decided", sql`(${t.status} = 'open') = (${t.decidedAt} is null) and (${t.decidedAt} is null) = (${t.decidedAs} is null)`),
     check("refund_requests_refund_if_approved", sql`(${t.refundId} is not null) = (${t.status} = 'approved')`),
+    check("refund_requests_declined_why", sql`${t.status} <> 'declined' or ${t.answer} is not null`), // the buyer reads why
     index().on(t.eventId, t.status),
     index().on(t.status, t.createdAt),
   ],

@@ -17,7 +17,8 @@ CREATE TABLE "refund_requests" (
 	CONSTRAINT "refund_requests_amount_positive" CHECK ("refund_requests"."amount_paise" > 0),
 	CONSTRAINT "refund_requests_status" CHECK ("refund_requests"."status" in ('open', 'approved', 'declined')),
 	CONSTRAINT "refund_requests_decided" CHECK (("refund_requests"."status" = 'open') = ("refund_requests"."decided_at" is null) and ("refund_requests"."decided_at" is null) = ("refund_requests"."decided_as" is null)),
-	CONSTRAINT "refund_requests_refund_if_approved" CHECK (("refund_requests"."refund_id" is not null) = ("refund_requests"."status" = 'approved'))
+	CONSTRAINT "refund_requests_refund_if_approved" CHECK (("refund_requests"."refund_id" is not null) = ("refund_requests"."status" = 'approved')),
+	CONSTRAINT "refund_requests_declined_why" CHECK ("refund_requests"."status" <> 'declined' or "refund_requests"."answer" is not null)
 );
 --> statement-breakpoint
 ALTER TABLE "refund_requests" ADD CONSTRAINT "refund_requests_booking_id_bookings_id_fk" FOREIGN KEY ("booking_id") REFERENCES "public"."bookings"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint

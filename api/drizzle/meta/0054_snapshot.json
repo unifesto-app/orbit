@@ -1,5 +1,5 @@
 {
-  "id": "7f8adc0f-2714-43fa-8ce7-da550f94d7f6",
+  "id": "321ac588-d411-46ab-bead-ba2ee4a4a245",
   "prevId": "44406b0d-9b96-4595-b956-f56f9a58fd77",
   "version": "7",
   "dialect": "postgresql",
@@ -5669,6 +5669,10 @@
         "refund_requests_refund_if_approved": {
           "name": "refund_requests_refund_if_approved",
           "value": "(\"refund_requests\".\"refund_id\" is not null) = (\"refund_requests\".\"status\" = 'approved')"
+        },
+        "refund_requests_declined_why": {
+          "name": "refund_requests_declined_why",
+          "value": "\"refund_requests\".\"status\" <> 'declined' or \"refund_requests\".\"answer\" is not null"
         }
       },
       "isRLSEnabled": false

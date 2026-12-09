@@ -6,7 +6,7 @@ import sharp from "sharp";
 import type { RefundAsk } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
 import { seatsTaken } from "../bookings.ts";
-import { auditLog, bookings, hosts, payments, refundRequests, refunds, staffGrants } from "../db/schema.ts";
+import { auditLog, bookings, hosts, payments, refundRequests, refunds, staffGrants, teamRoles } from "../db/schema.ts";
 import { earningsOf } from "./galaxy.ts";
 import { decides, hostUntil } from "./refund-requests.ts";
 import { razorpay, type RzPayment, type RzRefund } from "./razorpay.ts";
@@ -151,6 +151,13 @@ test("who decides: the host's Admins in the window, Orbit after 3 days of silenc
   const [mine] = await listOf(a, e.hostId);
   assert.deepEqual([mine!.decides, mine!.status, mine!.buyerName, mine!.reason, mine!.eventTitle], ["host", "open", "Riya Kapoor", "I can't make it that day", "Open Mic Night"]);
   assert.equal((await as(crew)("GET", `/hosts/${e.hostId}/refund-requests`)).status, 404);
+  // Crew on the host, and an Admin of another host (through their own host's path), get the same 404.
+  const at = new Date(t.now());
+  await t.db.insert(teamRoles).values({ hostId: e.hostId, role: "crew", contact: "crew@example.com", userId: crew.me.id, addedBy: a.me.id, addedAt: at, acceptedAt: at, startedAt: at });
+  assert.equal((await as(crew)("GET", `/hosts/${e.hostId}/refund-requests`)).status, 404);
+  assert.equal((await as(crew)("POST", `/hosts/${e.hostId}/refund-requests/${mine!.id}/approve`, {})).status, 404);
+  const o = await join(), other = await publish(o);
+  assert.equal((await as(o)("POST", `/hosts/${other.hostId}/refund-requests/${mine!.id}/approve`, {})).status, 404);
   assert.ok(!((await as(s)("GET", "/galaxy/money/refund-requests")).body as RefundAsk[]).some((x) => x.id === mine!.id));
   assert.equal((await as(b)("GET", "/galaxy/money/refund-requests")).status, 404);
   const early = await as(s)("POST", `/galaxy/money/refund-requests/${mine!.id}/approve`, { reason: "Asked for" });
@@ -248,8 +255,8 @@ test("decline: the buyer reads why, the ticket stands, no money moves; that tick
   const mine = (await as(b)("GET", `/me/tickets/${bookingId}`)).body.refundAsk;
   assert.deepEqual([mine.status, mine.answer], ["declined", "The show is still on"]);
   assert.equal((await ask(b, bookingId)).body.error, "asked");
-  const [{ action }] = (await t.db.select().from(auditLog).where(eq(auditLog.targetUser, b.me.id))) as [{ action: string }];
-  assert.equal(action, "refunds.decline");
+  const logged = await t.db.select().from(auditLog).where(eq(auditLog.targetUser, b.me.id));
+  assert.deepEqual(logged.map((l) => l.action), ["refunds.decline"]);
 });
 
 test("a checked-in ticket isn't approved; the event cancelled first closes the ask; approve racing the cancel refunds once", async () => {
@@ -311,6 +318,17 @@ test("the fee in the price: the price less the fee in it comes back; an unanswer
   assert.equal((await as(a)("POST", `/hosts/${e.hostId}/archive`)).body.error, "busy");
   const past = (await as(a)("GET", `/hosts/${e.hostId}/events`)).body.past as { id: string; refundsOpen: number }[];
   assert.equal(past.find((r) => r.id === e.id)!.refundsOpen, 1);
+  // Over now, so Orbit can only decline it (the host may already be paid); that frees the closing.
+  const s = await join();
+  await give(s);
+  const open = ((await as(s)("GET", "/galaxy/money/refund-requests")).body as RefundAsk[]).find((x) => x.bookingId === bookingId);
+  const late = await as(s)("POST", `/galaxy/money/refund-requests/${open!.id}/approve`, { reason: "Asked before" });
+  assert.deepEqual([late.status, late.body.error], [409, "ended"]);
+  const no = await as(s)("POST", `/galaxy/money/refund-requests/${open!.id}/decline`, { reason: "The event has happened" });
+  assert.deepEqual([no.status, no.body.status, no.body.decidedAs], [200, "declined", "orbit"]);
+  assert.equal(told("refundDeclined", b.me.id).at(-1)!.data!.reason, "The event has happened");
+  assert.equal((await refundsOn(p.id)).length, 0);
+  assert.deepEqual([(await as(a)("GET", `/hosts/${e.hostId}/closing`)).body.refunds], [0]);
   // Asking after the start is refused.
   const c = await join();
   const later = await publish(a, { startIn: HOUR, on: e.hostId });

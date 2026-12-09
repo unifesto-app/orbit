@@ -1,12 +1,13 @@
-import { and, asc, desc, eq, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { ApproveRefund, AskRefund, askStatus, type BookingStatus, MoneyReason, type RefundAsk, type TicketRefundAsk } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
-import { auditLog, bookings, events, hosts, payments, refundRequests, ticketTypes, users } from "../db/schema.ts";
+import { auditLog, bookings, events, hosts, payments, refundRequests, teamRoles, ticketTypes, users } from "../db/schema.ts";
 import { fail, invalid, isUuid, type Notify, parse, signedIn, type Tx } from "../http.ts";
 import { adminsOf, holdersOf, onHost, requirePage, type StaffEnv, teamOf, tell } from "../roles/access.ts";
+import { stageOf } from "../events/rules.ts";
 import { mine } from "../saves.ts";
 import { refundsOf, saleMoney } from "./galaxy.ts";
 import { askedBack, autoRefund, sendRefund } from "./routes.ts";
@@ -109,14 +110,16 @@ async function answer(
     .innerJoin(events, eq(events.id, refundRequests.eventId))
     .where(eq(refundRequests.id, id));
   if (!seen || (who.hostId && seen.hostId !== who.hostId)) return { no: [404, "notFound", "There's nothing here."] };
-  await tx.select({ id: users.id }).from(users).where(eq(users.id, seen.buyerId)).for("update");
+  // No key update: it still waits for mine() and account deletion, but not for a webhook writing the buyer's inbox while
+  // it holds their payment (a key share), which would wait on this in turn.
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, seen.buyerId)).for("no key update");
   const [bk] = await tx.select().from(bookings).where(eq(bookings.id, seen.bookingId)).for("update");
   const [p] = await tx.select().from(payments).where(eq(payments.id, seen.paymentId)).for("update");
   const [r] = await tx.select().from(refundRequests).where(eq(refundRequests.id, id)).for("update");
   if (r!.status !== "open") return { no: [409, "answered", "This ask has already been answered."] };
   if (bk!.status !== "confirmed") return { no: [409, "closed", "This ticket was cancelled or refunded another way, so there's nothing to answer."] };
   const [e] = await tx
-    .select({ title: events.title, startsAt: events.startsAt, hostStatus: hosts.status })
+    .select({ title: events.title, status: events.status, startsAt: events.startsAt, endsAt: events.endsAt, hostStatus: hosts.status })
     .from(events)
     .innerJoin(hosts, eq(hosts.id, events.hostId))
     .where(eq(events.id, r!.eventId));
@@ -129,6 +132,8 @@ async function answer(
   let amount = r!.amountPaise;
   if (verdict === "approved") {
     if (bk!.admitted > 0) return { no: [409, "checkedIn", "They've checked in, so this ticket can't be refunded."] };
+    // Once it's over the host may have been paid for it: decline, and a staff refund from the booking stays for the rare case.
+    if (stageOf(e!, now) === "past") return { no: [409, "ended", "The event is over, so this ask can only be declined."] };
     // A confirmed paid ticket's payment is paid: a staff refund of all that's left cancels the booking with it.
     if (p!.status !== "paid" || !p!.razorpayPaymentId) return { no: [409, "closed", "This ticket was cancelled or refunded another way, so there's nothing to answer."] };
     amount = backOf(p!, await askedBack(tx, p!));
@@ -163,8 +168,10 @@ export function refundRequestsRoutes({ db, secret, notify, razorpay: rz, now = D
 
   // POST /me/tickets/:id/refund-request {reason}: the holder's own paid ticket, still confirmed, nobody on it in, before
   // the event starts. One ask a ticket: a retry of an open one gets it back (200), one answered isn't asked again.
-  // Locks: the person (mine), then the ticket, as its cancel takes them, so an event's cancel or a check-in at the same
-  // moment is waited for and refused on, or waits for this.
+  // Locks: the person (mine), the event and host shared, then the ticket, as booking takes them: an event's cancel holds
+  // the event and then the tickets, so this waits for it whole, or it waits for this. A check-in waits on the ticket.
+  // ponytail: mine() holds the person for update, so a webhook holding this ticket's payment and writing its buyer's inbox
+  // at the same moment can deadlock with the ask's insert; Postgres aborts one (40P01), as galaxy.ts's booking cancel notes.
   app.post("/me/tickets/:id/refund-request", cap, auth, async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return nothing(c);
@@ -172,19 +179,22 @@ export function refundRequestsRoutes({ db, secret, notify, razorpay: rz, now = D
     if (!b) return invalid(c);
     const userId = c.var.user.id;
     const done = await mine(db, c, userId, async (tx) => {
-      const [bk] = await tx.select().from(bookings).where(and(eq(bookings.id, id), eq(bookings.userId, userId))).for("update");
-      if (!bk) return nothing(c);
-      const [had] = await tx.select().from(refundRequests).where(eq(refundRequests.bookingId, bk.id));
-      if (had) return askStatus(had.status, bk.status) === "open" ? { ask: had, bk, fresh: null } : fail(c, 409, "asked", "You've already asked for a refund on this ticket.");
-      if (bk.status !== "confirmed") return fail(c, 409, "notNow", "This ticket is already cancelled.");
-      if (bk.admitted > 0) return fail(c, 409, "checkedIn", "You've checked in, so this ticket can't be refunded.");
+      // A booking's event never changes, so it's read unlocked to lock the event first.
+      const [seen] = await tx.select({ eventId: bookings.eventId }).from(bookings).where(and(eq(bookings.id, id), eq(bookings.userId, userId)));
+      if (!seen) return nothing(c);
       const e = (
         await tx
           .select({ title: events.title, status: events.status, startsAt: events.startsAt, hostId: events.hostId, hostStatus: hosts.status })
           .from(events)
           .innerJoin(hosts, eq(hosts.id, events.hostId))
-          .where(eq(events.id, bk.eventId))
+          .where(eq(events.id, seen.eventId))
+          .for("share", { of: [events, hosts] })
       )[0]!;
+      const bk = (await tx.select().from(bookings).where(eq(bookings.id, id)).for("update"))[0]!;
+      const [had] = await tx.select().from(refundRequests).where(eq(refundRequests.bookingId, bk.id));
+      if (had) return askStatus(had.status, bk.status) === "open" ? { ask: had, bk, fresh: null } : fail(c, 409, "asked", "You've already asked for a refund on this ticket.");
+      if (bk.status !== "confirmed") return fail(c, 409, "notNow", "This ticket is already cancelled.");
+      if (bk.admitted > 0) return fail(c, 409, "checkedIn", "You've checked in, so this ticket can't be refunded.");
       if (e.status !== "published" || !e.startsAt || e.startsAt.getTime() <= now()) return fail(c, 409, "started", "The event has started, so a refund can't be asked for now.");
       const [p] = await tx.select().from(payments).where(and(eq(payments.bookingId, bk.id), eq(payments.status, "paid")));
       if (!p?.razorpayPaymentId) return fail(c, 409, "notPaid", "This ticket wasn't paid for in Orbit, so there's nothing to refund.");
@@ -235,6 +245,13 @@ export function refundRequestsRoutes({ db, secret, notify, razorpay: rz, now = D
       if (verdict === "approve" && !rz) return off(c);
       const userId = c.var.user.id;
       const done = await db.transaction(async (tx) => {
+        // The seat again under the host's shared lock, host first as everywhere: an Admin removed meanwhile doesn't answer.
+        await tx.select({ id: hosts.id }).from(hosts).where(eq(hosts.id, t.host.id)).for("share");
+        const [seat] = await tx
+          .select({ id: teamRoles.id })
+          .from(teamRoles)
+          .where(and(eq(teamRoles.hostId, t.host.id), eq(teamRoles.userId, userId), eq(teamRoles.role, "admin"), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt)));
+        if (!seat) return { no: [404, "notFound", "There's nothing here."] } satisfies No;
         const a = await answer(tx, notify, rid, as, b.reason ?? null, { userId, as: "host", hostId: t.host.id }, now());
         if ("no" in a) return a;
         await tx.insert(auditLog).values({

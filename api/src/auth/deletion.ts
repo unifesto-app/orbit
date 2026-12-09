@@ -1,7 +1,7 @@
 import { and, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { Db } from "../db/index.ts";
-import { activity, askLog, bookings, deliveries, eventInterests, eventRequests, events, follows, hosts, identities, inboxItems, listEvents, lists, notificationPrefs, passkeys, payments, reports, roomMembers, saves, signatures, supportThreads, pmActivity, sessions, slotAlerts, stationClaims, staffGrants, staffInvites, teamRoles, userBlocks, users } from "../db/schema.ts";
+import { activity, askLog, bookings, deliveries, eventInterests, eventRequests, events, follows, hosts, identities, inboxItems, listEvents, lists, notificationPrefs, passkeys, payments, refundRequests, reports, roomMembers, saves, signatures, supportThreads, pmActivity, sessions, slotAlerts, stationClaims, staffGrants, staffInvites, teamRoles, userBlocks, users } from "../db/schema.ts";
 import { refundPaid } from "../payments/routes.ts";
 import { type Env, fail, type Notify, signedIn } from "../http.ts";
 import { drop, type Media } from "../media.ts";
@@ -150,6 +150,8 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
         await tx.update(eventRequests).set({ note: null }).where(eq(eventRequests.userId, u.id));
         // Reports they sent stay for staff, without their free text.
         await tx.update(reports).set({ note: null }).where(eq(reports.userId, u.id));
+        // Refund asks stay with the money (refund-requests.ts), without their words: hosts' Admins read them.
+        await tx.update(refundRequests).set({ reason: "" }).where(inArray(refundRequests.bookingId, tx.select({ id: bookings.id }).from(bookings).where(eq(bookings.userId, u.id))));
         await tx.delete(supportThreads).where(eq(supportThreads.userId, u.id)); // their support threads, messages and all
         await tx.delete(activity).where(eq(activity.userId, u.id)); // analytics rows go with the account (owner, 19 Nov 2026)
         await tx.delete(askLog).where(eq(askLog.userId, u.id)); // what they asked Ask Orbit
