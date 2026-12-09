@@ -187,7 +187,7 @@ type Pot = { eventId: string | null; availablePaise: number };
 
 // An event host's events one ask can take from (B8): ended 3 days ago (WAIT) and with no ask open, oldest end first,
 // each with what's available (none: no sales). `lock`: their rows, in id order, as an event's own ask locks its one, so
-// two asks never take the same money; the caller holds the host's lock first, as event routes take host then event.
+// two asks never take the same money; the caller holds the host shared first, as the host's event routes do.
 // ponytail: tallies every sale of the host's ready events on each read; per-event totals as rows when hosts have hundreds.
 export async function readyEvents(db: Db | Tx, hostId: string, now: number, lock = false): Promise<(Pot & { eventId: string })[]> {
   const q = db.select({ id: events.id, endsAt: events.endsAt }).from(events).where(and(eq(events.hostId, hostId), lte(events.endsAt, new Date(now - WAIT)))).orderBy(events.id);
@@ -223,9 +223,9 @@ export function spread(pots: Pot[], amountPaise: number): Pot[] | null {
 
 type No = { no: [400 | 404 | 409, string, string, object?] };
 // A payout asked for: an event's (`eventId`), a Venue's slot money (`hostId` alone), or a host Admin's one ask across an
-// event host's ready events (`hostId` alone, B8), one payout per event, oldest first. Serialised by the row lock of the
-// event, or of the host (and then each ready event) with no event, so two asks never both take what's available. Staff
-// (Galaxy) may ask any time for up to what's available. A host's Admin (`fromHost`, with the host's id) asks only for its
+// event host's ready events (`hostId` alone, B8), one payout per event, oldest first. Serialised by row locks, so two
+// asks never both take what's available: an event's ask by the event's, slot money by its host's, and one across events
+// by each ready event's. Staff (Galaxy) may ask any time for up to what's available. A host's Admin (`fromHost`, with the host's id) asks only for its
 // own, while the host is live or paused, once the account is verified: for an event 3 days after its scheduled end and
 // while no other ask for it is open, across events for those (Q2: no weekly limit), and for slot money at most once a
 // week. Answers the payouts made, in the pots' order.
@@ -233,6 +233,16 @@ export async function askPayout(
   tx: Tx, b: { eventId?: string; hostId?: string; amountPaise: number; reason?: string }, who: { id: string; fromHost: boolean }, now: number,
 ): Promise<(typeof payouts.$inferSelect)[] | No> {
   const at = new Date(now);
+  // Slot money (staff's ask with no event, or a Venue Admin's): its pot is the host's, so the host's lock, no key update,
+  // queues its asks. A host's other asks take their host shared, as its event routes and a booking's seat check do; the
+  // seat check takes the event first, so anything stronger here would deadlock with it. Either way, read again under the
+  // lock: archiving, which waits on open asks, may have landed since the route looked.
+  const slots = !b.eventId && (!who.fromHost || (await tx.select({ kind: hosts.kind }).from(hosts).where(eq(hosts.id, b.hostId!)))[0]?.kind === "venue");
+  if (slots || who.fromHost) {
+    const [h] = await tx.select().from(hosts).where(eq(hosts.id, b.hostId!)).for(slots ? "no key update" : "share");
+    if (!h) return { no: [404, "notFound", "There's nothing here."] };
+    if (who.fromHost && !changeable(h)) return { no: [409, "hostClosed", "This host can't ask for payouts right now."] };
+  }
   let hostId: string, pots: Pot[];
   if (b.eventId) {
     const [e] = await tx.select({ id: events.id, hostId: events.hostId, endsAt: events.endsAt }).from(events).where(eq(events.id, b.eventId)).for("update");
@@ -245,26 +255,20 @@ export async function askPayout(
     }
     hostId = e.hostId;
     pots = [{ eventId: e.id, availablePaise: (await earningsOf(tx, { eventIds: [e.id] }, at))[0]?.availablePaise ?? 0 }];
+  } else if (slots) {
+    hostId = b.hostId!;
+    const v = await venueEarningsOf(tx, hostId, now);
+    if (who.fromHost && v.nextAskAt) return { no: [409, "weekly", `You can ask once a week. Your next ask is from ${indiaDay(Date.parse(v.nextAskAt))}.`] };
+    pots = [{ eventId: null, availablePaise: v.availablePaise }];
   } else {
-    // No key update: enough to serialise asks, without holding up rows that point at the host.
-    const [h] = await tx.select().from(hosts).where(eq(hosts.id, b.hostId!)).for("no key update");
-    if (!h) return { no: [404, "notFound", "There's nothing here."] };
-    // Read again under the lock: archiving (which waits on open asks) may have landed since the route looked.
-    if (who.fromHost && !changeable(h)) return { no: [409, "hostClosed", "This host can't ask for payouts right now."] };
-    hostId = h.id;
-    if (who.fromHost && h.kind !== "venue") {
-      pots = await readyEvents(tx, h.id, now, true);
-      if (!askable(pots)) return { no: [409, "nothingReady", "Nothing is ready to ask for. An event's money is ready 3 days after it ends; one already asked for is paid first."] };
-    } else {
-      const v = await venueEarningsOf(tx, h.id, now);
-      if (who.fromHost && v.nextAskAt) return { no: [409, "weekly", `You can ask once a week. Your next ask is from ${indiaDay(Date.parse(v.nextAskAt))}.`] };
-      pots = [{ eventId: null, availablePaise: v.availablePaise }];
-    }
+    hostId = b.hostId!;
+    pots = await readyEvents(tx, hostId, now, true);
   }
   if (who.fromHost) {
     const [a] = await tx.select({ state: payoutAccounts.state }).from(payoutAccounts).where(eq(payoutAccounts.hostId, hostId));
     if (a?.state !== "verified") return { no: [409, "accountNotVerified", a ? "Orbit pays once your bank account is verified." : "Add where you get paid first."] };
   }
+  if (!b.eventId && !slots && !askable(pots)) return { no: [409, "nothingReady", "Nothing is ready to ask for. An event's money is ready 3 days after it ends; one already asked for is paid first."] };
   const parts = spread(pots, b.amountPaise);
   if (!parts) {
     const left = askable(pots);

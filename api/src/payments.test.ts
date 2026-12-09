@@ -8,7 +8,7 @@ import { runDeletions } from "./auth/deletion.ts";
 import { testApp } from "./testkit.ts";
 import { auditLog, bookings, documents, events, failedWebhooks, hosts, inboxItems, payoutAccounts, payments, payouts, razorpayEvents, refunds, signatures, staffGrants, stationClaims, stations, teamRoles, users } from "./db/schema.ts";
 import { galaxyEventsRoutes } from "./events/galaxy.ts";
-import { askable, earningsOf, moneyRoutes, spread, venueEarningsOf } from "./payments/galaxy.ts";
+import { askable, askPayout, earningsOf, moneyRoutes, spread, venueEarningsOf } from "./payments/galaxy.ts";
 import { paymentsRoutes, pollPayments, sendRefund } from "./payments/routes.ts";
 import { razorpay, type RzPayment, type RzRefund } from "./payments/razorpay.ts";
 
@@ -1652,8 +1652,10 @@ test("one ask across events: nothing ready, the bank first, oldest first in one 
   await account(h, "checking");
   const ask = (amountPaise: number) => as(a)("POST", `/hosts/${h}/payouts`, { amountPaise });
 
-  // None has ended 3 days ago.
+  // The bank first, as for an event's own ask; then none has ended 3 days ago.
   assert.equal((await moneyOf(a, h)).readyPaise, 0);
+  assert.equal((await ask(100)).body.error, "accountNotVerified");
+  await t.db.update(payoutAccounts).set({ state: "verified" }).where(eq(payoutAccounts.hostId, h));
   const early = await ask(100);
   assert.deepEqual([early.status, early.body.error], [409, "nothingReady"]);
 
@@ -1663,8 +1665,6 @@ test("one ask across events: nothing ready, the bank first, oldest first in one 
   const each = m.events.find((x: { eventId: string }) => x.eventId === first!.id).availablePaise;
   assert.equal(each, 117_600);
   assert.equal(m.readyPaise, 2 * each);
-  assert.equal((await ask(100)).body.error, "accountNotVerified");
-  await t.db.update(payoutAccounts).set({ state: "verified" }).where(eq(payoutAccounts.hostId, h));
 
   // An event with its own ask open is left out.
   const own = await as(a)("POST", `/hosts/${h}/payouts`, { eventId: second!.id, amountPaise: 100 });
@@ -1705,7 +1705,7 @@ test("one ask across events: nothing ready, the bank first, oldest first in one 
   assert.ok(told.includes(`${named!.name} asked for a payout of ₹1,176 for Open Mic Night.`));
 });
 
-test("one ask across events: two at once take the money once; with an event's own ask at once, no event is asked for past what it has", async () => {
+test("one ask across events: two at once take the money once; with Galaxy paying an event, or the host asking for one, at once, no event is asked for past what it has", async () => {
   const a = await join(), b = await join(), boss = await join();
   await give(boss, "money");
   const [first, second] = await hostWithEvents(a, b, 2);
@@ -1731,4 +1731,27 @@ test("one ask across events: two at once take the money once; with an event's ow
   for (const e of [first!, second!]) assert.ok((await earnedOn(boss, e.id)).availablePaise >= 0);
   const open = await t.db.select().from(payouts).where(and(eq(payouts.hostId, h), eq(payouts.status, "requested")));
   assert.equal(open.reduce((n, p) => n + p.amountPaise, 0), s!.status === 201 ? all / 2 : all);
+  for (const p of open) assert.equal((await as(boss)("POST", `/galaxy/money/payouts/${p.id}/cancel`, { reason: "Race test" })).status, 200);
+
+  // The host asking for the oldest event's money and across both, at once: the other refused (askOpen, or tooMuch).
+  const [one, both] = await Promise.all([
+    as(a)("POST", `/hosts/${h}/payouts`, { eventId: first!.id, amountPaise: 100 }),
+    as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: all }),
+  ]);
+  assert.deepEqual(one!.status === 201 ? [both!.status, both!.body.error] : [one!.status, one!.body.error], one!.status === 201 ? [400, "tooMuch"] : [409, "askOpen"]);
+  assert.equal([one!.status, both!.status].filter((x) => x === 201).length, 1);
+  for (const e of [first!, second!]) assert.ok((await earnedOn(boss, e.id)).availablePaise >= 0);
+});
+
+test("a host's own ask reads its host again under the lock: archived since the route looked, every kind of ask is refused", async () => {
+  const a = await join(), b = await join();
+  const [e] = await hostWithEvents(a, b, 1);
+  await account(e!.hostId);
+  t.tick(3 * DAY + 2 * HOUR + MIN);
+  await t.db.update(hosts).set({ status: "archived" }).where(eq(hosts.id, e!.hostId));
+  for (const ask of [{ amountPaise: 100 }, { eventId: e!.id, amountPaise: 100 }]) {
+    const r = await t.db.transaction((tx) => askPayout(tx, { ...ask, hostId: e!.hostId }, { id: a.me.id, fromHost: true }, t.now()));
+    assert.deepEqual("no" in r ? r.no.slice(0, 2) : r, [409, "hostClosed"]);
+  }
+  assert.equal((await t.db.select().from(payouts).where(eq(payouts.hostId, e!.hostId))).length, 0);
 });
