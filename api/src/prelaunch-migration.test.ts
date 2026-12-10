@@ -6,14 +6,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
+import { testDb } from "./testkit.ts";
 import { connect, migrateDb } from "./db/index.ts";
 
 // The waitlist merged into accounts by phone (Galaxy staff plan, "Interest → users"), run on waitlist rows of the old
 // shape: a live account's blank name and date of birth are filled and one already set is kept, `waitlisted_at` is set
 // on matches only (by phone, else by email for the first, email-only waitlist), and the table goes. Found by its name, so it still runs once renumbered at merge.
 test("the waitlist merges into matching accounts, then goes", async () => {
-  const url = process.env.TEST_DATABASE_URL ?? "postgres://localhost:5432/orbit_test";
-  if (!/_test(\?|$)/.test(url)) throw new Error("Tests empty their database, so its name must end in _test");
+  const { url, release } = await testDb();
   const { db, close } = connect(url);
   const dir = mkdtempSync(join(tmpdir(), "orbit-drizzle-"));
   try {
@@ -66,5 +66,6 @@ test("the waitlist merges into matching accounts, then goes", async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
     await close();
+    await release();
   }
 });
