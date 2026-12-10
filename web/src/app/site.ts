@@ -48,9 +48,11 @@ export const STORES = [
  *   deploy/Caddyfile's apple-app-site-association), except from heyorbit.in's own pages or a typed address.
  * - Android: Chrome opens Orbit through its heyorbit:// scheme if it's installed, else goes to Google Play (an intent:
  *   link). An in-app browser (Android WebView, "; wv)") may not know intent: links, so it gets Google Play's page.
- * - Anything else, an iPad on iPadOS 13 and later too (it says it's a Mac): null. */
+ * - Anything else, an iPad on iPadOS 13 and later too (it says it's a Mac), and search crawlers that say they're
+ *   phones (Googlebot, bingbot), so they read the page: null. */
 export function appLinkFor(userAgent: string | null): string | null {
   const ua = userAgent ?? "";
+  if (/Googlebot|bingbot/i.test(ua)) return null;
   if (/iPhone|iPad|iPod/.test(ua)) return STORES[0][2];
   if (/; wv\)/.test(ua)) return STORES[1][2];
   if (/Android/.test(ua)) return `intent:///#Intent;scheme=heyorbit;package=in.heyorbit.app;S.browser_fallback_url=${encodeURIComponent(STORES[1][2])};end`;

@@ -14,7 +14,6 @@ export async function proxy(req: NextRequest) {
     const to = appLinkFor(req.headers.get("user-agent"));
     const res = to ? new NextResponse(null, { status: 307, headers: { location: to } }) : NextResponse.next();
     res.headers.set("cache-control", "private, no-store");
-    res.headers.set("vary", "user-agent");
     return res;
   }
 
