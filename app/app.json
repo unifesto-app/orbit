@@ -54,7 +54,8 @@
       },
       "usesAppleSignIn": true,
       "associatedDomains": [
-        "webcredentials:heyorbit.in"
+        "webcredentials:heyorbit.in",
+        "applinks:heyorbit.in"
       ],
       "entitlements": {
         "com.apple.developer.devicecheck.appattest-environment": "production"
@@ -68,7 +69,24 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "heyorbit.in",
+              "path": "/app"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
     },
     "plugins": [
       "expo-router",

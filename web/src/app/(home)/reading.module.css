@@ -1,0 +1,70 @@
+/* The reading parts the five pages share (plan F48 W19; Terms board's .read, boards Take 1, 11 Dec 2026). Tokens only.
+   One breakpoint, 768. */
+
+/* The reading column */
+.read {
+  max-width: 680px;
+  font-size: 17px;
+  line-height: 1.65;
+}
+
+.read p,
+.read ul {
+  margin: 16px 0 0;
+}
+
+.read > :first-child {
+  margin-top: 0;
+}
+
+.read section {
+  margin-top: 56px;
+}
+
+.read h2 {
+  margin: 0;
+  font: var(--orbit-weight-headline) 28px / 1.2 var(--display);
+}
+
+/* Native disc markers: the boards' 6px dot and 14px gap come to the same 20px, and a list stays a list for screen
+   readers */
+.read ul {
+  padding-left: 20px;
+}
+
+.read li {
+  margin-top: 8px;
+}
+
+.read li::marker {
+  color: var(--orbit-lilac);
+}
+
+/* Links underlined in Lilac, and the same on hover (as on the boards). The class is repeated to outrank the shell's
+   `.shell a` and its hover rule, whose shorthand would turn the line Stone. */
+.read.read.read a:not(:global(.button)),
+.read.read.read a:not(:global(.button)):hover {
+  text-decoration: underline;
+  text-decoration-color: var(--orbit-lilac);
+  text-decoration-thickness: auto;
+  text-underline-offset: 4px;
+}
+
+/* A hairline; the page sets the spacing */
+.rule {
+  border-top: 1px solid var(--orbit-border);
+}
+
+@media (width < 768px) {
+  .read {
+    font-size: 16px;
+  }
+
+  .read section {
+    margin-top: 48px;
+  }
+
+  .read h2 {
+    font-size: 24px;
+  }
+}

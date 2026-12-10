@@ -6,7 +6,7 @@ import { now } from "../../(site)/event/[slug]/event";
 import { CANT, Results } from "../../(site)/explore/results";
 import { narrowed, type Params, readParams } from "../../(site)/explore/params";
 import { dateParts } from "../../format";
-import { Liquid } from "../hero";
+import { Band } from "../band";
 import { Tile } from "../play";
 import { Card } from "../week";
 import { City } from "./city";
@@ -50,14 +50,10 @@ export default async function ExploreNext({ searchParams }: PageProps<"/explore-
 
 function Top({ p }: { p: Params }) {
   return (
-    <div className={s.top}>
-      <Liquid className={s.liquid} />
-      <section className={s.head}>
-        <h1>Explore</h1>
-        <Typing p={p} />
-        <City p={p} />
-      </section>
-    </div>
+    <Band title="Explore" className={s.top}>
+      <Typing p={p} />
+      <City p={p} />
+    </Band>
   );
 }
 

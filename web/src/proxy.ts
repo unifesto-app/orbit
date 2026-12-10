@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { appLinkFor } from "./app/site";
 import { ACCESS, apiFetch, forget, keep, REFRESH, type Tokens } from "./session";
 
 // The Console's (console/src/proxy.ts), for the pages behind sign-in, /account and booking an event
@@ -7,6 +8,15 @@ import { ACCESS, apiFetch, forget, keep, REFRESH, type Tokens } from "./session"
 // set cookies: a page that renewed the refresh token couldn't keep the new one. Every other request skips this, so the
 // site's pages stay prerendered and cached at Cloudflare.
 export async function proxy(req: NextRequest) {
+  // heyorbit.in/app: a phone to the app or its store (site.ts), anything else to the page. Never cached anywhere, as the
+  // answer depends on the phone; the page's own response must not be cached by Cloudflare either (it isn't: no HTML is).
+  if (req.nextUrl.pathname === "/app") {
+    const to = appLinkFor(req.headers.get("user-agent"));
+    const res = to ? new NextResponse(null, { status: 307, headers: { location: to } }) : NextResponse.next();
+    res.headers.set("cache-control", "private, no-store");
+    return res;
+  }
+
   if (req.cookies.get(ACCESS)?.value) return NextResponse.next();
 
   const refresh = req.cookies.get(REFRESH)?.value;
@@ -38,6 +48,7 @@ export async function proxy(req: NextRequest) {
 
 export const config = {
   matcher: [
+    "/app",
     "/account",
     "/account/:path*",
     "/event/:slug/book",

@@ -1,0 +1,65 @@
+/* The page top (band.tsx; plan F48 W19, boards Take 1, 11 Dec 2026), lifted from W15's Explore. Tokens only. One
+   breakpoint, 768. Selectors stay single-class so a page's descendant selectors win. */
+
+.band {
+  position: relative;
+  isolation: isolate;
+}
+
+/* The hero's glass, reaching up behind the header by --home-head as the hero's does, anchored to the art's top so the
+   nav stays readable */
+.liquid {
+  position: absolute;
+  top: calc(-1 * var(--home-head, 84px));
+  left: 0;
+  z-index: -1;
+  display: block;
+  width: 100%;
+  height: calc(100% + var(--home-head, 84px));
+  object-fit: cover;
+  object-position: 50% 0;
+  -webkit-mask-image: linear-gradient(#000 55%, transparent);
+  mask-image: linear-gradient(#000 55%, transparent);
+}
+
+.head {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 48px clamp(20px, 5vw, 64px) 8px;
+}
+
+.title {
+  font: var(--orbit-weight-headline) 56px / 1.05 var(--display);
+}
+
+/* The Delete board's lead (Hosts narrows it to 28em) */
+.lead {
+  margin-top: 24px;
+  max-width: 34em;
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--orbit-text-2);
+}
+
+@media (width < 768px) {
+  .liquid {
+    top: calc(-1 * var(--home-head, 72px));
+    height: calc(100% + var(--home-head, 72px));
+    -webkit-mask-image: linear-gradient(#000 50%, transparent);
+    mask-image: linear-gradient(#000 50%, transparent);
+  }
+
+  .head {
+    padding: 24px 20px 8px;
+  }
+
+  .title {
+    font-size: 40px;
+    line-height: 1.06;
+  }
+
+  .lead {
+    margin-top: 16px;
+    font-size: 17px;
+  }
+}
