@@ -210,21 +210,17 @@
   color: var(--orbit-text-2);
 }
 
+/* The official store badges (W14, 11 Dec 2026), stacked beside the QR; each link hugs its own badge. */
 .stores {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 12px;
 }
 
-.store.store {
-  min-width: 176px;
-  min-height: 48px;
-  padding: 0 24px;
-  white-space: nowrap;
-}
-
-/* The phone board: the line, the art, the stores; the words' box steps aside so the three order freely. The art keeps
-   the board's width (390 less its sides), so the heart and the script stay by the ticket on a wider phone. */
+/* The phone board: the line, the art, the badges in a row (wrapping on the narrowest phones); the words' box steps
+   aside so the three order freely. The art keeps the board's width (390 less its sides), so the heart and the script
+   stay by the ticket on a wider phone. */
 @media (max-width: 767px) {
   .section {
     flex-direction: column;
@@ -263,17 +259,12 @@
   .stores {
     order: 4;
     flex-direction: row;
+    flex-wrap: wrap;
     margin-top: 16px;
   }
 
   .qr {
     display: none;
-  }
-
-  .store.store {
-    flex: 1;
-    min-width: 0;
-    padding: 0 12px;
   }
 
   .ticket {

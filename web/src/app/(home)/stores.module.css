@@ -1,0 +1,11 @@
+/* A store badge is its link: no line box under the art, so the link (and its focus ring) is the badge. */
+.badge {
+  display: block;
+  line-height: 0;
+}
+
+.badge img {
+  display: block;
+  height: 48px;
+  width: auto;
+}

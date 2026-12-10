@@ -35,7 +35,7 @@ export const FOOTER_LINKS = [
 export const COPYRIGHT = "© 2027 Unusual Studios Private Limited";
 
 // Where to get the Orbit app (owner, 29 Nov 2026: store badges, ready for launch). Both apps are in review, India only;
-// flip STORES_LIVE to true once both are released, and every footer shows these links. Home's app section shows
+// flip STORES_LIVE to true once both are released, and every footer shows their badges. Home's app section shows
 // them already (owner, 7 Dec 2026).
 export const STORES_LIVE = false;
 export const STORES = [

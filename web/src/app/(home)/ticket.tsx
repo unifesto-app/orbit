@@ -1,12 +1,14 @@
 import { qr, qrPath } from "@orbit/contract";
-import { SITE, STORES } from "../site";
+import { SITE } from "../site";
 import { lit } from "./defs";
+import { Stores } from "./stores";
 import s from "./ticket.module.css";
 
 // Your ticket lives in the app (Take 3 and Mobile boards, approved 10 Dec 2026): the ticket art beside the line, the QR
-// and both stores. The words come first, so they lead when the row wraps. A phone gets the line, the art, then the
-// stores side by side, and no QR (it is the phone). The stores show before they're live (owner, 7 Dec 2026). The ticket
-// names no date or neighbourhood (owner, Q11, 10 Dec 2026).
+// and both stores, as the official App Store and Google Play badges (W14, 11 Dec 2026). The words come first, so they
+// lead when the row wraps. A phone gets the line, the art, then the badges side by side, and no QR (it is the phone).
+// The stores show before they're live (owner, 7 Dec 2026). The ticket names no date or neighbourhood (owner, Q11,
+// 10 Dec 2026).
 
 const SHADOW = "#090811"; // the art's own: the ticket's shadow
 const shades = { "--shadow": SHADOW } as React.CSSProperties;
@@ -34,13 +36,7 @@ export function Ticket() {
             </svg>
             <figcaption>Scan to get the app</figcaption>
           </figure>
-          <div className={s.stores}>
-            {STORES.map(([name, , url]) => (
-              <a key={name} href={url} target="_blank" rel="noopener noreferrer" className={`button ${s.store}`}>
-                {name}
-              </a>
-            ))}
-          </div>
+          <Stores className={s.stores} />
         </div>
       </div>
       <div className={s.art} style={shades}>
