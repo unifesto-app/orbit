@@ -43,8 +43,8 @@ export async function Big() {
                   </span>
                 )}
               </span>
-              {/* Beside its title: alt "". */}
-              <Art e={e} alt="" className={s.art} />
+              {/* Beside its title: alt "". Below the fold: lazy. */}
+              <Art e={e} alt="" className={s.art} lazy />
             </Link>
           );
         })}
