@@ -10,7 +10,7 @@
     "dev": "node --experimental-strip-types --import ./src/instrument.ts --watch src/server.ts",
     "start": "node --experimental-strip-types --import ./src/instrument.ts src/server.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test --test-concurrency=1 'src/**/*.test.ts'",
+    "test": "node --experimental-strip-types --test --test-concurrency=4 'src/**/*.test.ts'",
     "build": "tsc --noEmit",
     "db:generate": "drizzle-kit generate"
   },
