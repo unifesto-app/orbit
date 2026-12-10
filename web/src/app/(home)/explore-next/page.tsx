@@ -1,9 +1,9 @@
 import { categories, type EventCard, eventStatus, isNews, MAX_QUERY, type PlaceCard, statusEvent, WHEN } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Fragment } from "react";
 import { now } from "../../(site)/event/[slug]/event";
-import { CANT, Results } from "../../(site)/explore/results";
 import { narrowed, type Params, readParams } from "../../(site)/explore/params";
 import { dateParts } from "../../format";
 import { Liquid } from "../hero";
@@ -13,11 +13,12 @@ import { City } from "./city";
 import { exploreData } from "./data";
 import { whenDates } from "./dates";
 import { href } from "./href";
+import { Failed, Narrowed, NothingOn } from "./states";
 import s from "./explore.module.css";
 
 // The new Explore (plan F48 W15; Explore and ExploreMobile boards, approved 11 Dec 2026), built at /explore-next in
 // Home's shell until it replaces /explore; kept out of search till then. The top (glass, search, city), the kinds and
-// When rows, then This weekend and Places to play, or today's result rows when anything narrows the list.
+// When rows, then This weekend and Places to play, or what the search found (states.tsx) when anything narrows the list.
 export const metadata: Metadata = { title: "Explore", robots: { index: false, follow: false } };
 
 // Lists and picked states come in the first HTML (no Suspense, no fallback that swaps): the page waits on searchParams
@@ -27,16 +28,16 @@ export const instant = false;
 
 export default async function ExploreNext({ searchParams }: PageProps<"/explore-next">) {
   const p = readParams(await searchParams);
-  if (narrowed(p))
+  if (narrowed(p)) {
+    await connection(); // the clock is read per request (not while prerendering), as search() reads
     return (
       <>
         <Top p={p} />
         <Filters p={p} now={now()} />
-        <div className={s.results}>
-          <Results p={p} />
-        </div>
+        <Narrowed p={p} />
       </>
     );
+  }
   const data = await exploreData(p.in);
   return (
     <>
@@ -128,7 +129,7 @@ function Pick({ on, to, n, label }: { on: boolean; to: string; n: string; label:
 }
 
 // Nothing narrowed: This weekend (the board's 6) and every place to play. A section with nothing in it is left out; a
-// read that failed says so, as on /explore.
+// read that failed says so after what loaded, and nothing at all says nothing's on (states.tsx).
 function Browse({ p, now, weekend, places }: { p: Params; now: number; weekend: EventCard[] | null; places: PlaceCard[] | null }) {
   const events = weekend?.slice(0, 6) ?? [];
   const spots = places ?? [];
@@ -180,17 +181,7 @@ function Browse({ p, now, weekend, places }: { p: Params; now: number; weekend: 
           </div>
         </section>
       )}
-      {!weekend || !places ? (
-        <p className={`${s.section} ${s.none}`}>{CANT}</p>
-      ) : (
-        !events.length &&
-        !spots.length && (
-          <section aria-labelledby="weekend" className={s.section}>
-            <h2 id="weekend">This weekend</h2>
-            <p className={s.none}>{p.in ? `Nothing on in ${p.in} yet. Try another city.` : "Nothing on yet. Check back soon."}</p>
-          </section>
-        )
-      )}
+      {!weekend || !places ? <Failed p={p} /> : !events.length && !spots.length && <NothingOn city={p.in} />}
     </>
   );
 }

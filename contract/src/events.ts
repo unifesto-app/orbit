@@ -395,6 +395,9 @@ export const WHEN = [
 export type WhenChip = (typeof WHEN)[number]["id"];
 
 export const MAX_QUERY = 100;
+/** What one search returns at most: events, then hosts (only for words). The web counts "50+ events" at the cap. */
+export const SEARCH_EVENTS = 50;
+export const SEARCH_HOSTS = 20;
 const DAY = 86_400_000;
 const IST = 5.5 * 3_600_000; // India has one zone and no daylight saving
 

@@ -80,7 +80,7 @@ export async function Results({ p }: { p: Params }) {
 
 // The events shown, in order, for search engines and AI answers (schema.org ItemList). Titles are the API's text, so
 // `<` is escaped.
-function ItemList({ events }: { events: EventCard[] }) {
+export function ItemList({ events }: { events: EventCard[] }) {
   const ld = {
     "@context": "https://schema.org",
     "@type": "ItemList",
