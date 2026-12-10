@@ -33,6 +33,8 @@ export const weeksOf = (days: DayCount[]) => ({ today: days[29]!.count, week: su
 type Tally = { name: string; count: number }[];
 const byCount = (a: { name: string; count: number }, b: { name: string; count: number }) => b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 const many = async <T>(db: Db, q: ReturnType<typeof sql>) => (await db.execute(q)) as unknown as T[];
+// A real person's booking, on the alias `b`: not a review account's, nor a demo room guest's (auth/review-room.ts).
+const realBooking = sql.raw("b.user_id in (select id from users where review is null)");
 
 /** The one definition of "active": distinct people (accounts not deleted) in the activity log today, in the last 7 IST days, in the last 30, and in the 7 IST days before this week. */
 export async function activeCounts(db: Db, at: number) {
@@ -65,7 +67,7 @@ export async function checkInCounts(db: Db, at: number): Promise<CheckIn> {
   const [r] = await many<{ events: number; tickets: number; admitted: number; p50: number | null; p10: number | null }>(
     db,
     // percentile_cont: a share is a share, 0.85 between two events is a fair middle.
-    sql`select count(*)::int as events, coalesce(sum(t), 0)::int as tickets, coalesce(sum(a), 0)::int as admitted, percentile_cont(0.5) within group (order by a::float / t) as p50, percentile_cont(0.1) within group (order by a::float / t) as p10 from (select sum(b.quantity) as t, sum(b.admitted) as a from events e join bookings b on b.event_id = e.id and b.status = 'confirmed' where e.status = 'published' and coalesce(e.ends_at, e.starts_at) >= ${startOf(addDays(istDay(at), -29))} and coalesce(e.ends_at, e.starts_at) < ${ts(at)} group by e.id) x`,
+    sql`select count(*)::int as events, coalesce(sum(t), 0)::int as tickets, coalesce(sum(a), 0)::int as admitted, percentile_cont(0.5) within group (order by a::float / t) as p50, percentile_cont(0.1) within group (order by a::float / t) as p10 from (select sum(b.quantity) as t, sum(b.admitted) as a from events e join bookings b on b.event_id = e.id and b.status = 'confirmed' and ${realBooking} where e.status = 'published' and coalesce(e.ends_at, e.starts_at) >= ${startOf(addDays(istDay(at), -29))} and coalesce(e.ends_at, e.starts_at) < ${ts(at)} group by e.id) x`,
   );
   return { events: r!.events, tickets: r!.tickets, admitted: r!.admitted, rate: r!.tickets ? round2(r!.admitted / r!.tickets) : null, p50: round2(r!.p50), p10: round2(r!.p10) };
 }
@@ -74,7 +76,7 @@ export async function checkInCounts(db: Db, at: number): Promise<CheckIn> {
 export async function bookingDays(db: Db, at: number) {
   const rows = await many<DayCount>(
     db,
-    sql`select to_char(created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day, count(*)::int as count from bookings where status = 'confirmed' and created_at >= ${startOf(last30(at)[0]!)} group by 1`,
+    sql`select to_char(created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day, count(*)::int as count from bookings b where status = 'confirmed' and ${realBooking} and created_at >= ${startOf(last30(at)[0]!)} group by 1`,
   );
   const days = fill30(at, rows);
   return { ...weeksOf(days), days };
@@ -226,15 +228,15 @@ export function analyticsRoutes({ db, secret, now = Date.now }: Deps) {
     // (payments are indexed on event_id). Free: a confirmed booking without money that landed.
     const [bk] = await many<{ total: number; confirmed: number; cancelled: number; tickets: number; paid: number; p50: number | null; p90: number | null }>(
       db,
-      sql`select count(*)::int as total, (count(*) filter (where status = 'confirmed'))::int as confirmed, (count(*) filter (where status <> 'confirmed'))::int as cancelled, coalesce(sum(quantity) filter (where status = 'confirmed'), 0)::int as tickets, (count(*) filter (where status = 'confirmed' and exists (select 1 from payments p where p.event_id = b.event_id and p.booking_id = b.id and p.status in ${LANDED})))::int as paid, (percentile_disc(0.5) within group (order by quantity) filter (where status = 'confirmed'))::int as p50, (percentile_disc(0.9) within group (order by quantity) filter (where status = 'confirmed'))::int as p90 from bookings b where created_at >= ${startOf(from30)}`,
+      sql`select count(*)::int as total, (count(*) filter (where status = 'confirmed'))::int as confirmed, (count(*) filter (where status <> 'confirmed'))::int as cancelled, coalesce(sum(quantity) filter (where status = 'confirmed'), 0)::int as tickets, (count(*) filter (where status = 'confirmed' and exists (select 1 from payments p where p.event_id = b.event_id and p.booking_id = b.id and p.status in ${LANDED})))::int as paid, (percentile_disc(0.5) within group (order by quantity) filter (where status = 'confirmed'))::int as p50, (percentile_disc(0.9) within group (order by quantity) filter (where status = 'confirmed'))::int as p90 from bookings b where ${realBooking} and created_at >= ${startOf(from30)}`,
     );
     const bkDays = await many<{ day: string; count: number }>(
       db,
-      sql`select to_char(created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day, count(*)::int as count from bookings where created_at >= ${startOf(from30)} group by 1`,
+      sql`select to_char(created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day, count(*)::int as count from bookings b where ${realBooking} and created_at >= ${startOf(from30)} group by 1`,
     );
     const src = await many<{ source: "orbit" | "host" | "other"; count: number }>(
       db,
-      sql`select source, count(*)::int as count from bookings where status = 'confirmed' and created_at >= ${startOf(from30)} group by source`,
+      sql`select source, count(*)::int as count from bookings b where status = 'confirmed' and ${realBooking} and created_at >= ${startOf(from30)} group by source`,
     );
     const SOURCE = { orbit: "Orbit app", host: "Host", other: "Other" } as const;
     const bookings = {

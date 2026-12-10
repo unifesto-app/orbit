@@ -34,6 +34,7 @@ import { clearLapsedSuspension, invitedContact, rolesOf } from "../roles/access.
 import { checkCode, idOf, OPEN, RESEND_AFTER, sendCode, type Sender, type SendPolicy } from "./codes.ts";
 import { proofs, type ProofConfig } from "./proof.ts";
 import { isReview, type ReviewConfig } from "./review.ts";
+import { roomFailed, seedDemoRoom } from "./review-room.ts";
 import type { Mail } from "./senders.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
 import type { AskModel } from "../ask.ts";
@@ -142,6 +143,9 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
     // A review email takes the fixed code only while a review account holds it (auth/review.ts), never a real person's.
     const held = to.kind === "email" && review?.emails.has(to.email) ? (await db.select({ review: users.review }).from(users).where(eq(users.email, to.email)))[0] : undefined;
     const fixed = held && isReview(held) ? review!.code : undefined;
+    // Orbit's reviewer finds the demo room put back, whatever the last one did there (review-room.ts). Never in the way
+    // of signing in.
+    if (fixed && held!.review === "orbit") await seedDemoRoom(db, now()).catch(roomFailed);
     // Before the limits, so a script can't use up someone's sends without the app. A review account's code sends
     // nothing, so it needs no proof: Play's review devices fail Play Integrity (Play Partner rejected 4 Dec 2026).
     const refused = fixed ? null : await unproven(c, b.proof, proofOf.code);
