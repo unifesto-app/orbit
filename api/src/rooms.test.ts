@@ -570,6 +570,9 @@ test("a block files one person report for staff; blocking again or after a repor
   const owner = await join(), q = await withQueues();
   const e = await meetup(owner);
   const a = await guest(e), b = await guest(e), c = await guest(e), d = await guest(e);
+  // Both hold Queues, so the check that neither hears of it means something.
+  await withQueues(a);
+  await withQueues(b);
   const open = (u: P, them: P) =>
     t.db.select().from(reports).where(and(eq(reports.userId, u.me.id), eq(reports.subjectUserId, them.me.id), eq(reports.eventId, e.id), eq(reports.status, "open")));
 
@@ -579,6 +582,7 @@ test("a block files one person report for staff; blocking again or after a repor
   assert.equal(r!.reason, "other");
   assert.equal(r!.note, "Blocked in the room");
   assert.equal((await t.got(q.me.id, "staffNewReport")).inbox, 1);
+  for (const u of [a, b]) assert.deepEqual(await t.got(u.me.id, "staffNewReport"), { inbox: 0, email: 0, rows: 0, text: [] });
   // Blocked, b is hidden from a, so a second block is the 404 and files nothing.
   assert.equal((await as(a)("POST", `${room(e)}/members/${b.member}/block`)).status, 404);
   assert.equal((await open(a, b)).length, 1);
@@ -596,9 +600,17 @@ test("a block files one person report for staff; blocking again or after a repor
     assert.equal((await as(a)("POST", `${room(e)}/members/${d.member}/block`)).status, 204);
   } finally {
     await t.db.execute(sql`drop trigger test_no_reports on reports`);
+    await t.db.execute(sql`drop function if exists test_no_reports()`);
   }
   assert.equal((await t.db.select().from(userBlocks).where(and(eq(userBlocks.blockerId, a.me.id), eq(userBlocks.blockedId, d.me.id)))).length, 1);
   assert.equal((await open(a, d)).length, 0);
+
+  // The 11th block in a day still files its report, but staff aren't told.
+  const x = await guest(e), y = await guest(e);
+  for (let i = 0; i < 10; i++) await t.store.incr(`blockreport:${x.me.id}`, DAY);
+  assert.equal((await as(x)("POST", `${room(e)}/members/${y.member}/block`)).status, 204);
+  assert.equal((await open(x, y)).length, 1);
+  assert.equal((await t.got(q.me.id, "staffNewReport")).inbox, 2);
 });
 
 test("unbar is refused to staff on the host whose room the bar came from", async () => {

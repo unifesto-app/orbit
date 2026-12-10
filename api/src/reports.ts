@@ -112,12 +112,16 @@ async function tellStaff({ db, notify, now }: FileDeps, id: string) {
 }
 
 type FileDeps = { db: Db; notify: Deps["notify"]; now: () => number };
+/** The note a room block files with (rooms.ts); a later report by the same person replaces it (fileReport). */
+export const BLOCKED_NOTE = "Blocked in the room";
 type Filing = { userId: string; eventId: string | null; hostId: string | null; subjectUserId: string | null; reason: ReportReason; note: string | null };
 
 /** Files a report checked by the caller and tells staff of it. No daily cap here: POST /reports keeps its own, and a
  *  room block (rooms.ts) files one too. While the reporter has one open on the same subject (a person: in the same
- *  room), no second is made and the open one comes back (made false); null if that one was decided meanwhile, twice. */
-export async function fileReport(deps: FileDeps, f: Filing): Promise<{ id: string; made: boolean } | null> {
+ *  room), no second is made and the open one comes back (made false); null if that one was decided meanwhile, twice.
+ *  An open one a block filed takes this report's reason and note, so a report after a block keeps what was said.
+ *  `tell` false files without telling staff. */
+export async function fileReport(deps: FileDeps, f: Filing, tell = true): Promise<{ id: string; made: boolean } | null> {
   const { db, now } = deps;
   const subject = f.subjectUserId
     ? and(eq(reports.eventId, f.eventId!), eq(reports.subjectUserId, f.subjectUserId))
@@ -133,11 +137,17 @@ export async function fileReport(deps: FileDeps, f: Filing): Promise<{ id: strin
       .onConflictDoNothing()
       .returning({ id: reports.id });
     if (made) {
-      await tellStaff(deps, made.id);
+      if (tell) await tellStaff(deps, made.id);
       return { id: made.id, made: true };
     }
     const [have] = await db.select({ id: reports.id }).from(reports).where(and(eq(reports.userId, f.userId), eq(reports.status, "open"), subject));
-    if (have) return { id: have.id, made: false };
+    if (have) {
+      await db
+        .update(reports)
+        .set({ reason: f.reason, note: f.note })
+        .where(and(eq(reports.id, have.id), eq(reports.status, "open"), eq(reports.reason, "other"), eq(reports.note, BLOCKED_NOTE)));
+      return { id: have.id, made: false };
+    }
   }
   return null;
 }
