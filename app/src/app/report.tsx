@@ -1,6 +1,7 @@
-// Report an event or a host (X15), from Report in its page's menu: a reason, an optional note and Send (POST /reports).
-// Opened signed in only (reportIt in src/rows.tsx asks to sign in first), and only for a real event or host. Staff with
-// Queues read it in Galaxy's Reports. A full modal with the field near the top, as New list, so the keyboard clears it.
+// Report an event or a host (X15), from Report in its page's menu, or a person in a room (Report beside Block): a
+// reason, an optional note and Send (POST /reports). A person is their room's event and their room_members id.
+// Opened signed in only (reportIt in src/rows.tsx asks to sign in first; a room needs it already), and only for a real
+// event, host or room. Staff with Queues read it in Galaxy's Reports. A full modal with the field near the top, as New list, so the keyboard clears it.
 import { REPORT_NOTE_MAX, REPORT_REASON_LABELS, REPORT_REASONS, type ReportReason } from '@orbit/contract';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -13,7 +14,7 @@ import { api } from '../session';
 import { color, font, space } from '../theme';
 
 export default function Report() {
-  const { event, host, name } = useLocalSearchParams<{ event?: string; host?: string; name?: string }>();
+  const { event, host, member, name } = useLocalSearchParams<{ event?: string; host?: string; member?: string; name?: string }>();
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -25,7 +26,7 @@ export default function Report() {
     sent.current = true;
     setBusy(true);
     setProblem(null);
-    const r = await api.authed<{ id: string }>('POST', '/reports', { ...(event ? { eventId: event } : { hostId: host }), reason, note: note.trim() || undefined });
+    const r = await api.authed<{ id: string }>('POST', '/reports', { ...(event ? { eventId: event, memberId: member } : { hostId: host }), reason, note: note.trim() || undefined });
     setBusy(false);
     if (r.ok) {
       router.back();
@@ -39,7 +40,7 @@ export default function Report() {
   }
 
   return (
-    <Sheet title={event ? 'Report event' : 'Report host'} note={name} full>
+    <Sheet title={member ? 'Report person' : event ? 'Report event' : 'Report host'} note={name} full>
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
         <Group title="What’s wrong?">
           {REPORT_REASONS.map((x) => (

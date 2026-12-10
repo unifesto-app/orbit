@@ -9,7 +9,7 @@
 // the dark glass, inRoom at the title's size on the left, Orbit saying what the room is with Join the room as your
 // answer, and everyone in it as plain rows like the event page's people, each with Ask to connect.
 import { type Me, ROOM_LINE_MAX, ROOM_REACH_MAX, type RoomCard, type RoomMember, type RoomView } from '@orbit/contract';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -152,10 +152,12 @@ function LiveRoom({ eventId }: { eventId: string }) {
     if (await act('Couldn’t save your card', () => rooms.putCard(eventId, card))) setEditing(false);
   };
   const block = (m: RoomMember) =>
-    Alert.alert(`Block ${m.name}?`, 'You won’t see each other in any room on Orbit again. If you’re connected, you both lose how to reach each other, and any asks between you go.', [
+    Alert.alert(`Block ${m.name}?`, 'You won’t see each other in any room on Orbit again. If you’re connected, you both lose how to reach each other, and any asks between you go. Orbit’s team is told.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Block', style: 'destructive', onPress: () => void act('Couldn’t block them', () => rooms.block(eventId, m.id)) },
     ]);
+  // The person's room is the event; the API finds who they are from their room_members id (contract/src/reports.ts).
+  const report = (m: RoomMember) => router.push({ pathname: '/report', params: { event: eventId, member: m.id, name: m.name } });
   const says = v && roomSays(v.state, v.members.length);
 
   return (
@@ -215,6 +217,7 @@ function LiveRoom({ eventId }: { eventId: string }) {
                       onAsk={() => void act('Couldn’t ask', () => rooms.ask(eventId, m.id))}
                       onAnswer={(yes) => void act('Couldn’t answer', () => (yes ? rooms.accept : rooms.decline)(eventId, m.askId!))}
                       onBlock={() => block(m)}
+                      onReport={() => report(m)}
                     />
                   ))}
                 </View>
@@ -225,7 +228,7 @@ function LiveRoom({ eventId }: { eventId: string }) {
                 <Section top={SECTION} title={`Connected · ${v.members.length}`} />
                 <View style={styles.people}>
                   {v.members.map((m) => (
-                    <LiveMember key={m.id} member={m} busy={busy} onBlock={() => block(m)} />
+                    <LiveMember key={m.id} member={m} busy={busy} onBlock={() => block(m)} onReport={() => report(m)} />
                   ))}
                 </View>
               </>
@@ -306,19 +309,21 @@ function CardForm({
 }
 
 // One person in a real room, a plain row like the event page's people: their action from the ask between you (none
-// once the room has closed), their reach once you're connected, and Block.
+// once the room has closed), their reach once you're connected, Report and Block.
 function LiveMember({
   member: m,
   busy,
   onAsk,
   onAnswer,
   onBlock,
+  onReport,
 }: {
   member: RoomMember;
   busy: boolean;
   onAsk?: () => void; // none once the room has closed
   onAnswer?: (yes: boolean) => void;
   onBlock: () => void;
+  onReport: () => void;
 }) {
   const action = actionOf(m.ask);
   return (
@@ -342,7 +347,7 @@ function LiveMember({
               <Pill label="Decline" size="small" muted disabled={busy} onPress={() => onAnswer(false)} />
             </>
           )}
-          {/* ponytail: Report comes with R2 (the person reports API); it goes here, beside Block, and must land before release. */}
+          <Pill label="Report" size="small" muted disabled={busy} onPress={onReport} accessibilityLabel={`Report ${m.name}`} />
           <Pill label="Block" size="small" muted disabled={busy} onPress={onBlock} accessibilityLabel={`Block ${m.name}`} />
         </View>
       </View>

@@ -10,7 +10,7 @@
 // - A phone code for an account this phone hasn't signed in to shows the masked account first: "Is this you?", with
 //   Not me, start fresh (the recycled-SIM guard from the Fable review).
 // - New people: About you, a name (prefilled from Google or Apple) and a date of birth with the age shown back, and the
-//   terms line. Under 18 makes no account (decision 5). A phone-only account is then offered a passkey.
+//   terms line (also under the first step's Continue). Under 18 makes no account (decision 5). A phone-only account is then offered a passkey.
 // Nothing asks for an email, push or anything else here.
 // Drawn as Take 1 "In orbit" (owner, 25 Nov 2026: "Build Take 1", https://claude.ai/artifact/4H6R7Di4qXbT9T8w6XrW1w):
 // the splash's scene heads the sheet (Frame in src/sheet.tsx, full on the first step), Continue names where the code
@@ -328,6 +328,7 @@ function Start({
         disabled={!contact || busy}
         onPress={go}
       />
+      <Agree />
 
       {/* The other ways in, one card of rows like Account's (owner, 17 Nov 2026: "bring app screens kind ui"), each the
           same size, in the User doc's order. Google keeps its four-colour G, Apple its mark. */}
@@ -394,18 +395,26 @@ function About({ name, busy, onName, onDone }: { name: string; busy: boolean; on
         />
         {ageLine && <Text style={styles.line}>{ageLine}</Text>}
       </View>
-      <Text style={[styles.line, styles.block]}>
-        By continuing you agree to the{' '}
-        <Text style={styles.link} onPress={() => openLink(`${WWW}/terms`)} accessibilityRole="link">
-          Terms
-        </Text>{' '}
-        and{' '}
-        <Text style={styles.link} onPress={() => openLink(`${WWW}/privacy`)} accessibilityRole="link">
-          Privacy Policy
-        </Text>
-      </Text>
+      <Agree />
       <Pill label="Create account" size="wide" disabled={!ok || busy} onPress={() => dob && onDone(dob)} />
     </View>
+  );
+}
+
+// The terms line, under the first step's Continue and on About you, so it's seen before anyone signs in or makes an
+// account (App Store guideline 1.2, 10 Dec 2026).
+function Agree() {
+  return (
+    <Text style={[styles.line, styles.block]}>
+      By continuing you agree to the{' '}
+      <Text style={styles.link} onPress={() => openLink(`${WWW}/terms`)} accessibilityRole="link">
+        Terms
+      </Text>{' '}
+      and{' '}
+      <Text style={styles.link} onPress={() => openLink(`${WWW}/privacy`)} accessibilityRole="link">
+        Privacy Policy
+      </Text>
+    </Text>
   );
 }
 
