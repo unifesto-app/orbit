@@ -591,6 +591,7 @@ test("card checks, and the ask cap counts across rooms", async () => {
     assert.deepEqual(r.body, { error: "notAllowed", message: "That wording isn't allowed on Orbit." });
   }
   assert.equal((await t.db.select().from(roomMembers).where(eq(roomMembers.userId, a.me.id))).length, 0);
+  assert.equal((await as(a)("PUT", `${room(e1)}/card`, { line: "Hi", reach: [{ label: "Chu", value: "t" }] })).status, 200); // fields checked one by one
   assert.equal((await as(a)("PUT", `${room(e1)}/card`, { line: "x".repeat(120), reach: [reach, reach, reach] })).status, 200);
   const a1 = { ...a, member: "" };
   const a2 = await guest(e2, a);

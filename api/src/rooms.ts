@@ -188,7 +188,7 @@ export function roomsRoutes({ db, store, secret, notify, media, now = Date.now }
   app.put("/me/rooms/:eventId/card", auth, async (c) => {
     const b = await parse(c, RoomCard);
     if (!b) return invalid(c);
-    if (objectionable([b.line, ...b.reach.flatMap((r) => [r.label, r.value])].join(" "))) return notAllowed(c);
+    if ([b.line, ...b.reach.flatMap((r) => [r.label, r.value])].some(objectionable)) return notAllowed(c);
     const room = await roomOf(db, c.req.param("eventId"));
     if (!room) return nothing(c);
     const { state } = await standing(db, now, room, c.var.user);
