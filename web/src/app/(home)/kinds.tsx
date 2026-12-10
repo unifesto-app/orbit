@@ -12,7 +12,7 @@ const SPEED = 50;
 // line, each to Explore. Since 11 Dec it moves right to left on its own (week.module.css). The track holds the list
 // three times: the middle one is the real list, the hidden ones on each side keep the left margin and the right edge
 // full, so the loop has no seam. With reduced motion only the real list shows, as a row that scrolls by hand. The glass
-// Pause pill holds it still for as long as you like (WCAG 2.2.2), on phones too, where there's no hover.
+// ⏸ circle holds it still for as long as you like (WCAG 2.2.2), on phones too, where there's no hover.
 export function Kinds() {
   const track = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
@@ -38,8 +38,11 @@ export function Kinds() {
           <List clone />
         </div>
       </div>
-      <button type="button" className={`button ${s.pause}`} onClick={() => setPaused(!paused)}>
-        {paused ? "Play" : "Pause"}
+      <button type="button" className={`button ${s.pause}`} aria-label={paused ? "Play" : "Pause"} onClick={() => setPaused(!paused)}>
+        {/* Resolution has no ▶ or ⏸: ▶ is its ▲ turned a quarter right, ⏸ two of its I's */}
+        <span aria-hidden="true" className={paused ? s.play : s.bars}>
+          {paused ? "▲" : "II"}
+        </span>
       </button>
     </section>
   );

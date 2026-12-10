@@ -202,7 +202,7 @@
   display: none;
 }
 
-/* Nothing moves, so no Pause pill. Under .kinds to outrank the global .button, whichever sheet loads last */
+/* Nothing moves, so no ⏸ circle. Under .kinds to outrank the global .button, whichever sheet loads last */
 .kinds .pause {
   display: none;
 }
@@ -233,14 +233,28 @@
     animation-play-state: paused;
   }
 
-  /* The glass Pause pill under the line's right end, on the 1152 column; its word in Resolution, as the line */
+  /* The glass ⏸ / ▶ circle (the menu's size) under the line's right end, on the 1152 column, drawn in Resolution */
   .kinds .pause {
     display: flex;
-    width: fit-content;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
     font-family: var(--font-res);
     font-weight: 400;
-    font-size: 17px;
+    font-size: 20px;
     margin: 16px max(clamp(20px, 5vw, 64px), calc((100% - 1152px) / 2)) 0 auto;
+  }
+
+  /* ⏸: the two I's pulled apart to a bar's width; the last I's spacing taken back so the pair stays centred */
+  .bars {
+    letter-spacing: 0.14em;
+    margin-right: -0.14em;
+  }
+
+  /* ▶: nudged right, where a triangle looks centred */
+  .play {
+    transform: translateX(0.05em) rotate(90deg);
   }
 
   /* A pointer that hovers only: on a phone a tap would leave :hover stuck and the line still */
