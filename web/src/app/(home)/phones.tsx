@@ -10,7 +10,7 @@ const BODY = "#0B0A10";
 const KEY = "#3A3159";
 const SHADOW = "#090811";
 const ISLAND = "#000";
-const art = { "--key": KEY, "--shadow": SHADOW, "--island": ISLAND } as React.CSSProperties;
+const shades = { "--key": KEY, "--shadow": SHADOW, "--island": ISLAND } as React.CSSProperties;
 
 // Squircles at smoothing 0.6, from docs/context/artifacts/orbit-home/gen/squircle.py: the body is
 // squircle(bw - 3.5, bh - 3.5, 62 + 16 - 1.75, x0=1.75, y0=1.75), the screen squircle(w, h, 62). Same as the boards'.
@@ -35,7 +35,7 @@ type Model = typeof PRO;
 
 export function Phones() {
   return (
-    <div aria-hidden="true" className={s.phones} style={art}>
+    <div aria-hidden="true" className={s.phones} style={shades}>
       <svg viewBox="0 0 480 520" className={`${s.lines} ${s.linesDesk}`}>
         <ellipse cx="250" cy="270" rx="270" ry="92" transform="rotate(-18 250 270)" />
         <ellipse cx="240" cy="260" rx="230" ry="70" transform="rotate(38 240 260)" />

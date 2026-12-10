@@ -31,11 +31,14 @@ export function Hero() {
           <h1>There’s more to life beyond the usual</h1>
           <div className={s.row}>
             <form action="/explore" role="search" className={`${s.glass} ${s.search}`}>
-              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </svg>
-              <label htmlFor="hero-q" className="sr-only">Search Orbit</label>
+              {/* The icon is part of the label, so a tap on it focuses the field too. */}
+              <label htmlFor="hero-q">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </svg>
+                <span className="sr-only">Search Orbit</span>
+              </label>
               <input id="hero-q" type="search" name="q" maxLength={MAX_QUERY} placeholder="Comedy, jams, turf, hackathons" />
             </form>
             <a href="#app" className={`button ${s.app}`}>Get the app</a>

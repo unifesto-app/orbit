@@ -80,12 +80,16 @@
   outline-offset: 2px;
 }
 
-.search svg {
+.search label {
+  display: flex;
   flex: none;
+  cursor: text;
 }
 
+/* The field fills the pill's height, so the whole 52/56px pill takes a tap. */
 .search input {
   flex: 1;
+  align-self: stretch;
   min-width: 0;
   border: 0;
   background: none;
