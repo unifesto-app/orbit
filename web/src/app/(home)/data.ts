@@ -1,7 +1,8 @@
-import type { BigEvent, EventCard } from "@orbit/contract";
+import type { BigEvent, EventCard, PlaceCard, PublicSlots } from "@orbit/contract";
 import { cacheLife } from "next/cache";
 import { API_URL } from "../api";
 import { byDay } from "./byday";
+import { rotate, venueRow } from "./slots";
 
 // Home's reads, kept a minute like kept() in (site)/page.tsx and for the same reason: so the lists are part of the page
 // Next prerenders. The clock is read in here too: Date.now() in a prerendered component fails the build, or makes the
@@ -16,11 +17,12 @@ export async function homeData() {
   // Each section's read and its shaping in one promise, so an odd body empties only that section.
   // ponytail: /public/search caps at the 50 soonest, so a week with more than 50 listings comes up short on its later
   // days; a day filter on /public/search lifts that (plan F48).
-  const [week, big] = await Promise.allSettled([
+  const [week, big, play] = await Promise.allSettled([
     read("/public/search?when=week", (r: { events?: EventCard[] }) => byDay(r.events ?? [], now)),
     read("/public/big", (r: { events?: BigEvent[] }) => r.events ?? []),
+    playRead(now),
   ]);
-  return { now, week: settled(week, byDay([], now)), big: settled(big, [] as BigEvent[]) };
+  return { now, week: settled(week, byDay([], now)), big: settled(big, [] as BigEvent[]), play: settled(play, []) };
 }
 
 /** A Home read and its shaping; a failure is logged and rejects, for allSettled. */
@@ -36,3 +38,20 @@ async function read<B, T>(path: string, shape: (body: B) => T): Promise<T> {
 }
 
 const settled = <T>(r: PromiseSettledResult<T>, empty: T) => (r.status === "fulfilled" ? r.value : empty);
+
+const same = <T>(body: T) => body;
+
+// Play by the hour (W5): today's 6 of every venue (A to Z, all of India), each with its next free 1-hour starts (else
+// its next day's), the 3 soonest kept. A venue that fails to read drops out on its own.
+// ponytail: 6 probed and one extra day each, so a day whose 6 are all full or shut shows no Play, and a venue full today
+// and shut tomorrow drops out; probe more, or add a "next free start" read to the API, if that shows.
+async function playRead(now: number) {
+  const places = await read("/public/places", (r: { places: PlaceCard[] }) => r.places);
+  const venues = await Promise.all(
+    rotate(places, now).map((p) => venueRow(p, (q) => read(`/public/venues/${p.id}/slots${q}`, same<PublicSlots>), now).catch(() => null)),
+  );
+  return venues
+    .filter((v) => v !== null)
+    .sort((a, b) => Date.parse(a.starts[0]!) - Date.parse(b.starts[0]!))
+    .slice(0, 3);
+}

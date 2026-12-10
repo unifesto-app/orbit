@@ -3,6 +3,7 @@ import { Big } from "../big";
 import { Hero } from "../hero";
 import { Hosting } from "../hosting";
 import { Kinds } from "../kinds";
+import { Play } from "../play";
 import { Ticket } from "../ticket";
 import { Week } from "../week";
 
@@ -23,7 +24,7 @@ export default function HomeNext() {
 
       {/* most loved (W13) */}
 
-      {/* play by the hour (W5) */}
+      <Play />
 
       <Ticket />
 
