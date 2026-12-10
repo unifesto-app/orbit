@@ -1,41 +1,53 @@
-import type { PlaceCard, PublicSlots } from "@orbit/contract";
+import type { EventCard, PlaceCard, PublicSlots } from "@orbit/contract";
 import { cacheLife } from "next/cache";
 import { API_URL } from "../api";
+import { byDay } from "./byday";
 import { rotate, venueRow } from "./slots";
 
 // Home's reads, kept a minute like kept() in (site)/page.tsx and for the same reason: so the lists are part of the page
 // Next prerenders. The clock is read in here too: Date.now() in a prerendered component fails the build, or makes the
 // page stream its lists, and the page jumps (PageSpeed: layout shift 0.236). The reads (W4, W5) go in one
-// Promise.allSettled, so a failed read empties only its own section.
+// Promise.allSettled, so a failed read empties only its own section. The build has no API, so it prerenders the empty
+// sections; the first view after a deploy starts the refresh and the views after it get the real lists.
 export async function homeData() {
   "use cache";
   // Each value is at Next's limit for prerendering (kept()'s comment).
   cacheLife({ stale: 30, revalidate: 60, expire: 300 });
   const now = Date.now();
-  const [play] = await Promise.allSettled([playRead(now)]);
-  return { now, play: play.status === "fulfilled" ? play.value : [] };
+  // Each section's read and its shaping in one promise, so an odd body empties only that section.
+  // ponytail: /public/search caps at the 50 soonest, so a week with more than 50 listings comes up short on its later
+  // days; a day filter on /public/search lifts that (plan F48).
+  const [week, play] = await Promise.allSettled([
+    read("/public/search?when=week", (r: { events?: EventCard[] }) => byDay(r.events ?? [], now)),
+    playRead(now),
+  ]);
+  return { now, week: settled(week, byDay([], now)), play: settled(play, []) };
 }
 
-/** A Home read; a failure is logged and thrown. */
-async function get<B>(path: string): Promise<B> {
+/** A Home read and its shaping; a failure is logged and rejects, for allSettled. */
+async function read<B, T>(path: string, shape: (body: B) => T): Promise<T> {
   try {
     const res = await fetch(`${API_URL}${path}`, { signal: AbortSignal.timeout(3000) });
     if (!res.ok) throw new Error(`status ${res.status}`);
-    return (await res.json()) as B;
+    return shape((await res.json()) as B);
   } catch (reason) {
     console.error(`Home: ${path} failed`, reason);
     throw reason;
   }
 }
 
+const settled = <T>(r: PromiseSettledResult<T>, empty: T) => (r.status === "fulfilled" ? r.value : empty);
+
+const same = <T>(body: T) => body;
+
 // Play by the hour (W5): today's 6 of every venue (A to Z, all of India), each with its next free 1-hour starts (else
 // its next day's), the 3 soonest kept. A venue that fails to read drops out on its own.
 // ponytail: 6 probed and one extra day each, so a day whose 6 are all full or shut shows no Play, and a venue full today
 // and shut tomorrow drops out; probe more, or add a "next free start" read to the API, if that shows.
 async function playRead(now: number) {
-  const { places } = await get<{ places: PlaceCard[] }>("/public/places");
+  const places = await read("/public/places", (r: { places: PlaceCard[] }) => r.places);
   const venues = await Promise.all(
-    rotate(places, now).map((p) => venueRow(p, (q) => get<PublicSlots>(`/public/venues/${p.id}/slots${q}`), now).catch(() => null)),
+    rotate(places, now).map((p) => venueRow(p, (q) => read(`/public/venues/${p.id}/slots${q}`, same<PublicSlots>), now).catch(() => null)),
   );
   return venues
     .filter((v) => v !== null)

@@ -69,8 +69,9 @@ input {
   border-radius: var(--orbit-radius-pill);
   background: var(--orbit-glass-background);
   box-shadow: var(--orbit-glass-highlight);
-  backdrop-filter: blur(20px) saturate(140%);
+  /* -webkit- first, in every glass rule: the other order loses backdrop-filter in the CSS build, so no blur in Chrome (glass.test.ts). */
   -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
   color: var(--orbit-glass-label);
   text-decoration: none; /* a link drawn as a button */
   font-family: var(--display);
