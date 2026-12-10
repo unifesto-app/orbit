@@ -37,6 +37,8 @@ export function reviewFrom(code?: string, emails?: string): ReviewConfig | null 
 // Its phone is +91 00000000 0N: no real number starts with 0 after +91 and nothing typed can become one (readPhone takes
 // 6-9 only), so it belongs to nobody and never signs in by WhatsApp; it is there so the account needs no phone step.
 export const reviewPhone = (app: ReviewApp) => `+91000000000${REVIEW_APPS.indexOf(app) + 1}`;
+// pg_advisory_xact_lock's key for the review seeds (review-seed.ts, review-room.ts): any fixed number.
+export const REVIEW_LOCK = 742020;
 export const isReview = (u: { review: string | null }) => u.review !== null;
 // For analytics' raw SQL: a real person, on `users` or the alias `u`.
 export const realPerson = sql.raw("review is null");

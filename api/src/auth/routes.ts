@@ -34,6 +34,7 @@ import { clearLapsedSuspension, invitedContact, rolesOf } from "../roles/access.
 import { checkCode, idOf, OPEN, RESEND_AFTER, sendCode, type Sender, type SendPolicy } from "./codes.ts";
 import { proofs, type ProofConfig } from "./proof.ts";
 import { isReview, type ReviewConfig } from "./review.ts";
+import { roomFailed, seedDemoRoom } from "./review-room.ts";
 import type { Mail } from "./senders.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
 import type { AskModel } from "../ask.ts";
@@ -150,7 +151,12 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
     // While the gate is a list, a staff invite's phone or email still gets a code (Galaxy staff plan, PR 8).
     const gate = codes.openTo && !codes.openTo.has(idOf(to)) && (await invitedContact(db, idOf(to), now())) ? { ...codes, openTo: null } : codes;
     const r = await sendCode(store, send, secret, to, clientIp(c), gate, now(), "", fixed);
-    if (r.ok) return c.json({ retryIn: RESEND_AFTER }); // also when the outcome is unsure: the code is kept, and they can ask again
+    if (r.ok) {
+      // Orbit's reviewer finds the demo room put back, whatever the last one did there (review-room.ts): after the send
+      // limits, so a burst can't queue seeds. Never in the way of signing in.
+      if (fixed && held!.review === "orbit") await seedDemoRoom(db, now()).catch(roomFailed);
+      return c.json({ retryIn: RESEND_AFTER }); // also when the outcome is unsure: the code is kept, and they can ask again
+    }
     const byPhone = to.kind === "phone";
     switch (r.error) {
       case "notOpen":

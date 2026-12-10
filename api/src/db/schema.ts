@@ -41,9 +41,10 @@ export const users = pgTable("users", {
   inRoomBarredBy: uuid("in_room_barred_by").references((): AnyPgColumn => users.id),
   // When they joined the heyorbit.in waitlist, merged by phone when the waitlist was removed (4 Dec 2026); null for everyone else.
   waitlistedAt: at("waitlisted_at"),
-  // An App Store or Play reviewer's account (auth/review.ts): which app's, one each. Only the seed sets it. Kept through a
-  // deletion's scrub, so the row stays out of analytics.
-  review: text("review", { enum: ["orbit", "launch", "station", "hq"] }).unique(),
+  // An App Store or Play reviewer's account (auth/review.ts): which app's, one each; or one of the five made-up guests in
+  // Orbit's reviewer's demo room (auth/review-room.ts). Only the seeds set it. Kept through a deletion's scrub, so the
+  // row stays out of analytics. Plain text in the database (0045), so a new mark needs no migration.
+  review: text("review", { enum: ["orbit", "launch", "station", "hq", "guest1", "guest2", "guest3", "guest4", "guest5"] }).unique(),
   createdAt: at("created_at").notNull().defaultNow(),
   updatedAt: at("updated_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("users_one_platform_owner").on(t.platformOwner).where(sql`${t.platformOwner}`)]);
