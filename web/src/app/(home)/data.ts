@@ -1,4 +1,4 @@
-import type { BigEvent, EventCard, PlaceCard, PublicSlots } from "@orbit/contract";
+import type { BigEvent, EventCard, Loved, LovedItem, PlaceCard, PublicSlots } from "@orbit/contract";
 import { cacheLife } from "next/cache";
 import { API_URL } from "../api";
 import { byDay } from "./byday";
@@ -8,9 +8,9 @@ import { rotate, venueRow } from "./slots";
 // and refreshed behind the scenes, not made on every view; kept this long, the lists are part of the page Next
 // prerenders, in its first HTML rather than a moment after it. The clock is read in here too: Date.now() in a
 // prerendered component fails the build, or makes the page stream its lists, and the page jumps (PageSpeed: layout
-// shift 0.236). The reads (W4, W5, W8) go in one Promise.allSettled, so a failed read empties only its own section. The
-// build has no API, so it prerenders the empty sections; the first view after a deploy starts the refresh and the views
-// after it get the real lists.
+// shift 0.236). The reads (W4, W5, W8, W13) go in one Promise.allSettled, so a failed read empties only its own section.
+// The build has no API, so it prerenders the empty sections; the first view after a deploy starts the refresh and the
+// views after it get the real lists.
 export async function homeData() {
   "use cache";
   // Each value is at Next's limit for prerendering: stale under 30, revalidate 0 or expire under 300 makes Home stream
@@ -20,12 +20,19 @@ export async function homeData() {
   // Each section's read and its shaping in one promise, so an odd body empties only that section.
   // ponytail: /public/search caps at the 50 soonest, so a week with more than 50 listings comes up short on its later
   // days; a day filter on /public/search lifts that (plan F48).
-  const [week, big, play] = await Promise.allSettled([
+  const [week, big, play, loved] = await Promise.allSettled([
     read("/public/search?when=week", (r: { events?: EventCard[] }) => byDay(r.events ?? [], now)),
     read("/public/big", (r: { events?: BigEvent[] }) => r.events ?? []),
     playRead(now),
+    read("/public/loved", (r: Loved) => r.items?.slice(0, 5) ?? []), // the board's five (loved.module.css colours them)
   ]);
-  return { now, week: settled(week, byDay([], now)), big: settled(big, [] as BigEvent[]), play: settled(play, []) };
+  return {
+    now,
+    week: settled(week, byDay([], now)),
+    big: settled(big, [] as BigEvent[]),
+    play: settled(play, []),
+    loved: settled(loved, [] as LovedItem[]),
+  };
 }
 
 /** A Home read and its shaping; a failure is logged and rejects, for allSettled. */

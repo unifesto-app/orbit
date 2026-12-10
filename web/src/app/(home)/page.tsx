@@ -4,6 +4,7 @@ import { Big } from "./big";
 import { Hero } from "./hero";
 import { Hosting } from "./hosting";
 import { Kinds } from "./kinds";
+import { Loved } from "./loved";
 import { Play } from "./play";
 import { Ticket } from "./ticket";
 import { Week } from "./week";
@@ -30,7 +31,7 @@ export default function Home() {
 
       <Kinds />
 
-      {/* most loved (W13) */}
+      <Loved />
 
       <Play />
 
