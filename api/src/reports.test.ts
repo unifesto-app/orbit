@@ -276,7 +276,12 @@ test("report a person: left, removed, blocked and suspended people stay reportab
   assert.equal((await as(a)("POST", `/me/rooms/${e.id}/members/${blocked.member}/block`)).status, 204); // block, then report
   await t.db.insert(userBlocks).values({ blockerId: blocker.me.id, blockedId: a.me.id, createdAt: new Date() });
   await t.db.update(users).set({ suspendedAt: new Date(t.now()) }).where(eq(users.id, suspended.me.id));
-  for (const m of [left, removed, blocked, blocker, suspended]) assert.equal((await report(a, e, m.member)).status, 201);
+  for (const m of [left, removed, blocker, suspended]) assert.equal((await report(a, e, m.member)).status, 201);
+  // The block filed one already (rooms.ts): the report answers with it, and it now says what the reporter said.
+  const again = await as(a)("POST", "/reports", { eventId: e.id, memberId: blocked.member, reason: "unsafe", note: "Followed me out" });
+  assert.equal(again.status, 200);
+  const [byBlock] = await t.db.select().from(reports).where(eq(reports.id, again.body.id));
+  assert.deepEqual([byBlock!.reason, byBlock!.note, byBlock!.subjectUserId], ["unsafe", "Followed me out", blocked.me.id]);
 
   // A reporter who left still can; one removed, barred or no longer let in can't.
   await as(leaver)("DELETE", `/me/rooms/${e.id}`);
