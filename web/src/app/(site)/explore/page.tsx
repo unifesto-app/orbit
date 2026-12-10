@@ -108,7 +108,7 @@ function Top({ p }: { p: Params }) {
         </div>
       </section>
       <section className={s.words}>
-        <Categories as="h1" on={p.category} href={(slug) => exploreHref(p, { category: p.category === slug ? undefined : slug })} />
+        <Categories on={p.category} href={(slug) => exploreHref(p, { category: p.category === slug ? undefined : slug })} />
       </section>
     </>
   );

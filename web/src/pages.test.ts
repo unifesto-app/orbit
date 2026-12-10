@@ -12,7 +12,7 @@ test("the keep list lets the site's pages through and sends the rest to /", asyn
   const sent = (path: string) => new RegExp(`^${inner}$`).test(path.slice(1));
   for (const path of ["/explore", "/for-hosts", "/privacy", "/event/x", "/event/x/book", "/h/x", "/p/0f8fad5b-d9cb-469f-a165-70867728950e", "/t/Ab3_-x", "/app", "/careers/x", "/.well-known/ard.json"])
     assert.equal(sent(path), false, `${path} should be kept`);
-  for (const path of ["/p", "/t", "/tickets", "/pricing", "/people/x", "/xp/y", "/coming-soon", "/waitlist", "/application", "/hx"]) assert.equal(sent(path), true, `${path} should go to /`);
+  for (const path of ["/p", "/t", "/tickets", "/pricing", "/people/x", "/xp/y", "/coming-soon", "/waitlist", "/home-next", "/application", "/hx"]) assert.equal(sent(path), true, `${path} should go to /`);
 });
 
 // A ticket's link is the ticket: its page sends no Referer and is never indexed, as headers from the first byte.
