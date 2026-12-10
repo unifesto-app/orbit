@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
-import type { Ticket } from "@orbit/contract";
+import type { LovedItem, Ticket } from "@orbit/contract";
 import { testApp } from "./testkit.ts";
-import { bookings, eventLoves, users } from "./db/schema.ts";
+import { bookings, eventActs, eventLoves, eventPeople, events, hosts, persons, teamRoles, users } from "./db/schema.ts";
 
 // Loved it (W10): only after the event is over, only by people who were checked in, once each, private to the account.
 
@@ -141,4 +141,158 @@ test("deleting the account clears its loves", async () => {
   const { runDeletions } = await import("./auth/deletion.ts");
   assert.equal(await runDeletions(t.db, async () => {}, t.now()), 1);
   assert.equal((await rows(a.me.id)).length, 0);
+});
+
+// ---------- GET /public/loved (W12) ----------
+// Lovers go straight into the table (a user, a confirmed booking let in, the love), so ten of them stay cheap.
+
+const DAY = 24 * HOUR;
+const loved = async () => {
+  const r = await t.app.request("/public/loved");
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "public, max-age=60");
+  return ((await r.json()) as { items: LovedItem[] }).items;
+};
+const ids = async () => (await loved()).map((i) => i.id);
+// Every event before this ended more than 30 days back, so each test starts with nothing counted.
+const fresh = () => t.tick(40 * DAY);
+const endedAgo = (id: string, ago: number) => t.db.update(events).set({ startsAt: new Date(t.now() - ago - 2 * HOUR), endsAt: new Date(t.now() - ago) }).where(eq(events.id, id));
+// A host of its own with an event that ended `ago` back.
+const ev = async (ago = HOUR, owner?: P) => {
+  const o = owner ?? (await join());
+  const e = await publish(o, await newHost(o));
+  await endedAgo(e.id, ago);
+  return e;
+};
+const love = async (e: E, n: number, o: { user?: Partial<typeof users.$inferInsert>; status?: "confirmed" | "cancelled"; admitted?: number; at?: number } = {}) => {
+  const us = await t.db.insert(users).values(Array.from({ length: n }, () => ({ ...o.user }))).returning({ id: users.id });
+  if (!n) return [];
+  await t.db.insert(bookings).values(us.map((u) => ({ userId: u.id, eventId: e.id, ticketTypeId: e.tier, quantity: 1, status: o.status ?? "confirmed", admitted: o.admitted ?? 1, qr: randomUUID(), code: randomUUID() })));
+  await t.db.insert(eventLoves).values(us.map((u) => ({ userId: u.id, eventId: e.id, createdAt: new Date(o.at ?? t.now()) })));
+  return us.map((u) => u.id);
+};
+const act = (e: E, hostId: string) => t.db.insert(eventActs).values({ eventId: e.id, hostId, position: 0 });
+const person = async (name: string, ...on: E[]) => {
+  const [p] = await t.db.insert(persons).values({ name, headline: `${name} line` }).returning({ id: persons.id });
+  for (const e of on) await t.db.insert(eventPeople).values({ eventId: e.id, personId: p!.id, role: "Speaker", position: 0 });
+  return p!.id;
+};
+
+test("loved: nothing yet is an empty list", async () => {
+  fresh();
+  assert.deepEqual(await loved(), []);
+});
+
+test("loved: 10 counted loves to show, 9 isn't enough", async () => {
+  fresh();
+  const nine = await ev(), ten = await ev();
+  await love(nine, 9);
+  await love(ten, 10);
+  const items = await loved();
+  assert.deepEqual(items.map((i) => [i.id, i.loves]), [[ten.hostId, 10]]);
+});
+
+test("loved: the last 30 days by the event's end; an old event re-loved today doesn't count, nor one not over", async () => {
+  fresh();
+  const under = await ev(30 * DAY - HOUR), over = await ev(30 * DAY + HOUR), old = await ev(40 * DAY), future = await ev(-HOUR);
+  for (const e of [under, over, old, future]) await love(e, 10);
+  assert.deepEqual(await ids(), [under.hostId]);
+  // A love made before the window on an event inside it doesn't count either.
+  const e = await ev(HOUR);
+  await love(e, 10, { at: t.now() - 31 * DAY });
+  assert.deepEqual(await ids(), [under.hostId]);
+  // Two hours on: under is out, and future has ended.
+  t.tick(2 * HOUR);
+  assert.deepEqual(await ids(), [future.hostId]);
+});
+
+test("loved: private, paused or suspended hosts, link-only and cancelled events are left out; acts must be visible too", async () => {
+  fresh();
+  const priv = await ev(), paused = await ev(), susp = await ev(), link = await ev(), cancelled = await ev(), shown = await ev(), nine = await ev(), actor = await ev();
+  for (const e of [priv, paused, susp, link, cancelled, shown]) await love(e, 10);
+  await love(nine, 9);
+  await t.db.update(hosts).set({ visibility: "private" }).where(eq(hosts.id, priv.hostId));
+  await t.db.update(hosts).set({ status: "paused" }).where(eq(hosts.id, paused.hostId));
+  await t.db.update(hosts).set({ status: "suspended" }).where(eq(hosts.id, susp.hostId));
+  await t.db.update(events).set({ visibility: "link" }).where(eq(events.id, link.id));
+  await t.db.update(events).set({ status: "cancelled" }).where(eq(events.id, cancelled.id));
+  // shown's acts: a private, a paused and a suspended host, none credited; shown's own host still is.
+  for (const h of [priv, paused, susp]) await act(shown, h.hostId);
+  // A visible host that's an act on hidden events gets nothing from them.
+  await act(priv, actor.hostId);
+  await act(link, actor.hostId);
+  // A person on 9 counted loves plus a hidden event's 10.
+  await person("Hidden Half", nine, priv);
+  assert.deepEqual(await ids(), [shown.hostId]);
+});
+
+test("loved: deleted, suspended, review, no longer let in, not confirmed and the host's own team don't count", async () => {
+  fresh();
+  const owner = await join();
+  const make = async (extra: (e: E) => Promise<unknown>) => {
+    const e = await ev(HOUR);
+    await love(e, 9);
+    await extra(e);
+    return e;
+  };
+  const deleted = await make((e) => love(e, 1, { user: { deletedAt: new Date(t.now()) } }));
+  await person("Nine Counted", deleted); // 9 counted + 1 from a deleted account
+  await make((e) => love(e, 1, { user: { suspendedAt: new Date(t.now()) } })); // for good
+  const forADay = await make((e) => love(e, 1, { user: { suspendedAt: new Date(t.now()), suspendedUntil: new Date(t.now() + DAY) } }));
+  await make((e) => love(e, 1, { user: { review: "guest1" } }));
+  await make((e) => love(e, 1, { admitted: 0 })); // the door undone
+  await make((e) => love(e, 1, { status: "cancelled" })); // refunded
+  const seat = (hostId: string, userId: string, o: { eventId?: string; endedAt?: Date } = {}) =>
+    t.db.insert(teamRoles).values({ hostId, role: "crew", contact: `+9199${randomUUID().slice(0, 8).replace(/\D/g, "0")}`, userId, addedBy: owner.me.id, addedAt: new Date(t.now()), acceptedAt: new Date(t.now()), startedAt: new Date(t.now()), ...o });
+  await make(async (e) => seat(e.hostId, (await love(e, 1))[0]!)); // the host's crew
+  await make(async (e) => seat(e.hostId, (await love(e, 1))[0]!, { eventId: e.id })); // crew on this one event
+  // Seats that don't exclude: one on an unrelated host, and one on this host that has ended.
+  const kept = await ev(HOUR), other = await ev(HOUR);
+  const [u1, u2] = await love(kept, 10);
+  await seat(other.hostId, u1!);
+  await seat(kept.hostId, u2!, { endedAt: new Date(t.now()) });
+  assert.deepEqual(await ids(), [kept.hostId]);
+  // The day's suspension lapses: that love counts again.
+  t.tick(DAY + 1000);
+  assert.deepEqual((await ids()).sort(), [forADay.hostId, kept.hostId].sort());
+});
+
+test("loved: hosts for their own events and acts, people for their line-ups, each (host, event) once", async () => {
+  fresh();
+  const a = await ev(), b = await ev();
+  await love(a, 6);
+  await love(b, 5);
+  // b's host is also an act on a: 5 on its own + 6 as an act = 11. a's host only has 6. Listing it as an act on its own
+  // event too doesn't count a's loves twice.
+  await act(a, b.hostId);
+  await act(b, b.hostId);
+  const pid = await person("Meera Rao", a, b);
+  const [h] = await t.db.select({ slug: hosts.slug, name: hosts.name }).from(hosts).where(eq(hosts.id, b.hostId));
+  // A tie at 11: "Heart Club …" before "Meera Rao".
+  assert.deepEqual(await loved(), [
+    { kind: "host", id: b.hostId, slug: h!.slug, name: h!.name, line: "Comedy group", logo: null, loves: 11 },
+    { kind: "person", id: pid, name: "Meera Rao", line: "Meera Rao line", loves: 11 },
+  ]);
+});
+
+test("loved: most first, a tie by name, hosts and people mixed, top 5", async () => {
+  fresh();
+  const es = [await ev(), await ev(), await ev(), await ev()];
+  await love(es[0]!, 14);
+  await love(es[1]!, 12);
+  await love(es[2]!, 12);
+  await love(es[3]!, 10);
+  await t.db.update(hosts).set({ name: "Zed Club" }).where(eq(hosts.id, es[1]!.hostId));
+  await t.db.update(hosts).set({ name: "Aye Club" }).where(eq(hosts.id, es[2]!.hostId));
+  const p1 = await person("Kabir", es[0]!); // 14, after es[0]'s "Heart Club …"
+  const p2 = await person("Anu", es[3]!); // 10, before es[3]'s "Heart Club …", which is sixth
+  const items = await loved();
+  assert.equal(items.length, 5);
+  assert.deepEqual(items.map((i) => [i.id, i.loves]), [
+    [es[0]!.hostId, 14], [p1, 14], [es[2]!.hostId, 12], [es[1]!.hostId, 12], [p2, 10],
+  ]);
+  const p = items.find((i) => i.kind === "person")!;
+  assert.deepEqual(Object.keys(p).sort(), ["id", "kind", "line", "loves", "name"]);
+  const h = items.find((i) => i.kind === "host")!;
+  assert.deepEqual(Object.keys(h).sort(), ["id", "kind", "line", "logo", "loves", "name", "slug"]);
 });

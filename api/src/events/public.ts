@@ -1,9 +1,9 @@
 import { type AnyColumn, and, asc, count, desc, eq, gt, gte, inArray, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { type BigEvent, categoriesFor, detailsFor, EventCategory, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type PlaceCard, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
+import { type BigEvent, categoriesFor, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type PlaceCard, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { bookings, eventInterests, events, eventSlugs, hosts, hostSlugs, stations, ticketTypes, users, venues } from "../db/schema.ts";
+import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSlugs, hosts, hostSlugs, persons, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { fail, invalid } from "../http.ts";
 import { effectiveVisibility } from "./rules.ts";
@@ -25,6 +25,9 @@ const DAY = 86_400_000;
 const BIG_FLOOR = 50; // seats taken to be a big one
 const BIG_SHOWN = 3;
 const BIG_FROM = 7, BIG_TO = 90; // days after today's India midnight: starts on days 8 to 90 (today is day 1)
+const LOVED_DAYS = 30; // rolling, not calendar months
+const LOVED_FLOOR = 10; // counted loves to show
+const LOVED_SHOWN = 5;
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 // Postgres refuses a NUL in text, so one in a query is a refusal, never a 500.
 const noNul = (s: string) => !s.includes("\u0000");
@@ -34,6 +37,9 @@ const iso = (d: Date | null) => d?.toISOString() ?? "";
 const visible = and(eq(hosts.visibility, "public"), eq(hosts.status, "live"));
 // An event the lists show: published, public on a visible host, and not ended. One clock: until its end time (Discover D).
 export const listed = (now: Date) => and(eq(events.status, "published"), eq(events.visibility, "public"), visible, gt(events.endsAt, now));
+
+// An account that counts: not deleted, not suspended right now (a suspension with an end lapses by itself). `stamp`: ISO now.
+const counts = (stamp: string) => sql`(${users.deletedAt} is null and not (${users.suspendedAt} is not null and (${users.suspendedUntil} is null or ${users.suspendedUntil} > ${stamp}::timestamptz)))`;
 
 // Who can open an event (GET /public/events/:slug, and so who can save it): published or cancelled, on a live host.
 // A link-only event and a private host's events open too. Saves use the same rule.
@@ -130,7 +136,7 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
       .select({ n: count() })
       .from(eventInterests)
       .innerJoin(users, eq(users.id, eventInterests.userId))
-      .where(and(eq(eventInterests.eventId, found.id), sql`${users.deletedAt} is null`, sql`not (${users.suspendedAt} is not null and (${users.suspendedUntil} is null or ${users.suspendedUntil} > ${stamp}::timestamptz))`));
+      .where(and(eq(eventInterests.eventId, found.id), counts(stamp)));
     // Teams on a hackathon: each confirmed booking is one team, a count and never names (Running hackathons 4).
     const [teams] = event!.category === "hackathons" ? await db.select({ n: count() }).from(bookings).where(and(eq(bookings.eventId, found.id), eq(bookings.status, "confirmed"))) : [];
     return c.json({ ...event, interested: n!.n, teams: teams?.n ?? null, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);
@@ -260,6 +266,42 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
     const found = top.length ? await cards(db, { where: and(listed(at()), inArray(events.id, top.map((r) => r.id))), order: [] }) : [];
     c.header("cache-control", "public, max-age=60");
     return c.json({ events: top.flatMap((r): BigEvent[] => found.filter((e) => e.id === r.id).map((e) => ({ ...e, taken: r.taken }))) });
+  });
+
+  // GET /public/loved: the web Home's Most loved this month. A counted love: on a published public event of a visible host
+  // that ended in the last 30 days, made in those 30 days (the end keeps a re-love from holding an old event up), by an
+  // account that counts (not a review one) and still has a confirmed admitted booking, and not on that host's team.
+  // A host gets those on its own events and the ones it's an act on (each event once); a person those on events they're on.
+  // 10 or more, hosts and people together, most first, then name, top 5. A minute old at most.
+  // ponytail: counts every love in the window per call; memo it or keep a counter if it shows in slow logs.
+  app.get("/public/loved", async (c) => {
+    const stamp = at().toISOString();
+    const since = new Date(now() - LOVED_DAYS * DAY).toISOString();
+    const counted = sql`select ${eventLoves.userId} as user_id, ${eventLoves.eventId} as event_id, ${events.hostId} as host_id
+      from ${eventLoves} join ${events} on ${events.id} = ${eventLoves.eventId} join ${hosts} on ${hosts.id} = ${events.hostId} join ${users} on ${users.id} = ${eventLoves.userId}
+      where ${events.status} = 'published' and ${events.visibility} = 'public' and ${visible}
+        and ${events.endsAt} > ${since}::timestamptz and ${events.endsAt} <= ${stamp}::timestamptz and ${eventLoves.createdAt} > ${since}::timestamptz
+        and ${counts(stamp)} and ${users.review} is null
+        and exists (select 1 from ${bookings} where ${bookings.userId} = ${eventLoves.userId} and ${bookings.eventId} = ${eventLoves.eventId} and ${bookings.status} = 'confirmed' and ${bookings.admitted} > 0)
+        and not exists (select 1 from ${teamRoles} where ${teamRoles.hostId} = ${events.hostId} and ${teamRoles.userId} = ${eventLoves.userId} and ${teamRoles.endedAt} is null)`;
+    const rows = (await db.execute(sql`with counted as (${counted}),
+      credit as (select event_id, host_id from counted union select ${eventActs.eventId}, ${eventActs.hostId} from ${eventActs} where ${eventActs.eventId} in (select event_id from counted))
+      select * from (
+        select 'host' as kind, ${hosts.id} as id, ${hosts.slug} as slug, ${hosts.name} as name, ${hosts.kind} as line, ${hosts.logo} as logo, count(*)::int as loves
+        from credit join counted using (event_id) join ${hosts} on ${hosts.id} = credit.host_id
+        where ${visible} group by ${hosts.id} having count(*) >= ${LOVED_FLOOR}
+        union all
+        select 'person', ${persons.id}, null, ${persons.name}, ${persons.headline}, null, count(*)::int
+        from ${eventPeople} join counted on counted.event_id = ${eventPeople.eventId} join ${persons} on ${persons.id} = ${eventPeople.personId}
+        group by ${persons.id} having count(*) >= ${LOVED_FLOOR}
+      ) ranked order by loves desc, name asc, id asc limit ${LOVED_SHOWN}`)) as unknown as { kind: "host" | "person"; id: string; slug: string; name: string; line: string; logo: string | null; loves: number }[];
+    const kinds: Record<string, string> = HOST_KINDS;
+    const items = rows.map((r): LovedItem =>
+      r.kind === "host"
+        ? { kind: "host", id: r.id, slug: r.slug, name: r.name, line: kinds[r.line] ?? r.line, logo: r.logo, loves: r.loves }
+        : { kind: "person", id: r.id, name: r.name, line: r.line, loves: r.loves });
+    c.header("cache-control", "public, max-age=60");
+    return c.json({ items } satisfies Loved);
   });
 
   // GET /public/hosts/:slug/events: every upcoming listed event soonest first, then the latest 12 that have ended (not

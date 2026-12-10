@@ -368,6 +368,12 @@ export type EventCard = {
 };
 // GET /public/big: `taken` is confirmed seats across every tier.
 export type BigEvent = EventCard & { taken: number };
+// GET /public/loved: the web Home's Most loved this month, hosts and people together, most loved first; empty hides it.
+// A person's `line` is their headline (no photo; the web draws a monogram, links /p/<id>); a host's is its kind's label (/h/<slug>).
+export type LovedItem =
+  | { kind: "person"; id: string; name: string; line: string; loves: number }
+  | { kind: "host"; id: string; slug: string; name: string; line: string; logo: string | null; loves: number };
+export type Loved = { items: LovedItem[] };
 // `interested`: how many people tapped I'm interested (deleted and suspended accounts left out); `vibes`: its tags;
 // `people`: who's on it, in order; `festItems`: what's inside a fest, empty for any other category (orbit-pm X14);
 // `details`: its category's keys only; `teams`: confirmed bookings on a hackathon, null on any other category.
