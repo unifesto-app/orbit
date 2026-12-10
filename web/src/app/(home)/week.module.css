@@ -223,9 +223,15 @@
     animation: kinds var(--loop) linear infinite;
   }
 
-  .line:hover .track,
   .line:focus-within .track {
     animation-play-state: paused;
+  }
+
+  /* A pointer that hovers only: on a phone a tap would leave :hover stuck and the line still */
+  @media (hover: hover) {
+    .line:hover .track {
+      animation-play-state: paused;
+    }
   }
 
   /* Tabbing in: back to the start and scrolled by hand, so every focused word can be brought into view */
