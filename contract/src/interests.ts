@@ -23,3 +23,7 @@ export const INTERESTED_FULL = "You're interested in 1,000 events; take some off
 
 // GET /me/interested: the ids of the events you're interested in that can still be opened.
 export type MyInterested = { events: string[] };
+
+// GET /me/loves: the ids of the events you loved (Loved it: went, checked in, and it's over), oldest first. Your own
+// list for the app to sync, so nothing is filtered out.
+export type MyLoves = { events: string[] };
