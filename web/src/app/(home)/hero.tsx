@@ -12,20 +12,7 @@ import { Phones } from "./phones";
 export function Hero() {
   return (
     <div className={s.hero}>
-      <picture>
-        <source media="(max-width: 767px)" srcSet={`${liquidPhone1x.src} 390w, ${liquidPhone.src} 780w`} sizes="100vw" />
-        <img
-          className={s.liquid}
-          srcSet={`${liquid1x.src} 1440w, ${liquid.src} 2880w`}
-          src={liquid.src}
-          sizes="100vw"
-          alt=""
-          width={liquid.width}
-          height={liquid.height}
-          fetchPriority="high"
-          decoding="async"
-        />
-      </picture>
+      <Liquid className={s.liquid} />
       <section className={s.section}>
         <div className={s.words}>
           <h1>There’s more to life beyond the usual</h1>
@@ -47,5 +34,25 @@ export function Hero() {
         <Phones />
       </section>
     </div>
+  );
+}
+
+/** The liquid glass, art-directed for phones; the caller's class places and masks it (Home's hero, Explore's band). */
+export function Liquid({ className }: { className: string }) {
+  return (
+    <picture>
+      <source media="(max-width: 767px)" srcSet={`${liquidPhone1x.src} 390w, ${liquidPhone.src} 780w`} sizes="100vw" />
+      <img
+        className={className}
+        srcSet={`${liquid1x.src} 1440w, ${liquid.src} 2880w`}
+        src={liquid.src}
+        sizes="100vw"
+        alt=""
+        width={liquid.width}
+        height={liquid.height}
+        fetchPriority="high"
+        decoding="async"
+      />
+    </picture>
   );
 }

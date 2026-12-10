@@ -1,17 +1,15 @@
-import { categories, eventStatus, type EventCard, formatPrice, HOST_KINDS, type HostCard, isNews, MAX_QUERY, statusEvent, WHEN } from "@orbit/contract";
+import { MAX_QUERY, WHEN } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Art } from "../../cards";
 import { Categories } from "../../categories";
-import { cardWhen, initials } from "../../format";
 import { Icon } from "../../icons";
-import { OPEN_GRAPH, SITE, X_HANDLE } from "../../site";
+import { OPEN_GRAPH, X_HANDLE } from "../../site";
 import ev from "../event/[slug]/event.module.css";
-import { now } from "../event/[slug]/event";
 import { places, search } from "./explore";
 import s from "./explore.module.css";
-import { exploreHref, heading, narrowed, type Params, readParams, seo } from "./params";
+import { exploreHref, narrowed, type Params, readParams, seo } from "./params";
+import { CANT, Events, Results, Row } from "./results";
 
 // heyorbit.in/explore (heyorbit.in redesign, 7 Dec 2026: the Search artboard): the search field, the When and Free
 // chips, the categories, then This weekend and Places to play, or one grid of what the search found. The city is the
@@ -114,39 +112,6 @@ function Top({ p }: { p: Params }) {
   );
 }
 
-const CANT = "Explore can’t load right now. Try again in a minute.";
-
-// Events as the artboard's rows: the picture small, title, when, category and venue, the status with its dot when it's
-// news (Filling fast, Almost full, Sold out…), and the price at the right.
-function Events({ events }: { events: EventCard[] }) {
-  const at = now();
-  return (
-    <div className={s.rows}>
-      {events.map((e) => {
-        const st = eventStatus(statusEvent(e), at);
-        const label = categories.find((c) => c.slug === e.category)?.label;
-        return (
-          <Link key={e.id} href={`/event/${e.slug}`} className={`${s.row} ${s.ev}`}>
-            <Art e={e} alt="" />
-            <span className={ev.fact}>
-              <span className={s.name}>{e.title}</span>
-              <span className={ev.label}>{cardWhen(e.startsAt, e.endsAt)}</span>
-              <span className={ev.label}>{[label, e.place ? e.place.venue : "Online"].filter(Boolean).join(" · ")}</span>
-              {isNews(st) && (
-                <span className={`${ev.status} ${s.status}`}>
-                  <span aria-hidden="true" className={`${ev.dot} ${ev[st.tone]}`} />
-                  {st.short}
-                </span>
-              )}
-            </span>
-            <span className={s.price}>{formatPrice(e.pricePaise ?? 0)}</span>
-          </Link>
-        );
-      })}
-    </div>
-  );
-}
-
 // Nothing narrowed: what's on this weekend, and places to play. A section with nothing in it is left out; one that
 // didn't load leaves the other and says so.
 async function Browse({ city }: { city: string | undefined }) {
@@ -183,71 +148,6 @@ async function Browse({ city }: { city: string | undefined }) {
         )
       )}
     </>
-  );
-}
-
-// Narrowed: one grid of events, then the hosts the words found.
-async function Results({ p }: { p: Params }) {
-  const r = await search(p);
-  if (!r) return <p className={ev.note}>{CANT}</p>;
-  if (!r.events.length && !r.hosts.length)
-    return (
-      <section className={s.section}>
-        <h2>{heading(p)}</h2>
-        <p className={s.none}>Nothing matches yet. Try another day, or another city.</p>
-      </section>
-    );
-  return (
-    <>
-      {r.events.length > 0 && (
-        <section className={s.section}>
-          <ItemList events={r.events} />
-          <h2>{heading(p)}</h2>
-          <Events events={r.events} />
-        </section>
-      )}
-      {r.hosts.length > 0 && (
-        <section className={s.section}>
-          <h2>Hosts</h2>
-          <div className={s.rows}>
-            {r.hosts.map((h) => (
-              <Row key={h.id} h={h} line={[HOST_KINDS[h.kind as keyof typeof HOST_KINDS], h.city].filter(Boolean).join(" · ")} />
-            ))}
-          </div>
-        </section>
-      )}
-    </>
-  );
-}
-
-// The events shown, in order, for search engines and AI answers (schema.org ItemList). Titles are the API's text, so
-// `<` is escaped.
-function ItemList({ events }: { events: EventCard[] }) {
-  const ld = {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    itemListElement: events.map((e, i) => ({ "@type": "ListItem", position: i + 1, url: `${SITE}/event/${e.slug}`, name: e.title })),
-  };
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />;
-}
-
-// A host as a row: its logo or initials, its name, and one line under it.
-function Row({ h, line }: { h: HostCard; line: string }) {
-  return (
-    <Link href={`/h/${h.slug}`} className={s.row}>
-      {h.logo ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={h.logo} alt="" width={64} height={64} className={ev.logo} />
-      ) : (
-        <span aria-hidden="true" className={ev.logo}>
-          {initials(h.name)}
-        </span>
-      )}
-      <span className={ev.fact}>
-        <span className={s.name}>{h.name}</span>
-        {line && <span className={ev.label}>{line}</span>}
-      </span>
-    </Link>
   );
 }
 

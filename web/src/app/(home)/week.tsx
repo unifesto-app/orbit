@@ -1,4 +1,4 @@
-import { formatPrice } from "@orbit/contract";
+import { type EventCard, formatPrice } from "@orbit/contract";
 import Link from "next/link";
 import { Art } from "../cards";
 import { dateParts, time } from "../format";
@@ -37,15 +37,7 @@ export async function Week() {
             <div key={d.at} className={s.cards}>
               {/* Home lists all of India, so the place says the city. The picture sits beside its title: alt "". */}
               {d.events.map((e) => (
-                <Link key={e.id} href={`/event/${e.slug}`} className={s.card}>
-                  <Art e={e} alt="" lazy />
-                  <span className={s.row}>
-                    <span className={`${s.res} ${s.time}`}>{time(e.startsAt)}</span>
-                    <span className={s.price}>{formatPrice(e.pricePaise ?? 0)}</span>
-                  </span>
-                  <span className={s.title}>{e.title}</span>
-                  <span className={s.place}>{e.place ? `${e.place.venue} · ${e.place.city}` : "Online"}</span>
-                </Link>
+                <Card key={e.id} e={e} place={e.place ? `${e.place.venue} · ${e.place.city}` : "Online"} />
               ))}
             </div>
           ) : (
@@ -54,5 +46,22 @@ export async function Week() {
         )}
       />
     </section>
+  );
+}
+
+/** Home's 4:3 poster card: the picture, the time and price, the title, the place line, and anything after it (Explore
+ * adds the status). Explore uses it too (plan F48 W15). */
+export function Card({ e, place, children }: { e: EventCard; place: string; children?: React.ReactNode }) {
+  return (
+    <Link href={`/event/${e.slug}`} className={s.card}>
+      <Art e={e} alt="" lazy />
+      <span className={s.row}>
+        <span className={`${s.res} ${s.time}`}>{time(e.startsAt)}</span>
+        <span className={s.price}>{formatPrice(e.pricePaise ?? 0)}</span>
+      </span>
+      <span className={s.title}>{e.title}</span>
+      <span className={s.place}>{place}</span>
+      {children}
+    </Link>
   );
 }
