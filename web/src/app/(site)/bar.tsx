@@ -42,7 +42,7 @@ function Bar({ path, params }: { path: string | null; params: URLSearchParams | 
   return (
     <nav className={s.bar} aria-label="Main">
       <div className={s.cap}>
-        <Link href="/" className={path === "/" ? `${s.tab} ${s.on}` : s.tab} aria-current={path === "/" ? "page" : undefined}>
+        <Link href="/" className={s.tab}>
           <Icon name="home" />
           Home
         </Link>

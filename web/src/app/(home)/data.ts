@@ -4,14 +4,17 @@ import { API_URL } from "../api";
 import { byDay } from "./byday";
 import { rotate, venueRow } from "./slots";
 
-// Home's reads, kept a minute like kept() in (site)/page.tsx and for the same reason: so the lists are part of the page
-// Next prerenders. The clock is read in here too: Date.now() in a prerendered component fails the build, or makes the
-// page stream its lists, and the page jumps (PageSpeed: layout shift 0.236). The reads (W4, W5, W8) go in one
-// Promise.allSettled, so a failed read empties only its own section. The build has no API, so it prerenders the empty
-// sections; the first view after a deploy starts the refresh and the views after it get the real lists.
+// Home's reads. Home is the busiest page and the API serves the apps too, so they're kept in this server for a minute
+// and refreshed behind the scenes, not made on every view; kept this long, the lists are part of the page Next
+// prerenders, in its first HTML rather than a moment after it. The clock is read in here too: Date.now() in a
+// prerendered component fails the build, or makes the page stream its lists, and the page jumps (PageSpeed: layout
+// shift 0.236). The reads (W4, W5, W8) go in one Promise.allSettled, so a failed read empties only its own section. The
+// build has no API, so it prerenders the empty sections; the first view after a deploy starts the refresh and the views
+// after it get the real lists.
 export async function homeData() {
   "use cache";
-  // Each value is at Next's limit for prerendering (kept()'s comment).
+  // Each value is at Next's limit for prerendering: stale under 30, revalidate 0 or expire under 300 makes Home stream
+  // its lists again, and the page jumps.
   cacheLife({ stale: 30, revalidate: 60, expire: 300 });
   const now = Date.now();
   // Each section's read and its shaping in one promise, so an odd body empties only that section.

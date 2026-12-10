@@ -1,22 +1,13 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { time } from "../format";
 import { homeData } from "./data";
 import s from "./play.module.css";
 
 // Play by the hour (Take 3 and Mobile boards, approved 10 Dec 2026; plan F48 W5): up to 3 venues with their next free
 // 1-hour starts. The web can't book a slot, so a start goes to the app section. No venue with a start: left out.
-// In a Suspense, as the live Home's lists: the minute-long cache still lands in the prerendered HTML, and a move from
-// another page isn't held up by it (Next's instant-navigation check flags a short-lived cache read outside one).
-export function Play() {
-  return (
-    <Suspense>
-      <Venues />
-    </Suspense>
-  );
-}
-
-async function Venues() {
+// Not in a Suspense, as Week and Big: its rows come in the first HTML (cached a minute in homeData), not swapped in
+// after the page paints. Next's instant-navigation check is off for Home (page.tsx).
+export async function Play() {
   const { play } = await homeData();
   if (!play.length) return null;
   return (

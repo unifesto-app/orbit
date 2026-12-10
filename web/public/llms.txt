@@ -18,7 +18,7 @@
 
 ## Links
 
-- [Home](https://heyorbit.in): what’s on this weekend and coming up, the categories, the app and hosting
+- [Home](https://heyorbit.in): what’s on this week by day, the big ones coming up, the kinds of things on Orbit, places to play by the hour, the app and hosting
 - [Explore](https://heyorbit.in/explore): what’s on this weekend, by category and city, and places to play
 - Event pages, https://heyorbit.in/event/<slug>: an event’s date, place, host, tickets and prices
 - Host pages, https://heyorbit.in/h/<slug>: a host and its events

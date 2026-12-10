@@ -21,8 +21,7 @@ const AI = [
   "meta-externalagent",
 ];
 
-// /home-next: the new Home while it's built (10 Dec 2026), not a page to list.
-const PERSONAL = ["/login", "/account", "/event/*/book", "/home-next"];
+const PERSONAL = ["/login", "/account", "/event/*/book"];
 
 export default function robots(): MetadataRoute.Robots {
   return {

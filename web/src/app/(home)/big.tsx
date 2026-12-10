@@ -8,7 +8,7 @@ import { homeData } from "./data";
 // Big ones coming up (Take 3 and Mobile boards, approved 10 Dec 2026; plan F48 W8): the top 3 from GET /public/big, a
 // big date beside each. Left out when there's none (open question 4). No <Suspense>, as in What's on: with one, the
 // prerendered rows sit in a hidden div that React swaps in after the first paint, and the page under them jumps. Next's
-// dev overlay flags the await for client navigations (partialPrefetching, "URL data"); the build doesn't.
+// instant-navigation check is off for Home (page.tsx).
 export async function Big() {
   const { big } = await homeData();
   if (!big.length) return null;
