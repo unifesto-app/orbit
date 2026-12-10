@@ -8,41 +8,17 @@
   letter-spacing: 0;
 }
 
-/* The top: a short band of the hero's glass, reaching up behind the header by --home-head as the hero's does, anchored
-   to the art's top so the nav stays readable. */
-.top {
-  position: relative;
-  isolation: isolate;
-}
-
-.liquid {
-  position: absolute;
-  top: calc(-1 * var(--home-head, 84px));
-  left: 0;
-  z-index: -1;
-  display: block;
-  width: 100%;
-  height: calc(100% + var(--home-head, 84px));
-  object-fit: cover;
-  object-position: 50% 0;
-  -webkit-mask-image: linear-gradient(#000 55%, transparent);
-  mask-image: linear-gradient(#000 55%, transparent);
-}
-
-/* h1 over the search and the city pill; on a phone the pill moves up beside the h1 (one pill, placed by the grid) */
-.head {
+/* The top: Band (../band.tsx) draws the glass, the h1 and the column; this places the h1 over the search and the city
+   pill, and on a phone the pill moves up beside the h1 (one pill, placed by the grid). */
+.top > section {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas: "h1 h1" "search city";
   gap: 32px 12px;
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 48px clamp(20px, 5vw, 64px) 8px;
 }
 
-.head h1 {
+.top h1 {
   grid-area: h1;
-  font: var(--orbit-weight-headline) 56px / 1.05 var(--display);
 }
 
 .search {
@@ -280,24 +256,11 @@
 }
 
 @media (width < 768px) {
-  .liquid {
-    top: calc(-1 * var(--home-head, 72px));
-    height: calc(100% + var(--home-head, 72px));
-    -webkit-mask-image: linear-gradient(#000 50%, transparent);
-    mask-image: linear-gradient(#000 50%, transparent);
-  }
-
-  .head {
+  .top > section {
     grid-template-areas: "h1 city" "search search";
     grid-template-columns: max-content minmax(0, 1fr);
     align-items: center;
     gap: 24px 16px;
-    padding: 24px 20px 8px;
-  }
-
-  .head h1 {
-    font-size: 40px;
-    line-height: 1.06;
   }
 
   .search {

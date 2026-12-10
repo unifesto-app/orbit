@@ -36,9 +36,7 @@ async function TicketPage({ params }: { params: PageProps<"/t/[link]">["params"]
         <h1>This ticket link doesn’t work</h1>
         <p>
           It may have been cancelled, or the link was cut short. Your tickets are in the Orbit app when you sign in.{" "}
-          <Link href="/app" prefetch={false}>
-            Get the app
-          </Link>
+          <a href="/app">Get the app</a>
         </p>
       </div>
     );
@@ -91,9 +89,7 @@ async function TicketPage({ params }: { params: PageProps<"/t/[link]">["params"]
           <p>This link is your ticket. Anyone who has it can get in, so keep it to yourself.</p>
           <p>
             It’s in the Orbit app too when you sign in to the account that booked it.{" "}
-            <Link href="/app" prefetch={false}>
-              Get the app
-            </Link>
+            <a href="/app">Get the app</a>
           </p>
         </div>
       </div>
