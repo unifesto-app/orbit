@@ -1,7 +1,7 @@
 import { and, count, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Hono, type Context } from "hono";
-import { DecideReport, NewReport, REPORTS_PER_DAY, ReportStatus, type StaffReport, type StaffReportDetail } from "@orbit/contract";
+import { DecideReport, NewReport, REPORTS_PER_DAY, type ReportReason, ReportStatus, type StaffReport, type StaffReportDetail } from "@orbit/contract";
 import type { Deps } from "./auth/routes.ts";
 import type { User } from "./auth/sessions.ts";
 import type { Db } from "./db/index.ts";
@@ -83,29 +83,80 @@ const toStaff = (x: Joined): StaffReport => {
   };
 };
 
+const joinedOn = (db: Db) =>
+  db
+    .select(columns)
+    .from(reports)
+    .innerJoin(users, eq(users.id, reports.userId))
+    .leftJoin(person, eq(person.id, reports.subjectUserId))
+    .leftJoin(roomMembers, and(eq(roomMembers.eventId, reports.eventId), eq(roomMembers.userId, reports.subjectUserId)))
+    .leftJoin(events, eq(events.id, reports.eventId))
+    .leftJoin(hosts, eq(hosts.id, reports.hostId));
+
+// Holders of Queues hear of a new report (HQ PR 17), as the list shows it (shown): never the reporter, the person
+// reported, or anyone on the host it's about. The subject's title or name and the reason only, never the note.
+async function tellStaff({ db, notify, now }: FileDeps, id: string) {
+  try {
+    const [x] = await joinedOn(db).where(eq(reports.id, id));
+    if (!x) return;
+    const about = x.r.subjectUserId ? "person" : x.r.eventId ? "event" : "host";
+    const skip = async (uid: string) => {
+      if (uid === x.r.userId || uid === x.r.subjectUserId) return true;
+      const [u] = await db.select().from(users).where(eq(users.id, uid));
+      return !u || (await onHost(db, hostOf(x), u, now()));
+    };
+    await tellQueue(db, notify, ["reports"], "staffNewReport", { about, title: about === "host" ? x.hostName : x.eventTitle, reason: x.r.reason }, `report:${id}`, new Date(now()), skip);
+  } catch (e) {
+    console.error(`[notify] staffNewReport not sent to staff (${(e as { code?: string })?.code ?? "error"})`);
+  }
+}
+
+type FileDeps = { db: Db; notify: Deps["notify"]; now: () => number };
+/** The note a room block files with (rooms.ts); a later report by the same person replaces it (fileReport). */
+export const BLOCKED_NOTE = "Blocked in the room";
+type Filing = { userId: string; eventId: string | null; hostId: string | null; subjectUserId: string | null; reason: ReportReason; note: string | null };
+
+/** Files a report checked by the caller and tells staff of it. No daily cap here: POST /reports keeps its own, and a
+ *  room block (rooms.ts) files one too. While the reporter has one open on the same subject (a person: in the same
+ *  room), no second is made and the open one comes back (made false); null if that one was decided meanwhile, twice.
+ *  An open one a block filed takes this report's reason and note, so a report after a block keeps what was said.
+ *  `tell` false files without telling staff. */
+export async function fileReport(deps: FileDeps, f: Filing, tell = true): Promise<{ id: string; made: boolean } | null> {
+  const { db, now } = deps;
+  const subject = f.subjectUserId
+    ? and(eq(reports.eventId, f.eventId!), eq(reports.subjectUserId, f.subjectUserId))
+    : f.eventId
+      ? and(eq(reports.eventId, f.eventId), isNull(reports.subjectUserId))
+      : eq(reports.hostId, f.hostId!);
+  // The partial unique indexes keep one open report per person per subject, even for two sent at once. The open one
+  // that blocked the insert may be decided before it's read: then the insert is tried once more.
+  for (let tries = 0; tries < 2; tries++) {
+    const [made] = await db
+      .insert(reports)
+      .values({ ...f, createdAt: new Date(now()) })
+      .onConflictDoNothing()
+      .returning({ id: reports.id });
+    if (made) {
+      if (tell) await tellStaff(deps, made.id);
+      return { id: made.id, made: true };
+    }
+    const [have] = await db.select({ id: reports.id }).from(reports).where(and(eq(reports.userId, f.userId), eq(reports.status, "open"), subject));
+    if (have) {
+      await db
+        .update(reports)
+        .set({ reason: f.reason, note: f.note })
+        .where(and(eq(reports.id, have.id), eq(reports.status, "open"), eq(reports.reason, "other"), eq(reports.note, BLOCKED_NOTE)));
+      return { id: have.id, made: false };
+    }
+  }
+  return null;
+}
+
 export function reportsRoutes({ db, store, notify, secret, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
   const queues = requirePage(db, now, "reports");
   const at = () => new Date(now());
-
-  // Holders of Queues hear of a new report (HQ PR 17), as the list shows it (shown): never the reporter, the person
-  // reported, or anyone on the host it's about. The subject's title or name and the reason only, never the note.
-  const tellStaff = async (id: string) => {
-    try {
-      const [x] = await joined().where(eq(reports.id, id));
-      if (!x) return;
-      const about = x.r.subjectUserId ? "person" : x.r.eventId ? "event" : "host";
-      const skip = async (uid: string) => {
-        if (uid === x.r.userId || uid === x.r.subjectUserId) return true;
-        const [u] = await db.select().from(users).where(eq(users.id, uid));
-        return !u || (await onHost(db, hostOf(x), u, now()));
-      };
-      await tellQueue(db, notify, ["reports"], "staffNewReport", { about, title: about === "host" ? x.hostName : x.eventTitle, reason: x.r.reason }, `report:${id}`, at(), skip);
-    } catch (e) {
-      console.error(`[notify] staffNewReport not sent to staff (${(e as { code?: string })?.code ?? "error"})`);
-    }
-  };
 
   // POST /reports {eventId | hostId | eventId + memberId, reason, note?}: {id}. Events: only ones whose page opens;
   // hosts: any that exists; people: any other card in a room the reporter has a card in and isn't removed or barred
@@ -138,39 +189,13 @@ export function reportsRoutes({ db, store, notify, secret, now = Date.now }: Dep
         : await db.select({ id: hosts.id }).from(hosts).where(eq(hosts.id, b.hostId!));
       if (!found) return nothing(c);
     }
-    const subject = subjectUserId
-      ? and(eq(reports.eventId, b.eventId!), eq(reports.subjectUserId, subjectUserId))
-      : b.eventId
-        ? and(eq(reports.eventId, b.eventId), isNull(reports.subjectUserId))
-        : eq(reports.hostId, b.hostId!);
-    // The partial unique indexes keep one open report per person per subject, even for two sent at once. The open one
-    // that blocked the insert may be decided before it's read: then the insert is tried once more.
-    for (let tries = 0; tries < 2; tries++) {
-      const [made] = await db
-        .insert(reports)
-        .values({ userId, eventId: b.eventId ?? null, hostId: b.hostId ?? null, subjectUserId, reason: b.reason, note: b.note || null, createdAt: at() })
-        .onConflictDoNothing()
-        .returning({ id: reports.id });
-      if (made) {
-        await tellStaff(made.id);
-        return c.json({ id: made.id }, 201);
-      }
-      const [have] = await db.select({ id: reports.id }).from(reports).where(and(eq(reports.userId, userId), eq(reports.status, "open"), subject));
-      if (have) return c.json({ id: have.id });
-    }
+    const r = await fileReport({ db, notify, now }, { userId, eventId: b.eventId ?? null, hostId: b.hostId ?? null, subjectUserId, reason: b.reason, note: b.note || null });
+    if (r) return r.made ? c.json({ id: r.id }, 201) : c.json({ id: r.id });
     return fail(c, 409, "busy", "That didn't go through. Try again.");
   });
 
   // ---------- Galaxy: Queues ----------
-  const joined = () =>
-    db
-      .select(columns)
-      .from(reports)
-      .innerJoin(users, eq(users.id, reports.userId))
-      .leftJoin(person, eq(person.id, reports.subjectUserId))
-      .leftJoin(roomMembers, and(eq(roomMembers.eventId, reports.eventId), eq(roomMembers.userId, reports.subjectUserId)))
-      .leftJoin(events, eq(events.id, reports.eventId))
-      .leftJoin(hosts, eq(hosts.id, reports.hostId));
+  const joined = () => joinedOn(db);
 
   // One report, or null when it's missing, about the viewer, or on a host the viewer is on.
   const detail = async (c: Context<StaffEnv>, id: string): Promise<StaffReportDetail | null> => {
