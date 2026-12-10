@@ -249,7 +249,7 @@
   /* ⏸: the two I's pulled apart to a bar's width; the last I's spacing taken back so the pair stays centred */
   .bars {
     letter-spacing: 0.14em;
-    margin-right: -0.14em;
+    margin-inline-end: -0.14em;
   }
 
   /* ▶: nudged right, where a triangle looks centred */
