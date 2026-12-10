@@ -6,7 +6,7 @@ import { now } from "../../(site)/event/[slug]/event";
 import { CANT, Results } from "../../(site)/explore/results";
 import { narrowed, type Params, readParams } from "../../(site)/explore/params";
 import { dateParts } from "../../format";
-import { Liquid } from "../hero";
+import { Band } from "../band";
 import { Tile } from "../play";
 import { Card } from "../week";
 import { City } from "./city";
@@ -49,35 +49,31 @@ export default async function ExploreNext({ searchParams }: PageProps<"/explore-
 
 function Top({ p }: { p: Params }) {
   return (
-    <div className={s.top}>
-      <Liquid className={s.liquid} />
-      <section className={s.head}>
-        <h1>Explore</h1>
-        <form action="/explore-next" role="search" className={s.search}>
-          <label htmlFor="explore-q">
-            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <span className="sr-only">Search events, hosts and places</span>
-          </label>
-          <input
-            key={p.q ?? ""}
-            id="explore-q"
-            type="search"
-            name="q"
-            defaultValue={p.q}
-            maxLength={MAX_QUERY}
-            placeholder="Search events, hosts and places"
-          />
-          {p.when && <input type="hidden" name="when" value={p.when} />}
-          {p.free && <input type="hidden" name="free" value="1" />}
-          {p.category && <input type="hidden" name="category" value={p.category} />}
-          {p.in && <input type="hidden" name="in" value={p.in} />}
-        </form>
-        <City p={p} />
-      </section>
-    </div>
+    <Band title="Explore" className={s.top}>
+      <form action="/explore-next" role="search" className={s.search}>
+        <label htmlFor="explore-q">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <span className="sr-only">Search events, hosts and places</span>
+        </label>
+        <input
+          key={p.q ?? ""}
+          id="explore-q"
+          type="search"
+          name="q"
+          defaultValue={p.q}
+          maxLength={MAX_QUERY}
+          placeholder="Search events, hosts and places"
+        />
+        {p.when && <input type="hidden" name="when" value={p.when} />}
+        {p.free && <input type="hidden" name="free" value="1" />}
+        {p.category && <input type="hidden" name="category" value={p.category} />}
+        {p.in && <input type="hidden" name="in" value={p.in} />}
+      </form>
+      <City p={p} />
+    </Band>
   );
 }
 
