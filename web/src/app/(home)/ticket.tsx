@@ -23,11 +23,13 @@ const QR_PATH = qrPath(MODULES);
 // On the ticket the same code, dark on Pearl, with the board's one-module margin.
 const TICKET_BOX = `-1 -1 ${MODULES.length + 2} ${MODULES.length + 2}`;
 
-export function Ticket() {
+// `page`: the whole of heyorbit.in/app on a computer, so the line is the page's h1.
+export function Ticket({ page = false }: { page?: boolean }) {
+  const H = page ? "h1" : "h2";
   return (
     <section id="app" aria-labelledby="app-title" className={s.section}>
       <div className={s.words}>
-        <h2 id="app-title">Your ticket lives in the app</h2>
+        <H id="app-title">Your ticket lives in the app</H>
         <p>Book here or in the app, and show the QR at the door.</p>
         <div className={s.get}>
           <figure className={s.qr}>

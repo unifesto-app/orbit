@@ -43,12 +43,18 @@ export const STORES = [
   ["Google Play", "Get it on Google Play", "https://play.google.com/store/apps/details?id=in.heyorbit.app"],
 ] as const;
 
-/** Where heyorbit.in/app (Home's QR) sends a phone: an iPhone, iPad or iPod to the App Store, Android to Google Play,
- * anything else to the homepage. (An iPad on iPadOS 13 and later says it's a Mac, so it gets the homepage.) */
-export function appStoreFor(userAgent: string | null): string {
-  if (/iPhone|iPad|iPod/.test(userAgent ?? "")) return STORES[0][2];
-  if (/Android/.test(userAgent ?? "")) return STORES[1][2];
-  return "/";
+/** Where heyorbit.in/app (Home's QR) sends a phone (proxy.ts), or null for the page itself, app/(home)/app/page.tsx.
+ * - iPhone, iPad, iPod: the App Store. With Orbit installed, iOS opens the app before this runs (the Universal Link in
+ *   deploy/Caddyfile's apple-app-site-association), except from heyorbit.in's own pages or a typed address.
+ * - Android: Chrome opens Orbit through its heyorbit:// scheme if it's installed, else goes to Google Play (an intent:
+ *   link). An in-app browser (Android WebView, "; wv)") may not know intent: links, so it gets Google Play's page.
+ * - Anything else, an iPad on iPadOS 13 and later too (it says it's a Mac): null. */
+export function appLinkFor(userAgent: string | null): string | null {
+  const ua = userAgent ?? "";
+  if (/iPhone|iPad|iPod/.test(ua)) return STORES[0][2];
+  if (/; wv\)/.test(ua)) return STORES[1][2];
+  if (/Android/.test(ua)) return `intent:///#Intent;scheme=heyorbit;package=in.heyorbit.app;S.browser_fallback_url=${encodeURIComponent(STORES[1][2])};end`;
+  return null;
 }
 
 // Link previews for every page: a page that sets its own openGraph replaces the root's whole object, so each spreads
