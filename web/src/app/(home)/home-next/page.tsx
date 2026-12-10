@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Hero } from "../hero";
 
 // The new Home (plan F48), built here until it replaces /; kept out of search till then (10 Dec 2026). One slot per
 // section, in page order: each slice replaces its own line.
@@ -7,7 +8,7 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 export default function HomeNext() {
   return (
     <>
-      {/* hero (W3) */}
+      <Hero />
 
       {/* what's on this week (W4) */}
 
