@@ -129,6 +129,19 @@ export const eventInterests = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.eventId] }), index().on(t.eventId)],
 );
 
+// Loved it (loves.ts): a heart on an event you went to, once it's over. One per person per event, kept by the key.
+// A row alone isn't proof: check-in can be undone and a booking refunded after the love, so a count (W12) keeps only
+// loves that still have a confirmed, admitted booking.
+export const eventLoves = pgTable(
+  "event_loves",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+    createdAt: at("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.eventId] }), index().on(t.eventId)],
+);
+
 // The id is the app's own (`l_…`), so it can draw a new list before the API answers.
 export const lists = pgTable(
   "lists",
