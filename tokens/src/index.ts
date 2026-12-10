@@ -10,6 +10,12 @@ export const palette = {
   sage: '#869381', // the accent, on elements only
   stone: '#dfdad7', // all text
   night: '#081b17', // shadows only, never a background
+  // Take 4, "from the dress" (owner, 10 Dec 2026: indigo for the new Home only; every role stays green).
+  ink: '#2a2342', // the darkest end of the lit symbols
+  indigo: '#493f6f', // the logo's dress indigo
+  iris: '#8e7ecf', // the mid tone of the lit symbols
+  lilac: '#beb6e8', // the new Home's accent: focus rings and bars
+  pearl: '#f5eee0', // the lit symbols' highlight
 } as const;
 
 // Functional colours, not brand: each means one thing.
@@ -64,6 +70,8 @@ export const depth = {
   wordmark: [[0, palette.stone], [0.45, '#c3c7bd'], [0.8, palette.sage], [1, '#6b7863']],
   // The symbols' body.
   symbol: [[0, palette.stone], [0.3, palette.sage], [0.72, palette.moss], [1, palette.forest]],
+  // The lit symbols' body on the new Home (Take 3 board, approved 10 Dec 2026).
+  symbolIndigo: [[0, palette.pearl], [0.22, palette.lilac], [0.5, palette.iris], [0.78, palette.indigo], [1, palette.ink]],
   // On screen, for a wordmark 650 px wide (the 2027 launch posters): gloss blur, drop and shadow blur, in px.
   // Scale them with the wordmark. Under 48 px tall the wordmark goes flat.
   wordmarkFilter: { gloss: 5, drop: 8, blur: 7, minHeight: 48 },
