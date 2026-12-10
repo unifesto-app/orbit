@@ -1,5 +1,6 @@
 import { channels, palette } from "@orbit/tokens";
 import localFont from "next/font/local";
+import { LitDefs } from "./defs";
 import { Footer } from "./footer";
 import { Header } from "./header";
 import s from "./shell.module.css";
@@ -22,6 +23,7 @@ export default function Home({ children }: { children: React.ReactNode }) {
   const accent = { "--orbit-accent": "var(--orbit-lilac)", "--orbit-accent-rgb": channels(palette.lilac).join(" ") };
   return (
     <div className={`${res.variable} ${s.shell}`} style={accent as React.CSSProperties}>
+      <LitDefs />
       <Header />
       <main>{children}</main>
       <Footer />

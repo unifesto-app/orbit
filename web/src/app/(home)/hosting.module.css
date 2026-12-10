@@ -1,0 +1,128 @@
+/* Hosting something? (Take 3 board at 1280, Mobile board at 390; approved 10 Dec 2026). Tokens only. One breakpoint,
+   768. */
+
+.section {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 48px 64px;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: clamp(96px, 10vw, 128px) clamp(20px, 5vw, 64px) 0;
+}
+
+.words {
+  flex: 1 1 340px;
+}
+
+.words h2 {
+  font: var(--orbit-weight-headline) clamp(30px, 3.4vw, 40px) / 1.1 var(--display);
+}
+
+.words p {
+  max-width: 22em;
+  margin-top: 16px;
+  font-size: 18px;
+  color: var(--orbit-text-2);
+}
+
+.apps {
+  flex: 1 1 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+
+.app {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+}
+
+/* The icon and the words sit straight in the row here; on a phone they pair up above the button. */
+.about {
+  display: contents;
+}
+
+.about > div {
+  flex: 1 1 220px;
+}
+
+/* The iOS app-icon squircle, the boards' paths at 72 and 64 */
+.icon {
+  flex: none;
+  display: block;
+  width: 72px;
+  height: 72px;
+  clip-path: path("M46.23 0.00 c9.02 0.00 13.53 0.00 16.98 1.76 a16.11 16.11 0 0 1 7.04 7.04 c1.76 3.45 1.76 7.96 1.76 16.98 L72.00 46.23 c0.00 9.02 0.00 13.53 -1.76 16.98 a16.11 16.11 0 0 1 -7.04 7.04 c-3.45 1.76 -7.96 1.76 -16.98 1.76 L25.77 72.00 c-9.02 0.00 -13.53 0.00 -16.98 -1.76 a16.11 16.11 0 0 1 -7.04 -7.04 c-1.76 -3.45 -1.76 -7.96 -1.76 -16.98 L0.00 25.77 c0.00 -9.02 0.00 -13.53 1.76 -16.98 a16.11 16.11 0 0 1 7.04 -7.04 c3.45 -1.76 7.96 -1.76 16.98 -1.76 Z");
+}
+
+.name {
+  font: var(--orbit-weight-headline) 22px/1.3 var(--display);
+}
+
+.line {
+  margin-top: 4px;
+  color: var(--orbit-text-2);
+}
+
+.get.get {
+  min-height: 48px;
+  padding: 0 24px;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .section {
+    display: block;
+    padding: 80px 20px 0;
+  }
+
+  .words h2 {
+    font: var(--orbit-weight-headline) 28px/1.15 var(--display);
+  }
+
+  .words p {
+    max-width: none;
+    margin-top: 12px;
+    font-size: 17px;
+  }
+
+  .apps {
+    margin-top: 32px;
+  }
+
+  .app {
+    display: block;
+  }
+
+  .about {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .about > div {
+    flex: 1;
+  }
+
+  .icon {
+    width: 64px;
+    height: 64px;
+    clip-path: path("M41.09 0.00 c8.02 0.00 12.03 0.00 15.09 1.56 a14.32 14.32 0 0 1 6.26 6.26 c1.56 3.06 1.56 7.07 1.56 15.09 L64.00 41.09 c0.00 8.02 0.00 12.03 -1.56 15.09 a14.32 14.32 0 0 1 -6.26 6.26 c-3.06 1.56 -7.07 1.56 -15.09 1.56 L22.91 64.00 c-8.02 0.00 -12.03 0.00 -15.09 -1.56 a14.32 14.32 0 0 1 -6.26 -6.26 c-1.56 -3.06 -1.56 -7.07 -1.56 -15.09 L0.00 22.91 c0.00 -8.02 0.00 -12.03 1.56 -15.09 a14.32 14.32 0 0 1 6.26 -6.26 c3.06 -1.56 7.07 -1.56 15.09 -1.56 Z");
+  }
+
+  .name {
+    font-size: 18px;
+  }
+
+  .line {
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  .get.get {
+    width: 100%;
+    margin-top: 16px;
+  }
+}
