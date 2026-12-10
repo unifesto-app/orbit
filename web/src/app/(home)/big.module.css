@@ -1,0 +1,205 @@
+/* Big ones coming up (Take 3 board at 1280, Mobile board at 390; approved 10 Dec 2026; plan F48 W8).
+   Tokens only. One breakpoint, 768. */
+
+.res {
+  font-family: var(--font-res);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.big {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: clamp(96px, 10vw, 128px) clamp(20px, 5vw, 64px) 0;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.top h2 {
+  font: var(--orbit-weight-headline) clamp(30px, 3.4vw, 40px) / 1.1 var(--display);
+}
+
+.all {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font: var(--orbit-weight-title) 15px var(--display);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+  margin-top: 40px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px 48px;
+}
+
+/* The title takes the underline, not the whole row (tripled to outrank the shell's link hover) */
+.row.row.row:hover {
+  text-decoration: none;
+}
+
+.row:hover .title {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 1px;
+}
+
+.date {
+  flex: 0 0 200px;
+}
+
+.n {
+  display: block;
+  font-size: clamp(88px, 10vw, 128px);
+  line-height: 0.9;
+}
+
+.when {
+  display: block;
+  margin-top: 14px;
+  font: 500 16px var(--text);
+  color: var(--orbit-text-2);
+}
+
+.text {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.title {
+  font: var(--orbit-weight-headline) clamp(24px, 2.6vw, 30px) / 1.2 var(--display);
+  overflow-wrap: break-word;
+}
+
+.place {
+  margin-top: 6px;
+  font-size: 16px;
+  color: var(--orbit-text-2);
+}
+
+.price {
+  margin-top: 12px;
+  font: var(--orbit-weight-price) 17px var(--text);
+}
+
+.seats {
+  display: block;
+  margin-top: 20px;
+  max-width: 320px;
+}
+
+.line {
+  display: block;
+  font-size: 15px;
+}
+
+.bar {
+  display: block;
+  margin-top: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--orbit-track);
+}
+
+.bar > span {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--orbit-accent);
+}
+
+.art {
+  flex: 0 1 360px;
+}
+
+/* The phone board: each row stacks, date first and the poster last, full width */
+@media (width < 768px) {
+  .big {
+    padding: 80px 20px 0;
+  }
+
+  .top {
+    flex-wrap: nowrap;
+    align-items: baseline;
+  }
+
+  .top h2 {
+    font-size: 28px;
+    line-height: 1.15;
+  }
+
+  .list {
+    margin-top: 32px;
+  }
+
+  .row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .date {
+    flex: none;
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+  }
+
+  .n {
+    font-size: 88px;
+  }
+
+  .when {
+    margin-top: 0;
+    font-size: 15px;
+  }
+
+  .text {
+    flex: none;
+    margin-top: 16px;
+  }
+
+  .title {
+    font-size: 22px;
+    line-height: 1.25;
+  }
+
+  .place {
+    margin-top: 4px;
+    font-size: 15px;
+  }
+
+  .price {
+    margin-top: 8px;
+    font-size: 16px;
+  }
+
+  .seats {
+    margin-top: 16px;
+  }
+
+  .line {
+    font-size: 14px;
+  }
+
+  .art {
+    flex: none;
+    width: 100%;
+    margin-top: 24px;
+  }
+}

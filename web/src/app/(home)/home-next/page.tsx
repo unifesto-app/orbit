@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Big } from "../big";
 import { Hero } from "../hero";
 import { Hosting } from "../hosting";
 import { Kinds } from "../kinds";
@@ -16,7 +17,7 @@ export default function HomeNext() {
 
       <Week />
 
-      {/* big ones (W8) */}
+      <Big />
 
       <Kinds />
 
