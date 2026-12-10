@@ -1,8 +1,8 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import { testApp } from "./testkit.ts";
-import { auditLog, bookings, deliveries, events, hosts, inboxItems, roomAsks, roomMembers, staffGrants, ticketTypes, userBlocks, users } from "./db/schema.ts";
+import { auditLog, bookings, deliveries, events, hosts, inboxItems, reports, roomAsks, roomMembers, staffGrants, ticketTypes, userBlocks, users } from "./db/schema.ts";
 import { runDeletions } from "./auth/deletion.ts";
 
 // inRoom (Feature 3, R1): the room as a guest sees it, asks and blocks, Galaxy's Rooms, and account deletion.
@@ -562,6 +562,43 @@ test("block from the door, inside or after: shared ask or visible; removed and b
 
   await t.call("POST", `/galaxy/rooms/${e.id}/members/${barred.member}/bar`, { reason: "Harassment" }, staff.access);
   assert.equal((await as(barred)("POST", `${room(e)}/members/${c.member}/block`)).body.error, "barred");
+});
+
+// Apple 1.2: a block tells staff by filing one open person report, never a second for the same person in the room.
+// The block stands even when the report can't be filed.
+test("a block files one person report for staff; blocking again or after a report files none", async () => {
+  const owner = await join(), q = await withQueues();
+  const e = await meetup(owner);
+  const a = await guest(e), b = await guest(e), c = await guest(e), d = await guest(e);
+  const open = (u: P, them: P) =>
+    t.db.select().from(reports).where(and(eq(reports.userId, u.me.id), eq(reports.subjectUserId, them.me.id), eq(reports.eventId, e.id), eq(reports.status, "open")));
+
+  assert.equal((await as(a)("POST", `${room(e)}/members/${b.member}/block`)).status, 204);
+  const [r, ...more] = await open(a, b);
+  assert.equal(more.length, 0);
+  assert.equal(r!.reason, "other");
+  assert.equal(r!.note, "Blocked in the room");
+  assert.equal((await t.got(q.me.id, "staffNewReport")).inbox, 1);
+  // Blocked, b is hidden from a, so a second block is the 404 and files nothing.
+  assert.equal((await as(a)("POST", `${room(e)}/members/${b.member}/block`)).status, 404);
+  assert.equal((await open(a, b)).length, 1);
+
+  // Reported first, then blocked: the open report stands alone.
+  assert.equal((await as(a)("POST", "/reports", { eventId: e.id, memberId: c.member, reason: "unsafe" })).status, 201);
+  assert.equal((await as(a)("POST", `${room(e)}/members/${c.member}/block`)).status, 204);
+  assert.deepEqual((await open(a, c)).map((x) => x.reason), ["unsafe"]);
+  assert.equal((await t.got(q.me.id, "staffNewReport")).inbox, 2);
+
+  // No report can be written: the block still goes through.
+  await t.db.execute(sql`create or replace function test_no_reports() returns trigger language plpgsql as $$ begin raise exception 'no reports'; end $$`);
+  await t.db.execute(sql`create trigger test_no_reports before insert on reports for each row execute function test_no_reports()`);
+  try {
+    assert.equal((await as(a)("POST", `${room(e)}/members/${d.member}/block`)).status, 204);
+  } finally {
+    await t.db.execute(sql`drop trigger test_no_reports on reports`);
+  }
+  assert.equal((await t.db.select().from(userBlocks).where(and(eq(userBlocks.blockerId, a.me.id), eq(userBlocks.blockedId, d.me.id)))).length, 1);
+  assert.equal((await open(a, d)).length, 0);
 });
 
 test("unbar is refused to staff on the host whose room the bar came from", async () => {

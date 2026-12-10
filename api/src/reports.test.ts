@@ -276,7 +276,8 @@ test("report a person: left, removed, blocked and suspended people stay reportab
   assert.equal((await as(a)("POST", `/me/rooms/${e.id}/members/${blocked.member}/block`)).status, 204); // block, then report
   await t.db.insert(userBlocks).values({ blockerId: blocker.me.id, blockedId: a.me.id, createdAt: new Date() });
   await t.db.update(users).set({ suspendedAt: new Date(t.now()) }).where(eq(users.id, suspended.me.id));
-  for (const m of [left, removed, blocked, blocker, suspended]) assert.equal((await report(a, e, m.member)).status, 201);
+  for (const m of [left, removed, blocker, suspended]) assert.equal((await report(a, e, m.member)).status, 201);
+  assert.equal((await report(a, e, blocked.member)).status, 200); // the block filed one already (rooms.ts)
 
   // A reporter who left still can; one removed, barred or no longer let in can't.
   await as(leaver)("DELETE", `/me/rooms/${e.id}`);

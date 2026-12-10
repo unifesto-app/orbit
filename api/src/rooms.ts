@@ -19,6 +19,7 @@ import type { User } from "./auth/sessions.ts";
 import { auditLog, bookings, events, hosts, roomAsks, roomMembers, userBlocks, users } from "./db/schema.ts";
 import type { Db } from "./db/index.ts";
 import { fail, invalid, isUuid, parse, signedIn, type Tx } from "./http.ts";
+import { fileReport } from "./reports.ts";
 import { holdersOf, onHost, requirePage, type StaffEnv } from "./roles/access.ts";
 
 // inRoom (mock-leftovers plan, Feature 3; contract/src/rooms.ts). A room is a published meetup with inRoom on, on a live
@@ -278,6 +279,8 @@ export function roomsRoutes({ db, store, secret, notify, media, now = Date.now }
   // POST /me/rooms/:eventId/members/:memberId/block: hidden from each other in every room, for good (Support can lift
   // it), and every ask between the two goes. From the door, inside or after the close: anyone I share an ask with, or
   // anyone I can see while I'm in. Never once removed or barred.
+  // A block also files a person report for staff (Apple 1.2: a block must tell the developer), once while one is open
+  // for the same person in this room (fileReport). The block stands even when filing fails.
   app.post("/me/rooms/:eventId/members/:memberId/block", auth, async (c) => {
     const room = await roomOf(db, c.req.param("eventId"));
     if (!room) return nothing(c);
@@ -293,6 +296,11 @@ export function roomsRoutes({ db, store, secret, notify, media, now = Date.now }
       await tx.insert(userBlocks).values({ blockerId: me, blockedId: other, createdAt: at() }).onConflictDoNothing();
       await dropAsksBetween(tx, me, other);
     });
+    try {
+      await fileReport({ db, notify, now }, { userId: me, eventId: room.id, hostId: null, subjectUserId: other, reason: "other", note: "Blocked in the room" });
+    } catch (e) {
+      console.error(`[rooms] block report not filed (${(e as { code?: string })?.code ?? "error"})`);
+    }
     return c.body(null, 204);
   });
 
