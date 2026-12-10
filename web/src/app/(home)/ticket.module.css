@@ -169,7 +169,7 @@
   flex: 1 1 400px;
 }
 
-.words h2 {
+.words :is(h1, h2) {
   max-width: 10em;
   font: var(--orbit-weight-headline) clamp(34px, 4.2vw, 52px) / 1.08 var(--display);
 }
@@ -235,7 +235,7 @@
     display: contents;
   }
 
-  .words h2 {
+  .words :is(h1, h2) {
     order: 1;
     font: var(--orbit-weight-headline) 34px/1.1 var(--display);
   }
