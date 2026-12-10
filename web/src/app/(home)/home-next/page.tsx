@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Hero } from "../hero";
+import { Play } from "../play";
 
 // The new Home (plan F48), built here until it replaces /; kept out of search till then (10 Dec 2026). One slot per
 // section, in page order: each slice replaces its own line.
@@ -18,7 +19,7 @@ export default function HomeNext() {
 
       {/* most loved (W13) */}
 
-      {/* play by the hour (W5) */}
+      <Play />
 
       {/* your ticket lives in the app, id="app" (W6) */}
 
