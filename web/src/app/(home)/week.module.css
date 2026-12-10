@@ -202,6 +202,11 @@
   display: none;
 }
 
+/* Nothing moves, so no Pause pill. Under .kinds to outrank the global .button, whichever sheet loads last */
+.kinds .pause {
+  display: none;
+}
+
 /* Motion: the three lists in a row, moved one list left per loop. kinds.tsx sets --loop from the track's width; the
    values here are only for the first paint, measured at 88px and 44px */
 @media (prefers-reduced-motion: no-preference) {
@@ -223,8 +228,16 @@
     animation: kinds var(--loop) linear infinite;
   }
 
+  .line[data-paused] .track,
   .line:focus-within .track {
     animation-play-state: paused;
+  }
+
+  /* The glass Pause pill under the line's right end, on the 1152 column */
+  .kinds .pause {
+    display: flex;
+    width: fit-content;
+    margin: 16px max(clamp(20px, 5vw, 64px), calc((100% - 1152px) / 2)) 0 auto;
   }
 
   /* A pointer that hovers only: on a phone a tap would leave :hover stuck and the line still */
