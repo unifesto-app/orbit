@@ -1,0 +1,290 @@
+/* What's on this week and the kinds line (Take 3 board at 1280, Mobile board at 390; approved 10 Dec 2026; plan F48 W4).
+   Tokens only. One breakpoint, 768. */
+
+.res {
+  font-family: var(--font-res);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* What's on */
+
+.week {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 64px clamp(20px, 5vw, 64px) 0;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.top h2 {
+  font: var(--orbit-weight-headline) clamp(30px, 3.4vw, 40px) / 1.1 var(--display);
+}
+
+.links {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.city.city {
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 24px;
+}
+
+.all {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font: var(--orbit-weight-title) 15px var(--display);
+}
+
+/* The scrollers carry 6px of padding against an equal negative margin, so the focus rings (2px + 2px offset) aren't
+   clipped and nothing moves. */
+.days {
+  display: flex;
+  gap: 8px;
+  margin: 34px -6px -6px;
+  padding: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.days::-webkit-scrollbar,
+.cards::-webkit-scrollbar,
+.line::-webkit-scrollbar {
+  display: none;
+}
+
+.day {
+  flex: 1 0 80px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0 0 4px;
+  border: 0;
+  background: none;
+  color: var(--orbit-text-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.day > span {
+  display: inline-flex;
+  flex-direction: column;
+  padding-bottom: 14px;
+  border-bottom: 3px solid transparent;
+}
+
+.day[aria-pressed="true"] {
+  color: var(--orbit-text);
+}
+
+.day[aria-pressed="true"] > span {
+  border-bottom-color: var(--orbit-lilac);
+}
+
+.day:hover .n {
+  color: var(--orbit-pearl);
+}
+
+.n {
+  font-size: 56px;
+  line-height: 1;
+}
+
+.label {
+  margin-top: 10px;
+  font: 500 15px / 1.3 var(--text); /* DM Sans' own line height, as on the boards */
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 48px 24px;
+  margin-top: 40px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* The title takes the underline, not the whole card (tripled to outrank the shell's link hover) */
+.card.card.card:hover {
+  text-decoration: none;
+}
+
+.card:hover .title {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 1px;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.time {
+  font-size: 48px;
+  line-height: 1;
+  white-space: nowrap;
+  text-transform: uppercase; /* "7 PM", as on the boards; format.ts time() says "7 pm" */
+}
+
+.price {
+  font: var(--orbit-weight-price) 17px var(--text);
+  white-space: nowrap;
+}
+
+.title {
+  margin-top: 12px;
+  font: var(--orbit-weight-headline) 20px / 1.3 var(--display);
+}
+
+.place {
+  margin-top: 4px;
+  font-size: 15px;
+  color: var(--orbit-text-2);
+}
+
+.none {
+  margin-top: 40px;
+  font-size: 16px;
+  color: var(--orbit-text-2);
+}
+
+/* The kinds line: the left edge on the 1152 content column, as on the board */
+
+.kinds {
+  padding-top: clamp(96px, 10vw, 128px);
+}
+
+.line {
+  display: flex;
+  align-items: baseline;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+  font-size: clamp(48px, 7vw, 88px);
+  line-height: 1.1;
+  margin-top: -6px;
+  padding: 6px clamp(20px, 5vw, 64px) 8px max(clamp(20px, 5vw, 64px), calc((100% - 1152px) / 2));
+}
+
+.star {
+  padding: 0 0.32em;
+  color: var(--orbit-lilac);
+}
+
+/* The phone board: both rails snap, the cards 82% wide */
+@media (width < 768px) {
+  .week {
+    padding: 76px 0 0;
+  }
+
+  .top {
+    display: block;
+    padding: 0 20px;
+  }
+
+  .top h2 {
+    font-size: 28px;
+    line-height: 1.15;
+  }
+
+  .links {
+    justify-content: space-between;
+    margin-top: 16px;
+  }
+
+  .city.city {
+    min-height: 44px;
+    padding: 0 20px;
+  }
+
+  .days,
+  .cards {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x mandatory;
+    padding: 6px 20px;
+    scroll-padding: 0 20px;
+    margin: 26px 0 -6px;
+  }
+
+  .days > *,
+  .cards > * {
+    scroll-snap-align: start;
+  }
+
+  .days {
+    gap: 4px;
+  }
+
+  .cards {
+    gap: 16px;
+  }
+
+  .day {
+    flex: 0 0 64px;
+  }
+
+  .n {
+    font-size: 44px;
+  }
+
+  .label {
+    margin-top: 8px;
+    font-size: 14px;
+  }
+
+  .card {
+    flex: 0 0 82%;
+  }
+
+  .row {
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  .time {
+    font-size: 40px;
+  }
+
+  .price {
+    font-size: 16px;
+  }
+
+  .title {
+    margin-top: 8px;
+    font-size: 18px;
+  }
+
+  .none {
+    margin-top: 32px;
+    padding: 0 20px;
+  }
+
+  .kinds {
+    padding-top: 80px;
+  }
+
+  .line {
+    font-size: 44px;
+    padding: 6px 20px 8px;
+  }
+}
