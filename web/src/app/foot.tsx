@@ -1,15 +1,8 @@
 import Link from "next/link";
+import { Stores } from "./(home)/stores";
 import { Wordmark } from "./brand";
-import { CONTACT, COPYRIGHT, FOOTER_LINKS, SOCIAL, STORES, STORES_LIVE } from "./site";
+import { CONTACT, COPYRIGHT, FOOTER_LINKS, SOCIAL, STORES_LIVE } from "./site";
 import styles from "./shell.module.css";
-
-const stores =
-  STORES_LIVE &&
-  STORES.map(([name, , url]) => (
-    <a key={name} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Get Orbit on ${name}`}>
-      {name}
-    </a>
-  ));
 
 // Instagram and X as their own glyphs, in Stone (the new Home's footer draws them too).
 export const GLYPHS: Record<(typeof SOCIAL)[number][0], React.ReactNode> = {
@@ -27,7 +20,8 @@ export const GLYPHS: Record<(typeof SOCIAL)[number][0], React.ReactNode> = {
   ),
 };
 
-// The redesign's footer: the links, Orbit's accounts, the 3D wordmark across the page, and the © line.
+// The redesign's footer: the links, the official store badges once the apps are live (W14, 11 Dec 2026), Orbit's
+// accounts, the 3D wordmark across the page, and the © line.
 export function Footer() {
   return (
     <footer className={`${styles.pad} ${styles.footer}`}>
@@ -38,8 +32,8 @@ export function Footer() {
               {name}
             </Link>
           ))}
-          {stores}
         </nav>
+        {STORES_LIVE && <Stores className={styles.footStores} />}
         <div className={styles.social}>
           {SOCIAL.map(([name, url]) => (
             <a key={name} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Orbit on ${name}`}>
