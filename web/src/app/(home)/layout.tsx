@@ -1,5 +1,8 @@
 import { channels, palette } from "@orbit/tokens";
 import localFont from "next/font/local";
+import { Footer } from "./footer";
+import { Header } from "./header";
+import s from "./shell.module.css";
 
 // Resolution (© Unusual Studios Private Limited, approved 9 Dec 2026): the new Home's display face. Loaded here, not in
 // the root layout, so only Home preloads it. A glyph it lacks falls back to Plus Jakarta Sans, not a metric-matched Arial.
@@ -18,8 +21,10 @@ const res = localFont({
 export default function Home({ children }: { children: React.ReactNode }) {
   const accent = { "--orbit-accent": "var(--orbit-lilac)", "--orbit-accent-rgb": channels(palette.lilac).join(" ") };
   return (
-    <div className={res.variable} style={accent as React.CSSProperties}>
-      {children}
+    <div className={`${res.variable} ${s.shell}`} style={accent as React.CSSProperties}>
+      <Header />
+      <main>{children}</main>
+      <Footer />
     </div>
   );
 }

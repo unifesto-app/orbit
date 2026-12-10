@@ -28,7 +28,7 @@ export function applicationEmail(p: { name: string; title: string; slug: string 
     "",
     why,
     `Terms: ${site}/terms · Privacy: ${site}/privacy`,
-    "© 2027 Orbit",
+    "© 2027 Unusual Studios Private Limited",
   ].join("\n");
   return { subject, html, text, replyTo: CONTACT };
 }
