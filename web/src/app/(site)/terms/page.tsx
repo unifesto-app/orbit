@@ -16,23 +16,23 @@ export const metadata: Metadata = {
 // The headings, in order, and what each says; the ids are the contents list's links.
 const SECTIONS = [
   {
-    id: "what-the-site-is",
-    title: "What the site is",
+    id: "what-orbit-is",
+    title: "What Orbit is",
     body: (
       <>
-        Orbit isn’t open yet. The site says what Orbit will have. We don’t promise a date, a city, or any feature: the
-        features listed are what we’re building, and they may change.
+        The site and the apps say what Orbit has and what we’re building. We don’t promise a date, a city, or any
+        feature: features may change.
       </>
     ),
   },
   {
     id: "no-tolerance",
-    title: "No tolerance for objectionable content or abuse",
+    title: "No tolerance for objectionable content or abusive people",
     body: (
       <>
         Don’t harass, threaten or abuse anyone. No hate, sexual or violent content, spam or impersonation. Anyone can
-        report a person, event or host, and block a person. We review every report within 24 hours, remove the content
-        and remove the account that posted it.
+        report a person, event or host, and block a person. We act on every report within 24 hours. We remove the
+        content and remove the person who posted it.
       </>
     ),
   },
@@ -43,8 +43,9 @@ const SECTIONS = [
     title: "Liability",
     body: (
       <>
-        The site is free and provided as it is. As far as the law allows, we aren’t liable for any loss from using it or
-        from Orbit not opening when or as you expected.
+        The site and the apps are free to use and provided as they are; tickets and bookings cost what they show. As far
+        as the law allows, we aren’t liable for any loss from using Orbit or from a feature not arriving when or as you
+        expected.
       </>
     ),
   },
@@ -64,7 +65,7 @@ export default function Terms() {
       <Contents sections={CONTENTS} />
       <article className={styles.doc}>
         <p className={styles.intro}>
-          These terms cover the Orbit website at heyorbit.in and the Orbit apps (“Orbit”, “we”). By using them you agree to them and to the{" "}
+          These terms cover the Orbit website at heyorbit.in and the Orbit apps (“Orbit”, “we”). By using Orbit you agree to these terms and to the{" "}
           <Link href="/privacy">Privacy Policy</Link>.
         </p>
         {SECTIONS.map(({ id, title, body }) => (
