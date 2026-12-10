@@ -233,10 +233,13 @@
     animation-play-state: paused;
   }
 
-  /* The glass Pause pill under the line's right end, on the 1152 column */
+  /* The glass Pause pill under the line's right end, on the 1152 column; its word in Resolution, as the line */
   .kinds .pause {
     display: flex;
     width: fit-content;
+    font-family: var(--font-res);
+    font-weight: 400;
+    font-size: 17px;
     margin: 16px max(clamp(20px, 5vw, 64px), calc((100% - 1152px) / 2)) 0 auto;
   }
 
