@@ -358,6 +358,13 @@ ul.three a {
   line-height: 1.4;
 }
 
+/* The official store badges, a row of their own beside the links (W14, 11 Dec 2026) */
+.footStores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 .social {
   display: flex;
   gap: 8px;
