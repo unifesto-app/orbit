@@ -92,7 +92,7 @@ ${p.button ? `<tr><td class="px" style="padding:28px 32px 0">
 <tr><td class="px" style="padding:20px 32px 0">${keep(`<p class="t2" style="margin:0;color:${text2};font:400 12px/1.6 ${body}">
 ${esc(p.why).replace(CONTACT, `<a class="t2" href="mailto:${CONTACT}" style="color:${text2}">${CONTACT}</a>`)}<br>
 <a class="t2" href="${site}/terms" style="color:${text2}">Terms</a> &middot; <a class="t2" href="${site}/privacy" style="color:${text2}">Privacy</a><br>
-© 2027 Orbit
+© 2027 Unusual Studios Private Limited
 </p>`)}</td></tr>
 </table>
 </td></tr>

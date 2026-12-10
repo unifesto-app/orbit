@@ -1,0 +1,27 @@
+import Link from "next/link";
+import { Logo } from "../logo";
+import { Menu } from "./menu";
+import s from "./shell.module.css";
+
+// The new Home's header (Take 3, approved 10 Dec 2026): the logo home, the three links and Get the app; on a phone the
+// links move into the menu. Sign in reads the same signed in or out (/account sends a signed-out visitor to /login).
+export function Header() {
+  return (
+    <header className={s.header}>
+      <Link href="/" aria-label="Orbit home" className={s.mark}>
+        <Logo className={s.logo} decorative />
+      </Link>
+      <nav aria-label="Main" className={s.nav}>
+        <Link href="/explore">Explore</Link>
+        <Link href="/for-hosts">For hosts</Link>
+        <Link href="/account" prefetch={false}>
+          Sign in
+        </Link>
+        <a href="#app" className={`button ${s.get}`}>
+          Get the app
+        </a>
+      </nav>
+      <Menu />
+    </header>
+  );
+}
