@@ -462,6 +462,25 @@ test("PATCH /me keeps a city from the list, refuses any other, and null clears i
   assert.equal((await t.call("GET", "/me", undefined, a.access)).body.city, null);
 });
 
+test("objectionable wording in a name is refused at sign-up and on PATCH /me; a clean name saves", async () => {
+  const notAllowed = { error: "notAllowed", message: "That wording isn't allowed on Orbit." };
+  const p = phone();
+  const v = await verify(p);
+  const bad = await signup(v, { name: "Madarch0d" });
+  assert.equal(bad.status, 400);
+  assert.deepEqual(bad.body, notAllowed);
+  assert.equal(await userByPhone(p), undefined); // nothing made, and the same token still works
+  const s = await signup(v, { name: "Shitij Dikshit" });
+  assert.equal(s.body.step, "signedIn");
+  const r = await t.call("PATCH", "/me", { name: "FUCK" }, s.body.access);
+  assert.equal(r.status, 400);
+  assert.deepEqual(r.body, notAllowed);
+  assert.equal((await userByPhone(p))!.name, "Shitij Dikshit");
+  const ok = await t.call("PATCH", "/me", { name: "Riya Hancock" }, s.body.access);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.name, "Riya Hancock");
+});
+
 test("a long email is refused, and an oversized body on any /auth route before it's read", async () => {
   const hostile = (n: number) => ({ to: `a@${".".repeat(n)} x` });
   assert.equal((await t.call("POST", "/auth/code", hostile(20_000))).status, 400);

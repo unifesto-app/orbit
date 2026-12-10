@@ -43,6 +43,7 @@ import type { Store } from "./store.ts";
 import { HOLD_MS } from "./security.ts";
 import { ACCESS_SECONDS, issue, read, TOKEN_MAX_MS } from "./tokens.ts";
 import { defaultWays, type Identity, relay, ways, type WaysConfig } from "./ways.ts";
+import { notAllowed, objectionable } from "../words.ts";
 
 // Sign-in, sign-up and the profile (Orbit flows: User). Every error says what to do next.
 
@@ -272,6 +273,7 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
   app.post("/auth/signup", async (c) => {
     const b = await parse(c, AboutYou);
     if (!b) return invalid(c);
+    if (objectionable(b.name)) return notAllowed(c);
     const p = await read<Pending>(secret, "aboutYou", b.signup);
     if (!p) return fail(c, 400, "expired", TOO_LONG);
     const at = new Date(now());
@@ -437,6 +439,7 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
   app.patch("/me", auth, async (c) => {
     const b = await parse(c, UpdateMe);
     if (!b) return invalid(c);
+    if (b.name && objectionable(b.name)) return notAllowed(c);
     const [user] = await db.update(users).set({ ...b, updatedAt: new Date(now()) }).where(eq(users.id, c.var.user.id)).returning();
     return c.json(await me(user!));
   });
