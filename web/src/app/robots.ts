@@ -21,7 +21,8 @@ const AI = [
   "meta-externalagent",
 ];
 
-const PERSONAL = ["/login", "/account", "/event/*/book"];
+// /explore-next: the new Explore while it's built (11 Dec 2026), not a page to list.
+const PERSONAL = ["/login", "/account", "/event/*/book", "/explore-next"];
 
 export default function robots(): MetadataRoute.Robots {
   return {

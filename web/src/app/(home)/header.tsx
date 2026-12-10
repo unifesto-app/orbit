@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "../logo";
 import { Menu } from "./menu";
+import { NavLink } from "./nav-link";
 import s from "./shell.module.css";
 
 // The new Home's header (Take 3, approved 10 Dec 2026): the logo home, the three links and Get the app; on a phone the
@@ -12,11 +13,11 @@ export function Header() {
         <Logo className={s.logo} decorative />
       </Link>
       <nav aria-label="Main" className={s.nav}>
-        <Link href="/explore">Explore</Link>
-        <Link href="/for-hosts">For hosts</Link>
-        <Link href="/account" prefetch={false}>
+        <NavLink href="/explore">Explore</NavLink>
+        <NavLink href="/for-hosts">For hosts</NavLink>
+        <NavLink href="/account" prefetch={false}>
           Sign in
-        </Link>
+        </NavLink>
         <a href="#app" className={`button ${s.get}`}>
           Get the app
         </a>

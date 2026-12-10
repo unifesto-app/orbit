@@ -61,6 +61,15 @@
   min-height: 44px;
 }
 
+/* The page it's on (nav-link.tsx; plan F48 W15): a Lilac underline, kept on hover (classes counted to outrank it) */
+.header .nav a[aria-current="page"],
+.menu .links a[aria-current="page"] {
+  text-decoration: underline;
+  text-decoration-color: var(--orbit-lilac);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 8px;
+}
+
 .get {
   min-height: 48px;
   padding: 0 24px;

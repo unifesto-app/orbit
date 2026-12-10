@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Logo } from "../logo";
+import { NavLink } from "./nav-link";
 import s from "./shell.module.css";
 
 // The phone menu (take T1, approved 10 Dec 2026): frosted Charcoal over the page, the links large, Get the app at the
@@ -52,15 +53,15 @@ export function Menu() {
           </button>
         </div>
         <nav aria-label="Main" className={s.links}>
-          <Link href="/explore" onClick={close}>
+          <NavLink href="/explore" onClick={close}>
             Explore
-          </Link>
-          <Link href="/for-hosts" onClick={close}>
+          </NavLink>
+          <NavLink href="/for-hosts" onClick={close}>
             For hosts
-          </Link>
-          <Link href="/account" prefetch={false} onClick={close}>
+          </NavLink>
+          <NavLink href="/account" prefetch={false} onClick={close}>
             Sign in
-          </Link>
+          </NavLink>
         </nav>
         <div className={s.end}>
           <a href="#app" className={`button ${s.wide}`} onClick={close}>
