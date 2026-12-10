@@ -1,0 +1,185 @@
+/* Explore's field and its suggestions panel (plan F48 W17; ExploreTyping boards at 1280 and 390, approved 11 Dec 2026).
+   The field is explore.module.css's .search; the panel spans it, not the city pill. Tokens only; one breakpoint, 768. */
+
+.wrap {
+  position: relative;
+  grid-area: search;
+  min-width: 0;
+}
+
+/* Ours is the glass ×, not the browser's */
+.wrap input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.clear {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-right: -12px;
+  border: 1px solid var(--orbit-glass-border);
+  border-radius: 50%;
+  background: var(--orbit-glass-background);
+  box-shadow: var(--orbit-glass-highlight);
+  color: var(--orbit-glass-label);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+}
+
+/* The circle is drawn 36px (24 on a phone); the press reaches 44px or more round it */
+.clear::before {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+
+/* Glass, but denser than the field's so the page doesn't show through */
+.panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: 0;
+  z-index: 3;
+  padding: 24px;
+  border: 1px solid var(--orbit-glass-border);
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgb(var(--orbit-stone-rgb) / 0.08), rgb(var(--orbit-stone-rgb) / 0) 45%), rgb(var(--orbit-charcoal-rgb) / 0.9);
+  box-shadow: var(--orbit-glass-highlight), 0 24px 48px var(--orbit-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  font-size: 40px;
+  line-height: 1;
+}
+
+.kinds + .found,
+.found + .all,
+.kinds + .all {
+  margin-top: 24px;
+}
+
+.found {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 32px;
+}
+
+/* Events or hosts alone take the width */
+.found:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* A row, not a card: the title takes the underline (tripled to outrank the shell's link hover) */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.row.row.row:hover {
+  text-decoration: none;
+}
+
+.row:hover .title {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 1px;
+}
+
+/* .row first: outranks cards.module.css's .art width whatever order the two load in */
+.row .thumb {
+  flex: none;
+  width: 96px;
+}
+
+.logo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--orbit-radius);
+  object-fit: cover;
+  font-size: 20px;
+  color: var(--orbit-charcoal);
+}
+
+.iris {
+  background: var(--orbit-iris);
+}
+
+.pearl {
+  background: var(--orbit-pearl);
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title {
+  font: var(--orbit-weight-title) 16px / 1.3 var(--display);
+}
+
+.line {
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--orbit-text-2);
+}
+
+.all {
+  display: inline-block;
+  font: var(--orbit-weight-title) 15px var(--display);
+}
+
+@media (width < 768px) {
+  .clear {
+    width: 24px;
+    height: 24px;
+  }
+
+  .panel {
+    padding: 16px;
+  }
+
+  .kinds {
+    font-size: 32px;
+  }
+
+  .found {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .row .thumb {
+    width: 84px;
+  }
+
+  .logo {
+    width: 48px;
+    height: 48px;
+    font-size: 17px;
+  }
+}

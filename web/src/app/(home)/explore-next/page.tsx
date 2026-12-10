@@ -1,4 +1,4 @@
-import { categories, type EventCard, eventStatus, isNews, MAX_QUERY, type PlaceCard, statusEvent, WHEN } from "@orbit/contract";
+import { categories, type EventCard, eventStatus, isNews, type PlaceCard, statusEvent, WHEN } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Fragment } from "react";
@@ -13,6 +13,7 @@ import { City } from "./city";
 import { exploreData } from "./data";
 import { whenDates } from "./dates";
 import { href } from "./href";
+import { Typing } from "./typing";
 import s from "./explore.module.css";
 
 // The new Explore (plan F48 W15; Explore and ExploreMobile boards, approved 11 Dec 2026), built at /explore-next in
@@ -53,28 +54,7 @@ function Top({ p }: { p: Params }) {
       <Liquid className={s.liquid} />
       <section className={s.head}>
         <h1>Explore</h1>
-        <form action="/explore-next" role="search" className={s.search}>
-          <label htmlFor="explore-q">
-            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <span className="sr-only">Search events, hosts and places</span>
-          </label>
-          <input
-            key={p.q ?? ""}
-            id="explore-q"
-            type="search"
-            name="q"
-            defaultValue={p.q}
-            maxLength={MAX_QUERY}
-            placeholder="Search events, hosts and places"
-          />
-          {p.when && <input type="hidden" name="when" value={p.when} />}
-          {p.free && <input type="hidden" name="free" value="1" />}
-          {p.category && <input type="hidden" name="category" value={p.category} />}
-          {p.in && <input type="hidden" name="in" value={p.in} />}
-        </form>
+        <Typing p={p} />
         <City p={p} />
       </section>
     </div>

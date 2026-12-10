@@ -12,6 +12,7 @@
    to the art's top so the nav stays readable. */
 .top {
   position: relative;
+  z-index: 1; /* above the kinds and rows, so the typing panel (W17) floats over them */
   isolation: isolate;
 }
 
