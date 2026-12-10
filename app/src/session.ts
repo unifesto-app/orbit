@@ -6,8 +6,9 @@
 // token is kept in the Keychain, and the access token only in memory.
 // Followed hosts come from the API (GET /me/follows), and so do saved events and lists (GET /me/saves) since 25 Nov 2026,
 // and interests and Interested (GET /me/interests, /me/interested) since orbit-pm X13: the phone shows a change at once,
-// tells the API, and puts it back if the API says no; the server's copy wins.
-import { type ApiError, type AuthStep, type CategorySlug, type Me as Account, movedCategory, type MyInterested, type MyInterests, type MyTickets, type Ticket } from '@orbit/contract';
+// tells the API, and puts it back if the API says no; the server's copy wins. Loved it too (GET /me/loves), since plan
+// F48 W11; loves made on the phone before then go up once.
+import { type ApiError, type AuthStep, type CategorySlug, type Me as Account, movedCategory, type MyInterested, type MyInterests, type MyLoves, type MyTickets, type Ticket } from '@orbit/contract';
 import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
 import Storage from 'expo-sqlite/kv-store';
@@ -18,6 +19,7 @@ import type { Way } from './account/rules';
 import type { PayWith, UpiId } from './pay';
 import * as saves from './account/saves';
 import { interestsSync } from './account/interests';
+import { lovesSync } from './account/loves';
 import { type Change, confirmed, fresh, fromServer, queued, refused, savesApi, shown, withRead } from './account/savesApi';
 import { isKnown, remember } from './account/seen';
 import { API_URL, makeApi, OFFLINE, type Result } from './api';
@@ -46,6 +48,7 @@ export type Session = {
   interests?: readonly CategorySlug[];
   interested?: readonly string[];
   loved?: readonly string[];
+  lovesSent?: true; // this phone's loves from before the API have gone up (src/account/loves.ts)
   rooms?: readonly string[]; // meetups whose inRoom you joined
   asked?: readonly string[]; // `${event}|${person}`: people you asked to connect with in a room
   payWith?: PayWith; // the way you like to pay (Account › Payment methods); never a card or bank detail
@@ -124,6 +127,7 @@ function set(next: Session | null) {
     tickets = NO_TICKETS;
     forgetTickets(); // the tickets kept for offline go with the account
     interests.reset();
+    loves.reset();
   }
   current = next;
   for (const fn of listeners) fn();
@@ -291,9 +295,21 @@ export function removeUpiId(vpa: string) {
 export const followsNow = () => current?.follows ?? [];
 export const lovedNow = () => current?.loved ?? [];
 // "Loved it" on an event you went to (owner, 19 Nov 2026: "replace the love with loved it"; Booking doc: after the
-// show, only people scanned in). A tap turns it on or off.
-// ponytail: on this phone only, like follows; the API's Loved it (counting toward the performer or host) replaces it.
-export const setLoved = (eventId: string, on: boolean) => current && set({ ...current, loved: turn(current.loved ?? [], eventId, on) });
+// show, only people scanned in). A tap turns it on or off. The API's since plan F48 W11: src/account/loves.ts reads and
+// sends them, on the saves' queue.
+const loves = lovesSync({
+  mine: () => current && { who: current.me.id, loved: current.loved, lovesSent: current.lovesSent },
+  apply: (patch) => current && set({ ...current, ...patch }),
+  serial: (send) => {
+    const run = queue.then(send);
+    queue = run.catch(() => {});
+    return run;
+  },
+  get: () => api.authed<MyLoves>('GET', '/me/loves'),
+  mark: (eventId, on) => api.authed<unknown>(on ? 'PUT' : 'DELETE', `/me/loves/${eventId}`),
+  alert: (title, message) => Alert.alert(title, message),
+});
+export const setLoved = (eventId: string, on: boolean) => loves.set(eventId, on);
 // Interest (owner, 19 Nov 2026: "add interest cards for events", all four): the kinds of event you like, picked on
 // Account › Interests or from Home's one ask (an empty list once skipped, so it isn't asked again), and Interested on
 // an event's page, apart from Save.
@@ -534,8 +550,10 @@ export function signIn(done: Extract<AuthStep, { step: 'signedIn' }>, via: Way) 
   model = fresh(kept);
   set({ via, ...kept, ...mine, follows: current?.follows ?? [], me: done.me });
   interests.reset();
+  loves.reset();
   void loadFollows();
   void loadInterests();
+  void loves.load();
   void loadSaves();
   void loadTickets();
 }
@@ -620,6 +638,7 @@ export async function refreshAccount() {
   if (!current) return;
   const saved = loadSaves(); // not behind /me: a failing /me must not leave Saved waiting
   const interests = loadInterests(); // nor Account › Interests on its loading state for the whole run
+  void loves.load();
   void loadTickets();
   const r = await api.authed<Account>('GET', '/me');
   if (r.ok && current?.me.id === r.data.id) {
