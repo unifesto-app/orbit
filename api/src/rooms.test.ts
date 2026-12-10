@@ -633,6 +633,14 @@ test("card checks, and the ask cap counts across rooms", async () => {
   const reach = { label: "Instagram", value: "@x" };
   for (const bad of [{ line: "x".repeat(121), reach: [reach] }, { line: "Hi", reach: [] }, { line: "Hi", reach: [reach, reach, reach, reach] }, { line: "", reach: [reach] }])
     assert.equal((await as(a)("PUT", `${room(e1)}/card`, bad)).status, 400);
+  // Objectionable wording in the line or either half of a reach is refused (words.ts), and nothing is saved.
+  for (const bad of [{ line: "Sh1t talk welcome", reach: [reach] }, { line: "Hi", reach: [{ label: "Chutiya", value: "@x" }] }, { line: "Hi", reach: [{ label: "Instagram", value: "@lanja_99" }] }]) {
+    const r = await as(a)("PUT", `${room(e1)}/card`, bad);
+    assert.equal(r.status, 400);
+    assert.deepEqual(r.body, { error: "notAllowed", message: "That wording isn't allowed on Orbit." });
+  }
+  assert.equal((await t.db.select().from(roomMembers).where(eq(roomMembers.userId, a.me.id))).length, 0);
+  assert.equal((await as(a)("PUT", `${room(e1)}/card`, { line: "Hi", reach: [{ label: "Chu", value: "t" }] })).status, 200); // fields checked one by one
   assert.equal((await as(a)("PUT", `${room(e1)}/card`, { line: "x".repeat(120), reach: [reach, reach, reach] })).status, 200);
   const a1 = { ...a, member: "" };
   const a2 = await guest(e2, a);

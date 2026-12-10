@@ -21,6 +21,7 @@ import type { Db } from "./db/index.ts";
 import { fail, invalid, isUuid, parse, signedIn, type Tx } from "./http.ts";
 import { BLOCKED_NOTE, fileReport } from "./reports.ts";
 import { holdersOf, onHost, requirePage, type StaffEnv } from "./roles/access.ts";
+import { notAllowed, objectionable } from "./words.ts";
 
 // inRoom (mock-leftovers plan, Feature 3; contract/src/rooms.ts). A room is a published meetup with inRoom on, on a live
 // host. A guest is let in once their confirmed booking has someone checked in; they join by putting up a card. Until
@@ -188,6 +189,7 @@ export function roomsRoutes({ db, store, secret, notify, media, now = Date.now }
   app.put("/me/rooms/:eventId/card", auth, async (c) => {
     const b = await parse(c, RoomCard);
     if (!b) return invalid(c);
+    if ([b.line, ...b.reach.flatMap((r) => [r.label, r.value])].some(objectionable)) return notAllowed(c);
     const room = await roomOf(db, c.req.param("eventId"));
     if (!room) return nothing(c);
     const { state } = await standing(db, now, room, c.var.user);
