@@ -1,7 +1,7 @@
-import { type AnyColumn, and, asc, count, desc, eq, gt, inArray, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { type AnyColumn, and, asc, count, desc, eq, gt, gte, inArray, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { categoriesFor, detailsFor, EventCategory, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type PlaceCard, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
+import { type BigEvent, categoriesFor, detailsFor, EventCategory, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type PlaceCard, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { bookings, eventInterests, events, eventSlugs, hosts, hostSlugs, stations, ticketTypes, users, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
@@ -21,6 +21,10 @@ const SEARCH_EVENTS = 50;
 const SEARCH_HOSTS = 20;
 const PLACES_CAP = 100;
 const PAST_SHOWN = 12;
+const DAY = 86_400_000;
+const BIG_FLOOR = 50; // seats taken to be a big one
+const BIG_SHOWN = 3;
+const BIG_FROM = 7, BIG_TO = 90; // days after today's India midnight: starts on days 8 to 90 (today is day 1)
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 // Postgres refuses a NUL in text, so one in a query is a refusal, never a 500.
 const noNul = (s: string) => !s.includes("\u0000");
@@ -218,7 +222,7 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
     const rows = await db
       .select({
         id: hosts.id, slug: hosts.slug, name: hosts.name, kind: hosts.kind, city: hosts.city, verifiedAt: hosts.verifiedAt, logo: hosts.logo,
-        area: venues.area, gaming: sql<boolean>`bool_and(${stations.tile} = 'gaming')`, names: sql<string>`string_agg(distinct ${stations.name}, ', ' order by ${stations.name})`, dist,
+        area: venues.area, banner: hosts.banner, gaming: sql<boolean>`bool_and(${stations.tile} = 'gaming')`, names: sql<string>`string_agg(distinct ${stations.name}, ', ' order by ${stations.name})`, dist,
       })
       .from(venues)
       .innerJoin(hosts, eq(hosts.id, venues.hostId))
@@ -229,9 +233,33 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
       .limit(PLACES_CAP); // ponytail: capped at 100; page when there are more
     const places = rows.map((r): PlaceCard => ({
       id: r.id, slug: r.slug, name: r.name, kind: r.kind, city: r.city, verified: !!r.verifiedAt, logo: r.logo,
-      tile: r.gaming ? "gaming" : "sports", area: r.area, stations: r.names, distanceKm: km(r.dist),
+      tile: r.gaming ? "gaming" : "sports", area: r.area, stations: r.names, banner: r.banner, distanceKm: km(r.dist),
     }));
     return c.json({ places });
+  });
+
+  // GET /public/big: the web Home's Big ones coming up. Listed events starting on India days 8 to 90 (today is day 1, so
+  // nothing What's on shows) with 50+ confirmed seats across every tier; most taken first, then soonest, top 3.
+  // Capacity never ranks. The seats bar (only when every tier is capped and 25%+ taken) is the web's, from `tiers` and `taken`.
+  // A minute old at most.
+  // ponytail: sums every confirmed booking in the window per call; memo it or keep a counter if it shows in slow logs.
+  app.get("/public/big", async (c) => {
+    const today = span("today", now())[1] - DAY;
+    const taken = sql<number>`sum(${bookings.quantity})::int`;
+    const top = await db
+      .select({ id: events.id, taken })
+      .from(events)
+      .innerJoin(hosts, eq(hosts.id, events.hostId))
+      .innerJoin(bookings, and(eq(bookings.eventId, events.id), eq(bookings.status, "confirmed")))
+      .where(and(listed(at()), gte(events.startsAt, new Date(today + BIG_FROM * DAY)), lt(events.startsAt, new Date(today + BIG_TO * DAY))))
+      .groupBy(events.id)
+      .having(sql`sum(${bookings.quantity}) >= ${BIG_FLOOR}`)
+      .orderBy(desc(taken), asc(events.startsAt), asc(events.id))
+      .limit(BIG_SHOWN);
+    // Listed again: one cancelled or hidden between the two reads drops out.
+    const found = top.length ? await cards(db, { where: and(listed(at()), inArray(events.id, top.map((r) => r.id))), order: [] }) : [];
+    c.header("cache-control", "public, max-age=60");
+    return c.json({ events: top.flatMap((r): BigEvent[] => found.filter((e) => e.id === r.id).map((e) => ({ ...e, taken: r.taken }))) });
   });
 
   // GET /public/hosts/:slug/events: every upcoming listed event soonest first, then the latest 12 that have ended (not
