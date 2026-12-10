@@ -8,6 +8,11 @@
   letter-spacing: 0;
 }
 
+/* Above the kinds and rows, so the typing panel (W17) floats over them. Band gives the wrapper its stacking context. */
+.top {
+  z-index: 1;
+}
+
 /* The top: Band (../band.tsx) draws the glass, the h1 and the column; this places the h1 over the search and the city
    pill, and on a phone the pill moves up beside the h1 (one pill, placed by the grid). */
 .top > section {
