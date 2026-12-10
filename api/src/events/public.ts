@@ -1,7 +1,7 @@
 import { type AnyColumn, and, asc, count, desc, eq, gt, gte, inArray, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { type BigEvent, categoriesFor, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type PlaceCard, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
+import { type BigEvent, categoriesFor, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSlugs, hosts, hostSlugs, persons, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
@@ -17,8 +17,6 @@ type Point = { lat: number; lng: number } | null;
 
 const NEAR_KM = 25; // Discover D6
 const NEAR_CAP = 100;
-const SEARCH_EVENTS = 50;
-const SEARCH_HOSTS = 20;
 const PLACES_CAP = 100;
 const PAST_SHOWN = 12;
 const DAY = 86_400_000;
