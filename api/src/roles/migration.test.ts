@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { FEATURE_PAGES, STAFF_FEATURES, STAFF_PAGES } from "@orbit/contract";
+import { testDb } from "../testkit.ts";
 import { connect, migrateDb } from "../db/index.ts";
 import { taken } from "../http.ts";
 
@@ -14,8 +15,7 @@ import { taken } from "../http.ts";
 // plan's before and after reads match, every grant, open or ended, takes the starter role of its feature, and the
 // counts stay. Found by its name, so it still runs once renumbered at merge.
 test("grants move from features to roles, and nobody's access changes", async () => {
-  const url = process.env.TEST_DATABASE_URL ?? "postgres://localhost:5432/orbit_test";
-  if (!/_test(\?|$)/.test(url)) throw new Error("Tests empty their database, so its name must end in _test");
+  const { url, release } = await testDb();
   const { db, close } = connect(url);
   const dir = mkdtempSync(join(tmpdir(), "orbit-drizzle-"));
   try {
@@ -102,5 +102,6 @@ test("grants move from features to roles, and nobody's access changes", async ()
   } finally {
     rmSync(dir, { recursive: true, force: true });
     await close();
+    await release();
   }
 });

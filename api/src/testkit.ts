@@ -1,4 +1,5 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
+import postgres from "postgres";
 import type { Contact, StaffFeature } from "@orbit/contract";
 import { createApp } from "./app.ts";
 import type { Sender, SendPolicy } from "./auth/codes.ts";
@@ -16,8 +17,30 @@ import { createNotifier, runDeliveries } from "./notifications.ts";
 import type { Razorpay } from "./payments/razorpay.ts";
 import type { AskModel } from "./ask.ts";
 
-// A real Postgres for tests: TEST_DATABASE_URL, or the local orbit_test database (createdb orbit_test). Each call
-// empties it and runs every migration, so a test file starts clean. Test files run one at a time (package.json).
+// The database a test file empties. Files run four at a time (package.json), so each takes the first free slot: a
+// lock on TEST_DATABASE_URL (or the local orbit_test, createdb orbit_test), held while any of the file's apps is open.
+// Slot 2 empties orbit_s2_test, made beside it on first use, and no other file touches it while the lock is held.
+// (Node's NODE_TEST_WORKER_ID can't do this: two files running at once can share one.)
+let slot: Promise<{ url: string; end: () => Promise<void> }> | undefined;
+let users = 0;
+async function claim() {
+  const base = process.env.TEST_DATABASE_URL ?? "postgres://localhost:5432/orbit_test";
+  if (!/_test(\?|$)/.test(base)) throw new Error("Tests empty their database, so its name must end in _test");
+  const admin = postgres(base, { max: 1, onnotice: () => {} });
+  let n = 1;
+  while (!(await admin`select pg_try_advisory_lock(7130, ${n}) as ok`)[0]!.ok) n++;
+  const url = base.replace(/_test(\?|$)/, `_s${n}_test$1`);
+  await admin.unsafe(`create database "${new URL(url).pathname.slice(1)}"`).catch((e) => { if (e.code !== "42P04") throw e; }); // 42P04: already made
+  return { url, end: () => admin.end() };
+}
+export async function testDb() {
+  users++;
+  const held = (slot ??= claim());
+  const { url, end } = await held;
+  return { url, release: async () => { if (--users === 0 && slot === held) { slot = undefined; await end(); } } };
+}
+
+// A real Postgres for tests (testDb). Each call empties it and runs every migration, so a test file starts clean.
 // `send` replaces the sender that records codes, and `codes` sets the opening gate and daily cap (default: open).
 // `ways` sets passkeys, Google and Apple (auth/ways.ts), with `fetch` answering for Google and Apple. `media: false`
 // leaves uploads out, as on a server with no bucket. `proof` checks that requests come from Orbit (default: unchecked).
@@ -27,9 +50,10 @@ import type { AskModel } from "./ask.ts";
 // `ask`: a fake model for Ask Orbit (ask.test.ts); without it POST /ask answers askOff.
 const roles = {} as Record<StaffFeature, string>;
 export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: WaysConfig; media?: false; proof?: ProofConfig; mail?: Mail; razorpay?: Razorpay; ask?: AskModel; review?: ReviewConfig } = {}) {
-  const url = process.env.TEST_DATABASE_URL ?? "postgres://localhost:5432/orbit_test";
-  if (!/_test(\?|$)/.test(url)) throw new Error("Tests empty their database, so its name must end in _test");
-  const { db, close } = connect(url);
+  const { url, release } = await testDb();
+  const conn = connect(url);
+  const db = conn.db;
+  const close = async () => { await conn.close(); await release(); };
   await db.execute(sql`drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public;`);
   await migrateDb(db);
 
@@ -97,5 +121,5 @@ export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: 
     return () => db.execute(sql`drop trigger test_no_staff on inbox_items`);
   };
 
-  return { db, app, store, call, got, breakStaffInbox, sent, mails, notices, notify, deliver, lastCode, media, secret, roles, close, tick: (ms: number) => void (clock += ms), now: () => clock };
+  return { db, url, app, store, call, got, breakStaffInbox, sent, mails, notices, notify, deliver, lastCode, media, secret, roles, close, tick: (ms: number) => void (clock += ms), now: () => clock };
 }

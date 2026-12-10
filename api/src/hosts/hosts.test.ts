@@ -15,7 +15,7 @@ let t: Awaited<ReturnType<typeof testApp>>;
 let lock: ReturnType<typeof postgres>;
 before(async () => {
   t = await testApp();
-  lock = postgres(process.env.TEST_DATABASE_URL ?? "postgres://localhost:5432/orbit_test", { max: 1, onnotice: () => {} });
+  lock = postgres(t.url, { max: 1, onnotice: () => {} });
 });
 after(async () => {
   await lock.end();
