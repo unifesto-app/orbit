@@ -24,7 +24,7 @@ export async function homeData() {
     read("/public/search?when=week", (r: { events?: EventCard[] }) => byDay(r.events ?? [], now)),
     read("/public/big", (r: { events?: BigEvent[] }) => r.events ?? []),
     playRead(now),
-    read("/public/loved", (r: Loved) => r.items ?? []),
+    read("/public/loved", (r: Loved) => r.items?.slice(0, 5) ?? []), // the board's five (loved.module.css colours them)
   ]);
   return {
     now,

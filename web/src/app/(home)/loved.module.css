@@ -27,7 +27,8 @@
 
 .list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  /* Five tracks at most, kept when fewer than five come back, so one name doesn't stretch across the row */
+  grid-template-columns: repeat(auto-fill, minmax(max(160px, (100% - 4 * 24px) / 5), 1fr));
   gap: 48px 24px;
   margin: 40px 0 0;
   padding: 0;
@@ -137,9 +138,10 @@
     overflow-x: auto;
     scrollbar-width: none;
     scroll-snap-type: x mandatory;
-    padding: 0 20px;
+    /* 4px above and below, inside the scroll box, so a focus ring isn't clipped; 28 + 4 keeps the 32 gap */
+    padding: 4px 20px;
     scroll-padding: 0 20px;
-    margin-top: 32px;
+    margin-top: 28px;
   }
 
   .list::-webkit-scrollbar {
