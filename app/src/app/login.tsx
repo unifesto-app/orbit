@@ -10,7 +10,8 @@
 // - A phone code for an account this phone hasn't signed in to shows the masked account first: "Is this you?", with
 //   Not me, start fresh (the recycled-SIM guard from the Fable review).
 // - New people: About you, a name (prefilled from Google or Apple) and a date of birth with the age shown back, and the
-//   terms line (also under the first step's Continue). Under 18 makes no account (decision 5). A phone-only account is then offered a passkey.
+//   terms line. Under 18 makes no account (decision 5). A phone-only account is then offered a passkey.
+// - The terms line also ends the first step, under Other ways in, so it's seen before any way of signing in.
 // Nothing asks for an email, push or anything else here.
 // Drawn as Take 1 "In orbit" (owner, 25 Nov 2026: "Build Take 1", https://claude.ai/artifact/4H6R7Di4qXbT9T8w6XrW1w):
 // the splash's scene heads the sheet (Frame in src/sheet.tsx, full on the first step), Continue names where the code
@@ -328,7 +329,6 @@ function Start({
         disabled={!contact || busy}
         onPress={go}
       />
-      <Agree />
 
       {/* The other ways in, one card of rows like Account's (owner, 17 Nov 2026: "bring app screens kind ui"), each the
           same size, in the User doc's order. Google keeps its four-colour G, Apple its mark. */}
@@ -338,6 +338,7 @@ function Start({
         {/* Only where the phone can use passkeys (User doc); a build without the module shows it and says to update. */}
         {passkeysHere() !== 'no' && <Row icon="key" tone={TONE.yellow} label="Use a passkey" disabled={busy} onPress={onPasskey} />}
       </Group>
+      <Agree />
     </View>
   );
 }
@@ -401,7 +402,7 @@ function About({ name, busy, onName, onDone }: { name: string; busy: boolean; on
   );
 }
 
-// The terms line, under the first step's Continue and on About you, so it's seen before anyone signs in or makes an
+// The terms line, at the end of the first step and on About you, so it's seen before anyone signs in or makes an
 // account (App Store guideline 1.2, 10 Dec 2026).
 function Agree() {
   return (
