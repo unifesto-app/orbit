@@ -213,7 +213,7 @@ test('a public event brings its acts, details, age and team count; a card brings
 });
 
 test('a place to play keeps its tile and area, and is near within 25 km only when the API measured it', async () => {
-  const p = { ...host, kind: 'venue', tile: 'gaming' as const, area: 'Madhapur', stations: 'Gaming PC, PS5', distanceKm: 3.2 };
+  const p = { ...host, kind: 'venue', tile: 'gaming' as const, area: 'Madhapur', stations: 'Gaming PC, PS5', banner: null, distanceKm: 3.2 };
   const h = toPlace(p);
   assert.equal(h.tile, 'gaming');
   assert.equal(h.area, 'Madhapur');

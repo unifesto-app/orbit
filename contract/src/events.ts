@@ -366,6 +366,8 @@ export type EventCard = {
   tiers: TierCard[]; host: HostCard; distanceKm: number | null; // only when a point was given
   inRoom: boolean; // a meetup whose checked-in guests can meet in the app; false on any other category
 };
+// GET /public/big: `taken` is confirmed seats across every tier.
+export type BigEvent = EventCard & { taken: number };
 // `interested`: how many people tapped I'm interested (deleted and suspended accounts left out); `vibes`: its tags;
 // `people`: who's on it, in order; `festItems`: what's inside a fest, empty for any other category (orbit-pm X14);
 // `details`: its category's keys only; `teams`: confirmed bookings on a hackathon, null on any other category.
