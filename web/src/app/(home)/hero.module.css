@@ -60,8 +60,8 @@
   border: 1px solid var(--orbit-glass-border);
   background: var(--orbit-glass-background);
   box-shadow: var(--orbit-glass-highlight);
-  backdrop-filter: blur(20px) saturate(140%);
   -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
 }
 
 .search {
