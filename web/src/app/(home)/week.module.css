@@ -189,6 +189,67 @@
   color: var(--orbit-lilac);
 }
 
+/* Reduced motion (and the base): only the real list, as a row that scrolls by hand, no ✦ after the last word */
+.track,
+.list {
+  display: flex;
+  align-items: baseline;
+  flex-shrink: 0;
+}
+
+.list[aria-hidden],
+.list > .star:last-child {
+  display: none;
+}
+
+/* Motion: the three lists in a row, moved one list left per loop. kinds.tsx sets --loop from the track's width; the
+   values here are only for the first paint, measured at 88px and 44px */
+@media (prefers-reduced-motion: no-preference) {
+  .line {
+    overflow-x: clip;
+  }
+
+  .list[aria-hidden] {
+    display: flex;
+  }
+
+  .list > .star:last-child {
+    display: inline;
+  }
+
+  .track {
+    --loop: 110s;
+    transform: translateX(calc(-100% / 3));
+    animation: kinds var(--loop) linear infinite;
+  }
+
+  .line:focus-within .track {
+    animation-play-state: paused;
+  }
+
+  /* A pointer that hovers only: on a phone a tap would leave :hover stuck and the line still */
+  @media (hover: hover) {
+    .line:hover .track {
+      animation-play-state: paused;
+    }
+  }
+
+  /* Tabbing in: back to the start and scrolled by hand, so every focused word can be brought into view */
+  .line:has(:focus-visible) {
+    overflow-x: auto;
+  }
+
+  .line:has(:focus-visible) .track {
+    animation: none;
+  }
+}
+
+@keyframes kinds {
+  to {
+    transform: translateX(calc(-200% / 3));
+  }
+}
+
 /* The phone board: both rails snap, the cards 82% wide */
 @media (width < 768px) {
   .week {
@@ -286,5 +347,9 @@
   .line {
     font-size: 44px;
     padding: 6px 20px 8px;
+  }
+
+  .track {
+    --loop: 55s;
   }
 }

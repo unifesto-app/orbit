@@ -13,10 +13,17 @@
   box-sizing: border-box;
 }
 
+/* No page scrollbar on any page (owner, 11 Dec 2026); the page still scrolls by wheel, trackpad, touch and keys */
 html {
   background: var(--orbit-ground);
   color: var(--orbit-text);
   -webkit-text-size-adjust: 100%;
+  scrollbar-width: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none;
 }
 
 body {
