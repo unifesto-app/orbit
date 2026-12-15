@@ -9,7 +9,7 @@ import { memoryStore } from "./auth/store.ts";
 import { runDeletions } from "./auth/deletion.ts";
 import type { StaffFeature } from "@orbit/contract";
 import { ASK_DAILY_CEILING, ASK_PRICES, ASSISTANT_DAILY_CEILING, type AskModel } from "./ask.ts";
-import { appContent, askLog, auditLog, events, hosts, staffGrants, users } from "./db/schema.ts";
+import { appContent, askLog, auditLog, bookings, events, hosts, staffGrants, users } from "./db/schema.ts";
 
 // Ask Orbit (X11), with a fake model: what it was sent is kept in `sent`, and `answer` says how it answers.
 
@@ -193,7 +193,7 @@ test("6 grounding: staff knowledge and Help answers in the cached block; their b
   // Host words stay out of the system prompt, in the first turn's lists.
   assert.ok(!systemOf(sent[0]!).some((b) => b.text.includes("Late Night Laughs")));
   const lists = listsOf(sent[0]!);
-  assert.match(lists, new RegExp(`<bookings>\\n- Late Night Laughs, .*: 2 × General, confirmed \\(/event/${e.slug}\\)\\n</bookings>`));
+  assert.match(lists, new RegExp(`<bookings>\\n- Late Night Laughs, [^\\n]*(?<!, ended): 2 × General, confirmed \\(/event/${e.slug}\\)\\n</bookings>`));
   assert.match(lists, new RegExp(`<events>\\n.*\\n(- .*\\n)*- Late Night Laughs \\(comedy\\) by Laugh Lab, .*Hall, Jubilee Hills, Hyderabad, free: /event/${e.slug}`));
 });
 
@@ -220,24 +220,39 @@ test("7 Galaxy's Ask Orbit needs Platform; it shows the switch, key, cost per da
   assert.ok((await t.db.select().from(auditLog)).some((a) => a.action === "ask.read"));
 });
 
-test("8 drafts, private hosts' events, ended events and someone else's booking stay out of the lists", async () => {
+test("8 drafts, private hosts' and ended events stay out of <events>; your booking that ended this week stays in <bookings>, marked ended; older ones and someone else's don't", async () => {
   const draft = await publish("Draft Hour");
   await t.db.update(events).set({ status: "draft" }).where(eq(events.id, draft.id));
   const hidden = await publish("Members Night");
   await t.db.update(hosts).set({ visibility: "private" }).where(eq(hosts.id, hidden.hostId));
-  const over = await publish("Yesterday's Gig");
+  // Each ended at its own time: just inside the week, an hour ago but called off by the host, exactly now, exactly a week ago.
+  const edge = await publish("Last Week's Gig");
+  const off = await publish("Called Off Gig");
+  const over = await publish("Tonight's Gig");
+  const old = await publish("Too Old Gig");
   const u = await join();
-  assert.equal((await as(u)("POST", `/events/${over.id}/book`, { ticketTypeId: over.tier, quantity: 1 })).status, 201);
-  await t.db.update(events).set({ startsAt: new Date(t.now() - 3 * HOUR), endsAt: new Date(t.now() - HOUR) }).where(eq(events.id, over.id));
+  for (const e of [edge, off, over, old]) assert.equal((await as(u)("POST", `/events/${e.id}/book`, { ticketTypeId: e.tier, quantity: 1 })).status, 201);
+  await t.db.update(bookings).set({ status: "cancelledByHost" }).where(eq(bookings.eventId, off.id));
   const theirs = await publish("Their Show");
   assert.equal((await as(await join())("POST", `/events/${theirs.id}/book`, { ticketTypeId: theirs.tier, quantity: 1 })).status, 201);
+  // Last, as signing people up moves the clock on.
+  const ends = [[edge, -7 * DAY + 60_000], [off, -HOUR], [over, 0], [old, -7 * DAY]] as const;
+  for (const [e, end] of ends) await t.db.update(events).set({ startsAt: new Date(t.now() + end - 2 * HOUR), endsAt: new Date(t.now() + end) }).where(eq(events.id, e.id));
 
   sent.length = 0;
   assert.equal((await as(u)("POST", "/ask", q())).status, 200);
   const lists = listsOf(sent[0]!);
-  for (const gone of ["Draft Hour", "Members Night", "Yesterday's Gig"]) assert.ok(!lists.includes(gone), gone);
-  assert.match(lists, /<bookings>\n\(none coming up\)\n<\/bookings>/); // their booking is theirs alone
-  assert.match(lists, /- Their Show \(comedy\)/); // still on Orbit for everyone
+  const listed = lists.slice(lists.indexOf("<events>"));
+  for (const gone of ["Draft Hour", "Members Night", "Last Week's Gig", "Called Off Gig", "Tonight's Gig"]) assert.ok(!listed.includes(gone), gone);
+  assert.ok(!lists.includes("Too Old Gig")); // a week past its end, gone from theirs too
+  // Theirs alone, soonest first: someone else's booking isn't here, and a called-off show isn't "ended".
+  const row = (title: string, e: { slug: string }, tail: string) => `- ${title}, [^\\n]*${tail}: 1 × General, ${tail === ", ended" ? "confirmed" : "cancelledByHost"} \\(/event/${e.slug}\\)`;
+  assert.match(lists, new RegExp(`<bookings>\\n${row("Last Week's Gig", edge, ", ended")}\\n${row("Called Off Gig", off, "(?<!, ended)")}\\n${row("Tonight's Gig", over, ", ended")}\\n</bookings>`));
+  assert.match(listed, /- Their Show \(comedy\)/); // still on Orbit for everyone
+
+  sent.length = 0;
+  assert.equal((await as(await join())("POST", "/ask", q())).status, 200);
+  assert.match(listsOf(sent[0]!), /<bookings>\n\(none\)\n<\/bookings>/);
 });
 
 test("9 a title with newlines and tags is flattened inside the lists", async () => {

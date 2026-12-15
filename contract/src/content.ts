@@ -153,7 +153,7 @@ export const DEFAULT_CONTENT: AppContent = {
     { kicker: "Play", title: "First slot ₹200 off", line: "Any turf, court or café", colour: "moss", href: "/search", places: ["home", "search"] },
   ],
   help: [
-    { q: "Where’s my ticket?", a: "In Account › Tickets, and in the email and WhatsApp message from when you booked. It works offline at the door." },
+    { q: "Where’s my ticket?", a: "In Account › Tickets, and in the email from when you booked. It works offline at the door." },
     { q: "How do refunds work?", a: "Ask from the ticket. The host decides until their cut-off, then Orbit does. Banks take 5 to 7 working days once it’s sent." },
     { q: "I have a new phone number", a: "Change it in Sign-in and security with a code sent to the new number. Lost the old SIM? Sign in another way first." },
     { q: "Deleting my account", a: "Account › Delete account. Every device signs out, and you have 30 days to change your mind." },
