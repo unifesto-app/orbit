@@ -1,5 +1,5 @@
 // Orbit HQ's Play feature graphic (canvas https://claude.ai/artifact/S1y9TDqC2VzYEv6bW86tBZ, Take 1, approved 7 Dec
-// 2026): 1024 by 500 on Charcoal, a sage wash over the top 260 (as Home's header), the splash lockup 600 by 240 and
+// 2026): 1024 by 500 on Charcoal, an Iris wash over the top 260 (as Home's header), the splash lockup 600 by 240 and
 // "For Orbit's own staff" in DM Sans Medium 26, Stone, centred as one block with 8 between.
 // The canvas's own HTML is rendered by headless Chrome (sharp's text goes through CoreText on macOS, which can't load a
 // font file), then sharp drops the alpha Play refuses.
@@ -24,7 +24,7 @@ const html = `<!doctype html><meta charset="utf-8"><style>
 html,body{margin:0;background:${palette.charcoal}}
 </style>
 <div style="position:relative;width:1024px;height:500px;overflow:hidden;background:${palette.charcoal};font-family:'DM Sans';display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px">
-<div style="position:absolute;left:0;top:0;width:1024px;height:260px;background:linear-gradient(180deg,rgba(134,147,129,0.22) 0%,rgba(134,147,129,0.08) 55%,rgba(134,147,129,0) 100%)"></div>
+<div style="position:absolute;left:0;top:0;width:1024px;height:260px;background:linear-gradient(180deg,rgba(142,126,207,0.22) 0%,rgba(142,126,207,0.08) 55%,rgba(142,126,207,0) 100%)"></div>
 <img src="data:image/png;base64,${b64(path.join(root, 'hq', 'assets', 'splash', 'lockup@3x.png'))}" style="position:relative;width:600px;height:240px;object-fit:contain">
 <p style="position:relative;margin:0;font-size:26px;font-weight:500;letter-spacing:0.2px;color:${palette.stone}">For Orbit’s own staff</p>
 </div>`;

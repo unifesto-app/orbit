@@ -21,9 +21,10 @@ import { Text } from "./text.ts";
 // here. GET /public/app-content serves all but knowledge; a list nobody has saved yet, or one saved under an older schema that
 // no longer reads, falls back to DEFAULT_CONTENT, which is what the app showed before the CMS.
 
-// A strip's fill, by name: Orbit's two fills (@orbit/tokens palette), each carrying Stone words. Sage is the accent and
-// never a fill; Charcoal would vanish into the page.
-export const AD_COLOURS = { forest: "Forest", moss: "Moss" } as const;
+// A strip's fill, by name: Orbit's two fills, each carrying Stone words. The stored keys are the old green names; since
+// 15 Dec 2026 they draw as Ink and Indigo (app/src/orbitAd.tsx). Lilac is the accent and never a fill; Charcoal would
+// vanish into the page.
+export const AD_COLOURS = { forest: "Ink", moss: "Indigo" } as const;
 export type AdColour = keyof typeof AD_COLOURS;
 
 export const AD_PLACES = { home: "Home", search: "Search", account: "Account" } as const;

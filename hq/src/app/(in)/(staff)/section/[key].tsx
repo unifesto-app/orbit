@@ -239,8 +239,8 @@ function BlockView({ block }: { block: Block }) {
   }
 }
 
-// The platform split's colours, in the tally's order: Sage, the pale Sage, Moss, then Stone.
-const SPLIT = [BANDS[1], BANDS[2], BANDS[0], stoneAt(0.24)];
+// The platform split's colours, in the tally's order: Lilac (the accent), Iris, Indigo, then Stone.
+const SPLIT = [BANDS[2], BANDS[1], BANDS[0], stoneAt(0.24)];
 
 // Two to a row, so an odd one out keeps its column.
 const pairs = (facts: Fact[]) => facts.flatMap((f, i) => (i % 2 ? [] : [[f, facts[i + 1]] as const]));

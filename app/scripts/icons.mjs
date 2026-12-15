@@ -162,7 +162,7 @@ for (const [key, name] of Object.entries(tabIcons)) {
 }
 console.log(`mobile/assets/tabs: ${Object.keys(tabIcons).map((k) => `${k}, ${k}-on`).join(", ")}`);
 
-// The reactions, 192px squares: each its own body lit from the top left, a raw gloss and a soft Night shadow below, as
+// The reactions, 192px squares: each its own body lit from the top left, a raw gloss and a soft Shade shadow below, as
 // the kit's Shade (app-icon.cjs), its numbers in the glyph's 256 grid. The glyph fills the middle 62%, leaving room for
 // the shadow, like the splash's symbol PNGs.
 const REACTION_PX = 192;
@@ -176,7 +176,7 @@ const shade = `<filter id="s" x="-30%" y="-30%" width="160%" height="170%" color
   <feComposite in="spec" in2="SourceAlpha" operator="in" result="gloss"/>
   <feOffset in="SourceAlpha" dy="16" result="drop"/>
   <feGaussianBlur in="drop" stdDeviation="14" result="dropBlur"/>
-  <feFlood flood-color="${P.night}" flood-opacity="${depth.shadowOpacity}" result="ink"/>
+  <feFlood flood-color="${P.shade}" flood-opacity="${depth.shadowOpacity}" result="ink"/>
   <feComposite in="ink" in2="dropBlur" operator="in" result="shadow"/>
   <feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/><feMergeNode in="gloss"/></feMerge>
 </filter>`;
