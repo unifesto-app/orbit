@@ -43,6 +43,19 @@ export const STORES = [
   ["Google Play", "Get it on Google Play", "https://play.google.com/store/apps/details?id=in.heyorbit.app"],
 ] as const;
 
+// The host apps' store links, for their columns on For hosts (plan F48 W20). Like Orbit's, they show before the apps
+// are live.
+export const HOST_STORES = {
+  "Event Partner": [
+    ["App Store", "Download Event Partner on the App Store", "https://apps.apple.com/in/app/id6840257197"],
+    ["Google Play", "Get Event Partner on Google Play", "https://play.google.com/store/apps/details?id=in.heyorbit.launch"],
+  ],
+  "Play Partner": [
+    ["App Store", "Download Play Partner on the App Store", "https://apps.apple.com/in/app/id6840257296"],
+    ["Google Play", "Get Play Partner on Google Play", "https://play.google.com/store/apps/details?id=in.heyorbit.station"],
+  ],
+} as const;
+
 /** Where heyorbit.in/app (Home's QR) sends a phone (proxy.ts), or null for the page itself, app/(home)/app/page.tsx.
  * - iPhone, iPad, iPod: the App Store. With Orbit installed, iOS opens the app before this runs (the Universal Link in
  *   deploy/Caddyfile's apple-app-site-association), except from heyorbit.in's own pages or a typed address.
