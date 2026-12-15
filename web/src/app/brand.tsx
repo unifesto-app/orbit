@@ -2,7 +2,7 @@ import { depth, palette, role } from "@orbit/tokens";
 import { useId } from "react";
 
 // The brand kit's pieces (https://claude.ai/artifact/R9S2HUVQ9q4PAHC9YPPBQ2), drawn inline so nothing is a file to load:
-// the wordmark, the symbols' body and the pearl.
+// the wordmark and the symbols' body.
 
 const stops = (ramp: typeof depth.symbol | typeof depth.wordmark) =>
   ramp.map(([at, colour]) => <stop key={at} offset={at} stopColor={colour} />);
@@ -19,10 +19,6 @@ export function Defs() {
     </svg>
   );
 }
-
-// The pearl in CSS (the contents list's current section, set as --pearl by the (site) layout): the symbols' body, lit
-// from the top-left.
-export const pearl = `radial-gradient(circle at 34% 30%, ${depth.symbol.map(([at, colour]) => `${colour} ${at * 100}%`).join(", ")})`;
 
 // ORBIT in 3D, as on the kit's cover (owner, 18 Nov 2026: "for orbit logo, use not nrml one"). The filter is in the
 // drawing's own units, so the gloss and shadow scale with the logo. The kit keeps it flat under 48 px; the owner chose 3D.

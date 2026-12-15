@@ -1,4 +1,3 @@
-import { pearl } from "../brand";
 import { Footer } from "../foot";
 import { Head } from "../head";
 import styles from "../shell.module.css";
@@ -9,7 +8,7 @@ import bar from "./bar.module.css";
 // without the bar.
 export default function Site({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`${styles.page} ${bar.frame}`} style={{ "--pearl": pearl } as React.CSSProperties}>
+    <div className={`${styles.page} ${bar.frame}`}>
       <TabBar />
       <Head />
       <main className={`${styles.pad} ${styles.main}`}>{children}</main>
