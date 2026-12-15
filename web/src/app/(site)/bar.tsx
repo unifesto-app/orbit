@@ -6,13 +6,13 @@ import { Suspense } from "react";
 import { CityPicker, useKeptCity } from "../city";
 import { Icon } from "../icons";
 import s from "./bar.module.css";
-import { cityNamed } from "../(home)/explore/params";
 
 // The site's glass tab bar (heyorbit.in redesign, 7 Dec 2026: every full-frame artboard): Home, Search, and the city
-// picker (city.tsx). On /explore the URL's `in` says the city; elsewhere, the one kept in this browser. Sticky at the
-// top centre, pinned to the bottom on phones.
+// picker (city.tsx), showing the city kept in this browser; a pick opens Explore there. Sticky at the top centre, pinned
+// to the bottom on phones. Explore itself is in Home's shell (plan F48 W18), so no tab here is ever the page you're on.
 
-// The URL (path and params) isn't known while a page is prerendered, so until it is the bar draws with no tab lit.
+// The URL (path and params) isn't known while a page is prerendered; the city sheet, which shuts when it changes, waits
+// for it.
 export function TabBar() {
   return (
     <Suspense fallback={<Bar path={null} params={null} />}>
@@ -28,16 +28,8 @@ function WithParams() {
 function Bar({ path, params }: { path: string | null; params: URLSearchParams | null }) {
   const router = useRouter();
   const kept = useKeptCity();
-  const onExplore = path === "/explore";
-  const city = onExplore ? cityNamed(params?.get("in")) : (kept ?? undefined);
-  // On Explore the rest of the search stays; anywhere else it opens Explore in that city.
-  const pick = (name: string | undefined) => {
-    const next = new URLSearchParams(onExplore ? (params ?? undefined) : undefined);
-    if (name) next.set("in", name);
-    else next.delete("in");
-    const qs = next.toString();
-    router.push(qs ? `/explore?${qs}` : "/explore");
-  };
+  const city = kept ?? undefined;
+  const explore = (name: string | null | undefined) => (name ? `/explore?${new URLSearchParams({ in: name })}` : "/explore");
 
   return (
     <nav className={s.bar} aria-label="Main">
@@ -46,17 +38,13 @@ function Bar({ path, params }: { path: string | null; params: URLSearchParams | 
           <Icon name="home" />
           Home
         </Link>
-        <Link
-          href={kept ? `/explore?${new URLSearchParams({ in: kept })}` : "/explore"}
-          className={onExplore ? `${s.tab} ${s.on}` : s.tab}
-          aria-current={onExplore ? "page" : undefined}
-        >
+        <Link href={explore(kept)} className={s.tab}>
           <Icon name="search" filled />
           Search
         </Link>
       </div>
       {/* The bar outlives the page (it's in the layout), so going Back or anywhere else shuts the sheet. */}
-      <CityPicker shutOn={`${path}?${params}`} city={city} onPick={pick} className={s.loc}>
+      <CityPicker shutOn={`${path}?${params}`} city={city} onPick={(name) => router.push(explore(name))} className={s.loc}>
         <Icon name="pin" filled />
         <span className={s.locl}>{city ?? "Any city"}</span>
       </CityPicker>

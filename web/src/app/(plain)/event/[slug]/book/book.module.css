@@ -43,7 +43,7 @@
   line-height: 1.25;
 }
 
-/* A glass pill holding the steps; the one that's on gets the tab bar's lit fill */
+/* A glass pill holding the steps; the one that's on gets a lit fill */
 .steps {
   align-self: flex-start;
   display: inline-flex;

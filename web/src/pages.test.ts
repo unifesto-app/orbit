@@ -17,8 +17,9 @@ test("the keep list lets the site's pages through and sends the rest to /", asyn
 
 // Where the new Explore was built: Next passes the query through, so an old /explore-next?… link keeps its view.
 test("/explore-next opens /explore, before anything is sent to /", async () => {
-  const [first] = await config.redirects!();
+  const [first, rest] = await config.redirects!();
   assert.deepEqual(first, { source: "/explore-next", destination: "/explore", permanent: false });
+  assert.ok(new RegExp(`^${rest!.source.slice("/:path(".length, -1)}$`).test("explore-next"), "explore-next is off the keep list");
 });
 
 // A ticket's link is the ticket: its page sends no Referer and is never indexed, as headers from the first byte.
