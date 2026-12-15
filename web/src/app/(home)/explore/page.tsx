@@ -4,30 +4,58 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Fragment } from "react";
 import { now } from "../../(site)/event/[slug]/event";
-import { narrowed, type Params, readParams } from "../../(site)/explore/params";
 import { dateParts } from "../../format";
+import { OPEN_GRAPH, X_HANDLE } from "../../site";
 import { Band } from "../band";
 import { Tile } from "../play";
 import { Card } from "../week";
 import { City } from "./city";
 import { exploreData } from "./data";
 import { whenDates } from "./dates";
-import { href } from "./href";
+import { search } from "./explore";
+import { exploreHref, narrowed, type Params, readParams, seo } from "./params";
 import { Failed, Narrowed, NothingOn } from "./states";
 import { Typing } from "./typing";
 import s from "./explore.module.css";
 
-// The new Explore (plan F48 W15; Explore and ExploreMobile boards, approved 11 Dec 2026), built at /explore-next in
-// Home's shell until it replaces /explore; kept out of search till then. The top (glass, search, city), the kinds and
-// When rows, then This weekend and Places to play, or what the search found (states.tsx) when anything narrows the list.
-export const metadata: Metadata = { title: "Explore", robots: { index: false, follow: false } };
+// heyorbit.in/explore (plan F48 W15–W18; Explore and ExploreMobile boards, approved 11 Dec 2026), in Home's shell: the
+// top (glass, search, city), the kinds and When rows, then This weekend and Places to play, or what the search found
+// (states.tsx) when anything narrows the list.
+
+// A category and a city are each a page search can find ("Comedy in Hyderabad", params.ts seo()). A view with words in
+// it, or with nothing on, stays out of the index; its links are still followed (8 Dec 2026).
+export async function generateMetadata({ searchParams }: PageProps<"/explore">): Promise<Metadata> {
+  const p = readParams(await searchParams);
+  const { canonical, title, description } = seo(p);
+  const thin = !!p.q || (await empty(p));
+  return {
+    title,
+    description,
+    alternates: { canonical },
+    ...(thin && { robots: { index: false, follow: true } }),
+    openGraph: { ...OPEN_GRAPH, url: canonical, title: `${title} · Orbit`, description },
+    twitter: { card: "summary_large_image", site: X_HANDLE, title: `${title} · Orbit`, description },
+  };
+}
+
+// Nothing on, by the same reads the page draws from: the search, or a city's This weekend and Places to play. A read
+// that failed (null) isn't "nothing on", so an API blip never takes a page out of the index.
+async function empty(p: Params): Promise<boolean> {
+  if (narrowed(p)) {
+    const r = await search(p);
+    return !!r && !r.events.length;
+  }
+  if (!p.in) return false;
+  const { weekend, places } = await exploreData(p.in);
+  return !!weekend && !!places && !weekend.length && !places.length;
+}
 
 // Lists and picked states come in the first HTML (no Suspense, no fallback that swaps): the page waits on searchParams
 // and the minute-cached read, so a move here waits on the server. Next's instant-navigation check would flag that, and
 // instant = false also lifts the static-shell check for this route; it's meant, as on Home.
 export const instant = false;
 
-export default async function ExploreNext({ searchParams }: PageProps<"/explore-next">) {
+export default async function Explore({ searchParams }: PageProps<"/explore">) {
   const p = readParams(await searchParams);
   if (narrowed(p)) {
     await connection(); // the clock is read per request (not while prerendering), as search() reads
@@ -75,7 +103,7 @@ function Filters({ p, now }: { p: Params; now: number }) {
                 ✦
               </span>
             )}
-            <Link href={href(p, { category: p.category === c.slug ? undefined : c.slug })} aria-current={p.category === c.slug ? "true" : undefined}>
+            <Link href={exploreHref(p, { category: p.category === c.slug ? undefined : c.slug })} aria-current={p.category === c.slug ? "true" : undefined}>
               {c.label}
             </Link>
           </Fragment>
@@ -84,11 +112,11 @@ function Filters({ p, now }: { p: Params; now: number }) {
       <div className={s.when}>
         <div role="group" aria-label="When" className={`${s.days} ${s.pick}`}>
           {WHEN.map((w) => (
-            <Pick key={w.id} on={p.when === w.id} to={href(p, { when: p.when === w.id ? undefined : w.id })} n={dates[w.id]} label={w.label} />
+            <Pick key={w.id} on={p.when === w.id} to={exploreHref(p, { when: p.when === w.id ? undefined : w.id })} n={dates[w.id]} label={w.label} />
           ))}
         </div>
         <div role="group" aria-label="Price" className={`${s.free} ${s.pick}`}>
-          <Pick on={!!p.free} to={href(p, { free: p.free ? undefined : true })} n="₹0" label="Free" />
+          <Pick on={!!p.free} to={exploreHref(p, { free: p.free ? undefined : true })} n="₹0" label="Free" />
         </div>
       </div>
     </section>
@@ -115,7 +143,7 @@ function Browse({ p, now, weekend, places }: { p: Params; now: number; weekend: 
         <section aria-labelledby="weekend" className={s.section}>
           <div className={s.bar}>
             <h2 id="weekend">This weekend</h2>
-            <Link href={href({ in: p.in }, { when: "weekend" })} className={s.all}>
+            <Link href={exploreHref({ in: p.in }, { when: "weekend" })} className={s.all}>
               See all
             </Link>
           </div>

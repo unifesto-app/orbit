@@ -1,16 +1,15 @@
 import { type EventCard, eventStatus, formatPrice, HOST_KINDS, type HostCard, isNews, SEARCH_EVENTS, SEARCH_HOSTS, statusEvent } from "@orbit/contract";
 import Link from "next/link";
 import { now as clock } from "../../(site)/event/[slug]/event";
-import { search } from "../../(site)/explore/explore";
-import { heading, type Params } from "../../(site)/explore/params";
-import { ItemList } from "../../(site)/explore/results";
 import { Art } from "../../cards";
 import { dateParts, day, initials, time } from "../../format";
+import { SITE } from "../../site";
 import { lit } from "../defs";
 import l from "../loved.module.css";
 import { Card } from "../week";
 import { counted } from "./count";
-import { href } from "./href";
+import { search } from "./explore";
+import { exploreHref, heading, type Params } from "./params";
 import s from "./explore.module.css";
 import t from "./states.module.css";
 
@@ -24,7 +23,7 @@ export async function Narrowed({ p }: { p: Params }) {
   const r = await search(p);
   if (!r) return <Failed p={p} />;
   if (!r.events.length && !r.hosts.length)
-    return <Message heading="Nothing matches yet" line="Try another day, or another city." to={href({ in: p.in }, {})} label="Clear search" art="empty" />;
+    return <Message heading="Nothing matches yet" line="Try another day, or another city." to={exploreHref({ in: p.in }, {})} label="Clear search" art="empty" />;
   return (
     <>
       {r.events.length > 0 && (
@@ -42,6 +41,17 @@ export async function Narrowed({ p }: { p: Params }) {
       )}
     </>
   );
+}
+
+// The events shown, in order, for search engines and AI answers (schema.org ItemList). Titles are the API's text, so
+// `<` is escaped.
+function ItemList({ events }: { events: EventCard[] }) {
+  const ld = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    itemListElement: events.map((e, i) => ({ "@type": "ListItem", position: i + 1, url: `${SITE}/event/${e.slug}`, name: e.title })),
+  };
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />;
 }
 
 // "Today", or "Fri 11": India's day, as the boards write it.
@@ -129,7 +139,7 @@ export function NothingOn({ city }: { city?: string }) {
 
 /** A read that failed: try the same URL again. */
 export function Failed({ p }: { p: Params }) {
-  return <Message heading="Explore can’t load right now" line="Try again in a minute." to={href(p, {})} label="Try again" />;
+  return <Message heading="Explore can’t load right now" line="Try again in a minute." to={exploreHref(p, {})} label="Try again" />;
 }
 
 // The one message part: a heading, one line and one glass button, the art beside them on a desktop and above them on a

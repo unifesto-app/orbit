@@ -5,7 +5,7 @@ import { API_URL } from "../../api";
 // Explore's browse lists (plan F48 W15), as Home's data.ts: kept a minute in this server, keyed on the city only, the
 // clock read in here so the When row's dates and the cards' status agree with the lists. A failed read is null, so the
 // page says it can't load rather than "nothing on"; that answer is kept for a second, not a minute, so the next visit
-// after the API is back reads again (today's /explore reads on every visit).
+// after the API is back reads again (the old /explore read on every visit).
 export async function exploreData(city: string | undefined) {
   "use cache";
   const now = Date.now();

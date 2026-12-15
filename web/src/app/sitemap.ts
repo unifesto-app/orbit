@@ -2,7 +2,7 @@ import type { EventCard } from "@orbit/contract";
 import type { MetadataRoute } from "next";
 import { connection } from "next/server";
 import { API_URL } from "./api";
-import { query, readParams } from "./(site)/explore/params";
+import { query, readParams } from "./(home)/explore/params";
 import { SITE } from "./site";
 
 // The site's pages, then every listed public event and its host. Each opening's own page is found from /careers. Dates

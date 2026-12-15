@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { whenDates } from "./app/(home)/explore-next/dates.ts";
+import { whenDates } from "./app/(home)/explore/dates.ts";
 
 test("the When row's dates are India's days", () => {
   // Thu 10 Dec 2026, 11 pm in India (17:30 UTC): still the 10th there

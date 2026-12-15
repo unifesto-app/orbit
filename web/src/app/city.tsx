@@ -2,7 +2,7 @@
 
 import { popularCities, searchCities } from "@orbit/contract";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { cityNamed } from "./(site)/explore/params";
+import { cityNamed } from "./(home)/explore/params";
 import s from "./city.module.css";
 import { Icon } from "./icons";
 
