@@ -1,6 +1,6 @@
 // Orbit HQ's splash lockup (docs/context/artifacts/hq-canvas/Main.dc.html, Take 1): ORBIT at 30% with "hq" in Sacramento
 // 76 written over the middle of the word, centred by its ink, in the wordmark's 3D (its ramp, the specular light from
-// @orbit/tokens, a Night shadow; a stroke thickens the thin script so the 3D reads). The native splash (app.json),
+// @orbit/tokens, a Shade shadow; a stroke thickens the thin script so the 3D reads). The native splash (app.json),
 // src/splash.tsx and Sign in all show this one image. "hq" is drawn from Sacramento's own outlines (the TTF that
 // @expo-google-fonts/sacramento ships to app/), so no font is needed to render it.
 // Run from the repo root: node hq/scripts/splash.cjs, then prebuild and rebuild for the native splash.
@@ -146,7 +146,7 @@ const HQ_DEFS = `<radialGradient id="hqBody" cx="0.36" cy="0.3" r="0.85">${stops
     <feComposite in="spec" in2="SourceAlpha" operator="in" result="gloss"/>
     <feOffset in="SourceAlpha" dy="3" result="drop"/>
     <feGaussianBlur in="drop" stdDeviation="2.5" result="dropBlur"/>
-    <feFlood flood-color="${P.night}" flood-opacity="${depth.shadowOpacity}" result="ink"/>
+    <feFlood flood-color="${P.shade}" flood-opacity="${depth.shadowOpacity}" result="ink"/>
     <feComposite in="ink" in2="dropBlur" operator="in" result="shadow"/>
     <feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/><feMergeNode in="gloss"/></feMerge>
   </filter>`;

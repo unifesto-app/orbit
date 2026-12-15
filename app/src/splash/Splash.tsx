@@ -23,7 +23,7 @@ import {
   scene,
 } from './motion';
 
-// ORBIT in the kit's 3D (body ramp, raw gloss, Night shadow) and the symbols, rendered from web/src/app/brand.tsx:
+// ORBIT in the kit's 3D (body ramp, raw gloss, Night shadow) and the symbols, rendered from the old web brand.tsx (deleted):
 // React Native SVG has no specular lighting. Letters are padded for their shadow (PAD in motion.ts); the O has a
 // shadowless twin for the zoom, so no baked shadow veils Home through its counter.
 const LETTER_ART: ImageSourcePropType[] = [
@@ -60,7 +60,7 @@ const FALLBACK_MS = 2000;
 
 /**
  * The launch splash, over Home: "ORBIT, in orbit" (owner, 19 Nov 2026, Take A; then "make it slow, smooth"). The 3D
- * word rises in over a Sage glow; a pearl, a spark and a star set off round tilted orbits round it, each drawing its
+ * word rises in over an accent glow; a pearl, a spark and a star set off round tilted orbits round it, each drawing its
  * ring, a small heart following the spark; they ride while the app loads; then everything is pulled into the O, which
  * zooms out through its counter onto Home. Motion lives in motion.ts.
  *
@@ -213,7 +213,7 @@ export function Splash({ ready, onLeave, onDone }: { ready: boolean; onLeave: ()
 
 type Props = { s: Scene; run: SharedValue<number>; out: SharedValue<number> };
 
-/** The Sage glow behind the word, coming up with it and going as the O comes forward. */
+/** The accent glow behind the word, coming up with it and going as the O comes forward. */
 function Glow({ s, run, out }: Props) {
   const size = s.width * 1.5;
   const style = useAnimatedStyle(() => ({ opacity: glowOpacity(run.value, out.value) }));

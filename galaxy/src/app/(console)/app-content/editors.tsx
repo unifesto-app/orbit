@@ -241,10 +241,11 @@ function ImagePick({ shape, has, onImage }: { shape: ContentShape; has: boolean;
 
 // ─── Ad strips ───
 // The strip as a phone draws it, roughly: its fill, Stone words, one line each, 4.5 times as wide as it's tall; or the
-// uploaded image filling it.
+// uploaded image filling it. Stored colours keep their old names; since 15 Dec 2026 each draws in indigo, as in the app.
+const FILL: Record<string, string> = { forest: "ink", moss: "indigo" };
 function Strip({ ad }: { ad: Ad }) {
   return (
-    <div className={styles.strip} style={{ background: `var(--orbit-${ad.colour})` }} aria-hidden>
+    <div className={styles.strip} style={{ background: `var(--orbit-${FILL[ad.colour] ?? ad.colour})` }} aria-hidden>
       {ad.image ? (
         // A plain img: the API's own address, already a small WebP, so Next's image server adds nothing.
         // eslint-disable-next-line @next/next/no-img-element

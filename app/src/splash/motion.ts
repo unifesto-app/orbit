@@ -11,7 +11,7 @@
  * board, which had replaced the
  * Horizon walker wallpaper, thrown props and letter swaps.
  *
- * The 3D wordmark rises in on Charcoal over a soft Sage glow. A pearl, a spark and a star set off round tilted orbits
+ * The 3D wordmark rises in on Charcoal over a soft accent (Lilac) glow. A pearl, a spark and a star set off round tilted orbits
  * round the word, each drawing its ring as it goes; a small heart follows the spark. The
  * rings pass behind the letters; a body goes behind the word round the back of its ring and in front round the near
  * side, larger and brighter. They ride on while the app loads. At the exit they're pulled into the O, R B I T collapse
@@ -280,7 +280,7 @@ export function letterFrame(s: Scene, i: number, run: number, out: number): numb
   return [x, y, Math.max(sc, 0.001), Math.min(Math.max(a, 0), 1), zoom];
 }
 
-/** The Sage glow behind the word: its opacity. */
+/** The accent glow behind the word: its opacity. */
 export function glowOpacity(run: number, out: number): number {
   'worklet';
   return ease(P2O, 0, phase(run, 0, 1.4)) * (1 - phase(out, 0.5, 0.7));

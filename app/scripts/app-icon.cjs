@@ -2,8 +2,9 @@
 // docs/context/artifacts/orbit-icons/export.py (owner's Mac, untracked). Running this puts the old green main icon back;
 // the alternates below are still drawn here.
 // The app icons (owner, 16 Nov 2026: "add app logo"; 19 Nov 2026: "build new app icons"), in the brand kit's look
-// (https://claude.ai/artifact/R9S2HUVQ9q4PAHC9YPPBQ2, drawn inline in web/src/app/brand.tsx): the 3D ORBIT, the symbols
-// on tilted, crossing orbits, the green palette from @orbit/tokens, Charcoal ground. The lockup never moves: ORBIT
+// (https://claude.ai/artifact/R9S2HUVQ9q4PAHC9YPPBQ2, once drawn inline in web/src/app/brand.tsx, deleted 15 Dec 2026): the
+// 3D ORBIT, the symbols on tilted, crossing orbits, the palette from @orbit/tokens, Charcoal ground. The alternates
+// still show green until they are redrawn (take A6). The lockup never moves: ORBIT
 // alone, centred, 640 wide; only the theme round it changes. The main icon, then the alternates picked in
 // Account > Appearance (ALT below; the names are app.json's expo-alternate-app-icons entry and appearance.tsx's ICONS).
 // Run: node app/scripts/app-icon.cjs [outDir] (from the repo root; outDir defaults to app/assets), then prebuild and rebuild.
@@ -15,7 +16,7 @@ const root = path.join(__dirname, '..', '..');
 const out = process.argv[2] ? path.resolve(process.argv[2]) : path.join(root, 'app', 'assets');
 const { palette: P, depth, glass } = require(path.join(root, 'tokens', 'tokens.json'));
 
-// ORBIT's letters in their own units (brand.tsx's Wordmark): x 36 to 5407, baseline 0, cap height 682.
+// ORBIT's letters in their own units (the old web brand.tsx's Wordmark, deleted 15 Dec 2026): x 36 to 5407, baseline 0, cap height 682.
 const LETTERS = [
   [0, 'M855 0C1052 0 1185 -149 1185 -341C1185 -536 1054 -682 855 -682H365C167 -682 36 -539 36 -341C36 -148 170 0 365 0ZM786 -300C786 -164 750 -118 668 -118H532C456 -118 422 -165 422 -300V-409C422 -530 453 -565 532 -565H668C755 -565 786 -532 786 -409Z'],
   [1266, 'M1236 0C1248 0 1254 -8 1254 -16C1254 -21 1252 -28 1247 -32L971 -315C1078 -331 1166 -395 1166 -508C1166 -611 1075 -682 954 -682H80C62 -682 53 -673 53 -656V-27C53 -9 62 0 80 0H423C441 0 450 -9 450 -27V-565H673C736 -565 768 -541 768 -498C768 -455 736 -430 673 -430H536C518 -430 510 -421 510 -404V-373C510 -355 516 -347 527 -336L828 -27C846 -8 869 0 894 0Z'],
@@ -23,7 +24,7 @@ const LETTERS = [
   [3820, 'M429 0C446 0 455 -9 455 -27V-656C455 -673 446 -682 429 -682H84C67 -682 58 -673 58 -656V-27C58 -9 67 0 84 0Z'],
   [4379, 'M698 0C710 0 716 -4 716 -13V-565H1009C1022 -565 1028 -568 1028 -576V-669C1028 -678 1022 -682 1009 -682H28C15 -682 9 -678 9 -669V-576C9 -568 15 -565 28 -565H320V-13C320 -4 326 0 339 0Z'],
 ];
-// The symbols, each centred on 0, 0 at the kit's size (brand.tsx): pearl, five-point star, four-point spark, heart.
+// The symbols, each centred on 0, 0 at the kit's size (the old web brand.tsx): pearl, five-point star, four-point spark, heart.
 const HEART = 'M 500 553 C 455 523, 440 493, 448 473 C 456 451, 486 446, 500 468 C 514 446, 544 451, 552 473 C 560 493, 545 523, 500 553 Z';
 const spark = (r) => {
   const c = r * 0.2;
@@ -36,7 +37,7 @@ const SYM = {
   heart: `<path transform="translate(-500 -503)" d="${HEART}"/>`,
 };
 
-// The 3D look (brand.tsx's Shade): a body lit from the top-left, a raw gloss (never smoothed), a soft Night shadow.
+// The 3D look (the kit's Shade): a body lit from the top-left, a raw gloss (never smoothed), a soft Shade shadow.
 // The numbers are in the drawing's own units, so the gloss and shadow scale with whatever they shade.
 const shade = (id, bevel, drop, blur = drop) => `<filter id="${id}" x="-50%" y="-50%" width="200%" height="220%" color-interpolation-filters="sRGB">
   <feGaussianBlur in="SourceAlpha" stdDeviation="${bevel}" result="height"/>
@@ -46,7 +47,7 @@ const shade = (id, bevel, drop, blur = drop) => `<filter id="${id}" x="-50%" y="
   <feComposite in="spec" in2="SourceAlpha" operator="in" result="gloss"/>
   <feOffset in="SourceAlpha" dy="${drop}" result="drop"/>
   <feGaussianBlur in="drop" stdDeviation="${blur}" result="dropBlur"/>
-  <feFlood flood-color="${P.night}" flood-opacity="${depth.shadowOpacity}" result="ink"/>
+  <feFlood flood-color="${P.shade}" flood-opacity="${depth.shadowOpacity}" result="ink"/>
   <feComposite in="ink" in2="dropBlur" operator="in" result="shadow"/>
   <feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/><feMergeNode in="gloss"/></feMerge>
 </filter>`;
@@ -75,7 +76,7 @@ function on([rx, ry, tilt], t) {
   return [512 + x * Math.cos(b) - y * Math.sin(b), 512 + x * Math.sin(b) + y * Math.cos(b)];
 }
 const ring = ([rx, ry, tilt], width, opacity) =>
-  `<ellipse cx="512" cy="512" rx="${rx}" ry="${ry}" transform="rotate(${tilt} 512 512)" fill="none" stroke="${P.sage}" stroke-opacity="${opacity}" stroke-width="${width}"/>`;
+  `<ellipse cx="512" cy="512" rx="${rx}" ry="${ry}" transform="rotate(${tilt} 512 512)" fill="none" stroke="${P.lilac}" stroke-opacity="${opacity}" stroke-width="${width}"/>`;
 
 const svg = (body, defs = '') =>
   Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><defs>${DEFS}${defs}</defs>${body}</svg>`);
@@ -128,10 +129,10 @@ const ALT = {
     art: () => onGlass(sym('heart', 700, 380, 2.9, 12, 1, 'heart3d') + sym('pearl', 310, 650, 5.2) + sym('spark', 250, 300, 3.6, -17)),
     android: 0.7,
   },
-  // The 16 Nov Ticket in the kit's look: a 3D ticket in the symbols' body over a Sage glow, ORBIT printed on it.
+  // The 16 Nov Ticket in the kit's look: a 3D ticket in the symbols' body over a Lilac glow, ORBIT printed on it.
   Ticket: {
     ground: `${GROUND}<rect width="1024" height="1024" fill="url(#glow)"/>`, // full bleed, so Android doesn't shrink it
-    defs: `<radialGradient id="glow" cx="0.5" cy="1" r="0.9"><stop offset="0" stop-color="${P.sage}" stop-opacity=".42"/><stop offset="1" stop-color="${P.sage}" stop-opacity="0"/></radialGradient>
+    defs: `<radialGradient id="glow" cx="0.5" cy="1" r="0.9"><stop offset="0" stop-color="${P.lilac}" stop-opacity=".42"/><stop offset="1" stop-color="${P.lilac}" stop-opacity="0"/></radialGradient>
       ${ramp('ticket', depth.symbol, 0.95)}${shade('ticket3d', 14, 22, 20)}
       <mask id="cut"><rect width="1024" height="1024" fill="#fff"/><circle cx="222" cy="540" r="44" fill="#000"/><circle cx="802" cy="540" r="44" fill="#000"/><circle cx="640" cy="330" r="26" fill="#000"/><circle cx="640" cy="750" r="26" fill="#000"/></mask>`,
     art: () => `<g transform="rotate(-14 512 540)">

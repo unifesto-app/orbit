@@ -8,6 +8,7 @@
 // - The API's `free` counts aren't read: Today works them out from the claims with taken(), the same rule.
 // ponytail: no ticket codes in the day; the scanner returns with the API's ticket lookup.
 import type { VenueDay } from '@orbit/contract';
+import { role } from '@orbit/tokens';
 
 import { type Claim, HOUR, type StationType, type Venue } from './day.ts';
 
@@ -17,8 +18,8 @@ export const plural = (u: string) => (/(s|sh|ch|x|z)$/i.test(u) ? `${u}es` : `${
 /** A venue with nothing in it yet, for the head while its day loads or can't. */
 export function blank(host: { hostId: string; name: string }): Venue {
   const initials = host.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || 'O';
-  // ponytail: Orbit's forest and stone until a venue has its own logo colours.
-  return { id: host.hostId, name: host.name, initials, bg: '#1D372A', fg: '#DFDAD7', area: '', open: [0, 0], types: [] };
+  // ponytail: Orbit's fill and text until a venue has its own logo colours.
+  return { id: host.hostId, name: host.name, initials, bg: role.fill, fg: role.text, area: '', open: [0, 0], types: [] };
 }
 
 export function fromApi(d: VenueDay, host: { hostId: string; name: string }, now: number) {

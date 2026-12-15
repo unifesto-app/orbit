@@ -65,7 +65,7 @@ input {
   white-space: nowrap;
 }
 
-/* Every button: frosted glass, a Stone label, a pill. Never Sage. */
+/* Every button: frosted glass, a Stone label, a pill. Never the accent. */
 .button {
   display: inline-flex;
   align-items: center;

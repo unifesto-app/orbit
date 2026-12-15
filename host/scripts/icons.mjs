@@ -1,6 +1,6 @@
 // Orbit Station's tab bar icons and marks as PNGs, as the Orbit app's (app/scripts/icons.mjs): Phosphor filled (MIT) via
 // the Iconify API, at 1x, 2x and 3x, so the app needs no SVG library. <key> is black on clear, tinted the text colour
-// where it's used; <key>-on is the open tab's, Sage to Moss lit from the top left. The scan mark is Station's own (owner,
+// where it's used; <key>-on is the open tab's, Lilac to Indigo lit from the top left. The scan mark is Station's own (owner,
 // 22 Nov 2026: "scan is good"). Run: node host/scripts/icons.mjs (needs rsvg-convert: brew install librsvg).
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -19,7 +19,7 @@ if (data.not_found) throw new Error(`Not in Phosphor: ${data.not_found.join(", "
 const path = (name) => data.icons[name].body.match(/^<path fill="currentColor" d="([^"]+)"\/>$/)[1];
 
 const { palette: P } = JSON.parse(readFileSync(new URL("../../tokens/tokens.json", import.meta.url), "utf8"));
-const lit = `<defs><radialGradient id="g" cx="0.36" cy="0.3" r="0.8"><stop offset="0" stop-color="${P.sage}"/><stop offset="1" stop-color="${P.moss}"/></radialGradient></defs>`;
+const lit = `<defs><radialGradient id="g" cx="0.36" cy="0.3" r="0.8"><stop offset="0" stop-color="${P.lilac}"/><stop offset="1" stop-color="${P.indigo}"/></radialGradient></defs>`;
 const svgs = {};
 for (const [key, name] of Object.entries(tabs)) {
   svgs[key] = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path fill="#000" d="${path(name)}"/></svg>`;

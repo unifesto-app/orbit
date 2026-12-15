@@ -4,7 +4,7 @@
 // - The gradient: a sweep round the centre (conic, never radial or linear) through the palette, with a narrow Stone
 //   streak on the left, softened so the colours melt where they meet in the middle.
 // - On it, the splash's three tilted, crossing rings (src/splash/motion.ts RINGS: radius, tilt, turn), in Stone, not the
-//   splash's Sage, so they show on the green.
+//   accent, so they show on the indigo.
 // SVG has no conic gradient, so the sweep is computed here; the rings are SVG on top.
 // Also what the orb spreads over the screen when it opens the chat (src/app/chat.tsx): the same sweep, blurred, as a
 // disc solid to SOLID of its radius and fading out by the rim (orb-field.png), and the chat's 55% Charcoal as the same
@@ -20,16 +20,16 @@ const PT = 44; // DISC in mobile/src/tabs.tsx
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 // Degrees round the centre, clockwise from the right; the last stop meets the first, so there's no seam.
 const SWEEP = [
-  [0, P.moss],
-  [70, P.sage],
-  [130, P.moss],
-  [168, P.sage],
+  [0, P.indigo],
+  [70, P.iris],
+  [130, P.indigo],
+  [168, P.iris],
   [180, P.stone],
-  [192, P.sage],
-  [240, P.moss],
-  [290, P.forest],
-  [335, P.forest],
-  [360, P.moss],
+  [192, P.iris],
+  [240, P.indigo],
+  [290, P.ink],
+  [335, P.ink],
+  [360, P.indigo],
 ].map(([at, hex]) => [at, rgb(hex)]);
 
 function sweep(px) {

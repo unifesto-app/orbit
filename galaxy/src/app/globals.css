@@ -12,7 +12,7 @@
  * only"), so the light theme and its switch are gone. Open: containers, the
  * top bar and text still use AWS's warm neutral steps until the owner decides.
  *
- * Sage (Orbit's accent, from the tokens) on elements: fills, focus, selection,
+ * Lilac (Orbit's accent, from the tokens) on elements: fills, focus, selection,
  * badge tints. The primary scale is mixed from it: toward Stone for the light
  * steps, toward Charcoal for the dark ones. Text in that colour (status info,
  * Info links, active nav) uses the lighter 300 and 400, well over 4.5:1.
@@ -59,7 +59,7 @@
   --color-primary-300: color-mix(in srgb, var(--orbit-accent) 70%, var(--orbit-stone));
   --color-primary-400: color-mix(in srgb, var(--orbit-accent) 88%, var(--orbit-stone));
   --color-primary-500: color-mix(in srgb, var(--orbit-accent) 85%, var(--orbit-stone));
-  --color-primary-600: var(--orbit-accent); /* Sage, Orbit's accent */
+  --color-primary-600: var(--orbit-accent); /* Lilac, Orbit's accent */
   --color-primary-700: color-mix(in srgb, var(--orbit-accent) 80%, var(--orbit-charcoal));
   --color-primary-800: color-mix(in srgb, var(--orbit-accent) 60%, var(--orbit-charcoal));
   --color-primary-900: color-mix(in srgb, var(--orbit-accent) 40%, var(--orbit-charcoal));

@@ -8,7 +8,7 @@
 // capsule is the TabList. The screens keep clear of it through the bottom safe area, which under the tabs includes the
 // bar (Screens), so a screen pads its bottom by insets.bottom. Both hide while the keyboard is up, so Android doesn't
 // lift them over it. Icons are Phosphor filled ("use filled instead of duotone"), the PNGs in mobile/assets/tabs made
-// by app/scripts/icons.mjs: the open tab's in a Sage to Moss gradient, the others in the text colour ("move other
+// by app/scripts/icons.mjs: the open tab's in a Lilac to Indigo gradient, the others in the text colour ("move other
 // gradiant to active, for other use text color"); the labels in DM Sans 600 ("add some font weight").
 import { alpha, role } from '@orbit/tokens';
 import { router, useIsFocused, type Href } from 'expo-router';
@@ -217,7 +217,7 @@ function ChatOrb({ bottom, onPress }: { bottom: number; onPress: () => void }) {
 const NUDGE_DELAY_MS = 1200;
 const NUDGE_ROUND = 18;
 // Light, so it stands out on the dark app, with Charcoal words, as the chat's Send (owner, 19 Nov 2026: "to make it
-// better visibility, any backshade for it. or make the tint lighter"); a soft Night shadow parts it from posters.
+// better visibility, any backshade for it. or make the tint lighter"); a soft Shade shadow parts it from posters.
 const LIGHT = stoneAt(0.85);
 function OrbNudge({ tab, bottom, hidden, orb, nudge }: { tab: string; bottom: number; hidden: boolean; orb: TabsOrb; nudge: (tab: string) => string }) {
   const inView = useIsFocused(); // false while the chat, or any page, is over the tabs
@@ -304,7 +304,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: 3,
   },
-  // The soft Night shadow, on each glass shape. boxShadow follows the rounded corners and draws only outside them, so
+  // The soft Shade shadow, on each glass shape. boxShadow follows the rounded corners and draws only outside them, so
   // see-through glass needs no solid fill (a plain shadow on a see-through view is redrawn pixel by pixel, and React
   // Native warns). Its blur is twice the old shadowRadius 14: iOS halves it.
   shade: { boxShadow: [{ offsetX: 0, offsetY: 6, blurRadius: 28, color: alpha(role.shadow, 0.7) }] },

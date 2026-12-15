@@ -1,4 +1,3 @@
-import { channels, palette } from "@orbit/tokens";
 import localFont from "next/font/local";
 import { LitDefs } from "./defs";
 import { Footer } from "./footer";
@@ -17,12 +16,9 @@ const res = localFont({
   fallback: ["var(--font-display)"],
 });
 
-// The new Home (owner, 10 Dec 2026: indigo for the new Home only): focus rings and bars turn Lilac in here; every other
-// page stays green.
 export default function Home({ children }: { children: React.ReactNode }) {
-  const accent = { "--orbit-accent": "var(--orbit-lilac)", "--orbit-accent-rgb": channels(palette.lilac).join(" ") };
   return (
-    <div className={`${res.variable} ${s.shell}`} style={accent as React.CSSProperties}>
+    <div className={`${res.variable} ${s.shell}`}>
       <LitDefs />
       <Header />
       <main>{children}</main>

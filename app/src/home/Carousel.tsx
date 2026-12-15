@@ -44,7 +44,7 @@ const FADE = 90; // how far into the poster the blur hands over to the sharp ima
 // with no blurred extension above it and no wash over it (owner, 15 Nov 2026: "posters in detail pages top is blurred,
 // disturbing the poster content", then "remove the poster top blur, instead start poster from top").
 // `dark` (Home, owner 19 Nov 2026: "Both", the Capsule take): the pill and Promoted on the tab bar's dark glass, and the
-// running dot filling Sage to Moss like the open tab's icon.
+// running dot filling Lilac to Indigo like the open tab's icon.
 export function Carousel({
   slides,
   top,
@@ -243,8 +243,8 @@ export function Carousel({
                     <Svg width={18} height={6}>
                       <Defs>
                         <LinearGradient id="dotFill" x1="0" y1="0" x2="1" y2="0">
-                          <Stop offset={0} stopColor={palette.sage} />
-                          <Stop offset={1} stopColor={palette.moss} />
+                          <Stop offset={0} stopColor={palette.lilac} />
+                          <Stop offset={1} stopColor={palette.indigo} />
                         </LinearGradient>
                       </Defs>
                       <Rect width={18} height={6} fill="url(#dotFill)" />

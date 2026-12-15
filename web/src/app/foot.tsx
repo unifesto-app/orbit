@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Stores } from "./(home)/stores";
-import { Wordmark } from "./brand";
+import { Logo } from "./logo";
 import { CONTACT, COPYRIGHT, FOOTER_LINKS, SOCIAL, STORES_LIVE } from "./site";
 import styles from "./shell.module.css";
 
@@ -21,7 +21,7 @@ export const GLYPHS: Record<(typeof SOCIAL)[number][0], React.ReactNode> = {
 };
 
 // The redesign's footer: the links, the official store badges once the apps are live (W14, 11 Dec 2026), Orbit's
-// accounts, the 3D wordmark across the page, and the © line.
+// accounts, the logo across the page, and the © line.
 export function Footer() {
   return (
     <footer className={`${styles.pad} ${styles.footer}`}>
@@ -42,7 +42,7 @@ export function Footer() {
           ))}
         </div>
       </div>
-      <Wordmark className={styles.footMark} decorative />
+      <Logo className={styles.footMark} decorative />
       <p className={styles.copyright}>{COPYRIGHT}</p>
     </footer>
   );

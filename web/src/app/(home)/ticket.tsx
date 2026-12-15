@@ -1,4 +1,5 @@
 import { qr, qrPath } from "@orbit/contract";
+import { role } from "@orbit/tokens";
 import { SITE } from "../site";
 import { lit } from "./defs";
 import { Stores } from "./stores";
@@ -10,7 +11,7 @@ import s from "./ticket.module.css";
 // The stores show before they're live (owner, 7 Dec 2026). The ticket names no date or neighbourhood (owner, Q11,
 // 10 Dec 2026).
 
-const SHADOW = "#090811"; // the art's own: the ticket's shadow
+const SHADOW = role.shadow; // the ticket's shadow
 const shades = { "--shadow": SHADOW } as React.CSSProperties;
 
 // The QR for heyorbit.in/app as one path, Charcoal on a Stone card that is its four-module quiet zone (as on today's

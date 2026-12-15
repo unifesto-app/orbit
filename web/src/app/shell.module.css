@@ -155,10 +155,12 @@
   color: var(--orbit-text);
 }
 
+/* The box keeps the old wordmark's ratio (5431 / 802) so the footer doesn't shift; the logo sits centred in it. */
 .footMark {
   display: block;
   width: 100%;
   height: auto;
+  aspect-ratio: 5431 / 802;
   margin-top: 80px;
 }
 

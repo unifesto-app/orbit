@@ -36,6 +36,10 @@ const SYMBOLS: { art: ImageSourcePropType; ring: number; at: number; size: numbe
   { art: require('../assets/splash/sym-spark.png'), ring: 1, at: 20, size: 0.25 },
   { art: require('../assets/splash/sym-star.png'), ring: 2, at: -20, size: 0.25 },
 ];
+// A strip's stored colour keeps its old name (contract AD_COLOURS); since 15 Dec 2026 each draws in indigo. Any other
+// name is a palette key, passed through.
+const AD_FILL: Record<string, string> = { forest: palette.ink, moss: palette.indigo };
+
 const BACK_SCALE = 0.76; // the splash's: round the back a symbol is this much of its near self
 const BACK_OPACITY = 0.55;
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -91,7 +95,7 @@ export function OrbitAdStrip({
   // An image strip (owner, 19 Nov 2026: "Ad strips image uplaod also instead of text") is exactly 4.5:1, its upload's
   // shape, with no words to fit.
   const tall = ad.image ? inner / 4.5 : Math.max(Math.round(inner / 4.5), 64);
-  const bg = palette[ad.colour]; // under an image too, while it loads
+  const bg = AD_FILL[ad.colour] ?? palette[ad.colour as keyof typeof palette]; // under an image too, while it loads
   const dark = darkInkOn(bg);
   const ink = dark ? groundAt(1) : color.text;
   const rx = tall * 0.8; // the orbits' half-width, kept inside the strip with the pearl
@@ -109,7 +113,7 @@ export function OrbitAdStrip({
           {ad.image ? (
             <Image source={{ uri: ad.image }} resizeMode="cover" accessible={false} style={StyleSheet.absoluteFill} />
           ) : symbols ? (
-            // Sage rings, as the splash draws them, on a dark strip; the ad's own ink on a light one.
+            // Accent rings, as the splash draws them, on a dark strip; the ad's own ink on a light one.
             <Symbols inner={inner} tall={tall} cx={cx} cy={cy} stroke={dark ? ink : color.accent} />
           ) : (
             <Svg style={StyleSheet.absoluteFill} width={inner} height={tall} pointerEvents="none">

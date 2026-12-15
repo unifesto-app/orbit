@@ -97,12 +97,12 @@ export default function Home() {
       <Svg style={s.wash} height={WASH + WASH_OVER} pointerEvents="none">
         <Defs>
           <LinearGradient id="wash" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={color.accent} stopOpacity={0.28} />
-            <Stop offset="0.5" stopColor={color.accent} stopOpacity={0.08} />
+            <Stop offset="0" stopColor={color.accent} stopOpacity={0.16} />
+            <Stop offset="0.5" stopColor={color.accent} stopOpacity={0.05} />
             <Stop offset="1" stopColor={color.accent} stopOpacity={0} />
           </LinearGradient>
         </Defs>
-        <Rect width="100%" height={WASH_OVER} fill={color.accent} fillOpacity={0.28} />
+        <Rect width="100%" height={WASH_OVER} fill={color.accent} fillOpacity={0.16} />
         <Rect y={WASH_OVER} width="100%" height={WASH} fill="url(#wash)" />
       </Svg>
       <Header
@@ -235,7 +235,7 @@ function Glance({ d }: { d: DashboardStats }) {
 }
 
 const ME = 44;
-const WASH = 360; // the Sage wash at the top, which scrolls with the page
+const WASH = 360; // the accent wash at the top, which scrolls with the page
 const WASH_OVER = 400; // its top shade carried on above the page, so a pull down never bares the band behind the status bar
 const s = StyleSheet.create({
   wash: { position: 'absolute', top: -WASH_OVER, left: 0, right: 0 },

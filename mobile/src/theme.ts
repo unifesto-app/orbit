@@ -1,14 +1,14 @@
 import { alpha, channels, contrast, functional, palette, radius as corners, role, space as gaps } from '@orbit/tokens';
 
 // The app's names for Orbit's brand tokens (@orbit/tokens, shared with the web and Galaxy). Since 18 Nov 2026 the app
-// is on the green kit: Charcoal ground, Stone text, Sage accent (was #295EFF blue).
+// is on the brand kit: Charcoal ground, Stone text, an accent (green until 15 Dec 2026, Lilac since; was #295EFF blue).
 // Accent goes on elements only (dots, progress, switches, selection), never on text or buttons.
 // Buttons are frosted glass with a Stone label (Glass in src/glass.tsx; owner, 15 Nov 2026).
 export const color = {
   ground: role.ground,
   // Cards are Charcoal like the page, set apart by their glass rim or, where they have none, a 1px `border` (owner,
   // 19 Nov 2026: "switch cards", ending the iOS greys #1C1C1E and #2C2C30). Tags and placeholders while a poster or
-  // photo loads stay grey (owner, same day: "keep tags and placeholders grey"): Stone at 12% over the Charcoal. Forest
+  // photo loads stay grey (owner, same day: "keep tags and placeholders grey"): Stone at 12% over the Charcoal. Ink
   // (`fill`) is for your own: your profile circle and your messages in a support chat.
   card: role.ground,
   raised: alpha(palette.stone, 0.12),
@@ -18,7 +18,7 @@ export const color = {
   secondary: role.text2,
   accent: role.accent,
   track: role.track, // the empty part of a progress bar or switch
-  onAccent: role.onAccent, // a thumb or tick on a Sage fill: Stone on Sage is only 2.3:1
+  onAccent: role.onAccent, // a thumb or tick on a Lilac fill: Stone on Lilac is too faint
   // A loved event's heart, filled: "Loved it" (owner, 19 Nov 2026: "replace the love with loved it"; the red was a
   // saved heart's from 16 Nov, "for saved events add love red", until saves took a star). iOS's dark-mode red. An
   // element, like the accent, never text.
