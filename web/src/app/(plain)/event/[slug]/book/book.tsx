@@ -7,7 +7,6 @@ import { usePathname, useRouter } from "next/navigation";
 import Script from "next/script";
 import { useState } from "react";
 import ev from "../../../../(site)/event/[slug]/event.module.css";
-import seg from "../../../../(site)/explore/explore.module.css";
 import { check, order, register, verify } from "./actions";
 import s from "./book.module.css";
 import { CONFIRMING, type Next } from "./next";
@@ -131,11 +130,11 @@ export function Book(p: { eventId: string; title: string; when: string; where: s
       {!free && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
       <div className={s.main}>
         {p.head}
-        <nav className={`${seg.seg} ${s.steps}`} aria-label="Booking steps">
-          <button type="button" className={`${seg.chip} ${step === "tickets" ? seg.on : ""}`} aria-current={step === "tickets" ? "step" : undefined} disabled={step === "tickets" || busy || !!wait} onClick={back}>
+        <nav className={s.steps} aria-label="Booking steps">
+          <button type="button" className={`${s.chip} ${step === "tickets" ? s.on : ""}`} aria-current={step === "tickets" ? "step" : undefined} disabled={step === "tickets" || busy || !!wait} onClick={back}>
             Tickets
           </button>
-          <span className={`${seg.chip} ${step === "review" ? seg.on : ""}`} aria-current={step === "review" ? "step" : undefined}>
+          <span className={`${s.chip} ${step === "review" ? s.on : ""}`} aria-current={step === "review" ? "step" : undefined}>
             Review
           </span>
         </nav>

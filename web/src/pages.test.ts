@@ -7,12 +7,18 @@ import config from "../next.config.ts";
 // next.config.ts sends every path not on its keep list to /. Each page's PR adds its path there; this holds the list to
 // exactly what it means to let through.
 test("the keep list lets the site's pages through and sends the rest to /", async () => {
-  const [rule] = (await config.redirects!()) as { source: string }[];
+  const rule = ((await config.redirects!()) as { source: string; destination: string }[]).find((r) => r.destination === "/");
   const inner = rule!.source.slice("/:path(".length, -1);
   const sent = (path: string) => new RegExp(`^${inner}$`).test(path.slice(1));
-  for (const path of ["/explore", "/for-hosts", "/privacy", "/event/x", "/event/x/book", "/h/x", "/p/0f8fad5b-d9cb-469f-a165-70867728950e", "/t/Ab3_-x", "/app", "/careers/x", "/.well-known/ard.json", "/explore-next"])
+  for (const path of ["/explore", "/for-hosts", "/privacy", "/event/x", "/event/x/book", "/h/x", "/p/0f8fad5b-d9cb-469f-a165-70867728950e", "/t/Ab3_-x", "/app", "/careers/x", "/.well-known/ard.json"])
     assert.equal(sent(path), false, `${path} should be kept`);
   for (const path of ["/p", "/t", "/tickets", "/pricing", "/people/x", "/xp/y", "/coming-soon", "/waitlist", "/home-next", "/application", "/hx", "/explore-nextx"]) assert.equal(sent(path), true, `${path} should go to /`);
+});
+
+// Where the new Explore was built: Next passes the query through, so an old /explore-next?… link keeps its view.
+test("/explore-next opens /explore, before anything is sent to /", async () => {
+  const [first] = await config.redirects!();
+  assert.deepEqual(first, { source: "/explore-next", destination: "/explore", permanent: false });
 });
 
 // A ticket's link is the ticket: its page sends no Referer and is never indexed, as headers from the first byte.

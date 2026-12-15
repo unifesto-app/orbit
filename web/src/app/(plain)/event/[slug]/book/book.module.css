@@ -1,5 +1,5 @@
 /* Book in the redesign's look (heyorbit.in redesign, 7 Dec 2026: the Book artboard). Tokens only; facts and labels are
-   the event page's (event/[slug]/event.module.css), the steps Explore's segmented pill (explore/explore.module.css). */
+   the event page's (event/[slug]/event.module.css), the steps the old Explore's segmented pill (moved here 15 Dec 2026). */
 
 /* Across the plain frame from the top, not centred in it as sign-in is */
 .page {
@@ -43,8 +43,39 @@
   line-height: 1.25;
 }
 
+/* A glass pill holding the steps; the one that's on gets the tab bar's lit fill */
 .steps {
   align-self: flex-start;
+  display: inline-flex;
+  flex: none;
+  height: 48px;
+  padding: 4px;
+  border: 1px solid var(--orbit-glass-border);
+  border-radius: var(--orbit-radius-pill);
+  background: var(--orbit-glass-background);
+  box-shadow: var(--orbit-glass-highlight);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 18px;
+  border-radius: var(--orbit-radius-pill);
+  font-weight: var(--orbit-weight-title);
+  font-size: 14px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.chip.chip:hover {
+  text-decoration: none;
+}
+
+.on {
+  background: color-mix(in srgb, var(--orbit-text) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orbit-text) 24%, transparent);
 }
 
 .steps button {

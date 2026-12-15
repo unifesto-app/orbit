@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { CityPicker, useKeptCity } from "../city";
 import { Icon } from "../icons";
 import s from "./bar.module.css";
-import { cityNamed } from "./explore/params";
+import { cityNamed } from "../(home)/explore/params";
 
 // The site's glass tab bar (heyorbit.in redesign, 7 Dec 2026: every full-frame artboard): Home, Search, and the city
 // picker (city.tsx). On /explore the URL's `in` says the city; elsewhere, the one kept in this browser. Sticky at the

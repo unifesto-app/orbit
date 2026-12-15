@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { exploreHref, heading, readParams, seo } from "./app/(site)/explore/params.ts";
+import { exploreHref, heading, readParams, seo } from "./app/(home)/explore/params.ts";
 
 test("Explore keeps only valid params, and a city in its own spelling", () => {
   assert.deepEqual(readParams({ q: "  jam ", when: "weekend", free: "1", category: "comedy", in: "hyderabad" }), {

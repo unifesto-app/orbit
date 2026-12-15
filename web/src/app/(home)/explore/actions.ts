@@ -1,7 +1,7 @@
 "use server";
 
-import { search } from "../../(site)/explore/explore";
-import { readParams } from "../../(site)/explore/params";
+import { search } from "./explore";
+import { readParams } from "./params";
 
 // Typing's suggestions (plan F48 W17). The public API sends no CORS headers, so the browser asks through here. A public
 // POST like any action: only the string fields Explore reads are taken, through readParams, and only what the panel's
