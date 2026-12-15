@@ -1,0 +1,353 @@
+/* For hosts (plan F48 W20; Hosts board at 1280, HostsMobile at 390, Take 1 approved 11 Dec 2026). Tokens only. One
+   breakpoint, 768. The top is Band (../band.tsx); this sizes its h1 and lead, and adds the jump buttons. */
+
+.top h1 {
+  font-size: clamp(44px, 5.4vw, 70px);
+  line-height: 1.04;
+}
+
+.top p {
+  max-width: 28em;
+}
+
+.jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 40px;
+}
+
+.jumps a {
+  min-height: 48px;
+  padding: 0 24px;
+}
+
+.section {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: clamp(96px, 10vw, 128px) clamp(20px, 5vw, 64px) 0;
+}
+
+.section h2 {
+  font: var(--orbit-weight-headline) clamp(30px, 3.4vw, 40px) / 1.1 var(--display);
+}
+
+.lead {
+  max-width: 30em;
+  margin-top: 16px;
+  font-size: 18px;
+  color: var(--orbit-text-2);
+}
+
+/* The two apps */
+
+.section.apps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: 64px;
+  padding-top: 64px;
+}
+
+.app {
+  min-width: 0;
+  scroll-margin-top: 24px;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+/* The iOS app-icon squircle, the boards' paths at 88 and 64 (hosting.module.css has 72) */
+.icon {
+  flex: none;
+  display: block;
+  width: 88px;
+  height: 88px;
+  clip-path: path("M56.50 0.00 c11.03 0.00 16.54 0.00 20.75 2.15 a19.69 19.69 0 0 1 8.60 8.60 c2.15 4.21 2.15 9.73 2.15 20.75 L88.00 56.50 c0.00 11.03 0.00 16.54 -2.15 20.75 a19.69 19.69 0 0 1 -8.60 8.60 c-4.21 2.15 -9.73 2.15 -20.75 2.15 L31.50 88.00 c-11.03 0.00 -16.54 0.00 -20.75 -2.15 a19.69 19.69 0 0 1 -8.60 -8.60 c-2.15 -4.21 -2.15 -9.73 -2.15 -20.75 L0.00 31.50 c0.00 -11.03 0.00 -16.54 2.15 -20.75 a19.69 19.69 0 0 1 8.60 -8.60 c4.21 -2.15 9.73 -2.15 20.75 -2.15 Z");
+}
+
+.app .lead {
+  max-width: 26em;
+  margin-top: 24px;
+}
+
+.points {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 17px;
+}
+
+.points li {
+  display: flex;
+  gap: 14px;
+}
+
+.points svg {
+  flex: none;
+  display: block;
+  margin-top: 0.2em;
+}
+
+/* Crew: words only, after a hairline */
+.crew {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--orbit-border);
+}
+
+.crew p {
+  margin-top: 4px;
+  color: var(--orbit-text-2);
+}
+
+.crew .crewName {
+  margin: 0;
+  font: var(--orbit-weight-headline) 18px / 1.3 var(--display);
+  color: var(--orbit-text);
+}
+
+.stores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 40px;
+}
+
+/* The fee */
+
+.plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  gap: 64px;
+  margin-top: 48px;
+}
+
+.fee {
+  font-family: var(--font-res);
+  font-weight: 400;
+  font-size: min(104px, 9.6vw); /* the board's 104 from 1084 up; under that it shrinks to fit two columns (1024) */
+  line-height: 0.9;
+  white-space: nowrap;
+}
+
+.split {
+  margin-top: 16px;
+  font-size: 17px;
+  color: var(--orbit-text-2);
+}
+
+/* The statement: each line a hairline, the sum at the right */
+.sum {
+  margin: 24px 0 0;
+  font-size: 17px;
+}
+
+.sum > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--orbit-border);
+}
+
+.sum dt span {
+  color: var(--orbit-text-2);
+}
+
+.sum dd {
+  margin: 0;
+  font-weight: var(--orbit-weight-medium);
+  font-size: 20px;
+  line-height: normal;
+  white-space: nowrap;
+}
+
+.sum > div:last-child dd {
+  font-weight: var(--orbit-weight-headline);
+}
+
+.razorpay {
+  margin-top: 40px;
+  font-size: 15px;
+  color: var(--orbit-text-2);
+}
+
+/* How you start: across a Lilac line, each step marked by a symbol that sits on it */
+
+.steps {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
+  margin: 64px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1.5px;
+  background: var(--orbit-lilac);
+}
+
+.steps li {
+  position: relative;
+}
+
+/* Ground behind it hides the line where the symbol sits */
+.mark {
+  display: block;
+  position: relative;
+  width: 44px;
+  height: 48px;
+  margin-top: -24px;
+  background: var(--orbit-ground);
+  box-shadow: 0 0 0 12px var(--orbit-ground);
+}
+
+.steps h3 {
+  margin: 28px 0 0;
+  font: var(--orbit-weight-headline) 22px / 1.3 var(--display);
+}
+
+.steps p {
+  max-width: 18em;
+  margin-top: 8px;
+  font-size: 17px;
+  color: var(--orbit-text-2);
+}
+
+@media (width < 768px) {
+  .jumps {
+    margin-top: 32px;
+  }
+
+  .section {
+    padding: 80px 20px 0;
+  }
+
+  .section h2 {
+    font-size: 28px;
+    line-height: 1.15;
+  }
+
+  .lead {
+    font-size: 17px;
+  }
+
+  .section.apps {
+    padding-top: 48px;
+  }
+
+  .name {
+    gap: 16px;
+  }
+
+  .icon {
+    width: 64px;
+    height: 64px;
+    clip-path: path("M41.09 0.00 c8.02 0.00 12.03 0.00 15.09 1.56 a14.32 14.32 0 0 1 6.26 6.26 c1.56 3.06 1.56 7.07 1.56 15.09 L64.00 41.09 c0.00 8.02 0.00 12.03 -1.56 15.09 a14.32 14.32 0 0 1 -6.26 6.26 c-3.06 1.56 -7.07 1.56 -15.09 1.56 L22.91 64.00 c-8.02 0.00 -12.03 0.00 -15.09 -1.56 a14.32 14.32 0 0 1 -6.26 -6.26 c-1.56 -3.06 -1.56 -7.07 -1.56 -15.09 L0.00 22.91 c0.00 -8.02 0.00 -12.03 1.56 -15.09 a14.32 14.32 0 0 1 6.26 -6.26 c3.06 -1.56 7.07 -1.56 15.09 -1.56 Z");
+  }
+
+  .app .lead {
+    margin-top: 16px;
+  }
+
+  .points {
+    margin-top: 24px;
+    font-size: 16px;
+  }
+
+  .crew {
+    margin-top: 24px;
+  }
+
+  .crew p {
+    font-size: 15px;
+  }
+
+  .stores {
+    margin-top: 32px;
+  }
+
+  .plans {
+    gap: 56px;
+    margin-top: 40px;
+  }
+
+  .fee {
+    font-size: min(72px, 20vw);
+  }
+
+  .split,
+  .sum {
+    font-size: 16px;
+  }
+
+  .sum dd {
+    font-size: 18px;
+  }
+
+  .razorpay {
+    margin-top: 32px;
+  }
+
+  /* Down the left: each step draws the line from its symbol to the next one's */
+  .steps {
+    display: block;
+    margin-top: 32px;
+  }
+
+  .steps::before {
+    content: none;
+  }
+
+  .steps li {
+    padding: 0 0 36px 56px;
+  }
+
+  .steps li:last-child {
+    padding-bottom: 0;
+  }
+
+  .steps li:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    top: 20px;
+    bottom: -20px;
+    left: 17px;
+    width: 1.5px;
+    background: var(--orbit-lilac);
+  }
+
+  .mark {
+    position: absolute;
+    top: -4px;
+    left: 0;
+    width: 36px;
+    height: 40px;
+    margin: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .steps h3 {
+    margin: 0;
+    font-size: 19px;
+  }
+
+  .steps p {
+    max-width: none;
+    margin-top: 6px;
+    font-size: 16px;
+  }
+}
