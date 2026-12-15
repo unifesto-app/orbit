@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { useTurnstile } from "../../../turnstile";
 import { viewId } from "../../../visit";
 import type { Applied } from "../actions";
@@ -18,6 +18,7 @@ const TOO_BIG = "That file is over 5 MB. Attach a smaller PDF.";
 
 export function ApplyForm({ action, turnstile }: { action: (prev: Applied, data: FormData) => Promise<Applied>; turnstile?: string }) {
   const check = useTurnstile(turnstile);
+  const [file, setFile] = useState<string>(); // the résumé's name, for the pill
   const [s, act, pending] = useActionState(async (prev: Applied, data: FormData): Promise<Applied> => {
     if (prev.done) return prev; // a second tap after sending
     const resume = data.get("resume");
@@ -75,18 +76,28 @@ export function ApplyForm({ action, turnstile }: { action: (prev: Applied, data:
         </span>
         <input name="link" inputMode="url" maxLength={300} placeholder="A portfolio, GitHub or anything you’ve made" />
       </label>
+      {/* The browser's picker, unseen over the glass pill, so its own words don't show; a tap anywhere on the pill opens it */}
       <label className={styles.field}>
         <span>Résumé (PDF, up to 5 MB)</span>
-        <input name="resume" type="file" required accept="application/pdf,.pdf" className={styles.file} />
+        <span className={styles.file}>
+          <span aria-hidden="true">Choose a PDF</span>
+          <span aria-hidden="true" className={styles.chosen}>
+            {file ?? "None chosen"}
+          </span>
+          <input name="resume" type="file" required accept="application/pdf,.pdf" onChange={(e) => setFile(e.currentTarget.files?.[0]?.name)} />
+        </span>
       </label>
       <label className={styles.field}>
         <span>
           Anything you’d like us to know <em>Optional</em>
         </span>
-        <textarea name="note" rows={5} maxLength={2000} />
+        <textarea name="note" rows={4} maxLength={2000} />
       </label>
+      {/* The round box is drawn; the real checkbox lies unseen over it */}
       <label className={styles.agree}>
-        <input type="checkbox" name="agree" required />
+        <span className={styles.box}>
+          <input type="checkbox" name="agree" required />
+        </span>
         <span>
           I agree to Orbit keeping these details to consider me for this role, as the{" "}
           <a href="/privacy" target="_blank">

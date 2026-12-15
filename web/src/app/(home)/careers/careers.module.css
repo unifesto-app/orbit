@@ -1,0 +1,449 @@
+/* Careers and an opening (plan F48 W21; Careers, CareersMobile, Opening and OpeningMobile boards, Take 1, 11 Dec 2026).
+   Tokens only: Stone is --orbit-text, the grey --orbit-text-2. The band's 768 breakpoint, and 960, under which the Apply
+   form goes under the text, which beside it would be too narrow. The band and the reading column are W19's. */
+
+/* The band's two paragraphs: the first larger and in Stone */
+.lead {
+  margin-top: 24px;
+  max-width: 30em;
+  font-size: 22px;
+  line-height: 1.45;
+}
+
+.soft {
+  margin-top: 16px;
+  max-width: 34em;
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--orbit-text-2);
+}
+
+/* Held while the openings stream in, so the footer doesn't jump */
+.space {
+  min-height: 240px;
+}
+
+/* Under the band, in its column */
+.open,
+.op {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 64px clamp(20px, 5vw, 64px) 0;
+}
+
+.open h2 {
+  font: var(--orbit-weight-headline) clamp(30px, 3.4vw, 40px) / 1.1 var(--display);
+}
+
+/* Can't load, or no openings */
+.note {
+  max-width: 34em;
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--orbit-text-2);
+  overflow-wrap: anywhere;
+}
+
+.open h2 + .note {
+  margin-top: 32px;
+}
+
+/* A jump to each city */
+.cities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 40px;
+}
+
+.cities a {
+  flex: none;
+}
+
+/* A city: its name in a 320px column (narrower on a narrow window), its roles beside it */
+.city {
+  display: grid;
+  grid-template-columns: min(320px, 34%) minmax(0, 1fr);
+  gap: 32px;
+  margin-top: 40px;
+  padding-top: 40px;
+  border-top: 1px solid var(--orbit-border);
+}
+
+.city:first-of-type {
+  margin-top: 48px;
+}
+
+/* Jakarta, not Resolution, which read badly for names */
+.city h3 {
+  margin: 0;
+  font: var(--orbit-weight-headline) 32px / 1.15 var(--display);
+  overflow-wrap: break-word;
+  scroll-margin-top: 24px;
+}
+
+.city ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.role {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 28px;
+}
+
+/* The title takes the underline, not the whole row (tripled to outrank the shell's link hover) */
+.role.role.role:hover {
+  text-decoration: none;
+}
+
+.role:hover .title {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 1px;
+}
+
+.title {
+  font: var(--orbit-weight-headline) 22px / 1.3 var(--display);
+  overflow-wrap: break-word;
+}
+
+.meta {
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--orbit-text-2);
+}
+
+/* An opening's band: the way back over a smaller h1, then team · place and the pay */
+
+/* 44px to tap, the line's own height to the eye */
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: calc((44px - 1lh) / 2) 0;
+  margin: calc((1lh - 44px) / 2) 0;
+  font: var(--orbit-weight-title) 15px var(--display);
+}
+
+.top h1 {
+  margin-top: 24px;
+  max-width: 16em;
+  font-size: 48px;
+  line-height: 1.1;
+  overflow-wrap: break-word;
+}
+
+.facts {
+  margin-top: 20px;
+  font-size: 17px;
+  overflow-wrap: break-word;
+}
+
+.pay {
+  margin-top: 4px;
+  font-size: 17px;
+  color: var(--orbit-text-2);
+  overflow-wrap: break-word;
+}
+
+/* The text beside the Apply form */
+.op {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: clamp(48px, 7.5vw, 96px);
+  align-items: start;
+}
+
+.apply h2 {
+  margin-bottom: 24px;
+  font: var(--orbit-weight-headline) 28px / 1.2 var(--display);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.field {
+  display: block;
+}
+
+.field > span:first-child {
+  display: block;
+  margin-bottom: 8px;
+  font: var(--orbit-weight-title) 15px var(--display);
+}
+
+.field em {
+  font-style: normal;
+  font-weight: var(--orbit-weight-text);
+  color: var(--orbit-text-2);
+}
+
+/* Every field is glass: the lines and the résumé pills, the note a box with 24px corners, the agree box a circle. The
+   global :focus-visible ring draws round each (the résumé and the box through their wrappers, below). */
+.field > input,
+.field > textarea,
+.file,
+.box {
+  border: 1px solid var(--orbit-glass-border);
+  background: var(--orbit-glass-background);
+  box-shadow: var(--orbit-glass-highlight);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  color: var(--orbit-text);
+}
+
+/* 16px or more in a field, so phones don't zoom in */
+.field > input,
+.file {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 52px;
+  padding: 0 20px;
+  border-radius: var(--orbit-radius-pill);
+  font: 16px var(--text);
+}
+
+.field > textarea {
+  display: block;
+  width: 100%;
+  padding: 14px 20px;
+  border-radius: 24px;
+  resize: none;
+  font: 16px / 1.5 var(--text);
+}
+
+.field > input::placeholder,
+.field > textarea::placeholder {
+  color: var(--orbit-text-2);
+}
+
+/* The résumé: "Choose a PDF", then the file's name */
+.file {
+  position: relative;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+
+.file:hover {
+  border-color: var(--orbit-text-2);
+}
+
+.file > span:first-child {
+  flex: none;
+  font: var(--orbit-weight-title) 15px var(--display);
+}
+
+.chosen {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
+  color: var(--orbit-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The real inputs, unseen over what's drawn, so a tap anywhere on it works and the browser's own checks point at it */
+.file input,
+.box input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.file:has(:focus-visible),
+.box:has(:focus-visible) {
+  outline: 2px solid var(--orbit-accent);
+  outline-offset: 2px;
+}
+
+/* The whole sentence is the tap target, 44px at least */
+.agree {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-height: 44px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--orbit-text-2);
+  cursor: pointer;
+}
+
+.box {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  border-radius: 50%;
+}
+
+/* Ticked: a Lilac circle with a Charcoal tick */
+.box:has(:checked) {
+  border-color: var(--orbit-lilac);
+  background: var(--orbit-lilac);
+}
+
+.box:has(:checked)::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 3.5px;
+  width: 6px;
+  height: 11px;
+  border: solid var(--orbit-ground);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+/* Tripled to outrank the shell's link rules */
+.agree.agree.agree a,
+.agree.agree.agree a:hover {
+  color: var(--orbit-text);
+  text-decoration: underline;
+  text-decoration-thickness: auto;
+  text-underline-offset: 3px;
+}
+
+.error {
+  font-size: 15px;
+  font-weight: var(--orbit-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+/* Doubled to outrank .button */
+.send.send {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 4px;
+  padding: 0 24px;
+}
+
+.done {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--orbit-text-2);
+  overflow-wrap: anywhere;
+}
+
+.doneTitle {
+  font: var(--orbit-weight-headline) 22px / 1.3 var(--display);
+  color: var(--orbit-text);
+}
+
+/* The form stays in view beside the text only where all of it fits; on a shorter window a pinned form would hide Send
+   until the text ran out. */
+@media (width >= 960px) and (height >= 1100px) {
+  .apply {
+    position: sticky;
+    top: 32px;
+  }
+}
+
+/* Under the text, after a hairline */
+@media (width < 960px) {
+  .op {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .apply {
+    max-width: 680px;
+    margin-top: 64px;
+    padding-top: 40px;
+    border-top: 1px solid var(--orbit-border);
+  }
+}
+
+@media (width < 768px) {
+  .lead {
+    margin-top: 16px;
+    font-size: 19px;
+  }
+
+  .soft {
+    font-size: 17px;
+  }
+
+  .open,
+  .op {
+    padding: 48px 20px 0;
+  }
+
+  .open h2 {
+    font-size: 28px;
+    line-height: 1.15;
+  }
+
+  /* The pills scroll in a rail, edge to edge; 4px above and below, against an equal negative margin, so the focus rings
+     aren't clipped */
+  .cities {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 28px -20px -4px;
+    padding: 4px 20px;
+  }
+
+  .cities::-webkit-scrollbar {
+    display: none;
+  }
+
+  .city {
+    display: block;
+    margin-top: 32px;
+    padding-top: 32px;
+  }
+
+  .city:first-of-type {
+    margin-top: 40px;
+  }
+
+  .city h3 {
+    margin-bottom: 20px;
+    font-size: 26px;
+  }
+
+  .role {
+    padding-bottom: 24px;
+  }
+
+  .title {
+    font-size: 19px;
+  }
+
+  .top h1 {
+    margin-top: 20px;
+    font-size: 32px;
+    line-height: 1.15;
+  }
+
+  .facts {
+    margin-top: 16px;
+  }
+
+  .facts,
+  .pay {
+    font-size: 16px;
+  }
+
+  .apply h2 {
+    font-size: 24px;
+  }
+}
