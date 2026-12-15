@@ -139,12 +139,14 @@
 .facts {
   margin-top: 20px;
   font-size: 17px;
+  overflow-wrap: break-word;
 }
 
 .pay {
   margin-top: 4px;
   font-size: 17px;
   color: var(--orbit-text-2);
+  overflow-wrap: break-word;
 }
 
 /* The text beside the Apply form */
@@ -267,10 +269,12 @@
   outline-offset: 2px;
 }
 
+/* The whole sentence is the tap target, 44px at least */
 .agree {
   display: flex;
   gap: 12px;
   align-items: flex-start;
+  min-height: 44px;
   font-size: 14px;
   line-height: 1.5;
   color: var(--orbit-text-2);
