@@ -2,35 +2,12 @@ import { depth, palette, role } from "@orbit/tokens";
 import { useId } from "react";
 
 // The brand kit's pieces (https://claude.ai/artifact/R9S2HUVQ9q4PAHC9YPPBQ2), drawn inline so nothing is a file to load:
-// the wordmark, the symbols' body, the pearl, the 3D type and the one shading they share.
+// the wordmark and the symbols' body.
 
 const stops = (ramp: typeof depth.symbol | typeof depth.wordmark) =>
   ramp.map(([at, colour]) => <stop key={at} offset={at} stopColor={colour} />);
 
-// The 3D look: a body lit from the top-left, a raw gloss (never smoothed) and a soft Night shadow. `bevel` is the
-// gloss blur: 2.9 for the one line of type (the kit's own value).
-function Shade({ id, bevel, drop, blur = drop }: { id: string; bevel: number; drop: number; blur?: number }) {
-  return (
-    <filter id={id} x="-50%" y="-50%" width="200%" height="220%" colorInterpolationFilters="sRGB">
-      <feGaussianBlur in="SourceAlpha" stdDeviation={bevel} result="height" />
-      <feSpecularLighting in="height" surfaceScale="8" specularConstant="1.2" specularExponent="26" lightingColor={palette.stone} result="spec">
-        <feDistantLight azimuth={depth.light.azimuth} elevation={depth.light.elevation} />
-      </feSpecularLighting>
-      <feComposite in="spec" in2="SourceAlpha" operator="in" result="gloss" />
-      <feOffset in="SourceAlpha" dy={drop} result="drop" />
-      <feGaussianBlur in="drop" stdDeviation={blur} result="dropBlur" />
-      <feFlood floodColor={role.shadow} floodOpacity={depth.shadowOpacity} result="ink" />
-      <feComposite in="ink" in2="dropBlur" operator="in" result="shadow" />
-      <feMerge>
-        <feMergeNode in="shadow" />
-        <feMergeNode in="SourceGraphic" />
-        <feMergeNode in="gloss" />
-      </feMerge>
-    </filter>
-  );
-}
-
-// Once per page: the symbols' body and the filters, which CSS can point at too (the line of type).
+// Once per page: the symbols' body, which a drawing fills with url(#body).
 export function Defs() {
   return (
     <svg aria-hidden="true" width="0" height="0" style={{ position: "absolute" }}>
@@ -38,18 +15,10 @@ export function Defs() {
         <radialGradient id="body" cx="0.36" cy="0.3" r="0.8">
           {stops(depth.symbol)}
         </radialGradient>
-        <Shade id="type3d" bevel={2.9} drop={5.6} />
       </defs>
     </svg>
   );
 }
-
-// The one line of type in 3D: the wordmark's lighter ramp, clipped to the letters.
-export const deepType = `linear-gradient(175deg, ${depth.wordmark.map(([at, colour]) => `${colour} ${at * 100}%`).join(", ")})`;
-
-// The pearl in CSS (the contents list's current section, set as --pearl by the (site) layout): the symbols' body, lit
-// from the top-left.
-export const pearl = `radial-gradient(circle at 34% 30%, ${depth.symbol.map(([at, colour]) => `${colour} ${at * 100}%`).join(", ")})`;
 
 // ORBIT in 3D, as on the kit's cover (owner, 18 Nov 2026: "for orbit logo, use not nrml one"). The filter is in the
 // drawing's own units, so the gloss and shadow scale with the logo. The kit keeps it flat under 48 px; the owner chose 3D.
