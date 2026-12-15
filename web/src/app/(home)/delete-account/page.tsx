@@ -65,8 +65,8 @@ export default function DeleteAccount() {
             <h3>In the host apps and HQ</h3>
             <p>
               In Orbit Event Partner, Orbit Play Partner or Orbit Crew, tap Account (on Event Partner’s Host tab, Play Partner’s
-              Venue tab or Crew’s main screen), then Delete account. In Orbit HQ, tap your initials on Home, then Delete account
-              under Sign-in, or on the No access screen if you see that.
+              Venue tab or Crew’s main screen), then Delete account. In Orbit HQ, tap your initials on Home to open Account, then
+              Delete account under Sign-in, or on the No access screen if you see that.
             </p>
           </li>
           <li>
