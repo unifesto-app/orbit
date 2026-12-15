@@ -62,7 +62,7 @@ export default function ForHosts() {
         </div>
       </Band>
 
-      <section aria-labelledby="ep-h pp-h" className={`${s.section} ${s.apps}`}>
+      <section className={`${s.section} ${s.apps}`}>
         <App
           id="ep"
           icon={eventPartner.src}
