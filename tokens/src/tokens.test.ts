@@ -15,26 +15,43 @@ test("text and accent stay readable on the ground", () => {
   assert.ok(contrast(role.text, role.ground) >= 4.5);
   assert.ok(contrast(role.accent, role.ground) >= 4.5);
   assert.ok(contrast(role.onAccent, role.accent) >= 4.5);
-  assert.ok(contrast(palette.stone, palette.forest) >= 4.5);
+  assert.ok(contrast(role.text, role.fill) >= 4.5);
 });
 
-test("moss stays a fill: it fails as text on the ground", () => {
-  assert.ok(contrast(palette.moss, role.ground) < 3);
+test("indigo stays a fill: it fails as text on the ground", () => {
+  assert.ok(contrast(palette.indigo, role.ground) < 3);
 });
 
 test("the ground is #rrggbb, since the app appends hex opacity to it", () => {
   assert.match(role.ground, /^#[0-9a-f]{6}$/i);
 });
 
-test("every --orbit-* the web and Galaxy use exists in tokens.css", () => {
-  const defined = new Set([...renderCss().matchAll(/--orbit-[a-z0-9-]+(?=:)/g)].map((m) => m[0]));
-  for (const dir of ["web/src", "galaxy/src"]) {
+/** Every .css/.ts/.tsx file under a package's src, as [path from the repo root, text]. */
+function* sources(dirs: string[]): Generator<[string, string]> {
+  for (const dir of dirs) {
     const base = new URL(`../../${dir}/`, import.meta.url);
     for (const file of readdirSync(base, { recursive: true }) as string[]) {
-      if (!/\.(css|tsx?)$/.test(file)) continue;
-      for (const [name] of readFileSync(new URL(file, base), "utf8").matchAll(/--orbit-[a-z0-9-]+/g)) {
-        assert.ok(defined.has(name), `${dir}/${file} uses ${name}, which tokens.css doesn't define`);
-      }
+      if (/\.(css|tsx?)$/.test(file)) yield [`${dir}/${file}`, readFileSync(new URL(file, base), "utf8")];
     }
+  }
+}
+
+test("every --orbit-* the web, Galaxy and the Console use exists in tokens.css", () => {
+  const defined = new Set([...renderCss().matchAll(/--orbit-[a-z0-9-]+(?=:)/g)].map((m) => m[0]));
+  for (const [file, text] of sources(["web/src", "galaxy/src", "console/src"])) {
+    for (const [name] of text.matchAll(/--orbit-[a-z0-9-]+/g)) {
+      assert.ok(defined.has(name), `${file} uses ${name}, which tokens.css doesn't define`);
+    }
+  }
+});
+
+// The greens retired on 15 Dec 2026 (plan F50). Their palette keys stay only for stored ad colours, which the app maps.
+test("no surface draws in the retired greens", () => {
+  const allowed = new Set(["app/src/orbitAd.tsx"]);
+  const dirs = ["web", "galaxy", "console", "app", "host", "hq", "mobile"].map((d) => `${d}/src`);
+  for (const [file, text] of sources(dirs)) {
+    if (allowed.has(file)) continue;
+    const hit = /palette\.(sage|moss|forest|night)\b|--orbit-(sage|moss|forest|night)\b/.exec(text);
+    assert.equal(hit, null, `${file} uses ${hit?.[0]}`);
   }
 });

@@ -1,14 +1,14 @@
-import { depth } from "@orbit/tokens";
+import { depth, role } from "@orbit/tokens";
 import s from "./hero.module.css";
 
 // The hero's two phones (Take 3 and Mobile boards, approved 10 Dec 2026; ported from gen/phones3.py's markup). Each is
 // drawn at device size and scaled whole, because clip-path: path() doesn't scale with its box. Decoration only: the
 // whole block is aria-hidden, with nothing focusable in it.
 
-// The art's own shades, not tokens: the phone body, its side keys, the shadow under it and the Dynamic Island.
+// The art's own shades, not tokens: the phone body, its side keys and the Dynamic Island. The shadow is role.shadow.
 const BODY = "#0B0A10";
 const KEY = "#3A3159";
-const SHADOW = "#090811";
+const SHADOW = role.shadow;
 const ISLAND = "#000";
 const shades = { "--key": KEY, "--shadow": SHADOW, "--island": ISLAND } as React.CSSProperties;
 
@@ -156,7 +156,7 @@ function Orb() {
     <svg viewBox="0 0 100 100" width="62" height="62">
       <defs>
         <radialGradient id="hero-orb" cx=".4" cy=".36" r=".72" fx=".3" fy=".24">
-          {depth.symbolIndigo.map(([at, colour]) => (
+          {depth.symbol.map(([at, colour]) => (
             <stop key={at} offset={at} stopColor={colour} />
           ))}
         </radialGradient>

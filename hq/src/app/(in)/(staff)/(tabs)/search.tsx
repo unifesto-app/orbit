@@ -268,8 +268,8 @@ const s = StyleSheet.create({
   rows: { marginHorizontal: layout.side, gap: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   face: { width: FACE, height: FACE, justifyContent: 'center', alignItems: 'center' },
-  faceRound: { borderRadius: FACE / 2, backgroundColor: color.fill }, // a person: round, in Forest
-  faceSquare: { borderRadius: 6, borderCurve: 'continuous', backgroundColor: palette.moss }, // anything else: the house corner, in Moss
+  faceRound: { borderRadius: FACE / 2, backgroundColor: color.fill }, // a person: round, in the fill (Ink)
+  faceSquare: { borderRadius: 6, borderCurve: 'continuous', backgroundColor: palette.indigo }, // anything else: the house corner, in Indigo
   faceText: { fontFamily: font.title, fontSize: 15, color: color.text },
   rowText: { flex: 1, gap: 4 },
   title: { fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.text },

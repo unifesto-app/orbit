@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { Defs } from "../../brand";
+import { LitDefs } from "../../(home)/defs";
 import { LoginForm } from "./form";
 import styles from "./login.module.css";
 
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 export default function Login() {
   return (
     <div className={styles.panel}>
-      <Defs />
+      <LitDefs />
       {/* The form reads ?next=, a request value, so it waits behind the boundary. */}
       <Suspense fallback={null}>
         <Form />

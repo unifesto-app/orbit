@@ -96,7 +96,7 @@ export function Book(p: { eventId: string; title: string; when: string; where: s
       name: "Orbit",
       description: p.title,
       prefill: { name: p.me.name ?? undefined, email: p.me.email ?? undefined, contact: p.me.phone ?? undefined },
-      theme: { color: palette.sage },
+      theme: { color: palette.indigo },
       handler: (r: { razorpay_payment_id: string; razorpay_signature: string }) => void act(() => verify(o.orderId, r.razorpay_payment_id, r.razorpay_signature), true),
       modal: { ondismiss: () => void act(() => check(o.orderId, true)) },
     });

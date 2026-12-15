@@ -2,21 +2,22 @@
 :root {
   /* Palette */
   --orbit-charcoal: #121215;
-  --orbit-forest: #1d372a;
-  --orbit-moss: #515f46;
-  --orbit-sage: #869381;
   --orbit-stone: #dfdad7;
-  --orbit-night: #081b17;
   --orbit-ink: #2a2342;
   --orbit-indigo: #493f6f;
   --orbit-iris: #8e7ecf;
   --orbit-lilac: #beb6e8;
   --orbit-pearl: #f5eee0;
+  --orbit-shade: #090811;
+  --orbit-forest: #1d372a;
+  --orbit-moss: #515f46;
+  --orbit-sage: #869381;
+  --orbit-night: #081b17;
   --orbit-love: #ff453a;
   --orbit-galaxy: #7598ff;
   --orbit-stone-rgb: 223 218 215;
   --orbit-charcoal-rgb: 18 18 21;
-  --orbit-accent-rgb: 134 147 129;
+  --orbit-accent-rgb: 190 182 232;
   /* Roles */
   --orbit-ground: #121215;
   --orbit-text: #dfdad7;
@@ -24,10 +25,10 @@
   --orbit-hairline: rgba(223, 218, 215, 0.08);
   --orbit-border: rgba(223, 218, 215, 0.12);
   --orbit-track: rgba(223, 218, 215, 0.12);
-  --orbit-accent: #869381;
+  --orbit-accent: #beb6e8;
   --orbit-on-accent: #121215;
-  --orbit-fill: #1d372a;
-  --orbit-shadow: #081b17;
+  --orbit-fill: #2a2342;
+  --orbit-shadow: #090811;
   /* Shape and space */
   --orbit-radius: 6px;
   --orbit-radius-pill: 999px;

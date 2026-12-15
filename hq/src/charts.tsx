@@ -135,8 +135,8 @@ export function Sparkline({ days, down = false }: { days: DayCount[]; down?: boo
 
 const BAR_H = 120;
 
-/** A section's bars, a day each (the last 14), scaled to the highest; today's in Stone, the rest Sage. Read as one image.
- * With `pair` (Company.dc.html), each day is two bars, `days` in Sage and `pair` in faint Stone, scaled to one shared
+/** A section's bars, a day each (the last 14), scaled to the highest; today's in Stone, the rest the accent. Read as one image.
+ * With `pair` (Company.dc.html), each day is two bars, `days` in the accent and `pair` in faint Stone, scaled to one shared
  * highest, with a legend naming them under the axis. */
 export function Bars({ days, pair, label }: { days: DayCount[]; pair?: DayCount[]; label: string }) {
   const counts = days.map((d) => d.count);
@@ -204,10 +204,8 @@ export function Gauge({ share, value, words, label }: { share: number; value: st
   );
 }
 
-// The heat grid's bands, low to high: Moss, Sage, and a pale Sage past it. The pale one is the mockup's
-// (Insights.dc.html) and has no token yet.
-const PALE_SAGE = '#b7baaf';
-export const BANDS = [palette.moss, color.accent, PALE_SAGE] as const;
+// The heat grid's bands, low to high: Indigo, Iris, Lilac.
+export const BANDS = [palette.indigo, palette.iris, palette.lilac] as const;
 const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 /** The By day grid (Insights.dc.html): a row a week under M T W T F S S, its Monday at the left, each day in its band. */

@@ -1,6 +1,6 @@
 /* The Dashboard's board (page.tsx, dashboard.tsx). Every colour is an Orbit token: cards on Charcoal set apart by the
-   border, Sage for the good, the app's red (love) for a fall, Moss and Sage for the heat steps. The one filled card is
-   the Insight, Moss to Forest. Corners nest: 6 inside, 6 + 20 padding = 26 for a card. */
+   border, the accent (Lilac) for the good, the app's red (love) for a fall, Indigo, Lilac and Pearl for the heat steps.
+   The one filled card is the Insight, Indigo to Ink. Corners nest: 6 inside, 6 + 20 padding = 26 for a card. */
 
 .wrap {
   container-type: inline-size;
@@ -137,7 +137,7 @@
 }
 
 .up {
-  background: var(--orbit-sage);
+  background: var(--orbit-accent);
 }
 
 .down {
@@ -178,36 +178,36 @@
 }
 
 .low {
-  background: var(--orbit-moss);
+  background: var(--orbit-indigo);
 }
 
 .mid {
-  background: var(--orbit-sage);
+  background: var(--orbit-accent);
 }
 
 .high {
-  background: color-mix(in srgb, var(--orbit-sage) 45%, var(--orbit-stone));
+  background: var(--orbit-pearl);
 }
 
 /* Category colours, in order: on a ring arc (stroke) and on a dot or bar (background). */
 .seg0 {
-  stroke: var(--orbit-sage);
-  background: var(--orbit-sage);
+  stroke: var(--orbit-accent);
+  background: var(--orbit-accent);
 }
 
 .seg1 {
-  stroke: color-mix(in srgb, var(--orbit-sage) 45%, var(--orbit-stone));
-  background: color-mix(in srgb, var(--orbit-sage) 45%, var(--orbit-stone));
+  stroke: var(--orbit-pearl);
+  background: var(--orbit-pearl);
 }
 
 .seg2 {
-  stroke: var(--orbit-moss);
-  background: var(--orbit-moss);
+  stroke: var(--orbit-indigo);
+  background: var(--orbit-indigo);
 }
 
 .seg3 {
-  stroke: color-mix(in srgb, var(--orbit-sage) 55%, var(--orbit-charcoal));
-  background: color-mix(in srgb, var(--orbit-sage) 55%, var(--orbit-charcoal));
+  stroke: var(--orbit-iris);
+  background: var(--orbit-iris);
 }
 
 .seg4 {
@@ -326,17 +326,17 @@
 }
 
 .washTop {
-  stop-color: var(--orbit-sage);
+  stop-color: var(--orbit-accent);
   stop-opacity: 0.4;
 }
 
 .washBottom {
-  stop-color: var(--orbit-sage);
+  stop-color: var(--orbit-accent);
   stop-opacity: 0;
 }
 
 .area :global(.recharts-area-curve) {
-  stroke: var(--orbit-sage);
+  stroke: var(--orbit-accent);
 }
 
 .area :global(.recharts-cartesian-grid line) {
@@ -370,14 +370,14 @@
   border-radius: calc(4px * var(--squircle));
 }
 
-/* Columns (dashboard.tsx Columns) share the area's grid, axis and focus; the columns are Sage, a soft column behind the
+/* Columns (dashboard.tsx Columns) share the area's grid, axis and focus; the columns are the accent, a soft column behind the
    hovered one. */
 .bars {
   height: 240px;
 }
 
 .bars :global(.recharts-rectangle) {
-  fill: var(--orbit-sage);
+  fill: var(--orbit-accent);
 }
 
 .bars :global(.recharts-rectangle.recharts-tooltip-cursor) {
@@ -437,7 +437,7 @@
 }
 
 .stack i.rose {
-  background: var(--orbit-sage);
+  background: var(--orbit-accent);
 }
 
 .stack i.fell {
@@ -458,7 +458,7 @@
   min-height: 280px;
   padding: 20px;
   border-radius: calc(26px * var(--squircle));
-  /* No outline: on the dark Forest foot it showed as a pale line. Only a glass highlight along the top edge. */
+  /* No outline: on the dark Ink foot it showed as a pale line. Only a glass highlight along the top edge. */
   box-shadow: inset 0 1px 0 rgb(var(--orbit-stone-rgb) / 0.16);
   color: var(--orbit-stone);
   background:
@@ -468,7 +468,7 @@
     radial-gradient(circle at calc(100% - 28px) 38px, rgb(var(--orbit-stone-rgb) / 0.95) 0 2.5px, transparent 3px),
     radial-gradient(circle at calc(100% - 118px) 40px, rgb(var(--orbit-stone-rgb) / 0.45) 0 1px, transparent 1.5px),
     radial-gradient(120% 90% at 100% 0%, rgb(var(--orbit-accent-rgb) / 0.45), transparent 60%),
-    linear-gradient(155deg, var(--orbit-moss), var(--orbit-forest) 75%);
+    linear-gradient(155deg, var(--orbit-indigo), var(--orbit-ink) 75%);
 }
 
 .tag {
@@ -495,7 +495,7 @@
   padding: 0 10px;
   border-radius: var(--orbit-radius-pill);
   background: var(--orbit-stone);
-  color: var(--orbit-forest);
+  color: var(--orbit-ink);
   font-weight: 600;
 }
 
@@ -678,7 +678,7 @@
 }
 
 .barOn {
-  stroke: var(--orbit-sage);
+  stroke: var(--orbit-accent);
 }
 
 .barOff {
@@ -748,7 +748,7 @@
 
 .rows b {
   border-radius: var(--orbit-radius-pill);
-  background: var(--orbit-sage);
+  background: var(--orbit-accent);
 }
 
 /* ── Facts: labelled numbers ──────────────────────────── */

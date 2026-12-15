@@ -17,7 +17,7 @@
   place-items: center;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: var(--orbit-moss);
+  background: var(--orbit-fill);
   font-family: var(--display);
   font-weight: var(--orbit-weight-display);
   font-size: 120px;

@@ -104,7 +104,7 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#869381",
+          "color": "#8e7ecf",
           "defaultChannel": "default"
         }
       ],

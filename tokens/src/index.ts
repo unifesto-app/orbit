@@ -5,17 +5,19 @@
 // The owner's rubber-plant palette (18 Nov 2026), plus Charcoal from the posters.
 export const palette = {
   charcoal: '#121215', // every background (owner, 18 Nov 2026: "the bg should be always #121215 only")
-  forest: '#1d372a', // fills and glass
-  moss: '#515f46', // fills; never text (2.7:1 on Charcoal)
-  sage: '#869381', // the accent, on elements only
   stone: '#dfdad7', // all text
-  night: '#081b17', // shadows only, never a background
-  // Take 4, "from the dress" (owner, 10 Dec 2026: indigo for the new Home only; every role stays green).
-  ink: '#2a2342', // the darkest end of the lit symbols
-  indigo: '#493f6f', // the logo's dress indigo
+  // Take 4, "from the dress" (owner, 10 Dec 2026), on every surface since 15 Dec 2026 (plan F50).
+  ink: '#2a2342', // raised fills; the darkest end of the lit symbols
+  indigo: '#493f6f', // the logo's dress indigo; fills, never text (about 2:1 on Charcoal)
   iris: '#8e7ecf', // the mid tone of the lit symbols
-  lilac: '#beb6e8', // the new Home's accent: focus rings and bars
+  lilac: '#beb6e8', // the accent, on elements only
   pearl: '#f5eee0', // the lit symbols' highlight
+  shade: '#090811', // shadows only, never a background
+  // The old greens: retired 15 Dec 2026, kept for stored ad colours (app/src/orbitAd.tsx maps them).
+  forest: '#1d372a',
+  moss: '#515f46',
+  sage: '#869381',
+  night: '#081b17',
 } as const;
 
 // Functional colours, not brand: each means one thing.
@@ -32,10 +34,10 @@ export const role = {
   hairline: alpha(palette.stone, 0.08), // dividers inside a panel
   border: alpha(palette.stone, 0.12), // a panel's outline: panels are Charcoal too, set apart by this line
   track: alpha(palette.stone, 0.12), // the empty part of a progress bar or switch
-  accent: palette.sage, // progress, switches, selection, live dots; never a button, never body text
-  onAccent: palette.charcoal, // a tick or label on a Sage fill (Stone on Sage is only 2.3:1)
-  fill: palette.forest, // raised fills
-  shadow: palette.night,
+  accent: palette.lilac, // progress, switches, selection, live dots; never a button, never body text
+  onAccent: palette.charcoal, // a tick or label on a Lilac fill (Stone on Lilac is too faint)
+  fill: palette.ink, // raised fills
+  shadow: palette.shade,
 } as const;
 
 // One corner (owner, 15 Nov 2026), and pills for every button, chip and search field: never squared buttons.
@@ -54,7 +56,7 @@ export const font = {
   tracking: { display: '-0.045em' }, // display on posters and pages
 } as const;
 
-// The glass on every button and floating control: dark frost with a Stone label, never tinted with Sage.
+// The glass on every button and floating control: dark frost with a Stone label, never tinted with the accent.
 export const glass = {
   background: `linear-gradient(180deg, ${alpha(palette.stone, 0.08)}, ${alpha(palette.stone, 0)} 45%), linear-gradient(180deg, ${alpha(palette.charcoal, 0.5)}, ${alpha(palette.charcoal, 0.72)})`,
   border: alpha(palette.stone, 0.22),
@@ -63,15 +65,13 @@ export const glass = {
 } as const;
 
 // The 3D look shared by the wordmark, the symbols (heart, star, spark, pearl) and one line of type per piece:
-// a body shaded from the top-left, a raw gloss (never smoothed) and a soft Night shadow.
+// a body shaded from the top-left, a raw gloss (never smoothed) and a soft shadow (role.shadow).
 export const depth = {
   light: { azimuth: 225, elevation: 44 }, // top-left
-  // The wordmark's lighter body, also used on the one 3D line of type.
-  wordmark: [[0, palette.stone], [0.45, '#c3c7bd'], [0.8, palette.sage], [1, '#6b7863']],
-  // The symbols' body.
-  symbol: [[0, palette.stone], [0.3, palette.sage], [0.72, palette.moss], [1, palette.forest]],
-  // The lit symbols' body on the new Home (Take 3 board, approved 10 Dec 2026).
-  symbolIndigo: [[0, palette.pearl], [0.22, palette.lilac], [0.5, palette.iris], [0.78, palette.indigo], [1, palette.ink]],
+  // The logo's body (Take 4, approved 9 Dec 2026): Pearl through Iris to Ink, also used on the one 3D line of type.
+  wordmark: [[0, palette.pearl], [0.1, '#efe8e1'], [0.2, '#ded7e3'], [0.3, '#c5bee7'], [0.4, '#aa9fde'], [0.5, palette.iris], [0.6, '#655996'], [0.7, '#453b69'], [0.8, '#372f55'], [0.9, '#2d2647'], [1, palette.ink]],
+  // The lit symbols' body (Take 3 board, approved 10 Dec 2026).
+  symbol: [[0, palette.pearl], [0.22, palette.lilac], [0.5, palette.iris], [0.78, palette.indigo], [1, palette.ink]],
   // On screen, for a wordmark 650 px wide (the 2027 launch posters): gloss blur, drop and shadow blur, in px.
   // Scale them with the wordmark. Under 48 px tall the wordmark goes flat.
   wordmarkFilter: { gloss: 5, drop: 8, blur: 7, minHeight: 48 },

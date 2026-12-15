@@ -1,17 +1,17 @@
-import { depth } from "@orbit/tokens";
+import { depth, role } from "@orbit/tokens";
 
 // The four lit symbols on the indigo ramp (Take 3 board, approved 10 Dec 2026), once per page. Draw one with
-// <svg viewBox="0 0 100 110"><use href={`#${lit.heart}`} /></svg>. Ids start "lit-" so they never meet brand.tsx's Defs.
+// <svg viewBox="0 0 100 110"><use href={`#${lit.heart}`} /></svg>. Ids start "lit-".
 export const lit = { heart: "lit-heart", star: "lit-star", spark: "lit-spark", pearl: "lit-pearl" } as const;
 
-const SHADOW = "#090811"; // the art's own: the soft shadow under each symbol
+const SHADOW = role.shadow; // the soft shadow under each symbol
 
 export function LitDefs() {
   return (
     <svg aria-hidden="true" width="0" height="0" style={{ position: "absolute" }}>
       <defs>
         <radialGradient id="lit-body" cx=".4" cy=".36" r=".72" fx=".3" fy=".24">
-          {depth.symbolIndigo.map(([at, colour]) => (
+          {depth.symbol.map(([at, colour]) => (
             <stop key={at} offset={at} stopColor={colour} />
           ))}
         </radialGradient>

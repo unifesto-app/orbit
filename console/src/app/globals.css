@@ -17,12 +17,11 @@
  * AWS console, the top bar stays dark in light mode: `data-scheme="dark"`
  * re-applies the dark colours inside it.
  *
- * Sage (Orbit's accent) on elements: fills, focus, selection, badge tints. The
+ * Lilac (Orbit's accent) on elements: fills, focus, selection, badge tints. The
  * primary scale is mixed from it: toward Stone for the light steps (toward
- * white for 50 and 100 in light), toward Charcoal for the dark ones. Sage text is too faint on either ground, so text
+ * white for 50 and 100 in light), toward Charcoal for the dark ones. Lilac text fails on the light ground, so text
  * in that colour (status info, Info links, active nav) takes 300/400 in dark
- * and 800 in light (about 6:1 on the light ground), and light's focus ring
- * takes 700.
+ * and 800 in light, and light's focus ring takes 700; in light both are Indigo (about 9:1 on the light ground).
  *
  * Weights are AWS's: 500 for every heading and button, 600 for form labels,
  * tabs, column headers, the current nav link and top bar links, 400 for the
@@ -66,7 +65,7 @@
   --color-primary-300: color-mix(in srgb, var(--orbit-accent) 70%, var(--orbit-stone));
   --color-primary-400: color-mix(in srgb, var(--orbit-accent) 88%, var(--orbit-stone));
   --color-primary-500: color-mix(in srgb, var(--orbit-accent) 85%, var(--orbit-stone));
-  --color-primary-600: var(--orbit-accent); /* Sage, Orbit's accent */
+  --color-primary-600: var(--orbit-accent); /* Lilac, Orbit's accent */
   --color-primary-700: color-mix(in srgb, var(--orbit-accent) 80%, var(--orbit-charcoal));
   --color-primary-800: color-mix(in srgb, var(--orbit-accent) 60%, var(--orbit-charcoal));
   --color-primary-900: color-mix(in srgb, var(--orbit-accent) 40%, var(--orbit-charcoal));
@@ -318,10 +317,13 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  /* The palest tints (selected rows, info and badge fills) mix Sage toward white here, not Stone: Stone's mix is greyer
-     than light's white surfaces, and info text on it falls under 4.5:1. */
+  /* The palest tints (selected rows, info and badge fills) mix the accent toward white here, not Stone: Stone's mix is
+     greyer than light's white surfaces, and info text on it falls under 4.5:1. Text and focus (800, 700) are Indigo:
+     Lilac, or any mix of it toward Charcoal that keeps its hue, is too faint on white. */
   --color-primary-50: color-mix(in srgb, var(--orbit-accent) 10%, #ffffff);
   --color-primary-100: color-mix(in srgb, var(--orbit-accent) 20%, #ffffff);
+  --color-primary-700: var(--orbit-indigo);
+  --color-primary-800: var(--orbit-indigo);
 
   /* Backgrounds */
   --color-background-layout-main: var(--color-neutral-100);
