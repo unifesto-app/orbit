@@ -1,0 +1,147 @@
+/* Terms and Privacy (plan F48 W22; Terms, Privacy and their Mobile boards, Take 1, 11 Dec 2026): the date under the h1,
+   then the contents beside the reading column (../reading.module.css). Tokens only. The contents column needs 1024 (a
+   240px column and a 96px gap leave too little text at 768); the type and spacing change at 768, as band and reading do. */
+
+.updated {
+  margin-top: 16px;
+  font-size: 15px;
+  color: var(--orbit-text-2);
+}
+
+.legal {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 96px;
+  align-items: start;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 64px clamp(20px, 5vw, 64px) 0;
+}
+
+.intro {
+  font-size: 20px;
+  line-height: 1.55;
+}
+
+/* A contents link lands its heading level with the column's top */
+.legal section {
+  scroll-margin-top: 24px;
+}
+
+/* The contents column */
+.side {
+  position: sticky;
+  top: 24px;
+}
+
+/* Scrolls on its own. The links reach (44px - 1lh) / 2 past their rows, which a scroll box can't show above its top, so
+   the column pads by that much and takes it back from its margin, top and height: the rows don't move. The type is set
+   here too, so 1lh is a row's. */
+.side.dense {
+  top: calc(24px - (44px - 1lh) / 2);
+  max-height: calc(100vh - 48px + (44px - 1lh));
+  margin-top: calc((1lh - 44px) / 2);
+  padding-block: calc((44px - 1lh) / 2);
+  overflow-y: auto;
+  scrollbar-width: none;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.dense .list {
+  gap: 8px;
+  font-size: 14px;
+}
+
+/* Grey and set in by the pearl's 14 and its 10 gap; the marked one Stone with its pearl. Each link reaches 44px tall
+   past its row, as the footer's do, without moving the rows apart. */
+.list a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc((44px - 1lh) / 2) 0 calc((44px - 1lh) / 2) 24px;
+  margin: calc((1lh - 44px) / 2) 0;
+  color: var(--orbit-text-2);
+}
+
+.list a[aria-current] {
+  padding-left: 0;
+  color: var(--orbit-text);
+}
+
+/* The dense column scrolls, and would clip a ring drawn outside the link */
+.dense a {
+  outline-offset: -2px;
+}
+
+.pearl {
+  flex: none;
+  width: 14px;
+  height: 15.4px;
+}
+
+/* The pill and its list, narrower than 1024 */
+.pick {
+  display: none;
+}
+
+.pick summary {
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 24px;
+}
+
+.pick summary::-webkit-details-marker {
+  display: none;
+}
+
+.pick[open] .chev {
+  transform: rotate(180deg);
+}
+
+.pick .list {
+  gap: 0;
+  margin-top: 16px;
+}
+
+.pick .list a {
+  min-height: 44px;
+  margin: 0;
+  padding-block: 0;
+}
+
+@media (width < 1024px) {
+  .legal {
+    display: block;
+  }
+
+  .side {
+    display: none;
+  }
+
+  .pick {
+    display: block;
+    margin-bottom: 40px;
+  }
+}
+
+@media (width < 768px) {
+  .legal {
+    padding: 48px 20px 0;
+  }
+
+  .intro {
+    font-size: 18px;
+  }
+}
