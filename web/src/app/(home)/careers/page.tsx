@@ -3,7 +3,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { CONTACT, OPEN_GRAPH, X_HANDLE } from "../../site";
-import styles from "./careers.module.css";
+import { Band } from "../band";
+import r from "../reading.module.css";
+import s from "./careers.module.css";
 import { openings } from "./openings";
 
 // heyorbit.in/careers (owner, 22 Nov 2026: "careers page at heyorbit.in/careers, link to galaxy"): the openings staff
@@ -17,70 +19,75 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", site: X_HANDLE, title: "Careers · Orbit", description: DESCRIPTION },
 };
 
+// The page (plan F48 W21; Careers and CareersMobile boards, Take 1, 11 Dec 2026): the band with both paragraphs, then
+// the roles, a city to a block.
 export default function Careers() {
   return (
-    <article className={styles.careers}>
-      <h1>Careers</h1>
-      {/* In the owner's voice: short lines, their own positions, no place, and no numbers Orbit doesn't have yet. */}
-      <p className={styles.lead}>
-        Orbit is one place for what’s on beyond the usual: fests in one click, turf, courts and gaming by the hour, hackathons, meetups, and the
-        comedians and bands people love.
-      </p>
-      <p className={`${styles.lead} ${styles.soft}`}>
-        We’re a small team, bootstrapped on purpose. One thing tells us we’re doing it right: people’s weekends get better. If you’d rather own a
-        problem end to end than wait to be told what to build, you’ll fit right in.
-      </p>
-      <Suspense fallback={<div className={styles.space} />}>
+    <>
+      <Band title="Careers">
+        {/* In the owner's voice: short lines, their own positions, no place, and no numbers Orbit doesn't have yet. */}
+        <p className={s.lead}>
+          Orbit is one place for what’s on beyond the usual: fests in one click, turf, courts and gaming by the hour, hackathons, meetups, and the
+          comedians and bands people love.
+        </p>
+        <p className={s.soft}>
+          We’re a small team, bootstrapped on purpose. One thing tells us we’re doing it right: people’s weekends get better. If you’d rather own a
+          problem end to end than wait to be told what to build, you’ll fit right in.
+        </p>
+      </Band>
+      <Suspense fallback={<div className={s.space} />}>
         <Openings />
       </Suspense>
-    </article>
+    </>
   );
 }
 
 async function Openings() {
   const list = await openings();
-  const mail = <a href={`mailto:${CONTACT}`}>{CONTACT}</a>;
-  if (!list) return <p className={styles.note}>Openings can’t load right now. Try again in a minute.</p>;
+  if (!list)
+    return (
+      <div className={s.open}>
+        <p className={s.note}>Openings can’t load right now. Try again in a minute.</p>
+      </div>
+    );
   if (!list.length)
     return (
-      <div className={styles.open}>
-        <h2>No openings right now</h2>
-        <p className={styles.none}>If you’d like to build Orbit with us anyway, write to {mail} and tell us what you’d do.</p>
-      </div>
+      <section aria-labelledby="open" className={s.open}>
+        <h2 id="open">No openings right now</h2>
+        <p className={`${r.read} ${s.note}`}>
+          If you’d like to build Orbit with us anyway, write to <a href={`mailto:${CONTACT}`}>{CONTACT}</a> and tell us what you’d do.
+        </p>
+      </section>
     );
   const cities = byCity(list);
   return (
-    <>
-      <div className={styles.open}>
-        <h2>Open roles</h2>
-        {cities.length > 1 && (
-          <nav className={styles.cities} aria-label="Cities">
-            {cities.map(({ city, id }) => (
-              <a key={id} href={`#${id}`} className={`button ${styles.small}`}>
-                {city}
-              </a>
+    <section aria-labelledby="open" className={s.open}>
+      <h2 id="open">Open roles</h2>
+      {cities.length > 1 && (
+        <nav className={s.cities} aria-label="Cities">
+          {cities.map(({ city, id }) => (
+            <a key={id} href={`#${id}`} className="button">
+              {city}
+            </a>
+          ))}
+        </nav>
+      )}
+      {cities.map(({ city, id, roles }) => (
+        <section key={id} aria-labelledby={id} className={s.city}>
+          <h3 id={id}>{city}</h3>
+          <ul role="list">
+            {roles.map((o) => (
+              <li key={o.slug}>
+                <Link href={`/careers/${o.slug}`} className={s.role}>
+                  <span className={s.title}>{unsuffix(o.title, city)}</span>
+                  <span className={s.meta}>{[o.team, unprefix(o.place, city)].filter(Boolean).join(" · ")}</span>
+                </Link>
+              </li>
             ))}
-          </nav>
-        )}
-      </div>
-      <div className={styles.groups}>
-        {cities.map(({ city, id, roles }) => (
-          <section key={id} aria-labelledby={id}>
-            <h3 id={id}>{city}</h3>
-            <ul role="list" className={styles.list}>
-              {roles.map((o) => (
-                <li key={o.slug}>
-                  <Link href={`/careers/${o.slug}`} className={styles.row}>
-                    <span className={styles.role}>{unsuffix(o.title, city)}</span>
-                    <span className={styles.meta}>{[o.team, unprefix(o.place, city)].filter(Boolean).join(" · ")}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
-    </>
+          </ul>
+        </section>
+      ))}
+    </section>
   );
 }
 
