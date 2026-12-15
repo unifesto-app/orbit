@@ -1,11 +1,11 @@
-import type { EventCard, HostCard, PlaceCard } from "@orbit/contract";
+import type { EventCard, HostCard } from "@orbit/contract";
 import { connection } from "next/server";
 import { cache } from "react";
 import { API_URL } from "../../api";
 import { type Params, query } from "./params";
 
-// Explore's reads, from the API on each visit (as event/[slug]/event.ts). Null when the API can't be reached, so the page
-// says so instead of "nothing matches".
+// Explore's search, from the API on each visit (as event/[slug]/event.ts); the browse lists are data.ts. Null when the
+// API can't be reached, so the page says so instead of "nothing matches".
 
 async function read<T>(path: string): Promise<T | null> {
   await connection();
@@ -17,7 +17,3 @@ async function read<T>(path: string): Promise<T | null> {
  * query string, as cache() compares arguments by identity): the page and its metadata share it. */
 const searched = cache((qs: string) => read<{ events: EventCard[]; hosts: HostCard[] }>(`/public/search?${qs}`));
 export const search = (p: Params) => searched(query(p));
-
-/** Places to play, in the city if one is picked. Once per request too, keyed on the city ("" for none). */
-const placed = cache((city: string) => read<{ places: PlaceCard[] }>(`/public/places${city ? `?${new URLSearchParams({ in: city })}` : ""}`));
-export const places = (city: string | undefined) => placed(city ?? "");

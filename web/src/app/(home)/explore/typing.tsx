@@ -5,9 +5,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Art } from "../../cards";
 import { initials, when } from "../../format";
-import { type Params, query } from "../../(site)/explore/params";
+import { exploreHref, type Params, query } from "./params";
 import { suggest } from "./actions";
-import { href } from "./href";
 import { latest } from "./latest";
 import s from "./explore.module.css";
 import t from "./typing.module.css";
@@ -129,7 +128,7 @@ export function Typing({ p }: { p: Params }) {
 
   return (
     <div ref={wrap} className={t.wrap} onKeyDown={keys}>
-      <form action="/explore-next" role="search" className={s.search} onSubmit={close}>
+      <form action="/explore" role="search" className={s.search} onSubmit={close}>
         <label htmlFor={FIELD}>
           <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
             <circle cx="11" cy="11" r="7" />
@@ -155,7 +154,7 @@ export function Typing({ p }: { p: Params }) {
         {words && (
           // A link, so it clears without JS too. Words only typed here (none in the URL) are emptied in place.
           <Link
-            href={href(p, { q: undefined })}
+            href={exploreHref(p, { q: undefined })}
             aria-label="Clear search"
             className={t.clear}
             onClick={(e) => {
@@ -183,7 +182,7 @@ export function Typing({ p }: { p: Params }) {
             {shown.kinds.length > 0 && (
               <div className={`${s.res} ${t.kinds}`}>
                 {shown.kinds.map((c) => (
-                  <Link key={c.slug} href={href(p, { category: c.slug, q: undefined })} prefetch={false}>
+                  <Link key={c.slug} href={exploreHref(p, { category: c.slug, q: undefined })} prefetch={false}>
                     {c.label}
                   </Link>
                 ))}
@@ -229,7 +228,7 @@ export function Typing({ p }: { p: Params }) {
                 )}
               </div>
             )}
-            <Link href={href(p, { q: words.trim() })} prefetch={false} className={t.all}>
+            <Link href={exploreHref(p, { q: words.trim() })} prefetch={false} className={t.all}>
               See all results for “{words.trim()}”
             </Link>
           </>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { latest } from "./app/(home)/explore-next/latest.ts";
+import { latest } from "./app/(home)/explore/latest.ts";
 
 test("a late answer never replaces a newer one, and drop() keeps it out", async () => {
   const shown: (string | undefined)[] = [];
