@@ -8,7 +8,7 @@ import { Text, View } from 'react-native';
 
 import { HOUR, timeLabel, walkIn, walkInStart } from '../station/day';
 import { useToday } from '../station/state';
-import { Chip, close, Pill, Sheet, SheetSays, Stepper, styles } from '../station/ui';
+import { Chip, close, figs, Pill, Sheet, SheetSays, Stepper, styles } from '../station/ui';
 
 const WHY = ['Maintenance', 'Private party', 'Closed'];
 
@@ -35,7 +35,7 @@ export default function WalkIn() {
   const end = Math.min(start + hours * HOUR, h.closes);
   const note = h.state === 'open' ? `${timeLabel(start)} to ${timeLabel(end)}, from this ${t.step === 30 ? 'half hour' : 'hour'}` : undefined;
   return (
-    <Sheet title={`${block ? 'Block' : 'Walk-in'} · ${t.name}`} note={note}>
+    <Sheet title={`${block ? 'Block' : 'Walk-in'} · ${t.name}`} note={note && figs(note)}>
       {t.count > 1 && (
         <View style={styles.frow}>
           <Text style={styles.label}>How many</Text>
@@ -46,7 +46,7 @@ export default function WalkIn() {
         <Text style={styles.label}>For</Text>
         <View style={styles.chips}>
           {[1, 2, 3].map((n) => (
-            <Chip key={n} label={n === 1 ? '1 hour' : `${n} hours`} on={hours === n} onPress={() => setHours(n)} />
+            <Chip key={n} label={figs(n === 1 ? '1 hour' : `${n} hours`)} on={hours === n} onPress={() => setHours(n)} />
           ))}
         </View>
       </View>

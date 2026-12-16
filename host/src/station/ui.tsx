@@ -9,10 +9,10 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { Venue } from './day';
+import { FIG, type Venue } from './day';
 
 /** The top of a tab: the venue on top, the title, its line, and your circle (You: your venues and Sign out). */
-export function Head({ venue, title, line }: { venue: Venue; title: string; line: string }) {
+export function Head({ venue, title, line }: { venue: Venue; title: string; line: ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.head, { paddingTop: insets.top + 12 }]}>
@@ -47,8 +47,11 @@ export function Section({ title, aside }: { title: string; aside?: string }) {
   );
 }
 
-/** A frosted pill with its label: Check in, Block, a sheet's main button (`wide`). */
-export function Pill({ label, onPress, disabled, wide, spoken }: { label: string; onPress?: () => void; disabled?: boolean; wide?: boolean; spoken?: string }) {
+/**
+ * A frosted pill with its label: Check in, Block, a sheet's main button (`wide`). A label with numbers in it (JSX)
+ * passes `spoken`, the same words as a string.
+ */
+export function Pill({ label, onPress, disabled, wide, spoken }: { label: ReactNode; onPress?: () => void; disabled?: boolean; wide?: boolean; spoken?: string }) {
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={spoken} accessibilityState={{ disabled }} hitSlop={4} style={({ pressed }) => [disabled && styles.off, pressed && styles.pressed]}>
       <Glass style={wide ? styles.wide : styles.pill}>
@@ -81,7 +84,7 @@ export function Stepper({ n, min, max, onChange, label }: { n: number; min: numb
 }
 
 /** One of a row of choices; the picked one lighter. */
-export function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+export function Chip({ label, on, onPress }: { label: ReactNode; on: boolean; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} hitSlop={4} style={[styles.chip, on && styles.chipOn]}>
       <Text style={styles.chipText}>{label}</Text>
@@ -102,7 +105,7 @@ export function SheetSays(props: Omit<ComponentProps<typeof OrbitSays>, 'top'>) 
  * A short sheet on the glass: the title and its line, the X, then what's in it, which scrolls clear of the keyboard and
  * lets a drag put the keyboard away (a number pad has no return key).
  */
-export function Sheet({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+export function Sheet({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
     <ScrollView
@@ -133,6 +136,9 @@ export function Sheet({ title, note, children }: { title: string; note?: string;
   );
 }
 
+/** A line built from numbers and fixed words, its numbers (day.ts FIG) in figures. Never a name or other typed text. */
+export const figs = (line: string) => line.split(FIG).map((p, i) => (i % 2 ? <Text key={i} style={styles.num}>{p}</Text> : p));
+
 export function close() {
   if (router.canGoBack()) router.back();
   else router.replace('/today');
@@ -159,6 +165,7 @@ export const styles = StyleSheet.create({
   glyph: { fontFamily: font.title, fontSize: 19, lineHeight: 22, color: color.text },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: space.small },
   count: { minWidth: 18, textAlign: 'center', ...figures, fontSize: 15, color: color.text },
+  num: { ...figures }, // a number inside a line: its size and colour are the line's
   chip: { height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.24) },
   chipOn: { backgroundColor: stoneAt(0.16), borderColor: stoneAt(0.5) },
   chipText: { fontFamily: font.medium, fontSize: 14, color: color.text },

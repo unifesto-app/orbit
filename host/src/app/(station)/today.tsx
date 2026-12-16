@@ -20,7 +20,7 @@ import { PushAsk } from '../../push';
 import { blank } from '../../station/live';
 import { useStation, useToday } from '../../station/state';
 import { LOST_SEAT, notSetUp } from '../../station/venue';
-import { Head, Pill, Round, Section } from '../../station/ui';
+import { figs, Head, Pill, Round, Section } from '../../station/ui';
 import { first, range, units, what } from '../../station/words';
 
 const HATCH = require('../../../assets/tabs/hatch.png');
@@ -90,7 +90,7 @@ function Day({ trouble, refresh }: { trouble: string | null; refresh?: ReactElem
   const when = closed ? 'closed today' : h.state === 'before' ? `opens at ${hourWord(v.open[0])}` : h.state === 'open' ? `open till ${hourWord(v.open[1])}` : `closed at ${hourWord(v.open[1])}`;
   return (
     <ScrollView style={styles.page} contentContainerStyle={{ paddingBottom: insets.bottom + space.big }} onScroll={onScroll} scrollEventThrottle={16} refreshControl={refresh}>
-      <Head venue={v} title="Today" line={`${dayLabel(h.day)} · ${when}`} />
+      <Head venue={v} title="Today" line={<><Text style={styles.num}>{dayLabel(h.day)}</Text> · {figs(when)}</>} />
       <PushAsk />
       {/* The last good day stays on screen under what went wrong. */}
       {trouble && <OrbitSays text={trouble} />}
@@ -165,6 +165,7 @@ function NextUp({ touched, onTouch }: { touched: ReadonlySet<string>; onTouch: (
             const d = door(c, now);
             const holding = heldLine(c, now);
             const mins = Math.round((now - c.start) / MIN);
+            const t = v.types.find((x) => x.id === c.type); // what(v, c) by hand: the count in figures, the host's words not
             const lines: Record<Door, [object, string]> = {
               soon: [styles.dotSoon, `Check-in opens at ${timeLabel(c.start - 15 * MIN)}`],
               open: [styles.dot, 'Check-in open'],
@@ -181,11 +182,16 @@ function NextUp({ touched, onTouch }: { touched: ReadonlySet<string>; onTouch: (
                 <View style={styles.grow}>
                   <Text style={styles.name}>{c.who}</Text>
                   <Text style={styles.meta}>
-                    {what(v, c)} · {range(c.start, c.end)}
+                    {!t ? '' : t.whole && c.count === 1 ? t.name : (
+                      <>
+                        <Text style={styles.num}>{c.count}</Text> {t.whole ? t.unit[1] : `× ${t.name}`}
+                      </>
+                    )}{' '}
+                    · {figs(range(c.start, c.end))}
                   </Text>
                   <View style={styles.sline}>
                     <View style={dot} />
-                    <Text style={styles.meta}>{line}</Text>
+                    <Text style={styles.meta}>{figs(line)}</Text>
                   </View>
                 </View>
                 {!holding && ['open', 'late', 'noShow'].includes(d) && <Pill label={busy.has(`claim:${c.id}`) ? 'Checking in…' : 'Check in'} disabled={busy.has(`claim:${c.id}`)} onPress={() => {
@@ -217,7 +223,18 @@ function TypeCard({ t }: { t: StationType }) {
   const readAt = sel ?? (open ? now : at[0]);
   const r = taken(claims, t, readAt);
   const parts = [r.booking && `${r.booking} booked`, r.walkin && `${r.walkin} walk-in${r.walkin > 1 ? 's' : ''}`, r.block && `${r.block} blocked`, `${r.free} free`].filter(Boolean).join(' · ');
-  const head = !open ? units(t, t.count) : t.count === 1 ? (here.free ? 'Free now' : here.block ? 'Blocked now' : 'In use now') : `${here.free} of ${units(t, t.count)} free now`;
+  // By hand, not figs(): the unit is the host's word ("PS5").
+  const head = !open ? (
+    <>
+      <Text style={styles.num}>{t.count}</Text> {t.count === 1 ? t.unit[0] : t.unit[1]}
+    </>
+  ) : t.count === 1 ? (
+    here.free ? 'Free now' : here.block ? 'Blocked now' : 'In use now'
+  ) : (
+    <>
+      <Text style={styles.num}>{here.free}</Text> of <Text style={styles.num}>{t.count}</Text> {t.unit[1]} free now
+    </>
+  );
   const ticks = [];
   for (let hr = v.open[0]; hr < v.open[1]; hr += 3) ticks.push(hr);
   return (
@@ -257,7 +274,10 @@ function TypeCard({ t }: { t: StationType }) {
           ))}
       </View>
       <Text style={styles.read}>
-        <Text style={styles.readAt}>{sel !== undefined ? `At ${timeLabel(sel)}` : open ? 'Now' : `At ${timeLabel(at[0])}`}</Text>: {parts}
+        <Text style={styles.readAt}>
+          {sel !== undefined ? <>At <Text style={styles.num}>{timeLabel(sel)}</Text></> : open ? 'Now' : <>At <Text style={styles.num}>{timeLabel(at[0])}</Text></>}
+        </Text>
+        : {figs(parts)}
       </Text>
       <View style={styles.cfoot}>
         <Text style={styles.kick}>Walk-ins now</Text>
@@ -304,9 +324,10 @@ const styles = StyleSheet.create({
   free: { backgroundColor: stoneAt(0.07), borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.12) },
   nowline: { position: 'absolute', top: -6, bottom: -6, width: 2, borderRadius: 1, backgroundColor: color.text },
   axis: { height: 14, marginTop: -4 },
-  tick: { position: 'absolute', top: 0, width: 48, textAlign: 'center', fontFamily: font.medium, fontSize: 11, lineHeight: 14, color: color.secondary },
+  tick: { ...figures, position: 'absolute', top: 0, width: 48, textAlign: 'center', fontSize: 11, lineHeight: 14, color: color.secondary },
   read: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
-  readAt: { ...figures, color: color.text },
+  readAt: { fontFamily: font.medium, color: color.text },
+  num: { ...figures }, // a number inside a line: its size and colour are the line's
   cfoot: { flexDirection: 'row', alignItems: 'center', gap: space.small, paddingTop: 4 },
   kick: { flex: 1, fontFamily: font.medium, fontSize: 13, color: color.secondary },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: space.small },
