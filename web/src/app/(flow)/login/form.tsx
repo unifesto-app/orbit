@@ -4,17 +4,19 @@ import { ADULT, ageOn, readContact, readPhone } from "@orbit/contract";
 import { unstable_rethrow, useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Band } from "../../(home)/band";
+import { Disc } from "../../(home)/detail";
 import { useTurnstile } from "../../turnstile";
 import { addEmail, confirm, keepAccount, type Next, type Outcome, type Question, resendCode, sendCode, signUp, verifyCode } from "./actions";
 import styles from "./login.module.css";
 import { DELETED, longDay, sentTo, showPhone } from "./words";
 
 // The app's sign-in steps (app/src/app/login.tsx), as the Console runs them (console/src/app/login/form.tsx), drawn in
-// the Home look (plan F53 W38; boards Login, LoginCode, LoginPhone, Take 1 and State 1, 16 Dec 2026): each step's title
-// and line on the band, its form in one column under it. The send button names WhatsApp or email, the code is six round
-// cells, +91 sits in the WhatsApp field, and "Is this you?" shows a monogram. One field takes a phone number or an
-// email, and the API says which step comes next: new people add a WhatsApp number if they started by email, then About
-// you. Google, Apple and passkeys stay in the app.
+// the Home look (plan F53 W38; boards Login, LoginCode, LoginPhone, Take 1 and State 1, 16 Dec 2026; W39 LoginWhose,
+// LoginAbout, LoginYoung, LoginLink, LoginKeep, States 2–5): each step's title and line on the band, its form in one
+// column under it. The send button names WhatsApp or email, the code is six round cells, +91 sits in the WhatsApp field,
+// and "Is this you?" shows a monogram. One field takes a phone number or an email, and the API says which step comes
+// next: new people add a WhatsApp number if they started by email, then About you. Google, Apple and passkeys stay in
+// the app.
 
 type Step = { at: "start" } | Next | Question;
 
@@ -154,15 +156,13 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
             onNo={() => run(() => confirm(step.ticket, false, next))}
           >
             <div className={styles.who}>
-              <span className={styles.monogram} aria-hidden="true">
-                {step.name.trim().charAt(0)}
-              </span>
+              <Disc name={step.name.trim().charAt(0)} size={64} />
               <p>
                 <strong>{step.name}</strong>
                 <span>On Orbit since {step.since}</span>
               </p>
             </div>
-            <p className={styles.line}>Numbers change hands. If this isn’t your account, start fresh.</p>
+            <p className={styles.hint}>Numbers change hands. If this isn’t your account, start fresh.</p>
           </Choice>
         </Screen>
       );
@@ -183,7 +183,14 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
       );
     case "keep":
       return (
-        <Screen title="Keep your account?" note={`It’s set to be deleted on ${longDay(step.due)}.`}>
+        <Screen
+          title="Keep your account?"
+          note={
+            <>
+              It’s set to be deleted on <span className={styles.day}>{longDay(step.due)}</span>.
+            </>
+          }
+        >
           <Choice yes="Keep my account" no="Not now" busy={busy} alert={alert} onYes={() => run(keepAccount, advance)} onNo={advance} />
         </Screen>
       );
@@ -398,30 +405,45 @@ function About({ name: given, busy, alert, onDone }: { name: string | null; busy
           autoFocus
         />
       </label>
-      <label className={styles.label}>
-        Date of birth
-        <input className={styles.input} type="date" value={dob} onChange={(e) => setDob(e.target.value)} min="1900-01-01" max={max} autoComplete="bday" required />
-      </label>
-      {age !== null && (
-        <p className={styles.line}>{age < ADULT ? "Orbit is for people 18 and over. A host can still add you to their event as a guest." : `You’re ${age}`}</p>
-      )}
-      <p className={styles.line}>
-        By continuing you agree to the{" "}
-        {/* A new tab: the step's token lives only on this page. */}
-        <a href="/terms" target="_blank">
-          Terms
-        </a>{" "}
-        and{" "}
-        <a href="/privacy" target="_blank">
-          Privacy Policy
-        </a>
-        .
-      </p>
-      {alert}
-      <div className={styles.buttons}>
-        <button className="button" disabled={!ok || busy}>
-          Create account
-        </button>
+      {/* The age under the date, outside its label so it isn't the field's name */}
+      <div className={styles.date}>
+        <label className={styles.label}>
+          Date of birth
+          <input className={styles.input} type="date" value={dob} onChange={(e) => setDob(e.target.value)} min="1900-01-01" max={max} autoComplete="bday" required />
+        </label>
+        {age !== null && (
+          <p className={styles.age}>
+            {age < ADULT ? (
+              <>
+                Orbit is for people <span className="num">18</span> and over. A host can still add you to their event as a guest.
+              </>
+            ) : (
+              <>
+                You’re <span className="num">{age}</span>
+              </>
+            )}
+          </p>
+        )}
+      </div>
+      <div className={styles.end}>
+        <p className={styles.terms}>
+          By continuing you agree to the{" "}
+          {/* A new tab: the step's token lives only on this page. */}
+          <a href="/terms" target="_blank">
+            Terms
+          </a>{" "}
+          and{" "}
+          <a href="/privacy" target="_blank">
+            Privacy&nbsp;Policy
+          </a>
+          .
+        </p>
+        {alert}
+        <div className={styles.buttons}>
+          <button className="button" disabled={!ok || busy}>
+            Create account
+          </button>
+        </div>
       </div>
     </form>
   );
