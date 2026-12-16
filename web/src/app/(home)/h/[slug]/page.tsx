@@ -140,13 +140,15 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
         <div className={s.parts}>
           {h.clubs.length > 0 && (
             <Part title="Clubs">
-              <div className={s.clubs}>
+              <ul className={s.clubs}>
                 {h.clubs.map((c) => (
-                  <Link key={c.slug} href={`/h/${c.slug}`} className={`button ${s.club}`}>
-                    {c.name}
-                  </Link>
+                  <li key={c.slug}>
+                    <Link href={`/h/${c.slug}`} className={`button ${s.club}`}>
+                      {c.name}
+                    </Link>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </Part>
           )}
           {about.length > 0 && (
