@@ -67,19 +67,19 @@ async function Body() {
                     <VenueBadge {...v} />
                   </td>
                   <td>{venue ? `${venue.area}, ${host.city}` : host.city}</td>
-                  <td>{venue ? phone(venue.deskPhone) : "–"}</td>
+                  <td className={venue ? "num" : undefined}>{venue ? phone(venue.deskPhone) : "–"}</td>
                   <td>
                     {stations.length === 0 ? (
                       <span className={ui.secondary}>None yet</span>
                     ) : (
                       stations.map((s) => (
                         <div key={s.id} className={s.archived ? ui.secondary : undefined}>
-                          {`${s.name} · ${s.count} ${s.unit} · ${rupees(s.pricePaise)} an hour${s.archived ? " · Archived" : ""}`}
+                          {s.name} · <span className="num">{s.count}</span> {s.unit} · <span className="num">{rupees(s.pricePaise)}</span> an hour{s.archived ? " · Archived" : ""}
                         </div>
                       ))
                     )}
                   </td>
-                  <td>{time(host.createdAt)}</td>
+                  <td className="num">{time(host.createdAt)}</td>
                 </tr>
               );
             })}

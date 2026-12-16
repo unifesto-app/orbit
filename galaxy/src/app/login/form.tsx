@@ -203,7 +203,7 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
         <label className={styles.label}>
           Code
           <input
-            className={`${ui.input} ${styles.input}`}
+            className={`${ui.input} ${styles.input} ${styles.code}`}
             name="code"
             inputMode="numeric"
             autoComplete="one-time-code"

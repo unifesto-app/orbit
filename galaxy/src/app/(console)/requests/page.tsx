@@ -69,9 +69,9 @@ async function Body({ searchParams }: Pick<PageProps<"/requests">, "searchParams
                     </td>
                     <td>{HOST_KINDS[q.host.kind] ?? q.host.kind}</td>
                     <td>{q.host.city}</td>
-                    <td>{q.event ? `${q.event.title}, ${time(q.event.startsAt)}` : <span className={ui.secondary}>Host only</span>}</td>
+                    <td>{q.event ? <>{q.event.title}, <span className="num">{time(q.event.startsAt)}</span></> : <span className={ui.secondary}>Host only</span>}</td>
                     <td>{q.user.name ?? (q.user.phone ? phone(q.user.phone) : q.user.email) ?? "No name yet"}</td>
-                    <td>{time(q.createdAt)}</td>
+                    <td className="num">{time(q.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>

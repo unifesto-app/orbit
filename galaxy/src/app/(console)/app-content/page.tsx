@@ -31,7 +31,14 @@ const when = (iso: string) =>
 function LastSaved({ s }: { s: ContentAdmin["saved"][keyof ContentAdmin["saved"]] }) {
   return (
     <p className={ui.secondary}>
-      {s ? `Last saved ${when(s.at)}${s.by ? ` by ${s.by}` : ""}.` : "Never saved: the app shows what’s below, as it did before App content."}
+      {s ? (
+        <>
+          Last saved <span className="num">{when(s.at)}</span>
+          {s.by ? ` by ${s.by}` : ""}.
+        </>
+      ) : (
+        "Never saved: the app shows what’s below, as it did before App content."
+      )}
     </p>
   );
 }
@@ -129,16 +136,16 @@ async function AskPanel() {
           <thead>
             <tr>
               <th>Day</th>
-              <th>Questions</th>
-              <th>Cost</th>
+              <th className={ui.amount}>Questions</th>
+              <th className={ui.amount}>Cost</th>
             </tr>
           </thead>
           <tbody>
             {days.map((d) => (
               <tr key={d.day}>
-                <td>{new Date(`${d.day}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}</td>
-                <td>{d.asks}</td>
-                <td>{dollars(d.costUsd)}</td>
+                <td className="num">{new Date(`${d.day}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}</td>
+                <td className={`num ${ui.amount}`}>{d.asks}</td>
+                <td className={`num ${ui.amount}`}>{dollars(d.costUsd)}</td>
               </tr>
             ))}
           </tbody>
@@ -156,22 +163,22 @@ async function AskPanel() {
               <th>Question</th>
               <th>Reply</th>
               <th>State</th>
-              <th>Tokens</th>
-              <th>Cost</th>
+              <th className={ui.amount}>Tokens</th>
+              <th className={ui.amount}>Cost</th>
             </tr>
           </thead>
           <tbody>
             {log.map((a, i) => (
               <tr key={i}>
-                <td>{when(a.at)}</td>
+                <td className="num">{when(a.at)}</td>
                 <td>{a.who ?? "No name yet"}</td>
                 <td>{a.question}</td>
                 <td>{a.reply ?? "–"}</td>
                 <td>
                   <Badge tone={STATUS[a.status][1]}>{STATUS[a.status][0]}</Badge>
                 </td>
-                <td>{a.tokens.toLocaleString("en-IN")}</td>
-                <td>{dollars(a.costUsd)}</td>
+                <td className={`num ${ui.amount}`}>{a.tokens.toLocaleString("en-IN")}</td>
+                <td className={`num ${ui.amount}`}>{dollars(a.costUsd)}</td>
               </tr>
             ))}
           </tbody>

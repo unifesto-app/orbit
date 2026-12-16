@@ -53,14 +53,16 @@ async function Event({ params }: Pick<PageProps<"/events/[id]">, "params">) {
         </section>
       )}
       <section className={ui.container}>
-        <h2 className={ui.containerHeader}>Sent ({items.length})</h2>
+        <h2 className={ui.containerHeader}>
+          Sent (<span className="num">{items.length}</span>)
+        </h2>
         <div className={ui.containerBody}>
           {items.length === 0 && <p className={ui.secondary}>Nothing sent yet.</p>}
           {items.map((a) => (
             <div key={a.id} className={styles.sent}>
               <span>{a.text}</span>
               <span className={ui.secondary}>
-                {when(a.createdAt)} · {a.audience === "everyone" ? "Everyone" : "Not checked in"} · {a.reached} reached{a.author ? ` · by ${a.author}` : ""}
+                <span className="num">{when(a.createdAt)}</span> · {a.audience === "everyone" ? "Everyone" : "Not checked in"} · <span className="num">{a.reached}</span> reached{a.author ? ` · by ${a.author}` : ""}
               </span>
             </div>
           ))}

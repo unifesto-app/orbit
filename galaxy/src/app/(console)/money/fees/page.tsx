@@ -56,7 +56,8 @@ async function Body({ searchParams }: Pick<PageProps<"/money/fees">, "searchPara
                 {r.data.hosts.map((h) => (
                   <tr key={h.id}>
                     <td>{h.name}</td>
-                    <td>{PLANS[h.plan]}</td>
+                    {/* The same words, the percentages in Inverter; the select's options below stay plain text. */}
+                    <td>{PLANS[h.plan].split(/(\d+%)/).map((s, i) => (i % 2 ? <span key={i} className="num">{s}</span> : s))}</td>
                     <td>{h.feeIncluded ? "In the price" : "On top"}</td>
                     <td>
                       <Act label="Change" action={setFees} hidden={{ id: h.id }} who="The host's admins are told the new plan">

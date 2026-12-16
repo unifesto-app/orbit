@@ -2,7 +2,7 @@
 
 import { type PmBoard, type PmPriority, PM_CLOSED, PM_STATUSES, type PmStatus, type PmTaskRow } from "@orbit/contract";
 import { useRouter } from "next/navigation";
-import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState } from "react";
+import { Fragment, startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState } from "react";
 import { Alert, Badge, ui } from "../../ui";
 import { moveTask, saveTrack } from "./actions";
 import { TaskDialog } from "./dialog";
@@ -100,7 +100,7 @@ export function Board({ tracks, tasks, staff, teams, today, me }: PmBoard & { to
         </button>
         {tracks.map((t) => (
           <button key={t.key} type="button" className={styles.chip} aria-pressed={track === t.key} onClick={() => setTrack(track === t.key ? null : t.key)}>
-            {t.key} · {t.name} <span className={ui.secondary}>{shown.filter((x) => x.track === t.key && !PM_CLOSED.includes(x.status)).length}</span>
+            {t.key} · {t.name} <span className={`num ${ui.secondary}`}>{shown.filter((x) => x.track === t.key && !PM_CLOSED.includes(x.status)).length}</span>
           </button>
         ))}
       </div>
@@ -162,9 +162,23 @@ export function Board({ tracks, tasks, staff, teams, today, me }: PmBoard & { to
                     )}
                     <div className={styles.cardFoot}>
                       <span className={ui.secondary}>
-                        {[t.priority !== "normal" && PRIORITY_NAMES[t.priority], t.assignee && (t.assignee.name ?? "Unnamed"), t.owner, t.dueDate && `Due ${t.dueDate}`]
+                        {[
+                          t.priority !== "normal" && PRIORITY_NAMES[t.priority],
+                          t.assignee && (t.assignee.name ?? "Unnamed"),
+                          t.owner,
+                          t.dueDate && (
+                            <>
+                              Due <span className="num">{t.dueDate}</span>
+                            </>
+                          ),
+                        ]
                           .filter(Boolean)
-                          .join(" · ")}
+                          .map((part, i) => (
+                            <Fragment key={i}>
+                              {i > 0 && " · "}
+                              {part}
+                            </Fragment>
+                          ))}
                         {t.dueDate && t.dueDate < today && !PM_CLOSED.includes(t.status) && <Badge tone="error">Overdue</Badge>}
                       </span>
                       <select className={styles.status} value={t.status} aria-label={`Status of ${t.key}`} onChange={(e) => change(t.key, e.target.value as PmStatus)}>

@@ -67,11 +67,11 @@ async function Body() {
                     <Badge tone={STATUS[b.status][1]}>{STATUS[b.status][0]}</Badge>
                   </td>
                   <td>
-                    {b.sent} of {b.audienceCount}
+                    <span className="num">{b.sent}</span> of <span className="num">{b.audienceCount}</span>
                   </td>
                   <td>{b.author.name ?? "–"}</td>
                   <td>{b.confirmer ? (b.confirmer.name ?? "–") : b.autoSent ? "Sent after the 24 h wait" : "–"}</td>
-                  <td>{time(b.createdAt)}</td>
+                  <td className="num">{time(b.createdAt)}</td>
                 </tr>
               ))}
             </tbody>

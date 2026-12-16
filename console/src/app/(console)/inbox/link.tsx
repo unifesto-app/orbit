@@ -34,7 +34,7 @@ export function InboxLink({ className }: { className: string }) {
   return (
     <Link href="/inbox" className={className} aria-label={b ? `Inbox, ${n} unread` : undefined}>
       Inbox
-      {b && <span className={styles.count}>{b}</span>}
+      {b && <span className={`num ${styles.count}`}>{b}</span>}
     </Link>
   );
 }

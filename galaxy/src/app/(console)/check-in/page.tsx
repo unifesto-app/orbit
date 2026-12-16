@@ -39,9 +39,9 @@ async function Body({ searchParams }: Pick<PageProps<"/check-in">, "searchParams
               <th>Event</th>
               <th>Host</th>
               <th>Starts</th>
-              <th>Booked</th>
-              <th>In</th>
-              <th>Rate</th>
+              <th className={ui.amount}>Booked</th>
+              <th className={ui.amount}>In</th>
+              <th className={ui.amount}>Rate</th>
             </tr>
           </thead>
           <tbody>
@@ -53,10 +53,10 @@ async function Body({ searchParams }: Pick<PageProps<"/check-in">, "searchParams
                   </Link>
                 </td>
                 <td>{e.hostName}</td>
-                <td>{time(e.startsAt)}</td>
-                <td>{e.booked}</td>
-                <td>{e.in}</td>
-                <td>{rate(e.booked, e.in)}</td>
+                <td className="num">{time(e.startsAt)}</td>
+                <td className={`num ${ui.amount}`}>{e.booked}</td>
+                <td className={`num ${ui.amount}`}>{e.in}</td>
+                <td className={`num ${ui.amount}`}>{rate(e.booked, e.in)}</td>
               </tr>
             ))}
           </tbody>

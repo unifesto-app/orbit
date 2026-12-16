@@ -76,21 +76,21 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
             [
               "Status",
               p.suspended ? (
-                <Badge tone="error">{p.suspendedUntil ? `Suspended until ${day(p.suspendedUntil)}` : "Closed for good"}</Badge>
+                <Badge tone="error">{p.suspendedUntil ? <>Suspended until <span className="num">{day(p.suspendedUntil)}</span></> : "Closed for good"}</Badge>
               ) : (
                 <Badge tone="success">Active</Badge>
               ),
             ],
             ...(p.review ? [["Account", <Badge key="rv" tone="info">Review account: for App Store and Play reviewers, not a real person</Badge>] as [string, ReactNode]] : []),
-            ["Phone", p.phone && <>{phone(p.phone)} {verified(p.phoneVerified)}</>],
+            ["Phone", p.phone && <><span className="num">{phone(p.phone)}</span> {verified(p.phoneVerified)}</>],
             ["Email", p.email && <>{p.email} {verified(p.emailVerified)}</>],
-            ["Date of birth", p.dob && day(p.dob)],
+            ["Date of birth", p.dob && <span key="b" className="num">{day(p.dob)}</span>],
             ["Gender", p.gender],
-            ...(p.waitlistedAt ? [["Waitlist", `On the waitlist since ${day(p.waitlistedAt)}`] as [string, string]] : []),
+            ...(p.waitlistedAt ? [["Waitlist", <>On the waitlist since <span className="num">{day(p.waitlistedAt)}</span></>] as [string, ReactNode]] : []),
             ...(p.staff ? [["Staff access", p.owner ? "Platform owner" : p.staff.length ? describePages(p.staff) : "None"] as [string, string]] : []),
             ...(p.suspensionReason ? [["Suspended for", p.suspensionReason] as [string, string]] : []),
-            ...(p.roomBarredAt ? [["Rooms", <Badge key="r" tone="error">{`Barred from rooms since ${day(p.roomBarredAt)}`}</Badge>] as [string, ReactNode]] : []),
-            ...(p.deletionDue ? [["Deletion", <Badge key="d" tone="warning">{`Deletes on ${day(p.deletionDue)} unless they keep the account`}</Badge>] as [string, ReactNode]] : []),
+            ...(p.roomBarredAt ? [["Rooms", <Badge key="r" tone="error">Barred from rooms since <span className="num">{day(p.roomBarredAt)}</span></Badge>] as [string, ReactNode]] : []),
+            ...(p.deletionDue ? [["Deletion", <Badge key="d" tone="warning">Deletes on <span className="num">{day(p.deletionDue)}</span> unless they keep the account</Badge>] as [string, ReactNode]] : []),
           ]}
         />
       </Container>
@@ -149,8 +149,8 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
                 <tr key={d.since + d.name}>
                   <td>{d.name}</td>
                   <td>{d.client === "app" ? "App" : "Web"}</td>
-                  <td>{day(d.since)}</td>
-                  <td>{time(d.lastActive)}</td>
+                  <td className="num">{day(d.since)}</td>
+                  <td className="num">{time(d.lastActive)}</td>
                 </tr>
               ))}
             </tbody>
@@ -177,7 +177,7 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
                   <td>{DID[h.action] ?? h.action}</td>
                   <td>{h.by ?? "No name yet"}</td>
                   <td>{h.reason ?? "–"}</td>
-                  <td>{time(h.at)}</td>
+                  <td className="num">{time(h.at)}</td>
                 </tr>
               ))}
             </tbody>

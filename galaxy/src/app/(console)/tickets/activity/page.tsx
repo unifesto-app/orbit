@@ -43,7 +43,7 @@ async function List() {
           <tbody>
             {r.data.map((a) => (
               <tr key={a.id}>
-                <td>{when(a.at)}</td>
+                <td className="num">{when(a.at)}</td>
                 <td>{a.actor}</td>
                 <td className={styles.message}>{a.message}</td>
               </tr>

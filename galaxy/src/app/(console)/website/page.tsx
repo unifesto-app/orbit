@@ -65,7 +65,9 @@ async function Body() {
         </Card>
         <Card title="Visitors today">
           <Big value={n(t.today.visitors)} />
-          <p className={d.sub}>{count(t.today.views, "page view", "page views")} so far</p>
+          <p className={d.sub}>
+            <span className="num">{n(t.today.views)}</span> {t.today.views === 1 ? "page view" : "page views"} so far
+          </p>
         </Card>
         <Card title="Time on a page">
           <Small value={secs(t.seconds)} />
@@ -74,7 +76,15 @@ async function Body() {
 
         <Card title="Visitors a day" className={d.wide}>
           <DayArea days={t.days.map((x) => ({ day: x.day, count: x.visitors }))} series="Visitors" />
-          <Note lead={`Logged since ${day(t.since)}.`}>Visits from browsers that block the log aren&apos;t counted here.</Note>
+          <Note
+            lead={
+              <>
+                Logged since <span className="num">{day(t.since)}</span>.
+              </>
+            }
+          >
+            Visits from browsers that block the log aren&apos;t counted here.
+          </Note>
         </Card>
         <Card title="Where visitors came from">
           <Rows data={t.sources.map((s) => ({ name: s.name, count: s.visitors }))} of={t.visitors} />
@@ -82,7 +92,21 @@ async function Body() {
         </Card>
 
         <Card title="Pages" className={d.wide}>
-          <Rows data={t.pages.map((p) => ({ name: p.name, count: p.views, value: `${count(p.views, "view", "views")} · ${count(p.visitors, "visitor", "visitors")} · ${secs(p.seconds)}` }))} />
+          <Rows
+            data={t.pages.map((p) => ({
+              name: p.name,
+              count: p.views,
+              value: (
+                <>
+                  {n(p.views)}
+                  <span className={d.words}> {p.views === 1 ? "view" : "views"} · </span>
+                  {n(p.visitors)}
+                  <span className={d.words}> {p.visitors === 1 ? "visitor" : "visitors"} · </span>
+                  {secs(p.seconds)}
+                </>
+              ),
+            }))}
+          />
           <Note>Time is the median a view, counting only while the page was on screen.</Note>
         </Card>
         <Card title="Speed">

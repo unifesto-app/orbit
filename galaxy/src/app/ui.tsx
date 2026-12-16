@@ -4,7 +4,7 @@ import ui from "./ui.module.css";
 
 export { ui };
 
-export function PageHeader({ title, count, description }: { title: string; count?: number; description?: string }) {
+export function PageHeader({ title, count, description }: { title: string; count?: number; description?: ReactNode }) {
   return (
     <header className={ui.pageHeader}>
       <h1 className={ui.h1}>
@@ -78,7 +78,7 @@ export function Pages({ path, total, page, pageSize }: { path: string; total: nu
         </Link>
       )}
       <span className={ui.secondary}>
-        Page {page} of {last}
+        Page <span className="num">{page}</span> of <span className="num">{last}</span>
       </span>
       {page < last && (
         <Link className={ui.btn} href={`${path}${sep}page=${page + 1}`} prefetch={false}>

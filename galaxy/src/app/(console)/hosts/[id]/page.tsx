@@ -56,10 +56,10 @@ async function Host({ params }: Pick<PageProps<"/hosts/[id]">, "params">) {
         <Pairs
           pairs={[
             ["Status", <HostStatus key="s" status={h.status} />],
-            ["Verified", h.verified ? <Badge tone="info">Since {day(h.verified.at)}</Badge> : "No"],
+            ["Verified", h.verified ? <Badge tone="info">Since <span className="num">{day(h.verified.at)}</span></Badge> : "No"],
             ["Kind", HOST_KINDS[h.kind] ?? h.kind],
             ["City", h.city],
-            ["Followers", h.followers.toLocaleString("en-IN")],
+            ["Followers", <span key="f" className="num">{h.followers.toLocaleString("en-IN")}</span>],
             ["Visibility", h.visibility === "public" ? "Public" : "Private"],
             ["Website", h.website],
             ["Parent", h.parent ? <Link href={`/hosts/${h.parent.id}`} prefetch={false}>{h.parent.name}</Link> : null],
@@ -137,7 +137,7 @@ function Agreement({ a }: { a: NonNullable<HostFile["agreement"]> }) {
   return (
     <>
       <Badge tone={a.current ? "success" : "warning"}>
-        Version {a.signed.version}, signed {day(a.signed.at)}
+        Version <span className="num">{a.signed.version}</span>, signed <span className="num">{day(a.signed.at)}</span>
         {!a.current && ", a newer version needs signing"}
       </Badge>{" "}
       {/* A file, not a page: no prefetch, and each download is in the audit log. */}

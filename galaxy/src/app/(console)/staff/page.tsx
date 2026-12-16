@@ -149,7 +149,7 @@ async function List() {
                   <td>{i.invitedBy.id === self ? "You" : (i.invitedBy.name ?? "Someone")}</td>
                   <td>
                     {INVITE_STATE[i.state]}
-                    {(i.state === "invited" || i.state === "accepted") && <span className={ui.secondary}> until {day(i.expiresAt)}</span>}
+                    {(i.state === "invited" || i.state === "accepted") && <span className={ui.secondary}> until <span className="num">{day(i.expiresAt)}</span></span>}
                   </td>
                   <td>
                     {(i.state === "invited" || i.state === "accepted") && i.user?.id !== self && (
@@ -226,7 +226,7 @@ async function List() {
                     {g.status === "waitingConfirm" ? (
                       <Badge tone="info">Waiting to be confirmed</Badge>
                     ) : (
-                      <Badge tone="warning">Starts {g.startsAt ? day(g.startsAt) : "later"}</Badge>
+                      <Badge tone="warning">Starts {g.startsAt ? <span className="num">{day(g.startsAt)}</span> : "later"}</Badge>
                     )}
                   </td>
                   <td>
@@ -258,7 +258,7 @@ async function List() {
               {grants.map((g) => (
                 <tr key={g.id}>
                   <td>{g.userId === self ? "You" : (g.name ?? "No name yet")}</td>
-                  <td>{g.startsAt ? day(g.startsAt) : "–"}</td>
+                  <td className="num">{g.startsAt ? day(g.startsAt) : "–"}</td>
                   <td>{g.userId !== self && <Act label="Take away" action={endGrant} hidden={{ id: g.id }} who="They and everyone with Staff see this" />}</td>
                 </tr>
               ))}

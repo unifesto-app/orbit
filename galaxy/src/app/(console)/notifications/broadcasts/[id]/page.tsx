@@ -46,10 +46,25 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
             ["Type", TYPES[b.type]],
             ["To", segmentName(b.segment)],
             ["Channels", channelNames(b)],
-            ["Audience", `${b.audienceCount.toLocaleString("en-IN")} people when written`],
-            ["Progress", `${b.sent.toLocaleString("en-IN")} sent, ${b.failed.toLocaleString("en-IN")} failed`],
-            ["Send", b.sendAt ? time(b.sendAt) : "Once confirmed"],
-            ["Written by", `${b.author.name ?? "–"}, ${time(b.createdAt)}`],
+            [
+              "Audience",
+              <>
+                <span className="num">{b.audienceCount.toLocaleString("en-IN")}</span> people when written
+              </>,
+            ],
+            [
+              "Progress",
+              <>
+                <span className="num">{b.sent.toLocaleString("en-IN")}</span> sent, <span className="num">{b.failed.toLocaleString("en-IN")}</span> failed
+              </>,
+            ],
+            ["Send", b.sendAt ? <span key="s" className="num">{time(b.sendAt)}</span> : "Once confirmed"],
+            [
+              "Written by",
+              <>
+                {b.author.name ?? "–"}, <span className="num">{time(b.createdAt)}</span>
+              </>,
+            ],
             ["Confirmed by", b.confirmer ? (b.confirmer.name ?? "–") : b.autoSent ? "Sent after the 24 h wait" : "–"],
             ...(b.reason ? ([["Why cancelled", b.reason]] as [string, string][]) : []),
           ]}

@@ -104,7 +104,7 @@ function Switch({ kind, channel, off, can }: { kind: string; channel: Channel; o
       {off ? <Badge tone="error">Off</Badge> : <Badge tone="success">On</Badge>}
       {off && (
         <span className={ui.secondary} title={off.reason}>
-          {off.by ?? "Staff"}, {time(off.at)}
+          {off.by ?? "Staff"}, <span className="num">{time(off.at)}</span>
         </span>
       )}
       {can && (

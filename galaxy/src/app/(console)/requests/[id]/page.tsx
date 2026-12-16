@@ -38,10 +38,10 @@ async function Request({ params }: Pick<PageProps<"/requests/[id]">, "params">) 
   const pairs: [string, ReactNode][] = [
     ["Status", <RequestBadge key="s" status={q.status} />],
     ["Sent by", people ? <Link href={`/users/${q.user.id}`} prefetch={false}>{name}</Link> : name],
-    ["Phone", q.user.phone && phone(q.user.phone)],
+    ["Phone", q.user.phone && <span key="p" className="num">{phone(q.user.phone)}</span>],
     ["Email", q.user.email],
-    ["Last changed", time(q.updatedAt)],
-    ["Answered", q.decidedAt && time(q.decidedAt)],
+    ["Last changed", <span key="c" className="num">{time(q.updatedAt)}</span>],
+    ["Answered", q.decidedAt && <span key="a" className="num">{time(q.decidedAt)}</span>],
   ];
   if (q.note) pairs.push(["Reason given", q.note]);
   // No prefetch: opening a host's page is written to the audit log.
@@ -72,10 +72,10 @@ async function Request({ params }: Pick<PageProps<"/requests/[id]">, "params">) 
             pairs={[
               ["Title", e.title],
               ["Category", categories.find((c) => c.slug === e.category)?.label ?? e.category],
-              ["Starts", time(e.startsAt)],
+              ["Starts", <span key="s" className="num">{time(e.startsAt)}</span>],
               ["Venue", e.venue],
               ["Tickets", e.paid ? "Paid" : "Free"],
-              ["Expected size", e.expectedSize?.toLocaleString("en-IN")],
+              ["Expected size", e.expectedSize == null ? null : <span key="x" className="num">{e.expectedSize.toLocaleString("en-IN")}</span>],
             ]}
           />
         ) : (

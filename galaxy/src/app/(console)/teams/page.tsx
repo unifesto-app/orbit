@@ -83,7 +83,7 @@ async function List({ searchParams }: Pick<PageProps<"/teams">, "searchParams">)
                   {roleOf(s)}
                   {s.owner && ", Owner"}
                 </td>
-                <td>{day(s.since)}</td>
+                <td className="num">{day(s.since)}</td>
                 <td>
                   <HostStatus status={s.status} />
                 </td>

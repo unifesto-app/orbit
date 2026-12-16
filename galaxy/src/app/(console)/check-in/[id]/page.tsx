@@ -28,17 +28,24 @@ async function Body({ params }: Pick<PageProps<"/check-in/[id]">, "params">) {
 
   return (
     <div className={ui.page}>
-      <PageHeader title={e.title} description={`${e.hostName}, ${time(e.startsAt)}`} />
+      <PageHeader
+        title={e.title}
+        description={
+          <>
+            {e.hostName}, <span className="num">{time(e.startsAt)}</span>
+          </>
+        }
+      />
 
       <Container title="Door">
         <Pairs
           pairs={[
             // No prefetch: opening a host's page is written to the audit log.
             ["Host", <PageLink key="h" page="hosts" href={`/hosts/${e.hostId}`}>{e.hostName}</PageLink>],
-            ["Starts", time(e.startsAt)],
-            ["Ends", time(e.endsAt)],
-            ["Booked", String(e.booked)],
-            ["In", String(e.in)],
+            ["Starts", <span key="s" className="num">{time(e.startsAt)}</span>],
+            ["Ends", <span key="e" className="num">{time(e.endsAt)}</span>],
+            ["Booked", <span key="b" className="num">{String(e.booked)}</span>],
+            ["In", <span key="i" className="num">{String(e.in)}</span>],
           ]}
         />
       </Container>
@@ -62,9 +69,9 @@ async function Body({ params }: Pick<PageProps<"/check-in/[id]">, "params">) {
                 <tr key={g.id}>
                   <td>{g.name ?? "No name yet"}</td>
                   <td>
-                    {g.admitted} of {g.quantity}
+                    <span className="num">{g.admitted}</span> of <span className="num">{g.quantity}</span>
                   </td>
-                  <td>{g.checkedInAt && time(g.checkedInAt)}</td>
+                  <td className="num">{g.checkedInAt && time(g.checkedInAt)}</td>
                   <td>{g.by ?? ""}</td>
                   <td>
                     <Act label="Undo" action={undoCheckIn} hidden={{ id: g.id, from: String(g.admitted) }} who="Staff see this; the host doesn't">

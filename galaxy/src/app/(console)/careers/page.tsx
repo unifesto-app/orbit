@@ -52,8 +52,8 @@ async function List() {
               <th>Team</th>
               <th>Where</th>
               <th>Status</th>
-              <th>Applications</th>
-              <th>New</th>
+              <th className={ui.amount}>Applications</th>
+              <th className={ui.amount}>New</th>
               <th>Updated</th>
             </tr>
           </thead>
@@ -68,9 +68,9 @@ async function List() {
                 <td>
                   <Badge tone={TONE[o.status]}>{OPENING_STATUSES[o.status]}</Badge>
                 </td>
-                <td>{o.applications}</td>
-                <td>{o.fresh || "–"}</td>
-                <td>{day(o.updatedAt)}</td>
+                <td className={`num ${ui.amount}`}>{o.applications}</td>
+                <td className={`num ${ui.amount}`}>{o.fresh || "–"}</td>
+                <td className="num">{day(o.updatedAt)}</td>
               </tr>
             ))}
           </tbody>

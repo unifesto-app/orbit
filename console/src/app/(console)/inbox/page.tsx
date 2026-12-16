@@ -34,7 +34,15 @@ async function Messages({ searchParams }: Pick<PageProps<"/inbox">, "searchParam
     <>
       <section className={ui.container}>
         <div className={styles.head}>
-          <h2 className={ui.containerHeader}>Messages{r.ok && r.data.unread > 0 ? ` (${r.data.unread} unread)` : ""}</h2>
+          <h2 className={ui.containerHeader}>
+            Messages
+            {r.ok && r.data.unread > 0 && (
+              <>
+                {" "}
+                (<span className="num">{r.data.unread}</span> unread)
+              </>
+            )}
+          </h2>
           {r.ok && r.data.unread > 0 && <MarkAll />}
         </div>
         <div className={ui.containerBody}>
@@ -51,7 +59,7 @@ async function Messages({ searchParams }: Pick<PageProps<"/inbox">, "searchParam
                     <div className={styles.line}>
                       <span className={styles.from}>{m.from}</span>
                       <span className={ui.secondary}>{kindLabel(m.kind)}</span>
-                      <time className={`${ui.secondary} ${styles.time}`} dateTime={m.at}>
+                      <time className={`num ${ui.secondary} ${styles.time}`} dateTime={m.at}>
                         {whenLabel(m.at)}
                       </time>
                     </div>

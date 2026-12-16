@@ -55,9 +55,11 @@ async function Body() {
                   <td>{h.venue}</td>
                   <td>{h.station}</td>
                   <td>{h.person ?? "No name yet"}</td>
-                  <td>{time(h.start)}</td>
-                  <td>{h.count}</td>
-                  <td>{h.minutesLeft} min</td>
+                  <td className="num">{time(h.start)}</td>
+                  <td className="num">{h.count}</td>
+                  <td>
+                    <span className="num">{h.minutesLeft}</span> min
+                  </td>
                   <td>
                     <Act label="Release" action={releaseHold} hidden={{ id: h.id }} who="Staff see this; the player doesn't" />
                   </td>
@@ -89,11 +91,17 @@ async function Body() {
                   <td>{a.venue}</td>
                   <td>{a.station}</td>
                   <td>{a.person ?? "No name yet"}</td>
-                  <td>{time(a.start)}</td>
-                  <td>{a.count}</td>
-                  <td>{time(a.createdAt)}</td>
+                  <td className="num">{time(a.start)}</td>
+                  <td className="num">{a.count}</td>
+                  <td className="num">{time(a.createdAt)}</td>
                   <td>
-                    <Badge tone={STATES[a.state][1]}>{a.sentAt ? `${STATES.sent[0]} ${time(a.sentAt)}` : STATES[a.state][0]}</Badge>
+                    <Badge tone={STATES[a.state][1]}>{a.sentAt ? (
+                        <>
+                          {STATES.sent[0]} <span className="num">{time(a.sentAt)}</span>
+                        </>
+                      ) : (
+                        STATES[a.state][0]
+                      )}</Badge>
                   </td>
                 </tr>
               ))}

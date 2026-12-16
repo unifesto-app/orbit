@@ -46,9 +46,12 @@
   font-weight: var(--font-weight-heading);
 }
 
+/* A count after a title, "(12)": a number, so Inverter with tabular figures (owner, 16 Dec 2026). */
 .counter {
   color: var(--color-text-heading-secondary);
-  font-weight: 400;
+  font-family: var(--font-family-num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .containerBody {
