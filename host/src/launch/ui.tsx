@@ -4,7 +4,7 @@
 // glowing from the top of a tab.
 // ponytail: Station has its own parts (host/src/station/ui.tsx); pull the shared ones into one host kit once both land.
 import { DARK_TINT, Glass } from '@orbit/mobile/glass';
-import { color, font, radius, space, stoneAt } from '@orbit/mobile/theme';
+import { color, figures, font, radius, space, stoneAt } from '@orbit/mobile/theme';
 import { router } from 'expo-router';
 import { Children, Fragment, type ReactNode } from 'react';
 import { Image, type ImageSourcePropType, Pressable, type StyleProp, StyleSheet, Text, TextInput, type TextInputProps, View, type ViewStyle } from 'react-native';
@@ -308,7 +308,7 @@ export const styles = StyleSheet.create({
   input: { height: 44, paddingHorizontal: 16, borderRadius: 22, justifyContent: 'center', overflow: 'hidden' },
   codeBox: { height: 56, paddingHorizontal: 16, borderRadius: 28, justifyContent: 'center', overflow: 'hidden' },
   inputText: { height: '100%', fontFamily: font.text, fontSize: 15, color: color.text },
-  codeText: { fontFamily: font.price, fontSize: 24, letterSpacing: 12, textAlign: 'center' },
+  codeText: { ...figures, fontSize: 24, letterSpacing: 12, textAlign: 'center' },
   row: { minHeight: 28, flexDirection: 'row', alignItems: 'center', gap: space.small },
   label: { flex: 1, fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
   lines2: { flex: 1, gap: 2 }, // a label and its note

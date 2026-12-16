@@ -19,7 +19,7 @@ import type { Result } from '@orbit/mobile/api';
 import { DARK_TINT as DARK, Glass, useAccessibility } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
-import { color, font, groundAt, space, stoneAt } from '@orbit/mobile/theme';
+import { color, figures, font, groundAt, space, stoneAt } from '@orbit/mobile/theme';
 import { functional } from '@orbit/tokens';
 import { type BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
@@ -464,7 +464,7 @@ const styles = StyleSheet.create({
   findAt: { position: 'absolute', alignSelf: 'center' },
   findPill: { height: 52, paddingLeft: 18, paddingRight: 24, borderRadius: 26, flexDirection: 'row', alignItems: 'center', gap: space.small, overflow: 'hidden' },
   findMark: { width: 18, height: 18, tintColor: color.text },
-  findText: { fontFamily: font.price, fontSize: 14, color: color.text },
+  findText: { fontFamily: font.label, fontSize: 14, color: color.text },
   card: { position: 'absolute', left: 8, right: 8, zIndex: 3, borderRadius: 38, overflow: 'hidden', paddingTop: 26, paddingHorizontal: 20, gap: space.small, borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.24) },
   cardShade: { backgroundColor: groundAt(0.74) },
   glow: { position: 'absolute', left: '-10%', right: '-10%', top: -150, height: 260, opacity: 0.42 },
@@ -475,7 +475,7 @@ const styles = StyleSheet.create({
   askRow: { marginTop: 6, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   askLabel: { fontFamily: font.medium, fontSize: 13, color: color.secondary },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: space.small },
-  count: { minWidth: 18, textAlign: 'center', fontFamily: font.title, fontSize: 15, color: color.text, fontVariant: ['tabular-nums'] },
+  count: { minWidth: 18, textAlign: 'center', ...figures, fontSize: 15, color: color.text },
   actions: { marginTop: 10, flexDirection: 'row', gap: space.small },
   find: { position: 'absolute', left: 8, right: 8, bottom: 0, zIndex: 3, borderTopLeftRadius: 38, borderTopRightRadius: 38, overflow: 'hidden', paddingTop: 22, paddingHorizontal: 20, gap: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.24) },
   findHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },

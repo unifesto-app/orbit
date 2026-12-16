@@ -1,7 +1,7 @@
 // Orbit HQ's parts, copied from Event Partner's (host/src/launch/ui.tsx): frosted pills for every button, glass fields,
 // outlined Charcoal cards of text rows between hairlines, never icons (a > on a row that opens is the one mark).
 import { DARK_TINT, Glass } from '@orbit/mobile/glass';
-import { color, font, space, stoneAt } from '@orbit/mobile/theme';
+import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { Children, Fragment, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -184,7 +184,7 @@ export const styles = StyleSheet.create({
   up: { backgroundColor: color.accent },
   down: { backgroundColor: color.love },
   flat: { backgroundColor: color.raised },
-  changeText: { fontFamily: font.price, fontSize: 12, lineHeight: 16, color: color.onAccent },
+  changeText: { ...figures, fontSize: 12, lineHeight: 16, color: color.onAccent },
   flatText: { color: color.text },
   pagePill: { height: 40, paddingHorizontal: 16, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' },
   pagePillCount: { fontFamily: font.title, fontSize: 14, color: color.text },
@@ -202,7 +202,7 @@ export const styles = StyleSheet.create({
   input: { height: 44, paddingHorizontal: 16, borderRadius: 22, justifyContent: 'center', overflow: 'hidden' },
   codeBox: { height: 56, paddingHorizontal: 16, borderRadius: 28, justifyContent: 'center', overflow: 'hidden' },
   inputText: { height: '100%', fontFamily: font.text, fontSize: 15, color: color.text },
-  codeText: { fontFamily: font.price, fontSize: 24, letterSpacing: 12, textAlign: 'center' },
+  codeText: { ...figures, fontSize: 24, letterSpacing: 12, textAlign: 'center' },
   row: { minHeight: 28, flexDirection: 'row', alignItems: 'center', gap: space.small },
   label: { flex: 1, fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
   note: { marginTop: space.small, marginHorizontal: layout.side, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },

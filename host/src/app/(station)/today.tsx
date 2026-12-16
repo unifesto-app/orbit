@@ -9,7 +9,7 @@
 // The words name the things (PCs, pitches, courts), never "stations": Station is the app's name.
 import { OrbitSays } from '@orbit/mobile/orbitSays';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
-import { color, font, space, stoneAt } from '@orbit/mobile/theme';
+import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { type ReactElement, useCallback, useEffect, useState } from 'react';
 import { AppState, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -305,10 +305,10 @@ const styles = StyleSheet.create({
   nowline: { position: 'absolute', top: -6, bottom: -6, width: 2, borderRadius: 1, backgroundColor: color.text },
   axis: { height: 14, marginTop: -4 },
   tick: { position: 'absolute', top: 0, width: 48, textAlign: 'center', fontFamily: font.medium, fontSize: 11, lineHeight: 14, color: color.secondary },
-  read: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary, fontVariant: ['tabular-nums'] },
+  read: { ...figures, fontSize: 13, lineHeight: 18, color: color.secondary },
   readAt: { fontFamily: font.medium, color: color.text },
   cfoot: { flexDirection: 'row', alignItems: 'center', gap: space.small, paddingTop: 4 },
   kick: { flex: 1, fontFamily: font.medium, fontSize: 13, color: color.secondary },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: space.small },
-  count: { minWidth: 18, textAlign: 'center', fontFamily: font.title, fontSize: 15, color: color.text, fontVariant: ['tabular-nums'] },
+  count: { minWidth: 18, textAlign: 'center', ...figures, fontSize: 15, color: color.text },
 });

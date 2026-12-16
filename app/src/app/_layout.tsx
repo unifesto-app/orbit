@@ -54,6 +54,7 @@ function RootLayout() {
     DMSans_500Medium,
     DMSans_600SemiBold,
     Sacramento_400Regular,
+    'Inverter-Bold': require('@orbit/tokens/fonts/Inverter-Bold.otf'), // numbers: `figures` in the theme
   });
   // On a font load error, carry on with the system font rather than a stuck splash.
   const ready = loaded || !!error;

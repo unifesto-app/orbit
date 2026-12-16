@@ -10,7 +10,7 @@
 import { allCities, categories, type EventRequest, HOST_KINDS, type RequestStatus, popularCities, searchCities } from '@orbit/contract';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
-import { color, font, space, stoneAt } from '@orbit/mobile/theme';
+import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, BackHandler, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -618,9 +618,9 @@ export const s = StyleSheet.create({
   weekday: { height: 20, fontFamily: font.medium, fontSize: 11, color: color.secondary, textAlign: 'center' },
   dayDisc: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   dayOn: { backgroundColor: color.accent }, // the picked day: a Sage disc, its number in Charcoal
-  dayText: { fontFamily: font.text, fontSize: 14, color: color.text },
+  dayText: { ...figures, fontSize: 14, color: color.text },
   dayPast: { color: stoneAt(0.3) },
-  dayTextOn: { fontFamily: font.price, color: color.onAccent },
+  dayTextOn: { color: color.onAccent },
   times: { paddingHorizontal: 20, gap: space.small },
   pickDay: { marginHorizontal: 20, fontFamily: font.text, fontSize: 13, color: color.secondary },
   done: { marginTop: 22, marginHorizontal: 20 },

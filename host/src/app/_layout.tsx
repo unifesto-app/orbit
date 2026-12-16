@@ -24,7 +24,7 @@ const SHEET = {
 } as const;
 
 export default function Layout() {
-  const [loaded, error] = useFonts({ Sacramento_400Regular, DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold });
+  const [loaded, error] = useFonts({ Sacramento_400Regular, DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, 'Inverter-Bold': require('@orbit/tokens/fonts/Inverter-Bold.otf') });
   // Every host app signs in: signed out it shows Sign in. Signed in, Event Partner shows its tabs on a host the account is
   // an Admin of (welcome with none), Station its tabs, Crew its name (index) until its own screens come.
   const session = useSession();

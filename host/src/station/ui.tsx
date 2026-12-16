@@ -3,7 +3,7 @@
 // chips, and the short sheet on the glass with its X.
 import { Glass } from '@orbit/mobile/glass';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
-import { color, font, groundAt, space, stoneAt } from '@orbit/mobile/theme';
+import { color, figures, font, groundAt, space, stoneAt } from '@orbit/mobile/theme';
 import { router } from 'expo-router';
 import type { ComponentProps, ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -158,7 +158,7 @@ export const styles = StyleSheet.create({
   round: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   glyph: { fontFamily: font.title, fontSize: 19, lineHeight: 22, color: color.text },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: space.small },
-  count: { minWidth: 18, textAlign: 'center', fontFamily: font.title, fontSize: 15, color: color.text, fontVariant: ['tabular-nums'] },
+  count: { minWidth: 18, textAlign: 'center', ...figures, fontSize: 15, color: color.text },
   chip: { height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.24) },
   chipOn: { backgroundColor: stoneAt(0.16), borderColor: stoneAt(0.5) },
   chipText: { fontFamily: font.medium, fontSize: 14, color: color.text },

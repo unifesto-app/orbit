@@ -33,7 +33,7 @@ import { usePromoted } from './content';
 import { eventLabel } from './labels';
 import { OrbitSays } from './orbitSays';
 import { eventStatus, isNews, rowTag, seatsLine, type Status } from './status';
-import { around, color, font, groundAt, radius, rim, space, stoneAt } from './theme';
+import { around, color, figures, font, groundAt, radius, rim, space, stoneAt } from './theme';
 
 export const SEAT = 48; // the 1:1 square on a seat card's top rim
 // Every card's corners nest outward from its contents' corner (owner, 15 Nov 2026: "Inner Radius = Outer Radius -
@@ -788,7 +788,7 @@ const styles = StyleSheet.create({
   foundLines: { justifyContent: 'center', gap: 4 },
   kick: { fontFamily: font.medium, fontSize: 12, color: color.secondary },
   side: { alignItems: 'flex-end', justifyContent: 'space-between' },
-  sidePrice: { paddingTop: 2, fontFamily: font.price, fontSize: 15, color: color.text },
+  sidePrice: { paddingTop: 2, ...figures, fontSize: 15, color: color.text },
   statusLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   shrink: { flexShrink: 1 },
   hostRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -805,7 +805,7 @@ const styles = StyleSheet.create({
   // Circles (owner, 15 Nov 2026: "circle for love and user profile"), the two exceptions to the one corner.
   rowGlass: { width: 36, height: 36, borderCurve: 'continuous', borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   priceRow: { marginTop: 2, flexDirection: 'row', alignItems: 'baseline', gap: 10 },
-  price: { fontFamily: font.price, fontSize: 15, color: color.text },
+  price: { ...figures, fontSize: 15, color: color.text },
   poster: { overflow: 'hidden' },
   monogram: { alignItems: 'center', justifyContent: 'center' },
   monogramText: { fontFamily: font.headline },

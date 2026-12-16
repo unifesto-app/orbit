@@ -32,7 +32,7 @@ import { bookAction, eventStatus } from '../../status';
 import { api, needsAccount, setFollowing, setInterests, skipInterests, useLoved, useTickets, useTicketsOnFocus, useViewer } from '../../session';
 import { thanksOf } from '../../tickets';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
-import { around, color, font, radius, rim, space, stoneAt } from '../../theme';
+import { around, color, figures, font, radius, rim, space, stoneAt } from '../../theme';
 
 const HEADER = 44;
 const FRAME = rim; // the thin frosted rim around cards
@@ -721,7 +721,7 @@ const styles = StyleSheet.create({
   adMeta: { flexShrink: 1, fontFamily: font.text, fontSize: 13, color: stoneAt(0.8) },
   gridMeta: { fontFamily: font.text, fontSize: 11, color: color.secondary },
   gridTitle: { fontFamily: font.title, fontSize: 13, lineHeight: 17, color: color.text },
-  gridPrice: { fontFamily: font.price, fontSize: 13, color: color.text },
+  gridPrice: { ...figures, fontSize: 13, color: color.text },
   // Fully round (owner: "rounded view ticket and view events and book ticket"). Pills are the exception to nested
   // corners: the card around them keeps its 14px face rather than growing to fit a pill.
   button: { height: 44, paddingHorizontal: 18, borderCurve: 'continuous', borderRadius: 22, justifyContent: 'center' },

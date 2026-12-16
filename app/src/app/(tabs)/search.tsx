@@ -459,7 +459,7 @@ const styles = StyleSheet.create({
   orbField: { position: 'absolute', opacity: 0.45 },
   // The small button's size, so the four fit on one line on a 390pt phone.
   chip: { height: 32, paddingHorizontal: 12, borderCurve: 'continuous', borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  chipText: { fontFamily: font.price, fontSize: 13, color: color.text }, // DM Sans 600, as the tab bar's labels
+  chipText: { fontFamily: font.label, fontSize: 13, color: color.text }, // DM Sans 600, as the tab bar's labels
   dot: { width: 6, height: 6, borderCurve: 'continuous', borderRadius: 3, backgroundColor: color.accent },
 
   hosts: { marginHorizontal: 20, gap: 20 }, // as Home's rows

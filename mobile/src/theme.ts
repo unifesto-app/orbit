@@ -65,15 +65,25 @@ export const space = { small: gaps.small, big: gaps.big } as const;
 // The thin frosted glass rim on cards and along the carousel's bottom (owner, 15 Nov 2026: "need thin border").
 export const rim = gaps.rim;
 
-// Plus Jakarta Sans for headlines, titles and buttons; DM Sans for text, meta and prices.
-// Names are the keys loaded in src/app/_layout.tsx. Don't add fontWeight next to them.
+// Plus Jakarta Sans for headlines, titles and buttons; DM Sans for text and meta; Inverter for numbers.
+// Names are the keys loaded in each app's src/app/_layout.tsx. Don't add fontWeight next to them.
 export const font = {
   headline: 'PlusJakartaSans_700Bold',
   title: 'PlusJakartaSans_600SemiBold',
   text: 'DMSans_400Regular',
   medium: 'DMSans_500Medium',
-  price: 'DMSans_600SemiBold',
+  // DM Sans 600 for labels, chips, tags and tab names: words, never numbers (numbers take `figures`).
+  label: 'DMSans_600SemiBold',
+  // Inverter (© Unusual Studios), one face at 700, from @orbit/tokens/fonts. The key is its PostScript name, so
+  // react-native-svg's text finds it too. Numbers use it through `figures`, not on its own.
+  num: 'Inverter-Bold',
   // A thin handwritten script for Search's Explore title (owner, 15 Nov 2026: "use Sacramento", after Handelson Three
   // turned out personal-use only). Google Fonts, OFL.
   script: 'Sacramento_400Regular',
 } as const;
+
+// Every number, price, date and time is Inverter with tabular figures, never Resolution (owner, 16 Dec 2026). Spread it
+// first in a number's style, then its size and colour: `{ ...figures, fontSize: 15, color: color.text }`. No fontWeight
+// beside it: Inverter has one face, and on Android a weight on a custom family can pick a fallback. The apps' twin of
+// the web's `.num`; figures.test.ts keeps `tabular-nums` and the font's key out of every other file.
+export const figures = { fontFamily: font.num, fontVariant: ['tabular-nums'] } as const;
