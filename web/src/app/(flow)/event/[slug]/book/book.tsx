@@ -1,0 +1,282 @@
+"use client";
+
+import { formatPrice, type PayOrder } from "@orbit/contract";
+import { palette } from "@orbit/tokens";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import Script from "next/script";
+import { useState } from "react";
+import { Icon } from "../../../../icons";
+import { barGo, BuyBar } from "../../../../(home)/detail";
+import { check, order, register, verify } from "./actions";
+import s from "./book.module.css";
+import { feePercent } from "./fee";
+import { CONFIRMING, type Next } from "./next";
+
+// Book's two steps, Tickets then Review (plan F51 W27; Book boards, Take 1, 16 Dec 2026), on the step rail, with the
+// order in a column beside them, or along the bottom on a phone. Review's column is a statement that adds up: the
+// tickets with their maths, the booking fee with its % (fee.ts), the total, and Pay for that total. One ticket type a
+// booking, as the API books: a + on another type moves the pick there. A paid pick's order is made on Continue, so
+// Review shows the fee and total before Pay opens Razorpay's checkout on it; the API's word on the payment decides
+// what comes next (next.ts). Free ones book on Register. Either way the ticket's own page opens, /t/<link>.
+
+export type Tier = { id: string; name: string; line: string; pricePaise: number; max: number; off: boolean };
+type Me = { name: string | null; email: string | null; phone: string | null };
+type Rzp = { open(): void };
+declare global {
+  interface Window {
+    Razorpay?: new (o: object) => Rzp;
+  }
+}
+
+export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me }) {
+  const router = useRouter();
+  const path = usePathname();
+  const first = p.tiers.find((t) => !t.off);
+  const [pick, setPick] = useState(first ? { id: first.id, n: 1 } : null);
+  const [step, setStep] = useState<"tickets" | "review">("tickets");
+  const [paying, setPaying] = useState<PayOrder | null>(null); // Review's order, for a paid pick
+  const [say, setSay] = useState<{ text: string; link?: string } | null>(null);
+  const [wait, setWait] = useState<{ text: string; orderId?: string } | null>(null); // paid, being confirmed: Pay never opens again
+  const [busy, setBusy] = useState(false);
+  const tier = p.tiers.find((t) => t.id === pick?.id);
+  const n = pick?.n ?? 0;
+  const free = tier?.pricePaise === 0;
+
+  // What an action answered: the ticket, Review's order, a line to say, or a wait. `paid`: Razorpay said the money
+  // went, so if Orbit can't be reached it's a wait (Check again), never Pay again.
+  const act = async (call: () => Promise<Next>, paid = false) => {
+    setBusy(true);
+    setSay(null);
+    let r: Next;
+    try {
+      r = await call();
+    } catch {
+      r = paid ? { wait: CONFIRMING } : { say: "Can’t reach Orbit right now. Try again in a minute." };
+    }
+    if ("out" in r) return router.push(`/login?next=${encodeURIComponent(path)}`);
+    if ("order" in r) {
+      setPaying(r.order);
+      setStep("review");
+    } else if ("wait" in r) setWait({ text: r.wait, orderId: r.orderId ?? paying?.orderId });
+    else if ("say" in r) {
+      setSay({ text: r.say, link: r.link });
+      // That order is done (the money went back, or none was taken): the Tickets step again, for a new pick.
+      if (r.restart) {
+        setWait(null);
+        setPaying(null);
+        setStep("tickets");
+      }
+    }
+    // A full load, not the router: Razorpay's checkout goes with this page, and the ticket's no-referrer header
+    // (next.config.ts) holds from the start. Stays busy while it opens.
+    else return location.assign(new URL(`/t/${r.link}`, location.origin));
+    setBusy(false);
+  };
+
+  const more = (t: Tier) => setPick(pick?.id === t.id ? { id: t.id, n: Math.min(n + 1, t.max) } : { id: t.id, n: 1 });
+  const less = (t: Tier) => pick?.id === t.id && setPick(n > 1 ? { id: t.id, n: n - 1 } : null);
+  const back = () => {
+    setStep("tickets");
+    setPaying(null);
+    setSay(null);
+  };
+
+  const go = () => {
+    if (!pick || busy || wait) return;
+    if (step === "tickets") return free ? setStep("review") : void act(() => order(p.eventId, pick.id, pick.n));
+    if (free) return void act(() => register(p.eventId, pick.id, pick.n));
+    if (!paying) return;
+    if (!window.Razorpay) return setSay({ text: "Razorpay’s checkout hasn’t loaded. Check your connection and try again." });
+    const o = paying;
+    setBusy(true);
+    setSay(null);
+    const checkout = new window.Razorpay({
+      key: o.keyId,
+      order_id: o.orderId,
+      amount: o.amountPaise,
+      currency: "INR",
+      name: "Orbit",
+      description: p.title,
+      prefill: { name: p.me.name ?? undefined, email: p.me.email ?? undefined, contact: p.me.phone ?? undefined },
+      theme: { color: palette.indigo },
+      handler: (r: { razorpay_payment_id: string; razorpay_signature: string }) => void act(() => verify(o.orderId, r.razorpay_payment_id, r.razorpay_signature), true),
+      modal: { ondismiss: () => void act(() => check(o.orderId, true)) },
+    });
+    try {
+      checkout.open();
+    } catch {
+      setBusy(false);
+      setSay({ text: "Razorpay’s checkout didn’t open. Try again in a minute." });
+    }
+  };
+
+  const price = paying?.breakdown.pricePaise ?? (tier ? tier.pricePaise * n : 0);
+  const fee = paying && paying.breakdown.feePaise > 0 ? paying.breakdown.feePaise : null;
+  const total = paying?.amountPaise ?? price;
+  const count = `${n} ${n === 1 ? "ticket" : "tickets"}`;
+  // The statement's maths: the unit price the order was made at, and the plan's % its fee fits (none: no note).
+  const unit = n ? price / n : 0;
+  const pct = fee !== null ? feePercent(unit, n, fee) : null;
+  const button = (className: string, label: React.ReactNode) =>
+    wait ? (
+      <button type="button" className={`button ${className}`} disabled={busy} onClick={() => wait.orderId && void act(() => check(wait.orderId!, false), true)}>
+        Check again
+      </button>
+    ) : (
+      <button type="button" className={`button ${className}`} disabled={!pick || busy} onClick={go}>
+        {label}
+      </button>
+    );
+
+  return (
+    <div className={s.bk}>
+      {!free && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
+      {/* Explore's When rail as the two steps: the one you're on carries the Lilac bar. Review can go back, unless a
+          payment is being confirmed. */}
+      <nav className={s.rail} aria-label="Booking steps">
+        {step === "review" && !wait ? (
+          <button type="button" className={s.step} disabled={busy} onClick={back}>
+            <Step n={1} name="Tickets" />
+          </button>
+        ) : (
+          <span className={step === "tickets" ? `${s.step} ${s.on}` : s.step} aria-current={step === "tickets" ? "step" : undefined}>
+            <Step n={1} name="Tickets" />
+          </span>
+        )}
+        <span className={step === "review" ? `${s.step} ${s.on}` : s.step} aria-current={step === "review" ? "step" : undefined}>
+          <Step n={2} name="Review" />
+        </span>
+      </nav>
+
+      <div className={s.grid}>
+        <div className={s.main}>
+          {step === "tickets" ? (
+            <section aria-label="Tickets">
+              <ul className={s.list}>
+                {p.tiers.map((t) => {
+                  const has = pick?.id === t.id ? n : 0;
+                  return (
+                    <li key={t.id} className={s.tier}>
+                      <div className={s.what}>
+                        <span className={s.name}>{t.name}</span>
+                        {t.line && <span className={s.line}>{t.line}</span>}
+                      </div>
+                      <span className={t.off ? `num ${s.price} ${s.mute}` : `num ${s.price}`}>{formatPrice(t.pricePaise)}</span>
+                      <div role="group" aria-label={`${t.name} tickets`} className={s.stepper}>
+                        <button type="button" className={`button ${s.round}`} aria-label={`One less ${t.name}`} disabled={!has} onClick={() => less(t)}>
+                          <Icon name="minus" size={18} />
+                        </button>
+                        <span className={has ? `num ${s.n} ${s.has}` : `num ${s.n}`} aria-live="polite">
+                          {has}
+                        </span>
+                        <button type="button" className={`button ${s.round}`} aria-label={`One more ${t.name}`} disabled={t.off || has >= t.max} onClick={() => more(t)}>
+                          <Icon name="plus" size={18} />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className={s.note}>One ticket type a booking, up to 10. One QR lets everyone in.</p>
+            </section>
+          ) : (
+            <section aria-label="Your booking">
+              <ul className={s.list}>
+                <li className={s.fact}>
+                  <span className={s.name}>
+                    {n} {tier?.name} {n === 1 ? "ticket" : "tickets"}
+                  </span>
+                  <span className={s.line}>{n === 1 ? "One QR gets you in" : n === 2 ? "One QR lets both of you in" : `One QR lets all ${n} of you in`}</span>
+                </li>
+                <li className={s.fact}>
+                  <span className={s.name}>{p.me.name ?? "You"}</span>
+                  <span className={s.line}>
+                    Booking as you{p.me.email || p.me.phone ? ` · ${p.me.email ?? p.me.phone}` : ""} ·{" "}
+                    <Link href="/account" prefetch={false} className={s.u}>
+                      Not you?
+                    </Link>
+                  </span>
+                </li>
+              </ul>
+            </section>
+          )}
+          {(say || wait) && (
+            <p role="status" className={s.said}>
+              {wait?.text ?? say?.text}
+              {say?.link && (
+                <>
+                  {" "}
+                  <Link href={`/t/${say.link}`} prefetch={false} className={s.u}>
+                    See your ticket
+                  </Link>
+                </>
+              )}
+            </p>
+          )}
+        </div>
+
+        <aside className={step === "tickets" ? `${s.col} ${s.picking}` : s.col} aria-label="Your order">
+          {step === "tickets" ? (
+            <>
+              <div className={pick ? `num ${s.big}` : `num ${s.big} ${s.mute}`}>{pick ? formatPrice(price) : "₹0"}</div>
+              <p className={s.sub}>{pick ? `${count}${free ? "" : " · fee at Review"}` : "Pick a ticket"}</p>
+              {button(s.cta, "Continue")}
+            </>
+          ) : (
+            <>
+              <div className={s.statement}>
+                <Line label="Tickets" math={free ? undefined : `${n} × ${formatPrice(unit)}`} amount={formatPrice(price)} />
+                {paying &&
+                  (paying.breakdown.feeIncluded ? (
+                    <Line label="Booking fee" note="Nothing on top" amount="Included" mute />
+                  ) : (
+                    fee !== null && <Line label="Booking fee" math={pct !== null ? `${pct}% of ${formatPrice(price)}` : undefined} amount={formatPrice(fee)} mute />
+                  ))}
+                <div className={s.total}>
+                  <span>Total</span>
+                  <span className="num">{formatPrice(total)}</span>
+                </div>
+              </div>
+              {button(s.cta, free ? "Register" : <span>Pay <span className="num">{formatPrice(total)}</span></span>)}
+              {!wait && (
+                <p className={s.terms}>
+                  {free ? "By booking you agree to Orbit’s " : "Paid through Razorpay. By paying you agree to Orbit’s "}
+                  <Link href="/terms">Terms</Link>.
+                </p>
+              )}
+            </>
+          )}
+        </aside>
+      </div>
+
+      <BuyBar
+        region="Order total"
+        price={step === "review" ? formatPrice(total) : pick ? formatPrice(price) : <span className={s.mute}>₹0</span>}
+        when={step === "review" ? `Total · ${count}` : pick ? `${count}${free ? "" : " · fee at Review"}` : "Pick a ticket"}
+        act={button(barGo, step === "tickets" ? "Continue" : free ? "Register" : "Pay")}
+      />
+    </div>
+  );
+}
+
+// A step on the rail: its number in .num over its name.
+const Step = ({ n, name }: { n: number; name: string }) => (
+  <>
+    <span className="num">{n}</span>
+    <span>{name}</span>
+  </>
+);
+
+// A statement line: what, its maths (amounts, so .num) or a note under it, and the amount.
+function Line({ label, math, note, amount, mute }: { label: string; math?: string; note?: string; amount: string; mute?: boolean }) {
+  return (
+    <div className={mute ? `${s.row} ${s.mute}` : s.row}>
+      <span>
+        {label}
+        {(math || note) && <span className={math ? `num ${s.math}` : s.math}>{math ?? note}</span>}
+      </span>
+      <span className={amount.startsWith("₹") ? `num ${s.amount}` : s.amount}>{amount}</span>
+    </div>
+  );
+}

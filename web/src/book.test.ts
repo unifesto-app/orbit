@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type PayOrder, PAYMENT_STATUSES, refundSays, type Verified } from "@orbit/contract";
-import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, reopen, SIGNED_OUT } from "./app/(plain)/event/[slug]/book/next.ts";
+import { feePercent } from "./app/(flow)/event/[slug]/book/fee.ts";
+import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, reopen, SIGNED_OUT } from "./app/(flow)/event/[slug]/book/next.ts";
 
-// Book's rules for money (app/(plain)/event/[slug]/book/next.ts): once Razorpay has said paid, Pay never opens again but
+// Book's rules for money (app/(flow)/event/[slug]/book/next.ts): once Razorpay has said paid, Pay never opens again but
 // on a bad signature, and an order someone is already paying never opens twice.
 
 const ok = (status: Verified["status"], bookingId: string | null = null, reason?: string) => ({ ok: true as const, data: { status, bookingId, reason } });
@@ -45,4 +46,13 @@ test("an order already open opens only if nothing was taken on it", () => {
   assert.deepEqual(reopen(o, null), { out: true }); // signed out before paying: sign in, nothing to lose
   assert.deepEqual(reopen(o, ok("paid", "b1")), { ticket: "b1" });
   assert.deepEqual(reopen(o, ok("confirming")), { wait: CONFIRMING });
+});
+
+// Review's "3% of ₹598": the fee % found by matching the order's fee against the two plans (fee.ts).
+test("the fee % is the one plan whose fee matches, else none", () => {
+  assert.equal(feePercent(29900, 2, 1794), 3); // 2 × ₹8.97 on the 3% + 2% plan
+  assert.equal(feePercent(29900, 2, 2990), 5); // 2 × ₹14.95 on the 5% + 0% plan
+  assert.equal(feePercent(29900, 2, 0), null); // fee included: nothing on top
+  assert.equal(feePercent(29900, 2, 1800), null); // fits no plan
+  assert.equal(feePercent(5, 1, 0), null); // both plans round to nothing: unclear
 });
