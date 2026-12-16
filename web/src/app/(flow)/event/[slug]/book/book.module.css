@@ -391,6 +391,7 @@ button.step:disabled {
   /* The status line moves above the steps, under the band */
   .top {
     display: block;
+    scroll-margin-top: 24px; /* brought into view with room above it */
   }
 
   .col .said {
