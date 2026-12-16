@@ -6,7 +6,7 @@ import { Art, PosterCard } from "../../../cards";
 import { day, days, initials, oneDay } from "../../../format";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import ev from "../../event/[slug]/event.module.css";
-import { Share } from "../../event/[slug]/share";
+import { Share } from "../../../(home)/event/[slug]/share";
 import h from "../../h/[slug]/host.module.css";
 import { httpsOnly } from "./parts";
 import { person } from "./person";

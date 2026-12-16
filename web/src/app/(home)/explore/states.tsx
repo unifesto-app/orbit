@@ -1,6 +1,6 @@
 import { type EventCard, eventStatus, formatPrice, HOST_KINDS, type HostCard, isNews, SEARCH_EVENTS, SEARCH_HOSTS, statusEvent } from "@orbit/contract";
 import Link from "next/link";
-import { now as clock } from "../../(site)/event/[slug]/event";
+import { now as clock } from "../event/[slug]/event";
 import { Art } from "../../cards";
 import { dateParts, day, initials, time } from "../../format";
 import { SITE } from "../../site";

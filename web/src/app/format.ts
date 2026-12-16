@@ -12,6 +12,10 @@ export function time(at: string): string {
   return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "am" : "pm"}`;
 }
 
+/** "7 PM", "7:30 PM": the Event page's times, as its boards draw them (plan F51, 16 Dec 2026). Home and Explore keep
+ * "7 pm". */
+export const timeUp = (at: string) => time(at).toUpperCase();
+
 /** "Sun 14 Dec", India's day. */
 export const day = indiaDay;
 

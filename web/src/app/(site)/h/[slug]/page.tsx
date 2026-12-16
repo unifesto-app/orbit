@@ -7,7 +7,7 @@ import { day, initials } from "../../../format";
 import { Verified } from "../../../icons";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import ev from "../../event/[slug]/event.module.css";
-import { Share } from "../../event/[slug]/share";
+import { Share } from "../../../(home)/event/[slug]/share";
 import { Follow } from "./follow";
 import { host } from "./host";
 import s from "./host.module.css";

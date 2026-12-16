@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { Art } from "../../../cards";
 import { calendarLink, directions, initials, oneDay, runtime, when } from "../../../format";
 import ev from "../../../(site)/event/[slug]/event.module.css";
-import { Share } from "../../../(site)/event/[slug]/share";
+import { Share } from "../../../(home)/event/[slug]/share";
 import s from "./ticket.module.css";
 import { ticket } from "./ticket";
 

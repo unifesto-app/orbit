@@ -144,6 +144,11 @@
   text-transform: uppercase; /* "7 PM", as on the boards; format.ts time() says "7 pm" */
 }
 
+/* Card's num time (the Event page's More this weekend) */
+.time.num {
+  font-size: 40px;
+}
+
 .price {
   font: var(--orbit-weight-price) 17px var(--text);
   white-space: nowrap;
@@ -354,6 +359,10 @@
 
   .time {
     font-size: 40px;
+  }
+
+  .time.num {
+    font-size: 32px;
   }
 
   .price {
