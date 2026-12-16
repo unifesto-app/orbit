@@ -11,7 +11,7 @@ import { barGo, BuyBar } from "../../../../(home)/detail";
 import { check, order, register, verify } from "./actions";
 import s from "./book.module.css";
 import { onePage, review } from "./fee";
-import { CONFIRMING, type Next } from "./next";
+import { CONFIRMING, type Next, type Said } from "./next";
 
 // Book's two steps, Tickets then Review (plan F51 W27; Book boards, Take 1, 16 Dec 2026), on the step rail, with the
 // order in a column beside them, or along the bottom on a phone. Review's column is a statement that adds up: the
@@ -38,8 +38,8 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
   const [pick, setPick] = useState(first ? { id: first.id, n: 1 } : null);
   const [step, setStep] = useState<"tickets" | "review">("tickets");
   const [paying, setPaying] = useState<PayOrder | null>(null); // Review's order, for a paid pick
-  const [say, setSay] = useState<{ text: string; link?: string } | null>(null);
-  const [wait, setWait] = useState<{ text: string; orderId?: string } | null>(null); // paid, being confirmed: Pay never opens again
+  const [say, setSay] = useState<{ text: Said; link?: string } | null>(null);
+  const [wait, setWait] = useState<{ text: Said; orderId?: string } | null>(null); // paid, being confirmed: Pay never opens again
   const [busy, setBusy] = useState(false);
   const tier = p.tiers.find((t) => t.id === pick?.id);
   const n = pick?.n ?? 0;
@@ -55,7 +55,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
     try {
       r = await call();
     } catch {
-      r = paid ? { wait: CONFIRMING } : { say: "Can’t reach Orbit right now. Try again in a minute." };
+      r = paid ? { wait: CONFIRMING } : { say: ["Can’t reach Orbit right now", "Try again in a minute."] };
     }
     if ("out" in r) return router.push(`/login?next=${encodeURIComponent(path)}`);
     if ("order" in r) {
@@ -90,7 +90,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
     if (step === "tickets" && !one) return free ? setStep("review") : void act(() => order(p.eventId, pick.id, pick.n));
     if (free) return void act(() => register(p.eventId, pick.id, pick.n));
     if (!paying) return;
-    if (!window.Razorpay) return setSay({ text: "Razorpay’s checkout hasn’t loaded. Check your connection and try again." });
+    if (!window.Razorpay) return setSay({ text: ["Razorpay’s checkout hasn’t loaded", "Check your connection and try again."] });
     const o = paying;
     setBusy(true);
     setSay(null);
@@ -110,7 +110,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
       checkout.open();
     } catch {
       setBusy(false);
-      setSay({ text: "Razorpay’s checkout didn’t open. Try again in a minute." });
+      setSay({ text: ["Razorpay’s checkout didn’t open", "Try again in a minute."] });
     }
   };
 
@@ -138,6 +138,8 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
       </span>
     </li>
   );
+  // What the last try came to: above the steps on a phone (`top`), in the column from 768 up. CSS shows one of the two.
+  const said = (className: string) => <Status className={className} text={wait?.text ?? say?.text} link={say?.link} />;
   const button = (className: string, label: React.ReactNode) =>
     wait ? (
       <button type="button" className={`button ${className}`} disabled={busy} onClick={() => wait.orderId && void act(() => check(wait.orderId!, false), true)}>
@@ -152,6 +154,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
   return (
     <div className={s.bk}>
       {!one && !free && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
+      {said(s.top)}
       {/* Explore's When rail as the two steps: the one you're on carries the Lilac bar. Review can go back, unless a
           payment is being confirmed. */}
       {!one && (
@@ -225,24 +228,12 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
               </ul>
             </section>
           )}
-          {(say || wait) && (
-            <p role="status" className={s.said}>
-              {wait?.text ?? say?.text}
-              {say?.link && (
-                <>
-                  {" "}
-                  <Link href={`/t/${say.link}`} prefetch={false} className={s.u}>
-                    See your ticket
-                  </Link>
-                </>
-              )}
-            </p>
-          )}
         </div>
 
         <aside ref={col} className={one ? `${s.col} ${s.one}` : step === "tickets" ? `${s.col} ${s.picking}` : s.col} aria-label="Your order">
           {one ? (
             <>
+              {said(s.said)}
               <div className={pick ? `num ${s.big}` : `num ${s.big} ${s.mute}`}>Free</div>
               <p className={s.sub}>{pick ? count : "Pick a ticket"}</p>
               {button(s.cta, "Register")}
@@ -254,6 +245,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
             </>
           ) : step === "tickets" ? (
             <>
+              {said(s.said)}
               <div className={pick ? `num ${s.big}` : `num ${s.big} ${s.mute}`}>{pick ? formatPrice(price) : "₹0"}</div>
               <p className={s.sub}>{pick ? `${count}${free ? "" : " · fee at Review"}` : "Pick a ticket"}</p>
               {button(s.cta, "Continue")}
@@ -273,6 +265,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
                   <span className="num">{formatPrice(total)}</span>
                 </div>
               </div>
+              {said(s.said)}
               {button(s.cta, free ? "Register" : <span>Pay <span className="num">{formatPrice(total)}</span></span>)}
               {!wait && (
                 <p className={s.terms}>
@@ -312,6 +305,28 @@ function Line({ label, math, note, amount, mute }: { label: string; math?: strin
         {(math || note) && <span className={math ? `num ${s.math}` : s.math}>{math ?? note}</span>}
       </span>
       <span className={amount.startsWith("₹") ? `num ${s.amount}` : s.amount}>{amount}</span>
+    </div>
+  );
+}
+
+// The status line (W29): the bold line, the quiet one under it, and a ticket they already hold. Always in the page, so a
+// screen reader hears each new line; empty, it takes no space.
+function Status({ className, text, link }: { className: string; text?: Said; link?: string }) {
+  const [bold, quiet] = typeof text === "string" ? [text] : (text ?? []);
+  return (
+    <div role="status" className={className}>
+      {bold && <p className={s.bold}>{bold}</p>}
+      {(quiet || link) && (
+        <p className={s.quiet}>
+          {quiet}
+          {quiet && link && " "}
+          {link && (
+            <Link href={`/t/${link}`} prefetch={false} className={s.u}>
+              See your ticket
+            </Link>
+          )}
+        </p>
+      )}
     </div>
   );
 }

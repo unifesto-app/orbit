@@ -6,19 +6,22 @@ import type { Result } from "../../../../../session";
 // or the API's word that the payment went back or didn't go through, and an order someone is already paying is never
 // opened a second time. Pure, so book.test.ts runs it. A null answer is a signed-out one.
 
+// What Book says (plan F51 W29; BookFailed, BookPending, BookConfirm boards): a bold line, then a quiet one under it.
+// A plain string is a bold line alone, as the API's own refusals show.
+export type Said = string | readonly [bold: string, quiet: string];
 export type Next =
   | { link: string } // the ticket: go to heyorbit.in/t/<link>
   | { order: PayOrder } // Review's lines, and what Pay opens
-  | { say: string; link?: string; restart?: true } // a line; `link`: a ticket they hold; `restart`: that order is done, pick again
-  | { wait: string; orderId?: string } // paid, still being confirmed: never pay again, Check again (on `orderId` if Book doesn't hold that order)
+  | { say: Said; link?: string; restart?: true } // a line; `link`: a ticket they hold; `restart`: that order is done, pick again
+  | { wait: Said; orderId?: string } // paid, still being confirmed: never pay again, Check again (on `orderId` if Book doesn't hold that order)
   | { out: true }; // signed out: sign in and come back
 export type Step = Next | { ticket: string }; // a booking whose link actions.ts reads
 
-export const CONFIRMING = "We’re confirming your payment with Razorpay. It takes a minute or two.";
-export const SIGNED_OUT = "We’re confirming your payment, but you’ve been signed out. Sign in and open Book again to see your ticket.";
-export const ALREADY = "You’re already paying for this ticket. Finish there, or wait a few minutes.";
-const PENDING = "If you approved it, your ticket comes shortly. Otherwise nothing was charged.";
-export const FAILED_LATE = "That payment didn’t go through. If money left your account, your bank sends it back.";
+export const CONFIRMING = ["Confirming your payment", "Razorpay takes a minute or two."] as const;
+export const SIGNED_OUT = ["Confirming your payment", "You’ve been signed out. Sign in and open Book again to see your ticket."] as const;
+export const ALREADY = ["You’re already paying for this ticket", "Finish there, or wait a few minutes."] as const;
+const PENDING = ["Waiting for your UPI app", "If you approved it, your ticket comes shortly. Otherwise nothing was charged."] as const;
+export const FAILED_LATE = ["That payment didn’t go through", "If money left your account, your bank sends it back."] as const;
 
 /** Checkout said paid: verify's answer. Or Check again while waiting: the order's status. */
 export function afterPaid(r: Result<Verified> | null): Step {
@@ -30,11 +33,11 @@ export function afterPaid(r: Result<Verified> | null): Step {
 /** Checkout closed without saying paid (closed, or failed): the order's status. */
 export function afterClosed(r: Result<Verified> | null): Step {
   if (!r) return { out: true };
-  if (!r.ok) return { say: "We couldn’t check that payment. Try again in a minute." };
+  if (!r.ok) return { say: ["We couldn’t check that payment", "Try again in a minute."] };
   const v = r.data;
   if (v.status === "pending") return { say: PENDING };
-  if (v.status === "created" || v.status === "expired") return { say: "Payment not completed. Nothing was charged." };
-  if (v.status === "failed") return { say: "Payment failed. Try again, or pay another way." };
+  if (v.status === "created" || v.status === "expired") return { say: ["Payment not completed", "Nothing was charged."] };
+  if (v.status === "failed") return { say: ["Payment failed", "Try again, or pay another way."] };
   return settled(v);
 }
 
