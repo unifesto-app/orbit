@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { feeTerms, type PayOrder, PAYMENT_STATUSES, type Verified } from "@orbit/contract";
 import { feePercent, onePage, review } from "./app/(flow)/event/[slug]/book/fee.ts";
+import { bookOf } from "./app/(flow)/event/[slug]/book/tiers.ts";
 import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, paise, refunded, reopen, SIGNED_OUT, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
 
 // Book's rules for money (app/(flow)/event/[slug]/book/next.ts): once Razorpay has said paid, Pay never opens again but
@@ -157,4 +158,30 @@ test("only an event whose every ticket type is free books on one page", () => {
   assert.equal(onePage([t(29900)]), false); // paid, fee on top or included (the price is above 0 either way): two steps
   assert.equal(onePage([t(29900), t(0)]), false); // paid with a free type: two steps (call 11)
   assert.equal(onePage([]), false);
+});
+
+// Whether Book shows, and its rows (tiers.ts): on load, and when the types are read again after a refund (W30). When
+// nothing can be booked, every type is off and says why, never "N left".
+test("nothing to book turns every type off, saying why", () => {
+  const at = Date.parse("2026-12-16T10:00:00Z");
+  const type = (name: string, left: number | null, note = "Open seating") =>
+    ({ id: name, name, note, pricePaise: 29900, quantity: left === null ? null : 20, left, salesStartAt: null, salesEndAt: null, perPersonLimit: 10 });
+  const event = (status: string, tiers: ReturnType<typeof type>[]) =>
+    ({ status, startsAt: "2026-12-19T14:30:00Z", endsAt: "2026-12-19T16:30:00Z", publishedAt: "2026-12-01T00:00:00Z", pricePaise: 29900, tiers }) as unknown as Parameters<typeof bookOf>[0];
+  const rows = (r: ReturnType<typeof bookOf>) => r.tiers.map((t) => [t.line, t.off]);
+
+  const open = bookOf(event("published", [type("General", 8), type("Front row", 0)]), at);
+  assert.equal(open.open, true);
+  assert.deepEqual(rows(open), [["Open seating · 8 left", false], ["Open seating · Sold out", true]]);
+
+  const cancelled = bookOf(event("cancelled", [type("General", 8), type("Front row", null)]), at);
+  assert.equal(cancelled.open, false);
+  assert.deepEqual(rows(cancelled), [["Open seating · Closed", true], ["Open seating · Closed", true]]);
+
+  const soldOut = bookOf(event("published", [type("General", 0), type("Front row", 0)]), at);
+  assert.equal(soldOut.open, false);
+  assert.equal(soldOut.status.kind, "soldOut");
+  assert.deepEqual(rows(soldOut), [["Open seating · Sold out", true], ["Open seating · Sold out", true]]);
+
+  assert.equal(bookOf(event("published", []), at).open, false);
 });

@@ -1,5 +1,5 @@
 import { bookAction, eventStatus, MAX_PER_BOOKING, type PublicEvent, statusEvent } from "@orbit/contract";
-import { day, timeUp } from "../../../../format";
+import { day, timeUp } from "../../../../format.ts";
 import type { Tier } from "./book";
 
 /** What Book needs from the public event, on load (page.tsx) and when an order ends with nothing booked (actions.ts
