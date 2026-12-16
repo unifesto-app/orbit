@@ -2,7 +2,7 @@
 // each with how many upcoming events it holds and the next one's date, and New list; then All saved, the next five
 // upcoming with See all, then Past, folded. Signed out, a line and Sign in.
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { Group, Note, Page, Pill, Row, SignInNote, TONE } from '../../account/kit';
 import { PastFold, SavedRows } from '../../account/saved';
@@ -11,7 +11,7 @@ import { drawn } from '../../account/savesApi';
 import { showNote } from '../../note';
 import { Failed, Section, Waiting } from '../../rows';
 import { canOpen, reloadSaves, useSavesOnFocus, useSavesStatus, useSession } from '../../session';
-import { space } from '../../theme';
+import { figures, space } from '../../theme';
 
 const FIRST = 5; // All saved shows the next five upcoming, then See all
 const count = new Intl.NumberFormat('en-IN');
@@ -46,7 +46,11 @@ export default function Saved() {
 
   return (
     <Page title="Saved">
-      {counted >= MAX_SAVED && <Note>{`${count.format(counted)} of ${count.format(MAX_SAVED)}`}</Note>}
+      {counted >= MAX_SAVED && (
+        <Note>
+          <Text style={styles.num}>{count.format(counted)}</Text> of <Text style={styles.num}>{count.format(MAX_SAVED)}</Text>
+        </Note>
+      )}
 
       <Group title="Lists">
         {lists.map((l, i) => {
@@ -57,8 +61,8 @@ export default function Saved() {
               icon="list"
               tone={TONES[i % TONES.length]}
               label={l.name}
-              note={next[0]?.when.split(' · ')[0]} // the next one's date, "Sat 21 Nov"
-              value={`${next.length} upcoming`}
+              note={next[0] && <Text style={styles.num}>{next[0].when.split(' · ')[0]}</Text>} // the next one's date, "Sat 21 Nov"
+              value={<><Text style={styles.num}>{next.length}</Text> upcoming</>}
               onPress={() => router.push(`/account/list/${l.id}`)}
             />
           );
@@ -78,3 +82,7 @@ export default function Saved() {
     </Page>
   );
 }
+
+const styles = StyleSheet.create({
+  num: { ...figures }, // the counts inside the line
+});

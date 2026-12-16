@@ -32,12 +32,12 @@ import { usePlace } from '../../place';
 import { OrbitAdStrip } from '../../orbitAd';
 import { askOrbit, OrbitSays } from '../../orbitSays';
 import { CategoryGrid } from '../../categories';
-import { isNewHost, promoteOne } from '../../labels';
+import { figureRuns, isNewHost, promoteOne } from '../../labels';
 import { EventRow, Failed, HostRow, isPromoted, labelOf, SEARCH_BOX, SearchBox, Waiting } from '../../rows';
 import { countLine, firstUnseen, MAX_QUERY, search, WHEN, type When } from '../../search';
 import { api } from '../../session';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
-import { color, font, space, stoneAt } from '../../theme';
+import { color, figures, font, space, stoneAt } from '../../theme';
 
 const CHIP = 40; // the When capsule's and Free's height
 export default function Search() {
@@ -197,7 +197,9 @@ export default function Search() {
           <View>
             <View style={styles.summary}>
               <Text style={styles.summaryText} accessibilityLiveRegion="polite">
-                {answer.loading ? 'Searching…' : countLine(found.events.length, filters)}
+                {answer.loading
+                  ? 'Searching…'
+                  : figureRuns(countLine(found.events.length, filters), 1).map((r, i) => (i % 2 ? <Text key={i} style={styles.num}>{r}</Text> : r))}
               </Text>
               <Pressable onPress={seeAll} accessibilityRole="button" accessibilityLabel="Clear the search" hitSlop={6}>
                 <Glass style={styles.chip} tint={DARK_TINT}>
@@ -482,9 +484,10 @@ const styles = StyleSheet.create({
   centered: { marginTop: 40, marginBottom: space.big, marginHorizontal: 20, fontFamily: font.headline, fontSize: 18, color: color.text, textAlign: 'center' },
   summary: { marginTop: space.big, marginHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   summaryText: { flexShrink: 1, fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
+  num: { ...figures }, // the count, not what was typed
   foundHeading: { marginTop: 32, marginBottom: 16, marginHorizontal: 20, flexDirection: 'row', alignItems: 'baseline', gap: space.small },
   foundTitle: { fontFamily: font.headline, fontSize: 18, color: color.text },
-  foundCount: { fontFamily: font.medium, fontSize: 14, color: color.secondary },
+  foundCount: { ...figures, fontSize: 14, color: color.secondary },
   rowsTop: { height: space.big },
 
 });

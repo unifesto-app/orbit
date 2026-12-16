@@ -5,20 +5,25 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DARK_TINT, Glass, useAccessibility } from './glass';
-import { color, font, space, stoneAt } from './theme';
+import { color, figures, font, space, stoneAt } from './theme';
 
-export function Chip({ label, picked = false, disabled = false, onPress }: { label: string; picked?: boolean; disabled?: boolean; onPress: () => void }) {
+// `num`: the label is a date or a time (a day, a start), so it's set in figures. `tail` follows it after a dot, in
+// figures with `tailNum` (a station's price), else in the chip's face ("Full").
+export function Chip({ label, tail, picked = false, disabled = false, num = false, tailNum = false, onPress }: { label: string; tail?: string; picked?: boolean; disabled?: boolean; num?: boolean; tailNum?: boolean; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={tail ? `${label} · ${tail}` : label}
       accessibilityState={{ selected: picked, disabled }}
       style={disabled && styles.off}>
       <Glass style={styles.chip}>
         {picked && <View style={styles.dot} />}
-        <Text style={styles.chipText}>{label}</Text>
+        <Text style={[styles.chipText, num && styles.num]}>
+          {label}
+          {!!tail && <>{' · '}<Text style={tailNum ? styles.num : styles.chipText}>{tail}</Text></>}
+        </Text>
       </Glass>
     </Pressable>
   );
@@ -96,10 +101,11 @@ const styles = StyleSheet.create({
   stepOff: { color: color.secondary },
   chip: { height: 36, paddingHorizontal: 14, borderCurve: 'continuous', borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 6 },
   chipText: { fontFamily: font.medium, fontSize: 14, color: color.text },
+  num: { ...figures },
   dot: { width: 6, height: 6, borderCurve: 'continuous', borderRadius: 3, backgroundColor: color.accent },
   off: { opacity: 0.35 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: space.small },
   round: { width: 32, height: 32, borderCurve: 'continuous', borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   sign: { fontFamily: font.title, fontSize: 18, lineHeight: 22, color: color.text },
-  value: { minWidth: 20, textAlign: 'center', fontFamily: font.title, fontSize: 15, color: color.text },
+  value: { minWidth: 20, textAlign: 'center', ...figures, fontSize: 15, color: color.text },
 });

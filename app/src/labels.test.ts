@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { eventLabel, promoteOne } from './labels.ts';
+import { eventLabel, figureRuns, promoteOne } from './labels.ts';
 import { eventStatus, type StatusEvent } from './status.ts';
 
 const NOW = Date.parse('2026-11-20T09:00:00+05:30');
@@ -44,4 +44,28 @@ test('promoteOne moves the first promoted event up, one per list, and never adds
   assert.deepEqual(promoteOne(list, (e) => !!e.p).map((e) => e.id), ['b', 'a', 'c']);
   assert.deepEqual(promoteOne(list, () => false).map((e) => e.id), ['a', 'b', 'c']);
   assert.deepEqual(promoteOne([], () => true), []);
+});
+
+test('figureRuns: numbers at odd indexes, words between', () => {
+  assert.deepEqual(figureRuns('3 of 4 in · 7:12 PM'), ['', '3', ' of ', '4', ' in · ', '7:12 PM', '']);
+  assert.deepEqual(figureRuns('Almost full · 8 seats left'), ['Almost full · ', '8', ' seats left']);
+  assert.deepEqual(figureRuns('Every Friday'), ['Every Friday']);
+});
+
+test('figureRuns: prices, dates whole, never a digit inside a word', () => {
+  assert.deepEqual(figureRuns('1,204 followers'), ['', '1,204', ' followers']);
+  assert.deepEqual(figureRuns('₹900 before 4 PM on weekdays'), ['', '₹900', ' before ', '4 PM', ' on weekdays']);
+  assert.deepEqual(figureRuns('Next free 7:30 PM'), ['Next free ', '7:30 PM', '']);
+  assert.deepEqual(figureRuns('Open at 5.'), ['Open at ', '5', '.']);
+  assert.deepEqual(figureRuns('4 PS5s'), ['', '4', ' PS5s']);
+  assert.deepEqual(figureRuns('Sat 21 Nov'), ['', 'Sat 21 Nov', '']);
+  assert.deepEqual(figureRuns('Booking opens Sun 6 Dec · 6:00 PM'), ['Booking opens ', 'Sun 6 Dec', ' · ', '6:00 PM', '']);
+  assert.deepEqual(figureRuns('Wed 26 Nov 2025'), ['', 'Wed 26 Nov 2025', '']);
+});
+
+test('figureRuns: count keeps later numbers in the words, and the line joins back whole', () => {
+  assert.deepEqual(figureRuns('3 results for 7pm fest'), ['', '3', ' results for 7pm fest']);
+  const typed = '12 events for “2024 fest”';
+  assert.deepEqual(figureRuns(typed, 1), ['', '12', ' events for “2024 fest”']);
+  assert.equal(figureRuns(typed, 1).join(''), typed);
 });

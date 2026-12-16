@@ -92,10 +92,16 @@ export { slotPrice } from '@orbit/contract';
  * keeps its AM or PM when the end's differs: "11:00 AM to 1:00 PM".
  */
 export function slotLine(v: Pick<Venue, 'kind'>, s: Pick<Station, 'name'> & { unit: readonly string[] }, start: number, hours: number, count = 1): string {
-  const what = v.kind === 'gaming' ? `${count} × ${s.unit[0]}` : s.name;
+  return `${slotWhat(v, s, count)}, ${slotWhen(start, hours)}`;
+}
+/** slotLine's first half: "3 × PC", or a pitch's name. */
+export const slotWhat = (v: Pick<Venue, 'kind'>, s: Pick<Station, 'name'> & { unit: readonly string[] }, count = 1) =>
+  v.kind === 'gaming' ? `${count} × ${s.unit[0]}` : s.name;
+/** slotLine's day and times, "Sat 21 Nov, 6:30 to 8:30 PM": the part set in figures. */
+export function slotWhen(start: number, hours: number): string {
   const from = timeLabel(start);
   const to = timeLabel(start + hours * HOUR);
-  return `${what}, ${dayLabel(start)}, ${from.slice(-2) === to.slice(-2) ? from.slice(0, -3) : from} to ${to}`;
+  return `${dayLabel(start)}, ${from.slice(-2) === to.slice(-2) ? from.slice(0, -3) : from} to ${to}`;
 }
 
 /** How many tickets one booking can hold. */

@@ -32,6 +32,7 @@ import {
   BackBar,
   copyLink,
   FaceWash,
+  Figures,
   FollowRow,
   LoveButton,
   loveIt,
@@ -49,7 +50,7 @@ import {
 import { addToList, needsAccount, setInterested, useInterested, useLetIn, useLoved, useSaved, useInterestsStatus, useTicketsOnFocus, useViewer } from '../../session';
 import { bookAction, eventStatus, seatsLine } from '../../status';
 import { useEvent } from '../../useEvent';
-import { around, color, font, radius, space } from '../../theme';
+import { around, color, figures, font, radius, space } from '../../theme';
 
 // When and where glows very faintly from the bottom centre in the poster's own colour (owner, 15 Nov 2026: "add very
 // less tint too", then "radial gradiant tint, should be based on event banner"), inside the outline every text card
@@ -128,7 +129,9 @@ function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; 
           <WithActs event={e} />
           <View style={styles.status}>
             <StatusDot tone={status.tone} />
-            <Text style={styles.statusText}>{[status.label, seats].filter(Boolean).join(' · ')}</Text>
+            <Text style={styles.statusText}>
+              <Figures text={[status.label, seats].filter(Boolean).join(' · ')} />
+            </Text>
           </View>
         </View>
 
@@ -139,7 +142,7 @@ function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; 
             <FaceWash tint={e.tone} opacity={GLOW} corner={WASH} />
             <Fact
               label="When"
-              value={`${e.when} IST`}
+              value={<><Text style={styles.num}>{e.when}</Text> IST</>}
               note={e.repeats && `${e.repeats} · ${host.name} runs this again and again`}
               onPress={e.agenda ? () => router.push(`/agenda/${e.slug}`) : undefined}
             />
@@ -172,7 +175,7 @@ function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; 
               {e.festItems.map((it) => (
                 <Fact
                   key={it.id}
-                  label={`${it.when} · ${it.kind}`}
+                  label={<><Text style={styles.num}>{it.when}</Text> · {it.kind}</>}
                   value={it.title}
                   note={it.where}
                   onPress={() => router.push(`/fest/${e.slug}/${it.id}`)}
@@ -212,7 +215,7 @@ function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; 
             {e.faq && (
               <Fact
                 label="FAQ"
-                value={`${e.faq.length} ${e.faq.length === 1 ? 'question' : 'questions'}`}
+                value={<><Text style={styles.num}>{e.faq.length}</Text> {e.faq.length === 1 ? 'question' : 'questions'}</>}
                 onPress={() => router.push(`/faq/${e.slug}`)}
               />
             )}
@@ -224,7 +227,12 @@ function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; 
             its button as on Home and Search. */}
         <Section top={SECTION} title="Hosted by" />
         <View style={styles.hostedBy}>
-          <FollowRow host={host} line={[host.kind, followersLine(host.followers)].filter(Boolean).join(' · ')} onPress={openHost} />
+          <FollowRow
+            host={host}
+            line={[host.kind, followersLine(host.followers)].filter(Boolean).join(' · ')}
+            shown={<Figures text={[host.kind, followersLine(host.followers)].filter(Boolean).join(' · ')} />}
+            onPress={openHost}
+          />
         </View>
       </ScrollView>
 
@@ -233,7 +241,7 @@ function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; 
           dark
           price={formatPrice(price.paise)}
           from={price.from}
-          note={booked ? undefined : seats}
+          note={booked ? undefined : seats && <Figures text={seats} />}
           action={booked ? 'View ticket' : book.label}
           // A booking opens its ticket (src/app/ticket/[id].tsx, keyed by booking id). Signed out, Book and Register open
           // the sign-in sheet over this page and come back to it (Booking doc, step 2).
@@ -380,6 +388,7 @@ const styles = StyleSheet.create({
   status: { marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 6 },
   // The accent on the dot, never on text.
   statusText: { flexShrink: 1, fontFamily: font.text, fontSize: 13, color: color.secondary },
+  num: { ...figures }, // a date, time or count inside a line of words
 
   first: { marginTop: space.big },
   section: { marginTop: SECTION },

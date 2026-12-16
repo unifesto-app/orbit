@@ -43,7 +43,7 @@ import { Failed, NotFound, Sheet, SheetSays, Waiting } from '../../rows';
 import { api, loadTickets, needsAccount, ticketsChanged, usePayWith, useSession } from '../../session';
 import { eventStatus } from '../../status';
 import { ticketsApi } from '../../tickets';
-import { color, font, space, stoneAt } from '../../theme';
+import { color, figures, font, space, stoneAt } from '../../theme';
 
 type Step = 'pick' | 'team' | 'details' | 'review';
 const NOT_ON = {
@@ -128,7 +128,7 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
   // A paid event with nothing picked shows ₹0, not Free.
   const price = ready ? formatPrice(ready.amountPaise) : !free && total === 0 ? '₹0' : formatPrice(total);
   const seats = picked.seats ?? 1;
-  const note = hack ? `1 team · ${seats} ${seats === 1 ? 'seat' : 'seats'}` : `${count} ${count === 1 ? 'ticket' : 'tickets'}`;
+  const note = hack ? <><Text style={styles.num}>1</Text> team · <Text style={styles.num}>{seats}</Text> {seats === 1 ? 'seat' : 'seats'}</> : <><Text style={styles.num}>{count}</Text> {count === 1 ? 'ticket' : 'tickets'}</>;
   // Orbit answers in the sheet, at the bottom, scrolled to, and spoken to screen readers (focus stays on the bar).
   const say = (text: string) => {
     setSaid(text);
@@ -194,7 +194,7 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
 
   if (eventStatus(e, now).kind === 'waitlist') {
     return (
-      <Sheet title="Join the waitlist" note={`${e.title} · ${e.when}`} full>
+      <Sheet title="Join the waitlist" note={<>{e.title} · <Text style={styles.num}>{e.when}</Text></>} full>
         <ScrollView ref={scroll} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.list, { paddingBottom: bar }]}>
           <SheetSays text="It’s sold out. Join the waitlist and you’ll hear if tickets free up. Nothing is booked or charged by joining." />
           <FactCard flush>
@@ -209,7 +209,7 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
           dark
           price="Sold out"
           from={false}
-          note={`${wanted} ${wanted === 1 ? 'ticket' : 'tickets'} wanted`}
+          note={<><Text style={styles.num}>{wanted}</Text> {wanted === 1 ? 'ticket' : 'tickets'} wanted</>}
           action="Join the waitlist"
           onAction={() => say(NOT_ON.waitlist)}
           onHeight={setBar}
@@ -290,7 +290,7 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
   const you = me?.name ? <Fact label={hack ? 'You, the lead' : 'You'} value={me.name} note={[me.phone ?? me.email, 'from your profile'].filter(Boolean).join(' · ')} /> : null;
 
   return (
-    <Sheet title={hack ? 'Book your team' : free ? 'Register' : 'Tickets'} note={`${e.title} · ${e.when}`} full>
+    <Sheet title={hack ? 'Book your team' : free ? 'Register' : 'Tickets'} note={<>{e.title} · <Text style={styles.num}>{e.when}</Text></>} full>
       <ScrollView
         ref={scroll}
         showsVerticalScrollIndicator={false}
@@ -315,7 +315,7 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
                     <View style={styles.grow}>
                       <Text style={styles.name}>{t.name}</Text>
                       <Text style={styles.meta}>
-                        {formatPrice(t.pricePaise)} {(t.seats ?? 1) > 1 ? `for ${t.seats} seats` : 'for one seat'}
+                        <Text style={styles.num}>{formatPrice(t.pricePaise)}</Text> {(t.seats ?? 1) > 1 ? <>for <Text style={styles.num}>{t.seats}</Text> seats</> : 'for one seat'}
                       </Text>
                     </View>
                     {t.soldOut ? <Text style={styles.meta}>Sold out</Text> : fits(i) ? <Radio on={i === team} /> : <Text style={styles.meta}>Not enough seats</Text>}
@@ -326,7 +326,7 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
             </>
           ) : oneTap ? (
             <FactCard flush>
-              <Fact label="One tap" value={`${tiers[0]!.name} · ${formatPrice(tiers[0]!.pricePaise)} each`} note="You, and anyone you add below. One QR lets you all in." />
+              <Fact label="One tap" value={<>{tiers[0]!.name} · <Text style={styles.num}>{formatPrice(tiers[0]!.pricePaise)}</Text> each</>} note="You, and anyone you add below. One QR lets you all in." />
             </FactCard>
           ) : (
             <FactCard flush>
@@ -334,7 +334,7 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
                 <View key={t.name} style={styles.line}>
                   <View style={styles.grow}>
                     <Text style={styles.name}>{t.name}</Text>
-                    <Text style={styles.meta}>{formatPrice(t.pricePaise)}</Text>
+                    <Text style={[styles.meta, styles.num]}>{formatPrice(t.pricePaise)}</Text>
                   </View>
                   {t.soldOut || t.off ? (
                     <Text style={styles.meta}>{t.off ?? 'Sold out'}</Text>
@@ -445,7 +445,7 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
         {step === 'review' && (
           <FactCard flush>
             {lines.map((l) => (
-              <Fact key={l.name} label={`${l.count} × ${formatPrice(l.pricePaise)}`} value={hack && seats > 1 ? `${l.name} · ${seats} seats` : l.name} />
+              <Fact key={l.name} label={<><Text style={styles.num}>{l.count}</Text> × <Text style={styles.num}>{formatPrice(l.pricePaise)}</Text></>} value={hack && seats > 1 ? <>{l.name} · <Text style={styles.num}>{seats}</Text> seats</> : oneTap ? <>{tiers[0]!.name} for <Text style={styles.num}>{l.count}</Text></> : l.name} />
             ))}
             {hack && <Fact label="Team" value={teamName.trim()} note={track && `Track: ${track}`} />}
             {named.length > 0 && <Fact label="With you" value={named.join(', ')} />}
@@ -456,12 +456,12 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
               ))}
             {ready ? (
               <>
-                <Fact label="Price" value={formatPrice(ready.breakdown.pricePaise)} />
-                <Fact label="Fee" value={ready.breakdown.feeIncluded ? 'Included' : formatPrice(ready.breakdown.feePaise)} />
-                <Fact label="Total" value={formatPrice(ready.breakdown.amountPaise)} />
+                <Fact label="Price" value={<Text style={styles.num}>{formatPrice(ready.breakdown.pricePaise)}</Text>} />
+                <Fact label="Fee" value={<Text style={styles.num}>{ready.breakdown.feeIncluded ? 'Included' : formatPrice(ready.breakdown.feePaise)}</Text>} />
+                <Fact label="Total" value={<Text style={styles.num}>{formatPrice(ready.breakdown.amountPaise)}</Text>} />
               </>
             ) : (
-              <Fact label="Total" value={price} note={free ? undefined : 'Fees, if any, show when you pay'} />
+              <Fact label="Total" value={<Text style={styles.num}>{price}</Text>} note={free ? undefined : 'Fees, if any, show when you pay'} />
             )}
           </FactCard>
         )}
@@ -546,6 +546,7 @@ const styles = StyleSheet.create({
   name: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
   text: { fontFamily: font.text, fontSize: 15, lineHeight: 20, color: color.text },
   meta: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  num: { ...figures }, // a price, count or date, alone or inside a line of words
   label: { fontFamily: font.medium, fontSize: 12, color: color.secondary },
   link: { textDecorationLine: 'underline' },
   heading: { fontFamily: font.headline, fontSize: 18, color: color.text },

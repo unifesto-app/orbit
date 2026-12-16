@@ -9,12 +9,13 @@ import { around, color, font, radius, space } from './theme';
 
 const PAD = 16;
 
-export function Fact({ label, value, note, onPress }: { label?: string; value: string; note?: string; onPress?: () => void }) {
+// label, value and note render only inside a Text: a number in them goes in a nested `figures` Text.
+export function Fact({ label, value, note, onPress }: { label?: ReactNode; value: ReactNode; note?: ReactNode; onPress?: () => void }) {
   const lines = (
     <View style={[styles.grow, styles.lines]}>
-      {label && <Text style={styles.label}>{label}</Text>}
+      {!!label && <Text style={styles.label}>{label}</Text>}
       <Text style={styles.value}>{value}</Text>
-      {note && <Text style={styles.note}>{note}</Text>}
+      {!!note && <Text style={styles.note}>{note}</Text>}
     </View>
   );
   return onPress ? (

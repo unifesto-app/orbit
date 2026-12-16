@@ -30,7 +30,7 @@ import { hosts, now as mockNow } from './mock';
 import { showNote } from './note';
 import { api, followsNow, lovedNow, needsAccount, real, setFollowing, setLoved, tapSave, useFollowing, useLoved, useSaved, useViewer } from './session';
 import { usePromoted } from './content';
-import { eventLabel } from './labels';
+import { eventLabel, figureRuns } from './labels';
 import { OrbitSays } from './orbitSays';
 import { eventStatus, isNews, rowTag, seatsLine, type Status } from './status';
 import { around, color, figures, font, groundAt, radius, rim, space, stoneAt } from './theme';
@@ -90,7 +90,7 @@ export function EventRow({
           <View style={[styles.grow, styles.foundLines]}>
             {kicker !== false && <Text style={styles.kick} numberOfLines={1}>{kick}</Text>}
             <Text style={styles.rowTitle} numberOfLines={2}>{e.title}</Text>
-            <Text style={styles.meta} numberOfLines={1}>{e.when} · {e.area}</Text>
+            <Text style={styles.meta} numberOfLines={1}><Text style={styles.num}>{e.when}</Text> · {e.area}</Text>
             {/* A row that isn't for booking (past, or your ticket's) only ever says Cancelled (rowTag's rule). */}
             {(!past || st.kind === 'cancelled') && <StatusLine event={e} status={st} />}
           </View>
@@ -109,7 +109,7 @@ export function EventRow({
         <Poster media={e.poster} width={60} label={e.title} />
         <View style={[styles.grow, styles.lines]}>
           <View style={styles.whenRow}>
-            <Text style={styles.meta}>{e.when}</Text>
+            <Text style={[styles.meta, styles.num]}>{e.when}</Text>
             {shown && <Tag text={shown} />}
           </View>
           <Text style={styles.rowTitle}>{e.title}</Text>
@@ -125,6 +125,7 @@ export function EventRow({
 
 // An event's status as a dot and words, or its repeat, with the seats left ("Almost full · 8 seats left"): the quiet line
 // on found rows and Home's orbit rows, in place of grey tags. Nothing when there's nothing to say.
+const OPENS = 'Opens ';
 export function StatusLine({ event: e, status: st }: { event: Event; status: Status }) {
   const news = isNews(st);
   const words = [news ? st.short : e.repeats, seatsLine(e, st)].filter(Boolean).join(' · ');
@@ -132,7 +133,10 @@ export function StatusLine({ event: e, status: st }: { event: Event; status: Sta
   return (
     <View style={styles.statusLine}>
       {news && <StatusDot tone={st.tone} />}
-      <Text style={[styles.small, styles.shrink]} numberOfLines={1}>{words}</Text>
+      <Text style={[styles.small, styles.shrink]} numberOfLines={1}>
+        {/* "Opens Sat 21 Nov" (the contract's one string): the whole date in figures, "Opens" in the row's face. */}
+        {news && st.short.startsWith(OPENS) ? <>{OPENS}<Text style={styles.num}>{st.short.slice(OPENS.length)}</Text><Figures text={words.slice(st.short.length)} /></> : <Figures text={words} />}
+      </Text>
     </View>
   );
 }
@@ -159,7 +163,7 @@ export function HostRow({ host }: { host: Host }) {
         <View style={[styles.grow, styles.hostLines]}>
           <Text style={styles.rowTitle} numberOfLines={1}>{host.name}</Text>
           <Text style={styles.meta} numberOfLines={1}>{host.about}</Text>
-          {venue && <Text style={styles.from}>From {perHour(fromPricePaise(venue))}</Text>}
+          {venue && <Text style={styles.from}>From <Text style={styles.num}>{perHour(fromPricePaise(venue))}</Text></Text>}
         </View>
       </Pressable>
       <Pressable onPress={() => needsAccount(action.run)} accessibilityRole="button" accessibilityLabel={`${action.label}, ${host.name}`} hitSlop={6}>
@@ -174,7 +178,8 @@ export function HostRow({ host }: { host: Host }) {
 // A host with Follow, as a row: the 1:1 logo, the name with its tick, one `line`, and Follow / Following on the right
 // (signed out, sign in first). `onPress` opens the host. The event page's Hosted by and a fest item's On stage (the
 // detail pages' Takes 1 and 3, owner, 19 Nov 2026), as Home's and Search's host rows. No margins: a page sets them.
-export function FollowRow({ host, line, onPress }: { host: Host; line: string; onPress: () => void }) {
+// `shown` is drawn in place of `line` when given (its numbers in figures); `line` stays the row's spoken words.
+export function FollowRow({ host, line, shown, onPress }: { host: Host; line: string; shown?: ReactNode; onPress: () => void }) {
   const following = useFollowing(host.id);
   return (
     <View style={styles.hostRow}>
@@ -189,7 +194,7 @@ export function FollowRow({ host, line, onPress }: { host: Host; line: string; o
             <Text style={[styles.rowTitle, styles.shrink]} numberOfLines={1}>{host.name}</Text>
             {host.verified && <Verified size={16} />}
           </View>
-          <Text style={styles.meta} numberOfLines={1}>{line}</Text>
+          <Text style={styles.meta} numberOfLines={1}>{shown ?? line}</Text>
         </View>
       </Pressable>
       <Pressable
@@ -213,12 +218,17 @@ export const labelOf = (e: Event, host: Host, promoted: ReadonlySet<string>, now
   eventLabel({ promoted: promoted.has(e.slug) || promoted.has(e.id) }, host, eventStatus(e, now), now);
 export const isPromoted = (e: Event, host: Host, promoted: ReadonlySet<string>, now = mockNow) => labelOf(e, host, promoted, now) === 'Promoted';
 
+// A line of words with its numbers ("8 seats left", "3 of 4 in · 7:12 PM") in figures; inside a Text.
+export function Figures({ text }: { text: string }) {
+  return figureRuns(text).map((r, i) => (i % 2 ? <Text key={i} style={styles.num}>{r}</Text> : r));
+}
+
 function Price({ event: e, status }: { event: Event; status: Status }) {
   const seats = seatsLine(e, status);
   return (
     <View style={styles.priceRow}>
       <Text style={styles.price}>{formatPrice(e.pricePaise)}</Text>
-      {seats && <Text style={styles.small}>{seats}</Text>}
+      {seats && <Text style={styles.small}><Figures text={seats} /></Text>}
     </View>
   );
 }
@@ -620,7 +630,7 @@ export function GlassFill() {
 // A modal's frame (venue, agenda, FAQ, terms), on the glass: its title, an optional grey line under it, and an X on
 // top, then what's in it. The short venue sheet fits its contents, so nothing in it may stretch; a `full` modal fills
 // the screen like the person and location sheets: a gap at its top on iOS, clear of the status bar on Android.
-export function Sheet({ title, note, full = false, children }: { title: string; note?: string; full?: boolean; children: ReactNode }) {
+export function Sheet({ title, note, full = false, children }: { title: string; note?: ReactNode; full?: boolean; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const top = full && Platform.OS !== 'ios' ? insets.top + space.small : space.big;
   return (
@@ -631,7 +641,7 @@ export function Sheet({ title, note, full = false, children }: { title: string; 
           <Text style={styles.sheetTitle} accessibilityRole="header">
             {title}
           </Text>
-          {note && <Text style={styles.sheetNote}>{note}</Text>}
+          {!!note && <Text style={styles.sheetNote}>{note}</Text>}
         </View>
         <CloseButton />
       </View>
@@ -653,10 +663,10 @@ export function SheetSays(props: Omit<ComponentProps<typeof OrbitSays>, 'top'>) 
 // A host talking, in the chat's bubble with its 1:1 logo at the foot, as Orbit's are (src/orbitSays.tsx) but from the
 // host: the FAQ's answers (the detail pages' Take 3) and a ticket's announcement (Take 7), with `line` (who and when)
 // above it. No margins: a page sets them.
-export function HostSays({ host, text, line }: { host: Pick<Host, 'initials' | 'bg' | 'fg'>; text: string; line?: string }) {
+export function HostSays({ host, text, line }: { host: Pick<Host, 'initials' | 'bg' | 'fg'>; text: string; line?: ReactNode }) {
   return (
     <View>
-      {line && <Text style={[styles.kick, styles.saysLine]}>{line}</Text>}
+      {!!line && <Text style={[styles.kick, styles.saysLine]}>{line}</Text>}
       <View style={styles.saysRow}>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Monogram mark={host} size={28} />
@@ -806,6 +816,7 @@ const styles = StyleSheet.create({
   rowGlass: { width: 36, height: 36, borderCurve: 'continuous', borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   priceRow: { marginTop: 2, flexDirection: 'row', alignItems: 'baseline', gap: 10 },
   price: { ...figures, fontSize: 15, color: color.text },
+  num: { ...figures }, // a date, time or price inside a line of words
   poster: { overflow: 'hidden' },
   monogram: { alignItems: 'center', justifyContent: 'center' },
   monogramText: { fontFamily: font.headline },

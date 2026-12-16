@@ -27,7 +27,7 @@ import { OrbitSays } from '../../orbitSays';
 import { actionOf, cardOf, keyboardOf, pickChip, REACH_CHIPS, rowChip, type ReachRow, roomSays, roomsApi } from '../../rooms';
 import { BackBar, Failed, Monogram, NotFound, SECTION, Section, Tag, TOP, Waiting } from '../../rows';
 import { api, askToConnect, needsAccount, real, setInRoom, useAsked, useInRoom, useLetIn, useSession, useViewer } from '../../session';
-import { color, font, space } from '../../theme';
+import { color, figures, font, space } from '../../theme';
 
 const PHOTO = 44; // as the event page's people
 
@@ -59,7 +59,7 @@ function MockRoom({ slug }: { slug: string }) {
             inRoom
           </Text>
           <Text style={styles.sub}>
-            {e.title} · {e.when}
+            {e.title} · <Text style={styles.num}>{e.when}</Text>
           </Text>
         </View>
         {!letIn ? (
@@ -173,7 +173,7 @@ function LiveRoom({ eventId }: { eventId: string }) {
           </Text>
           {v && (
             <Text style={styles.sub}>
-              {v.event.title} · {dayLabel(Date.parse(v.event.startsAt))}
+              {v.event.title} · <Text style={styles.num}>{dayLabel(Date.parse(v.event.startsAt))}</Text>
             </Text>
           )}
         </View>
@@ -370,6 +370,7 @@ const styles = StyleSheet.create({
   head: { marginHorizontal: 20 },
   title: { fontFamily: font.headline, fontSize: 26, lineHeight: 32, color: color.text },
   sub: { marginTop: 4, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  num: { ...figures }, // the date inside the sub line
   people: { marginHorizontal: 20, gap: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   name: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },

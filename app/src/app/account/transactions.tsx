@@ -2,7 +2,7 @@
 // doc: frozen at sale): the ticket price, the fee as a line of its own and never a percentage, and the payment ID the
 // receipt email carries. A refunded one says how much went back. Signed out, a line and Sign in.
 import { formatPrice } from '@orbit/contract';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
 import { Group, Note, Page, Row, SignInNote } from '../../account/kit';
@@ -29,14 +29,14 @@ export default function Transactions() {
         <Group>
           {page.data.map((p) => {
             const paid = year(p.createdAt) === year(now) ? day(p.createdAt) : `${day(p.createdAt)} ${year(p.createdAt)}`;
-            const lines = [`${formatPrice(p.pricePaise)}${p.feePaise ? ` + ${formatPrice(p.feePaise)} fee` : ''}`, `${paid} · ${p.razorpayPaymentId}`];
-            if (p.refundedPaise) lines.push(`${formatPrice(p.refundedPaise)} refunded${p.refundedAt ? ` ${day(p.refundedAt)}` : ''}`);
-            else if (p.status === 'refundPending') lines.push('Refund on its way');
+            const lines = [<Fragment key="price"><Text style={styles.num}>{formatPrice(p.pricePaise)}</Text>{p.feePaise ? <> + <Text style={styles.num}>{formatPrice(p.feePaise)}</Text> fee</> : ''}</Fragment>, <Fragment key="paid"><Text style={styles.num}>{paid}</Text> · {p.razorpayPaymentId}</Fragment>];
+            if (p.refundedPaise) lines.push(<Fragment key="refund"><Text style={styles.num}>{formatPrice(p.refundedPaise)}</Text> refunded{p.refundedAt ? <> <Text style={styles.num}>{day(p.refundedAt)}</Text></> : ''}</Fragment>);
+            else if (p.status === 'refundPending') lines.push(<Fragment key="refund">Refund on its way</Fragment>);
             return (
               <Row
                 key={p.id}
                 label={p.eventTitle ?? p.hostName}
-                note={lines.join('\n')}
+                note={lines.flatMap((l, i) => (i ? ['\n', l] : [l]))}
                 right={<Text style={styles.total}>{formatPrice(p.amountPaise)}</Text>}
               />
             );
@@ -49,4 +49,5 @@ export default function Transactions() {
 
 const styles = StyleSheet.create({
   total: { alignSelf: 'flex-start', marginTop: 2, ...figures, fontSize: 15, color: color.text },
+  num: { ...figures }, // the amounts and dates inside the note's words
 });

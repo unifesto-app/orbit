@@ -31,7 +31,7 @@ export function BookBar({
 }: {
   price: string;
   from: boolean;
-  note?: string;
+  note?: ReactNode; // its counts in a nested figures Text
   action: string;
   onAction?: () => void;
   onHeight: (h: number) => void;
@@ -68,7 +68,7 @@ export function BookBar({
             {from && <Text style={styles.from}>Starting from </Text>}
             {price}
           </Text>
-          {note && <Text style={styles.small}>{note}</Text>}
+          {!!note && <Text style={styles.small}>{note}</Text>}
         </View>
       )}
       <Pressable onPress={onAction} disabled={!onAction} accessibilityRole="button">

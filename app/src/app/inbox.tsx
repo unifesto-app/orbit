@@ -19,7 +19,7 @@ import { ORB } from '../orbitSays';
 import { markOf } from '../hosts';
 import { CircleButton, Monogram, Poster, Section } from '../rows';
 import { useSignedIn } from '../session';
-import { color, font, space, stoneAt } from '../theme';
+import { color, figures, font, space, stoneAt } from '../theme';
 
 const PICTURE = 44; // a logo or the orb; a poster is that wide at 3:4
 const DAYS_APART = 40; // between days, as Home's sections (owner, 19 Nov 2026: "add proper gaps b/w sections")
@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
   kicker: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: color.secondary },
   text: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
   readText: { color: stoneAt(0.82) },
-  time: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.secondary },
+  time: { ...figures, fontSize: 12, lineHeight: 16, color: color.secondary },
   side: { width: 12, alignItems: 'center' },
   dot: { width: 8, height: 8, borderCurve: 'continuous', borderRadius: 4, backgroundColor: color.accent }, // unread: a dot, never accent text
   orb: { width: PICTURE, height: PICTURE, borderCurve: 'continuous', borderRadius: PICTURE / 2 },
