@@ -4,7 +4,6 @@ import { CONTACT, OPEN_GRAPH, X_HANDLE } from "../../site";
 import { Band } from "../band";
 import r from "../reading.module.css";
 import d from "./delete.module.css";
-import { Figures } from "../figures";
 
 // The stores' link for deleting an Orbit account (PM task P23): Google Play's Data safety "Delete account URL" for each
 // Orbit app, and Apple's User Privacy Choices URL, so /delete-account never moves or redirects. Google wants that page to
@@ -100,7 +99,7 @@ export default function DeleteAccount() {
             30 days
           </div>
           <p>
-            Every device signs out at once, and your account is deleted <span className="num">30 days</span> later. To keep it, sign in before then and
+            Every device signs out at once, and your account is deleted 30 days later. To keep it, sign in before then and
             choose Keep my account. If you started a host that’s still running, or you’re the only one who can manage Orbit’s
             staff, hand that over first.
           </p>
@@ -123,9 +122,7 @@ const List = ({ title, items }: { title: string; items: string[] }) => (
     <h3>{title}</h3>
     <ul role="list">
       {items.map((x) => (
-        <li key={x}>
-          <Figures text={x} />
-        </li>
+        <li key={x}>{x}</li>
       ))}
     </ul>
   </div>

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { figureParts } from "./app/(home)/figures-re.ts";
 
 // Every number, price, date and time is Inverter with tabular figures (.num), never Resolution (owner, 16 Dec 2026; plan
 // F54). Resolution stays for Home's words (hero lines, section heads, the kinds line, "laughs") and the monogram
@@ -134,4 +135,16 @@ test("the hero's literal digits are .num", () => {
       assert.match(attrs, /\bnum\b/, `${place}: "${text.trim()}" is not .num`);
     }
   }
+});
+
+test("Figures puts a date, a time or a figure in one run, never part of a word", () => {
+  const runs = (s: string) => figureParts(s).filter((_, i) => i % 2);
+  assert.deepEqual(runs("Sat 20"), ["Sat 20"]);
+  assert.deepEqual(runs("20 Dec"), ["20 Dec"]);
+  assert.deepEqual(runs("Booking opens Sat 20 Dec, 7:30 PM"), ["Sat 20 Dec", "7:30 PM"]);
+  assert.deepEqual(runs("Doors 7 pm"), ["7 pm"]);
+  assert.deepEqual(runs("₹1,200 + 3% · 18+ only"), ["₹1,200", "3%", "18+"]);
+  assert.deepEqual(runs("Sat 20,"), ["Sat 20"]);
+  for (const word of ["B2B", "5GHz", "PS5"]) assert.deepEqual(runs(word), [], word);
+  for (const s of ["Opens Sat 20 Dec, 7 pm", "3% from the buyer, 2% from you", "© 2027 Unusual Studios", "B2B at 7."]) assert.equal(figureParts(s).join(""), s);
 });

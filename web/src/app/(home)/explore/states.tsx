@@ -12,6 +12,7 @@ import { search } from "./explore";
 import { exploreHref, heading, type Params } from "./params";
 import s from "./explore.module.css";
 import t from "./states.module.css";
+import { Figures } from "../figures";
 
 // Explore's states (plan F48 W16; ExploreResults, ExploreFilter, ExploreEmpty, ExploreNone and ExploreDown boards, each
 // with its Mobile twin, approved 11 Dec 2026): what a search found, and the message for nothing on, nothing found and
@@ -70,7 +71,11 @@ function Events({ events }: { events: EventCard[] }) {
       <div className={t.grid}>
         {shown.map(({ e, st, on, venue }) => (
           <Card key={e.id} e={e} when={on} place={venue}>
-            {isNews(st) && <span className={s.status}>{st.short}</span>}
+            {isNews(st) && (
+              <span className={s.status}>
+                <Figures text={st.short} />
+              </span>
+            )}
           </Card>
         ))}
       </div>
@@ -86,7 +91,11 @@ function Events({ events }: { events: EventCard[] }) {
               </span>
               <span className={t.price}>
                 <span className="num">{formatPrice(e.pricePaise ?? 0)}</span>
-                {isNews(st) && <span className={t.status}>{st.short}</span>}
+                {isNews(st) && (
+                  <span className={t.status}>
+                    <Figures text={st.short} />
+                  </span>
+                )}
               </span>
             </span>
           </Link>

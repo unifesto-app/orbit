@@ -151,6 +151,7 @@
 
 .price {
   font-size: 17px;
+  line-height: normal; /* as the font shorthand it replaced */
   white-space: nowrap;
 }
 

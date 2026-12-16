@@ -156,7 +156,11 @@ function Browse({ p, now, weekend, places }: { p: Params; now: number; weekend: 
               const { weekday, date } = dateParts(e.startsAt);
               return (
                 <Card key={e.id} e={e} when={`${weekday} ${date}`} place={e.place ? e.place.venue : "Online"}>
-                  {isNews(st) && <span className={s.status}>{st.short}</span>}
+                  {isNews(st) && (
+                    <span className={s.status}>
+                      <Figures text={st.short} />
+                    </span>
+                  )}
                 </Card>
               );
             })}

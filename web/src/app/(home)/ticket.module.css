@@ -104,6 +104,7 @@
 
 .time {
   font-size: 15px;
+  line-height: normal; /* as the font shorthand it replaced */
 }
 
 .small {

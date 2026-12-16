@@ -1,6 +1,7 @@
 import { type EventCard, eventStatus, isNews, statusEvent } from "@orbit/contract";
 import d from "./detail.module.css";
 import { now as clock } from "./event/[slug]/event";
+import { Figures } from "./figures";
 import { Card } from "./week";
 import w from "./week.module.css";
 
@@ -19,7 +20,11 @@ export function Cards({ title, id, events, when, place }: { title: string; id: s
           const st = eventStatus(statusEvent(e), now);
           return (
             <Card key={e.id} e={e} small when={when(e)} place={place(e)}>
-              {isNews(st) && <span className={d.news}>{st.short}</span>}
+              {isNews(st) && (
+                <span className={d.news}>
+                  <Figures text={st.short} />
+                </span>
+              )}
             </Card>
           );
         })}

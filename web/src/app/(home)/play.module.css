@@ -117,6 +117,7 @@
 .price {
   margin-top: 8px;
   font-size: 16px;
+  line-height: normal; /* as the font shorthand it replaced */
 }
 
 .slots {
