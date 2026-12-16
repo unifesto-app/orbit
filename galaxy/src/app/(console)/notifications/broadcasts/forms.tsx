@@ -106,7 +106,9 @@ export function ComposeForm() {
         <button name="intent" value="count" className={ui.btn} formNoValidate disabled={pending}>
           Count audience
         </button>
-        {counted && s.count !== undefined && !pending && <span role="status">Reaches {s.count.toLocaleString("en-IN")} people</span>}
+        {counted && s.count !== undefined && !pending && <span role="status">
+            Reaches <span className="num">{s.count.toLocaleString("en-IN")}</span> people
+          </span>}
         <button name="intent" value="save" className={`${ui.btn} ${ui.primary}`} disabled={pending || !counted || s.count === undefined}>
           Save
         </button>

@@ -21,7 +21,7 @@ export function KindDetails({ event: e }: { event: StaffEvent["event"] }) {
         pairs={[
           ...keys.map((k): [string, ReactNode] => [LABELS[k], e.details[k] === undefined ? null : shown(k)]),
           ...(meetup ? [["Guests meet in the app", e.inRoom ? "Yes" : "No"] as [string, string]] : []),
-          ["Age", e.minAge ? `${e.minAge}+` : "Any"],
+          ["Age", e.minAge ? <span key="a" className="num">{e.minAge}+</span> : "Any"],
         ]}
       />
       <details>

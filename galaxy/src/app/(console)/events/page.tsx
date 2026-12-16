@@ -65,7 +65,7 @@ async function Body({ searchParams }: Pick<PageProps<"/events">, "searchParams">
                   <th>Status</th>
                   <th>Starts</th>
                   <th>City</th>
-                  <th>Tickets sold</th>
+                  <th className={ui.amount}>Tickets sold</th>
                   <th>Made</th>
                 </tr>
               </thead>
@@ -85,10 +85,10 @@ async function Body({ searchParams }: Pick<PageProps<"/events">, "searchParams">
                     <td>
                       <EventBadge status={e.status} />
                     </td>
-                    <td>{e.startsAt ? time(e.startsAt) : <span className={ui.secondary}>Not set</span>}</td>
+                    <td>{e.startsAt ? <span className="num">{time(e.startsAt)}</span> : <span className={ui.secondary}>Not set</span>}</td>
                     <td>{e.city ?? "–"}</td>
-                    <td>{e.sold.toLocaleString("en-IN")}</td>
-                    <td>{time(e.createdAt)}</td>
+                    <td className={`num ${ui.amount}`}>{e.sold.toLocaleString("en-IN")}</td>
+                    <td className="num">{time(e.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>

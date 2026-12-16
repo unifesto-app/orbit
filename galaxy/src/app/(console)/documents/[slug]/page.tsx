@@ -62,13 +62,15 @@ async function Doc({ params, searchParams }: Pick<PageProps<"/documents/[slug]">
         <Container key={v.id} title={`Version ${v.version}`}>
           <Pairs
             pairs={[
-              ["Published", day(v.publishedAt!)],
+              ["Published", <span key="p" className="num">{day(v.publishedAt!)}</span>],
               ["Title", v.title],
               ["Who signs again", v.version === 1 ? "First version" : v.resign ? "Everyone" : "Nobody, a wording fix"],
             ]}
           />
           <details className={styles.read}>
-            <summary className={ui.btn}>Read version {v.version}</summary>
+            <summary className={ui.btn}>
+              Read version <span className="num">{v.version}</span>
+            </summary>
             <p className={styles.body}>{v.body}</p>
           </details>
         </Container>
@@ -94,16 +96,18 @@ function Signatures({ slug, rows }: { slug: string; rows: DocSignature[] }) {
         {rows.map((s) => (
           <tr key={s.id}>
             <td>{s.user.name ?? "No name yet"}</td>
-            <td>{s.version}</td>
+            <td className="num">{s.version}</td>
             <td>{s.host?.name ?? "–"}</td>
-            <td>{day(s.requestedAt)}</td>
+            <td className="num">{day(s.requestedAt)}</td>
             <td>
               {s.signedAt ? (
                 <Badge tone="success">
-                  Signed {time(s.signedAt)} as {s.typedName}
+                  Signed <span className="num">{time(s.signedAt)}</span> as {s.typedName}
                 </Badge>
               ) : s.voidedAt ? (
-                <Badge tone="neutral">Voided {day(s.voidedAt)}</Badge>
+                <Badge tone="neutral">
+                  Voided <span className="num">{day(s.voidedAt)}</span>
+                </Badge>
               ) : (
                 <Badge tone="info">Waiting</Badge>
               )}

@@ -64,7 +64,7 @@ async function Body({ searchParams }: Pick<PageProps<"/support">, "searchParams"
                     </td>
                     <td>{appLabel(t.app)}</td>
                     <td>{t.preview}</td>
-                    <td>{time(t.updatedAt)}</td>
+                    <td className="num">{time(t.updatedAt)}</td>
                   </tr>
                 ))}
               </tbody>

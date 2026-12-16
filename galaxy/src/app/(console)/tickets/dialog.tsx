@@ -196,7 +196,7 @@ export function TaskDialog({
             {task.activity.map((a) => (
               <li key={a.id}>
                 <span className={ui.secondary}>
-                  {when(a.at)} · {a.actor}
+                  <span className="num">{when(a.at)}</span> · {a.actor}
                 </span>
                 <span className={styles.message}>{a.message}</span>
               </li>

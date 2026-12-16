@@ -1,7 +1,7 @@
 import type { MyStaffInvite } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 import { galaxy } from "../../../api";
 import { Alert, Badge, Container, day, PageHeader, Pairs, ui } from "../../ui";
 import { Answer } from "./forms";
@@ -49,7 +49,7 @@ async function Invite() {
             ["From", i.invitedBy],
             ["Roles", i.roles.join(", ")],
             ["Status", STATUS[i.state as keyof typeof STATUS]],
-            ...(open ? ([["Open until", day(i.expiresAt)]] as [string, string][]) : []),
+            ...(open ? ([["Open until", <span key="o" className="num">{day(i.expiresAt)}</span>]] as [string, ReactNode][]) : []),
           ]}
         />
         {i.state === "invited" && (
@@ -88,7 +88,7 @@ async function Invite() {
                       p.title
                     )}
                   </td>
-                  <td>{p.signedAt ? <Badge tone="success">Signed {day(p.signedAt)}</Badge> : <Badge tone="neutral">{p.id ? "To sign" : "After you accept"}</Badge>}</td>
+                  <td>{p.signedAt ? <Badge tone="success">Signed <span className="num">{day(p.signedAt)}</span></Badge> : <Badge tone="neutral">{p.id ? "To sign" : "After you accept"}</Badge>}</td>
                 </tr>
               ))}
             </tbody>

@@ -78,7 +78,7 @@ export function Pages({ path, total, page, pageSize }: { path: string; total: nu
         </Link>
       )}
       <span className={ui.secondary}>
-        Page {page} of {last}
+        Page <span className="num">{page}</span> of <span className="num">{last}</span>
       </span>
       {page < last && (
         <Link className={ui.btn} href={`${path}${sep}page=${page + 1}`} prefetch={false}>

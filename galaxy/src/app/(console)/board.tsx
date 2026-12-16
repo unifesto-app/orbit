@@ -57,7 +57,7 @@ export const Small = ({ value, now, before }: { value: string; now?: number; bef
 // drawn in the ring's own SVG, so they shrink with it in a narrow card and never reach the bars: at 32 units, "100%"
 // is about 85 wide, inside the bars' inner ends (radius 70, less half a bar's 11) up to its top. The label sits under
 // the flat bars.
-export function Gauge({ title, href, share, label, sub, children }: { title: string; href?: string; share: number | null; label: string; sub?: string; children?: ReactNode }) {
+export function Gauge({ title, href, share, label, sub, children }: { title: string; href?: string; share: number | null; label: string; sub?: ReactNode; children?: ReactNode }) {
   const count = 19;
   const lit = share === null ? 0 : Math.round((share / 100) * count);
   const value = share === null ? "–" : `${share}%`;
@@ -95,7 +95,7 @@ export function Gauge({ title, href, share, label, sub, children }: { title: str
 
 // A ranked list, in the order given: each row its name and value, a Sage bar under them sized against the largest.
 // `of`: also show each row's share of it.
-export function Rows({ data, of }: { data: { name: string; count: number; value?: string }[]; of?: number }) {
+export function Rows({ data, of }: { data: { name: string; count: number; value?: ReactNode }[]; of?: number }) {
   if (!data.length) return <p className={d.muted}>Nothing yet.</p>;
   const top = Math.max(1, ...data.map((r) => r.count));
   return (
@@ -117,7 +117,7 @@ export function Rows({ data, of }: { data: { name: string; count: number; value?
 }
 
 // The one-line reading at a card's foot.
-export const Note = ({ lead, children }: { lead?: string; children: ReactNode }) => (
+export const Note = ({ lead, children }: { lead?: ReactNode; children: ReactNode }) => (
   <p className={d.note}>
     {lead && <strong>{lead} </strong>}
     {children}

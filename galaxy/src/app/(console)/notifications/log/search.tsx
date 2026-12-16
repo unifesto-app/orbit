@@ -85,8 +85,8 @@ export function LogSearch({ people, first }: { people: boolean; first: Looked })
                     </td>
                     <td>{d.reason ? (REASONS[d.reason] ?? d.reason) : "–"}</td>
                     <td>{d.tries}</td>
-                    <td>{time(d.createdAt)}</td>
-                    <td>{d.sentAt ? time(d.sentAt) : "–"}</td>
+                    <td className="num">{time(d.createdAt)}</td>
+                    <td className={d.sentAt ? "num" : undefined}>{d.sentAt ? time(d.sentAt) : "–"}</td>
                   </tr>
                 ))}
               </tbody>

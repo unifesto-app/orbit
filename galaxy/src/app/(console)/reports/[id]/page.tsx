@@ -68,11 +68,19 @@ async function Report({ params }: Pick<PageProps<"/reports/[id]">, "params">) {
     ["Link", `heyorbit.in/${s.kind === "host" ? "host" : "event"}/${q.subject.slug}`],
     ["Reason", REPORT_REASON_LABELS[q.reason]],
     ["Their note", q.note],
-    ["Open reports on it", String(q.openOnSubject)],
+    ["Open reports on it", <span key="o" className="num">{String(q.openOnSubject)}</span>],
     ["Sent by", people ? <Link href={`/users/${q.reporter.id}`} prefetch={false}>{name}</Link> : name],
-    ["Phone", q.reporter.phone && phone(q.reporter.phone)],
+    ["Phone", q.reporter.phone && <span key="p" className="num">{phone(q.reporter.phone)}</span>],
     ["Email", q.reporter.email],
-    ["Decided", q.decidedAt && `${time(q.decidedAt)}${q.decidedBy ? ` by ${q.decidedBy.name ?? "staff"}` : ""}`],
+    [
+      "Decided",
+      q.decidedAt && (
+        <>
+          <span className="num">{time(q.decidedAt)}</span>
+          {q.decidedBy ? ` by ${q.decidedBy.name ?? "staff"}` : ""}
+        </>
+      ),
+    ],
     ["Staff note", q.staffNote],
   ];
 

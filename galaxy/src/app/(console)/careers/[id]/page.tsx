@@ -83,11 +83,11 @@ async function Body({ params, searchParams }: PageProps<"/careers/[id]">) {
                         Download
                       </a>
                     </td>
-                    <td className={styles.nowrap}>{when(p.createdAt)}</td>
+                    <td className={`num ${styles.nowrap}`}>{when(p.createdAt)}</td>
                     <td>
                       <a href={`mailto:${p.email}`}>{p.email}</a>
                     </td>
-                    <td className={styles.nowrap}>{p.phone ?? "–"}</td>
+                    <td className={`num ${styles.nowrap}`}>{p.phone ?? "–"}</td>
                     <td>
                       {[p.linkedin && ["LinkedIn", p.linkedin], p.link && ["Work", p.link]].filter(Boolean).map((l) => {
                         const [label, href] = l as [string, string];
@@ -110,11 +110,13 @@ async function Body({ params, searchParams }: PageProps<"/careers/[id]">) {
           </div>
         )}
         {a.ok && <Pages path={`/careers/${id}`} {...a.data} />}
-        {fresh > 0 && <p className={ui.secondary}>{fresh} still New.</p>}
+        {fresh > 0 && <p className={ui.secondary}>
+            <span className="num">{fresh}</span> still New.
+          </p>}
       </Container>
       <Container title="Opening">
         <p className={ui.secondary}>
-          Made {when(createdAt)}, last saved {when(updatedAt)}. Its link never changes, so a shared one keeps working.
+          Made <span className="num">{when(createdAt)}</span>, last saved <span className="num">{when(updatedAt)}</span>. Its link never changes, so a shared one keeps working.
         </p>
         <OpeningForm id={openingId} initial={opening} />
         {applications === 0 ? (

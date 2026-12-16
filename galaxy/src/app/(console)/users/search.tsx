@@ -77,9 +77,9 @@ export function PeopleTable({ people, pages, self, roles, onDone }: { people: Pe
                 (p.name ?? "No name yet")
               )}
             </td>
-            <td>{p.phone ? phone(p.phone) : "–"}</td>
+            <td className={p.phone ? "num" : undefined}>{p.phone ? phone(p.phone) : "–"}</td>
             <td>{p.email ?? "–"}</td>
-            <td>{day(p.since)}</td>
+            <td className="num">{day(p.since)}</td>
             <td>{p.suspended ? <Badge tone="error">Suspended</Badge> : <Badge tone="success">Active</Badge>}</td>
             <td>{p.id === self ? <span className={ui.secondary}>You</span> : <PersonActions person={p} pages={pages} roles={roles} onDone={onDone} />}</td>
           </tr>

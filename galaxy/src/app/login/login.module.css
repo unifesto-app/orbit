@@ -58,6 +58,14 @@
   width: 100%;
 }
 
+/* The sign-in code's digits: Inverter with tabular figures (owner, 16 Dec 2026). Two classes, so it wins over the
+   field's own `font: inherit`. */
+.input.code {
+  font-family: var(--font-family-num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .who {
   display: flex;
   flex-direction: column;

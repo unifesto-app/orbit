@@ -33,9 +33,9 @@ async function Thread({ params }: Pick<PageProps<"/support/[id]">, "params">) {
     ["Status", <SupportBadge key="s" status={t.status} />],
     ["App", appLabel(t.app)],
     ["From", people ? <Link href={`/users/${t.person.id}`} prefetch={false}>{name}</Link> : name],
-    ["Phone", t.person.phone && phone(t.person.phone)],
+    ["Phone", t.person.phone && <span key="p" className="num">{phone(t.person.phone)}</span>],
     ["Email", t.person.email],
-    ["Started", time(t.createdAt)],
+    ["Started", <span key="t" className="num">{time(t.createdAt)}</span>],
   ];
 
   return (
@@ -51,7 +51,7 @@ async function Thread({ params }: Pick<PageProps<"/support/[id]">, "params">) {
           {t.messages.map((m) => (
             <li key={m.id}>
               <p className={ui.secondary}>
-                {m.from === "person" ? name : `${m.name ?? "Orbit"}, staff`} · {time(m.at)}
+                {m.from === "person" ? name : `${m.name ?? "Orbit"}, staff`} · <span className="num">{time(m.at)}</span>
               </p>
               <p className={styles.body}>{m.body}</p>
             </li>

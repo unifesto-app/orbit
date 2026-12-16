@@ -38,10 +38,10 @@ async function Room({ params }: Pick<PageProps<"/rooms/[id]">, "params">) {
         <Pairs
           pairs={[
             ["Link", `heyorbit.in/event/${room.slug}`],
-            ["Starts", room.startsAt && time(room.startsAt)],
-            ["Closes", room.closesAt && time(room.closesAt)],
-            ["In the room", String(room.members)],
-            ["Removed", String(room.removed)],
+            ["Starts", room.startsAt && <span key="s" className="num">{time(room.startsAt)}</span>],
+            ["Closes", room.closesAt && <span key="c" className="num">{time(room.closesAt)}</span>],
+            ["In the room", <span key="m" className="num">{String(room.members)}</span>],
+            ["Removed", <span key="r" className="num">{String(room.removed)}</span>],
           ]}
         />
       </Container>
@@ -77,7 +77,10 @@ async function Room({ params }: Pick<PageProps<"/rooms/[id]">, "params">) {
                   <td>{m.reach.map((x) => `${x.label}: ${x.value}`).join(" · ")}</td>
                   <td>
                     {m.removedAt ? (
-                      <Badge tone="error">{`Removed ${time(m.removedAt)}${m.removedBy ? ` by ${m.removedBy}` : ""}`}</Badge>
+                      <Badge tone="error">
+                        Removed <span className="num">{time(m.removedAt)}</span>
+                        {m.removedBy ? ` by ${m.removedBy}` : ""}
+                      </Badge>
                     ) : m.leftAt ? (
                       <Badge tone="neutral">Left</Badge>
                     ) : m.letIn ? (
@@ -92,7 +95,7 @@ async function Room({ params }: Pick<PageProps<"/rooms/[id]">, "params">) {
                       </>
                     )}
                   </td>
-                  <td>{time(m.joinedAt)}</td>
+                  <td className="num">{time(m.joinedAt)}</td>
                   <td>
                     {!m.removedAt && <Act label="Remove card" action={removeRoomCard} hidden={{ eventId: room.eventId, memberId: m.id }} who="They see this" />}
                     {!m.barred && <Act label="Bar from rooms" action={barFromRooms} hidden={{ eventId: room.eventId, memberId: m.id }} who="They see this" />}

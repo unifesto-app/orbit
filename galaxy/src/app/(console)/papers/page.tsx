@@ -49,8 +49,8 @@ async function List() {
                       {name(p)}
                     </Link>
                   </td>
-                  <td>{p.version}</td>
-                  <td>{day(p.requestedAt)}</td>
+                  <td className="num">{p.version}</td>
+                  <td className="num">{day(p.requestedAt)}</td>
                 </tr>
               ))}
             </tbody>
@@ -79,8 +79,8 @@ async function List() {
                       {name(p)}
                     </Link>
                   </td>
-                  <td>{p.version}</td>
-                  <td>{day(p.signedAt!)}</td>
+                  <td className="num">{p.version}</td>
+                  <td className="num">{day(p.signedAt!)}</td>
                   <td>
                     <a className={ui.btn} href={`/papers/${p.id}/pdf`}>
                       Download PDF

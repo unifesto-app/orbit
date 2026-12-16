@@ -57,7 +57,9 @@
 }
 
 .key {
-  font-family: var(--font-family-monospace);
+  font-family: var(--font-family-num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   font-size: var(--font-size-body-s);
   color: var(--color-text-body-secondary);
 }

@@ -39,7 +39,11 @@ export async function Analytics() {
           title="Opened a role and applied"
           share={f.opening ? Math.round((f.applied / f.opening) * 100) : null}
           label="of those who opened one"
-          sub={`${n(f.applied)} of ${n(f.opening)} careers visitors.`}
+          sub={
+            <>
+              <span className="num">{n(f.applied)}</span> of <span className="num">{n(f.opening)}</span> careers visitors.
+            </>
+          }
         />
 
         <Card title="Applications a day" className={d.wide}>
@@ -63,7 +67,18 @@ export async function Analytics() {
         </Card>
 
         <Card title="Where visitors came from" className={d.wide}>
-          <Rows data={t.sources.map((s) => ({ name: s.name, count: s.visitors, value: `${n(s.visitors)} · ${n(s.applied)} applied (${pct(s.applied, s.visitors)})` }))} />
+          <Rows
+            data={t.sources.map((s) => ({
+              name: s.name,
+              count: s.visitors,
+              value: (
+                <>
+                  {n(s.visitors)} · {n(s.applied)}
+                  <span className={d.words}> applied </span>({pct(s.applied, s.visitors)})
+                </>
+              ),
+            }))}
+          />
           <Note>
             Each visitor counts under the source of their first careers page that day. Applications sent before sources were tracked aren&apos;t counted as applied here.
           </Note>

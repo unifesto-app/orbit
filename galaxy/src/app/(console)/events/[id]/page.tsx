@@ -60,15 +60,22 @@ async function Event({ params, searchParams }: Pick<PageProps<"/events/[id]">, "
             ["Status", <EventBadge key="s" status={e.status} />],
             ["Host", <PageLink key="h" page="hosts" href={`/hosts/${host.id}`}>{host.name}</PageLink>],
             ["Category", categories.find((c) => c.slug === e.category)?.label ?? e.category],
-            ["Starts", e.startsAt && time(e.startsAt)],
-            ["Ends", e.endsAt && time(e.endsAt)],
+            ["Starts", e.startsAt && <span key="s" className="num">{time(e.startsAt)}</span>],
+            ["Ends", e.endsAt && <span key="e" className="num">{time(e.endsAt)}</span>],
             ["Where", place ?? (e.online ? "Online" : null)],
             ["Visibility", e.visibility === "public" ? "Public" : "Link only"],
-            ["Bookings", bookings.toLocaleString("en-IN")],
+            ["Bookings", <span key="b" className="num">{bookings.toLocaleString("en-IN")}</span>],
             ["Promoted", promoted === null ? null : promoted ? "Yes" : "No"],
-            ["Published", e.publishedAt && time(e.publishedAt)],
-            ["Cancelled", e.cancelledAt && `${time(e.cancelledAt)}: ${e.cancelReason ?? ""}`],
-            ["Made", time(e.createdAt)],
+            ["Published", e.publishedAt && <span key="p" className="num">{time(e.publishedAt)}</span>],
+            [
+              "Cancelled",
+              e.cancelledAt && (
+                <>
+                  <span className="num">{time(e.cancelledAt)}</span>: {e.cancelReason ?? ""}
+                </>
+              ),
+            ],
+            ["Made", <span key="m" className="num">{time(e.createdAt)}</span>],
             ["About", e.about],
           ]}
         />
@@ -86,18 +93,18 @@ async function Event({ params, searchParams }: Pick<PageProps<"/events/[id]">, "
             <thead>
               <tr>
                 <th>Name</th>
-                <th>Price</th>
-                <th>Sold</th>
-                <th>Of</th>
+                <th className={ui.amount}>Price</th>
+                <th className={ui.amount}>Sold</th>
+                <th className={ui.amount}>Of</th>
               </tr>
             </thead>
             <tbody>
               {tickets.map((t) => (
                 <tr key={t.id}>
                   <td>{t.name}</td>
-                  <td>{rupees(t.pricePaise)}</td>
-                  <td>{t.sold.toLocaleString("en-IN")}</td>
-                  <td>{t.quantity?.toLocaleString("en-IN") ?? "No limit"}</td>
+                  <td className={`num ${ui.amount}`}>{rupees(t.pricePaise)}</td>
+                  <td className={`num ${ui.amount}`}>{t.sold.toLocaleString("en-IN")}</td>
+                  <td className={t.quantity == null ? ui.amount : `num ${ui.amount}`}>{t.quantity?.toLocaleString("en-IN") ?? "No limit"}</td>
                 </tr>
               ))}
             </tbody>

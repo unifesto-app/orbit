@@ -88,7 +88,7 @@ function Pill({ active, payload, series, unit }: { active?: boolean; payload?: {
     <div className={d.pill}>
       <strong>{unit === "inr" ? `₹${n(p.count)}` : n(p.count)}</strong>
       <span>
-        {series}, {p.day ? shortDay(p.day) : p.name}
+        {series}, <span className="num">{p.day ? shortDay(p.day) : p.name}</span>
       </span>
     </div>
   );

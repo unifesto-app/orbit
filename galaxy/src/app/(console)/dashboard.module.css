@@ -732,6 +732,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Words inside a row's value ("1,204 views"): the numbers stay Inverter, the words go back to the text face. */
+.rows strong .words {
+  font-family: var(--font-family-base);
+}
+
 .rows small {
   margin-left: 6px;
   color: var(--orbit-text-2);

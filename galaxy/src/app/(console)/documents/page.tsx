@@ -43,8 +43,8 @@ async function List() {
                 <th>Title</th>
                 <th>Signed by</th>
                 <th>Published</th>
-                <th>Waiting</th>
-                <th>Signed</th>
+                <th className={ui.amount}>Waiting</th>
+                <th className={ui.amount}>Signed</th>
               </tr>
             </thead>
             <tbody>
@@ -58,12 +58,18 @@ async function List() {
                   <td>{AUDIENCE[d.audience]}</td>
                   <td>
                     <div className={ui.row}>
-                      {d.published ? `Version ${d.published}` : "–"}
+                      {d.published ? (
+                        <span>
+                          Version <span className="num">{d.published}</span>
+                        </span>
+                      ) : (
+                        "–"
+                      )}
                       {d.draft && <Badge tone="info">Draft</Badge>}
                     </div>
                   </td>
-                  <td>{d.waiting}</td>
-                  <td>{d.signed}</td>
+                  <td className={`num ${ui.amount}`}>{d.waiting}</td>
+                  <td className={`num ${ui.amount}`}>{d.signed}</td>
                 </tr>
               ))}
             </tbody>

@@ -68,7 +68,7 @@ async function Body({ searchParams }: Pick<PageProps<"/reports">, "searchParams"
                     <td>{REPORT_REASON_LABELS[q.reason]}</td>
                     <td>{q.openOnSubject}</td>
                     <td>{q.reporter.name ?? (q.reporter.phone ? phone(q.reporter.phone) : q.reporter.email) ?? "No name yet"}</td>
-                    <td>{time(q.createdAt)}</td>
+                    <td className="num">{time(q.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -51,7 +51,7 @@ async function Messages({ searchParams }: Pick<PageProps<"/inbox">, "searchParam
                     <div className={styles.line}>
                       <span className={styles.from}>{m.from}</span>
                       <span className={ui.secondary}>{kindLabel(m.kind)}</span>
-                      <time className={`${ui.secondary} ${styles.time}`} dateTime={m.at}>
+                      <time className={`num ${ui.secondary} ${styles.time}`} dateTime={m.at}>
                         {whenLabel(m.at)}
                       </time>
                     </div>

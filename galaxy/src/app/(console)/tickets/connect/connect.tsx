@@ -112,8 +112,8 @@ export function Connect({ url, tokens }: { url: string; tokens: PmToken[] }) {
               {tokens.map((t) => (
                 <tr key={t.id}>
                   <td>{t.name}</td>
-                  <td>{day(t.createdAt)}</td>
-                  <td>{t.lastUsedAt ? day(t.lastUsedAt) : "Never"}</td>
+                  <td className="num">{day(t.createdAt)}</td>
+                  <td className={t.lastUsedAt ? "num" : undefined}>{t.lastUsedAt ? day(t.lastUsedAt) : "Never"}</td>
                   <td>
                     {t.revokedAt ? (
                       <Badge tone="neutral">Revoked</Badge>

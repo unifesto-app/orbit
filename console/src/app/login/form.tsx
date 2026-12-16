@@ -249,7 +249,7 @@ function Code({
       <label className={styles.label}>
         Code
         <input
-          className={`${ui.input} ${styles.input}`}
+          className={`${ui.input} ${styles.input} ${styles.code}`}
           name="code"
           inputMode="numeric"
           autoComplete="one-time-code"
@@ -266,7 +266,13 @@ function Code({
           Continue
         </button>
         <button type="button" className={ui.btnLink} disabled={busy || left > 0} onClick={() => onResend(setLeft)}>
-          {left > 0 ? `Send a new code in ${left}s` : "Send a new code"}
+          {left > 0 ? (
+            <>
+              Send a new code in <span className="num">{left}s</span>
+            </>
+          ) : (
+            "Send a new code"
+          )}
         </button>
       </div>
       <button type="button" className={styles.back} onClick={onChange}>

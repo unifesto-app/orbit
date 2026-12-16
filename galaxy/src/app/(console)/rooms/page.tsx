@@ -36,8 +36,8 @@ async function Body() {
               <th>Host</th>
               <th>Starts</th>
               <th>Closes</th>
-              <th>In the room</th>
-              <th>Removed</th>
+              <th className={ui.amount}>In the room</th>
+              <th className={ui.amount}>Removed</th>
             </tr>
           </thead>
           <tbody>
@@ -51,10 +51,10 @@ async function Body() {
                   {x.status !== "published" && <span className={ui.secondary}> · {x.status === "cancelled" ? "Cancelled" : x.status}</span>}
                 </td>
                 <td>{x.hostName}</td>
-                <td>{x.startsAt ? time(x.startsAt) : "–"}</td>
-                <td>{x.closesAt ? time(x.closesAt) : "–"}</td>
-                <td>{x.members}</td>
-                <td>{x.removed}</td>
+                <td className="num">{x.startsAt ? time(x.startsAt) : "–"}</td>
+                <td className="num">{x.closesAt ? time(x.closesAt) : "–"}</td>
+                <td className={`num ${ui.amount}`}>{x.members}</td>
+                <td className={`num ${ui.amount}`}>{x.removed}</td>
               </tr>
             ))}
           </tbody>
