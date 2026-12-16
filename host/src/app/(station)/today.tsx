@@ -25,6 +25,9 @@ import { first, range, units, what } from '../../station/words';
 
 const HATCH = require('../../../assets/tabs/hatch.png');
 const SOON = 2 * 60 * MIN; // Next up looks this far ahead
+// A short line's times ("7:15 PM", "6:00", "2 AM") and counts in figures; the words keep the line's face.
+const FIG = /(\d{1,2}:\d{2}(?: [AP]M)?|\d{1,2} [AP]M|\d+)/;
+const figs = (line: string) => line.split(FIG).map((p, i) => (i % 2 ? <Text key={i} style={styles.num}>{p}</Text> : p));
 
 // The day is the API's: fetched again every 30 seconds while Today is open, when the app comes back to the front, and on
 // a pull.
@@ -181,11 +184,11 @@ function NextUp({ touched, onTouch }: { touched: ReadonlySet<string>; onTouch: (
                 <View style={styles.grow}>
                   <Text style={styles.name}>{c.who}</Text>
                   <Text style={styles.meta}>
-                    {what(v, c)} · {range(c.start, c.end)}
+                    {what(v, c)} · {figs(range(c.start, c.end))}
                   </Text>
                   <View style={styles.sline}>
                     <View style={dot} />
-                    <Text style={styles.meta}>{line}</Text>
+                    <Text style={styles.meta}>{figs(line)}</Text>
                   </View>
                 </View>
                 {!holding && ['open', 'late', 'noShow'].includes(d) && <Pill label={busy.has(`claim:${c.id}`) ? 'Checking in…' : 'Check in'} disabled={busy.has(`claim:${c.id}`)} onPress={() => {
@@ -224,7 +227,7 @@ function TypeCard({ t }: { t: StationType }) {
     <View style={styles.card}>
       <View style={styles.chead}>
         <Text style={styles.ctitle}>{t.name}</Text>
-        <Text style={styles.cnow}>{head}</Text>
+        <Text style={styles.cnow}>{figs(head)}</Text>
       </View>
       <View style={styles.strip} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         {at.map((s) => {
@@ -257,7 +260,10 @@ function TypeCard({ t }: { t: StationType }) {
           ))}
       </View>
       <Text style={styles.read}>
-        <Text style={styles.readAt}>{sel !== undefined ? `At ${timeLabel(sel)}` : open ? 'Now' : `At ${timeLabel(at[0])}`}</Text>: {parts}
+        <Text style={styles.readAt}>
+          {sel !== undefined ? <>At <Text style={styles.num}>{timeLabel(sel)}</Text></> : open ? 'Now' : <>At <Text style={styles.num}>{timeLabel(at[0])}</Text></>}
+        </Text>
+        : {figs(parts)}
       </Text>
       <View style={styles.cfoot}>
         <Text style={styles.kick}>Walk-ins now</Text>
@@ -304,9 +310,10 @@ const styles = StyleSheet.create({
   free: { backgroundColor: stoneAt(0.07), borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.12) },
   nowline: { position: 'absolute', top: -6, bottom: -6, width: 2, borderRadius: 1, backgroundColor: color.text },
   axis: { height: 14, marginTop: -4 },
-  tick: { position: 'absolute', top: 0, width: 48, textAlign: 'center', fontFamily: font.medium, fontSize: 11, lineHeight: 14, color: color.secondary },
+  tick: { position: 'absolute', top: 0, width: 48, textAlign: 'center', ...figures, fontSize: 11, lineHeight: 14, color: color.secondary },
   read: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
-  readAt: { ...figures, color: color.text },
+  readAt: { fontFamily: font.medium, color: color.text },
+  num: { ...figures }, // a number inside a line: its size and colour are the line's
   cfoot: { flexDirection: 'row', alignItems: 'center', gap: space.small, paddingTop: 4 },
   kick: { flex: 1, fontFamily: font.medium, fontSize: 13, color: color.secondary },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: space.small },

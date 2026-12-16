@@ -80,10 +80,10 @@ export default function Money() {
             </Text>
             {!!b?.waitingPaise && b.opensAt && (
               <Text style={styles.kick}>
-                {rupees(b.waitingPaise)} more opens by {dayLabel(at(b.opensAt))}
+                <Text style={styles.num}>{rupees(b.waitingPaise)}</Text> more opens by <Text style={styles.num}>{dayLabel(at(b.opensAt))}</Text>
               </Text>
             )}
-            {!!b?.requestedPaise && <Text style={styles.kick}>Asked for {rupees(b.requestedPaise)}, waiting to be paid by bank transfer</Text>}
+            {!!b?.requestedPaise && <Text style={styles.kick}>Asked for <Text style={styles.num}>{rupees(b.requestedPaise)}</Text>, waiting to be paid by bank transfer</Text>}
             {ask && <View style={styles.askAt}>{ask}</View>}
           </View>
           {!account ? (
@@ -129,9 +129,9 @@ export default function Money() {
                       <View style={p.status === 'paid' ? styles.dot : p.status === 'requested' ? styles.dotSoon : styles.dotOff} />
                       <Text style={[styles.meta, styles.grow]}>
                         {p.status === 'paid'
-                          ? `Asked ${dayLabel(at(p.askedAt))} · paid ${dayLabel(at(p.at))} · UTR ${p.utr}`
+                          ? <>Asked <Text style={styles.num}>{dayLabel(at(p.askedAt))}</Text> · paid <Text style={styles.num}>{dayLabel(at(p.at))}</Text> · UTR <Text style={styles.num}>{p.utr}</Text></>
                           : p.status === 'requested'
-                            ? `${dayLabel(at(p.askedAt))} · Orbit pays it by bank transfer`
+                            ? <><Text style={styles.num}>{dayLabel(at(p.askedAt))}</Text> · Orbit pays it by bank transfer</>
                             : (p.reason ?? '')}
                       </Text>
                     </View>
@@ -147,11 +147,11 @@ export default function Money() {
             {account ? (
               <>
                 <Text style={styles.bankName}>
-                  {account.bankName} ••{account.last4}
+                  {account.bankName} ••<Text style={styles.num}>{account.last4}</Text>
                 </Text>
                 <Text style={styles.meta}>{account.holder}</Text>
                 <Text style={styles.tag}>
-                  {account.state === 'verified' ? 'Verified' : account.state === 'rejected' ? 'Not verified' : account.until ? `Checking till ${dayLabel(at(account.until))}` : 'Checking'}
+                  {account.state === 'verified' ? 'Verified' : account.state === 'rejected' ? 'Not verified' : account.until ? <>Checking till <Text style={styles.num}>{dayLabel(at(account.until))}</Text></> : 'Checking'}
                 </Text>
                 <View style={styles.bankAct}>
                   <Pill label="Replace" onPress={() => open(bankSheet(true))} />
@@ -200,6 +200,7 @@ const styles = StyleSheet.create({
   totalLabel: { fontFamily: font.headline, fontSize: 16, lineHeight: 22, color: color.text },
   totalValue: { ...figures, fontSize: 16, lineHeight: 22, color: color.text },
   amount: { ...figures, fontSize: 15, lineHeight: 20, color: color.text },
+  num: { ...figures }, // a number inside a line: its size and colour are the line's
   split: { paddingTop: 12, paddingBottom: 2, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: stoneAt(0.12), fontFamily: font.label, fontSize: 11, letterSpacing: 0.66, color: color.secondary },
   rows: { marginHorizontal: 20 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
