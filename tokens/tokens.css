@@ -37,11 +37,12 @@
   --orbit-rim: 2px;
   /* Type */
   --orbit-tracking-display: -0.045em;
-  --orbit-weight-display: 800;
+  --orbit-weight-inverter: 700;
+  --orbit-weight-text: 400;
+  --orbit-weight-medium: 500;
+  --orbit-weight-label: 600;
   --orbit-weight-headline: 700;
   --orbit-weight-title: 600;
-  --orbit-weight-medium: 500;
-  --orbit-weight-text: 400;
   --orbit-weight-price: 600;
   /* Glass: every button and floating control */
   --orbit-glass-background: linear-gradient(180deg, rgba(223, 218, 215, 0.08), rgba(223, 218, 215, 0) 45%), linear-gradient(180deg, rgba(18, 18, 21, 0.5), rgba(18, 18, 21, 0.72));

@@ -2,13 +2,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { renderCss, renderJson } from "./css.ts";
-import { contrast, palette, role } from "./index.ts";
+import { contrast, font, palette, role } from "./index.ts";
 
 const root = new URL("../", import.meta.url);
 
 test("tokens.css and tokens.json match the source (run the build after a change)", () => {
   assert.equal(readFileSync(new URL("tokens.css", root), "utf8"), renderCss());
   assert.equal(readFileSync(new URL("tokens.json", root), "utf8"), renderJson());
+});
+
+// The four fonts (owner, 16 Dec 2026, plan F55): Plus Jakarta Sans and Sofachrome are out for good.
+test("only the four fonts: Inverter, DM Sans, Resolution, Sacramento", () => {
+  const text = readFileSync(new URL("src/index.ts", root), "utf8") + renderCss() + renderJson();
+  assert.doesNotMatch(text, /jakarta|sofachrome/i);
+  const four = ["Inverter", "DM Sans", "Resolution", "Sacramento"];
+  for (const face of [font.num, font.title, font.display, font.text, font.script]) assert.ok(four.includes(face), `${face} is not one of the four`);
 });
 
 test("text and accent stay readable on the ground", () => {
