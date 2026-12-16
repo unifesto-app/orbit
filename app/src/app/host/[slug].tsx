@@ -37,7 +37,8 @@ import { showNote } from '../../note';
 import { offerPush, PushAsk } from '../../push';
 import { BackBar, copyLink, EventRow, Failed, Glow, MenuButton, Monogram, NotFound, reportIt, SECTION, Section, shareLink, Tag, TOP, Verified, Waiting } from '../../rows';
 import { api, followedHere, needsAccount, setFollowing, setHostOff, useFollowing, useHostOff, useMe, useSignedIn } from '../../session';
-import { around, color, font, radius, rim, space } from '../../theme';
+import { withFigures } from '../../figures';
+import { around, color, figures, font, radius, rim, space } from '../../theme';
 
 const LOGO = 80;
 
@@ -89,7 +90,10 @@ function MockHost({ host }: { host: Host }) {
             </Text>
             {host.verified && <Verified size={20} />}
           </View>
-          <Text style={styles.meta}>{[host.kind, host.area, followers].filter(Boolean).join(' · ')}</Text>
+          <Text style={styles.meta}>
+            {[host.kind, host.area].filter(Boolean).join(' · ')}
+            {followers && <>{host.kind || host.area ? ' · ' : ''}{withFigures(followers)}</>}
+          </Text>
           {!host.verified && (
             <View style={styles.badges}>
               <Tag text="Unverified" />
@@ -175,13 +179,13 @@ function VenueFacts({ venue }: { venue: Venue }) {
       <View style={styles.stations}>
         {venue.stations.map((s) => (
           <FactCard key={s.name}>
-            <Fact label={countLine(s)} value={s.name} note={s.note} />
+            <Fact label={withFigures(countLine(s))} value={s.name} note={s.note} />
             <Fact
               label="An hour"
-              value={formatPrice(s.pricePaise)}
-              note={s.offPeak && `${formatPrice(s.offPeak.pricePaise)} ${s.offPeak.when}`}
+              value={<Text style={styles.num}>{formatPrice(s.pricePaise)}</Text>}
+              note={s.offPeak && withFigures(`${formatPrice(s.offPeak.pricePaise)} ${s.offPeak.when}`)}
             />
-            {s.coopPaise && <Fact label="Two playing" value={`${formatPrice(s.coopPaise)} an hour`} />}
+            {s.coopPaise && <Fact label="Two playing" value={withFigures(`${formatPrice(s.coopPaise)} an hour`)} />}
             {s.games && <Fact label="Games" value={s.games} />}
           </FactCard>
         ))}
@@ -189,7 +193,7 @@ function VenueFacts({ venue }: { venue: Venue }) {
       <Text style={[styles.prose, styles.rule]}>{startsLine(venue)}</Text>
       <Section top={SECTION} title="Hours and place" />
       <FactCard>
-        <Fact label="Open" value={venue.hours} />
+        <Fact label="Open" value={withFigures(venue.hours)} />
         <Fact label="Where" value={venue.address} />
       </FactCard>
     </>
@@ -255,7 +259,10 @@ function LiveHost({ slug }: { slug: string }) {
             </Text>
             {h.verified && <Verified size={20} />}
           </View>
-          <Text style={styles.meta}>{[kindLabel(h.kind), h.city, followers].filter(Boolean).join(' · ')}</Text>
+          <Text style={styles.meta}>
+            {[kindLabel(h.kind), h.city].filter(Boolean).join(' · ')}
+            {followers && <>{kindLabel(h.kind) || h.city ? ' · ' : ''}{withFigures(followers)}</>}
+          </Text>
           {/* A club names the host it's part of, such as its college (Discover doc). */}
           {h.parent && (
             <Pressable onPress={() => router.push(`/host/${h.parent!.slug}`)} accessibilityRole="link">
@@ -328,7 +335,7 @@ function LiveHost({ slug }: { slug: string }) {
           dark
           price={perHour(book.fromPaise)}
           from
-          note={book.next !== null ? `Next free ${timeLabel(book.next)}` : 'Nothing free today'}
+          note={book.next !== null ? withFigures(`Next free ${timeLabel(book.next)}`) : 'Nothing free today'}
           action="Book a slot"
           onAction={() => needsAccount(() => router.push({ pathname: '/slot/[venue]', params: { venue: h.id, name: h.name } }))}
           onHeight={setBar}
@@ -362,6 +369,7 @@ const styles = StyleSheet.create({
   // The event title's size.
   name: { flexShrink: 1, fontFamily: font.headline, fontSize: 26, lineHeight: 32, color: color.text },
   meta: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  num: { ...figures }, // a price inside a fact
   badges: { marginTop: space.small, flexDirection: 'row', alignItems: 'center', gap: space.small },
   // Wider than the cards' Follow, at View ticket's size (owner: fully round, "even follow and following").
   follow: { height: 44, paddingHorizontal: 32, borderCurve: 'continuous', borderRadius: 22, justifyContent: 'center' },

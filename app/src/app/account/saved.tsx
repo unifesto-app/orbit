@@ -61,8 +61,8 @@ export default function Saved() {
               icon="list"
               tone={TONES[i % TONES.length]}
               label={l.name}
-              note={next[0]?.when.split(' · ')[0]} // the next one's date, "Sat 21 Nov"
-              value={`${next.length} upcoming`}
+              note={next[0] && <Text style={styles.num}>{next[0].when.split(' · ')[0]}</Text>} // the next one's date, "Sat 21 Nov"
+              value={<><Text style={styles.num}>{next.length}</Text> upcoming</>}
               onPress={() => router.push(`/account/list/${l.id}`)}
             />
           );

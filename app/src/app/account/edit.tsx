@@ -11,7 +11,7 @@ import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { Chips, Field, Group, Note, Page, Pill, Row, SignInNote } from '../../account/kit';
 import { Photo } from '../../account/profile';
@@ -19,7 +19,7 @@ import { maskEmail, maskPhone, profileChanges } from '../../account/rules';
 import type { Result } from '../../api';
 import { Section } from '../../rows';
 import { api, setAccount, useSession } from '../../session';
-import { space } from '../../theme';
+import { figures, space } from '../../theme';
 
 const PHOTO = 72;
 // Optional; a host's form that asks for it fills it in here next time.
@@ -123,7 +123,7 @@ function Form({ me }: { me: Account }) {
 
       <Group>
         {/* Fixed after sign-up: only support changes it, so it shows and never edits. */}
-        <Row label="Date of birth" value={me.dob ? birthday.format(new Date(me.dob)) : 'Not set'} />
+        <Row label="Date of birth" value={me.dob ? <Text style={styles.num}>{birthday.format(new Date(me.dob))}</Text> : 'Not set'} />
         <Row label="Phone" note={me.phone ? maskPhone(me.phone) : 'Not added'} right={<Pill label="Change" size="small" onPress={() => change('phone')} />} />
         <Row
           label="Email"
@@ -156,4 +156,5 @@ const styles = StyleSheet.create({
   fields: { marginTop: space.big, marginHorizontal: 20 },
   chips: { marginHorizontal: 20 },
   save: { marginTop: space.big },
+  num: { ...figures }, // the date of birth
 });

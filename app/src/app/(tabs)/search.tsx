@@ -37,6 +37,7 @@ import { EventRow, Failed, HostRow, isPromoted, labelOf, SEARCH_BOX, SearchBox, 
 import { countLine, firstUnseen, MAX_QUERY, search, WHEN, type When } from '../../search';
 import { api } from '../../session';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
+import { withFigures } from '../../figures';
 import { color, figures, font, space, stoneAt } from '../../theme';
 
 const CHIP = 40; // the When capsule's and Free's height
@@ -197,7 +198,7 @@ export default function Search() {
           <View>
             <View style={styles.summary}>
               <Text style={styles.summaryText} accessibilityLiveRegion="polite">
-                {answer.loading ? 'Searching…' : countLine(found.events.length, filters)}
+                {answer.loading ? 'Searching…' : withFigures(countLine(found.events.length, filters), 1)}
               </Text>
               <Pressable onPress={seeAll} accessibilityRole="button" accessibilityLabel="Clear the search" hitSlop={6}>
                 <Glass style={styles.chip} tint={DARK_TINT}>
