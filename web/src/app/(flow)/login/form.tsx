@@ -94,16 +94,16 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
   switch (step.at) {
     case "start":
       return (
-        <Step
+        <Screen
           title="Sign in or sign up"
           note={deleted && !Number.isNaN(Date.parse(deleted)) ? `Your account will be deleted on ${longDay(deleted)}. Sign in before then to keep it.` : HELLO}
         >
           <Start busy={busy} alert={alert} onContact={(to) => send(to)} />
-        </Step>
+        </Screen>
       );
     case "code":
       return (
-        <Step
+        <Screen
           title="Enter the code"
           note={
             step.to.startsWith("+") ? (
@@ -134,17 +134,17 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
               </button>
             }
           />
-        </Step>
+        </Screen>
       );
     case "phone":
       return (
-        <Step title="Your WhatsApp number" note="Every Orbit account has one. We’ll send it a code." pretty>
+        <Screen title="Your WhatsApp number" note="Every Orbit account has one. We’ll send it a code." pretty>
           <Phone busy={busy} alert={alert} onPhone={(e164) => send(e164, step.signup)} />
-        </Step>
+        </Screen>
       );
     case "whose":
       return (
-        <Step title="Is this you?">
+        <Screen title="Is this you?">
           <Choice
             yes="Yes, sign in"
             no="Not me, start fresh"
@@ -164,28 +164,28 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
             </div>
             <p className={styles.line}>Numbers change hands. If this isn’t your account, start fresh.</p>
           </Choice>
-        </Step>
+        </Screen>
       );
     case "about":
       return (
-        <Step title="About you">
+        <Screen title="About you">
           <About name={step.name} busy={busy} alert={alert} onDone={(name, dob) => run(() => signUp(step.signup, name, dob, next))} />
-        </Step>
+        </Screen>
       );
     // Both questions come after signing in: Not now still goes on, signed in.
     case "link":
       return (
-        <Step title="Add this email to your account?" note="Your number is already on Orbit.">
+        <Screen title="Add this email to your account?" note="Your number is already on Orbit.">
           <Choice yes="Add email" no="Not now" busy={busy} alert={alert} onYes={() => run(() => addEmail(step.token), advance)} onNo={advance}>
             <p className={styles.value}>{step.email}</p>
           </Choice>
-        </Step>
+        </Screen>
       );
     case "keep":
       return (
-        <Step title="Keep your account?" note={`It’s set to be deleted on ${longDay(step.due)}.`}>
+        <Screen title="Keep your account?" note={`It’s set to be deleted on ${longDay(step.due)}.`}>
           <Choice yes="Keep my account" no="Not now" busy={busy} alert={alert} onYes={() => run(keepAccount, advance)} onNo={advance} />
-        </Step>
+        </Screen>
       );
   }
 }
@@ -207,7 +207,7 @@ export function Opening() {
 }
 
 // Each step: its band, then its form in one column on Charcoal.
-function Step({ children, ...top }: { title: string; note?: ReactNode; pretty?: boolean; children: ReactNode }) {
+function Screen({ children, ...top }: { title: string; note?: ReactNode; pretty?: boolean; children: ReactNode }) {
   return (
     <>
       <Top {...top} />
@@ -228,7 +228,7 @@ function Start({ busy, alert, onContact }: { busy: boolean; alert: ReactNode; on
   const read = readContact(text);
   const contact = read && read !== "abroad" ? read : null;
   return (
-    <form method="post" className={styles.form} onSubmit={submit(() => contact && onContact(contact.kind === "phone" ? contact.e164 : contact.email))}>
+    <form method="post" aria-busy={busy || undefined} className={styles.form} onSubmit={submit(() => contact && onContact(contact.kind === "phone" ? contact.e164 : contact.email))}>
       <label className={styles.label}>
         Phone number or email
         <input
@@ -297,7 +297,7 @@ export function Code({
     return () => clearTimeout(t);
   }, [left]);
   return (
-    <form method="post" className={styles.form} onSubmit={submit(() => !busy && /^\d{6}$/.test(code) && onCode(code))}>
+    <form method="post" aria-busy={busy || undefined} className={styles.form} onSubmit={submit(() => !busy && /^\d{6}$/.test(code) && onCode(code))}>
       <div className={styles.cells}>
         <input
           name="code"
@@ -347,7 +347,7 @@ function Phone({ busy, alert, onPhone }: { busy: boolean; alert: ReactNode; onPh
   const read = readPhone(text);
   const e164 = read && read !== "abroad" ? read : null;
   return (
-    <form method="post" className={styles.form} onSubmit={submit(() => e164 && onPhone(e164))}>
+    <form method="post" aria-busy={busy || undefined} className={styles.form} onSubmit={submit(() => e164 && onPhone(e164))}>
       <label className={styles.label}>
         WhatsApp number
         <span className={styles.phone}>
@@ -384,7 +384,7 @@ function About({ name: given, busy, alert, onDone }: { name: string | null; busy
   const age = /^\d{4}-\d{2}-\d{2}$/.test(dob) && dob >= "1900-01-01" && dob <= max ? ageOn(dob, now) : null;
   const ok = !!name.trim() && age !== null && age >= ADULT;
   return (
-    <form method="post" className={styles.form} onSubmit={submit(() => ok && onDone(name.trim(), dob))}>
+    <form method="post" aria-busy={busy || undefined} className={styles.form} onSubmit={submit(() => ok && onDone(name.trim(), dob))}>
       <label className={styles.label}>
         Name
         <input
@@ -446,7 +446,7 @@ function Choice({
   children?: ReactNode;
 }) {
   return (
-    <form method="post" className={styles.form} onSubmit={submit(onYes)}>
+    <form method="post" aria-busy={busy || undefined} className={styles.form} onSubmit={submit(onYes)}>
       {children}
       {alert}
       <div className={styles.buttons}>

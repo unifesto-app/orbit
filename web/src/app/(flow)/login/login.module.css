@@ -127,8 +127,10 @@
   gap: 8px;
 }
 
+/* Above the cells: their glass blur makes each a stacking context, which would otherwise take the click or tap */
 .cells input {
   position: absolute;
+  z-index: 1;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -164,11 +166,17 @@
   font-size: 16px;
 }
 
-/* Switched off: Stone words, as Book's off look */
+/* Switched off, as the boards draw it: Stone words, the border as it rests. While a request runs (the form is
+   aria-busy) it looks the same, with the busy cursor. */
 .buttons > :global(.button):disabled {
   opacity: 1;
   cursor: default;
   color: var(--orbit-text-2);
+  border-color: var(--orbit-glass-border);
+}
+
+.form[aria-busy="true"] .buttons > :global(.button):disabled {
+  cursor: progress;
 }
 
 /* A new code on the left, the caller's other word on the right */
@@ -181,6 +189,7 @@
 }
 
 .text {
+  width: fit-content; /* its words only, also in a stretched column (the account page's Cancel) */
   padding: 6px 0;
   border: 0;
   background: none;
