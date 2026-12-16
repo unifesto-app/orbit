@@ -7,7 +7,7 @@ import { day } from "../../../format";
 import { Verified } from "../../../icons";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import { Band } from "../../band";
-import { barGo, BuyBar, Fact, Mono, Out, Part, Past } from "../../detail";
+import { barGo, BuyBar, Down, Fact, Mono, Out, Part, Past } from "../../detail";
 import { Cards } from "../../detail-cards";
 import { now as clock } from "../../event/[slug]/event";
 import { Share } from "../../event/[slug]/share";
@@ -50,9 +50,10 @@ export default function HostScreen({ params }: PageProps<"/h/[slug]">) {
 }
 
 async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }) {
-  const r = await host((await params).slug);
-  // ponytail: today's sentence in the new frame; W37 draws the HostDown board.
-  if (!r) return <p className={s.down}>This page can’t load right now. Try again in a minute.</p>;
+  const slug = (await params).slug;
+  const r = await host(slug);
+  // Couldn't read it (W37, HostDown): the message is the page's h1, and Try again opens the same address.
+  if (!r) return <Down title="This page can’t load right now" lead="Try again in a minute." href={`/h/${slug}`} label="Try again" />;
   const { h, upcoming, past } = r;
   const about = h.about?.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean) ?? [];
   const kind = HOST_KINDS[h.kind];

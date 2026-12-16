@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { day, days, oneDay } from "../../../format";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import { Band } from "../../band";
-import { Fact, Mono, Out, Part, Past } from "../../detail";
+import { Down, Fact, Mono, Out, Part, Past } from "../../detail";
 import { Cards } from "../../detail-cards";
 import { now as clock } from "../../event/[slug]/event";
 import { Share } from "../../event/[slug]/share";
@@ -48,9 +48,10 @@ export default function PersonScreen({ params }: PageProps<"/p/[id]">) {
 const line = (e: EventCard) => `${oneDay(e.startsAt, e.endsAt) ? day(e.startsAt) : days(e.startsAt, e.endsAt)} · ${e.host.name}`;
 
 async function PersonPage({ params }: { params: PageProps<"/p/[id]">["params"] }) {
-  const r = await person((await params).id);
-  // ponytail: today's sentence in the new frame, as the host page's until W37.
-  if (!r) return <p className={s.down}>This page can’t load right now. Try again in a minute.</p>;
+  const id = (await params).id;
+  const r = await person(id);
+  // Couldn't read it (W37, HostDown): the message is the page's h1, and Try again opens the same address.
+  if (!r) return <Down title="This page can’t load right now" lead="Try again in a minute." href={`/p/${id}`} label="Try again" />;
   const { p, upcoming, past } = r;
   const about = p.bio?.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean) ?? [];
   const links = httpsOnly(p.links);

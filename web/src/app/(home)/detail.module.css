@@ -264,3 +264,38 @@
     padding-bottom: calc(96px + env(safe-area-inset-bottom));
   }
 }
+
+/* Can't load and not found (W37; HostDown, HostGone at 1280 and 390), copied from the Event page's .down/.again */
+
+.down {
+  margin-bottom: 160px;
+}
+
+.down h1 {
+  text-wrap: balance;
+}
+
+.down p {
+  margin-top: 16px;
+  max-width: 560px;
+  text-wrap: pretty;
+}
+
+.again {
+  margin-top: 40px;
+}
+
+@media (width < 768px) {
+  .down {
+    margin-bottom: 120px;
+  }
+
+  .down p {
+    margin-top: 12px;
+    font-size: 16px;
+  }
+
+  .again {
+    margin-top: 32px;
+  }
+}
