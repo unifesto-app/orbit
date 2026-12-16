@@ -9,7 +9,8 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FIG, type Venue } from './day';
+import { figParts } from '../figs';
+import { type Venue } from './day';
 
 /** The top of a tab: the venue on top, the title, its line, and your circle (You: your venues and Sign out). */
 export function Head({ venue, title, line }: { venue: Venue; title: string; line: ReactNode }) {
@@ -136,8 +137,8 @@ export function Sheet({ title, note, children }: { title: string; note?: ReactNo
   );
 }
 
-/** A line built from numbers and fixed words, its numbers (day.ts FIG) in figures. Never a name or other typed text. */
-export const figs = (line: string) => line.split(FIG).map((p, i) => (i % 2 ? <Text key={i} style={styles.num}>{p}</Text> : p));
+/** A line built from numbers and fixed words, its numbers (figs.ts) in figures. Never a name or other typed text. */
+export const figs = (line: string) => figParts(line).map((p, i) => (i % 2 ? <Text key={i} style={styles.num}>{p}</Text> : p));
 
 export function close() {
   if (router.canGoBack()) router.back();

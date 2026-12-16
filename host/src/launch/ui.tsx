@@ -9,8 +9,8 @@ import { router } from 'expo-router';
 import { Children, Fragment, type ReactNode } from 'react';
 import { Image, type ImageSourcePropType, Pressable, type StyleProp, StyleSheet, Text, TextInput, type TextInputProps, View, type ViewStyle } from 'react-native';
 
+import { figParts } from '../figs';
 import { useSession } from '../session';
-import { figParts } from './figs';
 import { adminHosts, type Host } from './host';
 
 const PAD = 16; // a text card's padding (owner, 19 Nov 2026: "remember for cards add proper padding")
