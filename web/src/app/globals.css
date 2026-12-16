@@ -4,6 +4,7 @@
   --display: var(--font-display), system-ui, sans-serif;
   --text: var(--font-text), system-ui, sans-serif;
   --script: var(--font-script), cursive;
+  --num: var(--font-inverter), var(--font-display), system-ui, sans-serif;
   color-scheme: dark;
 }
 
@@ -65,13 +66,12 @@ input {
   white-space: nowrap;
 }
 
-/* Every ₹ amount, time and step number (owner, 15 Dec 2026: Resolution's digits can be misread): Jakarta 700, even
-   figures */
+/* Every number, price, date and time (owner, 16 Dec 2026): Inverter with tabular figures, never Resolution. Inverter's
+   own spacing, so no tracking. */
 .num {
-  font-family: var(--display);
-  font-weight: var(--orbit-weight-headline);
+  font-family: var(--num);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
 }
 
 /* Every button: frosted glass, a Stone label, a pill. Never the accent. */
