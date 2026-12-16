@@ -46,13 +46,18 @@ export const radius = { corner: 6, pill: 999 } as const;
 // Two gaps (owner, 15 Nov 2026): small inside a card, big between cards, rows and sections. The thin rim on cards.
 export const space = { small: 8, big: 24, rim: 2 } as const;
 
-// Plus Jakarta Sans for display, headlines, titles and buttons; DM Sans for text, meta and prices; Sacramento for asides
+// Owner, 16 Dec 2026: Inverter for titles, and for every number, price, date and time with tabular figures (tnum);
+// this replaces the 15 Dec rule (Plus Jakarta Sans 700, tabular). Never Resolution for numbers: it stays the wordmark
+// and Home's display lines. Plus Jakarta Sans for display, buttons and labels; DM Sans for text and meta; Sacramento for asides
 // only (psst…, coming soon, see you soon, revealing on). Sofachrome is the logo's letters only; never type a word in it.
+// Inverter is one face, Bold 700, in tokens/fonts/: the OTF for the apps (expo-font), the WOFF2 for the Next.js sites.
 export const font = {
+  num: 'Inverter',
+  title: 'Inverter',
   display: 'Plus Jakarta Sans',
   text: 'DM Sans',
   script: 'Sacramento',
-  weight: { display: 800, headline: 700, title: 600, medium: 500, text: 400, price: 600 },
+  weight: { display: 800, headline: 700, title: 600, medium: 500, text: 400, price: 600 }, // Jakarta's and DM Sans's; Inverter is 700 only
   tracking: { display: '-0.045em' }, // display on posters and pages
 } as const;
 
