@@ -1,7 +1,7 @@
 import { type AnalyticsStats, type DashboardStats, hasPage } from '@orbit/contract';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
-import { color, font, space, stoneAt } from '@orbit/mobile/theme';
+import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -11,7 +11,7 @@ import Svg, { Path } from 'react-native-svg';
 import { BANDS, Bars, Gauge, HeatGrid, LineChart } from '../../../../charts';
 import { type Block, BUILT, type Fact, type Graph, type Hero, keyOf, type Page, pagesFor, TITLES } from '../../../../sections/model';
 import { api, useSession } from '../../../../session';
-import { ChangePill, GraphCard, Header, MEDIUM, Pill, Section, layout, styles as ui } from '../../../../ui';
+import { ChangePill, Figures, GraphCard, Header, MEDIUM, Pill, Section, layout, styles as ui } from '../../../../ui';
 
 const WEB = 'https://hq.heyorbit.in'; // Orbit HQ on the web, where each page still lives
 const open = (path: string) => () => Linking.openURL(`${WEB}${path}`).catch(() => {});
@@ -110,7 +110,9 @@ function HeroNumber({ hero }: { hero: Hero }) {
         </Text>
         {hero.change && <ChangePill now={hero.change.now} last={hero.change.last} />}
       </View>
-      <Text style={s.sub}>{hero.sub}</Text>
+      <Text style={s.sub}>
+        <Figures>{hero.sub}</Figures>
+      </Text>
     </View>
   );
 }
@@ -142,7 +144,9 @@ function GraphBlock({ graph }: { graph: Graph }) {
               })}
             </View>
           ) : !right ? null : 'text' in right ? (
-            <Text style={s.sub}>{right.text}</Text>
+            <Text style={s.sub}>
+              <Figures>{right.text}</Figures>
+            </Text>
           ) : (
             <View style={s.graphRight}>
               <Text style={s.graphValue}>{right.value}</Text>
@@ -185,7 +189,9 @@ function BlockView({ block }: { block: Block }) {
               <Gauge share={block.share} value={block.value} words={block.words} label={block.label} />
             </GraphCard>
           </View>
-          <Text style={[s.sub, s.gaugeNote]}>{block.note}</Text>
+          <Text style={[s.sub, s.gaugeNote]}>
+            <Figures>{block.note}</Figures>
+          </Text>
         </>
       );
     case 'heat':
@@ -221,7 +227,7 @@ function BlockView({ block }: { block: Block }) {
           )}
           {block.busiest && (
             <Text style={s.busiest}>
-              <Text style={s.busiestKey}>Busiest day:</Text> {block.busiest}
+              <Text style={s.busiestKey}>Busiest day:</Text> <Figures>{block.busiest}</Figures>
             </Text>
           )}
         </View>
@@ -232,7 +238,9 @@ function BlockView({ block }: { block: Block }) {
           <Section title={block.heading} />
           <View style={s.stat} accessible>
             <Text style={s.statValue}>{block.value}</Text>
-            <Text style={s.sub}>{block.sub}</Text>
+            <Text style={s.sub}>
+              <Figures>{block.sub}</Figures>
+            </Text>
           </View>
         </>
       );
@@ -250,7 +258,7 @@ function FactView({ fact }: { fact: Fact }) {
     <View style={s.fact} accessible>
       <Text style={s.factValue}>{fact.value}</Text>
       <Text style={s.factWords}>
-        <Text style={s.factKey}>{fact.key}</Text> · {fact.words}
+        <Text style={s.factKey}>{fact.key}</Text> · <Figures>{fact.words}</Figures>
       </Text>
     </View>
   );
@@ -268,7 +276,11 @@ function WebPill({ page }: { page: Page }) {
     >
       <Glass style={s.pill}>
         <Text style={s.pillLabel}>{page.label}</Text>
-        {page.value !== undefined && <Text style={s.pillValue}>{page.value}</Text>}
+        {page.value !== undefined && (
+          <Text style={s.pillValue}>
+            <Figures>{page.value}</Figures>
+          </Text>
+        )}
         <Svg width={14} height={14} viewBox="0 0 16 16">
           <Path d="M5 11 11 5M6 5h5v5" fill="none" stroke={color.text} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
         </Svg>
@@ -283,18 +295,18 @@ const s = StyleSheet.create({
   stateText: { fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
   hero: { marginTop: layout.block, marginHorizontal: layout.side, gap: space.small },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  heroValue: { flexShrink: 1, fontFamily: MEDIUM, fontSize: 52, lineHeight: 52, letterSpacing: -1.56, color: color.text },
+  heroValue: { flexShrink: 1, ...figures, fontSize: 52, lineHeight: 52, color: color.text },
   sub: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   card: { marginTop: layout.block, marginHorizontal: layout.side },
   card0: { marginHorizontal: layout.side },
   graphHead: { marginBottom: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   graphTitle: { fontFamily: MEDIUM, fontSize: 16, lineHeight: 22, color: color.text },
   graphRight: { flexDirection: 'row', alignItems: 'center', gap: space.small },
-  graphValue: { fontFamily: MEDIUM, fontSize: 16, lineHeight: 22, color: color.text },
+  graphValue: { ...figures, fontSize: 16, lineHeight: 22, color: color.text },
   facts: { marginHorizontal: layout.side, gap: layout.block },
   factRow: { flexDirection: 'row', gap: 16 },
   fact: { flex: 1, minWidth: 0 },
-  factValue: { fontFamily: MEDIUM, fontSize: 22, lineHeight: 28, color: color.text },
+  factValue: { ...figures, fontSize: 22, lineHeight: 28, color: color.text },
   factWords: { marginTop: 4, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   factKey: { fontFamily: MEDIUM, color: color.text },
   gaugeNote: { marginTop: 16, marginHorizontal: layout.side },
@@ -308,11 +320,11 @@ const s = StyleSheet.create({
   splitPart: { flexBasis: 0, borderRadius: 3 },
   shares: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   share: { gap: 4 },
-  sharePct: { fontFamily: MEDIUM, fontSize: 20, lineHeight: 26, color: color.text },
+  sharePct: { ...figures, fontSize: 20, lineHeight: 26, color: color.text },
   busiest: { fontFamily: font.text, fontSize: 13, lineHeight: 19, color: color.secondary },
   busiestKey: { fontFamily: font.label, color: color.text },
   stat: { marginHorizontal: layout.side, gap: space.small },
-  statValue: { fontFamily: MEDIUM, fontSize: 30, lineHeight: 30, letterSpacing: -0.9, color: color.text },
+  statValue: { ...figures, fontSize: 30, lineHeight: 30, color: color.text },
   pages: { marginHorizontal: layout.side, flexDirection: 'row', flexWrap: 'wrap', gap: space.small },
   pill: { height: 40, paddingLeft: 16, paddingRight: 12, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' },
   pillLabel: { fontFamily: MEDIUM, fontSize: 15, color: color.text },

@@ -2,7 +2,7 @@ import { navFor } from '@orbit/contract';
 import { DARK_TINT, Glass } from '@orbit/mobile/glass';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { TAB_ICONS } from '@orbit/mobile/tabs';
-import { color, font, space, stoneAt } from '@orbit/mobile/theme';
+import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { palette } from '@orbit/tokens';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -135,7 +135,16 @@ export default function Search() {
           const label = k === 'all' ? 'All' : KIND_TITLE[k];
           return (
             <Pressable key={k} onPress={() => setAt(k)} accessibilityRole="button" accessibilityState={{ selected: on }} style={({ pressed }) => [s.chip, on && s.chipOn, pressed && ui.pressed]}>
-              <Text style={[s.chipText, on && s.chipTextOn]}>{counts?.[k] !== undefined ? `${label} ${counts[k]}` : label}</Text>
+              <Text style={[s.chipText, on && s.chipTextOn]}>
+                {counts?.[k] !== undefined ? (
+                  <>
+                    {`${label} `}
+                    <Text style={figures}>{counts[k]}</Text>
+                  </>
+                ) : (
+                  label
+                )}
+              </Text>
             </Pressable>
           );
         })}

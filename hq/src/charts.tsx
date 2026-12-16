@@ -2,7 +2,7 @@
 // the section screens' bars, dials and heat grid (Community, Hosts, Money, Insights .dc.html). The maths is in
 // chartPath.ts and sections/insights.ts.
 import type { DayCount } from '@orbit/contract';
-import { color, font, stoneAt } from '@orbit/mobile/theme';
+import { color, figures, font, stoneAt } from '@orbit/mobile/theme';
 import { palette } from '@orbit/tokens';
 import { useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -67,8 +67,8 @@ export function LineChart({ id, days, label }: { id: string; days: DayCount[]; l
       </View>
       {last && (
         <View style={s.axis}>
-          <Text style={s.small}>{dayLabel(days[0]!.day)}</Text>
-          {days.length > 2 && mid && <Text style={s.small}>{dayLabel(mid.day)}</Text>}
+          <Text style={[s.small, s.figures]}>{dayLabel(days[0]!.day)}</Text>
+          {days.length > 2 && mid && <Text style={[s.small, s.figures]}>{dayLabel(mid.day)}</Text>}
           <Text style={s.small}>Today</Text>
         </View>
       )}
@@ -164,8 +164,8 @@ export function Bars({ days, pair, label }: { days: DayCount[]; pair?: DayCount[
       </View>
       {days.length > 0 && (
         <View style={s.axis}>
-          <Text style={s.small}>{dayLabel(days[0]!.day)}</Text>
-          {days.length > 2 && mid && <Text style={s.small}>{dayLabel(mid.day)}</Text>}
+          <Text style={[s.small, s.figures]}>{dayLabel(days[0]!.day)}</Text>
+          {days.length > 2 && mid && <Text style={[s.small, s.figures]}>{dayLabel(mid.day)}</Text>}
           <Text style={s.small}>Today</Text>
         </View>
       )}
@@ -193,7 +193,7 @@ export function Gauge({ share, value, words, label }: { share: number; value: st
         {gaugeTicks(share).map((t, i) => (
           <Line key={i} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} stroke={t.lit ? color.accent : stoneAt(0.12)} strokeWidth={11} strokeLinecap="round" />
         ))}
-        <SvgText x={120} y={110} textAnchor="middle" fontFamily={MEDIUM} fontSize={32} fill={color.text}>
+        <SvgText x={120} y={110} textAnchor="middle" fontFamily={font.num} fontFeatureSettings="'tnum'" fontSize={32} fill={color.text}>
           {value}
         </SvgText>
         <SvgText x={120} y={138} textAnchor="middle" fontFamily={font.text} fontSize={13} fill={color.secondary}>
@@ -222,7 +222,7 @@ export function HeatGrid({ rows, label }: { rows: HeatRow[]; label: string }) {
       </View>
       {rows.map((r) => (
         <View key={r.label} style={s.heatRow}>
-          <Text style={[s.small, s.heatLabel]} numberOfLines={1}>
+          <Text style={[s.small, s.figures, s.heatLabel]} numberOfLines={1}>
             {r.label}
           </Text>
           {r.cells.map((c, i) => (
@@ -240,6 +240,7 @@ const s = StyleSheet.create({
   head: { marginBottom: 16, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
   title: { fontFamily: MEDIUM, fontSize: 16, lineHeight: 22, color: color.text },
   small: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.secondary },
+  figures, // the axis's and the heat grid's dates, over small's DM Sans
   dot: { position: 'absolute', right: -DOT / 2, width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: 2, borderColor: color.ground, backgroundColor: color.text },
   axis: { marginTop: 8, flexDirection: 'row', justifyContent: 'space-between' },
   dots: { marginTop: 8, flexDirection: 'row', justifyContent: 'center', gap: 6 },

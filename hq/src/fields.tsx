@@ -1,10 +1,10 @@
 // Join's fields (sign-in take, approved 22 Nov 2026), shared by Sign in and a paper to sign: a 52-tall round field and
 // the six code cells. They draw and take typing only; what a full code does is the screen's.
-import { color, font, space, stoneAt } from '@orbit/mobile/theme';
+import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 
-import { MEDIUM, layout } from './ui';
+import { layout } from './ui';
 
 // A field and a code cell: plainly round, Stone at 6% inside a 16% outline, 56% while it has the cursor.
 export const BOX = { borderWidth: 1, borderColor: stoneAt(0.16), backgroundColor: stoneAt(0.06) } as const;
@@ -69,11 +69,11 @@ export function CodeCells({ value, onChange, autoFocus = false }: { value: strin
 const styles = StyleSheet.create({
   box: { ...BOX, height: layout.button, paddingHorizontal: 20, borderRadius: layout.button / 2, flexDirection: 'row', alignItems: 'center', gap: 10 },
   boxText: { flex: 1, height: '100%', fontFamily: font.text, fontSize: 16, color: color.text },
-  prefix: { fontFamily: font.text, fontSize: 16, color: color.secondary },
+  prefix: { ...figures, fontSize: 16, color: color.secondary },
   divider: { width: 1, height: 20, backgroundColor: stoneAt(0.24) },
   cellRow: { flexDirection: 'row', gap: space.small },
   cell: { ...BOX, flex: 1, height: CELL, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  digit: { fontFamily: MEDIUM, fontSize: 24, color: color.text },
+  digit: { ...figures, fontSize: 24, color: color.text },
   caret: { width: 2, height: 26, borderRadius: 1, backgroundColor: color.text },
   hidden: { ...StyleSheet.absoluteFill, opacity: 0.01 }, // not 0, which some phones take as not there and skip for autofill
 });

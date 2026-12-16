@@ -15,7 +15,7 @@
 import type { Security } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { useLoad } from '@orbit/mobile/load';
-import { color, font, space } from '@orbit/mobile/theme';
+import { color, figures, font, space } from '@orbit/mobile/theme';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -25,7 +25,7 @@ import { type Deletion, GRACE_MS, type Step, type Via, afterSecurity, asSent, ba
 import { requestCode } from '../proof';
 import { api, refreshMe, signOut, useSession } from '../session';
 import { clock, secondsLeft } from '../signinSteps';
-import { Field, Header, Pill, Section, Wide, layout, styles as ui } from '../ui';
+import { Field, Figures, Header, Pill, Section, Wide, layout, styles as ui } from '../ui';
 
 export default function Delete() {
   const me = useSession()?.me;
@@ -193,7 +193,7 @@ export default function Delete() {
           <>
             <Section title="Deleted on" />
             <View style={s.list}>
-              <Text style={s.item}>{day(due ?? Date.now() + GRACE_MS)}</Text>
+              <Text style={[s.item, figures]}>{day(due ?? Date.now() + GRACE_MS)}</Text>
             </View>
             {due && <Text style={ui.note}>Already asked for</Text>}
           </>
@@ -295,7 +295,9 @@ function Code({ step, busy, problem, onBack, onCode, onResend }: { step: Extract
       <View style={s.block}>
         <Field label="6-digit code" code value={code} onChangeText={type} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="sms-otp" maxLength={6} autoFocus />
       </View>
-      <Text style={ui.note}>{step.shown}.</Text>
+      <Text style={ui.note}>
+        <Figures>{step.shown}</Figures>.
+      </Text>
       {problem}
       <View style={ui.out}>
         <Pill label={left > 0 ? `Resend in ${clock(left)}` : 'Resend the code'} onPress={left > 0 || busy ? undefined : onResend} />

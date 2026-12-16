@@ -12,7 +12,7 @@ import type { Paper } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { useLoad } from '@orbit/mobile/load';
 import { showPhone } from '@orbit/mobile/signin';
-import { color, font, space } from '@orbit/mobile/theme';
+import { color, figures, font, space } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -22,7 +22,7 @@ import { CodeCells, Input } from '../../../fields';
 import { afterFail, isPaperId, shortDay } from '../../../onboarding';
 import { api, refreshMe, useSession } from '../../../session';
 import { clock, secondsLeft } from '../../../signinSteps';
-import { Header, Pill, Section, Wide, layout, styles as ui } from '../../../ui';
+import { Figures, Header, Pill, Section, Wide, layout, styles as ui } from '../../../ui';
 
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 type Sent = { phone: string; until: number; at: number }; // where the code went, when Resend opens, when it went
@@ -142,11 +142,20 @@ export default function PaperScreen() {
         <Text style={s.body} selectable>
           {p.body}
         </Text>
-        <Text style={s.meta}>{`Version ${p.version}${p.host ? ` · for ${p.host.name}` : ''} · Sent ${shortDay(p.requestedAt)}`}</Text>
+        <Text style={s.meta}>
+          {'Version '}
+          <Text style={figures}>{p.version}</Text>
+          {`${p.host ? ` · for ${p.host.name}` : ''} · Sent `}
+          <Text style={figures}>{shortDay(p.requestedAt)}</Text>
+        </Text>
         {p.signedAt ? (
           <>
             <Section title="Signed" />
-            <Text style={s.text}>{`Signed ${shortDay(p.signedAt)} as ${p.typedName}`}</Text>
+            <Text style={s.text}>
+              {'Signed '}
+              <Text style={figures}>{shortDay(p.signedAt)}</Text>
+              {` as ${p.typedName}`}
+            </Text>
           </>
         ) : (
           <>
@@ -176,7 +185,9 @@ export default function PaperScreen() {
                 <View style={s.cells}>
                   <CodeCells value={code} onChange={setCode} autoFocus />
                 </View>
-                <Text style={s.sent}>{`Sent on WhatsApp to ${sent.phone}`}</Text>
+                <Text style={s.sent}>
+                  <Figures>{`Sent on WhatsApp to ${sent.phone}`}</Figures>
+                </Text>
                 <Text style={s.fine}>{`Typing your name and the code signs version ${p.version} as shown above. Your phone number, network address, device and the time are kept with it.`}</Text>
                 {said && <Text style={s.errorIn}>{said}</Text>}
                 <View style={s.gapBig}>

@@ -1,6 +1,6 @@
 import { CONTACT, type MyPapers, type Security } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
-import { color, font, space } from '@orbit/mobile/theme';
+import { color, figures, font, space } from '@orbit/mobile/theme';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
@@ -12,7 +12,7 @@ import { day } from '../../deleteSteps';
 import { usePush } from '../../push';
 import { pushLabel } from '../../pushState';
 import { api, signOut, useSession } from '../../session';
-import { Card, Header, MEDIUM, Pill, Section, layout, styles as ui } from '../../ui';
+import { Card, Figures, Header, MEDIUM, Pill, Section, layout, styles as ui } from '../../ui';
 
 const WEB = 'https://hq.heyorbit.in'; // Galaxy's pages: My papers, Tickets, Staff
 const WWW = 'https://heyorbit.in'; // Orbit's terms and privacy pages
@@ -103,7 +103,9 @@ export default function Account() {
 
       <View style={s.end}>
         <Pill label="Sign out" onPress={signOut} />
-        <Text style={s.version}>Orbit HQ · Version {Constants.expoConfig?.version ?? ''}</Text>
+        <Text style={s.version}>
+          Orbit HQ · Version <Text style={figures}>{Constants.expoConfig?.version ?? ''}</Text>
+        </Text>
       </View>
     </ScrollView>
   );
@@ -116,7 +118,7 @@ function Line({ label, value, danger = false, onPress }: { label: string; value?
       <Text style={[ui.label, danger && s.danger]}>{label}</Text>
       {!!value && (
         <Text style={s.value} numberOfLines={1}>
-          {value}
+          <Figures>{value}</Figures>
         </Text>
       )}
       {onPress && <Image source={CHEVRON} style={ui.chevron} />}
