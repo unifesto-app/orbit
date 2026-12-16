@@ -1,10 +1,8 @@
-import { type EventCard, formatPrice } from "@orbit/contract";
-import Link from "next/link";
+import type { EventCard } from "@orbit/contract";
 import s from "./cards.module.css";
-import { cardWhen } from "./format";
 
-// An event's picture and its poster card (heyorbit.in redesign, 7 Dec 2026: the Event artboard's "More this weekend",
-// and later Explore and Home).
+// An event's picture (heyorbit.in redesign, 7 Dec 2026: the Event artboard's "More this weekend", and later Explore,
+// Home and the detail pages).
 
 // Only the API's own #rrggbb reaches a style.
 const hex = (c: string | null) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c : undefined);
@@ -23,14 +21,3 @@ export function Art({ e, alt, className, lazy }: { e: Pick<EventCard, "wide" | "
   );
 }
 
-/** A poster card: its picture, title, when and where (or `line` in their place), and its lowest price. */
-export function PosterCard({ e, line }: { e: EventCard; line?: string }) {
-  return (
-    <Link href={`/event/${e.slug}`} className={s.card}>
-      <Art e={e} alt="" />
-      <span className={s.title}>{e.title}</span>
-      <span className={s.meta}>{line ?? [cardWhen(e.startsAt, e.endsAt), e.place ? e.place.venue : "Online"].join(" · ")}</span>
-      <span className={s.price}>{formatPrice(e.pricePaise ?? 0)}</span>
-    </Link>
-  );
-}

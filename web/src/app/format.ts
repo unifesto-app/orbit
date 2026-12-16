@@ -53,8 +53,6 @@ export function runtime(startsAt: string, endsAt: string): string {
   return `${h} hour${h === 1 ? "" : "s"}`;
 }
 
-/** A card's when: "Sat 13 Dec · 9 pm", or its days when it runs past one. */
-export const cardWhen = (startsAt: string, endsAt: string) => (oneDay(startsAt, endsAt) ? `${day(startsAt)} · ${time(startsAt)}` : days(startsAt, endsAt));
 
 /** Its tickets' prices: "Free", "₹199", or "₹199 to ₹299". */
 export function priceRange(tiers: readonly { pricePaise: number }[]): string {

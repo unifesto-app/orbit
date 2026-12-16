@@ -1,20 +1,23 @@
 import type { EventCard, PublicPerson } from "@orbit/contract";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
-import { Art, PosterCard } from "../../../cards";
-import { day, days, initials, oneDay } from "../../../format";
+import { day, days, oneDay } from "../../../format";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
-import ev from "../../event/[slug]/event.module.css";
-import { Share } from "../../../(home)/event/[slug]/share";
-import h from "../../h/[slug]/host.module.css";
+import { Band } from "../../band";
+import { Fact, Mono, Out, Part, Past } from "../../detail";
+import { Cards } from "../../detail-cards";
+import { now as clock } from "../../event/[slug]/event";
+import { Share } from "../../event/[slug]/share";
+import { cardDay } from "../../h/[slug]/parts";
 import { httpsOnly } from "./parts";
 import { person } from "./person";
 import s from "./person.module.css";
 
-// A person's page (heyorbit.in redesign, 7 Dec 2026: the Performer artboard): their initials, name, headline, Share and
-// their own links, what's coming up, About, and past shows. Owner, 7 Dec: ship with what the API has, so no followers,
-// counts, languages, badge, photo, Follow or "All N shows"; at /p/<id>, as people have no slug. Roles aren't drawn.
+// A person's page (plan F52 W36; the Person boards, Take 1 and State 4, 16 Dec 2026): Home's band with their initials,
+// name and headline, then Share and their own links, what's coming up (W34's Cards), About and past shows. With nothing
+// ahead it says so above Share and leaves Coming up out. Every count and time is .num, never Resolution (numbers.test.ts).
+// Owner, 7 Dec: ship with what the API has, so no followers, counts, languages, badge, photo, Follow or "All N shows"; at
+// /p/<id>, as people have no slug. Roles aren't drawn.
 
 export async function generateMetadata({ params }: PageProps<"/p/[id]">): Promise<Metadata> {
   const id = (await params).id;
@@ -35,76 +38,67 @@ export async function generateMetadata({ params }: PageProps<"/p/[id]">): Promis
 
 export default function PersonScreen({ params }: PageProps<"/p/[id]">) {
   return (
-    <Suspense fallback={<div className={ev.space} />}>
+    <Suspense fallback={<div className={s.space} />}>
       <PersonPage params={params} />
     </Suspense>
   );
 }
 
-// "Sun 14 Dec · The Courtyard Comedy": its day (or days) and its host, as the artboard's cards and rows.
+// "Sat 5 Dec · The Courtyard Comedy": a past show's day (or days) and its host.
 const line = (e: EventCard) => `${oneDay(e.startsAt, e.endsAt) ? day(e.startsAt) : days(e.startsAt, e.endsAt)} · ${e.host.name}`;
 
 async function PersonPage({ params }: { params: PageProps<"/p/[id]">["params"] }) {
   const r = await person((await params).id);
-  if (!r) return <p className={ev.note}>This page can’t load right now. Try again in a minute.</p>;
+  // ponytail: today's sentence in the new frame, as the host page's until W37.
+  if (!r) return <p className={s.down}>This page can’t load right now. Try again in a minute.</p>;
   const { p, upcoming, past } = r;
   const about = p.bio?.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean) ?? [];
   const links = httpsOnly(p.links);
+  const now = clock();
   return (
     <>
       <JsonLd p={p} links={links} />
-      <div className={s.hero}>
-        <span aria-hidden="true" className={s.disc}>
-          {initials(p.name)}
-        </span>
-        <div className={s.panel}>
-          <div className={ev.head}>
-            <h1>{p.name}</h1>
-            <span className={s.headline}>{p.headline}</span>
+      <Band className={s.band} above={<Mono name={p.name} round className={s.mono} />} title={p.name}>
+        {p.headline && <p className={s.headline}>{p.headline}</p>}
+      </Band>
+
+      <section aria-label="Share and links" className={s.acts}>
+        {upcoming.length === 0 && (
+          <div className={s.none}>
+            <Fact value="Nothing coming up" />
           </div>
-          <div className={`${ev.actions} ${s.actions}`}>
-            <Share title={p.name} path={`/p/${p.id}`} className={`button ${ev.round}`} noteClassName={ev.line} />
-            {links.map((l, i) => (
-              <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" className={`button ${s.link}`}>
-                {l.label}
-              </a>
-            ))}
-          </div>
+        )}
+        <div className={s.row}>
+          <Share title={p.name} path={`/p/${p.id}`} className={`button ${s.round}`} noteClassName={s.line} />
+          {links.map((l, i) => (
+            <Out key={i} href={l.url} className={s.link}>
+              {l.label}
+            </Out>
+          ))}
         </div>
-      </div>
+      </section>
+
       {upcoming.length > 0 && (
-        <section className={ev.more}>
-          <h2>Coming up</h2>
-          <div className={ev.wk}>
-            {upcoming.map((c) => (
-              <PosterCard key={c.id} e={c} line={line(c)} />
-            ))}
-          </div>
-        </section>
+        <div className={s.up}>
+          <Cards id="up" title="Coming up" events={upcoming} when={(e) => cardDay(e.startsAt, now)} place={(e) => e.host.name} />
+        </div>
       )}
+
       {(about.length > 0 || past.length > 0) && (
-        <div className={h.duo}>
+        <div className={s.parts}>
           {about.length > 0 && (
-            <section className={h.about}>
-              <h2>About</h2>
+            <Part title="About">
               {about.map((t, i) => (
-                <p key={i}>{t}</p>
+                <p key={i} className={s.text}>
+                  {t}
+                </p>
               ))}
-            </section>
+            </Part>
           )}
           {past.length > 0 && (
-            <section className={h.past}>
-              <h2>Past shows</h2>
-              {past.map((c) => (
-                <Link key={c.id} href={`/event/${c.slug}`} className={h.row}>
-                  <Art e={c} alt="" />
-                  <span className={ev.fact}>
-                    <span className={h.title}>{c.title}</span>
-                    <span className={ev.label}>{line(c)}</span>
-                  </span>
-                </Link>
-              ))}
-            </section>
+            <Part title="Past shows">
+              <Past events={past} line={line} />
+            </Part>
           )}
         </div>
       )}

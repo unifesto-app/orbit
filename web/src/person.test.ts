@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { EventCard } from "@orbit/contract";
-import { httpsOnly, split } from "./app/(site)/p/[id]/parts.ts";
+import { httpsOnly, split } from "./app/(home)/p/[id]/parts.ts";
 
 // A performer's page (/p/<id>): which events are still on, and which links may become an href.
 test("split keeps an event on until it ends, in the API's order", () => {
