@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { feeTerms, formatPrice, refundSays, refundWhy } from "./money.ts";
+import { EventFees, feeTerms, formatPrice, refundSays, refundWhy } from "./money.ts";
 
 test("formatPrice", () => {
   assert.equal(formatPrice(0), "Free");
@@ -26,6 +26,21 @@ test("feeTerms: 3+2 and 5+0, on top and included, rounding half up per seat", ()
   assert.deepEqual([d.buyerFeePaise, d.commissionPaise, d.pricePaise, d.amountPaise], [6, 3, 150, 156]);
   // Float drift: 0.29 × 300 bps would be 0.87 in floats; integers give the exact 87/100 → 1 paisa.
   assert.equal(feeTerms(29, 1, "3+2", false).buyerFeePaise, 1);
+});
+
+// The public event's fee plan (W32): the web parses the whole event with it and keeps the two fields, or nothing from an
+// API that sends neither (or a plan this web doesn't know), and then Book says "fee at Review".
+test("EventFees: the two fields from the public event, or no parse", () => {
+  const event = { id: "e1", title: "Open Mic", tiers: [], feePlan: "3+2", feeIncluded: false, commissionBps: 200 };
+  assert.deepEqual(EventFees.parse(event), { feePlan: "3+2", feeIncluded: false });
+  assert.deepEqual(EventFees.parse({ feePlan: "5+0", feeIncluded: true }), { feePlan: "5+0", feeIncluded: true });
+  for (const bad of [{ id: "e1" }, { feePlan: "3+2" }, { feeIncluded: false }, { feePlan: "4+1", feeIncluded: false }, { feePlan: "3+2", feeIncluded: "no" }, null])
+    assert.equal(EventFees.safeParse(bad).success, false, JSON.stringify(bad));
+  // Book's numbers on those terms, the boards' 2 × ₹299: ₹17.94 on top and ₹615.94 to pay on 3+2; nothing on top included.
+  const { feePlan, feeIncluded } = EventFees.parse(event);
+  const t = feeTerms(29900, 2, feePlan, feeIncluded);
+  assert.deepEqual([t.buyerFeePaise, t.amountPaise], [1794, 61594]);
+  assert.equal(feeTerms(29900, 2, "5+0", true).amountPaise, 59800);
 });
 
 // The phone app shows refundSays as it is (app/src/pay.ts), so its eight lines are pinned here; the web's Book says the

@@ -1,7 +1,7 @@
 import { type AnyColumn, and, asc, count, desc, eq, gt, gte, inArray, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { type BigEvent, categoriesFor, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
+import { type BigEvent, categoriesFor, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, type EventFees, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSlugs, hosts, hostSlugs, persons, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
@@ -117,11 +117,12 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
 
   // GET /public/events/:slug: any slug the event has had; the body carries the current one, so the client redirects.
   // Drafts are 404. Published and cancelled events open for a live host, a private one's included (link-only events open
-  // by their link); a paused, suspended or archived host's are 404.
+  // by their link); a paused, suspended or archived host's are 404. It carries the host's fee plan (W32), so the web's
+  // Book can show the fee before Review: the plan and feeIncluded only, as the checkout's order runs them.
   app.get("/public/events/:slug", async (c) => {
     if (!EventSlug.safeParse(c.req.param("slug")).success) return nothing(c);
     const [found] = await db
-      .select({ id: eventSlugs.eventId })
+      .select({ id: eventSlugs.eventId, feePlan: hosts.feePlan, feeIncluded: hosts.feeIncluded })
       .from(eventSlugs)
       .innerJoin(events, eq(events.id, eventSlugs.eventId))
       .innerJoin(hosts, eq(hosts.id, events.hostId))
@@ -137,7 +138,8 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
       .where(and(eq(eventInterests.eventId, found.id), counts(stamp)));
     // Teams on a hackathon: each confirmed booking is one team, a count and never names (Running hackathons 4).
     const [teams] = event!.category === "hackathons" ? await db.select({ n: count() }).from(bookings).where(and(eq(bookings.eventId, found.id), eq(bookings.status, "confirmed"))) : [];
-    return c.json({ ...event, interested: n!.n, teams: teams?.n ?? null, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);
+    const fees: EventFees = { feePlan: found.feePlan, feeIncluded: found.feeIncluded };
+    return c.json({ ...event, interested: n!.n, teams: teams?.n ?? null, ...fees, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);
   });
 
   // GET /public/events/:slug/calendar.ics: Add to calendar in the app. Published events whose page opens only; any slug

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { feeTerms, type MyTickets, type PayOrder, PAYMENT_STATUSES, type Verified } from "@orbit/contract";
-import { feePercent, onePage, review } from "./app/(flow)/event/[slug]/book/fee.ts";
+import { ahead, feePercent, feesOf, onePage, review } from "./app/(flow)/event/[slug]/book/fee.ts";
 import { bookOf, heldOf } from "./app/(flow)/event/[slug]/book/tiers.ts";
 import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, have, paise, refunded, reopen, SIGNED_OUT, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
 
@@ -149,6 +149,59 @@ test("Review's statement adds up to the amount Razorpay is asked for", () => {
   assert.equal(r.fee, 1490);
   assert.equal(r.pct, null);
   assert.equal(r.total, 49500 + 1490);
+});
+
+// The host's fee plan on the public event (W32). The web can go out before the API that sends it, so without it (or with
+// a plan this web doesn't know) Book is as before: Tickets says "fee at Review" and Review matches the fee to a plan.
+test("without the host's plan from the API, Book is as before", () => {
+  const before = { id: "e1", slug: "open-mic", title: "Open Mic", tiers: [] };
+  assert.equal(feesOf(before), null);
+  assert.equal(feesOf({ ...before, feePlan: "4+1", feeIncluded: false }), null);
+  assert.equal(feesOf({ ...before, feePlan: "3+2" }), null);
+  assert.equal(feesOf(null), null);
+  assert.equal(ahead(29900, 2, feesOf(before)), null); // Tickets: "2 tickets · fee at Review"
+  const t = feeTerms(29900, 2, "3+2", false);
+  const order: PayOrder = { orderId: "order_A", amountPaise: t.amountPaise, keyId: "rzp_test_x", already: false,
+    breakdown: { pricePaise: t.pricePaise, feePaise: t.buyerFeePaise, feeIncluded: false, amountPaise: t.amountPaise } };
+  assert.deepEqual(review(order, 2, feesOf(before)?.feePlan), review(order, 2));
+  assert.equal(review(order, 2).pct, 3);
+});
+
+test("with the host's plan, Tickets' fee is what Review's order and Razorpay charge", () => {
+  const event = { id: "e1", tiers: [], host: { id: "h1" }, feePlan: "3+2", feeIncluded: false };
+  assert.deepEqual(feesOf(event), { feePlan: "3+2", feeIncluded: false });
+  for (const fees of [{ feePlan: "3+2", feeIncluded: false }, { feePlan: "5+0", feeIncluded: false }, { feePlan: "3+2", feeIncluded: true }, { feePlan: "5+0", feeIncluded: true }] as const) {
+    for (const [unit, n] of [[29900, 2], [4950, 10], [100, 1], [120000, 3]] as const) {
+      const early = ahead(unit, n, fees)!;
+      // The order the API makes on the same plan (payments/routes.ts runs feeTerms on the host's plan).
+      const t = feeTerms(unit, n, fees.feePlan, fees.feeIncluded);
+      const r = review({ orderId: "order_A", amountPaise: t.amountPaise, keyId: "rzp_test_x", already: false,
+        breakdown: { pricePaise: t.pricePaise, feePaise: t.feeIncluded ? 0 : t.buyerFeePaise, feeIncluded: t.feeIncluded, amountPaise: t.amountPaise } }, n, fees.feePlan);
+      const label = `${fees.feePlan} ${fees.feeIncluded} ${unit}×${n}`;
+      assert.equal(early.feeIncluded, fees.feeIncluded, label);
+      assert.equal(fees.feeIncluded ? null : early.buyerFeePaise, r.fee, label); // Tickets' "+ ₹17.94 fee", Review's fee line
+      assert.equal(early.amountPaise, r.total, label); // Tickets' price plus its fee is Review's total and Pay's amount
+      assert.equal(unit * n + (fees.feeIncluded ? 0 : early.buyerFeePaise), r.total, label);
+    }
+  }
+  // The boards' 2 × ₹299: ₹17.94 on top (₹615.94) on 3%, ₹29.90 (₹627.90) on 5%, nothing on top included.
+  const three = ahead(29900, 2, { feePlan: "3+2", feeIncluded: false })!;
+  assert.deepEqual([three.buyerFeePaise, three.amountPaise], [1794, 61594]);
+  assert.equal(ahead(29900, 2, { feePlan: "5+0", feeIncluded: false })!.amountPaise, 62790);
+  assert.equal(ahead(29900, 2, { feePlan: "5+0", feeIncluded: true })!.amountPaise, 59800);
+  // A free pick, or none, has no fee to say.
+  assert.equal(ahead(0, 2, { feePlan: "3+2", feeIncluded: false }), null);
+  assert.equal(ahead(29900, 0, { feePlan: "3+2", feeIncluded: false }), null);
+});
+
+test("Review's % comes from the host's plan when its fee is the order's, else from matching", () => {
+  assert.equal(feePercent(20, 1, 1), null); // 3% and 5% of 20 paise both round to 1: unclear without the plan
+  assert.equal(feePercent(20, 1, 1, "3+2"), 3);
+  assert.equal(feePercent(20, 1, 1, "5+0"), 5);
+  assert.equal(feePercent(29900, 2, 1794, "3+2"), 3);
+  assert.equal(feePercent(29900, 2, 2990, "3+2"), 5); // the host moved to 5% after the page loaded: the order's fee decides
+  assert.equal(feePercent(29900, 2, 1800, "3+2"), null);
+  assert.equal(feePercent(29900, 2, 0, "5+0"), null); // included: nothing on top
 });
 
 test("only an event whose every ticket type is free books on one page", () => {

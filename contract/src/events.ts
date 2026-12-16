@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { categories, type CategorySlug } from "./categories.ts";
 import { CityName } from "./roles.ts";
+import type { EventFees } from "./money.ts";
 import type { EventPerson, PublicFestItem } from "./people.ts";
 import { Text } from "./text.ts";
 
@@ -377,7 +378,8 @@ export type Loved = { items: LovedItem[] };
 // `interested`: how many people tapped I'm interested (deleted and suspended accounts left out); `vibes`: its tags;
 // `people`: who's on it, in order; `festItems`: what's inside a fest, empty for any other category (orbit-pm X14);
 // `details`: its category's keys only; `teams`: confirmed bookings on a hackathon, null on any other category.
-export type PublicEvent = EventCard & {
+// `feePlan` and `feeIncluded`: its host's fee plan (EventFees, W32), on this read only, never on the lists.
+export type PublicEvent = EventCard & EventFees & {
   about: string | null; agenda: { at: string; item: string }[]; faq: { q: string; a: string }[]; terms: string[];
   vibes: string[]; interested: number; people: EventPerson[]; festItems: PublicFestItem[];
   acts: HostCard[]; // in order, only hosts that are public and live
