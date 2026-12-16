@@ -4,7 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ask, isOut } from "../../../../../account";
-import { day, timeUp, when } from "../../../../format";
+import { day, timeUp } from "../../../../format";
 import { Band } from "../../../../(home)/band";
 import { event, now } from "../../../../(home)/event/[slug]/event";
 import { Book, type Tier } from "./book";
@@ -97,11 +97,12 @@ function Down({ slug }: { slug: string }) {
 
 // A ticket type as Book draws it: its note, and few left or why it can't be picked; at most what the API allows.
 function tierOf(t: PublicEvent["tiers"][number], at: number): Tier {
+  const opens = t.salesStartAt && Date.parse(t.salesStartAt) > at ? t.salesStartAt : null;
   const why =
     t.left !== null && t.left <= 0
       ? "Sold out"
-      : t.salesStartAt && Date.parse(t.salesStartAt) > at
-        ? `Opens ${when(t.salesStartAt)}`
+      : opens
+        ? `Opens ${day(opens)}`
         : t.salesEndAt && Date.parse(t.salesEndAt) <= at
           ? "Closed"
           : null;
@@ -110,6 +111,7 @@ function tierOf(t: PublicEvent["tiers"][number], at: number): Tier {
     id: t.id,
     name: t.name,
     line: [t.note, why ?? few].filter(Boolean).join(" · "),
+    at: opens && why?.startsWith("Opens") ? timeUp(opens) : undefined,
     pricePaise: t.pricePaise,
     max: Math.max(1, Math.min(MAX_PER_BOOKING, t.perPersonLimit, t.left ?? MAX_PER_BOOKING)),
     off: why !== null,

@@ -5,7 +5,7 @@ import { palette } from "@orbit/tokens";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Script from "next/script";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../../../icons";
 import { barGo, BuyBar } from "../../../../(home)/detail";
 import { check, order, register, verify } from "./actions";
@@ -20,7 +20,8 @@ import { CONFIRMING, type Next } from "./next";
 // Review shows the fee and total before Pay opens Razorpay's checkout on it; the API's word on the payment decides
 // what comes next (next.ts). Free ones book on Register. Either way the ticket's own page opens, /t/<link>.
 
-export type Tier = { id: string; name: string; line: string; pricePaise: number; max: number; off: boolean };
+// `at`: the time a type's sales open, after its line in .num ("Opens Fri 11 Dec, 10 AM").
+export type Tier = { id: string; name: string; line: string; at?: string; pricePaise: number; max: number; off: boolean };
 type Me = { name: string | null; email: string | null; phone: string | null };
 type Rzp = { open(): void };
 declare global {
@@ -115,6 +116,14 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
   const picked = tier ? tier.pricePaise * n : 0;
   const { price, fee, total, unit, pct } = paying ? review(paying, n) : { price: picked, fee: null, total: picked, unit: tier?.pricePaise ?? 0, pct: null };
   const count = `${n} ${n === 1 ? "ticket" : "tickets"}`;
+  // Continue and Back swap the column's content, and its button is disabled while busy, so keyboard focus would fall to
+  // the page: once the step changes, it goes to that step's button (on a phone that one is hidden and the bar's stays).
+  const col = useRef<HTMLElement>(null);
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current !== step) col.current?.querySelector("button")?.focus();
+    shown.current = step;
+  }, [step]);
   const button = (className: string, label: React.ReactNode) =>
     wait ? (
       <button type="button" className={`button ${className}`} disabled={busy} onClick={() => wait.orderId && void act(() => check(wait.orderId!, false), true)}>
@@ -157,7 +166,16 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
                     <li key={t.id} className={s.tier}>
                       <div className={s.what}>
                         <span className={s.name}>{t.name}</span>
-                        {t.line && <span className={s.line}>{t.line}</span>}
+                        {t.line && (
+                          <span className={s.line}>
+                            {t.line}
+                            {t.at && (
+                              <>
+                                , <span className="num">{t.at}</span>
+                              </>
+                            )}
+                          </span>
+                        )}
                       </div>
                       <span className={t.off ? `num ${s.price} ${s.mute}` : `num ${s.price}`}>{formatPrice(t.pricePaise)}</span>
                       <div role="group" aria-label={`${t.name} tickets`} className={s.stepper}>
@@ -213,7 +231,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
           )}
         </div>
 
-        <aside className={step === "tickets" ? `${s.col} ${s.picking}` : s.col} aria-label="Your order">
+        <aside ref={col} className={step === "tickets" ? `${s.col} ${s.picking}` : s.col} aria-label="Your order">
           {step === "tickets" ? (
             <>
               <div className={pick ? `num ${s.big}` : `num ${s.big} ${s.mute}`}>{pick ? formatPrice(price) : "₹0"}</div>

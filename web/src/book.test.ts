@@ -55,6 +55,7 @@ test("the fee % is the one plan whose fee matches, else none", () => {
   assert.equal(feePercent(29900, 2, 0), null); // fee included: nothing on top
   assert.equal(feePercent(29900, 2, 1800), null); // fits no plan
   assert.equal(feePercent(5, 1, 0), null); // both plans round to nothing: unclear
+  assert.equal(feePercent(10, 1, 0), null); // no fee on top, though 3% of 10 paise rounds to it
 });
 
 // Review's total is the order's amount, which is what Razorpay's checkout charges, and the lines above it add up to it.
@@ -69,4 +70,12 @@ test("Review's statement adds up to the amount Razorpay is asked for", () => {
     assert.equal(r.unit * 2 + (r.fee ?? 0), r.total, plan);
     assert.equal(r.pct, pct, plan);
   }
+
+  // A paise price rounds per seat: 10 × ₹49.50 on 3% is ₹14.90, not 3% of ₹495 (₹14.85), so the note is left out.
+  const t = feeTerms(4950, 10, "3+2", false);
+  const r = review({ orderId: "order_A", amountPaise: t.amountPaise, keyId: "rzp_test_x", already: false,
+    breakdown: { pricePaise: t.pricePaise, feePaise: t.buyerFeePaise, feeIncluded: false, amountPaise: t.amountPaise } }, 10);
+  assert.equal(r.fee, 1490);
+  assert.equal(r.pct, null);
+  assert.equal(r.total, 49500 + 1490);
 });
