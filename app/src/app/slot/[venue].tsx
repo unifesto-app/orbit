@@ -27,7 +27,7 @@ import { Failed, NotFound, Sheet, SheetSays, Waiting } from '../../rows';
 import { api, needsAccount, real, usePayWith, useSession } from '../../session';
 import { confirmed, holdLapsed, holdMsLeft, holdSheet, NO_HOLD, PAYS, payForHold, payWord, slotDays, slotMessage, slotsApi, startsFor } from '../../slots';
 import { useLoad } from '../../load';
-import { color, font, space } from '../../theme';
+import { color, figures, font, space } from '../../theme';
 
 
 const NOT_PAYING = 'Orbit isn’t taking payments yet, so nothing was charged.';
@@ -79,7 +79,7 @@ function MockSlots({ id }: { id: string }) {
   const line = chosen !== null ? slotLine(v, s, chosen, hours, need) : undefined;
   const left = heldAt === null ? 0 : holdLeft(heldAt, clock);
   const lapsed = heldAt !== null && left === 0;
-  const unitHours = `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+  const unitHours = <><Text style={styles.num}>{hours}</Text> {hours === 1 ? 'hour' : 'hours'}</>;
 
   const pick = (fn: () => void) => {
     fn();
@@ -120,7 +120,7 @@ function MockSlots({ id }: { id: string }) {
                 <Text style={styles.label}>Day</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
                   {days.map((d, i) => (
-                    <Chip key={d.start} label={d.label} picked={i === day} onPress={() => pick(() => setDay(i))} />
+                    <Chip key={d.start} label={d.label} num picked={i === day} onPress={() => pick(() => setDay(i))} />
                   ))}
                 </ScrollView>
               </View>
@@ -129,7 +129,7 @@ function MockSlots({ id }: { id: string }) {
                 {times.length > 0 && (
                   <View style={styles.wrap}>
                     {times.map((t) => (
-                      <Chip key={t} label={timeLabel(t)} picked={t === chosen} disabled={freeAt(s, t, hours) < need} onPress={() => pick(() => setStart(t))} />
+                      <Chip key={t} label={timeLabel(t)} num picked={t === chosen} disabled={freeAt(s, t, hours) < need} onPress={() => pick(() => setStart(t))} />
                     ))}
                   </View>
                 )}
@@ -147,7 +147,7 @@ function MockSlots({ id }: { id: string }) {
                 <>
                   <View style={styles.line}>
                     <Text style={[styles.grow, styles.value]}>
-                      {coop ? `1 ${s.unit[0]}, two playing` : `${count} ${count === 1 ? s.unit[0] : s.unit[1]}`}
+                      {coop ? <><Text style={styles.num}>1</Text> {s.unit[0]}, two playing</> : <><Text style={styles.num}>{count}</Text> {count === 1 ? s.unit[0] : s.unit[1]}</>}
                     </Text>
                     {!coop && <Stepper value={count} min={1} max={Math.max(Math.min(free, s.count), 1)} label={s.unit[1]} onChange={(n) => pick(() => setCount(n))} />}
                   </View>
@@ -163,7 +163,7 @@ function MockSlots({ id }: { id: string }) {
         ) : lapsed ? (
           <>
             <FactCard flush>
-              <Fact label="Was held for you" value={line ?? ''} note={formatPrice(price)} />
+              <Fact label="Was held for you" value={line ?? ''} note={<Text style={styles.num}>{formatPrice(price)}</Text>} />
             </FactCard>
             {/* Ask once to hear if it frees up (Play 18); the tap is the yes to the phone's push prompt (src/push.tsx). */}
             <SheetSays
@@ -187,7 +187,7 @@ function MockSlots({ id }: { id: string }) {
         ) : (
           <>
             <FactCard flush>
-              <Fact label={`${mmss(left)} left to pay`} value={line ?? ''} note={formatPrice(price)} />
+              <Fact label={<><Text style={styles.num}>{mmss(left)}</Text> left to pay</>} value={line ?? ''} note={<Text style={styles.num}>{formatPrice(price)}</Text>} />
             </FactCard>
             <SheetSays text="It’s yours if you pay before the time’s up. You can cancel up to 2 hours before the start." />
             {said && <SheetSays text={NOT_PAYING} />}
@@ -322,7 +322,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
   const holdable = !!chosen && (PAYS || !priced); // a priced slot waits for payments (X2): never held to sit unpaid
   const left = holdMsLeft(st, clock);
   const lapsed = holdLapsed(st, clock);
-  const unitHours = `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+  const unitHours = <><Text style={styles.num}>{hours}</Text> {hours === 1 ? 'hour' : 'hours'}</>;
 
   const say = (text: string) => {
     step({ t: 'said', text });
@@ -441,7 +441,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
         {booked ? (
           <>
             <FactCard flush>
-              <Fact label="Booked" value={line ?? ''} note={booked.code ? `Code ${booked.code}` : undefined} />
+              <Fact label="Booked" value={line ?? ''} note={booked.code ? <>Code <Text style={styles.num}>{booked.code}</Text></> : undefined} />
             </FactCard>
             <SheetSays text="Show this code at the desk when you get there." />
           </>
@@ -468,7 +468,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
                 <Text style={styles.label}>Day</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
                   {days.map((d, i) => (
-                    <Chip key={d.day} label={d.label} picked={i === di} onPress={() => pick(() => setDi(i))} />
+                    <Chip key={d.day} label={d.label} num picked={i === di} onPress={() => pick(() => setDi(i))} />
                   ))}
                 </ScrollView>
               </View>
@@ -478,7 +478,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
                   <View style={styles.wrap}>
                     {/* A full time stays pickable, to try anyway or hear if it frees up. */}
                     {times.map((t) => (
-                      <Chip key={t.at} label={t.free < need ? `${timeLabel(t.at)} · Full` : timeLabel(t.at)} picked={t.at === chosen?.at} onPress={() => pick(() => setStart(t.at))} />
+                      <Chip key={t.at} label={t.free < need ? `${timeLabel(t.at)} · Full` : timeLabel(t.at)} num picked={t.at === chosen?.at} onPress={() => pick(() => setStart(t.at))} />
                     ))}
                   </View>
                 )}
@@ -495,7 +495,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
               </View>
               {!s.whole && (
                 <View style={styles.line}>
-                  <Text style={[styles.grow, styles.value]}>{`${count} × ${s.unit}`}</Text>
+                  <Text style={[styles.grow, styles.value]}><Text style={styles.num}>{count}</Text> × {s.unit}</Text>
                   <Stepper value={count} min={1} max={s.count} label={s.unit} onChange={(n) => pick(() => setCount(n))} />
                 </View>
               )}
@@ -506,7 +506,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
         ) : lapsed ? (
           <>
             <FactCard flush>
-              <Fact label="Was held for you" value={line ?? ''} note={cost !== null ? formatPrice(cost) : undefined} />
+              <Fact label="Was held for you" value={line ?? ''} note={cost !== null ? <Text style={styles.num}>{formatPrice(cost)}</Text> : undefined} />
             </FactCard>
             {hear}
           </>
@@ -514,9 +514,9 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
           <>
             <FactCard flush>
               <Fact
-                label={paying ? 'Confirming your payment' : `${mmss(left)} left to ${priced ? 'pay' : 'confirm'}`}
+                label={paying ? 'Confirming your payment' : <><Text style={styles.num}>{mmss(left)}</Text> left to {priced ? 'pay' : 'confirm'}</>}
                 value={line ?? ''}
-                note={cost !== null ? formatPrice(cost) : undefined}
+                note={cost !== null ? <Text style={styles.num}>{formatPrice(cost)}</Text> : undefined}
               />
             </FactCard>
             {!paying && (
@@ -583,4 +583,5 @@ const styles = StyleSheet.create({
   label: { fontFamily: font.medium, fontSize: 12, color: color.secondary }, // a fact's label (src/fact.tsx)
   value: { fontFamily: font.title, fontSize: 15, color: color.text },
   note: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  num: { ...figures }, // a count, time, price or code inside a line of words
 });

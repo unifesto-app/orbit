@@ -90,7 +90,7 @@ export function EventRow({
           <View style={[styles.grow, styles.foundLines]}>
             {kicker !== false && <Text style={styles.kick} numberOfLines={1}>{kick}</Text>}
             <Text style={styles.rowTitle} numberOfLines={2}>{e.title}</Text>
-            <Text style={styles.meta} numberOfLines={1}>{e.when} · {e.area}</Text>
+            <Text style={styles.meta} numberOfLines={1}><Text style={styles.num}>{e.when}</Text> · {e.area}</Text>
             {/* A row that isn't for booking (past, or your ticket's) only ever says Cancelled (rowTag's rule). */}
             {(!past || st.kind === 'cancelled') && <StatusLine event={e} status={st} />}
           </View>
@@ -109,7 +109,7 @@ export function EventRow({
         <Poster media={e.poster} width={60} label={e.title} />
         <View style={[styles.grow, styles.lines]}>
           <View style={styles.whenRow}>
-            <Text style={styles.meta}>{e.when}</Text>
+            <Text style={[styles.meta, styles.num]}>{e.when}</Text>
             {shown && <Tag text={shown} />}
           </View>
           <Text style={styles.rowTitle}>{e.title}</Text>
@@ -159,7 +159,7 @@ export function HostRow({ host }: { host: Host }) {
         <View style={[styles.grow, styles.hostLines]}>
           <Text style={styles.rowTitle} numberOfLines={1}>{host.name}</Text>
           <Text style={styles.meta} numberOfLines={1}>{host.about}</Text>
-          {venue && <Text style={styles.from}>From {perHour(fromPricePaise(venue))}</Text>}
+          {venue && <Text style={styles.from}>From <Text style={styles.num}>{perHour(fromPricePaise(venue))}</Text></Text>}
         </View>
       </Pressable>
       <Pressable onPress={() => needsAccount(action.run)} accessibilityRole="button" accessibilityLabel={`${action.label}, ${host.name}`} hitSlop={6}>
@@ -620,7 +620,7 @@ export function GlassFill() {
 // A modal's frame (venue, agenda, FAQ, terms), on the glass: its title, an optional grey line under it, and an X on
 // top, then what's in it. The short venue sheet fits its contents, so nothing in it may stretch; a `full` modal fills
 // the screen like the person and location sheets: a gap at its top on iOS, clear of the status bar on Android.
-export function Sheet({ title, note, full = false, children }: { title: string; note?: string; full?: boolean; children: ReactNode }) {
+export function Sheet({ title, note, full = false, children }: { title: string; note?: ReactNode; full?: boolean; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const top = full && Platform.OS !== 'ios' ? insets.top + space.small : space.big;
   return (
@@ -653,7 +653,7 @@ export function SheetSays(props: Omit<ComponentProps<typeof OrbitSays>, 'top'>) 
 // A host talking, in the chat's bubble with its 1:1 logo at the foot, as Orbit's are (src/orbitSays.tsx) but from the
 // host: the FAQ's answers (the detail pages' Take 3) and a ticket's announcement (Take 7), with `line` (who and when)
 // above it. No margins: a page sets them.
-export function HostSays({ host, text, line }: { host: Pick<Host, 'initials' | 'bg' | 'fg'>; text: string; line?: string }) {
+export function HostSays({ host, text, line }: { host: Pick<Host, 'initials' | 'bg' | 'fg'>; text: string; line?: ReactNode }) {
   return (
     <View>
       {line && <Text style={[styles.kick, styles.saysLine]}>{line}</Text>}
@@ -806,6 +806,7 @@ const styles = StyleSheet.create({
   rowGlass: { width: 36, height: 36, borderCurve: 'continuous', borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   priceRow: { marginTop: 2, flexDirection: 'row', alignItems: 'baseline', gap: 10 },
   price: { ...figures, fontSize: 15, color: color.text },
+  num: { ...figures }, // a date, time or price inside a line of words
   poster: { overflow: 'hidden' },
   monogram: { alignItems: 'center', justifyContent: 'center' },
   monogramText: { fontFamily: font.headline },

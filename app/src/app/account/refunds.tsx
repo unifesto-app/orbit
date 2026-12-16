@@ -2,6 +2,7 @@
 // (Requested, Refunded, "Refund failed, retrying"; src/pay.ts) and the exact amount coming back. Signed out, a line and
 // Sign in.
 import { formatPrice } from '@orbit/contract';
+import { StyleSheet, Text } from 'react-native';
 
 import { Group, Note, Page, Row, SignInNote } from '../../account/kit';
 import { day } from '../../account/rules';
@@ -9,6 +10,7 @@ import { useLoad } from '../../load';
 import { paymentsApi, refundWord } from '../../pay';
 import { Failed, Waiting } from '../../rows';
 import { api, useSession } from '../../session';
+import { figures } from '../../theme';
 
 export default function Refunds() {
   const me = useSession()?.me.id;
@@ -27,7 +29,7 @@ export default function Refunds() {
             <Row
               key={r.id}
               label={r.eventTitle ?? r.hostName}
-              note={[`${formatPrice(r.amountPaise)} · asked ${day(r.createdAt)}`, r.status === 'processed' && `Sent ${day(r.updatedAt)}`].filter(Boolean).join('\n')}
+              note={<><Text style={styles.num}>{formatPrice(r.amountPaise)}</Text> · asked <Text style={styles.num}>{day(r.createdAt)}</Text>{r.status === 'processed' && <>{'\n'}Sent <Text style={styles.num}>{day(r.updatedAt)}</Text></>}</>}
               value={refundWord(r.status)}
             />
           ))}
@@ -36,3 +38,7 @@ export default function Refunds() {
     </Page>
   );
 }
+
+const styles = StyleSheet.create({
+  num: { ...figures }, // the amount and the dates inside the note's words
+});

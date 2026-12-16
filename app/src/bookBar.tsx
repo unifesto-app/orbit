@@ -31,7 +31,7 @@ export function BookBar({
 }: {
   price: string;
   from: boolean;
-  note?: string;
+  note?: ReactNode; // its counts in a nested figures Text
   action: string;
   onAction?: () => void;
   onHeight: (h: number) => void;

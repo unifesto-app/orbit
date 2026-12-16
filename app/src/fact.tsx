@@ -9,7 +9,7 @@ import { around, color, font, radius, space } from './theme';
 
 const PAD = 16;
 
-export function Fact({ label, value, note, onPress }: { label?: string; value: string; note?: string; onPress?: () => void }) {
+export function Fact({ label, value, note, onPress }: { label?: ReactNode; value: ReactNode; note?: ReactNode; onPress?: () => void }) {
   const lines = (
     <View style={[styles.grow, styles.lines]}>
       {label && <Text style={styles.label}>{label}</Text>}

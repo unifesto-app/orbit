@@ -183,7 +183,7 @@ export function Row({
   lead?: ReactNode; // a mark in place of the icon, as Google's on the sign-in sheet
   label: string;
   verified?: boolean; // a host's name, on one line, with the tick after it when true (the profile's hosts)
-  note?: string;
+  note?: ReactNode; // a date or an amount in it in a nested figures Text
   value?: string;
   right?: ReactNode;
   chevron?: boolean; // a > at the right, saying it opens a screen
