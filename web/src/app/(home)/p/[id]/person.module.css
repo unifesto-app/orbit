@@ -1,0 +1,174 @@
+/* A person's page (plan F52 W36; Person boards, Take 1 and State 4, at 1280 and 390, 16 Dec 2026). Tokens only. One
+   breakpoint, 768. The monogram's initials are the only Resolution here, from detail's Mono (numbers.test.ts). */
+
+.space {
+  min-height: 100vh; /* held while the person streams in, so the footer doesn't jump */
+}
+
+.down {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 48px clamp(20px, 5vw, 64px) 160px;
+  font-size: 18px;
+  color: var(--orbit-text-2);
+}
+
+/* The band: the round monogram beside the name and headline (Band's section, reached by descendant selectors) */
+
+.band > section {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 32px;
+  align-items: center;
+}
+
+.mono {
+  grid-row: 1 / span 2;
+  width: 120px;
+}
+
+.band h1 {
+  align-self: end;
+  line-height: 1.04;
+}
+
+.headline {
+  align-self: start;
+  margin-top: 12px;
+  font-size: 18px;
+}
+
+/* Share and their links, on Charcoal under the band; "Nothing coming up" above them when nothing is ahead */
+
+.acts {
+  position: relative; /* Share's note, outside the row so a phone's scrolling row doesn't clip it */
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 48px clamp(20px, 5vw, 64px) 0;
+}
+
+.none {
+  margin-bottom: 32px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.round.round {
+  flex: none;
+  width: 56px;
+  min-height: 56px;
+  padding: 0;
+}
+
+.link.link {
+  flex: none;
+  min-height: 56px;
+  padding: 0 24px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+/* Share's "Link copied": under the circle, taking no room while it says nothing */
+.line {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: clamp(20px, 5vw, 64px);
+  font-size: 14px;
+  white-space: nowrap;
+  color: var(--orbit-text-2);
+}
+
+/* Coming up is the first section under the buttons: 64 above it, not Cards' 96 to 128 */
+.up > section {
+  padding-top: 64px;
+}
+
+/* About and Past shows: W24's sections */
+
+.parts {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: clamp(96px, 10vw, 128px) clamp(20px, 5vw, 64px) 0;
+}
+
+.text {
+  max-width: 34em;
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.text + .text {
+  margin-top: 16px;
+}
+
+@media (width < 768px) {
+  .band > section {
+    display: block;
+  }
+
+  .mono {
+    width: 88px;
+  }
+
+  .band h1 {
+    margin-top: 20px;
+    line-height: 1.06;
+  }
+
+  .headline {
+    margin-top: 8px;
+    font-size: 17px;
+  }
+
+  .acts {
+    padding: 32px 0 0;
+  }
+
+  .none {
+    margin-bottom: 24px;
+    padding: 0 20px;
+  }
+
+  /* Up to five links on one line that scrolls, edge to edge; 4px above and below, against an equal negative margin, so
+     the focus rings aren't clipped */
+  .row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: -4px 0;
+    padding: 4px 20px;
+  }
+
+  .row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .round.round {
+    width: 52px;
+    min-height: 52px;
+  }
+
+  .link.link {
+    min-height: 48px;
+  }
+
+  .line {
+    left: 20px;
+  }
+
+  .up > section {
+    padding-top: 48px;
+  }
+
+  .parts {
+    padding: 0 20px;
+  }
+
+  .text {
+    font-size: 17px;
+  }
+}
