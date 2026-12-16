@@ -122,3 +122,16 @@ test("Home sets only words in Resolution; its numbers and prices are .num", () =
     assert.doesNotMatch(span[0], RES, `Card's ${what} is not Resolution`);
   }
 });
+
+// The hero's phones and ticket are drawn from literal text: a digit there is in a .num element (plan call 10: in a mixed
+// line only the date, time, count or price). Titles are I12's, so "48-hour" stays in the title's face for now.
+test("the hero's literal digits are .num", () => {
+  for (const place of ["./app/(home)/phones.tsx", "./app/(home)/ticket.tsx"]) {
+    const src = readFileSync(at(place), "utf8").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
+    for (const m of src.matchAll(/<(\w+)((?:[^<>{}]|\{[^{}]*\})*)>([^<>{}]*\d[^<>{}]*)</g)) {
+      const [, , attrs, text] = m;
+      if (/48-hour hackathon/.test(text)) continue;
+      assert.match(attrs, /\bnum\b/, `${place}: "${text.trim()}" is not .num`);
+    }
+  }
+});

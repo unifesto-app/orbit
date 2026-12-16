@@ -3,6 +3,7 @@ import { GLYPHS } from "../foot";
 import { Logo } from "../logo";
 import { COPYRIGHT, FOOTER_LINKS, SOCIAL } from "../site";
 import s from "./shell.module.css";
+import { Figures } from "./figures";
 
 // The new Home's footer (Take 3 and the phone board, 10 Dec 2026): one centred stack, the pages large, the small print
 // under them, the logo across, Orbit's accounts and the © line.
@@ -33,7 +34,9 @@ export function Footer() {
           </a>
         ))}
       </div>
-      <p className={s.copyright}>{COPYRIGHT}</p>
+      <p className={s.copyright}>
+        <Figures text={COPYRIGHT} />
+      </p>
     </footer>
   );
 }

@@ -41,7 +41,7 @@ export const BuyBar = ({
   href,
   act,
   region = "Book",
-}: { region?: string } & ({ price: React.ReactNode; when: string; what?: never } | { what: React.ReactNode; price?: never; when?: never }) &
+}: { region?: string } & ({ price: React.ReactNode; when: React.ReactNode; what?: never } | { what: React.ReactNode; price?: never; when?: never }) &
   ({ label: string; href: string; act?: never } | { act: React.ReactNode; label?: never; href?: never })) => (
   <div className={d.bar} role="region" aria-label={region}>
     <span className={d.what}>
@@ -80,7 +80,7 @@ export const Out = ({ href, children, className }: { href: string; children: Rea
 );
 
 /** Rows of ended events: a small 4:3 picture, the title, and `line` (the day, or the day and whose). */
-export const Past = ({ events, line }: { events: EventCard[]; line: (e: EventCard) => string }) => (
+export const Past = ({ events, line }: { events: EventCard[]; line: (e: EventCard) => React.ReactNode }) => (
   <ul role="list" className={d.past}>
     {events.map((e) => (
       <li key={e.id}>

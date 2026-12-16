@@ -33,7 +33,7 @@ export async function Play() {
               {v.tomorrow && <span className={s.when}>Tomorrow</span>}
               {v.starts.map((at) => (
                 <a key={at} href="#app" className={`button ${s.slot}`}>
-                  {time(at)}
+                  <span className="num">{time(at)}</span>
                 </a>
               ))}
             </div>

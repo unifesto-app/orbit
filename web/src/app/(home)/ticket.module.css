@@ -103,7 +103,7 @@
 }
 
 .time {
-  font: var(--orbit-weight-title) 15px var(--text);
+  font-size: 15px;
 }
 
 .small {

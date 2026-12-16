@@ -161,14 +161,9 @@
 
 .sum dd {
   margin: 0;
-  font-weight: var(--orbit-weight-medium);
   font-size: 20px;
   line-height: normal;
   white-space: nowrap;
-}
-
-.sum > div:last-child dd {
-  font-weight: var(--orbit-weight-headline);
 }
 
 .razorpay {

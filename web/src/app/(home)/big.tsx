@@ -36,7 +36,9 @@ export async function Big() {
                 <span className={`num ${s.price}`}>{bigPrice(e)}</span>
                 {left && (
                   <span className={s.seats}>
-                    <span className={s.line}>{left.line}</span>
+                    <span className={s.line}>
+                      <span className="num">{left.taken}</span> of <span className="num">{left.total}</span> taken
+                    </span>
                     <span className={s.bar} aria-hidden>
                       <span style={{ width: `${left.pct}%` }} />
                     </span>

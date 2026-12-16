@@ -9,6 +9,7 @@ import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import { Band } from "../../band";
 import { BuyBar, Disc, Fact, Part } from "../../detail";
 import r from "../../reading.module.css";
+import { Figures } from "../../figures";
 import { Card } from "../../week";
 import w from "../../week.module.css";
 import { event, now, weekend } from "./event";
@@ -106,13 +107,44 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
             <Fact
               big
               value={timeUp(e.startsAt)}
-              label={over ? day(e.startsAt) : `${day(e.startsAt)} · ${oneDay(e.startsAt, e.endsAt) ? `runs ${runtime(e.startsAt, e.endsAt)}` : `until ${day(e.endsAt)}, ${timeUp(e.endsAt)}`}`}
+              label={
+                over ? (
+                  <span className="num">{day(e.startsAt)}</span>
+                ) : (
+                  <>
+                    <span className="num">{day(e.startsAt)}</span>
+                    {oneDay(e.startsAt, e.endsAt) ? (
+                      <>
+                        {" · runs "}
+                        <span className="num">{runtime(e.startsAt, e.endsAt)}</span>
+                      </>
+                    ) : (
+                      <>
+                        {" · until "}
+                        <span className="num">{`${day(e.endsAt)}, ${timeUp(e.endsAt)}`}</span>
+                      </>
+                    )}
+                  </>
+                )
+              }
             />
             {!over && (
               <Fact
                 big
                 value={formatPrice(lo)}
-                label={paid ? (hi > lo ? `to ${formatPrice(hi)} · booking fee shown at checkout` : "Booking fee shown at checkout") : undefined}
+                label={
+                  paid ? (
+                    hi > lo ? (
+                      <>
+                        {"to "}
+                        <span className="num">{formatPrice(hi)}</span>
+                        {" · booking fee shown at checkout"}
+                      </>
+                    ) : (
+                      "Booking fee shown at checkout"
+                    )
+                  ) : undefined
+                }
               />
             )}
             <div className={s.wide}>
@@ -146,7 +178,7 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
               const st = eventStatus(statusEvent(c), now());
               const { weekday, date } = dateParts(c.startsAt);
               return (
-                <Card key={c.id} e={c} place={`${weekday} ${date} · ${c.place ? c.place.venue : "Online"}`}>
+                <Card key={c.id} e={c} small when={`${weekday} ${date}`} place={c.place ? c.place.venue : "Online"}>
                   {isNews(st) && <span className={s.cardStatus}>{st.short}</span>}
                 </Card>
               );
@@ -156,7 +188,7 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
       )}
 
       {canBook && (
-        <BuyBar price={formatPrice(lo)} when={`${day(e.startsAt)} · ${timeUp(e.startsAt)}`} label={paid ? "Book" : book.label} href={`/event/${e.slug}/book`} />
+        <BuyBar price={formatPrice(lo)} when={<span className="num">{`${day(e.startsAt)} · ${timeUp(e.startsAt)}`}</span>} label={paid ? "Book" : book.label} href={`/event/${e.slug}/book`} />
       )}
     </Saves>
   );
@@ -214,7 +246,13 @@ function Body({ e, status, over }: { e: PublicEvent; status: Status; over: boole
                 <li key={t.id}>
                   <span className={s.tier}>
                     <span className={s.name}>{t.name}</span>
-                    {line && <span className={s.muted}>{line}</span>}
+                    {line && (
+                      <span className={s.muted}>
+                        {t.note}
+                        {t.note && left ? " · " : ""}
+                        {left && <Figures text={left} />}
+                      </span>
+                    )}
                   </span>
                   <span className={gone ? `num ${s.price} ${s.muted}` : `num ${s.price}`}>{formatPrice(t.pricePaise)}</span>
                 </li>
@@ -246,7 +284,7 @@ function Body({ e, status, over }: { e: PublicEvent; status: Status; over: boole
       {!over && (e.faq.length > 0 || age) && (
         <Part title="Good to know">
           <div className={s.know}>
-            {age && <Fact value={`${age} only`} label="Bring a photo ID" />}
+            {age && <Fact value={<Figures text={`${age} only`} />} label="Bring a photo ID" />}
             {e.faq.map((f, i) => (
               <div key={i}>
                 <h3>{f.q}</h3>

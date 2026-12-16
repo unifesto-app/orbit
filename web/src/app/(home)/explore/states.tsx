@@ -69,7 +69,7 @@ function Events({ events }: { events: EventCard[] }) {
     <>
       <div className={t.grid}>
         {shown.map(({ e, st, on, venue }) => (
-          <Card key={e.id} e={e} place={`${on} · ${venue}`}>
+          <Card key={e.id} e={e} when={on} place={venue}>
             {isNews(st) && <span className={s.status}>{st.short}</span>}
           </Card>
         ))}
@@ -80,7 +80,10 @@ function Events({ events }: { events: EventCard[] }) {
             <Art e={e} alt="" lazy className={t.thumb} />
             <span className={t.words}>
               <span className={t.title}>{e.title}</span>
-              <span className={t.when}>{`${on}, ${time(e.startsAt)} · ${venue}`}</span>
+              <span className={t.when}>
+                <span className="num">{`${on}, ${time(e.startsAt)}`}</span>
+                {` · ${venue}`}
+              </span>
               <span className={t.price}>
                 <span className="num">{formatPrice(e.pricePaise ?? 0)}</span>
                 {isNews(st) && <span className={t.status}>{st.short}</span>}
