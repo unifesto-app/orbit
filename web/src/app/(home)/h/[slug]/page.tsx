@@ -1,5 +1,6 @@
 import { HOST_KINDS, type PublicHost } from "@orbit/contract";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { Art } from "../../../cards";
 import { day } from "../../../format";
@@ -18,7 +19,8 @@ import { cardDay, siteLabel } from "./parts";
 // A host's page (plan F52 W34; the Host boards, Take 1, 16 Dec 2026): Home's band with the logo, name and kind, then the
 // banner beside the followers, what's coming up, Follow, Share and the website, then Home's cards for what's coming up,
 // About and past events. On a phone Share sits by the kind and Follow is a bar along the bottom. A new host is the same
-// page with what it hasn't got left out. Every count and time is .num, never Resolution (numbers.test.ts).
+// page with what it hasn't got left out. Every count and time is .num, never Resolution (numbers.test.ts). A college
+// lists its clubs first, as glass pills; a club says which college it's part of under the kind line (W35).
 
 export async function generateMetadata({ params }: PageProps<"/h/[slug]">): Promise<Metadata> {
   const slug = (await params).slug;
@@ -92,6 +94,11 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
           </p>
           <div className={s.rounds}>{share(s.phone)}</div>
         </div>
+        {h.parent && (
+          <p className={s.of}>
+            Part of <Link href={`/h/${h.parent.slug}`}>{h.parent.name}</Link>
+          </p>
+        )}
       </Band>
 
       <section aria-label="Followers and links" className={h.banner ? s.hero : `${s.hero} ${s.bare}`}>
@@ -129,8 +136,19 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
         />
       )}
 
-      {(about.length > 0 || past.length > 0) && (
+      {(h.clubs.length > 0 || about.length > 0 || past.length > 0) && (
         <div className={s.parts}>
+          {h.clubs.length > 0 && (
+            <Part title="Clubs">
+              <div className={s.clubs}>
+                {h.clubs.map((c) => (
+                  <Link key={c.slug} href={`/h/${c.slug}`} className={`button ${s.club}`}>
+                    {c.name}
+                  </Link>
+                ))}
+              </div>
+            </Part>
+          )}
           {about.length > 0 && (
             <Part title="About">
               {about.map((p, i) => (
