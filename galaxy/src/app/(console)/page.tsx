@@ -58,15 +58,21 @@ async function Body() {
             <>
               <Card title="Accounts" href={to("users", "/users")}>
                 <Big value={n(people.total)} />
-                <p className={d.sub}>+{n(people.today)} today</p>
+                <p className={d.sub}>
+                  <span className="num">+{n(people.today)}</span> today
+                </p>
               </Card>
               <Card title="New this week" href="/analytics">
                 <Big value={n(people.week)} now={people.week} before={people.prevWeek} />
-                <p className={d.sub}>{n(people.prevWeek)} the week before</p>
+                <p className={d.sub}>
+                  <span className="num">{n(people.prevWeek)}</span> the week before
+                </p>
               </Card>
               <Card title="Active this week" href="/analytics">
                 <Big value={n(people.active.week)} />
-                <p className={d.sub}>{n(people.active.day)} today so far</p>
+                <p className={d.sub}>
+                  <span className="num">{n(people.active.day)}</span> today so far
+                </p>
               </Card>
             </>
           )}
@@ -106,14 +112,16 @@ async function Body() {
         {website && (
           <Card title="Visitors, 7 days" href="/website">
             <Small value={n(website.visitors)} />
-            <p className={d.sub}>{n(website.views)} page views</p>
+            <p className={d.sub}>
+              <span className="num">{n(website.views)}</span> page views
+            </p>
           </Card>
         )}
         {hosts && (
           <Card title="Hosts" href="/hosts">
             <Small value={n(hosts.total)} />
             <p className={d.sub}>
-              {n(hosts.verified)} verified, {n(hosts.follows)} follows
+              <span className="num">{n(hosts.verified)}</span> verified, <span className="num">{n(hosts.follows)}</span> follows
             </p>
           </Card>
         )}
@@ -121,20 +129,31 @@ async function Body() {
           <Card title="Events coming up" href="/events">
             <Small value={n(events.upcoming)} />
             <p className={d.sub}>
-              {n(events.week)} published this week, {n(events.drafts)} drafts
+              <span className="num">{n(events.week)}</span> published this week, <span className="num">{n(events.drafts)}</span> drafts
             </p>
           </Card>
         )}
         {bookings && (
           <Card title="Bookings" href={to("bookings", "/money/bookings") ?? to("check-in", "/check-in")}>
             <Small value={n(bookings.week)} now={bookings.week} before={bookings.prevWeek} />
-            <p className={d.sub}>This week, {bookings.checkInRate === null ? "no check-ins yet" : `${Math.round(bookings.checkInRate * 100)}% checked in over 30 days`}</p>
+            <p className={d.sub}>
+              This week,{" "}
+              {bookings.checkInRate === null ? (
+                "no check-ins yet"
+              ) : (
+                <>
+                  <span className="num">{Math.round(bookings.checkInRate * 100)}%</span> checked in over 30 days
+                </>
+              )}
+            </p>
           </Card>
         )}
         {revenue && (
           <Card title="Paid this week" href="/money/payments">
             <Small value={inr(revenue.week)} now={revenue.week} before={revenue.prevWeek} />
-            <p className={d.sub}>By buyers, {inr(revenue.orbitWeek)} of it Orbit’s fees</p>
+            <p className={d.sub}>
+              By buyers, <span className="num">{inr(revenue.orbitWeek)}</span> of it Orbit’s fees
+            </p>
           </Card>
         )}
         {staff && (
@@ -179,18 +198,18 @@ function Heatmap({ stats }: { stats: AnalyticsStats }) {
             <i className={d.none} aria-hidden="true" />
             None
           </li>
-          <li>
+          <li className="num">
             <i className={d.low} aria-hidden="true" />
             {t1 > 1 ? `1–${n(t1)}` : "1"}
           </li>
           {t2 > t1 && (
-            <li>
+            <li className="num">
               <i className={d.mid} aria-hidden="true" />
               {t2 > t1 + 1 ? `${n(t1 + 1)}–${n(t2)}` : n(t2)}
             </li>
           )}
           {max > t2 && (
-            <li>
+            <li className="num">
               <i className={d.high} aria-hidden="true" />
               {n(t2 + 1)}+
             </li>
@@ -212,7 +231,9 @@ function Heatmap({ stats }: { stats: AnalyticsStats }) {
         <tbody>
           {weeks.map((w, i) => (
             <tr key={i}>
-              <th scope="row">{monday(i)}</th>
+              <th scope="row" className="num">
+                {monday(i)}
+              </th>
               {Array.from({ length: 7 }, (_, j) => {
                 const c = w[j];
                 return (
@@ -299,11 +320,11 @@ function Insight({ people, stats }: { people: NonNullable<DashboardStats["people
   const share = cohort ? Math.round(cohort.weeks[0]! * 100) : pct(people.active.week, people.active.month);
   const line: ReactNode = cohort ? (
     <>
-      <mark>{share}%</mark> of the people who signed up in the week of {short(cohort.week)} came back the week after.
+      <mark className="num">{share}%</mark> of the people who signed up in the week of {short(cohort.week)} came back the week after.
     </>
   ) : people.active.month ? (
     <>
-      <mark>{share}%</mark> of this month’s people used Orbit in the last 7 days.
+      <mark className="num">{share}%</mark> of this month’s people used Orbit in the last 7 days.
     </>
   ) : (
     <>Nobody has used Orbit while signed in yet this month.</>

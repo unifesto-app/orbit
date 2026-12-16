@@ -36,16 +36,28 @@ async function Body({ params }: Pick<PageProps<"/money/payments/[id]">, "params"
             ["Buyer", p.userName ?? "No name yet"],
             ["Event", p.eventTitle],
             ["Host", p.hostName],
-            ["Seats", `${p.quantity} × ${inr(p.unitPricePaise)}`],
+            [
+              "Seats",
+              <>
+                <span className="num">{p.quantity}</span> × <span className="num">{inr(p.unitPricePaise)}</span>
+              </>,
+            ],
             ["Fee plan", `${p.plan}${p.feeIncluded ? ", fee in the price" : ""}`],
-            ["Buyer fee", inr(p.buyerFeePaise)],
-            ["Commission", inr(p.commissionPaise)],
-            ["Charged", inr(p.amountPaise)],
-            ["Razorpay fee", p.razorpayFeePaise == null ? null : `${inr(p.razorpayFeePaise)} (GST ${inr(p.razorpayTaxPaise ?? 0)})`],
+            ["Buyer fee", <span key="f" className="num">{inr(p.buyerFeePaise)}</span>],
+            ["Commission", <span key="c" className="num">{inr(p.commissionPaise)}</span>],
+            ["Charged", <span key="a" className="num">{inr(p.amountPaise)}</span>],
+            [
+              "Razorpay fee",
+              p.razorpayFeePaise == null ? null : (
+                <>
+                  <span className="num">{inr(p.razorpayFeePaise)}</span> (GST <span className="num">{inr(p.razorpayTaxPaise ?? 0)}</span>)
+                </>
+              ),
+            ],
             ["Order", p.razorpayOrderId],
             ["Payment", p.razorpayPaymentId],
             ["Booking", p.bookingId],
-            ["Created", when(p.createdAt)],
+            ["Created", <span key="t" className="num">{when(p.createdAt)}</span>],
           ]}
         />
       </Container>
@@ -54,7 +66,7 @@ async function Body({ params }: Pick<PageProps<"/money/payments/[id]">, "params"
         {refundablePaise > 0 && (
           <Act label="Refund" action={refund} hidden={{ id: p.id }} who="The buyer is told the amount; the reason stays with staff">
             <label>
-              Amount in rupees, up to {inr(refundablePaise)}
+              Amount in rupees, up to <span className="num">{inr(refundablePaise)}</span>
               <input className={ui.input} name="rupees" type="number" min="0.01" step="0.01" max={refundablePaise / 100} required />
             </label>
           </Act>

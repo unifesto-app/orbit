@@ -53,9 +53,9 @@ function AskTable({ rows }: { rows: RefundAsk[] }) {
           <th>Event</th>
           <th>Host</th>
           <th>Buyer</th>
-          <th>Paid</th>
-          <th>Back to buyer</th>
-          <th>Off host earnings</th>
+          <th className={ui.amount}>Paid</th>
+          <th className={ui.amount}>Back to buyer</th>
+          <th className={ui.amount}>Off host earnings</th>
           <th>Their reason</th>
           <th>Asked</th>
           <th>Starts</th>
@@ -68,14 +68,14 @@ function AskTable({ rows }: { rows: RefundAsk[] }) {
             <td>{a.eventTitle}</td>
             <td>{a.hostName}</td>
             <td>
-              {a.buyerName ?? "–"}, {a.ticketTypeName} × {a.quantity}
+              {a.buyerName ?? "–"}, {a.ticketTypeName} × <span className="num">{a.quantity}</span>
             </td>
-            <td>{inr(a.paidPaise)}</td>
-            <td>{inr(a.amountPaise)}</td>
-            <td>−{inr(a.earningsPaise)}</td>
+            <td className={`num ${ui.amount}`}>{inr(a.paidPaise)}</td>
+            <td className={`num ${ui.amount}`}>{inr(a.amountPaise)}</td>
+            <td className={`num ${ui.amount}`}>−{inr(a.earningsPaise)}</td>
             <td>{a.reason}</td>
-            <td>{when(a.createdAt)}</td>
-            <td>{when(a.startsAt)}</td>
+            <td className="num">{when(a.createdAt)}</td>
+            <td className="num">{when(a.startsAt)}</td>
             <td>
               <div className={ui.row}>
                 <Act label="Approve" action={answerAsk} hidden={{ id: a.id, verdict: "approve" }} who="The buyer reads this" note="The ticket is cancelled and the price goes back. Logged, and everyone with Refunds is emailed." />

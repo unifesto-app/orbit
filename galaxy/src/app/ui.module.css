@@ -215,6 +215,11 @@ textarea.input {
   background: var(--color-background-cell-shaded);
 }
 
+/* A column of amounts, header and cells: on the right, so tabular figures line up on the ones. */
+.amount {
+  text-align: right;
+}
+
 /* Column lists, like the console home's "Recently visited" */
 .columns {
   display: grid;
