@@ -2,7 +2,7 @@ import { type DashboardStats, type DayCount, type InboxPage, navFor } from '@orb
 import { DARK_TINT, Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
-import { color, font, space } from '@orbit/mobile/theme';
+import { color, figures, font, space } from '@orbit/mobile/theme';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
@@ -255,5 +255,5 @@ const s = StyleSheet.create({
   rowTitle: { fontFamily: MEDIUM, fontSize: 16, lineHeight: 22, color: color.text },
   rowSub: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   rowEnd: { width: 76, alignItems: 'flex-end', gap: 4 },
-  rowValue: { fontFamily: MEDIUM, fontSize: 17, lineHeight: 22, color: color.text },
+  rowValue: { ...figures, fontSize: 17, lineHeight: 22, color: color.text },
 });

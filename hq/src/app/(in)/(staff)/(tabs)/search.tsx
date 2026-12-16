@@ -2,7 +2,7 @@ import { navFor } from '@orbit/contract';
 import { DARK_TINT, Glass } from '@orbit/mobile/glass';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { TAB_ICONS } from '@orbit/mobile/tabs';
-import { color, font, space, stoneAt } from '@orbit/mobile/theme';
+import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { palette } from '@orbit/tokens';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -27,7 +27,7 @@ import {
   withRecent,
 } from '../../../../search';
 import { api, kept, SEARCHES, useSession } from '../../../../session';
-import { Header, MEDIUM, Section, layout, styles as ui } from '../../../../ui';
+import { Figures, Header, MEDIUM, Section, layout, styles as ui } from '../../../../ui';
 
 const WEB = 'https://hq.heyorbit.in'; // Orbit HQ on the web, where each row's page is, as on Home
 const open = (path: string) => Linking.openURL(`${WEB}${path}`).catch(() => {});
@@ -135,7 +135,16 @@ export default function Search() {
           const label = k === 'all' ? 'All' : KIND_TITLE[k];
           return (
             <Pressable key={k} onPress={() => setAt(k)} accessibilityRole="button" accessibilityState={{ selected: on }} style={({ pressed }) => [s.chip, on && s.chipOn, pressed && ui.pressed]}>
-              <Text style={[s.chipText, on && s.chipTextOn]}>{counts?.[k] !== undefined ? `${label} ${counts[k]}` : label}</Text>
+              <Text style={[s.chipText, on && s.chipTextOn]}>
+                {counts?.[k] !== undefined ? (
+                  <>
+                    {`${label} `}
+                    <Text style={figures}>{counts[k]}</Text>
+                  </>
+                ) : (
+                  label
+                )}
+              </Text>
             </Pressable>
           );
         })}
@@ -242,11 +251,15 @@ function ResultRow({ row, q }: { row: Row; q: string }) {
         </Text>
         {!!row.sub && (
           <Text style={s.sub} numberOfLines={1}>
-            {row.sub}
+            <Figures>{row.sub}</Figures>
           </Text>
         )}
       </View>
-      {!!row.value && <Text style={s.sub}>{row.value}</Text>}
+      {!!row.value && (
+        <Text style={s.sub}>
+          <Figures>{row.value}</Figures>
+        </Text>
+      )}
     </Pressable>
   );
 }

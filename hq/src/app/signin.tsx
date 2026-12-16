@@ -11,13 +11,13 @@
 import { ADULT, type ApiError, type AuthStep, type Me, ageOn } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { readContact, readDob, readPhone, sentTo, toOf, typeDob } from '@orbit/mobile/signin';
-import { color, font, space, stoneAt } from '@orbit/mobile/theme';
+import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Image, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BOX, CodeCells, Input, ON } from '../fields';
-import { Header, MEDIUM, Pill, Wide, layout, styles as ui } from '../ui';
+import { Figures, Header, MEDIUM, Pill, Wide, layout, styles as ui } from '../ui';
 import { requestCode } from '../proof';
 import { api, signIn, startSignIn, thisDevice } from '../session';
 import { type Step, clock, initialsOf, joinAfter, secondsLeft, stepBack, withEmail } from '../signinSteps';
@@ -312,7 +312,8 @@ function Code({ step, busy, error, onCode, onResend }: { step: Extract<Step, { a
   return (
     <View style={[styles.side, styles.content]}>
       <CodeCells value={code} onChange={type} autoFocus />
-      <Text style={styles.sent}>{step.shown}</Text>
+      {/* An email line stays plain: digits in an address aren't numbers. */}
+      <Text style={styles.sent}>{step.shown.startsWith('Emailed') ? step.shown : <Figures>{step.shown}</Figures>}</Text>
       <Problem text={error} />
       <View style={styles.gapBig}>
         <Wide label={busy ? 'Checking…' : 'Continue'} disabled={code.length !== 6 || busy} onPress={() => submit(code)} />
@@ -333,7 +334,9 @@ function Confirm({ step, busy, error, onAnswer }: { step: Extract<Step, { at: 'c
         <View style={styles.initials}>{initials ? <Text style={styles.initialsText}>{initials}</Text> : null}</View>
         <View style={styles.accountLines}>
           <Text style={styles.accountName}>{step.name}</Text>
-          <Text style={styles.small}>On Orbit since {step.since}</Text>
+          <Text style={styles.small}>
+            On Orbit since <Text style={figures}>{step.since}</Text>
+          </Text>
         </View>
       </View>
       <Problem text={error} />
@@ -361,7 +364,21 @@ function AboutYou({ prefill, busy, error, onDone }: { prefill: string | null; bu
       <View style={styles.gapTight}>
         <Input accessibilityLabel="Date of birth" placeholder="Date of birth" value={typed} onChangeText={(t) => setTyped(typeDob(t))} keyboardType="number-pad" maxLength={10} />
       </View>
-      {age !== null && <Text style={styles.note}>{age >= ADULT ? `You’re ${age}.` : `Orbit is for people ${ADULT} and over.`}</Text>}
+      {age !== null && (
+        <Text style={styles.note}>
+          {age >= ADULT ? (
+            <>
+              {'You’re '}
+              <Text style={figures}>{age}</Text>.
+            </>
+          ) : (
+            <>
+              {'Orbit is for people '}
+              <Text style={figures}>{ADULT}</Text> and over.
+            </>
+          )}
+        </Text>
+      )}
       {typed.length === 10 && !dob && <Text style={styles.note}>Check the date.</Text>}
       <Problem text={error} />
       <View style={styles.gapBig}>

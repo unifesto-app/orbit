@@ -65,3 +65,12 @@ export function dayLabel(day: string): string {
 
 /** "1 refund", "2 refunds": the word after a count. */
 export const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
+
+// A number in a short UI line: a count, ₹ amount, %, time, phone number or date ("Sun 6 Dec", "7 December 2026"); not
+// digits inside a word or an email address. Captured, so split keeps it.
+const FIGURE =
+  /((?<![\w@.])(?<![A-Za-z]-)(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) )?[−+<]?₹?\d(?:[\d,.: ]*\d)?(?:%|k|L|Cr)?(?: (?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b(?: \d{4})?)?(?![\w@]|\.\w))/;
+
+/** A short line cut into words and numbers, the numbers at the odd places, so each can be set in Inverter (ui.tsx's
+ * Figures). Joined back, it's the line as it was. */
+export const figureParts = (text: string) => text.split(FIGURE);

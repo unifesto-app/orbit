@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { changeOf, dayLabel, plural, rupees, rupeesWhole, short, whole } from './format.ts';
+import { changeOf, dayLabel, figureParts, plural, rupees, rupeesWhole, short, whole } from './format.ts';
 
 test('no pill without a last week to compare', () => {
   assert.equal(changeOf(5, null), null);
@@ -82,4 +82,29 @@ test('whole rupees from paise', () => {
   assert.equal(rupeesWhole(921_500), '₹9,215');
   assert.equal(rupeesWhole(95_050), '₹951');
   assert.equal(rupeesWhole(-95_000), '−₹950');
+});
+
+test('a line cuts into words and numbers, numbers at the odd places, and joins back as it was', () => {
+  const seen: string[] = [];
+  const odd = (t: string) => (seen.push(t), figureParts(t).filter((_, i) => i % 2));
+  assert.deepEqual(odd('Sun 6 Dec, 212 active.'), ['Sun 6 Dec', '212']);
+  assert.deepEqual(odd('Paid this week · ₹1,84,300 in fees'), ['₹1,84,300']);
+  assert.deepEqual(odd('3%+2% · 5%'), ['3%', '+2%', '5%']);
+  assert.deepEqual(odd('On WhatsApp to +91 98765 43210'), ['+91 98765 43210']);
+  assert.deepEqual(odd('On WhatsApp to +91 ••••• 43210'), ['+91', '43210']);
+  assert.deepEqual(odd('Emailed to abhi.99@gmail.com'), []);
+  assert.deepEqual(odd('Resend in 0:42'), ['0:42']);
+  assert.deepEqual(odd('Sent this week · 98% delivered'), ['98%']);
+  assert.deepEqual(odd('12.4k today'), ['12.4k']);
+  assert.deepEqual(odd('<1%'), ['<1%']);
+  assert.deepEqual(odd('7 December 2026'), ['7 December 2026']);
+  assert.deepEqual(odd('Visitors in 7 days, 1,234 page views'), ['7', '1,234']);
+  assert.deepEqual(odd('Staff'), []);
+  assert.deepEqual(odd('Emailed to jane-2.doe@x.com'), []);
+  assert.deepEqual(odd('Emailed to me@my-site-2.com'), []);
+  assert.deepEqual(odd('5 Decks'), ['5']);
+  assert.deepEqual(odd('25-26'), ['25', '26']);
+  assert.deepEqual(odd('Version 1.0.3'), ['1.0.3']);
+  assert.deepEqual(odd('Version 1.0.3.'), ['1.0.3']);
+  for (const t of seen) assert.equal(figureParts(t).join(''), t);
 });

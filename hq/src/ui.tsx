@@ -6,7 +6,7 @@ import { Children, Fragment, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { changeOf } from './format';
+import { changeOf, figureParts } from './format';
 
 // The owner's layout numbers for every screen. @orbit/tokens has only the 6 corner and the 8 and 24 gaps, so the rest
 // live here.
@@ -22,7 +22,7 @@ export const layout = {
 } as const;
 
 const EDGE = 1; // a card's outline
-export const MEDIUM = 'PlusJakartaSans_500Medium'; // headings and big numbers (loaded in app/_layout.tsx)
+export const MEDIUM = 'PlusJakartaSans_500Medium'; // headings (loaded in app/_layout.tsx)
 const CHEVRON = require('../assets/chevron.png');
 
 export function Section({ title }: { title: string }) {
@@ -62,7 +62,7 @@ export function Header({ title, onBack, backDisabled = false, right }: { title: 
 }
 
 /** A big number with its label after it (never above), and a ChangePill beside the label when there is one. */
-export function Stat({ value, label, change }: { value: string; label: string; change?: ReactNode }) {
+export function Stat({ value, label, change }: { value: string; label: ReactNode; change?: ReactNode }) {
   return (
     <View style={styles.stat} accessible>
       <Text style={styles.statValue}>{value}</Text>
@@ -97,6 +97,19 @@ export function PagePill({ label, count, onPress }: { label: string; count?: num
   );
 }
 
+/** A short line's numbers in Inverter (figureParts), its words in the line's own style. Put inside the line's Text. */
+export function Figures({ children }: { children: string }) {
+  return figureParts(children).map((part, i) =>
+    i % 2 ? (
+      <Text key={i} style={styles.figures}>
+        {part}
+      </Text>
+    ) : (
+      part
+    ),
+  );
+}
+
 /** A card, which goes only round a graph. No margin of its own: a page sets layout.side, a carousel its own. */
 export function GraphCard({ children }: { children: ReactNode }) {
   return <View style={styles.graphCard}>{children}</View>;
@@ -107,7 +120,9 @@ export function Pill({ label, onPress, dark = false, spoken }: { label: string; 
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole="button" accessibilityLabel={spoken} hitSlop={6} style={({ pressed }) => pressed && styles.pressed}>
       <Glass tint={dark ? DARK_TINT : undefined} style={styles.pill}>
-        <Text style={styles.pillText}>{label}</Text>
+        <Text style={styles.pillText}>
+          <Figures>{label}</Figures>
+        </Text>
       </Glass>
     </Pressable>
   );
@@ -177,7 +192,7 @@ export const styles = StyleSheet.create({
   title: { flex: 1, fontFamily: MEDIUM, fontSize: 24, lineHeight: 30, color: color.text },
   titleBack: { fontSize: 20, lineHeight: 26 },
   stat: { gap: 6 },
-  statValue: { fontFamily: MEDIUM, fontSize: 40, lineHeight: 40, letterSpacing: -1.2, color: color.text },
+  statValue: { ...figures, fontSize: 40, lineHeight: 40, color: color.text },
   statFoot: { flexDirection: 'row', alignItems: 'center', gap: space.small },
   statLabel: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   change: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
@@ -187,7 +202,7 @@ export const styles = StyleSheet.create({
   changeText: { ...figures, fontSize: 12, lineHeight: 16, color: color.onAccent },
   flatText: { color: color.text },
   pagePill: { height: 40, paddingHorizontal: 16, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' },
-  pagePillCount: { fontFamily: font.title, fontSize: 14, color: color.text },
+  pagePillCount: { ...figures, fontSize: 14, color: color.text },
   pagePillText: { fontFamily: font.text, fontSize: 14, color: color.text },
   graphCard: { padding: layout.pad, borderRadius: layout.corner, borderCurve: 'continuous', borderWidth: EDGE, borderColor: color.border },
   pill: { height: 32, paddingHorizontal: 12, borderRadius: 16, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
@@ -208,5 +223,6 @@ export const styles = StyleSheet.create({
   note: { marginTop: space.small, marginHorizontal: layout.side, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   chevron: { width: 14, height: 14, tintColor: color.secondary },
   card: { marginHorizontal: layout.side, padding: layout.pad, borderRadius: layout.corner, borderCurve: 'continuous', borderWidth: EDGE, borderColor: color.border, backgroundColor: color.card },
+  figures, // a number inside a line (Figures)
   hairline: { height: StyleSheet.hairlineWidth, marginVertical: layout.pad / 2, backgroundColor: stoneAt(0.12) },
 });

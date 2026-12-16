@@ -4,7 +4,7 @@
 // ends while the screen is open opens Home. Sign out and Delete account end every step (app/delete.tsx, App Store 5.1.1(v)).
 import type { Me, MyStaffInvite } from '@orbit/contract';
 import { showPhone } from '@orbit/mobile/signin';
-import { color, font, space, stoneAt } from '@orbit/mobile/theme';
+import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router } from 'expo-router';
 import { Fragment, useRef, useState } from 'react';
 import { AccessibilityInfo, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { type Onboarding, shortDay } from './onboarding';
 import { api, refreshMe, signOut } from './session';
-import { Header, MEDIUM, Pill, Stat, Wide, layout, styles as ui } from './ui';
+import { Figures, Header, MEDIUM, Pill, Stat, Wide, layout, styles as ui } from './ui';
 
 const CHEVRON = require('../assets/chevron.png');
 
@@ -70,7 +70,9 @@ function Accept({ invite, me, reload }: { invite: MyStaffInvite; me: Me; reload:
       <Text style={s.hero} accessibilityRole="header">
         {invite.invitedBy ? `${invite.invitedBy} invited you to Orbit’s staff` : 'You’re invited to Orbit’s staff'}
       </Text>
-      <Text style={s.sub}>{`${invite.roles.join(', ')} · Open until ${shortDay(invite.expiresAt)}`}</Text>
+      <Text style={s.sub}>
+        <Figures>{`${invite.roles.join(', ')} · Open until ${shortDay(invite.expiresAt)}`}</Figures>
+      </Text>
       <Papers papers={invite.papers} />
       <Text style={s.note}>{`Accept, then sign each paper with a code on WhatsApp to ${to}. Your access starts once the last one is signed and another staff member confirms it.`}</Text>
       {said && <Text style={s.error}>{said}</Text>}
@@ -86,9 +88,14 @@ function Progress({ invite, step }: { invite: MyStaffInvite; step: Extract<Shown
   const { signed, total } = step;
   const whose = invite.invitedBy ? `${invite.invitedBy}’s invite` : '';
   const label =
-    step.at === 'sign'
-      ? `Papers signed · ${whose ? `${whose}, open` : 'Open'} until ${shortDay(invite.expiresAt)}`
-      : `Papers signed${whose && ` · ${whose}`}`;
+    step.at === 'sign' ? (
+      <>
+        {`Papers signed · ${whose ? `${whose}, open` : 'Open'} until `}
+        <Text style={figures}>{shortDay(invite.expiresAt)}</Text>
+      </>
+    ) : (
+      `Papers signed${whose && ` · ${whose}`}`
+    );
   const next = step.at === 'sign' ? step.next : null;
   return (
     <>
@@ -122,7 +129,9 @@ function Papers({ papers, open = false }: { papers: MyStaffInvite['papers']; ope
         const lines = (
           <View style={s.lines}>
             <Text style={s.title}>{p.title}</Text>
-            <Text style={s.line}>{line}</Text>
+            <Text style={s.line}>
+              <Figures>{line}</Figures>
+            </Text>
           </View>
         );
         return (

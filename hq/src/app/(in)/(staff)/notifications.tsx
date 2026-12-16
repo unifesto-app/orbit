@@ -1,6 +1,6 @@
 import type { InboxPage, InboxRow } from '@orbit/contract';
 import { ORB } from '@orbit/mobile/orbitSays';
-import { color, font, space } from '@orbit/mobile/theme';
+import { color, figures, font, space } from '@orbit/mobile/theme';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
@@ -195,6 +195,6 @@ const s = StyleSheet.create({
   unread: { fontFamily: font.medium },
   from: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   side: { paddingTop: 1, alignItems: 'flex-end', gap: space.small },
-  time: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.secondary },
+  time: { ...figures, fontSize: 12, lineHeight: 16, color: color.secondary },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.accent },
 });
