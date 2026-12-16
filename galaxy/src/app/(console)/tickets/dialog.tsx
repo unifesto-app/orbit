@@ -21,6 +21,7 @@ const nextKey = (track: string, tasks: PmTaskRow[]) => {
 export function TaskDialog({
   taskKey,
   tracks,
+  retired,
   tasks,
   staff,
   teams,
@@ -29,6 +30,7 @@ export function TaskDialog({
 }: {
   taskKey: string | null;
   tracks: PmTrack[];
+  retired: string[]; // tracks with every task closed: offered only for a task already on one
   tasks: PmTaskRow[];
   staff: PmBoard["staff"];
   teams: PmBoard["teams"];
@@ -105,7 +107,7 @@ export function TaskDialog({
             <label className={styles.field}>
               Track
               <select className={ui.input} name="track" defaultValue={task?.track ?? defaultTrack} required>
-                {tracks.map((t) => (
+                {tracks.filter((t) => !retired.includes(t.key) || t.key === task?.track).map((t) => (
                   <option key={t.key} value={t.key}>
                     {t.key} · {t.name}
                   </option>
