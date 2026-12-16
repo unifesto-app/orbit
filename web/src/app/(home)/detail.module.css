@@ -58,6 +58,36 @@
   font-weight: var(--orbit-weight-headline);
 }
 
+/* Mono: a monogram, square in a box set by the page; the initials 30% of its width (container units) */
+.mono {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  container-type: inline-size;
+}
+
+.mono > span {
+  font-family: var(--font-res);
+  font-weight: 400;
+  font-size: 30cqw;
+  line-height: 1;
+}
+
+.host {
+  border-radius: var(--orbit-radius);
+  background: var(--orbit-pearl);
+  color: var(--orbit-ground);
+}
+
+.person {
+  border-radius: 50%;
+  background: var(--orbit-ink);
+  color: var(--orbit-text);
+}
+
 .bar {
   display: none;
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { codeTo } from "./app/(flow)/login/words.ts";
+import { codeTo, curly } from "./app/(flow)/login/words.ts";
 
 // "Confirm it's you" before Delete: the code goes only to the account's own number or email, and a held delete tries
 // the email once, so it can't loop.
@@ -18,4 +18,12 @@ test("codeTo picks where the Delete check's code goes", () => {
     [[undefined, undefined, phone, email], null],
   ];
   for (const [given, want] of cases) assert.equal(codeTo(...given), want, JSON.stringify(given));
+});
+
+// The API's lines with straight apostrophes read with curly ones; double quotes stay.
+test("curly turns straight apostrophes", () => {
+  assert.equal(curly("Requests to host that weren't approved"), "Requests to host that weren’t approved");
+  assert.equal(curly("Sessions"), "Sessions");
+  assert.equal(curly("Papers you signed, since they're a record you didn't sign"), "Papers you signed, since they’re a record you didn’t sign");
+  assert.equal(curly('Say "yes"'), 'Say "yes"');
 });

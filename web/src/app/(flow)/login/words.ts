@@ -19,3 +19,6 @@ export function codeTo(refusal: string | undefined, tried: string | undefined, p
 export const DELETED = "orbit.deleted";
 // The day a deletion asked for now runs: 30 days on (api/src/auth/deletion.ts, GRACE_DAYS).
 export const deletesOn = () => longDay(Date.now() + 30 * 24 * 3600 * 1000);
+// The API's fixed lines (the delete lists, its messages) send straight apostrophes; the web shows curly ones (owner, plan
+// F53 question 1). Only for Orbit's own words: never a host's or a person's name.
+export const curly = (s: string) => s.replace(/'/g, "’");

@@ -46,3 +46,11 @@ export const BuyBar = ({ price, when, label, href, act, region = "Book" }: { pri
 
 /** The bar's button class, for a button passed as BuyBar's `act`. */
 export const barGo = d.go;
+
+/** A host's logo stand-in (Pearl, a 6px corner) or a performer's (Ink, round): the initials in Resolution, the only
+ * Resolution on these pages (numbers.test.ts). Sized by `className`. Hidden from screen readers: the name is beside it. */
+export const Mono = ({ name, round, className }: { name: string; round?: boolean; className?: string }) => (
+  <span aria-hidden="true" className={`${d.mono} ${round ? d.person : d.host} ${className ?? ""}`}>
+    <span>{initials(name)}</span>
+  </span>
+);
