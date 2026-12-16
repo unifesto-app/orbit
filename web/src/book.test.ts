@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { feeTerms, type PayOrder, PAYMENT_STATUSES, type Verified } from "@orbit/contract";
 import { feePercent, onePage, review } from "./app/(flow)/event/[slug]/book/fee.ts";
-import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, refunded, reopen, SIGNED_OUT } from "./app/(flow)/event/[slug]/book/next.ts";
+import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, paise, refunded, reopen, SIGNED_OUT, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
 
 // Book's rules for money (app/(flow)/event/[slug]/book/next.ts): once Razorpay has said paid, Pay never opens again but
 // on a bad signature, and an order someone is already paying never opens twice.
@@ -84,6 +84,24 @@ test("money that went back says how much, why, and when", () => {
   assert.deepEqual(refunded("fewLeft", 129900), ["₹1,299 refunded in full", why.fewLeft + when]);
   assert.deepEqual(refunded("fewLeft", 0), ["Refunded in full", why.fewLeft + when]); // no amount, never "Free refunded"
   assert.deepEqual(afterPaid(ok("refunded", null, "booked"), 10300), { say: ["₹103 refunded in full", why.booked + when], restart: true });
+  // A refund on a payment that had a booking was asked for later, maybe in part: never the order's whole amount.
+  assert.deepEqual(afterPaid(ok("refunded", "b1"), 61594), { say: refunded(), restart: true });
+});
+
+// The amount comes from the page (actions.ts), so it is only words: a whole number of paise, or none.
+test("only a whole number of paise reaches the refund line", () => {
+  assert.equal(paise(61594), 61594);
+  assert.equal(paise(Number.MAX_SAFE_INTEGER), Number.MAX_SAFE_INTEGER);
+  for (const bad of [undefined, null, 0, -1, 1.5, NaN, Infinity, 2 ** 53, "61594", {}]) assert.equal(paise(bad), undefined, String(bad));
+});
+
+// Check again works on the order the wait is about, through every "Confirming" (Continue's already-open order included).
+test("a wait keeps its order until the answer names another", () => {
+  const first = waitOn({ orderId: "order_B", amountPaise: 20600 }, null, null); // Continue: an order Book never held
+  assert.deepEqual(first, { orderId: "order_B", amountPaise: 20600 });
+  assert.deepEqual(waitOn({}, first, null), first); // Check again: still confirming, no order in the answer
+  assert.deepEqual(waitOn({}, null, o), { orderId: "order_A", amountPaise: 10300 }); // Pay: Review's order
+  assert.deepEqual(waitOn({}, first, o), first);
 });
 
 test("the order's amount changes only the refund line's words", () => {
@@ -94,6 +112,9 @@ test("the order's amount changes only the refund line's words", () => {
       if (s === "refunded" || s === "refundPending") assert.deepEqual({ ...b, say: null }, { ...a, say: null }, s);
       else assert.deepEqual(b, a, s);
     }
+  }
+  for (const f of [afterPaid, afterClosed]) {
+    for (const r of [null, err("server"), err("badSignature", 400), err("tooMany", 429)]) assert.deepEqual(f(r, 61594), f(r), String(r?.error.error));
   }
 });
 

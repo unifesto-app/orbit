@@ -1,9 +1,13 @@
 "use server";
 
-import { MAX_PER_BOOKING, type MyTickets, type PayOrder, type Ticket, type Verified } from "@orbit/contract";
+import { EventSlug, MAX_PER_BOOKING, type MyTickets, type PayOrder, type PublicEvent, type Ticket, type Verified } from "@orbit/contract";
 import { ask, isOut } from "../../../../../account";
+import { API_URL } from "../../../../api";
+import { now } from "../../../../(home)/event/[slug]/event";
 import { isId, type Result } from "../../../../../session";
-import { afterClosed, afterPaid, CONFIRMING, type Next, reopen, SIGNED_OUT, type Step } from "./next";
+import type { Tier } from "./book";
+import { afterClosed, afterPaid, CONFIRMING, type Next, paise, reopen, SIGNED_OUT, type Step } from "./next";
+import { bookOf } from "./tiers";
 
 // Booking an event on the web (heyorbit.in redesign, 7 Dec 2026: the Book artboard; P10.7): the app's booking API, as
 // whoever is signed in. proxy.ts renews the session for this page's posts. What a browser sends is anyone's to make up,
@@ -16,9 +20,6 @@ const SIGNATURE = /^[a-f0-9]{64}$/;
 const BAD: Next = { say: "Something went wrong. Reload the page and try again." };
 const pick = (eventId: unknown, ticketTypeId: unknown, quantity: unknown) =>
   isId(eventId) && isId(ticketTypeId) && Number.isInteger(quantity) && (quantity as number) >= 1 && (quantity as number) <= MAX_PER_BOOKING;
-// The order's amount as the page holds it: only words, the refund line's "₹615.94 refunded in full" (next.ts
-// refunded). Nothing is paid or checked on it, and anything but a whole number of paise leaves the line without one.
-const paise = (n: unknown) => (Number.isSafeInteger(n) && (n as number) > 0 ? (n as number) : undefined);
 // Signed out, or a session the API no longer takes: null.
 async function asked<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<Result<T> | null> {
   const r = await ask<T>(method, path, body);
@@ -57,6 +58,16 @@ export async function check(orderId: string, closed: boolean, amountPaise?: numb
   if (!ORDER.test(orderId)) return BAD;
   const r = await asked<Verified>("GET", `/payments/${orderId}`);
   return ticket(closed ? afterClosed(r, paise(amountPaise)) : afterPaid(r, paise(amountPaise)));
+}
+
+// The ticket types as they stand now, read again when an order ends with nothing booked (W30), so one that sold out
+// says so, and every type is off once nothing can be booked. Only the types: Book stays, with its line about the money,
+// whatever the read finds. Null when the event can't be read, and Book keeps the types it has.
+export async function fresh(slug: string): Promise<Tier[] | null> {
+  if (!EventSlug.safeParse(slug).success) return null;
+  const res = await fetch(`${API_URL}/public/events/${slug}`, { signal: AbortSignal.timeout(3000) }).catch(() => null);
+  const e: PublicEvent | null = res?.ok ? await res.json().catch(() => null) : null;
+  return e?.tiers ? bookOf(e, now()).tiers : null;
 }
 
 // A paid booking: its link, from the payer's own tickets.

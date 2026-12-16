@@ -59,7 +59,7 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 export type Verified = { status: PaymentStatus | "confirming" | "pending"; bookingId: string | null; reason?: string };
 
 /** Why a payment went back with no ticket (settle's reason, api/src/payments/routes.ts), in a short true line: the app's
- * booking sheet and the web's Book say the same. */
+ * booking sheet says it. The web's Book says refundWhy's sentence, with the amount above it. */
 export function refundSays(reason?: string): string {
   switch (reason) {
     case "fewLeft":

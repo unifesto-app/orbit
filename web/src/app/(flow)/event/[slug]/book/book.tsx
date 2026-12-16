@@ -8,10 +8,10 @@ import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../../../icons";
 import { barGo, BuyBar } from "../../../../(home)/detail";
-import { check, order, register, verify } from "./actions";
+import { check, fresh, order, register, verify } from "./actions";
 import s from "./book.module.css";
 import { onePage, review } from "./fee";
-import { CONFIRMING, type Next, type Said } from "./next";
+import { CONFIRMING, type Next, type Said, waitOn } from "./next";
 
 // Book's two steps, Tickets then Review (plan F51 W27; Book boards, Take 1, 16 Dec 2026), on the step rail, with the
 // order in a column beside them, or along the bottom on a phone. Review's column is a statement that adds up: the
@@ -33,22 +33,21 @@ declare global {
   }
 }
 
-// `shut`: nothing can be booked (page.tsx's section, and every type off). Book draws it unless it has something to say,
-// so a refund whose fresh read finds the event sold out or closed keeps its line on screen.
-export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me; shut?: React.ReactNode }) {
+export function Book(p: { eventId: string; slug: string; title: string; tiers: Tier[]; me: Me }) {
   const router = useRouter();
   const path = usePathname();
-  const first = p.tiers.find((t) => !t.off);
+  const [tiers, setTiers] = useState(p.tiers); // read again when an order ends with nothing booked (actions.ts fresh)
+  const first = tiers.find((t) => !t.off);
   const [pick, setPick] = useState(first ? { id: first.id, n: 1 } : null);
   const [step, setStep] = useState<"tickets" | "review">("tickets");
   const [paying, setPaying] = useState<PayOrder | null>(null); // Review's order, for a paid pick
   const [say, setSay] = useState<{ text: Said; link?: string } | null>(null);
   const [wait, setWait] = useState<{ text: Said; orderId?: string; amountPaise?: number } | null>(null); // paid, being confirmed: Pay never opens again
   const [busy, setBusy] = useState(false);
-  const tier = p.tiers.find((t) => t.id === pick?.id);
+  const tier = tiers.find((t) => t.id === pick?.id);
   const n = pick?.n ?? 0;
   const free = tier?.pricePaise === 0;
-  const one = onePage(p.tiers);
+  const one = onePage(tiers);
 
   // What an action answered: the ticket, Review's order, a line to say, or a wait. `paid`: Razorpay said the money
   // went, so if Orbit can't be reached it's a wait (Check again), never Pay again.
@@ -65,17 +64,23 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me;
     if ("order" in r) {
       setPaying(r.order);
       setStep("review");
-    } else if ("wait" in r) setWait({ text: r.wait, orderId: r.orderId ?? wait?.orderId ?? paying?.orderId, amountPaise: r.amountPaise ?? wait?.amountPaise ?? paying?.amountPaise });
+    } else if ("wait" in r) setWait({ text: r.wait, ...waitOn(r, wait, paying) });
     else if ("say" in r) {
       setSay({ text: r.say, link: r.link });
       // That order is done (the money went back, or none was taken): the Tickets step again, nothing picked, and the
-      // types read again, so one that sold out says so.
+      // types read again, so one that sold out says so (a pick made meanwhile on a type now off goes).
       if (r.restart) {
         setWait(null);
         setPaying(null);
         setPick(null);
         setStep("tickets");
-        router.refresh();
+        void fresh(p.slug)
+          .catch(() => null)
+          .then((t) => {
+            if (!t) return;
+            setTiers(t);
+            setPick((k) => (k && t.some((x) => x.id === k.id && !x.off) ? k : null));
+          });
       }
     }
     // A full load, not the router: Razorpay's checkout goes with this page, and the ticket's no-referrer header
@@ -160,7 +165,6 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me;
       </button>
     );
 
-  if (p.shut && !say && !wait) return p.shut;
   return (
     <div className={s.bk}>
       {!one && !free && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
@@ -189,7 +193,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me;
           {step === "tickets" ? (
             <section aria-label="Tickets">
               <ul className={s.list}>
-                {p.tiers.map((t) => {
+                {tiers.map((t) => {
                   const has = pick?.id === t.id ? n : 0;
                   return (
                     <li key={t.id} className={s.tier}>
@@ -222,7 +226,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me;
                   );
                 })}
               </ul>
-              <p className={s.note}>{one && p.tiers.length === 1 ? "Up to 10. One QR lets everyone in." : "One ticket type a booking, up to 10. One QR lets everyone in."}</p>
+              <p className={s.note}>{one && tiers.length === 1 ? "Up to 10. One QR lets everyone in." : "One ticket type a booking, up to 10. One QR lets everyone in."}</p>
               {one && <ul className={`${s.list} ${s.who}`}>{who}</ul>}
             </section>
           ) : (

@@ -60,11 +60,23 @@ export function reopen(o: PayOrder, s: Result<Verified> | null): Step {
   return settled(s.data, o.amountPaise);
 }
 
+/** The order's amount as the page sends it to actions.ts: only words, the refund line's. Nothing is paid or checked on
+ * it, and anything but a whole number of paise leaves the line without one. */
+export const paise = (n: unknown) => (Number.isSafeInteger(n) && (n as number) > 0 ? (n as number) : undefined);
+
+/** The order a wait is on, for Check again: the one the answer names, else the one Book was already waiting on, else
+ * Review's. An order Continue found already open stays through every "Confirming" after it. */
+export const waitOn = (r: { orderId?: string; amountPaise?: number }, was?: { orderId?: string; amountPaise?: number } | null, paying?: PayOrder | null) => ({
+  orderId: r.orderId ?? was?.orderId ?? paying?.orderId,
+  amountPaise: r.amountPaise ?? was?.amountPaise ?? paying?.amountPaise,
+});
+
 // Paid: the ticket. Money that came with no seat went back, and a payment that failed late took nothing: pick again.
-// Anything else is still being confirmed.
+// Anything else is still being confirmed. A refund on a payment that had a booking is one asked for later, maybe in
+// part: no amount on it.
 function settled(v: Verified, amountPaise?: number): Step {
   if (v.status === "paid") return v.bookingId ? { ticket: v.bookingId } : { wait: CONFIRMING };
-  if (v.status === "refundPending" || v.status === "refunded") return { say: refunded(v.reason, amountPaise), restart: true };
+  if (v.status === "refundPending" || v.status === "refunded") return { say: refunded(v.reason, v.bookingId ? undefined : amountPaise), restart: true };
   if (v.status === "failed" || v.status === "expired") return { say: FAILED_LATE, restart: true };
   return { wait: CONFIRMING };
 }
