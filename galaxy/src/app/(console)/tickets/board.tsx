@@ -49,6 +49,11 @@ export function Board({ tracks, tasks, staff, teams, today, me }: PmBoard & { to
 
   const names = Object.fromEntries(tracks.map((t) => [t.key, t.name]));
   const rank = Object.fromEntries(tracks.map((t, i) => [t.key, i]));
+  // A track whose tasks are all closed is retired (owner, 16 Dec 2026: "remove the zero tracks"): it loses its chip, and
+  // the picker offers it only for a task already on it. A new track with no tasks yet stays.
+  const retired = (key: string) => shown.some((x) => x.track === key) && shown.every((x) => x.track !== key || PM_CLOSED.includes(x.status));
+  const live = tracks.filter((t) => !retired(t.key));
+  const editing = shown.find((x) => x.key === open)?.track;
   const needle = q.trim().toLowerCase();
   const visible = shown.filter(
     (t) =>
@@ -98,7 +103,7 @@ export function Board({ tracks, tasks, staff, teams, today, me }: PmBoard & { to
         <button type="button" className={styles.chip} aria-pressed={!track} onClick={() => setTrack(null)}>
           All tracks
         </button>
-        {tracks.map((t) => (
+        {live.map((t) => (
           <button key={t.key} type="button" className={styles.chip} aria-pressed={track === t.key} onClick={() => setTrack(track === t.key ? null : t.key)}>
             {t.key} · {t.name} <span className={`num ${ui.secondary}`}>{shown.filter((x) => x.track === t.key && !PM_CLOSED.includes(x.status)).length}</span>
           </button>
@@ -197,7 +202,7 @@ export function Board({ tracks, tasks, staff, teams, today, me }: PmBoard & { to
         })}
       </div>
 
-      {open !== null && <TaskDialog taskKey={open || null} tracks={tracks} tasks={shown} staff={staff} teams={teams} defaultTrack={track ?? tracks[0]?.key ?? ""} onClose={() => setOpen(null)} />}
+      {open !== null && <TaskDialog taskKey={open || null} tracks={tracks.filter((t) => !retired(t.key) || t.key === editing)} tasks={shown} staff={staff} teams={teams} defaultTrack={track ?? live[0]?.key ?? ""} onClose={() => setOpen(null)} />}
     </>
   );
 }
