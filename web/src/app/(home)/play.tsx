@@ -26,7 +26,7 @@ export async function Play() {
               <span className={s.words}>
                 <span className={s.name}>{v.name}</span>
                 <span className={s.line}>{v.line}</span>
-                {v.price && <span className={s.price}>{v.price}</span>}
+                {v.price && <span className={`num ${s.price}`}>{v.price}</span>}
               </span>
             </Link>
             <div role="group" aria-label={`Free slots ${v.tomorrow ? "tomorrow" : "today"} at ${v.name}`} className={s.slots}>

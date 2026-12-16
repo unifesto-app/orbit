@@ -146,7 +146,7 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
               const st = eventStatus(statusEvent(c), now());
               const { weekday, date } = dateParts(c.startsAt);
               return (
-                <Card key={c.id} e={c} num place={`${weekday} ${date} · ${c.place ? c.place.venue : "Online"}`}>
+                <Card key={c.id} e={c} place={`${weekday} ${date} · ${c.place ? c.place.venue : "Online"}`}>
                   {isNews(st) && <span className={s.cardStatus}>{st.short}</span>}
                 </Card>
               );

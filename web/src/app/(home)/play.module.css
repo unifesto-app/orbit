@@ -116,7 +116,7 @@
 
 .price {
   margin-top: 8px;
-  font: var(--orbit-weight-price) 16px var(--text);
+  font-size: 16px;
 }
 
 .slots {

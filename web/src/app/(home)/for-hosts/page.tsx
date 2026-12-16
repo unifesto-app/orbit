@@ -100,7 +100,7 @@ export default function ForHosts() {
         <div className={s.plans}>
           {(Object.keys(FEE_PLANS) as FeePlan[]).map(fee).map((f) => (
             <div key={f.plan}>
-              <p className={s.fee}>{f.headline}</p>
+              <p className={`num ${s.fee}`}>{f.headline}</p>
               <p className={s.split}>{f.split}</p>
               <dl className={s.sum}>
                 {f.rows.map(([label, how, amount]) => (

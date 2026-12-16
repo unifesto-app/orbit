@@ -126,7 +126,7 @@ function Filters({ p, now }: { p: Params; now: number }) {
 function Pick({ on, to, n, label }: { on: boolean; to: string; n: string; label: string }) {
   return (
     <Link href={to} aria-current={on ? "true" : undefined} className={s.item}>
-      <span className={`${s.res} ${s.n}`}>{n}</span>
+      <span className={`num ${s.n}`}>{n}</span>
       <span className={s.label}>{label}</span>
     </Link>
   );

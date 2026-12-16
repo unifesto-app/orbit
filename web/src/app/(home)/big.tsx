@@ -26,14 +26,14 @@ export async function Big() {
           return (
             <Link key={e.id} href={`/event/${e.slug}`} className={s.row}>
               <span className={s.date}>
-                <span className={`${s.res} ${s.n}`}>{dateParts(e.startsAt).date}</span>
+                <span className={`num ${s.n}`}>{dateParts(e.startsAt).date}</span>
                 <span className={s.when}>{bigWhen(e.startsAt, e.endsAt)}</span>
               </span>
               <span className={s.text}>
                 <span className={s.title}>{e.title}</span>
                 {/* Home lists all of India, so the place says the city. */}
                 <span className={s.place}>{e.place ? `${e.place.venue} · ${e.place.city}` : "Online"}</span>
-                <span className={s.price}>{bigPrice(e)}</span>
+                <span className={`num ${s.price}`}>{bigPrice(e)}</span>
                 {left && (
                   <span className={s.seats}>
                     <span className={s.line}>{left.line}</span>

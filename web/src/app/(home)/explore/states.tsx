@@ -82,7 +82,7 @@ function Events({ events }: { events: EventCard[] }) {
               <span className={t.title}>{e.title}</span>
               <span className={t.when}>{`${on}, ${time(e.startsAt)} · ${venue}`}</span>
               <span className={t.price}>
-                <span>{formatPrice(e.pricePaise ?? 0)}</span>
+                <span className="num">{formatPrice(e.pricePaise ?? 0)}</span>
                 {isNews(st) && <span className={t.status}>{st.short}</span>}
               </span>
             </span>

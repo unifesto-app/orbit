@@ -58,7 +58,7 @@ export function Ticket({ page = false }: { page?: boolean }) {
             </div>
             <div className={s.name}>Late Laughs: open mic</div>
             <div className={s.when}>
-              <span className={s.res}>Sat</span>
+              <span className={`num ${s.day}`}>Sat</span>
               <div>
                 <div className={s.time}>8 PM</div>
                 <div className={s.small}>The Attic</div>
