@@ -249,6 +249,7 @@
   font-weight: var(--orbit-weight-headline);
   font-size: 18px;
   line-height: 1.35;
+  font-variant-numeric: tabular-nums; /* the API's lines can carry a day or a count */
 }
 
 .quiet {

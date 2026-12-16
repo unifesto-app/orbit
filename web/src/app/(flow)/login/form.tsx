@@ -8,7 +8,7 @@ import { Disc } from "../../(home)/detail";
 import { useTurnstile } from "../../turnstile";
 import { addEmail, confirm, keepAccount, type Next, type Outcome, type Question, resendCode, sendCode, signUp, verifyCode } from "./actions";
 import styles from "./login.module.css";
-import { curly, DELETED, longDay, sentTo, showPhone, twoLines } from "./words";
+import { DELETED, longDay, said, sentTo, showPhone } from "./words";
 
 // The app's sign-in steps (app/src/app/login.tsx), as the Console runs them (console/src/app/login/form.tsx), drawn in
 // the Home look (plan F53 W38; boards Login, LoginCode, LoginPhone, Take 1 and State 1, 16 Dec 2026; W39 LoginWhose,
@@ -494,10 +494,11 @@ function Choice({
 }
 
 // What went wrong, just above the step's buttons, as Book's status line (W29): the first sentence bold, the rest quiet
-// under it, no error colour (W40). Every message is Orbit's own (the API's, session.ts's, this file's), so curly applies.
+// under it, no error colour (W40). Every message is Orbit's own (the API's, session.ts's, this file's), so curly applies,
+// except a suspension's reason, staff-typed in HQ, which said() keeps as sent.
 export function Alert({ error }: { error: string | null }) {
   if (!error) return null;
-  const [bold, quiet] = twoLines(curly(error));
+  const [bold, quiet] = said(error);
   return (
     <div role="alert" className={styles.alert}>
       <p className={styles.bold}>{bold}</p>

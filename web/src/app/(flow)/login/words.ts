@@ -25,6 +25,12 @@ export const curly = (s: string) => s.replace(/'/g, "’");
 // An error said in two lines (W40): the first sentence bold, the rest quiet under it. Cuts only at a full stop, question
 // or exclamation mark followed by a space, so "(+91)", an address or a closing "15 January 2027." never cut a line.
 export function twoLines(message: string): [string, string] {
-  const m = /^(.*?[.?!])\s+(\S[\s\S]*)$/.exec(message);
+  const m = /^([\s\S]*?[.?!])\s+(\S[\s\S]*)$/.exec(message);
   return m ? [m[1], m[2]] : [message, ""];
+}
+// What Alert draws: twoLines over the curled message, except a suspended or closed account's reason (api/src/http.ts
+// suspended()), which is staff-typed text from HQ: it goes in the quiet line exactly as sent, never curled or cut.
+export function said(message: string): [string, string] {
+  const m = /^(Your account is (?:suspended until [^:]+|closed)): ([\s\S]+)$/.exec(message);
+  return m ? [m[1] + ".", m[2]] : twoLines(curly(message));
 }

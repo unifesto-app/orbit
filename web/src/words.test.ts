@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { codeTo, curly, twoLines } from "./app/(flow)/login/words.ts";
+import { codeTo, curly, said, twoLines } from "./app/(flow)/login/words.ts";
 
 // "Confirm it's you" before Delete: the code goes only to the account's own number or email, and a held delete tries
 // the email once, so it can't loop.
@@ -45,10 +45,25 @@ test("twoLines splits a message at its first sentence", () => {
     ["Orbit takes Indian (+91) numbers only. Try another.", ["Orbit takes Indian (+91) numbers only.", "Try another."]],
     ["Orbit takes Indian (+91) numbers only.", ["Orbit takes Indian (+91) numbers only.", ""]],
     ["It goes on 15 January 2027.", ["It goes on 15 January 2027.", ""]],
+    ["That code\nisn't right. Send a new one.", ["That code\nisn't right.", "Send a new one."]],
+    ["Too many tries.\nWait a minute.", ["Too many tries.", "Wait a minute."]],
   ];
   for (const [message, want] of cases) assert.deepEqual(twoLines(message), want, message);
   // as Alert draws it: curly first
   assert.deepEqual(twoLines(curly("That code isn't right. Check the latest message, or send a new code.")), [
+    "That code isn’t right.",
+    "Check the latest message, or send a new code.",
+  ]);
+});
+
+// What Alert draws: a suspension's reason is staff-typed (api/src/http.ts suspended()), kept whole and as sent.
+test("said keeps a suspension's reason as sent", () => {
+  const why = "Spam. User's request.";
+  assert.deepEqual(said(`Your account is suspended until 15 Jan: ${why}`), ["Your account is suspended until 15 Jan.", why]);
+  assert.deepEqual(said("Your account is suspended until 15 Jan."), ["Your account is suspended until 15 Jan.", ""]);
+  assert.deepEqual(said(`Your account is closed: ${why}`), ["Your account is closed.", why]);
+  assert.deepEqual(said("Your account is closed."), ["Your account is closed.", ""]);
+  assert.deepEqual(said("That code isn't right. Check the latest message, or send a new code."), [
     "That code isn’t right.",
     "Check the latest message, or send a new code.",
   ]);
