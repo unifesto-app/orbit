@@ -76,7 +76,7 @@ async function TicketPage({ params }: { params: PageProps<"/t/[link]">["params"]
           <Qr value={tk.qr} used={allIn} />
           <div className={s.row}>
             <span className={`num ${s.admits}`}>{tk.admitted > 0 ? `${tk.admitted} of ${tk.quantity} in` : `Admits ${tk.quantity}`}</span>
-            <span className={s.code} aria-label={`Ticket code ${[...tk.code].join(" ")}`}>
+            <span className={`num ${s.code}`} aria-label={`Ticket code ${[...tk.code].join(" ")}`}>
               {tk.code.slice(0, 4)} {tk.code.slice(4)}
             </span>
           </div>
