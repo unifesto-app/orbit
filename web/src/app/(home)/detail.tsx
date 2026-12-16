@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Art } from "../cards";
 import { initials } from "../format";
 import { Icon } from "../icons";
+import { Band } from "./band";
 import d from "./detail.module.css";
 
 // The detail pages' parts (plan F51 W24; Event boards, Take 1, 16 Dec 2026): the Event page makes them, Book, Ticket and
@@ -94,4 +95,14 @@ export const Past = ({ events, line }: { events: EventCard[]; line: (e: EventCar
       </li>
     ))}
   </ul>
+);
+
+/** A page with nothing to show (W37; HostDown, HostGone): the message as the band's h1, one grey line, one glass link,
+ * and room under it. Can't load links back to its own address; not found opens Explore. */
+export const Down = ({ title, lead, href, label }: { title: string; lead: string; href: string; label: string }) => (
+  <Band title={title} lead={lead} className={d.down}>
+    <Link href={href} prefetch={false} className={`button ${d.again}`}>
+      {label}
+    </Link>
+  </Band>
 );

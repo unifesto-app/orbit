@@ -5,14 +5,6 @@
   min-height: 100vh; /* held while the person streams in, so the footer doesn't jump */
 }
 
-.down {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 48px clamp(20px, 5vw, 64px) 160px;
-  font-size: 18px;
-  color: var(--orbit-text-2);
-}
-
 /* The band: the round monogram beside the name and headline (Band's section, reached by descendant selectors) */
 
 .band > section {

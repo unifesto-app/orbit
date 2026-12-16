@@ -81,23 +81,6 @@
   position: absolute; /* still there for the screen reader, but takes no room while it says nothing */
 }
 
-/* Can't load (EventDown): Band's lead and a glass Try again, then room before the footer */
-.down {
-  margin-bottom: 160px;
-}
-
-.down h1 {
-  text-wrap: balance;
-}
-
-.down p {
-  margin-top: 16px;
-}
-
-.again {
-  margin-top: 40px;
-}
-
 /* The picture and its facts, on Charcoal under the band */
 
 .hero {
@@ -313,19 +296,6 @@
     justify-content: space-between;
     gap: 16px;
     margin-top: 16px;
-  }
-
-  .down {
-    margin-bottom: 120px;
-  }
-
-  .down p {
-    margin-top: 12px;
-    font-size: 16px;
-  }
-
-  .again {
-    margin-top: 32px;
   }
 
   .status {
