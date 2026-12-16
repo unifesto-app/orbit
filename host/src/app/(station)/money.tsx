@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   bal: { marginTop: space.big, marginHorizontal: 20, gap: 4 },
   kick: { fontFamily: font.medium, fontSize: 13, lineHeight: 18, color: color.secondary },
-  big: { ...figures, fontSize: 40, lineHeight: 46, letterSpacing: -0.8, color: color.text },
+  big: { ...figures, fontSize: 40, lineHeight: 46, color: color.text },
   askAt: { marginTop: 12 },
   card: { marginHorizontal: 20, borderRadius: 22, borderWidth: 1, borderColor: color.border, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 6 },
   nrow: { flexDirection: 'row', alignItems: 'baseline', gap: 12, paddingVertical: 10 },

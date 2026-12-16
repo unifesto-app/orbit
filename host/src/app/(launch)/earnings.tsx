@@ -209,5 +209,5 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   bal: { marginTop: space.big, marginHorizontal: 20, gap: 4 },
   kick: { fontFamily: font.medium, fontSize: 13, lineHeight: 18, color: color.secondary },
-  big: { ...figures, fontSize: 40, lineHeight: 46, letterSpacing: -0.8, color: color.text },
+  big: { ...figures, fontSize: 40, lineHeight: 46, color: color.text },
 });
