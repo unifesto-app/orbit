@@ -3,18 +3,18 @@
 import { ADULT, ageOn, readContact, readPhone } from "@orbit/contract";
 import { unstable_rethrow, useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { Logo } from "../../logo";
+import { Band } from "../../(home)/band";
 import { useTurnstile } from "../../turnstile";
 import { addEmail, confirm, keepAccount, type Next, type Outcome, type Question, resendCode, sendCode, signUp, verifyCode } from "./actions";
 import styles from "./login.module.css";
-import { DELETED, longDay, sentTo } from "./words";
+import { DELETED, longDay, sentTo, showPhone } from "./words";
 
 // The app's sign-in steps (app/src/app/login.tsx), as the Console runs them (console/src/app/login/form.tsx), drawn in
-// the site's look with the app's "In orbit" touches (owner, 6 Dec 2026: "Build in the site's look"): the orbits head the
-// first step and shrink after, the send button names WhatsApp or email, the code is six cells, +91 sits in the WhatsApp
-// field, and "Is this you?" shows a monogram. One field takes a phone number or an email, and the API says which step
-// comes next: new people add a WhatsApp number if they started by email, then About you. Google, Apple and passkeys
-// stay in the app.
+// the Home look (plan F53 W38; boards Login, LoginCode, LoginPhone, Take 1 and State 1, 16 Dec 2026): each step's title
+// and line on the band, its form in one column under it. The send button names WhatsApp or email, the code is six round
+// cells, +91 sits in the WhatsApp field, and "Is this you?" shows a monogram. One field takes a phone number or an
+// email, and the API says which step comes next: new people add a WhatsApp number if they started by email, then About
+// you. Google, Apple and passkeys stay in the app.
 
 type Step = { at: "start" } | Next | Question;
 
@@ -94,24 +94,29 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
   switch (step.at) {
     case "start":
       return (
-        <Panel
-          big
+        <Step
           title="Sign in or sign up"
-          note={
-            deleted && !Number.isNaN(Date.parse(deleted))
-              ? `Your account will be deleted on ${longDay(deleted)}. Sign in before then to keep it.`
-              : "One account for the Orbit app and this site. We’ll send you a code."
-          }
+          note={deleted && !Number.isNaN(Date.parse(deleted)) ? `Your account will be deleted on ${longDay(deleted)}. Sign in before then to keep it.` : HELLO}
         >
           <Start busy={busy} alert={alert} onContact={(to) => send(to)} />
-        </Panel>
+        </Step>
       );
     case "code":
       return (
-        <Panel title="Enter the code" note={sentTo(step.to)}>
+        <Step
+          title="Enter the code"
+          note={
+            step.to.startsWith("+") ? (
+              <>
+                On WhatsApp to <span className="num">{showPhone(step.to)}</span>
+              </>
+            ) : (
+              sentTo(step.to)
+            )
+          }
+        >
           <Code
             key={step.to}
-            phone={step.to.startsWith("+")}
             wait={step.wait}
             busy={busy}
             alert={alert}
@@ -123,19 +128,23 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
                 if (o.retryIn !== undefined) setLeft(o.retryIn);
               })
             }
-            onChange={() => show(step.signup ? { at: "phone", signup: step.signup } : { at: "start" })}
+            other={
+              <button type="button" className={styles.text} onClick={() => show(step.signup ? { at: "phone", signup: step.signup } : { at: "start" })}>
+                {step.to.startsWith("+") ? "Change number" : "Use a different email"}
+              </button>
+            }
           />
-        </Panel>
+        </Step>
       );
     case "phone":
       return (
-        <Panel title="Your WhatsApp number" note="Every Orbit account has one. We’ll send it a code.">
+        <Step title="Your WhatsApp number" note="Every Orbit account has one. We’ll send it a code." pretty>
           <Phone busy={busy} alert={alert} onPhone={(e164) => send(e164, step.signup)} />
-        </Panel>
+        </Step>
       );
     case "whose":
       return (
-        <Panel title="Is this you?">
+        <Step title="Is this you?">
           <Choice
             yes="Yes, sign in"
             no="Not me, start fresh"
@@ -155,52 +164,55 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
             </div>
             <p className={styles.line}>Numbers change hands. If this isn’t your account, start fresh.</p>
           </Choice>
-        </Panel>
+        </Step>
       );
     case "about":
       return (
-        <Panel title="About you">
+        <Step title="About you">
           <About name={step.name} busy={busy} alert={alert} onDone={(name, dob) => run(() => signUp(step.signup, name, dob, next))} />
-        </Panel>
+        </Step>
       );
     // Both questions come after signing in: Not now still goes on, signed in.
     case "link":
       return (
-        <Panel title="Add this email to your account?" note="Your number is already on Orbit.">
+        <Step title="Add this email to your account?" note="Your number is already on Orbit.">
           <Choice yes="Add email" no="Not now" busy={busy} alert={alert} onYes={() => run(() => addEmail(step.token), advance)} onNo={advance}>
             <p className={styles.value}>{step.email}</p>
           </Choice>
-        </Panel>
+        </Step>
       );
     case "keep":
       return (
-        <Panel title="Keep your account?" note={`It’s set to be deleted on ${longDay(step.due)}.`}>
+        <Step title="Keep your account?" note={`It’s set to be deleted on ${longDay(step.due)}.`}>
           <Choice yes="Keep my account" no="Not now" busy={busy} alert={alert} onYes={() => run(keepAccount, advance)} onNo={advance} />
-        </Panel>
+        </Step>
       );
   }
 }
 
-// Each step: the logo on two orbits (full on the first step, smaller after, as the app's sheet), its title and a
-// line under it.
-function Panel({ title, note, big, children }: { title: string; note?: string; big?: boolean; children: ReactNode }) {
+const HELLO = "One account for the Orbit app and this site. We’ll send you a code.";
+
+// A step's title and the line under it, on the band.
+function Top({ title, note, pretty }: { title: string; note?: ReactNode; pretty?: boolean }) {
   return (
-    <div className={styles.step}>
-      <div className={big ? styles.scene : `${styles.scene} ${styles.small}`} aria-hidden="true">
-        <svg className={styles.rings} viewBox="0 0 440 200">
-          <ellipse cx="220" cy="100" rx="214" ry="52" transform="rotate(-9 220 100)" />
-          <ellipse cx="220" cy="100" rx="170" ry="84" transform="rotate(16 220 100)" />
-          <circle cx="30" cy="128" r="9" fill="url(#lit-body)" />
-          <circle cx="352" cy="164" r="6" fill="url(#lit-body)" />
-        </svg>
-        <Logo className={styles.mark} decorative />
-      </div>
-      <div className={styles.head}>
-        <h1 className={styles.title}>{title}</h1>
-        {note && <p className={styles.line}>{note}</p>}
-      </div>
-      {children}
-    </div>
+    <Band title={title} className={styles.top}>
+      {note && <p className={pretty ? `${styles.note} ${styles.pretty}` : styles.note}>{note}</p>}
+    </Band>
+  );
+}
+
+// The first step's band, drawn before the form arrives (the page's Suspense fallback).
+export function Opening() {
+  return <Top title="Sign in or sign up" note={HELLO} />;
+}
+
+// Each step: its band, then its form in one column on Charcoal.
+function Step({ children, ...top }: { title: string; note?: ReactNode; pretty?: boolean; children: ReactNode }) {
+  return (
+    <>
+      <Top {...top} />
+      <div className={styles.body}>{children}</div>
+    </>
   );
 }
 
@@ -260,24 +272,22 @@ export function useSend(setError: (e: string) => void) {
 }
 
 // The 6-digit code in six cells: one real field under them, so typing, pasting and the browser's offer all work. Filling
-// the sixth digit sends it. A new code waits out the API's resend time, counted down on the button. The account page's
-// "Confirm it's you" uses it too, with no other number or email to change to.
+// the sixth digit sends it. A new code waits out the API's resend time, counted down on its word. `other` is the word
+// beside that (sign-in's Change number); the account page's "Confirm it's you" uses it too, with none yet.
 export function Code({
-  phone,
   wait,
   busy,
   alert,
   onCode,
   onResend,
-  onChange,
+  other,
 }: {
-  phone: boolean;
   wait: number;
   busy: boolean;
   alert: ReactNode;
   onCode: (code: string) => void;
   onResend: (setLeft: (s: number) => void) => void;
-  onChange?: () => void;
+  other?: ReactNode;
 }) {
   const [code, setCode] = useState("");
   const [left, setLeft] = useState(wait);
@@ -305,7 +315,7 @@ export function Code({
           autoFocus
         />
         {Array.from({ length: 6 }, (_, i) => (
-          <span key={i} className={styles.cell} data-at={i === Math.min(code.length, 5) || undefined} aria-hidden="true">
+          <span key={i} className={`num ${styles.cell}`} data-at={i === Math.min(code.length, 5) || undefined} aria-hidden="true">
             {code[i]}
           </span>
         ))}
@@ -315,15 +325,19 @@ export function Code({
         <button className="button" disabled={busy || code.length < 6}>
           Continue
         </button>
-        <button type="button" className={styles.text} disabled={busy || left > 0} onClick={() => onResend(setLeft)}>
-          {left > 0 ? `Send a new code in ${left}s` : "Send a new code"}
-        </button>
+        <div className={styles.more}>
+          <button type="button" className={styles.text} disabled={busy || left > 0} onClick={() => onResend(setLeft)}>
+            {left > 0 ? (
+              <>
+                Send a new code in <span className="num">{left}s</span>
+              </>
+            ) : (
+              "Send a new code"
+            )}
+          </button>
+          {other}
+        </div>
       </div>
-      {onChange && (
-        <button type="button" className={styles.text} onClick={onChange}>
-          {phone ? "Change number" : "Use a different email"}
-        </button>
-      )}
     </form>
   );
 }

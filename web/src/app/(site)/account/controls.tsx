@@ -3,10 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useTurnstile } from "../../turnstile";
-import { resendCode, sendCode, signOut } from "../../(plain)/login/actions";
-import { Alert, Code, useSend } from "../../(plain)/login/form";
-import styles from "../../(plain)/login/login.module.css";
-import { codeTo, DELETED, longDay, sentTo } from "../../(plain)/login/words";
+import { resendCode, sendCode, signOut } from "../../(flow)/login/actions";
+import { Alert, Code, useSend } from "../../(flow)/login/form";
+import styles from "../../(flow)/login/login.module.css";
+import { codeTo, DELETED, longDay, sentTo } from "../../(flow)/login/words";
 import { confirmFresh, deleteAccount, keep } from "./actions";
 import own from "./account.module.css";
 
@@ -124,7 +124,6 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
         <p className={own.line}>{sentTo(to)}</p>
         <Code
           key={to}
-          phone={to.startsWith("+")}
           wait={stage.wait}
           busy={busy}
           alert={alert}
