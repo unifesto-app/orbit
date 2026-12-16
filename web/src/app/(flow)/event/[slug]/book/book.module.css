@@ -173,15 +173,47 @@ button.step:disabled {
   text-underline-offset: 4px;
 }
 
-/* What the last try came to: today's one line, until W29 */
-.said {
-  margin-top: 32px;
+/* What the last try came to (W29; BookFailed, BookPending, BookConfirm): a bold line, the quiet one under it, words
+   only. In the column from 768 up: above the total, or above Pay under Review's statement. Above the steps on a phone
+   (`top`). Both stay in the page as live regions; the one not shown at a width is display: none, so only one is heard.
+   The column's is always its first child, so it never remounts: on Review the statement is drawn before it. */
+.said:not(:empty),
+.top:not(:empty) {
+  margin-bottom: 32px;
+}
+
+.col:has(> .statement) > .said:not(:empty) {
+  margin: 32px 0 0;
+}
+
+.statement {
+  order: -1;
+}
+
+.top {
+  display: none;
+}
+
+.bold {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 18px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums; /* the API's own lines can carry a time or a count */
+  overflow-wrap: anywhere;
+}
+
+.quiet {
+  margin-top: 4px;
   font-size: 16px;
   line-height: 1.5;
+  color: var(--orbit-text-2);
 }
 
 /* The order's column */
 .col {
+  display: flex;
+  flex-direction: column;
   position: sticky;
   top: 24px;
   padding-top: 28px;
@@ -354,6 +386,24 @@ button.step:disabled {
 
   .bk {
     padding: 32px 20px 0;
+  }
+
+  /* The status line moves above the steps, under the band */
+  .top {
+    display: block;
+    scroll-margin-top: 24px; /* brought into view with room above it */
+  }
+
+  .col .said {
+    display: none;
+  }
+
+  .bold {
+    font-size: 17px;
+  }
+
+  .quiet {
+    font-size: 15px;
   }
 
   .rail {

@@ -29,14 +29,25 @@ test("after Razorpay says paid, nothing but a bad signature offers Pay again", (
 });
 
 test("after checkout closes, Pay stays on the same order unless money moved", () => {
-  assert.deepEqual(afterClosed(ok("created")), { say: "Payment not completed. Nothing was charged." });
-  assert.deepEqual(afterClosed(ok("failed")), { say: "Payment failed. Try again, or pay another way." });
+  assert.deepEqual(afterClosed(ok("created")), { say: ["Payment not completed", "Nothing was charged."] });
+  assert.deepEqual(afterClosed(ok("expired")), { say: ["Payment not completed", "Nothing was charged."] });
+  assert.deepEqual(afterClosed(ok("failed")), { say: ["Payment failed", "Try again, or pay another way."] });
   assert.ok("say" in afterClosed(ok("pending")) && !("restart" in afterClosed(ok("pending"))));
+  assert.deepEqual(afterClosed(ok("pending")), { say: ["Waiting for your UPI app", "If you approved it, your ticket comes shortly. Otherwise nothing was charged."] });
   assert.deepEqual(afterClosed(ok("paid", "b1")), { ticket: "b1" });
   assert.deepEqual(afterClosed(ok("confirming")), { wait: CONFIRMING });
   assert.deepEqual(afterClosed(ok("refunded", null, "fewLeft")), { say: refundSays("fewLeft"), restart: true });
   assert.deepEqual(afterClosed(null), { out: true });
   assert.ok("say" in afterClosed(err("server")));
+  assert.deepEqual(afterClosed(err("server")), { say: ["We couldn’t check that payment", "Try again in a minute."] });
+});
+
+// The status line's words (W29): a bold line over a quiet one, as the BookFailed, BookPending and BookConfirm boards say.
+test("each outcome is a bold line and a quiet one", () => {
+  assert.deepEqual(CONFIRMING, ["Confirming your payment", "Razorpay takes a minute or two."]);
+  assert.deepEqual(SIGNED_OUT, ["Confirming your payment", "You’ve been signed out. Sign in and open Book again to see your ticket."]);
+  assert.deepEqual(ALREADY, ["You’re already paying for this ticket", "Finish there, or wait a few minutes."]);
+  assert.deepEqual(FAILED_LATE, ["That payment didn’t go through", "If money left your account, your bank sends it back."]);
 });
 
 test("an order already open opens only if nothing was taken on it", () => {
