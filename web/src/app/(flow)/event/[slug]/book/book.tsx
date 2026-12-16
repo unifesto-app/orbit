@@ -138,7 +138,9 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
       </span>
     </li>
   );
-  // What the last try came to: above the steps on a phone (`top`), in the column from 768 up. CSS shows one of the two.
+  // What the last try came to: above the steps on a phone (`top`), in the column from 768 up; CSS shows one of the two.
+  // The column's is its first child whatever the step, so it stays the same live region (CSS draws it under Review's
+  // statement, above Pay).
   const said = (className: string) => <Status className={className} text={wait?.text ?? say?.text} link={say?.link} />;
   const button = (className: string, label: React.ReactNode) =>
     wait ? (
@@ -231,9 +233,9 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
         </div>
 
         <aside ref={col} className={one ? `${s.col} ${s.one}` : step === "tickets" ? `${s.col} ${s.picking}` : s.col} aria-label="Your order">
+          {said(s.said)}
           {one ? (
             <>
-              {said(s.said)}
               <div className={pick ? `num ${s.big}` : `num ${s.big} ${s.mute}`}>Free</div>
               <p className={s.sub}>{pick ? count : "Pick a ticket"}</p>
               {button(s.cta, "Register")}
@@ -245,7 +247,6 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
             </>
           ) : step === "tickets" ? (
             <>
-              {said(s.said)}
               <div className={pick ? `num ${s.big}` : `num ${s.big} ${s.mute}`}>{pick ? formatPrice(price) : "₹0"}</div>
               <p className={s.sub}>{pick ? `${count}${free ? "" : " · fee at Review"}` : "Pick a ticket"}</p>
               {button(s.cta, "Continue")}
@@ -265,7 +266,6 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
                   <span className="num">{formatPrice(total)}</span>
                 </div>
               </div>
-              {said(s.said)}
               {button(s.cta, free ? "Register" : <span>Pay <span className="num">{formatPrice(total)}</span></span>)}
               {!wait && (
                 <p className={s.terms}>
@@ -310,11 +310,16 @@ function Line({ label, math, note, amount, mute }: { label: string; math?: strin
 }
 
 // The status line (W29): the bold line, the quiet one under it, and a ticket they already hold. Always in the page, so a
-// screen reader hears each new line; empty, it takes no space.
+// screen reader hears each new line; empty, it takes no space. New words come into view if they're off screen (on a
+// phone the line is above the steps, and Pay is in the bar at the bottom); the copy CSS hides has no box and stays put.
 function Status({ className, text, link }: { className: string; text?: Said; link?: string }) {
   const [bold, quiet] = typeof text === "string" ? [text] : (text ?? []);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (bold && ref.current?.offsetParent) ref.current.scrollIntoView({ block: "nearest" });
+  }, [bold, quiet]);
   return (
-    <div role="status" className={className}>
+    <div ref={ref} role="status" className={className}>
       {bold && <p className={s.bold}>{bold}</p>}
       {(quiet || link) && (
         <p className={s.quiet}>

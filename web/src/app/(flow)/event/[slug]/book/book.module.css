@@ -175,14 +175,19 @@ button.step:disabled {
 
 /* What the last try came to (W29; BookFailed, BookPending, BookConfirm): a bold line, the quiet one under it, words
    only. In the column from 768 up: above the total, or above Pay under Review's statement. Above the steps on a phone
-   (`top`). Both stay in the page as live regions; the one not shown at a width is display: none, so only one is heard. */
+   (`top`). Both stay in the page as live regions; the one not shown at a width is display: none, so only one is heard.
+   The column's is always its first child, so it never remounts: on Review the statement is drawn before it. */
 .said:not(:empty),
 .top:not(:empty) {
   margin-bottom: 32px;
 }
 
-.statement + .said:not(:empty) {
+.col:has(> .statement) > .said:not(:empty) {
   margin: 32px 0 0;
+}
+
+.statement {
+  order: -1;
 }
 
 .top {
@@ -207,6 +212,8 @@ button.step:disabled {
 
 /* The order's column */
 .col {
+  display: flex;
+  flex-direction: column;
   position: sticky;
   top: 24px;
   padding-top: 28px;
