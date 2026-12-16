@@ -296,7 +296,7 @@ function Code({ step, busy, problem, onBack, onCode, onResend }: { step: Extract
       </View>
       {problem && <Note live>{problem}</Note>}
       <View style={s.retry}>
-        <Pill label={left > 0 ? <>Resend in <Text style={figures}>{clock(left)}</Text></> : 'Resend the code'} onPress={left > 0 || busy ? undefined : onResend} />
+        <Pill label={left > 0 ? <>Resend in <Text style={figures}>{clock(left)}</Text></> : 'Resend the code'} spoken={left > 0 ? `Resend in ${clock(left)}` : undefined} onPress={left > 0 || busy ? undefined : onResend} />
       </View>
     </Frame>
   );

@@ -186,7 +186,7 @@ function Editor({ id }: { id: string }) {
           <Label text="Lasts">
             <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel="Lasts">
               {(f.minutes && !LASTS.includes(f.minutes) ? [f.minutes, ...LASTS] : LASTS).map((m) => (
-                <Chip key={m} label={<Text style={figures}>{lastsLabel(m)}</Text>} on={f.minutes === m} onPress={() => put({ minutes: m })} />
+                <Chip key={m} label={nums(lastsLabel(m))} on={f.minutes === m} onPress={() => put({ minutes: m })} />
               ))}
             </View>
           </Label>
@@ -627,7 +627,7 @@ function Tickets({ id, list, published, locked, onChange }: { id: string; list: 
       {!locked && !full && (
         <View style={s.fields}>
           <Field label={editing ? 'Ticket name' : 'New ticket name'} value={name} onChangeText={setName} placeholder="General" maxLength={60} />
-          <Field label="Price in rupees · blank for free" value={rupees} onChangeText={setRupees} placeholder="Free" keyboardType="number-pad" maxLength={10} />
+          <Field label="Price in rupees · blank for free" num value={rupees} onChangeText={setRupees} placeholder="Free" keyboardType="number-pad" maxLength={10} />
           {!keepPrice && paise === null && <Text style={s.line}>{nums('A price is whole rupees, up to 10,00,000.')}</Text>}
           <View style={styles.buttons}>
             <Pill label={busy ? 'Saving…' : editing ? 'Save ticket' : 'Add ticket'} onPress={busy || !name.trim() || (!keepPrice && paise === null) ? undefined : () => void save()} />

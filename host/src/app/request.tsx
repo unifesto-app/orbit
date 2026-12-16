@@ -284,7 +284,7 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
             </Glass>
           </Label>
           <View style={s.half}>
-            <Field label="How many people? · optional" value={d.size} onChangeText={(size) => put({ size })} keyboardType="number-pad" maxLength={7} />
+            <Field label="How many people? · optional" num value={d.size} onChangeText={(size) => put({ size })} keyboardType="number-pad" maxLength={7} />
           </View>
         </View>
       )}

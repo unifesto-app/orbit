@@ -10,6 +10,7 @@ import { Children, Fragment, type ReactNode } from 'react';
 import { Image, type ImageSourcePropType, Pressable, type StyleProp, StyleSheet, Text, TextInput, type TextInputProps, View, type ViewStyle } from 'react-native';
 
 import { useSession } from '../session';
+import { figParts } from './figs';
 import { adminHosts, type Host } from './host';
 
 const PAD = 16; // a text card's padding (owner, 19 Nov 2026: "remember for cards add proper padding")
@@ -23,13 +24,11 @@ const CARET = require('../../assets/tabs/caret.png');
 const GLOW = require('../../assets/tabs/glow.png');
 
 /**
- * A short line's numbers in Inverter (owner, 16 Dec 2026), its words as they were: each amount ("₹1,23,456.50"), time
- * with its AM or PM ("7:30 PM", "2 AM"), or other number ("3%", "3:4", "10,00,000") becomes a `figures` span, nested in
- * the line's own Text. Printed text unchanged. Never give it a name or other typed text: "PS5" would lose its 5.
- * ponytail: Station's figs() (I9, station/ui.tsx) does the same for Station's lines; merge the two once both land.
+ * A short line's numbers in Inverter (owner, 16 Dec 2026), its words as they were: each number figParts finds (an amount,
+ * a time, "3%", "3:4") becomes a `figures` span nested in the line's own Text. Printed text unchanged. Never give it a
+ * name or other typed text.
  */
-const NUM = /(₹\d+(?:,\d+)*(?:\.\d+)?|\d{1,2}:\d{2}(?: [AP]M)?|\d{1,2} [AP]M|\d+(?:[,.:]\d+)*%?)/;
-export const nums = (line: string) => line.split(NUM).map((x, i) => (i % 2 ? <Text key={i} style={figures}>{x}</Text> : x));
+export const nums = (line: string) => figParts(line).map((x, i) => (i % 2 ? <Text key={i} style={figures}>{x}</Text> : x));
 
 /** The host's colour from the top of the screen, fading into the page by 320pt: a wash behind the page, never text. */
 export function Glow({ tint }: { tint: string }) {
@@ -63,7 +62,8 @@ export function Tag({ text, live = false }: { text: string; live?: boolean }) {
   );
 }
 
-/** Every button: frosted glass, a Stone label, fully round. Small is the 32pt pill on cards; `dark` floats over the page. */
+/** Every button: frosted glass, a Stone label, fully round. Small is the 32pt pill on cards; `dark` floats over the page.
+ * A label with numbers in it (JSX) passes `spoken`, the same words as a string. */
 export function Pill({ label, onPress, dark = false, spoken }: { label: ReactNode; onPress?: () => void; dark?: boolean; spoken?: string }) {
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole="button" accessibilityLabel={spoken} hitSlop={6} style={({ pressed }) => pressed && styles.pressed}>
@@ -85,8 +85,8 @@ export function Wide({ label, onPress, disabled = false, muted = false }: { labe
   );
 }
 
-/** A labelled field: the label small and grey above a 44 pill, or a 56 one for a code (`code`). */
-export function Field({ label, code = false, ...input }: TextInputProps & { label: string; code?: boolean }) {
+/** A labelled field: the label small and grey above a 44 pill, or a 56 one for a code (`code`). `num`: typed numbers, in figures. */
+export function Field({ label, code = false, num = false, ...input }: TextInputProps & { label: string; code?: boolean; num?: boolean }) {
   return (
     <View style={styles.field}>
       {!code && <Text style={styles.fieldLabel}>{label}</Text>}
@@ -95,7 +95,7 @@ export function Field({ label, code = false, ...input }: TextInputProps & { labe
           accessibilityLabel={label}
           placeholderTextColor={color.secondary}
           selectionColor={color.accent}
-          style={[styles.inputText, code && styles.codeText]}
+          style={[styles.inputText, code && styles.codeText, num && figures]}
           {...input}
         />
       </Glass>

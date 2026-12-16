@@ -189,7 +189,7 @@ export default function Welcome() {
               <Tag text={state === 'waiting' ? 'Checking' : state === 'changes' ? 'Changes asked' : 'Not approved'} live={state === 'waiting'} />
             </View>
             {state === 'waiting' ? (
-              <Text style={styles.cardLine}>{r.event ? <>{r.event.title} · <Text style={figures}>{dayLabel(istDate(Date.parse(r.event.startsAt)))}</Text>{'\n'}</> : ''}{sentLabel(r.updatedAt, Date.now())}</Text>
+              <Text style={styles.cardLine}>{r.event ? <>{r.event.title} · <Text style={figures}>{dayLabel(istDate(Date.parse(r.event.startsAt)))}</Text>{'\n'}</> : ''}Sent <Text style={figures}>{sentLabel(r.updatedAt, Date.now()).slice('Sent '.length)}</Text></Text>
             ) : (
               r.note ? <Text style={styles.quote}>{r.note}</Text> : null
             )}

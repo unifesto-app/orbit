@@ -14,7 +14,7 @@
 // page of 30; a SectionList when more pages load.
 import { BarGlass, DARK_TINT, Glass } from '@orbit/mobile/glass';
 import { ORB } from '@orbit/mobile/orbitSays';
-import { color, font, space, stoneAt } from '@orbit/mobile/theme';
+import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { type Href, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
   from: { flexShrink: 1 },
   text: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
   readText: { color: stoneAt(0.82) },
-  time: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.secondary },
+  time: { ...figures, fontSize: 12, lineHeight: 16, color: color.secondary },
   side: { width: 12, alignItems: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.accent }, // new: a dot, never accent text
   poster: { width: PICTURE, height: (PICTURE * 4) / 3, borderRadius: 6, backgroundColor: color.raised },
