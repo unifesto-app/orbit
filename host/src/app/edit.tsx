@@ -301,10 +301,10 @@ function Details({ f, put, started }: { f: Form; put: (p: Partial<Form>) => void
         <>
           <View style={styles.buttons}>
             <View style={styles.grow}>
-              <Field label="Smallest team" value={f.teamMin} onChangeText={(teamMin) => put({ teamMin })} placeholder="1" keyboardType="number-pad" maxLength={2} />
+              <Field label="Smallest team" num value={f.teamMin} onChangeText={(teamMin) => put({ teamMin })} placeholder="1" keyboardType="number-pad" maxLength={2} />
             </View>
             <View style={styles.grow}>
-              <Field label="Biggest team" value={f.teamMax} onChangeText={(teamMax) => put({ teamMax })} placeholder="4" keyboardType="number-pad" maxLength={2} />
+              <Field label="Biggest team" num value={f.teamMax} onChangeText={(teamMax) => put({ teamMax })} placeholder="4" keyboardType="number-pad" maxLength={2} />
             </View>
           </View>
           <Lines label="Tracks" value={f.tracks} onChange={(tracks) => put({ tracks })} placeholder={'AI | Build with open models\nFintech | Payments for small shops'} />
