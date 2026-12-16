@@ -524,3 +524,8 @@ button.step:disabled {
     height: 120px;
   }
 }
+
+/* Every type they could pick is theirs (W31, BookHave): the status line, then See your ticket 32 under it */
+.mine > .said:not(:empty) {
+  margin-bottom: 0;
+}

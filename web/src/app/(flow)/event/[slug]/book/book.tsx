@@ -11,7 +11,7 @@ import { barGo, BuyBar } from "../../../../(home)/detail";
 import { check, fresh, order, register, verify } from "./actions";
 import s from "./book.module.css";
 import { onePage, review } from "./fee";
-import { CONFIRMING, type Next, type Said, waitOn } from "./next";
+import { CONFIRMING, have, type Next, type Said, waitOn } from "./next";
 
 // Book's two steps, Tickets then Review (plan F51 W27; Book boards, Take 1, 16 Dec 2026), on the step rail, with the
 // order in a column beside them, or along the bottom on a phone. Review's column is a statement that adds up: the
@@ -21,10 +21,12 @@ import { CONFIRMING, type Next, type Said, waitOn } from "./next";
 // what comes next (next.ts). Free ones book on Register. Either way the ticket's own page opens, /t/<link>. When every
 // type is free (W28, BookFree boards) there's no money to review: one page, no rail, and Register books at once. When
 // an order ends with nothing booked (W30, BookRefunded boards), it's back to Tickets with nothing picked, the types read
-// again, and the line saying what happened to the money.
+// again, and the line saying what happened to the money. A type they hold reads "Already yours" (W31, BookHave boards),
+// and when every type they could pick is theirs, See your ticket takes the place of the total and Continue.
 
 // `at`: the time a type's sales open, after its line in .num ("Opens Fri 11 Dec, 10 AM").
-export type Tier = { id: string; name: string; line: string; at?: string; pricePaise: number; max: number; off: boolean };
+// `held`: their ticket's link, a type they hold (tiers.ts heldOf).
+export type Tier = { id: string; name: string; line: string; at?: string; pricePaise: number; max: number; off: boolean; held?: string };
 type Me = { name: string | null; email: string | null; phone: string | null };
 type Rzp = { open(): void };
 declare global {
@@ -44,10 +46,13 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
   const [say, setSay] = useState<{ text: Said; link?: string } | null>(null);
   const [wait, setWait] = useState<{ text: Said; orderId?: string; amountPaise?: number } | null>(null); // paid, being confirmed: Pay never opens again
   const [busy, setBusy] = useState(false);
+  const [came, setCame] = useState<string>(); // the type an order that ended was for: theirs first, if it's now held
   const tier = tiers.find((t) => t.id === pick?.id);
   const n = pick?.n ?? 0;
   const free = tier?.pricePaise === 0;
   const one = onePage(tiers);
+  // Nothing left to pick but what they hold: their ticket is the main action (W31).
+  const mine = step === "tickets" && !wait && tiers.every((t) => t.off) ? (tiers.find((t) => t.held && t.id === came) ?? tiers.find((t) => t.held)) : undefined;
 
   // What an action answered: the ticket, Review's order, a line to say, or a wait. `paid`: Razorpay said the money
   // went, so if Orbit can't be reached it's a wait (Check again), never Pay again.
@@ -72,6 +77,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
       if (r.restart) {
         setWait(null);
         setPaying(null);
+        setCame(pick?.id);
         setPick(null);
         setStep("tickets");
         void fresh(p.slug)
@@ -153,7 +159,11 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
   // What the last try came to: above the steps on a phone (`top`), in the column from 768 up; CSS shows one of the two.
   // The column's is its first child whatever the step, so it stays the same live region (CSS draws it under Review's
   // statement, above Pay).
-  const said = (className: string) => <Status className={className} text={wait?.text ?? say?.text} link={say?.link} />;
+  const said = (className: string) => (
+    <Status className={className} text={wait?.text ?? say?.text ?? (mine && have(mine.name))} link={mine ? undefined : say?.link} />
+  );
+  // Their ticket, a full load, so the ticket's no-referrer header (next.config.ts) holds from the start.
+  const theirs = (className: string, label: string) => mine && <a href={`/t/${mine.held}`} className={`button ${className}`}>{label}</a>;
   const button = (className: string, label: React.ReactNode) =>
     wait ? (
       <button type="button" className={`button ${className}`} disabled={busy} onClick={() => wait.orderId && void act(() => check(wait.orderId!, false, wait.amountPaise), true)}>
@@ -165,8 +175,20 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
       </button>
     );
 
+  // Continue that found the type already theirs leaves focus on nothing (the pick goes, Continue turns off): it goes to
+  // See your ticket once that shows, the column's or, on a phone, the bar's.
+  const root = useRef<HTMLDivElement>(null);
+  const had = useRef(mine?.held); // theirs on load: no focus moved
+  useEffect(() => {
+    const at = document.activeElement;
+    if (had.current === mine?.held) return;
+    had.current = mine?.held;
+    if (!mine?.held || (at && at !== document.body && !(at as HTMLButtonElement).disabled)) return;
+    [...(root.current?.querySelectorAll<HTMLAnchorElement>(`a[href="/t/${mine.held}"]`) ?? [])].find((a) => a.offsetParent)?.focus();
+  }, [mine?.held]);
+
   return (
-    <div className={s.bk}>
+    <div ref={root} className={s.bk}>
       {!one && !free && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
       {said(s.top)}
       {/* Explore's When rail as the two steps: the one you're on carries the Lilac bar. Review can go back, unless a
@@ -244,9 +266,11 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
           )}
         </div>
 
-        <aside ref={col} className={one ? `${s.col} ${s.one}` : step === "tickets" ? `${s.col} ${s.picking}` : s.col} aria-label="Your order">
+        <aside ref={col} className={`${one ? `${s.col} ${s.one}` : step === "tickets" ? `${s.col} ${s.picking}` : s.col}${mine ? ` ${s.mine}` : ""}`} aria-label="Your order">
           {said(s.said)}
-          {one ? (
+          {mine ? (
+            theirs(s.cta, "See your ticket")
+          ) : one ? (
             <>
               <div className={pick ? `num ${s.big}` : `num ${s.big} ${s.mute}`}>Free</div>
               <p className={s.sub}>{pick ? count : "Pick a ticket"}</p>
@@ -295,6 +319,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
         price={step === "review" ? formatPrice(total) : pick ? formatPrice(price) : <span className={s.mute}>{one ? "Free" : "₹0"}</span>}
         when={step === "review" ? `Total · ${count}` : pick ? `${count}${free ? "" : " · fee at Review"}` : "Pick a ticket"}
         act={button(barGo, one || (step === "review" && free) ? "Register" : step === "tickets" ? "Continue" : "Pay")}
+        {...(mine && { price: "Already yours", when: `${mine.name} ticket`, act: theirs(barGo, "See ticket") })}
       />
     </div>
   );

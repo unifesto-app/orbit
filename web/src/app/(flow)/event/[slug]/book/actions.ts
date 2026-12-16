@@ -6,8 +6,8 @@ import { API_URL } from "../../../../api";
 import { now } from "../../../../(home)/event/[slug]/event";
 import { isId, type Result } from "../../../../../session";
 import type { Tier } from "./book";
-import { afterClosed, afterPaid, CONFIRMING, type Next, paise, reopen, SIGNED_OUT, type Step } from "./next";
-import { bookOf } from "./tiers";
+import { afterClosed, afterPaid, CONFIRMING, have, type Next, paise, reopen, SIGNED_OUT, type Step } from "./next";
+import { bookOf, heldOf } from "./tiers";
 
 // Booking an event on the web (heyorbit.in redesign, 7 Dec 2026: the Book artboard; P10.7): the app's booking API, as
 // whoever is signed in. proxy.ts renews the session for this page's posts. What a browser sends is anyone's to make up,
@@ -62,12 +62,17 @@ export async function check(orderId: string, closed: boolean, amountPaise?: numb
 
 // The ticket types as they stand now, read again when an order ends with nothing booked (W30), so one that sold out
 // says so, and every type is off once nothing can be booked. Only the types: Book stays, with its line about the money,
-// whatever the read finds. Null when the event can't be read, and Book keeps the types it has.
+// whatever the read finds. Null when the event can't be read, and Book keeps the types it has. The person's tickets are
+// read beside it, so a type they hold stays "Already yours" (W31); if those can't be read, the plain types.
 export async function fresh(slug: string): Promise<Tier[] | null> {
   if (!EventSlug.safeParse(slug).success) return null;
-  const res = await fetch(`${API_URL}/public/events/${slug}`, { signal: AbortSignal.timeout(3000) }).catch(() => null);
+  const [res, mine] = await Promise.all([
+    fetch(`${API_URL}/public/events/${slug}`, { signal: AbortSignal.timeout(3000) }).catch(() => null),
+    // ponytail: the same 3 s as the event read, so a slow tickets read never holds Book's next action behind it
+    Promise.race([asked<MyTickets>("GET", "/me/tickets").catch(() => null), new Promise<null>((r) => setTimeout(r, 3000, null))]),
+  ]);
   const e: PublicEvent | null = res?.ok ? await res.json().catch(() => null) : null;
-  return e?.tiers ? bookOf(e, now()).tiers : null;
+  return e?.tiers ? bookOf(e, now(), mine?.ok ? heldOf(mine.data, e.id) : {}).tiers : null;
 }
 
 // A paid booking: its link, from the payer's own tickets.
@@ -78,12 +83,13 @@ async function ticket(s: Step): Promise<Next> {
   return t.data.link ? { link: t.data.link } : { say: "That ticket has been cancelled.", restart: true };
 }
 
-// Not booked: signed out, or the API's own line. Already holding this ticket type: its link too, so they can open it.
+// Not booked: signed out, or the API's own line. Already holding this ticket type (W31, BookHave): which, and its link
+// too, so they can open it; that order is done, so Book reads the types again and marks it.
 async function refused(r: Result<unknown> | null, eventId: string, ticketTypeId: string): Promise<Next> {
   if (!r) return { out: true };
   if (r.ok) return BAD;
   if (r.error.error !== "booked") return { say: r.error.message };
   const mine = await asked<MyTickets>("GET", "/me/tickets");
   const held = mine?.ok ? mine.data.upcoming.find((t) => t.event.id === eventId && t.ticketType.id === ticketTypeId && t.link) : undefined;
-  return { say: r.error.message, link: held?.link ?? undefined };
+  return { say: held ? have(held.ticketType.name) : r.error.message, link: held?.link ?? undefined, restart: true };
 }
