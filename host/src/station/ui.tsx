@@ -47,8 +47,10 @@ export function Section({ title, aside }: { title: string; aside?: string }) {
   );
 }
 
-/** A frosted pill with its label: Check in, Block, a sheet's main button (`wide`). */
-/** A label with numbers in it (JSX) passes `spoken`, the same words as a string. */
+/**
+ * A frosted pill with its label: Check in, Block, a sheet's main button (`wide`). A label with numbers in it (JSX)
+ * passes `spoken`, the same words as a string.
+ */
 export function Pill({ label, onPress, disabled, wide, spoken }: { label: ReactNode; onPress?: () => void; disabled?: boolean; wide?: boolean; spoken?: string }) {
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={spoken} accessibilityState={{ disabled }} hitSlop={4} style={({ pressed }) => [disabled && styles.off, pressed && styles.pressed]}>
@@ -82,7 +84,7 @@ export function Stepper({ n, min, max, onChange, label }: { n: number; min: numb
 }
 
 /** One of a row of choices; the picked one lighter. */
-export function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+export function Chip({ label, on, onPress }: { label: ReactNode; on: boolean; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} hitSlop={4} style={[styles.chip, on && styles.chipOn]}>
       <Text style={styles.chipText}>{label}</Text>

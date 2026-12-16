@@ -46,7 +46,7 @@ export default function WalkIn() {
         <Text style={styles.label}>For</Text>
         <View style={styles.chips}>
           {[1, 2, 3].map((n) => (
-            <Chip key={n} label={n === 1 ? '1 hour' : `${n} hours`} on={hours === n} onPress={() => setHours(n)} />
+            <Chip key={n} label={figs(n === 1 ? '1 hour' : `${n} hours`)} on={hours === n} onPress={() => setHours(n)} />
           ))}
         </View>
       </View>

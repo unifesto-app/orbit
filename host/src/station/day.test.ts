@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type Claim, HOUR, MIN, admit, admitTo, byCode, FIG, dayLabel, door, freeOne, hourWord, hours, openingDay, outside, scan, seenRecently, steps, stranded, taken, timeLabel, walkIn, walkInStart } from './day.ts';
+import { type Claim, HOUR, MIN, admit, admitTo, byCode, FIG, dayLabel, door, freeOne, heldLine, hourWord, hours, openingDay, outside, scan, seenRecently, steps, stranded, taken, timeLabel, walkIn, walkInStart } from './day.ts';
 import { mockDay, venues } from './fixtures.ts';
 
 const [cafe, turf] = venues;
@@ -217,6 +217,13 @@ test('FIG: the numbers in a line Station builds, rupees whole and AM or PM with 
   const nums = (line: string) => line.split(FIG).filter((_, i) => i % 2);
   assert.deepEqual(nums('Request ₹1,23,456.50'), ['₹1,23,456.50']);
   assert.deepEqual(nums('Less ₹1,200 asked for'), ['₹1,200']);
+  assert.deepEqual(nums('Asked for ₹1,200, waiting'), ['₹1,200']); // the comma after it stays a word's
+  assert.deepEqual(nums('12 AMD'), ['12']); // AM only as a word
+  // The builders' own output, so a format change fails here.
+  assert.deepEqual(nums(timeLabel(at(19, 30))), ['7:30 PM']);
+  assert.deepEqual(nums(`opens at ${hourWord(26)}`), ['2 AM']);
+  const held: Claim = { id: 'h', type: pc.id, kind: 'booking', count: 1, start: at(20), end: at(21), held: true, paying: true, holdEnds: at(19, 7) };
+  assert.deepEqual(nums(heldLine(held, at(19))!), ['7']);
   assert.deepEqual(nums('6:00 to 7:00 PM'), ['6:00', '7:00 PM']);
   assert.deepEqual(nums('opens at 11 AM'), ['11 AM']);
   assert.deepEqual(nums('closed at midnight'), []);

@@ -165,6 +165,7 @@ function NextUp({ touched, onTouch }: { touched: ReadonlySet<string>; onTouch: (
             const d = door(c, now);
             const holding = heldLine(c, now);
             const mins = Math.round((now - c.start) / MIN);
+            const t = v.types.find((x) => x.id === c.type); // what(v, c) by hand: the count in figures, the host's words not
             const lines: Record<Door, [object, string]> = {
               soon: [styles.dotSoon, `Check-in opens at ${timeLabel(c.start - 15 * MIN)}`],
               open: [styles.dot, 'Check-in open'],
@@ -181,7 +182,12 @@ function NextUp({ touched, onTouch }: { touched: ReadonlySet<string>; onTouch: (
                 <View style={styles.grow}>
                   <Text style={styles.name}>{c.who}</Text>
                   <Text style={styles.meta}>
-                    {what(v, c)} · {figs(range(c.start, c.end))}
+                    {!t ? '' : t.whole && c.count === 1 ? t.name : (
+                      <>
+                        <Text style={styles.num}>{c.count}</Text> {t.whole ? t.unit[1] : `× ${t.name}`}
+                      </>
+                    )}{' '}
+                    · {figs(range(c.start, c.end))}
                   </Text>
                   <View style={styles.sline}>
                     <View style={dot} />
@@ -318,7 +324,7 @@ const styles = StyleSheet.create({
   free: { backgroundColor: stoneAt(0.07), borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.12) },
   nowline: { position: 'absolute', top: -6, bottom: -6, width: 2, borderRadius: 1, backgroundColor: color.text },
   axis: { height: 14, marginTop: -4 },
-  tick: { position: 'absolute', top: 0, width: 48, textAlign: 'center', ...figures, fontSize: 11, lineHeight: 14, color: color.secondary },
+  tick: { ...figures, position: 'absolute', top: 0, width: 48, textAlign: 'center', fontSize: 11, lineHeight: 14, color: color.secondary },
   read: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   readAt: { fontFamily: font.medium, color: color.text },
   num: { ...figures }, // a number inside a line: its size and colour are the line's

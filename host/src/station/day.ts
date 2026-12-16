@@ -101,7 +101,7 @@ export function hourWord(h: number): string {
  * rupee amount whole ("₹1,23,456.50"), a time with its AM or PM ("7:30 PM", "6:00", "2 AM"), or a count. Never give it
  * a name or other text people typed: a station called "PS5" would have its 5 pulled out.
  */
-export const FIG = /(₹[\d,]+(?:\.\d+)?|\d{1,2}:\d{2}(?: [AP]M)?|\d{1,2} [AP]M|\d+)/;
+export const FIG = /(₹\d+(?:,\d+)*(?:\.\d+)?|\d{1,2}:\d{2}(?: [AP]M)?|\d{1,2} [AP]M\b|\d+)/;
 /** "6:30 PM". */
 export function timeLabel(at: number): string {
   const d = new Date(at + IST);
