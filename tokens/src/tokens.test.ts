@@ -29,6 +29,41 @@ test("Inverter is in tokens/fonts as an OTF with tnum and a WOFF2", () => {
   assert.equal(woff2.readUInt32BE(16), otf.length);
 });
 
+/** The glyph id the OTF's Windows Unicode cmap (3,1, format 4) gives a BMP code point; 0 when it has none. */
+function glyphFor(font: Buffer, code: number): number {
+  const table = (tag: string) => {
+    for (let i = 0, r = 12; i < font.readUInt16BE(4); i++, r += 16) if (font.toString("latin1", r, r + 4) === tag) return font.readUInt32BE(r + 8);
+    throw new Error(`no ${tag} table`);
+  };
+  const cmap = table("cmap");
+  let s = 0;
+  for (let i = 0, r = cmap + 4; i < font.readUInt16BE(cmap + 2); i++, r += 8) {
+    if (font.readUInt16BE(r) === 3 && font.readUInt16BE(r + 2) === 1) s = cmap + font.readUInt32BE(r + 4);
+  }
+  assert.ok(s && font.readUInt16BE(s) === 4, "a (3,1) format 4 cmap");
+  const n = font.readUInt16BE(s + 6); // segCount × 2
+  for (let i = 0; i < n; i += 2) {
+    if (font.readUInt16BE(s + 14 + i) < code) continue;
+    const start = font.readUInt16BE(s + 16 + n + i);
+    if (start > code) return 0;
+    const delta = font.readUInt16BE(s + 16 + 2 * n + i);
+    const rangeAt = s + 16 + 3 * n + i;
+    const range = font.readUInt16BE(rangeAt);
+    if (range === 0) return (code + delta) & 0xffff;
+    const glyph = font.readUInt16BE(rangeAt + range + 2 * (code - start));
+    return glyph && (glyph + delta) & 0xffff;
+  }
+  return 0;
+}
+
+// 1.0.1 (owner, 16 Dec 2026) adds the accents, # @ × − and U+202F that titles need; 1.0 had none of these.
+test("Inverter is 1.0.1: accents, @, − and the narrow no-break space", () => {
+  const otf = readFileSync(new URL("fonts/Inverter-Bold.otf", root));
+  for (const c of ["é", "Ç", "@", "#", "×", "−", " "]) assert.notEqual(glyphFor(otf, c.codePointAt(0)!), 0, `Inverter has ${c}`);
+  assert.equal(glyphFor(otf, 0x4e00), 0); // and it can say no
+  assert.ok(otf.includes(Buffer.from("Version 1.001", "utf16le").swap16()), "name table reads Version 1.001");
+});
+
 test("labels on the accent are Charcoal: Stone on it is too faint", () => {
   assert.ok(contrast(role.text, role.accent) < 3);
 });
