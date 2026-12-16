@@ -9,6 +9,7 @@ import { around, color, font, radius, space } from './theme';
 
 const PAD = 16;
 
+// label, value and note render only inside a Text: a number in them goes in a nested `figures` Text.
 export function Fact({ label, value, note, onPress }: { label?: ReactNode; value: ReactNode; note?: ReactNode; onPress?: () => void }) {
   const lines = (
     <View style={[styles.grow, styles.lines]}>
