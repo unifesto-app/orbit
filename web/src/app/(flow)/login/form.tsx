@@ -290,7 +290,7 @@ export function useSend(setError: (e: string) => void) {
 
 // The 6-digit code in six cells: one real field under them, so typing, pasting and the browser's offer all work. Filling
 // the sixth digit sends it. A new code waits out the API's resend time, counted down on its word. `other` is the word
-// beside that (sign-in's Change number); the account page's "Confirm it's you" uses it too, with none yet.
+// beside that (sign-in's Change number); the account page's "Confirm it's you" passes Cancel.
 export function Code({
   wait,
   busy,

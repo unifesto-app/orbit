@@ -217,7 +217,7 @@
 }
 
 .text {
-  width: fit-content; /* its words only, also in a stretched column (the account page's Cancel) */
+  width: fit-content; /* its words only, as the code row's second word (Change number, or the account page's Cancel) */
   padding: 6px 0;
   border: 0;
   background: none;

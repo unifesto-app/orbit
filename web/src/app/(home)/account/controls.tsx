@@ -86,6 +86,8 @@ type Blocker = { kind: "ownsHost"; hostId: string; name: string } | { kind: "onl
 export type Deletion = { deleted: string[]; scrubbed: string[]; kept: string[]; blockers: Blocker[]; dueAt: string | null };
 
 // The app's words for what stops it (app/src/app/account/delete.tsx).
+// The blockers list's id, so a switched-off Delete account says why (one per page).
+const BLOCKERS = "blockers";
 const say = (b: Blocker) => (b.kind === "ownsHost" ? `Archive ${b.name}, the host you started` : "Give Staff to someone else first");
 
 type Stage = { at: "info" } | { at: "sure" } | { at: "fresh"; to: string; wait: number };
@@ -230,7 +232,7 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
         Every device signs out now, and your account is deleted on <span className={own.nowrap}>{on}</span>. Sign in before then
         to keep it.
       </p>
-      {blocked && <List title="Before it can go" items={info.blockers.map(say)} />}
+      {blocked && <List id={BLOCKERS} title="Before it can go" items={info.blockers.map(say)} />}
       <div className={own.lists}>
         <List title="What is deleted" items={info.deleted.map(curly)} className={own.two} />
         <List title="What is wiped from what stays" items={info.scrubbed.map(curly)} className={own.three} />
@@ -244,7 +246,12 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
             <button type="button" className="button" disabled={busy} onClick={() => start(remove)}>
               Yes, delete it
             </button>
-            <button type="button" className={styles.text} disabled={busy} onClick={() => setStage({ at: "info" })}>
+            <button type="button" className={styles.text} disabled={busy} 
+              onClick={() => {
+                setError(null);
+                setStage({ at: "info" });
+              }}
+            >
               Cancel
             </button>
           </div>
@@ -253,7 +260,16 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
         <>
           {alert}
           <div className={own.buttons}>
-            <button type="button" className={`button ${own.off}`} disabled={blocked} onClick={() => setStage({ at: "sure" })}>
+            <button
+              type="button"
+              className={`button ${own.off}`}
+              disabled={blocked}
+              aria-describedby={blocked ? BLOCKERS : undefined}
+              onClick={() => {
+                setError(null);
+                setStage({ at: "sure" });
+              }}
+            >
               Delete account
             </button>
           </div>
@@ -264,9 +280,9 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
 }
 
 // A list's heading over its lines, each on a Lilac dot; `className` sets its columns.
-function List({ title, items, className }: { title: string; items: string[]; className?: string }) {
+function List({ id, title, items, className }: { id?: string; title: string; items: string[]; className?: string }) {
   return (
-    <div className={own.group}>
+    <div id={id} className={own.group}>
       <h3 className={own.sub}>{title}</h3>
       <ul className={className ? `${own.list} ${className}` : own.list}>
         {items.map((x) => (
