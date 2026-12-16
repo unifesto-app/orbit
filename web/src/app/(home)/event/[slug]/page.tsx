@@ -58,10 +58,20 @@ export default function EventScreen({ params }: PageProps<"/event/[slug]">) {
 }
 
 async function EventPage({ params }: { params: PageProps<"/event/[slug]">["params"] }) {
-  const e = await event((await params).slug);
-  // W25 draws this state; until then the message on the band.
-  if (!e) return <Band title="This event can’t load right now" lead="Try again in a minute." />;
+  const slug = (await params).slug;
+  const e = await event(slug);
+  // Couldn't read it (W25, EventDown): the message is the page's h1, and Try again opens the same address.
+  if (!e)
+    return (
+      <Band title="This event can’t load right now" lead="Try again in a minute." className={s.down}>
+        <Link href={`/event/${slug}`} prefetch={false} className={`button ${s.again}`}>
+          Try again
+        </Link>
+      </Band>
+    );
   const status = eventStatus(statusEvent(e), now());
+  // Cancelled or ended (W25): no Save, price or Book, and the sections about going there are left out.
+  const over = status.kind === "cancelled" || status.kind === "ended";
   const more = await weekend(e);
   const paid = e.tiers.some((t) => t.pricePaise > 0);
   // Book while it's open (no waitlist on the web yet): beside Save and Share, and along the bottom on a phone.
@@ -71,7 +81,7 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
   const [lo, hi] = prices.length ? [Math.min(...prices), Math.max(...prices)] : [0, 0];
   const rounds = (
     <>
-      <Save className={`button ${s.round}`} errorClassName={s.line} />
+      {!over && <Save className={`button ${s.round}`} errorClassName={s.line} />}
       <Share title={e.title} path={`/event/${e.slug}`} className={`button ${s.round}`} noteClassName={s.line} />
     </>
   );
@@ -96,16 +106,24 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
             <Fact
               big
               value={timeUp(e.startsAt)}
-              label={`${day(e.startsAt)} · ${oneDay(e.startsAt, e.endsAt) ? `runs ${runtime(e.startsAt, e.endsAt)}` : `until ${day(e.endsAt)}, ${timeUp(e.endsAt)}`}`}
+              label={over ? day(e.startsAt) : `${day(e.startsAt)} · ${oneDay(e.startsAt, e.endsAt) ? `runs ${runtime(e.startsAt, e.endsAt)}` : `until ${day(e.endsAt)}, ${timeUp(e.endsAt)}`}`}
             />
-            <Fact
-              big
-              value={formatPrice(lo)}
-              label={paid ? (hi > lo ? `to ${formatPrice(hi)} · booking fee shown at checkout` : "Booking fee shown at checkout") : undefined}
-            />
+            {!over && (
+              <Fact
+                big
+                value={formatPrice(lo)}
+                label={paid ? (hi > lo ? `to ${formatPrice(hi)} · booking fee shown at checkout` : "Booking fee shown at checkout") : undefined}
+              />
+            )}
             <div className={s.wide}>
               <Fact value={e.place?.venue ?? "Online"} label={e.place?.address} />
             </div>
+            {/* A free event has nothing to refund (plan F51, small call 8) */}
+            {status.kind === "cancelled" && paid && (
+              <div className={s.wide}>
+                <Fact value="Refunded" label="Every ticket, back to how it was paid" />
+              </div>
+            )}
           </div>
           <div className={`${s.rounds} ${s.actions}`}>
             {canBook && (
@@ -118,7 +136,7 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
         </div>
       </section>
 
-      <Body e={e} status={status} />
+      <Body e={e} status={status} over={over} />
 
       {more.length > 0 && (
         <section aria-labelledby="more" className={s.more}>
@@ -156,7 +174,7 @@ function HostName({ e }: { e: PublicEvent }) {
   );
 }
 
-function Body({ e, status }: { e: PublicEvent; status: Status }) {
+function Body({ e, status, over }: { e: PublicEvent; status: Status; over: boolean }) {
   const open = bookAction(status, false).can; // seats left say something only while you can book
   const about = e.about?.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean) ?? [];
   const age = e.minAge && e.category !== "comedy" ? `${e.minAge}+` : null;
@@ -185,7 +203,7 @@ function Body({ e, status }: { e: PublicEvent; status: Status }) {
           </ul>
         </Part>
       )}
-      {e.tiers.length > 0 && (
+      {!over && e.tiers.length > 0 && (
         <Part title="Tickets">
           <ul role="list" className={s.tiers}>
             {e.tiers.map((t) => {
@@ -205,7 +223,7 @@ function Body({ e, status }: { e: PublicEvent; status: Status }) {
           </ul>
         </Part>
       )}
-      {e.place && (
+      {!over && e.place && (
         <Part title="Where">
           <Fact value={e.place.venue} label={e.place.address} />
           <a className={`button ${s.go}`} href={directions(e.place)} target="_blank" rel="noopener noreferrer">
@@ -225,7 +243,7 @@ function Body({ e, status }: { e: PublicEvent; status: Status }) {
           </ul>
         </Part>
       )}
-      {(e.faq.length > 0 || age) && (
+      {!over && (e.faq.length > 0 || age) && (
         <Part title="Good to know">
           <div className={s.know}>
             {age && <Fact value={`${age} only`} label="Bring a photo ID" />}
@@ -238,7 +256,7 @@ function Body({ e, status }: { e: PublicEvent; status: Status }) {
           </div>
         </Part>
       )}
-      {e.terms.length > 0 && (
+      {!over && e.terms.length > 0 && (
         <Part title="Terms & Conditions">
           <div className={r.read}>
             <ul>
