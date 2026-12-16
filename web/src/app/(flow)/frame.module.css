@@ -1,0 +1,55 @@
+/* The plain frame (plan F51 W26; Book and Ticket boards, Take 1, 16 Dec 2026): the corner's control and the slim
+   footer. The header is Home's (shell.module.css). Tokens only. One breakpoint, 768. */
+
+.signIn {
+  min-height: 48px;
+  padding: 0 24px;
+}
+
+.close {
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
+}
+
+.slim {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 96px clamp(20px, 5vw, 64px) 40px;
+  color: var(--orbit-text-2);
+  text-align: center;
+}
+
+.slim nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 28px;
+  font-size: 15px;
+}
+
+/* 44px to tap, the line's own height to the eye */
+.slim a {
+  padding: calc((44px - 1lh) / 2) 0;
+  margin: calc((1lh - 44px) / 2) 0;
+}
+
+.slim p {
+  margin-top: 16px;
+  font-size: 14px;
+}
+
+@media (width < 768px) {
+  .signIn {
+    min-height: 44px;
+  }
+
+  .close {
+    width: 44px;
+    min-height: 44px;
+  }
+
+  .slim {
+    padding: 80px 20px 32px;
+  }
+}
