@@ -59,7 +59,7 @@ async function PersonPage({ params }: { params: PageProps<"/p/[id]">["params"] }
     <>
       <JsonLd p={p} links={links} />
       <Band className={s.band} above={<Mono name={p.name} round className={s.mono} />} title={p.name}>
-        <p className={s.headline}>{p.headline}</p>
+        {p.headline && <p className={s.headline}>{p.headline}</p>}
       </Band>
 
       <section aria-label="Share and links" className={s.acts}>

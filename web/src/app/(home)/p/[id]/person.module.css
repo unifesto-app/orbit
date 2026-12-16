@@ -30,10 +30,12 @@
 .band h1 {
   align-self: end;
   line-height: 1.04;
+  overflow-wrap: anywhere;
 }
 
 .headline {
   align-self: start;
+  overflow-wrap: anywhere;
   margin-top: 12px;
   font-size: 18px;
 }
@@ -135,8 +137,10 @@
 
   /* Up to five links on one line that scrolls, edge to edge; 4px above and below, against an equal negative margin, so
      the focus rings aren't clipped */
+  /* centred, so the 48 links don't stretch to Share's 52 */
   .row {
     flex-wrap: nowrap;
+    align-items: center;
     overflow-x: auto;
     scrollbar-width: none;
     margin: -4px 0;
