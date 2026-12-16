@@ -64,7 +64,7 @@ export function Menu() {
           </NavLink>
         </nav>
         <div className={s.end}>
-          <a href="#app" className={`button ${s.wide}`} onClick={close}>
+          <a href="/#app" className={`button ${s.wide}`} onClick={close}>
             Get the app
           </a>
         </div>
