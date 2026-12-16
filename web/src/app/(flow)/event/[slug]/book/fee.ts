@@ -21,3 +21,7 @@ export function review(o: PayOrder, n: number) {
   const pct = fee !== null ? feePercent(unit, n, fee) : null;
   return { price, fee, total: o.amountPaise, unit, pct: pct !== null && price * pct === fee! * 100 ? pct : null };
 }
+
+/** Book on one page (plan F51 W28): only when every ticket type is free, so there's no money to review. A paid event
+ * with a free type keeps both steps (call 11), and so does a fee-included one (its prices are still above 0). */
+export const onePage = (tiers: { pricePaise: number }[]) => tiers.length > 0 && tiers.every((t) => t.pricePaise === 0);

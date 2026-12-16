@@ -323,6 +323,15 @@ button.step:disabled {
   height: 160px;
 }
 
+/* Free events on one page (W28): no rail above, and who's booking under the tickets */
+.grid.flat {
+  margin-top: 0;
+}
+
+.who {
+  margin-top: 48px;
+}
+
 /* Tablets: the column under the steps, no longer sticky */
 @media (768px <= width < 1024px) {
   .grid {
@@ -411,6 +420,19 @@ button.step:disabled {
 
   .picking,
   .col .cta {
+    display: none;
+  }
+
+  .who {
+    margin-top: 40px;
+  }
+
+  /* One page: the bar says Free and holds Register, so the column keeps only the terms */
+  .col.one {
+    margin-top: 16px;
+  }
+
+  .one > :not(.terms) {
     display: none;
   }
 

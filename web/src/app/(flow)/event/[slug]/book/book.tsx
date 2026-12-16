@@ -10,7 +10,7 @@ import { Icon } from "../../../../icons";
 import { barGo, BuyBar } from "../../../../(home)/detail";
 import { check, order, register, verify } from "./actions";
 import s from "./book.module.css";
-import { review } from "./fee";
+import { onePage, review } from "./fee";
 import { CONFIRMING, type Next } from "./next";
 
 // Book's two steps, Tickets then Review (plan F51 W27; Book boards, Take 1, 16 Dec 2026), on the step rail, with the
@@ -18,7 +18,8 @@ import { CONFIRMING, type Next } from "./next";
 // tickets with their maths, the booking fee with its % (fee.ts), the total, and Pay for that total. One ticket type a
 // booking, as the API books: a + on another type moves the pick there. A paid pick's order is made on Continue, so
 // Review shows the fee and total before Pay opens Razorpay's checkout on it; the API's word on the payment decides
-// what comes next (next.ts). Free ones book on Register. Either way the ticket's own page opens, /t/<link>.
+// what comes next (next.ts). Free ones book on Register. Either way the ticket's own page opens, /t/<link>. When every
+// type is free (W28, BookFree boards) there's no money to review: one page, no rail, and Register books at once.
 
 // `at`: the time a type's sales open, after its line in .num ("Opens Fri 11 Dec, 10 AM").
 export type Tier = { id: string; name: string; line: string; at?: string; pricePaise: number; max: number; off: boolean };
@@ -43,6 +44,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
   const tier = p.tiers.find((t) => t.id === pick?.id);
   const n = pick?.n ?? 0;
   const free = tier?.pricePaise === 0;
+  const one = onePage(p.tiers);
 
   // What an action answered: the ticket, Review's order, a line to say, or a wait. `paid`: Razorpay said the money
   // went, so if Orbit can't be reached it's a wait (Check again), never Pay again.
@@ -85,7 +87,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
 
   const go = () => {
     if (!pick || busy || wait) return;
-    if (step === "tickets") return free ? setStep("review") : void act(() => order(p.eventId, pick.id, pick.n));
+    if (step === "tickets" && !one) return free ? setStep("review") : void act(() => order(p.eventId, pick.id, pick.n));
     if (free) return void act(() => register(p.eventId, pick.id, pick.n));
     if (!paying) return;
     if (!window.Razorpay) return setSay({ text: "Razorpay’s checkout hasn’t loaded. Check your connection and try again." });
@@ -124,6 +126,18 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
     if (shown.current !== step) col.current?.querySelector("button")?.focus();
     shown.current = step;
   }, [step]);
+  // Who's booking: on Review, or under the tickets on one page.
+  const who = (
+    <li className={s.fact}>
+      <span className={s.name}>{p.me.name ?? "You"}</span>
+      <span className={s.line}>
+        Booking as you{p.me.email || p.me.phone ? ` · ${p.me.email ?? p.me.phone}` : ""} ·{" "}
+        <Link href="/account" prefetch={false} className={s.u}>
+          Not you?
+        </Link>
+      </span>
+    </li>
+  );
   const button = (className: string, label: React.ReactNode) =>
     wait ? (
       <button type="button" className={`button ${className}`} disabled={busy} onClick={() => wait.orderId && void act(() => check(wait.orderId!, false), true)}>
@@ -137,25 +151,27 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
 
   return (
     <div className={s.bk}>
-      {!free && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
+      {!one && !free && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
       {/* Explore's When rail as the two steps: the one you're on carries the Lilac bar. Review can go back, unless a
           payment is being confirmed. */}
-      <nav className={s.rail} aria-label="Booking steps">
-        {step === "review" && !wait ? (
-          <button type="button" className={s.step} disabled={busy} onClick={back}>
-            <Step n={1} name="Tickets" />
-          </button>
-        ) : (
-          <span className={step === "tickets" ? `${s.step} ${s.on}` : s.step} aria-current={step === "tickets" ? "step" : undefined}>
-            <Step n={1} name="Tickets" />
+      {!one && (
+        <nav className={s.rail} aria-label="Booking steps">
+          {step === "review" && !wait ? (
+            <button type="button" className={s.step} disabled={busy} onClick={back}>
+              <Step n={1} name="Tickets" />
+            </button>
+          ) : (
+            <span className={step === "tickets" ? `${s.step} ${s.on}` : s.step} aria-current={step === "tickets" ? "step" : undefined}>
+              <Step n={1} name="Tickets" />
+            </span>
+          )}
+          <span className={step === "review" ? `${s.step} ${s.on}` : s.step} aria-current={step === "review" ? "step" : undefined}>
+            <Step n={2} name="Review" />
           </span>
-        )}
-        <span className={step === "review" ? `${s.step} ${s.on}` : s.step} aria-current={step === "review" ? "step" : undefined}>
-          <Step n={2} name="Review" />
-        </span>
-      </nav>
+        </nav>
+      )}
 
-      <div className={s.grid}>
+      <div className={one ? `${s.grid} ${s.flat}` : s.grid}>
         <div className={s.main}>
           {step === "tickets" ? (
             <section aria-label="Tickets">
@@ -193,7 +209,8 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
                   );
                 })}
               </ul>
-              <p className={s.note}>One ticket type a booking, up to 10. One QR lets everyone in.</p>
+              <p className={s.note}>{one && p.tiers.length === 1 ? "Up to 10. One QR lets everyone in." : "One ticket type a booking, up to 10. One QR lets everyone in."}</p>
+              {one && <ul className={`${s.list} ${s.who}`}>{who}</ul>}
             </section>
           ) : (
             <section aria-label="Your booking">
@@ -204,15 +221,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
                   </span>
                   <span className={s.line}>{n === 1 ? "One QR gets you in" : n === 2 ? "One QR lets both of you in" : `One QR lets all ${n} of you in`}</span>
                 </li>
-                <li className={s.fact}>
-                  <span className={s.name}>{p.me.name ?? "You"}</span>
-                  <span className={s.line}>
-                    Booking as you{p.me.email || p.me.phone ? ` · ${p.me.email ?? p.me.phone}` : ""} ·{" "}
-                    <Link href="/account" prefetch={false} className={s.u}>
-                      Not you?
-                    </Link>
-                  </span>
-                </li>
+                {who}
               </ul>
             </section>
           )}
@@ -231,8 +240,19 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
           )}
         </div>
 
-        <aside ref={col} className={step === "tickets" ? `${s.col} ${s.picking}` : s.col} aria-label="Your order">
-          {step === "tickets" ? (
+        <aside ref={col} className={one ? `${s.col} ${s.one}` : step === "tickets" ? `${s.col} ${s.picking}` : s.col} aria-label="Your order">
+          {one ? (
+            <>
+              <div className={pick ? `num ${s.big}` : `num ${s.big} ${s.mute}`}>Free</div>
+              <p className={s.sub}>{pick ? count : "Pick a ticket"}</p>
+              {button(s.cta, "Register")}
+              {!wait && (
+                <p className={s.terms}>
+                  By registering you agree to Orbit’s <Link href="/terms">Terms</Link>.
+                </p>
+              )}
+            </>
+          ) : step === "tickets" ? (
             <>
               <div className={pick ? `num ${s.big}` : `num ${s.big} ${s.mute}`}>{pick ? formatPrice(price) : "₹0"}</div>
               <p className={s.sub}>{pick ? `${count}${free ? "" : " · fee at Review"}` : "Pick a ticket"}</p>
@@ -267,9 +287,9 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
 
       <BuyBar
         region="Order total"
-        price={step === "review" ? formatPrice(total) : pick ? formatPrice(price) : <span className={s.mute}>₹0</span>}
+        price={step === "review" ? formatPrice(total) : pick ? formatPrice(price) : <span className={s.mute}>{one ? "Free" : "₹0"}</span>}
         when={step === "review" ? `Total · ${count}` : pick ? `${count}${free ? "" : " · fee at Review"}` : "Pick a ticket"}
-        act={button(barGo, step === "tickets" ? "Continue" : free ? "Register" : "Pay")}
+        act={button(barGo, one || (step === "review" && free) ? "Register" : step === "tickets" ? "Continue" : "Pay")}
       />
     </div>
   );

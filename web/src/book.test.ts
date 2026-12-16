@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { feeTerms, type PayOrder, PAYMENT_STATUSES, refundSays, type Verified } from "@orbit/contract";
-import { feePercent, review } from "./app/(flow)/event/[slug]/book/fee.ts";
+import { feePercent, onePage, review } from "./app/(flow)/event/[slug]/book/fee.ts";
 import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, reopen, SIGNED_OUT } from "./app/(flow)/event/[slug]/book/next.ts";
 
 // Book's rules for money (app/(flow)/event/[slug]/book/next.ts): once Razorpay has said paid, Pay never opens again but
@@ -78,4 +78,13 @@ test("Review's statement adds up to the amount Razorpay is asked for", () => {
   assert.equal(r.fee, 1490);
   assert.equal(r.pct, null);
   assert.equal(r.total, 49500 + 1490);
+});
+
+test("only an event whose every ticket type is free books on one page", () => {
+  const t = (pricePaise: number) => ({ pricePaise });
+  assert.equal(onePage([t(0)]), true);
+  assert.equal(onePage([t(0), t(0)]), true);
+  assert.equal(onePage([t(29900)]), false); // paid, fee on top or included (the price is above 0 either way): two steps
+  assert.equal(onePage([t(29900), t(0)]), false); // paid with a free type: two steps (call 11)
+  assert.equal(onePage([]), false);
 });
