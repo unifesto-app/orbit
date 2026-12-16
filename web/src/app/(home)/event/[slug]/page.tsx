@@ -7,7 +7,7 @@ import { dateParts, day, directions, festDays, oneDay, priceRange, runtime, time
 import { Icon, Verified } from "../../../icons";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import { Band } from "../../band";
-import { BuyBar, Disc, Fact, Part } from "../../detail";
+import { BuyBar, Disc, Down, Fact, Part } from "../../detail";
 import r from "../../reading.module.css";
 import { Figures } from "../../figures";
 import { Card } from "../../week";
@@ -62,14 +62,7 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
   const slug = (await params).slug;
   const e = await event(slug);
   // Couldn't read it (W25, EventDown): the message is the page's h1, and Try again opens the same address.
-  if (!e)
-    return (
-      <Band title="This event can’t load right now" lead="Try again in a minute." className={s.down}>
-        <Link href={`/event/${slug}`} prefetch={false} className={`button ${s.again}`}>
-          Try again
-        </Link>
-      </Band>
-    );
+  if (!e) return <Down title="This event can’t load right now" lead="Try again in a minute." href={`/event/${slug}`} label="Try again" />;
   const status = eventStatus(statusEvent(e), now());
   // Cancelled or ended (W25): no Save, price or Book, and the sections about going there are left out.
   const over = status.kind === "cancelled" || status.kind === "ended";
