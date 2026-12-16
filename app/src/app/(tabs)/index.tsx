@@ -27,12 +27,11 @@ import { OrbitSays } from '../../orbitSays';
 import { refreshPlace, usePlace } from '../../place';
 import { hasRoom } from '../../rooms';
 import { promoteOne } from '../../labels';
-import { EventRow, Failed, HostRow, isPromoted, loveIt, Monogram, Poster, SEAT, SeatCard, Section, StatusLine, Waiting } from '../../rows';
+import { EventRow, Failed, Figures, HostRow, isPromoted, loveIt, Monogram, Poster, SEAT, SeatCard, Section, StatusLine, Waiting } from '../../rows';
 import { bookAction, eventStatus } from '../../status';
 import { api, needsAccount, setFollowing, setInterests, skipInterests, useLoved, useTickets, useTicketsOnFocus, useViewer } from '../../session';
 import { thanksOf } from '../../tickets';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
-import { withFigures } from '../../figures';
 import { around, color, figures, font, radius, rim, space, stoneAt } from '../../theme';
 
 const HEADER = 44;
@@ -149,7 +148,7 @@ export default function Home() {
       {ticketsAction && (
         <Pressable onPress={ticketsAction.onPress} accessibilityRole="button" hitSlop={10} style={styles.stackToggle}>
           <Glass style={styles.stackToggleGlass} tint={DARK_TINT}>
-            <Text style={styles.stackToggleText}>{withFigures(ticketsAction.label)}</Text>
+            <Text style={styles.stackToggleText}><Figures text={ticketsAction.label} /></Text>
           </Glass>
         </Pressable>
       )}

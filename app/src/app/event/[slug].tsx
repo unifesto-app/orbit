@@ -32,6 +32,7 @@ import {
   BackBar,
   copyLink,
   FaceWash,
+  Figures,
   FollowRow,
   LoveButton,
   loveIt,
@@ -49,7 +50,6 @@ import {
 import { addToList, needsAccount, setInterested, useInterested, useLetIn, useLoved, useSaved, useInterestsStatus, useTicketsOnFocus, useViewer } from '../../session';
 import { bookAction, eventStatus, seatsLine } from '../../status';
 import { useEvent } from '../../useEvent';
-import { withFigures } from '../../figures';
 import { around, color, figures, font, radius, space } from '../../theme';
 
 // When and where glows very faintly from the bottom centre in the poster's own colour (owner, 15 Nov 2026: "add very
@@ -130,8 +130,7 @@ function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; 
           <View style={styles.status}>
             <StatusDot tone={status.tone} />
             <Text style={styles.statusText}>
-              {status.label}
-              {seats && <>{status.label ? ' · ' : ''}{withFigures(seats)}</>}
+              <Figures text={[status.label, seats].filter(Boolean).join(' · ')} />
             </Text>
           </View>
         </View>
@@ -228,7 +227,12 @@ function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; 
             its button as on Home and Search. */}
         <Section top={SECTION} title="Hosted by" />
         <View style={styles.hostedBy}>
-          <FollowRow host={host} line={[host.kind, followersLine(host.followers)].filter(Boolean).join(' · ')} onPress={openHost} />
+          <FollowRow
+            host={host}
+            line={[host.kind, followersLine(host.followers)].filter(Boolean).join(' · ')}
+            shown={<Figures text={[host.kind, followersLine(host.followers)].filter(Boolean).join(' · ')} />}
+            onPress={openHost}
+          />
         </View>
       </ScrollView>
 
@@ -237,7 +241,7 @@ function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; 
           dark
           price={formatPrice(price.paise)}
           from={price.from}
-          note={booked ? undefined : seats && withFigures(seats)}
+          note={booked ? undefined : seats && <Figures text={seats} />}
           action={booked ? 'View ticket' : book.label}
           // A booking opens its ticket (src/app/ticket/[id].tsx, keyed by booking id). Signed out, Book and Register open
           // the sign-in sheet over this page and come back to it (Booking doc, step 2).

@@ -35,9 +35,8 @@ import { events, hosts, now } from '../../mock';
 import { OrbitSays } from '../../orbitSays';
 import { showNote } from '../../note';
 import { offerPush, PushAsk } from '../../push';
-import { BackBar, copyLink, EventRow, Failed, Glow, MenuButton, Monogram, NotFound, reportIt, SECTION, Section, shareLink, Tag, TOP, Verified, Waiting } from '../../rows';
+import { BackBar, copyLink, EventRow, Failed, Figures, Glow, MenuButton, Monogram, NotFound, reportIt, SECTION, Section, shareLink, Tag, TOP, Verified, Waiting } from '../../rows';
 import { api, followedHere, needsAccount, setFollowing, setHostOff, useFollowing, useHostOff, useMe, useSignedIn } from '../../session';
-import { withFigures } from '../../figures';
 import { around, color, figures, font, radius, rim, space } from '../../theme';
 
 const LOGO = 80;
@@ -92,7 +91,7 @@ function MockHost({ host }: { host: Host }) {
           </View>
           <Text style={styles.meta}>
             {[host.kind, host.area].filter(Boolean).join(' · ')}
-            {followers && <>{host.kind || host.area ? ' · ' : ''}{withFigures(followers)}</>}
+            {followers && <>{host.kind || host.area ? ' · ' : ''}<Figures text={followers} /></>}
           </Text>
           {!host.verified && (
             <View style={styles.badges}>
@@ -179,13 +178,13 @@ function VenueFacts({ venue }: { venue: Venue }) {
       <View style={styles.stations}>
         {venue.stations.map((s) => (
           <FactCard key={s.name}>
-            <Fact label={withFigures(countLine(s))} value={s.name} note={s.note} />
+            <Fact label={<Figures text={countLine(s)} />} value={s.name} note={s.note} />
             <Fact
               label="An hour"
               value={<Text style={styles.num}>{formatPrice(s.pricePaise)}</Text>}
-              note={s.offPeak && withFigures(`${formatPrice(s.offPeak.pricePaise)} ${s.offPeak.when}`)}
+              note={s.offPeak && <Figures text={`${formatPrice(s.offPeak.pricePaise)} ${s.offPeak.when}`} />}
             />
-            {s.coopPaise && <Fact label="Two playing" value={withFigures(`${formatPrice(s.coopPaise)} an hour`)} />}
+            {s.coopPaise && <Fact label="Two playing" value={<Figures text={`${formatPrice(s.coopPaise)} an hour`} />} />}
             {s.games && <Fact label="Games" value={s.games} />}
           </FactCard>
         ))}
@@ -193,7 +192,7 @@ function VenueFacts({ venue }: { venue: Venue }) {
       <Text style={[styles.prose, styles.rule]}>{startsLine(venue)}</Text>
       <Section top={SECTION} title="Hours and place" />
       <FactCard>
-        <Fact label="Open" value={withFigures(venue.hours)} />
+        <Fact label="Open" value={<Figures text={venue.hours} />} />
         <Fact label="Where" value={venue.address} />
       </FactCard>
     </>
@@ -261,7 +260,7 @@ function LiveHost({ slug }: { slug: string }) {
           </View>
           <Text style={styles.meta}>
             {[kindLabel(h.kind), h.city].filter(Boolean).join(' · ')}
-            {followers && <>{kindLabel(h.kind) || h.city ? ' · ' : ''}{withFigures(followers)}</>}
+            {followers && <>{kindLabel(h.kind) || h.city ? ' · ' : ''}<Figures text={followers} /></>}
           </Text>
           {/* A club names the host it's part of, such as its college (Discover doc). */}
           {h.parent && (
@@ -335,7 +334,7 @@ function LiveHost({ slug }: { slug: string }) {
           dark
           price={perHour(book.fromPaise)}
           from
-          note={book.next !== null ? withFigures(`Next free ${timeLabel(book.next)}`) : 'Nothing free today'}
+          note={book.next !== null ? <Figures text={`Next free ${timeLabel(book.next)}`} /> : 'Nothing free today'}
           action="Book a slot"
           onAction={() => needsAccount(() => router.push({ pathname: '/slot/[venue]', params: { venue: h.id, name: h.name } }))}
           onHeight={setBar}

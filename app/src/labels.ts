@@ -37,6 +37,16 @@ export function promoteOne<E>(events: readonly E[], isPromoted: (e: E) => boolea
   return i <= 0 ? [...events] : [events[i]!, ...events.slice(0, i), ...events.slice(i + 1)];
 }
 
-// A line's numbers apart from its words, for setting them in figures: odd indexes are the numbers ("3", "7:12 PM"),
-// even ones the words between. "3 of 4 in · 7:12 PM" → ['', '3', ' of ', '4', ' in · ', '7:12 PM', ''].
-export const figureRuns = (text: string) => text.split(/(\d[\d,:.]*(?: [AP]M)?)/);
+// A line's numbers apart from its words, for setting them in figures: odd indexes are the numbers ("3", "7:12 PM",
+// "₹900", "Sat 21 Nov"), even ones the words between. "3 of 4 in · 7:12 PM" → ['', '3', ' of ', '4', ' in · ', '7:12 PM', ''].
+// A date is one run, its weekday and month included (owner, 16 Dec 2026). A digit inside a word ("PS5", "7pm") stays a
+// word. `count` sets only the first few: Search's line ends in what was typed.
+const WEEKDAY = '(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)';
+const MONTH = '(?:Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sept?|Oct|Nov|Dec)';
+const DATE = `(?:${WEEKDAY},? )?\\d{1,2} ${MONTH}(?: \\d{4})?`;
+const NUMBER = '₹?\\d(?:[\\d,:.]*\\d)?(?: [AP]M)?%?';
+const RUN = new RegExp(`((?<![A-Za-z\\d])(?:${DATE}|${NUMBER})(?![A-Za-z\\d]))`);
+export function figureRuns(text: string, count = Infinity): string[] {
+  const runs = text.split(RUN);
+  return runs.length <= 2 * count + 1 ? runs : [...runs.slice(0, 2 * count), runs.slice(2 * count).join('')];
+}
