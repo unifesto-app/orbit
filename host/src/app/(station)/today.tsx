@@ -20,14 +20,11 @@ import { PushAsk } from '../../push';
 import { blank } from '../../station/live';
 import { useStation, useToday } from '../../station/state';
 import { LOST_SEAT, notSetUp } from '../../station/venue';
-import { Head, Pill, Round, Section } from '../../station/ui';
+import { figs, Head, Pill, Round, Section } from '../../station/ui';
 import { first, range, units, what } from '../../station/words';
 
 const HATCH = require('../../../assets/tabs/hatch.png');
 const SOON = 2 * 60 * MIN; // Next up looks this far ahead
-// A short line's times ("7:15 PM", "6:00", "2 AM") and counts in figures; the words keep the line's face.
-const FIG = /(\d{1,2}:\d{2}(?: [AP]M)?|\d{1,2} [AP]M|\d+)/;
-const figs = (line: string) => line.split(FIG).map((p, i) => (i % 2 ? <Text key={i} style={styles.num}>{p}</Text> : p));
 
 // The day is the API's: fetched again every 30 seconds while Today is open, when the app comes back to the front, and on
 // a pull.
@@ -93,7 +90,7 @@ function Day({ trouble, refresh }: { trouble: string | null; refresh?: ReactElem
   const when = closed ? 'closed today' : h.state === 'before' ? `opens at ${hourWord(v.open[0])}` : h.state === 'open' ? `open till ${hourWord(v.open[1])}` : `closed at ${hourWord(v.open[1])}`;
   return (
     <ScrollView style={styles.page} contentContainerStyle={{ paddingBottom: insets.bottom + space.big }} onScroll={onScroll} scrollEventThrottle={16} refreshControl={refresh}>
-      <Head venue={v} title="Today" line={`${dayLabel(h.day)} · ${when}`} />
+      <Head venue={v} title="Today" line={<><Text style={styles.num}>{dayLabel(h.day)}</Text> · {figs(when)}</>} />
       <PushAsk />
       {/* The last good day stays on screen under what went wrong. */}
       {trouble && <OrbitSays text={trouble} />}
@@ -220,14 +217,25 @@ function TypeCard({ t }: { t: StationType }) {
   const readAt = sel ?? (open ? now : at[0]);
   const r = taken(claims, t, readAt);
   const parts = [r.booking && `${r.booking} booked`, r.walkin && `${r.walkin} walk-in${r.walkin > 1 ? 's' : ''}`, r.block && `${r.block} blocked`, `${r.free} free`].filter(Boolean).join(' · ');
-  const head = !open ? units(t, t.count) : t.count === 1 ? (here.free ? 'Free now' : here.block ? 'Blocked now' : 'In use now') : `${here.free} of ${units(t, t.count)} free now`;
+  // By hand, not figs(): the unit is the host's word ("PS5").
+  const head = !open ? (
+    <>
+      <Text style={styles.num}>{t.count}</Text> {t.count === 1 ? t.unit[0] : t.unit[1]}
+    </>
+  ) : t.count === 1 ? (
+    here.free ? 'Free now' : here.block ? 'Blocked now' : 'In use now'
+  ) : (
+    <>
+      <Text style={styles.num}>{here.free}</Text> of <Text style={styles.num}>{t.count}</Text> {t.unit[1]} free now
+    </>
+  );
   const ticks = [];
   for (let hr = v.open[0]; hr < v.open[1]; hr += 3) ticks.push(hr);
   return (
     <View style={styles.card}>
       <View style={styles.chead}>
         <Text style={styles.ctitle}>{t.name}</Text>
-        <Text style={styles.cnow}>{figs(head)}</Text>
+        <Text style={styles.cnow}>{head}</Text>
       </View>
       <View style={styles.strip} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         {at.map((s) => {

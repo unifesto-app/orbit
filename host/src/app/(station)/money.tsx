@@ -12,7 +12,7 @@ import { OrbitSays } from '@orbit/mobile/orbitSays';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { type Href, router } from 'expo-router';
-import { useRef } from 'react';
+import { type ReactNode, useRef } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -56,8 +56,8 @@ export default function Money() {
   let ask;
   if (!b || !account) ask = null;
   else if (account.state !== 'verified') ask = <Pill wide disabled label="Ask once your account is verified" />;
-  else if (b.nextAskAt) ask = <Pill wide disabled label={`Next ask from ${dayLabel(at(b.nextAskAt))}`} />;
-  else if (b.availablePaise > 0) ask = <Pill wide label={`Request ${rupees(b.availablePaise)}`} onPress={() => open({ pathname: '/payout', params: { hostId, name: v.name } })} />;
+  else if (b.nextAskAt) ask = <Pill wide disabled label={<>Next ask from <Text style={styles.num}>{dayLabel(at(b.nextAskAt))}</Text></>} spoken={`Next ask from ${dayLabel(at(b.nextAskAt))}`} />;
+  else if (b.availablePaise > 0) ask = <Pill wide label={<>Request <Text style={styles.num}>{rupees(b.availablePaise)}</Text></>} spoken={`Request ${rupees(b.availablePaise)}`} onPress={() => open({ pathname: '/payout', params: { hostId, name: v.name } })} />;
   else ask = <Pill wide disabled label="Nothing to ask for yet" />;
 
   return (
@@ -106,14 +106,14 @@ export default function Money() {
 
           <Section title="The numbers" aside="All time" />
           <View style={styles.card}>
-            <Row label="Ticket sales" value={rupees(b?.salesPaise ?? 0)} note={`${b?.bookings ?? 0} booking${b?.bookings === 1 ? '' : 's'}`} first />
+            <Row label="Ticket sales" value={rupees(b?.salesPaise ?? 0)} note={<><Text style={styles.num}>{b?.bookings ?? 0}</Text> booking{b?.bookings === 1 ? '' : 's'}</>} first />
             <Row label="Commission" value={minus(b?.commissionPaise ?? 0)} />
             <Row label="Buyer fee you included" value={minus(b?.includedPaise ?? 0)} note={m.feeIncluded ? undefined : 'Buyers pay it on top'} />
             <Row label="Refunded" value={minus(b?.refundedPaise ?? 0)} />
             <Row label="Your earnings" value={rupees(b?.earningsPaise ?? 0)} total />
             <Text style={styles.split}>SO FAR</Text>
             <Row label="Paid out" value={rupees(b?.paidOutPaise ?? 0)} first />
-            <Row label="Available" value={rupees(b?.availablePaise ?? 0)} note={b?.requestedPaise ? `Less ${rupees(b.requestedPaise)} asked for` : undefined} />
+            <Row label="Available" value={rupees(b?.availablePaise ?? 0)} note={b?.requestedPaise ? <>Less <Text style={styles.num}>{rupees(b.requestedPaise)}</Text> asked for</> : undefined} />
           </View>
 
           <Section title="Payouts" />
@@ -173,7 +173,7 @@ export default function Money() {
   );
 }
 
-function Row({ label, value, note, total, first }: { label: string; value: string; note?: string; total?: boolean; first?: boolean }) {
+function Row({ label, value, note, total, first }: { label: string; value: string; note?: ReactNode; total?: boolean; first?: boolean }) {
   return (
     <View style={[styles.nrow, !first && styles.rule]}>
       <View style={styles.grow}>

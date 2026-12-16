@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type Claim, HOUR, MIN, admit, admitTo, byCode, dayLabel, door, freeOne, hourWord, hours, openingDay, outside, scan, seenRecently, steps, stranded, taken, timeLabel, walkIn, walkInStart } from './day.ts';
+import { type Claim, HOUR, MIN, admit, admitTo, byCode, FIG, dayLabel, door, freeOne, hourWord, hours, openingDay, outside, scan, seenRecently, steps, stranded, taken, timeLabel, walkIn, walkInStart } from './day.ts';
 import { mockDay, venues } from './fixtures.ts';
 
 const [cafe, turf] = venues;
@@ -211,4 +211,20 @@ test('fewer stations or shorter hours are refused while bookings stand in the wa
   assert.deepEqual(outside(claims, day, null, now).map((c) => c.id), ['a', 'b', 'c']);
   const late: Claim[] = [{ id: 'n', type: 'pc', kind: 'booking', count: 1, start: at(25), end: at(26) }];
   assert.deepEqual(outside(late, day, [11, 25], now).map((c) => c.id), ['n']);
+});
+
+test('FIG: the numbers in a line Station builds, rupees whole and AM or PM with its time', () => {
+  const nums = (line: string) => line.split(FIG).filter((_, i) => i % 2);
+  assert.deepEqual(nums('Request ₹1,23,456.50'), ['₹1,23,456.50']);
+  assert.deepEqual(nums('Less ₹1,200 asked for'), ['₹1,200']);
+  assert.deepEqual(nums('6:00 to 7:00 PM'), ['6:00', '7:00 PM']);
+  assert.deepEqual(nums('opens at 11 AM'), ['11 AM']);
+  assert.deepEqual(nums('closed at midnight'), []);
+  assert.deepEqual(nums('2 booked · 1 walk-in · 3 free'), ['2', '1', '3']);
+  assert.deepEqual(nums('1 of 2 in · since 7:30 PM'), ['1', '2', '7:30 PM']);
+  assert.deepEqual(nums('Paying… · 7 min left'), ['7']);
+  // Why it never gets a name: a station called "PS5" loses its 5 to figures. Names are nested by hand.
+  assert.deepEqual(nums('3 PS5s free now'), ['3', '5']);
+  // The words between come back as they were.
+  assert.equal('6:00 to 7:00 PM'.split(FIG).join(''), '6:00 to 7:00 PM');
 });
