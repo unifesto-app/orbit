@@ -59,7 +59,7 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 export type Verified = { status: PaymentStatus | "confirming" | "pending"; bookingId: string | null; reason?: string };
 
 /** Why a payment went back with no ticket (settle's reason, api/src/payments/routes.ts), in a short true line: the app's
- * booking sheet and the web's Book say the same. */
+ * booking sheet says it. The web's Book says refundWhy's sentence, with the amount above it. */
 export function refundSays(reason?: string): string {
   switch (reason) {
     case "fewLeft":
@@ -78,6 +78,29 @@ export function refundSays(reason?: string): string {
       return "That’s more tickets than one person can book. We’ve refunded you in full.";
     default:
       return "We couldn’t give you this ticket, so we’ve refunded you in full.";
+  }
+}
+
+/** The same reason as refundSays, the sentence alone: the web's Book puts the amount above it and when the bank shows
+ * it after (plan F51 W30). */
+export function refundWhy(reason?: string): string {
+  switch (reason) {
+    case "fewLeft":
+      return "That sold out while you were paying.";
+    case "booked":
+      return "You already have this ticket.";
+    case "cancelled":
+      return "This event was cancelled.";
+    case "ended":
+      return "This event has ended.";
+    case "closed":
+      return "Booking closed while you were paying.";
+    case "notOpen":
+      return "Booking isn’t open yet.";
+    case "tooMany":
+      return "That’s more tickets than one person can book.";
+    default:
+      return "We couldn’t give you this ticket.";
   }
 }
 

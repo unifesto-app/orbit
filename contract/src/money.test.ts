@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { feeTerms, formatPrice } from "./money.ts";
+import { feeTerms, formatPrice, refundSays, refundWhy } from "./money.ts";
 
 test("formatPrice", () => {
   assert.equal(formatPrice(0), "Free");
@@ -26,4 +26,38 @@ test("feeTerms: 3+2 and 5+0, on top and included, rounding half up per seat", ()
   assert.deepEqual([d.buyerFeePaise, d.commissionPaise, d.pricePaise, d.amountPaise], [6, 3, 150, 156]);
   // Float drift: 0.29 × 300 bps would be 0.87 in floats; integers give the exact 87/100 → 1 paisa.
   assert.equal(feeTerms(29, 1, "3+2", false).buyerFeePaise, 1);
+});
+
+// The phone app shows refundSays as it is (app/src/pay.ts), so its eight lines are pinned here; the web's Book says the
+// reason alone, refundWhy (plan F51 W30), which must stay the same reason as refundSays's line.
+test("refundSays and refundWhy: one reason each, in the same words", () => {
+  const says = {
+    fewLeft: "That sold out while you were paying. We’ve refunded you in full.",
+    booked: "You already have this ticket. We’ve refunded this payment in full.",
+    cancelled: "This event was cancelled. We’ve refunded you in full.",
+    ended: "This event has ended. We’ve refunded you in full.",
+    closed: "Booking closed while you were paying. We’ve refunded you in full.",
+    notOpen: "Booking isn’t open yet. We’ve refunded you in full.",
+    tooMany: "That’s more tickets than one person can book. We’ve refunded you in full.",
+    other: "We couldn’t give you this ticket, so we’ve refunded you in full.",
+  };
+  const why = {
+    fewLeft: "That sold out while you were paying.",
+    booked: "You already have this ticket.",
+    cancelled: "This event was cancelled.",
+    ended: "This event has ended.",
+    closed: "Booking closed while you were paying.",
+    notOpen: "Booking isn’t open yet.",
+    tooMany: "That’s more tickets than one person can book.",
+    other: "We couldn’t give you this ticket.",
+  };
+  for (const [reason, line] of Object.entries(says)) {
+    assert.equal(refundSays(reason), line, reason);
+    assert.equal(refundWhy(reason), why[reason as keyof typeof why], reason);
+    assert.ok(line.startsWith(refundWhy(reason).slice(0, -1)), reason); // the same sentence, less its full stop
+  }
+  for (const none of [undefined, "", "seatCheck"]) {
+    assert.equal(refundSays(none), says.other);
+    assert.equal(refundWhy(none), why.other);
+  }
 });

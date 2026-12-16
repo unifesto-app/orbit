@@ -8,10 +8,10 @@ import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../../../icons";
 import { barGo, BuyBar } from "../../../../(home)/detail";
-import { check, order, register, verify } from "./actions";
+import { check, fresh, order, register, verify } from "./actions";
 import s from "./book.module.css";
 import { onePage, review } from "./fee";
-import { CONFIRMING, type Next, type Said } from "./next";
+import { CONFIRMING, type Next, type Said, waitOn } from "./next";
 
 // Book's two steps, Tickets then Review (plan F51 W27; Book boards, Take 1, 16 Dec 2026), on the step rail, with the
 // order in a column beside them, or along the bottom on a phone. Review's column is a statement that adds up: the
@@ -19,7 +19,9 @@ import { CONFIRMING, type Next, type Said } from "./next";
 // booking, as the API books: a + on another type moves the pick there. A paid pick's order is made on Continue, so
 // Review shows the fee and total before Pay opens Razorpay's checkout on it; the API's word on the payment decides
 // what comes next (next.ts). Free ones book on Register. Either way the ticket's own page opens, /t/<link>. When every
-// type is free (W28, BookFree boards) there's no money to review: one page, no rail, and Register books at once.
+// type is free (W28, BookFree boards) there's no money to review: one page, no rail, and Register books at once. When
+// an order ends with nothing booked (W30, BookRefunded boards), it's back to Tickets with nothing picked, the types read
+// again, and the line saying what happened to the money.
 
 // `at`: the time a type's sales open, after its line in .num ("Opens Fri 11 Dec, 10 AM").
 export type Tier = { id: string; name: string; line: string; at?: string; pricePaise: number; max: number; off: boolean };
@@ -31,20 +33,21 @@ declare global {
   }
 }
 
-export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me }) {
+export function Book(p: { eventId: string; slug: string; title: string; tiers: Tier[]; me: Me }) {
   const router = useRouter();
   const path = usePathname();
-  const first = p.tiers.find((t) => !t.off);
+  const [tiers, setTiers] = useState(p.tiers); // read again when an order ends with nothing booked (actions.ts fresh)
+  const first = tiers.find((t) => !t.off);
   const [pick, setPick] = useState(first ? { id: first.id, n: 1 } : null);
   const [step, setStep] = useState<"tickets" | "review">("tickets");
   const [paying, setPaying] = useState<PayOrder | null>(null); // Review's order, for a paid pick
   const [say, setSay] = useState<{ text: Said; link?: string } | null>(null);
-  const [wait, setWait] = useState<{ text: Said; orderId?: string } | null>(null); // paid, being confirmed: Pay never opens again
+  const [wait, setWait] = useState<{ text: Said; orderId?: string; amountPaise?: number } | null>(null); // paid, being confirmed: Pay never opens again
   const [busy, setBusy] = useState(false);
-  const tier = p.tiers.find((t) => t.id === pick?.id);
+  const tier = tiers.find((t) => t.id === pick?.id);
   const n = pick?.n ?? 0;
   const free = tier?.pricePaise === 0;
-  const one = onePage(p.tiers);
+  const one = onePage(tiers);
 
   // What an action answered: the ticket, Review's order, a line to say, or a wait. `paid`: Razorpay said the money
   // went, so if Orbit can't be reached it's a wait (Check again), never Pay again.
@@ -61,14 +64,23 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
     if ("order" in r) {
       setPaying(r.order);
       setStep("review");
-    } else if ("wait" in r) setWait({ text: r.wait, orderId: r.orderId ?? paying?.orderId });
+    } else if ("wait" in r) setWait({ text: r.wait, ...waitOn(r, wait, paying) });
     else if ("say" in r) {
       setSay({ text: r.say, link: r.link });
-      // That order is done (the money went back, or none was taken): the Tickets step again, for a new pick.
+      // That order is done (the money went back, or none was taken): the Tickets step again, nothing picked, and the
+      // types read again, so one that sold out says so (a pick made meanwhile on a type now off goes).
       if (r.restart) {
         setWait(null);
         setPaying(null);
+        setPick(null);
         setStep("tickets");
+        void fresh(p.slug)
+          .catch(() => null)
+          .then((t) => {
+            if (!t) return;
+            setTiers(t);
+            setPick((k) => (k && t.some((x) => x.id === k.id && !x.off) ? k : null));
+          });
       }
     }
     // A full load, not the router: Razorpay's checkout goes with this page, and the ticket's no-referrer header
@@ -103,8 +115,8 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
       description: p.title,
       prefill: { name: p.me.name ?? undefined, email: p.me.email ?? undefined, contact: p.me.phone ?? undefined },
       theme: { color: palette.indigo },
-      handler: (r: { razorpay_payment_id: string; razorpay_signature: string }) => void act(() => verify(o.orderId, r.razorpay_payment_id, r.razorpay_signature), true),
-      modal: { ondismiss: () => void act(() => check(o.orderId, true)) },
+      handler: (r: { razorpay_payment_id: string; razorpay_signature: string }) => void act(() => verify(o.orderId, r.razorpay_payment_id, r.razorpay_signature, o.amountPaise), true),
+      modal: { ondismiss: () => void act(() => check(o.orderId, true, o.amountPaise)) },
     });
     try {
       checkout.open();
@@ -144,7 +156,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
   const said = (className: string) => <Status className={className} text={wait?.text ?? say?.text} link={say?.link} />;
   const button = (className: string, label: React.ReactNode) =>
     wait ? (
-      <button type="button" className={`button ${className}`} disabled={busy} onClick={() => wait.orderId && void act(() => check(wait.orderId!, false), true)}>
+      <button type="button" className={`button ${className}`} disabled={busy} onClick={() => wait.orderId && void act(() => check(wait.orderId!, false, wait.amountPaise), true)}>
         Check again
       </button>
     ) : (
@@ -181,7 +193,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
           {step === "tickets" ? (
             <section aria-label="Tickets">
               <ul className={s.list}>
-                {p.tiers.map((t) => {
+                {tiers.map((t) => {
                   const has = pick?.id === t.id ? n : 0;
                   return (
                     <li key={t.id} className={s.tier}>
@@ -214,7 +226,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
                   );
                 })}
               </ul>
-              <p className={s.note}>{one && p.tiers.length === 1 ? "Up to 10. One QR lets everyone in." : "One ticket type a booking, up to 10. One QR lets everyone in."}</p>
+              <p className={s.note}>{one && tiers.length === 1 ? "Up to 10. One QR lets everyone in." : "One ticket type a booking, up to 10. One QR lets everyone in."}</p>
               {one && <ul className={`${s.list} ${s.who}`}>{who}</ul>}
             </section>
           ) : (

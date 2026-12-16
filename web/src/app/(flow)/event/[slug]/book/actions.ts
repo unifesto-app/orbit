@@ -1,9 +1,13 @@
 "use server";
 
-import { MAX_PER_BOOKING, type MyTickets, type PayOrder, type Ticket, type Verified } from "@orbit/contract";
+import { EventSlug, MAX_PER_BOOKING, type MyTickets, type PayOrder, type PublicEvent, type Ticket, type Verified } from "@orbit/contract";
 import { ask, isOut } from "../../../../../account";
+import { API_URL } from "../../../../api";
+import { now } from "../../../../(home)/event/[slug]/event";
 import { isId, type Result } from "../../../../../session";
-import { afterClosed, afterPaid, CONFIRMING, type Next, reopen, SIGNED_OUT, type Step } from "./next";
+import type { Tier } from "./book";
+import { afterClosed, afterPaid, CONFIRMING, type Next, paise, reopen, SIGNED_OUT, type Step } from "./next";
+import { bookOf } from "./tiers";
 
 // Booking an event on the web (heyorbit.in redesign, 7 Dec 2026: the Book artboard; P10.7): the app's booking API, as
 // whoever is signed in. proxy.ts renews the session for this page's posts. What a browser sends is anyone's to make up,
@@ -30,7 +34,7 @@ export async function order(eventId: string, ticketTypeId: string, quantity: num
   if (!r?.ok) return refused(r, eventId, ticketTypeId);
   if (!r.data.already) return { order: r.data };
   const s = await ticket(reopen(r.data, await asked<Verified>("GET", `/payments/${r.data.orderId}`)));
-  return "wait" in s ? { ...s, orderId: r.data.orderId } : s; // Check again needs the order, which Book never held
+  return "wait" in s ? { ...s, orderId: r.data.orderId, amountPaise: r.data.amountPaise } : s; // Check again needs the order, which Book never held
 }
 
 // Register: a free ticket, booked at once.
@@ -43,17 +47,27 @@ export async function register(eventId: string, ticketTypeId: string, quantity: 
 
 // Razorpay's checkout said paid: the API checks the signature and asks Razorpay before it gives a ticket. Ids not as
 // Razorpay writes them: where the order stands instead.
-export async function verify(orderId: string, paymentId: string, signature: string): Promise<Next> {
+export async function verify(orderId: string, paymentId: string, signature: string, amountPaise?: number): Promise<Next> {
   if (!ORDER.test(orderId)) return BAD;
-  if (!PAYMENT.test(paymentId) || !SIGNATURE.test(signature)) return check(orderId, false);
-  return ticket(afterPaid(await asked<Verified>("POST", `/payments/${orderId}/verify`, { paymentId, signature })));
+  if (!PAYMENT.test(paymentId) || !SIGNATURE.test(signature)) return check(orderId, false, amountPaise);
+  return ticket(afterPaid(await asked<Verified>("POST", `/payments/${orderId}/verify`, { paymentId, signature }), paise(amountPaise)));
 }
 
 // Where the order stands: after checkout closed without saying paid (`closed`), or on Check again while confirming.
-export async function check(orderId: string, closed: boolean): Promise<Next> {
+export async function check(orderId: string, closed: boolean, amountPaise?: number): Promise<Next> {
   if (!ORDER.test(orderId)) return BAD;
   const r = await asked<Verified>("GET", `/payments/${orderId}`);
-  return ticket(closed ? afterClosed(r) : afterPaid(r));
+  return ticket(closed ? afterClosed(r, paise(amountPaise)) : afterPaid(r, paise(amountPaise)));
+}
+
+// The ticket types as they stand now, read again when an order ends with nothing booked (W30), so one that sold out
+// says so, and every type is off once nothing can be booked. Only the types: Book stays, with its line about the money,
+// whatever the read finds. Null when the event can't be read, and Book keeps the types it has.
+export async function fresh(slug: string): Promise<Tier[] | null> {
+  if (!EventSlug.safeParse(slug).success) return null;
+  const res = await fetch(`${API_URL}/public/events/${slug}`, { signal: AbortSignal.timeout(3000) }).catch(() => null);
+  const e: PublicEvent | null = res?.ok ? await res.json().catch(() => null) : null;
+  return e?.tiers ? bookOf(e, now()).tiers : null;
 }
 
 // A paid booking: its link, from the payer's own tickets.
