@@ -60,6 +60,28 @@
   font-size: 18px;
 }
 
+/* A club's college, under the kind line, its name underlined in Lilac as the Event page's host (classes counted to
+   outrank the shell's `.shell a` and its hover). The logo spans it too. */
+.band > section:has(.of) .logo {
+  grid-row: 1 / span 3;
+}
+
+.of {
+  grid-column: 2;
+  align-self: start;
+  margin-top: 8px;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.of.of.of a,
+.of.of.of a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--orbit-lilac);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+
 /* Share: a 56 circle beside Follow, 52 by the kind line on a phone */
 .rounds {
   position: relative;
@@ -195,6 +217,31 @@
   max-width: 1280px;
   margin: 0 auto;
   padding: clamp(96px, 10vw, 128px) clamp(20px, 5vw, 64px) 0;
+}
+
+/* A college's clubs: glass pills that wrap, 48 tall (44 on a phone) */
+.clubs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clubs > li {
+  display: flex;
+  max-width: 100%;
+}
+
+/* 10 above and below, so a name that wraps doesn't touch the edge; one line stays 48 (44) by the min-height */
+.club.club {
+  max-width: 100%;
+  min-height: 48px;
+  padding: 10px 24px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .text {
@@ -335,5 +382,17 @@
 
   .text {
     font-size: 17px;
+  }
+
+  .of {
+    font-size: 17px;
+  }
+
+  .clubs {
+    gap: 10px;
+  }
+
+  .club.club {
+    min-height: 44px;
   }
 }
