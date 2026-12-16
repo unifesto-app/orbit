@@ -512,7 +512,7 @@ th {
 }
 
 /* Numbers (owner, 16 Dec 2026): every number, price, date and time is in Inverter with tabular figures, never
-   Resolution. Inverter has one face, 700. A glyph it lacks (×, −, #) falls back to the heading font. */
+   Resolution. Inverter has one face, 700. A glyph it lacks falls back to the heading font. */
 .num {
   font-family: var(--font-family-num);
   font-weight: 700;
