@@ -80,7 +80,7 @@ async function PersonPage({ params }: { params: PageProps<"/p/[id]">["params"] }
 
       {upcoming.length > 0 && (
         <div className={s.up}>
-          <Cards id="up" title="Coming up" events={upcoming} line={(e) => `${cardDay(e.startsAt, now)} · ${e.host.name}`} />
+          <Cards id="up" title="Coming up" events={upcoming} when={(e) => cardDay(e.startsAt, now)} place={(e) => e.host.name} />
         </div>
       )}
 
