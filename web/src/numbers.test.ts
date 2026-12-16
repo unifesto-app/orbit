@@ -5,9 +5,11 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 // Amounts, times and step numbers are never in Resolution (owner, 15 Dec 2026: its digits can be misread), so the
-// detail pages name neither its font nor week.module.css's `res` class: they use .num (plan F51).
-const PLACES = ["./app/(home)/event", "./app/(flow)", "./app/(flow)/event", "./app/(home)/detail.tsx", "./app/(home)/detail.module.css"];
+// detail pages name neither its font nor week.module.css's `res` class: they use .num (plan F51). The one exception is
+// detail's monogram (Mono): its initials are Resolution, and it holds no number (plan F52).
+const PLACES = ["./app/(home)/event", "./app/(home)/h", "./app/(flow)", "./app/(flow)/event", "./app/(home)/detail.tsx", "./app/(home)/detail-cards.tsx", "./app/(home)/detail.module.css"];
 // --font-res; a module's res class (s.res, w["res"]) or the CSS rule (.res); "res" as a class name in markup.
+const MONO = /\.mono > span \{[^}]*--font-res[^}]*\}/;
 const RES = /--font-res|\.res\b|\[\s*["'`]res["'`]\s*\]|className=["'`{]*res\b/;
 
 test("the Resolution check catches each way of using it", () => {
@@ -22,11 +24,23 @@ test("no amount or time on the detail pages is in Resolution", () => {
       ? readdirSync(path, { recursive: true, encoding: "utf8" }).filter((f) => /\.(tsx?|css)$/.test(f)).map((f) => join(path, f))
       : [path];
     assert.ok(files.length > 0, place);
-    for (const file of files) assert.doesNotMatch(readFileSync(file, "utf8"), RES, `${file} uses Resolution; use .num`);
+    for (const file of files) {
+      let text = readFileSync(file, "utf8");
+      if (file.endsWith("detail.module.css")) {
+        assert.match(text, MONO, "the monogram's initials are in Resolution");
+        text = text.replace(MONO, "");
+      }
+      assert.doesNotMatch(text, RES, `${file} uses Resolution; use .num`);
+    }
   }
-  // Home's Card sets its time in Resolution unless told `num`: every Card on the Event page passes it.
-  const page = readFileSync(fileURLToPath(new URL("./app/(home)/event/[slug]/page.tsx", import.meta.url)), "utf8");
-  const cards = page.match(/<Card\b[^>]*>/g) ?? [];
-  assert.ok(cards.length > 0, "More this weekend uses Card");
-  for (const c of cards) assert.match(c, /\bnum\b/, `${c} needs num`);
+  // Home's Card sets its time in Resolution unless told `num`: every Card on the Event page and in detail's Cards (the
+  // host's Coming up) passes it.
+  for (const place of ["./app/(home)/event/[slug]/page.tsx", "./app/(home)/detail-cards.tsx"]) {
+    const page = readFileSync(fileURLToPath(new URL(place, import.meta.url)), "utf8");
+    const cards = page.match(/<Card\b[^>]*>/g) ?? [];
+    assert.ok(cards.length > 0, `${place} uses Card`);
+    for (const c of cards) assert.match(c, /\bnum\b/, `${c} needs num`);
+  }
+  // The host page draws its cards through Cards only.
+  assert.doesNotMatch(readFileSync(fileURLToPath(new URL("./app/(home)/h/[slug]/page.tsx", import.meta.url)), "utf8"), /<Card\b/);
 });

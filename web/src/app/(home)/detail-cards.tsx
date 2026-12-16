@@ -1,0 +1,29 @@
+import { type EventCard, eventStatus, isNews, statusEvent } from "@orbit/contract";
+import d from "./detail.module.css";
+import { now as clock } from "./event/[slug]/event";
+import { Card } from "./week";
+import w from "./week.module.css";
+
+// detail.tsx's Cards (plan F52 W34), in a file of its own: Book's client code imports detail.tsx, and Card's module reads
+// Home's cached lists, which only a server can.
+
+/** A heading over Home's cards: a grid on a desktop, the snap rail on a phone. Times in .num; the status when it's news
+ * ("Filling fast"); `line` says the day and where (or whose). */
+export function Cards({ title, id, events, line }: { title: string; id: string; events: EventCard[]; line: (e: EventCard) => string }) {
+  const now = clock();
+  return (
+    <section aria-labelledby={id} className={d.cards}>
+      <h2 id={id}>{title}</h2>
+      <div className={w.cards}>
+        {events.map((e) => {
+          const st = eventStatus(statusEvent(e), now);
+          return (
+            <Card key={e.id} e={e} num place={line(e)}>
+              {isNews(st) && <span className={d.news}>{st.short}</span>}
+            </Card>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
