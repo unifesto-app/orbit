@@ -37,7 +37,7 @@ import { EventRow, Failed, HostRow, isPromoted, labelOf, SEARCH_BOX, SearchBox, 
 import { countLine, firstUnseen, MAX_QUERY, search, WHEN, type When } from '../../search';
 import { api } from '../../session';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
-import { color, font, space, stoneAt } from '../../theme';
+import { color, figures, font, space, stoneAt } from '../../theme';
 
 const CHIP = 40; // the When capsule's and Free's height
 export default function Search() {
@@ -484,7 +484,7 @@ const styles = StyleSheet.create({
   summaryText: { flexShrink: 1, fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
   foundHeading: { marginTop: 32, marginBottom: 16, marginHorizontal: 20, flexDirection: 'row', alignItems: 'baseline', gap: space.small },
   foundTitle: { fontFamily: font.headline, fontSize: 18, color: color.text },
-  foundCount: { fontFamily: font.medium, fontSize: 14, color: color.secondary },
+  foundCount: { ...figures, fontSize: 14, color: color.secondary },
   rowsTop: { height: space.big },
 
 });

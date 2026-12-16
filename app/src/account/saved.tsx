@@ -7,7 +7,7 @@ import { Icon } from '../icons';
 import { type Event, toHost } from '../events';
 import { EventRow, type MenuAction } from '../rows';
 import { addToList, removeSaves, tickList } from '../session';
-import { color, font, space } from '../theme';
+import { color, figures, font, space } from '../theme';
 import { Pill } from './kit';
 import type { List } from './saves';
 import { cardOf } from './seen';
@@ -62,5 +62,5 @@ const styles = StyleSheet.create({
   // Section's heading (src/rows.tsx), pressable, with its count and a caret.
   fold: { marginTop: space.big, marginBottom: 16, marginHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: space.small },
   h2: { fontFamily: font.headline, fontSize: 18, color: color.text },
-  count: { flex: 1, fontFamily: font.medium, fontSize: 15, color: color.secondary },
+  count: { flex: 1, ...figures, fontSize: 15, color: color.secondary },
 });

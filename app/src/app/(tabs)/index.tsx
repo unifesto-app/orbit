@@ -607,11 +607,11 @@ function AdBanner({ event: e, host, width }: { event: Event; host: Host; width: 
               <Glass style={styles.adMark}>
                 <Text style={styles.adMarkText}>Promoted</Text>
               </Glass>
-              <Text style={styles.adMeta} numberOfLines={1}>{e.when}</Text>
+              <Text style={styles.adWhen} numberOfLines={1}>{e.when}</Text>
             </View>
             <Text style={styles.adTitle} numberOfLines={2}>{e.title}</Text>
             <Text style={styles.adMeta} numberOfLines={1}>
-              {host.name} · {formatPrice(e.pricePaise)}
+              {host.name} · <Text style={styles.num}>{formatPrice(e.pricePaise)}</Text>
             </Text>
           </View>
         </View>
@@ -674,7 +674,7 @@ const styles = StyleSheet.create({
   stackToggleText: { fontFamily: font.title, fontSize: 11, color: color.text },
 
   ticketTitle: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
-  ticketWhen: { fontFamily: font.medium, fontSize: 13, lineHeight: 17, color: color.text },
+  ticketWhen: { ...figures, fontSize: 13, lineHeight: 17, color: color.text }, // the date slot: "Tonight, 7:30 pm", "On now"
   ticketMeta: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.secondary },
 
   stack: { marginHorizontal: 20 },
@@ -692,7 +692,7 @@ const styles = StyleSheet.create({
   logoOnPoster: { position: 'absolute', right: -6, bottom: -6, padding: 2, borderCurve: 'continuous', borderRadius: around(radius.md, 2), backgroundColor: color.ground },
   feedHost: { fontFamily: font.medium, fontSize: 12, color: color.secondary },
   feedTitle: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
-  feedWhen: { fontFamily: font.text, fontSize: 13, color: color.secondary },
+  feedWhen: { ...figures, fontSize: 13, color: color.secondary },
 
 
   hostCardName: { fontFamily: font.title, fontSize: 14, color: color.text, textAlign: 'center' },
@@ -719,7 +719,9 @@ const styles = StyleSheet.create({
   adMarkText: { fontFamily: font.medium, fontSize: 11, color: color.text },
   adTitle: { fontFamily: font.title, fontSize: 18, lineHeight: 23, color: color.text },
   adMeta: { flexShrink: 1, fontFamily: font.text, fontSize: 13, color: stoneAt(0.8) },
-  gridMeta: { fontFamily: font.text, fontSize: 11, color: color.secondary },
+  adWhen: { flexShrink: 1, ...figures, fontSize: 13, color: stoneAt(0.8) },
+  num: { ...figures }, // a number inside a line of words
+  gridMeta: { ...figures, fontSize: 11, color: color.secondary },
   gridTitle: { fontFamily: font.title, fontSize: 13, lineHeight: 17, color: color.text },
   gridPrice: { ...figures, fontSize: 13, color: color.text },
   // Fully round (owner: "rounded view ticket and view events and book ticket"). Pills are the exception to nested
