@@ -12,7 +12,7 @@
 // (sent from Event Partner) reads as no request here, whatever its state (welcomeState's venueOnly).
 import { markOf } from '@orbit/mobile/mark';
 import { showPhone } from '@orbit/mobile/signin';
-import { color, font, space } from '@orbit/mobile/theme';
+import { color, figures, font, space } from '@orbit/mobile/theme';
 import type { EventRequest } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Redirect, router, useFocusEffect } from 'expo-router';
@@ -138,10 +138,10 @@ export default function Welcome() {
           : isStation
           ? 'You’re not on a venue’s team yet. Accept an invite from a venue’s Admin, or list your own.'
           : onTeams
-          ? `You’re on ${onTeams === 1 ? 'a host’s team' : `${onTeams} hosts’ teams`}, but not as an Admin. Event Partner is for Admins.`
+          ? <>You’re on {onTeams === 1 ? 'a host’s team' : <><Text style={figures}>{onTeams}</Text> hosts’ teams</>}, but not as an Admin. Event Partner is for Admins.</>
           : 'You’re not on a host yet. Accept an invite, or start your own.'}
       </Text>
-      {me.deletionDue && <Note>{`Your account is set to be deleted on ${dayOf(me.deletionDue)}. To keep it, open the Orbit app and tap Keep my account.`}</Note>}
+      {me.deletionDue && <Note>Your account is set to be deleted on <Text style={figures}>{dayOf(me.deletionDue)}</Text>. To keep it, open the Orbit app and tap Keep my account.</Note>}
 
       {waiting.length > 0 && (
         <>
@@ -189,7 +189,7 @@ export default function Welcome() {
               <Tag text={state === 'waiting' ? 'Checking' : state === 'changes' ? 'Changes asked' : 'Not approved'} live={state === 'waiting'} />
             </View>
             {state === 'waiting' ? (
-              <Text style={styles.cardLine}>{`${r.event ? `${r.event.title} · ${dayLabel(istDate(Date.parse(r.event.startsAt)))}\n` : ''}${sentLabel(r.updatedAt, Date.now())}`}</Text>
+              <Text style={styles.cardLine}>{r.event ? <>{r.event.title} · <Text style={figures}>{dayLabel(istDate(Date.parse(r.event.startsAt)))}</Text>{'\n'}</> : ''}{sentLabel(r.updatedAt, Date.now())}</Text>
             ) : (
               r.note ? <Text style={styles.quote}>{r.note}</Text> : null
             )}

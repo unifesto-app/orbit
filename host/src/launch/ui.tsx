@@ -22,6 +22,15 @@ const VERIFIED = require('../../assets/tabs/verified.png');
 const CARET = require('../../assets/tabs/caret.png');
 const GLOW = require('../../assets/tabs/glow.png');
 
+/**
+ * A short line's numbers in Inverter (owner, 16 Dec 2026), its words as they were: each amount ("₹1,23,456.50"), time
+ * with its AM or PM ("7:30 PM", "2 AM"), or other number ("3%", "3:4", "10,00,000") becomes a `figures` span, nested in
+ * the line's own Text. Printed text unchanged. Never give it a name or other typed text: "PS5" would lose its 5.
+ * ponytail: Station's figs() (I9, station/ui.tsx) does the same for Station's lines; merge the two once both land.
+ */
+const NUM = /(₹\d+(?:,\d+)*(?:\.\d+)?|\d{1,2}:\d{2}(?: [AP]M)?|\d{1,2} [AP]M|\d+(?:[,.:]\d+)*%?)/;
+export const nums = (line: string) => line.split(NUM).map((x, i) => (i % 2 ? <Text key={i} style={figures}>{x}</Text> : x));
+
 /** The host's colour from the top of the screen, fading into the page by 320pt: a wash behind the page, never text. */
 export function Glow({ tint }: { tint: string }) {
   return <Image source={GLOW} resizeMode="stretch" tintColor={tint} style={styles.glow} accessible={false} />;
@@ -55,7 +64,7 @@ export function Tag({ text, live = false }: { text: string; live?: boolean }) {
 }
 
 /** Every button: frosted glass, a Stone label, fully round. Small is the 32pt pill on cards; `dark` floats over the page. */
-export function Pill({ label, onPress, dark = false, spoken }: { label: string; onPress?: () => void; dark?: boolean; spoken?: string }) {
+export function Pill({ label, onPress, dark = false, spoken }: { label: ReactNode; onPress?: () => void; dark?: boolean; spoken?: string }) {
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole="button" accessibilityLabel={spoken} hitSlop={6} style={({ pressed }) => pressed && styles.pressed}>
       <Glass tint={dark ? DARK_TINT : undefined} style={styles.pill}>
@@ -118,7 +127,7 @@ export function HostHead({ host, right }: { host: Host; right?: ReactNode }) {
 }
 
 /** Grey words under a card, as a note on what it holds. `live`: an error that appears, read out on Android as it does. */
-export function Note({ children, live = false }: { children: string; live?: boolean }) {
+export function Note({ children, live = false }: { children: ReactNode; live?: boolean }) {
   return (
     <Text style={styles.note} accessibilityLiveRegion={live ? 'polite' : undefined}>
       {children}
@@ -150,12 +159,14 @@ export function Verified({ size = 18 }: { size?: number }) {
  * when the whole row opens something, or a ↗ when it opens the web (`external`). `lead` sits before the label (a
  * person's initials). `dot` puts the accent's dot before the value, for a state that's good (a verified bank account).
  * A row reads as one to a screen reader, unless it holds a control of its own; `spoken` replaces what it reads.
+ * `num`: the value is a number (an amount, a count), set in Inverter's figures.
  */
 export function Row({
   label,
   note,
   lead,
   value,
+  num = false,
   strong = false,
   dot = false,
   right,
@@ -164,10 +175,11 @@ export function Row({
   plain = false,
   spoken,
 }: {
-  label: string;
-  note?: string;
+  label: ReactNode;
+  note?: ReactNode;
   lead?: ReactNode;
-  value?: string;
+  value?: ReactNode;
+  num?: boolean;
   strong?: boolean;
   dot?: boolean;
   right?: ReactNode;
@@ -189,7 +201,7 @@ export function Row({
       )}
       {dot && <View style={styles.dot} />}
       {value !== undefined && (
-        <Text style={[styles.value, strong && styles.strong]} numberOfLines={1}>
+        <Text style={[styles.value, num && figures, strong && styles.strong]} numberOfLines={1}>
           {value}
         </Text>
       )}
@@ -248,7 +260,7 @@ export function EventCard({
   poster?: ImageSourcePropType; // a draft has none yet, so a blank stands in
   when?: string;
   tag?: string; // the repeat tag
-  sold?: string; // "31 of 40 sold · ₹9,269", or Money's "Your earnings ₹9,269"
+  sold?: ReactNode; // "31 of 40 sold · ₹9,269", or Money's "Your earnings ₹9,269", its numbers in `figures`
   share?: number; // 0 to 1, drawn under `sold` in the accent (an element, never text)
   right?: ReactNode; // a control beside the head (a draft's Continue)
   children?: ReactNode;
@@ -261,7 +273,7 @@ export function EventCard({
         <View style={styles.lines}>
           {(when || tag) && (
             <View style={styles.whenRow}>
-              {when && <Text style={styles.meta}>{when}</Text>}
+              {when && <Text style={[styles.meta, figures]}>{when}</Text>}
               {tag && <Tag text={tag} />}
             </View>
           )}

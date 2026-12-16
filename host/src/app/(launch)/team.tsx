@@ -19,7 +19,7 @@ import { markOf } from '@orbit/mobile/mark';
 import { useLoad } from '@orbit/mobile/load';
 import { showPhone } from '@orbit/mobile/signin';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
-import { color, font, space } from '@orbit/mobile/theme';
+import { color, figures, font, space } from '@orbit/mobile/theme';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -38,7 +38,7 @@ type Member = { id: string; userId: string | null; name: string | null; role: 'a
 type Invite = { id: string; contact: string; accepted: boolean; acceptedBy: string | null; addedBy: string };
 type TeamList = { members: Member[]; invites: Invite[] };
 
-const followers = (n: number) => `${n.toLocaleString('en-IN')} follower${n === 1 ? '' : 's'}`;
+const followers = (n: number) => <><Text style={figures}>{n.toLocaleString('en-IN')}</Text>{` follower${n === 1 ? '' : 's'}`}</>;
 const kindOf = (k: string) => HOST_KINDS[k as keyof typeof HOST_KINDS] ?? k;
 const shownContact = (c: string) => (/^\+91\d{10}$/.test(c) ? showPhone(c) : c);
 

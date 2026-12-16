@@ -2,6 +2,7 @@
 // host app's Money: an event's money (`eventId`), or with none a venue's slot money. POST /hosts/:id/payouts; the API
 // holds the rules (3 days after the end, a verified account, at most what's there, a venue once a week, the host
 // agreement signed) and says which one stopped it. Orbit transfers it by hand and sends the UTR. Admins only.
+import { figures } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
@@ -54,7 +55,7 @@ export default function Payout() {
           placeholder={`Up to ${rupees(available)}`}
           placeholderTextColor={ui.label.color}
           accessibilityLabel="Amount in rupees"
-          style={ui.input}
+          style={[ui.input, figures]}
         />
       )}
       <SheetSays

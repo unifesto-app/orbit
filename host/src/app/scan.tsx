@@ -183,7 +183,7 @@ export default function Scanner() {
               {p.title}
             </Text>
           )}
-          {counts && <Text style={styles.sub}>{`${counts.in} of ${counts.booked} in`}</Text>}
+          {counts && <Text style={styles.sub}><Text style={figures}>{counts.in}</Text> of <Text style={figures}>{counts.booked}</Text> in</Text>}
         </View>
         <Circle label="Sound" selected={sound} onPress={() => setSound(!sound)}>
           <Image source={sound ? ICON.sound : ICON.mute} style={[styles.mark, !sound && styles.dim]} />
@@ -426,7 +426,7 @@ function Find(p: {
               <View style={styles.grow}>
                 <Text style={styles.rowName}>{nameOf(g)}</Text>
                 <Text style={styles.rowMeta}>
-                  {g.quantity > 1 ? `${g.quantity} tickets · ` : ''}
+                  {g.quantity > 1 ? <><Text style={figures}>{g.quantity}</Text> tickets · </> : ''}
                   {stateLine(g)}
                 </Text>
               </View>

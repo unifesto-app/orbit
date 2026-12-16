@@ -18,7 +18,7 @@ import type { EventRow, HostEvents } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { router, useFocusEffect } from 'expo-router';
-import { color, font, space } from '@orbit/mobile/theme';
+import { color, figures, font, space } from '@orbit/mobile/theme';
 import type { ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -114,7 +114,7 @@ function Card({ event: e, stage, now, hostId }: { event: Listed; stage: Stage; n
   const scan = (find: boolean) => router.push({ pathname: '/scan', params: { hostId, eventId: e.id, title: e.title, ...(find ? { find: '1' } : {}) } });
   // ponytail: `checkedIn` stays hidden while it's always 0 (nothing records check-in yet). Once the door does, past
   // cards read "35 of 38 came" and the open card's row "In 3 of 31", as take 1 draws them.
-  const sold = `${e.sold} sold`;
+  const sold = <><Text style={figures}>{e.sold}</Text> sold</>;
   return (
     <EventCard
       title={e.title}
