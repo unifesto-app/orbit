@@ -10,7 +10,7 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { figParts } from '../figs';
-import { type Venue } from './day';
+import type { Venue } from './day';
 
 /** The top of a tab: the venue on top, the title, its line, and your circle (You: your venues and Sign out). */
 export function Head({ venue, title, line }: { venue: Venue; title: string; line: ReactNode }) {
