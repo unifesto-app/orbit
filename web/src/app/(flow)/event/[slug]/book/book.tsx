@@ -10,7 +10,7 @@ import { Icon } from "../../../../icons";
 import { barGo, BuyBar } from "../../../../(home)/detail";
 import { check, order, register, verify } from "./actions";
 import s from "./book.module.css";
-import { feePercent } from "./fee";
+import { review } from "./fee";
 import { CONFIRMING, type Next } from "./next";
 
 // Book's two steps, Tickets then Review (plan F51 W27; Book boards, Take 1, 16 Dec 2026), on the step rail, with the
@@ -111,13 +111,10 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
     }
   };
 
-  const price = paying?.breakdown.pricePaise ?? (tier ? tier.pricePaise * n : 0);
-  const fee = paying && paying.breakdown.feePaise > 0 ? paying.breakdown.feePaise : null;
-  const total = paying?.amountPaise ?? price;
+  // Review's statement is the order's own (fee.ts), so its total is what Razorpay is asked for; before an order, the pick.
+  const picked = tier ? tier.pricePaise * n : 0;
+  const { price, fee, total, unit, pct } = paying ? review(paying, n) : { price: picked, fee: null, total: picked, unit: tier?.pricePaise ?? 0, pct: null };
   const count = `${n} ${n === 1 ? "ticket" : "tickets"}`;
-  // The statement's maths: the unit price the order was made at, and the plan's % its fee fits (none: no note).
-  const unit = n ? price / n : 0;
-  const pct = fee !== null ? feePercent(unit, n, fee) : null;
   const button = (className: string, label: React.ReactNode) =>
     wait ? (
       <button type="button" className={`button ${className}`} disabled={busy} onClick={() => wait.orderId && void act(() => check(wait.orderId!, false), true)}>

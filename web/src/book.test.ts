@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type PayOrder, PAYMENT_STATUSES, refundSays, type Verified } from "@orbit/contract";
-import { feePercent } from "./app/(flow)/event/[slug]/book/fee.ts";
+import { feeTerms, type PayOrder, PAYMENT_STATUSES, refundSays, type Verified } from "@orbit/contract";
+import { feePercent, review } from "./app/(flow)/event/[slug]/book/fee.ts";
 import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, reopen, SIGNED_OUT } from "./app/(flow)/event/[slug]/book/next.ts";
 
 // Book's rules for money (app/(flow)/event/[slug]/book/next.ts): once Razorpay has said paid, Pay never opens again but
@@ -55,4 +55,18 @@ test("the fee % is the one plan whose fee matches, else none", () => {
   assert.equal(feePercent(29900, 2, 0), null); // fee included: nothing on top
   assert.equal(feePercent(29900, 2, 1800), null); // fits no plan
   assert.equal(feePercent(5, 1, 0), null); // both plans round to nothing: unclear
+});
+
+// Review's total is the order's amount, which is what Razorpay's checkout charges, and the lines above it add up to it.
+test("Review's statement adds up to the amount Razorpay is asked for", () => {
+  for (const [plan, inc, pct] of [["3+2", false, 3], ["5+0", false, 5], ["3+2", true, null]] as const) {
+    const t = feeTerms(29900, 2, plan, inc);
+    const order: PayOrder = { orderId: "order_A", amountPaise: t.amountPaise, keyId: "rzp_test_x", already: false,
+      breakdown: { pricePaise: t.pricePaise, feePaise: inc ? 0 : t.buyerFeePaise, feeIncluded: inc, amountPaise: t.amountPaise } };
+    const r = review(order, 2);
+    assert.equal(r.total, order.amountPaise, plan);
+    assert.equal(r.total, order.breakdown.amountPaise, plan);
+    assert.equal(r.unit * 2 + (r.fee ?? 0), r.total, plan);
+    assert.equal(r.pct, pct, plan);
+  }
 });
