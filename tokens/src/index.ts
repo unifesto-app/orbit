@@ -46,18 +46,28 @@ export const radius = { corner: 6, pill: 999 } as const;
 // Two gaps (owner, 15 Nov 2026): small inside a card, big between cards, rows and sections. The thin rim on cards.
 export const space = { small: 8, big: 24, rim: 2 } as const;
 
-// Owner, 16 Dec 2026: Inverter for titles, and for every number, price, date and time with tabular figures (tnum);
-// this replaces the 15 Dec rule (Plus Jakarta Sans 700, tabular). Never Resolution for numbers: it stays the wordmark
-// and Home's display lines. Plus Jakarta Sans for display, buttons and labels; DM Sans for text and meta; Sacramento for asides
-// only (psst…, coming soon, see you soon, revealing on). Sofachrome is the logo's letters only; never type a word in it.
+// The four fonts (owner, 16 Dec 2026, plan F55), on every surface:
+// Inverter (Bold 700 only) for titles, display lines, buttons and every number, price, date and time, with tabular
+// figures (tnum) wherever numbers line up. DM Sans for body text, labels, details and meta (small labels 600).
+// Resolution for the wordmark and Home's big display lines, never numbers. Sacramento for short asides only
+// (psst…, coming soon, see you soon, revealing on).
 // Inverter is one face, Bold 700, in tokens/fonts/: the OTF for the apps (expo-font), the WOFF2 for the Next.js sites.
 export const font = {
   num: 'Inverter',
   title: 'Inverter',
-  display: 'Plus Jakarta Sans',
+  display: 'Inverter',
   text: 'DM Sans',
   script: 'Sacramento',
-  weight: { display: 800, headline: 700, title: 600, medium: 500, text: 400, price: 600 }, // Jakarta's and DM Sans's; Inverter is 700 only
+  weight: {
+    inverter: 700, // Inverter's one weight
+    text: 400, // DM Sans
+    medium: 500, // DM Sans
+    label: 600, // DM Sans, small labels
+    // ponytail: the web's pre-F55 weights, still read by web CSS (--orbit-weight-headline/title/price); J2 moves the web to inverter/label and deletes these
+    headline: 700,
+    title: 600,
+    price: 600,
+  },
   tracking: { display: '-0.045em' }, // display on posters and pages
 } as const;
 
