@@ -5,7 +5,7 @@
   min-height: 100vh; /* held while the ticket streams in: the footer waits below the fold, so nothing on screen jumps */
 }
 
-/* The band: title, by host, the status (and on a phone Share beside it) */
+/* The band: title (a link to the event, drawn as plain text), by host, the status (and on a phone Share beside it) */
 
 .band h1 {
   line-height: 1.04;
@@ -62,14 +62,12 @@
 }
 
 .line {
-  order: 1;
-  flex-basis: 100%;
+  position: absolute; /* under the buttons, out of the flow, so nothing moves while it shows */
+  top: calc(100% + 8px);
+  left: 0;
   font-size: 14px;
+  white-space: nowrap;
   color: var(--orbit-text-2);
-}
-
-.line:empty {
-  position: absolute; /* still there for the screen reader, but takes no room while it says nothing */
 }
 
 .pill {
@@ -115,6 +113,12 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 16px;
+}
+
+.admits,
+.code,
+.paid {
+  flex: none;
   white-space: nowrap;
 }
 
@@ -128,7 +132,7 @@
 
 .code {
   font-family: var(--display);
-  font-weight: 800;
+  font-weight: var(--orbit-weight-display);
   font-size: 24px;
   letter-spacing: 0.08em;
 }
@@ -166,6 +170,8 @@
 }
 
 .type {
+  min-width: 0; /* a long type name wraps inside the ticket */
+  overflow-wrap: anywhere;
   font-family: var(--display);
   font-weight: var(--orbit-weight-headline);
   font-size: 18px;
@@ -236,7 +242,7 @@
   margin-top: 12px;
 }
 
-.notes.notes a {
+.notes.notes.notes a {
   color: var(--orbit-text);
   text-decoration: underline;
   text-decoration-color: var(--orbit-lilac);
@@ -300,6 +306,11 @@
 
   .phone {
     display: flex;
+  }
+
+  .phone .line {
+    left: auto;
+    right: 0;
   }
 
   .desk {

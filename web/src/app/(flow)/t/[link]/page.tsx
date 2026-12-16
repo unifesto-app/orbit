@@ -53,7 +53,7 @@ async function TicketPage({ params }: { params: PageProps<"/t/[link]">["params"]
   const share = <Share title={e.title} path={`/event/${e.slug}`} className={`button ${s.round}`} noteClassName={s.line} />;
   return (
     <>
-      <Band title={e.title} className={s.band}>
+      <Band title={<Link href={`/event/${e.slug}`}>{e.title}</Link>} className={s.band}>
         <p className={s.by}>
           by{" "}
           {e.visibility === "public" ? (
