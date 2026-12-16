@@ -107,7 +107,6 @@
 }
 
 .count b {
-  font-weight: var(--orbit-weight-title);
   color: var(--orbit-text);
 }
 
