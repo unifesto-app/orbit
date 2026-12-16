@@ -59,7 +59,7 @@ export function Menu() {
           <NavLink href="/for-hosts" onClick={close}>
             For hosts
           </NavLink>
-          <NavLink href="/account" prefetch={false} onClick={close}>
+          <NavLink href="/account" prefetch={false} className={s.signIn} onClick={close}>
             Sign in
           </NavLink>
         </nav>

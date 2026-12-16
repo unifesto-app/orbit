@@ -1,12 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { useTurnstile } from "../../turnstile";
 import { resendCode, sendCode, signOut } from "../../(flow)/login/actions";
 import { Alert, Code, useSend } from "../../(flow)/login/form";
 import styles from "../../(flow)/login/login.module.css";
-import { codeTo, DELETED, longDay, sentTo } from "../../(flow)/login/words";
+import { codeTo, curly, DELETED, longDay, sentTo } from "../../(flow)/login/words";
+import { Mono } from "../detail";
 import { confirmFresh, deleteAccount, keep } from "./actions";
 import own from "./account.module.css";
 
@@ -37,15 +40,38 @@ export function SignOut() {
   );
 }
 
-// The header's Sign in steps aside while this page is on screen (the page draws the person's initial there), by a flag on
-// <html>. A flag, not CSS on the page's own markup: Next keeps a page it leaves mounted and hidden (React's Activity), and
-// hiding runs this cleanup, so Sign in comes back on the next page.
+// The header's Sign in, and the phone menu's, step aside while this page is on screen, and the header's #me slot shows the
+// page's monogram (Me), by a flag on <html> (shell.module.css). A flag, not CSS on the page's own markup: Next keeps a
+// page it leaves mounted and hidden (React's Activity), and hiding runs this cleanup, so Sign in comes back on the next
+// page and the slot hides with whatever is left in it.
 export function NoSignIn() {
   useLayoutEffect(() => {
     document.documentElement.dataset.account = "";
     return () => void delete document.documentElement.dataset.account;
   }, []);
   return null;
+}
+
+const nothing = () => () => {};
+
+// Their monogram in the header, where Sign in was (Take 1): drawn into the header's empty #me slot after hydration, as
+// the header is the layout's and this is the page's.
+export function Me({ letter }: { letter: string }) {
+  // Null on the server and in hydration, the slot once mounted.
+  const slot = useSyncExternalStore(
+    nothing,
+    () => document.getElementById("me"),
+    () => null,
+  );
+  return (
+    slot &&
+    createPortal(
+      <Link href="/account" prefetch={false} aria-label="Your account" aria-current="page" className={own.me}>
+        <Mono name={letter} round className={own.small} />
+      </Link>,
+      slot,
+    )
+  );
 }
 
 // The API no longer takes this session (signed out on another device, or suspended): sign in again, by loading the page
@@ -161,8 +187,8 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
   // Set to be deleted already: they signed in since and chose Not now.
   if (info.dueAt)
     return (
-      <div className={own.stage}>
-        <p>Your account is set to be deleted on {longDay(info.dueAt)}.</p>
+      <div className={`${own.stage} ${own.due}`}>
+        <p className={own.when}>Your account is set to be deleted on {longDay(info.dueAt)}.</p>
         {alert}
         <div className={own.buttons}>
           <button
@@ -187,12 +213,15 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
   const blocked = info.blockers.length > 0;
   return (
     <div className={own.stage}>
-      <p className={own.line}>Every device signs out now, and your account is deleted on {on}. Sign in before then to keep it.</p>
+      <p className={own.when}>
+        Every device signs out now, and your account is deleted on <span className={own.nowrap}>{on}</span>. Sign in before then
+        to keep it.
+      </p>
       {blocked && <List title="Before it can go" items={info.blockers.map(say)} />}
       <div className={own.lists}>
-        <List title="What is deleted" items={info.deleted} />
-        <List title="What is wiped from what stays" items={info.scrubbed} />
-        <List title="What is kept" items={info.kept} />
+        <List title="What is deleted" items={info.deleted.map(curly)} className={own.two} />
+        <List title="What is wiped from what stays" items={info.scrubbed.map(curly)} className={own.three} />
+        <List title="What is kept" items={info.kept.map(curly)} />
       </div>
       {alert}
       {stage.at === "sure" ? (
@@ -218,11 +247,12 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
   );
 }
 
-function List({ title, items }: { title: string; items: string[] }) {
+// A list's heading over its lines, each on a Lilac dot; `className` sets its columns.
+function List({ title, items, className }: { title: string; items: string[]; className?: string }) {
   return (
-    <div>
+    <div className={own.group}>
       <h3 className={own.sub}>{title}</h3>
-      <ul className={own.list}>
+      <ul className={className ? `${own.list} ${className}` : own.list}>
         {items.map((x) => (
           <li key={x}>{x}</li>
         ))}

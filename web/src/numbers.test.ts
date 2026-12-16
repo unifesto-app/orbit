@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 // Amounts, times and step numbers are never in Resolution (owner, 15 Dec 2026: its digits can be misread), so the
 // detail pages name neither its font nor week.module.css's `res` class: they use .num (plan F51). The one exception is
 // detail's monogram (Mono): its initials are Resolution, and it holds no number (plan F52).
-const PLACES = ["./app/(home)/event", "./app/(home)/h", "./app/(flow)", "./app/(flow)/event", "./app/(home)/detail.tsx", "./app/(home)/detail-cards.tsx", "./app/(home)/detail.module.css"];
+const PLACES = ["./app/(home)/event", "./app/(home)/h", "./app/(home)/account", "./app/(flow)", "./app/(flow)/event", "./app/(home)/detail.tsx", "./app/(home)/detail-cards.tsx", "./app/(home)/detail.module.css"];
 // --font-res; a module's res class (s.res, w["res"]) or the CSS rule (.res); "res" as a class name in markup.
 const MONO = /\.mono > span \{[^}]*--font-res[^}]*\}/;
 const RES = /--font-res|\.res\b|\[\s*["'`]res["'`]\s*\]|className=["'`{]*res\b/;

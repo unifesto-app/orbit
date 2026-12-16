@@ -1,0 +1,343 @@
+/* The account page in Home's frame (plan F53 W41; boards Account, Take 1, and States 12 and 13, AccountNoEmail and
+   AccountDown, at 1280 and 390, 16 Dec 2026). Tokens only. One breakpoint, 768. The band, facts and section are Home's
+   and the detail pages' (band.tsx, detail.tsx); the code cells, the alert and the word buttons are sign-in's
+   (login.module.css). */
+
+/* The header's monogram, 40px where Sign in was */
+.me {
+  display: block;
+  line-height: 0;
+}
+
+.me.me.me:hover {
+  text-decoration: none;
+}
+
+.small {
+  width: 40px;
+}
+
+/* Both monograms: one letter, larger than detail's two, on Ink with its 1px edge */
+.small.small > span,
+.big.big > span {
+  font-size: 42cqw;
+}
+
+.small,
+.big {
+  border: 1px solid var(--orbit-ink);
+}
+
+/* The band: name and since when, beside the monogram, centred on it */
+.band h1 {
+  overflow-wrap: anywhere;
+}
+
+.band p {
+  margin-top: 12px;
+  color: var(--orbit-text);
+}
+
+.big {
+  width: 120px;
+}
+
+.with > section {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1fr auto auto 1fr;
+  column-gap: 32px;
+}
+
+.with .big {
+  grid-area: 1 / 1 / 5 / 2;
+  align-self: center;
+}
+
+.with h1 {
+  grid-area: 2 / 2;
+}
+
+.with p {
+  grid-area: 3 / 2;
+}
+
+/* The number and email they sign in with, and Sign out */
+.ways {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 48px clamp(20px, 5vw, 64px) 0;
+}
+
+.column {
+  max-width: 680px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 32px;
+}
+
+.facts > div > :first-child {
+  overflow-wrap: anywhere;
+}
+
+/* A number or email they don't have (State 12) */
+.none {
+  font-weight: 400;
+  color: var(--orbit-text-2);
+}
+
+.note {
+  margin-top: 32px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--orbit-text-2);
+}
+
+.column > [role="alert"] {
+  margin-top: 24px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+  margin-top: 48px;
+}
+
+.column .buttons {
+  margin-top: 24px;
+}
+
+.buttons > :global(.button) {
+  min-height: 56px;
+  padding: 0 36px;
+  font-size: 16px;
+}
+
+/* Delete your account: a detail page's section */
+.parts {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: clamp(96px, 10vw, 128px) clamp(20px, 5vw, 64px) 0;
+}
+
+.when {
+  max-width: 34em;
+  font-size: 18px;
+  line-height: 1.55;
+}
+
+/* Where Confirm it's you went */
+.line {
+  font-size: 18px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.stage > [role="alert"] {
+  margin-top: 24px;
+}
+
+.stage > .group,
+.lists {
+  margin-top: 48px;
+}
+
+.group + .group {
+  margin-top: 40px;
+}
+
+.sub {
+  margin: 0 0 20px;
+  font: var(--orbit-weight-headline) 20px / 1.3 var(--display);
+}
+
+/* Lilac native discs (as delete.module.css): the boards' 6px dot and 14px gap come to the same 20px, on each line so
+   every column starts with its dot */
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px 32px;
+  margin: 0;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.list li {
+  margin-left: 20px;
+}
+
+.list li::marker {
+  color: var(--orbit-lilac);
+}
+
+.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.sure {
+  margin-top: 48px;
+  font: var(--orbit-weight-headline) 22px / 1.3 var(--display);
+}
+
+.sure + .buttons {
+  margin-top: 20px;
+}
+
+/* Set to be deleted already: Keep my account under the day */
+.due .buttons {
+  margin-top: 32px;
+}
+
+/* "Confirm it's you": sign-in's code cells, at sign-in's width (W42 redraws it) */
+.fresh {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 440px;
+}
+
+.fresh .sub {
+  margin: 0;
+}
+
+/* Can't load (State 13, W25's EventDown): Band's lead and a glass Try again, then room before the footer */
+.down {
+  margin-bottom: 160px;
+}
+
+.down h1 {
+  text-wrap: balance;
+}
+
+.down p {
+  margin-top: 16px;
+}
+
+.again {
+  margin-top: 40px;
+}
+
+/* Beside the 320 column below 1024 the lists' column is narrow: the phone's columns */
+@media (768px <= width < 1024px) {
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width < 768px) {
+  .big {
+    width: 88px;
+  }
+
+  .with h1 {
+    margin-top: 20px;
+  }
+
+  .band p {
+    margin-top: 8px;
+  }
+
+  .with > section {
+    display: block;
+  }
+
+  .ways {
+    padding: 32px 20px 0;
+  }
+
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .note {
+    margin-top: 24px;
+    font-size: 14px;
+  }
+
+  .buttons {
+    margin-top: 40px;
+  }
+
+  .buttons > :global(.button) {
+    min-height: 52px;
+    padding: 0 28px;
+  }
+
+  .parts {
+    padding: 0 20px;
+  }
+
+  .when,
+  .line {
+    font-size: 17px;
+  }
+
+  .stage > .group,
+  .lists {
+    margin-top: 40px;
+  }
+
+  .group + .group {
+    margin-top: 32px;
+  }
+
+  .sub {
+    margin-bottom: 16px;
+    font-size: 18px;
+  }
+
+  .list {
+    column-gap: 24px;
+    font-size: 15px;
+  }
+
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sure {
+    margin-top: 40px;
+    font-size: 20px;
+  }
+
+  .due .buttons {
+    margin-top: 24px;
+  }
+
+  .down {
+    margin-bottom: 120px;
+  }
+
+  .down p {
+    margin-top: 12px;
+    font-size: 16px;
+  }
+
+  .again {
+    margin-top: 32px;
+  }
+}

@@ -62,12 +62,24 @@
 }
 
 /* The page it's on (nav-link.tsx; plan F48 W15): a Lilac underline, kept on hover (classes counted to outrank it) */
-.header .nav a[aria-current="page"],
+.header .nav a[aria-current="page"]:not(.me a),
 .menu .links a[aria-current="page"] {
   text-decoration: underline;
   text-decoration-color: var(--orbit-lilac);
   text-decoration-thickness: 2px;
   text-underline-offset: 8px;
+}
+
+/* On /account (its NoSignIn flag on <html>) Sign in steps aside, here and in the phone menu, and the page's monogram
+   fills #me. The slot shows only with the flag, so a page Next keeps hidden after they leave (React's Activity) can't
+   leave its monogram behind. */
+:global(html[data-account]) .signIn,
+.me {
+  display: none;
+}
+
+:global(html[data-account]) .me:not(:empty) {
+  display: contents;
 }
 
 .get {
