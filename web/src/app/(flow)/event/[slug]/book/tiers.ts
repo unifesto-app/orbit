@@ -1,23 +1,31 @@
-import { bookAction, eventStatus, MAX_PER_BOOKING, type PublicEvent, statusEvent } from "@orbit/contract";
+import { bookAction, eventStatus, MAX_PER_BOOKING, type MyTickets, type PublicEvent, statusEvent } from "@orbit/contract";
 import { day, timeUp } from "../../../../format.ts";
 import type { Tier } from "./book";
 
 /** What Book needs from the public event, on load (page.tsx) and when an order ends with nothing booked (actions.ts
  * `fresh`, W30): its status, whether anything can be booked (not a waitlist: none on the web yet), and the ticket types.
- * When nothing can be, every type is off and says why ("Sold out", "Closed", "Not open yet"). */
-export function bookOf(e: PublicEvent, at: number) {
+ * When nothing can be, every type is off and says why ("Sold out", "Closed", "Not open yet"). `held` (W31): the types the
+ * person already holds, by id, with their ticket's link (heldOf); each reads "Already yours" and is off. */
+export function bookOf(e: PublicEvent, at: number, held: Record<string, string> = {}) {
   const status = eventStatus(statusEvent(e), at);
   const { can, label } = bookAction(status, e.tiers.every((t) => t.pricePaise === 0));
   const open = can && status.kind !== "waitlist" && e.tiers.length > 0;
-  return { status, open, tiers: e.tiers.map((t) => tierOf(t, at, open ? undefined : label)) };
+  return { status, open, tiers: e.tiers.map((t) => tierOf(t, at, open ? undefined : label, held[t.id])) };
 }
 
+/** The types of this event the person holds (W31), by id, with each ticket's link: a confirmed booking, as the API's
+ * "booked" rule counts them (bookings.ts). A cancelled or refunded one has no link and doesn't count; a past event isn't
+ * on Book. */
+export const heldOf = (mine: MyTickets, eventId: string): Record<string, string> =>
+  Object.fromEntries(mine.upcoming.filter((t) => t.event.id === eventId && t.status === "confirmed" && t.link).map((t) => [t.ticketType.id, t.link!]));
+
 // A ticket type as Book draws it: its note, and few left or why it can't be picked (`shut`: why nothing can be); at
-// most what the API allows.
-function tierOf(t: PublicEvent["tiers"][number], at: number, shut?: string): Tier {
+// most what the API allows. `link`: theirs already.
+function tierOf(t: PublicEvent["tiers"][number], at: number, shut?: string, link?: string): Tier {
   const opens = t.salesStartAt && Date.parse(t.salesStartAt) > at ? t.salesStartAt : null;
-  const why =
-    t.left !== null && t.left <= 0
+  const why = link
+    ? "Already yours"
+    : t.left !== null && t.left <= 0
       ? "Sold out"
       : opens
         ? `Opens ${day(opens)}`
@@ -33,5 +41,6 @@ function tierOf(t: PublicEvent["tiers"][number], at: number, shut?: string): Tie
     pricePaise: t.pricePaise,
     max: Math.max(1, Math.min(MAX_PER_BOOKING, t.perPersonLimit, t.left ?? MAX_PER_BOOKING)),
     off: why !== null,
+    held: link,
   };
 }

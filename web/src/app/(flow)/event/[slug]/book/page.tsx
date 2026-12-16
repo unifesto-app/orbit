@@ -1,4 +1,4 @@
-import type { Me } from "@orbit/contract";
+import type { Me, MyTickets } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -9,7 +9,7 @@ import { Band } from "../../../../(home)/band";
 import { event, now } from "../../../../(home)/event/[slug]/event";
 import { Book } from "./book";
 import s from "./book.module.css";
-import { bookOf } from "./tiers";
+import { bookOf, heldOf } from "./tiers";
 
 // Booking an event on the web, /event/<slug>/book (plan F51 W27; Book boards, Take 1 and states 1, 8 and 9, 16 Dec
 // 2026), signed in (proxy.ts sends a signed-out visitor to sign in and back). The band says what and when; the steps are
@@ -31,10 +31,12 @@ async function BookPage({ params }: { params: PageProps<"/event/[slug]/book">["p
   const { slug } = await params;
   const e = await event(slug);
   if (!e) return <Down slug={slug} />;
-  const me = await ask<Me>("GET", "/me");
+  // Their tickets beside who they are (W31, call 12): a type they hold reads "Already yours". Unread, Book loads as before
+  // and the API's "booked" at Continue still says so.
+  const [me, mine] = await Promise.all([ask<Me>("GET", "/me"), ask<MyTickets>("GET", "/me/tickets").catch(() => null)]);
   if (!me || isOut(me)) redirect(`/login?next=${encodeURIComponent(`/event/${e.slug}/book`)}`);
   if (!me.ok) return <Down slug={e.slug} />;
-  const { status, open, tiers } = bookOf(e, now());
+  const { status, open, tiers } = bookOf(e, now(), mine && !isOut(mine) && mine.ok ? heldOf(mine.data, e.id) : {});
   const band = (
     <Band title={e.title}>
       <p className={s.when}>

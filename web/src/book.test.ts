@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { feeTerms, type PayOrder, PAYMENT_STATUSES, type Verified } from "@orbit/contract";
+import { feeTerms, type MyTickets, type PayOrder, PAYMENT_STATUSES, type Verified } from "@orbit/contract";
 import { feePercent, onePage, review } from "./app/(flow)/event/[slug]/book/fee.ts";
-import { bookOf } from "./app/(flow)/event/[slug]/book/tiers.ts";
+import { bookOf, heldOf } from "./app/(flow)/event/[slug]/book/tiers.ts";
 import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, paise, refunded, reopen, SIGNED_OUT, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
 
 // Book's rules for money (app/(flow)/event/[slug]/book/next.ts): once Razorpay has said paid, Pay never opens again but
@@ -184,4 +184,25 @@ test("nothing to book turns every type off, saying why", () => {
   assert.deepEqual(rows(soldOut), [["Open seating · Sold out", true], ["Open seating · Sold out", true]]);
 
   assert.equal(bookOf(event("published", []), at).open, false);
+});
+
+// Which types read "Already yours" (W31): a confirmed ticket of this event, as the API's "booked" counts them. A cancelled
+// or refunded one has no link and doesn't count, nor does a ticket for another event. The mark is on bookOf, so the
+// types read again after a refund (actions.ts fresh) keep it.
+test("a type they hold is theirs and can't be picked; cancelled, refunded or another event's isn't", () => {
+  const at = Date.parse("2026-12-16T10:00:00Z");
+  const ticket = (eventId: string, typeId: string, status: string, link: string | null) => ({ status, link, ticketType: { id: typeId, name: typeId }, event: { id: eventId } });
+  const mine = {
+    upcoming: [ticket("e1", "General", "confirmed", "L1"), ticket("e2", "Front row", "confirmed", "L2"), ticket("e1", "Standing", "cancelled", null)],
+    past: [ticket("e1", "Balcony", "cancelled", null)],
+  } as unknown as MyTickets;
+  const held = heldOf(mine, "e1");
+  assert.deepEqual(held, { General: "L1" });
+  const type = (name: string) => ({ id: name, name, note: "Open seating", pricePaise: 29900, quantity: 20, left: 8, salesStartAt: null, salesEndAt: null, perPersonLimit: 10 });
+  const e = { status: "published", startsAt: "2026-12-19T14:30:00Z", endsAt: "2026-12-19T16:30:00Z", publishedAt: "2026-12-01T00:00:00Z", pricePaise: 29900, tiers: ["General", "Front row", "Standing", "Balcony"].map(type) } as unknown as Parameters<typeof bookOf>[0];
+  assert.deepEqual(
+    bookOf(e, at, held).tiers.map((t) => [t.name, t.line, t.off, t.held]),
+    [["General", "Open seating · Already yours", true, "L1"], ["Front row", "Open seating · 8 left", false, undefined], ["Standing", "Open seating · 8 left", false, undefined], ["Balcony", "Open seating · 8 left", false, undefined]],
+  );
+  assert.ok(bookOf(e, at).tiers.every((t) => !t.held && !t.off)); // tickets unread: the plain types
 });
