@@ -6,7 +6,13 @@ import { cardDay, errorLines, siteLabel } from "./app/(home)/h/[slug]/parts.ts";
 test("siteLabel drops https:// and www, and draws only https", () => {
   assert.equal(siteLabel("https://www.theatticcollective.in/"), "theatticcollective.in");
   assert.equal(siteLabel("HTTPS://attic.in/shows"), "attic.in/shows");
-  for (const bad of [null, "", "http://attic.in", "javascript:alert(1)", "https://", "//attic.in"]) assert.equal(siteLabel(bad), null, String(bad));
+  assert.equal(siteLabel("https://attic.in/shows/"), "attic.in/shows");
+  assert.equal(siteLabel("https://attic.in//"), "attic.in");
+  assert.equal(siteLabel("https://attic.in/a//b//"), "attic.in/a//b");
+  assert.equal(siteLabel("https://attic.in/shows?utm=x#top"), "attic.in/shows");
+  assert.equal(siteLabel("https://attic.in/#top"), "attic.in");
+  assert.equal(siteLabel("https://user:pw@www.attic.in/"), "attic.in");
+  for (const bad of [null, "", "http://attic.in", "javascript:alert(1)", "https://", "https://www.", "https://www./", "//attic.in"]) assert.equal(siteLabel(bad), null, String(bad));
 });
 
 test("errorLines cuts at the first full stop; one sentence stays one line", () => {
@@ -21,4 +27,8 @@ test("cardDay adds the month outside this one, in India's time", () => {
   assert.equal(cardDay("2027-02-13T14:30:00Z", now), "Sat 13 Feb");
   assert.equal(cardDay("2027-12-18T14:30:00Z", now), "Sat 18 Dec"); // next year's December
   assert.equal(cardDay("2026-12-31T19:00:00Z", now), "Fri 1 Jan"); // already January in India
+  // `now` just past India's midnight at a month's end: it is 1 Dec there, so 1 Dec has no month and 30 Nov has one.
+  const dec1 = Date.parse("2026-11-30T19:00:00Z");
+  assert.equal(cardDay("2026-12-01T14:30:00Z", dec1), "Tue 1");
+  assert.equal(cardDay("2026-11-30T14:30:00Z", dec1), "Mon 30 Nov");
 });

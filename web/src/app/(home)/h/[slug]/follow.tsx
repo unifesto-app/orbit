@@ -6,7 +6,8 @@ import { followingNow, setFollowing } from "./actions";
 import s from "./host.module.css";
 import { errorLines } from "./parts";
 
-// Follow, then Following with a Lilac tick once they do (toggle.ts: when it asks, and signed out). The page draws it in
+// Follow, then Following with a Lilac tick once they do (toggle.ts: when it asks, and signed out); the label says which,
+// so no aria-pressed. The page draws it in
 // two places (plan F52 W34), beside Share on a desktop and in the bar along the bottom on a phone, so Follows holds the
 // one state all the parts read, as Saves does on the Event page: one ask, and a tap on either shows on both.
 const Followed = createContext<ReturnType<typeof useToggle> | null>(null);
@@ -18,7 +19,7 @@ export function Follows({ hostId, children }: { hostId: string; children: React.
 export function Follow({ className }: { className: string }) {
   const { on, ready, tap } = use(Followed)!;
   return (
-    <button type="button" className={`button ${s.follow} ${className}`} aria-pressed={on} disabled={!ready} onClick={tap}>
+    <button type="button" className={`button ${s.follow} ${className}`} disabled={!ready} onClick={tap}>
       {on && (
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" className={s.tick}>
           <path d="m5 12.5 4.5 4.5L19 7.5" />

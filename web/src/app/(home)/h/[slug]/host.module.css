@@ -35,8 +35,12 @@
   line-height: 1.04;
 }
 
+/* The last word and the badge move to the next line together; a word too long for any line breaks inside (an
+   inline-block, as nowrap would stop overflow-wrap) */
 .keep {
-  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* The badge, 36 beside the 56 name (28 beside 40 on a phone) */
@@ -137,7 +141,14 @@
 }
 
 .site.site {
+  max-width: 100%;
   padding: 0 24px;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.site svg {
+  flex: none;
 }
 
 .tick {
@@ -269,6 +280,11 @@
   }
 
   .acts:not(:has(.site)) {
+    display: none;
+  }
+
+  /* Its Share is hidden here; the empty wrapper would still take a gap before the website */
+  .acts .rounds {
     display: none;
   }
 
