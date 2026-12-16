@@ -4,7 +4,7 @@ import styles from "../shell.module.css";
 import { TabBar } from "./bar";
 import bar from "./bar.module.css";
 
-// The redesigned site (heyorbit.in redesign, 7 Dec 2026), with the tab bar and the full footer. Sign-in is in (plain),
+// The redesigned site (heyorbit.in redesign, 7 Dec 2026), with the tab bar and the full footer. Sign-in is in (flow),
 // without the bar.
 export default function Site({ children }: { children: React.ReactNode }) {
   return (
