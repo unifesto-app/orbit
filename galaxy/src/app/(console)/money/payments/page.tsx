@@ -58,7 +58,7 @@ async function Body({ searchParams }: Pick<PageProps<"/money/payments">, "search
                 <tr>
                   <th>Order</th>
                   <th>Status</th>
-                  <th>Amount</th>
+                  <th className={ui.amount}>Amount</th>
                   <th>Buyer</th>
                   <th>Event</th>
                   <th>Host</th>
@@ -76,11 +76,11 @@ async function Body({ searchParams }: Pick<PageProps<"/money/payments">, "search
                     <td>
                       <Badge tone={STATUS[p.status][1]}>{STATUS[p.status][0]}</Badge>
                     </td>
-                    <td>{inr(p.amountPaise)}</td>
+                    <td className={`num ${ui.amount}`}>{inr(p.amountPaise)}</td>
                     <td>{p.userName ?? "No name yet"}</td>
                     <td>{p.eventTitle ?? `${p.hostName} (slot)`}</td>
                     <td>{p.hostName}</td>
-                    <td>{when(p.createdAt)}</td>
+                    <td className="num">{when(p.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>

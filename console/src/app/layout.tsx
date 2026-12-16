@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DM_Sans, Plus_Jakarta_Sans, Sacramento } from "next/font/google";
+import localFont from "next/font/local";
 import "@orbit/tokens/tokens.css";
 import "./globals.css";
 
@@ -8,6 +9,17 @@ import "./globals.css";
 const display = Plus_Jakarta_Sans({ variable: "--font-display", subsets: ["latin"] });
 const text = DM_Sans({ variable: "--font-text", subsets: ["latin", "latin-ext"] });
 const script = Sacramento({ variable: "--font-script", weight: "400", subsets: ["latin"] });
+// Inverter (© Unusual Studios Private Limited, 16 Dec 2026): every number, price, date and time, through .num in
+// globals.css. One file for every surface, in @orbit/tokens. Preloaded: every page has a number. One face (700); the
+// whole range is claimed so nothing draws a faux bold over it. A glyph it lacks falls back to Plus Jakarta Sans.
+const inverter = localFont({
+  src: "../../../tokens/fonts/Inverter-Bold.woff2",
+  weight: "100 900",
+  variable: "--font-inverter",
+  display: "swap",
+  adjustFontFallback: false,
+  fallback: ["var(--font-display)"],
+});
 
 export const metadata: Metadata = {
   title: { default: "Console", template: "%s | Console" },
@@ -25,7 +37,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       data-theme="dark"
-      className={`${display.variable} ${text.variable} ${script.variable}`}
+      className={`${display.variable} ${text.variable} ${script.variable} ${inverter.variable}`}
       suppressHydrationWarning
     >
       <head>

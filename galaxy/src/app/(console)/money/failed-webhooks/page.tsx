@@ -39,7 +39,7 @@ async function Body() {
           <tbody>
             {r.data.map((w) => (
               <tr key={w.id}>
-                <td>{when(w.receivedAt)}</td>
+                <td className="num">{when(w.receivedAt)}</td>
                 <td>{w.reason}</td>
                 <td>
                   <code>{w.excerpt}</code>

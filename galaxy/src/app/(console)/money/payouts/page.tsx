@@ -47,7 +47,7 @@ async function Body() {
                 <th>Event</th>
                 <th>Host</th>
                 <th>Account</th>
-                <th>Amount</th>
+                <th className={ui.amount}>Amount</th>
                 <th>Status</th>
                 <th>UTR</th>
                 <th>Asked by</th>
@@ -64,14 +64,14 @@ async function Body() {
                   <td>
                     <Account state={r.data.accounts[p.hostId]} />
                   </td>
-                  <td>{inr(p.amountPaise)}</td>
+                  <td className={`num ${ui.amount}`}>{inr(p.amountPaise)}</td>
                   <td>
                     <Badge tone={TONES[p.status]}>{NAMES[p.status]}</Badge>
                   </td>
                   <td>{p.utr ?? "–"}</td>
                   <td>{p.fromHost ? `Host, ${p.askedByName ?? "–"}` : "Staff"}</td>
                   <td>{p.byName ?? "–"}</td>
-                  <td>{when(p.at)}</td>
+                  <td className="num">{when(p.at)}</td>
                   <td>
                     {p.status === "requested" && (
                       <div className={ui.row}>
@@ -100,13 +100,13 @@ async function Body() {
               <tr>
                 <th>Event</th>
                 <th>Host</th>
-                <th>Sales</th>
-                <th>Commission</th>
-                <th>Refunded</th>
-                <th>Earnings</th>
-                <th>Paid out</th>
-                <th>To pay</th>
-                <th>Left</th>
+                <th className={ui.amount}>Sales</th>
+                <th className={ui.amount}>Commission</th>
+                <th className={ui.amount}>Refunded</th>
+                <th className={ui.amount}>Earnings</th>
+                <th className={ui.amount}>Paid out</th>
+                <th className={ui.amount}>To pay</th>
+                <th className={ui.amount}>Left</th>
                 <th />
               </tr>
             </thead>
@@ -115,18 +115,18 @@ async function Body() {
                 <tr key={e.eventId ?? e.hostId}>
                   <td>{e.eventTitle ?? "Slots"}</td>
                   <td>{e.hostName}</td>
-                  <td>{inr(e.salesPaise)}</td>
-                  <td>{inr(e.commissionPaise + e.includedPaise)}</td>
-                  <td>{inr(e.refundedPaise)}</td>
-                  <td>{inr(e.earningsPaise)}</td>
-                  <td>{inr(e.paidOutPaise)}</td>
-                  <td>{inr(e.requestedPaise)}</td>
-                  <td>{inr(e.availablePaise)}</td>
+                  <td className={`num ${ui.amount}`}>{inr(e.salesPaise)}</td>
+                  <td className={`num ${ui.amount}`}>{inr(e.commissionPaise + e.includedPaise)}</td>
+                  <td className={`num ${ui.amount}`}>{inr(e.refundedPaise)}</td>
+                  <td className={`num ${ui.amount}`}>{inr(e.earningsPaise)}</td>
+                  <td className={`num ${ui.amount}`}>{inr(e.paidOutPaise)}</td>
+                  <td className={`num ${ui.amount}`}>{inr(e.requestedPaise)}</td>
+                  <td className={`num ${ui.amount}`}>{inr(e.availablePaise)}</td>
                   <td>
                     {e.availablePaise > 0 && (
                       <Act label="New payout" action={newPayout} hidden={e.eventId ? { eventId: e.eventId } : { hostId: e.hostId }} who="Everyone with Payouts sees this">
                         <label>
-                          Amount in rupees, up to {inr(e.availablePaise)}
+                          Amount in rupees, up to <span className="num">{inr(e.availablePaise)}</span>
                           <input className={ui.input} name="rupees" type="number" min="0.01" step="0.01" max={e.availablePaise / 100} required />
                         </label>
                       </Act>
@@ -148,14 +148,14 @@ async function Body() {
                 <th>Venue</th>
                 <th>Account</th>
                 <th>Slots</th>
-                <th>Sales</th>
-                <th>Commission</th>
-                <th>Refunded</th>
-                <th>Earnings</th>
-                <th>Waiting</th>
-                <th>Paid out</th>
-                <th>To pay</th>
-                <th>Left</th>
+                <th className={ui.amount}>Sales</th>
+                <th className={ui.amount}>Commission</th>
+                <th className={ui.amount}>Refunded</th>
+                <th className={ui.amount}>Earnings</th>
+                <th className={ui.amount}>Waiting</th>
+                <th className={ui.amount}>Paid out</th>
+                <th className={ui.amount}>To pay</th>
+                <th className={ui.amount}>Left</th>
                 <th />
               </tr>
             </thead>
@@ -166,20 +166,20 @@ async function Body() {
                   <td>
                     <Account state={r.data.accounts[v.hostId]} />
                   </td>
-                  <td>{v.bookings}</td>
-                  <td>{inr(v.salesPaise)}</td>
-                  <td>{inr(v.commissionPaise + v.includedPaise)}</td>
-                  <td>{inr(v.refundedPaise)}</td>
-                  <td>{inr(v.earningsPaise)}</td>
-                  <td>{inr(v.waitingPaise)}</td>
-                  <td>{inr(v.paidOutPaise)}</td>
-                  <td>{inr(v.requestedPaise)}</td>
-                  <td>{inr(v.availablePaise)}</td>
+                  <td className="num">{v.bookings}</td>
+                  <td className={`num ${ui.amount}`}>{inr(v.salesPaise)}</td>
+                  <td className={`num ${ui.amount}`}>{inr(v.commissionPaise + v.includedPaise)}</td>
+                  <td className={`num ${ui.amount}`}>{inr(v.refundedPaise)}</td>
+                  <td className={`num ${ui.amount}`}>{inr(v.earningsPaise)}</td>
+                  <td className={`num ${ui.amount}`}>{inr(v.waitingPaise)}</td>
+                  <td className={`num ${ui.amount}`}>{inr(v.paidOutPaise)}</td>
+                  <td className={`num ${ui.amount}`}>{inr(v.requestedPaise)}</td>
+                  <td className={`num ${ui.amount}`}>{inr(v.availablePaise)}</td>
                   <td>
                     {v.availablePaise > 0 && (
                       <Act label="New payout" action={newPayout} hidden={{ hostId: v.hostId }} who="Everyone with Payouts sees this">
                         <label>
-                          Amount in rupees, up to {inr(v.availablePaise)}
+                          Amount in rupees, up to <span className="num">{inr(v.availablePaise)}</span>
                           <input className={ui.input} name="rupees" type="number" min="0.01" step="0.01" max={v.availablePaise / 100} required />
                         </label>
                       </Act>

@@ -83,6 +83,7 @@
   --font-family-base: var(--font-text), system-ui, sans-serif;
   --font-family-heading: var(--font-display), system-ui, sans-serif;
   --font-family-monospace: ui-monospace, Menlo, Monaco, Consolas, monospace;
+  --font-family-num: var(--font-inverter), var(--font-family-heading);
 
   --font-size-body-s: 12px;
   --line-height-body-s: 16px;
@@ -508,6 +509,14 @@ strong,
 b,
 th {
   font-weight: var(--font-weight-bold);
+}
+
+/* Numbers (owner, 16 Dec 2026): every number, price, date and time is in Inverter with tabular figures, never
+   Resolution. Inverter has one face, 700. A glyph it lacks (×, −, #) falls back to the heading font. */
+.num {
+  font-family: var(--font-family-num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 a {

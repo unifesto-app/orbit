@@ -129,7 +129,9 @@ async function Body() {
           </Card>
           <Card title="Still confirmed">
             <Big value={n(b.confirmed)} />
-            <p className={d.sub}>{n(b.cancelled)} cancelled</p>
+            <p className={d.sub}>
+              <span className="num">{n(b.cancelled)}</span> cancelled
+            </p>
           </Card>
           <Card title="Tickets">
             <Big value={n(b.tickets)} />
@@ -180,7 +182,9 @@ async function Body() {
             <div className={d.board}>
               <Card title="Paid by buyers">
                 <Small value={inr(m.gross)} />
-                <p className={d.sub}>{n(m.payments)} payments</p>
+                <p className={d.sub}>
+                  <span className="num">{n(m.payments)}</span> payments
+                </p>
               </Card>
               <Card title="Orbit’s fees">
                 <Small value={inr(m.orbit)} />
@@ -232,7 +236,9 @@ function Retention({ rows }: { rows: AnalyticsStats["retention"] }) {
       <tbody>
         {rows.map((r) => (
           <tr key={r.week}>
-            <th scope="row">{short(r.week)}</th>
+            <th scope="row" className="num">
+              {short(r.week)}
+            </th>
             <td>{n(r.size)}</td>
             {r.weeks.map((s, i) => (
               <td key={i}>{s === null || !r.size ? null : <span className={step(s)}>{Math.round(s * 100)}%</span>}</td>

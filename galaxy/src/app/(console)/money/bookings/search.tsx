@@ -53,8 +53,8 @@ export function BookingSearch({ people, payments, first }: { people: boolean; pa
                 {found.bookings.map((b) => (
                   <tr key={b.id}>
                     <td>
-                      {b.quantity} × {b.ticketTypeName}
-                      <div className={ui.secondary}>{b.pricePaise ? inr(b.pricePaise) : "Free"}</div>
+                      <span className="num">{b.quantity}</span> × {b.ticketTypeName}
+                      <div className={`${ui.secondary} num`}>{b.pricePaise ? inr(b.pricePaise) : "Free"}</div>
                     </td>
                     <td>
                       <Badge tone={BOOKED[b.status][1]}>{BOOKED[b.status][0]}</Badge>
@@ -67,15 +67,17 @@ export function BookingSearch({ people, payments, first }: { people: boolean; pa
                     <td>
                       {b.payment && payments ? (
                         <Link href={`/money/payments/${b.payment.id}`} prefetch={false}>
-                          {inr(b.payment.amountPaise)}, {STATUS[b.payment.status][0]}
+                          <span className="num">{inr(b.payment.amountPaise)}</span>, {STATUS[b.payment.status][0]}
                         </Link>
                       ) : b.payment ? (
-                        `${inr(b.payment.amountPaise)}, ${STATUS[b.payment.status][0]}`
+                        <>
+                          <span className="num">{inr(b.payment.amountPaise)}</span>, {STATUS[b.payment.status][0]}
+                        </>
                       ) : (
                         "–"
                       )}
                     </td>
-                    <td>{when(b.createdAt)}</td>
+                    <td className="num">{when(b.createdAt)}</td>
                     <td>
                       {b.status === "confirmed" && (
                         <Act

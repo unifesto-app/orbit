@@ -58,8 +58,16 @@ async function Body() {
                   <Badge tone={TONES[a.state]}>{NAMES[a.state]}</Badge>
                   {a.reason ? ` ${a.reason}` : ""}
                 </td>
-                <td>{a.checkedAt ? `${a.checkedByName ?? "–"}, ${when(a.checkedAt)}` : "–"}</td>
-                <td>{when(a.updatedAt)}</td>
+                <td>
+                  {a.checkedAt ? (
+                    <>
+                      {a.checkedByName ?? "–"}, <span className="num">{when(a.checkedAt)}</span>
+                    </>
+                  ) : (
+                    "–"
+                  )}
+                </td>
+                <td className="num">{when(a.updatedAt)}</td>
                 <td>
                   <div className={ui.row}>
                     {a.state !== "verified" && (

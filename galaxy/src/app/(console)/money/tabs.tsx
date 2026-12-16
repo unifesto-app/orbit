@@ -49,7 +49,7 @@ export function RefundTable({ rows, retry, payments }: { rows: RefundRow[]; retr
     <table className={ui.table}>
       <thead>
         <tr>
-          <th>Amount</th>
+          <th className={ui.amount}>Amount</th>
           <th>Status</th>
           <th>Kind</th>
           <th>Reason</th>
@@ -62,13 +62,13 @@ export function RefundTable({ rows, retry, payments }: { rows: RefundRow[]; retr
       <tbody>
         {rows.map((f) => (
           <tr key={f.id}>
-            <td>{inr(f.amountPaise)}</td>
+            <td className={`num ${ui.amount}`}>{inr(f.amountPaise)}</td>
             <td>
               <Badge tone={TONES[f.status]}>{f.status[0]!.toUpperCase() + f.status.slice(1)}</Badge>
             </td>
             <td>{KINDS[f.kind]}{f.byName ? `, ${f.byName}` : ""}</td>
             <td>{f.reason}</td>
-            <td>{f.attempts}</td>
+            <td className="num">{f.attempts}</td>
             <td>
               {payments ? (
                 <Link href={`/money/payments/${f.paymentId}`} prefetch={false}>
@@ -78,7 +78,7 @@ export function RefundTable({ rows, retry, payments }: { rows: RefundRow[]; retr
                 (f.razorpayPaymentId ?? "—")
               )}
             </td>
-            <td>{when(f.createdAt)}</td>
+            <td className="num">{when(f.createdAt)}</td>
             {retry && (
               <td>
                 <Act label="Send again" action={retryRefund} hidden={{ id: f.id }} who="Everyone with Refunds sees this" />
