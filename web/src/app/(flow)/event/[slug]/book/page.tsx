@@ -8,6 +8,7 @@ import { day, timeUp } from "../../../../format";
 import { Band } from "../../../../(home)/band";
 import { event, now } from "../../../../(home)/event/[slug]/event";
 import { Book, type Tier } from "./book";
+import { onePage } from "./fee";
 import s from "./book.module.css";
 
 // Booking an event on the web, /event/<slug>/book (plan F51 W27; Book boards, Take 1 and states 1, 8 and 9, 16 Dec
@@ -35,7 +36,7 @@ async function BookPage({ params }: { params: PageProps<"/event/[slug]/book">["p
   if (!me.ok) return <Down slug={e.slug} />;
   const at = now();
   const status = eventStatus(statusEvent(e), at);
-  const free = e.tiers.every((t) => t.pricePaise === 0);
+  const free = onePage(e.tiers);
   const band = (
     <Band title={e.title}>
       <p className={s.when}>
