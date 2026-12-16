@@ -212,7 +212,7 @@ export function Row({
         ) : (
           <Text style={styles.label}>{label}</Text>
         )}
-        {note && <Text style={styles.note}>{note}</Text>}
+        {!!note && <Text style={styles.note}>{note}</Text>}
       </View>
       {value !== undefined && (
         <Text style={styles.value} numberOfLines={1}>

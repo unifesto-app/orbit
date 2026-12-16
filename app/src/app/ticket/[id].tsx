@@ -32,7 +32,7 @@ import { openLink } from '../../openLink';
 import { type Event, type Host, toEvent, toHost } from '../../events';
 import { useLoad } from '../../load';
 import { events, hosts, now as mockNow } from '../../mock';
-import { BackBar, EventRow, Failed, HostSays, NotFound, TOP, Waiting } from '../../rows';
+import { BackBar, EventRow, Failed, Figures, HostSays, NotFound, TOP, Waiting } from '../../rows';
 import { api, keepTicket, keptTicket, real, ticketsChanged, useSession, useSignedIn } from '../../session';
 import { checkInLine, statusText, ticketsApi } from '../../tickets';
 import { around, color, figures, font, radius, space } from '../../theme';
@@ -174,7 +174,7 @@ function TicketView({ t }: { t: Shown }) {
             <Text style={styles.code} selectable accessibilityLabel={`Ticket code ${t.code.split('').join(' ')}`}>
               {spacedCode(t.code)}
             </Text>
-            {t.checkIn && <Text style={styles.admits}>{t.checkIn}</Text>}
+            {t.checkIn && <Text style={styles.admits}><Figures text={t.checkIn} /></Text>}
           </View>
         ) : (
           <View style={styles.gate}>

@@ -7,19 +7,23 @@ import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-nativ
 import { DARK_TINT, Glass, useAccessibility } from './glass';
 import { color, figures, font, space, stoneAt } from './theme';
 
-// `num`: the label is a date or a time (a day, a start), so it's set in figures.
-export function Chip({ label, picked = false, disabled = false, num = false, onPress }: { label: string; picked?: boolean; disabled?: boolean; num?: boolean; onPress: () => void }) {
+// `num`: the label is a date or a time (a day, a start), so it's set in figures. `tail` follows it after a dot, in
+// figures with `tailNum` (a station's price), else in the chip's face ("Full").
+export function Chip({ label, tail, picked = false, disabled = false, num = false, tailNum = false, onPress }: { label: string; tail?: string; picked?: boolean; disabled?: boolean; num?: boolean; tailNum?: boolean; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={tail ? `${label} · ${tail}` : label}
       accessibilityState={{ selected: picked, disabled }}
       style={disabled && styles.off}>
       <Glass style={styles.chip}>
         {picked && <View style={styles.dot} />}
-        <Text style={[styles.chipText, num && styles.num]}>{label}</Text>
+        <Text style={[styles.chipText, num && styles.num]}>
+          {label}
+          {!!tail && <>{' · '}<Text style={tailNum ? styles.num : styles.chipText}>{tail}</Text></>}
+        </Text>
       </Glass>
     </Pressable>
   );

@@ -30,7 +30,7 @@ import { hosts, now as mockNow } from './mock';
 import { showNote } from './note';
 import { api, followsNow, lovedNow, needsAccount, real, setFollowing, setLoved, tapSave, useFollowing, useLoved, useSaved, useViewer } from './session';
 import { usePromoted } from './content';
-import { eventLabel } from './labels';
+import { eventLabel, figureRuns } from './labels';
 import { OrbitSays } from './orbitSays';
 import { eventStatus, isNews, rowTag, seatsLine, type Status } from './status';
 import { around, color, figures, font, groundAt, radius, rim, space, stoneAt } from './theme';
@@ -132,7 +132,7 @@ export function StatusLine({ event: e, status: st }: { event: Event; status: Sta
   return (
     <View style={styles.statusLine}>
       {news && <StatusDot tone={st.tone} />}
-      <Text style={[styles.small, styles.shrink]} numberOfLines={1}>{words}</Text>
+      <Text style={[styles.small, styles.shrink]} numberOfLines={1}><Figures text={words} /></Text>
     </View>
   );
 }
@@ -174,7 +174,8 @@ export function HostRow({ host }: { host: Host }) {
 // A host with Follow, as a row: the 1:1 logo, the name with its tick, one `line`, and Follow / Following on the right
 // (signed out, sign in first). `onPress` opens the host. The event page's Hosted by and a fest item's On stage (the
 // detail pages' Takes 1 and 3, owner, 19 Nov 2026), as Home's and Search's host rows. No margins: a page sets them.
-export function FollowRow({ host, line, onPress }: { host: Host; line: string; onPress: () => void }) {
+// `shown` is drawn in place of `line` when given (its numbers in figures); `line` stays the row's spoken words.
+export function FollowRow({ host, line, shown, onPress }: { host: Host; line: string; shown?: ReactNode; onPress: () => void }) {
   const following = useFollowing(host.id);
   return (
     <View style={styles.hostRow}>
@@ -189,7 +190,7 @@ export function FollowRow({ host, line, onPress }: { host: Host; line: string; o
             <Text style={[styles.rowTitle, styles.shrink]} numberOfLines={1}>{host.name}</Text>
             {host.verified && <Verified size={16} />}
           </View>
-          <Text style={styles.meta} numberOfLines={1}>{line}</Text>
+          <Text style={styles.meta} numberOfLines={1}>{shown ?? line}</Text>
         </View>
       </Pressable>
       <Pressable
@@ -213,12 +214,17 @@ export const labelOf = (e: Event, host: Host, promoted: ReadonlySet<string>, now
   eventLabel({ promoted: promoted.has(e.slug) || promoted.has(e.id) }, host, eventStatus(e, now), now);
 export const isPromoted = (e: Event, host: Host, promoted: ReadonlySet<string>, now = mockNow) => labelOf(e, host, promoted, now) === 'Promoted';
 
+// A line of words with its numbers ("8 seats left", "3 of 4 in · 7:12 PM") in figures; inside a Text.
+export function Figures({ text }: { text: string }) {
+  return figureRuns(text).map((r, i) => (i % 2 ? <Text key={i} style={styles.num}>{r}</Text> : r));
+}
+
 function Price({ event: e, status }: { event: Event; status: Status }) {
   const seats = seatsLine(e, status);
   return (
     <View style={styles.priceRow}>
       <Text style={styles.price}>{formatPrice(e.pricePaise)}</Text>
-      {seats && <Text style={styles.small}>{seats}</Text>}
+      {seats && <Text style={styles.small}><Figures text={seats} /></Text>}
     </View>
   );
 }
@@ -631,7 +637,7 @@ export function Sheet({ title, note, full = false, children }: { title: string; 
           <Text style={styles.sheetTitle} accessibilityRole="header">
             {title}
           </Text>
-          {note && <Text style={styles.sheetNote}>{note}</Text>}
+          {!!note && <Text style={styles.sheetNote}>{note}</Text>}
         </View>
         <CloseButton />
       </View>
@@ -656,7 +662,7 @@ export function SheetSays(props: Omit<ComponentProps<typeof OrbitSays>, 'top'>) 
 export function HostSays({ host, text, line }: { host: Pick<Host, 'initials' | 'bg' | 'fg'>; text: string; line?: ReactNode }) {
   return (
     <View>
-      {line && <Text style={[styles.kick, styles.saysLine]}>{line}</Text>}
+      {!!line && <Text style={[styles.kick, styles.saysLine]}>{line}</Text>}
       <View style={styles.saysRow}>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Monogram mark={host} size={28} />

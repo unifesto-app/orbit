@@ -445,7 +445,7 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
         {step === 'review' && (
           <FactCard flush>
             {lines.map((l) => (
-              <Fact key={l.name} label={<><Text style={styles.num}>{l.count}</Text> × <Text style={styles.num}>{formatPrice(l.pricePaise)}</Text></>} value={hack && seats > 1 ? <>{l.name} · <Text style={styles.num}>{seats}</Text> seats</> : l.name} />
+              <Fact key={l.name} label={<><Text style={styles.num}>{l.count}</Text> × <Text style={styles.num}>{formatPrice(l.pricePaise)}</Text></>} value={hack && seats > 1 ? <>{l.name} · <Text style={styles.num}>{seats}</Text> seats</> : oneTap ? <>{tiers[0]!.name} for <Text style={styles.num}>{l.count}</Text></> : l.name} />
             ))}
             {hack && <Fact label="Team" value={teamName.trim()} note={track && `Track: ${track}`} />}
             {named.length > 0 && <Fact label="With you" value={named.join(', ')} />}

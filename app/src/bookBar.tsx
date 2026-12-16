@@ -68,7 +68,7 @@ export function BookBar({
             {from && <Text style={styles.from}>Starting from </Text>}
             {price}
           </Text>
-          {note && <Text style={styles.small}>{note}</Text>}
+          {!!note && <Text style={styles.small}>{note}</Text>}
         </View>
       )}
       <Pressable onPress={onAction} disabled={!onAction} accessibilityRole="button">

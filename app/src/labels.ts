@@ -36,3 +36,7 @@ export function promoteOne<E>(events: readonly E[], isPromoted: (e: E) => boolea
   const i = events.findIndex(isPromoted);
   return i <= 0 ? [...events] : [events[i]!, ...events.slice(0, i), ...events.slice(i + 1)];
 }
+
+// A line's numbers apart from its words, for setting them in figures: odd indexes are the numbers ("3", "7:12 PM"),
+// even ones the words between. "3 of 4 in · 7:12 PM" → ['', '3', ' of ', '4', ' in · ', '7:12 PM', ''].
+export const figureRuns = (text: string) => text.split(/(\d[\d,:.]*(?: [AP]M)?)/);

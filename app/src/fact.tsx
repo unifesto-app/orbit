@@ -13,9 +13,9 @@ const PAD = 16;
 export function Fact({ label, value, note, onPress }: { label?: ReactNode; value: ReactNode; note?: ReactNode; onPress?: () => void }) {
   const lines = (
     <View style={[styles.grow, styles.lines]}>
-      {label && <Text style={styles.label}>{label}</Text>}
+      {!!label && <Text style={styles.label}>{label}</Text>}
       <Text style={styles.value}>{value}</Text>
-      {note && <Text style={styles.note}>{note}</Text>}
+      {!!note && <Text style={styles.note}>{note}</Text>}
     </View>
   );
   return onPress ? (

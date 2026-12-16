@@ -14,7 +14,7 @@ import { type ComponentRef, useEffect, useReducer, useRef, useState } from 'reac
 import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BookBar } from '../../bookBar';
-import { bookingDays, freeAt, HOLD_MS, holdLeft, MAX_HOURS, mmss, slotLine, slotPrice, startTimes, timeLabel } from '../../booking';
+import { bookingDays, freeAt, HOLD_MS, holdLeft, MAX_HOURS, mmss, slotLine, slotPrice, slotWhat, slotWhen, startTimes, timeLabel } from '../../booking';
 import { Fact, FactCard } from '../../fact';
 import { perHour, startsLine, venues } from '../../kinds';
 import { hosts, now } from '../../mock';
@@ -76,7 +76,7 @@ function MockSlots({ id }: { id: string }) {
   const chosen = start !== null && times.includes(start) && freeAt(s, start, hours) >= need ? start : null;
   const free = chosen !== null ? freeAt(s, chosen, hours) : s.count;
   const price = chosen !== null ? slotPrice(s, chosen, hours, need, coop) : 0;
-  const line = chosen !== null ? slotLine(v, s, chosen, hours, need) : undefined;
+  const shown = chosen !== null ? <>{slotWhat(v, s, need)}, <Text style={styles.num}>{slotWhen(chosen, hours)}</Text></> : undefined; // slotLine, its when in figures
   const left = heldAt === null ? 0 : holdLeft(heldAt, clock);
   const lapsed = heldAt !== null && left === 0;
   const unitHours = <><Text style={styles.num}>{hours}</Text> {hours === 1 ? 'hour' : 'hours'}</>;
@@ -109,7 +109,7 @@ function MockSlots({ id }: { id: string }) {
                 <Text style={styles.label}>What</Text>
                 <View style={styles.wrap}>
                   {v.stations.map((x, i) => (
-                    <Chip key={x.name} label={`${x.name} · ${perHour(x.pricePaise)}`} picked={i === si} onPress={() => pick(() => { setSi(i); setCoop(false); setCount(1); })} />
+                    <Chip key={x.name} label={x.name} tail={perHour(x.pricePaise)} tailNum picked={i === si} onPress={() => pick(() => { setSi(i); setCoop(false); setCount(1); })} />
                   ))}
                 </View>
               </View>
@@ -153,7 +153,7 @@ function MockSlots({ id }: { id: string }) {
                   </View>
                   {s.coopPaise && (
                     <View style={styles.wrap}>
-                      <Chip label={`Two on one · ${perHour(s.coopPaise)}`} picked={coop} onPress={() => pick(() => setCoop(!coop))} />
+                      <Chip label="Two on one" tail={perHour(s.coopPaise)} tailNum picked={coop} onPress={() => pick(() => setCoop(!coop))} />
                     </View>
                   )}
                 </>
@@ -163,7 +163,7 @@ function MockSlots({ id }: { id: string }) {
         ) : lapsed ? (
           <>
             <FactCard flush>
-              <Fact label="Was held for you" value={line ?? ''} note={<Text style={styles.num}>{formatPrice(price)}</Text>} />
+              <Fact label="Was held for you" value={shown ?? ''} note={<Text style={styles.num}>{formatPrice(price)}</Text>} />
             </FactCard>
             {/* Ask once to hear if it frees up (Play 18); the tap is the yes to the phone's push prompt (src/push.tsx). */}
             <SheetSays
@@ -187,7 +187,7 @@ function MockSlots({ id }: { id: string }) {
         ) : (
           <>
             <FactCard flush>
-              <Fact label={<><Text style={styles.num}>{mmss(left)}</Text> left to pay</>} value={line ?? ''} note={<Text style={styles.num}>{formatPrice(price)}</Text>} />
+              <Fact label={<><Text style={styles.num}>{mmss(left)}</Text> left to pay</>} value={shown ?? ''} note={<Text style={styles.num}>{formatPrice(price)}</Text>} />
             </FactCard>
             <SheetSays text="It’s yours if you pay before the time’s up. You can cancel up to 2 hours before the start." />
             {said && <SheetSays text={NOT_PAYING} />}
@@ -199,7 +199,7 @@ function MockSlots({ id }: { id: string }) {
         // Before a start is picked, the station's cheapest hour (its off-peak where it has one), as the venue page's from.
         price={chosen !== null ? formatPrice(price) : perHour(Math.min(s.pricePaise, s.offPeak?.pricePaise ?? Infinity))}
         from={chosen === null}
-        note={line ?? 'Pick a start time'}
+        note={shown ?? 'Pick a start time'}
         action={heldAt === null ? 'Hold for 10 minutes' : lapsed ? 'Pick again' : 'Pay'}
         onAction={
           heldAt === null
@@ -316,6 +316,8 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
   const ofHold = (h: SlotHold) => ({ at: Date.parse(h.start), hours: (Date.parse(h.end) - Date.parse(h.start)) / HOUR, count: h.count });
   const was = held && ofHold(held);
   const line = was ? slotLine(kind, unit, was.at, was.hours, was.count) : chosen ? slotLine(kind, unit, chosen.at, hours, need) : undefined;
+  // `line` as drawn, its when in figures; `line` stays a string for checkout's description.
+  const shown = was ? <>{slotWhat(kind, unit, was.count)}, <Text style={styles.num}>{slotWhen(was.at, was.hours)}</Text></> : chosen ? <>{slotWhat(kind, unit, need)}, <Text style={styles.num}>{slotWhen(chosen.at, hours)}</Text></> : undefined;
   // The price on the phone, by the API's own rule (contract slotPrice); the API charges the same.
   const cost = was ? slotPrice(s, was.at, was.hours, was.count) : chosen ? slotPrice(s, chosen.at, hours, need) : null;
   const priced = cost !== null && cost > 0;
@@ -441,7 +443,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
         {booked ? (
           <>
             <FactCard flush>
-              <Fact label="Booked" value={line ?? ''} note={booked.code ? <>Code <Text style={styles.num}>{booked.code}</Text></> : undefined} />
+              <Fact label="Booked" value={shown ?? ''} note={booked.code ? <>Code <Text style={styles.num}>{booked.code}</Text></> : undefined} />
             </FactCard>
             <SheetSays text="Show this code at the desk when you get there." />
           </>
@@ -454,7 +456,9 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
                   {stations.map((x, i) => (
                     <Chip
                       key={x.id}
-                      label={`${x.name} · ${perHour(x.pricePaise)}`}
+                      label={x.name}
+                      tail={perHour(x.pricePaise)}
+                      tailNum
                       picked={x.id === s.id}
                       onPress={() => pick(() => { setSi(i); setCount(1); })}
                     />
@@ -478,7 +482,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
                   <View style={styles.wrap}>
                     {/* A full time stays pickable, to try anyway or hear if it frees up. */}
                     {times.map((t) => (
-                      <Chip key={t.at} label={t.free < need ? `${timeLabel(t.at)} · Full` : timeLabel(t.at)} num picked={t.at === chosen?.at} onPress={() => pick(() => setStart(t.at))} />
+                      <Chip key={t.at} label={timeLabel(t.at)} tail={t.free < need ? 'Full' : undefined} num picked={t.at === chosen?.at} onPress={() => pick(() => setStart(t.at))} />
                     ))}
                   </View>
                 )}
@@ -506,7 +510,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
         ) : lapsed ? (
           <>
             <FactCard flush>
-              <Fact label="Was held for you" value={line ?? ''} note={cost !== null ? <Text style={styles.num}>{formatPrice(cost)}</Text> : undefined} />
+              <Fact label="Was held for you" value={shown ?? ''} note={cost !== null ? <Text style={styles.num}>{formatPrice(cost)}</Text> : undefined} />
             </FactCard>
             {hear}
           </>
@@ -515,7 +519,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
             <FactCard flush>
               <Fact
                 label={paying ? 'Confirming your payment' : <><Text style={styles.num}>{mmss(left)}</Text> left to {priced ? 'pay' : 'confirm'}</>}
-                value={line ?? ''}
+                value={shown ?? ''}
                 note={cost !== null ? <Text style={styles.num}>{formatPrice(cost)}</Text> : undefined}
               />
             </FactCard>
@@ -533,7 +537,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
         dark
         price={cost !== null ? formatPrice(cost) : perHour(from)}
         from={cost === null}
-        note={line ?? 'Pick a start time'}
+        note={shown ?? 'Pick a start time'}
         action={
           busy || paying
             ? 'One moment'

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { answered, bookingDays, firstTeam, freeAt, holdLeft, liveTiers, teamFits, teamNameOk, maxGuests, maxTickets, mmss, slotLine, slotPrice, startTimes, ticketMax } from './booking.ts';
+import { answered, bookingDays, firstTeam, freeAt, holdLeft, liveTiers, teamFits, teamNameOk, maxGuests, maxTickets, mmss, slotLine, slotPrice, slotWhat, slotWhen, startTimes, ticketMax } from './booking.ts';
 import { venues } from './kinds.ts';
 
 const NOW = Date.parse('2026-11-20T09:00:00+05:30'); // a Friday morning in India
@@ -52,6 +52,8 @@ test('each hour has its own rate: off-peak only in its window, and weekdays only
 
 test("the ticket's line: a count of stations for gaming, the pitch alone for a turf", () => {
   assert.equal(slotLine(respawn, pc!, at('2026-11-21T18:30:00'), 2, 3), '3 × PC, Sat 21 Nov, 6:30 to 8:30 PM');
+  // The sheet draws the halves apart (the when in figures): they must add up to the line.
+  assert.equal(slotLine(respawn, pc!, at('2026-11-21T18:30:00'), 2, 3), `${slotWhat(respawn, pc!, 3)}, ${slotWhen(at('2026-11-21T18:30:00'), 2)}`);
   assert.equal(slotLine(kickoff, kickoff.stations[0]!, at('2026-11-21T19:00:00'), 1), '5-a-side football, Sat 21 Nov, 7:00 to 8:00 PM');
   // Across noon or midnight the start keeps its AM or PM.
   assert.equal(slotLine(kickoff, kickoff.stations[0]!, at('2026-11-21T11:00:00'), 2), '5-a-side football, Sat 21 Nov, 11:00 AM to 1:00 PM');

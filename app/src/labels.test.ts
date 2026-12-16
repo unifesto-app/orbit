@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { eventLabel, promoteOne } from './labels.ts';
+import { eventLabel, figureRuns, promoteOne } from './labels.ts';
 import { eventStatus, type StatusEvent } from './status.ts';
 
 const NOW = Date.parse('2026-11-20T09:00:00+05:30');
@@ -44,4 +44,10 @@ test('promoteOne moves the first promoted event up, one per list, and never adds
   assert.deepEqual(promoteOne(list, (e) => !!e.p).map((e) => e.id), ['b', 'a', 'c']);
   assert.deepEqual(promoteOne(list, () => false).map((e) => e.id), ['a', 'b', 'c']);
   assert.deepEqual(promoteOne([], () => true), []);
+});
+
+test('figureRuns: numbers at odd indexes, words between', () => {
+  assert.deepEqual(figureRuns('3 of 4 in · 7:12 PM'), ['', '3', ' of ', '4', ' in · ', '7:12 PM', '']);
+  assert.deepEqual(figureRuns('Almost full · 8 seats left'), ['Almost full · ', '8', ' seats left']);
+  assert.deepEqual(figureRuns('Every Friday'), ['Every Friday']);
 });
