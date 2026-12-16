@@ -28,15 +28,21 @@ export const Disc = ({ name, size, className }: { name: string; size?: number; c
   </span>
 );
 
-/** The phone's Book bar: a glass pill along the bottom with the price, when, and the button. Hidden from 768. */
-export const BuyBar = ({ price, when, label, href }: { price: string; when: string; label: string; href: string }) => (
-  <div className={d.bar} role="region" aria-label="Book">
+/** The phone's Book bar: a glass pill along the bottom with the price, when, and the button (a link to `href`, or Book's
+ * own button as `act`, styled by `barGo`). Hidden from 768. */
+export const BuyBar = ({ price, when, label, href, act, region = "Book" }: { price: React.ReactNode; when: string; region?: string } & ({ label: string; href: string; act?: never } | { act: React.ReactNode; label?: never; href?: never })) => (
+  <div className={d.bar} role="region" aria-label={region}>
     <span className={d.what}>
       <span className="num">{price}</span>
       <span>{when}</span>
     </span>
-    <Link href={href} prefetch={false} className={`button ${d.go}`}>
-      {label}
-    </Link>
+    {act ?? (
+      <Link href={href!} prefetch={false} className={`button ${d.go}`}>
+        {label}
+      </Link>
+    )}
   </div>
 );
+
+/** The bar's button class, for a button passed as BuyBar's `act`. */
+export const barGo = d.go;
