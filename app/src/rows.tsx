@@ -125,6 +125,7 @@ export function EventRow({
 
 // An event's status as a dot and words, or its repeat, with the seats left ("Almost full · 8 seats left"): the quiet line
 // on found rows and Home's orbit rows, in place of grey tags. Nothing when there's nothing to say.
+const OPENS = 'Opens ';
 export function StatusLine({ event: e, status: st }: { event: Event; status: Status }) {
   const news = isNews(st);
   const words = [news ? st.short : e.repeats, seatsLine(e, st)].filter(Boolean).join(' · ');
@@ -132,7 +133,10 @@ export function StatusLine({ event: e, status: st }: { event: Event; status: Sta
   return (
     <View style={styles.statusLine}>
       {news && <StatusDot tone={st.tone} />}
-      <Text style={[styles.small, styles.shrink]} numberOfLines={1}><Figures text={words} /></Text>
+      <Text style={[styles.small, styles.shrink]} numberOfLines={1}>
+        {/* "Opens Sat 21 Nov" (the contract's one string): the whole date in figures, "Opens" in the row's face. */}
+        {news && st.short.startsWith(OPENS) ? <>{OPENS}<Text style={styles.num}>{st.short.slice(OPENS.length)}</Text><Figures text={words.slice(st.short.length)} /></> : <Figures text={words} />}
+      </Text>
     </View>
   );
 }
