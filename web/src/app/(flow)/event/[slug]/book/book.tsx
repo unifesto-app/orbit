@@ -151,7 +151,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
 
   return (
     <div className={s.bk}>
-      {!free && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
+      {!one && !free && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
       {/* Explore's When rail as the two steps: the one you're on carries the Lilac bar. Review can go back, unless a
           payment is being confirmed. */}
       {!one && (
