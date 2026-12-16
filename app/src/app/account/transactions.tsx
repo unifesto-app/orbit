@@ -11,7 +11,7 @@ import { useLoad } from '../../load';
 import { paymentsApi } from '../../pay';
 import { Failed, Waiting } from '../../rows';
 import { api, useSession } from '../../session';
-import { color, font } from '../../theme';
+import { color, figures } from '../../theme';
 
 export default function Transactions() {
   const me = useSession()?.me.id;
@@ -48,5 +48,5 @@ export default function Transactions() {
 }
 
 const styles = StyleSheet.create({
-  total: { alignSelf: 'flex-start', marginTop: 2, fontFamily: font.price, fontSize: 15, color: color.text },
+  total: { alignSelf: 'flex-start', marginTop: 2, ...figures, fontSize: 15, color: color.text },
 });

@@ -10,7 +10,7 @@
 // ponytail: take 3's period chips and By day wait for per-day money from the API; this shows the totals.
 import { OrbitSays } from '@orbit/mobile/orbitSays';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
-import { color, font, space, stoneAt } from '@orbit/mobile/theme';
+import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { type Href, router } from 'expo-router';
 import { useRef } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   bal: { marginTop: space.big, marginHorizontal: 20, gap: 4 },
   kick: { fontFamily: font.medium, fontSize: 13, lineHeight: 18, color: color.secondary },
-  big: { fontFamily: font.headline, fontSize: 40, lineHeight: 46, letterSpacing: -0.8, color: color.text, fontVariant: ['tabular-nums'] },
+  big: { ...figures, fontSize: 40, lineHeight: 46, color: color.text },
   askAt: { marginTop: 12 },
   card: { marginHorizontal: 20, borderRadius: 22, borderWidth: 1, borderColor: color.border, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 6 },
   nrow: { flexDirection: 'row', alignItems: 'baseline', gap: 12, paddingVertical: 10 },
@@ -198,9 +198,9 @@ const styles = StyleSheet.create({
   nlabel: { fontFamily: font.medium, fontSize: 14, lineHeight: 20, color: color.text },
   note: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.secondary },
   totalLabel: { fontFamily: font.headline, fontSize: 16, lineHeight: 22, color: color.text },
-  totalValue: { fontFamily: font.headline, fontSize: 16, lineHeight: 22, color: color.text, fontVariant: ['tabular-nums'] },
-  amount: { fontFamily: font.price, fontSize: 15, lineHeight: 20, color: color.text, fontVariant: ['tabular-nums'] },
-  split: { paddingTop: 12, paddingBottom: 2, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: stoneAt(0.12), fontFamily: font.price, fontSize: 11, letterSpacing: 0.66, color: color.secondary },
+  totalValue: { ...figures, fontSize: 16, lineHeight: 22, color: color.text },
+  amount: { ...figures, fontSize: 15, lineHeight: 20, color: color.text },
+  split: { paddingTop: 12, paddingBottom: 2, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: stoneAt(0.12), fontFamily: font.label, fontSize: 11, letterSpacing: 0.66, color: color.secondary },
   rows: { marginHorizontal: 20 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   name: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },

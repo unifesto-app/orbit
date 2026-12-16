@@ -6,7 +6,7 @@
 // - each event's money with Ask (the payout sheet), the payouts, and the bank account (the bank sheet), paid to only
 //   once Orbit has verified it.
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
-import { color, font, space } from '@orbit/mobile/theme';
+import { color, figures, font, space } from '@orbit/mobile/theme';
 import type { HostEventMoney } from '@orbit/contract';
 import { type Href, router } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -209,5 +209,5 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   bal: { marginTop: space.big, marginHorizontal: 20, gap: 4 },
   kick: { fontFamily: font.medium, fontSize: 13, lineHeight: 18, color: color.secondary },
-  big: { fontFamily: font.headline, fontSize: 40, lineHeight: 46, letterSpacing: -0.8, color: color.text, fontVariant: ['tabular-nums'] },
+  big: { ...figures, fontSize: 40, lineHeight: 46, color: color.text },
 });

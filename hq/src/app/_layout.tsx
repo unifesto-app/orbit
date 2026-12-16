@@ -31,7 +31,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 const NO_PASSCODE = 'Set a passcode on this phone to use Orbit HQ.';
 
 export default function Layout() {
-  const [loaded, error] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold });
+  const [loaded, error] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, 'Inverter-Bold': require('@orbit/tokens/fonts/Inverter-Bold.otf') });
   // Signed out it shows Sign in; signed in, the (in) group, under the lock while it's locked, and Delete account. Every
   // other screen lives in (in), so none can land outside the lock.
   const session = useSession();

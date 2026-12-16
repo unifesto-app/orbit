@@ -13,7 +13,7 @@ import { Icon, type IconName } from '../icons';
 import { BackBar, FaceWash, Section, TOP, Verified } from '../rows';
 import { needsAccount } from '../session';
 import type { Contact } from '../signin';
-import { around, color, font, radius, space, stoneAt } from '../theme';
+import { around, color, figures, font, radius, space, stoneAt } from '../theme';
 
 // Room in every card (owner, 15 Nov 2026: "add proper spacing and padding to cards"): 16 inside and 16 between rows,
 // as the event page's When and where and FAQ cards got for the same words. Corners nest outward: 6 + 16 = 22, rim 24.
@@ -480,7 +480,7 @@ export const styles = StyleSheet.create({
   code: { gap: space.small + 4 },
   cells: { marginHorizontal: 20, flexDirection: 'row', justifyContent: 'center', gap: space.small },
   cell: { flex: 1, maxWidth: CELL, height: 56, borderCurve: 'continuous', borderRadius: CELL / 2, alignItems: 'center', justifyContent: 'center' }, // narrower on a narrow screen
-  cellText: { fontFamily: font.price, fontSize: 24, color: color.text },
+  cellText: { ...figures, fontSize: 24, color: color.text },
   cellOn: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderCurve: 'continuous', borderRadius: CELL / 2, borderWidth: 1.5, borderColor: color.accent }, // the next digit: an element, so the accent
   caret: { width: 2, height: 24, borderCurve: 'continuous', borderRadius: 1, backgroundColor: color.text },
   codeInput: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, color: 'transparent', fontSize: 1 }, // over the cells: taps, autofill and paste land here

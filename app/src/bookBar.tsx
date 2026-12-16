@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DARK_TINT, Glass } from './glass';
 import { Icon } from './icons';
-import { color, font, space } from './theme';
+import { color, figures, font, space } from './theme';
 
 const BAR_PAD = space.small;
 const BUTTON = 44;
@@ -99,7 +99,7 @@ const styles = StyleSheet.create({
   payRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   payLabel: { flexShrink: 1, fontFamily: font.medium, fontSize: 12, color: color.secondary },
   pressed: { opacity: 0.7 },
-  price: { fontFamily: font.price, fontSize: 18, color: color.text },
+  price: { ...figures, fontSize: 18, color: color.text },
   from: { fontFamily: font.text, fontSize: 13, color: color.secondary },
   small: { fontFamily: font.text, fontSize: 12, color: color.secondary },
   // View ticket's size (owner: "rounded view ticket and view events and book ticket").

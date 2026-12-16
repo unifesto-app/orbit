@@ -3,7 +3,7 @@
 // While it shows, the inbox is read every minute (sign-in, coming back and a landed push read it too: src/push.tsx).
 import { DARK_TINT as DARK, Glass } from '@orbit/mobile/glass';
 import { BAR } from '@orbit/mobile/tabBar';
-import { color, font } from '@orbit/mobile/theme';
+import { color, figures } from '@orbit/mobile/theme';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { Image, Pressable, type StyleProp, StyleSheet, Text, View, type ViewStyle } from 'react-native';
@@ -60,6 +60,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { fontFamily: font.price, fontSize: 11, lineHeight: 14, color: color.onAccent },
+  badgeText: { ...figures, fontSize: 11, lineHeight: 14, color: color.onAccent },
   pressed: { opacity: 0.8 },
 });

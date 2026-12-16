@@ -133,7 +133,7 @@ const s = StyleSheet.create({
   who: { flex: 1, gap: 6, alignItems: 'flex-start' },
   name: { fontFamily: MEDIUM, fontSize: 22, lineHeight: 28, color: color.text },
   tag: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: color.border },
-  tagText: { fontFamily: font.price, fontSize: 12, lineHeight: 16, color: color.text },
+  tagText: { fontFamily: font.label, fontSize: 12, lineHeight: 16, color: color.text },
   danger: { color: color.love }, // Delete account, red as the take (Account.dc.html) has it
   value: { flexShrink: 1, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
   end: { marginTop: layout.section, alignItems: 'center', gap: layout.heading },

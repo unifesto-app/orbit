@@ -35,7 +35,7 @@ import { events, hosts, now as mockNow } from '../../mock';
 import { BackBar, EventRow, Failed, HostSays, NotFound, TOP, Waiting } from '../../rows';
 import { api, keepTicket, keptTicket, real, ticketsChanged, useSession, useSignedIn } from '../../session';
 import { checkInLine, statusText, ticketsApi } from '../../tickets';
-import { around, color, font, radius, space } from '../../theme';
+import { around, color, figures, font, radius, space } from '../../theme';
 
 const WEB = 'https://heyorbit.in'; // the event's page on the web, for sharing
 const mapsUrl = (q: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
   plate: { padding: PAD, borderCurve: 'continuous', borderRadius: PLATE, backgroundColor: '#FFFFFF' },
   admits: { marginTop: 16, fontFamily: font.title, fontSize: 15, color: color.text },
   // The code in two halves, spaced out so it reads aloud cleanly.
-  code: { marginTop: 4, fontFamily: font.price, fontSize: 20, letterSpacing: 3, color: color.text },
+  code: { marginTop: 4, ...figures, fontSize: 20, letterSpacing: 3, color: color.text },
   actions: { marginTop: space.big, marginHorizontal: 20, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.small },
   last: { marginTop: space.big },
 });

@@ -141,6 +141,6 @@ const styles = StyleSheet.create({
   slider: { position: 'absolute', left: PAD, top: PAD, bottom: PAD },
   icon: { width: 20, height: 20 },
   plain: { width: 20, height: 20, tintColor: color.text },
-  label: { fontFamily: font.price, fontSize: 14, color: color.text }, // DM Sans 600
+  label: { fontFamily: font.label, fontSize: 14, color: color.text }, // DM Sans 600
   inbox: { position: 'absolute', right: SIDE },
 });
