@@ -8,7 +8,7 @@ import { useTurnstile } from "../../turnstile";
 import { resendCode, sendCode, signOut } from "../../(flow)/login/actions";
 import { Alert, Code, useSend } from "../../(flow)/login/form";
 import styles from "../../(flow)/login/login.module.css";
-import { codeTo, curly, DELETED, longDay, sentTo } from "../../(flow)/login/words";
+import { codeTo, curly, DELETED, longDay, sentTo, showPhone } from "../../(flow)/login/words";
 import { Mono } from "../detail";
 import { confirmFresh, deleteAccount, keep } from "./actions";
 import own from "./account.module.css";
@@ -142,12 +142,21 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
 
   const alert = <Alert error={error} />;
 
+  // Confirm it's you (State 9; held, the code goes to the email and the alert says why): the section is this alone.
   if (stage.at === "fresh") {
     const { to } = stage;
     return (
       <div className={own.fresh}>
         <h3 className={own.sub}>Confirm it’s you</h3>
-        <p className={own.line}>{sentTo(to)}</p>
+        <p className={own.line}>
+          {to.startsWith("+") ? (
+            <>
+              On WhatsApp to <span className="num">{showPhone(to)}</span>
+            </>
+          ) : (
+            sentTo(to)
+          )}
+        </p>
         <Code
           key={to}
           wait={stage.wait}
@@ -168,18 +177,20 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
               if (o.retryIn !== undefined) setLeft(o.retryIn);
             })
           }
+          other={
+            <button
+              type="button"
+              className={styles.text}
+              disabled={busy}
+              onClick={() => {
+                setError(null);
+                setStage({ at: "info" });
+              }}
+            >
+              Cancel
+            </button>
+          }
         />
-        <button
-          type="button"
-          className={styles.text}
-          disabled={busy}
-          onClick={() => {
-            setError(null);
-            setStage({ at: "info" });
-          }}
-        >
-          Cancel
-        </button>
       </div>
     );
   }
@@ -188,7 +199,9 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
   if (info.dueAt)
     return (
       <div className={`${own.stage} ${own.due}`}>
-        <p className={own.when}>Your account is set to be deleted on {longDay(info.dueAt)}.</p>
+        <p className={own.when}>
+          Your account is set to be deleted on <span className={own.nowrap}>{longDay(info.dueAt)}</span>.
+        </p>
         {alert}
         <div className={own.buttons}>
           <button
@@ -223,10 +236,10 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
         <List title="What is wiped from what stays" items={info.scrubbed.map(curly)} className={own.three} />
         <List title="What is kept" items={info.kept.map(curly)} />
       </div>
-      {alert}
       {stage.at === "sure" ? (
         <>
           <p className={own.sure}>Delete your Orbit account?</p>
+          {alert}
           <div className={own.buttons}>
             <button type="button" className="button" disabled={busy} onClick={() => start(remove)}>
               Yes, delete it
@@ -237,11 +250,14 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
           </div>
         </>
       ) : (
-        <div className={own.buttons}>
-          <button type="button" className="button" disabled={blocked} onClick={() => setStage({ at: "sure" })}>
-            Delete account
-          </button>
-        </div>
+        <>
+          {alert}
+          <div className={own.buttons}>
+            <button type="button" className={`button ${own.off}`} disabled={blocked} onClick={() => setStage({ at: "sure" })}>
+              Delete account
+            </button>
+          </div>
+        </>
       )}
     </div>
   );
