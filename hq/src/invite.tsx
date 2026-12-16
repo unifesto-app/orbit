@@ -4,7 +4,7 @@
 // ends while the screen is open opens Home. Sign out and Delete account end every step (app/delete.tsx, App Store 5.1.1(v)).
 import type { Me, MyStaffInvite } from '@orbit/contract';
 import { showPhone } from '@orbit/mobile/signin';
-import { color, font, space, stoneAt } from '@orbit/mobile/theme';
+import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router } from 'expo-router';
 import { Fragment, useRef, useState } from 'react';
 import { AccessibilityInfo, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -88,9 +88,14 @@ function Progress({ invite, step }: { invite: MyStaffInvite; step: Extract<Shown
   const { signed, total } = step;
   const whose = invite.invitedBy ? `${invite.invitedBy}’s invite` : '';
   const label =
-    step.at === 'sign'
-      ? `Papers signed · ${whose ? `${whose}, open` : 'Open'} until ${shortDay(invite.expiresAt)}`
-      : `Papers signed${whose && ` · ${whose}`}`;
+    step.at === 'sign' ? (
+      <>
+        {`Papers signed · ${whose ? `${whose}, open` : 'Open'} until `}
+        <Text style={figures}>{shortDay(invite.expiresAt)}</Text>
+      </>
+    ) : (
+      `Papers signed${whose && ` · ${whose}`}`
+    );
   const next = step.at === 'sign' ? step.next : null;
   return (
     <>

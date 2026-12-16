@@ -62,14 +62,12 @@ export function Header({ title, onBack, backDisabled = false, right }: { title: 
 }
 
 /** A big number with its label after it (never above), and a ChangePill beside the label when there is one. */
-export function Stat({ value, label, change }: { value: string; label: string; change?: ReactNode }) {
+export function Stat({ value, label, change }: { value: string; label: ReactNode; change?: ReactNode }) {
   return (
     <View style={styles.stat} accessible>
       <Text style={styles.statValue}>{value}</Text>
       <View style={styles.statFoot}>
-        <Text style={styles.statLabel}>
-          <Figures>{label}</Figures>
-        </Text>
+        <Text style={styles.statLabel}>{label}</Text>
         {change}
       </View>
     </View>
