@@ -1,20 +1,26 @@
-import { bookAction, categories, eventStatus, formatPrice, type PublicEvent, type Status, statusEvent } from "@orbit/contract";
+import { bookAction, categories, eventStatus, formatPrice, isNews, type PublicEvent, type Status, statusEvent } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Art, PosterCard } from "../../../cards";
-import { day, directions, festDays, initials, oneDay, priceRange, runtime, time, when } from "../../../format";
+import { Art } from "../../../cards";
+import { dateParts, day, directions, festDays, oneDay, priceRange, runtime, timeUp, when } from "../../../format";
 import { Icon, Verified } from "../../../icons";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
+import { Band } from "../../band";
+import { BuyBar, Disc, Fact, Part } from "../../detail";
+import r from "../../reading.module.css";
+import { Card } from "../../week";
+import w from "../../week.module.css";
 import { event, now, weekend } from "./event";
 import s from "./event.module.css";
-import { Save } from "./save";
+import { Save, Saves } from "./save";
 import { Share } from "./share";
 
-// An event's page (heyorbit.in redesign, 7 Dec 2026: the Event artboard): its picture, the panel beside it (title, host,
-// status, when, where, price, Save and Share), then what the event has to say, and more on this weekend.
-// Book opens /event/<slug>/book while booking is open (on a phone, a bar along the bottom in the tab bar's place). The
-// host and its acts link to their host pages, its people to theirs (/p/<id>).
+// An event's page (plan F51 W24; the Event boards, Take 1, 16 Dec 2026): Home's band with the title, host and status,
+// the picture beside its facts (when, price, where) and Book, Save and Share, then what the event has to say, and more
+// on this weekend. On a phone Save and Share sit by the status and Book is a bar along the bottom.
+// Book opens /event/<slug>/book while booking is open. The host and its acts link to their host pages, its people to
+// theirs (/p/<id>). Every amount and time is .num, never Resolution (numbers.test.ts).
 
 export async function generateMetadata({ params }: PageProps<"/event/[slug]">): Promise<Metadata> {
   const slug = (await params).slug;
@@ -53,82 +59,101 @@ export default function EventScreen({ params }: PageProps<"/event/[slug]">) {
 
 async function EventPage({ params }: { params: PageProps<"/event/[slug]">["params"] }) {
   const e = await event((await params).slug);
-  if (!e) return <p className={s.note}>This event can’t load right now. Try again in a minute.</p>;
+  // W25 draws this state; until then the message on the band.
+  if (!e) return <Band title="This event can’t load right now" lead="Try again in a minute." />;
   const status = eventStatus(statusEvent(e), now());
   const more = await weekend(e);
-  return (
-    <>
-      {e.visibility === "public" && <JsonLd e={e} open={bookAction(status, false).can} />}
-      <article className={s.ev}>
-        <Art e={e} alt={e.title} className={s.ph} />
-        <Panel e={e} status={status} />
-        <Body e={e} status={status} />
-      </article>
-      {more.length > 0 && (
-        <section className={s.more}>
-          <h2>More this weekend</h2>
-          <div className={s.wk}>
-            {more.map((c) => (
-              <PosterCard key={c.id} e={c} />
-            ))}
-          </div>
-        </section>
-      )}
-    </>
-  );
-}
-
-function Panel({ e, status }: { e: PublicEvent; status: Status }) {
   const paid = e.tiers.some((t) => t.pricePaise > 0);
   // Book while it's open (no waitlist on the web yet): beside Save and Share, and along the bottom on a phone.
   const book = bookAction(status, !paid);
   const canBook = book.can && status.kind !== "waitlist" && e.tiers.length > 0;
+  const prices = e.tiers.map((t) => t.pricePaise);
+  const [lo, hi] = prices.length ? [Math.min(...prices), Math.max(...prices)] : [0, 0];
+  const rounds = (
+    <>
+      <Save className={`button ${s.round}`} errorClassName={s.line} />
+      <Share title={e.title} path={`/event/${e.slug}`} className={`button ${s.round}`} noteClassName={s.line} />
+    </>
+  );
   return (
-    <aside className={s.panel}>
-      <div className={s.head}>
-        <h1>{e.title}</h1>
-        <span className={s.by}>
+    <Saves eventId={e.id}>
+      {e.visibility === "public" && <JsonLd e={e} open={bookAction(status, false).can} />}
+      <Band title={e.title} className={s.band}>
+        <p className={s.by}>
           by <HostName e={e} />
-          {e.host.verified && <Verified />}
-        </span>
-        <span className={s.status}>
-          <span aria-hidden="true" className={`${s.dot} ${s[status.tone]}`} />
-          {status.label}
-        </span>
-      </div>
-      <div className={s.facts}>
-        <Fact value={when(e.startsAt)} label={oneDay(e.startsAt, e.endsAt) ? `runs ${runtime(e.startsAt, e.endsAt)}` : `until ${when(e.endsAt)}`} />
-        <Fact value={e.place?.venue ?? "Online"} label={e.place ? e.place.address : undefined} />
-        <Fact value={priceRange(e.tiers)} label={paid ? "Booking fee shown at checkout" : undefined} />
-      </div>
-      <div className={s.actions}>
-        {canBook && (
-          <Link href={`/event/${e.slug}/book`} prefetch={false} className={`button ${s.book}`}>
-            {book.label}
-          </Link>
-        )}
-        <Save eventId={e.id} className={`button ${s.round}`} errorClassName={s.line} />
-        <Share title={e.title} path={`/event/${e.slug}`} className={`button ${s.round}`} noteClassName={s.line} />
-      </div>
-      {canBook && (
-        <div className={s.buy} role="region" aria-label="Book">
-          <span className={s.fact}>
-            <span className={s.buyPrice}>{!paid ? "Free" : `${new Set(e.tiers.map((t) => t.pricePaise)).size > 1 ? "Starting from " : ""}${formatPrice(e.pricePaise ?? 0)}`}</span>
-            <span className={s.buyWhen}>{`${day(e.startsAt)} · ${time(e.startsAt)}`}</span>
-          </span>
-          <Link href={`/event/${e.slug}/book`} prefetch={false} className={`button ${s.buyGo}`}>
-            {paid ? "Book" : book.label}
-          </Link>
+          {e.host.verified && <Verified size={20} />}
+        </p>
+        <div className={s.state}>
+          <p className={`${s.status} ${s[status.tone]}`}>{status.label}</p>
+          <div className={`${s.rounds} ${s.phone}`}>{rounds}</div>
         </div>
+      </Band>
+
+      <section aria-label="When, where and price" className={s.hero}>
+        <Art e={e} alt={e.title} className={s.ph} />
+        <div className={s.info}>
+          <div className={s.facts}>
+            <Fact
+              big
+              value={timeUp(e.startsAt)}
+              label={`${day(e.startsAt)} · ${oneDay(e.startsAt, e.endsAt) ? `runs ${runtime(e.startsAt, e.endsAt)}` : `until ${day(e.endsAt)}, ${timeUp(e.endsAt)}`}`}
+            />
+            <Fact
+              big
+              value={formatPrice(lo)}
+              label={paid ? (hi > lo ? `to ${formatPrice(hi)} · booking fee shown at checkout` : "Booking fee shown at checkout") : undefined}
+            />
+            <div className={s.wide}>
+              <Fact value={e.place?.venue ?? "Online"} label={e.place?.address} />
+            </div>
+          </div>
+          <div className={`${s.rounds} ${s.actions}`}>
+            {canBook && (
+              <Link href={`/event/${e.slug}/book`} prefetch={false} className={`button ${s.book}`}>
+                {book.label}
+              </Link>
+            )}
+            {rounds}
+          </div>
+        </div>
+      </section>
+
+      <Body e={e} status={status} />
+
+      {more.length > 0 && (
+        <section aria-labelledby="more" className={s.more}>
+          <h2 id="more">More this weekend</h2>
+          <div className={w.cards}>
+            {more.map((c) => {
+              const st = eventStatus(statusEvent(c), now());
+              const { weekday, date } = dateParts(c.startsAt);
+              return (
+                <Card key={c.id} e={c} num place={`${weekday} ${date} · ${c.place ? c.place.venue : "Online"}`}>
+                  {isNews(st) && <span className={s.cardStatus}>{st.short}</span>}
+                </Card>
+              );
+            })}
+          </div>
+        </section>
       )}
-    </aside>
+
+      {canBook && (
+        <BuyBar price={formatPrice(lo)} when={`${day(e.startsAt)} · ${timeUp(e.startsAt)}`} label={paid ? "Book" : book.label} href={`/event/${e.slug}/book`} />
+      )}
+    </Saves>
   );
 }
 
 // The host's page opens only for a public host, and a private host's events read as link-only (the API's
 // effectiveVisibility), as link-only events do: those name the host without a link, never one to a 404.
 function HostName({ e }: { e: PublicEvent }) {
-  return e.visibility === "public" ? <Link href={`/h/${e.host.slug}`}>{e.host.name}</Link> : e.host.name;
+  return e.visibility === "public" ? (
+    <Link href={`/h/${e.host.slug}`} className={s.link}>
+      {e.host.name}
+    </Link>
+  ) : (
+    e.host.name
+  );
 }
 
 function Body({ e, status }: { e: PublicEvent; status: Status }) {
@@ -139,15 +164,17 @@ function Body({ e, status }: { e: PublicEvent; status: Status }) {
   return (
     <div className={s.body}>
       {about.length > 0 && (
-        <Section title="About">
+        <Part title="About">
           {about.map((p, i) => (
-            <p key={i}>{p}</p>
+            <p key={i} className={s.text}>
+              {p}
+            </p>
           ))}
-        </Section>
+        </Part>
       )}
       <Kind e={e} ended={status.kind === "ended"} />
       {(e.people.length > 0 || e.acts.length > 0) && (
-        <Section title="With">
+        <Part title="With">
           <ul role="list" className={s.with}>
             {e.people.map((p) => (
               <Person key={p.id} name={p.name} line={p.role} href={`/p/${p.id}`} />
@@ -156,94 +183,89 @@ function Body({ e, status }: { e: PublicEvent; status: Status }) {
               <Person key={h.id} name={h.name} href={`/h/${h.slug}`} />
             ))}
           </ul>
-        </Section>
+        </Part>
       )}
       {e.tiers.length > 0 && (
-        <Section title="Tickets">
+        <Part title="Tickets">
           <ul role="list" className={s.tiers}>
             {e.tiers.map((t) => {
-              const left = !open || t.left === null ? null : t.left <= 0 ? "Sold out" : t.left <= 10 ? `${t.left} left` : null;
+              const gone = t.left !== null && t.left <= 0 && (open || status.kind === "soldOut");
+              const left = gone ? "Sold out" : open && t.left !== null && t.left <= 10 ? `${t.left} left` : null;
               const line = [t.note, left].filter(Boolean).join(" · ");
               return (
                 <li key={t.id}>
-                  <span className={s.fact}>
-                    <span className={s.value}>{t.name}</span>
-                    {line && <span className={s.label}>{line}</span>}
+                  <span className={s.tier}>
+                    <span className={s.name}>{t.name}</span>
+                    {line && <span className={s.muted}>{line}</span>}
                   </span>
-                  <span className={s.price}>{formatPrice(t.pricePaise)}</span>
+                  <span className={gone ? `num ${s.price} ${s.muted}` : `num ${s.price}`}>{formatPrice(t.pricePaise)}</span>
                 </li>
               );
             })}
           </ul>
-        </Section>
+        </Part>
       )}
       {e.place && (
-        <Section title="Where">
+        <Part title="Where">
           <Fact value={e.place.venue} label={e.place.address} />
-          <div>
-            <a
-              className={`button ${s.go}`}
-              href={directions(e.place)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Get directions
-              <Icon name="external" size={16} />
-            </a>
-          </div>
-        </Section>
+          <a className={`button ${s.go}`} href={directions(e.place)} target="_blank" rel="noopener noreferrer">
+            Get directions
+            <Icon name="external" size={16} />
+          </a>
+        </Part>
       )}
       {e.agenda.length > 0 && (
-        <Section title="Agenda">
+        <Part title="Agenda">
           <ul role="list" className={s.list}>
             {e.agenda.map((a, i) => (
-              <li key={i} className={s.fact}>
-                <span className={s.value}>{oneDay(e.startsAt, e.endsAt) ? time(a.at) : `${day(a.at).split(" ")[0]} ${time(a.at)}`}</span>
-                <span className={s.label}>{a.item}</span>
+              <li key={i}>
+                <Fact value={<span className="num">{oneDay(e.startsAt, e.endsAt) ? timeUp(a.at) : `${day(a.at).split(" ")[0]} ${timeUp(a.at)}`}</span>} label={a.item} />
               </li>
             ))}
           </ul>
-        </Section>
+        </Part>
       )}
       {(e.faq.length > 0 || age) && (
-        <Section title="Good to know">
-          {age && <Fact value={`${age} only`} label="Bring a photo ID" />}
-          {e.faq.map((f, i) => (
-            <div key={i} className={s.qa}>
-              <h3>{f.q}</h3>
-              <p>{f.a}</p>
-            </div>
-          ))}
-        </Section>
+        <Part title="Good to know">
+          <div className={s.know}>
+            {age && <Fact value={`${age} only`} label="Bring a photo ID" />}
+            {e.faq.map((f, i) => (
+              <div key={i}>
+                <h3>{f.q}</h3>
+                <p className={s.muted}>{f.a}</p>
+              </div>
+            ))}
+          </div>
+        </Part>
       )}
       {e.terms.length > 0 && (
-        <Section title="Terms & Conditions">
-          <ul className={s.terms}>
-            {e.terms.map((t, i) => (
-              <li key={i}>{t}</li>
-            ))}
-          </ul>
-        </Section>
+        <Part title="Terms & Conditions">
+          <div className={r.read}>
+            <ul>
+              {e.terms.map((t, i) => (
+                <li key={i}>{t}</li>
+              ))}
+            </ul>
+          </div>
+        </Part>
       )}
-      <Section title="Hosted by">
+      <Part title="Hosted by">
         <div className={s.host}>
           {e.host.logo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={e.host.logo} alt="" width={64} height={64} className={s.logo} />
+            <img src={e.host.logo} alt="" width={72} height={72} className={s.logo} />
           ) : (
-            <span aria-hidden="true" className={s.logo}>
-              {initials(e.host.name)}
-            </span>
+            <Disc name={e.host.name} className={s.logo} />
           )}
-          <span className={s.fact}>
+          <span className={s.tier}>
             <span className={s.hostName}>
               <HostName e={e} />
-              {e.host.verified && <Verified />}
+              {e.host.verified && <Verified size={20} />}
             </span>
-            {(kind || e.host.city) && <span className={s.label}>{[kind, e.host.city].filter(Boolean).join(" · ")}</span>}
+            {(kind || e.host.city) && <span className={s.muted}>{[kind, e.host.city].filter(Boolean).join(" · ")}</span>}
           </span>
         </div>
-      </Section>
+      </Part>
     </div>
   );
 }
@@ -256,25 +278,25 @@ function Kind({ e, ended }: { e: PublicEvent; ended: boolean }) {
   switch (e.category) {
     case "comedy":
       return (
-        <Section title="The show">
+        <Part title="The show">
           <Facts>
             <Fact value={runs} label="Runtime" />
             {d.language && <Fact value={d.language} label="Language" />}
             {e.minAge && <Fact value={`${e.minAge}+`} label="Age" />}
             {d.seating && <Fact value={d.seating} label="Seating" />}
           </Facts>
-        </Section>
+        </Part>
       );
     case "jams":
       return (
-        <Section title="The jam">
+        <Part title="The jam">
           <Facts>
             {d.style && <Fact value={d.style} label="Playing" />}
             {d.bring && <Fact value={d.bring} label="Bring" />}
             {d.onSite && <Fact value={d.onSite} label="There already" />}
             <Fact value={runs} label="Runs" />
           </Facts>
-        </Section>
+        </Part>
       );
     case "hackathons": {
       const team = (d.teamMin ?? d.teamMax) !== undefined ? ([d.teamMin ?? 1, d.teamMax ?? 10] as const) : null;
@@ -283,84 +305,82 @@ function Kind({ e, ended }: { e: PublicEvent; ended: boolean }) {
       return (
         <>
           {(size || count || !!d.rounds?.length) && (
-            <Section title="How it works">
+            <Part title="How it works">
               <Facts>
                 {(size || count) && <Fact value={size ?? count!} label={size && count ? `Teams · ${count}` : "Teams"} />}
-                {d.rounds?.map((r, i) => (
-                  <Fact key={i} value={r.name} label={`Round ${i + 1} · ${r.when}`} />
+                {d.rounds?.map((x, i) => (
+                  <Fact key={i} value={x.name} label={`Round ${i + 1} · ${x.when}`} />
                 ))}
               </Facts>
-            </Section>
+            </Part>
           )}
           {!!d.tracks?.length && (
-            <Section title="Tracks">
+            <Part title="Tracks">
               <ul role="list" className={s.list}>
                 {d.tracks.map((t, i) => (
-                  <li key={i} className={s.fact}>
-                    <span className={s.value}>{t.name}</span>
-                    <span className={s.label}>{t.brief}</span>
+                  <li key={i}>
+                    <Fact value={t.name} label={t.brief} />
                   </li>
                 ))}
               </ul>
-            </Section>
+            </Part>
           )}
           {!!d.prizes?.length && (
-            <Section title="Prizes">
+            <Part title="Prizes">
               <Facts>
                 {d.prizes.map((p, i) => (
                   <Fact key={i} value={p.prize} label={p.place} />
                 ))}
               </Facts>
-            </Section>
+            </Part>
           )}
           {!!d.criteria?.length && (
-            <Section title="Judged on">
+            <Part title="Judged on">
               <Facts>
                 {d.criteria.map((c, i) => (
                   <Fact key={i} value={c.name} label={`${c.weight}%`} />
                 ))}
               </Facts>
-            </Section>
+            </Part>
           )}
         </>
       );
     }
     case "meetups":
       return e.inRoom ? (
-        <Section title="Meet people here">
+        <Part title="Meet people here">
           <Fact value="See who’s here once you’re checked in" label="Join the room once you’re in and swap ways to reach each other. It stays open for a week after." />
-        </Section>
+        </Part>
       ) : null;
     case "fests":
       return (
         <>
-          <Section title="The fest">
+          <Part title="The fest">
             <Facts>
               {d.festType && <Fact value={d.festType} label="Kind of fest" />}
               <Fact value={festDays(e.startsAt, e.endsAt)} label="When" />
             </Facts>
             {!!d.highlights?.length && (
-              <div className={s.fact}>
-                <ul role="list" className={s.plain}>
+              <div className={s.highlights}>
+                <ul role="list">
                   {d.highlights.map((h, i) => (
                     <li key={i}>{h}</li>
                   ))}
                 </ul>
-                <span className={s.label}>What’s on</span>
+                <span className={s.muted}>What’s on</span>
               </div>
             )}
-          </Section>
+          </Part>
           {e.festItems.length > 0 && (
-            <Section title="Inside the fest">
+            <Part title="Inside the fest">
               <ul role="list" className={s.list}>
                 {e.festItems.map((it) => (
-                  <li key={it.id} className={s.fact}>
-                    <span className={s.value}>{it.title}</span>
-                    <span className={s.label}>{[it.when, it.kind, it.where].join(" · ")}</span>
+                  <li key={it.id}>
+                    <Fact value={it.title} label={[it.when, it.kind, it.where].join(" · ")} />
                   </li>
                 ))}
               </ul>
-            </Section>
+            </Part>
           )}
         </>
       );
@@ -369,32 +389,15 @@ function Kind({ e, ended }: { e: PublicEvent; ended: boolean }) {
   }
 }
 
-const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <section className={s.section}>
-    <h2>{title}</h2>
-    {children}
-  </section>
-);
-
 const Facts = ({ children }: { children: React.ReactNode }) => <div className={s.f4}>{children}</div>;
-
-// A value over its label, as the artboard's facts.
-const Fact = ({ value, label }: { value: string; label?: string }) => (
-  <div className={s.fact}>
-    <span className={s.value}>{value}</span>
-    {label && <span className={s.label}>{label}</span>}
-  </div>
-);
 
 // A person links to their page, an act to its host page.
 const Person = ({ name, line, href }: { name: string; line?: string; href?: string }) => (
   <li className={s.person}>
-    <span aria-hidden="true" className={s.disc}>
-      {initials(name)}
-    </span>
-    <span className={s.fact}>
-      <span className={s.personName}>{href ? <Link href={href}>{name}</Link> : name}</span>
-      {line && <span className={s.label}>{line}</span>}
+    <Disc name={name} size={48} />
+    <span className={s.tier}>
+      <span className={s.name}>{href ? <Link href={href}>{name}</Link> : name}</span>
+      {line && <span className={s.muted}>{line}</span>}
     </span>
   </li>
 );

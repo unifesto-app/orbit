@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Fragment } from "react";
-import { now } from "../../(site)/event/[slug]/event";
+import { now } from "../event/[slug]/event";
 import { dateParts } from "../../format";
 import { OPEN_GRAPH, X_HANDLE } from "../../site";
 import { Band } from "../band";

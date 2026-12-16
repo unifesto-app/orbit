@@ -50,13 +50,14 @@ export async function Week() {
 }
 
 /** Home's 4:3 poster card: the picture, the time and price, the title, the place line, and anything after it (Explore
- * adds the status). Explore uses it too (plan F48 W15). */
-export function Card({ e, place, children }: { e: EventCard; place: string; children?: React.ReactNode }) {
+ * adds the status). Explore uses it too (plan F48 W15). `num`: the time in .num, not Resolution (the Event page, plan F51
+ * W24). */
+export function Card({ e, place, num, children }: { e: EventCard; place: string; num?: boolean; children?: React.ReactNode }) {
   return (
     <Link href={`/event/${e.slug}`} className={s.card}>
       <Art e={e} alt="" lazy />
       <span className={s.row}>
-        <span className={`${s.res} ${s.time}`}>{time(e.startsAt)}</span>
+        <span className={num ? `num ${s.time} ${s.num}` : `${s.res} ${s.time}`}>{time(e.startsAt)}</span>
         <span className={s.price}>{formatPrice(e.pricePaise ?? 0)}</span>
       </span>
       <span className={s.title}>{e.title}</span>

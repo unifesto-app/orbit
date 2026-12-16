@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { ask, isOut } from "../../../../../account";
 import { Art } from "../../../../cards";
 import { when } from "../../../../format";
-import { event, now } from "../../../../(site)/event/[slug]/event";
+import { event, now } from "../../../../(home)/event/[slug]/event";
 import ev from "../../../../(site)/event/[slug]/event.module.css";
 import { Book, type Tier } from "./book";
 import s from "./book.module.css";

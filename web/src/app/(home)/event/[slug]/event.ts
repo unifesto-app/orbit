@@ -23,12 +23,13 @@ export const event = cache(async (slug: string): Promise<PublicEvent | null> => 
   return e;
 });
 
-// What else is on this weekend in its city, without it: the first four. None when the read fails.
+// What else is on this weekend in its city, without it: the first three (the boards', plan F51 W24). None when the
+// read fails.
 export const weekend = cache(async (e: Pick<PublicEvent, "id" | "place">): Promise<EventCard[]> => {
   const q = new URLSearchParams({ when: "weekend", ...(e.place && { city: e.place.city }) });
   const res = await get(`/public/search?${q}`);
   const r: { events?: EventCard[] } | null = res?.ok ? await res.json().catch(() => null) : null;
-  return (r?.events ?? []).filter((c) => c.id !== e.id).slice(0, 4);
+  return (r?.events ?? []).filter((c) => c.id !== e.id).slice(0, 3);
 });
 
 // Read with the page, so its status (Booking open, Filling fast…) is as of this request.
