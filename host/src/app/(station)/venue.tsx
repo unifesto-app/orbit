@@ -16,13 +16,13 @@ import type { HostPage } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
-import { color, font, space } from '@orbit/mobile/theme';
+import { color, figures, font, space } from '@orbit/mobile/theme';
 import { type Href, router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Linking, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Card, Row } from '../../launch/ui';
+import { Card, nums, Row } from '../../launch/ui';
 import { HostStatus } from '../../launch/status';
 import { AgreementBanner } from '../agreement';
 import { api, signOut } from '../../session';
@@ -141,7 +141,7 @@ export default function VenueTab() {
       <Section title="What you rent out" aside="New prices, new bookings" />
       <Card>
         {v.types.map((t) => (
-          <Row key={t.id} label={t.name} note={priceLine(t)} value={units(t, t.count)} onPress={() => open({ pathname: '/setup', params: { what: 'kind', type: t.id } })} />
+          <Row key={t.id} label={t.name} note={<>{nums(priceLine({ ...t, games: undefined }))}{t.games ? ` · ${t.games}` : ''}</>} value={<><Text style={figures}>{t.count}</Text>{units(t, t.count).slice(String(t.count).length)}</>} onPress={() => open({ pathname: '/setup', params: { what: 'kind', type: t.id } })} />
         ))}
       </Card>
       <View style={styles.after}>
@@ -158,14 +158,14 @@ export default function VenueTab() {
       <Section title="Hours" />
       <Card>
         {WEEK.map((d) => (
-          <Row key={d} label={DAY_NAMES[d]} note={d === today ? 'Today' : undefined} value={span(s.week[d])} onPress={() => open({ pathname: '/setup', params: { what: 'day', dow: String(d) } })} />
+          <Row key={d} label={DAY_NAMES[d]} note={d === today ? 'Today' : undefined} value={nums(span(s.week[d]))} onPress={() => open({ pathname: '/setup', params: { what: 'day', dow: String(d) } })} />
         ))}
       </Card>
       <Card style={styles.gap}>
-        <Row label="Players can cancel" value={`Up to ${s.cutoff / 60} hour${s.cutoff === 60 ? '' : 's'} before`} onPress={() => open({ pathname: '/setup', params: { what: 'cutoff' } })} />
+        <Row label="Players can cancel" value={<>Up to <Text style={figures}>{s.cutoff / 60}</Text>{` hour${s.cutoff === 60 ? '' : 's'} before`}</>} onPress={() => open({ pathname: '/setup', params: { what: 'cutoff' } })} />
         <Row
           label="We log walk-ins"
-          note="Shows “4 free now” on Orbit"
+          note={nums("Shows “4 free now” on Orbit")}
           right={
             <Switch
               value={walkIns ?? s.logWalkIns}
@@ -206,7 +206,7 @@ export default function VenueTab() {
               <Row
                 key={x.id}
                 label={x.contact}
-                note={x.accepted ? `Accepted by ${x.acceptedBy ?? 'them'} · ${x.byYou ? 'confirm it’s them' : 'waiting for a confirm'}` : x.sent === undefined ? 'Waiting' : `Waiting · ${left} day${left === 1 ? '' : 's'} left`}
+                note={x.accepted ? `Accepted by ${x.acceptedBy ?? 'them'} · ${x.byYou ? 'confirm it’s them' : 'waiting for a confirm'}` : x.sent === undefined ? 'Waiting' : <>Waiting · <Text style={figures}>{left}</Text>{` day${left === 1 ? '' : 's'} left`}</>}
                 value={x.role}
                 onPress={() => open({ pathname: '/setup', params: { what: 'invite', contact: x.id } })}
               />

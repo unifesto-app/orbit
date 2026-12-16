@@ -6,7 +6,7 @@
 import type { HostAgreement } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { useLoad } from '@orbit/mobile/load';
-import { color, font, space } from '@orbit/mobile/theme';
+import { color, figures, font, space } from '@orbit/mobile/theme';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -122,13 +122,13 @@ export default function Agreement() {
       {d && !paper && (
         <Text style={s.line}>
           {d.signed
-            ? `Signed: version ${d.signed.version}, ${dayLabel(istDate(Date.parse(d.signed.signedAt)))}. Payouts are open.`
+            ? <>Signed: version <Text style={figures}>{d.signed.version}</Text>, <Text style={figures}>{dayLabel(istDate(Date.parse(d.signed.signedAt)))}</Text>. Payouts are open.</>
             : 'Orbit has no host agreement for you to sign yet.'}
         </Text>
       )}
       {paper && (
         <>
-          <Text style={s.line}>{`Version ${paper.version}${paper.host ? ` · for ${paper.host.name}` : ''}`}</Text>
+          <Text style={s.line}>Version <Text style={figures}>{paper.version}</Text>{paper.host ? ` · for ${paper.host.name}` : ''}</Text>
           <Text style={styles.body} selectable>
             {paper.body}
           </Text>

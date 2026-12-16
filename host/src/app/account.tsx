@@ -16,6 +16,7 @@ import type { Security } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { showPhone } from '@orbit/mobile/signin';
 import { clock, secondsLeft } from '@orbit/mobile/signinSteps';
+import { figures } from '@orbit/mobile/theme';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
@@ -140,7 +141,7 @@ export default function Account() {
           Account
         </Text>
         <Text style={s.line}>{me.name ?? 'Your Orbit account'}, the one account for every Orbit app.</Text>
-        {me.deletionDue && <Note>{`Your account is set to be deleted on ${day(me.deletionDue)}. Keep my account calls that off.`}</Note>}
+        {me.deletionDue && <Note>Your account is set to be deleted on <Text style={figures}>{day(me.deletionDue)}</Text>. Keep my account calls that off.</Note>}
         <Section title="Ways in" />
         {sec.error && !w && (
           <>
@@ -157,7 +158,7 @@ export default function Account() {
               {w.email && <Row label="Email" value={w.email} />}
               {w.google && <Row label="Google" value={w.google.email ?? 'Linked'} />}
               {w.apple && <Row label="Apple" value={w.apple.email ?? 'Linked'} />}
-              {w.passkeys.length > 0 && <Row label="Passkeys" value={String(w.passkeys.length)} />}
+              {w.passkeys.length > 0 && <Row label="Passkeys" num value={String(w.passkeys.length)} />}
             </Card>
             <Note>Change these in the Orbit app, under Account, Sign-in and security.</Note>
           </>
@@ -206,7 +207,7 @@ export default function Account() {
           <>
             <Section title="Deleted on" />
             <Card>
-              <Row label={due ? day(due) : day(Date.now() + 30 * DAY)} note={due ? 'Already asked for' : undefined} />
+              <Row label={<Text style={figures}>{due ? day(due) : day(Date.now() + 30 * DAY)}</Text>} note={due ? 'Already asked for' : undefined} />
               {due && <Row label={busy ? 'Keeping…' : 'Keep my account'} onPress={busy ? undefined : keep} />}
             </Card>
             {blocked && (
@@ -238,8 +239,8 @@ export default function Account() {
         {heldUntil ? (
           <Text style={s.line}>
             {email
-              ? `This phone signed in by number in the last 7 days, so till ${day(heldUntil)} only your email proves it’s you.`
-              : `This phone signed in by number in the last 7 days. To delete before ${day(heldUntil)}, open the Orbit app and confirm it’s you with Google, Apple or a passkey you had before.`}
+              ? <>This phone signed in by number in the last 7 days, so till <Text style={figures}>{day(heldUntil)}</Text> only your email proves it’s you.</>
+              : <>This phone signed in by number in the last 7 days. To delete before <Text style={figures}>{day(heldUntil)}</Text>, open the Orbit app and confirm it’s you with Google, Apple or a passkey you had before.</>}
           </Text>
         ) : (
           <Text style={s.line}>A code to your account’s own number or email, before it’s deleted.</Text>
@@ -295,7 +296,7 @@ function Code({ step, busy, problem, onBack, onCode, onResend }: { step: Extract
       </View>
       {problem && <Note live>{problem}</Note>}
       <View style={s.retry}>
-        <Pill label={left > 0 ? `Resend in ${clock(left)}` : 'Resend the code'} onPress={left > 0 || busy ? undefined : onResend} />
+        <Pill label={left > 0 ? <>Resend in <Text style={figures}>{clock(left)}</Text></> : 'Resend the code'} spoken={left > 0 ? `Resend in ${clock(left)}` : undefined} onPress={left > 0 || busy ? undefined : onResend} />
       </View>
     </Frame>
   );

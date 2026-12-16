@@ -9,6 +9,7 @@ import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import { Band } from "../../band";
 import { BuyBar, Disc, Fact, Part } from "../../detail";
 import r from "../../reading.module.css";
+import { Figures } from "../../figures";
 import { Card } from "../../week";
 import w from "../../week.module.css";
 import { event, now, weekend } from "./event";
@@ -94,7 +95,9 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
           {e.host.verified && <Verified size={20} />}
         </p>
         <div className={s.state}>
-          <p className={`${s.status} ${s[status.tone]}`}>{status.label}</p>
+          <p className={`${s.status} ${s[status.tone]}`}>
+            <Figures text={status.label} />
+          </p>
           <div className={`${s.rounds} ${s.phone}`}>{rounds}</div>
         </div>
       </Band>
@@ -106,13 +109,44 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
             <Fact
               big
               value={timeUp(e.startsAt)}
-              label={over ? day(e.startsAt) : `${day(e.startsAt)} · ${oneDay(e.startsAt, e.endsAt) ? `runs ${runtime(e.startsAt, e.endsAt)}` : `until ${day(e.endsAt)}, ${timeUp(e.endsAt)}`}`}
+              label={
+                over ? (
+                  <span className="num">{day(e.startsAt)}</span>
+                ) : (
+                  <>
+                    <span className="num">{day(e.startsAt)}</span>
+                    {oneDay(e.startsAt, e.endsAt) ? (
+                      <>
+                        {" · runs "}
+                        <span className="num">{runtime(e.startsAt, e.endsAt)}</span>
+                      </>
+                    ) : (
+                      <>
+                        {" · until "}
+                        <span className="num">{`${day(e.endsAt)}, ${timeUp(e.endsAt)}`}</span>
+                      </>
+                    )}
+                  </>
+                )
+              }
             />
             {!over && (
               <Fact
                 big
                 value={formatPrice(lo)}
-                label={paid ? (hi > lo ? `to ${formatPrice(hi)} · booking fee shown at checkout` : "Booking fee shown at checkout") : undefined}
+                label={
+                  paid ? (
+                    hi > lo ? (
+                      <>
+                        {"to "}
+                        <span className="num">{formatPrice(hi)}</span>
+                        {" · booking fee shown at checkout"}
+                      </>
+                    ) : (
+                      "Booking fee shown at checkout"
+                    )
+                  ) : undefined
+                }
               />
             )}
             <div className={s.wide}>
@@ -146,8 +180,12 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
               const st = eventStatus(statusEvent(c), now());
               const { weekday, date } = dateParts(c.startsAt);
               return (
-                <Card key={c.id} e={c} num place={`${weekday} ${date} · ${c.place ? c.place.venue : "Online"}`}>
-                  {isNews(st) && <span className={s.cardStatus}>{st.short}</span>}
+                <Card key={c.id} e={c} small when={`${weekday} ${date}`} place={c.place ? c.place.venue : "Online"}>
+                  {isNews(st) && (
+                    <span className={s.cardStatus}>
+                      <Figures text={st.short} />
+                    </span>
+                  )}
                 </Card>
               );
             })}
@@ -156,7 +194,7 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
       )}
 
       {canBook && (
-        <BuyBar price={formatPrice(lo)} when={`${day(e.startsAt)} · ${timeUp(e.startsAt)}`} label={paid ? "Book" : book.label} href={`/event/${e.slug}/book`} />
+        <BuyBar price={formatPrice(lo)} when={<span className="num">{`${day(e.startsAt)} · ${timeUp(e.startsAt)}`}</span>} label={paid ? "Book" : book.label} href={`/event/${e.slug}/book`} />
       )}
     </Saves>
   );
@@ -214,7 +252,13 @@ function Body({ e, status, over }: { e: PublicEvent; status: Status; over: boole
                 <li key={t.id}>
                   <span className={s.tier}>
                     <span className={s.name}>{t.name}</span>
-                    {line && <span className={s.muted}>{line}</span>}
+                    {line && (
+                      <span className={s.muted}>
+                        {t.note}
+                        {t.note && left ? " · " : ""}
+                        {left && <Figures text={left} />}
+                      </span>
+                    )}
                   </span>
                   <span className={gone ? `num ${s.price} ${s.muted}` : `num ${s.price}`}>{formatPrice(t.pricePaise)}</span>
                 </li>
@@ -246,7 +290,7 @@ function Body({ e, status, over }: { e: PublicEvent; status: Status; over: boole
       {!over && (e.faq.length > 0 || age) && (
         <Part title="Good to know">
           <div className={s.know}>
-            {age && <Fact value={`${age} only`} label="Bring a photo ID" />}
+            {age && <Fact value={<Figures text={`${age} only`} />} label="Bring a photo ID" />}
             {e.faq.map((f, i) => (
               <div key={i}>
                 <h3>{f.q}</h3>
@@ -298,9 +342,9 @@ function Kind({ e, ended }: { e: PublicEvent; ended: boolean }) {
       return (
         <Part title="The show">
           <Facts>
-            <Fact value={runs} label="Runtime" />
+            <Fact value={<span className="num">{runs}</span>} label="Runtime" />
             {d.language && <Fact value={d.language} label="Language" />}
-            {e.minAge && <Fact value={`${e.minAge}+`} label="Age" />}
+            {e.minAge && <Fact value={<span className="num">{`${e.minAge}+`}</span>} label="Age" />}
             {d.seating && <Fact value={d.seating} label="Seating" />}
           </Facts>
         </Part>
@@ -312,7 +356,7 @@ function Kind({ e, ended }: { e: PublicEvent; ended: boolean }) {
             {d.style && <Fact value={d.style} label="Playing" />}
             {d.bring && <Fact value={d.bring} label="Bring" />}
             {d.onSite && <Fact value={d.onSite} label="There already" />}
-            <Fact value={runs} label="Runs" />
+            <Fact value={<span className="num">{runs}</span>} label="Runs" />
           </Facts>
         </Part>
       );
@@ -325,9 +369,19 @@ function Kind({ e, ended }: { e: PublicEvent; ended: boolean }) {
           {(size || count || !!d.rounds?.length) && (
             <Part title="How it works">
               <Facts>
-                {(size || count) && <Fact value={size ?? count!} label={size && count ? `Teams · ${count}` : "Teams"} />}
+                {(size || count) && (
+                  <Fact value={<Figures text={size ?? count!} />} label={size && count ? <Figures text={`Teams · ${count}`} /> : "Teams"} />
+                )}
                 {d.rounds?.map((x, i) => (
-                  <Fact key={i} value={x.name} label={`Round ${i + 1} · ${x.when}`} />
+                  <Fact
+                    key={i}
+                    value={x.name}
+                    label={
+                      <>
+                        Round <span className="num">{i + 1}</span> · <Figures text={x.when} />
+                      </>
+                    }
+                  />
                 ))}
               </Facts>
             </Part>
@@ -356,7 +410,7 @@ function Kind({ e, ended }: { e: PublicEvent; ended: boolean }) {
             <Part title="Judged on">
               <Facts>
                 {d.criteria.map((c, i) => (
-                  <Fact key={i} value={c.name} label={`${c.weight}%`} />
+                  <Fact key={i} value={c.name} label={<span className="num">{`${c.weight}%`}</span>} />
                 ))}
               </Facts>
             </Part>
@@ -376,7 +430,7 @@ function Kind({ e, ended }: { e: PublicEvent; ended: boolean }) {
           <Part title="The fest">
             <Facts>
               {d.festType && <Fact value={d.festType} label="Kind of fest" />}
-              <Fact value={festDays(e.startsAt, e.endsAt)} label="When" />
+              <Fact value={<Figures text={festDays(e.startsAt, e.endsAt)} />} label="When" />
             </Facts>
             {!!d.highlights?.length && (
               <div className={s.highlights}>
@@ -394,7 +448,15 @@ function Kind({ e, ended }: { e: PublicEvent; ended: boolean }) {
               <ul role="list" className={s.list}>
                 {e.festItems.map((it) => (
                   <li key={it.id}>
-                    <Fact value={it.title} label={[it.when, it.kind, it.where].join(" · ")} />
+                    <Fact
+                      value={it.title}
+                      label={
+                        <>
+                          <Figures text={it.when} />
+                          {` · ${it.kind} · ${it.where}`}
+                        </>
+                      }
+                    />
                   </li>
                 ))}
               </ul>

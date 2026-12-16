@@ -58,9 +58,9 @@ export function Ticket({ page = false }: { page?: boolean }) {
             </div>
             <div className={s.name}>Late Laughs: open mic</div>
             <div className={s.when}>
-              <span className={s.res}>Sat</span>
+              <span className={`num ${s.day}`}>Sat</span>
               <div>
-                <div className={s.time}>8 PM</div>
+                <div className={`num ${s.time}`}>8 PM</div>
                 <div className={s.small}>The Attic</div>
               </div>
             </div>
@@ -73,9 +73,15 @@ export function Ticket({ page = false }: { page?: boolean }) {
                 <path d={QR_PATH} />
               </svg>
               <div>
-                <b>Admit 1</b>
-                <div className={s.small}>Doors 7:30 PM</div>
-                <div className={s.small}>₹299 · paid</div>
+                <b>
+                  Admit <span className="num">1</span>
+                </b>
+                <div className={s.small}>
+                  Doors <span className="num">7:30 PM</span>
+                </div>
+                <div className={s.small}>
+                  <span className="num">₹299</span> · paid
+                </div>
               </div>
             </div>
           </div>

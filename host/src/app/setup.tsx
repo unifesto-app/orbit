@@ -12,10 +12,12 @@
 // way, a field the contract refuses, no answer) shows here, a success closes it. The API checks bookings in the way
 // itself. There's also the first setup (`first`), a kind's Archive, and confirming an accepted Admin.
 // ponytail: a station's 4:3 photo waits for uploads.
+import { figures } from '@orbit/mobile/theme';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Text, TextInput, View } from 'react-native';
 
+import { nums } from '../launch/ui';
 import { hourWord } from '../station/day';
 import { useVenue } from '../station/state';
 import { Chip, close, Pill, Round, Sheet, SheetSays, Stepper, styles as ui } from '../station/ui';
@@ -109,7 +111,7 @@ export default function Setup() {
         autoCapitalize={k === 'contact' || k === 'pin' ? 'none' : 'sentences'}
         autoCorrect={false}
         accessibilityLabel={label}
-        style={ui.input}
+        style={[ui.input, numeric && figures]}
       />
     </View>
   );
@@ -167,7 +169,7 @@ export default function Setup() {
         )}
         {gaming && input('games', 'Games, as people should read them', 'Valorant, CS2')}
         <View style={ui.frow}>
-          <Text style={ui.label}>Photo, 4:3</Text>
+          <Text style={ui.label}>{nums('Photo, 4:3')}</Text>
           <Text style={ui.label}>Comes with photo uploads</Text>
         </View>
         {why && <SheetSays text={why} />}

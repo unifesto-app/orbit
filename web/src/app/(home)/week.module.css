@@ -144,13 +144,14 @@
   text-transform: uppercase; /* "7 PM", as on the boards; format.ts time() says "7 pm" */
 }
 
-/* Card's num time (the Event page's More this weekend) */
-.time.num {
+/* Card's small time: the Event and host pages' cards */
+.time.small {
   font-size: 40px;
 }
 
 .price {
-  font: var(--orbit-weight-price) 17px var(--text);
+  font-size: 17px;
+  line-height: normal; /* as the font shorthand it replaced */
   white-space: nowrap;
 }
 
@@ -361,7 +362,7 @@
     font-size: 40px;
   }
 
-  .time.num {
+  .time.small {
     font-size: 32px;
   }
 

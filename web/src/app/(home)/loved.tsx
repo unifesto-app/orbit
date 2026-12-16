@@ -36,7 +36,7 @@ export async function Loved() {
                   <use href={`#${lit.heart}`} />
                 </svg>
                 <span>
-                  <b>{l.loves.toLocaleString("en-IN")}</b> loved it
+                  <b className="num">{l.loves.toLocaleString("en-IN")}</b> loved it
                 </span>
               </span>
             </Link>

@@ -97,13 +97,14 @@
   line-height: 1.35;
 }
 
-.when .res {
+.when .day {
   font-size: 56px;
   line-height: 1;
 }
 
 .time {
-  font: var(--orbit-weight-title) 15px var(--text);
+  font-size: 15px;
+  line-height: normal; /* as the font shorthand it replaced */
 }
 
 .small {

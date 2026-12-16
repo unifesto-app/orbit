@@ -95,7 +95,7 @@ export default function DeleteAccount() {
         <h2 id="next">What happens next</h2>
         <div className={d.when}>
           {/* The paragraph beside it says it in words */}
-          <div aria-hidden="true" className={d.days}>
+          <div aria-hidden="true" className={`num ${d.days}`}>
             30 days
           </div>
           <p>
