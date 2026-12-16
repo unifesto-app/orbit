@@ -23,7 +23,10 @@ test("Inverter is in tokens/fonts as an OTF with tnum and a WOFF2", () => {
   assert.equal(otf.subarray(0, 4).toString("latin1"), "OTTO");
   assert.ok(otf.includes("tnum"));
   assert.ok(otf.includes("Inverter-Bold"));
-  assert.equal(readFileSync(new URL("fonts/Inverter-Bold.woff2", root)).subarray(0, 4).toString("latin1"), "wOF2");
+  const woff2 = readFileSync(new URL("fonts/Inverter-Bold.woff2", root));
+  assert.equal(woff2.subarray(0, 4).toString("latin1"), "wOF2");
+  assert.equal(woff2.subarray(4, 8).toString("latin1"), "OTTO");
+  assert.equal(woff2.readUInt32BE(16), otf.length);
 });
 
 test("labels on the accent are Charcoal: Stone on it is too faint", () => {
