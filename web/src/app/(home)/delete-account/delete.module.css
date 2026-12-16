@@ -93,11 +93,8 @@
 
 .days {
   flex: none;
-  font-family: var(--font-res);
-  font-weight: 400;
   font-size: 160px;
   line-height: 0.86;
-  letter-spacing: 0;
 }
 
 .when p {

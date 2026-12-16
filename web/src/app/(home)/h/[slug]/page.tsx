@@ -125,7 +125,8 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
           id="up"
           title="Coming up"
           events={upcoming}
-          line={(e) => `${cardDay(e.startsAt, now)} · ${e.place ? [e.place.venue, e.place.area].filter(Boolean).join(", ") : "Online"}`}
+          when={(e) => cardDay(e.startsAt, now)}
+          place={(e) => (e.place ? [e.place.venue, e.place.area].filter(Boolean).join(", ") : "Online")}
         />
       )}
 
@@ -142,7 +143,7 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
           )}
           {past.length > 0 && (
             <Part title="Past events">
-              <Past events={past} line={(e) => day(e.startsAt)} />
+              <Past events={past} line={(e) => <span className="num">{day(e.startsAt)}</span>} />
             </Part>
           )}
         </div>

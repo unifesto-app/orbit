@@ -17,6 +17,7 @@ import { exploreHref, narrowed, type Params, readParams, seo } from "./params";
 import { Failed, Narrowed, NothingOn } from "./states";
 import { Typing } from "./typing";
 import s from "./explore.module.css";
+import { Figures } from "../figures";
 
 // heyorbit.in/explore (plan F48 W15–W18; Explore and ExploreMobile boards, approved 11 Dec 2026), in Home's shell: the
 // top (glass, search, city), the kinds and When rows, then This weekend and Places to play, or what the search found
@@ -126,8 +127,10 @@ function Filters({ p, now }: { p: Params; now: number }) {
 function Pick({ on, to, n, label }: { on: boolean; to: string; n: string; label: string }) {
   return (
     <Link href={to} aria-current={on ? "true" : undefined} className={s.item}>
-      <span className={`${s.res} ${s.n}`}>{n}</span>
-      <span className={s.label}>{label}</span>
+      <span className={`num ${s.n}`}>{n}</span>
+      <span className={s.label}>
+        <Figures text={label} />
+      </span>
     </Link>
   );
 }
@@ -152,8 +155,12 @@ function Browse({ p, now, weekend, places }: { p: Params; now: number; weekend: 
               const st = eventStatus(statusEvent(e), now);
               const { weekday, date } = dateParts(e.startsAt);
               return (
-                <Card key={e.id} e={e} place={`${weekday} ${date} · ${e.place ? e.place.venue : "Online"}`}>
-                  {isNews(st) && <span className={s.status}>{st.short}</span>}
+                <Card key={e.id} e={e} when={`${weekday} ${date}`} place={e.place ? e.place.venue : "Online"}>
+                  {isNews(st) && (
+                    <span className={s.status}>
+                      <Figures text={st.short} />
+                    </span>
+                  )}
                 </Card>
               );
             })}

@@ -26,14 +26,14 @@ export async function Play() {
               <span className={s.words}>
                 <span className={s.name}>{v.name}</span>
                 <span className={s.line}>{v.line}</span>
-                {v.price && <span className={s.price}>{v.price}</span>}
+                {v.price && <span className={`num ${s.price}`}>{v.price}</span>}
               </span>
             </Link>
             <div role="group" aria-label={`Free slots ${v.tomorrow ? "tomorrow" : "today"} at ${v.name}`} className={s.slots}>
               {v.tomorrow && <span className={s.when}>Tomorrow</span>}
               {v.starts.map((at) => (
                 <a key={at} href="#app" className={`button ${s.slot}`}>
-                  {time(at)}
+                  <span className="num">{time(at)}</span>
                 </a>
               ))}
             </div>

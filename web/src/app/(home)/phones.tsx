@@ -50,10 +50,12 @@ export function Phones() {
           <span className={s.res} style={{ fontSize: "19cqw" }}>laughs</span>
         </div>
         <div className={s.name}>Late Laughs: open mic</div>
-        <div className={`${s.meta} ${s.mute}`}>Sat · 8 PM · from ₹299</div>
+        <div className={`${s.meta} ${s.mute}`}>
+          <span className="num">Sat · 8 PM</span> · from <span className="num">₹299</span>
+        </div>
         <div className={s.heading}>Also tonight</div>
-        <Item art="var(--orbit-iris)" name="Acoustic jam" meta="9 PM · Loft 21" />
-        <Item art="var(--orbit-pearl)" name="Board game night" meta="7 PM · Dice Den" />
+        <Item art="var(--orbit-iris)" name="Acoustic jam" when="9 PM" where="Loft 21" />
+        <Item art="var(--orbit-pearl)" name="Board game night" when="7 PM" where="Dice Den" />
         <div className={s.tabs}>
           <span className={s.glass}>
             <span>Home</span>
@@ -64,7 +66,7 @@ export function Phones() {
       </Phone>
       <Phone model={PRO_MAX} className={s.front}>
         <div className={s.cover}>
-          <span className={s.res} style={{ fontSize: "40cqw" }}>48h</span>
+          <span className="num" style={{ fontSize: "40cqw", lineHeight: 0.86 }}>48h</span>
         </div>
         <span className={`${s.glass} ${s.backBtn}`}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
@@ -74,7 +76,9 @@ export function Phones() {
         <div className={s.details}>
           <div>Ship It: 48-hour hackathon</div>
           {/* Board had "Sat 9 Jan · 10 AM · Hall 2, HITEC City": copy names no place and no date that ages (owner, Q11, 10 Dec 2026) */}
-          <div className={s.mute} style={{ marginTop: 8 }}>Sat · 10 AM · Hall 2</div>
+          <div className={s.mute} style={{ marginTop: 8 }}>
+            <span className="num">Sat · 10 AM</span> · Hall 2
+          </div>
           <div className={s.host}>
             <span>
               <span />
@@ -86,7 +90,9 @@ export function Phones() {
         </div>
         <div className={`${s.glass} ${s.bar}`}>
           <span style={{ lineHeight: 1.2 }}>
-            <b>₹499</b>
+            <b>
+              <span className="num">₹499</span>
+            </b>
             <span className={s.mute} style={{ fontSize: 13 }}>a person</span>
           </span>
           <span className={s.book}>Book</span>
@@ -120,7 +126,7 @@ function Phone({ model, className, children }: { model: Model; className: string
 function Status({ side }: { side: number }) {
   return (
     <div className={s.status}>
-      <span style={{ width: side }}>9:41</span>
+      <span className="num" style={{ width: side }}>9:41</span>
       <span style={{ width: side }}>
         <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor">
           <rect y="8" width="3" height="4" rx="1" />
@@ -138,13 +144,15 @@ function Status({ side }: { side: number }) {
   );
 }
 
-function Item({ art, name, meta }: { art: string; name: string; meta: string }) {
+function Item({ art, name, when, where }: { art: string; name: string; when: string; where: string }) {
   return (
     <div className={s.item}>
       <span style={{ background: art }} />
       <span>
         <b>{name}</b>
-        <span className={s.mute}>{meta}</span>
+        <span className={s.mute}>
+          <span className="num">{when}</span> · {where}
+        </span>
       </span>
     </div>
   );

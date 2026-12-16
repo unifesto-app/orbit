@@ -17,7 +17,7 @@ export function Days({ days, panels }: { days: { n: string; label: string; name:
         {days.map((d, i) => (
           <button key={i} type="button" className={s.day} aria-label={d.name} aria-pressed={i === picked} onClick={() => pick(i)}>
             <span>
-              <span className={`${s.res} ${s.n}`}>{d.n}</span>
+              <span className={`num ${s.n}`}>{d.n}</span>
               <span className={s.label}>{d.label}</span>
             </span>
           </button>

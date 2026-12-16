@@ -7,6 +7,7 @@ import eventPartner from "../event-partner.webp";
 import playPartner from "../play-partner.webp";
 import { Stores } from "../stores";
 import s from "./for-hosts.module.css";
+import { Figures } from "../figures";
 
 // heyorbit.in/for-hosts (plan F48 W20; Hosts and HostsMobile boards, Take 1, approved 11 Dec 2026): the host apps, the
 // fee and how to start, in Home's shell. The icons are Home's indigo ones (hosting.tsx), the badges W14's.
@@ -100,15 +101,17 @@ export default function ForHosts() {
         <div className={s.plans}>
           {(Object.keys(FEE_PLANS) as FeePlan[]).map(fee).map((f) => (
             <div key={f.plan}>
-              <p className={s.fee}>{f.headline}</p>
-              <p className={s.split}>{f.split}</p>
+              <p className={`num ${s.fee}`}>{f.headline}</p>
+              <p className={s.split}>
+                <Figures text={f.split} />
+              </p>
               <dl className={s.sum}>
                 {f.rows.map(([label, how, amount]) => (
                   <div key={label}>
                     <dt>
-                      {label} {how && <span>{how}</span>}
+                      {label} {how && <span className="num">{how}</span>}
                     </dt>
-                    <dd>{amount}</dd>
+                    <dd className="num">{amount}</dd>
                   </div>
                 ))}
               </dl>

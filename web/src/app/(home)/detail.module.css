@@ -20,7 +20,10 @@
   gap: 10px;
 }
 
+/* A big fact is .num: Inverter, which .value's family would otherwise beat */
 .big .value {
+  font-family: var(--num);
+  font-weight: 700;
   font-size: 48px;
   line-height: 1;
   white-space: nowrap;

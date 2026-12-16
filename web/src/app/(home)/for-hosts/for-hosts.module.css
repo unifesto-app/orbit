@@ -129,8 +129,6 @@
 }
 
 .fee {
-  font-family: var(--font-res);
-  font-weight: 400;
   font-size: min(104px, 9.6vw); /* the board's 104 from 1084 up; under that it shrinks to fit two columns (1024) */
   line-height: 0.9;
   white-space: nowrap;
@@ -163,14 +161,9 @@
 
 .sum dd {
   margin: 0;
-  font-weight: var(--orbit-weight-medium);
   font-size: 20px;
   line-height: normal;
   white-space: nowrap;
-}
-
-.sum > div:last-child dd {
-  font-weight: var(--orbit-weight-headline);
 }
 
 .razorpay {
