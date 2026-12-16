@@ -18,9 +18,9 @@ export function Header() {
         <NavLink href="/account" prefetch={false}>
           Sign in
         </NavLink>
-        <a href="/#app" className={`button ${s.get}`}>
+        <Link href="/#app" className={`button ${s.get}`}>
           Get the app
-        </a>
+        </Link>
       </nav>
       <Menu />
     </header>
