@@ -12,7 +12,7 @@
 import { categories, type EventCard, FEE_PLANS, type FeePlan, FEST_TYPES, type HostCard, type HostPage, MAX_EVENT_ACTS, PHOTO_MAX_BYTES, type TeamAct, type TeamEvent, type TicketType } from '@orbit/contract';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
-import { color, radius, space } from '@orbit/mobile/theme';
+import { color, figures, radius, space } from '@orbit/mobile/theme';
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
@@ -24,7 +24,7 @@ import { actName, actsBody, actsChanged, addAct, moveAct, pickable, removeAct } 
 import { bodyOf, centreCrop, detailsProblem, fixesOf, type Form, formOf, LASTS, lastsLabel, paiseOf, placeHalf, priceLabel, saveable } from '../launch/editor';
 import { useHost } from '../launch/host';
 import { whenLabel } from '../launch/request';
-import { Card, Field, Note, Pill, Row, Section, Wide } from '../launch/ui';
+import { Card, Field, Note, nums, Pill, Row, Section, Wide } from '../launch/ui';
 import { api } from '../session';
 import { Chip, CitySheet, Frame, Label, Opens, s, WhenSheet } from './request';
 
@@ -181,12 +181,12 @@ function Editor({ id }: { id: string }) {
             </View>
           </Label>
           <Label text="When">
-            <Opens label="When" value={f.startsAt && whenLabel(f.startsAt)} placeholder="Pick a day and time" onPress={() => setSheet('when')} />
+            <Opens label="When" num value={f.startsAt && whenLabel(f.startsAt)} placeholder="Pick a day and time" onPress={() => setSheet('when')} />
           </Label>
           <Label text="Lasts">
             <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel="Lasts">
               {(f.minutes && !LASTS.includes(f.minutes) ? [f.minutes, ...LASTS] : LASTS).map((m) => (
-                <Chip key={m} label={lastsLabel(m)} on={f.minutes === m} onPress={() => put({ minutes: m })} />
+                <Chip key={m} label={nums(lastsLabel(m))} on={f.minutes === m} onPress={() => put({ minutes: m })} />
               ))}
             </View>
           </Label>
@@ -239,7 +239,7 @@ function Editor({ id }: { id: string }) {
           <Section title="Orbit’s fee on paid tickets" />
           <View style={[s.chips, styles.margin]} accessibilityRole="radiogroup" accessibilityLabel="Orbit’s fee">
             {(Object.keys(FEE_PLANS) as FeePlan[]).map((k) => (
-              <Chip key={k} label={FEE_PLANS[k]} on={page.data!.feePlan === k} onPress={() => fee(k)} />
+              <Chip key={k} label={nums(FEE_PLANS[k])} on={page.data!.feePlan === k} onPress={() => fee(k)} />
             ))}
           </View>
           <Note live={!!feeSay}>{feeSay ?? (feeBusy ? 'Saving…' : 'For every event this host runs. Free tickets pay nothing.')}</Note>
@@ -301,10 +301,10 @@ function Details({ f, put, started }: { f: Form; put: (p: Partial<Form>) => void
         <>
           <View style={styles.buttons}>
             <View style={styles.grow}>
-              <Field label="Smallest team" value={f.teamMin} onChangeText={(teamMin) => put({ teamMin })} placeholder="1" keyboardType="number-pad" maxLength={2} />
+              <Field label="Smallest team" num value={f.teamMin} onChangeText={(teamMin) => put({ teamMin })} placeholder="1" keyboardType="number-pad" maxLength={2} />
             </View>
             <View style={styles.grow}>
-              <Field label="Biggest team" value={f.teamMax} onChangeText={(teamMax) => put({ teamMax })} placeholder="4" keyboardType="number-pad" maxLength={2} />
+              <Field label="Biggest team" num value={f.teamMax} onChangeText={(teamMax) => put({ teamMax })} placeholder="4" keyboardType="number-pad" maxLength={2} />
             </View>
           </View>
           <Lines label="Tracks" value={f.tracks} onChange={(tracks) => put({ tracks })} placeholder={'AI | Build with open models\nFintech | Payments for small shops'} />
@@ -337,7 +337,7 @@ function Details({ f, put, started }: { f: Form; put: (p: Partial<Form>) => void
       <Label text="Age">
         <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel="Age">
           {([null, 18, 21] as const).map((a) => (
-            <Chip key={a ?? 0} label={a ? `${a}+` : 'None'} on={f.minAge === a} onPress={() => put({ minAge: a })} />
+            <Chip key={a ?? 0} label={a ? <Text style={figures}>{`${a}+`}</Text> : 'None'} on={f.minAge === a} onPress={() => put({ minAge: a })} />
           ))}
         </View>
       </Label>
@@ -457,7 +457,7 @@ function Acts({ id, ownHostId, readOnly }: { id: string; ownHostId: string; read
           ))}
         </Card>
       )}
-      {!readOnly && list.length >= MAX_EVENT_ACTS && <Note>{`That’s ${MAX_EVENT_ACTS} acts, the most an event can have.`}</Note>}
+      {!readOnly && list.length >= MAX_EVENT_ACTS && <Note>{nums(`That’s ${MAX_EVENT_ACTS} acts, the most an event can have.`)}</Note>}
       {!readOnly && actsChanged(loaded, list) && (
         <View style={s.fields}>
           <Wide label={busy ? 'Saving…' : 'Save acts'} onPress={() => void save()} disabled={busy} />
@@ -539,7 +539,7 @@ function Picture({ id, shape, link, locked, onDone }: { id: string; shape: 'post
           <Image source={{ uri: link }} style={size} alt={poster ? 'The event’s poster' : 'The event’s wide image'} />
         ) : (
           <View style={[size, styles.blank]}>
-            <Text style={s.chipText}>{poster ? '3:4 · needed to publish' : '4:3 · shown instead of the poster'}</Text>
+            <Text style={s.chipText}>{nums(poster ? '3:4 · needed to publish' : '4:3 · shown instead of the poster')}</Text>
           </View>
         )}
         {!locked && (
@@ -609,6 +609,7 @@ function Tickets({ id, list, published, locked, onChange }: { id: string; list: 
               key={t.id}
               label={t.name}
               value={priceLabel(t.pricePaise)}
+              num
               strong
               right={
                 !locked && (
@@ -626,15 +627,15 @@ function Tickets({ id, list, published, locked, onChange }: { id: string; list: 
       {!locked && !full && (
         <View style={s.fields}>
           <Field label={editing ? 'Ticket name' : 'New ticket name'} value={name} onChangeText={setName} placeholder="General" maxLength={60} />
-          <Field label="Price in rupees · blank for free" value={rupees} onChangeText={setRupees} placeholder="Free" keyboardType="number-pad" maxLength={10} />
-          {!keepPrice && paise === null && <Text style={s.line}>A price is whole rupees, up to 10,00,000.</Text>}
+          <Field label="Price in rupees · blank for free" num value={rupees} onChangeText={setRupees} placeholder="Free" keyboardType="number-pad" maxLength={10} />
+          {!keepPrice && paise === null && <Text style={s.line}>{nums('A price is whole rupees, up to 10,00,000.')}</Text>}
           <View style={styles.buttons}>
             <Pill label={busy ? 'Saving…' : editing ? 'Save ticket' : 'Add ticket'} onPress={busy || !name.trim() || (!keepPrice && paise === null) ? undefined : () => void save()} />
             {editing && <Pill label="Stop editing" onPress={() => pick(null)} />}
           </View>
         </View>
       )}
-      {full && <Note>{`That’s ${MAX_TICKETS} ticket types, the most an event can have.`}</Note>}
+      {full && <Note>{nums(`That’s ${MAX_TICKETS} ticket types, the most an event can have.`)}</Note>}
       {error && <Note live>{error}</Note>}
     </>
   );

@@ -6,7 +6,7 @@
 import { ANNOUNCEMENTS_A_DAY, type Announcement, type AutoMessages, type EventAnnouncements } from '@orbit/contract';
 import { DARK_TINT, Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
-import { color, font, space } from '@orbit/mobile/theme';
+import { color, figures, font, space } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { timeLabel } from '../../launch/inbox';
 import { dayLabel, istDate } from '../../launch/money';
-import { Card, Note, Row, Section, Wide, styles as ui } from '../../launch/ui';
+import { Card, Note, nums, Row, Section, Wide, styles as ui } from '../../launch/ui';
 import { api } from '../../session';
 
 const BACK = require('../../../assets/tabs/chevron.png');
@@ -93,7 +93,7 @@ export default function EventMessages() {
         <View style={styles.send}>
           <Wide label={busy ? 'Sending…' : 'Send to ticket holders'} onPress={send} disabled={busy || !text.trim() || left === 0} />
         </View>
-        <Note live={!!error}>{error ?? (left === 0 ? 'That’s all 3 for today. More tomorrow.' : `${left} of ${ANNOUNCEMENTS_A_DAY} left today. Each goes by push and inbox.`)}</Note>
+        <Note live={!!error}>{error ?? (left === 0 ? nums('That’s all 3 for today. More tomorrow.') : <><Text style={figures}>{left}</Text> of <Text style={figures}>{ANNOUNCEMENTS_A_DAY}</Text> left today. Each goes by push and inbox.</>)}</Note>
 
         {switches && (
           <>
@@ -114,7 +114,10 @@ export default function EventMessages() {
                 <Card key={a.id}>
                   <Text style={styles.text}>{a.text}</Text>
                   <Text style={styles.meta}>
-                    {`${dayLabel(istDate(Date.parse(a.createdAt)))} · ${timeLabel(a.createdAt)} · ${a.audience === 'everyone' ? 'Everyone' : 'Not checked in'} · ${a.reached} reached`}
+                    <Text style={figures}>{`${dayLabel(istDate(Date.parse(a.createdAt)))} · ${timeLabel(a.createdAt)}`}</Text>
+                    {` · ${a.audience === 'everyone' ? 'Everyone' : 'Not checked in'} · `}
+                    <Text style={figures}>{a.reached}</Text>
+                    {' reached'}
                   </Text>
                 </Card>
               ))}

@@ -18,7 +18,7 @@ import { type Host, useHost } from '../../launch/host';
 import { dayLabel, istDate } from '../../launch/money';
 import { type Plan, rupees } from '../../money';
 import { api } from '../../session';
-import { Card, Glow, HostHead, Note, Pill, Row, Section } from '../../launch/ui';
+import { Card, Glow, HostHead, Note, nums, Pill, Row, Section } from '../../launch/ui';
 import { AgreementBanner } from '../agreement';
 
 const PLAN_ROWS: { plan: Plan; label: string; note: string }[] = [
@@ -93,17 +93,17 @@ function MoneyTab({ host }: { host: Host }) {
               <Text style={styles.big} accessibilityLabel={`Ready to ask: ${rupees(ready)}`}>
                 {rupees(ready)}
               </Text>
-              {later > 0 && <Text style={styles.kick}>{rupees(later)} more opens 3 days after each event ends</Text>}
-              {asked > 0 && <Text style={styles.kick}>Asked for {rupees(asked)}, waiting to be paid by bank transfer</Text>}
+              {later > 0 && <Text style={styles.kick}><Text style={figures}>{rupees(later)}</Text> more opens <Text style={figures}>3</Text> days after each event ends</Text>}
+              {asked > 0 && <Text style={styles.kick}>Asked for <Text style={figures}>{rupees(asked)}</Text>, waiting to be paid by bank transfer</Text>}
             </View>
 
             <Section title="Fee plan" />
             <Card>
               {PLAN_ROWS.map((p) =>
                 p.plan === m.plan ? (
-                  <Row key={p.plan} label={p.label} note={p.note} value="Yours" dot />
+                  <Row key={p.plan} label={nums(p.label)} note={nums(p.note)} value="Yours" dot />
                 ) : (
-                  <Row key={p.plan} label={p.label} note={p.note} onPress={busy ? undefined : () => pick(p.plan)} />
+                  <Row key={p.plan} label={nums(p.label)} note={nums(p.note)} onPress={busy ? undefined : () => pick(p.plan)} />
                 ),
               )}
             </Card>
@@ -112,13 +112,13 @@ function MoneyTab({ host }: { host: Host }) {
 
             <Section title="The numbers" />
             <Card>
-              <Row label="Ticket sales" value={rupees(sum(events, (e) => e.salesPaise))} />
-              <Row label="Commission" value={minus(sum(events, (e) => e.commissionPaise))} />
-              <Row label="Buyer fee you included" value={minus(sum(events, (e) => e.includedPaise))} />
-              <Row label="Refunded" value={minus(sum(events, (e) => e.refundedPaise))} />
-              <Row label="Your earnings" value={rupees(sum(events, (e) => e.earningsPaise))} strong />
-              <Row label="Paid out" value={rupees(sum(events, (e) => e.paidOutPaise))} />
-              <Row label="Available" value={rupees(sum(events, (e) => e.availablePaise))} strong />
+              <Row label="Ticket sales" num value={rupees(sum(events, (e) => e.salesPaise))} />
+              <Row label="Commission" num value={minus(sum(events, (e) => e.commissionPaise))} />
+              <Row label="Buyer fee you included" num value={minus(sum(events, (e) => e.includedPaise))} />
+              <Row label="Refunded" num value={minus(sum(events, (e) => e.refundedPaise))} />
+              <Row label="Your earnings" num value={rupees(sum(events, (e) => e.earningsPaise))} strong />
+              <Row label="Paid out" num value={rupees(sum(events, (e) => e.paidOutPaise))} />
+              <Row label="Available" num value={rupees(sum(events, (e) => e.availablePaise))} strong />
             </Card>
 
             <Section title="By event" />
@@ -129,11 +129,11 @@ function MoneyTab({ host }: { host: Host }) {
                 {events.map((e) => {
                   const can = isOpen(e) && e.availablePaise > 0 && verified;
                   const note = !e.opensAt
-                    ? 'Opens 3 days after it ends'
+                    ? nums('Opens 3 days after it ends')
                     : !isOpen(e)
-                      ? `Opens ${day(e.opensAt)}`
+                      ? <>Opens <Text style={figures}>{day(e.opensAt)}</Text></>
                       : e.requestedPaise
-                        ? `${rupees(e.requestedPaise)} asked for`
+                        ? <><Text style={figures}>{rupees(e.requestedPaise)}</Text> asked for</>
                         : e.availablePaise > 0
                           ? 'Open'
                           : 'All paid out';
@@ -141,7 +141,8 @@ function MoneyTab({ host }: { host: Host }) {
                     <Row
                       key={e.eventId}
                       label={e.eventTitle}
-                      note={`${note} · earned ${rupees(e.earningsPaise)}`}
+                      note={<>{note} · earned <Text style={figures}>{rupees(e.earningsPaise)}</Text></>}
+                      num
                       value={rupees(e.availablePaise)}
                       right={can ? <Pill label="Ask" onPress={() => open({ pathname: '/payout', params: { hostId: host.id, eventId: e.eventId, name: host.name } })} /> : undefined}
                     />
@@ -161,11 +162,12 @@ function MoneyTab({ host }: { host: Host }) {
                     label={p.eventTitle ?? 'Slots'}
                     note={
                       p.status === 'paid'
-                        ? `Paid ${day(p.at)} · UTR ${p.utr}`
+                        ? <>Paid <Text style={figures}>{day(p.at)}</Text> · UTR <Text style={figures}>{p.utr}</Text></>
                         : p.status === 'requested'
-                          ? `Asked ${day(p.askedAt)} · Orbit pays it by bank transfer`
+                          ? <>Asked <Text style={figures}>{day(p.askedAt)}</Text> · Orbit pays it by bank transfer</>
                           : `Cancelled${p.reason ? ` · ${p.reason}` : ''}`
                     }
+                    num
                     value={rupees(p.amountPaise)}
                   />
                 ))}
@@ -176,16 +178,16 @@ function MoneyTab({ host }: { host: Host }) {
             <Card>
               {m.account ? (
                 <Row
-                  label={`${m.account.bankName} ••${m.account.last4}`}
-                  note={`${m.account.holder} · ${
+                  label={<>{m.account.bankName} <Text style={figures}>••{m.account.last4}</Text></>}
+                  note={<>{m.account.holder} · {
                     m.account.state === 'verified'
                       ? 'Verified'
                       : m.account.state === 'rejected'
                         ? `Not verified${m.account.reason ? `: ${m.account.reason}` : ''}`
                         : m.account.until
-                          ? `Checking till ${day(m.account.until)}`
+                          ? <>Checking till <Text style={figures}>{day(m.account.until)}</Text></>
                           : 'Checking'
-                  }`}
+                  }</>}
                   dot={verified}
                   right={<Pill label="Replace" onPress={() => open(bankSheet(true))} />}
                 />

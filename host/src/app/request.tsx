@@ -265,7 +265,7 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
             </View>
           </Label>
           <Label text="When">
-            <Opens label="When" value={d.startsAt && whenLabel(d.startsAt)} placeholder="Pick a day and time" onPress={() => setSheet('when')} />
+            <Opens label="When" num value={d.startsAt && whenLabel(d.startsAt)} placeholder="Pick a day and time" onPress={() => setSheet('when')} />
           </Label>
           <Field label="Where · optional" value={d.venue} onChangeText={(venue) => put({ venue })} placeholder="Venue name or area" maxLength={120} />
           <Label text="Tickets">
@@ -284,7 +284,7 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
             </Glass>
           </Label>
           <View style={s.half}>
-            <Field label="How many people? · optional" value={d.size} onChangeText={(size) => put({ size })} keyboardType="number-pad" maxLength={7} />
+            <Field label="How many people? · optional" num value={d.size} onChangeText={(size) => put({ size })} keyboardType="number-pad" maxLength={7} />
           </View>
         </View>
       )}
@@ -314,10 +314,10 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
                   </Text>
                   {!see && <Pill label="Edit" onPress={() => setStep(2)} />}
                 </View>
-                <KV k="When" v={d.startsAt ? whenLabel(d.startsAt) : ''} />
+                <KV k="When" v={d.startsAt ? <Text style={figures}>{whenLabel(d.startsAt)}</Text> : ''} />
                 <KV k="Category" v={categoryOf(d.category)} />
                 {d.venue.trim() ? <KV k="Where" v={d.venue.trim()} /> : null}
-                <KV k="Tickets" v={`${d.paid ? 'Paid' : 'Free'}${d.size.trim() ? ` · about ${d.size.trim()}` : ''}`} />
+                <KV k="Tickets" v={<>{d.paid ? 'Paid' : 'Free'}{d.size.trim() ? <> · about <Text style={figures}>{d.size.trim()}</Text></> : ''}</>} />
               </View>
             </>
           )}
@@ -369,7 +369,7 @@ export function Frame({ step, of = 3, onBack, foot, children }: { step: 1 | 2 | 
                 <View key={n} style={[s.seg3, n <= step && s.seg3On]} />
               ))}
             </View>
-            <Text style={s.stepWord}>{`${step} of ${of}`}</Text>
+            <Text style={s.stepWord}><Text style={figures}>{step}</Text> of <Text style={figures}>{of}</Text></Text>
           </>
         )}
       </View>
@@ -391,7 +391,7 @@ export function Label({ text, optional = false, children }: { text: string; opti
 }
 
 // A text-only choice: a Sage outline and dot when picked (the accent on the element, never the words).
-export function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+export function Chip({ label, on, onPress }: { label: ReactNode; on: boolean; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: on }} style={[s.chip, on && s.chipOn]}>
       {on && <View style={s.dot} />}
@@ -400,19 +400,19 @@ export function Chip({ label, on, onPress }: { label: string; on: boolean; onPre
   );
 }
 
-// A field that opens a sheet (City, When): its value, or grey words, and a >.
-export function Opens({ label, value, placeholder, onPress }: { label: string; value: string | null; placeholder: string; onPress: () => void }) {
+// A field that opens a sheet (City, When): its value, or grey words, and a >. `num`: the value is a date and time, in figures.
+export function Opens({ label, value, placeholder, onPress, num = false }: { label: string; value: string | null; placeholder: string; onPress: () => void; num?: boolean }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}, ${(value || placeholder).replace(' · ', ', ')}`} style={({ pressed }) => pressed && ui.pressed}>
       <Glass style={[ui.input, s.opens]}>
-        <Text style={[s.opensText, !value && s.muted]}>{value || placeholder}</Text>
+        <Text style={[s.opensText, !value && s.muted, num && !!value && figures]}>{value || placeholder}</Text>
         <Image source={CHEVRON} style={s.mark} />
       </Glass>
     </Pressable>
   );
 }
 
-function KV({ k, v }: { k: string; v: string }) {
+function KV({ k, v }: { k: string; v: ReactNode }) {
   return (
     <View style={s.kv} accessible>
       <Text style={s.k}>{k}</Text>
@@ -532,7 +532,7 @@ export function WhenSheet({ startsAt, onDone, onClose }: { startsAt: string | nu
         {day ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.times} accessibilityRole="radiogroup" accessibilityLabel="Starts at">
             {times.map((t) => (
-              <Chip key={t} label={timeLabel(t)} on={t === min} onPress={() => setMin(t)} />
+              <Chip key={t} label={<Text style={figures}>{timeLabel(t)}</Text>} on={t === min} onPress={() => setMin(t)} />
             ))}
           </ScrollView>
         ) : (

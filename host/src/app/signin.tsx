@@ -14,7 +14,7 @@ import type { Result } from '@orbit/mobile/api';
 import { DARK_TINT, Glass } from '@orbit/mobile/glass';
 import { readContact, readDob, sentTo, toOf, typeDob } from '@orbit/mobile/signin';
 import { type Step, clock, initialsOf, secondsLeft, stepAfter, stepBack } from '@orbit/mobile/signinSteps';
-import { color, font, space } from '@orbit/mobile/theme';
+import { color, figures, font, space } from '@orbit/mobile/theme';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -208,7 +208,7 @@ function Code({ step, busy, error, onCode, onResend }: { step: Extract<Step, { a
         <Wide label={busy ? 'Checking…' : 'Continue'} disabled={code.length !== 6 || busy} onPress={() => submit(code)} />
       </View>
       <View style={styles.pills}>
-        <Pill label={left > 0 ? `Resend in ${clock(left)}` : 'Resend the code'} onPress={left > 0 || busy ? undefined : onResend} />
+        <Pill label={left > 0 ? <>Resend in <Text style={figures}>{clock(left)}</Text></> : 'Resend the code'} spoken={left > 0 ? `Resend in ${clock(left)}` : undefined} onPress={left > 0 || busy ? undefined : onResend} />
       </View>
     </>
   );
@@ -226,7 +226,7 @@ function Confirm({ step, busy, error, onAnswer }: { step: Extract<Step, { at: 'c
         <View style={styles.initials}>{initials ? <Text style={styles.initialsText}>{initials}</Text> : null}</View>
         <View style={styles.accountLines}>
           <Text style={styles.accountName}>{step.name}</Text>
-          <Text style={styles.small}>On Orbit since {step.since}</Text>
+          <Text style={styles.small}>On Orbit since <Text style={figures}>{step.since}</Text></Text>
         </View>
       </View>
       <Problem text={error} />
@@ -257,9 +257,9 @@ function AboutYou({ prefill, busy, error, onDone }: { prefill: string | null; bu
         <Field label="Name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" autoComplete="name" textContentType="name" maxLength={100} />
       </View>
       <View style={styles.gap}>
-        <Field label="Date of birth" value={typed} onChangeText={(t) => setTyped(typeDob(t))} placeholder="DD/MM/YYYY" keyboardType="number-pad" maxLength={10} />
+        <Field label="Date of birth" num value={typed} onChangeText={(t) => setTyped(typeDob(t))} placeholder="DD/MM/YYYY" keyboardType="number-pad" maxLength={10} />
       </View>
-      {age !== null && <Text style={styles.note}>{age >= ADULT ? `You’re ${age}.` : `Orbit is for people ${ADULT} and over.`}</Text>}
+      {age !== null && <Text style={styles.note}>{age >= ADULT ? <>You’re <Text style={figures}>{age}</Text>.</> : <>Orbit is for people <Text style={figures}>{ADULT}</Text> and over.</>}</Text>}
       {typed.length === 10 && !dob && <Text style={styles.note}>Check the date.</Text>}
       <Text style={[styles.note, styles.terms]}>
         By continuing you agree to Orbit’s{' '}
