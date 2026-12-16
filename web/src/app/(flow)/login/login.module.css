@@ -239,10 +239,23 @@
   cursor: default;
 }
 
+/* What went wrong (W40): a bold line, then the quiet one 4 under it, as Book's status line (W29). No error colour. */
 .alert {
-  font-size: 15px;
-  font-weight: var(--orbit-weight-medium);
   overflow-wrap: anywhere;
+}
+
+.bold {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-headline);
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.quiet {
+  margin-top: 4px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--orbit-text-2);
 }
 
 /* "Is this you?": a monogram (Disc) and the masked name. */
@@ -316,7 +329,12 @@
     font-size: 20px;
   }
 
-  .hint {
+  .hint,
+  .quiet {
     font-size: 15px;
+  }
+
+  .bold {
+    font-size: 17px;
   }
 }

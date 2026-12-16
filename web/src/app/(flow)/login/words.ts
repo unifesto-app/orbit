@@ -22,3 +22,9 @@ export const deletesOn = () => longDay(Date.now() + 30 * 24 * 3600 * 1000);
 // The API's fixed lines (the delete lists; its messages from W40) send straight apostrophes; the web shows curly ones (owner, plan
 // F53 question 1). Only for Orbit's own words: never a host's or a person's name.
 export const curly = (s: string) => s.replace(/'/g, "’");
+// An error said in two lines (W40): the first sentence bold, the rest quiet under it. Cuts only at a full stop, question
+// or exclamation mark followed by a space, so "(+91)", an address or a closing "15 January 2027." never cut a line.
+export function twoLines(message: string): [string, string] {
+  const m = /^(.*?[.?!])\s+(\S[\s\S]*)$/.exec(message);
+  return m ? [m[1], m[2]] : [message, ""];
+}

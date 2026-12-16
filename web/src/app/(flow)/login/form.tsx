@@ -8,7 +8,7 @@ import { Disc } from "../../(home)/detail";
 import { useTurnstile } from "../../turnstile";
 import { addEmail, confirm, keepAccount, type Next, type Outcome, type Question, resendCode, sendCode, signUp, verifyCode } from "./actions";
 import styles from "./login.module.css";
-import { DELETED, longDay, sentTo, showPhone } from "./words";
+import { curly, DELETED, longDay, sentTo, showPhone, twoLines } from "./words";
 
 // The app's sign-in steps (app/src/app/login.tsx), as the Console runs them (console/src/app/login/form.tsx), drawn in
 // the Home look (plan F53 W38; boards Login, LoginCode, LoginPhone, Take 1 and State 1, 16 Dec 2026; W39 LoginWhose,
@@ -98,7 +98,17 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
       return (
         <Screen
           title="Sign in or sign up"
-          note={deleted && !Number.isNaN(Date.parse(deleted)) ? `Your account will be deleted on ${longDay(deleted)}. Sign in before then to keep it.` : HELLO}
+          note={
+            deleted && !Number.isNaN(Date.parse(deleted)) ? (
+              <>
+                Your account will be deleted on <span className={styles.day}>{longDay(deleted)}</span>.
+                <br />
+                Sign in before then to keep it.
+              </>
+            ) : (
+              HELLO
+            )
+          }
         >
           <Start busy={busy} alert={alert} onContact={(to) => send(to)} />
         </Screen>
@@ -483,10 +493,15 @@ function Choice({
   );
 }
 
+// What went wrong, just above the step's buttons, as Book's status line (W29): the first sentence bold, the rest quiet
+// under it, no error colour (W40). Every message is Orbit's own (the API's, session.ts's, this file's), so curly applies.
 export function Alert({ error }: { error: string | null }) {
-  return error ? (
-    <p role="alert" className={styles.alert}>
-      {error}
-    </p>
-  ) : null;
+  if (!error) return null;
+  const [bold, quiet] = twoLines(curly(error));
+  return (
+    <div role="alert" className={styles.alert}>
+      <p className={styles.bold}>{bold}</p>
+      {quiet && <p className={styles.quiet}>{quiet}</p>}
+    </div>
+  );
 }
