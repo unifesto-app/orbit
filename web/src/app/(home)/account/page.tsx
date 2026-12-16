@@ -47,7 +47,7 @@ async function Body() {
       </Band>
     );
   const m = me.data;
-  const initial = m.name?.trim().charAt(0); // the header's monogram and the big one, as the app's
+  const initial = [...(m.name?.trim() ?? "")][0]; // the header's monogram and the big one, as the app's; [...]: a whole emoji
   return (
     <>
       {initial && <Corner letter={initial} />}
