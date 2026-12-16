@@ -295,9 +295,8 @@ function Code({ step, busy, problem, onBack, onCode, onResend }: { step: Extract
       <View style={s.block}>
         <Field label="6-digit code" code value={code} onChangeText={type} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="sms-otp" maxLength={6} autoFocus />
       </View>
-      <Text style={ui.note}>
-        <Figures>{step.shown}</Figures>.
-      </Text>
+      {/* An email line stays plain: digits in an address aren't numbers. */}
+      <Text style={ui.note}>{step.shown.startsWith('Emailed') ? step.shown : <Figures>{step.shown}</Figures>}.</Text>
       {problem}
       <View style={ui.out}>
         <Pill label={left > 0 ? `Resend in ${clock(left)}` : 'Resend the code'} onPress={left > 0 || busy ? undefined : onResend} />

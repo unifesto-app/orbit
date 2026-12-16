@@ -23,7 +23,7 @@ export function Input({ prefix, ...input }: TextInputProps & { prefix?: string }
         </>
       )}
       <TextInput
-        style={styles.boxText}
+        style={[styles.boxText, (input.keyboardType === 'phone-pad' || input.keyboardType === 'number-pad') && figures]}
         placeholderTextColor={stoneAt(0.4)}
         selectionColor={color.accent}
         autoCorrect={false}

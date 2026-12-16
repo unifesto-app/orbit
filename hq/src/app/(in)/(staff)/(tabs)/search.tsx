@@ -27,7 +27,7 @@ import {
   withRecent,
 } from '../../../../search';
 import { api, kept, SEARCHES, useSession } from '../../../../session';
-import { Header, MEDIUM, Section, layout, styles as ui } from '../../../../ui';
+import { Figures, Header, MEDIUM, Section, layout, styles as ui } from '../../../../ui';
 
 const WEB = 'https://hq.heyorbit.in'; // Orbit HQ on the web, where each row's page is, as on Home
 const open = (path: string) => Linking.openURL(`${WEB}${path}`).catch(() => {});
@@ -251,11 +251,15 @@ function ResultRow({ row, q }: { row: Row; q: string }) {
         </Text>
         {!!row.sub && (
           <Text style={s.sub} numberOfLines={1}>
-            {row.sub}
+            <Figures>{row.sub}</Figures>
           </Text>
         )}
       </View>
-      {!!row.value && <Text style={s.sub}>{row.value}</Text>}
+      {!!row.value && (
+        <Text style={s.sub}>
+          <Figures>{row.value}</Figures>
+        </Text>
+      )}
     </Pressable>
   );
 }

@@ -189,9 +189,7 @@ function BlockView({ block }: { block: Block }) {
               <Gauge share={block.share} value={block.value} words={block.words} label={block.label} />
             </GraphCard>
           </View>
-          <Text style={[s.sub, s.gaugeNote]}>
-            <Figures>{block.note}</Figures>
-          </Text>
+          <Text style={[s.sub, s.gaugeNote]}>{block.note}</Text>
         </>
       );
     case 'heat':

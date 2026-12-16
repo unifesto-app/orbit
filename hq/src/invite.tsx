@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { type Onboarding, shortDay } from './onboarding';
 import { api, refreshMe, signOut } from './session';
-import { Header, MEDIUM, Pill, Stat, Wide, layout, styles as ui } from './ui';
+import { Figures, Header, MEDIUM, Pill, Stat, Wide, layout, styles as ui } from './ui';
 
 const CHEVRON = require('../assets/chevron.png');
 
@@ -70,7 +70,9 @@ function Accept({ invite, me, reload }: { invite: MyStaffInvite; me: Me; reload:
       <Text style={s.hero} accessibilityRole="header">
         {invite.invitedBy ? `${invite.invitedBy} invited you to Orbit’s staff` : 'You’re invited to Orbit’s staff'}
       </Text>
-      <Text style={s.sub}>{`${invite.roles.join(', ')} · Open until ${shortDay(invite.expiresAt)}`}</Text>
+      <Text style={s.sub}>
+        <Figures>{`${invite.roles.join(', ')} · Open until ${shortDay(invite.expiresAt)}`}</Figures>
+      </Text>
       <Papers papers={invite.papers} />
       <Text style={s.note}>{`Accept, then sign each paper with a code on WhatsApp to ${to}. Your access starts once the last one is signed and another staff member confirms it.`}</Text>
       {said && <Text style={s.error}>{said}</Text>}
@@ -122,7 +124,9 @@ function Papers({ papers, open = false }: { papers: MyStaffInvite['papers']; ope
         const lines = (
           <View style={s.lines}>
             <Text style={s.title}>{p.title}</Text>
-            <Text style={s.line}>{line}</Text>
+            <Text style={s.line}>
+              <Figures>{line}</Figures>
+            </Text>
           </View>
         );
         return (

@@ -67,7 +67,9 @@ export function Stat({ value, label, change }: { value: string; label: string; c
     <View style={styles.stat} accessible>
       <Text style={styles.statValue}>{value}</Text>
       <View style={styles.statFoot}>
-        <Text style={styles.statLabel}>{label}</Text>
+        <Text style={styles.statLabel}>
+          <Figures>{label}</Figures>
+        </Text>
         {change}
       </View>
     </View>

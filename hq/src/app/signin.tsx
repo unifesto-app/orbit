@@ -312,9 +312,8 @@ function Code({ step, busy, error, onCode, onResend }: { step: Extract<Step, { a
   return (
     <View style={[styles.side, styles.content]}>
       <CodeCells value={code} onChange={type} autoFocus />
-      <Text style={styles.sent}>
-        <Figures>{step.shown}</Figures>
-      </Text>
+      {/* An email line stays plain: digits in an address aren't numbers. */}
+      <Text style={styles.sent}>{step.shown.startsWith('Emailed') ? step.shown : <Figures>{step.shown}</Figures>}</Text>
       <Problem text={error} />
       <View style={styles.gapBig}>
         <Wide label={busy ? 'Checking…' : 'Continue'} disabled={code.length !== 6 || busy} onPress={() => submit(code)} />
