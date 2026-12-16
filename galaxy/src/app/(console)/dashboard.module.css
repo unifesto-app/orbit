@@ -409,6 +409,11 @@
   opacity: 0.7;
 }
 
+/* The day inside the dimmed line (.num): dimmed once, with its line. */
+.pill span span {
+  opacity: 1;
+}
+
 /* ── Compare ──────────────────────────────────────────── */
 
 .cols {
@@ -732,9 +737,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Words inside a row's value ("1,204 views"): the numbers stay Inverter, the words go back to the text face. */
+/* Words inside a row's value ("1,204 views"): the numbers stay Inverter, the words go back to the text face. Only the
+   face: undo what `.rows span` sets for the row's name. */
 .rows strong .words {
+  overflow: visible;
+  color: inherit;
   font-family: var(--font-family-base);
+  white-space: inherit;
 }
 
 .rows small {

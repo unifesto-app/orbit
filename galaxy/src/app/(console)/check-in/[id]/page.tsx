@@ -28,7 +28,14 @@ async function Body({ params }: Pick<PageProps<"/check-in/[id]">, "params">) {
 
   return (
     <div className={ui.page}>
-      <PageHeader title={e.title} description={`${e.hostName}, ${time(e.startsAt)}`} />
+      <PageHeader
+        title={e.title}
+        description={
+          <>
+            {e.hostName}, <span className="num">{time(e.startsAt)}</span>
+          </>
+        }
+      />
 
       <Container title="Door">
         <Pairs

@@ -84,7 +84,7 @@ export function LogSearch({ people, first }: { people: boolean; first: Looked })
                       <Badge tone={tones[d.status] ?? "neutral"}>{STATUS[d.status] ?? cap(d.status)}</Badge>
                     </td>
                     <td>{d.reason ? (REASONS[d.reason] ?? d.reason) : "–"}</td>
-                    <td>{d.tries}</td>
+                    <td className="num">{d.tries}</td>
                     <td className="num">{time(d.createdAt)}</td>
                     <td className={d.sentAt ? "num" : undefined}>{d.sentAt ? time(d.sentAt) : "–"}</td>
                   </tr>

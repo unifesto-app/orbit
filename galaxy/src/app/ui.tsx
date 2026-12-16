@@ -4,7 +4,7 @@ import ui from "./ui.module.css";
 
 export { ui };
 
-export function PageHeader({ title, count, description }: { title: string; count?: number; description?: string }) {
+export function PageHeader({ title, count, description }: { title: string; count?: number; description?: ReactNode }) {
   return (
     <header className={ui.pageHeader}>
       <h1 className={ui.h1}>
