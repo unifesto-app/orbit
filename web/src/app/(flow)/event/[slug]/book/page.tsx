@@ -44,36 +44,40 @@ async function BookPage({ params }: { params: PageProps<"/event/[slug]/book">["p
     </Band>
   );
   // Booking on the web is booking a seat: no waitlist here yet. Nothing to book: say which, and the way back (state 8).
-  if (!bookAction(status, free).can || status.kind === "waitlist" || !e.tiers.length) {
-    // "Booking opens Fri 11 Dec · 10:00 AM" (call 5): the contract's words, its time in .num.
-    const [opens, at_] = status.kind === "opensSoon" ? status.label.split(" · ") : [];
-    return (
-      <>
-        {band}
-        <section aria-labelledby="shut" className={s.shut}>
-          <h2 id="shut">{status.kind === "soldOut" ? "This event is sold out" : status.kind === "opensSoon" ? "Booking isn’t open yet" : "Booking is closed"}</h2>
-          {opens && (
-            <p>
-              {opens}
-              {at_ && (
-                <>
-                  {" · "}
-                  <span className="num">{at_}</span>
-                </>
-              )}
-            </p>
-          )}
-          <Link href={`/event/${e.slug}`} className={`button ${s.back}`}>
-            Back to {e.title}
-          </Link>
-        </section>
-      </>
-    );
-  }
+  // Book draws it, so a refund that reads the event again and finds it shut keeps its line (W30).
+  const shut = !bookAction(status, free).can || status.kind === "waitlist" || !e.tiers.length;
+  // "Booking opens Fri 11 Dec · 10:00 AM" (call 5): the contract's words, its time in .num.
+  const [opens, at_] = status.kind === "opensSoon" ? status.label.split(" · ") : [];
   return (
     <>
       {band}
-      <Book eventId={e.id} title={e.title} tiers={e.tiers.map((t) => tierOf(t, at))} me={{ name: me.data.name, email: me.data.email, phone: me.data.phone }} />
+      <Book
+        eventId={e.id}
+        title={e.title}
+        tiers={e.tiers.map((t) => ({ ...tierOf(t, at), ...(shut && { off: true }) }))}
+        me={{ name: me.data.name, email: me.data.email, phone: me.data.phone }}
+        shut={
+          shut && (
+            <section aria-labelledby="shut" className={s.shut}>
+              <h2 id="shut">{status.kind === "soldOut" ? "This event is sold out" : status.kind === "opensSoon" ? "Booking isn’t open yet" : "Booking is closed"}</h2>
+              {opens && (
+                <p>
+                  {opens}
+                  {at_ && (
+                    <>
+                      {" · "}
+                      <span className="num">{at_}</span>
+                    </>
+                  )}
+                </p>
+              )}
+              <Link href={`/event/${e.slug}`} className={`button ${s.back}`}>
+                Back to {e.title}
+              </Link>
+            </section>
+          )
+        }
+      />
     </>
   );
 }

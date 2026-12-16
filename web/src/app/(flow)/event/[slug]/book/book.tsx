@@ -19,7 +19,9 @@ import { CONFIRMING, type Next, type Said } from "./next";
 // booking, as the API books: a + on another type moves the pick there. A paid pick's order is made on Continue, so
 // Review shows the fee and total before Pay opens Razorpay's checkout on it; the API's word on the payment decides
 // what comes next (next.ts). Free ones book on Register. Either way the ticket's own page opens, /t/<link>. When every
-// type is free (W28, BookFree boards) there's no money to review: one page, no rail, and Register books at once.
+// type is free (W28, BookFree boards) there's no money to review: one page, no rail, and Register books at once. When
+// an order ends with nothing booked (W30, BookRefunded boards), it's back to Tickets with nothing picked, the types read
+// again, and the line saying what happened to the money.
 
 // `at`: the time a type's sales open, after its line in .num ("Opens Fri 11 Dec, 10 AM").
 export type Tier = { id: string; name: string; line: string; at?: string; pricePaise: number; max: number; off: boolean };
@@ -31,7 +33,9 @@ declare global {
   }
 }
 
-export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me }) {
+// `shut`: nothing can be booked (page.tsx's section, and every type off). Book draws it unless it has something to say,
+// so a refund whose fresh read finds the event sold out or closed keeps its line on screen.
+export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me; shut?: React.ReactNode }) {
   const router = useRouter();
   const path = usePathname();
   const first = p.tiers.find((t) => !t.off);
@@ -39,7 +43,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
   const [step, setStep] = useState<"tickets" | "review">("tickets");
   const [paying, setPaying] = useState<PayOrder | null>(null); // Review's order, for a paid pick
   const [say, setSay] = useState<{ text: Said; link?: string } | null>(null);
-  const [wait, setWait] = useState<{ text: Said; orderId?: string } | null>(null); // paid, being confirmed: Pay never opens again
+  const [wait, setWait] = useState<{ text: Said; orderId?: string; amountPaise?: number } | null>(null); // paid, being confirmed: Pay never opens again
   const [busy, setBusy] = useState(false);
   const tier = p.tiers.find((t) => t.id === pick?.id);
   const n = pick?.n ?? 0;
@@ -61,14 +65,17 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
     if ("order" in r) {
       setPaying(r.order);
       setStep("review");
-    } else if ("wait" in r) setWait({ text: r.wait, orderId: r.orderId ?? paying?.orderId });
+    } else if ("wait" in r) setWait({ text: r.wait, orderId: r.orderId ?? wait?.orderId ?? paying?.orderId, amountPaise: r.amountPaise ?? wait?.amountPaise ?? paying?.amountPaise });
     else if ("say" in r) {
       setSay({ text: r.say, link: r.link });
-      // That order is done (the money went back, or none was taken): the Tickets step again, for a new pick.
+      // That order is done (the money went back, or none was taken): the Tickets step again, nothing picked, and the
+      // types read again, so one that sold out says so.
       if (r.restart) {
         setWait(null);
         setPaying(null);
+        setPick(null);
         setStep("tickets");
+        router.refresh();
       }
     }
     // A full load, not the router: Razorpay's checkout goes with this page, and the ticket's no-referrer header
@@ -103,8 +110,8 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
       description: p.title,
       prefill: { name: p.me.name ?? undefined, email: p.me.email ?? undefined, contact: p.me.phone ?? undefined },
       theme: { color: palette.indigo },
-      handler: (r: { razorpay_payment_id: string; razorpay_signature: string }) => void act(() => verify(o.orderId, r.razorpay_payment_id, r.razorpay_signature), true),
-      modal: { ondismiss: () => void act(() => check(o.orderId, true)) },
+      handler: (r: { razorpay_payment_id: string; razorpay_signature: string }) => void act(() => verify(o.orderId, r.razorpay_payment_id, r.razorpay_signature, o.amountPaise), true),
+      modal: { ondismiss: () => void act(() => check(o.orderId, true, o.amountPaise)) },
     });
     try {
       checkout.open();
@@ -144,7 +151,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
   const said = (className: string) => <Status className={className} text={wait?.text ?? say?.text} link={say?.link} />;
   const button = (className: string, label: React.ReactNode) =>
     wait ? (
-      <button type="button" className={`button ${className}`} disabled={busy} onClick={() => wait.orderId && void act(() => check(wait.orderId!, false), true)}>
+      <button type="button" className={`button ${className}`} disabled={busy} onClick={() => wait.orderId && void act(() => check(wait.orderId!, false, wait.amountPaise), true)}>
         Check again
       </button>
     ) : (
@@ -153,6 +160,7 @@ export function Book(p: { eventId: string; title: string; tiers: Tier[]; me: Me 
       </button>
     );
 
+  if (p.shut && !say && !wait) return p.shut;
   return (
     <div className={s.bk}>
       {!one && !free && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}

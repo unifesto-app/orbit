@@ -1,4 +1,4 @@
-import { type PayOrder, refundSays, type Verified } from "@orbit/contract";
+import { formatPrice, type PayOrder, refundWhy, type Verified } from "@orbit/contract";
 import type { Result } from "../../../../../session";
 
 // What Book does next, from the API's answers (actions.ts asks, book.tsx acts on it). The app's rules (app/src/pay.ts,
@@ -13,7 +13,7 @@ export type Next =
   | { link: string } // the ticket: go to heyorbit.in/t/<link>
   | { order: PayOrder } // Review's lines, and what Pay opens
   | { say: Said; link?: string; restart?: true } // a line; `link`: a ticket they hold; `restart`: that order is done, pick again
-  | { wait: Said; orderId?: string } // paid, still being confirmed: never pay again, Check again (on `orderId` if Book doesn't hold that order)
+  | { wait: Said; orderId?: string; amountPaise?: number } // paid, still being confirmed: never pay again, Check again (on `orderId` and its amount if Book doesn't hold that order)
   | { out: true }; // signed out: sign in and come back
 export type Step = Next | { ticket: string }; // a booking whose link actions.ts reads
 
@@ -23,22 +23,30 @@ export const ALREADY = ["You’re already paying for this ticket", "Finish there
 const PENDING = ["Waiting for your UPI app", "If you approved it, your ticket comes shortly. Otherwise nothing was charged."] as const;
 export const FAILED_LATE = ["That payment didn’t go through", "If money left your account, your bank sends it back."] as const;
 
-/** Checkout said paid: verify's answer. Or Check again while waiting: the order's status. */
-export function afterPaid(r: Result<Verified> | null): Step {
+/** Money that went back with no ticket (W30, BookRefunded board): how much, then why and when. `amountPaise`: the
+ * order's, when Book knows it. Razorpay sends a normal refund in 5–7 working days; "usually" is the owner's (question 2). */
+export const refunded = (reason?: string, amountPaise?: number): Said => [
+  amountPaise ? `${formatPrice(amountPaise)} refunded in full` : "Refunded in full",
+  `${refundWhy(reason)} Your bank usually shows it in 5–7 working days.`,
+];
+
+/** Checkout said paid: verify's answer. Or Check again while waiting: the order's status. `amountPaise`, here and in
+ * afterClosed: the order's, for the refund line's words only. */
+export function afterPaid(r: Result<Verified> | null, amountPaise?: number): Step {
   if (!r) return { wait: SIGNED_OUT };
   if (!r.ok) return r.error.error === "badSignature" ? { say: r.error.message } : { wait: CONFIRMING };
-  return settled(r.data);
+  return settled(r.data, amountPaise);
 }
 
 /** Checkout closed without saying paid (closed, or failed): the order's status. */
-export function afterClosed(r: Result<Verified> | null): Step {
+export function afterClosed(r: Result<Verified> | null, amountPaise?: number): Step {
   if (!r) return { out: true };
   if (!r.ok) return { say: ["We couldn’t check that payment", "Try again in a minute."] };
   const v = r.data;
   if (v.status === "pending") return { say: PENDING };
   if (v.status === "created" || v.status === "expired") return { say: ["Payment not completed", "Nothing was charged."] };
   if (v.status === "failed") return { say: ["Payment failed", "Try again, or pay another way."] };
-  return settled(v);
+  return settled(v, amountPaise);
 }
 
 /** Continue gave back an order already open (another tab, or this page before a reload): its status says whether
@@ -49,14 +57,14 @@ export function reopen(o: PayOrder, s: Result<Verified> | null): Step {
   const v = s.data.status;
   if (v === "created" || v === "failed" || v === "expired") return { order: o };
   if (v === "pending") return { say: ALREADY };
-  return settled(s.data);
+  return settled(s.data, o.amountPaise);
 }
 
 // Paid: the ticket. Money that came with no seat went back, and a payment that failed late took nothing: pick again.
 // Anything else is still being confirmed.
-function settled(v: Verified): Step {
+function settled(v: Verified, amountPaise?: number): Step {
   if (v.status === "paid") return v.bookingId ? { ticket: v.bookingId } : { wait: CONFIRMING };
-  if (v.status === "refundPending" || v.status === "refunded") return { say: refundSays(v.reason), restart: true };
+  if (v.status === "refundPending" || v.status === "refunded") return { say: refunded(v.reason, amountPaise), restart: true };
   if (v.status === "failed" || v.status === "expired") return { say: FAILED_LATE, restart: true };
   return { wait: CONFIRMING };
 }

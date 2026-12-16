@@ -16,6 +16,9 @@ const SIGNATURE = /^[a-f0-9]{64}$/;
 const BAD: Next = { say: "Something went wrong. Reload the page and try again." };
 const pick = (eventId: unknown, ticketTypeId: unknown, quantity: unknown) =>
   isId(eventId) && isId(ticketTypeId) && Number.isInteger(quantity) && (quantity as number) >= 1 && (quantity as number) <= MAX_PER_BOOKING;
+// The order's amount as the page holds it: only words, the refund line's "₹615.94 refunded in full" (next.ts
+// refunded). Nothing is paid or checked on it, and anything but a whole number of paise leaves the line without one.
+const paise = (n: unknown) => (Number.isSafeInteger(n) && (n as number) > 0 ? (n as number) : undefined);
 // Signed out, or a session the API no longer takes: null.
 async function asked<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<Result<T> | null> {
   const r = await ask<T>(method, path, body);
@@ -30,7 +33,7 @@ export async function order(eventId: string, ticketTypeId: string, quantity: num
   if (!r?.ok) return refused(r, eventId, ticketTypeId);
   if (!r.data.already) return { order: r.data };
   const s = await ticket(reopen(r.data, await asked<Verified>("GET", `/payments/${r.data.orderId}`)));
-  return "wait" in s ? { ...s, orderId: r.data.orderId } : s; // Check again needs the order, which Book never held
+  return "wait" in s ? { ...s, orderId: r.data.orderId, amountPaise: r.data.amountPaise } : s; // Check again needs the order, which Book never held
 }
 
 // Register: a free ticket, booked at once.
@@ -43,17 +46,17 @@ export async function register(eventId: string, ticketTypeId: string, quantity: 
 
 // Razorpay's checkout said paid: the API checks the signature and asks Razorpay before it gives a ticket. Ids not as
 // Razorpay writes them: where the order stands instead.
-export async function verify(orderId: string, paymentId: string, signature: string): Promise<Next> {
+export async function verify(orderId: string, paymentId: string, signature: string, amountPaise?: number): Promise<Next> {
   if (!ORDER.test(orderId)) return BAD;
-  if (!PAYMENT.test(paymentId) || !SIGNATURE.test(signature)) return check(orderId, false);
-  return ticket(afterPaid(await asked<Verified>("POST", `/payments/${orderId}/verify`, { paymentId, signature })));
+  if (!PAYMENT.test(paymentId) || !SIGNATURE.test(signature)) return check(orderId, false, amountPaise);
+  return ticket(afterPaid(await asked<Verified>("POST", `/payments/${orderId}/verify`, { paymentId, signature }), paise(amountPaise)));
 }
 
 // Where the order stands: after checkout closed without saying paid (`closed`), or on Check again while confirming.
-export async function check(orderId: string, closed: boolean): Promise<Next> {
+export async function check(orderId: string, closed: boolean, amountPaise?: number): Promise<Next> {
   if (!ORDER.test(orderId)) return BAD;
   const r = await asked<Verified>("GET", `/payments/${orderId}`);
-  return ticket(closed ? afterClosed(r) : afterPaid(r));
+  return ticket(closed ? afterClosed(r, paise(amountPaise)) : afterPaid(r, paise(amountPaise)));
 }
 
 // A paid booking: its link, from the payer's own tickets.

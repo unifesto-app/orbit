@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { feeTerms, type PayOrder, PAYMENT_STATUSES, refundSays, type Verified } from "@orbit/contract";
+import { feeTerms, type PayOrder, PAYMENT_STATUSES, type Verified } from "@orbit/contract";
 import { feePercent, onePage, review } from "./app/(flow)/event/[slug]/book/fee.ts";
-import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, reopen, SIGNED_OUT } from "./app/(flow)/event/[slug]/book/next.ts";
+import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, refunded, reopen, SIGNED_OUT } from "./app/(flow)/event/[slug]/book/next.ts";
 
 // Book's rules for money (app/(flow)/event/[slug]/book/next.ts): once Razorpay has said paid, Pay never opens again but
 // on a bad signature, and an order someone is already paying never opens twice.
@@ -22,8 +22,9 @@ test("after Razorpay says paid, nothing but a bad signature offers Pay again", (
   assert.deepEqual(afterPaid(null), { wait: SIGNED_OUT }); // signed out mid-payment: a wait, never off to sign-in
   assert.deepEqual(afterPaid(err("badSignature", 400)), { say: "said badSignature" });
   // Money back, or none taken: that order is done, pick again.
-  assert.deepEqual(afterPaid(ok("refundPending", null, "fewLeft")), { say: refundSays("fewLeft"), restart: true });
-  assert.deepEqual(afterPaid(ok("refunded")), { say: refundSays(), restart: true });
+  assert.deepEqual(afterPaid(ok("refundPending", null, "fewLeft")), { say: refunded("fewLeft"), restart: true });
+  assert.deepEqual(afterPaid(ok("refunded")), { say: refunded(), restart: true });
+  assert.deepEqual(afterPaid(ok("refunded", null, "fewLeft"), 61594), { say: refunded("fewLeft", 61594), restart: true });
   for (const s of ["failed", "expired"] as const) assert.deepEqual(afterPaid(ok(s)), { say: FAILED_LATE, restart: true });
   for (const s of every) assert.ok(!("order" in afterPaid(ok(s))) && !("out" in afterPaid(ok(s))), s);
 });
@@ -36,7 +37,8 @@ test("after checkout closes, Pay stays on the same order unless money moved", ()
   assert.deepEqual(afterClosed(ok("pending")), { say: ["Waiting for your UPI app", "If you approved it, your ticket comes shortly. Otherwise nothing was charged."] });
   assert.deepEqual(afterClosed(ok("paid", "b1")), { ticket: "b1" });
   assert.deepEqual(afterClosed(ok("confirming")), { wait: CONFIRMING });
-  assert.deepEqual(afterClosed(ok("refunded", null, "fewLeft")), { say: refundSays("fewLeft"), restart: true });
+  assert.deepEqual(afterClosed(ok("refunded", null, "fewLeft")), { say: refunded("fewLeft"), restart: true });
+  assert.deepEqual(afterClosed(ok("refundPending", null, "cancelled"), 61594), { say: refunded("cancelled", 61594), restart: true });
   assert.deepEqual(afterClosed(null), { out: true });
   assert.ok("say" in afterClosed(err("server")));
   assert.deepEqual(afterClosed(err("server")), { say: ["We couldn’t check that payment", "Try again in a minute."] });
@@ -57,6 +59,42 @@ test("an order already open opens only if nothing was taken on it", () => {
   assert.deepEqual(reopen(o, null), { out: true }); // signed out before paying: sign in, nothing to lose
   assert.deepEqual(reopen(o, ok("paid", "b1")), { ticket: "b1" });
   assert.deepEqual(reopen(o, ok("confirming")), { wait: CONFIRMING });
+  // Continue found it already refunded: its own amount, as Book never held it.
+  assert.deepEqual(reopen(o, ok("refunded", null, "fewLeft")), { say: refunded("fewLeft", 10300), restart: true });
+});
+
+// The refund line (W30, BookRefunded board): how much, then why and when ("usually": the owner, question 2).
+test("money that went back says how much, why, and when", () => {
+  const when = " Your bank usually shows it in 5–7 working days.";
+  const why = {
+    fewLeft: "That sold out while you were paying.",
+    booked: "You already have this ticket.",
+    cancelled: "This event was cancelled.",
+    ended: "This event has ended.",
+    closed: "Booking closed while you were paying.",
+    notOpen: "Booking isn’t open yet.",
+    tooMany: "That’s more tickets than one person can book.",
+    seatCheck: "We couldn’t give you this ticket.", // any other reason
+  };
+  for (const [reason, line] of Object.entries(why)) {
+    assert.deepEqual(refunded(reason, 61594), ["₹615.94 refunded in full", line + when], reason);
+    assert.deepEqual(refunded(reason), ["Refunded in full", line + when], reason);
+  }
+  assert.deepEqual(refunded(undefined, 61594), ["₹615.94 refunded in full", why.seatCheck + when]);
+  assert.deepEqual(refunded("fewLeft", 129900), ["₹1,299 refunded in full", why.fewLeft + when]);
+  assert.deepEqual(refunded("fewLeft", 0), ["Refunded in full", why.fewLeft + when]); // no amount, never "Free refunded"
+  assert.deepEqual(afterPaid(ok("refunded", null, "booked"), 10300), { say: ["₹103 refunded in full", why.booked + when], restart: true });
+});
+
+test("the order's amount changes only the refund line's words", () => {
+  for (const s of every) {
+    for (const f of [afterPaid, afterClosed]) {
+      const a = f(ok(s, null, "fewLeft"));
+      const b = f(ok(s, null, "fewLeft"), 61594);
+      if (s === "refunded" || s === "refundPending") assert.deepEqual({ ...b, say: null }, { ...a, say: null }, s);
+      else assert.deepEqual(b, a, s);
+    }
+  }
 });
 
 // Review's "3% of ₹598": the fee % found by matching the order's fee against the two plans (fee.ts).
