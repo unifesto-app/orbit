@@ -21,7 +21,8 @@ export const CONFIRMING = ["Confirming your payment", "Razorpay takes a minute o
 export const SIGNED_OUT = ["Confirming your payment", "You’ve been signed out. Sign in and open Book again to see your ticket."] as const;
 export const ALREADY = ["You’re already paying for this ticket", "Finish there, or wait a few minutes."] as const;
 /** They hold this ticket type already (W31, BookHave): the API's "booked", or every type they could pick is theirs. */
-export const have = (name: string) => [`You already have ${/^[aeiou]/i.test(name) ? "an" : "a"} ${name} ticket`, "One booking for each ticket type."] as const;
+export const have = (name: string) =>
+  [`You already have ${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${/ticket$/i.test(name) ? "" : " ticket"}`, "One booking for each ticket type."] as const;
 const PENDING = ["Waiting for your UPI app", "If you approved it, your ticket comes shortly. Otherwise nothing was charged."] as const;
 export const FAILED_LATE = ["That payment didn’t go through", "If money left your account, your bank sends it back."] as const;
 

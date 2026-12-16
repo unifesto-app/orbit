@@ -162,7 +162,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
   const said = (className: string) => (
     <Status className={className} text={wait?.text ?? say?.text ?? (mine && have(mine.name))} link={mine ? undefined : say?.link} />
   );
-  // Their ticket, a full load as every way to it here (the ticket's no-referrer header).
+  // Their ticket, a full load, so the ticket's no-referrer header (next.config.ts) holds from the start.
   const theirs = (className: string, label: string) => mine && <a href={`/t/${mine.held}`} className={`button ${className}`}>{label}</a>;
   const button = (className: string, label: React.ReactNode) =>
     wait ? (
@@ -175,8 +175,20 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
       </button>
     );
 
+  // Continue that found the type already theirs leaves focus on nothing (the pick goes, Continue turns off): it goes to
+  // See your ticket once that shows, the column's or, on a phone, the bar's.
+  const root = useRef<HTMLDivElement>(null);
+  const had = useRef(mine?.held); // theirs on load: no focus moved
+  useEffect(() => {
+    const at = document.activeElement;
+    if (had.current === mine?.held) return;
+    had.current = mine?.held;
+    if (!mine?.held || (at && at !== document.body && !(at as HTMLButtonElement).disabled)) return;
+    [...(root.current?.querySelectorAll<HTMLAnchorElement>(`a[href="/t/${mine.held}"]`) ?? [])].find((a) => a.offsetParent)?.focus();
+  }, [mine?.held]);
+
   return (
-    <div className={s.bk}>
+    <div ref={root} className={s.bk}>
       {!one && !free && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
       {said(s.top)}
       {/* Explore's When rail as the two steps: the one you're on carries the Lilac bar. Review can go back, unless a

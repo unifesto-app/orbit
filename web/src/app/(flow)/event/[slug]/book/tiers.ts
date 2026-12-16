@@ -17,7 +17,7 @@ export function bookOf(e: PublicEvent, at: number, held: Record<string, string> 
  * "booked" rule counts them (bookings.ts). A cancelled or refunded one has no link and doesn't count; a past event isn't
  * on Book. */
 export const heldOf = (mine: MyTickets, eventId: string): Record<string, string> =>
-  Object.fromEntries(mine.upcoming.filter((t) => t.event.id === eventId && t.status === "confirmed" && t.link).map((t) => [t.ticketType.id, t.link!]));
+  Object.fromEntries((mine.upcoming ?? []).filter((t) => t.event?.id === eventId && t.status === "confirmed" && t.link && t.ticketType?.id).map((t) => [t.ticketType.id, t.link!]));
 
 // A ticket type as Book draws it: its note, and few left or why it can't be picked (`shut`: why nothing can be); at
 // most what the API allows. `link`: theirs already.

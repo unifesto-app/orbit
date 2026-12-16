@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { feeTerms, type MyTickets, type PayOrder, PAYMENT_STATUSES, type Verified } from "@orbit/contract";
 import { feePercent, onePage, review } from "./app/(flow)/event/[slug]/book/fee.ts";
 import { bookOf, heldOf } from "./app/(flow)/event/[slug]/book/tiers.ts";
-import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, paise, refunded, reopen, SIGNED_OUT, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
+import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, have, paise, refunded, reopen, SIGNED_OUT, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
 
 // Book's rules for money (app/(flow)/event/[slug]/book/next.ts): once Razorpay has said paid, Pay never opens again but
 // on a bad signature, and an order someone is already paying never opens twice.
@@ -189,11 +189,11 @@ test("nothing to book turns every type off, saying why", () => {
 // Which types read "Already yours" (W31): a confirmed ticket of this event, as the API's "booked" counts them. A cancelled
 // or refunded one has no link and doesn't count, nor does a ticket for another event. The mark is on bookOf, so the
 // types read again after a refund (actions.ts fresh) keep it.
-test("a type they hold is theirs and can't be picked; cancelled, refunded or another event's isn't", () => {
+test("a type they hold is theirs and can't be picked; cancelled (a refund cancels too) or another event's isn't", () => {
   const at = Date.parse("2026-12-16T10:00:00Z");
   const ticket = (eventId: string, typeId: string, status: string, link: string | null) => ({ status, link, ticketType: { id: typeId, name: typeId }, event: { id: eventId } });
   const mine = {
-    upcoming: [ticket("e1", "General", "confirmed", "L1"), ticket("e2", "Front row", "confirmed", "L2"), ticket("e1", "Standing", "cancelled", null)],
+    upcoming: [ticket("e1", "General", "confirmed", "L1"), ticket("e2", "Front row", "confirmed", "L2"), ticket("e1", "Standing", "cancelled", "L3"), ticket("e1", "Balcony", "confirmed", null), ticket("e1", "Front row", "cancelledByHost", "L4")],
     past: [ticket("e1", "Balcony", "cancelled", null)],
   } as unknown as MyTickets;
   const held = heldOf(mine, "e1");
@@ -205,4 +205,11 @@ test("a type they hold is theirs and can't be picked; cancelled, refunded or ano
     [["General", "Open seating · Already yours", true, "L1"], ["Front row", "Open seating · 8 left", false, undefined], ["Standing", "Open seating · 8 left", false, undefined], ["Balcony", "Open seating · 8 left", false, undefined]],
   );
   assert.ok(bookOf(e, at).tiers.every((t) => !t.held && !t.off)); // tickets unread: the plain types
+  assert.deepEqual(heldOf({} as MyTickets, "e1"), {}); // an answer without its lists marks nothing
+  // Theirs wins over Sold out and over the event's own "Sold out" once nothing's left (the read after a refund).
+  const gone = { ...e, tiers: [{ ...type("General"), left: 0 }] } as unknown as Parameters<typeof bookOf>[0];
+  assert.deepEqual(bookOf(gone, at, { General: "L1" }).tiers.map((t) => [t.line, t.off, t.held]), [["Open seating · Already yours", true, "L1"]]);
+  assert.deepEqual(have("General"), ["You already have a General ticket", "One booking for each ticket type."]);
+  assert.equal(have("Early bird")[0], "You already have an Early bird ticket");
+  assert.equal(have("Day ticket")[0], "You already have a Day ticket");
 });

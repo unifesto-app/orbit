@@ -68,7 +68,8 @@ export async function fresh(slug: string): Promise<Tier[] | null> {
   if (!EventSlug.safeParse(slug).success) return null;
   const [res, mine] = await Promise.all([
     fetch(`${API_URL}/public/events/${slug}`, { signal: AbortSignal.timeout(3000) }).catch(() => null),
-    asked<MyTickets>("GET", "/me/tickets").catch(() => null),
+    // ponytail: the same 3 s as the event read, so a slow tickets read never holds Book's next action behind it
+    Promise.race([asked<MyTickets>("GET", "/me/tickets").catch(() => null), new Promise<null>((r) => setTimeout(r, 3000, null))]),
   ]);
   const e: PublicEvent | null = res?.ok ? await res.json().catch(() => null) : null;
   return e?.tiers ? bookOf(e, now(), mine?.ok ? heldOf(mine.data, e.id) : {}).tiers : null;
