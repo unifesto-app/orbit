@@ -1,5 +1,4 @@
 import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold } from '@expo-google-fonts/dm-sans';
-import { PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans';
 import { Sacramento_400Regular } from '@expo-google-fonts/sacramento';
 import * as Sentry from '@sentry/react-native';
 import { useFonts } from 'expo-font';
@@ -48,13 +47,11 @@ export default Sentry.wrap(RootLayout);
 
 function RootLayout() {
   const [loaded, error] = useFonts({
-    PlusJakartaSans_600SemiBold,
-    PlusJakartaSans_700Bold,
     DMSans_400Regular,
     DMSans_500Medium,
     DMSans_600SemiBold,
     Sacramento_400Regular,
-    'Inverter-Bold': require('@orbit/tokens/fonts/Inverter-Bold.otf'), // numbers: `figures` in the theme
+    'Inverter-Bold': require('@orbit/tokens/fonts/Inverter-Bold.otf'), // titles and numbers: font.headline, font.title and `figures` in the theme
   });
   // On a font load error, carry on with the system font rather than a stuck splash.
   const ready = loaded || !!error;
