@@ -1,0 +1,76 @@
+import { createHash } from "node:crypto";
+import { formatPrice, type PublicEvent } from "@orbit/contract";
+import { priceRange, when } from "../format.ts";
+
+// What an event's link-preview image says and where its parts go (plan NB25 WZ2; Take W-Z, 17 Dec 2026, drawn by
+// docs/context/artifacts/orbit-share-wz/wz.py). Pure, so share.test.ts runs it on Node; draw.ts draws it.
+
+export const W = 1200, H = 630, PAD = 56, GAP = 48;
+export const PH = H - 2 * PAD; // the picture's height: 518
+export const INK = "#DFDAD7", MUTE = "#959291", BG = "#121215";
+// Bump on a redesign: every image gets a new address, so no cached preview keeps the old look.
+export const DESIGN = "wz1";
+
+export type Ratio = "4:3" | "3:4";
+
+/** 691 for 4:3, 388 for 3:4 (the board rounds half to even: 388.5 → 388). */
+export const pictureWidth = (r: Ratio) => (r === "4:3" ? Math.round((PH * 4) / 3) : Math.floor((PH * 3) / 4));
+
+/** The words' column: beside the picture, or 560 beside the heart art when there's none. */
+export const column = (r: Ratio | null) => (r ? W - 2 * PAD - pictureWidth(r) - GAP : 560);
+
+/** The title's size by its length: 56, 44 or 36 px for up to 30, up to 60 and more characters. */
+export function titleSize(title: string): number {
+  const n = [...title].length;
+  return n <= 30 ? 56 : n <= 60 ? 44 : 36;
+}
+
+/** The title is cut at 3 lines once it's smaller than 56 px, the venue at 2 once it's over 28 characters. */
+export const titleLines = (size: number) => (size < 56 ? 3 : null);
+export const venueLines = (where: string) => ([...where].length > 28 ? 2 : null);
+
+// What the two fonts draw: Basic Latin, Latin-1 (less the soft hyphen), the Latin Extended-A/B letters DM Sans has,
+// dashes, quotes, daggers, the bullet, the ellipsis and ₹. Anything else makes next/og fetch a font mid-render.
+const DRAWABLE =
+  /^[\x20-\x7E\xA0-\xAC\xAE-\xFFĀ-ćĊ-ěĞ-ģĦ-ĳĶķĹ-ňŊ-śŞ-ťŨ-žƏƒǼǽȘ-țȷ–—‘’‚“-„†-•…₹]$/u;
+const PICTURES = /[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}|[\uFE00-\uFE0F\u200D\u20E3\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]/gu;
+
+/** A line from people, as the image can draw it: emoji and other symbols dropped; null if a letter of another script
+ * (Hindi, Telugu…) is left, as half a line would mislead, or if nothing is. */
+export function drawable(s: string): string | null {
+  let out = "";
+  for (const ch of s.normalize("NFC").replace(PICTURES, "")) {
+    if (DRAWABLE.test(ch)) out += ch;
+    else if (/[\p{L}\p{M}\p{N}]/u.test(ch)) return null;
+    else out += " ";
+  }
+  return out.replace(/\s+/g, " ").trim() || null;
+}
+
+/** As the event page's description: none with no tiers, "Free", "Free to ₹499", or "From ₹299". */
+export function priceWords(tiers: PublicEvent["tiers"]): string | null {
+  const prices = tiers.map((t) => t.pricePaise);
+  if (!prices.length) return null;
+  const lo = Math.min(...prices);
+  return prices.every((p) => p === 0) ? "Free" : lo === 0 ? priceRange(tiers) : `From ${formatPrice(lo)}`;
+}
+
+export type EventShare = {
+  words: { title: string | null; when: string; where: string | null; price: string | null };
+  picture: { url: string; ratio: Ratio } | null;
+  path: string;
+  alt: string;
+};
+
+export function eventShare(e: PublicEvent): EventShare {
+  const words = {
+    title: drawable(e.title),
+    when: when(e.startsAt),
+    where: e.place ? drawable(`${e.place.venue}, ${e.place.city}`) : "Online",
+    price: priceWords(e.tiers),
+  };
+  const picture = e.wide ? { url: e.wide, ratio: "4:3" as const } : e.poster ? { url: e.poster, ratio: "3:4" as const } : null;
+  // The address changes with what's drawn, so a changed title, date, price or picture is a new preview.
+  const version = createHash("sha256").update(JSON.stringify([DESIGN, words, picture])).digest("hex").slice(0, 10);
+  return { words, picture, path: `/share/event/${e.slug}/${version}.jpg`, alt: e.title };
+}
