@@ -178,7 +178,7 @@ export default function Tokens() {
       </Container>
 
       <p id="about" className={styles.footnote}>
-        Fonts follow the Orbit web app: Plus Jakarta Sans for headings, titles and buttons; DM Sans for text.
+        Orbit’s four fonts: Inverter for titles, buttons and numbers; DM Sans for text and labels; Resolution for the wordmark; Sacramento for asides.
       </p>
     </div>
   );
