@@ -22,7 +22,7 @@ export const layout = {
 } as const;
 
 const EDGE = 1; // a card's outline
-export const MEDIUM = 'PlusJakartaSans_500Medium'; // headings (loaded in app/_layout.tsx)
+export const MEDIUM = font.title; // headings: Inverter, from the theme
 const CHEVRON = require('../assets/chevron.png');
 
 export function Section({ title }: { title: string }) {

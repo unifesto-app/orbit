@@ -89,9 +89,6 @@ importers:
       '@expo-google-fonts/dm-sans':
         specifier: ^0.4.2
         version: 0.4.2
-      '@expo-google-fonts/plus-jakarta-sans':
-        specifier: ^0.4.2
-        version: 0.4.2
       '@expo-google-fonts/sacramento':
         specifier: ^0.4.1
         version: 0.4.1
@@ -312,9 +309,6 @@ importers:
       '@expo-google-fonts/dm-sans':
         specifier: ^0.4.2
         version: 0.4.2
-      '@expo-google-fonts/plus-jakarta-sans':
-        specifier: ^0.4.2
-        version: 0.4.2
       '@expo-google-fonts/sacramento':
         specifier: ^0.4.1
         version: 0.4.1
@@ -398,9 +392,6 @@ importers:
   hq:
     dependencies:
       '@expo-google-fonts/dm-sans':
-        specifier: ^0.4.2
-        version: 0.4.2
-      '@expo-google-fonts/plus-jakarta-sans':
         specifier: ^0.4.2
         version: 0.4.2
       '@expo/app-integrity':
@@ -1533,9 +1524,6 @@ packages:
 
   '@expo-google-fonts/material-symbols@0.4.54':
     resolution: {integrity: sha512-BcwBgi5EX5sA3sCzwPFM9Cp2squg3ugfw+e3OKBvWkZs9bEDkO0QiTeX8AlezS032vyAryikwEOqeJXVs5hNgQ==}
-
-  '@expo-google-fonts/plus-jakarta-sans@0.4.2':
-    resolution: {integrity: sha512-6LYVmVGwjQvH+uzzWlVc9+oMj4lkNQ41aymVDjO+x8aFk8kCye20wOyLomYMZaMezA++Uf1mZRCw3W3Fy/hxEA==}
 
   '@expo-google-fonts/sacramento@0.4.1':
     resolution: {integrity: sha512-TLdsXfBc1kvCDaTmRHIBxzpQ8ztYHq/f5jje646VyV7PhQbKOF5bNAhkoPpJ0kfBAyyTKzhH8WcafD0rqe1RDw==}
@@ -7225,8 +7213,6 @@ snapshots:
 
   '@expo-google-fonts/material-symbols@0.4.54':
     optional: true
-
-  '@expo-google-fonts/plus-jakarta-sans@0.4.2': {}
 
   '@expo-google-fonts/sacramento@0.4.1': {}
 

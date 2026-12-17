@@ -65,11 +65,13 @@ export const space = { small: gaps.small, big: gaps.big } as const;
 // The thin frosted glass rim on cards and along the carousel's bottom (owner, 15 Nov 2026: "need thin border").
 export const rim = gaps.rim;
 
-// Plus Jakarta Sans for headlines, titles and buttons; DM Sans for text and meta; Inverter for numbers.
-// Names are the keys loaded in each app's src/app/_layout.tsx. Don't add fontWeight next to them.
+// The four fonts (plan F55, 16 Dec 2026): Inverter (one face, 700) for headlines, titles, buttons and numbers; DM Sans
+// for text, meta and labels; Sacramento for asides; Resolution is the wordmark. Names are the keys loaded in each app's
+// src/app/_layout.tsx. Don't add fontWeight next to them: on Android a weight on a custom family fakes bold or picks a
+// fallback.
 export const font = {
-  headline: 'PlusJakartaSans_700Bold',
-  title: 'PlusJakartaSans_600SemiBold',
+  headline: 'Inverter-Bold',
+  title: 'Inverter-Bold',
   text: 'DMSans_400Regular',
   medium: 'DMSans_500Medium',
   // DM Sans 600 for labels, chips, tags and tab names: words, never numbers (numbers take `figures`).
