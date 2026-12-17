@@ -23,17 +23,17 @@
  * in that colour (status info, Info links, active nav) takes 300/400 in dark
  * and 800 in light, and light's focus ring takes 700; in light both are Indigo (about 9:1 on the light ground).
  *
- * Weights are AWS's: 500 for every heading and button, 600 for form labels,
- * tabs, column headers, the current nav link and top bar links, 400 for the
- * rest (breadcrumbs included).
+ * Weights: Inverter's one face, 700, for every heading and button; 600 for
+ * form labels, tabs, column headers, small group titles, the current nav link
+ * and top bar links; 400 for the rest (breadcrumbs included).
  *
  * The Console's own: --color-background-top-navigation, --font-weight-heading
  * and the layout sizes (top nav, toolbar, side nav, footer), measured off the
  * console chrome.
  *
- * Fonts follow the Orbit web app instead of the console (whose Ember Modern
- * can't be shipped): Plus Jakarta Sans for headings, titles and buttons, DM
- * Sans for text, loaded in layout.tsx. Sizes stay on the console's scale.
+ * Fonts are Orbit's (owner, 16 Dec 2026), not the console's: Inverter for
+ * headings, titles, buttons and numbers, DM Sans for text and labels, loaded
+ * in layout.tsx. Sizes stay on the console's scale.
  */
 
 :root {
@@ -81,9 +81,9 @@
 
   /* ── Typography ──────────────────────────────────────── */
   --font-family-base: var(--font-text), system-ui, sans-serif;
-  --font-family-heading: var(--font-display), system-ui, sans-serif;
+  --font-family-heading: var(--font-inverter), system-ui, sans-serif;
   --font-family-monospace: ui-monospace, Menlo, Monaco, Consolas, monospace;
-  --font-family-num: var(--font-inverter), var(--font-family-heading);
+  --font-family-num: var(--font-family-heading);
 
   --font-size-body-s: 12px;
   --line-height-body-s: 16px;
@@ -108,9 +108,9 @@
   --line-height-display-l: 48px;
   --letter-spacing-display-l: -0.03em;
 
-  --font-weight-heading: 500;
-  --font-weight-heading-xl: 500;
-  --font-weight-button: 500;
+  --font-weight-heading: 700;
+  --font-weight-heading-xl: 700;
+  --font-weight-button: 700;
   --font-weight-display-label: 500; /* key-value labels */
   --font-weight-bold: 600;
   --font-weight-form-label: 600;
@@ -498,7 +498,7 @@ button {
   font-family: var(--font-family-heading);
 }
 
-/* The browser's own bold (700) never shows: headings are 500, bold text 600. */
+/* Headings are Inverter 700, its one face; bold text (DM Sans) 600. */
 h1,
 h2,
 h3 {
@@ -512,7 +512,7 @@ th {
 }
 
 /* Numbers (owner, 16 Dec 2026): every number, price, date and time is in Inverter with tabular figures, never
-   Resolution. Inverter has one face, 700. A glyph it lacks falls back to the heading font. */
+   Resolution. Inverter has one face, 700. A glyph it lacks falls back to the system font. */
 .num {
   font-family: var(--font-family-num);
   font-weight: 700;

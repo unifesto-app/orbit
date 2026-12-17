@@ -1,24 +1,22 @@
 import type { Metadata } from "next";
-import { DM_Sans, Plus_Jakarta_Sans, Sacramento } from "next/font/google";
+import { DM_Sans, Sacramento } from "next/font/google";
 import localFont from "next/font/local";
 import "@orbit/tokens/tokens.css";
 import "./globals.css";
 
-// Galaxy's type: Plus Jakarta Sans for headings, titles and buttons; DM Sans for text (latin-ext carries ₹, U+20B9);
-// Sacramento for the name "Console", as Galaxy's is drawn.
-const display = Plus_Jakarta_Sans({ variable: "--font-display", subsets: ["latin"] });
+// The four fonts (owner, 16 Dec 2026): DM Sans for text and labels (latin-ext carries ₹, U+20B9); Sacramento for the
+// name "console".
 const text = DM_Sans({ variable: "--font-text", subsets: ["latin", "latin-ext"] });
 const script = Sacramento({ variable: "--font-script", weight: "400", subsets: ["latin"] });
-// Inverter (© Unusual Studios Private Limited, 16 Dec 2026): every number, price, date and time, through .num in
-// globals.css. One file for every surface, in @orbit/tokens. Preloaded: every page has a number. One face (700); the
-// whole range is claimed so nothing draws a faux bold over it. A glyph it lacks falls back to Plus Jakarta Sans.
+// Inverter (© Unusual Studios Private Limited): headings, titles, buttons and every number, price, date and time. One
+// file in @orbit/tokens, one face (700); the whole weight range is claimed so nothing draws a faux bold over it.
 const inverter = localFont({
   src: "../../../tokens/fonts/Inverter-Bold.woff2",
   weight: "100 900",
   variable: "--font-inverter",
   display: "swap",
   adjustFontFallback: false,
-  fallback: ["var(--font-display)"],
+  fallback: ["system-ui", "sans-serif"],
 });
 
 export const metadata: Metadata = {
@@ -37,7 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       data-theme="dark"
-      className={`${display.variable} ${text.variable} ${script.variable} ${inverter.variable}`}
+      className={`${text.variable} ${script.variable} ${inverter.variable}`}
       suppressHydrationWarning
     >
       <head>
