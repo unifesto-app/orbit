@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import type { PublicEvent } from "@orbit/contract";
 import sharp from "sharp";
 import { drawEvent } from "./app/share/draw.ts";
-import { column, drawable, eventShare, pictureWidth, titleLines, titleSize, venueLines } from "./app/share/rules.ts";
+import { column, DRAWABLE, drawable, eventShare, INVERTER, pictureWidth, titleFont, titleLines, titleSize, venueLines } from "./app/share/rules.ts";
 
 // An event's link-preview image (plan NB25 WZ2): what it says, and that it draws without calling out.
 // SHARE_OUT=<dir> writes each drawn image there, to set beside the W-Z boards.
@@ -51,14 +51,14 @@ test("the words, where, the path and alt", () => {
 test("the version changes with what's drawn, never with about", () => {
   const v = (o: Parameters<typeof ev>[0]) => eventShare(ev(o)).path;
   const base = v({});
-  for (const o of [{ title: "Improv nite" }, { startsAt: "2026-12-12T15:00:00Z" }, { tiers: [tier(199)] }, { wide: "w.webp" }, { poster: "p.webp" }])
+  for (const o of [{ title: "Improv nite" }, { startsAt: "2026-12-12T15:00:00Z" }, { tiers: [tier(199)] }, { wide: "w.webp" }, { poster: "p.webp" }, { place: { venue: "Other Hall", city: "Hyderabad" } }])
     assert.notEqual(v(o), base, JSON.stringify(o));
   assert.equal(v({ about: "Something else entirely." }), base);
 });
 
 test("lines from people: only what the fonts draw", () => {
   assert.equal(drawable("Improv night 🎭"), "Improv night");
-  assert.equal(drawable("❤️ Love  👨‍👩‍👧 jam 1️⃣ 🇮🇳"), "Love jam");
+  assert.equal(drawable("\u2764\uFE0F Love  \u{1F468}\u200D\u{1F469}\u200D\u{1F467} jam 1\uFE0F\u20E3 \u{1F1EE}\u{1F1F3}"), "Love jam");
   assert.equal(drawable("Café Fiesta: noite de fado à beira-mar"), "Café Fiesta: noite de fado à beira-mar");
   assert.equal(drawable("Café"), "Café"); // composed
   assert.equal(drawable("Żubrówka – “Łódź” night…"), "Żubrówka – “Łódź” night…");
@@ -67,12 +67,54 @@ test("lines from people: only what the fonts draw", () => {
   assert.equal(drawable("कॉमेडी नाइट"), null);
   assert.equal(drawable("Пицца"), null);
   assert.equal(drawable("🎭🎉"), null);
+  assert.equal(drawable("Improv🎭night"), "Improv night");
+  assert.equal(drawable("🎭, Hyderabad"), "Hyderabad");
+  assert.equal(drawable("co\u00ADoperate"), "cooperate"); // soft hyphen
+  assert.equal(drawable("a\u200Bb\u2060c\uFEFF"), "abc");
+  assert.equal(drawable("Tickets €5"), null);
+  assert.equal(drawable("Jam © 2026 ®"), "Jam © 2026 ®");
   assert.equal(eventShare(ev({ title: "కామెడీ" })).words.title, null);
   assert.equal(eventShare(ev({ place: { venue: "ది అటిక్", city: "Hyderabad" } })).words.where, null);
 });
 
 // Every character drawable() keeps, in runs short enough to stay on the image.
-const every = [...Array(0x2100).keys()].map((c) => String.fromCodePoint(c)).filter((ch) => ch !== " " && drawable(ch) === ch);
+// Code points a font maps to a glyph, from its cmap (formats 4 and 12).
+function cmap(file: string): Set<number> {
+  const b = readFileSync(path.join(process.cwd(), "..", "tokens", "fonts", file));
+  let off = 0;
+  for (let i = 0; i < b.readUInt16BE(4); i++) if (b.toString("latin1", 12 + i * 16, 16 + i * 16) === "cmap") off = b.readUInt32BE(20 + i * 16);
+  const set = new Set<number>();
+  for (let i = 0; i < b.readUInt16BE(off + 2); i++) {
+    const t = off + b.readUInt32BE(off + 8 + i * 8);
+    if (b.readUInt16BE(t) === 4) {
+      const n = b.readUInt16BE(t + 6) / 2;
+      const [ends, starts, deltas, ranges] = [t + 14, t + 16 + n * 2, t + 16 + n * 4, t + 16 + n * 6];
+      for (let s = 0; s < n; s++) {
+        const [end, start, delta, range] = [b.readUInt16BE(ends + s * 2), b.readUInt16BE(starts + s * 2), b.readInt16BE(deltas + s * 2), b.readUInt16BE(ranges + s * 2)];
+        for (let c = start; c <= end && c !== 0xffff; c++) {
+          const g = range ? b.readUInt16BE(ranges + s * 2 + range + (c - start) * 2) : c;
+          if (g && (g + delta) & 0xffff) set.add(c);
+        }
+      }
+    } else if (b.readUInt16BE(t) === 12) {
+      for (let g = 0; g < b.readUInt32BE(t + 12); g++) for (let c = b.readUInt32BE(t + 16 + g * 12); c <= b.readUInt32BE(t + 20 + g * 12); c++) set.add(c);
+    }
+  }
+  return set;
+}
+
+test("the character lists match the fonts", () => {
+  const [inverter, dm] = [cmap("Inverter-Bold.otf"), cmap("DMSans-Medium.ttf")];
+  for (let c = 0; c <= 0xffff; c++) {
+    const ch = String.fromCharCode(c);
+    if (DRAWABLE.test(ch)) assert.ok(inverter.has(c) || dm.has(c), `U+${c.toString(16)} is in neither font`);
+    assert.equal(INVERTER.test(ch), DRAWABLE.test(ch) && inverter.has(c), `U+${c.toString(16)}`);
+  }
+  assert.equal(titleFont("Improv night: à la “Café” – ₹299…"), "Inverter");
+  assert.deepEqual(["Tickets $5", "Łódź jam", "Ørsted"].map(titleFont), ["DM Sans", "DM Sans", "DM Sans"]);
+});
+
+const every = [...Array(0x2100).keys()].map((c) => String.fromCodePoint(c)).filter((ch) => ch !== " " && DRAWABLE.test(ch));
 const runs = Array.from({ length: Math.ceil(every.length / 24) }, (_, i) => every.slice(i * 24, i * 24 + 24).join(""));
 
 test("draws every board sample as a JPEG, without calling out", async () => {
@@ -102,6 +144,7 @@ test("draws every board sample as a JPEG, without calling out", async () => {
       }), wide],
       ["accented", ev({ title: "Café Fiesta: noite de fado à beira-mar", tiers: [tier(0), tier(499)], poster: "p.webp" }), tall],
       ["emoji", ev({ title: "Improv night 🎭🎉", wide: "w.webp" }), wide],
+      ["dollar", ev({ title: "Tickets $5 at Łódź", wide: "w.webp" }), wide],
       ["telugu", ev({ title: "హైదరాబాద్ కామెడీ నైట్", place: null, tiers: [] }), null],
       ...runs.map((r, i): [string, PublicEvent, null] => [`every-${i}`, ev({ title: r, place: { venue: r, city: "x" } }), null]),
     ];

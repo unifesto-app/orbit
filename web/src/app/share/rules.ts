@@ -30,22 +30,32 @@ export const titleLines = (size: number) => (size < 56 ? 3 : null);
 export const venueLines = (where: string) => ([...where].length > 28 ? 2 : null);
 
 // What the two fonts draw: Basic Latin, Latin-1 (less the soft hyphen), the Latin Extended-A/B letters DM Sans has,
-// dashes, quotes, daggers, the bullet, the ellipsis and ₹. Anything else makes next/og fetch a font mid-render.
-const DRAWABLE =
-  /^[\x20-\x7E\xA0-\xAC\xAE-\xFFĀ-ćĊ-ěĞ-ģĦ-ĳĶķĹ-ňŊ-śŞ-ťŨ-žƏƒǼǽȘ-țȷ–—‘’‚“-„†-•…₹]$/u;
-const PICTURES = /[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}|[\uFE00-\uFE0F\u200D\u20E3\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]/gu;
+// dashes, quotes, daggers, the bullet, the ellipsis and ₹ (share.test.ts checks it against both fonts). Anything
+// else makes next/og fetch a font mid-render.
+export const DRAWABLE =
+  /^[\x20-\x7E\xA0-\xAC\xAE-\xFF\u0100-\u0107\u010A-\u011B\u011E-\u0123\u0126-\u0133\u0136\u0137\u0139-\u0148\u014A-\u015B\u015E-\u0165\u0168-\u017E\u018F\u0192\u01FC\u01FD\u0218-\u021B\u0237\u2013\u2014\u2018\u2019\u201A\u201C-\u201E\u2020-\u2022\u2026\u20B9]$/u;
+// The part of it Inverter has. A title with anything else is set wholly in DM Sans: Satori fills a missing glyph from
+// the other font one character at a time, and the spacing breaks.
+export const INVERTER =
+  /^[\x20-\x23\x25-\x29\x2B-\x3B\x3D\x3F-\x5D\x61-\x7A\xA0\xB7\xC0-\xC2\xC4\xC7-\xCA\xCD\xD1\xD3\xD6\xD7\xDA\xDC\xE0-\xE2\xE4\xE7-\xEA\xED\xF1\xF3\xF6\xFA\xFC\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026\u20B9]$/u;
+const PICTURE = /[\p{Extended_Pictographic}\uFE00-\uFE0F\u200D\u20E3\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
 
-/** A line from people, as the image can draw it: emoji and other symbols dropped; null if a letter of another script
- * (Hindi, Telugu…) is left, as half a line would mislead, or if nothing is. */
+/** A line from people, as the image can draw it: emoji and other symbols become spaces, format characters go; null if
+ * a letter of another script (Hindi, Telugu…), a number or a currency sign the fonts lack is left, as half a line
+ * would mislead ("€5" without the €), or if nothing is. */
 export function drawable(s: string): string | null {
   let out = "";
-  for (const ch of s.normalize("NFC").replace(PICTURES, "")) {
+  for (const ch of s.normalize("NFC").replace(/[0-9#*]\uFE0F?\u20E3/gu, " ")) {
     if (DRAWABLE.test(ch)) out += ch;
-    else if (/[\p{L}\p{M}\p{N}]/u.test(ch)) return null;
-    else out += " ";
+    else if (PICTURE.test(ch)) out += " ";
+    else if (/[\p{L}\p{M}\p{N}\p{Sc}]/u.test(ch)) return null;
+    else if (!/\p{Cf}/u.test(ch)) out += " ";
   }
-  return out.replace(/\s+/g, " ").trim() || null;
+  return out.replace(/\s+/g, " ").replace(/ ([,;:])/g, "$1").replace(/^[\s,;:]+|[\s,;:]+$/g, "") || null;
 }
+
+/** The title's font: Inverter when it has every character, else DM Sans for the whole title. */
+export const titleFont = (title: string) => ([...title].every((ch) => INVERTER.test(ch)) ? "Inverter" : "DM Sans");
 
 /** As the event page's description: none with no tiers, "Free", "Free to ₹499", or "From ₹299". */
 export function priceWords(tiers: PublicEvent["tiers"]): string | null {

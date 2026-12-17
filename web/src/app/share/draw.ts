@@ -1,9 +1,10 @@
+// Any change to what this draws bumps DESIGN in rules.ts, or cached previews keep the old look.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og.js";
 import { createElement as h, type CSSProperties, type ReactNode } from "react";
 import sharp from "sharp";
-import { BG, column, type EventShare, H, INK, MUTE, PAD, PH, pictureWidth, titleLines, titleSize, venueLines, W } from "./rules.ts";
+import { BG, column, type EventShare, H, INK, MUTE, PAD, PH, pictureWidth, titleFont, titleLines, titleSize, venueLines, W } from "./rules.ts";
 
 // Draws an event's link-preview image, 1200 × 630 JPEG, as the W-Z boards (wz.py). Satori lays it out: every element
 // with more than one child is display flex. next/og.js, not next/og: plain Node (the tests) can't resolve the latter.
@@ -61,7 +62,7 @@ export async function drawEvent(share: EventShare, picture: Buffer | null): Prom
   const words = h(
     "div",
     { style: at({ left: PAD, top: PAD, bottom: PAD, width: column(ratio), display: "flex", flexDirection: "column", justifyContent: "flex-end" }) },
-    title && h("div", { style: { ...inv(size), ...cut(titleLines(size)), lineHeight: 1.04, wordBreak: "break-word", marginBottom: 28 } }, title),
+    title && h("div", { style: { ...(titleFont(title) === "Inverter" ? inv(size) : { ...dm, fontSize: size }), ...cut(titleLines(size)), lineHeight: 1.04, wordBreak: "break-word", marginBottom: 28 } }, title),
     h("div", { style: { ...inv(30), lineHeight: 1.2 } }, when),
     where && h("div", { style: { ...dm, ...cut(venueLines(where)), lineHeight: 1.3, color: MUTE, marginTop: 8 } }, where),
     p && price(p),
