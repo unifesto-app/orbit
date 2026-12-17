@@ -32,7 +32,7 @@
 }
 
 .open h2 {
-  font: var(--orbit-weight-headline) clamp(30px, 3.4vw, 40px) / 1.1 var(--display);
+  font: var(--orbit-weight-inverter) clamp(30px, 3.4vw, 40px) / 1.1 var(--display);
 }
 
 /* Can't load, or no openings */
@@ -74,10 +74,10 @@
   margin-top: 48px;
 }
 
-/* Jakarta, not Resolution, which read badly for names */
+/* Inverter, not Resolution, which read badly for names */
 .city h3 {
   margin: 0;
-  font: var(--orbit-weight-headline) 32px / 1.15 var(--display);
+  font: var(--orbit-weight-inverter) 32px / 1.15 var(--display);
   overflow-wrap: break-word;
   scroll-margin-top: 24px;
 }
@@ -106,7 +106,7 @@
 }
 
 .title {
-  font: var(--orbit-weight-headline) 22px / 1.3 var(--display);
+  font: var(--orbit-weight-inverter) 22px / 1.3 var(--display);
   overflow-wrap: break-word;
 }
 
@@ -125,7 +125,7 @@
   gap: 6px;
   padding: calc((44px - 1lh) / 2) 0;
   margin: calc((1lh - 44px) / 2) 0;
-  font: var(--orbit-weight-title) 15px var(--display);
+  font: var(--orbit-weight-label) 15px var(--text);
 }
 
 .top h1 {
@@ -159,7 +159,7 @@
 
 .apply h2 {
   margin-bottom: 24px;
-  font: var(--orbit-weight-headline) 28px / 1.2 var(--display);
+  font: var(--orbit-weight-inverter) 28px / 1.2 var(--display);
 }
 
 .form {
@@ -175,7 +175,7 @@
 .field > span:first-child {
   display: block;
   margin-bottom: 8px;
-  font: var(--orbit-weight-title) 15px var(--display);
+  font: var(--orbit-weight-label) 15px var(--text);
 }
 
 .field em {
@@ -239,7 +239,7 @@
 
 .file > span:first-child {
   flex: none;
-  font: var(--orbit-weight-title) 15px var(--display);
+  font: var(--orbit-weight-label) 15px var(--text);
 }
 
 .chosen {
@@ -343,7 +343,7 @@
 }
 
 .doneTitle {
-  font: var(--orbit-weight-headline) 22px / 1.3 var(--display);
+  font: var(--orbit-weight-inverter) 22px / 1.3 var(--display);
   color: var(--orbit-text);
 }
 

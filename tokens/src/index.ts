@@ -63,10 +63,6 @@ export const font = {
     text: 400, // DM Sans
     medium: 500, // DM Sans
     label: 600, // DM Sans, small labels
-    // ponytail: the web's pre-F55 weights, still read by web CSS (--orbit-weight-headline/title/price); J2 moves the web to inverter/label and deletes these
-    headline: 700,
-    title: 600,
-    price: 600,
   },
   tracking: { display: '-0.045em' }, // display on posters and pages
 } as const;

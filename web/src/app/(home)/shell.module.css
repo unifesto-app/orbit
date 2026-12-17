@@ -49,8 +49,8 @@
   display: flex;
   align-items: center;
   gap: 32px;
-  font-family: var(--display);
-  font-weight: var(--orbit-weight-title);
+  font-family: var(--text);
+  font-weight: var(--orbit-weight-label);
   font-size: 15px;
   white-space: nowrap;
 }
@@ -150,7 +150,7 @@
   display: block;
   padding: 4px 0;
   font-family: var(--display);
-  font-weight: var(--orbit-weight-headline);
+  font-weight: var(--orbit-weight-inverter);
   font-size: 40px;
   line-height: 48px;
 }
@@ -192,7 +192,7 @@
 .pages {
   column-gap: 40px;
   font-family: var(--display);
-  font-weight: var(--orbit-weight-title);
+  font-weight: var(--orbit-weight-inverter);
   font-size: clamp(20px, 2vw, 24px);
   line-height: 1.3;
 }

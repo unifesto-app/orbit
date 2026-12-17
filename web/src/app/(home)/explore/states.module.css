@@ -44,7 +44,7 @@
 }
 
 .title {
-  font: var(--orbit-weight-headline) 17px / 1.3 var(--display);
+  font: var(--orbit-weight-inverter) 17px / 1.3 var(--display);
 }
 
 .when {
@@ -58,7 +58,7 @@
   flex-wrap: wrap;
   gap: 0 12px;
   margin-top: 4px;
-  font: var(--orbit-weight-price) 15px var(--text);
+  font: var(--orbit-weight-label) 15px var(--text);
 }
 
 .status {
@@ -164,7 +164,7 @@
   .name.name {
     margin-top: 0;
     font-size: 16px;
-    font-weight: var(--orbit-weight-title);
+    font-weight: var(--orbit-weight-inverter);
   }
 
   .line.line {

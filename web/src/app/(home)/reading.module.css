@@ -23,7 +23,7 @@
 
 .read h2 {
   margin: 0;
-  font: var(--orbit-weight-headline) 28px / 1.2 var(--display);
+  font: var(--orbit-weight-inverter) 28px / 1.2 var(--display);
 }
 
 /* Native disc markers: the boards' 6px dot and 14px gap come to the same 20px, and a list stays a list for screen

@@ -16,14 +16,14 @@
 }
 
 .top h2 {
-  font: var(--orbit-weight-headline) clamp(30px, 3.4vw, 40px) / 1.1 var(--display);
+  font: var(--orbit-weight-inverter) clamp(30px, 3.4vw, 40px) / 1.1 var(--display);
 }
 
 .all {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  font: var(--orbit-weight-title) 15px var(--display);
+  font: var(--orbit-weight-label) 15px var(--text);
 }
 
 .list {
@@ -76,7 +76,7 @@
 }
 
 .title {
-  font: var(--orbit-weight-headline) clamp(24px, 2.6vw, 30px) / 1.2 var(--display);
+  font: var(--orbit-weight-inverter) clamp(24px, 2.6vw, 30px) / 1.2 var(--display);
   overflow-wrap: break-word;
 }
 

@@ -1,10 +1,10 @@
 /* Every colour, corner and glass comes from @orbit/tokens (--orbit-*); nothing raw here. */
 
 :root {
-  --display: var(--font-display), system-ui, sans-serif;
+  --display: var(--font-inverter), system-ui, sans-serif;
   --text: var(--font-text), system-ui, sans-serif;
   --script: var(--font-script), cursive;
-  --num: var(--font-inverter), var(--font-display), system-ui, sans-serif;
+  --num: var(--font-inverter), system-ui, sans-serif;
   color-scheme: dark;
 }
 
@@ -91,7 +91,7 @@ input {
   color: var(--orbit-glass-label);
   text-decoration: none; /* a link drawn as a button */
   font-family: var(--display);
-  font-weight: var(--orbit-weight-title);
+  font-weight: var(--orbit-weight-inverter);
   font-size: 15px;
   cursor: pointer;
   transition: border-color 0.2s, transform 0.2s;
