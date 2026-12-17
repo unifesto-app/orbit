@@ -203,7 +203,7 @@
   min-height: var(--size-side-navigation-item-height);
   padding-left: var(--space-xs);
   color: var(--color-text-heading-default);
-  font-family: var(--font-family-heading);
+  font-family: var(--font-family-base);
   font-size: var(--font-size-heading-xs);
   line-height: var(--line-height-heading-xs);
   font-weight: var(--font-weight-bold);
