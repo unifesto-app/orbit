@@ -185,7 +185,7 @@
 }
 
 .said .bold {
-  font: var(--orbit-weight-headline) 18px / 1.35 var(--display);
+  font: var(--orbit-weight-inverter) 18px / 1.35 var(--display);
 }
 
 .said .grey {
@@ -346,7 +346,7 @@
   }
 
   .name {
-    font: var(--orbit-weight-headline) 16px / 1.2 var(--display);
+    font: var(--orbit-weight-inverter) 16px / 1.2 var(--display);
     color: var(--orbit-text);
   }
 
@@ -358,7 +358,7 @@
   }
 
   .barSaid .bold {
-    font: var(--orbit-weight-headline) 15px / 1.35 var(--display);
+    font: var(--orbit-weight-inverter) 15px / 1.35 var(--display);
     color: var(--orbit-text);
   }
 

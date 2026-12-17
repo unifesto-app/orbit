@@ -34,7 +34,7 @@
 }
 
 .status {
-  font: var(--orbit-weight-title) 16px var(--text);
+  font: var(--orbit-weight-label) 16px var(--text);
   color: var(--orbit-lilac);
 }
 
@@ -171,7 +171,7 @@
   min-width: 0; /* a long type name wraps inside the ticket */
   overflow-wrap: anywhere;
   font-family: var(--display);
-  font-weight: var(--orbit-weight-headline);
+  font-weight: var(--orbit-weight-inverter);
   font-size: 18px;
   line-height: 1.3;
 }

@@ -24,7 +24,7 @@
 }
 
 .top h2 {
-  font: var(--orbit-weight-headline) clamp(30px, 3.4vw, 40px) / 1.1 var(--display);
+  font: var(--orbit-weight-inverter) clamp(30px, 3.4vw, 40px) / 1.1 var(--display);
 }
 
 .links {
@@ -43,7 +43,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  font: var(--orbit-weight-title) 15px var(--display);
+  font: var(--orbit-weight-label) 15px var(--text);
 }
 
 /* The scrollers carry 6px of padding against an equal negative margin, so the focus rings (2px + 2px offset) aren't
@@ -157,7 +157,7 @@
 
 .title {
   margin-top: 12px;
-  font: var(--orbit-weight-headline) 20px / 1.3 var(--display);
+  font: var(--orbit-weight-inverter) 20px / 1.3 var(--display);
 }
 
 .place {

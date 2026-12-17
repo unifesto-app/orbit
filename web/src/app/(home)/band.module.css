@@ -29,7 +29,7 @@
 }
 
 .title {
-  font: var(--orbit-weight-headline) 56px / 1.05 var(--display);
+  font: var(--orbit-weight-inverter) 56px / 1.05 var(--display);
 }
 
 /* The Delete board's lead (Hosts narrows it to 28em) */
