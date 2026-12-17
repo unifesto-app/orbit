@@ -9,6 +9,7 @@ import { Band } from "../../../../(home)/band";
 import { event, now } from "../../../../(home)/event/[slug]/event";
 import { Book } from "./book";
 import s from "./book.module.css";
+import { feesOf } from "./fee";
 import { bookOf, heldOf } from "./tiers";
 
 // Booking an event on the web, /event/<slug>/book (plan F51 W27; Book boards, Take 1 and states 1, 8 and 9, 16 Dec
@@ -74,7 +75,7 @@ async function BookPage({ params }: { params: PageProps<"/event/[slug]/book">["p
   return (
     <>
       {band}
-      <Book eventId={e.id} slug={e.slug} title={e.title} tiers={tiers} me={{ name: me.data.name, email: me.data.email, phone: me.data.phone }} />
+      <Book eventId={e.id} slug={e.slug} title={e.title} tiers={tiers} me={{ name: me.data.name, email: me.data.email, phone: me.data.phone }} fees={feesOf(e)} />
     </>
   );
 }

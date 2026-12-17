@@ -39,6 +39,12 @@ export function feeTerms(unitPaise: number, quantity: number, plan: FeePlan, inc
 }
 export type FeeTerms = ReturnType<typeof feeTerms>;
 
+// The host's fee plan on GET /public/events/:slug (plan F51 W32), so the web's Book shows the fee before Review: these two
+// and nothing else of the host's money. A web page can meet an API from before W32, which sends neither, so the web
+// parses them with this and, without them, says "fee at Review" as before.
+export const EventFees = z.object({ feePlan: FeePlan, feeIncluded: z.boolean() });
+export type EventFees = z.infer<typeof EventFees>;
+
 // POST /events/:id/pay: as a booking. Answers PayOrder.
 export const PayRequest = z.object({ ticketTypeId: z.uuid(), quantity: z.number().int().min(1).max(10) });
 // What the app hands Razorpay's checkout, and the lines it shows. `feePaise` is the fee on top (0 when included).

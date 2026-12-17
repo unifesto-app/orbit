@@ -205,6 +205,18 @@ test("public read: who sees what by link, and by lists", async () => {
   assert.equal(got.status, "published");
   assert.equal((await pub(`/public/events/${cancelled.slug}`)).body.status, "cancelled");
 
+  // The host's fee plan (W32), so the web's Book shows the fee before Review: the plan and feeIncluded, nothing else of
+  // the host's money, and on this read only.
+  const money = (b: object) => Object.keys(b).filter((k) => /fee|commission|payout|bank|account|plan/i.test(k)).sort();
+  assert.deepEqual([got.feePlan, got.feeIncluded], ["3+2", false]);
+  assert.deepEqual(money(got), ["feeIncluded", "feePlan"]);
+  assert.deepEqual(money(got.host), []);
+  await t.db.update(hosts).set({ feePlan: "5+0", feeIncluded: true }).where(eq(hosts.id, h.id));
+  const now5 = (await pub(`/public/events/${pubd.slug}`)).body;
+  assert.deepEqual([now5.feePlan, now5.feeIncluded], ["5+0", true]);
+  for (const path of ["/public/discover", "/public/search", `/public/hosts/${h.slug}/events`])
+    assert.ok(!JSON.stringify((await pub(path)).body).includes("feePlan"), path);
+
   const listed = slugsOf(await pub("/public/discover"));
   assert.deepEqual(listed.sort(), [pubd.slug, online.slug].sort());
   assert.deepEqual(slugsOf(await pub("/public/search")).sort(), [pubd.slug, online.slug].sort());

@@ -1,6 +1,6 @@
 "use client";
 
-import { formatPrice, type PayOrder } from "@orbit/contract";
+import { type EventFees, formatPrice, type PayOrder } from "@orbit/contract";
 import { palette } from "@orbit/tokens";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -10,7 +10,7 @@ import { Icon } from "../../../../icons";
 import { barGo, BuyBar } from "../../../../(home)/detail";
 import { check, fresh, order, register, verify } from "./actions";
 import s from "./book.module.css";
-import { onePage, review } from "./fee";
+import { ahead, onePage, review } from "./fee";
 import { CONFIRMING, have, type Next, type Said, waitOn } from "./next";
 
 // Book's two steps, Tickets then Review (plan F51 W27; Book boards, Take 1, 16 Dec 2026), on the step rail, with the
@@ -22,7 +22,9 @@ import { CONFIRMING, have, type Next, type Said, waitOn } from "./next";
 // type is free (W28, BookFree boards) there's no money to review: one page, no rail, and Register books at once. When
 // an order ends with nothing booked (W30, BookRefunded boards), it's back to Tickets with nothing picked, the types read
 // again, and the line saying what happened to the money. A type they hold reads "Already yours" (W31, BookHave boards),
-// and when every type they could pick is theirs, See your ticket takes the place of the total and Continue.
+// and when every type they could pick is theirs, See your ticket takes the place of the total and Continue. With the
+// host's fee plan on the event (W32, `fees`), Tickets says the fee for the pick before Review, the same maths the order
+// runs; without it (an API from before W32), "fee at Review".
 
 // `at`: the time a type's sales open, after its line in .num ("Opens Fri 11 Dec, 10 AM").
 // `held`: their ticket's link, a type they hold (tiers.ts heldOf).
@@ -35,7 +37,7 @@ declare global {
   }
 }
 
-export function Book(p: { eventId: string; slug: string; title: string; tiers: Tier[]; me: Me }) {
+export function Book(p: { eventId: string; slug: string; title: string; tiers: Tier[]; me: Me; fees: EventFees | null }) {
   const router = useRouter();
   const path = usePathname();
   const [tiers, setTiers] = useState(p.tiers); // read again when an order ends with nothing booked (actions.ts fresh)
@@ -134,8 +136,22 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
 
   // Review's statement is the order's own (fee.ts), so its total is what Razorpay is asked for; before an order, the pick.
   const picked = tier ? tier.pricePaise * n : 0;
-  const { price, fee, total, unit, pct } = paying ? review(paying, n) : { price: picked, fee: null, total: picked, unit: tier?.pricePaise ?? 0, pct: null };
+  const { price, fee, total, unit, pct } = paying ? review(paying, n, p.fees?.feePlan) : { price: picked, fee: null, total: picked, unit: tier?.pricePaise ?? 0, pct: null };
   const count = `${n} ${n === 1 ? "ticket" : "tickets"}`;
+  // Tickets' line under the pick's price, in the column and the phone bar: the count, then the fee (W32), on top with its
+  // amount in .num or included; "fee at Review" without the host's plan; nothing for a free pick.
+  const early = free ? null : ahead(tier?.pricePaise ?? 0, n, p.fees);
+  const picks = (
+    <>
+      {count}
+      {free ? null : !early ? " · fee at Review" : early.feeIncluded ? " · fee included" : (
+        <>
+          {" + "}
+          <span className="num">{formatPrice(early.buyerFeePaise)}</span> fee
+        </>
+      )}
+    </>
+  );
   // Continue and Back swap the column's content, and its button is disabled while busy, so keyboard focus would fall to
   // the page: once the step changes, it goes to that step's button (on a phone that one is hidden and the bar's stays).
   const col = useRef<HTMLElement>(null);
@@ -284,7 +300,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
           ) : step === "tickets" ? (
             <>
               <div className={pick ? `num ${s.big}` : `num ${s.big} ${s.mute}`}>{pick ? formatPrice(price) : "₹0"}</div>
-              <p className={s.sub}>{pick ? `${count}${free ? "" : " · fee at Review"}` : "Pick a ticket"}</p>
+              <p className={s.sub}>{pick ? picks : "Pick a ticket"}</p>
               {button(s.cta, "Continue")}
             </>
           ) : (
@@ -317,7 +333,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
       <BuyBar
         region="Order total"
         price={step === "review" ? formatPrice(total) : pick ? formatPrice(price) : <span className={s.mute}>{one ? "Free" : "₹0"}</span>}
-        when={step === "review" ? `Total · ${count}` : pick ? `${count}${free ? "" : " · fee at Review"}` : "Pick a ticket"}
+        when={step === "review" ? `Total · ${count}` : pick ? picks : "Pick a ticket"}
         act={button(barGo, one || (step === "review" && free) ? "Register" : step === "tickets" ? "Continue" : "Pay")}
         {...(mine && { price: "Already yours", when: `${mine.name} ticket`, act: theirs(barGo, "See ticket") })}
       />

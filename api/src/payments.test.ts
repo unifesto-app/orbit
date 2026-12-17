@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import sharp from "sharp";
-import { HOST_AGREEMENT } from "@orbit/contract";
+import { feeTerms, HOST_AGREEMENT } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { testApp } from "./testkit.ts";
 import { auditLog, bookings, documents, events, failedWebhooks, hosts, inboxItems, payoutAccounts, payments, payouts, razorpayEvents, refunds, signatures, staffGrants, stationClaims, stations, teamRoles, users } from "./db/schema.ts";
@@ -134,6 +134,14 @@ test("pay: the order on the host's plan, the same order on a second tap, free ti
   assert.equal(r.status, 201, JSON.stringify(r.body));
   // 3+2 on top: ₹1,200 × 2 + 3% fee (₹36 a seat).
   assert.deepEqual(r.body.breakdown, { pricePaise: 240000, feePaise: 7200, feeIncluded: false, amountPaise: 247200 });
+  // The public event's plan (W32) gives this order: the web's Book runs feeTerms on it to say the fee before Review.
+  const [{ slug }] = (await t.db.select({ slug: events.slug }).from(events).where(eq(events.id, e.id))) as [{ slug: string }];
+  const said = async (quantity: number) => {
+    const pub = (await t.call("GET", `/public/events/${slug}`)).body;
+    const terms = feeTerms(pub.tiers[0].pricePaise, quantity, pub.feePlan, pub.feeIncluded);
+    return { amountPaise: terms.amountPaise, feePaise: terms.feeIncluded ? 0 : terms.buyerFeePaise };
+  };
+  assert.deepEqual(await said(2), { amountPaise: r.body.amountPaise, feePaise: r.body.breakdown.feePaise });
   assert.equal(r.body.keyId, KEY.keyId);
   assert.equal(r.body.already, false);
   const row = await paymentOf(r.body.orderId);
@@ -158,6 +166,7 @@ test("pay: the order on the host's plan, the same order on a second tap, free ti
   const c = await join();
   const inc = await pay(c, e);
   assert.deepEqual(inc.body.breakdown, { pricePaise: 120000, feePaise: 0, feeIncluded: true, amountPaise: 120000 });
+  assert.deepEqual(await said(1), { amountPaise: inc.body.amountPaise, feePaise: inc.body.breakdown.feePaise });
   assert.equal((await paymentOf(inc.body.orderId)).buyerFeePaise, 5714);
 });
 
