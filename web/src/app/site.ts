@@ -73,12 +73,13 @@ export function appLinkFor(userAgent: string | null): string | null {
 }
 
 // Link previews for every page: a page that sets its own openGraph replaces the root's whole object, so each spreads
-// this (the image is app/opengraph-image.png).
+// this (the image is app/opengraph-image.png). WhatsApp and X keep a picture per address and Next serves the file at
+// one fixed address, so ?v= changes with the picture: "wz" is take W-Z's site board (plan NB25 WZ1, 17 Dec 2026).
 export const OPEN_GRAPH = {
   type: "website" as const,
   siteName: "Orbit",
   locale: "en_IN",
-  images: [{ url: "/opengraph-image.png", width: 1200, height: 630, alt: "Orbit: There’s more to life beyond the usual." }],
+  images: [{ url: "/opengraph-image.png?v=wz", width: 1200, height: 630, alt: "Orbit: There’s more to life beyond the usual." }],
 };
 
 // The page a path is, as the contract's PAGES names it for the visit log (visit.tsx): never a slug, an id or a ticket's
