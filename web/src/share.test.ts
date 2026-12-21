@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { PublicEvent } from "@orbit/contract";
 import sharp from "sharp";
 import { drawEvent } from "./app/share/draw.ts";
-import { column, DRAWABLE, drawable, eventShare, INVERTER, pictureWidth, titleFont, titleLines, titleSize, venueLines } from "./app/share/rules.ts";
+import { column, DRAWABLE, drawable, eventShare, INVERTER, pictureWidth, RESOLUTION, titleFont, titleLines, titleSize, venueLines } from "./app/share/rules.ts";
 
 // An event's link-preview image (plan NB25 WZ2): what it says, and that it draws without calling out.
 // SHARE_OUT=<dir> writes each drawn image there, to set beside the W-Z boards.
@@ -104,9 +104,10 @@ function cmap(file: string): Set<number> {
 }
 
 test("the character lists match the fonts", () => {
-  const [inverter, dm] = [cmap("Inverter-Bold.otf"), cmap("DMSans-Medium.ttf")];
+  const [inverter, dm, resolution] = [cmap("Inverter-Bold.otf"), cmap("DMSans-Medium.ttf"), cmap("Resolution.otf")];
   for (let c = 0; c <= 0xffff; c++) {
     const ch = String.fromCharCode(c);
+    if (RESOLUTION.test(ch)) assert.ok(resolution.has(c), `U+${c.toString(16)} is not in Resolution`);
     if (DRAWABLE.test(ch)) assert.ok(inverter.has(c) || dm.has(c), `U+${c.toString(16)} is in neither font`);
     assert.equal(INVERTER.test(ch), DRAWABLE.test(ch) && inverter.has(c), `U+${c.toString(16)}`);
   }

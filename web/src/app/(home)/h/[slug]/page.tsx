@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { Art } from "../../../cards";
 import { day } from "../../../format";
 import { Verified } from "../../../icons";
+import { hostShare } from "../../../share/rules";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import { Band } from "../../band";
 import { barGo, BuyBar, Down, Fact, Mono, Out, Part, Past } from "../../detail";
@@ -30,8 +31,9 @@ export async function generateMetadata({ params }: PageProps<"/h/[slug]">): Prom
   const { h } = r;
   const description = (h.about?.trim() || `${HOST_KINDS[h.kind]} · ${h.city}`).replace(/\s+/g, " ").trim().slice(0, 160);
   const url = `/h/${h.slug}`;
-  const image = h.banner ?? h.logo;
-  const images = image ? [{ url: image, alt: h.name }] : OPEN_GRAPH.images;
+  // Its own card, drawn at /share/ (plan NB25 WZ4).
+  const share = hostShare(h);
+  const images = [{ url: share.path, width: 1200, height: 630, alt: share.alt }];
   return {
     title: h.name,
     description,

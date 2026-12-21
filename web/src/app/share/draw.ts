@@ -2,9 +2,11 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og.js";
-import { createElement as h, type CSSProperties, type ReactNode } from "react";
+import { createElement as h, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import sharp from "sharp";
-import { BG, column, type EventShare, H, INK, MUTE, PAD, PH, pictureWidth, titleFont, titleLines, titleSize, venueLines, W } from "./rules.ts";
+import {
+  BG, column, type EventShare, H, hostColumn, type HostShare, INK, LILAC, LOGO, MUTE, PAD, PEARL, PH, pictureWidth, TICK, titleFont, titleLines, titleSize, venueLines, W,
+} from "./rules.ts";
 
 // Draws an event's link-preview image, 1200 × 630 JPEG, as the W-Z boards (wz.py). Satori lays it out: every element
 // with more than one child is display flex. next/og.js, not next/og: plain Node (the tests) can't resolve the latter.
@@ -20,13 +22,35 @@ const HEART = { left: 515, top: 142, width: 641, height: 323 };
 let assets: ReturnType<typeof load> | undefined;
 async function load() {
   const png = async (f: string) => `data:image/png;base64,${(await readFile(path.join(HERE, f))).toString("base64")}`;
-  const [inverter, dm, mark, heart] = await Promise.all([
+  const [inverter, dm, resolution, mark, heart] = await Promise.all([
     readFile(path.join(FONTS, "Inverter-Bold.otf")),
     readFile(path.join(FONTS, "DMSans-Medium.ttf")),
+    readFile(path.join(FONTS, "Resolution.otf")),
     png("wordmark.png"),
     png("heart.png"),
   ]);
-  return { inverter, dm, mark, heart };
+  return { inverter, dm, resolution, mark, heart };
+}
+const assetsOnce = () => (assets ??= load().catch((err) => ((assets = undefined), Promise.reject(err))));
+
+const at = (s: CSSProperties): CSSProperties => ({ position: "absolute", ...s });
+/** A picture as a JPEG data URL at the size it's drawn: next/og draws WebP as nothing. Throws on bytes sharp can't read. */
+const jpegAt = async (bytes: Buffer, width: number, height: number) =>
+  `data:image/jpeg;base64,${(await sharp(bytes).resize(width, height, { fit: "cover" }).jpeg({ quality: 90 }).toBuffer()).toString("base64")}`;
+
+/** The frame, laid out by Satori and drawn as a 1200 × 630 JPEG. */
+async function render(frame: ReactElement): Promise<Buffer> {
+  const a = await assetsOnce();
+  const png = await new ImageResponse(frame, {
+    width: W,
+    height: H,
+    fonts: [
+      { name: "Inverter", data: a.inverter, weight: 700, style: "normal" },
+      { name: "DM Sans", data: a.dm, weight: 500, style: "normal" },
+      { name: "Resolution", data: a.resolution, weight: 400, style: "normal" },
+    ],
+  }).arrayBuffer();
+  return sharp(Buffer.from(png)).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
 }
 
 const inv = (size: number): CSSProperties => ({ fontFamily: "Inverter", fontWeight: 700, fontSize: size });
@@ -50,14 +74,12 @@ function price(words: string): ReactNode {
 /** The image as JPEG. `picture`: the event's picture bytes (any format sharp reads), or null for Orbit's own art.
  * Throws on bytes sharp can't read, so the caller can draw it again without the picture. */
 export async function drawEvent(share: EventShare, picture: Buffer | null): Promise<Buffer> {
-  const a = await (assets ??= load().catch((err) => ((assets = undefined), Promise.reject(err))));
+  const a = await assetsOnce();
   const ratio = picture && share.picture ? share.picture.ratio : null;
   const pw = ratio ? pictureWidth(ratio) : 0;
-  // next/og draws WebP as nothing, so every picture becomes JPEG first.
-  const jpeg = ratio && (await sharp(picture!).resize(pw, PH, { fit: "cover" }).jpeg({ quality: 90 }).toBuffer());
+  const jpeg = ratio && (await jpegAt(picture!, pw, PH));
   const { title, when, where, price: p } = share.words;
   const size = title ? titleSize(title) : 56;
-  const at = (s: CSSProperties): CSSProperties => ({ position: "absolute", ...s });
 
   const words = h(
     "div",
@@ -71,18 +93,73 @@ export async function drawEvent(share: EventShare, picture: Buffer | null): Prom
     "div",
     { style: { display: "flex", width: W, height: H, background: BG, color: INK, fontFamily: "DM Sans" } },
     jpeg
-      ? h("img", { src: `data:image/jpeg;base64,${jpeg.toString("base64")}`, width: pw, height: PH, style: at({ right: PAD, top: PAD, borderRadius: 6 }) })
+      ? h("img", { src: jpeg, width: pw, height: PH, style: at({ right: PAD, top: PAD, borderRadius: 6 }) })
       : h("img", { src: a.heart, width: HEART.width, height: HEART.height, style: at({ left: HEART.left, top: HEART.top }) }),
     h("img", { src: a.mark, width: MARK.width, height: MARK.height, style: at({ left: MARK.left, top: MARK.top }) }),
     words,
   );
-  const png = await new ImageResponse(frame, {
-    width: W,
-    height: H,
-    fonts: [
-      { name: "Inverter", data: a.inverter, weight: 700, style: "normal" },
-      { name: "DM Sans", data: a.dm, weight: 500, style: "normal" },
-    ],
-  }).arrayBuffer();
-  return sharp(Buffer.from(png)).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+  return render(frame);
+}
+
+// The verified tick, as the boards draw it beside a name.
+const TICK_SVG = `data:image/svg+xml;base64,${Buffer.from(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${TICK}" height="${TICK}" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="${LILAC}"/><path d="m7.5 12.5 3 3 6-6.5" fill="none" stroke="${BG}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+).toString("base64")}`;
+
+/** A name in words that wrap, the last one held to the tick: Satori won't set an image inside a line of text, so each
+ * word is its own box, a space (Inverter's 0.22 em) apart. */
+function name(text: string, size: number, tick: boolean, style: CSSProperties): ReactNode {
+  const words = text.split(" ");
+  const last = words.pop()!;
+  const font = titleFont(text) === "Inverter" ? inv(size) : { ...dm, fontSize: size };
+  const word = (w: string, i: number) => h("span", { key: i, style: { marginRight: Math.round(size * 0.22) } }, w);
+  return h(
+    "div",
+    { style: { ...font, ...style, display: "flex", flexWrap: "wrap", alignItems: "center", lineHeight: 1.04 } },
+    ...words.map(word),
+    h(
+      "div",
+      { key: "last", style: { display: "flex", alignItems: "center" } },
+      h("span", {}, last),
+      tick && h("img", { src: TICK_SVG, width: TICK, height: TICK, style: { marginLeft: Math.round(size * 0.2) } }),
+    ),
+  );
+}
+
+/** A square of `side` px at a 6 px corner: the picture, else the initials in Resolution at 30% on Pearl. */
+function square(side: number, src: string | null, initials: string | null, style: CSSProperties = {}): ReactNode {
+  if (src) return h("img", { src, width: side, height: side, style: { ...style, borderRadius: 6 } });
+  return h(
+    "div",
+    { style: { ...style, display: "flex", alignItems: "center", justifyContent: "center", width: side, height: side, borderRadius: 6, background: PEARL, color: BG } },
+    initials && h("span", { style: { fontFamily: "Resolution", fontSize: side * 0.3, lineHeight: 1 } }, initials),
+  );
+}
+
+/** A host's image as JPEG, from its logo's and banner's bytes (null for none, or one that couldn't be read). Throws on
+ * bytes sharp can't read. */
+export async function drawHost(share: HostShare, [logo, banner]: (Buffer | null)[]): Promise<Buffer> {
+  const a = await assetsOnce();
+  const wide = banner && share.banner ? await jpegAt(banner, pictureWidth("4:3"), PH) : null;
+  const small = !!wide;
+  const mark = logo && share.logo ? await jpegAt(logo, small ? LOGO : PH, small ? LOGO : PH) : null;
+  const { name: n, size, tick, line } = share.words;
+  const words = h(
+    "div",
+    { style: at({ left: PAD, top: PAD, bottom: PAD, width: hostColumn(!!wide), display: "flex", flexDirection: "column", justifyContent: "flex-end" }) },
+    small && square(LOGO, mark, share.monogram),
+    n && name(n, size, tick, { marginTop: small ? 28 : 0 }),
+    line && h("div", { style: { ...dm, lineHeight: 1.3, color: MUTE, marginTop: 14 } }, line),
+  );
+  return render(
+    h(
+      "div",
+      { style: { display: "flex", width: W, height: H, background: BG, color: INK, fontFamily: "DM Sans" } },
+      wide
+        ? h("img", { src: wide, width: pictureWidth("4:3"), height: PH, style: at({ right: PAD, top: PAD, borderRadius: 6 }) })
+        : square(PH, mark, share.monogram, at({ right: PAD, top: PAD })),
+      h("img", { src: a.mark, width: MARK.width, height: MARK.height, style: at({ left: MARK.left, top: MARK.top }) }),
+      words,
+    ),
+  );
 }

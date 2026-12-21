@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { formatPrice, type PublicEvent } from "@orbit/contract";
-import { priceRange, when } from "../format.ts";
+import { formatPrice, HOST_KINDS, type PublicEvent, type PublicHost } from "@orbit/contract";
+import { initials, priceRange, when } from "../format.ts";
 
 // What an event's link-preview image says and where its parts go (plan NB25 WZ2; Take W-Z, 17 Dec 2026, drawn by
 // docs/context/artifacts/orbit-share-wz/wz.py). Pure, so share.test.ts runs it on Node; draw.ts draws it.
@@ -106,4 +106,57 @@ export function eventShare(e: PublicEvent): EventShare {
   // The address changes with what's drawn, so a changed title, date, price or picture is a new preview.
   const version = createHash("sha256").update(JSON.stringify([DESIGN, words, picture])).digest("hex").slice(0, 10);
   return { words, picture, path: `/share/event/${e.slug}/${version}.jpg`, alt: e.title };
+}
+
+// A host's (plan NB25 WZ4; boards WZHost, WZHostLong, WZHostNoBanner): the 96 px logo, the name with the tick, kind ·
+// city, and the banner at 4:3; no banner: the logo, or the monogram, as the 518 square, and no small one.
+
+export const LOGO = 96, TICK = 34;
+/** The words' column: beside the banner, or 522 beside the 518 square when there's none. */
+export const hostColumn = (banner: boolean) => (banner ? column("4:3") : W - 2 * PAD - PH - GAP);
+export const PEARL = "#F5EEE0", LILAC = "#BEB6E8";
+
+/** The name's size by its length: 52, 44 or 36 px for up to 30, up to 60 and more characters. */
+export function nameSize(name: string): number {
+  const n = [...name].length;
+  return n <= 30 ? 52 : n <= 60 ? 44 : 36;
+}
+
+// Characters a name keeps at each size before it's cut: three lines in the 349 px column at Inverter's 0.38 em a
+// character, less the tick (the long-name board cuts at "…Musicians, Poets…"). Only past 60, at 36 px, does it cut.
+const NAME_BUDGET: Record<number, number> = { 52: 30, 44: 60, 36: 56 };
+
+/** A name cut to its size's budget at a word, ending "…": Satori's own line cut would drop the tick after it. */
+export function cutName(name: string): string {
+  const ch = [...name];
+  const budget = NAME_BUDGET[nameSize(name)]!;
+  if (ch.length <= budget) return name;
+  const head = ch.slice(0, budget).join("");
+  // A whole word when the cut falls between words, else back to the last space.
+  const word = /[\s,;:.!?–—-]/.test(ch[budget]!) ? head : head.replace(/\s+\S*$/, "");
+  return `${(word || head).replace(/[\s,;:.–—-]+$/, "")}…`;
+}
+
+// Resolution's capitals and digits (share.test.ts checks them against the font): the monogram's initials.
+export const RESOLUTION = /^[A-Z0-9\xC0-\xD6\xD8-\xDE\u0100-\u0125\u0128-\u0131\u0134-\u0137\u0139-\u013E\u0141-\u0148\u014C-\u0165\u0168-\u017E]$/u;
+
+/** The page's monogram, "TA", in what Resolution draws; null when none of it is. */
+export const monogram = (name: string) => [...initials(name)].filter((c) => RESOLUTION.test(c)).join("") || null;
+
+export type HostShare = {
+  words: { name: string | null; size: number; tick: boolean; line: string | null };
+  logo: string | null;
+  banner: string | null;
+  monogram: string | null;
+  path: string;
+  alt: string;
+};
+
+export function hostShare(h: PublicHost): HostShare {
+  const name = drawable(h.name);
+  // The size is the whole name's: a cut one is still a long one.
+  const words = { name: name && cutName(name), size: nameSize(name ?? ""), tick: h.verified, line: drawable(`${HOST_KINDS[h.kind]} · ${h.city}`) };
+  const share = { words, logo: h.logo, banner: h.banner, monogram: monogram(h.name) };
+  const version = createHash("sha256").update(JSON.stringify([DESIGN, share])).digest("hex").slice(0, 10);
+  return { ...share, path: `/share/host/${h.slug}/${version}.jpg`, alt: h.name };
 }

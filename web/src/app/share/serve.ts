@@ -1,26 +1,30 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { EventSlug, type PublicEvent } from "@orbit/contract";
+import { EventSlug, HostSlug, type PublicEvent, type PublicHost } from "@orbit/contract";
 import sharp from "sharp";
 import { API_URL } from "../api.ts";
-import { drawEvent } from "./draw.ts";
-import { CACHE, eventShare, mediaPath, versionOf } from "./rules.ts";
+import { drawEvent, drawHost } from "./draw.ts";
+import { CACHE, eventShare, hostShare, mediaPath, versionOf } from "./rules.ts";
 
 // Answers /share/<kind>/<key>/<version>.jpg (plan NB25 WZ3; share/[...path]/route.ts passes the path in): reads what the
 // page reads, draws it, and says how long it may be kept. Kept apart from the route so share.test.ts runs it on Node.
 //
 // - Unknown slug or id: 404. An old slug: 308 to the current image, as its page moves.
 // - The API can't be read, or 4 s pass: the site default, 200, not kept.
-// - The picture can't be read (1.5 s, uploads only): the no-picture state, kept a minute, not in memory.
+// - A picture can't be read (1.5 s, uploads only): drawn without it, kept a minute, not in memory.
 // - Otherwise the image: a year at its current address, 5 minutes at an old one (today's image).
 // The last 200 images (about 10 MB) stay in memory, and two crawlers asking at once share one drawing.
 
-/** What a kind's read found: its drawing, the site default (a cancelled event), moved, missing, or unread. */
-export type Found<S> = { share: S; path: string; picture: string | null } | { moved: string } | "default" | "missing" | "failed";
+/** What a kind's read found: its drawing and the pictures it needs (null for none in that place), the site default (a
+ * cancelled event), moved, missing, or unread. */
+export type Drawing<S> = { share: S; path: string; pictures: (string | null)[] };
+export type Found<S> = Drawing<S> | { moved: string } | "default" | "missing" | "failed";
 
 export type Kind<S> = {
   read(key: string): Promise<Found<S>>;
-  draw(share: S, picture: Buffer | null): Promise<Buffer>;
+  /** Draws with each picture's bytes in the read's order, null where there's none or it couldn't be read. Throws on
+   * bytes sharp can't read, so it can be drawn again without them. */
+  draw(share: S, pictures: (Buffer | null)[]): Promise<Buffer>;
 };
 
 const READ_MS = 3000, PICTURE_MS = 1500, ANSWER_MS = 4000, KEEP = 200;
@@ -44,12 +48,25 @@ export const event: Kind<ReturnType<typeof eventShare>> = {
     if (e.slug !== slug) return { moved: share.path };
     // A cancelled event's card would show a date and price as if it were on (Q2): the site's own image.
     if (e.status === "cancelled") return "default";
-    return { share, path: share.path, picture: share.picture?.url ?? null };
+    return { share, path: share.path, pictures: [share.picture?.url ?? null] };
   },
-  draw: drawEvent,
+  draw: (share, [picture]) => drawEvent(share, picture ?? null),
 };
 
-export const KINDS: Record<string, Kind<unknown>> = { event };
+export const host: Kind<ReturnType<typeof hostShare>> = {
+  async read(slug) {
+    if (!HostSlug.safeParse(slug).success) return "missing";
+    const h = await read<PublicHost>(`/public/hosts/${slug}`);
+    if (h === "missing") return "missing";
+    if (!h) return "failed";
+    const share = hostShare(h);
+    if (h.slug !== slug) return { moved: share.path };
+    return { share, path: share.path, pictures: [share.logo, share.banner] };
+  },
+  draw: drawHost,
+};
+
+export const KINDS: Record<string, Kind<unknown>> = { event, host };
 
 // The site's own image, app/opengraph-image.png, as JPEG once: every answer here is a .jpg.
 let site: Promise<Buffer> | undefined;
@@ -72,7 +89,7 @@ async function picture(url: string): Promise<Buffer | null> {
   return bytes?.byteLength ? Buffer.from(bytes) : null;
 }
 
-function draw<S>(kind: Kind<S>, f: { share: S; path: string; picture: string | null }) {
+function draw<S>(kind: Kind<S>, f: Drawing<S>) {
   const hit = memory.get(f.path);
   if (hit) {
     memory.delete(f.path);
@@ -82,15 +99,15 @@ function draw<S>(kind: Kind<S>, f: { share: S; path: string; picture: string | n
   let job = drawing.get(f.path);
   if (!job) {
     job = (async () => {
-      const bytes = f.picture ? await picture(f.picture) : null;
-      let kept = !f.picture || !!bytes;
+      const bytes = await Promise.all(f.pictures.map((url) => (url ? picture(url) : null)));
+      let kept = bytes.every((b, i) => b || !f.pictures[i]);
       let jpg: Buffer;
       try {
         jpg = await kind.draw(f.share, bytes);
       } catch (err) {
-        if (!bytes) throw err;
-        // Bytes sharp can't read: drawn again without them.
-        jpg = await kind.draw(f.share, null);
+        if (!bytes.some(Boolean)) throw err;
+        // Bytes sharp can't read: drawn again without any.
+        jpg = await kind.draw(f.share, bytes.map(() => null));
         kept = false;
       }
       if (kept) {
