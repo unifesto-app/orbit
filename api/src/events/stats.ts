@@ -8,11 +8,13 @@ import { type Env, fail, isUuid, signedIn } from "../http.ts";
 import { DAY, IST, indiaMidnight, refundsOf, saleMoney } from "../payments/galaxy.ts";
 import { teamOf } from "../roles/access.ts";
 import { counted } from "../saves.ts";
+import { waitlistOf } from "../waitlist.ts";
 
 // A host's and an event's numbers for its Admins (Console: Home and the event's page), worked out on the server.
 // Days are India days, keyed "YYYY-MM-DD". Tickets are confirmed bookings on the day booked (a later cancel drops
 // out of that day), the same set as EventRow.sold. Earnings are each ticket sale's (saleMoney) on the day its ticket was
 // given, so a refund lowers the day sold on, never the day refunded. Slot money isn't here: it's venueEarningsOf's.
+// An event's waitlist is who's on it now and the tickets they want (plan NB26 WL1).
 
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 const keyOf = (t: number) => new Date(t + IST).toISOString().slice(0, 10);
@@ -101,7 +103,7 @@ export async function eventStats(db: Db, event: Ev, now: number): Promise<EventS
     paid.buyerFeesPaise += back - prices;
     paid.backPaise += back;
   }
-  return { days, types, paid };
+  return { days, types, paid, waitlist: await waitlistOf(db, event.id) };
 }
 
 export function statsRoutes({ db, secret, now = Date.now }: Deps) {

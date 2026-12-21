@@ -581,6 +581,27 @@ export const slotAlerts = pgTable(
   ],
 );
 
+// The waitlist for a sold-out event (plan NB26 WL1): one row per person per event, with how many tickets they want.
+// The sweep (waitlist.ts) alerts once per freeing: `armed` goes false with an alert and true again once it sees the
+// event full. Leaving deletes the row; so does booking, the event starting or being cancelled (the sweep).
+export const eventWaitlist = pgTable(
+  "event_waitlist",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    quantity: integer("quantity").notNull(),
+    createdAt: at("created_at").notNull().defaultNow(),
+    alertedAt: at("alerted_at"), // the last alert
+    armed: boolean("armed").notNull().default(true),
+  },
+  (t) => [check("event_waitlist_quantity_range", sql`${t.quantity} between 1 and 10`), unique().on(t.userId, t.eventId), index().on(t.eventId)],
+);
+
 // A staff role: a set of HQ pages (@orbit/contract's STAFF_PAGES; six features until migration 0052), made, edited and
 // retired by the platform owner only. An edit reaches every holder on their next request. A retired role (`endedAt`) gives nothing and is never given
 // again; it is retired only once nobody holds it, and its row stays for the grants that named it. `createdBy` null:

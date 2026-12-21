@@ -265,6 +265,7 @@ export type EventStats = {
   days: { day: string; tickets: number }[];
   types: { id: string; name: string; sold: number; quantity: number | null }[];
   paid: { tickets: number; pricesPaise: number; buyerFeesPaise: number; backPaise: number };
+  waitlist: { people: number; tickets: number }; // who's waiting now and how many tickets they want (plan NB26 WL1)
 };
 
 // GET /hosts/:id/events: drafts, upcoming and past.
@@ -366,6 +367,9 @@ export type EventCard = {
   pricePaise: number | null; // the lowest tier price; null with no tiers
   tiers: TierCard[]; host: HostCard; distanceKm: number | null; // only when a point was given
   inRoom: boolean; // a meetup whose checked-in guests can meet in the app; false on any other category
+  // On the public reads, true when it's sold out and its waitlist can be joined (plan NB26 WL1); left out otherwise.
+  // Each surface passes it into its status (StatusEvent.waitlist) in its own slice.
+  waitlist?: boolean;
 };
 // GET /public/big: `taken` is confirmed seats across every tier.
 export type BigEvent = EventCard & { taken: number };

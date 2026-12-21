@@ -604,3 +604,38 @@ test("big ones: top 3 by taken, soonest on a tie; capacity never ranks; hidden e
   await t.db.update(events).set({ status: "cancelled" }).where(eq(events.id, later.id));
   assert.deepEqual((await big()).map((e) => [e.slug, e.taken]), [[huge.slug, 70], [sooner.slug, 60], [small.slug, 52]]);
 });
+
+test("waitlist on the public reads: true only while it's sold out and can be joined (plan NB26 WL1)", async () => {
+  await clear();
+  const a = await join();
+  const h = await start(a);
+  const e = await publish(a, h.id, { title: "Packed Night", startsIn: 3 * DAY, endsIn: 3 * DAY + 2 * HOUR });
+  const [tt] = await t.db.select({ id: ticketTypes.id }).from(ticketTypes).where(eq(ticketTypes.eventId, e.id));
+  const setTier = (set: Partial<typeof ticketTypes.$inferInsert>) => t.db.update(ticketTypes).set(set).where(eq(ticketTypes.id, tt!.id));
+  await setTier({ quantity: 2 });
+  const read = async () => (await pub(`/public/events/${e.slug}`)).body.waitlist;
+  const lists = async () => {
+    const d = (await pub("/public/discover")).body, s = (await pub("/public/search")).body, hp = (await pub(`/public/hosts/${h.slug}/events`)).body;
+    return [[...d.near, ...d.elsewhere], s.events, hp.upcoming].map((xs: any[]) => xs.find((x) => x.slug === e.slug)?.waitlist);
+  };
+  assert.equal(await read(), undefined); // seats left: no waitlist key at all
+  await seat(e.id, 1);
+  assert.equal(await read(), undefined);
+  await seat(e.id, 1);
+  assert.equal(await read(), true);
+  assert.deepEqual(await lists(), [true, true, true]);
+  // Sales closed, started, or seats free again: not joinable.
+  await setTier({ salesEndAt: new Date(t.now()) });
+  assert.equal(await read(), undefined);
+  await setTier({ salesEndAt: null });
+  await setTimes(e.id, t.now() - HOUR, t.now() + HOUR);
+  assert.equal(await read(), undefined);
+  await setTimes(e.id, t.now() + 3 * DAY, t.now() + 3 * DAY + 2 * HOUR);
+  await setTier({ quantity: 3 });
+  assert.equal(await read(), undefined);
+  assert.deepEqual(await lists(), [undefined, undefined, undefined]);
+  await setTier({ quantity: 2 });
+  assert.equal(await read(), true);
+  assert.equal((await as(a)("POST", `/events/${e.id}/cancel`, { reason: "Rain" })).status, 200);
+  assert.equal(await read(), undefined);
+});

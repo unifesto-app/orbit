@@ -6,7 +6,7 @@ import type { Db } from "../db/index.ts";
 import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSlugs, hosts, hostSlugs, persons, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { fail, invalid } from "../http.ts";
-import { effectiveVisibility } from "./rules.ts";
+import { effectiveVisibility, waitlistShut } from "./rules.ts";
 import { lineupOf } from "../people.ts";
 
 // What anyone may read of events (Orbit flows: Discover): one event by link, what's near, search, and a host's events.
@@ -60,7 +60,8 @@ const distance = (p: Point, lat: AnyColumn = events.lat, lng: AnyColumn = events
 const km = (d: unknown) => (d === null || d === undefined ? null : Math.round(Number(d) * 10) / 10);
 
 // The one builder behind all four reads: a card select with its host, then every event's tiers in one more query.
-export async function cards(db: Db, q: { where: SQL | undefined; order: SQL[]; limit?: number; at?: Point; full?: boolean }): Promise<EventCard[]> {
+// `now`: the public reads give it, so a card says when its waitlist can be joined (plan NB26 WL1).
+export async function cards(db: Db, q: { where: SQL | undefined; order: SQL[]; limit?: number; at?: Point; full?: boolean; now?: number }): Promise<EventCard[]> {
   const rows = await db
     .select({ ...base, ...(q.full ? long : {}), ...hostColumns, dist: distance(q.at ?? null) })
     .from(events)
@@ -72,11 +73,12 @@ export async function cards(db: Db, q: { where: SQL | undefined; order: SQL[]; l
     ? await db.select().from(ticketTypes).where(inArray(ticketTypes.eventId, rows.map((r) => r.id))).orderBy(asc(ticketTypes.sortOrder), asc(ticketTypes.createdAt))
     : [];
   const sold = await seatsTaken(db, tiers.map((t) => t.id));
+  // Seats left: the quantity less confirmed bookings (P10.1); null with no limit.
+  const leftOf = (t: (typeof tiers)[number]) => (t.quantity === null ? null : t.quantity - (sold.get(t.id) ?? 0));
   return rows.map((r) => {
-    const mine: TierCard[] = tiers
-      .filter((t) => t.eventId === r.id)
-      // Seats left: the quantity less confirmed bookings (P10.1); null with no limit.
-      .map((t) => ({ id: t.id, name: t.name, pricePaise: t.pricePaise, quantity: t.quantity, left: t.quantity === null ? null : t.quantity - (sold.get(t.id) ?? 0), salesStartAt: t.salesStartAt?.toISOString() ?? null, salesEndAt: t.salesEndAt?.toISOString() ?? null, note: t.note, perPersonLimit: t.perPersonLimit }));
+    const own = tiers.filter((t) => t.eventId === r.id);
+    const mine: TierCard[] = own.map((t) => ({ id: t.id, name: t.name, pricePaise: t.pricePaise, quantity: t.quantity, left: leftOf(t), salesStartAt: t.salesStartAt?.toISOString() ?? null, salesEndAt: t.salesEndAt?.toISOString() ?? null, note: t.note, perPersonLimit: t.perPersonLimit }));
+    const waitlist = q.now !== undefined && waitlistShut(r, own.map((t) => ({ ...t, left: leftOf(t) })), q.now) === null;
     const host: HostCard = { id: r.hid, slug: r.hslug, name: r.hname, kind: r.hkind, city: r.hcity, verified: !!r.hverified, logo: r.hlogo };
     return {
       id: r.id, slug: r.slug, title: r.title, category: r.category, startsAt: iso(r.startsAt), endsAt: iso(r.endsAt), timezone: r.timezone,
@@ -85,6 +87,7 @@ export async function cards(db: Db, q: { where: SQL | undefined; order: SQL[]; l
       online: r.online, poster: r.poster, wide: r.wide, wideEdge: r.wideEdge, tone: r.wideTone ?? r.posterTone,
       pricePaise: mine.length ? Math.min(...mine.map((t) => t.pricePaise)) : null, tiers: mine, host,
       distanceKm: km(r.dist), inRoom: r.category === "meetups" && r.inRoom, // a stored switch shows on meetups only
+      ...(waitlist ? { waitlist } : {}),
       ...(q.full
         ? { about: r.about ?? null, agenda: r.agenda ?? [], faq: r.faq ?? [], terms: r.terms ?? [], vibes: r.vibes ?? [], details: detailsFor(r.category, r.details ?? {}), minAge: r.minAge ?? null }
         : {}),
@@ -128,7 +131,7 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
       .innerJoin(hosts, eq(hosts.id, events.hostId))
       .where(and(eq(eventSlugs.slug, c.req.param("slug")), openable));
     if (!found) return nothing(c);
-    const [event] = await cards(db, { where: eq(events.id, found.id), order: [], limit: 1, full: true });
+    const [event] = await cards(db, { where: eq(events.id, found.id), order: [], limit: 1, full: true, now: now() });
     // How many are interested, from the first (orbit-pm X13), counted live; deleted and suspended accounts don't count.
     const stamp = at().toISOString();
     const [n] = await db
@@ -176,7 +179,7 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
     }
     const near = terms.length ? sql`coalesce(${or(...terms)}, false)` : sql`false`;
     // ponytail: capped at 100 each; page when the lists grow.
-    const get = (where: SQL | undefined) => cards(db, { where: and(listed(at()), where), order: [asc(events.startsAt), asc(events.id)], limit: NEAR_CAP, at: p });
+    const get = (where: SQL | undefined) => cards(db, { where: and(listed(at()), where), order: [asc(events.startsAt), asc(events.id)], limit: NEAR_CAP, at: p, now: now() });
     return c.json({ near: terms.length ? await get(near) : [], elsewhere: await get(sql`not ${near}`) });
   });
 
@@ -206,7 +209,7 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
       category ? eq(events.category, category) : undefined,
       city ? or(sameCity(events.city, city), and(eq(events.online, true), sql`${events.venue} is null`)) : undefined,
     );
-    const found = await cards(db, { where, order: [asc(events.startsAt), asc(events.id)], limit: SEARCH_EVENTS, at: pointOf(r.data) });
+    const found = await cards(db, { where, order: [asc(events.startsAt), asc(events.id)], limit: SEARCH_EVENTS, at: pointOf(r.data), now: now() });
     const foundHosts = words.length
       ? await db
           .select({ id: hosts.id, slug: hosts.slug, name: hosts.name, kind: hosts.kind, city: hosts.city, verifiedAt: hosts.verifiedAt, logo: hosts.logo })
@@ -263,7 +266,7 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
       .orderBy(desc(taken), asc(events.startsAt), asc(events.id))
       .limit(BIG_SHOWN);
     // Listed again: one cancelled or hidden between the two reads drops out.
-    const found = top.length ? await cards(db, { where: and(listed(at()), inArray(events.id, top.map((r) => r.id))), order: [] }) : [];
+    const found = top.length ? await cards(db, { where: and(listed(at()), inArray(events.id, top.map((r) => r.id))), order: [], now: now() }) : [];
     c.header("cache-control", "public, max-age=60");
     return c.json({ events: top.flatMap((r): BigEvent[] => found.filter((e) => e.id === r.id).map((e) => ({ ...e, taken: r.taken }))) });
   });
@@ -315,7 +318,7 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
       .where(and(eq(hostSlugs.slug, c.req.param("slug")), visible));
     if (!h) return nothing(c);
     const mine = eq(events.hostId, h.id);
-    const upcoming = await cards(db, { where: and(listed(at()), mine), order: [asc(events.startsAt), asc(events.id)], limit: 1000 }); // ponytail: no cap asked; 1000 only keeps a runaway host from loading everything
+    const upcoming = await cards(db, { where: and(listed(at()), mine), order: [asc(events.startsAt), asc(events.id)], limit: 1000, now: now() }); // ponytail: no cap asked; 1000 only keeps a runaway host from loading everything
     const past = await cards(db, {
       where: and(mine, eq(events.status, "published"), eq(events.visibility, "public"), lte(events.endsAt, at())),
       order: [desc(events.startsAt), asc(events.id)],

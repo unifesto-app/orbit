@@ -126,6 +126,20 @@ export const stops = (sw: { kind: string; channel: string }, kind: string) =>
 export const killedFor = async (q: Tx | Db, kind: string) =>
   new Set((await q.select().from(notificationSwitches).where(inArray(notificationSwitches.kind, [kind, "*"]))).filter((sw) => stops(sw, kind)).map((r) => r.channel));
 
+// How a notice of `kind` could reach this person now, read as write() decides: a push to a live device on its app with
+// push on for it, else a proved email that isn't suppressed and whose switch is on, else neither (null; the inbox item
+// lands either way). The waitlist tells a joiner this (plan NB26 WL1). Kill switches aren't counted: they're outages.
+export async function reachOf(q: Tx | Db, userId: string, kind: NoticeKind, at: Date): Promise<"push" | "email" | null> {
+  const def = KINDS[kind];
+  const [p] = await q.select().from(users).where(eq(users.id, userId));
+  if (!p || p.deletedAt) return null;
+  const s = isMust(kind) ? null : await settingsOf(q, p.id, p.city);
+  if (def.push && !(s && switchedOff(s, kind, "push")) && (await liveDevices(q, p.id, inboxApp(kind) ?? "orbit", at)).length) return "push";
+  const address = addressOf(null, p);
+  if (def.email && address && !(s && switchedOff(s, kind, "email")) && !(await suppressed(q, address, kind))) return "email";
+  return null;
+}
+
 type Base = Pick<typeof deliveries.$inferInsert, "userId" | "contact" | "kind" | "dedupeKey" | "payload" | "runAt" | "createdAt" | "inboxItemId" | "broadcastId">;
 // The email row for a notice: switched off, held, queued to its address, suppressed, or no address. `s` is null for Must
 // kinds and notices with no account. Used by "always" kinds in write() and by "fallback" kinds when the push can't land.

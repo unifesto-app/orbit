@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { EventStats, HostStats } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
-import { bookings, events, follows, payments, refunds, saves, stationClaims, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
+import { bookings, events, eventWaitlist, follows, payments, refunds, saves, stationClaims, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { earningsOf } from "../payments/galaxy.ts";
 
 // GET /hosts/:id/stats and GET /events/:id/stats (events/stats.ts), and EventRow's capacity and checkedIn.
@@ -237,6 +237,7 @@ test("nothing sold: zeros everywhere; a draft has no days; the list's capacity a
   assert.deepEqual(st.days, [2, 1, 0].map((k) => ({ day: key(M() - k * DAY), tickets: 0 })));
   assert.deepEqual(st.types, [{ id: gen, name: "General", sold: 0, quantity: 50 }, { id: vip, name: "VIP", sold: 0, quantity: 30 }]);
   assert.deepEqual(st.paid, { tickets: 0, pricesPaise: 0, buyerFeesPaise: 0, backPaise: 0 });
+  assert.deepEqual(st.waitlist, { people: 0, tickets: 0 });
   const d = await event(a, h, { status: "draft", publishedAt: null });
   assert.deepEqual((await eventStats(a, d.id)).days, []);
 
@@ -252,4 +253,25 @@ test("nothing sold: zeros everywhere; a draft has no days; the list's capacity a
   assert.deepEqual([rowOf(e.id).capacity, rowOf(e.id).sold, rowOf(e.id).checkedIn], [80, 3, 2]);
   assert.deepEqual([rowOf(open.id).capacity, rowOf(open.id).checkedIn], [null, 0]);
   assert.equal(rowOf(d.id).capacity, null);
+});
+
+test("the waitlist: who's on it now and the tickets they want, this event's only (plan NB26 WL1)", async () => {
+  const a = await join(), b = await join(), c = await join();
+  const wait = (u: P, id: string, quantity: number) => t.call("PUT", `/me/waitlist/${id}`, { quantity }, u.access);
+  const h = await start(a);
+  const e = await event(a, h), other = await event(a, h);
+  const gen = await type(e.id, 2);
+  await book(e.id, gen, onDay(1)); // sold out: two seats, both taken
+  await type(other.id, 2);
+  await book(other.id, (await t.db.select({ id: ticketTypes.id }).from(ticketTypes).where(eq(ticketTypes.eventId, other.id)))[0]!.id, onDay(1));
+  assert.equal((await wait(b, e.id, 3)).status, 201);
+  assert.equal((await wait(c, e.id, 1)).status, 201);
+  assert.equal((await wait(c, other.id, 4)).status, 201);
+  assert.deepEqual((await eventStats(a, e.id)).waitlist, { people: 2, tickets: 4 });
+  assert.equal((await wait(b, e.id, 5)).status, 200);
+  assert.deepEqual((await eventStats(a, e.id)).waitlist, { people: 2, tickets: 6 });
+  assert.equal((await as(c)("DELETE", `/me/waitlist/${e.id}`)).status, 204);
+  assert.deepEqual((await eventStats(a, e.id)).waitlist, { people: 1, tickets: 5 });
+  assert.deepEqual((await eventStats(a, other.id)).waitlist, { people: 1, tickets: 4 });
+  assert.equal((await t.db.select().from(eventWaitlist).where(eq(eventWaitlist.eventId, e.id))).length, 1);
 });

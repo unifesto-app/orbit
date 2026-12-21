@@ -97,3 +97,21 @@ export const placeColumns = (place: Place | null) => ({
   lng: place?.lng ?? null,
   placeId: place?.placeId ?? null,
 });
+
+// The waitlist's seat rule (plan NB26), shared by joining, the public read and the sweep. A ticket type is on sale from
+// its sales start until its sales end, and has a seat free with no limit or `left` above 0 (as the public read counts
+// it: the quantity less confirmed bookings). Full: some type is on sale and none of those has a seat. Closed: every
+// type's sales have ended (the status's Booking closed).
+export type SaleTier = { left: number | null; salesStartAt: Date | null; salesEndAt: Date | null };
+const onSale = (t: SaleTier, now: number) => (!t.salesStartAt || t.salesStartAt.getTime() <= now) && (!t.salesEndAt || t.salesEndAt.getTime() > now);
+export const seatFree = (tiers: readonly SaleTier[], now: number) => tiers.some((t) => onSale(t, now) && (t.left === null || t.left > 0));
+export const salesClosed = (tiers: readonly SaleTier[], now: number) => tiers.length > 0 && tiers.every((t) => !!t.salesEndAt && t.salesEndAt.getTime() <= now);
+export const soldOut = (tiers: readonly SaleTier[], now: number) => tiers.some((t) => onSale(t, now)) && !seatFree(tiers, now);
+// Why its waitlist can't be joined now, or null when it can: cancelled, started ("ended": door seats are never the
+// waitlist's), sales closed, or not sold out.
+export function waitlistShut(e: { status: EventStatus; startsAt: Date | null }, tiers: readonly SaleTier[], now: number) {
+  if (e.status === "cancelled") return "cancelled" as const;
+  if (!e.startsAt || e.startsAt.getTime() <= now) return "ended" as const;
+  if (salesClosed(tiers, now)) return "closed" as const;
+  return soldOut(tiers, now) ? null : ("notFull" as const);
+}

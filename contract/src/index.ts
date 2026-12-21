@@ -21,6 +21,7 @@ export * from "./saves.ts";
 export * from "./interests.ts";
 export * from "./notifications.ts";
 export * from "./bookings.ts";
+export * from "./waitlist.ts";
 export * from "./requests.ts";
 export * from "./announcements.ts";
 export * from "./broadcasts.ts";

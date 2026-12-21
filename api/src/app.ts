@@ -13,6 +13,7 @@ import { publicEventsRoutes } from "./events/public.ts";
 import { savesRoutes } from "./saves.ts";
 import { interestsRoutes } from "./interests.ts";
 import { lovesRoutes } from "./loves.ts";
+import { waitlistRoutes } from "./waitlist.ts";
 import { reportsRoutes } from "./reports.ts";
 import { roomsRoutes } from "./rooms.ts";
 import { peopleRoutes } from "./people.ts";
@@ -68,6 +69,7 @@ export function createApp(deps?: Deps) {
     app.route("/", savesRoutes(deps));
     app.route("/", interestsRoutes(deps));
     app.route("/", lovesRoutes(deps));
+    app.route("/", waitlistRoutes(deps));
     app.route("/", reportsRoutes(deps));
     app.route("/", roomsRoutes(deps));
     app.route("/", peopleRoutes(deps));
