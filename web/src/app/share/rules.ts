@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { formatPrice, HOST_KINDS, type PublicEvent, type PublicHost } from "@orbit/contract";
+import { formatPrice, HOST_KINDS, type PublicEvent, type PublicHost, type PublicPerson } from "@orbit/contract";
 import { initials, priceRange, when } from "../format.ts";
 
 // What an event's link-preview image says and where its parts go (plan NB25 WZ2; Take W-Z, 17 Dec 2026, drawn by
@@ -159,4 +159,27 @@ export function hostShare(h: PublicHost): HostShare {
   const share = { words, logo: h.logo, banner: h.banner, monogram: monogram(h.name) };
   const version = createHash("sha256").update(JSON.stringify([DESIGN, share])).digest("hex").slice(0, 10);
   return { ...share, path: `/share/host/${h.slug}/${version}.jpg`, alt: h.name };
+}
+
+// A performer's (plan NB25 WZ5; boards WZPerson, WZPersonLong): the name and headline beside the monogram circle at 518,
+// until the API has people's photos.
+
+export const PLUM = "#493F6F";
+
+/** The name's size by its length: 72, 56 or 44 px for up to 20, up to 40 and more characters; cut at 2 lines. */
+export function personSize(name: string): number {
+  const n = [...name].length;
+  return n <= 20 ? 72 : n <= 40 ? 56 : 44;
+}
+export const PERSON_LINES = 2, HEADLINE_LINES = 3;
+
+export type PersonShare = { words: { name: string; size: number; headline: string | null }; monogram: string | null; path: string; alt: string };
+
+/** Null when the name can't be drawn: the page keeps the site's image (Q1). */
+export function personShare(p: PublicPerson): PersonShare | null {
+  const name = drawable(p.name);
+  if (!name) return null;
+  const share = { words: { name, size: personSize(name), headline: drawable(p.headline) }, monogram: monogram(p.name) };
+  const version = createHash("sha256").update(JSON.stringify([DESIGN, share])).digest("hex").slice(0, 10);
+  return { ...share, path: `/share/person/${p.id}/${version}.jpg`, alt: p.name };
 }

@@ -5,7 +5,8 @@ import { ImageResponse } from "next/og.js";
 import { createElement as h, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import sharp from "sharp";
 import {
-  BG, column, type EventShare, H, hostColumn, type HostShare, INK, LILAC, LOGO, MUTE, PAD, PEARL, PH, pictureWidth, TICK, titleFont, titleLines, titleSize, venueLines, W,
+  BG, column, type EventShare, H, HEADLINE_LINES, hostColumn, type HostShare, INK, LILAC, LOGO, MUTE, PAD, PEARL, PERSON_LINES, type PersonShare, PH, pictureWidth,
+  PLUM, TICK, titleFont, titleLines, titleSize, venueLines, W,
 } from "./rules.ts";
 
 // Draws an event's link-preview image, 1200 × 630 JPEG, as the W-Z boards (wz.py). Satori lays it out: every element
@@ -126,12 +127,14 @@ function name(text: string, size: number, tick: boolean, style: CSSProperties): 
   );
 }
 
-/** A square of `side` px at a 6 px corner: the picture, else the initials in Resolution at 30% on Pearl. */
-function square(side: number, src: string | null, initials: string | null, style: CSSProperties = {}): ReactNode {
+/** A square of `side` px at a 6 px corner: the picture, else the initials in Resolution at 30% on Pearl (a host's), or
+ * a circle on Plum (a performer's). */
+function square(side: number, src: string | null, initials: string | null, style: CSSProperties = {}, round = false): ReactNode {
   if (src) return h("img", { src, width: side, height: side, style: { ...style, borderRadius: 6 } });
+  const [radius, background, color] = round ? [side / 2, PLUM, INK] : [6, PEARL, BG];
   return h(
     "div",
-    { style: { ...style, display: "flex", alignItems: "center", justifyContent: "center", width: side, height: side, borderRadius: 6, background: PEARL, color: BG } },
+    { style: { ...style, display: "flex", alignItems: "center", justifyContent: "center", width: side, height: side, borderRadius: radius, background, color } },
     initials && h("span", { style: { fontFamily: "Resolution", fontSize: side * 0.3, lineHeight: 1 } }, initials),
   );
 }
@@ -158,6 +161,27 @@ export async function drawHost(share: HostShare, [logo, banner]: (Buffer | null)
       wide
         ? h("img", { src: wide, width: pictureWidth("4:3"), height: PH, style: at({ right: PAD, top: PAD, borderRadius: 6 }) })
         : square(PH, mark, share.monogram, at({ right: PAD, top: PAD })),
+      h("img", { src: a.mark, width: MARK.width, height: MARK.height, style: at({ left: MARK.left, top: MARK.top }) }),
+      words,
+    ),
+  );
+}
+
+/** A performer's image as JPEG: the name (cut at 2 lines) and headline (at 3) beside the monogram circle. */
+export async function drawPerson(share: PersonShare): Promise<Buffer> {
+  const a = await assetsOnce();
+  const { name, size, headline } = share.words;
+  const words = h(
+    "div",
+    { style: at({ left: PAD, top: PAD, bottom: PAD, width: hostColumn(false), display: "flex", flexDirection: "column", justifyContent: "flex-end" }) },
+    h("div", { style: { ...(titleFont(name) === "Inverter" ? inv(size) : { ...dm, fontSize: size }), ...cut(PERSON_LINES), lineHeight: 1.04, wordBreak: "break-word" } }, name),
+    headline && h("div", { style: { ...dm, fontSize: 26, ...cut(HEADLINE_LINES), lineHeight: 1.3, color: MUTE, marginTop: 18 } }, headline),
+  );
+  return render(
+    h(
+      "div",
+      { style: { display: "flex", width: W, height: H, background: BG, color: INK, fontFamily: "DM Sans" } },
+      square(PH, null, share.monogram, at({ right: PAD, top: PAD }), true),
       h("img", { src: a.mark, width: MARK.width, height: MARK.height, style: at({ left: MARK.left, top: MARK.top }) }),
       words,
     ),

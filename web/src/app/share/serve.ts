@@ -1,10 +1,11 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { EventSlug, HostSlug, type PublicEvent, type PublicHost } from "@orbit/contract";
+import { EventSlug, HostSlug, type PublicEvent, type PublicHost, type PublicPerson } from "@orbit/contract";
 import sharp from "sharp";
+import { isId } from "../../session.ts";
 import { API_URL } from "../api.ts";
-import { drawEvent, drawHost } from "./draw.ts";
-import { CACHE, eventShare, hostShare, mediaPath, versionOf } from "./rules.ts";
+import { drawEvent, drawHost, drawPerson } from "./draw.ts";
+import { CACHE, eventShare, hostShare, mediaPath, personShare, versionOf } from "./rules.ts";
 
 // Answers /share/<kind>/<key>/<version>.jpg (plan NB25 WZ3; share/[...path]/route.ts passes the path in): reads what the
 // page reads, draws it, and says how long it may be kept. Kept apart from the route so share.test.ts runs it on Node.
@@ -66,7 +67,22 @@ export const host: Kind<ReturnType<typeof hostShare>> = {
   draw: drawHost,
 };
 
-export const KINDS: Record<string, Kind<unknown>> = { event, host };
+export const person: Kind<NonNullable<ReturnType<typeof personShare>>> = {
+  async read(id) {
+    if (!isId(id)) return "missing";
+    const p = await read<PublicPerson>(`/public/people/${id.toLowerCase()}`);
+    if (p === "missing") return "missing";
+    if (!p) return "failed";
+    const share = personShare(p);
+    // A name the fonts can't draw: the site's own image (Q1), as the page names.
+    if (!share) return "default";
+    if (p.id !== id) return { moved: share.path };
+    return { share, path: share.path, pictures: [] };
+  },
+  draw: (share) => drawPerson(share),
+};
+
+export const KINDS: Record<string, Kind<unknown>> = { event, host, person };
 
 // The site's own image, app/opengraph-image.png, as JPEG once: every answer here is a .jpg.
 let site: Promise<Buffer> | undefined;
