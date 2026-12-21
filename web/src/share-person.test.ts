@@ -29,9 +29,10 @@ test("the words, the monogram, the path and alt; no headline leaves the line out
   assert.equal(s.path.replace(/[0-9a-f]{10}\.jpg$/, "v.jpg"), `/share/person/${ID}/v.jpg`);
   assert.equal(s.alt, "Kabir Sen");
   assert.equal(personShare(person({ headline: "" }))!.words.headline, null);
-  assert.equal(personShare(person({ headline: "హైదరాబాద్ కళాకారుడు" }))!.words.headline, null);
-  // A name the fonts can't draw: none, so the page keeps the site's image.
-  assert.equal(personShare(person({ name: "కబీర్ సేన్" })), null);
+  assert.equal(personShare(person({ headline: "హైదరాబాద్ కళాకారుడు" }))!.words.headline, "హైదరాబాద్ కళాకారుడు");
+  assert.equal(personShare(person({ name: "కబీర్ సేన్" }))!.words.name, "కబీర్ సేన్");
+  // A name the fonts can't draw (Tamil): none, so the page keeps the site's image.
+  assert.equal(personShare(person({ name: "கபீர் சென்" })), null);
 });
 
 test("the version changes with the name and headline, not the bio", () => {

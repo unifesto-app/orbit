@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import type { PublicEvent } from "@orbit/contract";
 import sharp from "sharp";
+import { cmap } from "./cmap.ts";
 import { drawEvent } from "./app/share/draw.ts";
 import { column, DRAWABLE, drawable, eventShare, INVERTER, pictureWidth, RESOLUTION, titleFont, titleLines, titleSize, venueLines } from "./app/share/rules.ts";
 
@@ -73,36 +74,13 @@ test("lines from people: only what the fonts draw", () => {
   assert.equal(drawable("a\u200Bb\u2060c\uFEFF"), "abc");
   assert.equal(drawable("Tickets €5"), null);
   assert.equal(drawable("Jam © 2026 ®"), "Jam © 2026 ®");
-  assert.equal(eventShare(ev({ title: "కామెడీ" })).words.title, null);
-  assert.equal(eventShare(ev({ place: { venue: "ది అటిక్", city: "Hyderabad" } })).words.where, null);
+  // Hindi and Telugu lines are kept for Pango (WZ7, share-indic.test.ts); other scripts are left out.
+  assert.equal(eventShare(ev({ title: "కామెడీ" })).words.title, "కామెడీ");
+  assert.equal(eventShare(ev({ place: { venue: "ది అటిక్", city: "Hyderabad" } })).words.where, "ది అటిక్, Hyderabad");
+  assert.equal(eventShare(ev({ title: "Пицца" })).words.title, null);
 });
 
 // Every character drawable() keeps, in runs short enough to stay on the image.
-// Code points a font maps to a glyph, from its cmap (formats 4 and 12).
-function cmap(file: string): Set<number> {
-  const b = readFileSync(path.join(process.cwd(), "..", "tokens", "fonts", file));
-  let off = 0;
-  for (let i = 0; i < b.readUInt16BE(4); i++) if (b.toString("latin1", 12 + i * 16, 16 + i * 16) === "cmap") off = b.readUInt32BE(20 + i * 16);
-  const set = new Set<number>();
-  for (let i = 0; i < b.readUInt16BE(off + 2); i++) {
-    const t = off + b.readUInt32BE(off + 8 + i * 8);
-    if (b.readUInt16BE(t) === 4) {
-      const n = b.readUInt16BE(t + 6) / 2;
-      const [ends, starts, deltas, ranges] = [t + 14, t + 16 + n * 2, t + 16 + n * 4, t + 16 + n * 6];
-      for (let s = 0; s < n; s++) {
-        const [end, start, delta, range] = [b.readUInt16BE(ends + s * 2), b.readUInt16BE(starts + s * 2), b.readInt16BE(deltas + s * 2), b.readUInt16BE(ranges + s * 2)];
-        for (let c = start; c <= end && c !== 0xffff; c++) {
-          const g = range ? b.readUInt16BE(ranges + s * 2 + range + (c - start) * 2) : c;
-          if (g && (g + delta) & 0xffff) set.add(c);
-        }
-      }
-    } else if (b.readUInt16BE(t) === 12) {
-      for (let g = 0; g < b.readUInt32BE(t + 12); g++) for (let c = b.readUInt32BE(t + 16 + g * 12); c <= b.readUInt32BE(t + 20 + g * 12); c++) set.add(c);
-    }
-  }
-  return set;
-}
-
 test("the character lists match the fonts", () => {
   const [inverter, dm, resolution] = [cmap("Inverter-Bold.otf"), cmap("DMSans-Medium.ttf"), cmap("Resolution.otf")];
   for (let c = 0; c <= 0xffff; c++) {

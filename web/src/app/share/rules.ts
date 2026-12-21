@@ -46,13 +46,75 @@ const PICTURE = /[\p{Extended_Pictographic}\uFE00-\uFE0F\u200D\u20E3\u{1F3FB}-\u
  * would mislead ("€5" without the €), or if nothing is. */
 export function drawable(s: string): string | null {
   let out = "";
-  for (const ch of s.normalize("NFC").replace(/[0-9#*]\uFE0F?\u20E3/gu, " ")) {
+  for (const ch of chars(s)) {
     if (DRAWABLE.test(ch)) out += ch;
     else if (PICTURE.test(ch)) out += " ";
     else if (/[\p{L}\p{M}\p{N}\p{Sc}]/u.test(ch)) return null;
     else if (!/\p{Cf}/u.test(ch)) out += " ";
   }
-  return out.replace(/\s+/g, " ").replace(/ ([,;:])/g, "$1").replace(/^[\s,;:]+|[\s,;:]+$/g, "") || null;
+  return tidy(out);
+}
+
+const chars = (s: string) => s.normalize("NFC").replace(/[0-9#*]\uFE0F?\u20E3/gu, " ");
+const tidy = (s: string) => s.replace(/\s+/g, " ").replace(/ ([,;:])/g, "$1").replace(/^[\s,;:]+|[\s,;:]+$/g, "") || null;
+
+// Hindi and Telugu lines (plan NB25 WZ7, Q1 (a)). next/og can't shape either script, so Pango draws them (pango.ts):
+// their letters in Noto Sans Devanagari or Telugu Bold, Latin words among them in DM Sans, as neither Noto has Latin
+// letters. What each Noto draws of its own block, and what all three share (share.test.ts checks them).
+export const DEVANAGARI = /^[\u0900-\u097F]$/u;
+export const TELUGU =
+  /^[\u0C00-\u0C0C\u0C0E-\u0C10\u0C12-\u0C28\u0C2A-\u0C39\u0C3C-\u0C44\u0C46-\u0C48\u0C4A-\u0C4D\u0C55\u0C56\u0C58-\u0C5A\u0C5D\u0C60-\u0C63\u0C66-\u0C6F\u0C77-\u0C7F]$/u;
+export const COMMON = /^[\x20-\x23\x25\x27-\x3F\x5B-\x5F\x7B-\x7E\xA0\xD7\xF7\u2013\u2014\u2018\u2019\u201C\u201D\u2026\u20B9]$/u;
+const JOINER = /^[\u200C\u200D]$/u; // ZWNJ and ZWJ: part of how some words are spelled in both scripts
+
+export type Script = "deva" | "telu";
+
+/** Which Noto a line is set in: the script most of its Hindi or Telugu letters are in. Null for a line with neither,
+ * which next/og draws. */
+export function scriptOf(line: string): Script | null {
+  let deva = 0, telu = 0;
+  for (const ch of line) {
+    if (!/\p{L}/u.test(ch)) continue;
+    if (DEVANAGARI.test(ch)) deva++;
+    else if (TELUGU.test(ch)) telu++;
+  }
+  return deva + telu === 0 ? null : deva > telu ? "deva" : "telu";
+}
+
+/** A line with Hindi or Telugu in it, as Pango can draw it: as drawable(), but keeping both scripts and the joiners
+ * inside their words. Null without either script, or with a letter, number or currency sign none of the fonts has. */
+export function indic(s: string): string | null {
+  let out = "";
+  for (const ch of chars(s)) {
+    if (DEVANAGARI.test(ch) || TELUGU.test(ch) || DRAWABLE.test(ch)) out += ch;
+    else if (JOINER.test(ch) && /[\u0900-\u097F\u0C00-\u0C7F]$/u.test(out)) out += ch;
+    else if (PICTURE.test(ch)) out += " ";
+    else if (/[\p{L}\p{M}\p{N}\p{Sc}]/u.test(ch)) return null;
+    else if (!/\p{Cf}/u.test(ch)) out += " ";
+  }
+  const line = tidy(out);
+  return line && scriptOf(line) ? line : null;
+}
+
+/** A line from people as the image draws it: by next/og, else by Pango; null when neither can. */
+export const drawn = (s: string) => drawable(s) ?? indic(s);
+
+export type Font = "dm" | Script;
+
+/** The face for the Latin words in a Hindi or Telugu title: Inverter when it has all of them, as titleFont(). */
+export const latinFace = (line: string) => (runs(line).every(([f, s]) => f !== "dm" || titleFont(s) === "Inverter") ? "inv" : "dm");
+
+/** A Hindi or Telugu line in runs by font: each script in its Noto, Latin in DM Sans ("dm"), and spaces, digits and
+ * punctuation (which all three have) in the run they're in, or in `first`'s Noto at the start. */
+export function runs(line: string, first: Script = scriptOf(line) ?? "telu"): [Font, string][] {
+  const out: [Font, string][] = [];
+  for (const ch of line) {
+    const own: Font | null = DEVANAGARI.test(ch) ? "deva" : TELUGU.test(ch) ? "telu" : COMMON.test(ch) || JOINER.test(ch) ? null : "dm";
+    const last = out.at(-1);
+    if (last && (!own || own === last[0])) last[1] += ch;
+    else out.push([own ?? first, ch]);
+  }
+  return out;
 }
 
 /** The title's font: Inverter when it has every character, else DM Sans for the whole title. */
@@ -98,9 +160,9 @@ export type EventShare = {
 
 export function eventShare(e: PublicEvent): EventShare {
   const words = {
-    title: drawable(e.title),
+    title: drawn(e.title),
     when: when(e.startsAt),
-    where: e.place ? drawable(`${e.place.venue}, ${e.place.city}`) : "Online",
+    where: e.place ? drawn(`${e.place.venue}, ${e.place.city}`) : "Online",
     price: priceWords(e.tiers),
   };
   const picture = e.wide ? { url: e.wide, ratio: "4:3" as const } : e.poster ? { url: e.poster, ratio: "3:4" as const } : null;
@@ -154,9 +216,14 @@ export type HostShare = {
 };
 
 export function hostShare(h: PublicHost): HostShare {
-  const name = drawable(h.name);
-  // The size is the whole name's: a cut one is still a long one.
-  const words = { name: name && cutName(name), size: nameSize(name ?? ""), tick: h.verified, line: drawable(`${HOST_KINDS[h.kind]} · ${h.city}`) };
+  const name = drawn(h.name);
+  // The size is the whole name's: a cut one is still a long one. A Hindi or Telugu name is sized and cut as it's drawn.
+  const words = {
+    name: name && (scriptOf(name) ? name : cutName(name)),
+    size: nameSize(name ?? ""),
+    tick: h.verified,
+    line: drawn(`${HOST_KINDS[h.kind]} · ${h.city}`),
+  };
   const share = { words, logo: h.logo, banner: h.banner, monogram: monogram(h.name) };
   const version = createHash("sha256").update(JSON.stringify([DESIGN, share])).digest("hex").slice(0, 10);
   return { ...share, path: `/share/host/${h.slug}/${version}.jpg`, alt: h.name };
@@ -176,11 +243,11 @@ export const PERSON_LINES = 2, HEADLINE_LINES = 3;
 
 export type PersonShare = { words: { name: string; size: number; headline: string | null }; monogram: string | null; path: string; alt: string };
 
-/** Null when the name can't be drawn: the page keeps the site's image (Q1). */
+/** Null when the name can't be drawn (a script but Latin, Hindi and Telugu): the page keeps the site's image (Q1). */
 export function personShare(p: PublicPerson): PersonShare | null {
-  const name = drawable(p.name);
+  const name = drawn(p.name);
   if (!name) return null;
-  const share = { words: { name, size: personSize(name), headline: drawable(p.headline) }, monogram: monogram(p.name) };
+  const share = { words: { name, size: personSize(name), headline: drawn(p.headline) }, monogram: monogram(p.name) };
   const version = createHash("sha256").update(JSON.stringify([DESIGN, share])).digest("hex").slice(0, 10);
   return { ...share, path: `/share/person/${p.id}/${version}.jpg`, alt: p.name };
 }

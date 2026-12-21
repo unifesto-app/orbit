@@ -6,11 +6,12 @@ import { createElement as h, type CSSProperties, type ReactElement, type ReactNo
 import sharp from "sharp";
 import {
   BG, column, type EventShare, type ExploreShare, H, HEADLINE_LINES, hostColumn, type HostShare, INK, LILAC, LOGO, MUTE, PAD, PEARL, PERSON_LINES, type PersonShare, PH, pictureWidth,
-  PLUM, SLOT_GAP, SLOT_H, SLOT_W, TICK, titleFont, titleLines, titleSize, venueLines, W,
+  latinFace, PLUM, scriptOf, SLOT_GAP, SLOT_H, SLOT_W, TICK, titleFont, titleLines, titleSize, venueLines, W,
 } from "./rules.ts";
+import { type Block, block } from "./pango.ts";
 
 // Draws an event's link-preview image, 1200 × 630 JPEG, as the W-Z boards (wz.py). Satori lays it out: every element
-// with more than one child is display flex. next/og.js, not next/og: plain Node (the tests) can't resolve the latter.
+// with more than one child is display flex. A Hindi or Telugu line comes from Pango as pictures (pango.ts). next/og.js, not next/og: plain Node (the tests) can't resolve the latter.
 
 // Both run with cwd web/ (next start in the image, pnpm test here); the image has tokens/ and web/ but not docs/.
 const FONTS = path.join(process.cwd(), "..", "tokens", "fonts");
@@ -81,13 +82,22 @@ export async function drawEvent(share: EventShare, picture: Buffer | null): Prom
   const jpeg = ratio && (await jpegAt(picture!, pw, PH));
   const { title, when, where, price: p } = share.words;
   const size = title ? titleSize(title) : 56;
+  const width = column(ratio);
+  const [indicTitle, indicWhere] = await Promise.all([
+    title && scriptOf(title) ? block(title, { sizes: [56, 44, 36], width, max: 3, color: INK, latin: latinFace(title) }) : null,
+    where && scriptOf(where) ? block(where, { sizes: [24], width, max: 2, color: MUTE }) : null,
+  ]);
 
   const words = h(
     "div",
-    { style: at({ left: PAD, top: PAD, bottom: PAD, width: column(ratio), display: "flex", flexDirection: "column", justifyContent: "flex-end" }) },
-    title && h("div", { style: { ...(titleFont(title) === "Inverter" ? inv(size) : { ...dm, fontSize: size }), ...cut(titleLines(size)), lineHeight: 1.04, wordBreak: "break-word", marginBottom: 28 } }, title),
+    { style: at({ left: PAD, top: PAD, bottom: PAD, width, display: "flex", flexDirection: "column", justifyContent: "flex-end" }) },
+    indicTitle
+      ? lines(indicTitle, { marginBottom: below(indicTitle, 28) })
+      : title && h("div", { style: { ...(titleFont(title) === "Inverter" ? inv(size) : { ...dm, fontSize: size }), ...cut(titleLines(size)), lineHeight: 1.04, wordBreak: "break-word", marginBottom: 28 } }, title),
     h("div", { style: { ...inv(30), lineHeight: 1.2 } }, when),
-    where && h("div", { style: { ...dm, ...cut(venueLines(where)), lineHeight: 1.3, color: MUTE, marginTop: 8 } }, where),
+    indicWhere
+      ? lines(indicWhere, { marginTop: 8 })
+      : where && h("div", { style: { ...dm, ...cut(venueLines(where)), lineHeight: 1.3, color: MUTE, marginTop: 8 } }, where),
     p && price(p),
   );
   const frame = h(
@@ -106,6 +116,24 @@ export async function drawEvent(share: EventShare, picture: Buffer | null): Prom
 const TICK_SVG = `data:image/svg+xml;base64,${Buffer.from(
   `<svg xmlns="http://www.w3.org/2000/svg" width="${TICK}" height="${TICK}" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="${LILAC}"/><path d="m7.5 12.5 3 3 6-6.5" fill="none" stroke="${BG}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 ).toString("base64")}`;
+
+/** A Hindi or Telugu line's pictures (pango.ts), one under another; the last holds the tick when there is one. */
+function lines(b: Block, style: CSSProperties, tick = false): ReactNode {
+  const n = b.lines.length;
+  return h(
+    "div",
+    { style: { ...style, display: "flex", flexDirection: "column", alignItems: "flex-start" } },
+    ...b.lines.map((l, i) => {
+      const img = h("img", { key: i, src: l.src, width: l.width, height: l.height });
+      if (!tick || i < n - 1) return img;
+      return h("div", { key: i, style: { display: "flex", alignItems: "center" } }, img, h("img", { src: TICK_SVG, width: TICK, height: TICK, style: { marginLeft: Math.round(b.size * 0.2) } }));
+    }),
+  );
+}
+
+/** The gap under a Hindi or Telugu block that leaves `gap` under a Latin line's: its box reaches 0.52 em below the
+ * baseline, the title's 1.04 line about 0.24. */
+const below = (b: Block, gap: number) => Math.max(8, gap - Math.round(0.28 * b.size));
 
 /** A name in words that wrap, the last one held to the tick: Satori won't set an image inside a line of text, so each
  * word is its own box, a space (Inverter's 0.22 em) apart. */
@@ -147,12 +175,17 @@ export async function drawHost(share: HostShare, [logo, banner]: (Buffer | null)
   const small = !!wide;
   const mark = logo && share.logo ? await jpegAt(logo, small ? LOGO : PH, small ? LOGO : PH) : null;
   const { name: n, size, tick, line } = share.words;
+  const width = hostColumn(!!wide);
+  const [indicName, indicLine] = await Promise.all([
+    n && scriptOf(n) ? block(n, { sizes: [52, 44, 36], width, max: 3, color: INK, latin: latinFace(n), reserve: (s) => (tick ? TICK + Math.round(s * 0.2) : 0) }) : null,
+    line && scriptOf(line) ? block(line, { sizes: [24], width, max: 2, color: MUTE }) : null,
+  ]);
   const words = h(
     "div",
-    { style: at({ left: PAD, top: PAD, bottom: PAD, width: hostColumn(!!wide), display: "flex", flexDirection: "column", justifyContent: "flex-end" }) },
+    { style: at({ left: PAD, top: PAD, bottom: PAD, width, display: "flex", flexDirection: "column", justifyContent: "flex-end" }) },
     small && square(LOGO, mark, share.monogram),
-    n && name(n, size, tick, { marginTop: small ? 28 : 0 }),
-    line && h("div", { style: { ...dm, lineHeight: 1.3, color: MUTE, marginTop: 14 } }, line),
+    indicName ? lines(indicName, { marginTop: small ? 28 : 0 }, tick) : n && name(n, size, tick, { marginTop: small ? 28 : 0 }),
+    indicLine ? lines(indicLine, { marginTop: 14 }) : line && h("div", { style: { ...dm, lineHeight: 1.3, color: MUTE, marginTop: 14 } }, line),
   );
   return render(
     h(
@@ -171,11 +204,20 @@ export async function drawHost(share: HostShare, [logo, banner]: (Buffer | null)
 export async function drawPerson(share: PersonShare): Promise<Buffer> {
   const a = await assetsOnce();
   const { name, size, headline } = share.words;
+  const width = hostColumn(false);
+  const [indicName, indicHeadline] = await Promise.all([
+    scriptOf(name) ? block(name, { sizes: [72, 56, 44], width, max: PERSON_LINES, color: INK, latin: latinFace(name) }) : null,
+    headline && scriptOf(headline) ? block(headline, { sizes: [26], width, max: HEADLINE_LINES, color: MUTE }) : null,
+  ]);
   const words = h(
     "div",
-    { style: at({ left: PAD, top: PAD, bottom: PAD, width: hostColumn(false), display: "flex", flexDirection: "column", justifyContent: "flex-end" }) },
-    h("div", { style: { ...(titleFont(name) === "Inverter" ? inv(size) : { ...dm, fontSize: size }), ...cut(PERSON_LINES), lineHeight: 1.04, wordBreak: "break-word" } }, name),
-    headline && h("div", { style: { ...dm, fontSize: 26, ...cut(HEADLINE_LINES), lineHeight: 1.3, color: MUTE, marginTop: 18 } }, headline),
+    { style: at({ left: PAD, top: PAD, bottom: PAD, width, display: "flex", flexDirection: "column", justifyContent: "flex-end" }) },
+    indicName
+      ? lines(indicName, {})
+      : h("div", { style: { ...(titleFont(name) === "Inverter" ? inv(size) : { ...dm, fontSize: size }), ...cut(PERSON_LINES), lineHeight: 1.04, wordBreak: "break-word" } }, name),
+    indicHeadline
+      ? lines(indicHeadline, { marginTop: 18 })
+      : headline && h("div", { style: { ...dm, fontSize: 26, ...cut(HEADLINE_LINES), lineHeight: 1.3, color: MUTE, marginTop: 18 } }, headline),
   );
   return render(
     h(

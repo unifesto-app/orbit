@@ -40,7 +40,8 @@ test("the words, the monogram, the path and alt", () => {
   assert.equal(s.alt, "The Attic Collective");
   assert.equal(monogram("ది అటిక్"), null);
   assert.equal(monogram("🎭 Club"), "C");
-  assert.equal(hostShare(host({ name: "ది అటిక్" })).words.name, null);
+  assert.equal(hostShare(host({ name: "ది అటిక్" })).words.name, "ది అటిక్"); // drawn by Pango, sized and cut there
+  assert.equal(hostShare(host({ name: "Пицца" })).words.name, null);
   assert.deepEqual([hostColumn(true), hostColumn(false)], [349, 522]);
 });
 
