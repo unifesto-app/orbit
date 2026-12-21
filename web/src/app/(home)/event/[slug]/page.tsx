@@ -3,8 +3,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Art } from "../../../cards";
-import { dateParts, day, directions, festDays, oneDay, priceRange, runtime, timeUp, when } from "../../../format";
+import { dateParts, day, directions, festDays, oneDay, runtime, timeUp, when } from "../../../format";
 import { Icon, Verified } from "../../../icons";
+import { eventShare, priceWords } from "../../../share/rules";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import { Band } from "../../band";
 import { BuyBar, Disc, Down, Fact, Part } from "../../detail";
@@ -31,14 +32,12 @@ export async function generateMetadata({ params }: PageProps<"/event/[slug]">): 
   // The facts first, so a search result answers "when, where, how much" before the about (8 Dec 2026): "Comedy night,
   // Pune · Sat 13 Dec", then "Sat 13 Dec, 9 pm · The Venue, Pune · From ₹299. About…".
   const title = `${e.title}, ${e.place?.city ?? "Online"} · ${day(e.startsAt)}`;
-  const prices = e.tiers.map((t) => t.pricePaise);
-  const lo = Math.min(...prices);
-  const price = !prices.length ? null : prices.every((p) => p === 0) ? "Free" : lo === 0 ? priceRange(e.tiers) : `From ${formatPrice(lo)}`;
-  const facts = [when(e.startsAt), e.place ? `${e.place.venue}, ${e.place.city}` : "Online", price].filter(Boolean).join(" · ");
+  const facts = [when(e.startsAt), e.place ? `${e.place.venue}, ${e.place.city}` : "Online", priceWords(e.tiers)].filter(Boolean).join(" · ");
   const description = `${facts}. ${e.about ?? ""}`.replace(/\s+/g, " ").trim().slice(0, 160);
   const url = `/event/${e.slug}`;
-  const image = e.wide ?? e.poster;
-  const images = image ? [{ url: image, alt: e.title }] : OPEN_GRAPH.images;
+  // Its own card, drawn at /share/ (plan NB25 WZ3), with the same price words; a cancelled one has the site's (Q2).
+  const share = eventShare(e);
+  const images = e.status === "cancelled" ? OPEN_GRAPH.images : [{ url: share.path, width: 1200, height: 630, alt: share.alt }];
   return {
     title,
     description,

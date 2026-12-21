@@ -65,6 +65,29 @@ export function priceWords(tiers: PublicEvent["tiers"]): string | null {
   return prices.every((p) => p === 0) ? "Free" : lo === 0 ? priceRange(tiers) : `From ${formatPrice(lo)}`;
 }
 
+/** How long an answer at /share/… may be kept (plan NB25, Decision): a current address never changes, so a year; an
+ * old version in the address gets today's image for 5 minutes; a picture that couldn't be read gives the no-picture
+ * state for a minute; the site default, when the API can't be read in time, is not kept at all. */
+export const CACHE = {
+  current: "public, max-age=31536000, immutable",
+  old: "public, max-age=300",
+  noPicture: "public, max-age=60",
+  fallback: "no-store",
+} as const;
+
+/** The version an address names: the 10 hex characters before .jpg, or null if it isn't one. */
+export const versionOf = (file: string) => /^([0-9a-f]{10})\.jpg$/.exec(file)?.[1] ?? null;
+
+/** An upload's path on the API, or null for anything but one: the share route fetches only these. */
+export const mediaPath = (url: string): string | null => {
+  try {
+    const p = new URL(url).pathname;
+    return /^\/media\/(users|hosts|content|events)\/[0-9a-f-]{36}\/[\w-]{22}\.webp$/.test(p) ? p : null;
+  } catch {
+    return null;
+  }
+};
+
 export type EventShare = {
   words: { title: string | null; when: string; where: string | null; price: string | null };
   picture: { url: string; ratio: Ratio } | null;
