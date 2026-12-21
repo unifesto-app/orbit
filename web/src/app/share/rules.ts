@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { formatPrice, HOST_KINDS, type PublicEvent, type PublicHost, type PublicPerson } from "@orbit/contract";
+import { categories, type EventCard, formatPrice, HOST_KINDS, type PublicEvent, type PublicHost, type PublicPerson } from "@orbit/contract";
+import { cityNamed, type Params, seo } from "../(home)/explore/params.ts";
 import { initials, priceRange, when } from "../format.ts";
 
 // What an event's link-preview image says and where its parts go (plan NB25 WZ2; Take W-Z, 17 Dec 2026, drawn by
@@ -182,4 +183,47 @@ export function personShare(p: PublicPerson): PersonShare | null {
   const share = { words: { name, size: personSize(name), headline: drawable(p.headline) }, monogram: monogram(p.name) };
   const version = createHash("sha256").update(JSON.stringify([DESIGN, share])).digest("hex").slice(0, 10);
   return { ...share, path: `/share/person/${p.id}/${version}.jpg`, alt: p.name };
+}
+
+// Explore's (plan NB25 WZ6; boards WZExplore, WZExploreFew): the view's title over up to three of its events' pictures,
+// 4:3 each, sitting left. A category and a city make the view (as its canonical); words, a day or Free share its image.
+
+export const SLOTS = 3, SLOT_GAP = 24;
+export const SLOT_W = (W - 2 * PAD - (SLOTS - 1) * SLOT_GAP) / SLOTS; // 346.67
+export const SLOT_H = (SLOT_W * 3) / 4; // 260
+export const FILL = "#2A2342";
+// Only the API's own #rrggbb, as cards.tsx takes it.
+const tone = (c: string | null) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c : FILL);
+
+export type View = Pick<Params, "category" | "in">;
+/** The view a page's image is for: its category and city, the parts its canonical keeps. */
+export const viewOf = (p: Params): View => ({ ...(p.category && { category: p.category }), ...(p.in && { in: p.in }) });
+
+/** "comedy-in-hyderabad", "comedy", "in-new-delhi": the view in an address. */
+export const exploreKey = (v: View) => [v.category, v.in && `in-${v.in.toLowerCase().replaceAll(" ", "-")}`].filter(Boolean).join("-");
+
+/** The view an address names, or null when it isn't one (an unknown category or city, or neither). */
+export function viewNamed(key: string): View | null {
+  const c = categories.find((c) => key === c.slug || key.startsWith(`${c.slug}-in-`));
+  const rest = c ? key.slice(c.slug.length) : `-${key}`;
+  if (!rest) return { category: c!.slug };
+  const city = rest.startsWith("-in-") ? cityNamed(rest.slice(4).replaceAll("-", " ")) : undefined;
+  return city ? { ...(c && { category: c.slug }), in: city } : null;
+}
+
+export type Slot = { url: string; ratio: Ratio; tone: string };
+export type ExploreShare = { title: string; slots: Slot[]; path: string; alt: string };
+
+/** The view's card from its events, in their order: the first three with a picture (Q3), the 4:3 before the poster.
+ * Null for plain /explore, or with no pictures: the site's own image. */
+export function exploreShare(v: View, events: EventCard[]): ExploreShare | null {
+  if (!v.category && !v.in) return null;
+  const slots = events
+    .filter((e) => e.status !== "cancelled" && (e.wide || e.poster))
+    .slice(0, SLOTS)
+    .map((e): Slot => ({ url: (e.wide ?? e.poster)!, ratio: e.wide ? "4:3" : "3:4", tone: tone(e.tone) }));
+  if (!slots.length) return null;
+  const title = seo(v).title;
+  const version = createHash("sha256").update(JSON.stringify([DESIGN, title, slots])).digest("hex").slice(0, 10);
+  return { title, slots, path: `/share/explore/${exploreKey(v)}/${version}.jpg`, alt: title };
 }

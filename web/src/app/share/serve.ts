@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { EventSlug, HostSlug, type PublicEvent, type PublicHost, type PublicPerson } from "@orbit/contract";
+import { type EventCard, EventSlug, HostSlug, type PublicEvent, type PublicHost, type PublicPerson } from "@orbit/contract";
 import sharp from "sharp";
 import { isId } from "../../session.ts";
+import { query } from "../(home)/explore/params.ts";
 import { API_URL } from "../api.ts";
-import { drawEvent, drawHost, drawPerson } from "./draw.ts";
-import { CACHE, eventShare, hostShare, mediaPath, personShare, versionOf } from "./rules.ts";
+import { drawEvent, drawExplore, drawHost, drawPerson } from "./draw.ts";
+import { CACHE, eventShare, exploreShare, hostShare, mediaPath, personShare, versionOf, type View, viewNamed } from "./rules.ts";
 
 // Answers /share/<kind>/<key>/<version>.jpg (plan NB25 WZ3; share/[...path]/route.ts passes the path in): reads what the
 // page reads, draws it, and says how long it may be kept. Kept apart from the route so share.test.ts runs it on Node.
@@ -82,7 +83,24 @@ export const person: Kind<NonNullable<ReturnType<typeof personShare>>> = {
   draw: (share) => drawPerson(share),
 };
 
-export const KINDS: Record<string, Kind<unknown>> = { event, host, person };
+/** A view's events, as its page reads them: the search with a category, else the city's This weekend (explore/data.ts). */
+export const viewRead = (v: View) => (v.category ? `/public/search?${query(v)}` : `/public/search?when=weekend&in=${encodeURIComponent(v.in!)}`);
+
+export const explore: Kind<NonNullable<ReturnType<typeof exploreShare>>> = {
+  async read(key) {
+    const v = viewNamed(key);
+    if (!v) return "missing";
+    const r = await read<{ events?: EventCard[] }>(viewRead(v));
+    if (!r || r === "missing") return "failed";
+    // No pictures: the site's own image, as plain /explore has.
+    const share = exploreShare(v, r.events ?? []);
+    if (!share) return "default";
+    return { share, path: share.path, pictures: share.slots.map((s) => s.url) };
+  },
+  draw: drawExplore,
+};
+
+export const KINDS: Record<string, Kind<unknown>> = { event, host, person, explore };
 
 // The site's own image, app/opengraph-image.png, as JPEG once: every answer here is a .jpg.
 let site: Promise<Buffer> | undefined;

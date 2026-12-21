@@ -5,8 +5,8 @@ import { ImageResponse } from "next/og.js";
 import { createElement as h, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import sharp from "sharp";
 import {
-  BG, column, type EventShare, H, HEADLINE_LINES, hostColumn, type HostShare, INK, LILAC, LOGO, MUTE, PAD, PEARL, PERSON_LINES, type PersonShare, PH, pictureWidth,
-  PLUM, TICK, titleFont, titleLines, titleSize, venueLines, W,
+  BG, column, type EventShare, type ExploreShare, H, HEADLINE_LINES, hostColumn, type HostShare, INK, LILAC, LOGO, MUTE, PAD, PEARL, PERSON_LINES, type PersonShare, PH, pictureWidth,
+  PLUM, SLOT_GAP, SLOT_H, SLOT_W, TICK, titleFont, titleLines, titleSize, venueLines, W,
 } from "./rules.ts";
 
 // Draws an event's link-preview image, 1200 × 630 JPEG, as the W-Z boards (wz.py). Satori lays it out: every element
@@ -184,6 +184,32 @@ export async function drawPerson(share: PersonShare): Promise<Buffer> {
       square(PH, null, share.monogram, at({ right: PAD, top: PAD }), true),
       h("img", { src: a.mark, width: MARK.width, height: MARK.height, style: at({ left: MARK.left, top: MARK.top }) }),
       words,
+    ),
+  );
+}
+
+/** Explore's image as JPEG: the view's title over its slots, left to right. A slot whose picture is null (couldn't be
+ * read) is its colour alone, as a card is. Throws on bytes sharp can't read. */
+export async function drawExplore(share: ExploreShare, pictures: (Buffer | null)[]): Promise<Buffer> {
+  const a = await assetsOnce();
+  const slots = await Promise.all(
+    share.slots.map(async (slot, i) => {
+      const bytes = pictures[i];
+      const [w, ht] = slot.ratio === "4:3" ? [Math.round(SLOT_W), SLOT_H] : [Math.round((SLOT_H * 3) / 4), SLOT_H];
+      return h(
+        "div",
+        { key: i, style: { display: "flex", alignItems: "center", justifyContent: "center", width: SLOT_W, height: SLOT_H, borderRadius: 6, overflow: "hidden", background: slot.tone } },
+        bytes && h("img", { src: await jpegAt(bytes, w, ht), width: w, height: ht }),
+      );
+    }),
+  );
+  return render(
+    h(
+      "div",
+      { style: { display: "flex", width: W, height: H, background: BG, color: INK, fontFamily: "DM Sans" } },
+      h("img", { src: a.mark, width: MARK.width, height: MARK.height, style: at({ left: MARK.left, top: MARK.top }) }),
+      h("div", { style: at({ left: PAD, right: PAD, bottom: 360, display: "flex", ...inv(64), lineHeight: 1.04 }) }, share.title),
+      h("div", { style: at({ left: PAD, right: PAD, bottom: PAD, display: "flex", gap: SLOT_GAP }) }, ...slots),
     ),
   );
 }
