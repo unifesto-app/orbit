@@ -118,6 +118,8 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
         ? { subject: "Your request to host needs a change", line: `What to change: ${str(d.reason)}. Edit your request in ${partnerApp(d)} and send it again.` }
         : { subject: "Your request to host was declined", line: `Reason: ${str(d.reason)}.` },
   slotFreedAgain: (d) => ({ subject: `A slot at ${str(d.hostName)} is free again`, line: `${str(d.station)}, ${dayTime(d.start)}. Book it before someone else does.` }),
+  // The waitlist's alert (plan NB26 WL2): everyone on it hears, so no count.
+  waitlistSeatsFree: (d) => ({ subject: `Tickets for ${str(d.title)} are free again`, line: `Tickets for ${str(d.title)} are free again. First to pay gets them.` }),
   slotBooked: (d) => ({ subject: `New booking at ${str(d.hostName)}`, line: `${str(d.count)} × ${str(d.station)}, ${dayTime(d.start)}.` }),
   slotCancelled: (d) => ({ subject: `Booking cancelled at ${str(d.hostName)}`, line: `${str(d.count)} × ${str(d.station)}, ${dayTime(d.start)}.` }),
   // Paying (payments/routes.ts): `reason` is the check that failed when the money landed.
@@ -262,6 +264,7 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   bankChecked: { ...H, state: ["verified"], ...R },
   feeChange: { ...H, plan: ["5+0"], feeIncluded: [false] },
   slotReleased: { ...H, start: [SOON, dayTime] },
+  waitlistSeatsFree: T,
   slotConfirmed: { ...H, station: ["5-a-side"], start: [SOON, dayTime], code: ["K7QX2M4P"] },
   hostAnnouncement: { ...H, ...T, text: ["Doors open at 6:30, half an hour early."] },
   eventTomorrow: { ...T, startsAt: [SOON, time] },
@@ -355,6 +358,7 @@ export const words = (kind: string, d: Data): Words => WORDS[kind as NoticeKind]
 const WHY = "You’re getting this because it’s about your Orbit account. Account and security emails can’t be switched off.";
 const WHY_STAFF = "You’re getting this because you hold staff access on Orbit.";
 const WHY_EVENT = "You’re getting this because you have a ticket for this event on Orbit.";
+const WHY_WAITLIST = "You’re getting this because you joined the waitlist for this event on Orbit.";
 
 // What each email switch's emails are about, to follow "emails about" (the app's switches,
 // app/src/app/account/notifications.tsx).
@@ -403,16 +407,22 @@ export function emailFor(kind: string, data: Data = {}, site = SITE, unsubscribe
   const subject = w?.subject ? filled(kind, w.subject, data) : code.subject;
   const line = w ? filled(kind, w.body, data) : (code.line ?? "");
   const group = KINDS[kind as NoticeKind]?.group;
+  const waitlist = kind === "waitlistSeatsFree";
   const why = unsubscribe
     ? `You’re getting this because emails about ${SWITCH_ABOUT[unsubscribe.s]} are on. Stop them: ${unsubscribe.link}`
     : group === "staff"
       ? WHY_STAFF
       : group === "events"
         ? WHY_EVENT
-        : WHY;
-  let html = frame({ subject, heading: subject, lead: esc(line), why }, site);
+        : waitlist
+          ? WHY_WAITLIST
+          : WHY;
+  // The waitlist's alert has one button, to book on the web (plan NB26 WL2).
+  const slug = typeof data.slug === "string" && data.slug ? data.slug : null;
+  const button = waitlist && slug ? { href: `${site}/event/${encodeURIComponent(slug)}/book`, label: "Book now" } : undefined;
+  let html = frame({ subject, heading: subject, lead: esc(line), button, why }, site);
   if (unsubscribe) html = html.replace(esc(unsubscribe.link), `<a class="t2" href="${esc(unsubscribe.link)}" style="color:inherit">${esc(unsubscribe.link)}</a>`);
-  const text = [subject, ...(line ? ["", line] : []), "", why, `Terms: ${site}/terms · Privacy: ${site}/privacy`, "© 2027 Unusual Studios Private Limited"].join("\n");
+  const text = [subject, ...(line ? ["", line] : []), ...(button ? ["", `${button.label}: ${button.href}`] : []), "", why, `Terms: ${site}/terms · Privacy: ${site}/privacy`, "© 2027 Unusual Studios Private Limited"].join("\n");
   const headers = unsubscribe && { "List-Unsubscribe": `<${unsubscribe.link}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
   return { subject, html, text, replyTo: CONTACT, ...(headers ? { headers } : {}) };
 }
@@ -436,6 +446,11 @@ export function opensFor(kind: NoticeKind, data: Data = {}) {
     case "slot": {
       const venue = id("venueId");
       return venue ? { to, venue } : null;
+    }
+    case "book": {
+      // The app's /book/<slug> (plan NB26 WL2).
+      const event = id("slug");
+      return event ? { to, event } : null;
     }
     case "host": {
       const host = id("hostId");

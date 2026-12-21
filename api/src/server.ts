@@ -10,6 +10,7 @@ import { memoryStore, redisStore } from "./auth/store.ts";
 import { sweepActivity } from "./analytics.ts";
 import { pruneApplications } from "./careers.ts";
 import { sweepSlotAlerts } from "./slots/alerts.ts";
+import { sweepWaitlist } from "./waitlist.ts";
 import { pruneVisits } from "./visits.ts";
 import { ways, type WaysConfig } from "./auth/ways.ts";
 import { connect, migrateDb } from "./db/index.ts";
@@ -254,6 +255,10 @@ setInterval(pruneCareers, 60 * 60 * 1000).unref();
 // "Hear if it frees up" (slots/alerts.ts): every minute, a push to whoever's slot fits again. ponytail: runs on each
 // instance; the conditional update sends each alert once.
 setInterval(() => sweepSlotAlerts(db, notify, Date.now()).catch((e) => console.error("[slot-alerts]", e)), 60_000).unref();
+
+// The waitlist for full events (waitlist.ts, plan NB26 WL2): every minute, an alert to everyone waiting once a seat frees.
+// Runs on each instance; the conditional update sends each alert once.
+setInterval(() => sweepWaitlist(db, notify, Date.now()).catch((e) => console.error("[waitlist]", e)), 60_000).unref();
 
 // SES bounces and complaints (email-hygiene.ts): SES notifies the SNS topic SES_SNS_TOPIC_ARN, whose HTTPS subscription
 // is <API_URL>/hooks/ses. Unset, the hook is off (404).

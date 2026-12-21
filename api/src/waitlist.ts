@@ -1,12 +1,12 @@
-import { and, asc, count, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { JoinWaitlist, MAX_WAITLISTS, type MyWaitlist, WAITLIST_CAP, WAITLIST_MAX, WAITLIST_MAX_AGED, type WaitlistJoined } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
 import { bookings, events, eventWaitlist, hosts, ticketTypes } from "./db/schema.ts";
 import { seatsTaken } from "./bookings.ts";
 import { openable } from "./events/public.ts";
-import { type SaleTier, waitlistShut } from "./events/rules.ts";
-import { fail, invalid, isUuid, parse, signedIn, type Env, type Tx } from "./http.ts";
+import { type SaleTier, salesClosed, seatFree, soldOut, waitlistShut } from "./events/rules.ts";
+import { fail, invalid, isUuid, type Notify, parse, signedIn, type Env, type Tx } from "./http.ts";
 import { reachOf } from "./notifications.ts";
 import { mine } from "./saves.ts";
 
@@ -125,4 +125,64 @@ export async function waitlistOf(q: Db | Tx, eventId: string) {
     .from(eventWaitlist)
     .where(eq(eventWaitlist.eventId, eventId));
   return { people: r!.people, tickets: r!.tickets };
+}
+
+const DAY = 86_400_000;
+const IST = 330 * 60_000; // India time, fixed UTC+5:30
+
+// They now hold a ticket for the row's event (any type, confirmed).
+const holds = sql`exists (select 1 from ${bookings} where ${bookings.userId} = ${eventWaitlist.userId} and ${bookings.eventId} = ${eventWaitlist.eventId} and ${bookings.status} = 'confirmed')`;
+
+/**
+ * The waitlist's sweep (plan NB26 WL2), every minute beside the slot alerts (server.ts). No hook on the paths that free a
+ * seat (a holder's cancel of a free ticket, an approved refund ask, a staff refund or booking cancel, account deletion)
+ * or add one (a host's seats or ticket type): it reads the seat rule (events/rules.ts) again each minute.
+ * - Off the list: rows of events that have started or been cancelled, and of people who now hold a ticket.
+ * - Seats free on a ticket type on sale: each armed row not alerted for the event this India day is alerted once,
+ *   everyone at once (no count). Its conditional update (still armed) sends it once, so two sweeps at once send one,
+ *   and the notify key (the event and the India day) makes a second send a no-op anyway.
+ * - Full again: every row is armed again, so the next freeing alerts. Seats staying free never alert twice.
+ * No alert for a cancelled event, one that has started, closed sales, or an event that can't be opened. One alert
+ * failing is logged and never stops the rest (it's tried again next minute).
+ */
+export async function sweepWaitlist(db: Db, notify: Notify, now: number) {
+  const at = new Date(now);
+  await db.delete(eventWaitlist).where(inArray(eventWaitlist.eventId, db.select({ id: events.id }).from(events).where(or(eq(events.status, "cancelled"), lte(events.startsAt, at)))));
+  await db.delete(eventWaitlist).where(holds);
+  const waited = await db
+    .select({ id: events.id, slug: events.slug, title: events.title, status: events.status, startsAt: events.startsAt })
+    .from(events)
+    .innerJoin(hosts, eq(hosts.id, events.hostId))
+    .where(and(inArray(events.id, db.selectDistinct({ id: eventWaitlist.eventId }).from(eventWaitlist)), openable));
+  if (!waited.length) return;
+  const tiers = await saleTiers(db, waited.map((e) => e.id));
+  const today = Math.floor((now + IST) / DAY) * DAY - IST; // this India day's midnight
+  const day = new Date(today + IST).toISOString().slice(0, 10);
+  const notToday = or(isNull(eventWaitlist.alertedAt), lt(eventWaitlist.alertedAt, new Date(today)));
+  for (const e of waited) {
+    const sale = tiers.get(e.id)!;
+    if (e.status !== "published" || !e.startsAt || e.startsAt <= at || salesClosed(sale, now)) continue;
+    if (soldOut(sale, now)) {
+      await db.update(eventWaitlist).set({ armed: true }).where(and(eq(eventWaitlist.eventId, e.id), eq(eventWaitlist.armed, false)));
+      continue;
+    }
+    if (!seatFree(sale, now)) continue;
+    const due = await db.select({ id: eventWaitlist.id, userId: eventWaitlist.userId }).from(eventWaitlist).where(and(eq(eventWaitlist.eventId, e.id), eq(eventWaitlist.armed, true), notToday));
+    for (const w of due) {
+      try {
+        await db.transaction(async (tx) => {
+          const [sent] = await tx
+            .update(eventWaitlist)
+            .set({ armed: false, alertedAt: at })
+            .where(and(eq(eventWaitlist.id, w.id), eq(eventWaitlist.armed, true), notToday, sql`not ${holds}`))
+            .returning({ id: eventWaitlist.id });
+          if (!sent) return;
+          // The slug opens Book in the app and on the web; the id is the event's for the record.
+          await notify({ to: { userId: w.userId }, kind: "waitlistSeatsFree", data: { eventId: e.id, slug: e.slug, title: e.title }, key: `${e.id}:${day}` }, tx);
+        });
+      } catch (err) {
+        console.error(`[waitlist] ${w.id}`, err);
+      }
+    }
+  }
 }

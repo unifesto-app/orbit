@@ -51,7 +51,8 @@ export type KindDef = {
   switch: PushSwitch | null; // the person's switch that governs it; null for Must kinds
 };
 
-export type Target = "security" | "help" | "refunds" | "request" | "ticket" | "refund" | "event" | "room" | "slot" | "host" | "today"; // today: Play Partner's Today
+// today: Play Partner's Today; book: an event's Book screen, by its slug (the waitlist's alert, plan NB26 WL2).
+export type Target = "security" | "help" | "refunds" | "request" | "ticket" | "refund" | "event" | "book" | "room" | "slot" | "host" | "today";
 
 // Where a kind opens when the catalog doesn't say: a booking its ticket (a refund its refund), an event you hold a
 // ticket for the ticket (inRoom its room, Thanks the event page, for Loved it), a followed host's or nearby event its
@@ -153,7 +154,9 @@ export const KINDS = {
   leadHandover: book("normal", "PIe"),
   ticketPassed: book("must", "PIE"),
   ticketMoveConfirm: book("must", "PIE"),
-  waitlistSeatsFree: book("normal", "PIe"),
+  // Seats free on an event you're waiting for (plan NB26 WL2): opens Book by the event's slug; the email only when the
+  // push can't land, though tickets has no email switch (notifications.ts).
+  waitlistSeatsFree: k("booking", "normal", "PIe", "orbit", "ticket", ["title"], "book"),
   slotFreedAgain: slot("normal", "PI", ["hostName", "station", "start"]),
   slotCancelledByVenue: slot("must", "PIE"),
   slotReleased: slot("must", "PIE", ["hostName", "start"]),

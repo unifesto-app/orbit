@@ -401,6 +401,7 @@ const SAMPLES: Partial<Record<NoticeKind, Record<string, unknown>>> = {
   slotReleased: { claimId: "c", hostId: "h", hostName: "Turf 9", start: "2026-11-26T12:30:00.000Z" },
   slotConfirmed: { claimId: "c", hostId: "h", hostName: "Turf 9", station: "5-a-side", start: "2026-11-26T12:30:00.000Z", count: 1, code: "K7QX2M4P" },
   slotFreedAgain: { alertId: "a", hostId: "h", venueId: "h", hostName: "Turf 9", station: "5-a-side", start: "2026-11-26T12:30:00.000Z" },
+  waitlistSeatsFree: { eventId: "e", slug: "open-mic-night-k7qx2m", title: "Open Mic Night" },
   slotBooked: { claimId: "c", hostId: "h", hostName: "Turf 9", station: "5-a-side", start: "2026-11-26T12:30:00.000Z", count: 1 },
   slotCancelled: { claimId: "c", hostId: "h", hostName: "Turf 9", station: "5-a-side", start: "2026-11-26T12:30:00.000Z", count: 1 },
   staffGrantAdded: { userId: "u", roles: ["Support", "Finance"], reason: "New hire", by: "b", startsAt: null, grants: ["g"] },
@@ -457,6 +458,24 @@ test("wording: eventCancelled names the reason with one stop, and the money only
     assert.deepEqual(pushFor("eventCancelled", d), { title: "Jam Circle", body: line, opens: { to: "ticket", event: "e" } });
   }
   assert.equal(inboxFor("eventCancelled", { eventId: "e", title: "Open Mic Night", reason: "Rain" }).fromName, "Orbit");
+});
+
+test("wording: the waitlist's alert names the event, opens Book by its slug, and its email has one button to book (plan NB26 WL2)", () => {
+  const d = SAMPLES.waitlistSeatsFree!;
+  const line = "Tickets for Open Mic Night are free again. First to pay gets them.";
+  const book = { to: "book", event: "open-mic-night-k7qx2m" };
+  assert.deepEqual(opensFor("waitlistSeatsFree", d), book);
+  assert.equal(opensFor("waitlistSeatsFree", { eventId: "e" }), null); // no slug, nothing to open
+  assert.deepEqual(inboxFor("waitlistSeatsFree", d), { text: line, fromName: "Orbit", opens: book });
+  assert.deepEqual(pushFor("waitlistSeatsFree", d), { title: "Orbit", body: line, opens: book });
+  const e = emailFor("waitlistSeatsFree", d);
+  assert.equal(e.subject, "Tickets for Open Mic Night are free again");
+  assert.ok(e.text.includes(line) && e.text.includes("Book now: https://heyorbit.in/event/open-mic-night-k7qx2m/book"), e.text);
+  assert.match(e.text, /joined the waitlist for this event/);
+  assert.equal(e.html.match(/<a class="t1 b1" href="([^"]+)"/g)?.length, 1); // one button
+  assert.ok(e.html.includes('href="https://heyorbit.in/event/open-mic-night-k7qx2m/book"'));
+  assert.equal("headers" in e, false); // no email switch, so no unsubscribe link
+  assert.equal(emailFor("waitlistSeatsFree", { title: "Open Mic Night" }).html.includes("/book"), false); // no slug, no button
 });
 
 test("wording: teamRoleStarted names the role", () => {
@@ -586,6 +605,7 @@ test("inbox rows open the app's screen with the id from the data, or nothing wit
   assert.deepEqual(opensFor("inRoomAsk", { eventId: e }), { to: "room", event: e });
   assert.deepEqual(opensFor("thanksForComing", { eventId: e }), { to: "event", event: e });
   assert.deepEqual(opensFor("slotFreedAgain", { venueId: "v" }), { to: "slot", venue: "v" });
+  assert.deepEqual(opensFor("waitlistSeatsFree", { eventId: e, slug: "open-mic-night-k7qx2m" }), { to: "book", event: "open-mic-night-k7qx2m" }); // by its slug
   assert.deepEqual(opensFor("teamInvite", { hostId: "h" }), { to: "host", host: "h" });
   assert.deepEqual(opensFor("signInMethodChanged", {}), { to: "security" });
   assert.equal(opensFor("hostAnnouncement", {}), null);
@@ -596,7 +616,7 @@ test("inbox rows open the app's screen with the id from the data, or nothing wit
   // Every target names one the app knows. Another app's inbox only gets the account targets (security, help, refunds,
   // request), never a people-app screen (an email-only kind has no inbox at all).
   const account = ["security", "help", "refunds", "request"];
-  const known = [...account, "ticket", "refund", "event", "room", "slot", "host", "today"];
+  const known = [...account, "ticket", "refund", "event", "book", "room", "slot", "host", "today"]; // book: the app's /book/<slug>
   for (const [kind, def] of Object.entries(KINDS))
     if (def.opens)
       assert.ok(known.includes(def.opens) && (def.app === "orbit" || !def.inbox || account.includes(def.opens) || (def.app === "station" && def.opens === "today")), kind);
@@ -732,6 +752,46 @@ test("fallback: no device emails at once; with two devices, only once the second
   assert.equal((await emails(b.me.id)).length, 1);
 });
 
+test("fallback: the waitlist's alert emails only when its push can't land, though tickets has no email switch (plan NB26 WL2)", async () => {
+  const kind = "waitlistSeatsFree";
+  const data = SAMPLES.waitlistSeatsFree;
+  const emails = async (userId: string) => (await rows(kind)).filter((d) => d.userId === userId && d.channel === "email");
+  // No device: the email queues at once and goes, with its button.
+  const a = await join(true);
+  await t.notify({ to: { userId: a.me.id }, kind, data, key: "e:2026-12-21" });
+  assert.equal((await pushRows(a.me.id, kind))[0]!.reason, "noDevice");
+  assert.deepEqual((await emails(a.me.id)).map((d) => [d.status, d.reason]), [["queued", null]]);
+  assert.deepEqual((await inbox(a.me.id)).map((i) => i.opens), [{ to: "book", event: "open-mic-night-k7qx2m" }]);
+  await t.deliver();
+  const sent = mailed.find((m) => m.to === a.email)!;
+  assert.equal(sent.subject, "Tickets for Open Mic Night are free again");
+  assert.ok(sent.html.includes('href="https://heyorbit.in/event/open-mic-night-k7qx2m/book"'));
+  // The same key again: nothing new.
+  await t.notify({ to: { userId: a.me.id }, kind, data, key: "e:2026-12-21" });
+  assert.equal((await emails(a.me.id)).length, 1);
+
+  // A live device: the push goes and no email.
+  const b = await join(true);
+  await addDevice(b.access);
+  await t.notify({ to: { userId: b.me.id }, kind, data });
+  assert.equal((await pushRows(b.me.id, kind))[0]!.status, "queued");
+  assert.equal((await emails(b.me.id)).length, 0);
+  const { push, got } = fakePush();
+  await t.deliver(push);
+  assert.deepEqual(got.find((x) => x.m.body.startsWith("Tickets for"))?.m.data.opens, { to: "book", event: "open-mic-night-k7qx2m" });
+  assert.equal((await emails(b.me.id)).length, 0);
+
+  // Push switched off (for tickets): the email instead.
+  assert.equal((await t.call("PUT", "/me/notification-settings", { switches: { "push.tickets": false } }, b.access)).status, 200);
+  await t.notify({ to: { userId: b.me.id }, kind, data });
+  assert.deepEqual((await emails(b.me.id)).map((d) => d.status), ["queued"]);
+
+  // No proved email and no device: the inbox item only.
+  const c = await join();
+  await t.notify({ to: { userId: c.me.id }, kind, data });
+  assert.deepEqual((await emails(c.me.id)).map((d) => d.reason), ["noEmail"]);
+  assert.equal((await inbox(c.me.id)).length, 1);
+});
 
 // A second sign-in for the same account, with its own device; returns its access token.
 const secondDevice = async (a: A, platform: "ios" | "android" = "android") => {

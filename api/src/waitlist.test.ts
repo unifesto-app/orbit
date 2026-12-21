@@ -5,13 +5,33 @@ import { and, eq } from "drizzle-orm";
 import { MAX_WAITLISTS, type MyWaitlist, NO_REACH, WAITLIST_CAP } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { testApp } from "./testkit.ts";
-import { bookings, emailSuppressions, events, eventWaitlist, hosts, ticketTypes, users } from "./db/schema.ts";
+import { bookings, deliveries, emailSuppressions, events, eventWaitlist, hosts, inboxItems, payments, staffGrants, ticketTypes, users } from "./db/schema.ts";
+import type { Notify } from "./http.ts";
+import { razorpay, type RzRefund } from "./payments/razorpay.ts";
+import { sweepWaitlist } from "./waitlist.ts";
 
 // The waitlist for full events (plan NB26): joining, leaving, the refusals and caps, how the alert would reach you, and
-// account deletion (WL1).
+// account deletion (WL1); the sweep's alert, once per freeing and once a day, for every way a seat frees (WL2).
+// Razorpay is a fake fetch that takes refunds, for the paid ways (as in payments/refund-requests.test.ts).
+
+const refunded: RzRefund[] = [];
+const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
+  const path = new URL(String(url)).pathname.replace(/^\/v1/, "");
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const body = init?.body ? JSON.parse(String(init.body)) : null;
+  let m = path.match(/^\/payments\/([^/]+)\/refunds$/);
+  if (m) return json({ items: refunded.filter((r) => r.payment_id === m![1]) });
+  m = path.match(/^\/payments\/([^/]+)\/refund$/);
+  if (m && init?.method === "POST") {
+    const r: RzRefund = { id: `rfnd_${refunded.length + 1}`, payment_id: m[1]!, amount: body.amount, status: "pending", receipt: body.receipt, notes: body.notes };
+    refunded.push(r);
+    return json(r);
+  }
+  return json({ error: { code: "NOT_FOUND" } }, 404);
+}) as typeof fetch;
 
 let t: Awaited<ReturnType<typeof testApp>>;
-before(async () => (t = await testApp()));
+before(async () => (t = await testApp({ razorpay: razorpay({ keyId: "rzp_test_abc", keySecret: "key-secret-for-tests", webhookSecret: "hook-secret-for-tests", fetch: fakeFetch }) })));
 after(() => t.close());
 
 const HOUR = 3600_000, DAY = 24 * HOUR;
@@ -222,4 +242,259 @@ test("account deletion takes them off every waitlist", async () => {
   await runDeletions(t.db, t.notify, t.now());
   assert.equal((await t.db.select().from(eventWaitlist).where(eq(eventWaitlist.userId, a.me.id))).length, 0);
   assert.deepEqual((await t.db.select().from(eventWaitlist).where(eq(eventWaitlist.userId, b.me.id))).map((r) => r.eventId).sort(), [e1.id, e2.id].sort());
+});
+
+// ---------- The sweep (WL2) ----------
+
+const IST = 330 * 60_000, MIN = 60_000;
+const sweep = (notify: Notify = t.notify) => sweepWaitlist(t.db, notify, t.now());
+// How many seats-free alerts `u` has had.
+const heard = (u: P) => t.notices.filter((x) => x.kind === "waitlistSeatsFree" && "userId" in x.to && x.to.userId === u.me.id).length;
+// `k` new people on `e`'s waitlist.
+const waiting = async (e: E, k = 2) => {
+  const ws: P[] = [];
+  for (let i = 0; i < k; i++) {
+    const w = await join();
+    assert.equal((await put(w, e)).status, 201);
+    ws.push(w);
+  }
+  return ws;
+};
+// Seats taken, then freed by `free`: nobody hears while it's full, then each hears once, however often it sweeps.
+const frees = async (what: string, ws: P[], free: () => Promise<unknown>) => {
+  await sweep();
+  for (const w of ws) assert.equal(heard(w), 0, `${what}: full`);
+  await free();
+  await sweep();
+  await sweep();
+  for (const w of ws) assert.equal(heard(w), 1, what);
+};
+// A paid ticket of `u`'s (2 at ₹1,200, 3+2 on top), as settling leaves it: the booking and its paid payment.
+let pn = 0;
+const paid = async (e: E, u: P) => {
+  const b = await seat(e, 2, { u });
+  const [p] = await t.db
+    .insert(payments)
+    .values({
+      kind: "ticket", userId: u.me.id, hostId: e.hostId, eventId: e.id, ticketTypeId: e.tier, quantity: 2, unitPricePaise: 120_000, plan: "3+2", buyerFeeBps: 300, buyerFeePaise: 7_200,
+      commissionBps: 200, commissionPaise: 4_800, feeIncluded: false, amountPaise: 247_200, razorpayOrderId: `order_wl_${++pn}`, razorpayPaymentId: `pay_wl_${pn}`, status: "paid",
+      bookingId: b.id, createdAt: new Date(t.now()), updatedAt: new Date(t.now()),
+    })
+    .returning();
+  return { b, p: p! };
+};
+const PAID = { tier: { pricePaise: 120_000 } };
+// Noon in India, so a test's ticks stay inside one India day until it turns one on purpose.
+const noon = () => t.tick(((12 * HOUR - ((t.now() + IST) % DAY)) + DAY) % DAY);
+
+test("each way a seat frees, and a host's new seats, alerts everyone waiting once", async () => {
+  noon();
+  const host = await join(), staff = await join();
+  await t.db.insert(staffGrants).values({ userId: staff.me.id, roleId: t.roles.money, addedBy: staff.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+
+  // The holder cancels their free ticket.
+  let holder = await join();
+  let e = await event(host);
+  const free = await seat(e, 2, { u: holder });
+  await frees("holder's cancel", await waiting(e), async () => assert.equal((await as(holder)("POST", `/me/tickets/${free.id}/cancel`)).status, 200));
+
+  // The host approves a refund ask.
+  holder = await join();
+  e = await event(host, PAID);
+  const asked = await paid(e, holder);
+  await frees("refund ask approved", await waiting(e), async () => {
+    assert.equal((await as(holder)("POST", `/me/tickets/${asked.b.id}/refund-request`, { reason: "I can't make it that day" })).status, 201);
+    const [ask] = (await as(host)("GET", `/hosts/${e.hostId}/refund-requests`)).body as { id: string; bookingId: string }[];
+    const r = await as(host)("POST", `/hosts/${e.hostId}/refund-requests/${ask!.id}/approve`, {});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  });
+
+  // Staff refund everything left on the payment.
+  holder = await join();
+  e = await event(host, PAID);
+  const all = await paid(e, holder);
+  await frees("staff refund of everything", await waiting(e), async () => {
+    const r = await as(staff)("POST", `/galaxy/money/payments/${all.p.id}/refund`, { amountPaise: all.p.amountPaise, reason: "Seat was broken" });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+  });
+
+  // Staff cancel the booking.
+  holder = await join();
+  e = await event(host);
+  const cancel = await seat(e, 2, { u: holder });
+  await frees("staff booking cancel", await waiting(e), async () =>
+    assert.equal((await as(staff)("POST", `/galaxy/bookings/${cancel.id}/cancel`, { reason: "Asked us to" })).status, 200));
+
+  // The holder's account is deleted.
+  holder = await join();
+  e = await event(host);
+  await seat(e, 2, { u: holder });
+  await frees("account deletion", await waiting(e), async () => {
+    await t.db.update(users).set({ deletionRequestedAt: new Date(t.now() - 31 * DAY), deletionDueAt: new Date(t.now() - MIN) }).where(eq(users.id, holder.me.id));
+    await runDeletions(t.db, t.notify, t.now());
+  });
+
+  // The host adds seats, or a ticket type on sale.
+  e = await full(host);
+  await frees("host adds seats", await waiting(e), async () => assert.equal((await as(host)("PATCH", `/events/${e.id}/tickets/${e.tier}`, { quantity: 3 })).status, 200));
+  e = await full(host);
+  await frees("host adds a ticket type", await waiting(e), async () =>
+    assert.equal((await as(host)("POST", `/events/${e.id}/tickets`, { name: "Balcony", pricePaise: 0, quantity: 5 })).status, 201));
+  // One that isn't on sale yet frees nothing until it opens.
+  e = await full(host);
+  const [w] = await waiting(e, 1);
+  assert.equal((await as(host)("POST", `/events/${e.id}/tickets`, { name: "Late", pricePaise: 0, quantity: 5, salesStartAt: new Date(t.now() + HOUR).toISOString() })).status, 201);
+  await sweep();
+  assert.equal(heard(w!), 0);
+  t.tick(HOUR);
+  await sweep();
+  assert.equal(heard(w!), 1);
+});
+
+test("two sweeps at once send one alert each; one failing alert never stops the rest", async () => {
+  noon();
+  const host = await join();
+  const e = await full(host);
+  const ws = await waiting(e, 3);
+  await t.db.update(bookings).set({ status: "cancelled" }).where(eq(bookings.eventId, e.id));
+  await Promise.all([sweep(), sweep(), sweep()]);
+  for (const w of ws) {
+    assert.equal(heard(w), 1);
+    assert.equal((await t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, w.me.id), eq(inboxItems.kind, "waitlistSeatsFree")))).length, 1);
+  }
+
+  const e2 = await full(host);
+  const [bad, ok1, ok2] = await waiting(e2, 3);
+  await t.db.update(bookings).set({ status: "cancelled" }).where(eq(bookings.eventId, e2.id));
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    await sweep(async (x, tx) => {
+      if ("userId" in x.to && x.to.userId === bad!.me.id) throw new Error("no notice");
+      await t.notify(x, tx);
+    });
+  } finally {
+    console.error = quiet;
+  }
+  assert.deepEqual([heard(ok1!), heard(ok2!)], [1, 1]);
+  const [row] = await t.db.select().from(eventWaitlist).where(eq(eventWaitlist.userId, bad!.me.id));
+  assert.deepEqual([row!.armed, row!.alertedAt], [true, null]); // undone with its alert: tried again next minute
+  await sweep();
+  assert.deepEqual([heard(bad!), heard(ok1!), heard(ok2!)], [1, 1, 1]);
+});
+
+test("one alert a day per event, and again only once it was full again; seats staying free never re-alert", async () => {
+  noon();
+  const host = await join();
+  const e = await event(host);
+  const taken = await seat(e, 2);
+  const [w] = await waiting(e, 1);
+  const rowOf = async () => (await t.db.select().from(eventWaitlist).where(eq(eventWaitlist.userId, w!.me.id)))[0]!;
+  const freeIt = () => t.db.update(bookings).set({ status: "cancelled" }).where(eq(bookings.id, taken.id));
+  const fillIt = () => t.db.update(bookings).set({ status: "confirmed" }).where(eq(bookings.id, taken.id));
+
+  await freeIt();
+  await sweep();
+  assert.equal(heard(w!), 1);
+  assert.deepEqual([(await rowOf()).armed, (await rowOf()).alertedAt?.getTime()], [false, t.now()]);
+  t.tick(DAY); // free all along: no second alert, today or tomorrow
+  await sweep();
+  assert.equal(heard(w!), 1);
+
+  await fillIt();
+  await sweep();
+  assert.equal((await rowOf()).armed, true); // seen full: armed again
+  t.tick(MIN);
+  await freeIt();
+  await sweep();
+  assert.equal(heard(w!), 2); // a new freeing, a new India day
+
+  // Full and free again the same day: armed, but today's alert is had; it comes the next India day, once.
+  t.tick(MIN);
+  await fillIt();
+  await sweep();
+  t.tick(MIN);
+  await freeIt();
+  await sweep();
+  assert.equal(heard(w!), 2);
+  assert.equal((await rowOf()).armed, true);
+  t.tick(DAY);
+  await sweep();
+  await sweep();
+  assert.equal(heard(w!), 3);
+  // The notify key is the event and the India day: three days, three keys.
+  const keys = (await t.db.select().from(deliveries).where(and(eq(deliveries.userId, w!.me.id), eq(deliveries.kind, "waitlistSeatsFree"), eq(deliveries.channel, "push")))).map((d) => d.dedupeKey);
+  assert.equal(new Set(keys).size, 3);
+  assert.ok(keys.every((k) => k.startsWith(`waitlistSeatsFree:${w!.me.id}:${e.id}:`)), keys.join());
+});
+
+test("no alert once it's cancelled, started or its sales closed; a row whose person booked goes", async () => {
+  noon();
+  const host = await join();
+  const freeAll = (e: E) => t.db.update(bookings).set({ status: "cancelled" }).where(eq(bookings.eventId, e.id));
+
+  const cancelled = await full(host);
+  const [wc] = await waiting(cancelled, 1);
+  await freeAll(cancelled);
+  await t.db.update(events).set({ status: "cancelled", cancelledAt: new Date(t.now()) }).where(eq(events.id, cancelled.id));
+  await sweep();
+  assert.equal(heard(wc!), 0);
+  assert.equal((await rowsOf(cancelled)).length, 0); // off the list
+
+  const started = await full(host);
+  const [ws] = await waiting(started, 1);
+  await freeAll(started);
+  await t.db.update(events).set({ startsAt: new Date(t.now()) }).where(eq(events.id, started.id)); // door seats never alert
+  await sweep();
+  assert.equal(heard(ws!), 0);
+  assert.equal((await rowsOf(started)).length, 0);
+
+  const closed = await full(host);
+  const [wx] = await waiting(closed, 1);
+  await freeAll(closed);
+  await t.db.update(ticketTypes).set({ salesEndAt: new Date(t.now()) }).where(eq(ticketTypes.id, closed.tier));
+  await sweep();
+  assert.equal(heard(wx!), 0);
+  assert.equal((await rowsOf(closed)).length, 1); // still waiting, should the host open sales again
+
+  // One of them books (the host's new seat): their row goes, and the event is full again, so nobody hears.
+  const e = await full(host);
+  const [booker, other] = await waiting(e, 2);
+  await t.db.update(ticketTypes).set({ quantity: 3 }).where(eq(ticketTypes.id, e.tier));
+  await seat(e, 1, { u: booker! });
+  await sweep();
+  assert.deepEqual((await rowsOf(e)).map((r) => r.userId), [other!.me.id]);
+  assert.deepEqual([heard(booker!), heard(other!)], [0, 0]);
+  assert.deepEqual(await mine(booker!), []);
+  await t.db.update(bookings).set({ status: "cancelled" }).where(and(eq(bookings.eventId, e.id), eq(bookings.userId, booker!.me.id)));
+  await sweep();
+  assert.deepEqual([heard(booker!), heard(other!)], [0, 1]);
+});
+
+test("the alert: the push when it can land, else the email with one button to book; the inbox opens Book by slug", async () => {
+  noon();
+  const host = await join();
+  const e = await full(host);
+  const byMail = await join(), byPush = await join();
+  const address = `wl-mail-${n}@example.com`;
+  await t.db.update(users).set({ email: address, emailVerifiedAt: new Date(t.now()) }).where(eq(users.id, byMail.me.id));
+  assert.equal((await as(byPush)("PUT", "/me/push-device", { app: "orbit", platform: "ios", env: "sandbox", token: `wl-push-${n}` })).status, 204);
+  assert.equal((await put(byMail, e)).body.reach, "email");
+  assert.equal((await put(byPush, e)).body.reach, "push");
+  await t.db.update(bookings).set({ status: "cancelled" }).where(eq(bookings.eventId, e.id));
+  await sweep();
+  const rowsFor = (u: P) => t.db.select().from(deliveries).where(and(eq(deliveries.userId, u.me.id), eq(deliveries.kind, "waitlistSeatsFree")));
+  assert.deepEqual((await rowsFor(byMail)).map((d) => [d.channel, d.status, d.reason]).sort(), [["email", "queued", null], ["push", "skipped", "noDevice"]]);
+  assert.deepEqual((await rowsFor(byPush)).map((d) => [d.channel, d.status]), [["push", "queued"]]);
+  for (const u of [byMail, byPush]) {
+    const [item] = await t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, u.me.id), eq(inboxItems.kind, "waitlistSeatsFree")));
+    assert.equal(item!.text, "Tickets for Open Mic Night are free again. First to pay gets them.");
+    assert.deepEqual(item!.opens, { to: "book", event: e.slug });
+  }
+  await t.deliver();
+  const sent = t.mails.filter((m) => m.to === address);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]!.subject, "Tickets for Open Mic Night are free again");
+  assert.ok(sent[0]!.html.includes(`href="https://heyorbit.in/event/${e.slug}/book"`));
+  assert.ok(sent[0]!.text.includes(`Book now: https://heyorbit.in/event/${e.slug}/book`));
 });

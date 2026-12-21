@@ -65,3 +65,9 @@ test("every optional kind has a switch, every Must kind none; email switches are
   }
   for (const s of EMAIL_SWITCHES) assert.ok((PUSH_SWITCHES as readonly string[]).includes(s));
 });
+
+test("the waitlist's alert (plan NB26 WL2): push and inbox, email only when the push can't land, opening Book", () => {
+  const d = KINDS.waitlistSeatsFree;
+  assert.deepEqual([d.group, d.level, d.push, d.inbox, d.email, d.app, d.opens, d.switch], ["booking", "normal", true, true, "fallback", "orbit", "book", "tickets"]);
+  assert.equal(inboxApp("waitlistSeatsFree"), "orbit");
+});

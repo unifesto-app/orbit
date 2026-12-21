@@ -104,3 +104,17 @@ test("an API event's seats and sales window come from its tiers", () => {
   assert.deepEqual([open.capacity, open.left, open.salesOpen, open.salesClose], [undefined, undefined, undefined, undefined]); // one tier uncounted, one with no start
   assert.equal(eventStatus(statusEvent(card([tier({ left: 0 })])), NOW).label, "Sold out");
 });
+
+test("a sold-out card's waitlist (plan NB26): statusEvent leaves it to each surface, which passes it in", () => {
+  const tier = (x: Partial<TierCard>): TierCard => ({ id: "t", name: "Regular", pricePaise: 19900, quantity: 20, left: 0, salesStartAt: null, salesEndAt: null, note: null, perPersonLimit: 10, ...x });
+  const c = { startsAt: base.startsAt, endsAt: "2026-11-25T20:00:00+05:30", publishedAt: null, pricePaise: 19900, status: "published", tiers: [tier({})], waitlist: true } as unknown as EventCard;
+  const e = statusEvent(c);
+  assert.equal(e.waitlist, undefined);
+  assert.equal(eventStatus(e, NOW).label, "Sold out");
+  const st = eventStatus({ ...e, waitlist: c.waitlist }, NOW);
+  assert.equal(st.label, "Waitlist open");
+  assert.deepEqual(bookAction(st, false), { label: "Join waitlist", can: true });
+  // A card the API didn't mark (seats free, or sales closed) passes nothing in.
+  const closed = { ...c, waitlist: undefined, tiers: [tier({ salesEndAt: "2026-11-20T08:00:00+05:30" })] } as EventCard;
+  assert.equal(eventStatus({ ...statusEvent(closed), waitlist: closed.waitlist }, NOW).label, "Booking closed");
+});
