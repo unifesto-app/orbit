@@ -1,6 +1,11 @@
 // When an event's door is open, and the word over it on Events (take 1, approved 22 Nov 2026; direction C from the app's
 // Console, 16 Nov). Ported from the Orbit app's Console, removed from the app on 19 Nov (git 58351ce^1:
 // app/src/console/day.ts and app/src/modes.ts).
+import type { EventRow } from '@orbit/contract';
+import { clock, plural } from '@orbit/mobile/format';
+
+import { dayLabel, istDate } from './money.ts';
+
 const IST = 19_800_000; // +05:30, all year
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -46,3 +51,51 @@ export function split<E extends { startsAt: string }>(events: readonly E[], ends
   }
   return { groups, next, past };
 }
+
+// Events in the new look (plan NB31, EVENT4; event-partner-canvas/Main.dc.html): its sections, row lines and Needs you.
+type Listed = Pick<EventRow, 'id' | 'status' | 'sold' | 'capacity'> & { startsAt: string; endsAt: string | null };
+const ends = (e: Listed) => e.endsAt ?? e.startsAt;
+const date = (at: string) => dayLabel(istDate(Date.parse(at))); // "Sat 12 Dec"
+
+// Tonight holds open events not cancelled, under their day word; a cancelled one whose door would be open stays in
+// Coming up, soonest first. Past is newest first. Drafts are kept apart by the API.
+export function sections<E extends Listed>(events: readonly E[], now: number) {
+  const { groups, next, past } = split(events, ends, now);
+  const tonight = groups.map((g) => ({ word: g.word, events: g.events.filter((e) => e.status !== 'cancelled') })).filter((g) => g.events.length);
+  const cancelled = groups.flatMap((g) => g.events.filter((e) => e.status === 'cancelled'));
+  return { tonight, coming: [...cancelled, ...next], past };
+}
+
+/** Tonight's "8:00 PM · Check-in open", with the date first unless it starts today. */
+export const doorLine = (startsAt: string, now: number) => `${startsToday(startsAt, now) ? '' : `${date(startsAt)} · `}${clock(new Date(startsAt))} · Check-in open`;
+
+/** Who's in of whom: the capacity, else what's sold when the tickets have no limit. */
+export const doorOf = (e: Pick<EventRow, 'sold' | 'capacity'>) => e.capacity ?? e.sold;
+
+/** A Coming up row's line: "Sat 12 Dec · 86 of 120 sold", "… · 86 sold" with no limit, "… · Cancelled". */
+export const soldLine = (e: Listed) =>
+  `${date(e.startsAt)} · ${e.status === 'cancelled' ? 'Cancelled' : e.capacity === null ? `${e.sold} sold` : `${e.sold} of ${e.capacity} sold`}`;
+
+/** A draft's line: "Sun 10 Jan · 7:00 PM", or "No date yet". */
+export const draftLine = (startsAt: string | null) => (startsAt ? `${date(startsAt)} · ${clock(new Date(startsAt))}` : 'No date yet');
+
+/** Past folded into one row: "6 events · last on Fri 4 Dec" (newest first in). */
+export const pastLine = (past: readonly { startsAt: string }[]) =>
+  past.length ? `${past.length} ${plural(past.length, 'event')} · last on ${date(past[0]!.startsAt)}` : '';
+
+export type Ask = { key: 'payout' | 'refunds' | 'invites'; n: number; what: string };
+
+/** Needs you: a payout ready to ask for, refund requests no one has answered, and invites accepted that wait for this
+ * Admin, who sent them, to confirm. Only what's there. */
+export function asks(o: { readyPaise: number | null | undefined; rows: readonly Pick<EventRow, 'refundsOpen'>[]; invites: readonly { accepted: boolean; addedBy: string }[]; me: string }): Ask[] {
+  const refunds = o.rows.reduce((n, e) => n + e.refundsOpen, 0);
+  const invites = o.invites.filter((i) => i.accepted && i.addedBy === o.me).length;
+  return [
+    { key: 'payout' as const, n: (o.readyPaise ?? 0) > 0 ? 1 : 0, what: 'payout ready' },
+    { key: 'refunds' as const, n: refunds, what: plural(refunds, 'refund request') },
+    { key: 'invites' as const, n: invites, what: plural(invites, 'invite') + ' waiting' },
+  ].filter((a) => a.n > 0);
+}
+
+/** The charts show once anything sold or earned in the 30 days (a new host has none). */
+export const anySales = (days: readonly { tickets: number; earningsPaise: number }[]) => days.some((d) => d.tickets > 0 || d.earningsPaise !== 0);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { checkInOpen, dayWord, split, startsToday } from './day.ts';
+import { anySales, asks, checkInOpen, dayWord, doorLine, doorOf, draftLine, pastLine, sections, soldLine, split, startsToday } from './day.ts';
 
 const at = (iso: string) => Date.parse(`${iso}+05:30`);
 const now = at('2026-11-20T09:00:00');
@@ -62,4 +62,66 @@ test('more than 24 hours ahead is coming, ended over 3 hours ago is past, newest
 test('a card shows its date unless it starts on today\'s India day', () => {
   assert.equal(startsToday('2026-11-21T20:00:00+05:30', at('2026-11-21T00:30:00')), true);
   assert.equal(startsToday('2026-11-20T21:00:00+05:30', at('2026-11-21T00:30:00')), false);
+});
+
+const row = (id: string, start: string, end: string, more: { status?: 'published' | 'cancelled'; sold?: number; capacity?: number | null } = {}) => ({
+  id,
+  status: more.status ?? ('published' as const),
+  sold: more.sold ?? 0,
+  capacity: more.capacity === undefined ? 120 : more.capacity,
+  startsAt: `${start}+05:30`,
+  endsAt: `${end}+05:30`,
+});
+
+test('Tonight holds open events; a cancelled one stays in Coming up, first', () => {
+  const now = at('2026-12-12T19:00:00');
+  const show = row('show', '2026-12-12T20:00:00', '2026-12-12T23:00:00');
+  const off = row('off', '2026-12-12T21:00:00', '2026-12-12T23:00:00', { status: 'cancelled' });
+  const later = row('later', '2026-12-18T20:00:00', '2026-12-18T23:00:00');
+  const old = row('old', '2026-12-04T20:00:00', '2026-12-04T23:00:00');
+  const s = sections([later, old, off, show], now);
+  assert.deepEqual(s.tonight.map((g) => [g.word, ids(g.events)]), [['Tonight', ['show']]]);
+  assert.deepEqual(ids(s.coming), ['off', 'later']);
+  assert.deepEqual(ids(s.past), ['old']);
+});
+
+test('the door line has the date only when it starts on another day', () => {
+  assert.equal(doorLine('2026-12-12T20:00:00+05:30', at('2026-12-12T19:00:00')), '8:00 PM · Check-in open');
+  assert.equal(doorLine('2026-12-13T11:00:00+05:30', at('2026-12-12T19:00:00')), 'Sun 13 Dec · 11:00 AM · Check-in open');
+  assert.equal(doorOf({ sold: 31, capacity: 120 }), 120);
+  assert.equal(doorOf({ sold: 31, capacity: null }), 31);
+});
+
+test('row lines: sold of capacity, sold alone with no limit, cancelled; a draft\'s date or none', () => {
+  assert.equal(soldLine(row('a', '2026-12-12T20:00:00', '2026-12-12T23:00:00', { sold: 86 })), 'Sat 12 Dec · 86 of 120 sold');
+  assert.equal(soldLine(row('a', '2026-12-12T20:00:00', '2026-12-12T23:00:00', { sold: 86, capacity: null })), 'Sat 12 Dec · 86 sold');
+  assert.equal(soldLine(row('a', '2026-12-12T20:00:00', '2026-12-12T23:00:00', { status: 'cancelled' })), 'Sat 12 Dec · Cancelled');
+  assert.equal(draftLine('2027-01-10T19:00:00+05:30'), 'Sun 10 Jan · 7:00 PM');
+  assert.equal(draftLine(null), 'No date yet');
+});
+
+test('Past folds into one line, from the newest', () => {
+  assert.equal(pastLine([{ startsAt: '2026-12-04T20:00:00+05:30' }, ...Array(5).fill({ startsAt: '2026-11-01T20:00:00+05:30' })]), '6 events · last on Fri 4 Dec');
+  assert.equal(pastLine([{ startsAt: '2026-12-04T20:00:00+05:30' }]), '1 event · last on Fri 4 Dec');
+  assert.equal(pastLine([]), '');
+});
+
+test('Needs you lists only what waits: a payout, open refunds, accepted invites this Admin sent', () => {
+  const got = asks({
+    readyPaise: 650_000,
+    rows: [{ refundsOpen: 1 }, { refundsOpen: 2 }],
+    invites: [
+      { accepted: true, addedBy: 'me' },
+      { accepted: false, addedBy: 'me' },
+      { accepted: true, addedBy: 'other' },
+    ],
+    me: 'me',
+  });
+  assert.deepEqual(got.map((a) => `${a.n} ${a.what}`), ['1 payout ready', '3 refund requests', '1 invite waiting']);
+  assert.deepEqual(asks({ readyPaise: null, rows: [], invites: [], me: 'me' }), []); // a new host
+});
+
+test('charts show once anything sold or earned', () => {
+  assert.equal(anySales([{ tickets: 0, earningsPaise: 0 }]), false);
+  assert.equal(anySales([{ tickets: 0, earningsPaise: 0 }, { tickets: 2, earningsPaise: 96_000 }]), true);
 });
