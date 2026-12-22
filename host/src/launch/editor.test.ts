@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { mediaRatio, type TeamEvent } from '@orbit/contract';
+import { feeTerms, formatPrice, mediaRatio, PUBLISH_MISSING, type TeamEvent } from '@orbit/contract';
 
-import { bodyOf, centreCrop, detailsOf, detailsProblem, fixesOf, formOf, lastsLabel, paiseOf, placeHalf, priceLabel, saveable } from './editor.ts';
+import { bodyOf, saveProblem, centreCrop, copyWhen, detailsOf, detailsProblem, firstCategory, formOf, lastsLabel, leftLine, missingOf, paiseOf, placeHalf, priceLabel, quantityOf, saveable, startTimes, ticketMath, ticketRow, whenRow, whenSummary, whereRow } from './editor.ts';
 
 // A 90-minute event at a place found by search, with coordinates the form can't show.
 const e = {
@@ -54,9 +54,79 @@ test('prices in whole rupees', () => {
   assert.equal(priceLabel(149_900), '₹1,499');
 });
 
-test('publish refusals as fixes', () => {
-  assert.deepEqual(fixesOf(['poster', 'tickets']), ['Add a 3:4 poster.', 'Add at least one ticket type.']);
-  assert.deepEqual(fixesOf(['later']), ['Something else is missing.']);
+test('the line over Publish names what PUBLISH_MISSING says is left, in its order', () => {
+  const now = Date.parse('2026-12-01T00:00:00Z');
+  assert.deepEqual(missingOf(e, 0, now), ['poster', 'tickets']);
+  assert.equal(leftLine(missingOf(e, 0, now)), 'Add a poster and a ticket to publish');
+  const bare = { ...e, startsAt: null, endsAt: null, place: null, online: false, onlineLink: null, category: null, poster: null };
+  assert.deepEqual(missingOf(bare, 0, now), [...PUBLISH_MISSING]);
+  assert.equal(leftLine(missingOf(bare, 0, now)), 'Add a poster, a date, a place, a category and a ticket to publish');
+  assert.deepEqual(missingOf({ ...bare, online: true, onlineLink: 'https://x.in/live' }, 1, now), ['poster', 'when', 'category']);
+  assert.deepEqual(missingOf({ ...e, poster: 'p' }, 2, Date.parse('2026-12-13T00:00:00Z')), ['when']); // it has ended
+  assert.equal(leftLine([]), 'Ready to publish');
+});
+
+test('rows: When, Where and tickets as the page shows them', () => {
+  assert.equal(whenRow(was), 'Sat 12 Dec · 7:30 PM · 1 hr 30 min');
+  assert.equal(whenRow({ startsAt: '2027-01-09T21:00:00+05:30', minutes: 120 }), 'Sat 9 Jan · 9:00 PM · 2 hours');
+  assert.equal(whenRow({ startsAt: null, minutes: 60 }), '');
+  assert.equal(whereRow(was), 'Hall, Jubilee Hills');
+  assert.equal(whereRow({ venue: '', area: '', online: true, onlineLink: 'https://x.in' }), 'Online');
+  assert.equal(whereRow({ venue: '', area: '', online: true, onlineLink: '' }), '');
+  assert.equal(ticketRow({ pricePaise: 39_900, quantity: 80 }), '₹399 · 80 tickets');
+  assert.equal(ticketRow({ pricePaise: 0, quantity: null }), 'Free');
+  assert.equal(quantityOf(''), null);
+  assert.equal(quantityOf('1,000'), 1000);
+  assert.ok(Number.isNaN(quantityOf('0')));
+});
+
+test('online and its link are sent only when changed; a blank link goes as null', () => {
+  assert.deepEqual(bodyOf({ ...was, online: true, onlineLink: ' https://x.in/live ' }, was), { online: true, onlineLink: 'https://x.in/live' });
+  const on = { ...was, online: true, onlineLink: 'https://x.in/live' };
+  assert.deepEqual(bodyOf({ ...on, online: false, onlineLink: '' }, on), { online: false, onlineLink: null });
+  assert.equal(saveProblem({ ...was, online: true, onlineLink: 'http://x.in' }, was), 'The link starts with https://');
+  assert.equal(saveProblem({ ...was, online: true }, was), 'Add the link, or turn Also online off.');
+  assert.equal(saveProblem({ ...was, area: '' }, was), 'Add the venue, address, area and city, or none of them.');
+  assert.equal(saveProblem({ ...was, title: ' ' }, was), 'Add a name.');
+  assert.equal(saveProblem(on, was), null);
+});
+
+test('When: half-hour starts still ahead, and the summary, in India time whatever the phone says', () => {
+  const day = '2027-01-09';
+  const all = startTimes(day, Date.parse('2027-01-01T00:00:00Z'));
+  assert.equal(all.length, 48);
+  assert.deepEqual(all.slice(0, 3), [0, 30, 60]);
+  assert.equal(all.at(-1), 1410);
+  // 8:10 PM in India is 14:40 UTC: 8:30 PM is the first still ahead.
+  assert.deepEqual(startTimes(day, Date.parse('2027-01-09T14:40:00Z')), [1230, 1260, 1290, 1320, 1350, 1380, 1410]);
+  assert.equal(whenSummary(day, 1260, 120), 'Sat 9 Jan · 9:00 PM to 11:00 PM');
+  assert.equal(whenSummary(day, 1320, 180), 'Sat 9 Jan · 10:00 PM to 1:00 AM next day');
+});
+
+test('New ticket: Buyers pay and You keep on both fee plans, adding up with feeTerms', () => {
+  assert.deepEqual(ticketMath(29_900, '5+0', false), { buyers: '₹313.95', buyersMath: '₹299 + ₹14.95 fee (5%)', keep: '₹299', keepMath: '₹299 · nothing to Orbit' });
+  assert.deepEqual(ticketMath(29_900, '3+2', false), { buyers: '₹307.97', buyersMath: '₹299 + ₹8.97 fee (3%)', keep: '₹293.02', keepMath: '₹299 − ₹5.98 to Orbit (2%)' });
+  assert.deepEqual(ticketMath(29_900, '5+0', true), { buyers: '₹299', buyersMath: '₹299 · fee included', keep: '₹284.76', keepMath: '₹299 − ₹14.24 fee (5%)' });
+  assert.deepEqual(ticketMath(29_900, '3+2', true), { buyers: '₹299', buyersMath: '₹299 · fee included', keep: '₹284.48', keepMath: '₹299 − ₹8.71 fee (3%) − ₹5.81 to Orbit (2%)' });
+  // Each sum is checkout's: what the buyer pays less the fee and the commission is what the host keeps.
+  for (const [plan, inc] of [['3+2', false], ['3+2', true], ['5+0', false], ['5+0', true]] as const) {
+    const t = feeTerms(29_900, 1, plan, inc);
+    const m = ticketMath(29_900, plan, inc);
+    assert.equal(m.keep, formatPrice(t.pricePaise - t.buyerFeePaise * Number(inc) - t.commissionPaise));
+    assert.equal(m.buyers, formatPrice(t.amountPaise));
+  }
+});
+
+test('New event: the host’s kind picks the first category; Or copy one says when', () => {
+  assert.equal(firstCategory('comedy-group'), 'comedy');
+  assert.equal(firstCategory('jam-circle'), 'jams');
+  assert.equal(firstCategory('company'), 'events');
+  assert.equal(firstCategory(undefined), 'events');
+  const now = Date.parse('2026-12-23T06:00:00Z'); // 11:30 AM in India
+  assert.equal(copyWhen('2026-12-23T15:30:00Z', now), 'Tonight'); // 9 PM
+  assert.equal(copyWhen('2026-12-23T05:00:00Z', now), 'Today');
+  assert.equal(copyWhen('2026-12-04T15:30:00Z', now), 'Fri 4 Dec');
+  assert.equal(copyWhen(null, now), '');
 });
 
 test('centreCrop cuts the biggest centred 3:4 or 4:3 box, and leaves a right shape alone', () => {

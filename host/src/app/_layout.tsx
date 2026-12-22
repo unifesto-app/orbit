@@ -67,6 +67,7 @@ export default function Layout() {
           <Stack.Screen name="host" />
           {/* An event's editor: New event, a draft's Continue, a card's Edit event. */}
           <Stack.Screen name="edit" />
+          <Stack.Screen name="new" options={SHEET} />
           {/* The ticket scanner, full screen over Events, from an open event's Scan or Find someone (X6). */}
           <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
         </Stack.Protected>

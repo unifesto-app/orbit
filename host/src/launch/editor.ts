@@ -1,8 +1,12 @@
 // The event editor in Event Partner (X1): a draft's fields as typed, the PATCH body they make (only what changed from
 // the event as loaded, so what the form can't show, an end not on the hour or a place's coordinates, is never
 // overwritten), prices typed in whole rupees, and publish's 409 `missing` list in plain words. Pure, so it's tested
-// under node; the screen is app/edit.tsx. The rules are the contract's own schemas, never copied here.
-import { DETAIL_KEYS, EditEvent, EventDetails, FEST_TYPES, formatLines, mediaRatio, parseLines, type PublishMissing, type TeamEvent } from '@orbit/contract';
+// under node; the screens are app/edit.tsx, launch/editSheets.tsx and app/new.tsx. The rules are the contract's own
+// schemas, never copied here.
+import { categories, DETAIL_KEYS, EditEvent, EventDetails, type FeePlan, feeTerms, FEST_TYPES, formatLines, formatPrice, mediaRatio, parseLines, PUBLISH_MISSING, type PublishMissing, type TeamEvent } from '@orbit/contract';
+
+import { dayLabel, istDate } from './money.ts';
+import { atIst, partsOf, timeLabel } from './request.ts';
 
 export type FestType = (typeof FEST_TYPES)[number];
 
@@ -15,6 +19,8 @@ export type Form = {
   address: string;
   area: string;
   city: string | null;
+  online: boolean; // with a place, "Also online"; its link goes to ticket holders only
+  onlineLink: string;
   about: string;
   // Details, as typed: every stored key, so switching category shows what's kept for that one. Lists are "A | B" lines.
   language: string;
@@ -46,6 +52,8 @@ export const formOf = (e: TeamEvent): Form => ({
   address: e.place?.address ?? '',
   area: e.place?.area ?? '',
   city: e.place?.city ?? null,
+  online: !!e.online,
+  onlineLink: e.onlineLink ?? '',
   about: e.about ?? '',
   ...detailsForm(e.details ?? {}),
   inRoom: !!e.inRoom,
@@ -126,6 +134,8 @@ export function bodyOf(f: Form, was: Form) {
   if (f.startsAt !== was.startsAt) b.startsAt = f.startsAt;
   if (f.startsAt !== was.startsAt || f.minutes !== was.minutes) b.endsAt = f.startsAt && f.minutes ? new Date(Date.parse(f.startsAt) + f.minutes * MIN).toISOString() : null;
   if (f.venue !== was.venue || f.address !== was.address || f.area !== was.area || f.city !== was.city) b.place = placeOf(f);
+  if (f.online !== was.online) b.online = f.online;
+  if (f.onlineLink.trim() !== was.onlineLink) b.onlineLink = f.onlineLink.trim() || null;
   if ((f.about.trim() || null) !== (was.about || null)) b.about = f.about.trim() || null;
   // Details replace the saved category's own keys, so they go whole, and only when what that category shows changed.
   const details = detailsOf(f);
@@ -133,6 +143,19 @@ export function bodyOf(f: Form, was: Form) {
   if (f.inRoom !== was.inRoom && f.category === 'meetups') b.inRoom = f.inRoom;
   if (f.minAge !== was.minAge) b.minAge = f.minAge;
   return b;
+}
+// Why a sheet's Done can't save this, in words, or null (nothing changed is fine: Done just closes).
+export function saveProblem(f: Form, was: Form): string | null {
+  if (placeHalf(f)) return 'Add the venue, address, area and city, or none of them.';
+  if (f.online && !f.onlineLink.trim()) return 'Add the link, or turn Also online off.';
+  const b = bodyOf(f, was);
+  if (!Object.keys(b).length) return null;
+  const i = EditEvent.safeParse(b).error?.issues[0];
+  if (!i) return null;
+  if (i.path[0] === 'title') return 'Add a name.';
+  if (i.path[0] === 'onlineLink') return 'The link starts with https://';
+  if (i.path[0] === 'details') return detailsProblem(f) ?? 'Check the details.';
+  return i.message;
 }
 export const saveable = (f: Form, was: Form) => {
   const b = bodyOf(f, was);
@@ -149,15 +172,89 @@ export function paiseOf(rupees: string): number | null {
 export const priceLabel = (paise: number) => (paise === 0 ? 'Free' : `₹${(paise / 100).toLocaleString('en-IN')}`);
 export const lastsLabel = (min: number) => (min % 60 ? `${Math.floor(min / 60)} hr ${min % 60} min` : `${min / 60} hr`);
 
-// Publish's 409: each thing missing, said as the fix.
-const FIX: Record<PublishMissing, string> = {
-  poster: 'Add a 3:4 poster.',
-  when: 'Pick a start that’s still ahead and how long it lasts.',
-  where: 'Add the venue, address, area and city.',
-  category: 'Pick a category.',
-  tickets: 'Add at least one ticket type.',
+// ---------- The page's rows ----------
+
+// What Publish still needs, in the API's own order and by its own checks (api/src/events/routes.ts, publish).
+export function missingOf(e: Pick<TeamEvent, 'poster' | 'title' | 'startsAt' | 'endsAt' | 'place' | 'online' | 'onlineLink' | 'category'>, tickets: number, now: number): PublishMissing[] {
+  const has: Record<PublishMissing, boolean> = {
+    poster: !!e.poster,
+    when: !!e.title && !!e.startsAt && !!e.endsAt && Date.parse(e.endsAt) > now,
+    where: !!e.place || (e.online && !!e.onlineLink),
+    category: !!e.category,
+    tickets: tickets > 0,
+  };
+  return PUBLISH_MISSING.filter((m) => !has[m]);
+}
+const LEFT: Record<PublishMissing, string> = { poster: 'a poster', when: 'a date', where: 'a place', category: 'a category', tickets: 'a ticket' };
+const and = (w: string[]) => (w.length < 2 ? w.join('') : `${w.slice(0, -1).join(', ')} and ${w.at(-1)}`);
+// The one line over Publish: "Add a poster and a date to publish". Also says Publish's 409 `missing`.
+export const leftLine = (missing: readonly string[]) =>
+  missing.length ? `Add ${and(missing.map((m) => LEFT[m as PublishMissing] ?? 'what’s missing'))} to publish` : 'Ready to publish';
+
+// "2 hours", "1 hour", "1 hr 30 min".
+export const hoursLabel = (min: number) => (min % 60 ? lastsLabel(min) : `${min / 60} ${min === 60 ? 'hour' : 'hours'}`);
+// The When row: "Sat 9 Jan · 9:00 PM · 2 hours", or '' (reads Add).
+export function whenRow(f: Pick<Form, 'startsAt' | 'minutes'>) {
+  if (!f.startsAt) return '';
+  const { day, min } = partsOf(f.startsAt);
+  return [dayLabel(day), timeLabel(min), f.minutes && hoursLabel(f.minutes)].filter(Boolean).join(' · ');
+}
+// The Where row: "Punchline Studio, Indiranagar", "Online", or '' (reads Add). Half a place reads as typed.
+export const whereRow = (f: Pick<Form, 'venue' | 'area' | 'online' | 'onlineLink'>) =>
+  [f.venue.trim(), f.area.trim()].filter(Boolean).join(', ') || (f.online && f.onlineLink.trim() ? 'Online' : '');
+export const categoryLabel = (slug: string | null) => categories.find((c) => c.slug === slug)?.label ?? '';
+
+// ---------- When (India time, +05:30, never the phone's zone) ----------
+
+// Every half hour of a day that's still ahead, as minutes after midnight.
+export const startTimes = (day: string, now: number) => Array.from({ length: 48 }, (_, i) => i * 30).filter((m) => Date.parse(atIst(day, m)) > now);
+// "Sat 9 Jan · 9:00 PM to 11:00 PM", with "next day" when it ends past midnight.
+export function whenSummary(day: string, min: number, lasts: number) {
+  const end = min + lasts;
+  return `${dayLabel(day)} · ${timeLabel(min)} to ${timeLabel(end % 1440)}${end >= 1440 ? ' next day' : ''}`;
+}
+
+// ---------- New ticket: Buyers pay and You keep ----------
+
+// One ticket's price on the host's fee plan (contract feeTerms, the sums checkout makes): what a buyer pays and what the
+// host keeps, each with its math, so the two lines add up on the screen.
+export function ticketMath(paise: number, plan: FeePlan, included: boolean) {
+  const t = feeTerms(paise, 1, plan, included);
+  const pct = (bps: number) => `${bps / 100}%`;
+  const p = formatPrice(paise);
+  const fee = `${formatPrice(t.buyerFeePaise)} fee (${pct(t.buyerFeeBps)})`;
+  const cut = t.commissionPaise ? ` − ${formatPrice(t.commissionPaise)} to Orbit (${pct(t.commissionBps)})` : '';
+  const keep = paise - t.commissionPaise - (included ? t.buyerFeePaise : 0);
+  return {
+    buyers: formatPrice(t.amountPaise),
+    buyersMath: included ? `${p} · fee included` : `${p} + ${fee}`,
+    keep: formatPrice(keep),
+    keepMath: included ? `${p} − ${fee}${cut}` : cut ? `${p}${cut}` : `${p} · nothing to Orbit`,
+  };
+}
+// A ticket type's row: "₹399 · 80 tickets", "Free".
+export const ticketRow = (t: { pricePaise: number; quantity: number | null }) => [priceLabel(t.pricePaise), t.quantity && `${t.quantity.toLocaleString('en-IN')} ${t.quantity === 1 ? 'ticket' : 'tickets'}`].filter(Boolean).join(' · ');
+// "How many" as typed: blank is no limit (null), else 1 to 1,00,000; NaN when it isn't one, so Add stays off.
+export const quantityOf = (t: string) => {
+  const v = t.trim().replace(/,/g, '');
+  if (!v) return null;
+  return /^\d{1,6}$/.test(v) && Number(v) >= 1 && Number(v) <= 100_000 ? Number(v) : NaN;
 };
-export const fixesOf = (missing: readonly string[]) => missing.map((m) => FIX[m as PublishMissing] ?? 'Something else is missing.');
+
+// ---------- New event ----------
+
+// The category a new event starts on, from the host's kind.
+const KIND_CATEGORY: Record<string, string> = {
+  'comedy-group': 'comedy', performer: 'comedy', 'jam-circle': 'jams', 'cafe-meetup': 'meetups', 'startup-community': 'meetups',
+  'workshop-studio': 'workshops', college: 'fests', 'college-club': 'fests',
+};
+export const firstCategory = (kind: string | null | undefined) => KIND_CATEGORY[kind ?? ''] ?? 'events';
+// Or copy one: "Tonight", "Today" or "Fri 4 Dec", India time; '' with no date.
+export function copyWhen(startsAt: string | null, now: number) {
+  if (!startsAt) return '';
+  const { day, min } = partsOf(startsAt);
+  return day === istDate(now) ? (min >= 17 * 60 ? 'Tonight' : 'Today') : dayLabel(day);
+}
 
 // The biggest centred box of a poster (3:4) or wide (4:3) inside a picked image, or null when the API will take it as
 // is (its 1% slack). iOS's picker crops square whatever `aspect` asks, so the phone cuts the shape before uploading.
