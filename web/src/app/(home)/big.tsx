@@ -28,7 +28,7 @@ export async function Big() {
           return (
             <Link key={e.id} href={`/event/${e.slug}`} className={s.row}>
               {/* Beside its title: alt "". Below the fold: lazy. */}
-              <Art e={e} alt="" className={s.art} lazy />
+              <Art e={e} alt="" lazy />
               <span className={s.text}>
                 <span className={s.title}>{e.title}</span>
                 <span className={`num ${s.when}`}>

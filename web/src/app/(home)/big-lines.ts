@@ -14,7 +14,8 @@ export function seats(e: Pick<BigEvent, "tiers" | "taken">): { taken: string; to
 const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", weekday: "long" });
 const index = (at: string) => Math.floor((Date.parse(at) + 330 * 60_000) / 86_400_000); // festDays' India day
 
-/** Under the big date: "Dec · Thursday", "Jan · Sat and Sun", "Jan · Fri to Sun" (the start's month). */
+/** The caption's date line after the day number ("16 Jan · Saturday"): "Jan · Saturday", "Jan · Sat and Sun",
+ * "Jan · Fri to Sun" (the start's month). */
 export function bigWhen(startsAt: string, endsAt: string): string {
   const [a, b] = [day(startsAt), day(endsAt)]; // "Fri 2 Jan"
   const n = index(endsAt) - index(startsAt) + 1;
