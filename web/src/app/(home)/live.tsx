@@ -26,7 +26,7 @@ export function City() {
   return (
     <CityPicker city={city} onPick={() => {}} className={s.city}>
       <span>
-        {city ?? "Any city"}
+        <span>{city ?? "Any city"}</span>
         <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="m3 4.5 3 3 3-3" />
         </svg>
@@ -81,8 +81,9 @@ export function Screen({ children }: { children: React.ReactNode }) {
   return (
     <div
       className={s.screen}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
+      // a mouse only: a tap fires a hover that stays until a tap elsewhere, so ⏸ then ▶ would never resume
+      onPointerEnter={(e) => e.pointerType === "mouse" && setHover(true)}
+      onPointerLeave={() => setHover(false)}
       onFocus={(e) => setFocus(!!e.target.closest("[role=search]"))}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setFocus(false)}
     >

@@ -150,9 +150,9 @@
   bottom: 0;
   transform: translate(-50%, 30%);
   width: min(1100px, calc(100% - 48px));
-  /* …and no wider than the window's height leaves room for: what shows of it is 0.525 × its width + 4, and the
+  /* …and no wider than the hero's height leaves room for: what shows of it is 0.525 × its width + 4, and the
      header, the gap, the line and its 36 above it take 282 (at 860 tall it is the board's 1100) */
-  width: min(1100px, calc(100% - 48px), calc((100svh - 282px) * 1.905));
+  width: min(1100px, calc(100% - 48px), calc((max(560px, 100svh) - 282px) * 1.905));
   pointer-events: auto;
 }
 
@@ -357,6 +357,23 @@
   .left {
     gap: 12px;
     min-width: 0;
+  }
+
+  /* a long kept city keeps to one line, cut with an ellipsis, so the menu circle keeps its size */
+  .city {
+    min-width: 0;
+  }
+
+  .city > span:first-child > span,
+  .city > span + span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .city svg,
+  .menu > * {
+    flex: none;
   }
 
   /* 40 × 725.4 / 1325.4, as the shared header's */
