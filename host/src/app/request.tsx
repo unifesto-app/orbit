@@ -1,19 +1,24 @@
-// The Event Request's three steps, from welcome (take 1, approved 26 Nov 2026: docs/context/artifacts/
-// event-request-take1.html): the host, its first event (a Venue or Performer may skip it), then check and send
-// (POST /event-requests, or PATCH /me/event-request when Orbit asked for changes). `?mode=see` shows a sent request
-// read-only; `?mode=edit` reopens it to change. The rules and words are in src/launch/request.ts.
+// The Event Request's steps, from welcome (Play Partner canvas, page "New look", NewRequest and NewCheck, approved 23 Dec
+// 2026; plan NB28 PLAY6; Event Partner draws the same parts in its own words): the host, its first event (a Venue or
+// Performer may skip it), then check and send (POST /event-requests, or PATCH /me/event-request when Orbit asked for
+// changes). Each step's title sits beside Back with "1 of 2" at the right; label-left rows between hairlines; the step's
+// button pinned at the foot. `?mode=see` shows a sent request read-only; `?mode=edit` reopens it to change. The rules
+// and words are in src/launch/request.ts.
 // What's typed stays on this phone until it's sent, under one Keychain key (REQUEST_DRAFT), for the account that typed
 // it (and, for an edit, that round of changes), gone on sign-out. A write that fails deletes the key, so an older draft
 // never comes back. It's kept a moment after each change, and at once when the screen goes away.
-// In Play Partner (X9) a new request is a Venue's, with no event: no kind chips, no event step, step 1 then Check and
+// In Play Partner (X9) a new request is a Venue's, with no event: no kind chips, no event step, Your venue then Check and
 // send, the same POST. Approved, the account's new Admin seat on the Venue opens setup.
+// Frame, Label, Chip, Opens and the sheets below keep their 26 Nov look for the screens that still use them.
 import { allCities, categories, type EventRequest, HOST_KINDS, type RequestStatus, popularCities, searchCities } from '@orbit/contract';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
+import { Figures, Header, Pill as NewPill, Wide as NewWide, layout } from '@orbit/mobile/parts';
+import { Failed, FailedLine, Loading, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, BackHandler, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Children, Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, BackHandler, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { istDate } from '../launch/money';
@@ -39,7 +44,7 @@ import {
   timeLabel,
   whenLabel,
 } from '../launch/request';
-import { Field, Note, Pill, Section, Wide, styles as ui } from '../launch/ui';
+import { Field, Note, Pill, Wide, styles as ui } from '../launch/ui';
 import { api, kept, REQUEST_DRAFT, useSession } from '../session';
 import { isStation } from '../variant';
 
@@ -64,25 +69,26 @@ export default function Request() {
   if (load) {
     if (!sent.data)
       return (
-        <Frame step={null} onBack={() => router.back()}>
+        <Page title="Your request" onBack={() => router.back()}>
           {sent.error ? (
-            <>
-              <Note live>{sent.error.message}</Note>
-              <View style={s.retry}>
-                <Pill label="Try again" onPress={sent.reload} />
-              </View>
-            </>
+            <Failed title="Couldn’t load your request" line={sent.error.message} onRetry={sent.reload} />
           ) : (
-            <ActivityIndicator style={s.spinner} color={color.secondary} accessibilityLabel="Loading your request" />
+            <Loading label="Loading your request" style={l.lines}>
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} width="100%" height={40} style={l.skeleton} />
+              ))}
+            </Loading>
           )}
-        </Frame>
+        </Page>
       );
     if (mode === 'see') return <Steps initial={fromRequest(sent.data, false, me.id)} see={sent.data.status} />;
     if (sent.data.status !== 'changes')
       return (
-        <Frame step={null} onBack={() => router.back()}>
-          <Note live>{errorText({ error: 'notChanges', message: '' })}</Note>
-        </Frame>
+        <Page title="Your request" onBack={() => router.back()}>
+          <View style={l.lines}>
+            <FailedLine>{errorText({ error: 'notChanges', message: '' })}</FailedLine>
+          </View>
+        </Page>
       );
     return <Steps initial={editDraft(saved, sent.data, me.id)} />;
   }
@@ -91,7 +97,7 @@ export default function Request() {
   return <Steps initial={isStation ? { ...d, kind: 'venue', skip: true } : d} />;
 }
 
-// What a sent request's own screen says under its title, by where it stands.
+// What a sent request's own screen says under its rows, by where it stands.
 const SEE_LINE: Record<RequestStatus, string> = {
   open: 'Orbit is checking it, usually within a day.',
   changes: `Orbit asked for a change before your ${isStation ? 'venue' : 'host'} goes live.`,
@@ -171,22 +177,16 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
     router.back(); // welcome reads the request again, showing no card until it's in
   }
 
-  const head = {
-    1: isStation
-      ? ['Your venue', 'The gaming café, turf or court people book by the hour. Players see this name.']
-      : ['Who’s hosting?', 'Your club, group, venue or you. People see this name on every event.'],
-    2: ['Your first event', 'A rough plan is enough. You’ll finish it as a draft once you’re live.'],
-    3: see ? ['Your request', SEE_LINE[see]] : ['Check and send', 'Orbit checks it, usually within a day. We’ll tell you by notification and email.'],
-  }[step];
+  const title = { 1: isStation ? 'Your venue' : 'Who’s hosting?', 2: 'Your first event', 3: see ? 'Your request' : 'Check and send' }[step];
 
   const foot =
     step === 3 ? (
       see ? null : (
-        <Wide label={busy ? 'Sending…' : 'Send request'} disabled={!ok || busy} onPress={() => void send()} />
+        <NewWide label={busy ? 'Sending…' : 'Send request'} disabled={!ok || busy} onPress={() => void send()} />
       )
     ) : (
       <>
-        <Wide
+        <NewWide
           label="Continue"
           disabled={!ok}
           onPress={() => {
@@ -195,134 +195,122 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
           }}
         />
         {step === 2 && canSkip(d) && (
-          <Pressable
-            onPress={() => {
-              put({ skip: true });
-              setStep(3);
-            }}
-            accessibilityRole="button"
-            style={({ pressed }) => [s.link, pressed && ui.pressed]}
-          >
-            <Text style={s.linkText}>Skip, no event yet</Text>
-          </Pressable>
+          <View style={l.skip}>
+            <NewPill
+              label="Skip, no event yet"
+              onPress={() => {
+                put({ skip: true });
+                setStep(3);
+              }}
+            />
+          </View>
         )}
       </>
     );
 
   return (
-    <Frame
+    <Page
+      title={title}
       step={see ? null : isStation ? (step === 1 ? 1 : 2) : step}
       of={isStation ? 2 : 3}
       onBack={() => (see || step === 1 ? router.back() : setStep(step === 3 && !isStation ? 2 : 1))}
       foot={foot}
     >
-      <Text style={s.title} accessibilityRole="header">
-        {head[0]}
-      </Text>
-      <Text style={s.line}>{head[1]}</Text>
-
       {step === 1 && (
-        <View style={s.fields}>
-          <Field label="Name" value={d.name} onChangeText={(name) => put({ name })} placeholder={isStation ? 'Respawn Gaming Lounge' : 'Punchline Comedy'} autoCapitalize="words" maxLength={100} />
+        <Lines closed>
+          <LineInput label="Name" value={d.name} onChangeText={(name) => put({ name })} placeholder={isStation ? 'Respawn Gaming Lounge' : 'Punchline Comedy'} autoCapitalize="words" maxLength={100} />
           {!isStation && (
-            <Label text="Kind">
+            <Line label="Kind" block>
               <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel="Kind">
                 {KINDS.map(([k, label]) => (
                   <Chip key={k} label={label} on={d.kind === k} onPress={() => put({ kind: k })} />
                 ))}
               </View>
-            </Label>
+            </Line>
           )}
-          <Label text="City">
-            <Opens label="City" value={d.city} placeholder="Pick your city" onPress={() => setSheet('city')} />
-          </Label>
-          <Label text="About" optional>
-            <Glass style={s.area}>
-              <TextInput
-                accessibilityLabel="About"
-                value={d.about}
-                onChangeText={(about) => put({ about })}
-                placeholder={isStation ? 'What players book: PCs, consoles, a turf or court' : 'What you run, who comes'}
-                placeholderTextColor={color.secondary}
-                selectionColor={color.accent}
-                style={s.areaText}
-                multiline
-                maxLength={2000}
-              />
-            </Glass>
-          </Label>
-        </View>
+          <LineOpens label="City" value={d.city} placeholder="Pick your city" onPress={() => setSheet('city')} />
+          <LineInput
+            label="About"
+            value={d.about}
+            onChangeText={(about) => put({ about })}
+            placeholder={isStation ? 'What players book: PCs, consoles, a turf or court' : 'What you run, who comes'}
+            multiline
+            maxLength={2000}
+          />
+        </Lines>
       )}
 
       {step === 2 && (
-        <View style={s.fields}>
-          <Field label="Title" value={d.title} onChangeText={(title) => put({ title })} placeholder="Open Mic Friday" autoCapitalize="words" maxLength={120} />
-          <Label text="Category">
+        <Lines closed>
+          <LineInput label="Title" value={d.title} onChangeText={(title) => put({ title })} placeholder="Open Mic Friday" autoCapitalize="words" maxLength={120} />
+          <Line label="Category" block>
             <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel="Category">
               {categories.map((c) => (
                 <Chip key={c.slug} label={c.label} on={d.category === c.slug} onPress={() => put({ category: c.slug })} />
               ))}
             </View>
-          </Label>
-          <Label text="When">
-            <Opens label="When" num value={d.startsAt && whenLabel(d.startsAt)} placeholder="Pick a day and time" onPress={() => setSheet('when')} />
-          </Label>
-          <Field label="Where · optional" value={d.venue} onChangeText={(venue) => put({ venue })} placeholder="Venue name or area" maxLength={120} />
-          <Label text="Tickets">
-            <Glass style={s.seg} accessibilityRole="radiogroup" accessibilityLabel="Tickets">
+          </Line>
+          <LineOpens label="When" num value={d.startsAt && whenLabel(d.startsAt)} placeholder="Pick a day and time" onPress={() => setSheet('when')} />
+          <LineInput label="Where" value={d.venue} onChangeText={(venue) => put({ venue })} placeholder="Venue name or area" maxLength={120} />
+          <Line label="Tickets">
+            <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel="Tickets">
               {[false, true].map((paid) => (
-                <Pressable
-                  key={String(paid)}
-                  onPress={() => put({ paid })}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: d.paid === paid }}
-                  style={[s.segPart, d.paid === paid && s.segOn]}
-                >
-                  <Text style={[s.segText, d.paid === paid && s.segTextOn]}>{paid ? 'Paid' : 'Free'}</Text>
-                </Pressable>
+                <Chip key={String(paid)} label={paid ? 'Paid' : 'Free'} on={d.paid === paid} onPress={() => put({ paid })} />
               ))}
-            </Glass>
-          </Label>
-          <View style={s.half}>
-            <Field label="How many people? · optional" num value={d.size} onChangeText={(size) => put({ size })} keyboardType="number-pad" maxLength={7} />
-          </View>
+            </View>
+          </Line>
+          <LineInput label="How many people" value={d.size} onChangeText={(size) => put({ size })} placeholder="About 80" keyboardType="number-pad" maxLength={7} />
+        </Lines>
+      )}
+      {why && (
+        <View style={l.after}>
+          <FailedLine>{why}</FailedLine>
         </View>
       )}
-      {why && <Note live>{why}</Note>}
 
       {step === 3 && (
         <>
-          <Section title={isStation ? 'Venue' : 'Host'} />
-          <View style={[ui.card, s.card]}>
-            <View style={s.cardHead}>
-              <Text style={s.cardTitle} numberOfLines={1}>
-                {d.name.trim()}
-              </Text>
-              {!see && <Pill label="Edit" onPress={() => setStep(1)} />}
+          <Lines>
+            <LineValue label="Name" value={d.name.trim()} />
+            {!isStation && <LineValue label="Kind" value={kindOf(d.kind)} />}
+            <LineValue label="City" value={d.city ?? ''} />
+            {d.about.trim() ? <LineValue label="About" value={d.about.trim()} block /> : null}
+          </Lines>
+          {!see && (
+            <View style={l.edit}>
+              <NewPill label="Edit" spoken={isStation ? 'Edit your venue' : 'Edit the host'} onPress={() => setStep(1)} />
             </View>
-            <KV k="Kind" v={kindOf(d.kind)} />
-            <KV k="City" v={d.city ?? ''} />
-            {d.about.trim() ? <KV k="About" v={d.about.trim()} /> : null}
-          </View>
+          )}
           {!d.skip && (
             <>
-              <Section title="First event" />
-              <View style={[ui.card, s.card]}>
-                <View style={s.cardHead}>
-                  <Text style={s.cardTitle} numberOfLines={1}>
-                    {d.title.trim()}
-                  </Text>
-                  {!see && <Pill label="Edit" onPress={() => setStep(2)} />}
+              <Lines top>
+                <LineValue label="Title" value={d.title.trim()} />
+                <LineValue label="When" value={d.startsAt ? whenLabel(d.startsAt) : ''} num />
+                <LineValue label="Category" value={categoryOf(d.category)} />
+                {d.venue.trim() ? <LineValue label="Where" value={d.venue.trim()} /> : null}
+                <LineValue label="Tickets" value={`${d.paid ? 'Paid' : 'Free'}${d.size.trim() ? ` · about ${d.size.trim()}` : ''}`} num />
+              </Lines>
+              {!see && (
+                <View style={l.edit}>
+                  <NewPill label="Edit" spoken="Edit the first event" onPress={() => setStep(2)} />
                 </View>
-                <KV k="When" v={d.startsAt ? <Text style={figures}>{whenLabel(d.startsAt)}</Text> : ''} />
-                <KV k="Category" v={categoryOf(d.category)} />
-                {d.venue.trim() ? <KV k="Where" v={d.venue.trim()} /> : null}
-                <KV k="Tickets" v={<>{d.paid ? 'Paid' : 'Free'}{d.size.trim() ? <> · about <Text style={figures}>{d.size.trim()}</Text></> : ''}</>} />
-              </View>
+              )}
             </>
           )}
-          {!d.skip && d.paid && <Note>Paid tickets go on sale once payments open on Orbit.</Note>}
-          {said && <Note live>{said}</Note>}
+          {see ? (
+            <Text style={l.note}>{SEE_LINE[see]}</Text>
+          ) : (
+            <Lines top>
+              <LineValue label="Orbit checks it" value="Usually within a day" />
+              <LineValue label="You hear by" value="Notification and email" />
+            </Lines>
+          )}
+          {!d.skip && d.paid && <Text style={l.note}>Paid tickets go on sale once payments open on Orbit.</Text>}
+          {said && (
+            <View style={l.after}>
+              <FailedLine>{said}</FailedLine>
+            </View>
+          )}
         </>
       )}
 
@@ -346,9 +334,130 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
           onClose={() => setSheet(null)}
         />
       )}
-    </Frame>
+    </Page>
   );
 }
+
+// The new-look page: the title beside Back with "1 of 2" at the right (none when `step` is null), what scrolls, and the
+// buttons pinned at the foot, above the keyboard.
+function Page({ title, step = null, of = 2, onBack, foot, children }: { title: string; step?: 1 | 2 | 3 | null; of?: number; onBack: () => void; foot?: ReactNode; children?: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <KeyboardAvoidingView style={ui.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={{ marginTop: insets.top + 14 }}>
+        <Header
+          title={title}
+          onBack={onBack}
+          right={
+            step ? (
+              <Text style={l.step}>
+                <Figures>{`${step} of ${of}`}</Figures>
+              </Text>
+            ) : undefined
+          }
+        />
+      </View>
+      <ScrollView contentContainerStyle={l.scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+        {children}
+      </ScrollView>
+      {foot && <View style={[l.foot, { paddingBottom: Math.max(insets.bottom, 34) }]}>{foot}</View>}
+    </KeyboardAvoidingView>
+  );
+}
+
+// Label-left rows between hairlines (NewRequest, NewCheck, NewSetup), with one under the last when `closed`; `top` is
+// a group's 32 gap below the one before; `flush` drops the page margins inside a sheet that has its own. Rows shown only
+// sometimes may be false or null.
+export function Lines({ children, closed = false, top = false, flush = false }: { children: ReactNode; closed?: boolean; top?: boolean; flush?: boolean }) {
+  const rows = Children.toArray(children);
+  return (
+    <View style={[!flush && l.lines, top && l.group]}>
+      {rows.map((row, i) => (
+        <Fragment key={i}>
+          {i > 0 && <View style={l.hairline} />}
+          {row}
+        </Fragment>
+      ))}
+      {closed && <View style={l.hairline} />}
+    </View>
+  );
+}
+
+// One row: its label at the left and what's in it at the right; `block` puts it under the label (About, chips).
+export function Line({ label, block = false, children }: { label: string; block?: boolean; children: ReactNode }) {
+  return (
+    <View style={block ? l.block : l.line}>
+      <Text style={l.label}>{label}</Text>
+      {children}
+    </View>
+  );
+}
+
+// A row that's typed into, right-aligned; `multiline` (About) types under the label.
+export function LineInput({ label, multiline = false, ...input }: TextInputProps & { label: string }) {
+  return (
+    <Line label={label} block={multiline}>
+      <TextInput
+        accessibilityLabel={label}
+        placeholderTextColor={stoneAt(0.4)}
+        selectionColor={color.accent}
+        multiline={multiline}
+        style={[l.input, multiline && l.area, (input.keyboardType === 'number-pad' || input.keyboardType === 'phone-pad') && figures]}
+        {...input}
+      />
+    </Line>
+  );
+}
+
+// A row read back; `num` sets its numbers in figures.
+function LineValue({ label, value, block = false, num = false }: { label: string; value: string; block?: boolean; num?: boolean }) {
+  return (
+    <View accessible>
+      <Line label={label} block={block}>
+        <Text style={[l.value, block && l.blockValue]}>{num ? <Figures>{value}</Figures> : value}</Text>
+      </Line>
+    </View>
+  );
+}
+
+// A row that opens a sheet (City, When): its value, or grey words, and a >.
+function LineOpens({ label, value, placeholder, onPress, num = false }: { label: string; value: string | null; placeholder: string; onPress: () => void; num?: boolean }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}, ${(value || placeholder).replace(' · ', ', ')}`} style={({ pressed }) => pressed && ui.pressed}>
+      <Line label={label}>
+        <View style={l.opens}>
+          <Text style={[l.value, !value && l.muted]} numberOfLines={1}>
+            {value && num ? <Figures>{value}</Figures> : value || placeholder}
+          </Text>
+          <Image source={CHEVRON} style={s.mark} />
+        </View>
+      </Line>
+    </Pressable>
+  );
+}
+
+const l = StyleSheet.create({
+  step: { fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
+  scroll: { paddingTop: layout.block, paddingBottom: space.big },
+  foot: { paddingTop: 12, paddingHorizontal: layout.side, gap: 12 },
+  skip: { alignItems: 'center' },
+  lines: { marginHorizontal: layout.side },
+  group: { marginTop: 32 },
+  skeleton: { marginBottom: 16 },
+  hairline: { height: StyleSheet.hairlineWidth, backgroundColor: stoneAt(0.12) },
+  line: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
+  block: { paddingVertical: 14, gap: space.small },
+  label: { flexShrink: 0, fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.text },
+  input: { flex: 1, minWidth: 0, height: 54, padding: 0, textAlign: 'right', fontFamily: font.medium, fontSize: 16, color: color.text },
+  area: { flex: 0, height: undefined, minHeight: 66, textAlign: 'left', lineHeight: 22, textAlignVertical: 'top' },
+  value: { flexShrink: 1, fontFamily: font.medium, fontSize: 16, lineHeight: 22, color: color.text, textAlign: 'right' },
+  blockValue: { textAlign: 'left' },
+  muted: { color: color.secondary },
+  opens: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: space.small },
+  edit: { marginTop: 12, marginHorizontal: layout.side, flexDirection: 'row' },
+  note: { marginTop: 16, marginHorizontal: layout.side, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
+  after: { marginTop: 16, marginHorizontal: layout.side },
+});
 
 // The page: the back circle, the progress in `of` parts and "1 of 3" (none when `step` is null), what scrolls, and the
 // buttons pinned at the foot, above the keyboard.
@@ -409,17 +518,6 @@ export function Opens({ label, value, placeholder, onPress, num = false }: { lab
         <Image source={CHEVRON} style={s.mark} />
       </Glass>
     </Pressable>
-  );
-}
-
-function KV({ k, v }: { k: string; v: ReactNode }) {
-  return (
-    <View style={s.kv} accessible>
-      <Text style={s.k}>{k}</Text>
-      <Text style={s.v} numberOfLines={2}>
-        {v}
-      </Text>
-    </View>
   );
 }
 
@@ -567,7 +665,6 @@ export const s = StyleSheet.create({
   seg3On: { backgroundColor: color.accent }, // progress is an element, so the accent is allowed
   stepWord: { fontFamily: font.medium, fontSize: 12, color: color.secondary },
   scroll: { paddingBottom: space.big },
-  spinner: { marginTop: 48 },
   retry: { marginTop: 16, marginHorizontal: 20, flexDirection: 'row' },
   title: { marginTop: 20, marginHorizontal: 20, fontFamily: font.headline, fontSize: 28, lineHeight: 34, letterSpacing: -0.3, color: color.text },
   line: { marginTop: space.small, marginHorizontal: 20, fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.secondary },
@@ -583,21 +680,8 @@ export const s = StyleSheet.create({
   muted: { color: color.secondary },
   area: { minHeight: 88, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 11, overflow: 'hidden' },
   areaText: { minHeight: 66, fontFamily: font.text, fontSize: 15, lineHeight: 21, color: color.text, textAlignVertical: 'top' },
-  seg: { height: 44, borderRadius: 22, padding: 3, flexDirection: 'row', overflow: 'hidden' },
-  segPart: { flex: 1, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
-  segOn: { backgroundColor: color.fill },
-  segText: { fontFamily: font.title, fontSize: 13, color: color.secondary },
-  segTextOn: { color: color.text },
-  half: { width: '50%' },
-  link: { alignSelf: 'center', padding: 6 },
-  linkText: { fontFamily: font.title, fontSize: 13, color: color.secondary },
   foot: { paddingTop: 12, paddingHorizontal: 20, gap: 10 },
-  card: { gap: 16 },
-  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  cardTitle: { flexShrink: 1, fontFamily: font.title, fontSize: 15, color: color.text },
-  kv: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   k: { fontFamily: font.text, fontSize: 14, color: color.secondary },
-  v: { flexShrink: 1, fontFamily: font.text, fontSize: 14, color: color.text, textAlign: 'right' },
   sheetPage: { paddingTop: space.big },
   sheetHead: { marginHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sheetTitle: { fontFamily: font.headline, fontSize: 20, color: color.text },

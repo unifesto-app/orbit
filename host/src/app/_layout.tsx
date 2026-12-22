@@ -55,8 +55,8 @@ export default function Layout() {
         <Stack.Protected guard={(isLaunch || isStation) && signedIn}>
           <Stack.Screen name="welcome" />
         </Stack.Protected>
-        {/* The Event Request's three steps, from welcome. */}
-        <Stack.Protected guard={isLaunch && signedIn}>
+        {/* The request's steps, from welcome: Event Partner's three, Play Partner's venue two (X9). */}
+        <Stack.Protected guard={(isLaunch || isStation) && signedIn}>
           <Stack.Screen name="request" />
         </Stack.Protected>
         <Stack.Protected guard={admin}>

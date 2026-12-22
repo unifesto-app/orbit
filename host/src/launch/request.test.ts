@@ -11,12 +11,17 @@ import {
   emptyDraft,
   errorText,
   fromRequest,
+  hourLabel,
   monthDays,
   monthLabel,
   newDraft,
   partsOf,
   readDraft,
+  requestCard,
   sentLabel,
+  setupOk,
+  setupPin,
+  setupWhy,
   shiftMonth,
   slots,
   stepOk,
@@ -136,4 +141,40 @@ test('the When sheet: a Monday-first month, past days and times left out, India 
   assert.deepEqual(partsOf('2026-12-12T18:00:00Z'), { day: '2026-12-12', min: 23 * 60 + 30 });
   assert.deepEqual(partsOf('2026-12-12T19:00:00Z'), { day: '2026-12-13', min: 30 });
   assert.equal(dayName('2026-12-12'), '12 December');
+});
+
+test('each request status picks its card on welcome', () => {
+  assert.equal(requestCard(welcomeState(null)), null); // List your venue
+  assert.equal(requestCard(welcomeState({ status: 'withdrawn' })), null);
+  assert.equal(requestCard(welcomeState({ status: 'approved' })), null); // opening the venue
+  const waiting = requestCard(welcomeState({ status: 'open' }))!;
+  assert.deepEqual([waiting.title, waiting.word, waiting.dot, waiting.note, waiting.open.label, waiting.withdraw], ['Your request', 'Checking', 'lilac', false, 'See request', true]);
+  const changes = requestCard(welcomeState({ status: 'changes' }))!;
+  assert.deepEqual([changes.word, changes.dot, changes.note, changes.open.href, changes.withdraw], ['Changes asked', 'amber', true, '/request?mode=edit', true]);
+  const declined = requestCard(welcomeState({ status: 'declined' }))!;
+  assert.deepEqual([declined.title, declined.word, declined.dot, declined.note, declined.open.label, declined.withdraw], ['Your last request', 'Not approved', 'grey', true, 'Start a new request', false]);
+  // Play Partner: another kind's request is none here, whatever its state.
+  assert.equal(requestCard(welcomeState({ status: 'open', host: { kind: 'comedy-group' } }, true)), null);
+  assert.equal(requestCard(welcomeState({ status: 'declined', host: { kind: 'comedy-group' } }, true)), null);
+  assert.equal(requestCard(welcomeState({ status: 'changes', host: { kind: 'venue' } }, true))?.word, 'Changes asked');
+});
+
+test('the first setup: Save stays off until the pin is valid', () => {
+  const f = { address: 'Lane 3, off Kothaguda Road', area: 'Kondapur', pin: '17.4483, 78.3915', phone: '+91 98490 22416' };
+  assert.deepEqual(setupPin(f.pin), { lat: 17.4483, lng: 78.3915 });
+  assert.equal(setupOk(f), true);
+  assert.equal(setupOk({ ...f, pin: '' }), false);
+  assert.equal(setupWhy({ ...f, pin: '' }), null); // not typed yet: nothing wrong, just off
+  for (const pin of ['17.4483', '17.44, 78.39', 'near the metro', '17.4483 78.3915', '97.4483, 78.3915']) {
+    assert.equal(setupPin(pin), undefined, pin);
+    assert.equal(setupOk({ ...f, pin }), false, pin);
+    assert.match(setupWhy({ ...f, pin })!, /map pin/, pin);
+  }
+  assert.equal(setupOk({ ...f, pin: ' -33.8688 , 151.2093 ' }), true);
+  assert.equal(setupWhy({ ...f, address: ' ' }), 'Where is it?');
+  assert.equal(setupWhy({ ...f, area: '' }), 'Which area is it in?');
+  assert.equal(setupWhy({ ...f, phone: '12345' }), 'A desk phone number, please.');
+  assert.equal(setupWhy({ ...f, phone: 'desk@kickoff.in' }), 'A desk phone number, please.'); // a phone, not an email
+  assert.equal(setupOk({ ...f, phone: '' }), false);
+  assert.deepEqual([0, 6, 12, 22, 24, 26].map(hourLabel), ['12 AM', '6 AM', '12 PM', '10 PM', '12 AM', '2 AM']);
 });

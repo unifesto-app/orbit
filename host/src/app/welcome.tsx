@@ -5,33 +5,33 @@
 // An accepted Desk seat says so in Orbit's bubble while Today opens; an accepted Admin role starts once whoever added
 // you confirms it's you, so it shows as waiting until then. Pull down to look for new invites. An account set to be
 // deleted says so, with the day. The round Inbox stays beside the greeting: a seat just ended still has its message.
-// Host on Orbit follows the latest Event Request (GET /me/event-request; take 1, approved 26 Nov 2026): Start a request,
-// or the request waiting (See request, Withdraw), Orbit's note on changes asked (Edit request) or a decline (Start a new
-// request). Approved, the account is read again and the Admin redirect below takes over. Someone on a host's team but
-// not its Admin is told Event Partner is for Admins; an Admin goes to the tabs. Those request cards keep their 26 Nov
-// look till PLAY6 draws them (NewChecking, NewChanges, NewDeclined).
+// Host on Orbit follows the latest Event Request (GET /me/event-request; NewChecking, NewChanges, NewDeclined, plan NB28
+// PLAY6): Start a request, or the request's name with a dot and its word: Checking in Lilac (See request, Withdraw),
+// Changes asked in amber with Orbit's note as its bubble (Edit request, Withdraw), Not approved in grey with Orbit's
+// reason (Start a new request). Withdraw takes two taps. Approved, the account is read again and the Admin redirect below
+// takes over. Someone on a host's team but not its Admin is told Event Partner is for Admins; an Admin goes to the tabs.
 // Play Partner (X9) shows the same request card, as List your venue: a Venue request with no event. Approved, the new
 // Admin seat on the Venue opens Today, which sends a venue not set up yet to setup. Another kind's approved request
 // (sent from Event Partner) reads as no request here, whatever its state (welcomeState's venueOnly).
 import { markOf } from '@orbit/mobile/mark';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
-import { Pill, layout, styles as ui } from '@orbit/mobile/parts';
+import { Figures, Pill, layout, styles as ui } from '@orbit/mobile/parts';
 import { FailedLine } from '@orbit/mobile/states';
-import { color, figures, font, space } from '@orbit/mobile/theme';
+import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import type { EventRequest } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
-import { alpha, palette } from '@orbit/tokens';
+import { alpha, functional, palette } from '@orbit/tokens';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Platform, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Platform, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { InboxButton } from '../inboxButton';
 import { adminHosts, mustPick } from '../launch/host';
 import { type Invite, useInvites } from '../launch/invites';
 import { dayLabel, istDate } from '../launch/money';
-import { errorText, sentLabel, welcomeState } from '../launch/request';
-import { Monogram, Note, Tag, styles as old } from '../launch/ui';
+import { errorText, requestCard, sentLabel, welcomeState } from '../launch/request';
+import { Monogram } from '../launch/ui';
 import { api, kept, refreshMe, REQUEST_DRAFT, signOut, useSession } from '../session';
 import { seats } from '../station/seats';
 import { isStation } from '../variant';
@@ -40,6 +40,7 @@ const ROLE = { admin: 'Admin', crew: isStation ? 'Desk' : 'Crew' } as const;
 // "Sat 20 Dec", the day an account's deletion is due, in India time.
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 // The board's glow from the top: Iris at 28%, 8% halfway, gone by 360.
+const DOT = { lilac: color.accent, amber: functional.amber, grey: stoneAt(0.4) } as const;
 const GLOW = `linear-gradient(180deg, ${alpha(palette.iris, 0.28)} 0%, ${alpha(palette.iris, 0.08)} 50%, ${alpha(palette.iris, 0)} 100%)`;
 
 export default function Welcome() {
@@ -52,6 +53,12 @@ export default function Welcome() {
   const request = useLoad<EventRequest | null>(me ? `request|${me.id}` : null, () => api.authed('GET', '/me/event-request'));
   const [said, setSaid] = useState<string | null>(null); // a refused withdraw
   const [withdrawing, setWithdrawing] = useState(false);
+  const [arming, setArming] = useState(false); // Withdraw's first tap; a second within 3 seconds withdraws
+  useEffect(() => {
+    if (!arming) return;
+    const t = setTimeout(() => setArming(false), 3000);
+    return () => clearTimeout(t);
+  }, [arming]);
   const r = request.data;
   const state = welcomeState(r, isStation);
   const approved = useRef(false);
@@ -98,27 +105,20 @@ export default function Welcome() {
   useEffect(() => {
     if (opened && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(opened);
   }, [opened]);
-  function withdraw() {
-    Alert.alert('Withdraw your request?', 'Orbit stops checking it. You can send a new one later.', [
-      { text: 'Keep it', style: 'cancel' },
-      {
-        text: 'Withdraw',
-        style: 'destructive',
-        onPress: async () => {
-          setWithdrawing(true);
-          setSaid(null);
-          const out = await api.authed('DELETE', '/me/event-request');
-          setWithdrawing(false);
-          if (out.ok) kept.set(REQUEST_DRAFT, null); // an edit in progress goes with it
-          else {
-            const why = errorText(out.error);
-            setSaid(why);
-            if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(why);
-          }
-          request.reload();
-        },
-      },
-    ]);
+  async function withdraw() {
+    if (!arming) return setArming(true);
+    setArming(false);
+    setWithdrawing(true);
+    setSaid(null);
+    const out = await api.authed('DELETE', '/me/event-request');
+    setWithdrawing(false);
+    if (out.ok) kept.set(REQUEST_DRAFT, null); // an edit in progress goes with it
+    else {
+      const why = errorText(out.error);
+      setSaid(why);
+      if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(why);
+    }
+    request.reload();
   }
   if (!me) return null;
   if (isStation && seats(me).length) return <Redirect href="/today" />; // an accepted seat opens Today
@@ -127,17 +127,14 @@ export default function Welcome() {
   const first = me.name?.trim().split(/\s+/)[0];
   const waiting = (invites.data ?? []).filter((i) => !hidden.has(i.id));
   const onTeams = me.teams.length;
-  // A line under the greeting only when there's something to say: the request's state, or Event Partner's teams.
+  // A line under the greeting only when there's something to say: Event Partner's teams.
   const line =
-    state === 'waiting' ? (
-      'Your request is with Orbit. We’ll tell you as soon as it’s checked.'
-    ) : state === 'changes' ? (
-      `Orbit asked for a change before your ${isStation ? 'venue' : 'host'} goes live.`
-    ) : !isStation && onTeams ? (
+    !isStation && onTeams ? (
       <>
         You’re on {onTeams === 1 ? 'a host’s team' : <><Text style={figures}>{onTeams}</Text> hosts’ teams</>}, but not as an Admin. Event Partner is for Admins.
       </>
     ) : null;
+  const card = r ? requestCard(state) : null;
   const above = waiting.length > 0 || !!opening; // List your venue sits further down under an invite or Orbit's bubble
 
   return (
@@ -213,36 +210,42 @@ export default function Welcome() {
           <Text style={[ui.h2, above ? styles.after : styles.first]} accessibilityRole="header">
             Your request
           </Text>
-          <View style={[old.card, styles.card]}>
-            <Text style={styles.cardLine}>{`Approved. Opening your ${isStation ? 'venue' : 'host'}…`}</Text>
-          </View>
+          <Text style={styles.line}>{`Approved. Opening your ${isStation ? 'venue' : 'host'}…`}</Text>
         </>
       )}
-      {loaded && state !== 'approved' && (r && (state === 'waiting' || state === 'changes' || state === 'declined') ? (
+      {loaded && state !== 'approved' && (r && card ? (
         <>
           <Text style={[ui.h2, above ? styles.after : styles.first]} accessibilityRole="header">
-            {state === 'declined' ? 'Your last request' : 'Your request'}
+            {card.title}
           </Text>
-          <View style={[old.card, styles.card]}>
-            <View style={styles.cardHead}>
-              <Text style={[styles.cardName, styles.shrink]} numberOfLines={1}>
-                {r.host.name}
-              </Text>
-              <Tag text={state === 'waiting' ? 'Checking' : state === 'changes' ? 'Changes asked' : 'Not approved'} live={state === 'waiting'} />
+          <View style={styles.cardHead} accessible>
+            <Text style={styles.cardName} numberOfLines={1}>
+              {r.host.name}
+            </Text>
+            <View style={styles.status}>
+              <View style={[styles.dot, { backgroundColor: DOT[card.dot] }]} />
+              <Text style={styles.cardLine}>{card.word}</Text>
             </View>
-            {state === 'waiting' ? (
-              <Text style={styles.cardLine}>{r.event ? <>{r.event.title} · <Text style={figures}>{dayLabel(istDate(Date.parse(r.event.startsAt)))}</Text>{'\n'}</> : ''}Sent <Text style={figures}>{sentLabel(r.updatedAt, Date.now()).slice('Sent '.length)}</Text></Text>
-            ) : (
-              r.note ? <Text style={styles.quote}>{r.note}</Text> : null
+          </View>
+          {r.event && state === 'waiting' && (
+            <Text style={[styles.cardLine, styles.sent, styles.grey]}>
+              {r.event.title} · <Text style={figures}>{dayLabel(istDate(Date.parse(r.event.startsAt)))}</Text>
+            </Text>
+          )}
+          <Text style={[styles.cardLine, styles.sent, styles.grey]}>
+            {/* Waiting, its last send; after Orbit's answer (which moves updatedAt), when it was first sent. */}
+            <Figures>{sentLabel(state === 'waiting' ? r.updatedAt : r.createdAt, Date.now())}</Figures>
+          </Text>
+          {card.note && r.note && (
+            <View accessibilityLiveRegion="polite">
+              <OrbitSays text={r.note} top={layout.heading} />
+            </View>
+          )}
+          <View style={styles.pills}>
+            <Pill label={card.open.label} onPress={() => router.push(card.open.href as '/request')} />
+            {card.withdraw && (
+              <Pill label={withdrawing ? 'Withdrawing…' : arming ? 'Withdraw? Tap again' : 'Withdraw'} onPress={withdrawing ? undefined : () => void withdraw()} />
             )}
-            <View style={styles.cardPills}>
-              {state === 'waiting' && <Pill label="See request" onPress={() => router.push('/request?mode=see')} />}
-              {state === 'changes' && <Pill label="Edit request" onPress={() => router.push('/request?mode=edit')} />}
-              {state === 'declined' && <Pill label="Start a new request" onPress={() => router.push('/request')} />}
-              {state !== 'declined' && (
-                <Pill label={withdrawing ? 'Withdrawing…' : 'Withdraw'} onPress={withdrawing ? undefined : withdraw} />
-              )}
-            </View>
           </View>
         </>
       ) : (
@@ -256,8 +259,11 @@ export default function Welcome() {
           </View>
         </>
       ))}
-      {request.error && <Note live>{request.error.message}</Note>}
-      {said && <Note live>{said}</Note>}
+      {(request.error || said) && (
+        <View style={styles.failed}>
+          <FailedLine>{said ?? request.error!.message}</FailedLine>
+        </View>
+      )}
 
       <View style={styles.foot}>
         <Pill label="Account" onPress={() => router.push('/account')} />
@@ -283,12 +289,12 @@ const styles = StyleSheet.create({
   pills: { marginTop: layout.heading, marginHorizontal: layout.side, flexDirection: 'row', flexWrap: 'wrap', gap: space.small },
   failed: { marginTop: layout.heading, marginHorizontal: layout.side },
   foot: { marginTop: 'auto', paddingTop: layout.block, flexDirection: 'row', justifyContent: 'center', gap: space.small },
-  // The request's card, as on 26 Nov, till PLAY6.
-  card: { gap: 16 },
-  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  cardName: { fontFamily: font.title, fontSize: 15, color: color.text },
-  cardLine: { fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
-  cardPills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.small },
-  shrink: { flexShrink: 1 },
-  quote: { borderLeftWidth: 2, borderLeftColor: color.accent, paddingLeft: 12, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.text }, // Orbit's own words; the Lilac edge is an element
+  // The request: its name with the dot and word at the right, then when it was sent.
+  cardHead: { marginHorizontal: layout.side, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  cardName: { flexShrink: 1, fontFamily: font.title, fontSize: 16, lineHeight: 22, color: color.text },
+  status: { flexDirection: 'row', alignItems: 'center', gap: space.small },
+  dot: { width: 8, height: 8, borderRadius: 4 }, // the state's colour is an element, never the words
+  cardLine: { fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.text },
+  sent: { marginTop: 4, marginHorizontal: layout.side },
+  grey: { color: color.secondary },
 });
