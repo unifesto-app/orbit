@@ -33,10 +33,10 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { admitTotal, afterFail, bump, cardText, countLine, type Failure, fresh, fromScan, left, nameOf, noSignal, rowLine, scanFailed, type Shown, type Tone, toneOf, tooLong } from '../launch/door';
+import { admitBody, afterFail, bump, cardText, countLine, type Failure, fresh, fromScan, left, nameOf, offlineAfter, rowLine, scanFailed, type Shown, type Tone, toneOf, tooLong } from '../launch/door';
 import { api } from '../session';
 import { seenRecently, timeLabel } from '../station/day';
-import { figs } from '../station/ui';
+import { figs, Pill } from '../station/ui';
 
 // A card's dot, and its glow from the foot of the screen (Lilac a little stronger, as the board has it).
 const TONE: Record<Tone, string> = { in: color.accent, amber: functional.amber, red: functional.love };
@@ -74,13 +74,15 @@ export default function Scanner() {
   const [sound, setSound] = useState(true);
   const [error, setError] = useState<string | null>(null); // an admit or undo to try again
   const [offline, setOffline] = useState(false); // the last request got no answer
-  const heard = <T,>(r: Result<T>) => setOffline(!r.ok && noSignal(r.error));
+  const heard = <T,>(r: Result<T>) => setOffline(offlineAfter(r));
   const seen = useRef(new Map<string, number>());
   const busy = useRef(false);
   const seq = useRef(0);
 
   // The counts: read on open and with every Find, moved by each admit and undo here in between.
-  const load = useLoad<DoorGuests>(p.eventId ? `door|${p.eventId}` : null, () => api.authed<DoorGuests>('GET', `${base}/events/${p.eventId}/guests`));
+  const load = useLoad<DoorGuests>(p.eventId ? `door|${p.eventId}` : null, () =>
+    api.authed<DoorGuests>('GET', `${base}/events/${p.eventId}/guests`).then((r) => (heard(r), r)),
+  );
   const [counts, setCounts] = useState<Counts | null>(null);
   useEffect(() => {
     if (load.data) setCounts({ booked: load.data.booked, in: load.data.in });
@@ -145,7 +147,7 @@ export default function Scanner() {
   };
   // Have `count` more of a ticket in, from the count the door last saw.
   const admit = async (g: DoorGuest, count: number) => {
-    const r = await once(() => api.authed<DoorGuest>('POST', `${base}/check-in/${g.id}/admit`, { from: g.admitted, total: admitTotal(g, count) }));
+    const r = await once(() => api.authed<DoorGuest>('POST', `${base}/check-in/${g.id}/admit`, admitBody(g, count)));
     if (!r) return;
     if (!r.ok) return failed(r.error, 'admit', g);
     moved(g.admitted, r.data.admitted);
@@ -171,7 +173,10 @@ export default function Scanner() {
     setError(null);
     setShown(null);
   };
+  // Find from a settled card only: never while a request is out, a group is being counted or Undo is up.
+  const settled = shown?.kind !== 'ask' && undo === null;
   const find = () => {
+    if (busy.current || !settled) return;
     next();
     setFinding(true);
   };
@@ -179,7 +184,7 @@ export default function Scanner() {
   const listening = !finding && shown?.kind !== 'ask' && undo === null;
   const camOn = !!perm?.granted;
   const foot = Math.max(insets.bottom, 22);
-  const head = countLine(counts, offline || (!!load.error && noSignal(load.error)));
+  const head = countLine(counts, offline);
   const glow = shown && !finding ? alpha(TONE[toneOf(shown)], GLOW[toneOf(shown)]) : null;
 
   return (
@@ -227,7 +232,7 @@ export default function Scanner() {
         </>
       )}
 
-      {!finding && (
+      {!finding && settled && (
         <View style={[styles.findAt, { bottom: foot }]}>
           <Btn label="Find someone" big onPress={find} />
         </View>
@@ -283,9 +288,19 @@ function Circle({ label, selected, disabled, onPress, children }: { label: strin
 }
 
 /** A glass pill, 44 tall, or 52 and wide (`big`); `main` is the lighter one: Scan next, Let in. */
-function Btn({ label, onPress, main, big, grow, spoken }: { label: ReactNode; onPress: () => void; main?: boolean; big?: boolean; grow?: boolean; spoken?: string }) {
+function Btn({ label, onPress, main, big, grow, spoken, gone }: { label: ReactNode; onPress: () => void; main?: boolean; big?: boolean; grow?: boolean; spoken?: string; gone?: boolean }) {
+  // `gone`: kept in place, invisible and dead, so the button beside it doesn't slide under a late tap.
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={spoken} hitSlop={4} style={({ pressed }) => [grow && styles.grow, pressed && styles.pressed]}>
+    <Pressable
+      onPress={onPress}
+      disabled={gone}
+      accessibilityRole="button"
+      accessibilityLabel={spoken}
+      accessibilityElementsHidden={gone}
+      importantForAccessibility={gone ? 'no-hide-descendants' : 'auto'}
+      hitSlop={4}
+      style={({ pressed }) => [grow && styles.grow, gone && styles.gone, pressed && styles.pressed]}
+    >
       <Glass tint={main ? stoneAt(0.14) : DARK} style={[styles.btn, big && styles.big, main && styles.main]}>
         <Text style={[styles.btnText, big && styles.bigText]}>{label}</Text>
       </Glass>
@@ -352,7 +367,7 @@ function Card(p: {
         </View>
       ) : (
         <View style={styles.actions}>
-          {s.kind === 'in' && p.undo !== undefined && <Btn big label="Undo" onPress={tap(p.onUndo)} />}
+          {s.kind === 'in' && <Btn big label="Undo" gone={p.undo === undefined} onPress={tap(p.onUndo)} />}
           {s.kind === 'no' && s.find && <Btn big label="Find someone" onPress={tap(p.onFind)} />}
           <Btn main big grow label={retry ? 'Scan again' : 'Scan next'} onPress={tap(p.onNext)} />
         </View>
@@ -384,7 +399,11 @@ function Find(p: {
     const t = setTimeout(() => setTerm(q.trim()), 300);
     return () => clearTimeout(t);
   }, [q]);
-  const load = useLoad<DoorGuests>(term.length >= 2 ? `find|${p.path}|${term}` : null, () => api.authed<DoorGuests>('GET', `${p.path}?q=${encodeURIComponent(term)}`), { keep: true });
+  const load = useLoad<DoorGuests>(
+    term.length >= 2 ? `find|${p.path}|${term}` : null,
+    () => api.authed<DoorGuests>('GET', `${p.path}?q=${encodeURIComponent(term)}`).then((r) => (p.onHeard(r), r)),
+    { keep: true },
+  );
   const { onCounts } = p;
   useEffect(() => {
     if (load.data) onCounts({ booked: load.data.booked, in: load.data.in });
@@ -407,8 +426,8 @@ function Find(p: {
   const err = error ?? (term.length >= 2 ? load.error?.message : null);
   return (
     <>
-      <Pressable style={[StyleSheet.absoluteFill, styles.dim]} onPress={p.onClose} accessibilityRole="button" accessibilityLabel="Close, back to the scanner" />
-      <View style={[styles.find, { top: p.top, paddingBottom: insets.bottom }]}>
+      <Pressable style={[StyleSheet.absoluteFill, styles.dim]} onPress={p.onClose} accessible={false} importantForAccessibility="no" />
+      <View accessibilityViewIsModal style={[styles.find, { top: p.top, paddingBottom: insets.bottom }]}>
         <View style={[StyleSheet.absoluteFill, styles.findFace]} />
         <View style={styles.grabber} />
         <View style={styles.findHead}>
@@ -446,8 +465,8 @@ function Find(p: {
                       <Text style={styles.rowMeta}>{figs(rowLine(g))}</Text>
                     </View>
                   </View>
-                  {g.admitted > 0 && <Btn label="Undo" spoken={`Undo one for ${first}`} onPress={() => void undoOne(g)} />}
-                  {left(g) > 0 && <Btn main label="Let in" spoken={`Let ${first} in`} onPress={() => p.onPick(g)} />}
+                  {g.admitted > 0 && <Pill label="Undo" spoken={`Undo one for ${first}`} onPress={() => void undoOne(g)} />}
+                  {left(g) > 0 && <Pill label="Let in" spoken={`Let ${first} in`} onPress={() => p.onPick(g)} />}
                 </View>
               );
             })
@@ -465,6 +484,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   pressed: { opacity: 0.75 },
   off: { opacity: 0.4 },
+  gone: { opacity: 0 },
   glow: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 460 },
   top: { position: 'absolute', top: 0, left: 20, right: 20, zIndex: 2, flexDirection: 'row', alignItems: 'center', gap: 12 },
   mid: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2 },

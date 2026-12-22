@@ -69,7 +69,9 @@ export function cardText(s: Shown, at: (iso: string) => string): { word: string;
   }
   if (s.kind === 'already') {
     const g = s.guest;
-    const when = g.checkedInAt ? `in at ${at(g.checkedInAt)}` : g.quantity > 1 ? `all ${g.quantity} in` : 'in';
+    // `checkedInAt` is the first arrival: a group says when the first of them came.
+    const first = g.checkedInAt && at(g.checkedInAt);
+    const when = g.quantity > 1 ? `all ${g.quantity} in${first ? ` · first at ${first}` : ''}` : first ? `in at ${first}` : 'in';
     return { word: 'Already in', line: `${nameOf(g)} · ${when}${s.by ? `, by ${s.by}` : ''}` };
   }
   return { word: s.word, line: s.message };
@@ -81,6 +83,8 @@ export const countLine = (n: { booked: number; in: number } | null, noSignal: bo
 
 /** A request that got no answer at all (api.ts OFFLINE): the head says No signal until one gets through. */
 export const noSignal = (e: { error: string }) => e.error === 'offline';
+/** The head's No signal after any request: set by one that got no answer, cleared by the next that did. */
+export const offlineAfter = (r: { ok: true } | { ok: false; error: { error: string } }) => !r.ok && noSignal(r.error);
 
 /** "Meera", or "Guest" when the account has no name. */
 export const nameOf = (g: DoorGuest) => g.name?.trim() || 'Guest';
@@ -99,6 +103,8 @@ export const bump = (n: { booked: number; in: number }, from: number, to: number
 
 /** How many are in after letting `n` more of a ticket in: never past the ticket. */
 export const admitTotal = (g: DoorGuest, n: number) => Math.min(g.admitted + n, g.quantity);
+/** Let in's request: from the count the card shows, so a retry on a kept card sends the same from and total. */
+export const admitBody = (g: DoorGuest, n: number) => ({ from: g.admitted, total: admitTotal(g, n) });
 
 // The API takes up to 64 characters (contract Scan); a longer QR is no Orbit ticket, so it's never sent.
 const MAX_TEXT = 64;

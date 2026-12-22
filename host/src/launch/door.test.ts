@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { admitTotal, afterFail, bump, cardText, countLine, fresh, fromScan, inLine, left, noSignal, refused, rowLine, scanFailed, stateLine, toneOf, tooLong } from './door.ts';
+import { admitBody, admitTotal, afterFail, bump, cardText, countLine, fresh, fromScan, inLine, left, noSignal, offlineAfter, refused, rowLine, scanFailed, stateLine, toneOf, tooLong } from './door.ts';
 
 const g = (quantity: number, admitted: number, name: string | null = 'Meera Pillai') => ({ id: 'b1', name, quantity, admitted, checkedInAt: admitted ? '2026-11-26T13:42:00Z' : null });
 
@@ -72,14 +72,30 @@ test('each answer has its colour: Lilac in, amber already, early and no signal, 
   assert.equal(toneOf(scanFailed({ error: 'invalid', message: 'x' })), 'red');
 });
 
-test('a failed scan keeps an amber card to scan again; a failed Let in keeps its card', () => {
+test('a failed scan keeps an amber card to scan again', () => {
   const s = scanFailed({ error: 'offline', message: 'Can’t reach Orbit.' });
   assert.deepEqual(cardText(s, String), { word: 'Couldn’t check this ticket', line: 'No signal. Scan again once it’s back.' });
+  assert.equal(toneOf(s), 'amber');
   assert.equal((s as { retry?: boolean }).retry, true);
   assert.equal((scanFailed({ error: 'server', message: 'Something went wrong.' }) as { message: string }).message, 'Something went wrong.');
-  assert.ok('retry' in afterFail({ error: 'offline', message: 'x' }, 'admit'));
-  assert.ok(noSignal({ error: 'offline' }));
-  assert.ok(!noSignal({ error: 'server' }));
+});
+
+test('a failed Let in keeps its card: no new card, a retry line, and the retry sends the same from and total', () => {
+  const card = fresh(g(4, 1)); // How many are here? for a group with 1 in
+  const guest = (card as { guest: ReturnType<typeof g> }).guest;
+  const sent = admitBody(guest, 2);
+  assert.deepEqual(sent, { from: 1, total: 3 });
+  const after = afterFail({ error: 'offline', message: 'x' }, 'admit');
+  assert.deepEqual(after, { retry: 'Couldn’t let them in. Try again.' });
+  assert.ok(!('show' in after)); // the card stays as it was
+  assert.deepEqual(admitBody(guest, 2), sent);
+});
+
+test('No signal sets on a request with no answer and clears on the next that gets one', () => {
+  assert.equal(offlineAfter({ ok: false, error: { error: 'offline' } }), true);
+  assert.equal(offlineAfter({ ok: true }), false);
+  assert.equal(offlineAfter({ ok: false, error: { error: 'server' } }), false);
+  assert.equal(offlineAfter({ ok: false, error: { error: 'unknown' } }), false);
 });
 
 test('the head: in of booked, and No signal while the last request failed', () => {
@@ -95,6 +111,7 @@ test('card words as the Scan board has them', () => {
   assert.deepEqual(cardText(fresh(g(4, 0)), String), { word: 'How many are here?', line: 'Meera Pillai · 4 tickets, none in yet' });
   assert.equal(cardText(fresh(g(4, 2), true), String).line, 'Meera Pillai · 4 tickets, 2 in · changed at another door');
   assert.equal(cardText({ kind: 'already', guest: g(1, 1), by: 'Riya Shah' }, () => '8:12 PM').line, 'Meera Pillai · in at 8:12 PM, by Riya Shah');
+  assert.equal(cardText({ kind: 'already', guest: g(4, 4), by: null }, () => '8:12 PM').line, 'Meera Pillai · all 4 in · first at 8:12 PM');
   assert.equal(rowLine(g(4, 2)), '4 tickets · 2 of 4 in');
   assert.equal(rowLine(g(1, 0)), '1 ticket · Not in yet');
 });
