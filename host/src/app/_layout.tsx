@@ -70,7 +70,7 @@ export default function Layout() {
           {/* The ticket scanner, full screen over Events, from an open event's Scan or Find someone (X6). */}
           <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
           {/* An event's page, from its row in Events, and its Cancel sheet, from the page's menu (EVENT5). */}
-          <Stack.Screen name="event/[id]" />
+          <Stack.Screen name="event/[id]" dangerouslySingular />
           <Stack.Screen name="cancel" options={SHEET} />
         </Stack.Protected>
         {/* Money's sheets (X4), for a host's Admins in either app: ask for a payout, add or replace the bank account; and

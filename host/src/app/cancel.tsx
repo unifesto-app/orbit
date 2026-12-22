@@ -3,16 +3,16 @@
 // prices and the buyer fee, every ticket in full, from GET /events/:id/stats's `paid`), Why (every ticket holder reads
 // it), and Cancel in two taps: POST /events/:id/cancel {reason}. Then the cancelled state, whose Done opens Money.
 // ponytail: "Your earnings from it" waits on API2 (launch/cancel.ts).
-import type { EventStats } from '@orbit/contract';
+import type { EventStats, TeamEvent } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Figures, Wide } from '@orbit/mobile/parts';
-import { Failed, FailedLine } from '@orbit/mobile/states';
+import { Failed, FailedLine, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { buyersGroup, cancelLabel, canSend, doneGroup, type Group } from '../launch/cancel';
+import { ARM_FOR, buyersGroup, cancelLabel, canSend, doneGroup, type Group, soldOf, tapCancel } from '../launch/cancel';
 import { api } from '../session';
 import { Sheet } from '../station/ui';
 
@@ -20,48 +20,77 @@ export default function Cancel() {
   const { id, title = '' } = useLocalSearchParams<{ id: string; title?: string }>();
   const stats = useLoad<EventStats>(id ? `eventStats|${id}` : null, () => api.authed<EventStats>('GET', `/events/${id}/stats`));
   const [why, setWhy] = useState('');
-  const [armed, setArmed] = useState(false);
+  const [armedAt, setArmedAt] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sending = useRef(false); // a quick third tap doesn't post twice
-  const paid = stats.data?.paid;
+  // Armed for ARM_FOR, then back to what it refunds; VoiceOver hears it's armed.
+  useEffect(() => {
+    if (armedAt === null) return;
+    AccessibilityInfo.announceForAccessibility('Tap again to cancel');
+    const t = setTimeout(() => setArmedAt(null), ARM_FOR);
+    return () => clearTimeout(t);
+  }, [armedAt]);
+  const st = stats.data;
 
-  if (!paid)
-    return <Sheet title={`Cancel ${title}`}>{stats.error && <Failed title="Couldn’t load what goes back" onRetry={stats.reload} />}</Sheet>;
+  if (!st)
+    return (
+      <Sheet title={`Cancel ${title}`}>
+        {stats.error ? (
+          stats.status === 0 ? (
+            <NoSignal asOf={null} />
+          ) : (
+            <Failed title="Couldn’t load what goes back" onRetry={stats.reload} />
+          )
+        ) : (
+          <Loading label="Loading what goes back" style={s.skeleton}>
+            <Skeleton width="100%" height={52} />
+            <Skeleton width="100%" height={52} />
+            <Skeleton width="100%" height={44} />
+          </Loading>
+        )}
+      </Sheet>
+    );
 
+  const buyers = buyersGroup(st.paid);
+  // Back to the Money tab under the event page, never a second one over the sheet.
   if (done)
     return (
       <Sheet title={`${title} is cancelled`}>
-        <Statement group={doneGroup(paid)} />
-        <Wide label="Done" onPress={() => router.navigate('/earnings')} />
+        <Statement group={doneGroup(st.paid, soldOf(st.types))} />
+        <Wide label="Done" onPress={() => router.dismissTo('/earnings')} />
       </Sheet>
     );
 
   const ok = canSend(why);
   const go = async () => {
     if (!ok || sending.current) return;
-    if (!armed) return setArmed(true);
+    const t = tapCancel(armedAt, Date.now());
+    setArmedAt(t.armedAt);
+    if (!t.fire) return;
     sending.current = true;
     setBusy(true);
     setError(null);
     const r = await api.authed('POST', `/events/${id}/cancel`, { reason: why.trim() });
+    // A refusal (409) or no answer may mean it went already: read the event again before offering Cancel again.
+    const now = r.ok ? null : await api.authed<TeamEvent>('GET', `/events/${id}`);
+    const gone = r.ok || (!!now?.ok && now.data.status === 'cancelled');
     setBusy(false);
     sending.current = false;
-    setArmed(false);
-    if (r.ok) setDone(true);
-    else setError(r.error.message);
+    if (gone) setDone(true);
+    else if (!r.ok) setError(r.error.message);
   };
   return (
     <Sheet title={`Cancel ${title}`}>
-      <Statement group={buyersGroup(paid)} />
+      {buyers && <Statement group={buyers} />}
       <View style={s.why}>
         <Text style={s.label}>Why</Text>
         <TextInput
           value={why}
           onChangeText={(t) => {
             setWhy(t);
-            setArmed(false);
+            setArmedAt(null);
           }}
           placeholder="Every ticket holder reads this"
           placeholderTextColor={stoneAt(0.4)}
@@ -73,7 +102,7 @@ export default function Cancel() {
         />
       </View>
       {error && <FailedLine>{error}</FailedLine>}
-      <Wide label={busy ? 'Cancelling…' : cancelLabel(armed, buyersGroup(paid).sumPaise)} onPress={() => void go()} disabled={!ok || busy} />
+      <Wide label={busy ? 'Cancelling…' : cancelLabel(armedAt !== null, st.paid.backPaise)} onPress={() => void go()} disabled={!ok || busy} />
     </Sheet>
   );
 }
@@ -93,6 +122,7 @@ function Statement({ group }: { group: Group }) {
           <Text style={s.amount}>{r.amount}</Text>
         </View>
       ))}
+      {group.total && (
       <View style={s.total} accessible accessibilityLabel={`${group.total.label}, ${group.total.note}, ${group.total.amount}`}>
         <View style={s.words}>
           <Text style={s.totalLabel}>{group.total.label}</Text>
@@ -100,6 +130,7 @@ function Statement({ group }: { group: Group }) {
         </View>
         <Text style={s.sum}>{group.total.amount}</Text>
       </View>
+      )}
     </View>
   );
 }
@@ -115,5 +146,6 @@ const s = StyleSheet.create({
   totalLabel: { fontFamily: font.title, fontSize: 16, lineHeight: 22, color: color.text },
   sum: { ...figures, flexShrink: 0, fontSize: 18, lineHeight: 22, color: color.text },
   why: { paddingVertical: 14, gap: space.small, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.12) },
+  skeleton: { gap: space.small },
   input: { minHeight: 44, padding: 0, fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.text, textAlignVertical: 'top' },
 });

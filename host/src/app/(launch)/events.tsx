@@ -11,7 +11,7 @@
 // From GET /hosts/:id/events, /stats, /money (readyPaise), /team (invites) and /hosts/:id (verified), each per host.
 // ponytail: refund requests join Needs you with EVENT11's refund sheet.
 import type { HostEvents, HostPage, HostStats } from '@orbit/contract';
-import { Charts, type Series } from '@orbit/mobile/charts';
+import { Charts, type Series, Sparkline } from '@orbit/mobile/charts';
 import { clock, rupees, short } from '@orbit/mobile/format';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
@@ -205,7 +205,7 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
             <View style={s.rows}>
               {sec.coming.map((e) => (
                 <Line key={e.id} title={e.title} sub={soldLine(e)} onPress={e.status === 'cancelled' ? undefined : () => open(e.id)}>
-                  {/* ponytail: the row's sparkline (Main's r.path, from soldDays) goes here once API23 sends it. */}
+                  {(e.soldDays ?? []).length > 0 && <Sparkline days={(e.soldDays ?? []).map((count, i) => ({ day: String(i), count }))} />}
                 </Line>
               ))}
             </View>

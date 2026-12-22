@@ -8,6 +8,7 @@
 // From GET /events/:id, /events/:id/stats and /events/:id/tickets, /hosts/:id/money (this event's entry),
 // /hosts/:id/refund-requests?event= and /events/:id/announcements.
 // ponytail: the refund pill opens nothing until EVENT11's refund sheet.
+// ponytail: Bars always names its last day Today; an ended event's last day is its end (needs a label prop in mobile/).
 import { type EventAnnouncements, type EventStats, type HostEventMoney, indiaDay, type RefundAsk, type TeamEvent, type TicketType } from '@orbit/contract';
 import { Bars } from '@orbit/mobile/charts';
 import { clock, dayLabel, plural, rupeesWhole, whole } from '@orbit/mobile/format';
@@ -23,8 +24,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
 import { useHostMoney } from '../../hostMoney';
-import { canCancel, capacityOf, factsLine, hostRefunds, soldLine, soldOf, ticketRow } from '../../launch/cancel';
-import { istDate } from '../../launch/money';
+import { canCancel, capacityOf, factsLine, hostRefunds, soldLine, soldOf, ticketRow, todayCount } from '../../launch/cancel';
 import { api } from '../../session';
 
 const CHEVRON = require('../../../assets/tabs/chevron.png');
@@ -82,11 +82,13 @@ export default function EventPage() {
           right={
             e && (
               <>
-                <Pressable onPress={() => router.push({ pathname: '/edit', params: { id: e.id } })} accessibilityRole="button" style={({ pressed }) => pressed && ui.pressed}>
-                  <Glass style={s.edit}>
-                    <Text style={s.buttonText}>Edit</Text>
-                  </Glass>
-                </Pressable>
+                {e.status !== 'cancelled' && (
+                  <Pressable onPress={() => router.push({ pathname: '/edit', params: { id: e.id } })} accessibilityRole="button" style={({ pressed }) => pressed && ui.pressed}>
+                    <Glass style={s.edit}>
+                      <Text style={s.buttonText}>Edit</Text>
+                    </Glass>
+                  </Pressable>
+                )}
                 <Pressable onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel="More" style={({ pressed }) => pressed && ui.pressed}>
                   <Glass style={s.round}>
                     <Svg width={18} height={18} viewBox="0 0 18 18">
@@ -120,7 +122,7 @@ export default function EventPage() {
             <View accessibilityRole="menu" accessibilityLabel={`More for ${e.title}`}>
               <Item label="View page" onPress={() => (setMenu(false), void Linking.openURL(link).catch(() => {}))} />
               <Item label="Share" onPress={() => (setMenu(false), void Share.share({ message: `${e.title} ${link}` }).catch(() => {}))} />
-              {canCancel(true, e, now) && (
+              {canCancel(e, now) && (
                 <>
                   <View style={s.menuLine} />
                   <Item label="Cancel event" onPress={() => (setMenu(false), router.push({ pathname: '/cancel', params: { id: e.id, title: e.title } }))} />
@@ -161,8 +163,7 @@ function Body({
 }) {
   const sold = soldOf(st.types);
   const cap = capacityOf(st.types);
-  const last = st.days[st.days.length - 1];
-  const today = last && last.day === istDate(now) ? last.tickets : 0;
+  const today = todayCount(st.days, now);
   const days = st.days.slice(-14).map((d) => ({ day: d.day, count: d.tickets }));
   const refunds = asks ? hostRefunds(asks) : 0;
   const price = new Map(tickets.map((t) => [t.id, t.pricePaise]));
@@ -199,10 +200,10 @@ function Body({
       )}
       {refunds > 0 && (
         <View style={s.pills}>
-          <Glass style={s.pill}>
+          <View style={s.pill} accessible accessibilityLabel={`${refunds} ${plural(refunds, 'refund request')}`}>
             <Text style={s.pillCount}>{String(refunds)}</Text>
             <Text style={s.pillText}>{plural(refunds, 'refund request')}</Text>
-          </Glass>
+          </View>
         </View>
       )}
 
@@ -248,7 +249,7 @@ function Body({
       )}
 
       <View style={[s.rows, s.more]}>
-        <Opens title="Money" sub={moneySub} onPress={() => router.navigate('/earnings')} />
+        <Opens title="Money" sub={moneySub} onPress={() => router.dismissTo('/earnings')} />
         <Opens title="Messages" sub={messagesSub} onPress={() => router.push({ pathname: '/messages', params: { id: e.id, title: e.title } })} />
       </View>
     </>
@@ -307,7 +308,7 @@ const s = StyleSheet.create({
   fill: { height: 6, borderRadius: 3, backgroundColor: color.accent },
   facts: { marginTop: 16, marginHorizontal: layout.side, fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.text },
   pills: { marginTop: 16, marginHorizontal: layout.side, flexDirection: 'row', gap: space.small },
-  pill: { height: 40, paddingHorizontal: 16, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' },
+  pill: { height: 40, paddingHorizontal: 16, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: stoneAt(0.08) }, // not glass: it opens nothing yet
   pillCount: { ...figures, fontSize: 14, color: color.text },
   pillText: { fontFamily: font.text, fontSize: 14, color: color.text },
   chart: { marginTop: layout.block, marginHorizontal: layout.side },

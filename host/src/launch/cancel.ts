@@ -15,41 +15,56 @@ export function inr(paise: number): string {
 }
 
 export type Line = { label: string; note: string; amount: string };
-export type Group = { rows: Line[]; total: Line; sumPaise: number };
+export type Group = { rows: Line[]; total: Line | null };
+type Paid = EventStats['paid'];
+const ticketCount = (n: number) => `${n} ${n === 1 ? 'ticket' : 'tickets'}`;
 
-/** Buyers get back: the ticket prices and the buyer fee they paid on top, every ticket in full. The total is the rows
- * added up, so the statement always adds up. */
-export function buyersGroup(p: EventStats['paid']): Group {
-  const sumPaise = p.pricesPaise + p.buyerFeesPaise;
+/** Buyers get back (CancelFee): the ticket prices and the buyer fee they paid on top, to the server's backPaise, every
+ * ticket in full. No fee row when there was none (a host that includes the fee); null when nothing goes back (free). */
+export function buyersGroup(p: Paid): Group | null {
+  if (!p.backPaise) return null;
   return {
     rows: [
-      { label: 'Ticket prices', note: `${p.tickets} ${p.tickets === 1 ? 'ticket' : 'tickets'}`, amount: inr(p.pricesPaise) },
-      { label: 'Buyer fee', note: 'Paid on top', amount: inr(p.buyerFeesPaise) },
+      { label: 'Ticket prices', note: ticketCount(p.tickets), amount: inr(p.pricesPaise) },
+      ...(p.buyerFeesPaise ? [{ label: 'Buyer fee', note: 'Paid on top', amount: inr(p.buyerFeesPaise) }] : []),
     ],
-    total: { label: 'Buyers get back', note: 'Every ticket in full', amount: inr(sumPaise) },
-    sumPaise,
+    total: { label: 'Buyers get back', note: 'Every ticket in full', amount: inr(p.backPaise) },
   };
 }
 
-/** Once cancelled (CancelFeeDone): the tickets gone, and what goes back to buyers. */
-export function doneGroup(p: EventStats['paid']): Group {
-  const sumPaise = p.pricesPaise + p.buyerFeesPaise;
+/** Once cancelled (CancelFeeDone): every ticket gone (`sold`, free ones too), and what goes back to buyers, if anything. */
+export function doneGroup(p: Paid, sold: number): Group {
   return {
-    rows: [{ label: 'Tickets cancelled', note: 'Every holder told, with your reason', amount: String(p.tickets) }],
-    total: { label: 'Going back to buyers', note: 'Prices and the fee', amount: inr(sumPaise) },
-    sumPaise,
+    rows: [{ label: 'Tickets cancelled', note: 'Every holder told, with your reason', amount: String(sold) }],
+    total: p.backPaise ? { label: 'Going back to buyers', note: p.buyerFeesPaise ? 'Prices and the fee' : 'Every ticket in full', amount: inr(p.backPaise) } : null,
   };
 }
 
 /** Cancel goes only with a reason: every ticket holder reads it. */
 export const canSend = (why: string) => why.trim().length > 0;
 
-/** The Cancel button: what it refunds, then "Tap again to cancel" once armed. */
-export const cancelLabel = (armed: boolean, backPaise: number) => (armed ? 'Tap again to cancel' : `Cancel and refund ${inr(backPaise)}`);
+/** The Cancel button: what it refunds ("Cancel event" when nothing goes back), then "Tap again to cancel" once armed. */
+export const cancelLabel = (armed: boolean, backPaise: number) => (armed ? 'Tap again to cancel' : backPaise ? `Cancel and refund ${inr(backPaise)}` : 'Cancel event');
 
-/** Cancel event in the menu: an Admin's only, on a published event that hasn't ended (as the API's stageOf). */
-export function canCancel(admin: boolean, e: Pick<TeamEvent, 'status' | 'endsAt'>, now: number): boolean {
-  return admin && e.status === 'published' && !(e.endsAt && Date.parse(e.endsAt) <= now);
+// The two taps: the first arms; a second within ARM_WAIT is the rest of a double tap and does nothing; a second after
+// that and before ARM_FOR cancels; later, it arms again (the screen also disarms at ARM_FOR).
+export const ARM_WAIT = 350;
+export const ARM_FOR = 3000;
+export function tapCancel(armedAt: number | null, now: number): { armedAt: number | null; fire: boolean } {
+  if (armedAt === null || now - armedAt >= ARM_FOR) return { armedAt: now, fire: false };
+  if (now - armedAt < ARM_WAIT) return { armedAt, fire: false };
+  return { armedAt: null, fire: true };
+}
+
+/** Cancel event in the menu (the page is Admins' only): a published event that hasn't ended (as the API's stageOf). */
+export function canCancel(e: Pick<TeamEvent, 'status' | 'endsAt'>, now: number): boolean {
+  return e.status === 'published' && !(e.endsAt && Date.parse(e.endsAt) <= now);
+}
+
+/** "+9 today": the last day's tickets when that day is today in India (days stop at the end once it has ended). */
+export function todayCount(days: EventStats['days'], now: number): number {
+  const last = days[days.length - 1];
+  return last && last.day === new Date(now + 19_800_000).toISOString().slice(0, 10) ? last.tickets : 0;
 }
 
 type Types = EventStats['types'];
@@ -73,7 +88,7 @@ export function soldLine(e: TeamEvent, types: Types, tickets: TicketType[], now:
       startsAt: e.startsAt,
       endsAt: e.endsAt ?? undefined,
       announced: e.publishedAt ?? e.startsAt,
-      pricePaise: Math.max(0, ...tickets.map((t) => t.pricePaise)),
+      pricePaise: tickets.length ? Math.min(...tickets.map((t) => t.pricePaise)) : 0, // the lowest, as the public card
       cancelled: e.status === 'cancelled',
       ...(cap !== null && { capacity: cap, left: cap - soldOf(types) }),
       ...(every('salesStartAt') && { salesOpen: new Date(Math.min(...at('salesStartAt'))).toISOString() }),
