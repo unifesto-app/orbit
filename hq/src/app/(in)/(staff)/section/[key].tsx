@@ -1,6 +1,8 @@
 import { type AnalyticsStats, type DashboardStats, hasPage } from '@orbit/contract';
+import { BANDS, Bars, Gauge, HeatGrid, LineChart } from '@orbit/mobile/charts';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
+import { ChangePill, Figures, GraphCard, Header, MEDIUM, Pill, Section, layout, styles as ui } from '@orbit/mobile/parts';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -8,10 +10,8 @@ import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, Styl
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-import { BANDS, Bars, Gauge, HeatGrid, LineChart } from '../../../../charts';
 import { type Block, BUILT, type Fact, type Graph, type Hero, keyOf, type Page, pagesFor, TITLES } from '../../../../sections/model';
 import { api, useSession } from '../../../../session';
-import { ChangePill, Figures, GraphCard, Header, MEDIUM, Pill, Section, layout, styles as ui } from '../../../../ui';
 
 const WEB = 'https://hq.heyorbit.in'; // Orbit HQ on the web, where each page still lives
 const open = (path: string) => () => Linking.openURL(`${WEB}${path}`).catch(() => {});

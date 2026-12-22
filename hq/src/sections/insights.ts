@@ -2,8 +2,8 @@
 // came back, and the website. The hero, the line chart and the website come from the dashboard; the grid, platforms and
 // came back from GET /galaxy/analytics, so they're left out while that answer is missing.
 import type { AnalyticsStats, DashboardStats } from '@orbit/contract';
+import { dayLabel, whole } from '@orbit/mobile/format';
 
-import { dayLabel, whole } from '../format.ts';
 import type { Block, HeatRow, SectionModel } from './model.ts';
 import { drawn } from './parts.ts';
 

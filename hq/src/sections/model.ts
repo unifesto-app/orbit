@@ -2,6 +2,7 @@
 // GET /galaxy/analytics). Pure, so node:test runs it (sections.test.ts). One file per section turns the answers into a
 // SectionModel; each part shows only when its block is in the answer. A new section adds its file and a line in BUILT.
 import { type AnalyticsStats, type DashboardStats, type DayCount, navFor, type Staff } from '@orbit/contract';
+import type { HeatRow } from '@orbit/mobile/charts';
 
 import { community } from './community.ts';
 import { company } from './company.ts';
@@ -27,8 +28,8 @@ export type Graph = {
   week?: { days: DayCount[]; label: string };
 };
 
-/** A heat-grid row: its Monday's label and its 7 days, each a band 0 (low) to 2 (high), or null for no day. */
-export type HeatRow = { label: string; cells: (0 | 1 | 2 | null)[] };
+// A heat-grid row, as @orbit/mobile/charts draws it.
+export type { HeatRow };
 
 export type Share = { name: string; pct: string; count: number };
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { changeOf, dayLabel, figureParts, plural, rupees, rupeesWhole, short, whole } from './format.ts';
+import { changeOf, clock, dayLabel, figureParts, plural, rupees, rupeesWhole, short, whole } from './format.ts';
 
 test('no pill without a last week to compare', () => {
   assert.equal(changeOf(5, null), null);
@@ -107,4 +107,11 @@ test('a line cuts into words and numbers, numbers at the odd places, and joins b
   assert.deepEqual(odd('Version 1.0.3'), ['1.0.3']);
   assert.deepEqual(odd('Version 1.0.3.'), ['1.0.3']);
   for (const t of seen) assert.equal(figureParts(t).join(''), t);
+});
+
+test('a time of day is India time, whatever the phone says', () => {
+  assert.equal(clock(new Date('2026-12-23T13:10:00Z')), '6:40 PM');
+  assert.equal(clock(new Date('2026-12-23T18:30:00Z')), '12:00 AM');
+  assert.equal(clock(new Date('2026-12-23T06:35:00Z')), '12:05 PM');
+  assert.equal(clock(new Date('2026-12-23T03:31:00Z')), '9:01 AM');
 });

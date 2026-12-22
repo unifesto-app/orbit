@@ -11,6 +11,7 @@
 import type { Paper } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { useLoad } from '@orbit/mobile/load';
+import { CodeCells, Input, Figures, Header, Pill, Section, Wide, layout, styles as ui } from '@orbit/mobile/parts';
 import { showPhone } from '@orbit/mobile/signin';
 import { color, figures, font, space } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -18,11 +19,9 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CodeCells, Input } from '../../../fields';
 import { afterFail, isPaperId, shortDay } from '../../../onboarding';
 import { api, refreshMe, useSession } from '../../../session';
 import { clock, secondsLeft } from '../../../signinSteps';
-import { Figures, Header, Pill, Section, Wide, layout, styles as ui } from '../../../ui';
 
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 type Sent = { phone: string; until: number; at: number }; // where the code went, when Resend opens, when it went

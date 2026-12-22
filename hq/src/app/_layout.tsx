@@ -1,4 +1,5 @@
 import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold } from '@expo-google-fonts/dm-sans';
+import { Pill } from '@orbit/mobile/parts';
 import { color, font, space } from '@orbit/mobile/theme';
 import { requireOptionalNativeModule } from 'expo';
 import { useFonts } from 'expo-font';
@@ -12,7 +13,6 @@ import { mustUnlock } from '../lock';
 import { PushHost } from '../push';
 import { refreshMe, signOut, useSession } from '../session';
 import { Cover, Splash } from '../splash';
-import { Pill } from '../ui';
 
 let auth: typeof import('expo-local-authentication') | null = null;
 if (requireOptionalNativeModule('ExpoLocalAuthentication')) {

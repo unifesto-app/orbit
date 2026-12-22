@@ -2,8 +2,7 @@
 // paper with a typed name and a code on WhatsApp, then wait for another staff member to confirm. The gate's step for the
 // invite, and what a failed code-send or signing does next (as Event Partner's agreement.tsx). Pure, for Node's tests.
 import type { ApiError, MyStaffInvite } from '@orbit/contract';
-
-import { dayLabel } from './format.ts';
+import { dayLabel } from '@orbit/mobile/format';
 
 export type Onboarding =
   | { at: 'accept' }

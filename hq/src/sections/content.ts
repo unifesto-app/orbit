@@ -1,8 +1,8 @@
 // Content (hq-canvas/Content.dc.html): notifications sent this week, a day, and how many were delivered. The "In the app"
 // facts (ad strips, Help answers, Ask Orbit, kinds off) have no numbers in the dashboard yet, so they're left out.
 import type { DashboardStats } from '@orbit/contract';
+import { short, whole } from '@orbit/mobile/format';
 
-import { short, whole } from '../format.ts';
 import type { SectionModel } from './model.ts';
 import { drawn, last14 } from './parts.ts';
 

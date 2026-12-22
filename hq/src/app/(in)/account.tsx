@@ -1,5 +1,6 @@
 import { CONTACT, type MyPapers, type Security } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
+import { Card, Figures, Header, MEDIUM, Pill, Section, layout, styles as ui } from '@orbit/mobile/parts';
 import { color, figures, font, space } from '@orbit/mobile/theme';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
@@ -12,7 +13,6 @@ import { day } from '../../deleteSteps';
 import { usePush } from '../../push';
 import { pushLabel } from '../../pushState';
 import { api, signOut, useSession } from '../../session';
-import { Card, Figures, Header, MEDIUM, Pill, Section, layout, styles as ui } from '../../ui';
 
 const WEB = 'https://hq.heyorbit.in'; // Galaxy's pages: My papers, Tickets, Staff
 const WWW = 'https://heyorbit.in'; // Orbit's terms and privacy pages

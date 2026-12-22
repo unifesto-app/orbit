@@ -24,6 +24,7 @@ export const palette = {
 export const functional = {
   love: '#ff453a', // a loved event's filled heart in the app (Loved it)
   galaxy: '#7598ff', // staff: Galaxy's glow and lock
+  amber: '#ff9f0a', // the partner apps' warnings: no signal, a failed load, Already in at the door
 } as const;
 
 // What each colour is for. Surfaces read these, not the palette.

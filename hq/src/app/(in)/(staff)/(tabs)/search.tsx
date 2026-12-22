@@ -1,5 +1,6 @@
 import { navFor } from '@orbit/contract';
 import { DARK_TINT, Glass } from '@orbit/mobile/glass';
+import { Figures, Header, MEDIUM, Section, layout, styles as ui } from '@orbit/mobile/parts';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { TAB_ICONS } from '@orbit/mobile/tabs';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
@@ -27,7 +28,6 @@ import {
   withRecent,
 } from '../../../../search';
 import { api, kept, SEARCHES, useSession } from '../../../../session';
-import { Figures, Header, MEDIUM, Section, layout, styles as ui } from '../../../../ui';
 
 const WEB = 'https://hq.heyorbit.in'; // Orbit HQ on the web, where each row's page is, as on Home
 const open = (path: string) => Linking.openURL(`${WEB}${path}`).catch(() => {});
