@@ -38,6 +38,7 @@ export const role = {
   accent: palette.lilac, // progress, switches, selection, live dots; never a button, never body text
   onAccent: palette.charcoal, // a tick or label on a Lilac fill (Stone on Lilac is too faint)
   fill: palette.ink, // raised fills
+  warn: functional.amber, // a failed action's line; text only
   shadow: palette.shade,
 } as const;
 

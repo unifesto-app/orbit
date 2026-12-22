@@ -1,148 +1,408 @@
-// Events, Orbit Launch's first tab (take 1, approved 22 Nov 2026: https://claude.ai/artifact/BwnBQDW2N2hpihmrSSTnsg;
-// direction C, "events first", picked for the Orbit app's Console on 16 Nov). One host's events, each card holding its
-// own work, so nothing waiting is listed apart from its event:
-// - events whose check-in is open come first, under Tonight, Today or Tomorrow (the one starting soonest first; a card
-//   not starting today shows its date), with their door line: how many are in, Scan and Find someone (Event day doc:
-//   from 24 hours before the start until 3 hours after the end);
-// - then what's coming (Next, or Upcoming for several), Drafts with Continue, and Past;
-// - on a published event still to come, Messages: its announcements and automatic messages (src/app/event/[id].tsx);
-// - on each card its refund requests ("With Orbit" from 24 hours before the start), its invites not yet accepted and,
-//   3 days after it ends, its payout with Request.
-// The host switcher and New event head it; the host's own colour glows from the top, as on its page in the Orbit app.
-// From GET /hosts/:id/events (plan F31, L4): its drafts, and its upcoming and past events, sorted here by check-in.
-// New event opens the editor (src/app/edit.tsx), as do a draft's Continue and a coming published card's Edit event.
-// - Scan and Find someone open the scanner (src/app/scan.tsx, X6) on that event.
-// ponytail: refund requests and event roles wait for their APIs. Admins' view only. Past lists every past event; add
-// See all when it's long.
-import type { EventRow, HostEvents } from '@orbit/contract';
+// Events, Event Partner's first tab, in the new look (plan NB31, EVENT4; approved 23 Dec 2026, boards in
+// docs/context/artifacts/event-partner-canvas: Main, EventsNew, EventsLoading, EventsOffline, EventsFailed). Top down:
+// - the host switcher, with the verified tick, and New event (the editor, src/app/edit.tsx);
+// - Tonight (or Today, Tomorrow) while an event's check-in is open: who's in of the tickets sold, Scan and Find someone
+//   (src/app/scan.tsx; check-in is open from 24 hours before the start until 3 hours after the end, launch/day.ts);
+// - This week: tickets sold and earned against last week; the 30-day charts once anything has sold;
+// - Needs you: a payout ready, accepted invites waiting for this Admin to confirm;
+// - Coming up and Drafts as open rows (each opens the editor), and Past folded into one row that opens in place.
+// A new host gets "Nothing coming up yet" and no charts; while loading, a skeleton; offline, "No signal · As of" over the
+// page as last loaded; nothing loaded, "Couldn’t load your events" with Try again.
+// From GET /hosts/:id/events, /stats, /money (readyPaise), /team (invites) and /hosts/:id (verified), each per host.
+// ponytail: Messages moves to the event page (EVENT5); refund requests join Needs you with EVENT11's refund sheet.
+import type { HostEvents, HostPage, HostStats } from '@orbit/contract';
+import { Charts, type Series } from '@orbit/mobile/charts';
+import { clock, rupees, short } from '@orbit/mobile/format';
+import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
+import { ChangePill, Figures, layout, PagePill, Stat, styles as ui } from '@orbit/mobile/parts';
+import { Failed, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
+import { color, font, space } from '@orbit/mobile/theme';
 import { router, useFocusEffect } from 'expo-router';
-import { color, figures, font, space } from '@orbit/mobile/theme';
-import type { ReactNode } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Fragment, type ReactNode, useCallback, useRef, useState } from 'react';
+import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { split, startsToday } from '../../launch/day';
-import { useHost } from '../../launch/host';
-import { timeLabel } from '../../launch/inbox';
-import { dayLabel, istDate } from '../../launch/money';
-import { EventCard, Glow, HostHead, Note, Pill, Row, Section } from '../../launch/ui';
+import { useHostMoney } from '../../hostMoney';
+import { anySales, asks, doorLine, doorOf, draftLine, pastLine, sections, soldLine } from '../../launch/day';
+import { adminHosts, type Host, useHost } from '../../launch/host';
+import { Glow, Verified } from '../../launch/ui';
 import { PushAsk } from '../../push';
-import { api, refreshMe } from '../../session';
+import { api, refreshMe, useSession } from '../../session';
 
-type Stage = 'open' | 'next' | 'past';
-// A row with its counts, once the API sends them (PR A); absent, nothing shows for them.
-type Listed = EventRow & { startsAt: string };
-const endsAt = (e: Listed) => e.endsAt ?? e.startsAt;
-const date = (at: string) => dayLabel(istDate(Date.parse(at))); // "Fri 20 Nov"
+const CARET = require('../../../assets/tabs/caret.png');
+const SCAN = require('../../../assets/tabs/scan.png');
+const FIND = require('../../../assets/tabs/find.png');
+const CHEVRON = require('../../../assets/tabs/chevron.png');
+
+type Row = HostEvents['upcoming'][number];
+type Listed = Row & { startsAt: string };
+type TeamList = { invites: { accepted: boolean; addedBy: string }[] }; // GET /hosts/:id/team, the part read here
 const edit = (id: string) => router.push({ pathname: '/edit', params: { id } });
-const when = (at: string) => `${date(at)} · ${timeLabel(at)}`; // "Fri 20 Nov · 8:00 PM"
+const ASK_TO = { payout: '/earnings', invites: '/team' } as const;
 
 export default function Events() {
+  const host = useHost();
+  const me = useSession()?.me;
+  // Keyed by host: switching host starts afresh, Past folded again.
+  return host && me ? <EventsOf key={host.id} host={host} me={me.id} several={adminHosts(me).length > 1} /> : null;
+}
+
+function EventsOf({ host, me, several }: { host: Host; me: string; several: boolean }) {
   const insets = useSafeAreaInsets();
   const onScroll = useTabBarScroll();
-  const host = useHost();
-  const load = useLoad<HostEvents>(host && `events|${host.id}`, () => api.authed<HostEvents>('GET', `/hosts/${host!.id}/events`));
-  useFocusEffect(load.reload); // back from the editor, its changes show
-  if (!host) return null;
+  const [pulled, setPulled] = useState(false); // a pull, until the events answer
+  const [retrying, setRetrying] = useState(false); // Try again, until the events answer: the skeleton shows
+  const [pastOpen, setPastOpen] = useState(false);
+  const id = host.id;
+  const page = useLoad<HostPage>(`host|${id}`, () => api.authed<HostPage>('GET', `/hosts/${id}`));
+  const events = useLoad<HostEvents>(`events|${id}`, () => api.authed<HostEvents>('GET', `/hosts/${id}/events`).then((r) => (setPulled(false), setRetrying(false), r)));
+  const stats = useLoad<HostStats>(`stats|${id}`, () => api.authed<HostStats>('GET', `/hosts/${id}/stats`));
+  const team = useLoad<TeamList>(`team|${id}`, () => api.authed<TeamList>('GET', `/hosts/${id}/team`));
+  const money = useHostMoney(id); // read again on focus by itself
+  const { reload: reloadEvents } = events;
+  const { reload: reloadStats } = stats;
+  const { reload: reloadTeam } = team;
+  const again = useCallback(() => {
+    reloadEvents();
+    reloadStats();
+    reloadTeam();
+  }, [reloadEvents, reloadStats, reloadTeam]);
+  const seen = useRef(false);
+  // Back from the editor or the door, its changes show; the first view is the load itself.
+  useFocusEffect(
+    useCallback(() => {
+      if (seen.current) again();
+      seen.current = true;
+    }, [again]),
+  );
+  const reloadAll = () => {
+    again();
+    money.reload();
+    page.reload();
+  };
+  const retry = () => {
+    setRetrying(true);
+    reloadAll();
+  };
+
   const now = Date.now();
-  const drafts = load.data?.drafts ?? [];
-  const dated = [...(load.data?.upcoming ?? []), ...(load.data?.past ?? [])].filter((e): e is Listed => !!e.startsAt);
-  const { groups, next, past } = split(dated, endsAt, now);
+  const d = events.data;
+  const rows = d ? [...d.upcoming, ...d.past] : [];
+  const sec = sections(rows.filter((e): e is Listed => !!e.startsAt), now);
+  const waiting = asks({ readyPaise: money.data?.readyPaise, invites: team.data?.invites ?? [], me });
+  const st = stats.data;
+  const series: Series[] =
+    st && anySales(st.days)
+      ? [
+          { id: 'sold', title: 'Tickets sold', days: st.days.map((x) => ({ day: x.day, count: x.tickets })), show: short },
+          { id: 'earned', title: 'Earned', days: st.days.map((x) => ({ day: x.day, count: x.earningsPaise })), show: rupees },
+        ]
+      : [];
+  // Any load that failed (Needs you would be quietly short without money or team): offline says so with the oldest
+  // answer's time; any other error says it couldn't load.
+  const broken = [events, stats, money, team].filter((l) => l.error);
+  const offline = broken.some((l) => l.status === 0);
+  const oldest = broken.reduce<Date | null>((at, l) => (l.asOf && (!at || l.asOf < at) ? l.asOf : at), null);
 
   return (
-    <View style={styles.page}>
+    <View style={ui.page}>
       <Glow tint={host.bg} />
       <ScrollView
         contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + space.big }}
         onScroll={onScroll}
         scrollEventThrottle={16}
-        refreshControl={<RefreshControl refreshing={load.loading && !!load.data} onRefresh={() => {
-              load.reload();
+        refreshControl={
+          <RefreshControl
+            refreshing={pulled}
+            onRefresh={() => {
+              setPulled(true);
+              reloadAll();
               void refreshMe();
-            }} tintColor={color.secondary} />}
+            }}
+            tintColor={color.secondary}
+          />
+        }
       >
-        <HostHead host={host} right={<Pill label="New event" dark onPress={() => router.push('/edit')} />} />
+        <View style={s.head}>
+          <Pressable
+            style={s.switcher}
+            onPress={several ? () => router.push('/pick') : undefined}
+            accessibilityRole={several ? 'button' : 'header'}
+            accessibilityLabel={`${host.name}${page.data?.verified ? ', verified' : ''}${several ? '. Switch host' : ''}`}
+          >
+            <View style={[s.avatar, { backgroundColor: host.bg }]}>
+              <Text style={[s.avatarText, { color: host.fg }]}>{host.initials}</Text>
+            </View>
+            <Text style={s.hostName} numberOfLines={1}>
+              {host.name}
+            </Text>
+            {page.data?.verified && <Verified />}
+            {several && <Image source={CARET} style={s.caret} />}
+          </Pressable>
+          <Pressable onPress={() => router.push('/edit')} accessibilityRole="button" style={({ pressed }) => pressed && ui.pressed}>
+            <Glass style={s.newEvent}>
+              <Text style={s.buttonText}>New event</Text>
+            </Glass>
+          </Pressable>
+        </View>
         <PushAsk />
-        {load.error && <Note>{load.error.message}</Note>}
-        {groups.map((g) => (
-          <Cards key={g.word} title={g.word}>
-            {g.events.map((e) => (
-              <Card key={e.id} event={e} stage="open" now={now} hostId={host.id} />
+
+        {!d && events.error ? (
+          <Failed title="Couldn’t load your events" onRetry={retry} />
+        ) : !d || retrying ? (
+          <Skeletons />
+        ) : (
+          <>
+            {broken.length > 0 &&
+              (offline ? <NoSignal asOf={oldest} /> : <Failed title="Couldn’t load your events" line={oldest ? `As of ${clock(oldest)}` : ''} onRetry={retry} />)}
+
+            {sec.tonight.map((g, gi) => (
+              <Fragment key={g.word}>
+                <Heading title={g.word} first={gi === 0} />
+                <View style={s.tonight}>
+                  {g.events.map((e) => (
+                    <Tonight key={e.id} event={e} hostId={id} now={now} />
+                  ))}
+                </View>
+              </Fragment>
             ))}
-          </Cards>
-        ))}
-        {next.length > 0 && (
-          <Cards title={next.length === 1 ? 'Next' : 'Upcoming'}>
-            {next.map((e) => (
-              <Card key={e.id} event={e} stage="next" now={now} hostId={host.id} />
-            ))}
-          </Cards>
+
+            {st && (
+              <>
+                <Heading title="This week" first={!sec.tonight.length} />
+                <View style={s.grid}>
+                  <View style={s.cell}>
+                    <Stat value={short(st.week.tickets)} label="Sold" change={<ChangePill now={st.week.tickets} last={st.lastWeek.tickets} />} />
+                  </View>
+                  <View style={s.cell}>
+                    <Stat
+                      value={rupees(st.week.earningsPaise)}
+                      label="Earned"
+                      change={<ChangePill now={st.week.earningsPaise} last={st.lastWeek.earningsPaise} />}
+                    />
+                  </View>
+                </View>
+                <Charts series={series} />
+              </>
+            )}
+
+            {waiting.length > 0 && (
+              <>
+                <Heading title="Needs you" />
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.asks}>
+                  {waiting.map((a) => (
+                    <PagePill key={a.key} count={short(a.n)} label={a.what} onPress={() => router.push(ASK_TO[a.key])} />
+                  ))}
+                </ScrollView>
+              </>
+            )}
+
+            <Heading title="Coming up" />
+            {sec.coming.length === 0 && <Text style={s.empty}>Nothing coming up yet</Text>}
+            <View style={s.rows}>
+              {sec.coming.map((e) => (
+                <Line key={e.id} title={e.title} sub={soldLine(e)} onPress={e.status === 'cancelled' ? undefined : () => edit(e.id)}>
+                  {/* ponytail: the row's sparkline (Main's r.path, from soldDays) goes here once API23 sends it. */}
+                </Line>
+              ))}
+            </View>
+
+            {d.drafts.length > 0 && (
+              <>
+                <Heading title="Drafts" />
+                <View style={s.rows}>
+                  {d.drafts.map((e) => (
+                    <Line key={e.id} title={e.title} sub={draftLine(e.startsAt)} onPress={() => edit(e.id)} spoken="Continue">
+                      <Glass style={s.continue}>
+                        <Text style={s.buttonText}>Continue</Text>
+                      </Glass>
+                    </Line>
+                  ))}
+                </View>
+              </>
+            )}
+
+            {sec.past.length > 0 && (
+              <>
+                <Heading title="Past" />
+                <View style={s.rows}>
+                  <Line title="Past events" sub={pastLine(sec.past)} onPress={() => setPastOpen((o) => !o)} open={pastOpen}>
+                    <Chevron down={pastOpen} />
+                  </Line>
+                  {pastOpen && sec.past.map((e) => <Line key={e.id} title={e.title} sub={soldLine(e)} />)}
+                </View>
+              </>
+            )}
+          </>
         )}
-        {drafts.length > 0 && (
-          <Cards title="Drafts">
-            {drafts.map((d) => (
-              <EventCard key={d.id} title={d.title} right={<Pill label="Continue" onPress={() => edit(d.id)} />} />
-            ))}
-          </Cards>
-        )}
-        {past.length > 0 && (
-          <Cards title="Past">
-            {past.map((e) => (
-              <Card key={e.id} event={e} stage="past" now={now} hostId={host.id} />
-            ))}
-          </Cards>
-        )}
-        {load.data && dated.length === 0 && drafts.length === 0 && <Text style={styles.empty}>No events yet.</Text>}
       </ScrollView>
     </View>
   );
 }
 
-function Cards({ title, children }: { title: string; children: ReactNode }) {
+// A section heading: 40 above, 24 for the first under the header.
+function Heading({ title, first = false }: { title: string; first?: boolean }) {
   return (
-    <>
-      <Section title={title} />
-      <View style={styles.cards}>{children}</View>
-    </>
+    <Text style={[ui.h2, first && s.first]} accessibilityRole="header">
+      {title}
+    </Text>
   );
 }
 
-// One event and what's waiting on it.
-function Card({ event: e, stage, now, hostId }: { event: Listed; stage: Stage; now: number; hostId: string }) {
+// An open event's door: who's in of whom, the bar, Scan and Find someone.
+function Tonight({ event: e, hostId, now }: { event: Listed; hostId: string; now: number }) {
+  const of = doorOf(e);
   const scan = (find: boolean) => router.push({ pathname: '/scan', params: { hostId, eventId: e.id, title: e.title, ...(find ? { find: '1' } : {}) } });
-  // ponytail: `checkedIn` stays hidden while it's always 0 (nothing records check-in yet). Once the door does, past
-  // cards read "35 of 38 came" and the open card's row "In 3 of 31", as take 1 draws them.
-  const sold = <><Text style={figures}>{e.sold}</Text> sold</>;
   return (
-    <EventCard
-      title={e.title}
-      when={stage === 'open' && startsToday(e.startsAt, now) ? timeLabel(e.startsAt) : stage === 'past' ? date(e.startsAt) : when(e.startsAt)}
-      tag={e.status === 'cancelled' ? 'Cancelled' : undefined}
-      sold={sold}
-    >
-      {stage === 'open' && e.status !== 'cancelled' && (
-        <Row
-          label="Check-in open"
-          right={
-            <>
-              <Pill label="Scan" onPress={() => scan(false)} />
-              <Pill label="Find someone" onPress={() => scan(true)} />
-            </>
-          }
-        />
+    <View>
+      <Pressable onPress={() => edit(e.id)} accessibilityRole="button" accessibilityLabel={`${e.title}, ${doorLine(e.startsAt, now)}`} style={({ pressed }) => [s.tonightHead, pressed && ui.pressed]}>
+        <Text style={s.tonightTitle} numberOfLines={2}>
+          {e.title}
+        </Text>
+        <Text style={s.sub}>
+          <Figures>{doorLine(e.startsAt, now)}</Figures>
+        </Text>
+      </Pressable>
+      <View style={s.door}>
+        <Stat value={String(e.checkedIn)} label={<Figures>{`In of ${of}`}</Figures>} />
+      </View>
+      {of > 0 && (
+        <View style={s.track} accessible accessibilityRole="image" accessibilityLabel={`${e.checkedIn} of ${of} checked in`}>
+          <View style={[s.fill, { width: `${Math.min(100, (e.checkedIn / of) * 100)}%` }]} />
+        </View>
       )}
-      {stage !== 'past' && e.status === 'published' && (
-        <Row label="Messages" onPress={() => router.push({ pathname: '/event/[id]', params: { id: e.id, title: e.title } })} />
-      )}
-      {stage !== 'past' && e.status === 'published' && <Row label="Edit event" onPress={() => edit(e.id)} />}
-    </EventCard>
+      <View style={s.buttons}>
+        <DoorButton label="Scan" icon={SCAN} onPress={() => scan(false)} />
+        <DoorButton label="Find someone" icon={FIND} onPress={() => scan(true)} />
+      </View>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: color.ground },
-  cards: { gap: space.big },
-  empty: { marginTop: space.big, marginHorizontal: 20, fontFamily: font.text, fontSize: 15, color: color.secondary },
+function DoorButton({ label, icon, onPress }: { label: string; icon: number; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => pressed && ui.pressed}>
+      <Glass style={s.doorButton}>
+        <Image source={icon} style={s.doorIcon} />
+        <Text style={s.buttonText}>{label}</Text>
+      </Glass>
+    </Pressable>
+  );
+}
+
+// An open row: its title, its line in figures, and what sits at its end (Continue, a >, later a sparkline).
+function Line({
+  title,
+  sub,
+  onPress,
+  open,
+  spoken,
+  children,
+}: {
+  title: string;
+  sub: string;
+  onPress?: () => void;
+  open?: boolean;
+  spoken?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${title}, ${sub}${spoken ? `. ${spoken}` : ''}`}
+      accessibilityState={open === undefined ? undefined : { expanded: open }}
+      style={({ pressed }) => [s.row, pressed && ui.pressed]}
+    >
+      <View style={s.rowText}>
+        <Text style={s.rowTitle} numberOfLines={1}>
+          {title}
+        </Text>
+        <Text style={s.sub} numberOfLines={1}>
+          <Figures>{sub}</Figures>
+        </Text>
+      </View>
+      {children}
+    </Pressable>
+  );
+}
+
+function Chevron({ down }: { down: boolean }) {
+  return <Image source={CHEVRON} style={[s.chevron, down && s.turned]} />;
+}
+
+// EventsLoading: This week's two numbers, the chart, Coming up's rows, as soft blocks.
+function Skeletons() {
+  const { width } = useWindowDimensions();
+  return (
+    <Loading label="Loading your events">
+      <Heading title="This week" first />
+      <View style={s.grid}>
+        <View style={[s.cell, s.skCell]}>
+          <Skeleton width={64} height={40} />
+          <Skeleton width={96} height={14} />
+        </View>
+        <View style={[s.cell, s.skCell]}>
+          <Skeleton width={88} height={40} />
+          <Skeleton width={108} height={14} />
+        </View>
+      </View>
+      <Skeleton width={width - 2 * layout.side - 32} height={214} style={s.skChart} />
+      <Heading title="Coming up" />
+      <View style={s.rows}>
+        {[
+          [160, 120],
+          [132, 128],
+          [176, 112],
+        ].map(([a, b]) => (
+          <View key={a} style={s.row}>
+            <View style={[s.rowText, s.skCell]}>
+              <Skeleton width={a!} height={16} />
+              <Skeleton width={b!} height={12} />
+            </View>
+            <Skeleton width={72} height={28} />
+          </View>
+        ))}
+      </View>
+    </Loading>
+  );
+}
+
+const AVATAR = 40;
+const s = StyleSheet.create({
+  head: { marginHorizontal: layout.side, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  switcher: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, justifyContent: 'center', alignItems: 'center' },
+  avatarText: { fontFamily: font.title, fontSize: 17 },
+  hostName: { flexShrink: 1, fontFamily: font.title, fontSize: 24, lineHeight: 30, color: color.text },
+  caret: { width: 12, height: 12, tintColor: color.secondary },
+  newEvent: { height: 44, paddingHorizontal: 18, borderRadius: 22, justifyContent: 'center', overflow: 'hidden' },
+  buttonText: { fontFamily: font.label, fontSize: 14, color: color.text },
+  first: { marginTop: layout.block },
+  tonight: { marginHorizontal: layout.side, gap: layout.block },
+  tonightHead: { gap: 2 },
+  tonightTitle: { fontFamily: font.title, fontSize: 20, lineHeight: 26, color: color.text },
+  door: { marginTop: 16 },
+  track: { marginTop: 12, height: 6, borderRadius: 3, backgroundColor: color.track, overflow: 'hidden' },
+  fill: { height: 6, borderRadius: 3, backgroundColor: color.accent },
+  buttons: { marginTop: 16, flexDirection: 'row', gap: space.small },
+  doorButton: { height: 40, paddingHorizontal: 14, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: space.small, overflow: 'hidden' },
+  doorIcon: { width: 18, height: 18, tintColor: color.text },
+  grid: { marginHorizontal: layout.side, flexDirection: 'row', columnGap: 16 },
+  cell: { flex: 1 },
+  asks: { paddingHorizontal: layout.side, gap: space.small },
+  empty: { marginHorizontal: layout.side, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
+  rows: { gap: layout.block },
+  row: { paddingHorizontal: layout.side, minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
+  rowText: { flex: 1, minWidth: 0, gap: 2 },
+  rowTitle: { fontFamily: font.title, fontSize: 16, lineHeight: 22, color: color.text },
+  sub: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  continue: { height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center', overflow: 'hidden' },
+  chevron: { width: 16, height: 16, tintColor: color.secondary },
+  turned: { transform: [{ rotate: '90deg' }] },
+  skCell: { gap: 10 },
+  skChart: { marginTop: layout.block, marginHorizontal: layout.side, borderRadius: layout.corner },
 });
