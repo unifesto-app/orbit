@@ -1,12 +1,13 @@
-// Orbit HQ's parts, copied from Event Partner's (host/src/launch/ui.tsx): frosted pills for every button, glass fields,
-// outlined Charcoal cards of text rows between hairlines, never icons (a > on a row that opens is the one mark).
-import { DARK_TINT, Glass } from '@orbit/mobile/glass';
-import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
-import { Children, Fragment, type ReactNode } from 'react';
+// The HQ-look parts, shared by Orbit HQ and the partner apps (moved from hq/src/ui.tsx and fields.tsx, plan NB28 PLAY4):
+// frosted pills for every button, glass fields, outlined Charcoal cards of text rows between hairlines, never icons (a >
+// on a row that opens is the one mark).
+import { Children, Fragment, type ReactNode, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { changeOf, figureParts } from './format';
+import { DARK_TINT, Glass } from './glass';
+import { color, figures, font, space, stoneAt } from './theme';
 
 // The owner's layout numbers for every screen. @orbit/tokens has only the 6 corner and the 8 and 24 gaps, so the rest
 // live here.
@@ -225,4 +226,79 @@ export const styles = StyleSheet.create({
   card: { marginHorizontal: layout.side, padding: layout.pad, borderRadius: layout.corner, borderCurve: 'continuous', borderWidth: EDGE, borderColor: color.border, backgroundColor: color.card },
   figures, // a number inside a line (Figures)
   hairline: { height: StyleSheet.hairlineWidth, marginVertical: layout.pad / 2, backgroundColor: stoneAt(0.12) },
+});
+
+// Join's fields (sign-in take, approved 22 Nov 2026), shared by Sign in and a paper to sign: a 52-tall round field and
+// the six code cells. They draw and take typing only; what a full code does is the screen's.
+
+// A field and a code cell: plainly round, Stone at 6% inside a 16% outline, 56% while it has the cursor.
+export const BOX = { borderWidth: 1, borderColor: stoneAt(0.16), backgroundColor: stoneAt(0.06) } as const;
+export const ON = { borderColor: stoneAt(0.56) } as const;
+const CELL = 60;
+
+// A field, plainly round, outlined brighter while it has the cursor. `prefix`: "+91" before a number, past a hairline.
+export function Input({ prefix, ...input }: TextInputProps & { prefix?: string }) {
+  const [on, setOn] = useState(false);
+  return (
+    <View style={[fieldStyles.box, on && ON]}>
+      {prefix && (
+        <>
+          <Text style={fieldStyles.prefix}>{prefix}</Text>
+          <View style={fieldStyles.divider} />
+        </>
+      )}
+      <TextInput
+        style={[fieldStyles.boxText, (input.keyboardType === 'phone-pad' || input.keyboardType === 'number-pad') && figures]}
+        placeholderTextColor={stoneAt(0.4)}
+        selectionColor={color.accent}
+        autoCorrect={false}
+        {...input}
+        onFocus={() => setOn(true)}
+        onBlur={() => setOn(false)}
+      />
+    </View>
+  );
+}
+
+// The 6-digit code. `onChange` gets digits only, at most six.
+export function CodeCells({ value, onChange, autoFocus = false }: { value: string; onChange: (digits: string) => void; autoFocus?: boolean }) {
+  const [on, setOn] = useState(autoFocus);
+  return (
+    // Six round cells drawn from one input laid over them, which takes typing, pasting and the phone's autofill.
+    <View>
+      {/* Drawing only: screen readers read the input, not each cell. */}
+      <View style={fieldStyles.cellRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <View key={i} style={[fieldStyles.cell, on && i === Math.min(value.length, 5) && ON]}>
+            {value[i] ? <Text style={fieldStyles.digit}>{value[i]}</Text> : on && i === value.length && <View style={fieldStyles.caret} />}
+          </View>
+        ))}
+      </View>
+      <TextInput
+        style={fieldStyles.hidden}
+        accessibilityLabel="6-digit code"
+        value={value}
+        onChangeText={(t) => onChange(t.replace(/\D/g, '').slice(0, 6))}
+        onFocus={() => setOn(true)}
+        onBlur={() => setOn(false)}
+        keyboardType="number-pad"
+        textContentType="oneTimeCode"
+        autoComplete="one-time-code"
+        caretHidden
+        autoFocus={autoFocus}
+      />
+    </View>
+  );
+}
+
+const fieldStyles = StyleSheet.create({
+  box: { ...BOX, height: layout.button, paddingHorizontal: 20, borderRadius: layout.button / 2, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  boxText: { flex: 1, height: '100%', fontFamily: font.text, fontSize: 16, color: color.text },
+  prefix: { ...figures, fontSize: 16, color: color.secondary },
+  divider: { width: 1, height: 20, backgroundColor: stoneAt(0.24) },
+  cellRow: { flexDirection: 'row', gap: space.small },
+  cell: { ...BOX, flex: 1, height: CELL, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  digit: { ...figures, fontSize: 24, color: color.text },
+  caret: { width: 2, height: 26, borderRadius: 1, backgroundColor: color.text },
+  hidden: { ...StyleSheet.absoluteFill, opacity: 0.01 }, // not 0, which some phones take as not there and skip for autofill
 });

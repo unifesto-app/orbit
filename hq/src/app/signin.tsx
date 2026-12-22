@@ -10,14 +10,13 @@
 // - every message is the API's own, under the field, and read out by VoiceOver and TalkBack.
 import { ADULT, type ApiError, type AuthStep, type Me, ageOn } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
+import { BOX, CodeCells, Input, ON, Figures, Header, MEDIUM, Pill, Wide, layout, styles as ui } from '@orbit/mobile/parts';
 import { readContact, readDob, readPhone, sentTo, toOf, typeDob } from '@orbit/mobile/signin';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Image, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BOX, CodeCells, Input, ON } from '../fields';
-import { Figures, Header, MEDIUM, Pill, Wide, layout, styles as ui } from '../ui';
 import { requestCode } from '../proof';
 import { api, signIn, startSignIn, thisDevice } from '../session';
 import { type Step, clock, initialsOf, joinAfter, secondsLeft, stepBack, withEmail } from '../signinSteps';

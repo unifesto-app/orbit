@@ -1,8 +1,7 @@
 // Home's graphs (hq-canvas/Home.dc.html): 30-day charts in a carousel with page dots, and the sections' sparklines; and
 // the section screens' bars, dials and heat grid (Community, Hosts, Money, Insights .dc.html). The maths is in
-// chartPath.ts and sections/insights.ts.
+// chartPath.ts and hq's sections/insights.ts.
 import type { DayCount } from '@orbit/contract';
-import { color, figures, font, stoneAt } from '@orbit/mobile/theme';
 import { palette } from '@orbit/tokens';
 import { useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -10,8 +9,11 @@ import Svg, { Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 're
 
 import { barHeights, gaugeTicks, pairHeights, plot } from './chartPath';
 import { dayLabel } from './format';
-import type { HeatRow } from './sections/model';
-import { GraphCard, MEDIUM, layout } from './ui';
+import { GraphCard, MEDIUM, layout } from './parts';
+import { color, figures, font, stoneAt } from './theme';
+
+/** A heat-grid row: its Monday's label and its 7 days, each a band 0 (low) to 2 (high), or null for no day. */
+export type HeatRow = { label: string; cells: (0 | 1 | 2 | null)[] };
 
 export type Series = { id: string; title: string; days: DayCount[]; show: (n: number) => string };
 

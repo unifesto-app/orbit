@@ -11,9 +11,9 @@ import {
   type StaffPage,
   type StaffSupportList,
 } from '@orbit/contract';
+import { dayLabel, rupees } from '@orbit/mobile/format';
 
 import { initials } from './account.ts';
-import { dayLabel, rupees } from './format.ts';
 
 export type Kind = 'people' | 'hosts' | 'events' | 'bookings' | 'payments' | 'support';
 export const KINDS: readonly Kind[] = ['people', 'hosts', 'events', 'bookings', 'payments', 'support'];

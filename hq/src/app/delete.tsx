@@ -15,6 +15,7 @@
 import type { Security } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { useLoad } from '@orbit/mobile/load';
+import { Field, Figures, Header, Pill, Section, Wide, layout, styles as ui } from '@orbit/mobile/parts';
 import { color, figures, font, space } from '@orbit/mobile/theme';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
@@ -25,7 +26,6 @@ import { type Deletion, GRACE_MS, type Step, type Via, afterSecurity, asSent, ba
 import { requestCode } from '../proof';
 import { api, refreshMe, signOut, useSession } from '../session';
 import { clock, secondsLeft } from '../signinSteps';
-import { Field, Figures, Header, Pill, Section, Wide, layout, styles as ui } from '../ui';
 
 export default function Delete() {
   const me = useSession()?.me;

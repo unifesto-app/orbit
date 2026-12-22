@@ -1,8 +1,8 @@
 // Hosts and events (hq-canvas/Hosts.dc.html): events to come, bookings a day, the check-in dial, hosts and requests.
 // Venues and Slot holds have no numbers in the dashboard yet, so they're left out.
 import type { DashboardStats } from '@orbit/contract';
+import { whole } from '@orbit/mobile/format';
 
-import { whole } from '../format.ts';
 import type { Block, SectionModel } from './model.ts';
 import { drawn, factsBlock, last14 } from './parts.ts';
 

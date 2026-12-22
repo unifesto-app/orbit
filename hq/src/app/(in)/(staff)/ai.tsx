@@ -1,6 +1,7 @@
 import type { AssistantReply } from '@orbit/contract';
 import { DARK_TINT, Glass } from '@orbit/mobile/glass';
 import { Mine, OrbitSays, Said } from '@orbit/mobile/orbitSays';
+import { Header, layout, styles as ui } from '@orbit/mobile/parts';
 import { color, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
@@ -11,7 +12,6 @@ import Svg, { Path } from 'react-native-svg';
 import { initials } from '../../../account';
 import { ASK_MS, historyOf, type Message, STARTERS, WELCOME } from '../../../ai';
 import { api, refreshMe, useSession } from '../../../session';
-import { Header, layout, styles as ui } from '../../../ui';
 
 const FIELD = require('../../../../assets/orb-field.png'); // the people app's chat art (app/assets), 640 square
 

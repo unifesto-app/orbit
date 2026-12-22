@@ -34,8 +34,8 @@ import { api } from '../session';
 import { seenRecently, timeLabel } from '../station/day';
 import { Pill, Round } from '../station/ui';
 
-// ponytail: the iPhone's dark-mode orange, new with take 2 for Already in and Too early; a token if it spreads.
-const AMBER = '#FF9F0A';
+// The iPhone's dark-mode orange, new with take 2 for Already in and Too early.
+const AMBER = functional.amber;
 const toneOf = (s: Shown) => (s.kind === 'in' || s.kind === 'ask' ? color.accent : s.kind === 'already' || (s.kind === 'no' && s.amber) ? AMBER : functional.love);
 const SAME_MS = 2500;
 const UNDO_S = 5;

@@ -1,8 +1,8 @@
 // Company (hq-canvas/Company.dc.html): staff, tickets opened and closed a day, and what waits in Team. Applicants, Your
 // papers and Documents have no numbers in the dashboard yet, so they're left out.
 import type { DashboardStats, DayCount } from '@orbit/contract';
+import { plural, whole } from '@orbit/mobile/format';
 
-import { plural, whole } from '../format.ts';
 import type { SectionModel } from './model.ts';
 import { drawn, factsBlock } from './parts.ts';
 

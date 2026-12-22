@@ -34,7 +34,9 @@
 	# caddy_data volume) so redeploys keep them. roll_keep is raised so age, not file count, is the limit.
 	# A ticket's link (heyorbit.in/t/<link>) is the ticket, so the record keeps the request but never the link: masked
 	# in the path and in the headers that repeat it (Referer, Next-Url, a redirect's Location), and Next's router tree,
-	# which holds it as a route segment, dropped. Still JSON, as before.
+	# which holds it as a route segment, dropped. A /galaxy/ query string and the door's guest search are masked too:
+	# staff type whole phones and emails into them (HQ app, Event Partner). One regexp does both, as a second
+	# request>uri filter would replace the first. Still JSON, as before.
 	log {
 		output file /data/logs/access.log {
 			roll_size 100MiB
@@ -43,11 +45,11 @@
 		}
 		format filter {
 			wrap json
-			request>uri regexp ^/t/[^/?#]+ /t/[link]
-			request>headers>Referer regexp /t/[^/?#]+ /t/[link]
-			request>headers>Next-Url regexp /t/[^/?#]+ /t/[link]
+			request>uri regexp ^(?:(/t/)[^/?#]+|(/galaxy/[^?]*\?|/hosts/[^/?]+/events/[^/?]+/guests\?).*) ${1}${2}[masked]
+			request>headers>Referer regexp /t/[^/?#]+ /t/[masked]
+			request>headers>Next-Url regexp /t/[^/?#]+ /t/[masked]
 			request>headers>Next-Router-State-Tree delete
-			resp_headers>Location regexp /t/[^/?#]+ /t/[link]
+			resp_headers>Location regexp /t/[^/?#]+ /t/[masked]
 		}
 	}
 }

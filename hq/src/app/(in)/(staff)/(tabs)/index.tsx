@@ -1,6 +1,9 @@
 import { type DashboardStats, type DayCount, type InboxPage, navFor } from '@orbit/contract';
+import { Charts, type Series, Sparkline } from '@orbit/mobile/charts';
+import { changeOf, plural, rupees, short } from '@orbit/mobile/format';
 import { DARK_TINT, Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
+import { ChangePill, Header, MEDIUM, PagePill, Pill, Section, Stat, layout, styles as ui } from '@orbit/mobile/parts';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { color, figures, font, space } from '@orbit/mobile/theme';
 import { router, useFocusEffect } from 'expo-router';
@@ -10,11 +13,8 @@ import { ActivityIndicator, Image, Linking, Pressable, RefreshControl, ScrollVie
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { initials } from '../../../../account';
-import { Charts, type Series, Sparkline } from '../../../../charts';
-import { changeOf, plural, rupees, short } from '../../../../format';
 import { builtKey } from '../../../../sections/model';
 import { api, refreshMe, useSession } from '../../../../session';
-import { ChangePill, Header, MEDIUM, PagePill, Pill, Section, Stat, layout, styles as ui } from '../../../../ui';
 
 const WEB = 'https://hq.heyorbit.in'; // Orbit HQ on the web, until each section is built here
 const open = (path: string) => () => Linking.openURL(`${WEB}${path}`).catch(() => {});
