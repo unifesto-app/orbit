@@ -3,6 +3,7 @@
 // onboarding.ts's. Pull down to read it again (the gate also does on focus and on coming back to the app), so a wait that
 // ends while the screen is open opens Home. Sign out and Delete account end every step (app/delete.tsx, App Store 5.1.1(v)).
 import type { Me, MyStaffInvite } from '@orbit/contract';
+import { Figures, Header, MEDIUM, Pill, Stat, Wide, layout, styles as ui } from '@orbit/mobile/parts';
 import { showPhone } from '@orbit/mobile/signin';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router } from 'expo-router';
@@ -12,7 +13,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { type Onboarding, shortDay } from './onboarding';
 import { api, refreshMe, signOut } from './session';
-import { Figures, Header, MEDIUM, Pill, Stat, Wide, layout, styles as ui } from './ui';
 
 const CHEVRON = require('../assets/chevron.png');
 

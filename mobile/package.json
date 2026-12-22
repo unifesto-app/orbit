@@ -13,7 +13,11 @@
     "./signin": "./src/signin.ts",
     "./signinSteps": "./src/signinSteps.ts",
     "./mark": "./src/mark.ts",
-    "./tabs": "./src/tabs.tsx"
+    "./tabs": "./src/tabs.tsx",
+    "./parts": "./src/parts.tsx",
+    "./states": "./src/states.tsx",
+    "./charts": "./src/charts.tsx",
+    "./format": "./src/format.ts"
   },
   "scripts": {
     "test": "node --test \"src/**/*.test.ts\""
@@ -27,7 +31,8 @@
     "expo-router": "~58.0.32",
     "react": "19.3.0",
     "react-native": "0.88.1",
-    "react-native-safe-area-context": "~5.11.1"
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-svg": "15.16.0"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
@@ -35,6 +40,7 @@
     "expo-router": "~58.0.32",
     "react": "19.3.0",
     "react-native": "0.88.1",
-    "react-native-safe-area-context": "~5.11.1"
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-svg": "15.16.0"
   }
 }

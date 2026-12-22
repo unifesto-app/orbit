@@ -1,8 +1,8 @@
 // Money (hq-canvas/Money.dc.html): what buyers paid, a day and this week, and the money queues. Amounts are paise.
 // Failed webhooks has no count in the dashboard yet, so it's left out.
 import type { DashboardStats } from '@orbit/contract';
+import { rupees, rupeesWhole, whole } from '@orbit/mobile/format';
 
-import { rupees, rupeesWhole, whole } from '../format.ts';
 import type { SectionModel } from './model.ts';
 import { drawn, factsBlock, last14 } from './parts.ts';
 

@@ -1,4 +1,4 @@
-// Numbers as Orbit HQ shows them. Pure, so node:test runs it (format.test.ts).
+// Numbers as Orbit HQ and the partner apps show them. Pure, so node:test runs it (format.test.ts).
 
 export type Change = { text: string; dir: 'up' | 'down' | 'flat' };
 
@@ -63,6 +63,13 @@ export function dayLabel(day: string): string {
   return m && d && m <= 12 ? `${d} ${MONTHS[m - 1]}` : day;
 }
 
+/** A time of day in India as a line says it: "6:40 PM" ("No signal · As of 6:40 PM"). */
+export function clock(at: Date): string {
+  const d = new Date(at.getTime() + 330 * 60_000); // India is UTC+5:30, wherever the phone's clock is set
+  const h = d.getUTCHours();
+  return `${h % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
 /** "1 refund", "2 refunds": the word after a count. */
 export const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
 
@@ -71,6 +78,6 @@ export const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? o
 const FIGURE =
   /((?<![\w@.])(?<![A-Za-z]-)(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) )?[−+<]?₹?\d(?:[\d,.: ]*\d)?(?:%|k|L|Cr)?(?: (?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b(?: \d{4})?)?(?![\w@]|\.\w))/;
 
-/** A short line cut into words and numbers, the numbers at the odd places, so each can be set in Inverter (ui.tsx's
+/** A short line cut into words and numbers, the numbers at the odd places, so each can be set in Inverter (parts.tsx's
  * Figures). Joined back, it's the line as it was. */
 export const figureParts = (text: string) => text.split(FIGURE);

@@ -1,5 +1,6 @@
 import type { InboxPage, InboxRow } from '@orbit/contract';
 import { ORB } from '@orbit/mobile/orbitSays';
+import { Header, MEDIUM, Pill, layout, styles as ui } from '@orbit/mobile/parts';
 import { color, figures, font, space } from '@orbit/mobile/theme';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -10,7 +11,6 @@ import { initials } from '../../../account';
 import { type Box, fromLine, inboxDays, markedRead, type Marks, mergePage, timeLabel } from '../../../inbox';
 import { setBadge } from '../../../push';
 import { api, refreshMe } from '../../../session';
-import { Header, MEDIUM, Pill, layout, styles as ui } from '../../../ui';
 
 const FACE = 44;
 const PAGE = (before?: string) => `/me/inbox?app=hq${before ? `&before=${encodeURIComponent(before)}` : ''}`;

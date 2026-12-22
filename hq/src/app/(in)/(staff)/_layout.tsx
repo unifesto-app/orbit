@@ -1,5 +1,6 @@
 import type { MyStaffInvite } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
+import { Pill, styles as ui } from '@orbit/mobile/parts';
 import { showPhone } from '@orbit/mobile/signin';
 import { color, space } from '@orbit/mobile/theme';
 import { Stack, router, useFocusEffect } from 'expo-router';
@@ -10,7 +11,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Invite } from '../../../invite';
 import { stepOf } from '../../../onboarding';
 import { api, refreshMe, signOut, useSession } from '../../../session';
-import { Pill, styles as ui } from '../../../ui';
 
 // The staff gate: staff see the screens inside. An account without staff access (Join makes these) sees where its
 // invite stands (invite.tsx): one to accept, papers to sign, a wait once they're signed; or No access. The invite is
