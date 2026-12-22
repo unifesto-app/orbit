@@ -1,185 +1,159 @@
 "use client";
 
-import Image from "next/image";
+import type { Team } from "@orbit/contract";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { Icon } from "./icons";
-import { crumbFor, home, inbox, isActive, sections, type NavItem } from "./nav";
-import wordmark from "./orbit-wordmark.svg";
+import { useParams, usePathname } from "next/navigation";
+import { Suspense, use, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { badge } from "../inbox";
+import { defaultHost, initials, isActive, navFor, roleLine } from "../nav";
+import { useUnread } from "./(console)/inbox/link";
 import styles from "./shell.module.css";
-import ui from "./ui.module.css";
 
-// Galaxy's shell (galaxy/src/app/shell.tsx), copied rather than shared: the two part ways (this one has a light theme,
-// its own nav and the app's sign-in). `account`: who's signed in and Sign out, from (console)/layout.tsx.
+// Who's signed in, from (console)/layout.tsx's one read of /me; null when it didn't answer.
+export type Account = { name: string | null; teams: Team[] } | null;
 
-// Same breakpoint as the AWS console: below it the side nav is a drawer.
-const DESKTOP = "(min-width: 689px)";
-
-export function Shell({ children, account }: { children: ReactNode; account: ReactNode }) {
-  // Desktop always shows the side nav. Phones open it as a drawer over the
-  // page: everything else goes inert, focus moves in, and returns on close.
-  const [drawer, setDrawer] = useState(false);
-  const toggle = useRef<HTMLButtonElement>(null);
-  const nav = useRef<HTMLElement>(null);
-  const wasDrawer = useRef(false);
-
-  useEffect(() => {
-    if (drawer) nav.current?.querySelector("a")?.focus();
-    else if (wasDrawer.current) toggle.current?.focus();
-    wasDrawer.current = drawer;
-  }, [drawer]);
-
-  // Rotating a phone past the breakpoint turns the drawer into the plain nav.
-  useEffect(() => {
-    const mq = matchMedia(DESKTOP);
-    const onChange = () => mq.matches && setDrawer(false);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
-  const closeDrawer = () => setDrawer(false);
-
+// Take 1's frame (Console canvas, Main.dc.html): the side nav beside the page, and at phone width a bar on top (Take 15).
+// Charcoal only. The wordmark renders at once; what comes from /me and the address waits in Suspense.
+export function Shell({ children, account }: { children: ReactNode; account: Promise<Account> }) {
   return (
-    <div
-      className={styles.shell}
-      data-drawer={drawer ? "open" : undefined}
-      onKeyDown={(e) => e.key === "Escape" && closeDrawer()}
-    >
+    <div className={styles.shell}>
       <a href="#main" className={styles.skip}>
         Skip to main content
       </a>
-
-      {/* Dark in both themes, as the AWS console's top bar is (globals.css). */}
-      <header className={styles.top} data-scheme="dark" inert={drawer}>
-        <Link href="/" className={styles.logo}>
-          <Image src={wordmark} alt="Orbit" priority />
-          <span className={ui.script}>console</span>
+      <nav aria-label="Console" className={styles.side}>
+        <Link href="/" className={styles.mark}>
+          console
         </Link>
-        <a className={`${styles.topLink} ${styles.site}`} href="https://heyorbit.in" target="_blank" rel="noreferrer">
-          heyorbit.in <Icon name="external" />
-        </a>
-        <ThemeSwitch className={`${styles.topLink} ${styles.headerTheme}`} />
-        {account}
-      </header>
-
-      <div className={styles.toolbar} inert={drawer}>
-        <button
-          ref={toggle}
-          type="button"
-          className={styles.toggle}
-          aria-label="Open navigation"
-          aria-expanded={drawer}
-          aria-controls="side-nav"
-          onClick={() => setDrawer(true)}
-        >
-          <Icon name="panel" />
-        </button>
         <Suspense fallback={null}>
-          <Crumbs />
+          <Nav account={account} />
         </Suspense>
-      </div>
-
-      <nav id="side-nav" ref={nav} className={styles.side} aria-label="Console">
-        <div className={styles.sideHeader}>
-          <Link href="/" className={styles.sideTitle} onClick={closeDrawer}>
-            <span className={ui.script}>console</span>
-          </Link>
-          <button type="button" className={styles.iconButton} aria-label="Close navigation" onClick={closeDrawer}>
-            <Icon name="angle-left" />
-          </button>
-        </div>
-        {/* usePathname suspends on dynamic routes that aren't prerendered, so
-            only the links wait for it; the rest of the shell stays static. */}
-        <Suspense fallback={<NavLinks path={null} onNavigate={closeDrawer} />}>
-          <ActiveNavLinks onNavigate={closeDrawer} />
-        </Suspense>
-        {/* Phones: no room in the top bar, so the switch sits at the drawer's foot. */}
-        <ThemeSwitch className={`${styles.topLink} ${styles.navTheme}`} />
       </nav>
-      <div className={styles.backdrop} onClick={closeDrawer} />
-
-      <main id="main" className={styles.main} inert={drawer}>
+      <main id="main" className={styles.main}>
         {children}
       </main>
-
-      <footer className={styles.footer} inert={drawer}>
-        <span>© 2027 Orbit</span>
-      </footer>
     </div>
   );
 }
 
-// Light or dark, kept in this browser (layout.tsx applies it before paint). Text, as AWS's controls are. Both labels
-// render and CSS shows the one for the other theme, so the server's HTML never disagrees with the browser's.
-function ThemeSwitch({ className }: { className: string }) {
-  const flip = () => {
-    const root = document.documentElement;
-    const theme = root.dataset.theme === "light" ? "dark" : "light";
-    root.dataset.theme = theme;
-    try {
-      localStorage.setItem("theme", theme);
-    } catch {
-      // Private mode: the switch still works until the tab closes.
-    }
-  };
-  return (
-    <button type="button" className={className} onClick={flip}>
-      <span className={styles.toLight}>Light mode</span>
-      <span className={styles.toDark}>Dark mode</span>
-    </button>
-  );
-}
-
-function ActiveNavLinks({ onNavigate }: { onNavigate: () => void }) {
-  return <NavLinks path={usePathname()} onNavigate={onNavigate} />;
-}
-
-function NavLinks({ path, onNavigate }: { path: string | null; onNavigate: () => void }) {
-  const link = (item: NavItem) => (
-    <li key={item.href}>
-      <Link
-        href={item.href}
-        className={styles.navLink}
-        aria-current={path !== null && isActive(item, path) ? "page" : undefined}
-        onClick={onNavigate}
-      >
-        {item.label}
-      </Link>
-    </li>
-  );
+// Inside a host's pages the current host is the one in the address; anywhere else, the default one.
+// ponytail: outside a host's pages the switcher shows the default host, not the last one picked. Remember the last one
+// (a cookie set in proxy.ts) when someone with several hosts needs it.
+function Nav({ account }: { account: Promise<Account> }) {
+  const a = use(account);
+  const path = usePathname();
+  const { host } = useParams<{ host?: string }>();
+  const unread = useUnread();
+  const teams = a?.teams ?? [];
+  const current = teams.find((t) => t.hostId === host) ?? defaultHost(teams);
 
   return (
     <>
+      {current && <HostSwitch teams={teams} current={current} />}
       <ul className={styles.navList}>
-        {link(home)}
-        {link(inbox)}
+        {navFor(current).map((item) => {
+          const count = item.href === "/inbox" ? badge(unread) : null;
+          return (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                className={styles.pill}
+                aria-current={isActive(item, path) ? "page" : undefined}
+                aria-label={count ? `${item.label}, ${unread} unread` : undefined}
+              >
+                {item.label}
+                {count && (
+                  <span className={`num ${styles.count}`} aria-hidden="true">
+                    {count}
+                  </span>
+                )}
+              </Link>
+            </li>
+          );
+        })}
       </ul>
-      {sections.map((section) => (
-        <details key={section.title} className={styles.section} open>
-          <summary>
-            <Icon name="angle-down" />
-            {section.title}
-          </summary>
-          <ul className={styles.navList}>{section.items.map(link)}</ul>
-        </details>
-      ))}
+      <div className={styles.grow} />
+      <Link href="/account" className={styles.account}>
+        <span className={styles.avatar} aria-hidden="true">
+          {initials(a?.name)}
+        </span>
+        <span className={styles.who}>
+          {a?.name && <span className={styles.name}>{a.name}</span>}
+          <span className={styles.line}>Account</span>
+        </span>
+      </Link>
     </>
   );
 }
 
-function Crumbs() {
-  const current = crumbFor(usePathname());
+const letter = (name: string) => [...name.trim()][0]?.toUpperCase() ?? "";
+
+// A disclosure: the list of the person's hosts under the pill, each a link to its Home. Escape (focus back on the
+// button), a click outside, or picking a host closes it.
+function HostSwitch({ teams, current }: { teams: Team[]; current: Team }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
   return (
-    <nav aria-label="Breadcrumbs" className={styles.crumbs}>
-      <ol>
-        <li>{current ? <Link href="/">Console</Link> : <span aria-current="page">Console</span>}</li>
-        {current && (
-          <li>
-            <span aria-current="page">{current.label}</span>
+    <div ref={box} className={styles.host}>
+      <button
+        ref={button}
+        type="button"
+        className={styles.hostButton}
+        aria-expanded={open}
+        aria-controls={list}
+        onClick={() => setOpen(!open)}
+      >
+        <span className={styles.hostMark} aria-hidden="true">
+          {letter(current.name)}
+        </span>
+        <span className={styles.hostText}>
+          <span className={styles.hostName}>{current.name}</span>
+          <span className={styles.line}>{roleLine(current)}</span>
+        </span>
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path d="M5 6l3-3 3 3M5 10l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      <ul id={list} className={styles.hosts} hidden={!open}>
+        {teams.map((t) => (
+          <li key={t.hostId}>
+            <Link
+              href={`/${t.hostId}`}
+              className={styles.hostRow}
+              aria-current={t.hostId === current.hostId ? "true" : undefined}
+              onClick={() => setOpen(false)}
+            >
+              <span className={styles.rowMark} aria-hidden="true">
+                {letter(t.name)}
+              </span>
+              <span className={styles.hostText}>
+                <span className={styles.name}>{t.name}</span>
+                <span className={styles.line}>{roleLine(t)}</span>
+              </span>
+            </Link>
           </li>
-        )}
-      </ol>
-    </nav>
+        ))}
+      </ul>
+    </div>
   );
 }

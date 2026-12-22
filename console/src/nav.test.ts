@@ -1,0 +1,74 @@
+import type { Team } from "@orbit/contract";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { defaultHost, initials, isActive, navFor, roleLine } from "./nav.ts";
+
+const team = (o: Partial<Team>): Team => ({
+  hostId: "h1",
+  kind: "comedy-club",
+  name: "Punchline",
+  owner: false,
+  admin: false,
+  desk: false,
+  events: {},
+  eventRoles: {},
+  ...o,
+});
+
+const admin = team({ admin: true });
+const venue = team({ hostId: "v1", kind: "venue", name: "Kickoff Arena", admin: true });
+const desk = team({ hostId: "v1", kind: "venue", name: "Kickoff Arena", desk: true });
+const lead = team({ hostId: "j1", eventRoles: { e1: "crew", e2: "lead" } });
+const crew = team({ hostId: "j1", eventRoles: { e1: "crew" } });
+
+const nav = (t: Team | null) => navFor(t).map((i) => `${i.label} ${i.href}`);
+
+test("navFor: built pages only, a host's first page under its id", () => {
+  assert.deepEqual(nav(admin), ["Home /h1", "Inbox /inbox"]);
+  assert.deepEqual(nav(venue), ["Today /v1", "Inbox /inbox"]);
+  assert.deepEqual(nav(desk), ["Today /v1", "Inbox /inbox"]);
+  assert.deepEqual(nav(lead), ["Home /j1", "Inbox /inbox"]);
+  assert.deepEqual(nav(team({ kind: "venue", eventRoles: { e1: "crew" } })), ["Home /h1", "Inbox /inbox"]);
+  assert.deepEqual(nav(team({ kind: "venue", eventRoles: { e1: "lead" } })), ["Home /h1", "Inbox /inbox"]);
+  assert.deepEqual(nav(team({ desk: true })), ["Today /h1", "Inbox /inbox"]);
+  assert.deepEqual(nav(null), ["Home /", "Inbox /inbox"]);
+});
+
+test("isActive: Home only at its own address, Inbox under its own", () => {
+  const [home, inbox] = navFor(admin);
+  assert.equal(isActive(home, "/h1"), true);
+  assert.equal(isActive(home, "/h1/events"), false);
+  assert.equal(isActive(home, "/inbox"), false);
+  assert.equal(isActive(inbox, "/inbox"), true);
+  assert.equal(isActive(inbox, "/inbox/x"), true);
+  assert.equal(isActive(inbox, "/h1"), false);
+  assert.equal(isActive(inbox, "/inboxes"), false);
+  assert.equal(isActive(navFor(null)[0], "/"), true);
+  assert.equal(isActive(navFor(null)[0], "/inbox"), false);
+});
+
+test("roleLine: one line per seat", () => {
+  assert.equal(roleLine(admin), "Event host · Admin");
+  assert.equal(roleLine(team({ owner: true })), "Event host · Admin");
+  assert.equal(roleLine(venue), "Venue · Admin");
+  assert.equal(roleLine(desk), "Venue · Desk");
+  assert.equal(roleLine(lead), "Event lead");
+  assert.equal(roleLine(crew), "Crew");
+});
+
+test("defaultHost: an Admin seat wins over an earlier one, then Desk, then the first", () => {
+  assert.equal(defaultHost([crew, desk, admin]), admin);
+  const owner = team({ hostId: "o1", owner: true });
+  assert.equal(defaultHost([crew, owner]), owner);
+  assert.equal(defaultHost([crew, desk]), desk);
+  assert.equal(defaultHost([crew, lead]), crew);
+  assert.equal(defaultHost([]), null);
+});
+
+test("initials: first and last words", () => {
+  assert.equal(initials("Sana Rao"), "SR");
+  assert.equal(initials("Kabir"), "K");
+  assert.equal(initials(" kabir  dev sen "), "KS");
+  assert.equal(initials(""), "");
+  assert.equal(initials(null), "");
+});

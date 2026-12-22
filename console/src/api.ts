@@ -1,6 +1,7 @@
 import type { Me } from "@orbit/contract";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { cache } from "react";
 import { ACCESS, apiFetch, type Result } from "./session";
 
 // A signed-in call to the Orbit API, from a page or a Server Action. proxy.ts has already renewed the access token.
@@ -20,4 +21,5 @@ export async function read<T>(path: string): Promise<Result<T>> {
   return r;
 }
 
-export const me = () => read<Me>("/me");
+// Once a request: the shell, a host's layout and its page all read it.
+export const me = cache(() => read<Me>("/me"));

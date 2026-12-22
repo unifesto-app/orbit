@@ -60,15 +60,3 @@
   display: flex;
   gap: var(--space-m);
 }
-
-/* The unread count beside Inbox in the top bar. */
-.count {
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--color-background-button-primary-default);
-  color: var(--color-text-button-primary-default);
-  font-size: var(--font-size-body-s);
-  line-height: 18px;
-  text-align: center;
-}
