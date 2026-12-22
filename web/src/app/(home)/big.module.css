@@ -1,5 +1,8 @@
-/* Big ones coming up (Take 3 board at 1280, Mobile board at 390; approved 10 Dec 2026; plan F48 W8).
-   Tokens only. One breakpoint, 768. */
+/* Big ones coming up (Take 3 board at 1280, Mobile board at 390; approved 10 Dec 2026; plan F48 W8). Redesign take 2
+   (approved 17 Dec 2026, done 23 Dec, no props; plan NB27 LH2): the most taken one leads, its picture large and its
+   caption beside it at the foot; the next two share a row under it, a smaller picture each with its caption on the
+   right. A caption is a poster's: the title first and largest, then the date, the place, and the price with how many
+   are taken. Tokens only. One breakpoint, 768. */
 
 .big {
   max-width: 1280px;
@@ -27,17 +30,30 @@
 }
 
 .list {
-  display: flex;
-  flex-direction: column;
-  gap: 48px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 56px 24px;
   margin-top: 40px;
 }
 
 .row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 24px 48px;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 24px;
+  align-items: start;
+}
+
+/* the lead, and a second one left alone in its row, take the whole width */
+.row:first-child,
+.row:nth-child(2):last-child {
+  grid-column: 1 / -1;
+}
+
+/* the lead: its caption at the foot, level with its picture's */
+.row:first-child {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  column-gap: 48px;
+  align-items: end;
 }
 
 /* The title takes the underline, not the whole row (tripled to outrank the shell's link hover) */
@@ -51,78 +67,53 @@
   text-decoration-thickness: 1px;
 }
 
-.date {
-  flex: 0 0 200px;
-}
-
-.n {
-  display: block;
-  font-size: clamp(88px, 10vw, 128px);
-  line-height: 0.9;
-}
-
-.when {
-  display: block;
-  margin-top: 14px;
-  font: 500 16px var(--text);
-  color: var(--orbit-text-2);
-}
-
 .text {
-  flex: 1 1 320px;
-  min-width: 0;
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .title {
-  font: var(--orbit-weight-inverter) clamp(24px, 2.6vw, 30px) / 1.2 var(--display);
+  font: var(--orbit-weight-inverter) 24px / 1.15 var(--display);
   overflow-wrap: break-word;
 }
 
+.row:first-child .title {
+  font-size: clamp(36px, 4vw, 56px);
+  line-height: 1.05;
+}
+
+.when {
+  margin-top: 12px;
+  font-size: 18px;
+}
+
+.row:first-child .when {
+  margin-top: 20px;
+  font-size: 22px;
+}
+
 .place {
-  margin-top: 6px;
-  font-size: 16px;
+  margin-top: 4px;
+  font-size: 15px;
   color: var(--orbit-text-2);
 }
 
 .price {
   margin-top: 12px;
-  font-size: 17px;
-  line-height: normal; /* as the font shorthand it replaced */
-}
-
-.seats {
-  display: block;
-  margin-top: 20px;
-  max-width: 320px;
-}
-
-.line {
-  display: block;
   font-size: 15px;
 }
 
-.bar {
-  display: block;
-  margin-top: 8px;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--orbit-track);
+.taken {
+  color: var(--orbit-text-2);
 }
 
-.bar > span {
-  display: block;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--orbit-accent);
+.row:first-child .place,
+.row:first-child .price {
+  font-size: 16px;
 }
 
-.art {
-  flex: 0 1 360px;
-}
-
-/* The phone board: each row stacks, date first and the poster last, full width */
+/* Phones: each one stacked, its picture first and its caption under it */
 @media (width < 768px) {
   .big {
     padding: 80px 20px 0;
@@ -139,62 +130,33 @@
   }
 
   .list {
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
     margin-top: 32px;
   }
 
-  .row {
+  .row,
+  .row:first-child {
+    display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 0;
-  }
-
-  .date {
-    flex: none;
-    display: flex;
-    align-items: baseline;
-    gap: 14px;
-  }
-
-  .n {
-    font-size: 88px;
-  }
-
-  .when {
-    margin-top: 0;
-    font-size: 15px;
-  }
-
-  .text {
-    flex: none;
-    margin-top: 16px;
+    gap: 16px;
   }
 
   .title {
     font-size: 22px;
-    line-height: 1.25;
+    line-height: 1.2;
   }
 
-  .place {
-    margin-top: 4px;
-    font-size: 15px;
+  .row:first-child .title {
+    font-size: 28px;
+    line-height: 1.1;
   }
 
-  .price {
+  .when,
+  .row:first-child .when {
     margin-top: 8px;
-    font-size: 16px;
-  }
-
-  .seats {
-    margin-top: 16px;
-  }
-
-  .line {
-    font-size: 14px;
-  }
-
-  .art {
-    flex: none;
-    width: 100%;
-    margin-top: 24px;
+    font-size: 17px;
   }
 }

@@ -1,26 +1,30 @@
-// Event Partner's ticket scanner (X6), Station take 2's look (approved 22 Nov 2026:
-// https://claude.ai/artifact/Me5XbAzWHUYi6muYwwSZrP, Take 2) on the X5 check-in API (api/src/checkin.ts). Opened from an
-// open event's Scan or Find someone on Events, with the host and the event.
-// - The camera full screen: the X, the event and how many are in of how many booked, and the sound switch on top; Find
-//   at the foot.
-// - One result at a time slides up over the camera, its colour a dot and a glow: In and How many are here? in Sage,
-//   Already in and Too early in amber, the rest in the app's red. A haptic on every result.
+// Event Partner's ticket scanner, the Door (X6), in the new look (EVENT9, plan NB31; boards Scan, Find, DoorCamera,
+// DoorOffline and DoorOfflineGroup on the Event Partner canvas, approved 23 Dec 2026) on the X5 check-in API
+// (api/src/checkin.ts). Opened from an open event's Scan or Find someone on Events, with the host and the event.
+// - The camera full screen: the X, the event and "20 of 33 in" (with " · No signal" while the last request couldn't
+//   reach Orbit), and the sound switch on top; Find someone at the foot.
+// - One result at a time rises over the camera, its colour a dot and a glow from the foot (door.ts toneOf): in and How
+//   many are here? in Lilac (the accent), Already in, Too early and no signal in amber, a refusal in red. A haptic on
+//   every result.
 // - A ticket for one is in on the scan, with Undo for 5 seconds. A group asks how many are here and lets nobody in until
 //   the tap. If another door moved the count meanwhile (409 `changed`), the card shows the fresh count and asks again.
 // - The same code, seen again within 2.5 seconds, is ignored (station/day.ts seenRecently), and the card's own ticket
 //   stays ignored while it's still in view after Scan next; no new ticket replaces the card while it's counting heads,
-//   Undo is up or a request is out. An admit or undo that fails offline keeps its card, with a line, for a safe retry.
+//   Undo is up or a request is out. A scan that gets no answer is "Couldn't check this ticket" with Scan again; an admit
+//   or undo that fails keeps its card, with a line, for a safe retry.
+// - Camera off: Allow camera, or Open Settings once iOS won't ask again.
 // - Find: name, or a whole phone number, email or the code, from 2 characters; a row lets them in (a group asks how
 //   many) or undoes one.
-// ponytail: no sound yet (the switch is kept; the sounds come with expo-audio), and no offline list: the door needs the
-// API. Admins only, as Event Partner is; Crew scans in the Crew app.
+// ponytail: no sound yet (the switch is kept; the sounds come with expo-audio), and no offline list (owner Q1): the
+// door needs the API. Add a walk-in (EVENT15) and guests in the count (EVENT22) come later. Admins only, as Event
+// Partner is; Crew scans in the Crew app.
 import type { DoorGuest, DoorGuests, ScanResult } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { DARK_TINT as DARK, Glass, useAccessibility } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
-import { color, figures, font, groundAt, space, stoneAt } from '@orbit/mobile/theme';
-import { functional } from '@orbit/tokens';
+import { color, figures, font, groundAt, stoneAt } from '@orbit/mobile/theme';
+import { alpha, functional } from '@orbit/tokens';
 import { type BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -29,28 +33,28 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { admitTotal, afterFail, bump, type Failure, fresh, fromScan, inLine, left, nameOf, scanFailed, type Shown, stateLine, tooLong } from '../launch/door';
+import { admitBody, afterFail, bump, cardText, countLine, type Failure, fresh, fromScan, left, nameOf, offlineAfter, rowLine, scanFailed, type Shown, type Tone, toneOf, tooLong } from '../launch/door';
 import { api } from '../session';
 import { seenRecently, timeLabel } from '../station/day';
-import { Pill, Round } from '../station/ui';
+import { figs, Pill } from '../station/ui';
 
-// The iPhone's dark-mode orange, new with take 2 for Already in and Too early.
-const AMBER = functional.amber;
-const toneOf = (s: Shown) => (s.kind === 'in' || s.kind === 'ask' ? color.accent : s.kind === 'already' || (s.kind === 'no' && s.amber) ? AMBER : functional.love);
+// A card's dot, and its glow from the foot of the screen (Lilac a little stronger, as the board has it).
+const TONE: Record<Tone, string> = { in: color.accent, amber: functional.amber, red: functional.love };
+const GLOW: Record<Tone, number> = { in: 0.5, amber: 0.32, red: 0.32 };
 const SAME_MS = 2500;
 const UNDO_S = 5;
 const ICON = {
   close: require('../../assets/tabs/close.png'),
-  find: require('../../assets/tabs/find.png'),
   sound: require('../../assets/tabs/sound.png'),
   mute: require('../../assets/tabs/mute.png'),
 };
 type Counts = { booked: number; in: number };
+const at = (iso: string) => timeLabel(Date.parse(iso));
 
-const feel = (s: Shown) =>
-  void Haptics.notificationAsync(
-    s.kind === 'in' || s.kind === 'ask' ? Haptics.NotificationFeedbackType.Success : toneOf(s) === AMBER ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Error,
-  );
+const feel = (s: Shown) => {
+  const t = toneOf(s);
+  void Haptics.notificationAsync(t === 'in' ? Haptics.NotificationFeedbackType.Success : t === 'amber' ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Error);
+};
 const close = () => (router.canGoBack() ? router.back() : router.replace('/events'));
 
 export default function Scanner() {
@@ -69,12 +73,16 @@ export default function Scanner() {
   const [finding, setFinding] = useState(p.find === '1');
   const [sound, setSound] = useState(true);
   const [error, setError] = useState<string | null>(null); // an admit or undo to try again
+  const [offline, setOffline] = useState(false); // the last request got no answer
+  const heard = <T,>(r: Result<T>) => setOffline(offlineAfter(r));
   const seen = useRef(new Map<string, number>());
   const busy = useRef(false);
   const seq = useRef(0);
 
   // The counts: read on open and with every Find, moved by each admit and undo here in between.
-  const load = useLoad<DoorGuests>(p.eventId ? `door|${p.eventId}` : null, () => api.authed<DoorGuests>('GET', `${base}/events/${p.eventId}/guests`));
+  const load = useLoad<DoorGuests>(p.eventId ? `door|${p.eventId}` : null, () =>
+    api.authed<DoorGuests>('GET', `${base}/events/${p.eventId}/guests`).then((r) => (heard(r), r)),
+  );
   const [counts, setCounts] = useState<Counts | null>(null);
   useEffect(() => {
     if (load.data) setCounts({ booked: load.data.booked, in: load.data.in });
@@ -92,7 +100,9 @@ export default function Scanner() {
     if (busy.current) return null;
     busy.current = true;
     try {
-      return await f();
+      const r = await f();
+      heard(r);
+      return r;
     } finally {
       busy.current = false;
     }
@@ -137,7 +147,7 @@ export default function Scanner() {
   };
   // Have `count` more of a ticket in, from the count the door last saw.
   const admit = async (g: DoorGuest, count: number) => {
-    const r = await once(() => api.authed<DoorGuest>('POST', `${base}/check-in/${g.id}/admit`, { from: g.admitted, total: admitTotal(g, count) }));
+    const r = await once(() => api.authed<DoorGuest>('POST', `${base}/check-in/${g.id}/admit`, admitBody(g, count)));
     if (!r) return;
     if (!r.ok) return failed(r.error, 'admit', g);
     moved(g.admitted, r.data.admitted);
@@ -163,38 +173,50 @@ export default function Scanner() {
     setError(null);
     setShown(null);
   };
+  // Find from a settled card only: never while a request is out, a group is being counted or Undo is up.
+  const settled = shown?.kind !== 'ask' && undo === null;
+  const find = () => {
+    if (busy.current || !settled) return;
+    next();
+    setFinding(true);
+  };
 
   const listening = !finding && shown?.kind !== 'ask' && undo === null;
+  const camOn = !!perm?.granted;
+  const foot = Math.max(insets.bottom, 22);
+  const head = countLine(counts, offline);
+  const glow = shown && !finding ? alpha(TONE[toneOf(shown)], GLOW[toneOf(shown)]) : null;
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, !camOn && styles.dark]}>
       <StatusBar style="light" />
-      {perm?.granted && (
-        <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={listening ? onCode : undefined} />
-      )}
-      <View style={[styles.top, { paddingTop: insets.top + 4 }]}>
+      {camOn && <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={listening ? onCode : undefined} />}
+      {glow && <View pointerEvents="none" style={[styles.glow, { backgroundImage: `radial-gradient(90% 75% at 50% 100%, ${glow} 0%, transparent 72%)` }]} />}
+      <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
         <Circle label="Close" onPress={close}>
           <Image source={ICON.close} style={styles.close} />
         </Circle>
         <View style={styles.mid}>
-          <Text style={styles.title}>Scan a ticket</Text>
-          {!!p.title && (
-            <Text style={styles.sub} numberOfLines={1}>
-              {p.title}
+          <Text style={styles.title} numberOfLines={1}>
+            {p.title || 'Scan a ticket'}
+          </Text>
+          {!!head && (
+            <Text style={styles.sub} accessibilityLiveRegion="polite">
+              {figs(head)}
             </Text>
           )}
-          {counts && <Text style={styles.sub}><Text style={figures}>{counts.in}</Text> of <Text style={figures}>{counts.booked}</Text> in</Text>}
         </View>
         <Circle label="Sound" selected={sound} onPress={() => setSound(!sound)}>
-          <Image source={sound ? ICON.sound : ICON.mute} style={[styles.mark, !sound && styles.dim]} />
+          <Image source={sound ? ICON.sound : ICON.mute} style={styles.mark} />
         </Circle>
       </View>
 
       {perm && !perm.granted ? (
-        <View style={styles.ask}>
+        <View style={[styles.ask, { top: insets.top + 84 }]}>
           <OrbitSays
+            top={0}
             title="The camera’s off"
-            text="The scanner needs the camera to read tickets. You can still find people by name or code."
+            text="Scanning needs it. Find someone works without it."
             answers={[perm.canAskAgain ? { label: 'Allow camera', onPress: () => void ask() } : { label: 'Open Settings', onPress: () => void Linking.openSettings() }]}
           />
         </View>
@@ -206,25 +228,23 @@ export default function Scanner() {
             <View style={[styles.corner, styles.br]} />
             <View style={[styles.corner, styles.bl]} />
           </View>
-          <Text style={styles.hint}>Point at the QR on their ticket</Text>
+          {!shown && <Text style={styles.hint}>Point at the QR on their ticket</Text>}
         </>
       )}
 
-      {!shown && !finding && (
-        <Pressable onPress={() => setFinding(true)} accessibilityRole="button" style={({ pressed }) => [styles.findAt, { bottom: insets.bottom + 12 }, pressed && styles.pressed]}>
-          <Glass tint={DARK} style={styles.findPill}>
-            <Image source={ICON.find} style={styles.findMark} />
-            <Text style={styles.findText}>Find someone</Text>
-          </Glass>
-        </Pressable>
+      {!finding && settled && (
+        <View style={[styles.findAt, { bottom: foot }]}>
+          <Btn label="Find someone" big onPress={find} />
+        </View>
       )}
 
       {finding ? (
         <Find
-          top={insets.top + 80}
+          top={insets.top + 64}
           path={`${base}/events/${p.eventId}/guests`}
           undoPath={(id) => `${base}/check-in/${id}/undo`}
           onCounts={setCounts}
+          onHeard={heard}
           onPick={pick}
           onClose={() => setFinding(false)}
         />
@@ -232,6 +252,7 @@ export default function Scanner() {
         shown && (
           <Card
             key={shown.seq}
+            bottom={foot + 70}
             shown={shown}
             n={n}
             onN={setN}
@@ -240,10 +261,7 @@ export default function Scanner() {
             onUndo={() => shown.kind === 'in' && void undoIn(shown)}
             onLetIn={() => shown.kind === 'ask' && void admit(shown.guest, n)}
             onNext={next}
-            onFind={() => {
-              setShown(null);
-              setFinding(true);
-            }}
+            onFind={find}
           />
         )
       )}
@@ -251,9 +269,17 @@ export default function Scanner() {
   );
 }
 
-function Circle({ label, selected, onPress, children }: { label: string; selected?: boolean; onPress: () => void; children: ReactNode }) {
+function Circle({ label, selected, disabled, onPress, children }: { label: string; selected?: boolean; disabled?: boolean; onPress: () => void; children: ReactNode }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={selected === undefined ? undefined : { selected }} hitSlop={4}>
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected, disabled }}
+      hitSlop={4}
+      style={({ pressed }) => [disabled && styles.off, pressed && styles.pressed]}
+    >
       <Glass tint={DARK} style={styles.circle}>
         {children}
       </Glass>
@@ -261,9 +287,40 @@ function Circle({ label, selected, onPress, children }: { label: string; selecte
   );
 }
 
-// One result, sliding up over the camera with its colour as a dot and a glow.
-function Card(p: { shown: Shown; error: string | null; n: number; onN: (n: number) => void; undo?: number; onUndo: () => void; onLetIn: () => void; onNext: () => void; onFind: () => void }) {
-  const insets = useSafeAreaInsets();
+/** A glass pill, 44 tall, or 52 and wide (`big`); `main` is the lighter one: Scan next, Let in. */
+function Btn({ label, onPress, main, big, grow, spoken, gone }: { label: ReactNode; onPress: () => void; main?: boolean; big?: boolean; grow?: boolean; spoken?: string; gone?: boolean }) {
+  // `gone`: kept in place, invisible and dead, so the button beside it doesn't slide under a late tap.
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={gone}
+      accessibilityRole="button"
+      accessibilityLabel={spoken}
+      accessibilityElementsHidden={gone}
+      importantForAccessibility={gone ? 'no-hide-descendants' : 'auto'}
+      hitSlop={4}
+      style={({ pressed }) => [grow && styles.grow, gone && styles.gone, pressed && styles.pressed]}
+    >
+      <Glass tint={main ? stoneAt(0.14) : DARK} style={[styles.btn, big && styles.big, main && styles.main]}>
+        <Text style={[styles.btnText, big && styles.bigText]}>{label}</Text>
+      </Glass>
+    </Pressable>
+  );
+}
+
+// One result, rising over the camera with its colour as a dot; the glow is the screen's.
+function Card(p: {
+  bottom: number;
+  shown: Shown;
+  error: string | null;
+  n: number;
+  onN: (n: number) => void;
+  undo?: number;
+  onUndo: () => void;
+  onLetIn: () => void;
+  onNext: () => void;
+  onFind: () => void;
+}) {
   const still = useAccessibility('reduceMotionChanged');
   const [rise] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -278,76 +335,48 @@ function Card(p: { shown: Shown; error: string | null; n: number; onN: (n: numbe
   }, []);
   const tap = (f: () => void) => () => armed && f();
   const s = p.shown;
-  const tone = toneOf(s);
-  let word: string;
-  let line: string;
-  if (s.kind === 'in') {
-    word = 'In';
-    line = inLine(s.guest);
-  } else if (s.kind === 'ask') {
-    word = 'How many are here?';
-    line = `${nameOf(s.guest)} booked ${s.guest.quantity}${s.guest.admitted ? ` · ${s.guest.admitted} already in` : ''}${s.again ? ' · changed at another door' : ''}`;
-  } else if (s.kind === 'already') {
-    const at = s.guest.checkedInAt ? ` · first at ${timeLabel(Date.parse(s.guest.checkedInAt))}` : '';
-    word = 'Already in';
-    line = `${nameOf(s.guest)} · ${s.guest.quantity > 1 ? `All ${s.guest.quantity} in` : 'In'}${at}${s.by ? ` by ${s.by}` : ''}`;
-  } else {
-    word = s.word;
-    line = s.message;
-  }
+  // ponytail: figs() sets every number in the word and line in figures, a digit in a guest's name too; split the name
+  // out if that ever shows.
+  const { word, line } = cardText(s, at);
   useEffect(() => AccessibilityInfo.announceForAccessibility(`${word}. ${line}`), [word, line]); // VoiceOver; TalkBack has the live region
-  const button = (label: string, onPress: () => void) => (
-    <View key={label} style={styles.grow}>
-      <Pill wide label={label} onPress={tap(onPress)} />
-    </View>
-  );
-  const next = button('Scan next', p.onNext);
+  const retry = s.kind === 'no' && s.retry;
   return (
     <Animated.View
-      accessibilityLiveRegion="polite"
-      style={[styles.card, { bottom: 8, paddingBottom: Math.max(insets.bottom, space.big) }, { opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }] }]}
+      accessibilityLiveRegion="assertive"
+      style={[styles.card, { bottom: p.bottom }, { opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }] }]}
     >
       <Glass style={StyleSheet.absoluteFill} />
       <View style={[StyleSheet.absoluteFill, styles.cardShade]} />
-      <View pointerEvents="none" style={[styles.glow, { backgroundImage: `radial-gradient(closest-side, ${tone}, transparent)` }]} />
       <View style={styles.wordRow}>
-        <View style={[styles.dot, { backgroundColor: tone }]} />
+        <View style={[styles.dot, { backgroundColor: TONE[toneOf(s)] }]} />
         <Text style={styles.word} accessibilityRole="header">
-          {word}
+          {figs(word)}
         </Text>
       </View>
-      <Text style={styles.line}>{line}</Text>
-      {p.error && <Text style={styles.err}>{p.error}</Text>}
-      {s.kind === 'ask' && (
-        <View style={styles.askRow}>
-          <Text style={styles.askLabel}>Here now</Text>
-          <View style={styles.stepper}>
-            <Round glyph="−" label="Fewer here" disabled={p.n <= 1} onPress={tap(() => p.onN(p.n - 1))} />
-            <Text style={styles.count}>{p.n}</Text>
-            <Round glyph="+" label="More here" disabled={p.n >= left(s.guest)} onPress={tap(() => p.onN(p.n + 1))} />
-          </View>
+      <Text style={styles.line}>{figs(line)}</Text>
+      {s.kind === 'ask' ? (
+        <View style={styles.actions}>
+          <Circle label="Fewer here" disabled={p.n <= 1} onPress={tap(() => p.onN(p.n - 1))}>
+            <Text style={styles.glyph}>−</Text>
+          </Circle>
+          <Text style={styles.count}>{p.n}</Text>
+          <Circle label="More here" disabled={p.n >= left(s.guest)} onPress={tap(() => p.onN(p.n + 1))}>
+            <Text style={styles.glyph}>+</Text>
+          </Circle>
+          <Btn main big grow label={figs(`Let ${p.n} in`)} spoken={`Let ${p.n} in`} onPress={tap(p.onLetIn)} />
+        </View>
+      ) : (
+        <View style={styles.actions}>
+          {s.kind === 'in' && <Btn big label="Undo" gone={p.undo === undefined} onPress={tap(p.onUndo)} />}
+          {s.kind === 'no' && s.find && <Btn big label="Find someone" onPress={tap(p.onFind)} />}
+          <Btn main big grow label={retry ? 'Scan again' : 'Scan next'} onPress={tap(p.onNext)} />
         </View>
       )}
-      <View style={styles.actions}>
-        {s.kind === 'ask' ? (
-          <>
-            {button(`Let ${p.n} in`, p.onLetIn)}
-            {next}
-          </>
-        ) : s.kind === 'in' ? (
-          <>
-            {next}
-            {p.undo !== undefined && button(`Undo · ${p.undo}`, p.onUndo)}
-          </>
-        ) : s.kind === 'no' && s.find ? (
-          <>
-            {button('Find', p.onFind)}
-            {next}
-          </>
-        ) : (
-          next
-        )}
-      </View>
+      {p.error && (
+        <Text style={styles.err} accessibilityRole="alert">
+          {p.error}
+        </Text>
+      )}
     </Animated.View>
   );
 }
@@ -359,16 +388,22 @@ function Find(p: {
   path: string;
   undoPath: (id: string) => string;
   onCounts: (c: Counts) => void;
+  onHeard: (r: Result<unknown>) => void;
   onPick: (g: DoorGuest) => void;
   onClose: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
   useEffect(() => {
     const t = setTimeout(() => setTerm(q.trim()), 300);
     return () => clearTimeout(t);
   }, [q]);
-  const load = useLoad<DoorGuests>(term.length >= 2 ? `find|${p.path}|${term}` : null, () => api.authed<DoorGuests>('GET', `${p.path}?q=${encodeURIComponent(term)}`), { keep: true });
+  const load = useLoad<DoorGuests>(
+    term.length >= 2 ? `find|${p.path}|${term}` : null,
+    () => api.authed<DoorGuests>('GET', `${p.path}?q=${encodeURIComponent(term)}`).then((r) => (p.onHeard(r), r)),
+    { keep: true },
+  );
   const { onCounts } = p;
   useEffect(() => {
     if (load.data) onCounts({ booked: load.data.booked, in: load.data.in });
@@ -380,114 +415,122 @@ function Find(p: {
   const undoOne = async (g: DoorGuest) => {
     setError(null);
     const r = await api.authed<DoorGuest>('POST', p.undoPath(g.id), { from: g.admitted, total: g.admitted - 1 });
+    p.onHeard(r);
     const now = r.ok ? r.data : (r.error as Failure).guest;
     if (now) setPatch((x) => ({ ...x, [g.id]: now }));
     if (!r.ok) setError(r.error.message);
     else load.reload(); // the counts
   };
   const rows = term.length < 2 ? [] : (load.data?.guests ?? []).map((g) => patch[g.id] ?? g);
+  const none = q.trim().length < 2 ? 'Type 2 letters or more' : load.data && rows.length === 0 && term === q.trim() ? 'No booking matches. Try a phone number or the ticket code.' : null;
+  const err = error ?? (term.length >= 2 ? load.error?.message : null);
   return (
-    <View style={[styles.find, { top: p.top }]}>
-      <Glass style={StyleSheet.absoluteFill} />
-      <View style={[StyleSheet.absoluteFill, styles.cardShade]} />
-      <View style={styles.findHead}>
-        <View style={styles.grow}>
+    <>
+      <Pressable style={[StyleSheet.absoluteFill, styles.dim]} onPress={p.onClose} accessible={false} importantForAccessibility="no" />
+      <View accessibilityViewIsModal style={[styles.find, { top: p.top, paddingBottom: insets.bottom }]}>
+        <View style={[StyleSheet.absoluteFill, styles.findFace]} />
+        <View style={styles.grabber} />
+        <View style={styles.findHead}>
           <Text style={styles.findTitle} accessibilityRole="header">
             Find someone
           </Text>
-          <Text style={styles.findNote}>Name, phone, email or ticket code</Text>
+          <Circle label="Close" onPress={p.onClose}>
+            <Image source={ICON.close} style={styles.close} />
+          </Circle>
         </View>
-        <Pressable onPress={p.onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}>
-          <Glass style={styles.x}>
-            <Image source={ICON.close} style={styles.xMark} />
-          </Glass>
-        </Pressable>
+        <TextInput
+          value={q}
+          onChangeText={setQ}
+          autoFocus
+          autoCorrect={false}
+          autoCapitalize="words"
+          placeholder="Name, phone, email or ticket code"
+          placeholderTextColor={stoneAt(0.64)}
+          accessibilityLabel="Find a booking"
+          style={styles.search}
+        />
+        {!!err && <Text style={styles.err}>{err}</Text>}
+        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.list}>
+          {none ? (
+            <Text style={styles.none}>{none}</Text>
+          ) : (
+            rows.map((g, i) => {
+              const first = nameOf(g).split(/\s+/)[0];
+              return (
+                <View key={g.id} style={[styles.row, i > 0 && styles.rule]}>
+                  <View style={styles.rowText}>
+                    <Text style={styles.rowName}>{nameOf(g)}</Text>
+                    <View style={styles.metaRow}>
+                      {left(g) === 0 && <View style={styles.inDot} />}
+                      <Text style={styles.rowMeta}>{figs(rowLine(g))}</Text>
+                    </View>
+                  </View>
+                  {g.admitted > 0 && <Pill label="Undo" spoken={`Undo one for ${first}`} onPress={() => void undoOne(g)} />}
+                  {left(g) > 0 && <Pill label="Let in" spoken={`Let ${first} in`} onPress={() => p.onPick(g)} />}
+                </View>
+              );
+            })
+          )}
+        </ScrollView>
       </View>
-      <TextInput
-        value={q}
-        onChangeText={setQ}
-        autoFocus
-        autoCorrect={false}
-        autoCapitalize="words"
-        placeholder="Meera, or RZ7Q 2M9X"
-        placeholderTextColor={color.secondary}
-        accessibilityLabel="Find a booking"
-        style={styles.search}
-      />
-      {(error ?? (term.length >= 2 && load.error?.message)) && <Text style={styles.err}>{error ?? load.error?.message}</Text>}
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.list}>
-        {q.trim().length < 2 ? (
-          <OrbitSays top={0} text="Type 2 letters or more." />
-        ) : load.data && rows.length === 0 && term === q.trim() ? (
-          <OrbitSays top={0} text="No booking by that name, number or code." />
-        ) : (
-          rows.map((g, i) => (
-            <View key={g.id} style={[styles.row, i > 0 && styles.rule]}>
-              <View style={styles.grow}>
-                <Text style={styles.rowName}>{nameOf(g)}</Text>
-                <Text style={styles.rowMeta}>
-                  {g.quantity > 1 ? <><Text style={figures}>{g.quantity}</Text> tickets · </> : ''}
-                  {stateLine(g)}
-                </Text>
-              </View>
-              {g.admitted > 0 && <Pill label="Undo" spoken={`Undo one for ${nameOf(g)}`} onPress={() => void undoOne(g)} />}
-              {left(g) > 0 && <Pill label="Admit" spoken={`Admit ${nameOf(g)}`} onPress={() => p.onPick(g)} />}
-            </View>
-          ))
-        )}
-      </ScrollView>
-    </View>
+    </>
   );
 }
 
-const CORNER = 48;
+const CORNER = 36;
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
+  dark: { backgroundColor: color.ground },
   grow: { flex: 1, minWidth: 0 },
   pressed: { opacity: 0.75 },
+  off: { opacity: 0.4 },
+  gone: { opacity: 0 },
+  glow: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 460 },
   top: { position: 'absolute', top: 0, left: 20, right: 20, zIndex: 2, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  mid: { flex: 1, alignItems: 'center', gap: 2 },
-  title: { fontFamily: font.title, fontSize: 16, color: color.text },
-  sub: { fontFamily: font.medium, fontSize: 13, color: color.secondary },
+  mid: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2 },
+  title: { fontFamily: font.headline, fontSize: 17, lineHeight: 22, color: color.text },
+  sub: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   circle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   close: { width: 14, height: 14, tintColor: color.text },
   mark: { width: 20, height: 20, tintColor: color.text },
-  dim: { tintColor: color.secondary },
-  ask: { position: 'absolute', top: '32%', left: 0, right: 0 },
-  finder: { position: 'absolute', alignSelf: 'center', top: '30%', width: 240, height: 240 },
+  glyph: { fontFamily: font.label, fontSize: 20, lineHeight: 24, color: color.text },
+  ask: { position: 'absolute', left: 0, right: 0 },
+  finder: { position: 'absolute', alignSelf: 'center', top: '23%', width: 240, height: 240 },
   corner: { position: 'absolute', width: CORNER, height: CORNER, borderColor: color.text },
-  tl: { top: 0, left: 0, borderTopWidth: 3.5, borderLeftWidth: 3.5, borderTopLeftRadius: 26 },
-  tr: { top: 0, right: 0, borderTopWidth: 3.5, borderRightWidth: 3.5, borderTopRightRadius: 26 },
-  br: { bottom: 0, right: 0, borderBottomWidth: 3.5, borderRightWidth: 3.5, borderBottomRightRadius: 26 },
-  bl: { bottom: 0, left: 0, borderBottomWidth: 3.5, borderLeftWidth: 3.5, borderBottomLeftRadius: 26 },
-  hint: { position: 'absolute', top: '30%', marginTop: 264, left: 0, right: 0, textAlign: 'center', fontFamily: font.medium, fontSize: 14, color: color.secondary },
+  tl: { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 22 },
+  tr: { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 22 },
+  br: { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 22 },
+  bl: { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 22 },
+  hint: { position: 'absolute', top: '23%', marginTop: 264, left: 20, right: 20, textAlign: 'center', fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.text },
   findAt: { position: 'absolute', alignSelf: 'center' },
-  findPill: { height: 52, paddingLeft: 18, paddingRight: 24, borderRadius: 26, flexDirection: 'row', alignItems: 'center', gap: space.small, overflow: 'hidden' },
-  findMark: { width: 18, height: 18, tintColor: color.text },
-  findText: { fontFamily: font.label, fontSize: 14, color: color.text },
-  card: { position: 'absolute', left: 8, right: 8, zIndex: 3, borderRadius: 38, overflow: 'hidden', paddingTop: 26, paddingHorizontal: 20, gap: space.small, borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.24) },
-  cardShade: { backgroundColor: groundAt(0.74) },
-  glow: { position: 'absolute', left: '-10%', right: '-10%', top: -150, height: 260, opacity: 0.42 },
+  btn: { height: 44, paddingHorizontal: 18, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.22) },
+  big: { height: 52, paddingHorizontal: 22, borderRadius: 26 },
+  main: { borderColor: stoneAt(0.24) },
+  btnText: { fontFamily: font.label, fontSize: 15, color: color.text },
+  bigText: { fontSize: 16 },
+  card: { position: 'absolute', left: 16, right: 16, zIndex: 3, borderRadius: 33, overflow: 'hidden', padding: 20, gap: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.16) },
+  cardShade: { backgroundColor: groundAt(0.86) },
   wordRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dot: { width: 12, height: 12, borderRadius: 6 },
-  word: { flexShrink: 1, fontFamily: font.headline, fontSize: 26, lineHeight: 32, letterSpacing: -0.26, color: color.text },
-  line: { fontFamily: font.medium, fontSize: 15, lineHeight: 21, color: color.text },
-  askRow: { marginTop: 6, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  askLabel: { fontFamily: font.medium, fontSize: 13, color: color.secondary },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: space.small },
-  count: { minWidth: 18, textAlign: 'center', ...figures, fontSize: 15, color: color.text },
-  actions: { marginTop: 10, flexDirection: 'row', gap: space.small },
-  find: { position: 'absolute', left: 8, right: 8, bottom: 0, zIndex: 3, borderTopLeftRadius: 38, borderTopRightRadius: 38, overflow: 'hidden', paddingTop: 22, paddingHorizontal: 20, gap: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.24) },
-  findHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  findTitle: { fontFamily: font.headline, fontSize: 20, lineHeight: 26, color: color.text },
-  findNote: { marginTop: 2, fontFamily: font.medium, fontSize: 14, color: color.secondary },
-  x: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  xMark: { width: 12, height: 12, tintColor: color.text },
-  search: { height: 44, borderRadius: 22, paddingHorizontal: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.24), backgroundColor: stoneAt(0.08), color: color.text, fontFamily: font.text, fontSize: 15 },
-  err: { fontFamily: font.medium, fontSize: 14, color: functional.love },
-  list: { paddingBottom: 40, marginHorizontal: -20 },
-  row: { paddingVertical: 12, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: space.small },
+  word: { flexShrink: 1, fontFamily: font.headline, fontSize: 24, lineHeight: 30, color: color.text },
+  line: { marginLeft: 22, fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.secondary },
+  count: { minWidth: 28, textAlign: 'center', ...figures, fontSize: 28, color: color.text },
+  actions: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  err: { marginTop: 6, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.text },
+  dim: { backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 3 },
+  find: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 4, borderTopLeftRadius: 33, borderTopRightRadius: 33, overflow: 'hidden', paddingTop: 10, paddingHorizontal: 20, borderTopWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.14), backgroundColor: color.ground },
+  findFace: { backgroundColor: stoneAt(0.04) },
+  grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: stoneAt(0.3) },
+  findHead: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  findTitle: { flex: 1, fontFamily: font.headline, fontSize: 20, lineHeight: 26, color: color.text },
+  search: { marginTop: 20, height: 52, borderRadius: 26, paddingHorizontal: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.22), backgroundColor: stoneAt(0.06), color: color.text, fontFamily: font.text, fontSize: 16 },
+  list: { paddingTop: 16, paddingBottom: 40 },
+  none: { marginTop: 8, fontFamily: font.text, fontSize: 15, lineHeight: 22, color: stoneAt(0.64) },
+  row: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12 },
   rule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: stoneAt(0.12) },
-  rowName: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
-  rowMeta: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  rowText: { flex: 1, minWidth: 0, gap: 2 },
+  rowName: { fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.text },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  inDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.accent },
+  rowMeta: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: stoneAt(0.64) },
 });

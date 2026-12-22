@@ -232,8 +232,11 @@
   height: 44px;
 }
 
+/* the © line in Inverter, words and year (owner, 17 Dec 2026) */
 .copyright {
   margin-top: 24px;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-inverter);
   font-size: 14px;
   text-align: center;
   color: var(--orbit-text-2);

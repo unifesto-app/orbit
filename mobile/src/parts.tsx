@@ -1,12 +1,14 @@
 // The HQ-look parts, shared by Orbit HQ and the partner apps (moved from hq/src/ui.tsx and fields.tsx, plan NB28 PLAY4):
 // frosted pills for every button, glass fields, outlined Charcoal cards of text rows between hairlines, never icons (a >
 // on a row that opens is the one mark).
+import { alpha, functional } from '@orbit/tokens';
 import { Children, Fragment, type ReactNode, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { changeOf, figureParts } from './format';
 import { DARK_TINT, Glass } from './glass';
+import { cellsAfter } from './signinSteps';
 import { color, figures, font, space, stoneAt } from './theme';
 
 // The owner's layout numbers for every screen. @orbit/tokens has only the 6 corner and the 8 and 24 gaps, so the rest
@@ -116,12 +118,13 @@ export function GraphCard({ children }: { children: ReactNode }) {
   return <View style={styles.graphCard}>{children}</View>;
 }
 
-/** Every button: frosted glass, a Stone label, fully round. Small is the 32pt pill; `dark` floats over the page. */
-export function Pill({ label, onPress, dark = false, spoken }: { label: string; onPress?: () => void; dark?: boolean; spoken?: string }) {
+/** Every button: frosted glass, a Stone label, fully round. Small is the 32pt pill; `dark` floats over the page; `muted`
+ * greys the label of one that waits (Resend in 0:24). */
+export function Pill({ label, onPress, dark = false, muted = false, spoken }: { label: string; onPress?: () => void; dark?: boolean; muted?: boolean; spoken?: string }) {
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole="button" accessibilityLabel={spoken} hitSlop={6} style={({ pressed }) => pressed && styles.pressed}>
       <Glass tint={dark ? DARK_TINT : undefined} style={styles.pill}>
-        <Text style={styles.pillText}>
+        <Text style={[styles.pillText, muted && styles.mutedText]}>
           <Figures>{label}</Figures>
         </Text>
       </Glass>
@@ -234,6 +237,7 @@ export const styles = StyleSheet.create({
 // A field and a code cell: plainly round, Stone at 6% inside a 16% outline, 56% while it has the cursor.
 export const BOX = { borderWidth: 1, borderColor: stoneAt(0.16), backgroundColor: stoneAt(0.06) } as const;
 export const ON = { borderColor: stoneAt(0.56) } as const;
+const WRONG = { borderColor: alpha(functional.amber, 0.56) } as const; // a code the API refused, still in the cells
 const CELL = 60;
 
 // A field, plainly round, outlined brighter while it has the cursor. `prefix`: "+91" before a number, past a hairline.
@@ -260,8 +264,9 @@ export function Input({ prefix, ...input }: TextInputProps & { prefix?: string }
   );
 }
 
-// The 6-digit code. `onChange` gets digits only, at most six.
-export function CodeCells({ value, onChange, autoFocus = false }: { value: string; onChange: (digits: string) => void; autoFocus?: boolean }) {
+// The 6-digit code. `onChange` gets digits only, at most six. `wrong`: every cell edged amber (Play Partner's NewCodeWrong),
+// and what's typed or pasted next starts a new code (cellsAfter).
+export function CodeCells({ value, onChange, autoFocus = false, wrong = false }: { value: string; onChange: (digits: string) => void; autoFocus?: boolean; wrong?: boolean }) {
   const [on, setOn] = useState(autoFocus);
   return (
     // Six round cells drawn from one input laid over them, which takes typing, pasting and the phone's autofill.
@@ -269,7 +274,7 @@ export function CodeCells({ value, onChange, autoFocus = false }: { value: strin
       {/* Drawing only: screen readers read the input, not each cell. */}
       <View style={fieldStyles.cellRow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {[0, 1, 2, 3, 4, 5].map((i) => (
-          <View key={i} style={[fieldStyles.cell, on && i === Math.min(value.length, 5) && ON]}>
+          <View key={i} style={[fieldStyles.cell, on && i === Math.min(value.length, 5) && ON, wrong && WRONG]}>
             {value[i] ? <Text style={fieldStyles.digit}>{value[i]}</Text> : on && i === value.length && <View style={fieldStyles.caret} />}
           </View>
         ))}
@@ -278,7 +283,7 @@ export function CodeCells({ value, onChange, autoFocus = false }: { value: strin
         style={fieldStyles.hidden}
         accessibilityLabel="6-digit code"
         value={value}
-        onChangeText={(t) => onChange(t.replace(/\D/g, '').slice(0, 6))}
+        onChangeText={(t) => onChange(cellsAfter(value, t, wrong))}
         onFocus={() => setOn(true)}
         onBlur={() => setOn(false)}
         keyboardType="number-pad"
