@@ -8,13 +8,13 @@ import { useEffect } from 'react';
 import { AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { openPage } from '../../page';
 import { canOpenStaff, devicesLabel, initials, maskEmail, maskPhone, papersLabel, roleLabel } from '../../account';
 import { day } from '../../deleteSteps';
 import { usePush } from '../../push';
 import { pushLabel } from '../../pushState';
 import { api, signOut, useSession } from '../../session';
 
-const WEB = 'https://hq.heyorbit.in'; // Galaxy's pages: My papers, Tickets, Staff
 const WWW = 'https://heyorbit.in'; // Orbit's terms and privacy pages
 const CHEVRON = require('../../../assets/chevron.png');
 const COULDNT = 'Couldn’t load';
@@ -71,10 +71,10 @@ export default function Account() {
             {failed(papers) ? (
               <Line label="My papers" value={COULDNT} onPress={papers.reload} />
             ) : (
-              <Line label="My papers" value={papersLabel(papers.data)} onPress={open(`${WEB}/papers`)} />
+              <Line label="My papers" value={papersLabel(papers.data)} onPress={() => openPage('/papers')} />
             )}
-            <Line label="My tickets" onPress={open(`${WEB}/tickets`)} />
-            <Line label="Roles" value={roleLabel(staff)} onPress={canOpenStaff(staff) ? open(`${WEB}/staff`) : undefined} />
+            <Line label="My tickets" onPress={() => openPage('/tickets')} />
+            <Line label="Roles" value={roleLabel(staff)} onPress={canOpenStaff(staff) ? () => openPage('/staff') : undefined} />
           </Card>
         </>
       )}

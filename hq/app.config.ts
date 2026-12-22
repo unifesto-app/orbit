@@ -20,11 +20,33 @@ export function secureWindow(src: string): string {
   return `${src.slice(0, at.index)}${at[1]}window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)\n${src.slice(at.index)}`;
 }
 
+// Posters and App content images come from the system photo picker, which needs no permission on Android. The image
+// picker's and file system's own manifests still ask for the camera and the old storage permissions, and Play's photo
+// and video policy flags storage and media access, so they're blocked here; the plugin blocks the camera and microphone.
+const BLOCKED = [
+  'android.permission.READ_EXTERNAL_STORAGE',
+  'android.permission.WRITE_EXTERNAL_STORAGE',
+  'android.permission.READ_MEDIA_IMAGES',
+  'android.permission.READ_MEDIA_VIDEO',
+];
+
 export default ({ config }: ConfigContext): ExpoConfig =>
   withMainActivity(
     {
       ...(config as ExpoConfig),
-      android: { ...config.android, ...(fs.existsSync(firebase) && { googleServicesFile: firebase }) },
+      android: {
+        ...config.android,
+        ...(fs.existsSync(firebase) && { googleServicesFile: firebase }),
+        blockedPermissions: [...(config.android?.blockedPermissions ?? []), ...BLOCKED],
+      },
+      plugins: [
+        ...(config.plugins ?? []),
+        // The photo library only: no camera or microphone on either platform.
+        [
+          'expo-image-picker',
+          { photosPermission: 'Orbit HQ uses your photos for posters and App content images.', cameraPermission: false, microphonePermission: false },
+        ],
+      ],
     },
     (c) => {
       if (c.modResults.language !== 'kt') throw new Error('hq/app.config.ts: MainActivity is not Kotlin; FLAG_SECURE line not added');

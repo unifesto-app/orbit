@@ -6,18 +6,17 @@ import { ChangePill, Figures, GraphCard, Header, MEDIUM, Pill, Section, layout, 
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { openPage } from '../../../../page';
 import { type Block, BUILT, type Fact, type Graph, type Hero, keyOf, type Page, pagesFor, TITLES } from '../../../../sections/model';
 import { api, useSession } from '../../../../session';
 
-const WEB = 'https://hq.heyorbit.in'; // Orbit HQ on the web, where each page still lives
-const open = (path: string) => () => Linking.openURL(`${WEB}${path}`).catch(() => {});
 
 // A section screen (hq-canvas/Community, Hosts, Money, Content, Company .dc.html), from a Sections row on Home: the section's big number, a
-// graph of the last 14 days, its blocks and its web pages. Its content comes from sections/<key>.ts. GET /galaxy/dashboard
+// graph of the last 14 days, its blocks and its pages. Its content comes from sections/<key>.ts. GET /galaxy/dashboard
 // (and for Insights GET /galaxy/analytics too) is read on open and on pull to refresh only, as on Home: each read writes
 // an audit row, so no polling and no reading on focus. A key that isn't built, or a section this person can't open,
 // says so.
@@ -94,7 +93,7 @@ export default function SectionScreen() {
       <Section title="Pages" />
       <View style={s.pages}>
         {pagesFor(key, me.staff, model)!.map((p) => (
-          <WebPill key={p.href} page={p} />
+          <PageLink key={p.href} page={p} />
         ))}
       </View>
     </ScrollView>
@@ -262,14 +261,13 @@ function FactView({ fact }: { fact: Fact }) {
   );
 }
 
-/** A page on the web: its name, its number when there is one, and the ↗ that says it opens the web. */
-function WebPill({ page }: { page: Page }) {
+/** A page: its name, its number when there is one, and a ›. It opens here once built, else on the web (routes.ts). */
+function PageLink({ page }: { page: Page }) {
   return (
     <Pressable
-      onPress={open(page.href)}
+      onPress={() => openPage(page.href)}
       accessibilityRole="link"
       accessibilityLabel={`${page.label}${page.value ? `, ${page.value}` : ''}`}
-      accessibilityHint="Opens Orbit HQ on the web"
       style={({ pressed }) => pressed && ui.pressed}
     >
       <Glass style={s.pill}>
@@ -280,7 +278,7 @@ function WebPill({ page }: { page: Page }) {
           </Text>
         )}
         <Svg width={14} height={14} viewBox="0 0 16 16">
-          <Path d="M5 11 11 5M6 5h5v5" fill="none" stroke={color.text} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+          <Path d="M6 4l4 4-4 4" fill="none" stroke={color.text} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
         </Svg>
       </Glass>
     </Pressable>

@@ -9,15 +9,14 @@ import { color, figures, font, space } from '@orbit/mobile/theme';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { ActivityIndicator, Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { initials } from '../../../../account';
+import { openPage } from '../../../../page';
 import { builtKey } from '../../../../sections/model';
 import { api, refreshMe, useSession } from '../../../../session';
 
-const WEB = 'https://hq.heyorbit.in'; // Orbit HQ on the web, until each section is built here
-const open = (path: string) => () => Linking.openURL(`${WEB}${path}`).catch(() => {});
 
 // "Needs you": each count in `waiting` with its words and its Galaxy list (galaxy/src/app/(console)/).
 const WAITING: { key: keyof NonNullable<DashboardStats['waiting']>; one: string; many?: string; href: string }[] = [
@@ -159,7 +158,7 @@ export default function Home() {
           return (
             <Pressable
               key={section.title}
-              onPress={key ? () => router.push(`/section/${key}`) : open(section.items[0]!.href)}
+              onPress={key ? () => router.push(`/section/${key}`) : () => openPage(section.items[0]!.href)}
               accessibilityRole="button"
               accessibilityLabel={facts ? `${section.title}, ${facts.sub}, ${facts.value}${change ? `, ${change.text}` : ''}` : section.title}
               style={({ pressed }) => [s.row, pressed && ui.pressed]}
@@ -225,7 +224,7 @@ function Glance({ d }: { d: DashboardStats }) {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.asks}>
             {asks.map((w) => {
               const n = waiting[w.key]!;
-              return <PagePill key={w.key} count={short(n)} label={plural(n, w.one, w.many)} onPress={open(w.href)} />;
+              return <PagePill key={w.key} count={short(n)} label={plural(n, w.one, w.many)} onPress={() => openPage(w.href)} />;
             })}
           </ScrollView>
         </>
