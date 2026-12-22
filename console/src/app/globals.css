@@ -1,5 +1,5 @@
 /*
- * Console design tokens: Galaxy's (galaxy/src/app/globals.css), dark and light.
+ * Console design tokens: Galaxy's (galaxy/src/app/globals.css). Charcoal only.
  *
  * Read from the live AWS console (`awsui-one-theme`): dark on 15 Nov 2026
  * (`awsui-polaris-dark-mode`), light on 17 Nov 2026 (Galaxy commit 9d5ed3d),
@@ -7,28 +7,20 @@
  * motion names are Cloudscape's minus the hash suffix, so they map 1:1 to
  * cloudscape.design/foundation/visual-foundation/design-tokens.
  *
- * On Orbit's brand tokens (@orbit/tokens, loaded in layout.tsx): dark is
- * Galaxy's today, on Charcoal. Galaxy dropped its light theme on 18 Nov; the
- * Console keeps one (owner, 21 Nov 2026: "same as galaxy but with light mode
- * too").
- *
- * Theme: `data-theme` on <html>, set before paint from this browser's choice
- * (layout.tsx) and flipped by the switch in the top bar (shell.tsx). As on the
- * AWS console, the top bar stays dark in light mode: `data-scheme="dark"`
- * re-applies the dark colours inside it.
+ * On Orbit's brand tokens (@orbit/tokens, loaded in layout.tsx), on Charcoal.
+ * The light theme, its switch and the top bar went with Take 1 of the Console
+ * canvas (WEB14); the shell and the page frame draw from --orbit-* directly.
  *
  * Lilac (Orbit's accent) on elements: fills, focus, selection, badge tints. The
- * primary scale is mixed from it: toward Stone for the light steps (toward
- * white for 50 and 100 in light), toward Charcoal for the dark ones. Lilac text fails on the light ground, so text
- * in that colour (status info, Info links, active nav) takes 300/400 in dark
- * and 800 in light, and light's focus ring takes 700; in light both are Indigo (about 9:1 on the light ground).
+ * primary scale is mixed from it: toward Stone for the light steps, toward
+ * Charcoal for the dark ones. Text in that colour (status info, Info links)
+ * takes 300/400.
  *
  * Weights: Inverter's one face, 700, for every heading and button; 600 for
- * form labels, tabs, column headers, small group titles, the current nav link
- * and top bar links; 400 for the rest (breadcrumbs included).
+ * form labels, tabs, column headers, small group titles and the current nav
+ * link; 400 for the rest.
  *
- * The Console's own: --color-background-top-navigation, --font-weight-heading
- * and the layout sizes (top nav, toolbar, side nav, footer), measured off the
+ * The Console's own: --font-weight-heading and the sizes measured off the
  * console chrome.
  *
  * Fonts are Orbit's (owner, 16 Dec 2026), not the console's: Inverter for
@@ -140,11 +132,8 @@
   --space-panel-side-right: 24px;
 
   /* ── Sizes (measured off the console chrome) ─────────── */
-  --size-top-navigation-height: 52px;
-  --size-toolbar-height: 42px;
   --size-side-navigation-width: 240px;
   --size-side-navigation-item-height: 30px;
-  --size-footer-height: 39px;
   --size-vertical-input: 30px;
   --size-control: 16px;
   --size-icon-normal: 16px;
@@ -171,17 +160,15 @@
   --motion-easing-expressive: cubic-bezier(0.84, 0, 0.16, 1);
 }
 
-/* ── Dark: the default, and the top bar in both themes ─── */
+/* ── Colours ───────────────────────────────────────────── */
 
-:root,
-[data-scheme="dark"] {
+:root {
   color-scheme: dark;
 
   /* Backgrounds */
   --color-background-layout-main: var(--color-neutral-1000);
   --color-background-layout-panel-content: var(--color-neutral-1000);
   --color-background-layout-toolbar: var(--color-neutral-1000);
-  --color-background-top-navigation: var(--color-neutral-950);
   --color-background-container-content: var(--color-neutral-950);
   --color-background-container-header: var(--color-neutral-950);
   --color-background-table-header: var(--color-neutral-950);
@@ -311,154 +298,6 @@
   --shadow-modal: 0 4px 20px 1px rgb(0 0 0 / 1);
   --shadow-popover: 0 4px 20px 1px rgb(0 0 0 / 1);
   --shadow-panel: 0 0 0 1px #4b4b4b;
-}
-
-/* ── Light ─────────────────────────────────────────────── */
-
-:root[data-theme="light"] {
-  color-scheme: light;
-
-  /* The palest tints (selected rows, info and badge fills) mix the accent toward white here, not Stone: Stone's mix is
-     greyer than light's white surfaces, and info text on it falls under 4.5:1. Text and focus (800, 700) are Indigo:
-     Lilac, or any mix of it toward Charcoal that keeps its hue, is too faint on white. */
-  --color-primary-50: color-mix(in srgb, var(--orbit-accent) 10%, #ffffff);
-  --color-primary-100: color-mix(in srgb, var(--orbit-accent) 20%, #ffffff);
-  --color-primary-700: var(--orbit-indigo);
-  --color-primary-800: var(--orbit-indigo);
-  /* Checked controls and the selected item's border: Lilac is about 1.8:1 on white, so Indigo here too. */
-  --color-background-control-checked: var(--orbit-indigo);
-  --color-border-control-checked: var(--orbit-indigo);
-  --color-border-item-selected: var(--orbit-indigo);
-
-  /* Backgrounds */
-  --color-background-layout-main: var(--color-neutral-100);
-  --color-background-layout-panel-content: var(--color-neutral-100);
-  --color-background-layout-toolbar: var(--color-neutral-100);
-  --color-background-top-navigation: #ffffff; /* the footer's; the top bar itself stays dark */
-  --color-background-container-content: #ffffff;
-  --color-background-container-header: #ffffff;
-  --color-background-table-header: #ffffff;
-  --color-background-cell-shaded: var(--color-neutral-200);
-  --color-background-item-selected: var(--color-primary-50);
-
-  --color-background-input-default: #ffffff;
-  --color-background-input-disabled: var(--color-neutral-250);
-  --color-background-control-default: #ffffff;
-  --color-background-control-disabled: var(--color-neutral-300);
-
-  --color-background-button-normal-default: var(--color-neutral-100);
-  --color-background-button-normal-hover: var(--color-neutral-150);
-  --color-background-button-normal-active: var(--color-neutral-200);
-  --color-background-button-normal-disabled: #ffffff;
-  --color-background-button-primary-default: var(--color-neutral-800);
-  --color-background-button-primary-hover: var(--color-neutral-700);
-  --color-background-button-primary-active: var(--color-neutral-800);
-  --color-background-button-primary-disabled: var(--color-neutral-250);
-  --color-background-button-link-hover: var(--color-neutral-150);
-
-  --color-background-dropdown-item-default: #ffffff;
-  --color-background-dropdown-item-hover: var(--color-neutral-200);
-  --color-background-dropdown-item-selected: var(--color-primary-50);
-
-  --color-background-status-indicator-error: #fff5f5;
-  --color-background-status-indicator-info: var(--color-primary-50);
-  --color-background-status-indicator-success: #effff1;
-  --color-background-status-indicator-warning: #fffde5;
-  --color-background-status-indicator-neutral: var(--color-neutral-200);
-
-  --color-background-badge-blue: var(--color-primary-100);
-  --color-background-badge-green: #d9ffd6;
-  --color-background-badge-red: #ffe0e0;
-  --color-background-badge-yellow: #fffbbd;
-  --color-background-badge-grey: var(--color-neutral-250);
-
-  --color-background-alert-error: #fceded;
-  --color-background-alert-info: var(--color-primary-50);
-  --color-background-alert-success: #e9fce7;
-  --color-background-alert-warning: #fcfadb;
-
-  /* Text */
-  --color-text-body-default: var(--color-neutral-850);
-  --color-text-body-secondary: var(--color-neutral-600);
-  --color-text-heading-default: var(--color-neutral-950);
-  --color-text-heading-secondary: var(--color-neutral-650);
-  --color-text-label: var(--color-neutral-600);
-  --color-text-small: var(--color-neutral-600);
-  --color-text-disabled: var(--color-neutral-400);
-  --color-text-empty: var(--color-neutral-600);
-  --color-text-accent: var(--color-primary-800);
-
-  --color-text-form-default: var(--color-neutral-950);
-  --color-text-form-label: var(--color-neutral-850);
-  --color-text-form-secondary: var(--color-neutral-600);
-  --color-text-input-placeholder: var(--color-neutral-600);
-  --color-text-input-disabled: var(--color-neutral-400);
-  --color-text-column-header: var(--color-neutral-650);
-
-  --color-text-interactive-default: var(--color-neutral-650);
-  --color-text-interactive-hover: var(--color-neutral-950);
-  --color-text-interactive-active: var(--color-neutral-950);
-  --color-text-interactive-disabled: var(--color-neutral-400);
-
-  --color-text-link-default: var(--color-neutral-850);
-  --color-text-link-hover: var(--color-primary-800);
-  --color-text-link-decoration-default: var(--color-neutral-500);
-  --color-text-link-info-default: var(--color-primary-800);
-  --color-text-link-info-hover: var(--color-primary-900);
-
-  --color-text-button-normal-default: var(--color-neutral-700);
-  --color-text-button-normal-hover: var(--color-neutral-850);
-  --color-text-button-normal-disabled: var(--color-neutral-500);
-  --color-text-button-primary-default: var(--color-neutral-100);
-  --color-text-button-primary-disabled: var(--color-neutral-500);
-
-  --color-text-breadcrumb-current: var(--color-neutral-950);
-  --color-text-side-navigation-item-default: var(--color-neutral-850);
-  --color-text-side-navigation-item-active: var(--color-primary-800);
-  --color-text-dropdown-item-default: var(--color-neutral-950);
-  --color-text-dropdown-item-secondary: var(--color-neutral-600);
-
-  --color-text-status-error: var(--color-error-600);
-  --color-text-status-info: var(--color-primary-800);
-  --color-text-status-success: var(--color-success-600);
-  --color-text-status-warning: var(--color-warning-800);
-  --color-text-status-inactive: var(--color-neutral-600);
-
-  --color-text-badge-blue: var(--color-primary-800);
-  --color-text-badge-green: var(--color-success-600);
-  --color-text-badge-red: var(--color-error-700);
-  --color-text-badge-yellow: var(--color-warning-800);
-  --color-text-badge-grey: var(--color-neutral-850);
-
-  /* Borders */
-  --color-border-divider-default: var(--color-neutral-300);
-  --color-border-divider-secondary: var(--color-neutral-250);
-  --color-border-divider-active: var(--color-neutral-950);
-  --color-border-layout: var(--color-neutral-300);
-  --color-border-card: var(--color-neutral-300);
-  --color-border-input-default: var(--color-neutral-500);
-  --color-border-input-focused: var(--color-primary-700);
-  --color-border-input-disabled: var(--color-neutral-250);
-  --color-border-control-default: var(--color-neutral-500);
-  --color-border-button-normal-default: var(--color-neutral-500);
-  --color-border-button-normal-hover: var(--color-neutral-600);
-  --color-border-button-normal-disabled: var(--color-neutral-400);
-  --color-border-button-primary-default: var(--color-neutral-800);
-  --color-border-button-primary-hover: var(--color-neutral-700);
-  --color-border-button-primary-disabled: var(--color-neutral-250);
-  --color-border-dropdown-container: var(--color-neutral-400);
-  --color-border-popover: var(--color-neutral-400);
-  --color-border-item-focused: var(--color-primary-700);
-  --color-border-status-error: var(--color-error-600);
-  --color-border-status-success: var(--color-success-600);
-  --color-border-status-warning: var(--color-warning-800);
-
-  /* Shadows */
-  --shadow-container: 0 0 1px 1px #ebebeb, 0 1px 8px 2px rgb(0 0 0 / 0.12);
-  --shadow-dropdown: 0 4px 20px 1px rgb(0 0 0 / 0.1);
-  --shadow-modal: 0 4px 20px 1px rgb(0 0 0 / 0.1);
-  --shadow-popover: 0 4px 20px 1px rgb(0 0 0 / 0.1);
-  --shadow-panel: 0 0 0 1px #bebebe;
 }
 
 @media (prefers-reduced-motion: reduce) {

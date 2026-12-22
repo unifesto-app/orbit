@@ -1,16 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { badge } from "../../../inbox";
-import styles from "./inbox.module.css";
 import { unreadCount } from "./actions";
 import { INBOX_CHANGED } from "./read";
 
-// Inbox in the top bar, with its unread count: read again on every navigation, after a mark-read, and every minute while
-// the tab is in view (and as it comes back into view).
-export function InboxLink({ className }: { className: string }) {
+// The unread count on the nav's Inbox pill (shell.tsx): read again on every navigation, after a mark-read, and every
+// minute while the tab is in view (and as it comes back into view).
+export function useUnread() {
   const path = usePathname();
   const [n, setN] = useState(0);
 
@@ -30,11 +27,5 @@ export function InboxLink({ className }: { className: string }) {
     };
   }, [path]);
 
-  const b = badge(n);
-  return (
-    <Link href="/inbox" className={className} aria-label={b ? `Inbox, ${n} unread` : undefined}>
-      Inbox
-      {b && <span className={`num ${styles.count}`}>{b}</span>}
-    </Link>
-  );
+  return n;
 }

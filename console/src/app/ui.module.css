@@ -1,9 +1,15 @@
-/* Galaxy's page pieces (galaxy/src/app/ui.module.css), only those the Console uses so far. */
+/* Galaxy's page pieces (galaxy/src/app/ui.module.css), only those the Console uses so far; .container, .btn and .input
+   until their pages restyle them. */
 
+/* The page frame (Console canvas, Main.dc.html's main.page): content up to 1120px wide, 40px between blocks. Every page
+   sits in one. */
 .page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-l);
+  gap: 40px;
+  max-width: 1120px;
+  box-sizing: content-box;
+  padding: 28px 48px 64px;
 }
 
 .pageHeader {
@@ -13,15 +19,21 @@
 }
 
 .h1 {
-  color: var(--color-text-heading-default);
-  font-size: var(--font-size-heading-xl);
-  line-height: var(--line-height-heading-xl);
-  letter-spacing: var(--letter-spacing-heading-xl);
-  font-weight: var(--font-weight-heading-xl);
+  color: var(--orbit-text);
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 700;
 }
 
 .secondary {
-  color: var(--color-text-body-secondary);
+  color: var(--orbit-text-2);
+}
+
+/* Phones (shell.module.css): the nav is a bar on top. */
+@media (max-width: 600px) {
+  .page {
+    padding: 20px 16px 48px;
+  }
 }
 
 /* AWS container: flat card, 1px border, header on the same surface */

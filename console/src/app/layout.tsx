@@ -26,21 +26,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// Dark unless this browser chose light (the switch in shell.tsx). Read here, before paint, so a light page never flashes
-// dark. Not a cookie: reading cookies() in the root layout would make every page wait (cacheComponents).
-const THEME = `try{if(localStorage.getItem("theme")==="light")document.documentElement.dataset.theme="light"}catch(e){}`;
-
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      data-theme="dark"
-      className={`${text.variable} ${script.variable} ${inverter.variable}`}
-      suppressHydrationWarning
-    >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME }} />
-      </head>
+    <html lang="en" className={`${text.variable} ${script.variable} ${inverter.variable}`}>
       {/* The shell is (console)/layout.tsx's, so sign-in shows none of it. */}
       <body>{children}</body>
     </html>
