@@ -22,7 +22,7 @@ import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ACT_WORD, type Host as HostOf, STATUS_WORD, type TeamAct, type TeamList, agreementWord, missing, newPill, teamRows, useHost } from '../../launch/host';
+import { ACT_WORD, type Call, type Host as HostOf, STATUS_WORD, type TeamAct, type TeamList, agreementWord, missing, moveWord, newPill, statusCall, teamCall, teamRows, useHost } from '../../launch/host';
 import { useInvites } from '../../launch/invites';
 import { type StatusAction, statusMoves, statusNote } from '../../launch/team';
 import { Glow, HostHead } from '../../launch/ui';
@@ -76,15 +76,22 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
   const toFinish = p ? missing(p) : [];
   const moves = p ? statusMoves(p.status, owner, false) : []; // the API says why when bookings or payouts are open
   const note = p ? statusNote(p.status, owner, false) : undefined;
-  const arm = (key: string) => setArmed((a) => (a === key ? null : key));
+  const clearErrors = () => {
+    setTeamError(null);
+    setStatusError(null);
+  };
+  const arm = (key: string) => {
+    clearErrors();
+    setArmed((a) => (a === key ? null : key));
+  };
 
   // One write at a time; then what it changed is read again.
-  async function write(run: () => Promise<Done>, setError: (e: string | null) => void, after: () => void) {
+  async function write(call: Call, setError: (e: string | null) => void, after: () => void) {
     if (working.current) return false;
     working.current = true;
     setBusy(true);
     setError(null);
-    const r = await run();
+    const r: Done = await api.authed(call.method, call.path, call.body);
     working.current = false;
     setBusy(false);
     if (!r.ok) setError(r.error.message);
@@ -92,21 +99,20 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
     after();
     return r.ok;
   }
-  const teamWrite = (run: () => Promise<Done>) => write(run, setTeamError, team.reload);
-  const doAct = (seat: string, act: TeamAct) =>
-    void teamWrite(() => (act === 'confirm' ? api.authed('POST', `/hosts/${id}/team/${seat}/confirm`) : api.authed('DELETE', `/hosts/${id}/team/${seat}`)));
+  const doAct = (seat: string, act: TeamAct) => void write(teamCall(id, act, seat), setTeamError, team.reload);
   const invite = async () => {
-    if (await teamWrite(() => api.authed('POST', `/hosts/${id}/team`, { to: to.trim() }))) {
+    if (await write(teamCall(id, 'add', '', to), setTeamError, team.reload)) {
       setTo('');
       setAdding(false);
     }
   };
   const move = (action: StatusAction) =>
-    void write(() => api.authed('POST', `/hosts/${id}/${action}`), setStatusError, () => {
+    void write(statusCall(id, action), setStatusError, () => {
       page.reload();
       void refreshMe(); // an archived host leaves the switcher
     });
   const reload = () => {
+    clearErrors();
     page.reload();
     team.reload();
     stats.reload();
@@ -121,7 +127,8 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
       <HostHead host={host} />
     </>
   );
-  const top = { paddingTop: insets.top + 12, paddingBottom: insets.bottom + layout.section + 52 };
+  // The tab bar is already in insets.bottom ((launch)/_layout.tsx), as on Events and Money.
+  const top = { paddingTop: insets.top + 12, paddingBottom: insets.bottom + space.big };;
 
   if (!p || !team.data) {
     const error = page.error ?? team.error;
@@ -164,15 +171,13 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
       >
         {head}
 
-        {s && (
+        {s ? (
           <View style={st.stats}>
-            <View style={st.stat}>
-              <Stat value={whole(s.followers)} label="Followers" change={<New n={s.newFollowers} />} />
-            </View>
-            <View style={st.stat}>
-              <Stat value={whole(s.saves)} label="Saves" change={<New n={s.newSaves} />} />
-            </View>
+            <Count n={s.followers} fresh={s.newFollowers} label="Followers" />
+            <Count n={s.saves} fresh={s.newSaves} label="Saves" />
           </View>
+        ) : (
+          stats.error && <Under><FailedLine>Couldn’t load followers and saves.</FailedLine></Under>
         )}
 
         {toFinish.length > 0 && (
@@ -194,15 +199,16 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
           <Line
             label="Status"
             value={STATUS_WORD[p.status]}
-            onPress={moves.length > 0 && !busy ? () => arm('status') : undefined}
+            onPress={moves.length > 0 ? () => arm('status') : undefined}
+            disabled={busy}
             right={
               armed === 'status' &&
-              moves.map((m) => <Pill key={m.action} label={m.label.split(' ')[0]!} onPress={busy ? undefined : () => move(m.action)} spoken={m.label} />)
+              moves.map((m) => <Pill key={m.action} label={moveWord(m.label)} onPress={busy ? undefined : () => move(m.action)} spoken={m.label} />)
             }
           />
         </Card>
         {statusError && <Under><FailedLine>{statusError}</FailedLine></Under>}
-        {note && (armed === 'status' || p.status === 'suspended') && <Text style={ui.note}>{note}</Text>}
+        {note && (armed === 'status' || p.status === 'suspended' || !owner) && <Text style={ui.note}>{note}</Text>}
 
         <Section title="Team" />
         <Card>
@@ -211,7 +217,8 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
               key={r.id}
               label={r.label}
               value={r.value}
-              onPress={r.acts.length > 0 && !busy ? () => arm(r.id) : undefined}
+              onPress={r.acts.length > 0 ? () => arm(r.id) : undefined}
+              disabled={busy}
               right={
                 armed === r.id && r.acts.map((a) => <Pill key={a} label={ACT_WORD[a]} onPress={busy ? undefined : () => doAct(r.id, a)} spoken={`${ACT_WORD[a]} ${r.label}`} />)
               }
@@ -279,13 +286,23 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
   );
 }
 
-/** This week's new followers or saves, "+32", in the change pill's look; nothing when none. */
-function New({ n }: { n: number }) {
-  const text = newPill(n);
-  if (!text) return null;
+/** Followers or Saves, with this week's new ones as "+32" in the change pill's look (none when nothing's new). Read as
+ * one: "1,240 Followers, 32 new this week". */
+function Count({ n, fresh, label }: { n: number; fresh: number; label: string }) {
+  const pill = newPill(fresh);
   return (
-    <View style={[ui.change, ui.up]} accessibilityLabel={`${n} new this week`}>
-      <Text style={ui.changeText}>{text}</Text>
+    <View style={st.stat} accessible accessibilityLabel={`${whole(n)} ${label}${pill ? `, ${fresh} new this week` : ''}`}>
+      <Stat
+        value={whole(n)}
+        label={label}
+        change={
+          pill && (
+            <View style={[ui.change, ui.up]}>
+              <Text style={ui.changeText}>{pill}</Text>
+            </View>
+          )
+        }
+      />
     </View>
   );
 }
@@ -295,29 +312,30 @@ function Under({ children }: { children: ReactNode }) {
 }
 
 /** A row in a group: its label, a grey value, and a > when it opens something. `right`, when set, stands in for the
- * value: the second tap's pills. */
-function Line({ label, value, onPress, right }: { label: string; value?: string; onPress?: () => void; right?: ReactNode }) {
-  const shown = right ? <View style={st.row}>{right}</View> : null;
+ * value and the >: the second tap's pills, beside the row's own Pressable (not in it) so VoiceOver reaches each. */
+function Line({ label, value, onPress, disabled = false, right }: { label: string; value?: string; onPress?: () => void; disabled?: boolean; right?: ReactNode }) {
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      accessibilityRole={onPress ? 'button' : 'text'}
-      accessibilityLabel={value ? `${label}, ${value}` : label}
-      hitSlop={{ top: layout.pad / 2, bottom: layout.pad / 2 }}
-      style={({ pressed }) => [ui.row, pressed && ui.pressed]}
-    >
-      <Text style={ui.label} numberOfLines={1}>
-        {label}
-      </Text>
-      {shown ??
-        (!!value && (
+    <View style={ui.row}>
+      <Pressable
+        onPress={onPress}
+        disabled={!onPress || disabled}
+        accessibilityRole={onPress ? 'button' : 'text'}
+        accessibilityLabel={value && !right ? `${label}, ${value}` : label}
+        hitSlop={{ top: layout.pad / 2, bottom: layout.pad / 2 }}
+        style={({ pressed }) => [st.line, pressed && ui.pressed]}
+      >
+        <Text style={ui.label} numberOfLines={1}>
+          <Figures>{label}</Figures>
+        </Text>
+        {!right && !!value && (
           <Text style={st.value} numberOfLines={1}>
             <Figures>{value}</Figures>
           </Text>
-        ))}
-      {onPress && !shown && <Image source={CHEVRON} style={ui.chevron} />}
-    </Pressable>
+        )}
+        {onPress && !right && <Image source={CHEVRON} style={ui.chevron} />}
+      </Pressable>
+      {right && <View style={st.pillRow}>{right}</View>}
+    </View>
   );
 }
 
@@ -329,7 +347,9 @@ const st = StyleSheet.create({
   pills: { marginTop: layout.block, marginHorizontal: layout.side, flexDirection: 'row' },
   addPill: { marginTop: 12, marginHorizontal: layout.side, flexDirection: 'row' },
   adding: { marginTop: 12, marginHorizontal: layout.side, gap: 12 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.small },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 }, // pills apart by more than their hitSlop twice
+  line: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.small },
+  pillRow: { flexDirection: 'row', gap: 12 }, // wider than the pills' hitSlop twice, so a tap can't land on its neighbour
   under: { marginTop: space.small, marginHorizontal: layout.side },
   value: { flexShrink: 1, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
   end: { marginTop: layout.section, alignItems: 'center', gap: layout.heading },

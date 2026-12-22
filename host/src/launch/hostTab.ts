@@ -48,3 +48,17 @@ export const agreementWord = (a: { current: boolean; owner: boolean }) => (a.cur
 
 /** A week's new followers or saves as the pill beside the count: "+32". None when nothing new. */
 export const newPill = (n: number) => (n > 0 ? `+${n}` : null);
+
+/** A write's request: a team act on a seat, an invite (`add`, with who to), or a status move (team.ts's StatusAction). */
+export type Call = { method: 'POST' | 'DELETE'; path: string; body?: { to: string } };
+
+export function teamCall(host: string, act: TeamAct | 'add', seat = '', to = ''): Call {
+  if (act === 'add') return { method: 'POST', path: `/hosts/${host}/team`, body: { to: to.trim() } };
+  if (act === 'confirm') return { method: 'POST', path: `/hosts/${host}/team/${seat}/confirm` };
+  return { method: 'DELETE', path: `/hosts/${host}/team/${seat}` }; // remove a seat, or withdraw an invite
+}
+
+export const statusCall = (host: string, action: 'pause' | 'resume' | 'archive' | 'restore'): Call => ({ method: 'POST', path: `/hosts/${host}/${action}` });
+
+/** A status move's pill: "Pause host" → "Pause". */
+export const moveWord = (label: string) => label.split(' ')[0]!;
