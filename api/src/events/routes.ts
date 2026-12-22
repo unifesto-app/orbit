@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lte, max, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, max, ne, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
@@ -12,6 +12,7 @@ import { seatsTaken } from "../bookings.ts";
 import { fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Env, unlinked } from "../http.ts";
 import { contentImage, copyFile, drop, linkOf, type Media, newKey } from "../media.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
+import { DAY, IST, indiaMidnight } from "../payments/galaxy.ts";
 import { OPEN_ASK } from "../payments/refund-requests.ts";
 import { refundPaid, sendRefund } from "../payments/routes.ts";
 import { actsOf, setActs, toTeamAct } from "../people.ts";
@@ -65,12 +66,17 @@ const rowColumns = {
 };
 
 // sold and checkedIn count the confirmed bookings' tickets and admits; capacity sums the ticket types' quantities;
-// refundsOpen counts the refund asks nobody has answered (OPEN_ASK).
-type Counts = { sold: number; checkedIn: number; capacity: number | null; refundsOpen: number };
-export const toRow = (e: Pick<Event, keyof typeof rowColumns>, host: HostVisibility, { sold = 0, checkedIn = 0, capacity = null, refundsOpen = 0 }: Partial<Counts> = {}): EventRow => ({
+// refundsOpen counts the refund asks nobody has answered (OPEN_ASK); soldDays the confirmed tickets on each of the last
+// SOLD_DAYS India days, oldest first, today last.
+const SOLD_DAYS = 10;
+type Counts = { sold: number; checkedIn: number; capacity: number | null; refundsOpen: number; soldDays: number[] };
+export const toRow = (
+  e: Pick<Event, keyof typeof rowColumns>, host: HostVisibility,
+  { sold = 0, checkedIn = 0, capacity = null, refundsOpen = 0, soldDays = new Array<number>(SOLD_DAYS).fill(0) }: Partial<Counts> = {},
+): EventRow => ({
   id: e.id, slug: e.slug, status: e.status, visibility: effectiveVisibility(host, e.visibility), title: e.title, category: e.category,
   startsAt: iso(e.startsAt), endsAt: iso(e.endsAt), timezone: e.timezone, area: e.area, city: e.city, online: e.online,
-  sold, checkedIn, capacity, refundsOpen,
+  sold, checkedIn, capacity, refundsOpen, soldDays,
 });
 
 // A draft on the host, from its name and whatever else is known. POST /hosts/:id/events, a copy, and an approved Event Request.
@@ -330,10 +336,27 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       .innerJoin(events, eq(events.id, refundRequests.eventId))
       .where(and(mine, OPEN_ASK))
       .groupBy(refundRequests.eventId);
+    // Confirmed tickets per event per India day booked over the last SOLD_DAYS days (eventStats' buckets), in one grouped count.
+    const today = indiaMidnight(when.getTime());
+    const day = sql<string>`(${bookings.createdAt} at time zone 'Asia/Kolkata')::date::text`;
+    const recent = await db
+      .select({ id: bookings.eventId, day, n: sql<number>`sum(${bookings.quantity})::int` })
+      .from(bookings)
+      .innerJoin(events, eq(events.id, bookings.eventId))
+      .where(and(mine, eq(bookings.status, "confirmed"), gte(bookings.createdAt, new Date(today - (SOLD_DAYS - 1) * DAY))))
+      .groupBy(bookings.eventId, day);
+    const days = new Map<string, number[]>();
+    for (const r of recent) {
+      const i = SOLD_DAYS - 1 - Math.round((today - (Date.parse(r.day) - IST)) / DAY);
+      if (i < 0 || i >= SOLD_DAYS) continue; // a booking stamped after now (clock skew) isn't a day here
+      if (!days.has(r.id)) days.set(r.id, new Array<number>(SOLD_DAYS).fill(0));
+      days.get(r.id)![i]! += r.n;
+    }
     const sold = new Map(counts.map(({ id, ...n }) => [id, n]));
     const cap = new Map(caps.map((r) => [r.id, r.capacity]));
     const open = new Map(asks.map((r) => [r.id, r.n]));
-    const row = (e: (typeof drafts)[number]) => toRow(e, v, { ...sold.get(e.id), capacity: cap.get(e.id) ?? null, refundsOpen: open.get(e.id) ?? 0 });
+    const row = (e: (typeof drafts)[number]) =>
+      toRow(e, v, { ...sold.get(e.id), capacity: cap.get(e.id) ?? null, refundsOpen: open.get(e.id) ?? 0, soldDays: days.get(e.id) });
     const out: HostEvents = { drafts: drafts.map(row), upcoming: upcoming.map(row), past: past.map(row) };
     return c.json(out);
   });

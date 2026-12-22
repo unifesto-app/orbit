@@ -253,3 +253,21 @@ test("nothing sold: zeros everywhere; a draft has no days; the list's capacity a
   assert.deepEqual([rowOf(open.id).capacity, rowOf(open.id).checkedIn], [null, 0]);
   assert.equal(rowOf(d.id).capacity, null);
 });
+
+test("the list's soldDays: the last 10 India days, today last; cancels drop out; a draft gets zeros", async () => {
+  const a = await join();
+  const h = await start(a);
+  const e = await event(a, h, { publishedAt: onDay(20) });
+  const gen = await type(e.id);
+  await book(e.id, gen, onDay(10)); // before the window
+  await book(e.id, gen, onDay(9)); // the oldest day
+  await book(e.id, gen, onDay(3), { quantity: 1 });
+  await book(e.id, gen, onDay(0));
+  await book(e.id, gen, new Date(M() + 23 * HOUR)); // 23:00 IST today, still today
+  await book(e.id, gen, onDay(0), { status: "cancelled" });
+  const d = await event(a, h, { status: "draft", publishedAt: null });
+  const list = (await as(a)("GET", `/hosts/${h}/events`)).body;
+  const rowOf = (id: string) => [...list.drafts, ...list.upcoming, ...list.past].find((r: { id: string }) => r.id === id);
+  assert.deepEqual(rowOf(e.id).soldDays, [2, 0, 0, 0, 0, 0, 1, 0, 0, 4]);
+  assert.deepEqual(rowOf(d.id).soldDays, new Array(10).fill(0));
+});
