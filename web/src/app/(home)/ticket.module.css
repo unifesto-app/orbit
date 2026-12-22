@@ -257,11 +257,13 @@
     margin: 16px auto 0;
   }
 
+  /* centred under the art (owner, 23 Dec 2026), clear of the script */
   .stores {
     order: 4;
     flex-direction: row;
     flex-wrap: wrap;
-    margin-top: 16px;
+    justify-content: center;
+    margin-top: 48px;
   }
 
   .qr {
@@ -285,9 +287,10 @@
     height: auto;
   }
 
+  /* a gap under the ticket's corner before the script (owner, 23 Dec 2026) */
   .soon {
     right: 8px;
-    bottom: 8px;
+    bottom: -24px;
     font-size: 38px;
   }
 }

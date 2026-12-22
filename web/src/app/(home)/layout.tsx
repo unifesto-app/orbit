@@ -2,6 +2,7 @@ import localFont from "next/font/local";
 import { LitDefs } from "./defs";
 import { Footer } from "./footer";
 import { Header } from "./header";
+import { OffHome } from "./nav-link";
 import s from "./shell.module.css";
 
 // Resolution (© Unusual Studios Private Limited, approved 9 Dec 2026): the new Home's display face. Loaded here, not in
@@ -20,7 +21,9 @@ export default function Home({ children }: { children: React.ReactNode }) {
   return (
     <div className={`${res.variable} ${s.shell}`}>
       <LitDefs />
-      <Header />
+      <OffHome>
+        <Header />
+      </OffHome>
       <main>{children}</main>
       <Footer />
     </div>

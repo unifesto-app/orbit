@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Logo } from "../logo";
 import { NavLink } from "./nav-link";
 import s from "./shell.module.css";
@@ -13,6 +13,7 @@ export function Menu() {
   const dialog = useRef<HTMLDialogElement>(null);
   const shut = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const id = useId(); // Home's hero draws a menu too, and Next keeps a page it left in the DOM
   const close = () => dialog.current?.close();
 
   // Phones only: a window grown past the breakpoint shuts it.
@@ -30,7 +31,7 @@ export function Menu() {
         className={`button ${s.circle}`}
         aria-label="Menu"
         aria-expanded={open}
-        aria-controls="menu"
+        aria-controls={id}
         onClick={() => {
           dialog.current?.showModal();
           shut.current?.focus();
@@ -41,7 +42,7 @@ export function Menu() {
           <path d="M4 9h16M4 15h16" />
         </svg>
       </button>
-      <dialog ref={dialog} id="menu" className={s.menu} aria-label="Menu" onClose={() => setOpen(false)}>
+      <dialog ref={dialog} id={id} className={s.menu} aria-label="Menu" onClose={() => setOpen(false)}>
         <div className={s.header}>
           <Link href="/" aria-label="Orbit home" className={s.mark} onClick={close}>
             <Logo className={s.logo} decorative />

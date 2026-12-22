@@ -87,9 +87,12 @@
   padding: 0 24px;
 }
 
-/* The menu's glass circle, and its ✕ */
+/* The menu's glass circle, and its ✕ (classes doubled to outrank .button; Home's hero places its own) */
 .header .circle {
   display: none;
+}
+
+.circle.circle {
   width: 44px;
   height: 44px;
   padding: 0;
