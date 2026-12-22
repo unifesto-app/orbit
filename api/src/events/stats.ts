@@ -16,7 +16,7 @@ import { counted } from "../saves.ts";
 
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 const keyOf = (t: number) => new Date(t + IST).toISOString().slice(0, 10);
-const dayOf = sql<string>`(${bookings.createdAt} at time zone 'Asia/Kolkata')::date::text`;
+export const dayOf = sql<string>`(${bookings.createdAt} at time zone 'Asia/Kolkata')::date::text`;
 const SPAN = 84; // 12 weeks of days back from today, today included
 
 // ponytail: reads every ticket sale of the last 84 days per call; keep daily totals as rows when a host sells tens of thousands.

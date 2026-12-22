@@ -163,6 +163,9 @@ test("TeamEvent, EventRow and HostEvents are what the API answers", () => {
   bad(TeamEvent, { ...teamEvent, status: "live" });
   bad(TeamEvent, { ...teamEvent, title: undefined });
   ok(EventRow, eventRow);
+  assert.deepEqual(EventRow.parse(eventRow).soldDays, []); // older responses parse without it
+  ok(EventRow, { ...eventRow, soldDays: [0, 0, 0, 0, 0, 0, 0, 0, 1, 2] });
+  bad(EventRow, { ...eventRow, soldDays: ["1"] });
   ok(EventRow, { ...eventRow, capacity: 40 });
   bad(EventRow, { ...eventRow, capacity: undefined });
   bad(EventRow, { ...eventRow, capacity: "40" });

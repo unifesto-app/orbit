@@ -260,14 +260,21 @@ test("the list's soldDays: the last 10 India days, today last; cancels drop out;
   const e = await event(a, h, { publishedAt: onDay(20) });
   const gen = await type(e.id);
   await book(e.id, gen, onDay(10)); // before the window
+  await book(e.id, gen, new Date(M() - 9 * DAY - 1)); // the last instant before the window: out
+  await book(e.id, gen, new Date(M() - 9 * DAY)); // the window's first instant: index 0
   await book(e.id, gen, onDay(9)); // the oldest day
   await book(e.id, gen, onDay(3), { quantity: 1 });
+  await book(e.id, gen, new Date(M() - 30 * 60_000)); // 23:30 IST yesterday: index 8
+  await book(e.id, gen, new Date(M() + 10 * 60_000)); // 00:10 IST today: index 9
   await book(e.id, gen, onDay(0));
-  await book(e.id, gen, new Date(M() + 23 * HOUR)); // 23:00 IST today, still today
   await book(e.id, gen, onDay(0), { status: "cancelled" });
+  await book(e.id, gen, onDay(1), { status: "cancelledByHost" });
+  const f = await event(a, h);
+  await book(f.id, await type(f.id), onDay(5), { quantity: 1 }); // another event's sales stay on its own row
   const d = await event(a, h, { status: "draft", publishedAt: null });
   const list = (await as(a)("GET", `/hosts/${h}/events`)).body;
   const rowOf = (id: string) => [...list.drafts, ...list.upcoming, ...list.past].find((r: { id: string }) => r.id === id);
-  assert.deepEqual(rowOf(e.id).soldDays, [2, 0, 0, 0, 0, 0, 1, 0, 0, 4]);
+  assert.deepEqual(rowOf(e.id).soldDays, [4, 0, 0, 0, 0, 0, 1, 0, 2, 4]);
+  assert.deepEqual(rowOf(f.id).soldDays, [0, 0, 0, 0, 1, 0, 0, 0, 0, 0]);
   assert.deepEqual(rowOf(d.id).soldDays, new Array(10).fill(0));
 });

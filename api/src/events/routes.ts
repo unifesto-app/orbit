@@ -15,6 +15,7 @@ import type { Razorpay } from "../payments/razorpay.ts";
 import { DAY, IST, indiaMidnight } from "../payments/galaxy.ts";
 import { OPEN_ASK } from "../payments/refund-requests.ts";
 import { refundPaid, sendRefund } from "../payments/routes.ts";
+import { dayOf } from "./stats.ts";
 import { actsOf, setActs, toTeamAct } from "../people.ts";
 import { changeable, teamOf } from "../roles/access.ts";
 import { savedCount } from "../saves.ts";
@@ -337,18 +338,19 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       .where(and(mine, OPEN_ASK))
       .groupBy(refundRequests.eventId);
     // Confirmed tickets per event per India day booked over the last SOLD_DAYS days (eventStats' buckets), in one grouped count.
+    // ponytail: reads every confirmed booking of the host's events via (event_id, status) and filters by date; add an index on
+    // bookings(event_id, created_at) where status = 'confirmed' when a host has tens of thousands of bookings.
     const today = indiaMidnight(when.getTime());
-    const day = sql<string>`(${bookings.createdAt} at time zone 'Asia/Kolkata')::date::text`;
     const recent = await db
-      .select({ id: bookings.eventId, day, n: sql<number>`sum(${bookings.quantity})::int` })
+      .select({ id: bookings.eventId, day: dayOf, n: sql<number>`sum(${bookings.quantity})::int` })
       .from(bookings)
       .innerJoin(events, eq(events.id, bookings.eventId))
       .where(and(mine, eq(bookings.status, "confirmed"), gte(bookings.createdAt, new Date(today - (SOLD_DAYS - 1) * DAY))))
-      .groupBy(bookings.eventId, day);
+      .groupBy(bookings.eventId, dayOf);
     const days = new Map<string, number[]>();
     for (const r of recent) {
       const i = SOLD_DAYS - 1 - Math.round((today - (Date.parse(r.day) - IST)) / DAY);
-      if (i < 0 || i >= SOLD_DAYS) continue; // a booking stamped after now (clock skew) isn't a day here
+      if (i < 0 || i >= SOLD_DAYS) continue; // only a booking on tomorrow's India date (stamped after now) lands here
       if (!days.has(r.id)) days.set(r.id, new Array<number>(SOLD_DAYS).fill(0));
       days.get(r.id)![i]! += r.n;
     }
