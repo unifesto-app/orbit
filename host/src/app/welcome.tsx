@@ -78,12 +78,26 @@ export default function Welcome() {
   // The card shows only on an answer read this visit; while loading or after a failure, only the error (pull retries).
   const loaded = !request.loading && !request.error && !stale;
 
-  // A Desk seat starts at once (an Admin one waits for its confirm): Orbit says so while the account is read again.
+  // A Desk seat starts at once (an Admin one waits for its confirm): Orbit says so while the account is read again, and
+  // Today opens with it. Read but no seat yet (no answer), the bubble goes, and a pull reads it again.
   async function take(i: Invite) {
-    if (!(await accept(i)) || !isStation || i.role !== 'crew') return;
-    setHidden((s) => new Set(s).add(i.id));
-    setOpening(i.hostName);
+    const desk = isStation && i.role === 'crew';
+    await accept(
+      i,
+      desk
+        ? () => {
+            setHidden((s) => new Set(s).add(i.id));
+            setOpening(i.hostName);
+          }
+        : undefined,
+    );
+    setOpening(null);
   }
+  // Orbit's bubble said aloud as it appears: iOS has no live regions.
+  const opened = opening && `You’re on ${opening}’s Desk. Opening Today…`;
+  useEffect(() => {
+    if (opened && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(opened);
+  }, [opened]);
   function withdraw() {
     Alert.alert('Withdraw your request?', 'Orbit stops checking it. You can send a new one later.', [
       { text: 'Keep it', style: 'cancel' },
@@ -183,7 +197,11 @@ export default function Welcome() {
           </View>
         </>
       )}
-      {opening && <OrbitSays text={`You’re on ${opening}’s Desk. Opening Today…`} />}
+      {opened && (
+        <View accessibilityLiveRegion="polite">
+          <OrbitSays text={opened} />
+        </View>
+      )}
       {(invites.error || error) && (
         <View style={styles.failed}>
           <FailedLine>{error ?? invites.error!.message}</FailedLine>

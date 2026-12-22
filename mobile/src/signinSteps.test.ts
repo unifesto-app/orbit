@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { clock, initialsOf, refused, secondsLeft, sentLine, stepAfter, stepBack } from './signinSteps.ts';
+import { asSent, cellsAfter, clock, initialsOf, refused, secondsLeft, sendable, sentLine, stepAfter, stepBack } from './signinSteps.ts';
 
 test('each answer opens its own screen; "Is this you?" keeps the year the account began', () => {
   assert.deepEqual(stepAfter({ step: 'confirm', ticket: 't', name: 'A••• R•••', since: 2026 }), { at: 'confirm', ticket: 't', name: 'A••• R•••', since: 2026 });
@@ -45,4 +45,34 @@ test('a wrong or expired code stays in the cells for another go; an expired one 
 test('the code goes to a number shown but its last four, or to the email as typed', () => {
   assert.equal(sentLine({ kind: 'phone', e164: '+919876543210' }), 'Sent on WhatsApp to +91 ••••• •3210');
   assert.equal(sentLine({ kind: 'email', email: 'meera@example.com' }), 'Emailed to meera@example.com');
+});
+
+test('over a refused code, a new digit or a pasted code starts a new one; the refused code never goes again', () => {
+  assert.equal(cellsAfter('482913', '4829135', true), '5'); // a digit typed after the full row
+  assert.equal(cellsAfter('482913', '482913123456', true), '123456'); // the right code pasted after it
+  assert.equal(cellsAfter('482913', '123456', true), '123456'); // the phone's autofill puts the new code in its place
+  assert.equal(cellsAfter('482913', '48291', true), '48291'); // a backspace edits it
+  assert.equal(cellsAfter('48', '48 2-9', false), '4829'); // digits only
+  assert.equal(cellsAfter('48291', '4829135', false), '482913'); // at most six
+});
+
+test('Continue opens on 10 to 13 digits or an email, as the board; the API says the rest', () => {
+  assert.equal(sendable('98765 43210'), true);
+  assert.equal(sendable('+91 98765-43210'), true);
+  assert.equal(sendable('58765 43210'), true); // not a mobile number: Continue says so
+  assert.equal(sendable('98765 4321'), false);
+  assert.equal(sendable('meera@example.com'), true);
+  assert.equal(sendable('meera@example'), false);
+  assert.equal(sendable('meera@example.com', true), false); // the WhatsApp number step takes a number only
+  assert.equal(sendable('  '), false);
+});
+
+test('tooSoon on a first send goes on to the code; on Send a new code it is told, since no code went', () => {
+  const soon = { ok: false as const, status: 429, error: { error: 'tooSoon', message: 'Wait 30 seconds, then send a new code.', retryIn: 30 } };
+  assert.deepEqual(asSent(soon, false), { ok: true, data: { retryIn: 30 } });
+  assert.equal(asSent(soon, true), soon);
+  const sent = { ok: true as const, data: { retryIn: 30 } };
+  assert.equal(asSent(sent, true), sent);
+  const many = { ok: false as const, status: 429, error: { error: 'tooMany', message: 'Too many codes sent.' } };
+  assert.equal(asSent(many, false), many);
 });

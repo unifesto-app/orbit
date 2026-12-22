@@ -8,6 +8,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { changeOf, figureParts } from './format';
 import { DARK_TINT, Glass } from './glass';
+import { cellsAfter } from './signinSteps';
 import { color, figures, font, space, stoneAt } from './theme';
 
 // The owner's layout numbers for every screen. @orbit/tokens has only the 6 corner and the 8 and 24 gaps, so the rest
@@ -263,7 +264,8 @@ export function Input({ prefix, ...input }: TextInputProps & { prefix?: string }
   );
 }
 
-// The 6-digit code. `onChange` gets digits only, at most six. `wrong`: every cell edged amber (Play Partner's NewCodeWrong).
+// The 6-digit code. `onChange` gets digits only, at most six. `wrong`: every cell edged amber (Play Partner's NewCodeWrong),
+// and what's typed or pasted next starts a new code (cellsAfter).
 export function CodeCells({ value, onChange, autoFocus = false, wrong = false }: { value: string; onChange: (digits: string) => void; autoFocus?: boolean; wrong?: boolean }) {
   const [on, setOn] = useState(autoFocus);
   return (
@@ -281,7 +283,7 @@ export function CodeCells({ value, onChange, autoFocus = false, wrong = false }:
         style={fieldStyles.hidden}
         accessibilityLabel="6-digit code"
         value={value}
-        onChangeText={(t) => onChange(t.replace(/\D/g, '').slice(0, 6))}
+        onChangeText={(t) => onChange(cellsAfter(value, t, wrong))}
         onFocus={() => setOn(true)}
         onBlur={() => setOn(false)}
         keyboardType="number-pad"

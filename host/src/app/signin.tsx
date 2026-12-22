@@ -15,11 +15,11 @@
 // sign-in draws them (hq/src/app/signin.tsx).
 // ponytail: Google, Apple and passkeys come later, each with its own API and setup change. The questions the Orbit app
 // asks after signing in (add the email or way you started with) wait for Launch's account screens.
-import { ADULT, type ApiError, type AuthStep, ageOn } from '@orbit/contract';
+import { ADULT, type AuthStep, ageOn } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { CodeCells, Figures, Header, Input, MEDIUM, Pill, Wide, layout, styles as ui } from '@orbit/mobile/parts';
 import { readContact, readDob, readPhone, toOf, typeDob } from '@orbit/mobile/signin';
-import { type Step, clock, initialsOf, refused, secondsLeft, sentLine, stepAfter, stepBack } from '@orbit/mobile/signinSteps';
+import { type Step, asSent, clock, initialsOf, refused, secondsLeft, sendable, sentLine, stepAfter, stepBack } from '@orbit/mobile/signinSteps';
 import { color, figures, font, space } from '@orbit/mobile/theme';
 import { functional } from '@orbit/tokens';
 import { useEffect, useRef, useState } from 'react';
@@ -75,23 +75,23 @@ export default function SignIn() {
     return r;
   }
   const answer = (s: AuthStep) => (s.step === 'signedIn' ? signIn(s) : go(stepAfter(s))); // signed in: the guards take over
-  // A code to `to`. One sent there under 30 seconds ago still works, so that goes to the code screen as well.
-  const send = (to: string, shown: string, signup?: string) =>
-    run(
-      async () => {
-        const r = await requestCode(to);
-        const tooSoon = !r.ok && r.error.error === 'tooSoon' ? (r.error as ApiError).retryIn : undefined;
-        return tooSoon !== undefined ? { ok: true as const, data: { retryIn: tooSoon } } : r;
-      },
-      (d) => go({ at: 'code', to, shown, signup, until: Date.now() + d.retryIn * 1000 }),
-    );
+  // A code to `to`. One sent there under 30 seconds ago still works, so that goes to the code screen as well; Send a new
+  // code (`again`) that soon is told to wait, and Resend counts down again.
+  const send = async (to: string, shown: string, signup?: string, again = false) => {
+    const r = await run(async () => asSent(await requestCode(to), again), (d) => go({ at: 'code', to, shown, signup, until: Date.now() + d.retryIn * 1000 }));
+    if (r && !r.ok && r.error.error === 'tooSoon' && typeof r.error.retryIn === 'number') {
+      const until = Date.now() + r.error.retryIn * 1000;
+      setStep((cur) => (cur.at === 'code' && cur.to === to ? { ...cur, until } : cur));
+    }
+    return r;
+  };
   // The code, checked. Refused, true when it stays in the cells (wrong or expired), false when they clear; null when
   // there's no refusal to show.
   const verify = async (s: CodeStep, code: string) => {
     const r = await run(() => api.call<AuthStep>('POST', '/auth/code/verify', { to: s.to, code, device: thisDevice(), ...(s.signup && { signup: s.signup }) }), answer);
     if (!r || r.ok) return null;
     const after = refused(s, r.error.error);
-    if (after.step !== s) setStep(after.step);
+    setStep((cur) => (cur === s ? after.step : cur));
     return after.keep;
   };
 
@@ -138,7 +138,7 @@ export default function SignIn() {
             error={error}
             onCode={(code) => verify(step, code)}
             onTyping={() => setError(null)}
-            onResend={() => send(step.to, step.shown, step.signup).then((r) => !!r?.ok)}
+            onResend={() => send(step.to, step.shown, step.signup, true).then((r) => !!r?.ok)}
           />
         ) : step.at === 'confirm' ? (
           <Confirm step={step} busy={busy} error={error} onAnswer={(me) => run(() => api.call<AuthStep>('POST', '/auth/confirm', { ticket: step.ticket, me, device: thisDevice() }), answer)} />
@@ -194,7 +194,7 @@ function Lockup() {
 
 function Contact({ busy, error, onSend }: { busy: boolean; error: string | null; onSend: (text: string) => void }) {
   const [text, setText] = useState('');
-  const can = readContact(text) !== null && !busy; // a number or an email; one from abroad is told why on Continue
+  const can = sendable(text) && !busy; // what the API can't take is said on Continue
   return (
     <>
       <View style={styles.top}>
@@ -229,7 +229,7 @@ function Contact({ busy, error, onSend }: { busy: boolean; error: string | null;
 // A new account started by email adds its WhatsApp number.
 function Phone({ busy, error, onSend }: { busy: boolean; error: string | null; onSend: (text: string) => void }) {
   const [text, setText] = useState('');
-  const can = readPhone(text) !== null && !busy;
+  const can = sendable(text, true) && !busy;
   return (
     <View style={[styles.side, styles.content]}>
       <Input
@@ -268,6 +268,7 @@ function Code({
   onResend: () => Promise<boolean>;
 }) {
   const [code, setCode] = useState('');
+  const cells = useRef(''); // the same as `code`, read when an answer comes
   const [kept, setKept] = useState(false); // the cells hold a code the API refused
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -275,13 +276,19 @@ function Code({
     return () => clearInterval(t);
   }, []);
   const left = secondsLeft(step.until, now);
+  const fill = (digits: string) => {
+    cells.current = digits;
+    setCode(digits);
+  };
+  // Refused, the code stays edged amber or clears; unless the cells changed while it was checked, which keep what's typed.
   const submit = (c: string) =>
     void onCode(c).then((keep) => {
+      if (keep === null || cells.current !== c) return;
       if (keep) setKept(true);
-      else if (keep === false) setCode('');
+      else fill('');
     });
   const type = (digits: string) => {
-    setCode(digits);
+    fill(digits);
     if (kept || error) {
       setKept(false); // typing clears a refused code's amber and its words
       onTyping();
@@ -291,7 +298,7 @@ function Code({
   const resend = () =>
     void onResend().then((sent) => {
       if (!sent) return;
-      setCode('');
+      fill('');
       setKept(false);
     });
   return (
@@ -306,7 +313,8 @@ function Code({
         </Text>
       )}
       <View style={styles.gapBig}>
-        <Wide label={busy ? 'Checking…' : 'Continue'} disabled={code.length !== 6 || busy} onPress={() => submit(code)} />
+        {/* Faded on a refused code: sending it again only spends one of the five tries. */}
+        <Wide label={busy ? 'Checking…' : 'Continue'} disabled={code.length !== 6 || kept || busy} onPress={() => submit(code)} />
       </View>
       <View style={styles.pills}>
         {left > 0 ? <Pill label={`Resend in ${clock(left)}`} muted /> : <Pill label="Send a new code" onPress={busy ? undefined : resend} />}
