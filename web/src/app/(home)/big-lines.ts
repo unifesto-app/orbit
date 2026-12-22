@@ -2,20 +2,20 @@ import { type BigEvent, type EventCard, formatPrice, indiaDay as day } from "@or
 
 // Big ones coming up's lines (plan F48 W8, 10 Dec 2026), in India time. Pure, so big.test.ts runs it on Node; big.tsx draws them.
 
-/** "312 of 400 taken" (its two counts) and its bar, only when every tier is capped and a quarter or more is taken (open
- * question 7). */
-export function seats(e: Pick<BigEvent, "tiers" | "taken">): { taken: string; total: string; pct: number } | null {
+/** "312 of 400 taken" (its two counts), only when every tier is capped and a quarter or more is taken (open question 7). */
+export function seats(e: Pick<BigEvent, "tiers" | "taken">): { taken: string; total: string } | null {
   if (!e.tiers.length || e.tiers.some((t) => t.quantity === null)) return null;
   const total = e.tiers.reduce((n, t) => n + (t.quantity ?? 0), 0);
   if (total <= 0 || e.taken / total < 0.25) return null;
   const n = (x: number) => x.toLocaleString("en-IN");
-  return { taken: n(e.taken), total: n(total), pct: Math.min(100, Math.floor((e.taken / total) * 100)) }; // floor: the bar is full only when it's full
+  return { taken: n(e.taken), total: n(total) };
 }
 
 const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", weekday: "long" });
 const index = (at: string) => Math.floor((Date.parse(at) + 330 * 60_000) / 86_400_000); // festDays' India day
 
-/** Under the big date: "Dec · Thursday", "Jan · Sat and Sun", "Jan · Fri to Sun" (the start's month). */
+/** The caption's date line after the day number ("16 Jan · Saturday"): "Jan · Saturday", "Jan · Sat and Sun",
+ * "Jan · Fri to Sun" (the start's month). */
 export function bigWhen(startsAt: string, endsAt: string): string {
   const [a, b] = [day(startsAt), day(endsAt)]; // "Fri 2 Jan"
   const n = index(endsAt) - index(startsAt) + 1;

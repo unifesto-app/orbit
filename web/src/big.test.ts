@@ -8,10 +8,8 @@ test("seats: only when every tier is capped and a quarter is taken", () => {
   assert.equal(seats({ tiers: [], taken: 10 }), null);
   assert.equal(seats({ tiers: [tier(100), tier(null)], taken: 90 }), null);
   assert.equal(seats({ tiers: [tier(400)], taken: 99 }), null);
-  assert.deepEqual(seats({ tiers: [tier(300), tier(100)], taken: 100 }), { taken: "100", total: "400", pct: 25 });
-  assert.deepEqual(seats({ tiers: [tier(1000), tier(250)], taken: 1100 }), { taken: "1,100", total: "1,250", pct: 88 });
-  assert.equal(seats({ tiers: [tier(100)], taken: 120 })?.pct, 100);
-  assert.equal(seats({ tiers: [tier(400)], taken: 399 })?.pct, 99);
+  assert.deepEqual(seats({ tiers: [tier(300), tier(100)], taken: 100 }), { taken: "100", total: "400" });
+  assert.deepEqual(seats({ tiers: [tier(1000), tier(250)], taken: 1100 }), { taken: "1,100", total: "1,250" });
   assert.equal(seats({ tiers: [tier(0)], taken: 0 }), null);
 });
 
