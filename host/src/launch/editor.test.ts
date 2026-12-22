@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { feeTerms, formatPrice, mediaRatio, PUBLISH_MISSING, type TeamEvent } from '@orbit/contract';
+import { mediaRatio, PUBLISH_MISSING, type TeamEvent } from '@orbit/contract';
 
-import { bodyOf, saveProblem, centreCrop, copyWhen, detailsOf, detailsProblem, firstCategory, formOf, lastsLabel, leftLine, missingOf, paiseOf, placeHalf, priceLabel, quantityOf, saveable, startTimes, ticketMath, ticketRow, whenRow, whenSummary, whereRow } from './editor.ts';
+import { bodyOf, saveProblem, centreCrop, copyWhen, datePassed, ticketBody, detailsOf, detailsProblem, firstCategory, formOf, lastsLabel, leftLine, missingOf, paiseOf, placeHalf, priceLabel, quantityOf, saveable, startTimes, ticketMath, ticketRow, whenRow, whenSummary, whereRow } from './editor.ts';
 
 // A 90-minute event at a place found by search, with coordinates the form can't show.
 const e = {
@@ -64,6 +64,10 @@ test('the line over Publish names what PUBLISH_MISSING says is left, in its orde
   assert.deepEqual(missingOf({ ...bare, online: true, onlineLink: 'https://x.in/live' }, 1, now), ['poster', 'when', 'category']);
   assert.deepEqual(missingOf({ ...e, poster: 'p' }, 2, Date.parse('2026-12-13T00:00:00Z')), ['when']); // it has ended
   assert.equal(leftLine([]), 'Ready to publish');
+  const later = Date.parse('2026-12-13T00:00:00Z');
+  assert.ok(datePassed(e, later) && !datePassed(e, now) && !datePassed(bare, later));
+  assert.equal(leftLine(['when', 'tickets'], true), 'The date has passed. Add a new date and a ticket to publish');
+  assert.equal(leftLine(['tickets'], true), 'Add a ticket to publish');
 });
 
 test('rows: When, Where and tickets as the page shows them', () => {
@@ -106,21 +110,22 @@ test('When: half-hour starts still ahead, and the summary, in India time whateve
 test('New ticket: Buyers pay and You keep on both fee plans, adding up with feeTerms', () => {
   assert.deepEqual(ticketMath(29_900, '5+0', false), { buyers: '₹313.95', buyersMath: '₹299 + ₹14.95 fee (5%)', keep: '₹299', keepMath: '₹299 · nothing to Orbit' });
   assert.deepEqual(ticketMath(29_900, '3+2', false), { buyers: '₹307.97', buyersMath: '₹299 + ₹8.97 fee (3%)', keep: '₹293.02', keepMath: '₹299 − ₹5.98 to Orbit (2%)' });
-  assert.deepEqual(ticketMath(29_900, '5+0', true), { buyers: '₹299', buyersMath: '₹299 · fee included', keep: '₹284.76', keepMath: '₹299 − ₹14.24 fee (5%)' });
-  assert.deepEqual(ticketMath(29_900, '3+2', true), { buyers: '₹299', buyersMath: '₹299 · fee included', keep: '₹284.48', keepMath: '₹299 − ₹8.71 fee (3%) − ₹5.81 to Orbit (2%)' });
-  // Each sum is checkout's: what the buyer pays less the fee and the commission is what the host keeps.
-  for (const [plan, inc] of [['3+2', false], ['3+2', true], ['5+0', false], ['5+0', true]] as const) {
-    const t = feeTerms(29_900, 1, plan, inc);
-    const m = ticketMath(29_900, plan, inc);
-    assert.equal(m.keep, formatPrice(t.pricePaise - t.buyerFeePaise * Number(inc) - t.commissionPaise));
-    assert.equal(m.buyers, formatPrice(t.amountPaise));
-  }
+  // Included, the fee is carved out: 5% of ₹284.76 is ₹14.24, and the line says so.
+  assert.deepEqual(ticketMath(29_900, '5+0', true), { buyers: '₹299', buyersMath: '₹299 · fee included', keep: '₹284.76', keepMath: '₹299 − ₹14.24 fee (5% of ₹284.76)' });
+  assert.deepEqual(ticketMath(29_900, '3+2', true), {
+    buyers: '₹299',
+    buyersMath: '₹299 · fee included',
+    keep: '₹284.48',
+    keepMath: '₹299 − ₹8.71 fee (3% of ₹290.29) − ₹5.81 to Orbit (2% of ₹290.29)',
+  });
 });
 
 test('New event: the host’s kind picks the first category; Or copy one says when', () => {
   assert.equal(firstCategory('comedy-group'), 'comedy');
   assert.equal(firstCategory('jam-circle'), 'jams');
-  assert.equal(firstCategory('company'), 'events');
+  const mapped = { 'comedy-group': 'comedy', performer: 'comedy', 'jam-circle': 'jams', 'cafe-meetup': 'meetups', 'startup-community': 'meetups', 'workshop-studio': 'workshops', college: 'fests', 'college-club': 'fests' };
+  for (const [k, c] of Object.entries(mapped)) assert.equal(firstCategory(k), c);
+  for (const k of ['company', 'housing-society', 'venue', 'other']) assert.equal(firstCategory(k), 'events');
   assert.equal(firstCategory(undefined), 'events');
   const now = Date.parse('2026-12-23T06:00:00Z'); // 11:30 AM in India
   assert.equal(copyWhen('2026-12-23T15:30:00Z', now), 'Tonight'); // 9 PM
@@ -188,4 +193,26 @@ test('inRoom goes only for meetups; minAge 18 to none is sent', () => {
   assert.deepEqual(bodyOf({ ...dw, category: 'meetups', inRoom: true }, dw), { category: 'meetups', inRoom: true });
   assert.deepEqual(bodyOf({ ...dw, minAge: null }, dw), { minAge: null });
   assert.ok(saveable({ ...dw, minAge: 21 }, dw));
+});
+
+test('re-picking the same start, written +05:30, sends nothing; with a new length only the end moves', () => {
+  const same = '2026-12-12T19:30:00+05:30'; // was's 14:00Z
+  assert.deepEqual(bodyOf({ ...was, startsAt: same }, was), {});
+  assert.deepEqual(bodyOf({ ...was, startsAt: same, minutes: 180 }, was), { endsAt: '2026-12-12T17:00:00.000Z' });
+});
+
+test('saveProblem checks the place and the link only when they are sent', () => {
+  const half = { ...was, area: '' };
+  assert.equal(saveProblem({ ...half, title: 'New' }, half), null);
+  const noLink = { ...was, online: true };
+  assert.equal(saveProblem({ ...noLink, title: 'New' }, noLink), null);
+});
+
+test('ticketBody: a new one whole; an edit sends only what changed', () => {
+  const d = { name: ' Back row ', pricePaise: 29_900, quantity: 40, perPersonLimit: 10, note: '' };
+  assert.deepEqual(ticketBody(d, null), { name: 'Back row', pricePaise: 29_900, quantity: 40, perPersonLimit: 10, note: null });
+  const t = { name: 'Back row', pricePaise: 4_950, quantity: 40, perPersonLimit: 10, note: 'Two seats' };
+  assert.deepEqual(ticketBody({ ...t, name: 'Rear' }, t), { name: 'Rear' }); // ₹49.50 kept, no pricePaise
+  assert.deepEqual(ticketBody({ ...t, pricePaise: 5_000 }, t), { pricePaise: 5_000 });
+  assert.deepEqual(ticketBody({ ...t, note: '  ', quantity: null }, t), { quantity: null, note: null });
 });

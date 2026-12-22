@@ -23,7 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHostMoney } from '../hostMoney';
 import { actName } from '../launch/acts';
 import { ActsSheet, ChoiceSheet, Group, OpenRow, SwitchRow, TextSheet, TicketSheet, WhenSheet, WhereSheet } from '../launch/editSheets';
-import { bodyOf, categoryLabel, centreCrop, type Form, formOf, leftLine, missingOf, saveProblem, ticketRow, whenRow, whereRow } from '../launch/editor';
+import { bodyOf, categoryLabel, centreCrop, datePassed, type Form, formOf, leftLine, missingOf, saveProblem, ticketRow, whenRow, whereRow } from '../launch/editor';
 import { api } from '../session';
 
 const MAX_TICKETS = 20; // the API's cap
@@ -72,7 +72,10 @@ function Editor({ id }: { id: string }) {
   const [answer, setAnswer] = useState<TeamEvent | null>(null); // the API's latest answer (a sheet's save, publish, cancel), over the load
   const e = answer ?? load.data;
   // Only the image links from a picture's re-read: a slower GET mustn't undo a save or the other picture's upload.
-  const pictures = (f: TeamEvent) => setAnswer((a) => ({ ...(a ?? load.data!), poster: f.poster, wide: f.wide }));
+  const pictures = (f: TeamEvent) => {
+    setAnswer((a) => ({ ...(a ?? load.data!), poster: f.poster, wide: f.wide }));
+    setSay(null);
+  };
   const tickets = useLoad<TicketType[]>(`tickets|${id}`, () => api.authed<TicketType[]>('GET', `/events/${id}/tickets`));
   const acts = useLoad<TeamAct[]>(`acts|${id}`, () => api.authed<TeamAct[]>('GET', `/events/${id}/acts`));
   const [actsSaved, setActsSaved] = useState<TeamAct[] | null>(null); // the PUT's answer, over the load
@@ -104,7 +107,9 @@ function Editor({ id }: { id: string }) {
   const list = tickets.data ?? [];
   const actList = actsSaved ?? acts.data ?? [];
   const close = () => setOpen(null);
-  const tap = (o: Open) => (locked ? undefined : () => setOpen(o));
+  const over = ended && !draft; // a published event that's over: read only, like a cancelled one
+  const readOnly = locked || over;
+  const tap = (o: Open) => (readOnly ? undefined : () => setOpen(o));
 
   // A sheet's Done: the changed fields, checked, then PATCH. Null when saved (or nothing changed), else why not.
   const commit = async (p: Partial<Form>) => {
@@ -126,7 +131,7 @@ function Editor({ id }: { id: string }) {
     setBusy(false);
     if (r.ok) return setAnswer(r.data);
     const missing = (r.error as { missing?: string[] }).missing;
-    setSay(missing ? leftLine(missing) : r.error.message);
+    setSay(missing ? leftLine(missing, datePassed(e, Date.now())) : r.error.message);
   };
   // Cancel goes as the event is; its reason is kept on it.
   const cancel = (reason: string) =>
@@ -149,25 +154,34 @@ function Editor({ id }: { id: string }) {
   const saveTicket = (t: TicketType | null) => async (body: Record<string, unknown>) => {
     const r = t ? await api.authed('PATCH', `/events/${id}/tickets/${t.id}`, body) : await api.authed('POST', `/events/${id}/tickets`, body);
     if (!r.ok) return r.error.message;
+    setSay(null);
     tickets.reload();
     return null;
   };
+  // A refusal comes back to the open sheet, which says it.
   const removeTicket = (t: TicketType) =>
-    Alert.alert(`Remove ${t.name}?`, undefined, [
-      { text: 'Keep it', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: async () => {
-          const r = await api.authed('DELETE', `/events/${id}/tickets/${t.id}`);
-          if (!r.ok) return setSay(r.error.message);
-          close();
-          tickets.reload();
+    new Promise<string | null>((done) =>
+      Alert.alert(`Remove ${t.name}?`, undefined, [
+        { text: 'Keep it', style: 'cancel', onPress: () => done(null) },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            const r = await api.authed('DELETE', `/events/${id}/tickets/${t.id}`);
+            if (!r.ok) return done(r.error.message);
+            setSay(null);
+            close();
+            tickets.reload();
+            done(null);
+          },
         },
-      },
-    ]);
+      ]),
+    );
 
-  const line = say ?? (locked ? `Cancelled: ${e.cancelReason ?? ''}` : !draft ? (ended ? 'This event is over' : 'Live on Orbit · your followers are told') : leftLine(missingOf(e, list.length, now)));
+  const passed = datePassed(e, now);
+  const line =
+    say ??
+    (locked ? `Cancelled: ${e.cancelReason ?? ''}` : !draft ? (ended ? 'This event is over' : 'Live on Orbit') : tickets.data ? leftLine(missingOf(e, list.length, now), passed) : '');
   const stuck = !draft || busy || !tickets.data || missingOf(e, list.length, now).length > 0;
   const details = DETAILS[e.category ?? ''] ?? [];
 
@@ -177,8 +191,8 @@ function Editor({ id }: { id: string }) {
         <Header title={e.title} onBack={back} />
 
         <View style={s.tiles}>
-          <Picture id={id} shape="wide" link={e.wide} locked={locked} onDone={pictures} />
-          <Picture id={id} shape="poster" link={e.poster} locked={locked} onDone={pictures} />
+          <Picture id={id} shape="wide" link={e.wide} locked={readOnly} onDone={pictures} />
+          <Picture id={id} shape="poster" link={e.poster} locked={readOnly} onDone={pictures} />
         </View>
 
         <Section title="Event" />
@@ -198,7 +212,7 @@ function Editor({ id }: { id: string }) {
           {e.category === 'fests' && <OpenRow label="Kind of fest" value={was.festType ?? ''} onPress={tap({ k: 'festType' })} />}
           {e.category === 'meetups' && (
             // A host can't change it once the event starts (api/src/events/rules.ts).
-            <SwitchRow label="Let checked-in guests meet" on={was.inRoom} disabled={locked || (started && !draft)} onChange={(inRoom) => void commit({ inRoom }).then((why) => why && setSay(why))} />
+            <SwitchRow label="Let checked-in guests meet" on={was.inRoom} disabled={readOnly || (started && !draft)} onChange={(inRoom) => void commit({ inRoom }).then((why) => why && setSay(why))} />
           )}
           <OpenRow label="Age" value={was.minAge ? `${was.minAge}+` : ''} onPress={tap({ k: 'age' })} />
         </Group>
@@ -211,23 +225,28 @@ function Editor({ id }: { id: string }) {
             ))}
           </Group>
         )}
+        {tickets.error && !tickets.data && (
+          <Pills top={false}>
+            <PagePill label="Try again" onPress={tickets.reload} />
+          </Pills>
+        )}
         {tickets.error && <Text style={s.note}>{tickets.error.message}</Text>}
-        {!locked && list.length < MAX_TICKETS && (
+        {!readOnly && tickets.data && list.length < MAX_TICKETS && (
           <Pills top={list.length > 0}>
             <PagePill label="Add a ticket" onPress={() => setOpen({ k: 'ticket', t: null })} />
           </Pills>
         )}
 
-        {(actList.length > 0 || !(locked || started)) && <Section title="With" />}
+        {(actList.length > 0 || !(readOnly || started)) && <Section title="With" />}
         {actList.length > 0 && (
           <Group style={s.side}>
             {actList.map((a) => (
-              <OpenRow key={a.hostId} label={actName(a)} value={a.shown ? '' : 'Not public now'} onPress={locked || started ? undefined : () => setOpen({ k: 'acts' })} />
+              <OpenRow key={a.hostId} label={actName(a)} value={a.shown ? '' : 'Not public now'} onPress={readOnly || started ? undefined : () => setOpen({ k: 'acts' })} />
             ))}
           </Group>
         )}
         {acts.error && <Text style={s.note}>{acts.error.message}</Text>}
-        {!(locked || started) && actList.length === 0 && acts.data && (
+        {!(readOnly || started) && actList.length === 0 && acts.data && (
           <Pills top={false}>
             <PagePill label="Add an act" onPress={() => setOpen({ k: 'acts' })} />
           </Pills>
@@ -267,14 +286,14 @@ function Editor({ id }: { id: string }) {
         <ChoiceSheet title="Age" options={[{ key: null, label: 'Any age' }, { key: 18, label: '18+' }, { key: 21, label: '21+' }]} value={was.minAge} onClose={close} onDone={(minAge) => commit({ minAge: minAge as 18 | 21 | null })} />
       )}
       {open?.k === 'festType' && (
-        <ChoiceSheet title="Kind of fest" options={FEST_TYPES.map((t) => ({ key: t as string | null, label: t }))} value={was.festType} onClose={close} onDone={(festType) => commit({ festType: festType as Form['festType'] })} />
+        <ChoiceSheet title="Kind of fest" options={[{ key: null as string | null, label: 'None' }, ...FEST_TYPES.map((t) => ({ key: t as string | null, label: t }))]} value={was.festType} onClose={close} onDone={(festType) => commit({ festType: festType as Form['festType'] })} />
       )}
       {open?.k === 'when' && <WhenSheet startsAt={was.startsAt} minutes={was.minutes} onClose={close} onDone={(startsAt, minutes) => commit({ startsAt, minutes })} />}
       {open?.k === 'where' && <WhereSheet form={was} onClose={close} onDone={commit} />}
       {open?.k === 'ticket' && (
         <TicketSheet
           ticket={open.t}
-          fees={money.data ? { plan: money.data.plan, included: money.data.feeIncluded } : null}
+          fees={money.data ? { plan: money.data.plan, included: money.data.feeIncluded } : money.error ? { retry: money.reload } : null}
           onClose={close}
           onSave={saveTicket(open.t)}
           onRemove={open.t ? () => removeTicket(open.t!) : undefined}

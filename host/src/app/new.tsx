@@ -8,7 +8,7 @@ import { Figures, Wide } from '@orbit/mobile/parts';
 import { FailedLine } from '@orbit/mobile/states';
 import { color, font, stoneAt } from '@orbit/mobile/theme';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Chip } from '../launch/editSheets';
@@ -20,9 +20,12 @@ import { Sheet } from '../station/ui';
 const CHEVRON = require('../../assets/tabs/chevron.png');
 const COPIES = 3; // the host's latest few
 
-// Off the sheet and into the editor on the new draft.
+// Off the sheet and into the editor on the new draft; with nothing behind the sheet, the editor takes its place.
+// ponytail: the sheet's X (station/ui's Sheet) falls back to Station's /today with nothing behind it; New is only
+// opened over Events, so there's always something to go back to. Give Sheet a fallback if a link ever opens it cold.
 const openDraft = (id: string) => {
-  if (router.canGoBack()) router.back();
+  if (!router.canGoBack()) return router.replace({ pathname: '/edit', params: { id } });
+  router.back();
   router.push({ pathname: '/edit', params: { id } });
 };
 
@@ -36,14 +39,19 @@ export default function NewEvent() {
   const events = useLoad<HostEvents>(host ? `events|${host.id}` : null, () => api.authed<HostEvents>('GET', `/hosts/${host!.id}/events`));
   const past = events.data ? [...events.data.upcoming, ...events.data.past].slice(0, COPIES) : [];
   const now = Date.now();
+  const flying = useRef(false); // a second tap before the answer makes no second draft
   const make = async (call: () => ReturnType<typeof api.authed<TeamEvent>>) => {
-    if (busy) return;
+    if (flying.current) return;
+    flying.current = true;
     setBusy(true);
     setError(null);
     const r = await call();
     setBusy(false);
-    if (!r.ok) return setError(r.error.message);
-    openDraft(r.data.id);
+    if (!r.ok) {
+      flying.current = false;
+      return setError(r.error.message);
+    }
+    openDraft(r.data.id); // stays in flight: the sheet is going
   };
   return (
     <Sheet title="New event">

@@ -5,16 +5,16 @@
 import { type EventCard, type FeePlan, type HostCard, MAX_EVENT_ACTS, type TeamAct, type TicketType } from '@orbit/contract';
 import { Glass } from '@orbit/mobile/glass';
 import { Figures, Pill, Wide } from '@orbit/mobile/parts';
-import { FailedLine } from '@orbit/mobile/states';
+import { FailedLine, Loading, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, stoneAt } from '@orbit/mobile/theme';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, type TextInputProps, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CitySheet } from '../app/request';
 import { api } from '../session';
 import { actName, actsBody, actsChanged, addAct, moveAct, pickable, removeAct } from './acts';
-import { type Form, LASTS, lastsLabel, paiseOf, quantityOf, startTimes, ticketMath, whenSummary } from './editor';
+import { type Form, LASTS, lastsLabel, paiseOf, quantityOf, startTimes, ticketBody, ticketMath, whenSummary } from './editor';
 import { istDate, momentLabel } from './money';
 import { atIst, dayName, monthDays, monthLabel, partsOf, shiftMonth, timeLabel } from './request';
 
@@ -39,10 +39,10 @@ export function Group({ children, style }: { children: ReactNode; style?: object
 }
 
 /** A row that opens something: its label, its value at the right (grey; "Add" in full colour when `add`), and a >. */
-export function OpenRow({ label, value, add = false, onPress }: { label: string; value: string; add?: boolean; onPress?: () => void }) {
+export function OpenRow({ label, value, add = false, onPress, expanded }: { label: string; value: string; add?: boolean; onPress?: () => void; expanded?: boolean }) {
   const shown = add && !value ? 'Add' : value;
   return (
-    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={`${label}, ${shown || 'none'}`} style={({ pressed }) => [s.row, pressed && s.pressed]}>
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={`${label}, ${shown || 'none'}`} accessibilityState={expanded === undefined ? undefined : { expanded }} style={({ pressed }) => [s.row, pressed && s.pressed]}>
       <Text style={s.label}>{label}</Text>
       <Text style={[s.value, add && !value && s.add]} numberOfLines={1}>
         <Figures>{shown}</Figures>
@@ -92,13 +92,18 @@ export function EditSheet({ title, onClose, onDone, done = 'Done', canDone = tru
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const flying = useRef(false); // a second tap before the first answer sends nothing
+  // onDone answers null (saved: close), words (refused: say it, keep the sheet), or '' (stopped: keep the sheet).
   const finish = async () => {
+    if (flying.current) return;
+    flying.current = true;
     setBusy(true);
     setError(null);
     const why = await onDone();
+    flying.current = false;
     setBusy(false);
-    if (why) setError(why);
-    else onClose();
+    if (why === null) onClose();
+    else if (why) setError(why);
   };
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
@@ -174,22 +179,26 @@ export function ChoiceSheet<K extends string | number | null>(p: { title: string
 
 // ---------- When ----------
 
-/** The month, Starts every half hour still ahead, Lasts, and the summary: India time, whatever the phone's zone. */
+/** The month, Starts every half hour still ahead, Lasts, and the summary: India time, whatever the phone's zone. The
+ * stored start is always a chip on its day, even past or off the half hour, so a started event can still change how
+ * long it lasts. */
 export function WhenSheet({ startsAt, minutes, onClose, onDone }: { startsAt: string | null; minutes: number | null; onClose: () => void; onDone: (startsAt: string, minutes: number) => ReturnType<Done> }) {
   const now = Date.now();
   const thisMonth = istDate(now).slice(0, 7);
-  const was = startsAt && Date.parse(startsAt) > now ? partsOf(startsAt) : null;
+  const was = startsAt ? partsOf(startsAt) : null;
+  const first = was && was.day.slice(0, 7) < thisMonth ? was.day.slice(0, 7) : thisMonth;
   const [month, setMonth] = useState(was?.day.slice(0, 7) ?? thisMonth);
   const [day, setDay] = useState<string | null>(was?.day ?? null);
   const [min, setMin] = useState<number | null>(was?.min ?? null);
   const [lasts, setLasts] = useState(minutes ?? 120);
-  const times = day ? startTimes(day, now) : [];
+  const ahead = day ? startTimes(day, now) : [];
+  const times = was && day === was.day && !ahead.includes(was.min) ? [...ahead, was.min].sort((a, b) => a - b) : ahead;
   const ready = !!day && min !== null && times.includes(min);
   const lastsChips = LASTS.includes(lasts) ? LASTS : [lasts, ...LASTS];
   return (
     <EditSheet title="When" onClose={onClose} onDone={() => onDone(atIst(day!, min!), lasts)} canDone={ready}>
       <View style={s.calHead}>
-        <Round label={monthLabel(shiftMonth(month, -1))} flip disabled={month <= thisMonth} onPress={() => setMonth(shiftMonth(month, -1))} />
+        <Round label={monthLabel(shiftMonth(month, -1))} flip disabled={month <= first} onPress={() => setMonth(shiftMonth(month, -1))} />
         <Text style={[s.calTitle, figures]}>{monthLabel(month)}</Text>
         <Round label={monthLabel(shiftMonth(month, 1))} onPress={() => setMonth(shiftMonth(month, 1))} />
       </View>
@@ -203,7 +212,7 @@ export function WhenSheet({ startsAt, minutes, onClose, onDone }: { startsAt: st
       <View style={s.cal} accessibilityRole="radiogroup" accessibilityLabel="Day">
         {monthDays(month).map((x, i) => {
           if (!x) return <View key={i} style={s.cell} />;
-          const open = startTimes(x, now).length > 0;
+          const open = x === was?.day || startTimes(x, now).length > 0;
           const on = x === day;
           return (
             <Pressable key={x} disabled={!open} onPress={() => setDay(x)} accessibilityRole="radio" accessibilityLabel={dayName(x)} accessibilityState={{ checked: on, disabled: !open }} style={s.cell}>
@@ -298,7 +307,13 @@ const saleLabel = (t: TicketType | null) =>
 
 /** Name, Price and How many; Buyers pay and You keep with their math on the host's fee plan; Per person and Note. A
  * ticket's price is sent only when retyped, so a renamed one keeps a price the rupee field can't hold (₹49.50). */
-export function TicketSheet({ ticket, fees, onClose, onSave, onRemove }: { ticket: TicketType | null; fees: { plan: FeePlan; included: boolean } | null; onClose: () => void; onSave: (body: Record<string, unknown>) => ReturnType<Done>; onRemove?: () => void }) {
+export function TicketSheet({ ticket, fees, onClose, onSave, onRemove }: {
+  ticket: TicketType | null;
+  fees: { plan: FeePlan; included: boolean } | { retry: () => void } | null; // null while loading
+  onClose: () => void;
+  onSave: (body: Record<string, unknown>) => ReturnType<Done>;
+  onRemove?: () => Promise<string | null>; // a refusal in words, else null (the page closes the sheet)
+}) {
   const start = ticket && ticket.pricePaise ? (ticket.pricePaise % 100 ? (ticket.pricePaise / 100).toFixed(2) : String(ticket.pricePaise / 100)) : '';
   const [name, setName] = useState(ticket?.name ?? '');
   const [rupees, setRupees] = useState(start);
@@ -306,17 +321,13 @@ export function TicketSheet({ ticket, fees, onClose, onSave, onRemove }: { ticke
   const [per, setPer] = useState(ticket?.perPersonLimit ?? 10);
   const [perOpen, setPerOpen] = useState(false);
   const [note, setNote] = useState(ticket?.note ?? '');
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const keepPrice = !!ticket && rupees === start;
   const paise = keepPrice ? ticket!.pricePaise : paiseOf(rupees);
   const quantity = quantityOf(qty);
   const ok = !!name.trim() && paise !== null && !Number.isNaN(quantity);
-  const body = () => {
-    const all: Record<string, unknown> = { name: name.trim(), pricePaise: paise, quantity, perPersonLimit: per, note: note.trim() || null };
-    if (!ticket) return all;
-    const was: Record<string, unknown> = { name: ticket.name, pricePaise: ticket.pricePaise, quantity: ticket.quantity, perPersonLimit: ticket.perPersonLimit, note: ticket.note };
-    return Object.fromEntries(Object.entries(all).filter(([k, v]) => v !== was[k]));
-  };
-  const math = fees && paise ? ticketMath(paise, fees.plan, fees.included) : null;
+  const body = () => ticketBody({ name, pricePaise: paise!, quantity, perPersonLimit: per, note }, ticket);
+  const math = fees && 'plan' in fees && paise ? ticketMath(paise, fees.plan, fees.included) : null;
   return (
     <EditSheet title={ticket ? ticket.name : 'New ticket'} done={ticket ? 'Save ticket' : 'Add ticket'} canDone={ok} onClose={onClose} onDone={() => (ticket && !Object.keys(body()).length ? null : onSave(body()))}>
       <Group>
@@ -339,9 +350,20 @@ export function TicketSheet({ ticket, fees, onClose, onSave, onRemove }: { ticke
           </View>
         </View>
       )}
+      {!!paise && !fees && (
+        <Loading label="Loading your fee plan" style={s.math}>
+          <Skeleton width="100%" height={64} />
+        </Loading>
+      )}
+      {!!paise && fees && 'retry' in fees && (
+        <View style={s.gapRow}>
+          <Text style={[s.note, s.grow]}>Couldn’t load your fee plan.</Text>
+          <Pill label="Try again" onPress={fees.retry} />
+        </View>
+      )}
       {paise === 0 && <Text style={[s.note, s.center]}>Free · no fees for anyone</Text>}
       <Group style={s.gap}>
-        <OpenRow label="Per person" value={`Up to ${per}`} onPress={() => setPerOpen(!perOpen)} />
+        <OpenRow label="Per person" value={`Up to ${per}`} expanded={perOpen} onPress={() => setPerOpen(!perOpen)} />
         {perOpen && (
           <View style={[s.wrap, s.inRow]} accessibilityRole="radiogroup" accessibilityLabel="Per person">
             {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
@@ -354,7 +376,12 @@ export function TicketSheet({ ticket, fees, onClose, onSave, onRemove }: { ticke
       </Group>
       {onRemove && (
         <View style={s.gapRow}>
-          <Pill label="Remove ticket" onPress={onRemove} />
+          <Pill label="Remove ticket" onPress={() => void onRemove().then(setRemoveError)} />
+        </View>
+      )}
+      {removeError && (
+        <View style={s.gap}>
+          <FailedLine>{removeError}</FailedLine>
         </View>
       )}
     </EditSheet>
@@ -366,7 +393,9 @@ export function TicketSheet({ ticket, fees, onClose, onSave, onRemove }: { ticke
 /** Up, Down and Remove, a search that adds one, and Done, which sends the list whole with the one it started from. If
  * someone changed it since (409 stale), it's read again and the sheet says so. */
 export function ActsSheet({ id, ownHostId, loaded, onClose, onSaved }: { id: string; ownHostId: string; loaded: TeamAct[]; onClose: () => void; onSaved: (list: TeamAct[] | null) => void }) {
+  const base = useRef(loaded).current; // the list as the sheet opened: the one the PUT says it changes
   const [list, setList] = useState(loaded);
+  const [stale, setStale] = useState(false);
   const [q, setQ] = useState('');
   const [found, setFound] = useState<{ q: string; hosts: HostCard[] } | null>(null);
   const term = q.trim();
@@ -384,20 +413,21 @@ export function ActsSheet({ id, ownHostId, loaded, onClose, onSaved }: { id: str
   }, [term]);
   const results = found?.q === term && term.length >= 2 ? pickable(found.hosts, list, ownHostId) : [];
   const save = async () => {
-    if (!actsChanged(loaded, list)) return null;
-    const r = await api.authed<TeamAct[]>('PUT', `/events/${id}/acts`, actsBody(loaded, list));
+    if (!actsChanged(base, list)) return null;
+    const r = await api.authed<TeamAct[]>('PUT', `/events/${id}/acts`, actsBody(base, list));
     if (r.ok) {
       onSaved(r.data);
       return null;
     }
     if (r.status === 409 && r.error.error === 'stale') {
       onSaved(null); // read again
+      setStale(true);
       return 'Someone changed the acts since you opened them. Close, and make your changes again.';
     }
     return r.error.message;
   };
   return (
-    <EditSheet title="With" onClose={onClose} onDone={save}>
+    <EditSheet title="With" onClose={onClose} onDone={save} canDone={!stale}>
       {list.length > 0 && (
         <Group>
           {list.map((a, i) => (
@@ -478,7 +508,8 @@ const s = StyleSheet.create({
   box: { height: 52, paddingHorizontal: 20, borderRadius: 26, borderWidth: 1, borderColor: stoneAt(0.22), backgroundColor: stoneAt(0.06), fontFamily: font.text, fontSize: 16, color: color.text },
   boxTall: { height: 160, paddingTop: 14, paddingBottom: 14, borderRadius: 22, borderCurve: 'continuous', textAlignVertical: 'top' },
   gap: { marginTop: 12 },
-  gapRow: { marginTop: 12, flexDirection: 'row' },
+  gapRow: { marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  grow: { flex: 1, marginTop: 0 },
   calHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   calTitle: { flex: 1, textAlign: 'center', fontSize: 16, lineHeight: 22, color: color.text },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

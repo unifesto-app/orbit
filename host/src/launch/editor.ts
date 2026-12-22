@@ -131,8 +131,10 @@ export function bodyOf(f: Form, was: Form) {
   const b: Record<string, unknown> = {};
   if (f.title.trim() !== was.title) b.title = f.title.trim();
   if (f.category !== was.category) b.category = f.category;
-  if (f.startsAt !== was.startsAt) b.startsAt = f.startsAt;
-  if (f.startsAt !== was.startsAt || f.minutes !== was.minutes) b.endsAt = f.startsAt && f.minutes ? new Date(Date.parse(f.startsAt) + f.minutes * MIN).toISOString() : null;
+  // The same instant written another way (the When sheet's +05:30 against the API's Z) isn't a change.
+  const moved = f.startsAt !== was.startsAt && !(f.startsAt && was.startsAt && Date.parse(f.startsAt) === Date.parse(was.startsAt));
+  if (moved) b.startsAt = f.startsAt;
+  if (moved || f.minutes !== was.minutes) b.endsAt = f.startsAt && f.minutes ? new Date(Date.parse(f.startsAt) + f.minutes * MIN).toISOString() : null;
   if (f.venue !== was.venue || f.address !== was.address || f.area !== was.area || f.city !== was.city) b.place = placeOf(f);
   if (f.online !== was.online) b.online = f.online;
   if (f.onlineLink.trim() !== was.onlineLink) b.onlineLink = f.onlineLink.trim() || null;
@@ -146,10 +148,10 @@ export function bodyOf(f: Form, was: Form) {
 }
 // Why a sheet's Done can't save this, in words, or null (nothing changed is fine: Done just closes).
 export function saveProblem(f: Form, was: Form): string | null {
-  if (placeHalf(f)) return 'Add the venue, address, area and city, or none of them.';
-  if (f.online && !f.onlineLink.trim()) return 'Add the link, or turn Also online off.';
   const b = bodyOf(f, was);
   if (!Object.keys(b).length) return null;
+  if ('place' in b && placeHalf(f)) return 'Add the venue, address, area and city, or none of them.';
+  if (('online' in b || 'onlineLink' in b) && f.online && !f.onlineLink.trim()) return 'Add the link, or turn Also online off.';
   const i = EditEvent.safeParse(b).error?.issues[0];
   if (!i) return null;
   if (i.path[0] === 'title') return 'Add a name.';
@@ -187,9 +189,14 @@ export function missingOf(e: Pick<TeamEvent, 'poster' | 'title' | 'startsAt' | '
 }
 const LEFT: Record<PublishMissing, string> = { poster: 'a poster', when: 'a date', where: 'a place', category: 'a category', tickets: 'a ticket' };
 const and = (w: string[]) => (w.length < 2 ? w.join('') : `${w.slice(0, -1).join(', ')} and ${w.at(-1)}`);
-// The one line over Publish: "Add a poster and a date to publish". Also says Publish's 409 `missing`.
-export const leftLine = (missing: readonly string[]) =>
-  missing.length ? `Add ${and(missing.map((m) => LEFT[m as PublishMissing] ?? 'what’s missing'))} to publish` : 'Ready to publish';
+// The one line over Publish: "Add a poster and a date to publish". Also says Publish's 409 `missing`. `passed`: the
+// event has a date that's over, so "when" asks for a new one.
+export function leftLine(missing: readonly string[], passed = false) {
+  if (!missing.length) return 'Ready to publish';
+  const words = missing.map((m) => (m === 'when' && passed ? 'a new date' : (LEFT[m as PublishMissing] ?? 'what’s missing')));
+  return `${passed && missing.includes('when') ? 'The date has passed. ' : ''}Add ${and(words)} to publish`;
+}
+export const datePassed = (e: Pick<TeamEvent, 'startsAt' | 'endsAt'>, now: number) => !!e.startsAt && Date.parse(e.endsAt ?? e.startsAt) <= now;
 
 // "2 hours", "1 hour", "1 hr 30 min".
 export const hoursLabel = (min: number) => (min % 60 ? lastsLabel(min) : `${min / 60} ${min === 60 ? 'hour' : 'hours'}`);
@@ -222,8 +229,10 @@ export function ticketMath(paise: number, plan: FeePlan, included: boolean) {
   const t = feeTerms(paise, 1, plan, included);
   const pct = (bps: number) => `${bps / 100}%`;
   const p = formatPrice(paise);
-  const fee = `${formatPrice(t.buyerFeePaise)} fee (${pct(t.buyerFeeBps)})`;
-  const cut = t.commissionPaise ? ` − ${formatPrice(t.commissionPaise)} to Orbit (${pct(t.commissionBps)})` : '';
+  // An included fee is carved out: it's b% of what's left, so the label names that base and the line adds up.
+  const of = included ? ` of ${formatPrice(paise - t.buyerFeePaise)}` : '';
+  const fee = `${formatPrice(t.buyerFeePaise)} fee (${pct(t.buyerFeeBps)}${of})`;
+  const cut = t.commissionPaise ? ` − ${formatPrice(t.commissionPaise)} to Orbit (${pct(t.commissionBps)}${of})` : '';
   const keep = paise - t.commissionPaise - (included ? t.buyerFeePaise : 0);
   return {
     buyers: formatPrice(t.amountPaise),
@@ -234,6 +243,13 @@ export function ticketMath(paise: number, plan: FeePlan, included: boolean) {
 }
 // A ticket type's row: "₹399 · 80 tickets", "Free".
 export const ticketRow = (t: { pricePaise: number; quantity: number | null }) => [priceLabel(t.pricePaise), t.quantity && `${t.quantity.toLocaleString('en-IN')} ${t.quantity === 1 ? 'ticket' : 'tickets'}`].filter(Boolean).join(' · ');
+// A ticket's POST body (`was` null), or its PATCH body: only what changed, so a renamed ticket keeps its price.
+export type TicketDraft = { name: string; pricePaise: number; quantity: number | null; perPersonLimit: number; note: string };
+export function ticketBody(d: TicketDraft, was: { name: string; pricePaise: number; quantity: number | null; perPersonLimit: number; note: string | null } | null) {
+  const all: Record<string, unknown> = { name: d.name.trim(), pricePaise: d.pricePaise, quantity: d.quantity, perPersonLimit: d.perPersonLimit, note: d.note.trim() || null };
+  if (!was) return all;
+  return Object.fromEntries(Object.entries(all).filter(([k, v]) => v !== was[k as keyof typeof was]));
+}
 // "How many" as typed: blank is no limit (null), else 1 to 1,00,000; NaN when it isn't one, so Add stays off.
 export const quantityOf = (t: string) => {
   const v = t.trim().replace(/,/g, '');
