@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { admitTotal, afterFail, bump, fresh, fromScan, inLine, left, refused, scanFailed, stateLine, tooLong } from './door.ts';
+import { admitTotal, afterFail, bump, cardText, countLine, fresh, fromScan, inLine, left, noSignal, refused, rowLine, scanFailed, stateLine, toneOf, tooLong } from './door.ts';
 
 const g = (quantity: number, admitted: number, name: string | null = 'Meera Pillai') => ({ id: 'b1', name, quantity, admitted, checkedInAt: admitted ? '2026-11-26T13:42:00Z' : null });
 
@@ -59,4 +59,42 @@ test('a failed admit or undo: changed asks again, a refusal shows, anything else
   assert.deepEqual(afterFail({ error: 'offline', message: 'x' }, 'admit'), { retry: 'Couldn’t let them in. Try again.' });
   assert.deepEqual(afterFail({ error: 'hostClosed', message: 'x' }, 'undo'), { retry: 'Couldn’t undo. Try again.' });
   assert.deepEqual(afterFail({ error: 'server', message: 'x' }, 'admit'), { retry: 'Couldn’t let them in. Try again.' });
+});
+
+test('each answer has its colour: Lilac in, amber already, early and no signal, red refused', () => {
+  assert.equal(toneOf(fromScan({ result: 'in', guest: g(1, 1) })), 'in');
+  assert.equal(toneOf(fromScan({ result: 'ask', guest: g(4, 0) })), 'in');
+  assert.equal(toneOf(fromScan({ result: 'already', guest: g(1, 1), by: null })), 'amber');
+  assert.equal(toneOf(refused('early', 'x')), 'amber');
+  assert.equal(toneOf(scanFailed({ error: 'offline', message: 'x' })), 'amber');
+  assert.equal(toneOf(scanFailed({ error: 'server', message: 'x' })), 'amber');
+  for (const r of ['unknown', 'wrongEvent', 'cancelled', 'ended', 'hostClosed']) assert.equal(toneOf(refused(r, 'x')), 'red');
+  assert.equal(toneOf(scanFailed({ error: 'invalid', message: 'x' })), 'red');
+});
+
+test('a failed scan keeps an amber card to scan again; a failed Let in keeps its card', () => {
+  const s = scanFailed({ error: 'offline', message: 'Can’t reach Orbit.' });
+  assert.deepEqual(cardText(s, String), { word: 'Couldn’t check this ticket', line: 'No signal. Scan again once it’s back.' });
+  assert.equal((s as { retry?: boolean }).retry, true);
+  assert.equal((scanFailed({ error: 'server', message: 'Something went wrong.' }) as { message: string }).message, 'Something went wrong.');
+  assert.ok('retry' in afterFail({ error: 'offline', message: 'x' }, 'admit'));
+  assert.ok(noSignal({ error: 'offline' }));
+  assert.ok(!noSignal({ error: 'server' }));
+});
+
+test('the head: in of booked, and No signal while the last request failed', () => {
+  assert.equal(countLine({ booked: 33, in: 20 }, false), '20 of 33 in');
+  assert.equal(countLine({ booked: 33, in: 20 }, true), '20 of 33 in · No signal');
+  assert.equal(countLine(null, true), 'No signal');
+  assert.equal(countLine(null, false), '');
+});
+
+test('card words as the Scan board has them', () => {
+  assert.deepEqual(cardText(fromScan({ result: 'in', guest: g(1, 1) }), String), { word: 'Meera is in', line: 'Meera Pillai · 1 ticket' });
+  assert.deepEqual(cardText({ kind: 'in', guest: g(4, 3), before: 0 }, String), { word: 'Meera + 2 · 3 of 4 in', line: 'Meera Pillai' });
+  assert.deepEqual(cardText(fresh(g(4, 0)), String), { word: 'How many are here?', line: 'Meera Pillai · 4 tickets, none in yet' });
+  assert.equal(cardText(fresh(g(4, 2), true), String).line, 'Meera Pillai · 4 tickets, 2 in · changed at another door');
+  assert.equal(cardText({ kind: 'already', guest: g(1, 1), by: 'Riya Shah' }, () => '8:12 PM').line, 'Meera Pillai · in at 8:12 PM, by Riya Shah');
+  assert.equal(rowLine(g(4, 2)), '4 tickets · 2 of 4 in');
+  assert.equal(rowLine(g(1, 0)), '1 ticket · Not in yet');
 });
