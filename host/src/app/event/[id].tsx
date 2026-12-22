@@ -1,141 +1,333 @@
-// An event's messages to its ticket holders, from Messages on its card in Events (notifications PR 10): Announce (the
-// text, who it goes to, Send, how many are left of today's 3), what was sent, and the switches for the three automatic
-// messages. Pushed over the tabs with the Inbox's back circle. From GET /events/:id/announcements; Send is POST, a
-// switch is PUT /events/:id/auto-messages.
-// ponytail: "Only those not checked in" reaches everyone until the door records check-ins (Crew slice).
-import { ANNOUNCEMENTS_A_DAY, type Announcement, type AutoMessages, type EventAnnouncements } from '@orbit/contract';
-import { DARK_TINT, Glass } from '@orbit/mobile/glass';
+// An event's page in the new look (EVENT5, plan NB31; boards Event and EventMore in
+// docs/context/artifacts/event-partner-canvas, approved 23 Dec 2026), from a row or Tonight's title in Events. Top down:
+// - Back, the title, Edit (src/app/edit.tsx) and the menu: View page (heyorbit.in in the phone's browser), Share, and
+//   Cancel event (src/app/cancel.tsx) while it's published and not ended;
+// - the tickets sold, with what sold today, "Sold of 120 · Filling fast" and the bar; when, at what time and where;
+// - a pill for the refund asks that are the host's to answer;
+// - Sold a day (the last 14), Tickets per type, then Money (the Money tab) and Messages (src/app/messages.tsx).
+// From GET /events/:id, /events/:id/stats and /events/:id/tickets, /hosts/:id/money (this event's entry),
+// /hosts/:id/refund-requests?event= and /events/:id/announcements.
+// ponytail: the refund pill opens nothing until EVENT11's refund sheet.
+import { type EventAnnouncements, type EventStats, type HostEventMoney, indiaDay, type RefundAsk, type TeamEvent, type TicketType } from '@orbit/contract';
+import { Bars } from '@orbit/mobile/charts';
+import { clock, dayLabel, plural, rupeesWhole, whole } from '@orbit/mobile/format';
+import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
-import { color, figures, font, space } from '@orbit/mobile/theme';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Figures, GraphCard, Header, layout, Section, styles as ui } from '@orbit/mobile/parts';
+import { Failed, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
+import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { Image, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle } from 'react-native-svg';
 
-import { timeLabel } from '../../launch/inbox';
-import { dayLabel, istDate } from '../../launch/money';
-import { Card, Note, nums, Row, Section, Wide, styles as ui } from '../../launch/ui';
+import { useHostMoney } from '../../hostMoney';
+import { canCancel, capacityOf, factsLine, hostRefunds, soldLine, soldOf, ticketRow } from '../../launch/cancel';
+import { istDate } from '../../launch/money';
 import { api } from '../../session';
 
-const BACK = require('../../../assets/tabs/chevron.png');
-// A 404 here means the seat is no longer Admin's (Crew reads only).
-const say = (r: { status: number; error: { message: string } }) => (r.status === 404 ? 'Only event admins can send messages.' : r.error.message);
+const CHEVRON = require('../../../assets/tabs/chevron.png');
+const WEB = 'https://heyorbit.in';
 const back = () => (router.canGoBack() ? router.back() : router.replace('/events'));
-const SWITCHES: { key: keyof AutoMessages; label: string; note: string }[] = [
-  { key: 'tomorrow', label: 'A day before', note: 'When and where, the day before' },
-  { key: 'startingSoon', label: 'An hour before', note: 'Starting soon' },
-  { key: 'thanks', label: 'After it ends', note: 'Thanks for coming' },
-];
 
-export default function EventMessages() {
+export default function EventPage() {
   const insets = useSafeAreaInsets();
-  const { id, title } = useLocalSearchParams<{ id: string; title?: string }>();
-  const load = useLoad<EventAnnouncements>(id ? `announcements|${id}` : null, () => api.authed<EventAnnouncements>('GET', `/events/${id}/announcements`));
-  const [text, setText] = useState('');
-  const [notIn, setNotIn] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [auto, setAuto] = useState<AutoMessages | null>(null); // shown at once, back as it was on a refusal
-  const flips = useRef(0); // only the latest switch's answer lands
-  const left = load.data?.left ?? ANNOUNCEMENTS_A_DAY;
-  const switches = auto ?? load.data?.autoMessages;
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const [retrying, setRetrying] = useState(false); // Try again, until the event and its stats answer: the skeleton shows
+  const answered = <T,>(r: T) => (setRetrying(false), r);
+  const event = useLoad<TeamEvent>(id ? `event|${id}` : null, () => api.authed<TeamEvent>('GET', `/events/${id}`).then(answered));
+  const stats = useLoad<EventStats>(id ? `eventStats|${id}` : null, () => api.authed<EventStats>('GET', `/events/${id}/stats`).then(answered));
+  const tickets = useLoad<TicketType[]>(id ? `tickets|${id}` : null, () => api.authed<TicketType[]>('GET', `/events/${id}/tickets`));
+  const notes = useLoad<EventAnnouncements>(id ? `announcements|${id}` : null, () => api.authed<EventAnnouncements>('GET', `/events/${id}/announcements`));
+  const e = event.data;
+  const hostId = e?.hostId;
+  const asks = useLoad<RefundAsk[]>(hostId ? `asks|${hostId}|${id}` : null, () => api.authed<RefundAsk[]>('GET', `/hosts/${hostId}/refund-requests?event=${id}`));
+  const money = useHostMoney(hostId); // read again on focus by itself
+  const [menu, setMenu] = useState(false);
 
-  const send = async () => {
-    setBusy(true);
-    setError(null);
-    const r = await api.authed<Announcement>('POST', `/events/${id}/announcements`, { text, audience: notIn ? 'notCheckedIn' : 'everyone' });
-    setBusy(false);
-    if (!r.ok) return setError(say(r));
-    setText('');
-    load.reload();
+  const all = [event, stats, tickets, notes, asks];
+  const reloadAll = () => {
+    for (const l of all) l.reload();
+    money.reload();
   };
-  const flip = async (key: keyof AutoMessages, on: boolean) => {
-    const was = switches!;
-    const n = ++flips.current;
-    setAuto({ ...was, [key]: on });
-    const r = await api.authed<AutoMessages>('PUT', `/events/${id}/auto-messages`, { [key]: on });
-    if (n !== flips.current) return;
-    setAuto(r.ok ? r.data : was);
-    if (!r.ok) setError(say(r));
+  // Back from Edit, Cancel or Messages, what changed shows; the first view is the load itself.
+  const seen = useRef(false);
+  const again = useRef(reloadAll);
+  again.current = reloadAll;
+  useFocusEffect(
+    useCallback(() => {
+      if (seen.current) again.current();
+      seen.current = true;
+    }, []),
+  );
+
+  const now = Date.now();
+  const st = stats.data;
+  const broken = [...all, money].filter((l) => l.error);
+  const offline = broken.some((l) => l.status === 0);
+  const oldest = broken.reduce<Date | null>((at, l) => (l.asOf && (!at || l.asOf < at) ? l.asOf : at), null);
+  const retry = () => {
+    setRetrying(true);
+    reloadAll();
   };
+  const link = e ? `${WEB}/event/${e.slug}` : WEB;
 
   return (
     <View style={ui.page}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 4, paddingBottom: insets.bottom + space.big }} keyboardShouldPersistTaps="handled">
-        <View style={styles.bar}>
-          <Pressable onPress={back} accessibilityRole="button" accessibilityLabel="Back" hitSlop={4} style={({ pressed }) => pressed && ui.pressed}>
-            <Glass tint={DARK_TINT} style={styles.backCircle}>
-              <Image source={BACK} style={styles.backMark} />
-            </Glass>
-          </Pressable>
-        </View>
-        <Text style={ui.pageTitle} accessibilityRole="header">
-          Messages
-        </Text>
-        {title ? <Note>{title}</Note> : null}
-        {load.error && <Note>{load.error.message}</Note>}
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + space.big }}>
+        <Header
+          title={e?.title ?? ''}
+          onBack={back}
+          right={
+            e && (
+              <>
+                <Pressable onPress={() => router.push({ pathname: '/edit', params: { id: e.id } })} accessibilityRole="button" style={({ pressed }) => pressed && ui.pressed}>
+                  <Glass style={s.edit}>
+                    <Text style={s.buttonText}>Edit</Text>
+                  </Glass>
+                </Pressable>
+                <Pressable onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel="More" style={({ pressed }) => pressed && ui.pressed}>
+                  <Glass style={s.round}>
+                    <Svg width={18} height={18} viewBox="0 0 18 18">
+                      {[3.5, 9, 14.5].map((cx) => (
+                        <Circle key={cx} cx={cx} cy={9} r={1.6} fill={color.text} />
+                      ))}
+                    </Svg>
+                  </Glass>
+                </Pressable>
+              </>
+            )
+          }
+        />
 
-        <Section title="Announce" />
-        <Card>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            placeholder="Doors open at 7. Bring your ID."
-            placeholderTextColor={color.secondary}
-            selectionColor={color.accent}
-            multiline
-            maxLength={500}
-            accessibilityLabel="Announcement"
-            style={styles.input}
-          />
-          <Row label="Only those not checked in" right={<Switch value={notIn} onValueChange={setNotIn} accessibilityLabel="Only those not checked in" />} />
-        </Card>
-        <View style={styles.send}>
-          <Wide label={busy ? 'Sending…' : 'Send to ticket holders'} onPress={send} disabled={busy || !text.trim() || left === 0} />
-        </View>
-        <Note live={!!error}>{error ?? (left === 0 ? nums('That’s all 3 for today. More tomorrow.') : <><Text style={figures}>{left}</Text> of <Text style={figures}>{ANNOUNCEMENTS_A_DAY}</Text> left today. Each goes by push and inbox.</>)}</Note>
-
-        {switches && (
+        {!retrying && ((!e && event.error) || (!st && stats.error)) ? (
+          <Failed title="Couldn’t load this event" onRetry={retry} />
+        ) : !e || !st || retrying ? (
+          <Skeletons />
+        ) : (
           <>
-            <Section title="Automatic messages" />
-            <Card>
-              {SWITCHES.map((s) => (
-                <Row key={s.key} label={s.label} note={s.note} right={<Switch value={switches[s.key]} onValueChange={(on) => void flip(s.key, on)} accessibilityLabel={s.label} />} />
-              ))}
-            </Card>
-          </>
-        )}
-
-        {!!load.data?.items.length && (
-          <>
-            <Section title="Sent" />
-            <View style={styles.sent}>
-              {load.data.items.map((a) => (
-                <Card key={a.id}>
-                  <Text style={styles.text}>{a.text}</Text>
-                  <Text style={styles.meta}>
-                    <Text style={figures}>{`${dayLabel(istDate(Date.parse(a.createdAt)))} · ${timeLabel(a.createdAt)}`}</Text>
-                    {` · ${a.audience === 'everyone' ? 'Everyone' : 'Not checked in'} · `}
-                    <Text style={figures}>{a.reached}</Text>
-                    {' reached'}
-                  </Text>
-                </Card>
-              ))}
-            </View>
+            {broken.length > 0 && (offline ? <NoSignal asOf={oldest} /> : <Failed title="Couldn’t load this event" line={oldest ? `As of ${clock(oldest)}` : ''} onRetry={retry} />)}
+            <Body e={e} st={st} tickets={tickets.data ?? []} asks={asks.data} entry={money.data?.events.find((m) => m.eventId === e.id)} notes={notes.data} now={now} />
           </>
         )}
       </ScrollView>
+
+      {e && (
+        <Modal visible={menu} transparent animationType="fade" onRequestClose={() => setMenu(false)}>
+          <Pressable style={s.shade} onPress={() => setMenu(false)} accessibilityRole="button" accessibilityLabel="Close menu" />
+          <Glass style={[s.menu, { top: insets.top + 12 + 52 }]}>
+            <View accessibilityRole="menu" accessibilityLabel={`More for ${e.title}`}>
+              <Item label="View page" onPress={() => (setMenu(false), void Linking.openURL(link).catch(() => {}))} />
+              <Item label="Share" onPress={() => (setMenu(false), void Share.share({ message: `${e.title} ${link}` }).catch(() => {}))} />
+              {canCancel(true, e, now) && (
+                <>
+                  <View style={s.menuLine} />
+                  <Item label="Cancel event" onPress={() => (setMenu(false), router.push({ pathname: '/cancel', params: { id: e.id, title: e.title } }))} />
+                </>
+              )}
+            </View>
+          </Glass>
+        </Modal>
+      )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  bar: { height: 48, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center' },
-  backCircle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  backMark: { width: 18, height: 18, tintColor: color.text, transform: [{ scaleX: -1 }] },
-  input: { minHeight: 96, fontFamily: font.text, fontSize: 15, lineHeight: 20, color: color.text, textAlignVertical: 'top' },
-  send: { marginTop: space.big, marginHorizontal: 20 },
-  sent: { gap: space.small },
-  text: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
-  meta: { marginTop: 4, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+function Item({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="menuitem" style={({ pressed }) => [s.item, pressed && s.itemOn]}>
+      <Text style={s.itemText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Body({
+  e,
+  st,
+  tickets,
+  asks,
+  entry,
+  notes,
+  now,
+}: {
+  e: TeamEvent;
+  st: EventStats;
+  tickets: TicketType[];
+  asks: RefundAsk[] | null;
+  entry: HostEventMoney | undefined;
+  notes: EventAnnouncements | null;
+  now: number;
+}) {
+  const sold = soldOf(st.types);
+  const cap = capacityOf(st.types);
+  const last = st.days[st.days.length - 1];
+  const today = last && last.day === istDate(now) ? last.tickets : 0;
+  const days = st.days.slice(-14).map((d) => ({ day: d.day, count: d.tickets }));
+  const refunds = asks ? hostRefunds(asks) : 0;
+  const price = new Map(tickets.map((t) => [t.id, t.pricePaise]));
+  const facts = factsLine(e);
+  const opens = entry?.opensAt && Date.parse(entry.opensAt) > now ? entry.opensAt : null;
+  const moneySub = entry ? `${rupeesWhole(entry.earningsPaise)} earned${opens ? ` · payout opens ${indiaDay(opens)}` : ''}` : '';
+  const on = notes ? Object.values(notes.autoMessages).filter(Boolean).length : 0;
+  const messagesSub = notes ? `${on} automatic on · ${notes.items.length} sent` : '';
+
+  return (
+    <>
+      <View style={s.hero}>
+        <View style={s.heroTop}>
+          <Text style={s.big}>{whole(sold)}</Text>
+          {today > 0 && (
+            <View style={s.today}>
+              <Text style={s.todayText}>{`+${today} today`}</Text>
+            </View>
+          )}
+        </View>
+        <Text style={s.sub}>
+          <Figures>{soldLine(e, st.types, tickets, now)}</Figures>
+        </Text>
+        {cap !== null && cap > 0 && (
+          <View style={s.track} accessible accessibilityRole="image" accessibilityLabel={`${sold} of ${cap} sold`}>
+            <View style={[s.fill, { width: `${Math.min(100, (sold / cap) * 100)}%` }]} />
+          </View>
+        )}
+      </View>
+      {!!facts && (
+        <Text style={s.facts}>
+          <Figures>{facts}</Figures>
+        </Text>
+      )}
+      {refunds > 0 && (
+        <View style={s.pills}>
+          <Glass style={s.pill}>
+            <Text style={s.pillCount}>{String(refunds)}</Text>
+            <Text style={s.pillText}>{plural(refunds, 'refund request')}</Text>
+          </Glass>
+        </View>
+      )}
+
+      {days.length > 0 && (
+        <View style={s.chart}>
+          <GraphCard>
+            <View style={s.chartHead}>
+              <Text style={s.chartTitle}>Sold a day</Text>
+              <Text style={s.sub}>
+                <Figures>{`${today} today`}</Figures>
+              </Text>
+            </View>
+            <Bars days={days} label={`Tickets sold a day since ${dayLabel(days[0]!.day)}, ${today} today`} />
+          </GraphCard>
+        </View>
+      )}
+
+      {st.types.length > 0 && (
+        <>
+          <Section title="Tickets" />
+          <View style={s.rows}>
+            {st.types.map((t) => {
+              const r = ticketRow(t, price.get(t.id));
+              return (
+                <View key={t.id} style={s.ticket} accessible accessibilityLabel={`${t.name}, ${r.price ? `${r.price}, ` : ''}${r.value}`}>
+                  <View style={s.rowText}>
+                    <Text style={s.rowTitle} numberOfLines={1}>
+                      {t.name}
+                    </Text>
+                    {!!r.price && (
+                      <Text style={s.sub} numberOfLines={1}>
+                        <Figures>{r.price}</Figures>
+                      </Text>
+                    )}
+                  </View>
+                  <View style={s.mini}>{r.share !== null && <View style={[s.fill, { width: `${r.share * 100}%` }]} />}</View>
+                  <Text style={s.value}>{r.value}</Text>
+                </View>
+              );
+            })}
+          </View>
+        </>
+      )}
+
+      <View style={[s.rows, s.more]}>
+        <Opens title="Money" sub={moneySub} onPress={() => router.navigate('/earnings')} />
+        <Opens title="Messages" sub={messagesSub} onPress={() => router.push({ pathname: '/messages', params: { id: e.id, title: e.title } })} />
+      </View>
+    </>
+  );
+}
+
+// A row that opens a page: its title, its line in figures, and a >.
+function Opens({ title, sub, onPress }: { title: string; sub: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={sub ? `${title}, ${sub}` : title} style={({ pressed }) => [s.row, pressed && ui.pressed]}>
+      <View style={s.rowText}>
+        <Text style={s.rowTitle}>{title}</Text>
+        {!!sub && (
+          <Text style={s.sub} numberOfLines={1}>
+            <Figures>{sub}</Figures>
+          </Text>
+        )}
+      </View>
+      <Image source={CHEVRON} style={s.chevron} />
+    </Pressable>
+  );
+}
+
+// Loading: the number and its line, the chart, the ticket rows, as soft blocks.
+function Skeletons() {
+  return (
+    <Loading label="Loading this event" style={s.skeleton}>
+      <View style={s.skGap}>
+        <Skeleton width={96} height={52} />
+        <Skeleton width={160} height={14} />
+        <Skeleton width="100%" height={6} />
+        <Skeleton width={220} height={16} />
+      </View>
+      <Skeleton width="100%" height={196} />
+      {[140, 120, 160].map((w) => (
+        <View key={w} style={s.skGap}>
+          <Skeleton width={w} height={16} />
+          <Skeleton width={72} height={12} />
+        </View>
+      ))}
+    </Loading>
+  );
+}
+
+const s = StyleSheet.create({
+  edit: { height: 44, paddingHorizontal: 18, borderRadius: 22, justifyContent: 'center', overflow: 'hidden' },
+  round: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
+  buttonText: { fontFamily: font.label, fontSize: 14, color: color.text },
+  hero: { marginTop: layout.block, marginHorizontal: layout.side, gap: space.small },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  big: { ...figures, fontSize: 52, lineHeight: 52, letterSpacing: -1.5, color: color.text },
+  today: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: color.accent },
+  todayText: { ...figures, fontSize: 12, lineHeight: 16, color: color.onAccent },
+  sub: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  track: { marginTop: 4, height: 6, borderRadius: 3, backgroundColor: color.track, overflow: 'hidden' },
+  fill: { height: 6, borderRadius: 3, backgroundColor: color.accent },
+  facts: { marginTop: 16, marginHorizontal: layout.side, fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.text },
+  pills: { marginTop: 16, marginHorizontal: layout.side, flexDirection: 'row', gap: space.small },
+  pill: { height: 40, paddingHorizontal: 16, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' },
+  pillCount: { ...figures, fontSize: 14, color: color.text },
+  pillText: { fontFamily: font.text, fontSize: 14, color: color.text },
+  chart: { marginTop: layout.block, marginHorizontal: layout.side },
+  chartHead: { marginBottom: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  chartTitle: { fontFamily: font.title, fontSize: 16, lineHeight: 22, color: color.text },
+  rows: { gap: layout.block },
+  more: { marginTop: layout.section },
+  ticket: { paddingHorizontal: layout.side, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16 },
+  mini: { width: 72, height: 6, borderRadius: 3, backgroundColor: color.track, overflow: 'hidden' },
+  value: { ...figures, width: 80, textAlign: 'right', fontSize: 16, lineHeight: 22, color: color.text },
+  row: { paddingHorizontal: layout.side, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rowText: { flex: 1, minWidth: 0, gap: 2 },
+  rowTitle: { fontFamily: font.title, fontSize: 16, lineHeight: 22, color: color.text },
+  chevron: { width: 16, height: 16, tintColor: color.secondary },
+  shade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(8,8,10,0.45)' },
+  menu: { position: 'absolute', right: layout.side, width: 232, padding: 6, borderRadius: layout.corner, borderCurve: 'continuous', overflow: 'hidden' },
+  menuLine: { marginVertical: 4, marginHorizontal: 14, height: StyleSheet.hairlineWidth, backgroundColor: color.border },
+  item: { height: 48, paddingHorizontal: 14, borderRadius: 16, justifyContent: 'center' },
+  itemOn: { backgroundColor: stoneAt(0.08) },
+  itemText: { fontFamily: font.text, fontSize: 16, color: color.text },
+  skeleton: { marginTop: layout.block, marginHorizontal: layout.side, gap: layout.block },
+  skGap: { gap: space.small },
 });
