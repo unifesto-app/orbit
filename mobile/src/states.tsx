@@ -3,18 +3,29 @@
 // the page as last loaded; "Couldn’t load …" with Try again when there's nothing to show; and the amber line that keeps
 // a failed row in place. The words are the screen's.
 import { functional } from '@orbit/tokens';
-import { type ReactNode, useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
+import { AccessibilityInfo, Animated, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
 import { clock } from './format';
 import { Glass, useAccessibility } from './glass';
 import { Figures, layout } from './parts';
 import { color, font, radius, stoneAt } from './theme';
 
-/** One pulsing block, Stone at 8%, the size of what it stands for. Pulses 1 → 0.5 → 1 over 1.6s; still under Reduce Motion. */
+// Reduce Motion, read once by Loading for all its blocks.
+const Still = createContext(false);
+
+// iOS doesn't read a live region or an alert as it appears, so say it once, and again when the words change.
+function useSay(text: string) {
+  useEffect(() => {
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(text);
+  }, [text]);
+}
+
+/** One pulsing block, Stone at 8%, the size of what it stands for. Pulses 1 → 0.5 → 1 over 1.6s; still under Reduce Motion
+ * when inside Loading. */
 export function Skeleton({ width, height, round = false, style }: { width: ViewStyle['width']; height: number; round?: boolean; style?: ViewStyle }) {
-  const still = useAccessibility('reduceMotionChanged');
-  const fade = useRef(new Animated.Value(1)).current;
+  const still = useContext(Still);
+  const [fade] = useState(() => new Animated.Value(1));
   useEffect(() => {
     if (still) return;
     const half = (toValue: number) => Animated.timing(fade, { toValue, duration: 800, useNativeDriver: true });
@@ -30,15 +41,17 @@ export function Skeleton({ width, height, round = false, style }: { width: ViewS
 
 /** What's loading, read as one busy thing ("Loading today"); its Skeleton blocks and any headings go inside. */
 export function Loading({ label, children, style }: { label: string; children: ReactNode; style?: ViewStyle }) {
+  const still = useAccessibility('reduceMotionChanged');
   return (
     <View accessible accessibilityLabel={label} accessibilityState={{ busy: true }} style={style}>
-      {children}
+      <Still.Provider value={still}>{children}</Still.Provider>
     </View>
   );
 }
 
 // The board's nudge: an amber dot, a title and its line, and Try again when there's something to try.
 function Notice({ title, line, onRetry }: { title: string; line?: string; onRetry?: () => void }) {
+  useSay(line ? `${title}. ${line}` : title);
   return (
     <View style={s.notice}>
       <View style={s.dot} />
@@ -73,6 +86,7 @@ export function Failed({ title, line = 'Orbit didn’t answer.', onRetry }: { ti
 
 /** Under a row whose action didn't reach Orbit, which stays as it was: "Couldn’t check them in. Try again." */
 export function FailedLine({ children }: { children: string }) {
+  useSay(children);
   return (
     <Text style={s.amber} accessibilityRole="alert">
       {children}
