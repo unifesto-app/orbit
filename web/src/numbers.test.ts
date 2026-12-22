@@ -105,9 +105,9 @@ test("Home sets only words in Resolution; its numbers and prices are .num", () =
       assert.equal(n, null, `${file}: Resolution holds "${n}"; numbers, prices and dates are .num`);
     }
   }
-  // A CSS rule may set Resolution only on a res class, or on these words: a venue's named tile, the kinds line's ⏸ ▶
-  // and the monogram's initials.
-  const WORDS = new Set([".res", ".named > span", ".kinds .pause", ".mono > span"]);
+  // A CSS rule may set Resolution only on a res class, or on these words: a venue's named tile, the kinds line's and the
+  // hero pictures' ⏸ ▶, and the monogram's initials.
+  const WORDS = new Set([".res", ".named > span", ".kinds .pause", ".show .pause", ".mono > span"]);
   for (const file of files.filter((f) => f.endsWith(".css"))) {
     for (const [, selector] of readFileSync(file, "utf8").matchAll(/([^{};/]+)\{[^}]*--font-res/g)) {
       assert.ok(WORDS.has(selector.replace(/\/\*[\s\S]*?\*\//g, "").trim()), `${file}: "${selector.trim()}" is in Resolution`);
@@ -124,10 +124,11 @@ test("Home sets only words in Resolution; its numbers and prices are .num", () =
   }
 });
 
-// The hero's phones and ticket are drawn from literal text: a digit there is in a .num element (plan call 10: in a mixed
-// line only the date, time, count or price). Titles are I12's, so "48-hour" stays in the title's face for now.
+// The hero, its live parts and the ticket are drawn from literal text: a digit there is in a .num element (plan call
+// 10: in a mixed line only the date, time, count or price). Titles are I12's, so "48-hour" stays in the title's face
+// for now.
 test("the hero's literal digits are .num", () => {
-  for (const place of ["./app/(home)/phones.tsx", "./app/(home)/ticket.tsx"]) {
+  for (const place of ["./app/(home)/hero.tsx", "./app/(home)/live.tsx", "./app/(home)/ticket.tsx"]) {
     const src = readFileSync(at(place), "utf8").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
     for (const m of src.matchAll(/<(\w+)((?:[^<>{}]|\{[^{}]*\})*)>([^<>{}]*\d[^<>{}]*)</g)) {
       const [, , attrs, text] = m;

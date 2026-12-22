@@ -1,7 +1,7 @@
 "use client";
 
 import { popularCities, searchCities } from "@orbit/contract";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { cityNamed } from "./(home)/explore/params";
 import s from "./city.module.css";
 import { Icon } from "./icons";
@@ -44,6 +44,7 @@ export function CityPicker({ city, onPick, shutOn, className, children }: { city
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
+  const title = useId(); // Home has two pickers (the hero, the week)
   const pressed = useRef(false); // the press began on the backdrop, not in the sheet (a text selection can end outside it)
 
   useEffect(() => dialog.current?.close(), [shutOn]);
@@ -78,14 +79,14 @@ export function CityPicker({ city, onPick, shutOn, className, children }: { city
       <dialog
         ref={dialog}
         className={s.dialog}
-        aria-labelledby="city-title"
+        aria-labelledby={title}
         onPointerDown={(e) => (pressed.current = e.target === e.currentTarget)}
         onClick={(e) => pressed.current && e.target === e.currentTarget && close()}
         onClose={() => setQ("")}
       >
         <div className={s.inner}>
           <div className={s.head}>
-            <h2 id="city-title">Choose a city</h2>
+            <h2 id={title}>Choose a city</h2>
             <button type="button" className={`button ${s.close}`} aria-label="Close" onClick={close}>
               <Icon name="close" size={18} />
             </button>
