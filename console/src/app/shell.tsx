@@ -54,10 +54,15 @@ function Nav({ account }: { account: Promise<Account> }) {
           const count = item.href === "/inbox" ? badge(unread) : null;
           return (
             <li key={item.href}>
-              <Link href={item.href} className={styles.pill} aria-current={isActive(item, path) ? "page" : undefined}>
+              <Link
+                href={item.href}
+                className={styles.pill}
+                aria-current={isActive(item, path) ? "page" : undefined}
+                aria-label={count ? `${item.label}, ${unread} unread` : undefined}
+              >
                 {item.label}
                 {count && (
-                  <span className={`num ${styles.count}`} aria-label={`${unread} unread`}>
+                  <span className={`num ${styles.count}`} aria-hidden="true">
                     {count}
                   </span>
                 )}

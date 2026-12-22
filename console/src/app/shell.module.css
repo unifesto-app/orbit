@@ -199,6 +199,7 @@
   background: var(--orbit-accent);
   color: var(--orbit-on-accent);
   font-size: 12px;
+  font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -297,8 +298,9 @@
     min-width: 0;
     flex-direction: row;
     gap: 8px;
-    margin: 0 -16px;
-    padding: 0 16px;
+    /* 4px above and below, taken back by the margin, so the scroll box doesn't clip the focus ring. */
+    margin: -4px -16px;
+    padding: 4px 16px;
     overflow-x: auto;
     scrollbar-width: none;
   }

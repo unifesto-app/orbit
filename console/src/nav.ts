@@ -22,10 +22,14 @@ export const roleLine = (t: Team) => {
 };
 
 // The host the Console opens on: the first Admin seat, else the first Desk seat, else the first, in /me's order.
-export const defaultHost = (teams: Team[]) => teams.find((t) => t.owner || t.admin) ?? teams.find((t) => t.desk) ?? teams[0] ?? null;
+export const defaultHost = (teams: Team[]) =>
+  teams.find((t) => seatOf(t) === "admin") ?? teams.find((t) => seatOf(t) === "desk") ?? teams[0] ?? null;
 
-// A venue's or a Desk's first page is Today; everyone else's is Home.
-export const homeLabel = (t: Team) => (isVenue(t) || seatOf(t) === "desk" ? "Today" : "Home");
+// A venue Admin's or a Desk's first page is Today; everyone else's is Home.
+export const homeLabel = (t: Team) => {
+  const seat = seatOf(t);
+  return seat === "desk" || (isVenue(t) && seat === "admin") ? "Today" : "Home";
+};
 
 const inbox: NavItem = { label: "Inbox", href: "/inbox" };
 

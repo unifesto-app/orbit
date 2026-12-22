@@ -168,7 +168,6 @@
   /* Backgrounds */
   --color-background-layout-main: var(--color-neutral-1000);
   --color-background-layout-panel-content: var(--color-neutral-1000);
-  --color-background-layout-toolbar: var(--color-neutral-1000);
   --color-background-container-content: var(--color-neutral-950);
   --color-background-container-header: var(--color-neutral-950);
   --color-background-table-header: var(--color-neutral-950);
@@ -248,7 +247,6 @@
   --color-text-button-primary-default: var(--color-neutral-950);
   --color-text-button-primary-disabled: var(--color-neutral-500);
 
-  --color-text-breadcrumb-current: var(--color-neutral-250);
   --color-text-side-navigation-item-default: var(--color-neutral-400);
   --color-text-side-navigation-item-active: var(--color-primary-300);
   --color-text-dropdown-item-default: var(--color-neutral-300);

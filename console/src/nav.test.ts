@@ -28,6 +28,9 @@ test("navFor: built pages only, a host's first page under its id", () => {
   assert.deepEqual(nav(venue), ["Today /v1", "Inbox /inbox"]);
   assert.deepEqual(nav(desk), ["Today /v1", "Inbox /inbox"]);
   assert.deepEqual(nav(lead), ["Home /j1", "Inbox /inbox"]);
+  assert.deepEqual(nav(team({ kind: "venue", eventRoles: { e1: "crew" } })), ["Home /h1", "Inbox /inbox"]);
+  assert.deepEqual(nav(team({ kind: "venue", eventRoles: { e1: "lead" } })), ["Home /h1", "Inbox /inbox"]);
+  assert.deepEqual(nav(team({ desk: true })), ["Today /h1", "Inbox /inbox"]);
   assert.deepEqual(nav(null), ["Home /", "Inbox /inbox"]);
 });
 
@@ -39,6 +42,7 @@ test("isActive: Home only at its own address, Inbox under its own", () => {
   assert.equal(isActive(inbox, "/inbox"), true);
   assert.equal(isActive(inbox, "/inbox/x"), true);
   assert.equal(isActive(inbox, "/h1"), false);
+  assert.equal(isActive(inbox, "/inboxes"), false);
   assert.equal(isActive(navFor(null)[0], "/"), true);
   assert.equal(isActive(navFor(null)[0], "/inbox"), false);
 });
@@ -54,6 +58,8 @@ test("roleLine: one line per seat", () => {
 
 test("defaultHost: an Admin seat wins over an earlier one, then Desk, then the first", () => {
   assert.equal(defaultHost([crew, desk, admin]), admin);
+  const owner = team({ hostId: "o1", owner: true });
+  assert.equal(defaultHost([crew, owner]), owner);
   assert.equal(defaultHost([crew, desk]), desk);
   assert.equal(defaultHost([crew, lead]), crew);
   assert.equal(defaultHost([]), null);
