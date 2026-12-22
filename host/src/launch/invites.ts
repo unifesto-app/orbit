@@ -13,14 +13,19 @@ export function useInvites() {
   const invites = useLoad<Invite[]>(me ? `invites|${me.id}` : null, () => api.authed<Invite[]>('GET', '/me/invites'));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // True once the API took it.
   async function accept(i: Invite) {
     setBusy(i.id);
     setError(null);
     const r = await api.authed('POST', `/invites/${i.id}/accept`);
     setBusy(null);
-    if (!r.ok) return setError(r.error.message);
+    if (!r.ok) {
+      setError(r.error.message);
+      return false;
+    }
     invites.reload();
     void refreshMe();
+    return true;
   }
   return { invites, busy, error, accept };
 }
