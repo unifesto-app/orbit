@@ -1,51 +1,41 @@
-// Host, Orbit Launch's third tab (route `team`). Host take 1, approved 22 Nov 2026
-// (https://claude.ai/artifact/BwnBQDW2N2hpihmrSSTnsg), from the Hosts flow doc (Becoming a host, Host profile and
-// settings, Team and roles):
-// - the host as people see it: logo, name with the verified tick or Unverified, kind and city, followers; Edit host
-//   (src/app/host.tsx, PATCH /hosts/:id) while it's live or paused;
-// - Finish your page: only what's missing that the app can add (the about), gone once done;
-// - Admins, the owner marked, and Admin roles still waiting; Add an Admin, by phone or email. A tap on another Admin
-//   removes them, on an invite withdraws it (or confirms it, once accepted, for whoever sent it);
-// - Status (launch/status.tsx, shared with Play Partner's Venue tab): live, paused, suspended or archived; Pause,
-//   Archive, Resume and Restore for the owner alone (POST /hosts/:id/<action>);
-// - You: your account (src/app/account.tsx: ways in, Delete account), help, the web Console, and Sign out.
-// From GET /hosts/:id (HostPage) and GET /hosts/:id/team; POST /hosts/:id/team invites, DELETE …/team/:seat removes or
-// withdraws, POST …/team/:seat/confirm confirms (plan F31, L3).
-// ponytail: Event teams (Event leads and Crew per event) stay hidden until the Crew slice (H3.3). Hidden till their APIs
-// come: Share page and View (no host pages on the web), Get verified's Ask Orbit to verify (no route), and the logo and
-// banner (no upload route for hosts). An invite's age shows once the team route sends when it went.
-import { HOST_KINDS, type HostEvents, type HostPage, type Me } from '@orbit/contract';
-import { markOf } from '@orbit/mobile/mark';
+// Host, Event Partner's third tab (route `team`), in the new look (EVENT8a, plan NB31; board
+// docs/context/artifacts/event-partner-canvas/Host.dc.html, approved 23 Dec 2026):
+// - Followers and Saves, each with what's new this week (GET /hosts/:id/stats);
+// - Finish your page while the editor (app/host.tsx) has something to add (hostTab.ts's `missing`);
+// - Host page: Name, logo and about and City open the editor, Kind shows (locked), Agreement opens app/agreement.tsx, and
+//   Status opens the owner's moves (team.ts's statusMoves: POST /hosts/:id/<action>);
+// - Team: you, the other Admins and invites (hostTab.ts's teamRows), and Add an Admin (POST /hosts/:id/team). A tap on
+//   a row shows what it can do; a second tap on that does it (DELETE …/team/:seat, POST …/team/:seat/confirm);
+// - Invites to this account from other hosts, when there are any (useInvites);
+// - You: Account, Notifications and Help, then Sign out and the app's version.
+// ponytail: Share page, the logo and Event teams wait for their APIs (no upload route; Crew slice H3.3), as before.
+import { HOST_KINDS, type HostAgreement, type HostPage, type HostStats, type Me } from '@orbit/contract';
+import { whole } from '@orbit/mobile/format';
 import { useLoad } from '@orbit/mobile/load';
-import { showPhone } from '@orbit/mobile/signin';
+import { Card, Field, Figures, PagePill, Pill, Section, Stat, layout, styles as ui } from '@orbit/mobile/parts';
+import { Failed, FailedLine, Loading, Skeleton } from '@orbit/mobile/states';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
-import { color, figures, font, space } from '@orbit/mobile/theme';
+import { color, font, space } from '@orbit/mobile/theme';
+import * as Application from 'expo-application';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
-import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
+import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { type Host as HostOf, useHost } from '../../launch/host';
+import { ACT_WORD, type Host as HostOf, STATUS_WORD, type TeamAct, type TeamList, agreementWord, missing, newPill, teamRows, useHost } from '../../launch/host';
 import { useInvites } from '../../launch/invites';
-import { HostStatus } from '../../launch/status';
-import { spokenContact } from '../../launch/team';
-import { AgreementBanner } from '../agreement';
-import { Card, Field, Glow, HostHead, Monogram, Note, PERSON_INDENT, Person, Pill, Row, Section, Tag, Verified, styles as ui } from '../../launch/ui';
+import { type StatusAction, statusMoves, statusNote } from '../../launch/team';
+import { Glow, HostHead } from '../../launch/ui';
 import { api, refreshMe, signOut, useSession } from '../../session';
 
-// GET /hosts/:id/team, as api/src/roles/routes.ts sends it.
-type Member = { id: string; userId: string | null; name: string | null; role: 'admin' | 'crew'; owner: boolean };
-type Invite = { id: string; contact: string; accepted: boolean; acceptedBy: string | null; addedBy: string };
-type TeamList = { members: Member[]; invites: Invite[] };
-
-const followers = (n: number) => <><Text style={figures}>{n.toLocaleString('en-IN')}</Text>{` follower${n === 1 ? '' : 's'}`}</>;
+const CHEVRON = require('../../../assets/tabs/chevron.png');
 const kindOf = (k: string) => HOST_KINDS[k as keyof typeof HOST_KINDS] ?? k;
-const shownContact = (c: string) => (/^\+91\d{10}$/.test(c) ? showPhone(c) : c);
+type Done = { ok: true } | { ok: false; error: { message: string } };
 
 export default function Host() {
   const host = useHost();
   const me = useSession()?.me;
-  // Keyed by host: switching host starts the tab afresh (no half-typed invite or error from the last one).
+  // Keyed by host: switching host starts the tab afresh (no half-typed invite or armed row from the last one).
   return host && me ? <HostTab key={host.id} host={host} me={me} /> : null;
 }
 
@@ -55,223 +45,293 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
   const id = host.id;
   const page = useLoad<HostPage>(`host|${id}`, () => api.authed<HostPage>('GET', `/hosts/${id}`));
   const team = useLoad<TeamList>(`team|${id}`, () => api.authed<TeamList>('GET', `/hosts/${id}/team`));
-  const events = useLoad<HostEvents>(`events|${id}`, () => api.authed<HostEvents>('GET', `/hosts/${id}/events`));
+  const stats = useLoad<HostStats>(`stats|${id}`, () => api.authed<HostStats>('GET', `/hosts/${id}/stats`));
+  const agreement = useLoad<HostAgreement>(`agreement|${id}`, () => api.authed<HostAgreement>('GET', `/hosts/${id}/agreement`));
   const mine = useInvites(); // invites to this account, from any host
+  const [armed, setArmed] = useState<string | null>(null); // the row showing its second tap: a seat's id, or 'status'
   const [adding, setAdding] = useState(false);
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const waiting = mine.invites.data ?? [];
-  // Back from Edit host: the page read again (not on the first focus, which the load above covers).
+  const working = useRef(false); // a quick second tap doesn't post twice
+  const [teamError, setTeamError] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  // Back from the editor or from signing: read again (not on the first focus, which the loads above cover).
   const seen = useRef(false);
-  const reloadPage = page.reload;
+  const { reload: reloadPage } = page;
+  const { reload: reloadAgreement } = agreement;
   useFocusEffect(
     useCallback(() => {
-      if (seen.current) reloadPage();
+      if (seen.current) {
+        reloadPage();
+        reloadAgreement();
+      }
       seen.current = true;
-    }, [reloadPage]),
+    }, [reloadPage, reloadAgreement]),
   );
 
   const p = page.data;
-  const admins = (team.data?.members ?? []).filter((m) => m.role === 'admin');
-  const invites = team.data?.invites ?? [];
+  const s = stats.data;
   const owner = !!p?.owner;
-  const shown = p?.status === 'live' || p?.status === 'paused'; // a suspended or archived host is off Orbit
-  const publicPage = p?.visibility === 'public';
-  // Pausing or archiving waits while an event coming up has bookings (open refunds join this with the money API).
-  const wait = (events.data?.upcoming ?? []).some((e) => e.sold > 0);
-  const loadError = page.error ?? team.error;
+  const onOrbit = p?.status === 'live' || p?.status === 'paused'; // a suspended or archived host can't be edited
+  const toFinish = p ? missing(p) : [];
+  const moves = p ? statusMoves(p.status, owner, false) : []; // the API says why when bookings or payouts are open
+  const note = p ? statusNote(p.status, owner, false) : undefined;
+  const arm = (key: string) => setArmed((a) => (a === key ? null : key));
 
-  // A write to the team, then the team read again; what went wrong shows under Admins.
-  async function write(run: () => Promise<{ ok: true } | { ok: false; error: { message: string } }>) {
+  // One write at a time; then what it changed is read again.
+  async function write(run: () => Promise<Done>, setError: (e: string | null) => void, after: () => void) {
+    if (working.current) return false;
+    working.current = true;
     setBusy(true);
     setError(null);
     const r = await run();
+    working.current = false;
     setBusy(false);
     if (!r.ok) setError(r.error.message);
-    team.reload();
+    else setArmed(null);
+    after();
     return r.ok;
   }
-  const end = (seat: string) => write(() => api.authed('DELETE', `/hosts/${host.id}/team/${seat}`));
+  const teamWrite = (run: () => Promise<Done>) => write(run, setTeamError, team.reload);
+  const doAct = (seat: string, act: TeamAct) =>
+    void teamWrite(() => (act === 'confirm' ? api.authed('POST', `/hosts/${id}/team/${seat}/confirm`) : api.authed('DELETE', `/hosts/${id}/team/${seat}`)));
   const invite = async () => {
-    if (await write(() => api.authed('POST', `/hosts/${host.id}/team`, { to: to.trim() }))) {
+    if (await teamWrite(() => api.authed('POST', `/hosts/${id}/team`, { to: to.trim() }))) {
       setTo('');
       setAdding(false);
     }
   };
-  const remove = (m: Member) =>
-    Alert.alert(`Remove ${m.name ?? 'this Admin'}?`, 'They stop being an Admin of this host.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => void end(m.id) },
-    ]);
-  const answer = (i: Invite) =>
-    Alert.alert(shownContact(i.contact), i.accepted ? `Accepted by ${i.acceptedBy ?? 'someone'}. Confirm it’s them to make them an Admin.` : 'Waiting for them to accept.', [
-      { text: 'Cancel', style: 'cancel' },
-      ...(i.accepted && i.addedBy === me.id ? [{ text: 'Confirm', onPress: () => void write(() => api.authed('POST', `/hosts/${host.id}/team/${i.id}/confirm`)) }] : []),
-      { text: 'Withdraw invite', style: 'destructive' as const, onPress: () => void end(i.id) },
-    ]);
+  const move = (action: StatusAction) =>
+    void write(() => api.authed('POST', `/hosts/${id}/${action}`), setStatusError, () => {
+      page.reload();
+      void refreshMe(); // an archived host leaves the switcher
+    });
   const reload = () => {
     page.reload();
     team.reload();
-    events.reload();
+    stats.reload();
+    agreement.reload();
     mine.invites.reload();
     void refreshMe(); // an Admin seat added or ended elsewhere
   };
 
-  return (
-    <View style={styles.page}>
+  const head = (
+    <>
       <Glow tint={host.bg} />
+      <HostHead host={host} />
+    </>
+  );
+  const top = { paddingTop: insets.top + 12, paddingBottom: insets.bottom + layout.section + 52 };
+
+  if (!p || !team.data) {
+    const error = page.error ?? team.error;
+    return (
+      <View style={ui.page}>
+        <View style={top}>
+          {head}
+          {error && !page.loading && !team.loading ? (
+            <Failed title="Couldn’t load your host" onRetry={reload} />
+          ) : (
+            <Loading label="Loading your host" style={st.loading}>
+              <View style={st.stats}>
+                <Skeleton width="60%" height={40} />
+                <Skeleton width="60%" height={40} />
+              </View>
+              {[0, 1, 2].map((i) => (
+                <View key={i} style={st.skelGroup}>
+                  <Skeleton width={120} height={22} />
+                  <Skeleton width="100%" height={156} />
+                </View>
+              ))}
+            </Loading>
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  const rows = teamRows(team.data, me.id);
+  const waiting = mine.invites.data ?? [];
+  const version = Application.nativeApplicationVersion;
+
+  return (
+    <View style={ui.page}>
       <ScrollView
-        contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + space.big }}
+        contentContainerStyle={top}
         onScroll={onScroll}
         scrollEventThrottle={16}
-        refreshControl={<RefreshControl refreshing={(page.loading && !!page.data) || (team.loading && !!team.data)} onRefresh={reload} tintColor={color.secondary} />}
+        refreshControl={<RefreshControl refreshing={page.loading || team.loading} onRefresh={reload} tintColor={color.secondary} />}
       >
-        <HostHead host={host} />
-        <AgreementBanner hostId={id} />
-        {loadError && <Note>{loadError.message}</Note>}
+        {head}
 
-        {p && (
-          <View style={[ui.card, styles.pageCard]}>
-            <View style={styles.headRow}>
-              <Monogram host={host} size={64} />
-              <View style={styles.headLines}>
-                {/* The tick stays beside the name, which wraps to two lines before it gives way. */}
-                <View style={styles.nameRow}>
-                  <Text style={styles.name} numberOfLines={2}>
-                    {p.name}
-                  </Text>
-                  {p.verified ? <Verified /> : <Tag text="Unverified" />}
-                </View>
-                <Text style={styles.meta}>{`${kindOf(p.kind)} · ${p.city}`}</Text>
-                <Text style={styles.meta}>{publicPage ? followers(p.followers) : 'Private: no public page'}</Text>
-              </View>
+        {s && (
+          <View style={st.stats}>
+            <View style={st.stat}>
+              <Stat value={whole(s.followers)} label="Followers" change={<New n={s.newFollowers} />} />
             </View>
-            {shown && (
-              <View style={styles.pills}>
-                <Pill label="Edit host" onPress={() => router.push('/host')} />
-              </View>
-            )}
+            <View style={st.stat}>
+              <Stat value={whole(s.saves)} label="Saves" change={<New n={s.newSaves} />} />
+            </View>
           </View>
         )}
 
-        {p && shown && !p.about && (
-          <>
-            <Section title="Finish your page" />
-            <Card>
-              <Row label="Say what you do" note="A few lines about you" onPress={() => router.push('/host')} />
-            </Card>
-          </>
+        {toFinish.length > 0 && (
+          <View style={st.pills}>
+            <PagePill label="Finish your page" onPress={() => router.push('/host')} />
+          </View>
         )}
 
-        {team.data && (
-          <>
-            <Section title="Admins" />
-            <Card indent={PERSON_INDENT}>
-              {admins.map((a) => {
-                const name = a.name ?? 'No name yet';
-                const initials = a.name ? markOf({ id: a.userId ?? a.id, name: a.name }).initials : undefined;
-                const role = a.owner ? 'Owner' : 'Admin';
-                return a.userId === me.id ? (
-                  <Row key={a.id} lead={<Person initials={initials} you />} label={`${name} (you)`} value={role} spoken={`${name}, you, ${role}`} />
-                ) : (
-                  <Row
-                    key={a.id}
-                    lead={<Person initials={initials} />}
-                    label={name}
-                    value={role}
-                    spoken={`${name}, ${role}`}
-                    onPress={a.owner || busy ? undefined : () => remove(a)}
-                  />
-                );
-              })}
-              {invites.map((i) => {
-                const note = i.accepted ? `Accepted by ${i.acceptedBy ?? 'someone'} · confirm it’s them` : 'Invited · not accepted yet';
-                return (
-                  <Row
-                    key={i.id}
-                    lead={<Person waiting />}
-                    label={shownContact(i.contact)}
-                    note={note}
-                    spoken={`${spokenContact(shownContact(i.contact))}. ${note}`}
-                    onPress={busy ? undefined : () => answer(i)}
-                  />
-                );
-              })}
-            </Card>
-            {adding ? (
-              <View style={styles.adding}>
-                <Field
-                  label="Their phone or email"
-                  value={to}
-                  onChangeText={setTo}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="email-address"
-                  autoFocus
-                  onSubmitEditing={() => void (to.trim() && !busy && invite())}
-                />
-                <View style={styles.pills}>
-                  <Pill label={busy ? 'Sending…' : 'Send invite'} dark onPress={to.trim() && !busy ? () => void invite() : undefined} />
-                  <Pill label="Cancel" onPress={() => setAdding(false)} />
-                </View>
-              </View>
-            ) : (
-              <View style={styles.add}>
-                <Pill label="Add an Admin" dark onPress={() => setAdding(true)} />
-              </View>
-            )}
-            {error && <Note>{error}</Note>}
-            <Note>Admins run everything here, the bank account too.</Note>
-          </>
+        <Section title="Host page" />
+        <Card>
+          <Line label="Name, logo and about" onPress={onOrbit ? () => router.push('/host') : undefined} />
+          <Line label="Kind" value={kindOf(p.kind)} />
+          <Line label="City" value={p.city} onPress={onOrbit ? () => router.push('/host') : undefined} />
+          <Line
+            label="Agreement"
+            value={agreement.data ? agreementWord(agreement.data) : undefined}
+            onPress={() => router.push({ pathname: '/agreement', params: { hostId: id } })}
+          />
+          <Line
+            label="Status"
+            value={STATUS_WORD[p.status]}
+            onPress={moves.length > 0 && !busy ? () => arm('status') : undefined}
+            right={
+              armed === 'status' &&
+              moves.map((m) => <Pill key={m.action} label={m.label.split(' ')[0]!} onPress={busy ? undefined : () => move(m.action)} spoken={m.label} />)
+            }
+          />
+        </Card>
+        {statusError && <Under><FailedLine>{statusError}</FailedLine></Under>}
+        {note && (armed === 'status' || p.status === 'suspended') && <Text style={ui.note}>{note}</Text>}
+
+        <Section title="Team" />
+        <Card>
+          {rows.map((r) => (
+            <Line
+              key={r.id}
+              label={r.label}
+              value={r.value}
+              onPress={r.acts.length > 0 && !busy ? () => arm(r.id) : undefined}
+              right={
+                armed === r.id && r.acts.map((a) => <Pill key={a} label={ACT_WORD[a]} onPress={busy ? undefined : () => doAct(r.id, a)} spoken={`${ACT_WORD[a]} ${r.label}`} />)
+              }
+            />
+          ))}
+        </Card>
+        {adding ? (
+          <View style={st.adding}>
+            <Field
+              label="Their phone or email"
+              value={to}
+              onChangeText={setTo}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              autoFocus
+              onSubmitEditing={() => void (to.trim() && !busy && invite())}
+            />
+            <View style={st.row}>
+              <Pill label={busy ? 'Sending…' : 'Send invite'} onPress={to.trim() && !busy ? () => void invite() : undefined} />
+              <Pill label="Cancel" onPress={() => setAdding(false)} />
+            </View>
+          </View>
+        ) : (
+          <View style={st.addPill}>
+            <PagePill label="Add an Admin" onPress={() => setAdding(true)} />
+          </View>
         )}
+        {teamError && <Under><FailedLine>{teamError}</FailedLine></Under>}
 
         {waiting.length > 0 && (
           <>
             <Section title="Invites" />
-            <Card indent={44 + 12}>
+            <Card>
               {waiting.map((i) => (
-                <Row
+                <Line
                   key={i.id}
-                  lead={<Monogram host={markOf({ id: i.hostId, name: i.hostName })} size={44} />}
                   label={i.hostName}
-                  note={i.accepted ? `${i.role === 'admin' ? 'Admin' : 'Crew'} · accepted, waiting for them to confirm it’s you` : i.role === 'admin' ? 'Admin' : 'Crew'}
-                  right={i.accepted ? undefined : <Pill label={mine.busy === i.id ? 'Accepting…' : 'Accept'} onPress={mine.busy ? undefined : () => void mine.accept(i)} />}
+                  value={i.accepted ? 'Waiting for them' : i.role === 'admin' ? 'Admin' : 'Crew'}
+                  right={!i.accepted && <Pill label={mine.busy === i.id ? 'Accepting…' : 'Accept'} onPress={mine.busy ? undefined : () => void mine.accept(i)} />}
                 />
               ))}
             </Card>
-            {mine.error && <Note>{mine.error}</Note>}
-          </>
-        )}
-
-        {p && (
-          <>
-            <Section title="Status" />
-            <HostStatus id={id} status={p.status} owner={owner} wait={wait} value={p.status === 'live' ? (publicPage ? 'Public page' : 'Link only') : undefined} onDone={page.reload} />
+            {mine.error && <Under><FailedLine>{mine.error}</FailedLine></Under>}
           </>
         )}
 
         <Section title="You" />
         <Card>
-          <Row label="Account" value="Sign-in, delete" onPress={() => router.push('/account')} />
-          <Row label="Help and support" onPress={() => router.push('/help')} />
-          <Row label="Open the web Console" external onPress={() => Linking.openURL('https://console.heyorbit.in').catch(() => {})} />
-          <Row label="Sign out" plain onPress={signOut} />
+          <Line label="Account" onPress={() => router.push('/account')} />
+          <Line label="Notifications" onPress={() => router.push('/notifications')} />
+          <Line label="Help and support" onPress={() => router.push('/help')} />
         </Card>
+
+        <View style={st.end}>
+          <Pill label="Sign out" onPress={signOut} />
+          {version && (
+            <Text style={st.version}>
+              <Figures>{`Orbit Event Partner · Version ${version}`}</Figures>
+            </Text>
+          )}
+        </View>
       </ScrollView>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: color.ground },
-  pageCard: { marginTop: space.big, gap: 16 },
-  headRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  headLines: { flex: 1, minWidth: 0, gap: 3 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  name: { flexShrink: 1, fontFamily: font.headline, fontSize: 20, lineHeight: 26, color: color.text },
-  meta: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.small },
-  add: { marginTop: 16, marginHorizontal: 20, flexDirection: 'row' },
-  adding: { marginTop: 16, marginHorizontal: 20, gap: 12 },
+/** This week's new followers or saves, "+32", in the change pill's look; nothing when none. */
+function New({ n }: { n: number }) {
+  const text = newPill(n);
+  if (!text) return null;
+  return (
+    <View style={[ui.change, ui.up]} accessibilityLabel={`${n} new this week`}>
+      <Text style={ui.changeText}>{text}</Text>
+    </View>
+  );
+}
+
+function Under({ children }: { children: ReactNode }) {
+  return <View style={st.under}>{children}</View>;
+}
+
+/** A row in a group: its label, a grey value, and a > when it opens something. `right`, when set, stands in for the
+ * value: the second tap's pills. */
+function Line({ label, value, onPress, right }: { label: string; value?: string; onPress?: () => void; right?: ReactNode }) {
+  const shown = right ? <View style={st.row}>{right}</View> : null;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : 'text'}
+      accessibilityLabel={value ? `${label}, ${value}` : label}
+      hitSlop={{ top: layout.pad / 2, bottom: layout.pad / 2 }}
+      style={({ pressed }) => [ui.row, pressed && ui.pressed]}
+    >
+      <Text style={ui.label} numberOfLines={1}>
+        {label}
+      </Text>
+      {shown ??
+        (!!value && (
+          <Text style={st.value} numberOfLines={1}>
+            <Figures>{value}</Figures>
+          </Text>
+        ))}
+      {onPress && !shown && <Image source={CHEVRON} style={ui.chevron} />}
+    </Pressable>
+  );
+}
+
+const st = StyleSheet.create({
+  loading: { gap: layout.section },
+  skelGroup: { marginHorizontal: layout.side, gap: layout.heading },
+  stats: { marginTop: layout.block, marginHorizontal: layout.side, flexDirection: 'row', gap: 16 },
+  stat: { flex: 1, minWidth: 0 },
+  pills: { marginTop: layout.block, marginHorizontal: layout.side, flexDirection: 'row' },
+  addPill: { marginTop: 12, marginHorizontal: layout.side, flexDirection: 'row' },
+  adding: { marginTop: 12, marginHorizontal: layout.side, gap: 12 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.small },
+  under: { marginTop: space.small, marginHorizontal: layout.side },
+  value: { flexShrink: 1, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
+  end: { marginTop: layout.section, alignItems: 'center', gap: layout.heading },
+  version: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.secondary },
 });

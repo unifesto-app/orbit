@@ -8,6 +8,7 @@ import { kept, PICKED_HOST, useSession } from '../session';
 import { adminHosts, chosen } from './hosts';
 
 export { adminHosts, type Host } from './hosts';
+export * from './hostTab';
 
 const listeners = new Set<() => void>();
 
