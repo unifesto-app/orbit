@@ -1,5 +1,6 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { Answer, Verb, WaitingRow } from "../../../home";
 import { approveRefund, askPayout, declineRefund } from "./actions";
@@ -58,7 +59,8 @@ function Row({ host, row, done, onDone }: { host: string; row: WaitingRow; done?
       let a: Answer;
       try {
         a = await act();
-      } catch {
+      } catch (e) {
+        unstable_rethrow(e); // Next's redirect (signed out) and navigation errors pass through
         a = { state: "failed", line: FAILED[verb] };
       }
       if (a.state === "failed") return setError(a.line);

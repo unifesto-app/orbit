@@ -72,7 +72,7 @@ test("Waiting on you: the payout row", () => {
   assert.equal(waiting([], money({ payouts: [asked] }), NOW).length, 1);
   assert.equal(one.id, "payout:1106300");
   // "From …" counts only events with money available whose payout has opened.
-  const mixed = money({ events: [event({}), event({ eventId: "e8", availablePaise: 0 }), event({ eventId: "e7", eventTitle: "Later", opensAt: iso("2026-12-30T23:00") })] });
+  const mixed = money({ events: [event({}), event({ eventId: "e8", availablePaise: 0 }), event({ eventId: "e6", requestedPaise: 100 }), event({ eventId: "e7", eventTitle: "Later", opensAt: iso("2026-12-30T23:00") })] });
   assert.equal(waiting([], mixed, NOW)[0].detail, "From Late Night Laughs, Fri 4 Dec · to HDFC Bank ••4821");
 });
 
@@ -202,10 +202,11 @@ test("answerOf: done, settled or failed", () => {
   assert.deepEqual(answerOf("approve", { ok: true, data: ask({ amountPaise: 45_000 }) }), { state: "done", line: "Approved. ₹450 goes back to Riya." });
   assert.deepEqual(answerOf("decline", { ok: true, data: ask({ buyerName: null }) }), { state: "done", line: "Declined. The buyer keeps the ticket." });
   assert.deepEqual(answerOf("request", { ok: true, data: {} }), { state: "done", line: "Requested. We'll tell you when it's sent." });
-  for (const code of ["answered", "withOrbit", "closed", "ended", "nothingBack"]) assert.deepEqual(answerOf("approve", no(409, code)), { state: "settled", line: "From the API." });
+  for (const code of ["answered", "withOrbit", "closed", "ended"]) assert.deepEqual(answerOf("approve", no(409, code)), { state: "settled", line: "From the API." });
   for (const code of ["nothingReady", "askOpen", "hostClosed", "accountNotVerified", "notYet"]) assert.equal(answerOf("request", no(409, code)).state, "settled");
   assert.equal(answerOf("request", no(400, "tooMuch")).state, "settled");
   assert.deepEqual(answerOf("approve", no(409, "checkedIn")).state, "failed");
+  assert.deepEqual(answerOf("approve", no(409, "nothingBack", "Already refunded. Decline it.")), { state: "failed", line: "Already refunded. Decline it." });
   assert.deepEqual(answerOf("request", no(409, "agreementNeeded")), { state: "failed", line: "Sign the payout agreement first." });
   assert.deepEqual(answerOf("request", no(409, "weekly", "You can ask once a week.")), { state: "failed", line: "You can ask once a week." });
   assert.deepEqual(answerOf("approve", no(503, "paymentsOff")), { state: "failed", line: "Couldn't approve. Try again." });

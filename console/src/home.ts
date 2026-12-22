@@ -116,7 +116,7 @@ export function waiting(asks: readonly RefundAsk[], money: HostMoney, now: numbe
     });
   const ready = money.readyPaise ?? 0;
   if (ready > 0 && money.account?.state === "verified") {
-    const from = money.events.filter((e) => e.availablePaise > 0 && (!e.opensAt || Date.parse(e.opensAt) <= now));
+    const from = money.events.filter((e) => e.availablePaise > 0 && e.requestedPaise === 0 && (!e.opensAt || Date.parse(e.opensAt) <= now));
     const source =
       from.length === 1 ? `From ${from[0].eventTitle}${from[0].endsAt ? `, ${indiaDay(from[0].endsAt)}` : ""} · ` : from.length > 1 ? `From ${from.length} events · ` : "";
     rows.push({
@@ -140,7 +140,7 @@ export const FAILED: Record<Verb, string> = {
   decline: "Couldn't decline. Try again.",
   request: "Couldn't request. Try again.",
 };
-const ENDS = new Set(["answered", "withOrbit", "closed", "ended", "nothingBack", "nothingReady", "askOpen", "hostClosed", "accountNotVerified", "notYet", "tooMuch"]);
+const ENDS = new Set(["answered", "withOrbit", "closed", "ended", "nothingReady", "askOpen", "hostClosed", "accountNotVerified", "notYet", "tooMuch"]);
 
 export function answerOf(verb: Verb, r: Result<unknown>): Answer {
   if (r.ok) {
@@ -156,6 +156,8 @@ export function answerOf(verb: Verb, r: Result<unknown>): Answer {
   if (error === "agreementNeeded") return { state: "failed", line: "Sign the payout agreement first." };
   // weekly is a Venue's rule (an event host has none), and its body carries no date of its own: its message as is.
   if (error === "weekly") return { state: "failed", line: message };
+  // Nothing to give back: Decline is still the answer, so the buttons stay (the API says "Decline it.").
+  if (error === "nothingBack") return { state: "failed", line: message };
   if (error === "checkedIn") return { state: "failed", line: "This ticket was checked in, so it can't be refunded. Decline it instead." };
   return { state: "failed", line: FAILED[verb] };
 }
