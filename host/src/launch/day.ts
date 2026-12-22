@@ -69,8 +69,8 @@ export function sections<E extends Listed>(events: readonly E[], now: number) {
 /** Tonight's "8:00 PM · Check-in open", with the date first unless it starts today. */
 export const doorLine = (startsAt: string, now: number) => `${startsToday(startsAt, now) ? '' : `${date(startsAt)} · `}${clock(new Date(startsAt))} · Check-in open`;
 
-/** Who's in of whom: the capacity, else what's sold when the tickets have no limit. */
-export const doorOf = (e: Pick<EventRow, 'sold' | 'capacity'>) => e.capacity ?? e.sold;
+/** Who's in of whom: the tickets sold, as the Door's own "20 of 33 in". */
+export const doorOf = (e: Pick<EventRow, 'sold'>) => e.sold;
 
 /** A Coming up row's line: "Sat 12 Dec · 86 of 120 sold", "… · 86 sold" with no limit, "… · Cancelled". */
 export const soldLine = (e: Listed) =>
@@ -79,20 +79,25 @@ export const soldLine = (e: Listed) =>
 /** A draft's line: "Sun 10 Jan · 7:00 PM", or "No date yet". */
 export const draftLine = (startsAt: string | null) => (startsAt ? `${date(startsAt)} · ${clock(new Date(startsAt))}` : 'No date yet');
 
-/** Past folded into one row: "6 events · last on Fri 4 Dec" (newest first in). */
+// GET /hosts/:id/events sends at most this many past events (PAST_SHOWN in api/src/events/routes.ts).
+export const PAST_SHOWN = 50;
+
+/** Past folded into one row: "6 events · last on Fri 4 Dec" (newest first in); "50+ events" when the API cut it. */
 export const pastLine = (past: readonly { startsAt: string }[]) =>
-  past.length ? `${past.length} ${plural(past.length, 'event')} · last on ${date(past[0]!.startsAt)}` : '';
+  past.length
+    ? `${past.length >= PAST_SHOWN ? `${PAST_SHOWN}+` : past.length} ${plural(past.length, 'event')} · last on ${date(past[0]!.startsAt)}`
+    : '';
 
-export type Ask = { key: 'payout' | 'refunds' | 'invites'; n: number; what: string };
+export type Ask = { key: 'payout' | 'invites'; n: number; what: string };
 
-/** Needs you: a payout ready to ask for, refund requests no one has answered, and invites accepted that wait for this
- * Admin, who sent them, to confirm. Only what's there. */
-export function asks(o: { readyPaise: number | null | undefined; rows: readonly Pick<EventRow, 'refundsOpen'>[]; invites: readonly { accepted: boolean; addedBy: string }[]; me: string }): Ask[] {
-  const refunds = o.rows.reduce((n, e) => n + e.refundsOpen, 0);
+/** Needs you: a payout ready to ask for, and invites accepted that wait for this Admin, who sent them, to confirm. Only
+ * what's there. */
+// ponytail: refund requests return with EVENT11's refund sheet; till then nothing here can answer one, and `refundsOpen`
+// also counts asks past the host's window, which only Orbit staff decide.
+export function asks(o: { readyPaise: number | null | undefined; invites: readonly { accepted: boolean; addedBy: string }[]; me: string }): Ask[] {
   const invites = o.invites.filter((i) => i.accepted && i.addedBy === o.me).length;
   return [
     { key: 'payout' as const, n: (o.readyPaise ?? 0) > 0 ? 1 : 0, what: 'payout ready' },
-    { key: 'refunds' as const, n: refunds, what: plural(refunds, 'refund request') },
     { key: 'invites' as const, n: invites, what: plural(invites, 'invite') + ' waiting' },
   ].filter((a) => a.n > 0);
 }

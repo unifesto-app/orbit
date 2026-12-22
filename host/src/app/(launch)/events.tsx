@@ -1,18 +1,18 @@
 // Events, Event Partner's first tab, in the new look (plan NB31, EVENT4; approved 23 Dec 2026, boards in
 // docs/context/artifacts/event-partner-canvas: Main, EventsNew, EventsLoading, EventsOffline, EventsFailed). Top down:
 // - the host switcher, with the verified tick, and New event (the editor, src/app/edit.tsx);
-// - Tonight (or Today, Tomorrow) while an event's check-in is open: who's in of its capacity, Scan and Find someone
+// - Tonight (or Today, Tomorrow) while an event's check-in is open: who's in of the tickets sold, Scan and Find someone
 //   (src/app/scan.tsx; check-in is open from 24 hours before the start until 3 hours after the end, launch/day.ts);
 // - This week: tickets sold and earned against last week; the 30-day charts once anything has sold;
-// - Needs you: a payout ready, refund requests open, accepted invites waiting for this Admin to confirm;
+// - Needs you: a payout ready, accepted invites waiting for this Admin to confirm;
 // - Coming up and Drafts as open rows (each opens the editor), and Past folded into one row that opens in place.
 // A new host gets "Nothing coming up yet" and no charts; while loading, a skeleton; offline, "No signal · As of" over the
 // page as last loaded; nothing loaded, "Couldn’t load your events" with Try again.
 // From GET /hosts/:id/events, /stats, /money (readyPaise), /team (invites) and /hosts/:id (verified), each per host.
-// ponytail: refund requests open the inbox until the event page (EVENT5) has them; Messages moves there too.
+// ponytail: Messages moves to the event page (EVENT5); refund requests join Needs you with EVENT11's refund sheet.
 import type { HostEvents, HostPage, HostStats } from '@orbit/contract';
 import { Charts, type Series } from '@orbit/mobile/charts';
-import { rupees, short } from '@orbit/mobile/format';
+import { clock, rupees, short } from '@orbit/mobile/format';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
 import { ChangePill, Figures, layout, PagePill, Stat, styles as ui } from '@orbit/mobile/parts';
@@ -40,7 +40,7 @@ type Row = HostEvents['upcoming'][number];
 type Listed = Row & { startsAt: string };
 type TeamList = { invites: { accepted: boolean; addedBy: string }[] }; // GET /hosts/:id/team, the part read here
 const edit = (id: string) => router.push({ pathname: '/edit', params: { id } });
-const ASK_TO = { payout: '/earnings', refunds: '/inbox', invites: '/team' } as const;
+const ASK_TO = { payout: '/earnings', invites: '/team' } as const;
 
 export default function Events() {
   const host = useHost();
@@ -53,10 +53,11 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
   const insets = useSafeAreaInsets();
   const onScroll = useTabBarScroll();
   const [pulled, setPulled] = useState(false); // a pull, until the events answer
+  const [retrying, setRetrying] = useState(false); // Try again, until the events answer: the skeleton shows
   const [pastOpen, setPastOpen] = useState(false);
   const id = host.id;
   const page = useLoad<HostPage>(`host|${id}`, () => api.authed<HostPage>('GET', `/hosts/${id}`));
-  const events = useLoad<HostEvents>(`events|${id}`, () => api.authed<HostEvents>('GET', `/hosts/${id}/events`).then((r) => (setPulled(false), r)));
+  const events = useLoad<HostEvents>(`events|${id}`, () => api.authed<HostEvents>('GET', `/hosts/${id}/events`).then((r) => (setPulled(false), setRetrying(false), r)));
   const stats = useLoad<HostStats>(`stats|${id}`, () => api.authed<HostStats>('GET', `/hosts/${id}/stats`));
   const team = useLoad<TeamList>(`team|${id}`, () => api.authed<TeamList>('GET', `/hosts/${id}/team`));
   const money = useHostMoney(id); // read again on focus by itself
@@ -76,17 +77,21 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
       seen.current = true;
     }, [again]),
   );
-  const retry = () => {
+  const reloadAll = () => {
     again();
     money.reload();
     page.reload();
+  };
+  const retry = () => {
+    setRetrying(true);
+    reloadAll();
   };
 
   const now = Date.now();
   const d = events.data;
   const rows = d ? [...d.upcoming, ...d.past] : [];
   const sec = sections(rows.filter((e): e is Listed => !!e.startsAt), now);
-  const waiting = asks({ readyPaise: money.data?.readyPaise, rows, invites: team.data?.invites ?? [], me });
+  const waiting = asks({ readyPaise: money.data?.readyPaise, invites: team.data?.invites ?? [], me });
   const st = stats.data;
   const series: Series[] =
     st && anySales(st.days)
@@ -95,7 +100,11 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
           { id: 'earned', title: 'Earned', days: st.days.map((x) => ({ day: x.day, count: x.earningsPaise })), show: rupees },
         ]
       : [];
-  const broken = [events, stats].find((l) => l.error);
+  // Any load that failed (Needs you would be quietly short without money or team): offline says so with the oldest
+  // answer's time; any other error says it couldn't load.
+  const broken = [events, stats, money, team].filter((l) => l.error);
+  const offline = broken.some((l) => l.status === 0);
+  const oldest = broken.reduce<Date | null>((at, l) => (l.asOf && (!at || l.asOf < at) ? l.asOf : at), null);
 
   return (
     <View style={ui.page}>
@@ -109,7 +118,7 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
             refreshing={pulled}
             onRefresh={() => {
               setPulled(true);
-              retry();
+              reloadAll();
               void refreshMe();
             }}
             tintColor={color.secondary}
@@ -142,12 +151,12 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
 
         {!d && events.error ? (
           <Failed title="Couldn’t load your events" onRetry={retry} />
-        ) : !d ? (
+        ) : !d || retrying ? (
           <Skeletons />
         ) : (
           <>
-            {broken &&
-              (broken.status === 0 ? <NoSignal asOf={events.asOf} /> : <Failed title="Couldn’t load your events" onRetry={retry} />)}
+            {broken.length > 0 &&
+              (offline ? <NoSignal asOf={oldest} /> : <Failed title="Couldn’t load your events" line={oldest ? `As of ${clock(oldest)}` : ''} onRetry={retry} />)}
 
             {sec.tonight.map((g, gi) => (
               <Fragment key={g.word}>
@@ -247,8 +256,8 @@ function Tonight({ event: e, hostId, now }: { event: Listed; hostId: string; now
   const of = doorOf(e);
   const scan = (find: boolean) => router.push({ pathname: '/scan', params: { hostId, eventId: e.id, title: e.title, ...(find ? { find: '1' } : {}) } });
   return (
-    <View accessibilityLabel={`${e.title}, check-in open`}>
-      <Pressable onPress={() => edit(e.id)} accessibilityRole="button" style={({ pressed }) => [s.tonightHead, pressed && ui.pressed]}>
+    <View>
+      <Pressable onPress={() => edit(e.id)} accessibilityRole="button" accessibilityLabel={`${e.title}, ${doorLine(e.startsAt, now)}`} style={({ pressed }) => [s.tonightHead, pressed && ui.pressed]}>
         <Text style={s.tonightTitle} numberOfLines={2}>
           {e.title}
         </Text>
@@ -259,9 +268,11 @@ function Tonight({ event: e, hostId, now }: { event: Listed; hostId: string; now
       <View style={s.door}>
         <Stat value={String(e.checkedIn)} label={<Figures>{`In of ${of}`}</Figures>} />
       </View>
-      <View style={s.track} accessible accessibilityRole="image" accessibilityLabel={`${e.checkedIn} of ${of} checked in`}>
-        <View style={[s.fill, { width: `${of ? Math.min(100, (e.checkedIn / of) * 100) : 0}%` }]} />
-      </View>
+      {of > 0 && (
+        <View style={s.track} accessible accessibilityRole="image" accessibilityLabel={`${e.checkedIn} of ${of} checked in`}>
+          <View style={[s.fill, { width: `${Math.min(100, (e.checkedIn / of) * 100)}%` }]} />
+        </View>
+      )}
       <View style={s.buttons}>
         <DoorButton label="Scan" icon={SCAN} onPress={() => scan(false)} />
         <DoorButton label="Find someone" icon={FIND} onPress={() => scan(true)} />

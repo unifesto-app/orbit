@@ -64,7 +64,7 @@ test('a card shows its date unless it starts on today\'s India day', () => {
   assert.equal(startsToday('2026-11-20T21:00:00+05:30', at('2026-11-21T00:30:00')), false);
 });
 
-const row = (id: string, start: string, end: string, more: { status?: 'published' | 'cancelled'; sold?: number; capacity?: number | null } = {}) => ({
+const row = (id: string, start: string, end: string, more: { status?: 'published' | 'cancelled'; sold?: number; capacity?: number | null } = {}): { id: string; status: 'published' | 'cancelled'; sold: number; capacity: number | null; startsAt: string; endsAt: string | null } => ({
   id,
   status: more.status ?? ('published' as const),
   sold: more.sold ?? 0,
@@ -88,8 +88,23 @@ test('Tonight holds open events; a cancelled one stays in Coming up, first', () 
 test('the door line has the date only when it starts on another day', () => {
   assert.equal(doorLine('2026-12-12T20:00:00+05:30', at('2026-12-12T19:00:00')), '8:00 PM · Check-in open');
   assert.equal(doorLine('2026-12-13T11:00:00+05:30', at('2026-12-12T19:00:00')), 'Sun 13 Dec · 11:00 AM · Check-in open');
-  assert.equal(doorOf({ sold: 31, capacity: 120 }), 120);
-  assert.equal(doorOf({ sold: 31, capacity: null }), 31);
+});
+
+test('the door counts in of the tickets sold, whatever the capacity', () => {
+  assert.equal(doorOf({ sold: 33 }), 33);
+  assert.equal(doorOf({ sold: 0 }), 0); // no bar then
+});
+
+test('sections: no end means it ends at its start; a show running since yesterday is Tonight; a cancelled one past is Past', () => {
+  const now = at('2026-12-13T00:30:00');
+  const noEnd = { ...row('no-end', '2026-12-20T20:00:00', '2026-12-20T20:00:00'), endsAt: null };
+  const oldNoEnd = { ...row('old-no-end', '2026-12-01T20:00:00', '2026-12-01T20:00:00'), endsAt: null };
+  const running = row('running', '2026-12-12T21:00:00', '2026-12-13T02:00:00');
+  const gone = row('gone', '2026-12-05T20:00:00', '2026-12-05T23:00:00', { status: 'cancelled' });
+  const s = sections([noEnd, oldNoEnd, running, gone], now);
+  assert.deepEqual(s.tonight.map((g) => [g.word, ids(g.events)]), [['Tonight', ['running']]]);
+  assert.deepEqual(ids(s.coming), ['no-end']);
+  assert.deepEqual(ids(s.past), ['gone', 'old-no-end']);
 });
 
 test('row lines: sold of capacity, sold alone with no limit, cancelled; a draft\'s date or none', () => {
@@ -104,12 +119,12 @@ test('Past folds into one line, from the newest', () => {
   assert.equal(pastLine([{ startsAt: '2026-12-04T20:00:00+05:30' }, ...Array(5).fill({ startsAt: '2026-11-01T20:00:00+05:30' })]), '6 events · last on Fri 4 Dec');
   assert.equal(pastLine([{ startsAt: '2026-12-04T20:00:00+05:30' }]), '1 event · last on Fri 4 Dec');
   assert.equal(pastLine([]), '');
+  assert.equal(pastLine(Array(50).fill({ startsAt: '2026-12-04T20:00:00+05:30' })), '50+ events · last on Fri 4 Dec'); // the API's cut
 });
 
-test('Needs you lists only what waits: a payout, open refunds, accepted invites this Admin sent', () => {
+test('Needs you lists only what waits: a payout, accepted invites this Admin sent', () => {
   const got = asks({
     readyPaise: 650_000,
-    rows: [{ refundsOpen: 1 }, { refundsOpen: 2 }],
     invites: [
       { accepted: true, addedBy: 'me' },
       { accepted: false, addedBy: 'me' },
@@ -117,11 +132,13 @@ test('Needs you lists only what waits: a payout, open refunds, accepted invites 
     ],
     me: 'me',
   });
-  assert.deepEqual(got.map((a) => `${a.n} ${a.what}`), ['1 payout ready', '3 refund requests', '1 invite waiting']);
-  assert.deepEqual(asks({ readyPaise: null, rows: [], invites: [], me: 'me' }), []); // a new host
+  assert.deepEqual(got.map((a) => `${a.n} ${a.what}`), ['1 payout ready', '1 invite waiting']);
+  assert.deepEqual(asks({ readyPaise: 0, invites: [], me: 'me' }), []);
+  assert.deepEqual(asks({ readyPaise: null, invites: [], me: 'me' }), []); // a new host
 });
 
 test('charts show once anything sold or earned', () => {
   assert.equal(anySales([{ tickets: 0, earningsPaise: 0 }]), false);
   assert.equal(anySales([{ tickets: 0, earningsPaise: 0 }, { tickets: 2, earningsPaise: 96_000 }]), true);
+  assert.equal(anySales([{ tickets: 0, earningsPaise: -48_000 }]), true); // a refund of an earlier sale still draws
 });
