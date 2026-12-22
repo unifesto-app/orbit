@@ -1,0 +1,450 @@
+/* Console Home (WEB15), from Main.dc.html (Take 1), HomeNew and the loading board (Take 18). Colours are --orbit-* only. */
+
+.body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 48px 56px;
+  align-items: flex-start;
+}
+
+.main {
+  flex: 2 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+}
+
+.aside {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+}
+
+.h2 {
+  font-size: 18px;
+  line-height: 24px;
+  color: var(--orbit-text);
+}
+
+.listHead {
+  margin-bottom: 8px;
+}
+
+.dim {
+  color: var(--orbit-text-2);
+}
+
+.small {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--orbit-text-2);
+}
+
+/* ── Tonight ── */
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.tn {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  grid-template-areas: "pic head" "pic sold" "pic acts";
+  gap: 14px 24px;
+  align-items: start;
+}
+
+.pic {
+  grid-area: pic;
+  width: 224px;
+  height: 168px;
+  border-radius: 6px;
+  background: var(--orbit-fill);
+  object-fit: cover;
+}
+
+.head {
+  grid-area: head;
+}
+
+.h3 {
+  font-size: 22px;
+  line-height: 28px;
+  color: var(--orbit-text);
+}
+
+.head .dim {
+  margin-top: 4px;
+}
+
+.sold {
+  grid-area: sold;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sold strong {
+  font-weight: 600;
+}
+
+.acts {
+  grid-area: acts;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bar,
+.thin {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--orbit-track);
+  overflow: hidden;
+}
+
+.bar > span,
+.thin > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--orbit-accent);
+}
+
+.thin {
+  height: 4px;
+  border-radius: 2px;
+}
+
+/* The glass pills: a link or button, 40 tall on Tonight, 36 in a row. */
+.glass,
+.btn {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  border: 1px solid var(--orbit-glass-border);
+  background: rgb(var(--orbit-charcoal-rgb) / 0.6);
+  box-shadow: var(--orbit-glass-highlight);
+  color: var(--orbit-text);
+  font-family: var(--font-family-heading);
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.glass {
+  background:
+    linear-gradient(180deg, rgb(var(--orbit-stone-rgb) / 0.1), rgb(var(--orbit-stone-rgb) / 0) 50%),
+    rgb(var(--orbit-charcoal-rgb) / 0.6);
+}
+
+.glass:hover,
+.btn:hover {
+  color: var(--orbit-text);
+  border-color: var(--orbit-text-2);
+}
+
+.btn:disabled {
+  opacity: 0.64;
+  cursor: default;
+}
+
+.tall {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 20px;
+}
+
+/* ── Waiting on you ── */
+.h2 .count {
+  font-family: var(--font-family-base);
+  font-weight: 400;
+  color: var(--orbit-text-2);
+}
+
+.row {
+  padding: 12px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.row:focus {
+  outline: none;
+}
+
+.rowText {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+.rowTitle {
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.rowTitle[data-done] {
+  opacity: 0.64;
+}
+
+.rowText .small {
+  margin-top: 2px;
+}
+
+.warn {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--orbit-warn);
+}
+
+.btns {
+  display: flex;
+  gap: 8px;
+}
+
+.reason {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.reason label {
+  flex: 1 1 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  border: 1px solid var(--orbit-border);
+  background: none;
+  color: var(--orbit-text);
+  font: inherit;
+}
+
+.field:focus {
+  outline: none;
+  border-color: var(--orbit-accent);
+}
+
+/* ── Sales ── */
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.figureTop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.big {
+  font-size: 44px;
+  line-height: 48px;
+}
+
+.pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--orbit-accent);
+  color: var(--orbit-on-accent);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* The page's one card, round the chart. */
+.card {
+  padding: 16px 20px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 39px;
+  corner-shape: squircle;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.range {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 999px;
+}
+
+.range button {
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  color: var(--orbit-text);
+  font-family: var(--font-family-base);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.range button[aria-pressed="true"] {
+  background: var(--orbit-border);
+}
+
+.chart {
+  position: relative;
+}
+
+.chart svg {
+  width: 100%;
+  height: 160px;
+  display: block;
+}
+
+.wash0 {
+  stop-color: var(--orbit-accent);
+  stop-opacity: 0.32;
+}
+
+.wash1 {
+  stop-color: var(--orbit-accent);
+  stop-opacity: 0;
+}
+
+.stroke {
+  fill: none;
+  stroke: var(--orbit-accent);
+  stroke-width: 2;
+}
+
+.dot {
+  position: absolute;
+  right: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  border: 2px solid var(--orbit-ground);
+  background: var(--orbit-text);
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--orbit-text-2);
+}
+
+/* ── Coming up ── */
+.coming {
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--orbit-text);
+  text-decoration: none;
+}
+
+.coming:hover {
+  color: var(--orbit-text);
+}
+
+/* ── Your page ── */
+.yours {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.yours .h2 {
+  margin-bottom: 10px;
+}
+
+.follow {
+  font-size: 32px;
+  line-height: 36px;
+}
+
+.pageLink {
+  margin-top: 12px;
+  align-self: flex-start;
+  padding: 0 14px 0 16px;
+}
+
+/* ── Loading (Take 18) ── */
+.sk {
+  display: block;
+  max-width: 100%;
+  border-radius: 6px;
+  background: var(--orbit-hairline);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.skRound {
+  border-radius: 18px;
+}
+
+.skCard {
+  height: 248px;
+  border-radius: 39px;
+  corner-shape: squircle;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk {
+    animation: none;
+  }
+}
+
+/* Phones (shell.module.css): the Tonight card's picture goes small, its bar and buttons full width under it. */
+@media (max-width: 600px) {
+  .tn {
+    grid-template-columns: 96px minmax(0, 1fr);
+    grid-template-areas: "pic head" "sold sold" "acts acts";
+    column-gap: 16px;
+  }
+
+  .pic {
+    width: 96px;
+    height: 72px;
+  }
+}

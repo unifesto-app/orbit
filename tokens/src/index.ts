@@ -24,6 +24,7 @@ export const palette = {
 export const functional = {
   love: '#ff453a', // a loved event's filled heart in the app (Loved it)
   galaxy: '#7598ff', // staff: Galaxy's glow and lock
+  amber: '#ff9f0a', // a failed action's line (Console Home, WEB15)
 } as const;
 
 // What each colour is for. Surfaces read these, not the palette.
@@ -37,6 +38,7 @@ export const role = {
   accent: palette.lilac, // progress, switches, selection, live dots; never a button, never body text
   onAccent: palette.charcoal, // a tick or label on a Lilac fill (Stone on Lilac is too faint)
   fill: palette.ink, // raised fills
+  warn: functional.amber, // a failed action's line; text only
   shadow: palette.shade,
 } as const;
 
