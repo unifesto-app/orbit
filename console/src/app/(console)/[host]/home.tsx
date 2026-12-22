@@ -36,7 +36,7 @@ export async function Home({ host }: { host: string }) {
   const { stats, events, asks, money, page, now } = got;
   const groups = tonight([...events.upcoming, ...events.past], now);
   const tonightIds = new Set(groups.flatMap((g) => g.events.map((e) => e.id)));
-  const coming = comingUp(events.drafts, events.upcoming, tonightIds);
+  const coming = comingUp(events.drafts, events.upcoming, tonightIds, now);
   const rows = waiting(asks, money, now);
   const earned = new Map(money.events.map((e) => [e.eventId, e.earningsPaise]));
   const { followers, newFollowers } = stats;

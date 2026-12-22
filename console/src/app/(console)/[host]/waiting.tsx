@@ -1,13 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import type { WaitingRow } from "../../../home";
-import { approveRefund, askPayout, declineRefund, type Done } from "./actions";
+import type { Answer, Verb, WaitingRow } from "../../../home";
+import { approveRefund, askPayout, declineRefund } from "./actions";
 import { Figs } from "./figs";
 import styles from "./home.module.css";
 
 // Waiting on you: refund asks to answer and a payout to ask for. A done row keeps its place with its done line; a failed
-// one keeps its buttons with the amber line under it (Take 19).
+// one keeps its buttons with the amber line under it (Take 19). A row the API says is already over settles like a done one.
+// FAILED is home.ts's; copied here so the client doesn't load the contract.
+const FAILED: Record<Verb, string> = {
+  approve: "Couldn't approve. Try again.",
+  decline: "Couldn't decline. Try again.",
+  request: "Couldn't request. Try again.",
+};
+
 export function Waiting({ host, rows }: { host: string; rows: WaitingRow[] }) {
   const [done, setDone] = useState<Record<string, string>>({});
   return (
@@ -32,22 +39,33 @@ function Row({ host, row, done, onDone }: { host: string; row: WaitingRow; done?
   const decline = useRef<HTMLButtonElement>(null);
   const wasDeclining = useRef(false);
 
-  // Focus follows the row: into the reason field when it opens, back to Decline when it closes, onto the row when done.
+  // Focus follows the row: into the reason field when it opens, back to Decline when it closes, onto the row once
+  // settled (in run).
   useEffect(() => {
     if (declining) field.current?.focus();
     else if (wasDeclining.current) decline.current?.focus();
     wasDeclining.current = declining;
   }, [declining]);
-  useEffect(() => {
-    if (done) box.current?.focus();
-  }, [done]);
 
-  const run = (act: () => Promise<Done>, line: string) =>
+  const toggle = (open: boolean) => {
+    setError("");
+    setDeclining(open);
+  };
+  // A thrown action (the network dropped, a deploy changed the action's id) is a failure like any other.
+  const run = (verb: Verb, act: () => Promise<Answer>) => {
+    setError("");
     start(async () => {
-      const r = await act();
-      if (r.ok) onDone(line);
-      setError(r.ok ? "" : r.message);
+      let a: Answer;
+      try {
+        a = await act();
+      } catch {
+        a = { state: "failed", line: FAILED[verb] };
+      }
+      if (a.state === "failed") return setError(a.line);
+      onDone(a.line);
+      box.current?.focus();
     });
+  };
 
   return (
     <div ref={box} tabIndex={-1} className={styles.row}>
@@ -67,7 +85,7 @@ function Row({ host, row, done, onDone }: { host: string; row: WaitingRow; done?
       {!done && !declining && (
         <div className={styles.btns}>
           {row.kind === "refund" && (
-            <button ref={decline} type="button" className={styles.btn} disabled={busy} onClick={() => setDeclining(true)}>
+            <button ref={decline} type="button" className={styles.btn} disabled={busy} onClick={() => toggle(true)}>
               Decline
             </button>
           )}
@@ -76,7 +94,7 @@ function Row({ host, row, done, onDone }: { host: string; row: WaitingRow; done?
             className={`${styles.btn} ${styles.glass}`}
             disabled={busy}
             onClick={() =>
-              row.kind === "refund" ? run(() => approveRefund(host, row.id), row.approved) : run(() => askPayout(host, row.amountPaise), row.requested)
+              row.kind === "refund" ? run("approve", () => approveRefund(host, row.id)) : run("request", () => askPayout(host, row.amountPaise))
             }
           >
             {row.kind === "refund" ? "Approve" : "Request"}
@@ -88,7 +106,7 @@ function Row({ host, row, done, onDone }: { host: string; row: WaitingRow; done?
           className={styles.reason}
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => declineRefund(host, row.id, why), row.declined);
+            run("decline", () => declineRefund(host, row.id, why));
           }}
         >
           <label>
@@ -96,7 +114,7 @@ function Row({ host, row, done, onDone }: { host: string; row: WaitingRow; done?
             <input ref={field} className={styles.field} value={why} onChange={(e) => setWhy(e.target.value)} minLength={3} maxLength={500} required />
           </label>
           <div className={styles.btns}>
-            <button type="button" className={styles.btn} disabled={busy} onClick={() => setDeclining(false)}>
+            <button type="button" className={styles.btn} disabled={busy} onClick={() => toggle(false)}>
               Back
             </button>
             <button type="submit" className={`${styles.btn} ${styles.glass}`} disabled={busy || why.trim().length < 3}>

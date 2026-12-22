@@ -1,6 +1,7 @@
 // Console Home's words and numbers (WEB15, plan F42 B38; boards Main.dc.html, Takes 1, 18 and 19): what the page shows,
 // worked out here so it can be tested without a browser. The page reads; these only shape.
 import { AskPayout, type EventRow, type HostMoney, type HostStats, indiaDay, MoneyReason, type RefundAsk } from "@orbit/contract";
+import type { Result } from "./session";
 
 // ---------- Days, from host/src/launch/day.ts (Event Partner's Events), copied: the Console doesn't import the app ----------
 const IST = 19_800_000; // +05:30, all year
@@ -73,10 +74,11 @@ export function tonightSold(e: EventRow, earningsPaise: number, crew: number) {
 }
 
 // ---------- Coming up ----------
-// Drafts and upcoming events not under Tonight, soonest first, those without a date last; three at most.
-export function comingUp(drafts: readonly EventRow[], upcoming: readonly EventRow[], tonightIds: ReadonlySet<string>) {
+// Drafts and upcoming events not under Tonight, soonest first, those without a date last; three at most. Cancelled
+// events and drafts whose date has passed are left out.
+export function comingUp(drafts: readonly EventRow[], upcoming: readonly EventRow[], tonightIds: ReadonlySet<string>, now: number) {
   const at = (e: EventRow) => (e.startsAt ? Date.parse(e.startsAt) : Infinity);
-  return [...drafts, ...upcoming.filter((e) => e.status === "published")]
+  return [...drafts.filter((e) => at(e) > now), ...upcoming.filter((e) => e.status === "published")]
     .filter((e) => !tonightIds.has(e.id))
     .sort((a, b) => at(a) - at(b))
     .slice(0, 3)
@@ -90,41 +92,72 @@ export function comingUp(drafts: readonly EventRow[], upcoming: readonly EventRo
 
 // ---------- Waiting on you ----------
 export type WaitingRow =
-  | { kind: "refund"; id: string; text: string; detail: string; approved: string; declined: string; why: string }
-  | { kind: "payout"; id: "payout"; text: string; detail: string; amountPaise: number; requested: string };
+  | { kind: "refund"; id: string; text: string; detail: string; why: string }
+  | { kind: "payout"; id: string; text: string; detail: string; amountPaise: number };
 
-// The asks Home can answer: open, the host's call, its time not up; oldest first. Then a payout ready to ask for.
+const firstName = (name: string | null) => name?.trim().split(/\s+/)[0] || null;
+
+// The asks Home can answer: open, the host's call, its time not up, something to give back; oldest first. Then a payout
+// ready to ask for (readyPaise already leaves out events with an ask open), keyed by its amount: a different amount later
+// is a new row, not one already asked for.
 export function waiting(asks: readonly RefundAsk[], money: HostMoney, now: number): WaitingRow[] {
   const rows: WaitingRow[] = asks
-    .filter((a) => a.status === "open" && a.decides === "host" && Date.parse(a.hostUntil) > now)
+    .filter((a) => a.status === "open" && a.decides === "host" && Date.parse(a.hostUntil) > now && a.amountPaise > 0)
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
     .map((a) => {
-      const first = a.buyerName?.trim().split(/\s+/)[0];
+      const first = firstName(a.buyerName);
       return {
         kind: "refund",
         id: a.id,
         text: `${a.buyerName?.trim() || "A buyer"} asked for ${rupees(a.amountPaise)} back`,
         detail: `${a.eventTitle}, ${indiaDay(a.startsAt)} · you decide until ${when(a.hostUntil)}`,
-        approved: `Approved. ${rupees(a.amountPaise)} goes back to ${first || "the buyer"}.`,
-        declined: `Declined. ${first || "The buyer"} keeps the ticket.`,
         why: `Why? ${first || "The buyer"} reads this`,
       };
     });
   const ready = money.readyPaise ?? 0;
-  if (ready > 0 && money.account?.state === "verified" && !money.payouts.some((p) => p.status === "requested")) {
+  if (ready > 0 && money.account?.state === "verified") {
     const from = money.events.filter((e) => e.availablePaise > 0 && (!e.opensAt || Date.parse(e.opensAt) <= now));
     const source =
       from.length === 1 ? `From ${from[0].eventTitle}${from[0].endsAt ? `, ${indiaDay(from[0].endsAt)}` : ""} · ` : from.length > 1 ? `From ${from.length} events · ` : "";
     rows.push({
       kind: "payout",
-      id: "payout",
+      id: `payout:${ready}`,
       text: `${rupees(ready)} is ready to pay out`,
       detail: `${source}to ${money.account.bankName} ••${money.account.last4}`,
       amountPaise: ready,
-      requested: "Requested. We'll tell you when it's sent.",
     });
   }
   return rows;
+}
+
+// What a row does with the API's answer to Approve, Decline or Request. Done: its line in place of the second. Settled:
+// the API's reason, when the ask or the money has already gone another way (answered elsewhere, now Orbit's, nothing
+// left): the row is over, nothing to retry. Failed: the amber line, the buttons stay.
+export type Verb = "approve" | "decline" | "request";
+export type Answer = { state: "done" | "settled" | "failed"; line: string };
+export const FAILED: Record<Verb, string> = {
+  approve: "Couldn't approve. Try again.",
+  decline: "Couldn't decline. Try again.",
+  request: "Couldn't request. Try again.",
+};
+const ENDS = new Set(["answered", "withOrbit", "closed", "ended", "nothingBack", "nothingReady", "askOpen", "hostClosed", "accountNotVerified", "notYet", "tooMuch"]);
+
+export function answerOf(verb: Verb, r: Result<unknown>): Answer {
+  if (r.ok) {
+    if (verb === "request") return { state: "done", line: "Requested. We'll tell you when it's sent." };
+    const a = r.data as RefundAsk; // the ask as it reads now
+    const first = firstName(a.buyerName);
+    return verb === "approve"
+      ? { state: "done", line: `Approved. ${rupees(a.amountPaise)} goes back to ${first ?? "the buyer"}.` }
+      : { state: "done", line: `Declined. ${first ?? "The buyer"} keeps the ticket.` };
+  }
+  const { error, message } = r.error;
+  if ((r.status === 409 || r.status === 400) && ENDS.has(error)) return { state: "settled", line: message };
+  if (error === "agreementNeeded") return { state: "failed", line: "Sign the payout agreement first." };
+  // weekly is a Venue's rule (an event host has none), and its body carries no date of its own: its message as is.
+  if (error === "weekly") return { state: "failed", line: message };
+  if (error === "checkedIn") return { state: "failed", line: "This ticket was checked in, so it can't be refunded. Decline it instead." };
+  return { state: "failed", line: FAILED[verb] };
 }
 
 // ---------- Sales ----------
@@ -141,8 +174,8 @@ export function sales(stats: HostStats, range: Range): SalesView {
   const days = stats.days.slice(-n);
   const earned = days.reduce((s, d) => s + d.earningsPaise, 0);
   const tickets = days.reduce((s, d) => s + d.tickets, 0);
-  const before = range === "week" ? stats.lastWeek.earningsPaise : stats.lastDays.earningsPaise;
-  const pct = before > 0 ? Math.round(((earned - before) / before) * 100) : 0;
+  const [cur, before] = range === "week" ? [stats.week.earningsPaise, stats.lastWeek.earningsPaise] : [earned, stats.lastDays.earningsPaise];
+  const pct = before > 0 ? Math.round(((cur - before) / before) * 100) : 0;
   const never =
     stats.days.every((d) => d.tickets === 0) && stats.lastDays.tickets === 0 && stats.weeks.every((w) => w.earningsPaise === 0);
   const hi = Math.max(1, ...days.map((d) => d.tickets));
@@ -152,7 +185,7 @@ export function sales(stats: HostStats, range: Range): SalesView {
   const axis = (day: string) => (day ? (range === "week" ? shortDay(day) : shortDay(day).split(" ").slice(1).join(" ")) : "");
   return {
     amount: rupees(earned),
-    change: pct === 0 ? null : `${pct > 0 ? "+" : "−"}${Math.abs(pct)}%`,
+    change: pct === 0 || Math.abs(pct) > 999 ? null : `${pct > 0 ? "+" : "−"}${Math.abs(pct)}%`,
     line:
       tickets > 0
         ? `Earned in the last ${n} days · ${count(tickets)} ticket${tickets === 1 ? "" : "s"}`

@@ -1,7 +1,7 @@
 import type { EventRow, HostMoney, HostStats, RefundAsk } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { amountOf, comingUp, dayWord, isUuid, reasonOf, rupees, sales, soldPct, tonight, tonightSold, waiting } from "./home.ts";
+import { amountOf, answerOf, clock, comingUp, dayWord, isUuid, reasonOf, rupees, sales, soldPct, tonight, tonightSold, tonightWhen, waiting } from "./home.ts";
 
 const H = 3_600_000;
 // India time, as an instant: "2026-12-25T19:00" → 7 PM on 25 Dec in India.
@@ -42,6 +42,7 @@ test("Waiting on you: only open asks that are the host's to answer, oldest first
       ask({ id: "orbit", decides: "orbit" }),
       ask({ id: "answered", status: "approved", decides: null }),
       ask({ id: "late", hostUntil: iso("2026-12-23T11:00") }),
+      ask({ id: "nothing", amountPaise: 0 }),
     ],
     money({ readyPaise: 0 }),
     NOW,
@@ -51,11 +52,9 @@ test("Waiting on you: only open asks that are the host's to answer, oldest first
   assert.equal(riya.text, "Riya Sharma asked for ₹499 back");
   assert.equal(riya.detail, "Year-end Roast, Sat 26 Dec · you decide until Fri 25 Dec, 7 PM");
   assert.ok(riya.kind === "refund" && anon.kind === "refund");
-  assert.equal(riya.approved, "Approved. ₹499 goes back to Riya.");
-  assert.equal(riya.declined, "Declined. Riya keeps the ticket.");
   assert.equal(riya.why, "Why? Riya reads this");
   assert.equal(anon.text, "A buyer asked for ₹499 back");
-  assert.equal(anon.declined, "Declined. The buyer keeps the ticket.");
+  assert.equal(anon.why, "Why? The buyer reads this");
 });
 
 test("Waiting on you: the payout row", () => {
@@ -68,8 +67,13 @@ test("Waiting on you: the payout row", () => {
   assert.equal(waiting([], money({ account: null }), NOW).length, 0);
   assert.equal(waiting([], money({ account: { ...money({}).account!, state: "checking" } }), NOW).length, 0);
   assert.equal(waiting([], money({ readyPaise: 0 }), NOW).length, 0);
+  // An ask already open doesn't hide it: readyPaise leaves that event out already.
   const asked = { id: "p", eventId: null, eventTitle: null, amountPaise: 100, status: "requested" as const, utr: null, reason: null, askedAt: "", at: "" };
-  assert.equal(waiting([], money({ payouts: [asked] }), NOW).length, 0);
+  assert.equal(waiting([], money({ payouts: [asked] }), NOW).length, 1);
+  assert.equal(one.id, "payout:1106300");
+  // "From …" counts only events with money available whose payout has opened.
+  const mixed = money({ events: [event({}), event({ eventId: "e8", availablePaise: 0 }), event({ eventId: "e7", eventTitle: "Later", opensAt: iso("2026-12-30T23:00") })] });
+  assert.equal(waiting([], mixed, NOW)[0].detail, "From Late Night Laughs, Fri 4 Dec · to HDFC Bank ••4821");
 });
 
 const stats = (days: number[], o: Partial<HostStats> = {}): HostStats => ({
@@ -103,7 +107,7 @@ test("Sales: the change on the range before", () => {
   assert.equal(sales(stats(thirty, { lastDays: { tickets: 0, earningsPaise: 760_200 } }), "month").change, "+18%");
   assert.equal(sales(stats(thirty, { lastDays: { tickets: 0, earningsPaise: 944_200 } }), "month").change, "−5%");
   assert.equal(sales(stats(thirty, { lastWeek: { tickets: 0, earningsPaise: 0 } }), "week").change, null);
-  assert.equal(sales(stats(thirty, { lastWeek: { tickets: 7, earningsPaise: 209_300 } }), "week").change, null); // 0%
+  assert.equal(sales(stats(thirty, { week: { tickets: 7, earningsPaise: 209_300 }, lastWeek: { tickets: 7, earningsPaise: 209_300 } }), "week").change, null); // 0%
 });
 
 test("Tonight: check-in open from 24 hours before to 3 hours after the end", () => {
@@ -135,11 +139,12 @@ test("Coming up: Tonight's out, drafts without a date last, three at most", () =
     [ev({ id: "nodate", status: "draft", startsAt: null, endsAt: null, title: "Sunday Jam" }), ev({ id: "draft", status: "draft", startsAt: iso("2026-12-27T18:00") })],
     [ev({ id: "e1" }), ev({ id: "a", startsAt: iso("2026-12-26T19:00"), sold: 62, capacity: 120 }), ev({ id: "b", startsAt: iso("2026-12-31T19:00") })],
     new Set(["e1"]),
+    NOW,
   );
   assert.deepEqual(rows.map((r) => r.id), ["a", "draft", "b"]);
   assert.equal(rows[0].line, "Sat 26 Dec, 7 PM · 62 of 120 sold");
   assert.equal(rows[1].line, "Sun 27 Dec, 6 PM · Draft");
-  const two = comingUp([ev({ id: "nodate", status: "draft", startsAt: null })], [ev({ id: "a" })], new Set());
+  const two = comingUp([ev({ id: "nodate", status: "draft", startsAt: null })], [ev({ id: "a" })], new Set(), NOW);
   assert.deepEqual(two.map((r) => [r.id, r.line.split(" · ")[0]]), [["a", "Wed 23 Dec, 8 PM"], ["nodate", "No date yet"]]);
 });
 
@@ -158,4 +163,52 @@ test("Server Action inputs", () => {
   assert.equal(amountOf(1.5), null);
   assert.equal(amountOf(0), null);
   assert.equal(amountOf(100), 100);
+});
+
+test("Coming up: no cancelled events, no drafts whose date has passed", () => {
+  const rows = comingUp(
+    [ev({ id: "oct", status: "draft", startsAt: iso("2026-10-10T18:00") }), ev({ id: "nodate", status: "draft", startsAt: null })],
+    [ev({ id: "gone", status: "cancelled", startsAt: iso("2026-12-27T19:00") }), ev({ id: "real", startsAt: iso("2026-12-28T19:00") })],
+    new Set(),
+    NOW,
+  );
+  assert.deepEqual(rows.map((r) => r.id), ["real", "nodate"]);
+});
+
+test("Sales: the headline, the Week change from week and lastWeek, the cap, and never reading weeks", () => {
+  const thirty = Array<number>(30).fill(1); // ₹299 a day
+  assert.equal(sales(stats(thirty), "month").amount, "₹8,970");
+  assert.equal(sales(stats(thirty), "week").amount, "₹2,093");
+  const week = { tickets: 7, earningsPaise: 236_000 };
+  assert.equal(sales(stats(thirty, { week, lastWeek: { tickets: 7, earningsPaise: 200_000 } }), "week").change, "+18%");
+  assert.equal(sales(stats(thirty, { lastDays: { tickets: 1, earningsPaise: 800 } }), "month").change, null); // +112,025%
+  assert.equal(sales(stats(thirty, { lastDays: { tickets: 1, earningsPaise: 89_700 } }), "month").change, "+900%");
+  const weeks = Array.from({ length: 12 }, (_, i) => ({ from: "", earningsPaise: i === 0 ? 29_900 : 0 }));
+  assert.equal(sales(stats(zeros, { weeks }), "month").line, "No tickets sold in the last 30 days");
+});
+
+test("Times and bars", () => {
+  assert.equal(clock(iso("2026-12-23T19:30")), "7:30 PM");
+  assert.equal(clock(iso("2026-12-23T00:00")), "12 AM");
+  assert.equal(clock(iso("2026-12-23T12:00")), "12 PM");
+  assert.equal(tonightWhen(iso("2026-12-24T10:00"), NOW), "Tomorrow, 10 AM");
+  assert.equal(tonightWhen(iso("2026-12-23T20:00"), NOW), "Today, 8 PM");
+  assert.equal(soldPct(ev({})), 77.5);
+  assert.equal(soldPct(ev({ sold: 50 })), 100);
+});
+
+test("answerOf: done, settled or failed", () => {
+  const no = (status: number, error: string, message = "From the API.") => ({ ok: false as const, status, error: { error, message } });
+  assert.deepEqual(answerOf("approve", { ok: true, data: ask({ amountPaise: 45_000 }) }), { state: "done", line: "Approved. ₹450 goes back to Riya." });
+  assert.deepEqual(answerOf("decline", { ok: true, data: ask({ buyerName: null }) }), { state: "done", line: "Declined. The buyer keeps the ticket." });
+  assert.deepEqual(answerOf("request", { ok: true, data: {} }), { state: "done", line: "Requested. We'll tell you when it's sent." });
+  for (const code of ["answered", "withOrbit", "closed", "ended", "nothingBack"]) assert.deepEqual(answerOf("approve", no(409, code)), { state: "settled", line: "From the API." });
+  for (const code of ["nothingReady", "askOpen", "hostClosed", "accountNotVerified", "notYet"]) assert.equal(answerOf("request", no(409, code)).state, "settled");
+  assert.equal(answerOf("request", no(400, "tooMuch")).state, "settled");
+  assert.deepEqual(answerOf("approve", no(409, "checkedIn")).state, "failed");
+  assert.deepEqual(answerOf("request", no(409, "agreementNeeded")), { state: "failed", line: "Sign the payout agreement first." });
+  assert.deepEqual(answerOf("request", no(409, "weekly", "You can ask once a week.")), { state: "failed", line: "You can ask once a week." });
+  assert.deepEqual(answerOf("approve", no(503, "paymentsOff")), { state: "failed", line: "Couldn't approve. Try again." });
+  assert.deepEqual(answerOf("decline", no(0, "offline")), { state: "failed", line: "Couldn't decline. Try again." });
+  assert.deepEqual(answerOf("request", no(500, "server")), { state: "failed", line: "Couldn't request. Try again." });
 });
