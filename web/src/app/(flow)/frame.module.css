@@ -34,8 +34,11 @@
   margin: calc((1lh - 44px) / 2) 0;
 }
 
+/* the © line in Inverter, as Home's footer (owner, 17 Dec 2026) */
 .slim p {
   margin-top: 16px;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-inverter);
   font-size: 14px;
 }
 
