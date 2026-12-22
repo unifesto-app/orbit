@@ -108,6 +108,7 @@ test("a suspended host reads only", async () => {
   assert.equal(e.body.error, "hostClosed");
   const g = await as(a)("GET", `/hosts/${h.id}`);
   assert.equal(g.body.suspendReason, R.reason);
+  assert.deepEqual((await as(a)("GET", "/me")).body.teams.map((x: any) => x.status), ["paused"]); // closed, not archived
 });
 
 test("a new link keeps the old one, and nobody else can take it", async () => {
@@ -392,7 +393,12 @@ test("an archived host is closed to a non-owner Admin on read and edit; the owne
   const a = await join(), b = await join();
   const h = await start(a);
   await addAdmin(a, h.id, b);
-  await as(a)("POST", `/hosts/${h.id}/archive`);
+  const seen = async (u: Awaited<ReturnType<typeof join>>) => (await as(u)("GET", "/me")).body.teams.map((x: any) => x.status);
+  assert.deepEqual([await seen(a), await seen(b)], [["live"], ["live"]]);
+  assert.equal((await as(a)("POST", `/hosts/${h.id}/pause`)).status, 200);
+  assert.deepEqual([await seen(a), await seen(b)], [["paused"], ["paused"]]);
+  assert.equal((await as(a)("POST", `/hosts/${h.id}/archive`)).status, 200);
+  assert.deepEqual([await seen(a), await seen(b)], [["archived"], []]); // the owner keeps it, to restore
   assert.equal((await as(b)("GET", `/hosts/${h.id}`)).status, 404);
   assert.equal((await as(b)("PATCH", `/hosts/${h.id}`, { about: "x" })).status, 404);
   // Staff suspending it doesn't open it to the team again, on reads or in the mode switcher.
@@ -400,9 +406,11 @@ test("an archived host is closed to a non-owner Admin on read and edit; the owne
   assert.equal((await as(st)("POST", `/galaxy/hosts/${h.id}/suspend`, R)).status, 200);
   assert.equal((await as(b)("GET", `/hosts/${h.id}`)).status, 404);
   assert.deepEqual((await as(b)("GET", "/me")).body.teams, []);
+  assert.deepEqual(await seen(a), ["archived"]);
   assert.equal((await as(a)("GET", `/hosts/${h.id}`)).status, 200);
   assert.equal((await as(st)("POST", `/galaxy/hosts/${h.id}/lift`, R)).body.status, "archived");
   assert.equal((await as(a)("POST", `/hosts/${h.id}/restore`)).status, 200);
+  assert.deepEqual([await seen(a), await seen(b)], [["live"], ["live"]]);
   assert.equal((await as(b)("PATCH", `/hosts/${h.id}`, { about: "x" })).status, 200);
 });
 

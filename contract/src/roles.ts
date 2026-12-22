@@ -84,6 +84,9 @@ export const Team = z.object({
   // An event's id → their seat on it, Event lead or Crew, till its check-in closes (3 hours after its end); then it's
   // gone (B10). Missing from a /me kept before it, so it defaults.
   eventRoles: z.record(z.string(), z.enum(["lead", "crew"])).default({}),
+  // The host's status (API22), so Play Partner keeps an owner's archived venue in You with Restore. Staff suspension
+  // reads as archived if it was archived, else paused. Missing from an older API's /me, or a value added later: live.
+  status: z.enum(["live", "paused", "archived"]).catch("live"),
 });
 export type Team = z.infer<typeof Team>;
 // `demo`: the HQ app's App Review account (api/src/auth/review.ts). It looks like staff so the hq app shows Home, and

@@ -54,7 +54,7 @@ test("start a host", async () => {
   for (const b of bad) assert.equal((await as(a)("POST", "/hosts", { name: "X", ...b })).status, 400);
   const h = await startHost(a);
   assert.match(h.slug, /^punchline-collective-[0-9a-f]{6}$/);
-  assert.deepEqual((await me(a)).teams, [{ hostId: h.id, kind: "comedy-group", name: "Punchline Collective", owner: true, admin: true, desk: false, events: {}, eventRoles: {} }]);
+  assert.deepEqual((await me(a)).teams, [{ hostId: h.id, kind: "comedy-group", name: "Punchline Collective", owner: true, admin: true, desk: false, events: {}, eventRoles: {}, status: "live" }]);
   for (let i = 0; i < 4; i++) assert.equal((await as(a)("POST", "/hosts", { name: "More", kind: "other", city: "Hyderabad" })).status, 201);
   const r = await as(a)("POST", "/hosts", { name: "Sixth", kind: "other", city: "Hyderabad" });
   assert.equal(r.status, 429);
@@ -73,7 +73,7 @@ test("admin invite by phone: accept, then confirm", async () => {
   assert.deepEqual((await me(b)).teams, []);
   assert.ok(t.notices.some((x) => x.kind === "teamAccepted" && (x.to as any).userId === a.me.id));
   assert.equal((await as(a)("POST", `/hosts/${h.id}/team/${inv.body.id}/confirm`)).status, 200);
-  assert.deepEqual((await me(b)).teams, [{ hostId: h.id, kind: "comedy-group", name: "Punchline Collective", owner: false, admin: true, desk: false, events: {}, eventRoles: {} }]);
+  assert.deepEqual((await me(b)).teams, [{ hostId: h.id, kind: "comedy-group", name: "Punchline Collective", owner: false, admin: true, desk: false, events: {}, eventRoles: {}, status: "live" }]);
 });
 
 test("desk invite accepted: the adder hears it started, as Desk, in Play Partner", async () => {
@@ -941,7 +941,7 @@ test("event lead: invite, accept, and nothing starts until the Admin who added t
   assert.equal((await as(a)("POST", `/events/${e}/team/${inv.body.id}/confirm`)).status, 409);
   assert.equal(await roleOn(e, b), "lead");
   // `events` stays empty for builds from before event seats, which sign out on a value they don't know.
-  assert.deepEqual((await me(b)).teams, [{ hostId: h.id, kind: "comedy-group", name: "Punchline Collective", owner: false, admin: false, desk: false, events: {}, eventRoles: { [e]: "lead" } }]);
+  assert.deepEqual((await me(b)).teams, [{ hostId: h.id, kind: "comedy-group", name: "Punchline Collective", owner: false, admin: false, desk: false, events: {}, eventRoles: { [e]: "lead" }, status: "live" }]);
   assert.deepEqual((await inbox("teamRoleStarted", b)).map((i) => [i.app, i.text]), [["launch", "You’re on Open Mic Night as Event lead."]]);
   // The host's own team lists its Admins only.
   assert.deepEqual((await as(a)("GET", `/hosts/${h.id}/team`)).body.members.map((m: any) => m.role), ["admin", "admin"]);
@@ -955,7 +955,7 @@ test("event Crew start on Accept and hear it in Orbit Crew, a Venue's too", asyn
   assert.equal((await as(b)("POST", `/invites/${inv.body.id}/accept`)).body.status, "started");
   assert.equal(await roleOn(e, b), "crew");
   // Crew on one event of a Venue isn't its Desk.
-  assert.deepEqual((await me(b)).teams, [{ hostId: h.id, kind: "venue", name: "Pixel Lounge", owner: false, admin: false, desk: false, events: {}, eventRoles: { [e]: "crew" } }]);
+  assert.deepEqual((await me(b)).teams, [{ hostId: h.id, kind: "venue", name: "Pixel Lounge", owner: false, admin: false, desk: false, events: {}, eventRoles: { [e]: "crew" }, status: "live" }]);
   const mine = t.notices.filter((x) => x.kind === "teamRoleStarted" && (x.to as any).userId === b.me.id);
   assert.deepEqual(
     mine.map((x) => [x.key, x.data]),

@@ -12,6 +12,7 @@ const team = (o: Partial<Team>): Team => ({
   desk: false,
   events: {},
   eventRoles: {},
+  status: "live",
   ...o,
 });
 

@@ -43,7 +43,7 @@ export async function actorOf(db: Db | Tx, u: User, now: number): Promise<Actor>
 export async function rolesOf(db: Db, u: User, now: number): Promise<Roles> {
   const a = await actorOf(db, u, now);
   const seats = await db
-    .select({ hostId: hosts.id, name: hosts.name, ownerId: hosts.ownerId, kind: hosts.kind, role: teamRoles.role, eventId: teamRoles.eventId })
+    .select({ hostId: hosts.id, name: hosts.name, ownerId: hosts.ownerId, kind: hosts.kind, status: hosts.status, liftTo: hosts.liftTo, role: teamRoles.role, eventId: teamRoles.eventId })
     .from(teamRoles)
     .innerJoin(hosts, eq(hosts.id, teamRoles.hostId))
     .leftJoin(events, eq(events.id, teamRoles.eventId))
@@ -61,7 +61,7 @@ export async function rolesOf(db: Db, u: User, now: number): Promise<Roles> {
   // send the person (a lead to their event, Crew to its door).
   const teams = new Map<string, Team>();
   for (const s of seats) {
-    const t = teams.get(s.hostId) ?? { hostId: s.hostId, kind: s.kind, name: s.name, owner: s.ownerId === u.id, admin: false, desk: false, events: {}, eventRoles: {} };
+    const t = teams.get(s.hostId) ?? { hostId: s.hostId, kind: s.kind, name: s.name, owner: s.ownerId === u.id, admin: false, desk: false, events: {}, eventRoles: {}, status: teamStatus(s) };
     if (s.eventId) t.eventRoles[s.eventId] = s.role === "lead" ? "lead" : "crew";
     else if (s.role === "admin") t.admin = true;
     else t.desk = s.kind === "venue";
@@ -78,6 +78,11 @@ export async function rolesOf(db: Db, u: User, now: number): Promise<Roles> {
         : null,
   };
 }
+
+// A team's host status for /me: suspended reads as archived when a lift returns it there (ownerOnly), else as paused, as
+// it's closed to players and the owner can't act on it.
+const teamStatus = (h: { status: string; liftTo: string | null }): Team["status"] =>
+  ownerOnly(h) ? "archived" : h.status === "suspended" ? "paused" : (h.status as Team["status"]);
 
 export type StaffEnv = { Variables: Env["Variables"] & { actor: Actor } };
 
