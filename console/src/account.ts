@@ -1,0 +1,61 @@
+// Console Account's words (WEB23, plan F42 B46; docs/context/web23-console-inbox-account.md, boards Account.dc.html,
+// AccountDelete.dc.html): worked out here so they can be tested without a browser. The page reads; these only shape.
+import type { Security, Team } from "@orbit/contract";
+import { count } from "./home.ts";
+import { seatOf } from "./nav.ts";
+
+// "+91 98765 43210", as the site and the app write an Indian number; anything else as stored.
+export const showPhone = (e164: string) => (/^\+91\d{10}$/.test(e164) ? `+91 ${e164.slice(3, 8)} ${e164.slice(8)}` : e164);
+
+// ---------- Ways in: only what the account has ----------
+export function waysOf(s: Security) {
+  const rows: { label: string; value: string }[] = [];
+  if (s.phone) rows.push({ label: "Phone", value: showPhone(s.phone) });
+  if (s.email) rows.push({ label: "Email", value: s.email });
+  // ponytail: Google or Apple with no email on it reads "Added"; the plan names only its email.
+  if (s.google) rows.push({ label: "Google", value: s.google.email ?? "Added" });
+  if (s.apple) rows.push({ label: "Apple", value: s.apple.email ?? "Added" });
+  if (s.passkeys.length) rows.push({ label: "Passkeys", value: count(s.passkeys.length) });
+  return rows;
+}
+
+// ---------- Your hosts ----------
+// A seat on the host itself (Admin, Desk) can leave unless it's the owner's; a seat on an event has no leave route.
+export const canLeave = (t: Team) => !t.owner && (t.admin || t.desk);
+const ROLE = { admin: "Admin", desk: "Desk", lead: "Event lead", crew: "Crew" } as const;
+export const hostRows = (teams: readonly Team[]) =>
+  teams.map((t) => ({
+    hostId: t.hostId,
+    name: t.name,
+    letter: [...t.name.trim()][0]?.toUpperCase() ?? "",
+    role: t.owner ? "Owner · Admin" : ROLE[seatOf(t)],
+    canLeave: canLeave(t),
+  }));
+// The lines under the list.
+export const hostNotes = (teams: readonly Team[]) =>
+  [
+    teams.some((t) => t.owner) ? "The owner can't leave. Ask Orbit to change the owner first." : "",
+    teams.some((t) => seatOf(t) === "lead" || seatOf(t) === "crew") ? "An Admin takes you off an event." : "",
+  ].filter(Boolean);
+export const leftLine = (name: string) => `You left ${name}. Its Admins have been told.`;
+
+// ---------- Delete your account? (GET /me/deletion) ----------
+export type Blocker = { kind: "ownsHost"; hostId: string; name: string } | { kind: "onlyStaffHolder" };
+export type Deletion = { deleted: string[]; scrubbed: string[]; kept: string[]; blockers: Blocker[]; dueAt: string | null };
+
+export function blockerOf(b: Blocker) {
+  return b.kind === "ownsHost"
+    ? { text: `Archive ${b.name}, the host you started`, link: { href: `/${b.hostId}/page-settings`, text: "Needed before it can go · on its Host page, under Status" } }
+    : { text: "Give Staff to someone else first", link: null };
+}
+// Confirm it's you is off while anything is in the way.
+export const blocked = (d: Pick<Deletion, "blockers">) => d.blockers.length > 0;
+
+const DAY = 24 * 3600 * 1000;
+export const GRACE_DAYS = 30; // api/src/auth/deletion.ts
+// "22 January 2027", in India.
+export const longDay = (at: string | number) => new Date(at).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+// The day a deletion asked for now runs.
+export const deletesOn = (now: number) => longDay(now + GRACE_DAYS * DAY);
+export const goneLine = (day: string) => `Every device signs out now, and the account goes from every Orbit app on ${day}. Sign in before then to keep it.`;
+export const dueLine = (dueAt: string) => `Set to be deleted on ${longDay(dueAt)}.`;
