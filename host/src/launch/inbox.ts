@@ -10,7 +10,7 @@ const IST = 19_800_000; // +05:30, all year
 const DAY = 86_400_000;
 const KEEP_DAYS = 180; // the inbox shows the last 180 days (Notifications flow), counted to the moment, as the app's
 
-export type Picture = { event: string } | { host: { initials: string; bg: string; fg: string } } | null; // null: from Orbit
+export type Picture = { host: { initials: string; bg: string; fg: string } } | null; // null: from Orbit
 
 // One message: who it's from and what it is ("Respawn Zone · New booking"), the API's words, when, and its picture.
 // `at` carries its offset (or Z); one without would read in the phone's own zone.
@@ -35,9 +35,9 @@ export const kindWord = (k: string) => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-// The API's picture: an event's poster, a host's or venue's square (its monogram until logos draw), else Orbit's orb.
-const pictureOf = (p: InboxRow['picture']): Picture => {
-  if (p && 'event' in p && typeof p.event?.id === 'string') return { event: p.event.id };
+// The API's picture: a host's or venue's square (its monogram until logos draw), else Orbit's orb. No host-app kind
+// carries an event yet, so an event's picture is the orb too.
+export const pictureOf = (p: InboxRow['picture']): Picture => {
   if (p && 'host' in p && typeof p.host?.id === 'string') return { host: markOf({ id: p.host.id, name: p.host.name ?? '' }) };
   return null;
 };

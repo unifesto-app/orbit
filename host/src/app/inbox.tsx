@@ -8,10 +8,10 @@
 // ponytail: a ScrollView suits the first page of 30; a SectionList when more pages load.
 import { ORB } from '@orbit/mobile/orbitSays';
 import { Header, Pill, Section, layout, styles as ui } from '@orbit/mobile/parts';
-import { Failed, Loading, Skeleton } from '@orbit/mobile/states';
-import { color, figures, font, radius } from '@orbit/mobile/theme';
+import { Failed, FailedLine, Loading, Skeleton } from '@orbit/mobile/states';
+import { color, figures, font } from '@orbit/mobile/theme';
 import { type Href, router } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -30,7 +30,12 @@ export default function Inbox() {
   const insets = useSafeAreaInsets();
   const { loaded, messages, unread, error } = useInbox();
   const me = useSession()?.me.id;
-  const retry = () => me && void refreshInbox(me);
+  const [retrying, setRetrying] = useState(false); // Try again, until the inbox answers: the skeleton shows
+  const retry = () => {
+    if (!me) return;
+    setRetrying(true);
+    void refreshInbox(me).finally(() => setRetrying(false));
+  };
   useEffect(() => {
     if (me) void refreshInbox(me);
   }, [me]);
@@ -48,22 +53,28 @@ export default function Inbox() {
           </View>
         }
       />
-      {error && <Failed title="Couldn’t load the inbox" onRetry={retry} />}
-      {!loaded ? (
-        !error && <Rows />
+      {!loaded || retrying ? (
+        <Rows />
       ) : days.length === 0 ? (
-        !error && <Text style={styles.empty}>Nothing here yet.</Text>
+        error ? <Failed title="Couldn’t load the inbox" line={error} onRetry={retry} /> : <Text style={styles.empty}>Nothing here yet.</Text>
       ) : (
-        days.map((d, i) => (
-          <View key={d.day} style={i === 0 && styles.first}>
-            <Section title={d.day} />
-            <View style={styles.rows}>
-              {d.items.map((m) => (
-                <MessageRow key={m.id} m={m} />
-              ))}
+        <>
+          {error && (
+            <View style={styles.failed}>
+              <FailedLine>{`Couldn’t load the inbox. ${error}`}</FailedLine>
             </View>
-          </View>
-        ))
+          )}
+          {days.map((d, i) => (
+            <View key={d.day} style={i === 0 && styles.first}>
+              <Section title={d.day} />
+              <View style={styles.rows}>
+                {d.items.map((m) => (
+                  <MessageRow key={m.id} m={m} />
+                ))}
+              </View>
+            </View>
+          ))}
+        </>
       )}
     </ScrollView>
   );
@@ -99,11 +110,9 @@ function MessageRow({ m }: { m: Message }) {
   );
 }
 
-// The venue's or host's square (its monogram), an event's 3:4 poster (a grey block until posters come with the message),
-// or Orbit's orb for a message from Orbit.
+// The venue's or host's square (its monogram), else Orbit's orb (an event's poster too, until posters come with the message).
 function Picture({ of }: { of: Message['picture'] }) {
-  if (of && 'event' in of) return <View style={styles.poster} />;
-  if (of && 'host' in of) return <Monogram host={of.host} size={PICTURE} />;
+  if (of) return <Monogram host={of.host} size={PICTURE} />;
   return <Image source={ORB} style={styles.orb} accessibilityIgnoresInvertColors />;
 }
 
@@ -139,8 +148,8 @@ const styles = StyleSheet.create({
   side: { paddingTop: 1, alignItems: 'flex-end', gap: 8 },
   time: { ...figures, fontSize: 12, lineHeight: 16, color: color.secondary },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.accent }, // Lilac, an element, never text
-  poster: { width: PICTURE, height: (PICTURE * 4) / 3, borderRadius: radius.sm, backgroundColor: color.raised },
   orb: { width: PICTURE, height: PICTURE, borderRadius: PICTURE / 2 },
+  failed: { marginTop: layout.block, paddingHorizontal: layout.side },
   empty: { marginTop: layout.block, marginHorizontal: layout.side, fontFamily: font.text, fontSize: 15, lineHeight: 21, color: color.secondary },
   skeletonDay: { marginTop: layout.section, marginBottom: layout.heading, marginHorizontal: layout.side },
 });

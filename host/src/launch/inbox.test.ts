@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { InboxRow } from '@orbit/contract';
 
 import { pushHref } from '../notices.ts';
-import { type Message, badge, dayHeading, inboxDays, kept, kindWord, readLocally, timeLabel, toMessage, unreadCount } from './inbox.ts';
+import { type Message, badge, dayHeading, inboxDays, kept, kindWord, pictureOf, readLocally, timeLabel, toMessage, unreadCount } from './inbox.ts';
 
 const now = Date.parse('2026-11-20T18:40:00+05:30');
 const m = (id: string, at: string): Message => ({ id, at: `${at}+05:30`, from: 'Orbit', kind: 'Test', text: '', picture: null });
@@ -90,7 +90,7 @@ test('a row: the API’s words, who and what in the board’s words, the venue�
   assert.equal(m.read, false);
   assert.equal(pushHref('station', m.opens), `/today?host=${VENUE}`); // the row opens what it's about
   assert.equal(toMessage(row('o', 'payoutPaid', '2026-11-20T10:00:00')).picture, null); // from Orbit: the orb
-  assert.deepEqual(toMessage(row('e', 'eventSummary', '2026-11-20T10:00:00', { picture: { event: { id: 'e1', title: 'T', poster: 'p' } } })).picture, { event: 'e1' });
+  assert.equal(toMessage(row('e', 'eventSummary', '2026-11-20T10:00:00', { picture: { event: { id: 'e1', title: 'T', poster: 'p' } } })).picture, null); // no event pictures yet: the orb
   assert.equal(kindWord('teamInvite'), 'Team invite');
 });
 
@@ -112,4 +112,13 @@ test('Desk: the role-started row shows in the row look, and nothing opens money'
   assert.equal(started.text, 'You’re on the team as Desk.');
   assert.equal(`${started.from} · ${started.kind}`, 'Respawn Zone · Team');
   for (const opens of [{ to: 'payout' }, { to: 'money' }, { to: 'statement' }, { to: 'bank' }, null]) assert.equal(pushHref('station', opens), '/inbox');
+});
+
+test('a picture the Inbox can’t draw falls back to the orb, and a nameless host to "?"', () => {
+  assert.equal(pictureOf(null), null);
+  assert.equal(pictureOf({ venue: { id: 'v' } } as unknown as InboxRow['picture']), null);
+  assert.equal(pictureOf({ host: {} } as unknown as InboxRow['picture']), null); // a host with no id
+  const p = pictureOf({ host: { id: VENUE } } as unknown as InboxRow['picture']);
+  assert.ok(p && 'host' in p);
+  assert.equal(p.host.initials, '?');
 });
