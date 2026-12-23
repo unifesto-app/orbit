@@ -59,11 +59,17 @@ test('the line over Publish names what PUBLISH_MISSING says is left, in its orde
   assert.deepEqual(missingOf(e, 0, now), ['poster', 'tickets']);
   assert.equal(leftLine(missingOf(e, 0, now)), 'Add a poster and a ticket to publish');
   const bare = { ...e, startsAt: null, endsAt: null, place: null, online: false, onlineLink: null, category: null, poster: null };
-  assert.deepEqual(missingOf(bare, 0, now), [...PUBLISH_MISSING]);
+  assert.deepEqual(missingOf(bare, 0, now), PUBLISH_MISSING.filter((m) => m !== 'venue'));
   assert.equal(leftLine(missingOf(bare, 0, now)), 'Add a poster, a date, a place, a category and a ticket to publish');
   assert.deepEqual(missingOf({ ...bare, online: true, onlineLink: 'https://x.in/live' }, 1, now), ['poster', 'when', 'category']);
   assert.deepEqual(missingOf({ ...e, poster: 'p' }, 2, Date.parse('2026-12-13T00:00:00Z')), ['when']); // it has ended
   assert.equal(leftLine([]), 'Ready to publish');
+  // Asked an Orbit venue (API3): waits for its yes while the place is still that venue's.
+  const ask = { id: 'a', venueHostId: 'v', venueName: 'Kickoff Arena', units: [], startsAt: '', endsAt: '', note: null, status: 'asked' as const, askedAt: '', answeredAt: null };
+  const atVenue = { ...e, poster: 'p', place: { venue: 'Kickoff Arena', address: 'Plot 9', area: 'Gachibowli', city: 'Hyderabad', lat: null, lng: null, placeId: null } };
+  assert.deepEqual(missingOf({ ...atVenue, venueAsk: ask }, 1, now), ['venue']);
+  assert.deepEqual(missingOf({ ...atVenue, venueAsk: { ...ask, status: 'held' } }, 1, now), []);
+  assert.equal(leftLine(['venue']), 'Add the venue’s yes to publish');
   const later = Date.parse('2026-12-13T00:00:00Z');
   assert.ok(datePassed(e, later) && !datePassed(e, now) && !datePassed(bare, later));
   assert.equal(leftLine(['when', 'tickets'], true), 'The date has passed. Add a new date and a ticket to publish');
