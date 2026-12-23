@@ -6,7 +6,7 @@
 import { type ApiError, FEST_ITEM_KINDS, type FestItemKind, MAX_FEST_ITEMS, type StaffFestItem, type StaffLineup } from '@orbit/contract';
 import { layout } from '@orbit/mobile/parts';
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { type ScrollViewInstance, View } from 'react-native';
 
 import { DragList } from '../../../../../drag';
@@ -43,11 +43,6 @@ function Fest() {
   const flying = useRef(false);
   const back = useBackAfter();
   const scroll = useRef<ScrollViewInstance>(null);
-  // The items as the API has them now, for the event screen's count.
-  useEffect(() => {
-    const cur = shared(id)?.lineup;
-    if (cur && base && cur.festItems !== base) update(id, { lineup: { ...cur, festItems: base } });
-  }, [id, base]);
   const start = (items: StaffFestItem[]) => {
     setBase(items);
     setList(items);
@@ -57,10 +52,13 @@ function Fest() {
 
   const ids = list.map((i) => i.id);
   const changed = ids.join() !== base.map((i) => i.id).join();
-  // An item added, changed or removed now: in both lists (and, by the effect above, the event screen's count).
+  // An item added, changed or removed now: in both lists and the event screen's count.
   const apply = (f: (xs: StaffFestItem[]) => StaffFestItem[]) => {
-    setBase((xs) => xs && f(xs));
+    const next = f(base); // the sheet is locked while it writes, so `base` is current
+    setBase(next);
     setList((xs) => xs && f(xs));
+    const cur = shared(id)?.lineup;
+    update(id, cur ? { lineup: { ...cur, festItems: next } } : {}, cur ? [] : ['lineup']);
   };
   const save = async () => {
     if (flying.current) return;
@@ -81,7 +79,7 @@ function Fest() {
   };
   const reload = async () => {
     const r = await reread(id);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) return setError({ ...r.error, error: error?.error ?? r.error.error }); // Reload stays offered
     start(r.data.festItems);
     setError(null);
   };
@@ -172,7 +170,7 @@ function ItemSheet({
   };
 
   return (
-    <Sheet open onClose={onClose} title={item ? item.title : 'Add to the fest'} locked={off}>
+    <Sheet open onClose={onClose} title={item ? item.title : 'Add to the fest'} locked={off} shrink>
       <SheetBody>
         <TextLine label="Title" value={d.title} onChangeText={(v) => set({ title: v })} maxLength={120} editable={!off} />
         <Chips wrap options={KINDS} value={d.kind} onChange={(k) => set({ kind: k as FestItemKind })} spoken="Kind" />

@@ -73,7 +73,7 @@ function Acts() {
   };
   const reload = async () => {
     const r = await reread(id);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) return setError({ ...r.error, error: error?.error ?? r.error.error }); // Reload stays offered
     start(r.data.acts);
     setError(null);
   };

@@ -16,6 +16,7 @@ import {
   creditsOf,
   newPersonBody,
   type OnEvent,
+  addWrite,
   peopleWrite,
   type PersonDraft,
   personDraft,
@@ -64,14 +65,16 @@ function People() {
   if (!base || !list) return <NotYet title="People" ok={ok} error={l.error} retry={l.retry} />;
 
   const changed = !same(creditsOf(base), creditsOf(list));
-  // Save, or (`made`) someone new just made: saved at once, as on the web, and the editor stays. If that's refused they
-  // stay in the list here, so Save tries again and a second add can't make them twice.
+  // Save, or (`made`) someone new just made: only they are saved at once, as on the web (addWrite), and the editor stays
+  // with its other changes still pending. If that's refused they stay in the list here, so Save tries again and a
+  // second add can't make them twice.
   const save = async (next: OnEvent[], made?: OnEvent) => {
     if (flying.current) return;
+    const w = made ? addWrite(id, creditsOf(base), { personId: made.id, role: made.role }) : peopleWrite(id, creditsOf(base), creditsOf(next));
+    if (!w) return;
     flying.current = true;
     setSaving(true);
     setError(null);
-    const w = peopleWrite(id, creditsOf(base), creditsOf(next));
     const r = await api.authed<StaffLineup>('PUT', w.path, w.body);
     flying.current = false;
     setSaving(false);
@@ -83,11 +86,11 @@ function People() {
     update(id, { lineup: r.data });
     if (!made) return back();
     setBase(r.data.people);
-    setList(r.data.people);
+    setList(next);
   };
   const reload = async () => {
     const r = await reread(id);
-    if (!r.ok) return setError(r.error);
+    if (!r.ok) return setError({ ...r.error, error: error?.error ?? r.error.error }); // Reload stays offered
     setBase(r.data.people);
     setList(r.data.people);
     setError(null);
@@ -98,7 +101,7 @@ function People() {
     setBase((xs) => xs && put(xs));
     setList((xs) => xs && put(xs));
     const cur = shared(id)?.lineup; // and for the event screen, so the editor opens on it next time
-    if (cur) update(id, { lineup: withPerson(cur, p) });
+    update(id, cur ? { lineup: withPerson(cur, p) } : {}, cur ? [] : ['lineup']);
   };
   const person = list.find((p) => p.id === open);
 
@@ -182,7 +185,7 @@ function PersonSheet({
     onClose();
   };
   return (
-    <Sheet open onClose={onClose} title={person.name} locked={busy}>
+    <Sheet open onClose={onClose} title={person.name} locked={busy} shrink>
       <SheetLine>Changes show on every event they’re on.</SheetLine>
       <SheetBody>
         <TextLine label="Role" value={d.role} onChangeText={(v) => set({ role: v })} maxLength={30} editable={!busy} />
@@ -264,7 +267,7 @@ function AddSheet({ open, onClose, on, onAdd }: { open: boolean; onClose: () => 
   };
 
   return (
-    <Sheet open={open} onClose={close} title="Add a person" locked={busy}>
+    <Sheet open={open} onClose={close} title="Add a person" locked={busy} shrink>
       <SheetBody>
         <TextLine label="Find" value={q} onChangeText={setQ} maxLength={80} returnKeyType="search" onSubmitEditing={() => void search()} editable={!busy} autoCorrect={false} />
         {found && (

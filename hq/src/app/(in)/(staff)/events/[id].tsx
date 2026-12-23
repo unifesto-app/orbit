@@ -55,18 +55,18 @@ function EventPage() {
   const writes = useRef(0);
   const load = useLoad<StaffEvent>(ok ? `event|${id}` : null, () => {
     const started = writes.current;
-    const from = version(id);
+    const from = version(id, 'event');
     return api.authed<StaffEvent>('GET', `/galaxy/events/${id}`).then((r) => {
       setPulled(false);
-      if (r.ok && started === writes.current) share(id, { event: r.data }, from);
+      if (r.ok && started === writes.current) share(id, 'event', r.data, from);
       return r;
     });
   });
   // People, Acts and Inside the fest: their counts here, and the lists their editors open on.
   const lineup = useLoad<StaffLineup>(ok ? `lineup|${id}` : null, () => {
-    const from = version(id);
+    const from = version(id, 'lineup');
     return api.authed<StaffLineup>('GET', lineupPath(id)).then((r) => {
-      if (r.ok) share(id, { lineup: r.data }, from);
+      if (r.ok) share(id, 'lineup', r.data, from);
       return r;
     });
   });

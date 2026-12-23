@@ -23,6 +23,7 @@ import {
   type StaffEvent,
   type StaffFestItem,
   type StaffLineup,
+  MAX_EVENT_PEOPLE,
   type StaffPerson,
   type TeamEvent,
 } from '@orbit/contract';
@@ -36,23 +37,25 @@ const enc = encodeURIComponent;
 // ---------- What the event screen and its editors share ----------
 // The event screen's reads (and every editor's answer) by event id, so an editor opens on the list the screen showed,
 // reads nothing more, and the screen shows what an editor saved. Each open event screen holds its entry (counted, so
-// the same event twice in the stack keeps it until both close). `v` goes up with every save: a read that started
-// before a save answers the page as it was, so it's dropped rather than undo the save.
+// the same event twice in the stack keeps it until both close). Each part (the event, the lineup) has its version, raised
+// by every save of it: a read that started before a save answers the part as it was, so it's dropped rather than undo
+// the save, and a save of one part never drops a read of the other.
 
 export type Shared = { event?: StaffEvent; lineup?: StaffLineup };
-type Entry = Shared & { v: number; held: number };
+type Part = keyof Shared;
+type Entry = Shared & { v: Record<Part, number>; held: number };
 const all = new Map<string, Entry>();
 const subs = new Set<() => void>();
 const tell = () => {
   for (const f of subs) f();
 };
-export const shared = (id: string): Shared | undefined => all.get(id);
-/** The entry's version now: a read notes it when it starts and hands it to share. */
-export const version = (id: string) => all.get(id)?.v ?? 0;
+export const shared = (id: string): Shared | undefined => all.get(id); // the entry itself: a stable snapshot
+/** A part's version now: a read notes it when it starts and hands it to share. */
+export const version = (id: string, part: Part) => all.get(id)?.v[part] ?? 0;
 /** An event screen opening: holds the entry until the function it answers is called. */
 export function hold(id: string) {
   const e = all.get(id);
-  all.set(id, e ? { ...e, held: e.held + 1 } : { v: 0, held: 1 });
+  all.set(id, e ? { ...e, held: e.held + 1 } : { v: { event: 0, lineup: 0 }, held: 1 });
   return () => {
     const now = all.get(id);
     if (!now) return;
@@ -61,18 +64,21 @@ export function hold(id: string) {
     tell();
   };
 }
-/** A read's answer, for an open event screen, unless a save came after the read started (`from`, its version). */
-export function share(id: string, part: Shared, from: number) {
+/** A read's answer of one part, for an open event screen, unless that part was saved after the read started (`from`). */
+export function share<K extends Part>(id: string, part: K, value: NonNullable<Shared[K]>, from: number) {
   const e = all.get(id);
-  if (!e || e.v !== from) return;
-  all.set(id, { ...e, ...part });
+  if (!e || e.v[part] !== from) return;
+  all.set(id, { ...e, [part]: value });
   tell();
 }
-/** A save's answer (an editor's, or the event screen's own), for the event screen when it's open. */
-export function update(id: string, part: Shared) {
+/** A save (an editor's, or the event screen's own), for the event screen when it's open: each part given is put and its
+ * version raised; `touched` raises a part's version with nothing to put (a person saved before the lineup came). */
+export function update(id: string, put: Shared, touched: Part[] = []) {
   const e = all.get(id);
   if (!e) return;
-  all.set(id, { ...e, ...part, v: e.v + 1 });
+  const v = { ...e.v };
+  for (const k of [...(Object.keys(put) as Part[]), ...touched]) v[k]++;
+  all.set(id, { ...e, ...put, v });
   tell();
 }
 export const subscribe = (f: () => void) => {
@@ -176,6 +182,10 @@ export const personRow = (p: OnEvent) => ({ face: initials(p.name), title: p.nam
 
 /** PUT /galaxy/events/:id/people: the whole list, and `shown`, the list the editor opened on. */
 export const peopleWrite = (id: string, shown: Credit[], people: Credit[]) => ({ path: `/galaxy/events/${enc(id)}/people`, body: { shown, people } });
+
+/** Someone new, saved at once as on the web: only the addition, to the list as the API has it (`shown`), so the
+ * editor's own moves, roles and removals stay pending for Save. Null when that list is full: Save takes them then. */
+export const addWrite = (id: string, shown: Credit[], made: Credit) => (shown.length >= MAX_EVENT_PEOPLE ? null : peopleWrite(id, shown, [...shown, made]));
 
 /** The Add sheet's search, 80 characters at most as Galaxy's; empty reads the first 50 by name. */
 export function personsPath(q: string) {

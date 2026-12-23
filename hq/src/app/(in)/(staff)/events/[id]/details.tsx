@@ -83,7 +83,7 @@ function Details() {
       return;
     }
     const cur = shared(e.id)?.event;
-    if (cur) update(e.id, { event: afterDetails(cur, r.data) });
+    update(e.id, cur ? { event: afterDetails(cur, r.data) } : {}, cur ? [] : ['event']);
     back();
   };
 

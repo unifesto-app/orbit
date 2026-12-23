@@ -14,6 +14,7 @@ import {
   boxNote,
   hold,
   actRow,
+  addWrite,
   reloads,
   version,
   withPerson,
@@ -146,24 +147,31 @@ test('the event screen shows the counts, and what an editor saved', () => {
   let told = 0;
   const off = subscribe(() => told++);
   const close = hold(ID);
-  const from = version(ID);
-  share(ID, { lineup: l }, from);
+  const from = version(ID, 'lineup');
+  share(ID, 'lineup', l, from);
   assert.equal(shared(ID)?.lineup, l);
   // A read that started before a save answers the page as it was: dropped, for the event and the lineup alike.
   const saved = { ...l, people: [] };
-  const started = version(ID);
+  const started = version(ID, 'lineup');
+  const eventFrom = version(ID, 'event');
   update(ID, { lineup: saved });
-  share(ID, { lineup: l }, started);
-  share(ID, { event: {} as StaffEvent }, started);
+  share(ID, 'lineup', l, started);
   assert.equal(shared(ID)?.lineup, saved);
-  assert.equal(shared(ID)?.event, undefined);
+  // A save of the lineup doesn't drop a read of the event; a save of the event does.
+  const ev = {} as StaffEvent;
+  share(ID, 'event', ev, eventFrom);
+  assert.equal(shared(ID)?.event, ev);
+  const evFrom = version(ID, 'event');
+  update(ID, {}, ['event']); // saved with nothing to put (the event hadn't come)
+  share(ID, 'event', {} as StaffEvent, evFrom);
+  assert.equal(shared(ID)?.event, ev);
   // The same event open twice: the entry stays until both close.
   const second = hold(ID);
   close();
   assert.equal(shared(ID)?.lineup, saved);
   second();
   assert.equal(shared(ID), undefined);
-  share(ID, { lineup: l }, 0); // a read answering after the screen closed shares nothing
+  share(ID, 'lineup', l, 0); // a read answering after the screen closed shares nothing
   assert.equal(shared(ID), undefined);
   off();
   assert.ok(told >= 4);
@@ -189,4 +197,12 @@ test('rows and drafts of what is already there', () => {
   const a = { hostId: P2, name: 'Band Baaja', slug: 'band-baaja', shown: false, addedBy: null, addedAt: '2026-12-01T00:00:00.000Z' };
   assert.deepEqual(actRow(a), { face: 'BB', title: 'Band Baaja', sub: 'band-baaja · Hidden' });
   assert.equal(actRow({ ...a, shown: true }).sub, 'band-baaja · Shown');
+});
+
+test('someone new is saved alone, to the list as the API has it; a full list leaves them to Save', () => {
+  const shown = [{ personId: P1, role: 'Poet' }];
+  const made = { personId: P2, role: 'Host' };
+  assert.deepEqual(addWrite(ID, shown, made), { path: `/galaxy/events/${ID}/people`, body: { shown, people: [...shown, made] } });
+  const full = Array.from({ length: 50 }, (_, i) => ({ personId: `${i}`, role: 'x' }));
+  assert.equal(addWrite(ID, full, made), null);
 });
