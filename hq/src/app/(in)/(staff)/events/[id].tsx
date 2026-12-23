@@ -1,7 +1,8 @@
 // An event (Event3; Galaxy's /events/[id]): seats sold and their worth, the event's lines, its tickets, the parts of its
-// page (their editors are on the web until HQ38b), and in the bar Unpublish, Cancel and Promote or Unpromote, each as
-// Galaxy shows it (events.ts eventActs). GET /galaxy/events/:id on opening and on a pull; GET /galaxy/app-content too,
-// for holders of App content only, to know whether it's promoted. A write patches the page from the API's answer.
+// page (their editors are on the web until HQ38b), Unpublish and Cancel in the bar and Promote or Unpromote as the
+// header pill (SupportThread3's pattern, so the bar never holds three), each as Galaxy shows it (events.ts eventActs).
+// GET /galaxy/events/:id on opening and on a pull; GET /galaxy/app-content too, for holders of App content only, to
+// know whether it's promoted. A write patches the page from the API's answer.
 import { type ApiError, type ContentAdmin, type StaffEvent, type TeamEvent } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, layout, Pill, Stat, styles as ui } from '@orbit/mobile/parts';
@@ -81,7 +82,7 @@ function EventPage() {
       </View>
     );
 
-  const promoted = promotedNow ?? promotedOf(staff, content.data, s.event.slug);
+  const promoted = holder ? (promotedNow ?? promotedOf(staff, content.data, s.event.slug)) : null; // losing App content hides it at once
   const f = eventFile(s, promoted);
   const d = f.details;
   const acts = eventActs(s, promoted, Date.now());

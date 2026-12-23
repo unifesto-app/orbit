@@ -109,7 +109,12 @@ export function ReasonSheet({
   return (
     <Sheet open={open} onClose={close} title={title} locked={busy}>
       {!!line && <SheetLine>{line}</SheetLine>}
-      {children && <View style={s.fields}>{children}</View>}
+      {/* Locked with the reason while a write is on its way, so what's shown is what was sent. */}
+      {children && (
+        <View style={s.fields} pointerEvents={busy ? 'none' : 'auto'}>
+          {children}
+        </View>
+      )}
       <View style={s.fields}>
         <TextArea value={text} onChangeText={setText} placeholder={placeholder} maxLength={optional ? NOTE_MAX : REASON_MAX} editable={!busy} minHeight={104} maxHeight={160} />
       </View>
