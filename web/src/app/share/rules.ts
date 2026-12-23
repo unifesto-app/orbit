@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { formatPrice, HOST_KINDS, type PublicEvent, type PublicHost } from "@orbit/contract";
 import { priceRange, when } from "../format.ts";
 
@@ -117,7 +119,47 @@ export const hostLayout = (banner: boolean) =>
     ? { picture: [pictureWidth("4:3"), PH] as const, column: W - 2 * PAD - pictureWidth("4:3") - GAP, small: 96 }
     : { picture: [PH, PH] as const, column: W - 2 * PAD - PH - GAP, small: null };
 
-/** The name's size by its length: 52, 44 or 36 px for up to 30, up to 60 and more characters. */
+/** A font in tokens/fonts: whether it has a character, and a line's advance width in em, from its cmap (formats 4 and
+ * 12) and hmtx, read once on first use (cwd web/, as draw.ts). No kerning, so a line measures a little wide. */
+const fonts = new Map<string, { has: (ch: string) => boolean; em: (s: string) => number }>();
+export function font(file: string) {
+  let f = fonts.get(file);
+  if (f) return f;
+  const b = readFileSync(path.join(process.cwd(), "..", "tokens", "fonts", file));
+  const t: Record<string, number> = {};
+  for (let i = 0; i < b.readUInt16BE(4); i++) t[b.toString("latin1", 12 + i * 16, 16 + i * 16)] = b.readUInt32BE(20 + i * 16);
+  const glyph = new Map<number, number>();
+  const off = t.cmap!;
+  for (let i = 0; i < b.readUInt16BE(off + 2); i++) {
+    const s = off + b.readUInt32BE(off + 8 + i * 8);
+    if (b.readUInt16BE(s) === 4) {
+      const n = b.readUInt16BE(s + 6) / 2;
+      const [ends, starts, deltas, ranges] = [s + 14, s + 16 + n * 2, s + 16 + n * 4, s + 16 + n * 6];
+      for (let k = 0; k < n; k++) {
+        const [end, start, delta, range] = [b.readUInt16BE(ends + k * 2), b.readUInt16BE(starts + k * 2), b.readInt16BE(deltas + k * 2), b.readUInt16BE(ranges + k * 2)];
+        for (let c = start; c <= end && c !== 0xffff; c++) {
+          const g = range ? b.readUInt16BE(ranges + k * 2 + range + (c - start) * 2) : c;
+          if (g && (g + delta) & 0xffff) glyph.set(c, (g + delta) & 0xffff);
+        }
+      }
+    } else if (b.readUInt16BE(s) === 12) {
+      for (let g = 0; g < b.readUInt32BE(s + 12); g++) {
+        const [start, end, first] = [b.readUInt32BE(s + 16 + g * 12), b.readUInt32BE(s + 20 + g * 12), b.readUInt32BE(s + 24 + g * 12)];
+        for (let c = start; c <= end; c++) glyph.set(c, first + c - start);
+      }
+    }
+  }
+  const [upm, metrics] = [b.readUInt16BE(t.head! + 18), b.readUInt16BE(t.hhea! + 34)];
+  const advance = (g: number) => b.readUInt16BE(t.hmtx! + 4 * Math.min(g, metrics - 1)) / upm;
+  f = {
+    has: (ch) => glyph.has(ch.codePointAt(0)!),
+    em: (line) => [...line].reduce((sum, ch) => sum + advance(glyph.get(ch.codePointAt(0)!) ?? 0), 0),
+  };
+  fonts.set(file, f);
+  return f;
+}
+
+/** The name's size step by its length: 52, 44 or 36 px for up to 30, up to 60 and more characters. */
 export const nameSize = (name: string) => [52, 44, 36][[...name].length <= 30 ? 0 : [...name].length <= 60 ? 1 : 2]!;
 
 /** The most characters of a name that still fit 3 lines with "…" and the tick, by size and column (349 beside the
@@ -127,18 +169,55 @@ export const nameSize = (name: string) => [52, 44, 36][[...name].length <= 30 ? 
  * ponytail: a character budget, not a measured cut; a 4th line still clears the wordmark. Measure the line if it shows. */
 export const nameBudget = (size: number, banner: boolean) => (banner ? { 52: 30, 44: 40, 36: 54 } : { 52: 30, 44: 60, 36: 90 })[size as 52 | 44 | 36];
 
-/** A name past `budget` cut at its last whole word and "…", as lineClamp cuts; one long word is cut where it must. */
+/** A name past `budget` cut at its last whole word and "…", as lineClamp cuts, when that keeps more than half the
+ * budget; else cut at the budget itself. */
 export function cutName(name: string, budget: number): string {
   const ch = [...name];
   if (ch.length <= budget) return name;
   const head = ch.slice(0, budget + 1).join("");
   const at = head.lastIndexOf(" ");
-  return `${(at > 0 ? head.slice(0, at) : ch.slice(0, budget).join("")).replace(/[\s,;:\u2013\u2014-]+$/u, "")}\u2026`;
+  const kept = at > 0 && [...head.slice(0, at)].length > budget / 2 ? head.slice(0, at) : ch.slice(0, budget).join("");
+  return `${kept.replace(/[\s,;:&(/+\u2013\u2014-]+$/u, "")}\u2026`;
 }
+
+/** The tick's room after the last word: 0.2em and 34 px. */
+const TICK_ROOM = (size: number) => 0.2 * size + 34;
+
+/** The name as drawn and its size: the largest of 52, 44 and 36 px, no bigger than its step, at which every word fits
+ * the column and the last one the tick too, the name cut to that size's budget. A word too wide even at 36 px is cut
+ * with "…" where it fits, and the name ends there, the tick after it. */
+export function fitName(name: string, banner: boolean, verified: boolean): { name: string; size: number } {
+  const { column } = hostLayout(banner);
+  const fits = (w: string, size: number, last: boolean, all: string) =>
+    font(titleFont(all) === "Inverter" ? "Inverter-Bold.otf" : "DMSans-Medium.ttf").em(w) * size + (last && verified ? TICK_ROOM(size) : 0) <= column;
+  const tooWide = (cut: string, size: number) => cut.split(" ").findIndex((w, i, ws) => !fits(w, size, i === ws.length - 1, cut));
+  for (const size of [52, 44, 36].filter((s) => s <= nameSize(name))) {
+    const cut = cutName(name, nameBudget(size, banner));
+    if (tooWide(cut, size) < 0) return { name: cut, size };
+  }
+  const cut = cutName(name, nameBudget(36, banner));
+  const ws = cut.split(" ");
+  const i = tooWide(cut, 36);
+  const word = [...ws[i]!.replace(/\u2026$/u, "")];
+  const end = (w: string[]) => [...ws.slice(0, i), `${w.join("")}\u2026`].join(" ");
+  while (word.length > 1 && !fits(`${word.join("")}\u2026`, 36, true, end(word))) word.pop();
+  return { name: end(word), size: 36 };
+}
+
+/** The monogram's letters, as the page's initials: each word's first character in capitals, for the first two words,
+ * but only characters DRAWABLE and Resolution both have, so it never sends next/og for a font. A word whose first isn't
+ * gives its first that is ("µTech ƒorum": "TO"); none at all, "" and a plain Pearl square. */
+export const monogram = (name: string) =>
+  name
+    .split(/\s+/)
+    .map((w) => [...w].map((c) => c.toUpperCase()).find((c) => [...c].length === 1 && DRAWABLE.test(c) && font("Resolution.otf").has(c)))
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("");
 
 export type HostShare = {
   /** name: null when it can't be drawn, so the image is the site's own. */
-  words: { name: string | null; size: number; verified: boolean; kind: string | null };
+  words: { name: string | null; size: number; verified: boolean; kind: string | null; initials: string };
   logo: string | null;
   banner: string | null;
   path: string;
@@ -147,11 +226,11 @@ export type HostShare = {
 
 export function hostShare(h: PublicHost): HostShare {
   const name = drawable(h.name);
-  const size = name ? nameSize(name) : 52;
+  const fit = name ? fitName(name, !!h.banner, h.verified) : { name: null, size: 52 };
   const words = {
-    name: name && cutName(name, nameBudget(size, !!h.banner)),
-    size,
+    ...fit,
     verified: h.verified,
+    initials: name ? monogram(name) : "",
     kind: drawable(`${HOST_KINDS[h.kind]} \u00b7 ${h.city}`),
   };
   const version = createHash("sha256").update(JSON.stringify([DESIGN, words, h.logo, h.banner])).digest("hex").slice(0, 10);
