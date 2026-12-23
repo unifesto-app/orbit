@@ -135,7 +135,7 @@ export function statement(d: Pick<PaymentDetail, 'payment' | 'refunds'>) {
   const goes: StatementLine[] = [
     ...(back.processed ? [{ label: 'Back to buyer', paise: back.processed }] : []),
     ...(back.going ? [{ label: 'Going back', paise: back.going }] : []),
-    ...(back.failed ? [{ label: 'Refund failed', sub: 'Not sent yet', paise: back.failed }] : []),
+    ...(back.failed ? [{ label: 'Refund failed', sub: 'Not back yet', paise: back.failed }] : []),
     { label: host, paise: m.earnings },
     { label: orbitFrom.length ? `Orbit keeps · ${orbitFrom.join(' + ')}` : 'Orbit keeps', paise: orbit, ...(orbitSub && { sub: orbitSub }) },
     ...(p.razorpayFeePaise == null ? [] : [{ label: 'Razorpay’s fee + GST', paise: p.razorpayFeePaise }]),

@@ -98,7 +98,7 @@ test('a fully refunded payment adds up: refunds split by where they stand, the h
   assert.deepEqual(goes.slice(0, 5), [
     { label: 'Back to buyer', paise: 30000 },
     { label: 'Going back', paise: 21000 },
-    { label: 'Refund failed', sub: 'Not sent yet', paise: 10594 },
+    { label: 'Refund failed', sub: 'Not back yet', paise: 10594 },
     { label: 'Host earns · ₹598 less ₹598 back', paise: 0 },
     { label: 'Orbit keeps', paise: -1452, sub: 'After Razorpay’s fee' },
   ]);

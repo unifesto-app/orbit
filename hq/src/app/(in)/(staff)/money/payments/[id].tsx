@@ -45,7 +45,13 @@ function PaymentPage() {
     const n = ++runs.current;
     return api.authed<PaymentDetail>('GET', `/galaxy/money/payments/${id}`).then((r) => {
       setPulled(false);
-      if (r.ok && n >= holdFrom.current) setChecking(false);
+      // Only the newest read releases the hold: useLoad drops an older one's data, so it proves nothing. Releasing it
+      // closes the sheet: a refund that did land then shows first in Refunds, not as the same amount offered again.
+      if (r.ok && n >= holdFrom.current && n === runs.current) {
+        holdFrom.current = Infinity;
+        setChecking(false);
+        setRefunding(false);
+      }
       return r;
     });
   });
