@@ -1,4 +1,4 @@
-import { navFor } from '@orbit/contract';
+import { hasPage, navFor } from '@orbit/contract';
 import { DARK_TINT, Glass } from '@orbit/mobile/glass';
 import { Figures, Header, MEDIUM, Section, layout, styles as ui } from '@orbit/mobile/parts';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
@@ -68,7 +68,7 @@ export default function Search() {
     if (mine !== seq.current) return; // cleared, or left, meanwhile
     flying.current = false;
     setBusy(false);
-    const groups = groupsOf(answers);
+    const groups = groupsOf(answers, hasPage(staff, 'payments'));
     if (groups.every((g) => g.failed)) return setFound({ q, failed: true });
     setFound({ q, groups });
     setRecents((list) => {

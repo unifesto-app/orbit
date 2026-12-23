@@ -51,8 +51,8 @@ export function Face({ initials, shape = 'person' }: { initials: string; shape?:
   );
 }
 
-/** One row of a list: a face (or a thumbnail) as `lead`, a title and its line, and on the right a tag, a number with its
- * word ("86 sold") or a time. `chevron`: a › (the boards draw it on editor lists, EventPeople3 and Slides3). */
+/** One row of a list: a face (or a thumbnail) as `lead`, a title and its line, and on the right a number with its
+ * word ("86 sold", or a bare "₹610"), a tag under it, or a time. `chevron`: a › (the boards draw it on editor lists, EventPeople3 and Slides3). */
 export function ListRow({
   lead,
   title,
@@ -67,7 +67,7 @@ export function ListRow({
   title: string;
   sub?: string;
   tag?: { text: string; tone?: Tone };
-  figure?: { value: string; label: string };
+  figure?: { value: string; label?: string };
   side?: string;
   chevron?: boolean;
   onPress?: () => void;
@@ -87,9 +87,9 @@ export function ListRow({
       </View>
       {(tag || figure || side) && (
         <View style={s.r}>
-          {tag && <Tag {...tag} />}
           {figure && <Text style={s.rNum}>{figure.value}</Text>}
-          {figure && <Text style={s.rText}>{figure.label}</Text>}
+          {!!figure?.label && <Text style={s.rText}>{figure.label}</Text>}
+          {tag && <Tag {...tag} />}
           {!!side && (
             <Text style={s.rText}>
               <Figures>{side}</Figures>
