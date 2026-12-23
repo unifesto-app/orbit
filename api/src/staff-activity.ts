@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { type ActivityPage, READ_ACTIONS } from "@orbit/contract";
 import type { Deps } from "./auth/routes.ts";
@@ -16,17 +16,19 @@ export function staffActivityRoutes({ db, secret, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const actor = alias(users, "actor");
   const target = alias(users, "target");
+  const cur = alias(auditLog, "cur");
 
   app.get("/galaxy/activity", signedIn(db, secret, now), requirePage(db, now, "activity"), async (c) => {
     const view = c.req.query("view") ?? "changes";
     const before = c.req.query("before");
     if ((view !== "changes" && view !== "reads") || (before !== undefined && !isUuid(before))) return fail(c, 400, "invalid", "There's no such view.");
-    const kind = view === "reads" ? inArray(auditLog.action, [...READ_ACTIONS]) : notInArray(auditLog.action, [...READ_ACTIONS]);
-    // The row the cursor names, compared on (at, id), so rows with the same time are neither skipped nor repeated.
+    const kind = (action: AnyPgColumn) => (view === "reads" ? inArray(action, [...READ_ACTIONS]) : notInArray(action, [...READ_ACTIONS]));
+    // The row the cursor names, compared on (at, id), so rows with the same time are neither skipped nor repeated. Only
+    // a row of this view: another view's id (or none) names nothing, and the page comes back empty.
     const older = before
-      ? sql`(${auditLog.at}, ${auditLog.id}) < (select a.at, a.id from audit_log a where a.id = ${before})`
+      ? sql`(${auditLog.at}, ${auditLog.id}) < (select ${cur.at}, ${cur.id} from audit_log "cur" where ${and(eq(cur.id, before), kind(cur.action))})`
       : undefined;
-    // ponytail: no index on audit_log.at; add (at desc, id desc) when the log is big enough for this sort to show.
+    // ponytail: no index on audit_log.at, so each page sorts the view's rows; add (at desc, id desc) at about 500k rows.
     const rows = await db
       .select({
         id: auditLog.id,
@@ -44,8 +46,9 @@ export function staffActivityRoutes({ db, secret, now = Date.now }: Deps) {
       .innerJoin(actor, eq(actor.id, auditLog.actorId))
       .leftJoin(target, eq(target.id, auditLog.targetUser))
       .leftJoin(hosts, eq(hosts.id, auditLog.targetHost))
-      .leftJoin(payouts, sql`${payouts.id}::text = ${auditLog.data}->>'payoutId'`)
-      .where(and(kind, older))
+      // Cast only a uuid-shaped id, so the payouts key is used and a stray value can't fail the query.
+      .leftJoin(payouts, sql`${payouts.id} = case when ${auditLog.data}->>'payoutId' ~ '^[0-9a-f-]{36}$' then (${auditLog.data}->>'payoutId')::uuid end`)
+      .where(and(kind(auditLog.action), older))
       .orderBy(desc(auditLog.at), desc(auditLog.id))
       .limit(ACTIVITY_PAGE + 1);
     const page = rows.slice(0, ACTIVITY_PAGE);

@@ -54,7 +54,8 @@ export function Thread({ view, first, now }: { view: ActivityView; first: Activi
                     {initials(r.actor.name)}
                   </span>
                   <p className={styles.said}>
-                    <strong className={styles.who}>{said.actor}</strong> {said.did}
+                    <strong className={styles.who}>{said.actor}</strong>
+                    {said.by && <span className={ui.secondary}> · {said.by}</span>} {said.did}
                     {r.reason && <span className={ui.secondary}> · {r.reason}</span>}
                   </p>
                   <time className={`num ${styles.time}`} dateTime={r.at}>

@@ -21,6 +21,8 @@ export const READ_ACTIONS = [
   "people.list",
   "people.search",
   "people.view",
+  "prelaunch.list", // the old waitlist's reads, still in the log
+  "prelaunch.stats",
   "rooms.view",
   "signatures.pdf",
   "staff.invite.list",
@@ -70,6 +72,8 @@ export const ACTIVITY_PHRASES: Record<string, (s: Said) => string> = {
   "people.view": (s) => `opened ${s.user}'s page`,
   "rooms.view": (s) => `opened a room of ${s.host}`,
   "signatures.pdf": (s) => `downloaded a paper signed by ${s.user}`,
+  "prelaunch.list": () => "read the waitlist",
+  "prelaunch.stats": () => "opened the waitlist's numbers",
   "staff.invite.list": () => "read staff invites",
   "staff.list": () => "opened Staff",
   "support.search": () => "searched support",
@@ -137,6 +141,8 @@ export const ACTIVITY_PHRASES: Record<string, (s: Said) => string> = {
   "bookings.cancel": (s) => `cancelled ${s.user}'s booking with ${s.host}`,
   "refunds.approve": (s) => `approved a refund${of(s)} to ${s.user}`,
   "refunds.decline": (s) => `declined ${s.user}'s refund request`,
+  "money.refundAsk.approve": (s) => `approved a refund${of(s)} to ${s.user}`,
+  "money.refundAsk.decline": (s) => `declined ${s.user}'s refund request`,
   "payouts.request": (s) => `asked for a payout${of(s)} for ${s.host}`,
   "payouts.account": (s) => `set ${s.host}'s payout account`,
   // Platform
@@ -150,6 +156,7 @@ export const ACTIVITY_PHRASES: Record<string, (s: Said) => string> = {
   "notifications.broadcast": () => "wrote a broadcast",
   "notifications.broadcastConfirm": () => "confirmed a broadcast",
   "notifications.broadcastCancel": () => "cancelled a broadcast",
+  "notifications.broadcastAutoSend": () => "sent a broadcast on its own", // none written today (broadcasts.test.ts)
   "documents.create": () => "made a document",
   "documents.save": () => "saved a document",
   "documents.publish": () => "published a document",
@@ -165,10 +172,24 @@ export const ACTIVITY_PHRASES: Record<string, (s: Said) => string> = {
   "pm.token.revoke": () => "revoked a Claude token",
 };
 
+// Actions done by someone who isn't acting as staff: the word shown, muted, after their name ("Ravi · host admin").
+export const ACTIVITY_BY: Record<string, string> = {
+  "refunds.approve": "host admin",
+  "refunds.decline": "host admin",
+  "payouts.request": "host admin",
+  "payouts.account": "host admin",
+  "hosts.feePlan": "host admin",
+  "signatures.sign": "signer",
+  "staff.invite.accept": "invitee",
+  "staff.invite.decline": "invitee",
+  "staff.invite.start": "invitee",
+  "people.lapse": "automatic",
+};
+
 /** The row as a sentence: the actor's name (drawn in the title weight) and what they did, e.g. "Meera" + "suspended
  * Ravi Kumar". An unknown action reads from its name: "hosts.archive" is "hosts archive". */
-export function sayAction(r: Pick<ActivityRow, "action" | "actor" | "user" | "host" | "amountPaise">): { actor: string; did: string } {
+export function sayAction(r: Pick<ActivityRow, "action" | "actor" | "user" | "host" | "amountPaise">): { actor: string; by: string | null; did: string } {
   const said: Said = { user: r.user ?? "someone", host: r.host ?? "a host", amount: r.amountPaise === null ? null : formatPrice(r.amountPaise) };
   const phrase = ACTIVITY_PHRASES[r.action];
-  return { actor: r.actor.name ?? "Someone", did: phrase ? phrase(said) : r.action.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[._-]+/g, " ").toLowerCase() };
+  return { actor: r.actor.name ?? "Someone", by: ACTIVITY_BY[r.action] ?? null, did: phrase ? phrase(said) : r.action.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[._-]+/g, " ").toLowerCase() };
 }

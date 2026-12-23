@@ -1,7 +1,7 @@
 import { and, arrayOverlaps, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import { routePath } from "hono/route";
-import { featuresOf, type NoticeKind, type RolePage, type Roles, STAFF_FEATURES, STAFF_PAGES, type StaffPage, type Team } from "@orbit/contract";
+import { featuresOf, type NoticeKind, ROLE_PAGES, type RolePage, type Roles, STAFF_FEATURES, STAFF_PAGES, type StaffPage, type Team } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { auditLog, documents, events, hosts, signatures, staffGrants, staffInvites, staffRoles, teamRoles, users } from "../db/schema.ts";
 import type { User } from "../auth/sessions.ts";
@@ -23,14 +23,14 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 // Grants that have started and not ended, on roles that aren't retired.
 export const started = (at: Date) => and(isNull(staffGrants.endedAt), isNotNull(staffGrants.startsAt), lte(staffGrants.startsAt, at), isNull(staffRoles.endedAt));
 
-// The pages a person holds through their roles, each once, in STAFF_PAGES order.
+// The pages a person holds through their roles, each once, in STAFF_PAGES order; never an owner page (ROLE_PAGES).
 export const activePages = async (db: Db | Tx, userId: string, now: number) => {
   const rows = await db
     .selectDistinct({ p: sql<string>`unnest(${staffRoles.permissions})` })
     .from(staffGrants)
     .innerJoin(staffRoles, eq(staffRoles.id, staffGrants.roleId))
     .where(and(eq(staffGrants.userId, userId), started(new Date(now))));
-  return STAFF_PAGES.filter((p) => rows.some((r) => r.p === p));
+  return ROLE_PAGES.filter((p) => rows.some((r) => r.p === p));
 };
 
 export async function actorOf(db: Db | Tx, u: User, now: number): Promise<Actor> {
@@ -71,7 +71,7 @@ export async function rolesOf(db: Db, u: User, now: number): Promise<Roles> {
     teams: [...teams.values()],
     staff: u.review
       ? u.review === "hq"
-        ? { owner: false, pages: [...STAFF_PAGES], features: [...STAFF_FEATURES], confirmed: true, demo: true }
+        ? { owner: false, pages: [...ROLE_PAGES], features: [...STAFF_FEATURES], confirmed: true, demo: true } // no owner page: nothing would answer it
         : null
       : a.owner || a.pages.length
         ? { owner: a.owner, pages: [...a.pages], features: featuresOf(a.pages), confirmed: true }

@@ -77,6 +77,27 @@ test("Activity: the owner's alone, changes or reads, newest first, paged by curs
   for (const q of ["?view=all", "?before=nope"]) assert.equal((await get(owner, q)).status, 400, q);
 });
 
+test("Activity's cursor: equal times page cleanly, and an unknown or other view's row gives an empty page", async () => {
+  const [owner] = await t.db.select().from(users).where(eq(users.platformOwner, true));
+  const who = await join("Asha Nair");
+  await t.db.update(users).set({ platformOwner: false }).where(eq(users.id, owner!.id));
+  await t.db.update(users).set({ platformOwner: true }).where(eq(users.id, who.me.id));
+  await t.db.delete(auditLog);
+  const same = new Date(t.now() - DAY);
+  await t.db.insert(auditLog).values(Array.from({ length: ACTIVITY_PAGE + 10 }, (_, i) => ({ actorId: who.me.id, action: "hosts.verify", reason: `s${i}`, at: same })));
+  const [read] = await t.db.insert(auditLog).values({ actorId: who.me.id, action: "people.view", at: same }).returning();
+  const first = await get(who);
+  const rest = await get(who, `?before=${first.body.next}`);
+  const ids = [...first.body.rows, ...rest.body.rows].map((r: { id: string }) => r.id);
+  assert.equal(ids.length, ACTIVITY_PAGE + 10);
+  assert.equal(new Set(ids).size, ids.length); // none skipped, none twice
+  assert.equal(rest.body.next, null);
+  for (const q of [`?before=${read!.id}`, "?view=reads&before=" + first.body.next, "?before=00000000-0000-4000-8000-000000000000"]) {
+    const r = await get(who, q);
+    assert.deepEqual([r.status, r.body.rows, r.body.next], [200, [], null], q);
+  }
+});
+
 // Every action the API writes reads as a sentence, not its fallback: any "a.b" string in a file that writes the log.
 test("every audit action the API writes has its phrase", async () => {
   const { readdirSync, readFileSync } = await import("node:fs");
@@ -84,10 +105,13 @@ test("every audit action the API writes has its phrase", async () => {
   const root = new URL("./", import.meta.url);
   const files = (readdirSync(root, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && f !== "db/schema.ts");
   const missing = new Set<string>();
+  const keys = Object.keys(ACTIVITY_PHRASES);
   for (const f of files) {
     const src = readFileSync(new URL(f, root), "utf8");
     if (!/auditLog|audit\(/.test(src)) continue;
-    for (const [, a] of src.matchAll(/"([a-z]+(?:\.[a-zA-Z]+)+)"/g)) if (!ACTIVITY_PHRASES[a!]) missing.add(`${f}: ${a}`);
+    for (const [, a] of src.matchAll(/"([a-z][a-zA-Z]*(?:\.[a-zA-Z]+)+)"/g)) if (!ACTIVITY_PHRASES[a!]) missing.add(`${f}: ${a}`);
+    // A built one, `money.refundAsk.${verdict}`: some phrase under its prefix.
+    for (const [, p] of src.matchAll(/`([a-z][a-zA-Z]*(?:\.[a-zA-Z]+)*\.)\$\{/g)) if (!keys.some((k) => k.startsWith(p!))) missing.add(`${f}: ${p}*`);
   }
   assert.deepEqual([...missing], []);
 });

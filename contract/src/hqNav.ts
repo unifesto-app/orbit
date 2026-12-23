@@ -119,8 +119,8 @@ export const hasPage = (staff: Staff | null | undefined, page: StaffPage) => !!s
 export const navFor = (staff: Staff | null) =>
   sections.map((s) => ({ ...s, items: s.items.filter((item) => opens(staff, item)) })).filter((s) => s.items.length);
 
-/** The pages a role is made of, by section in nav order, for Staff's role editor. Never the owner's own pages. */
 const owners: readonly StaffPage[] = OWNER_PAGES;
+/** The pages a role is made of, by section in nav order, for Staff's role editor. Never the owner's own pages. */
 export const pageGroups = sections
   .map((s) => ({ title: s.title, pages: s.items.flatMap((i) => (i.page && !owners.includes(i.page) ? [{ page: i.page, label: i.label }] : [])) }))
   .filter((g) => g.pages.length);

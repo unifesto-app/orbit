@@ -27,7 +27,6 @@ export function readContact(text: string): Contact | "abroad" | null {
   return phone === "abroad" || phone === null ? phone : { kind: "phone", e164: phone };
 }
 
-// "R••• K•••": the masked account on "Is this you?", enough for its owner to know it.
 // A person's monogram, as HQ draws it: the first letters of the first and last names, "AR"; "?" with no name.
 export const initials = (name: string | null) => {
   const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
@@ -37,6 +36,7 @@ export const initials = (name: string | null) => {
   return (first + last).toUpperCase();
 };
 
+// "R••• K•••": the masked account on "Is this you?", enough for its owner to know it.
 export const maskName = (name: string) =>
   name
     .trim()
