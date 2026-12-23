@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { me } from "../../../api";
-import { homeLabel, seatOf } from "../../../nav";
+import { eventAdmin, homeLabel } from "../../../nav";
 import ui from "../../ui.module.css";
 import { Home, HomeLoading } from "./home";
 
@@ -26,8 +26,8 @@ async function Page({ params }: Pick<PageProps<"/[host]">, "params">) {
       <header className={ui.pageHeader}>
         <h1 className={ui.h1}>{team ? homeLabel(team) : "Home"}</h1>
       </header>
-      {team && team.kind !== "venue" && seatOf(team) === "admin" && (
-        <Suspense fallback={<HomeLoading />}>
+      {team && eventAdmin(team) && (
+        <Suspense fallback={<HomeLoading host={host} />}>
           <Home host={host} />
         </Suspense>
       )}

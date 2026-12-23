@@ -3,7 +3,7 @@
 import { call } from "../../../api";
 import { amountOf, type Answer, answerOf, FAILED, isUuid, reasonOf } from "../../../home";
 
-// Home's Waiting on you (WEB15). Each answers what the row shows (answerOf). Nothing is revalidated: the row settles in
+// Home's Waiting on you (WEB15) and Events' Request (WEB16). Each answers what the row shows (answerOf). Nothing is revalidated: the row settles in
 // place, and the next visit reads again.
 
 export async function approveRefund(host: unknown, rid: unknown): Promise<Answer> {
@@ -18,8 +18,9 @@ export async function declineRefund(host: unknown, rid: unknown, why: unknown): 
   return answerOf("decline", await call("POST", `/hosts/${host}/refund-requests/${rid}/decline`, { reason }));
 }
 
-export async function askPayout(host: unknown, amount: unknown): Promise<Answer> {
+// Home asks for what's ready over every event; Events (WEB16) for one event's, with its id.
+export async function askPayout(host: unknown, amount: unknown, eventId?: unknown): Promise<Answer> {
   const amountPaise = amountOf(amount);
-  if (!isUuid(host) || !amountPaise) return { state: "failed", line: FAILED.request };
-  return answerOf("request", await call("POST", `/hosts/${host}/payouts`, { amountPaise }));
+  if (!isUuid(host) || !amountPaise || (eventId !== undefined && !isUuid(eventId))) return { state: "failed", line: FAILED.request };
+  return answerOf("request", await call("POST", `/hosts/${host}/payouts`, { amountPaise, eventId }));
 }

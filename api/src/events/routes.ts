@@ -64,20 +64,42 @@ export const toTeamEvent = (e: Event, host: HostVisibility, saved: number | null
 const rowColumns = {
   id: events.id, slug: events.slug, status: events.status, visibility: events.visibility, title: events.title, category: events.category,
   startsAt: events.startsAt, endsAt: events.endsAt, timezone: events.timezone, area: events.area, city: events.city, online: events.online,
+  poster: events.poster, wide: events.wide, venue: events.venue, onlineLink: events.onlineLink, publishedAt: events.publishedAt, updatedAt: events.updatedAt,
 };
+
+// What Publish refuses a draft for, in PUBLISH_MISSING's order: the publish route and the host's list both ask, so they
+// never disagree. `types`: how many ticket types it has.
+export function missingOf(e: Pick<Event, "poster" | "title" | "startsAt" | "endsAt" | "venue" | "online" | "onlineLink" | "category">, types: number, now: number) {
+  const missing: PublishMissing[] = [];
+  if (!e.poster) missing.push("poster");
+  if (!e.title || !e.startsAt || !e.endsAt || e.endsAt.getTime() <= now) missing.push("when");
+  if (e.venue === null && !(e.online && e.onlineLink)) missing.push("where");
+  if (!e.category) missing.push("category");
+  if (!types) missing.push("tickets");
+  return missing;
+}
 
 // sold and checkedIn count the confirmed bookings' tickets and admits; capacity sums the ticket types' quantities;
 // refundsOpen counts the refund asks nobody has answered (OPEN_ASK); soldDays the confirmed tickets on each of the last
 // SOLD_DAYS India days, oldest first, today last.
 const SOLD_DAYS = 10;
-type Counts = { sold: number; checkedIn: number; capacity: number | null; refundsOpen: number; soldDays: number[] };
+// pricePaise and the sales window come from the ticket types (null with none); missing from missingOf, on a draft.
+type Counts = {
+  sold: number; checkedIn: number; capacity: number | null; refundsOpen: number; soldDays: number[];
+  pricePaise: number | null; salesStartAt: Date | null; salesEndAt: Date | null; missing: PublishMissing[];
+};
 export const toRow = (
   e: Pick<Event, keyof typeof rowColumns>, host: HostVisibility,
-  { sold = 0, checkedIn = 0, capacity = null, refundsOpen = 0, soldDays = new Array<number>(SOLD_DAYS).fill(0) }: Partial<Counts> = {},
+  {
+    sold = 0, checkedIn = 0, capacity = null, refundsOpen = 0, soldDays = new Array<number>(SOLD_DAYS).fill(0),
+    pricePaise = null, salesStartAt = null, salesEndAt = null, missing = [],
+  }: Partial<Counts> = {},
 ): EventRow => ({
   id: e.id, slug: e.slug, status: e.status, visibility: effectiveVisibility(host, e.visibility), title: e.title, category: e.category,
   startsAt: iso(e.startsAt), endsAt: iso(e.endsAt), timezone: e.timezone, area: e.area, city: e.city, online: e.online,
   sold, checkedIn, capacity, refundsOpen, soldDays,
+  picture: e.wide ?? e.poster, venue: e.venue, publishedAt: iso(e.publishedAt), updatedAt: e.updatedAt.toISOString(),
+  pricePaise, salesStartAt: iso(salesStartAt), salesEndAt: iso(salesEndAt), missing,
 });
 
 // A draft on the host, from its name and whatever else is known. POST /hosts/:id/events, a copy, and an approved Event Request.
@@ -317,7 +339,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       .orderBy(desc(events.endsAt))
       .limit(PAST_SHOWN);
     // Tickets sold and admitted per event, in one grouped count over the host's confirmed bookings; capacity in another
-    // over its ticket types (null when any has no limit).
+    // over its ticket types (null when any has no limit), with the dearest price, the sales window (each end only when
+    // every type has one, as statusEvent in the contract) and how many types there are.
     const counts = await db
       .select({ id: bookings.eventId, sold: sql<number>`sum(${bookings.quantity})::int`, checkedIn: sql<number>`sum(${bookings.admitted})::int` })
       .from(bookings)
@@ -325,7 +348,14 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       .where(and(mine, eq(bookings.status, "confirmed")))
       .groupBy(bookings.eventId);
     const caps = await db
-      .select({ id: ticketTypes.eventId, capacity: sql<number | null>`case when bool_or(${ticketTypes.quantity} is null) then null else sum(${ticketTypes.quantity})::int end` })
+      .select({
+        id: ticketTypes.eventId,
+        capacity: sql<number | null>`case when bool_or(${ticketTypes.quantity} is null) then null else sum(${ticketTypes.quantity})::int end`,
+        pricePaise: sql<number>`max(${ticketTypes.pricePaise})::int`,
+        salesStartAt: sql<Date | null>`case when bool_and(${ticketTypes.salesStartAt} is not null) then min(${ticketTypes.salesStartAt}) end`.mapWith(ticketTypes.salesStartAt),
+        salesEndAt: sql<Date | null>`case when bool_and(${ticketTypes.salesEndAt} is not null) then max(${ticketTypes.salesEndAt}) end`.mapWith(ticketTypes.salesEndAt),
+        types: sql<number>`count(*)::int`,
+      })
       .from(ticketTypes)
       .innerJoin(events, eq(events.id, ticketTypes.eventId))
       .where(mine)
@@ -355,10 +385,13 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       days.get(r.id)![i]! += r.n;
     }
     const sold = new Map(counts.map(({ id, ...n }) => [id, n]));
-    const cap = new Map(caps.map((r) => [r.id, r.capacity]));
+    const types = new Map(caps.map(({ id, ...r }) => [id, r]));
     const open = new Map(asks.map((r) => [r.id, r.n]));
-    const row = (e: (typeof drafts)[number]) =>
-      toRow(e, v, { ...sold.get(e.id), capacity: cap.get(e.id) ?? null, refundsOpen: open.get(e.id) ?? 0, soldDays: days.get(e.id) });
+    const row = (e: (typeof drafts)[number]) => {
+      const { types: n = 0, ...tt } = types.get(e.id) ?? {};
+      const missing = e.status === "draft" ? missingOf(e, n, when.getTime()) : [];
+      return toRow(e, v, { ...sold.get(e.id), ...tt, refundsOpen: open.get(e.id) ?? 0, soldDays: days.get(e.id), missing });
+    };
     const out: HostEvents = { drafts: drafts.map(row), upcoming: upcoming.map(row), past: past.map(row) };
     return c.json(out);
   });
@@ -499,12 +532,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     const res = await move(c, async (cur, tx) => {
       if (cur.status !== "draft") return fail(c, 409, "notNow", `You can't publish an event that is ${cur.status}.`);
       const [tiers] = await tx.select({ n: count() }).from(ticketTypes).where(eq(ticketTypes.eventId, cur.id));
-      const missing: PublishMissing[] = [];
-      if (!cur.poster) missing.push("poster");
-      if (!cur.title || !cur.startsAt || !cur.endsAt || cur.endsAt.getTime() <= now()) missing.push("when");
-      if (cur.venue === null && !(cur.online && cur.onlineLink)) missing.push("where");
-      if (!cur.category) missing.push("category");
-      if (!tiers!.n) missing.push("tickets");
+      const missing = missingOf(cur, tiers!.n, now());
       if (missing.length) return fail(c, 409, "notReady", "This event isn't ready to publish yet.", { missing });
       return { status: "published", publishedAt: cur.publishedAt ?? at() };
     });

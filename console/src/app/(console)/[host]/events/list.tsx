@@ -1,0 +1,187 @@
+"use client";
+
+import Link from "next/link";
+import { unstable_rethrow, useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { type Dot, type EventsView, type Row, shown, type Tab, TABS } from "../../../../events";
+import type { Answer } from "../../../../home";
+import ui from "../../../ui.module.css";
+import { askPayout } from "../actions";
+import { Figs } from "../figs";
+import home from "../home.module.css";
+import styles from "./events.module.css";
+
+// Events' header, tabs and table (Events.dc.html). The tab, the search and Show older live here; the rows come shaped
+// from the server (events.ts). Request settles its row in place: done turns it to Payout requested, a settled answer
+// puts the API's reason under the row, a failure the amber line with the pill kept.
+
+const HEADS: Record<Tab, [string, string, string]> = {
+  upcoming: ["Sold", "Sales", "Status"],
+  drafts: ["Still needs", "Edited", ""],
+  past: ["Came", "Sales", "Payout"],
+};
+const FAILED = "Couldn't request. Try again."; // home.ts's FAILED.request
+
+// The header alone is also the loading state's: the search field is plain until the list is in.
+export function Header({ q, onSearch }: { q?: string; onSearch?: (q: string) => void }) {
+  return (
+    <header className={styles.header}>
+      <h1 className={`${ui.h1} ${styles.grow}`}>Events</h1>
+      <label className={styles.search}>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M10.5 10.5 14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+        <input type="search" aria-label="Search your events" placeholder="Search your events" value={q} onChange={onSearch && ((e) => onSearch(e.target.value))} />
+      </label>
+    </header>
+  );
+}
+
+export function List({ host, view }: { host: string; view: EventsView | null }) {
+  const [tab, setTab] = useState<Tab>("upcoming");
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  return (
+    <>
+      <Header q={q} onSearch={setQ} />
+      {view ? (
+        <Tabs host={host} view={view} tab={tab} setTab={setTab} q={q} open={open} setOpen={setOpen} answers={answers} onAnswer={(id, a) => setAnswers((x) => ({ ...x, [id]: a }))} />
+      ) : (
+        <Failed />
+      )}
+    </>
+  );
+}
+
+function Tabs({
+  host, view, tab, setTab, q, open, setOpen, answers, onAnswer,
+}: {
+  host: string; view: EventsView; tab: Tab; setTab: (t: Tab) => void; q: string; open: boolean; setOpen: (o: boolean) => void;
+  answers: Record<string, Answer>; onAnswer: (id: string, a: Answer) => void;
+}) {
+  const { rows, older, line } = shown(view.rows[tab], tab, q, open);
+  const heads = HEADS[tab];
+  return (
+    <div className={styles.body}>
+      <div role="group" aria-label="Which events" className={styles.tabs}>
+        {TABS.map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>
+            {label} <span className={styles.count}><Figs text={view.counts[id]} /></span>
+          </button>
+        ))}
+      </div>
+      {rows.length > 0 && (
+        <div className={styles.scroll}>
+          <div className={styles.grid}>
+            <span className={styles.head}>Event</span>
+            <span className={styles.head}>When</span>
+            {heads.map((h, i) => (
+              <span key={i} className={styles.head}>
+                {h}
+              </span>
+            ))}
+            {rows.map((r) => (
+              <EventLine key={r.id} host={host} row={r} tab={tab} answer={answers[r.id]} onAnswer={(a) => onAnswer(r.id, a)} />
+            ))}
+          </div>
+        </div>
+      )}
+      {line && <p className={q.trim() ? ui.secondary : styles.empty}>{line}</p>}
+      {older > 0 && (
+        <button type="button" className={`${home.btn} ${home.tall} ${styles.older}`} onClick={() => setOpen(true)}>
+          <Figs text={`Show ${older} older`} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+const dotClass: Record<Dot, string> = { open: styles.open, soon: styles.soon, closed: styles.closed };
+
+// One row's five cells, and the line under it after a Request.
+function EventLine({ host, row, tab, answer, onAnswer }: { host: string; row: Row; tab: Tab; answer?: Answer; onAnswer: (a: Answer) => void }) {
+  const [busy, start] = useTransition();
+  const done = answer?.state === "done";
+  const [status, dot] = done ? ["Payout requested", "soon" as const] : [row.status, row.dot];
+  const pill = row.ask !== null && answer?.state !== "done" && answer?.state !== "settled";
+  // A thrown action (the network dropped, a deploy changed the action's id) is a failure like any other.
+  const request = () =>
+    start(async () => {
+      let a: Answer;
+      try {
+        a = await askPayout(host, row.ask, row.id);
+      } catch (e) {
+        unstable_rethrow(e); // Next's redirect (signed out) and navigation errors pass through
+        a = { state: "failed", line: FAILED };
+      }
+      onAnswer(a);
+    });
+  return (
+    <>
+      <Link href={`/events/${row.id}`} className={`${styles.cell} ${styles.event}`}>
+        {row.picture ? (
+          // eslint-disable-next-line @next/next/no-img-element -- the API's /media link, already sized; no image loader here
+          <img src={row.picture} alt="" className={styles.pic} />
+        ) : (
+          <span aria-hidden="true" className={styles.pic} />
+        )}
+        <span className={styles.names}>
+          <span className={styles.title}>{row.title}</span>
+          {row.sub && <span className={styles.sub}>{row.sub}</span>}
+        </span>
+      </Link>
+      <span className={`${styles.cell} ${styles.nowrap}`}>
+        <Figs text={row.when} />
+      </span>
+      <span className={`${styles.cell} ${styles.c3}`}>
+        <span>
+          <Figs text={row.c3} />
+        </span>
+        {row.pct !== null && (
+          <span aria-hidden="true" className={`${home.thin} ${styles.bar}`}>
+            <span style={{ width: `${row.pct}%` }} />
+          </span>
+        )}
+      </span>
+      <span className={`${styles.cell} ${styles.nowrap} ${tab === "drafts" ? ui.secondary : ""}`}>
+        <Figs text={row.c4} />
+      </span>
+      <span className={`${styles.cell} ${styles.last}`}>
+        <span className={styles.status} aria-live="polite">
+          {dot && <span aria-hidden="true" className={`${styles.dot} ${dotClass[dot]}`} />}
+          <Figs text={status} />
+        </span>
+        {pill && (
+          <button type="button" className={`${home.btn} ${home.glass}`} disabled={busy} onClick={request}>
+            Request
+          </button>
+        )}
+      </span>
+      {answer && answer.state !== "done" && (
+        <p role={answer.state === "failed" ? "alert" : undefined} className={answer.state === "failed" ? styles.warn : styles.note}>
+          <Figs text={answer.line} />
+        </p>
+      )}
+    </>
+  );
+}
+
+// Take 19: Orbit didn't answer. Try again reads the page again.
+function Failed() {
+  const router = useRouter();
+  const [busy, start] = useTransition();
+  return (
+    <div role="alert" className={styles.failed}>
+      <span aria-hidden="true" className={styles.amber} />
+      <div className={styles.failedText}>
+        <p className={styles.failedTitle}>Couldn’t load your events</p>
+        <p className={ui.secondary}>Orbit didn’t answer.</p>
+      </div>
+      <button type="button" className={`${home.btn} ${home.glass} ${home.tall}`} disabled={busy} onClick={() => start(() => router.refresh())}>
+        Try again
+      </button>
+    </div>
+  );
+}

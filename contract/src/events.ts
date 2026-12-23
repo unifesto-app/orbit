@@ -234,6 +234,10 @@ export const TeamEvent = z.object({
 });
 export type TeamEvent = z.infer<typeof TeamEvent>;
 
+// What a draft still lacks at publish, one row each in Console with a fix button (H5.3).
+export const PUBLISH_MISSING = ["poster", "when", "where", "category", "tickets"] as const;
+export type PublishMissing = (typeof PUBLISH_MISSING)[number];
+
 // One row in a host's list.
 export const EventRow = z.object({
   id: z.uuid(),
@@ -253,6 +257,14 @@ export const EventRow = z.object({
   capacity: z.number().nullable(), // the ticket types' quantities summed; null with none, or any without a limit
   refundsOpen: z.number(), // refund asks nobody has answered yet, the host's to answer or Orbit's (B9)
   soldDays: z.array(z.number()).default([]), // confirmed tickets on each of the last 10 India days, oldest first, today last (API23)
+  picture: z.string().nullable(), // the 4:3, else the poster (WEB16)
+  venue: z.string().nullable(), // the place's name
+  publishedAt: Iso.nullable(),
+  updatedAt: Iso,
+  pricePaise: z.number().nullable(), // the dearest ticket type's; null with none
+  salesStartAt: Iso.nullable(), // the earliest type's sales start, only when every type has one
+  salesEndAt: Iso.nullable(), // the latest type's sales end, only when every type has one
+  missing: z.array(z.enum(PUBLISH_MISSING)), // what Publish would refuse a draft for; [] on anything else
 });
 export type EventRow = z.infer<typeof EventRow>;
 
@@ -343,10 +355,6 @@ export type StaffEvent = {
   event: Omit<TeamEvent, "onlineLink">; host: { id: string; name: string; slug: string };
   tickets: (TicketType & { sold: number })[]; bookings: number;
 };
-
-// What a draft still lacks at publish, one row each in Console with a fix button (H5.3).
-export const PUBLISH_MISSING = ["poster", "when", "where", "category", "tickets"] as const;
-export type PublishMissing = (typeof PUBLISH_MISSING)[number];
 
 // PUT /events/:id/poster and /wide: the saved link and the colour of the image the page shows.
 export type PosterSaved = { poster: string; tone: string };

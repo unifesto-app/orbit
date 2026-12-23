@@ -1,0 +1,286 @@
+/* Console Events (WEB16), from Events.dc.html (Take 2), EventsNew and EventsFailed (Takes 18, 19). Colours are --orbit-*
+   only; the glass pills, the bar and the skeleton are Home's (home.module.css). */
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.grow {
+  flex-grow: 1;
+}
+
+.search {
+  width: 300px;
+  max-width: 100%;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 22px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--orbit-text-2);
+}
+
+.search:focus-within {
+  border-color: var(--orbit-accent);
+}
+
+.search input {
+  flex-grow: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  color: var(--orbit-text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.search input::placeholder {
+  color: var(--orbit-text-2);
+}
+
+/* The board's 24 between blocks, 32 under the header (ui.page's 40, less 8). */
+.body {
+  margin-top: -8px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* ── Tabs ── */
+.tabs {
+  align-self: flex-start;
+  display: inline-flex;
+  padding: 4px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 999px;
+}
+
+.tabs button {
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--orbit-text);
+  font: inherit;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.tabs button[aria-pressed="true"] {
+  background: var(--orbit-border);
+  font-weight: 600;
+}
+
+.count {
+  font-weight: 400;
+  color: var(--orbit-text-2);
+}
+
+/* ── The table: 820 wide at least, scrolling sideways in its box on a phone ── */
+.scroll {
+  overflow-x: auto;
+}
+
+.grid {
+  min-width: 820px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px 200px 110px 230px;
+  align-items: stretch;
+}
+
+.head {
+  padding: 0 16px 10px 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--orbit-text-2);
+}
+
+.cell {
+  padding: 12px 16px 12px 0;
+  border-top: 1px solid var(--orbit-hairline);
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.event {
+  gap: 16px;
+  color: var(--orbit-text);
+  text-decoration: none;
+}
+
+.event:hover {
+  color: var(--orbit-text);
+}
+
+.pic {
+  width: 64px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: var(--orbit-fill);
+  object-fit: cover;
+}
+
+.names {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.title {
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.sub {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--orbit-text-2);
+}
+
+.c3 {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+}
+
+.bar {
+  width: 140px;
+}
+
+.last {
+  padding-right: 0;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.open {
+  background: var(--orbit-accent);
+}
+
+.soon {
+  border: 2px solid var(--orbit-accent);
+}
+
+.closed {
+  background: rgb(var(--orbit-stone-rgb) / 0.4);
+}
+
+/* A Request's answer, under its row across the grid. */
+.note,
+.warn {
+  grid-column: 1 / -1;
+  padding: 0 0 12px 80px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--orbit-text-2);
+}
+
+.warn {
+  color: var(--orbit-warn);
+}
+
+.empty {
+  padding: 8px 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--orbit-text-2);
+}
+
+.older {
+  align-self: flex-start;
+}
+
+/* ── Failed (Take 19) ── */
+.failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.amber {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  flex-shrink: 0;
+  background: var(--orbit-warn);
+}
+
+.failedText {
+  flex: 1 1 420px;
+  min-width: 0;
+}
+
+.failedText p + p {
+  margin-top: 2px;
+}
+
+.failedTitle {
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+/* ── Loading ── */
+.skTabs {
+  width: 300px;
+  height: 46px;
+  border-radius: 23px;
+}
+
+.skRow {
+  padding: 12px 0;
+  border-top: 1px solid var(--orbit-hairline);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.skText {
+  flex-grow: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Phones (shell.module.css): the search takes the full width. */
+@media (max-width: 600px) {
+  .search {
+    width: 100%;
+  }
+}
