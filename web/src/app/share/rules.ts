@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { formatPrice, type PublicEvent } from "@orbit/contract";
+import { formatPrice, HOST_KINDS, type PublicEvent, type PublicHost } from "@orbit/contract";
 import { priceRange, when } from "../format.ts";
 
 // What an event's link-preview image says and where its parts go (plan NB25 WZ2; Take W-Z, 17 Dec 2026, drawn by
@@ -86,9 +86,9 @@ export function eventShare(e: PublicEvent): EventShare {
 }
 
 /** What an image answer is, for its Cache-Control (plan NB25 WZ3): the current version is the same image for good;
- * an old version gets today's for 5 minutes; a cancelled event's, the site's own image, as long; the no-picture state
- * when the picture couldn't be read, a minute, so the next ask tries it again; the site's image when the event couldn't
- * be read, never kept. */
+ * an old version gets today's for 5 minutes; a cancelled event's, or a host's whose name can't be drawn, the site's
+ * own image, as long; the no-picture state when a picture couldn't be read, a minute, so the next ask tries it again;
+ * the site's image when the event or host couldn't be read, never kept. */
 export type Answer = "current" | "old" | "cancelled" | "noPicture" | "fallback";
 export const cacheControl = (a: Answer) =>
   ({
@@ -99,10 +99,61 @@ export const cacheControl = (a: Answer) =>
     fallback: "no-store",
   })[a];
 
-/** An event picture's key under one of `bases` (the API's public /media addresses), or null: only such a file is
- * fetched, never any other address from event data. */
+/** An event picture's or a host's logo or banner's key under one of `bases` (the API's public /media addresses), or
+ * null: only such a file is fetched, never any other address from event or host data. */
 export function mediaKey(url: string, bases: string[]): string | null {
   const at = bases.find((b) => url.startsWith(b));
   const key = at ? url.slice(at.length) : "";
-  return /^events\/[0-9a-f-]{36}\/[\w-]{22}\.webp$/.test(key) ? key : null;
+  return /^(events|hosts)\/[0-9a-f-]{36}\/[\w-]{22}\.webp$/.test(key) ? key : null;
+}
+
+// A host's image (plan NB25 WZ4; the WZHost boards): its logo, name, tick and kind · city on the left, its 4:3 banner
+// on the right. With no banner the logo, square, takes the banner's place and the small one goes. No logo: the
+// monogram, as the page draws it.
+
+/** Where the parts go, with or without the banner: the picture's size, the words' column, the small logo's side. */
+export const hostLayout = (banner: boolean) =>
+  banner
+    ? { picture: [pictureWidth("4:3"), PH] as const, column: W - 2 * PAD - pictureWidth("4:3") - GAP, small: 96 }
+    : { picture: [PH, PH] as const, column: W - 2 * PAD - PH - GAP, small: null };
+
+/** The name's size by its length: 52, 44 or 36 px for up to 30, up to 60 and more characters. */
+export const nameSize = (name: string) => [52, 44, 36][[...name].length <= 30 ? 0 : [...name].length <= 60 ? 1 : 2]!;
+
+/** The most characters of a name that still fit 3 lines with "…" and the tick, by size and column (349 beside the
+ * banner, 522 without): a name of up to 30 at 52 px, or up to 60 at 44 px in the wide column, always fits. Measured
+ * with Inverter's widths on 3000 names of long host words (Entrepreneurship, Sustainability…), where about 1 in 100
+ * still takes a 4th line.
+ * ponytail: a character budget, not a measured cut; a 4th line still clears the wordmark. Measure the line if it shows. */
+export const nameBudget = (size: number, banner: boolean) => (banner ? { 52: 30, 44: 40, 36: 54 } : { 52: 30, 44: 60, 36: 90 })[size as 52 | 44 | 36];
+
+/** A name past `budget` cut at its last whole word and "…", as lineClamp cuts; one long word is cut where it must. */
+export function cutName(name: string, budget: number): string {
+  const ch = [...name];
+  if (ch.length <= budget) return name;
+  const head = ch.slice(0, budget + 1).join("");
+  const at = head.lastIndexOf(" ");
+  return `${(at > 0 ? head.slice(0, at) : ch.slice(0, budget).join("")).replace(/[\s,;:\u2013\u2014-]+$/u, "")}\u2026`;
+}
+
+export type HostShare = {
+  /** name: null when it can't be drawn, so the image is the site's own. */
+  words: { name: string | null; size: number; verified: boolean; kind: string | null };
+  logo: string | null;
+  banner: string | null;
+  path: string;
+  alt: string;
+};
+
+export function hostShare(h: PublicHost): HostShare {
+  const name = drawable(h.name);
+  const size = name ? nameSize(name) : 52;
+  const words = {
+    name: name && cutName(name, nameBudget(size, !!h.banner)),
+    size,
+    verified: h.verified,
+    kind: drawable(`${HOST_KINDS[h.kind]} \u00b7 ${h.city}`),
+  };
+  const version = createHash("sha256").update(JSON.stringify([DESIGN, words, h.logo, h.banner])).digest("hex").slice(0, 10);
+  return { words, logo: h.logo, banner: h.banner, path: `/share/host/${h.slug}/${version}.jpg`, alt: h.name };
 }

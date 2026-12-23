@@ -2,6 +2,7 @@ import { HOST_KINDS, type PublicHost } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { hostShare } from "../../../share/rules";
 import { Art } from "../../../cards";
 import { day } from "../../../format";
 import { Verified } from "../../../icons";
@@ -30,8 +31,9 @@ export async function generateMetadata({ params }: PageProps<"/h/[slug]">): Prom
   const { h } = r;
   const description = (h.about?.trim() || `${HOST_KINDS[h.kind]} · ${h.city}`).replace(/\s+/g, " ").trim().slice(0, 160);
   const url = `/h/${h.slug}`;
-  const image = h.banner ?? h.logo;
-  const images = image ? [{ url: image, alt: h.name }] : OPEN_GRAPH.images;
+  // Its share image (plan NB25 WZ4), or the site's when its name can't be drawn.
+  const share = hostShare(h);
+  const images = share.words.name ? [{ url: SITE + share.path, width: 1200, height: 630, alt: share.alt }] : OPEN_GRAPH.images;
   return {
     title: h.name,
     description,

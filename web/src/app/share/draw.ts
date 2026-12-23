@@ -4,7 +4,8 @@ import path from "node:path";
 import { ImageResponse } from "next/og.js";
 import { createElement as h, type CSSProperties, type ReactNode } from "react";
 import sharp from "sharp";
-import { BG, column, type EventShare, H, INK, MUTE, PAD, PH, pictureWidth, titleFont, titleLines, titleSize, venueLines, W } from "./rules.ts";
+import { initials } from "../format.ts";
+import { BG, column, type EventShare, H, hostLayout, type HostShare, INK, MUTE, PAD, PH, pictureWidth, titleFont, titleLines, titleSize, venueLines, W } from "./rules.ts";
 
 // Draws an event's link-preview image, 1200 × 630 JPEG, as the W-Z boards (wz.py). Satori lays it out: every element
 // with more than one child is display flex. next/og.js, not next/og: plain Node (the tests) can't resolve the latter.
@@ -20,13 +21,14 @@ const HEART = { left: 515, top: 142, width: 641, height: 323 };
 let assets: ReturnType<typeof load> | undefined;
 async function load() {
   const png = async (f: string) => `data:image/png;base64,${(await readFile(path.join(HERE, f))).toString("base64")}`;
-  const [inverter, dm, mark, heart] = await Promise.all([
+  const [inverter, dm, resolution, mark, heart] = await Promise.all([
     readFile(path.join(FONTS, "Inverter-Bold.otf")),
     readFile(path.join(FONTS, "DMSans-Medium.ttf")),
+    readFile(path.join(FONTS, "Resolution.otf")),
     png("wordmark.png"),
     png("heart.png"),
   ]);
-  return { inverter, dm, mark, heart };
+  return { inverter, dm, resolution, mark, heart };
 }
 
 const inv = (size: number): CSSProperties => ({ fontFamily: "Inverter", fontWeight: 700, fontSize: size });
@@ -85,4 +87,79 @@ export async function drawEvent(share: EventShare, picture: Buffer | null): Prom
     ],
   }).arrayBuffer();
   return sharp(Buffer.from(png)).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+}
+
+// The board's tick: Lilac's disc with a check, 34 px, after the name's last word.
+const TICK = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#BEB6E8"/><path d="m7.5 12.5 3 3 6-6.5" fill="none" stroke="#121215" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>').toString("base64")}`;
+
+/** The page's monogram: the initials in Resolution on Pearl, a 6 px corner, `side` px across. */
+const mono = (name: string, side: number, style: CSSProperties) =>
+  h(
+    "div",
+    { style: { ...style, display: "flex", alignItems: "center", justifyContent: "center", width: side, height: side, borderRadius: 6, background: "#F5EEE0", color: BG } },
+    h("span", { style: { fontFamily: "Resolution", fontWeight: 400, fontSize: side * 0.3, lineHeight: 1 } }, initials(name)),
+  );
+
+/** A host's image as JPEG, and whether it is whole: a logo or banner that's missing (null) or that sharp can't read is
+ * left out (no banner: the square takes its place; no logo: the monogram), and the image isn't whole. The share's name
+ * must be drawable. */
+export async function drawHost(share: HostShare, logo: Buffer | null, banner: Buffer | null): Promise<{ jpeg: Buffer; whole: boolean }> {
+  const a = await (assets ??= load().catch((err) => ((assets = undefined), Promise.reject(err))));
+  const jpeg = (bytes: Buffer | null, w: number, ht: number) =>
+    bytes ? sharp(bytes).resize(w, ht, { fit: "cover" }).jpeg({ quality: 90 }).toBuffer().then((b) => `data:image/jpeg;base64,${b.toString("base64")}`, () => null) : null;
+  const wide = await jpeg(share.banner ? banner : null, ...hostLayout(true).picture);
+  const L = hostLayout(!!wide);
+  const [big, small] = await Promise.all([jpeg(share.logo ? logo : null, ...L.picture), wide && jpeg(share.logo ? logo : null, 96, 96)]);
+  const whole = !!wide === !!share.banner && !!(wide ? small : big) === !!share.logo;
+  const name = share.words.name!;
+  const { size, verified, kind } = share.words;
+  const at = (s: CSSProperties): CSSProperties => ({ position: "absolute", ...s });
+
+  // Word by word, so the last one and the tick stay together (Satori has no inline flow: one text, one box).
+  const font = titleFont(name) === "Inverter" ? inv(size) : { ...dm, fontSize: size };
+  const ws = name.split(" ");
+  const last = ws.pop()!;
+  const word = (w: string, i: number) => h("span", { key: i, style: { lineHeight: 1.04, wordBreak: "break-word" } }, w);
+  const title = h(
+    "div",
+    { style: { ...font, display: "flex", flexWrap: "wrap", columnGap: size * 0.22, marginTop: L.small ? 28 : 0 } },
+    ...ws.map(word),
+    verified
+      ? h(
+          "div",
+          { key: "last", style: { display: "flex" } },
+          word(last, -1),
+          // The board's vertical-align -0.08em: the tick's foot 0.08em under the baseline, 0.84em down the 1.04 line.
+          h("img", { src: TICK, width: 34, height: 34, style: { marginLeft: size * 0.2, marginTop: size * 0.92 - 34 } }),
+        )
+      : word(last, -1),
+  );
+  const words = h(
+    "div",
+    { style: at({ left: PAD, top: PAD, bottom: PAD, width: L.column, display: "flex", flexDirection: "column", justifyContent: "flex-end" }) },
+    L.small && (small ? h("img", { src: small, width: 96, height: 96, style: { borderRadius: 6 } }) : mono(name, 96, {})),
+    title,
+    kind && h("div", { style: { ...dm, lineHeight: 1.3, color: MUTE, marginTop: 14 } }, kind),
+  );
+  const [pw, ph] = L.picture;
+  const picture = wide ?? big;
+  const frame = h(
+    "div",
+    { style: { display: "flex", width: W, height: H, background: BG, color: INK, fontFamily: "DM Sans" } },
+    picture
+      ? h("img", { src: picture, width: pw, height: ph, style: at({ right: PAD, top: PAD, borderRadius: 6 }) })
+      : mono(name, PH, at({ right: PAD, top: PAD })),
+    h("img", { src: a.mark, width: MARK.width, height: MARK.height, style: at({ left: MARK.left, top: MARK.top }) }),
+    words,
+  );
+  const png = await new ImageResponse(frame, {
+    width: W,
+    height: H,
+    fonts: [
+      { name: "Inverter", data: a.inverter, weight: 700, style: "normal" },
+      { name: "DM Sans", data: a.dm, weight: 500, style: "normal" },
+      { name: "Resolution", data: a.resolution, weight: 400, style: "normal" },
+    ],
+  }).arrayBuffer();
+  return { jpeg: await sharp(Buffer.from(png)).jpeg({ quality: 82, mozjpeg: true }).toBuffer(), whole };
 }
