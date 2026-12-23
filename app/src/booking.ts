@@ -158,12 +158,10 @@ export const teamNameOk = (name: string) => {
 export const holdLeft = (heldAt: number, now: number) => Math.max(HOLD_MS - (now - heldAt), 0);
 /** "9:05". */
 export const mmss = (ms: number) => `${Math.floor(ms / MIN)}:${String(Math.floor((ms % MIN) / 1000)).padStart(2, '0')}`;
-/** "4 minutes 59 seconds", "1 minute": mmss as a screen reader says it. */
-export function mmssSaid(ms: number) {
+/** What's left of a hold as a screen reader says it, rounded up so it's always true: "less than 5 minutes". */
+export function holdSaid(ms: number) {
   const m = Math.floor(ms / MIN);
-  const sec = Math.floor((ms % MIN) / 1000);
-  const said = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-  return [m > 0 && said(m, 'minute'), (sec > 0 || m === 0) && said(sec, 'second')].filter(Boolean).join(' ');
+  return m ? `less than ${m + 1} minutes` : 'less than a minute';
 }
 
 /**
