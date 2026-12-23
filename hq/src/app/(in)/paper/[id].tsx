@@ -6,8 +6,7 @@
 // invite, whose re-read on focus shows the progress. A late answer for a screen already left (swiped back, locked)
 // navigates nowhere. Where a paper's code went is kept for the app's life, so locking while reading WhatsApp, or Back
 // and in again, comes back to the code fields instead of a Send code the API refuses as too soon.
-// ponytail: the signed PDF stays on the web (Galaxy's My papers); /me/papers/:id/pdf needs the auth header, so it would
-// need a download and a share sheet here.
+// A signed paper's PDF (GET /me/papers/:id/pdf) opens in the share sheet through files.ts openFile.
 import type { Paper } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { useLoad } from '@orbit/mobile/load';
@@ -19,9 +18,11 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { openFile } from '../../../files';
 import { afterFail, isPaperId, shortDay } from '../../../onboarding';
 import { api, refreshMe, useSession } from '../../../session';
 import { clock, secondsLeft } from '../../../signinSteps';
+import { PAPER_FILE, paperPdf } from '../../../staff';
 
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 type Sent = { phone: string; until: number; at: number }; // where the code went, when Resend opens, when it went
@@ -74,6 +75,16 @@ export default function PaperScreen() {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [sent]);
+  const [pdf, setPdf] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const opening = useRef(false);
+  const download = async () => {
+    if (opening.current) return;
+    opening.current = true;
+    setPdf({ busy: true, error: null });
+    const r = await openFile(paperPdf(id), PAPER_FILE);
+    opening.current = false;
+    setPdf({ busy: false, error: r.ok ? null : r.error.message });
+  };
   const say = (text: string) => {
     setSaid(text);
     AccessibilityInfo.announceForAccessibility(text); // iOS has no live regions
@@ -155,6 +166,10 @@ export default function PaperScreen() {
               <Text style={figures}>{shortDay(p.signedAt)}</Text>
               {` as ${p.typedName}`}
             </Text>
+            <View style={s.pdf}>
+              <Pill label={pdf.busy ? 'Opening…' : 'Download PDF'} onPress={pdf.busy ? undefined : () => void download()} />
+            </View>
+            {pdf.error && <Text style={s.error}>{pdf.error}</Text>}
           </>
         ) : (
           <>
@@ -216,5 +231,6 @@ const s = StyleSheet.create({
   error: { marginTop: 12, marginHorizontal: layout.side, fontFamily: font.medium, fontSize: 14, lineHeight: 20, color: color.text },
   gapBig: { marginTop: layout.block },
   button: { marginTop: layout.block, marginHorizontal: layout.side },
+  pdf: { marginTop: layout.heading, marginHorizontal: layout.side, flexDirection: 'row' },
   resend: { marginTop: layout.heading, flexDirection: 'row', justifyContent: 'center' },
 });
