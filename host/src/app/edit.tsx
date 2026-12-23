@@ -2,8 +2,7 @@
 // Edit event (`?id=`). The 4:3 picture and 3:4 poster tiles, then rows in Event, Details, Tickets and With; each row
 // opens its sheet (src/launch/editSheets.tsx), which saves on Done, so there's no Save. A missing must-have reads "Add",
 // and one line over Publish names what's left (the contract's PUBLISH_MISSING, src/launch/editor.ts). Once published and
-// not over, Cancel event stays here (with a reason; it cancels the bookings) until the event page takes it (EVENT5).
-// ponytail: cancelling tells no one yet (eventCancelled is H13.5); the copy says so.
+// not over, Cancel event opens the Cancel sheet (app/cancel.tsx), as the event page's menu does.
 // No `id` (New event from Events): the New event sheet (app/new.tsx) makes the draft.
 // The pictures are picked from the library, cropped to shape, and sent to PUT /events/:id/poster and /wide, which refuse
 // a wrong shape in words; the event is read again after, so the line over Publish drops the poster.
@@ -36,7 +35,7 @@ export default function Edit() {
 
 // What a row opens: a sheet by name, or a ticket (null: a new one).
 type Open =
-  | { k: 'when' | 'where' | 'category' | 'acts' | 'cancel' | 'age' | 'festType' }
+  | { k: 'when' | 'where' | 'category' | 'acts' | 'age' | 'festType' }
   | { k: 'text'; field: TextField }
   | { k: 'ticket'; t: TicketType | null };
 type TextField = 'title' | 'about' | 'language' | 'seating' | 'style' | 'bring' | 'onSite' | 'teamMin' | 'teamMax' | 'tracks' | 'prizes' | 'rounds' | 'criteria' | 'highlights';
@@ -133,24 +132,6 @@ function Editor({ id }: { id: string }) {
     const missing = (r.error as { missing?: string[] }).missing;
     setSay(missing ? leftLine(missing, datePassed(e, Date.now())) : r.error.message);
   };
-  // Cancel goes as the event is; its reason is kept on it.
-  const cancel = (reason: string) =>
-    new Promise<string | null>((done) =>
-      Alert.alert('Cancel this event?', 'Its bookings are cancelled. Orbit doesn’t tell ticket holders yet, so tell them yourself. This can’t be undone.', [
-        { text: 'Keep it', style: 'cancel', onPress: () => done('') },
-        {
-          text: 'Cancel event',
-          style: 'destructive',
-          onPress: async () => {
-            const r = await api.authed<TeamEvent>('POST', `/events/${id}/cancel`, { reason: reason.trim() });
-            if (!r.ok) return done(r.error.message);
-            setAnswer(r.data);
-            setSay('Cancelled, with its bookings. Tell your ticket holders yourself for now.');
-            done(null);
-          },
-        },
-      ]),
-    );
   const saveTicket = (t: TicketType | null) => async (body: Record<string, unknown>) => {
     const r = t ? await api.authed('PATCH', `/events/${id}/tickets/${t.id}`, body) : await api.authed('POST', `/events/${id}/tickets`, body);
     if (!r.ok) return r.error.message;
@@ -254,7 +235,7 @@ function Editor({ id }: { id: string }) {
 
         {e.status === 'published' && !ended && (
           <View style={s.cancel}>
-            <PagePill label="Cancel event" onPress={() => setOpen({ k: 'cancel' })} />
+            <PagePill label="Cancel event" onPress={() => router.push({ pathname: '/cancel', params: { id: e.id, title: e.title } })} />
           </View>
         )}
       </ScrollView>
@@ -311,7 +292,6 @@ function Editor({ id }: { id: string }) {
           }}
         />
       )}
-      {open?.k === 'cancel' && <TextSheet title="Cancel event" value="" placeholder="The reason, kept on the event" maxLength={500} done="Cancel event" required onClose={close} onDone={cancel} />}
     </View>
   );
 }

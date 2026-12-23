@@ -1,6 +1,6 @@
 // Events, Event Partner's first tab, in the new look (plan NB31, EVENT4; approved 23 Dec 2026, boards in
 // docs/context/artifacts/event-partner-canvas: Main, EventsNew, EventsLoading, EventsOffline, EventsFailed). Top down:
-// - the host switcher, with the verified tick, and New event (the editor, src/app/edit.tsx);
+// - the host switcher, with the verified tick, and New event (the sheet, src/app/new.tsx);
 // - Tonight (or Today, Tomorrow) while an event's check-in is open: who's in of the tickets sold, Scan and Find someone
 //   (src/app/scan.tsx; check-in is open from 24 hours before the start until 3 hours after the end, launch/day.ts);
 // - This week: tickets sold and earned against last week; the 30-day charts once anything has sold;
@@ -142,7 +142,7 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
             {page.data?.verified && <Verified />}
             {several && <Image source={CARET} style={s.caret} />}
           </Pressable>
-          <Pressable onPress={() => router.push('/edit')} accessibilityRole="button" style={({ pressed }) => pressed && ui.pressed}>
+          <Pressable onPress={() => router.push('/new')} accessibilityRole="button" style={({ pressed }) => pressed && ui.pressed}>
             <Glass style={s.newEvent}>
               <Text style={s.buttonText}>New event</Text>
             </Glass>
