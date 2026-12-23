@@ -16,6 +16,15 @@ export type Draft = {
 };
 export type Changes = Partial<Omit<Draft, "about" | "website">> & { about?: string | null; website?: string | null };
 
+// The page's seven fields; PATCH takes more (feePlan, Money's), which this page never sends. Checked by key, then by
+// EditHost: zod refuses .pick() on EditHost (it has a refinement). Anything else refused, not dropped.
+const PAGE_FIELDS: readonly string[] = ["name", "slug", "about", "kind", "city", "website", "visibility"];
+export function pageEdit(c: unknown) {
+  if (!c || typeof c !== "object" || Object.keys(c).some((k) => !PAGE_FIELDS.includes(k))) return null;
+  const b = EditHost.safeParse(c);
+  return b.success ? b.data : null;
+}
+
 export const draftOf = (h: HostPage): Draft => ({
   name: h.name,
   slug: h.slug,
@@ -26,15 +35,18 @@ export const draftOf = (h: HostPage): Draft => ({
   visibility: h.visibility,
 });
 
+// About as sent: blank is null. The stored one goes through it too, so a stored "  " doesn't turn Save on.
+const aboutOf = (a: string | null) => (a?.trim() ? a : null);
+
 // Only the fields that changed, as PATCH /hosts/:id takes them: the name trimmed, an empty About or Website as null.
 export function changesOf(h: HostPage, d: Draft): Changes {
   const c: Changes = {};
   const name = d.name.trim();
-  const about = d.about.trim() ? d.about : null;
+  const about = aboutOf(d.about);
   const website = d.website.trim() || null;
   if (name !== h.name) c.name = name;
   if (d.slug !== h.slug) c.slug = d.slug;
-  if (about !== h.about) c.about = about;
+  if (about !== aboutOf(h.about)) c.about = about;
   if (d.kind !== h.kind) c.kind = d.kind;
   if (d.city !== h.city) c.city = d.city;
   if (website !== h.website) c.website = website;
@@ -43,7 +55,7 @@ export function changesOf(h: HostPage, d: Draft): Changes {
 }
 
 // Save is on when something changed and every change passes the API's own check.
-export const canSave = (c: Changes) => Object.keys(c).length > 0 && EditHost.safeParse(c).success;
+export const canSave = (c: Changes) => pageEdit(c) !== null;
 
 // A verified host's rename asks first: a new name loses the tick.
 export const RENAME = "A new name loses the verified tick till Orbit checks it again.";
@@ -59,18 +71,18 @@ export function slugLine(h: HostPage, slug: string) {
 }
 
 // Website: optional, https only.
-export const websiteOk = (w: string) => !w.trim() || EditHost.safeParse({ website: w.trim() }).success;
+export const websiteOk = (w: string) => !w.trim() || pageEdit({ website: w.trim() }) !== null;
 export const WEBSITE = "Use a link that starts with https://";
 
 // An event host picks any kind but Venue; a venue's kind isn't changed here.
 export const EVENT_KINDS = Object.entries(HOST_KINDS).filter(([k]) => k !== "venue");
-export const kindName = (k: string) => HOST_KINDS[k as keyof typeof HOST_KINDS] ?? k;
 // The City field's list: each name once (a name can be in two states).
 export const CITY_NAMES = [...new Set(allCities.map((c) => c.name))];
 
 export const SEEN = {
   public: { label: "Public", line: "Shows in search and Discover, and people can follow it." },
-  private: { label: "Link only", line: "Only people with the link see it. Search and Discover leave it out." },
+  // GET /public/hosts/:slug serves only public, live hosts: a private host's page is hidden, its events open by link.
+  private: { label: "Link only", line: "The page is hidden, and its events open only by link. Search and Discover leave them out." },
 } as const;
 
 // ---------- Pictures ----------
@@ -89,12 +101,15 @@ export const followersLine = (s: Pick<HostStats, "newFollowers">) =>
   s.newFollowers > 0 ? `Followers · ${count(s.newFollowers)} new this week` : "Followers";
 
 // ---------- Status ----------
-export const STATUS_WORD: Record<HostStatus, string> = { live: "Live", paused: "Paused", archived: "Archived", suspended: "Suspended" };
+// The API refuses every edit to an archived or suspended host (409 hostClosed); a paused one stays editable.
+export const editable = (status: HostStatus) => status === "live" || status === "paused";
+// View page: the public page answers only for a public, live host.
+export const viewable = (h: Pick<HostPage, "visibility" | "status">) => h.visibility === "public" && h.status === "live";
 
 export type Action = "pause" | "resume" | "archive" | "restore";
 export const ACTIONS: readonly Action[] = ["pause", "resume", "archive", "restore"];
 export type Move = { action: Action; label: string; notYet: boolean };
-export const BUSY = "Pausing or archiving waits till every event with bookings has ended and no refund is open. Only you, the owner, can do it.";
+export const BUSY = "Pausing or archiving waits till every booking has ended and no refund or payout is open. Only you, the owner, can do it.";
 export const NOT_OWNER = "Only the owner can pause or archive it.";
 
 const LABEL: Record<Action, string> = { pause: "Pause host", resume: "Resume host", archive: "Archive host", restore: "Restore host" };

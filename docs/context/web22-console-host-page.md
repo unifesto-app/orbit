@@ -66,8 +66,8 @@ message in `--orbit-warn` under the header (409/400 messages are the API's own; 
 - **Website** (optional; https only; empty sends null). Invalid: "Use a link that starts with https://".
 
 **Who can find it**: two pills **Public** / **Link only** (visibility public / private); the line under: Public "Shows in
-search and Discover, and people can follow it."; Link only "Only people with the link see it. Search and Discover
-leave it out." Saved with the rest.
+search and Discover, and people can follow it."; Link only "The page is hidden, and its events open only by link.
+Search and Discover leave them out." Saved with the rest. View page shows only for a public, live host.
 
 **Followers**: "1,204" (Inverter) "Followers" · "36 new this week" (left out at 0).
 
@@ -76,8 +76,11 @@ leave it out." Saved with the rest.
 - **Verified** / **Not verified** (the tick word, as the board).
 - The owner's moves, by status: live → **Pause host**, **Archive host**; paused → **Resume host**, **Archive host**;
   archived → **Restore host**; suspended → none (staff's). When `closing.busy`, Pause and Archive are replaced by a
-  "Not yet" pill (not a button) and the line "Pausing or archiving waits till every event with bookings has ended and
-  no refund is open. Only you, the owner, can do it." A 409 busy from the API shows the same.
+  "Not yet" pill (not a button) and the line "Pausing or archiving waits till every booking has ended and no refund or
+  payout is open. Only you, the owner, can do it." A 409 busy from the API shows the same.
+- The Link only and busy lines differ from the board's on purpose (review, 23 Dec): the board's words didn't match what
+  the API does. GET /public/hosts/:slug serves only public, live hosts, so a private host's page is hidden from everyone
+  and only its events open by link; pause and archive also wait on open payouts and venue slot bookings.
 - An Admin who isn't the owner: no moves; the line "Only the owner can pause or archive it."
 
 ## Writes: `console/src/app/(console)/[host]/page-settings/actions.ts` ("use server")

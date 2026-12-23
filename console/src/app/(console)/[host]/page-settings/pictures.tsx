@@ -10,20 +10,21 @@ import styles from "./page.module.css";
 
 // Banner and logo (HostPage.dc.html). Replace (or Add) opens the file picker and the picture goes at once, no Save: done,
 // the page reads again with the new one; refused, the API's words show under its row.
-export function Pictures({ host, name, logo, banner }: { host: string; name: string; logo: string | null; banner: string | null }) {
+// `off`: an archived or suspended host, whose pictures the API won't change.
+export function Pictures({ host, name, logo, banner, off }: { host: string; name: string; logo: string | null; banner: string | null; off: boolean }) {
   return (
     <section className={home.section}>
       <h2 className={home.h2}>Pictures</h2>
       <div className={styles.pics}>
-        <Pick host={host} which="banner" src={banner} label="Banner" note="4:3, at least 1200 × 900" empty={null} />
-        <Pick host={host} which="logo" src={logo} label="Logo" note="1:1" empty={[...name.trim()][0]?.toUpperCase() ?? ""} />
+        <Pick off={off} host={host} which="banner" src={banner} label="Banner" note="4:3, at least 1200 × 900" empty={null} />
+        <Pick off={off} host={host} which="logo" src={logo} label="Logo" note="1:1" empty={[...name.trim()][0]?.toUpperCase() ?? ""} />
       </div>
       <span className={home.small}>Orbit never crops: a picture in another shape is turned away.</span>
     </section>
   );
 }
 
-function Pick({ host, which, src, label, note, empty }: { host: string; which: Which; src: string | null; label: string; note: string; empty: string | null }) {
+function Pick({ off, host, which, src, label, note, empty }: { off: boolean; host: string; which: Which; src: string | null; label: string; note: string; empty: string | null }) {
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const [busy, start] = useTransition();
@@ -51,7 +52,7 @@ function Pick({ host, which, src, label, note, empty }: { host: string; which: W
 
   const word = busy ? "Uploading" : src ? "Replace" : "Add";
   const button = (
-    <button type="button" className={`${home.btn} ${home.glass}`} disabled={busy} aria-label={`${word} ${label.toLowerCase()}`} onClick={() => input.current?.click()}>
+    <button type="button" className={`${home.btn} ${home.glass}`} disabled={busy || off} aria-label={`${word} ${label.toLowerCase()}`} onClick={() => input.current?.click()}>
       {word}
     </button>
   );

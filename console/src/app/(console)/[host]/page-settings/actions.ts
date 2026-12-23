@@ -1,10 +1,9 @@
 "use server";
 
-import { EditHost } from "@orbit/contract";
 import { revalidatePath } from "next/cache";
 import { call } from "../../../../api";
 import { isUuid } from "../../../../home";
-import { ACTIONS, BUSY, pictureProblem } from "../../../../hostpage";
+import { ACTIONS, BUSY, pageEdit, pictureProblem } from "../../../../hostpage";
 
 // The Host page's writes (WEB22). Public endpoints: every id is checked as a UUID and every input against the contract's
 // own schema before the API is called. Each done write re-reads the page (revalidatePath).
@@ -13,11 +12,11 @@ export type Said = { ok: true } | { ok: false; message: string; error?: string }
 const FAIL = "Couldn't save. Try again.";
 const again = (host: string) => revalidatePath(`/${host}/page-settings`);
 
-// Only the changed fields (EditHost is partial). `error`: the API's code, so a taken link shows under Link.
+// Only the changed fields, and only this page's seven (pageEdit: those keys, then EditHost). `error`: the API's code, so a taken link shows under Link.
 export async function saveHost(host: unknown, changes: unknown): Promise<Said> {
-  const b = EditHost.safeParse(changes);
-  if (!isUuid(host) || !b.success) return { ok: false, message: FAIL };
-  const r = await call("PATCH", `/hosts/${host}`, b.data);
+  const b = pageEdit(changes);
+  if (!isUuid(host) || !b) return { ok: false, message: FAIL };
+  const r = await call("PATCH", `/hosts/${host}`, b);
   if (!r.ok) return { ok: false, message: r.error.message, error: r.error.error };
   again(host);
   return { ok: true };

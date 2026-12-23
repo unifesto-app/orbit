@@ -1,9 +1,9 @@
-import type { HostClosing, HostPage, HostStats } from "@orbit/contract";
+import { type HostClosing, type HostPage, type HostStats, HOST_STATUS_WORDS } from "@orbit/contract";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { me, read } from "../../../../api";
 import { count } from "../../../../home";
-import { followersLine, movesOf, STATUS_WORD } from "../../../../hostpage";
+import { editable, followersLine, movesOf } from "../../../../hostpage";
 import { anyAdmin } from "../../../../nav";
 import ui from "../../../ui.module.css";
 import { Figs } from "../figs";
@@ -73,9 +73,11 @@ async function Body({ host, owner }: { host: string; owner: boolean }) {
 
   return (
     <HostForm
+      // A re-read host (an upload, another Admin's edit) starts the draft again rather than reverting it.
+      key={JSON.stringify([h.name, h.slug, h.about, h.kind, h.city, h.website, h.visibility, h.status])}
       host={host}
       h={h}
-      pictures={<Pictures host={host} name={h.name} logo={h.logo} banner={h.banner} />}
+      pictures={<Pictures host={host} name={h.name} logo={h.logo} banner={h.banner} off={!editable(h.status)} />}
       aside={
         <aside className={home.aside}>
           <section className={styles.followers}>
@@ -84,7 +86,7 @@ async function Body({ host, owner }: { host: string; owner: boolean }) {
               <Figs text={followersLine(stats)} />
             </span>
           </section>
-          <Status host={host} name={h.name} word={STATUS_WORD[h.status]} reason={h.status === "suspended" ? h.suspendReason : null} verified={h.verified} moves={moves} line={line} />
+          <Status host={host} name={h.name} word={HOST_STATUS_WORDS[h.status]} reason={h.status === "suspended" ? h.suspendReason : null} verified={h.verified} moves={moves} line={line} />
         </aside>
       }
     />

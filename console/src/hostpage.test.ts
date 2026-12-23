@@ -2,7 +2,7 @@ import type { HostPage } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  BUSY, canSave, changesOf, confirmOf, confirmRename, draftOf, followersLine, movesOf, nameLine, NOT_OWNER, pictureProblem, RENAME, slugLine, websiteOk,
+  BUSY, canSave, editable, SEEN, viewable, changesOf, confirmOf, confirmRename, draftOf, followersLine, movesOf, nameLine, NOT_OWNER, pictureProblem, RENAME, slugLine, websiteOk,
 } from "./hostpage.ts";
 
 const page = (o: Partial<HostPage> = {}): HostPage => ({
@@ -23,7 +23,10 @@ test("changesOf: only what changed, name trimmed, empty about and website as nul
   assert.deepEqual(changesOf(h, { ...d, slug: "punch", visibility: "private", city: "Pune", kind: "performer" }), {
     slug: "punch", visibility: "private", city: "Pune", kind: "performer",
   });
+  // A stored blank About reads as none: nothing to save at load.
+  assert.deepEqual(changesOf(page({ about: "  " }), draftOf(page({ about: "  " }))), {});
   assert.equal(canSave({ slug: "punch" }), true);
+  assert.equal(canSave({ feePlan: "3+2" } as never), false); // Money's, not this page's
   assert.equal(canSave({ slug: "pu" }), false);
   assert.equal(canSave({ city: "Atlantis" }), false);
   assert.equal(canSave({ name: "" }), false);
@@ -80,4 +83,16 @@ test("pictureProblem and followersLine", () => {
   assert.match(pictureProblem(1000, "image/gif")!, /JPG, PNG or WebP/);
   assert.equal(followersLine({ newFollowers: 36 }), "Followers · 36 new this week");
   assert.equal(followersLine({ newFollowers: 0 }), "Followers");
+});
+
+test("editable, viewable and the Link only line", () => {
+  assert.equal(editable("live"), true);
+  assert.equal(editable("paused"), true);
+  assert.equal(editable("archived"), false);
+  assert.equal(editable("suspended"), false);
+  assert.equal(viewable(page()), true);
+  assert.equal(viewable(page({ visibility: "private" })), false);
+  assert.equal(viewable(page({ status: "paused" })), false);
+  assert.equal(SEEN.private.line, "The page is hidden, and its events open only by link. Search and Discover leave them out.");
+  assert.equal(BUSY, "Pausing or archiving waits till every booking has ended and no refund or payout is open. Only you, the owner, can do it.");
 });

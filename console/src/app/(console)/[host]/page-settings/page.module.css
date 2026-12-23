@@ -110,6 +110,21 @@
   font-weight: 500;
 }
 
+/* ── About and Who can find it, in one fieldset (off for an archived or suspended host) ── */
+.fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+}
+
+.fieldset:disabled {
+  opacity: 0.64;
+}
+
 /* ── About ── */
 .about {
   display: flex;
@@ -149,15 +164,16 @@
   resize: vertical;
 }
 
+.input[aria-invalid="true"],
+.input:has([aria-invalid="true"]) {
+  border-color: var(--orbit-warn);
+}
+
+/* After the invalid rule, so a focused invalid field still shows focus. */
 .input:focus,
 .input:focus-within,
 .area:focus {
   border-color: var(--orbit-accent);
-}
-
-.input[aria-invalid="true"],
-.input:has([aria-invalid="true"]) {
-  border-color: var(--orbit-warn);
 }
 
 /* The slug inside the Link field, after heyorbit.in/h/. */

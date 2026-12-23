@@ -2,9 +2,9 @@
 
 import type { HostPage } from "@orbit/contract";
 import { unstable_rethrow } from "next/navigation";
-import { type ReactNode, useId, useRef, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
 import {
-  canSave, changesOf, CITY_NAMES, confirmRename, type Draft, draftOf, EVENT_KINDS, kindName, nameLine, RENAME, SEEN, slugLine, WEBSITE, websiteOk,
+  canSave, changesOf, CITY_NAMES, confirmRename, type Draft, draftOf, editable, EVENT_KINDS, nameLine, RENAME, SEEN, slugLine, viewable, WEBSITE, websiteOk,
 } from "../../../../hostpage";
 import ui from "../../../ui.module.css";
 import { Figs } from "../figs";
@@ -18,6 +18,7 @@ const CITY = "Pick a city from the list"; // the contract's CityName message
 
 // The header (View page, Save changes), the rename confirm, and the fields (HostPage.dc.html). Save sends only what
 // changed; a verified host's rename asks first. The pictures and the aside come from the page, rendered on the server.
+// An archived or suspended host can't be edited (the API refuses): its fields and Save are off. Paused stays editable.
 export function HostForm({ host, h, pictures, aside }: { host: string; h: HostPage; pictures: ReactNode; aside: ReactNode }) {
   const [d, setD] = useState<Draft>(() => draftOf(h));
   const [confirming, setConfirming] = useState(false);
@@ -27,12 +28,27 @@ export function HostForm({ host, h, pictures, aside }: { host: string; h: HostPa
   const noteRef = useRef<HTMLParagraphElement>(null);
   const saveRef = useRef<HTMLButtonElement>(null);
   const slugRef = useRef<HTMLInputElement>(null);
+  const askRef = useRef<HTMLSpanElement>(null);
+  // Set when a save answers: its button is gone (the confirm) or off (Save), so focus goes to what replaced it.
+  const answered = useRef(false);
 
+  useEffect(() => {
+    if (confirming) askRef.current?.focus();
+  }, [confirming]);
+  useEffect(() => {
+    if (!answered.current || !note) return;
+    answered.current = false;
+    (note.link ? slugRef : noteRef).current?.focus();
+  }, [note]);
+
+  const open = editable(h.status);
   const c = changesOf(h, d);
-  const ok = canSave(c) && !busy;
+  const ok = open && canSave(c) && !busy;
   const venue = h.kind === "venue";
+  // Any edit clears the last answer and closes the rename confirm (what it asked about has changed).
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
     setNote(null);
+    setConfirming(false);
     setD((x) => ({ ...x, [k]: v }));
   };
   const field = (k: "name" | "website") => (e: React.ChangeEvent<HTMLInputElement>) => set(k, e.target.value);
@@ -47,11 +63,10 @@ export function HostForm({ host, h, pictures, aside }: { host: string; h: HostPa
         r = { ok: false as const, message: FAILED };
       }
       setConfirming(false);
+      answered.current = true;
       if (r.ok) setNote({ text: SAVED, warn: false });
       else if (r.error === "linkTaken") setNote({ text: r.message, warn: true, link: true });
       else setNote({ text: r.message, warn: true });
-      // The pressed button is gone (the confirm) or off (Save): focus goes to what replaced it.
-      requestAnimationFrame(() => (r.ok || r.error !== "linkTaken" ? noteRef.current : slugRef.current)?.focus());
     });
   };
   const save = () => {
@@ -62,7 +77,7 @@ export function HostForm({ host, h, pictures, aside }: { host: string; h: HostPa
 
   const slug = slugLine(h, d.slug);
   const webOk = websiteOk(d.website);
-  const cityOk = CITY_NAMES.includes(d.city);
+  const cityOk = d.city === h.city || CITY_NAMES.includes(d.city);
   const named = nameLine(h);
 
   return (
@@ -71,12 +86,14 @@ export function HostForm({ host, h, pictures, aside }: { host: string; h: HostPa
         <header className={styles.header}>
           <h1 className={ui.h1}>Host page</h1>
           <span className={home.btns}>
-            <a href={`https://heyorbit.in/h/${h.slug}`} target="_blank" rel="noopener noreferrer" className={`${home.glass} ${home.tall}`}>
-              View page
-              <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M5 11 11 5M6 5h5v5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </a>
+            {viewable(h) && (
+              <a href={`https://heyorbit.in/h/${h.slug}`} target="_blank" rel="noopener noreferrer" className={`${home.glass} ${home.tall}`}>
+                View page
+                <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M5 11 11 5M6 5h5v5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </a>
+            )}
             <button ref={saveRef} type="button" aria-disabled={!ok} className={`${home.btn} ${home.glass} ${home.tall} ${styles.save}`} onClick={save}>
               Save changes
             </button>
@@ -85,7 +102,9 @@ export function HostForm({ host, h, pictures, aside }: { host: string; h: HostPa
         {confirming && (
           <div className={styles.confirm}>
             <span className={styles.confirmText}>
-              <span className={styles.confirmTitle}>Change the name?</span>
+              <span ref={askRef} tabIndex={-1} className={styles.confirmTitle}>
+                Change the name?
+              </span>
               <span className={home.small}>{RENAME}</span>
             </span>
             <span className={home.btns}>
@@ -117,138 +136,135 @@ export function HostForm({ host, h, pictures, aside }: { host: string; h: HostPa
         <div className={home.main}>
           {pictures}
 
-          <section className={styles.about}>
-            <h2 className={home.h2}>About</h2>
-            <div className={styles.field}>
-              <label htmlFor={`${id}-name`} className={styles.label}>
-                Name
-              </label>
-              <input id={`${id}-name`} className={styles.input} value={d.name} onChange={field("name")} maxLength={100} aria-describedby={named ? `${id}-named` : undefined} />
-              {named && (
-                <span id={`${id}-named`} className={styles.line}>
-                  <span aria-hidden="true" className={styles.amber} />
-                  <span>{named}</span>
-                </span>
-              )}
-            </div>
+          <fieldset disabled={!open} className={styles.fieldset}>
+            <section className={styles.about}>
+              <h2 className={home.h2}>About</h2>
+              <div className={styles.field}>
+                <label htmlFor={`${id}-name`} className={styles.label}>
+                  Name
+                </label>
+                <input id={`${id}-name`} className={styles.input} value={d.name} onChange={field("name")} maxLength={100} aria-describedby={named ? `${id}-named` : undefined} />
+                {named && (
+                  <span id={`${id}-named`} className={styles.line}>
+                    <span aria-hidden="true" className={styles.amber} />
+                    <span>{named}</span>
+                  </span>
+                )}
+              </div>
 
-            <div className={styles.field}>
-              <label htmlFor={`${id}-slug`} className={styles.label}>
-                Link
-              </label>
-              <span className={styles.input}>
-                <span className={home.dim}>heyorbit.in/h/</span>
+              <div className={styles.field}>
+                <label htmlFor={`${id}-slug`} className={styles.label}>
+                  Link
+                </label>
+                <span className={styles.input}>
+                  <span className={home.dim}>heyorbit.in/h/</span>
+                  <input
+                    ref={slugRef}
+                    id={`${id}-slug`}
+                    className={styles.bare}
+                    value={d.slug}
+                    onChange={(e) => set("slug", e.target.value.toLowerCase())}
+                    maxLength={100}
+                    autoCapitalize="off"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-invalid={slug.warn || !!note?.link}
+                    aria-describedby={`${id}-slugline`}
+                  />
+                </span>
+                <span id={`${id}-slugline`} role={note?.link ? "alert" : undefined} className={slug.warn || note?.link ? styles.warn : home.small}>
+                  <Figs text={note?.link ? note.text : slug.text} />
+                </span>
+              </div>
+
+              <div className={styles.field}>
+                <label htmlFor={`${id}-about`} className={styles.label}>
+                  What you do
+                </label>
+                <textarea id={`${id}-about`} rows={4} maxLength={2000} className={styles.area} value={d.about} onChange={(e) => set("about", e.target.value)} />
+              </div>
+
+              <div className={styles.field}>
+                <span id={`${id}-kind`} className={styles.label}>
+                  Kind
+                </span>
+                {venue ? (
+                  <span>Venue</span>
+                ) : (
+                  <div role="group" aria-labelledby={`${id}-kind`} className={styles.pills}>
+                    {EVENT_KINDS.map(([k, label]) => (
+                      <button key={k} type="button" aria-pressed={d.kind === k} className={styles.pill} onClick={() => set("kind", k)}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className={styles.field}>
+                <label htmlFor={`${id}-city`} className={styles.label}>
+                  City
+                </label>
                 <input
-                  ref={slugRef}
-                  id={`${id}-slug`}
-                  className={styles.bare}
-                  value={d.slug}
-                  onChange={(e) => set("slug", e.target.value.toLowerCase())}
-                  maxLength={100}
-                  autoCapitalize="off"
+                  id={`${id}-city`}
+                  list={`${id}-cities`}
+                  className={styles.input}
+                  value={d.city}
+                  onChange={(e) => set("city", e.target.value)}
                   autoComplete="off"
-                  spellCheck={false}
-                  aria-invalid={slug.warn || !!note?.link}
-                  aria-describedby={`${id}-slugline`}
+                  aria-invalid={!cityOk}
+                  aria-describedby={cityOk ? undefined : `${id}-cityline`}
                 />
-              </span>
-              <span id={`${id}-slugline`} role={note?.link ? "alert" : undefined} className={slug.warn || note?.link ? styles.warn : home.small}>
-                <Figs text={note?.link ? note.text : slug.text} />
-              </span>
-            </div>
-
-            <div className={styles.field}>
-              <label htmlFor={`${id}-about`} className={styles.label}>
-                What you do
-              </label>
-              <textarea id={`${id}-about`} rows={4} maxLength={2000} className={styles.area} value={d.about} onChange={(e) => set("about", e.target.value)} />
-            </div>
-
-            <div className={styles.field}>
-              <span id={`${id}-kind`} className={styles.label}>
-                Kind
-              </span>
-              {venue ? (
-                <span>Venue</span>
-              ) : (
-                <div role="group" aria-labelledby={`${id}-kind`} className={styles.pills}>
-                  {EVENT_KINDS.map(([k, label]) => (
-                    <button key={k} type="button" aria-pressed={d.kind === k} className={styles.pill} onClick={() => set("kind", k)}>
-                      {label}
-                    </button>
+                <datalist id={`${id}-cities`}>
+                  {CITY_NAMES.map((n) => (
+                    <option key={n} value={n} />
                   ))}
-                  {!EVENT_KINDS.some(([k]) => k === h.kind) && (
-                    <button type="button" aria-pressed={d.kind === h.kind} className={styles.pill} onClick={() => set("kind", h.kind)}>
-                      {kindName(h.kind)}
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
+                </datalist>
+                {!cityOk && (
+                  <span id={`${id}-cityline`} className={styles.warn}>
+                    {CITY}
+                  </span>
+                )}
+              </div>
 
-            <div className={styles.field}>
-              <label htmlFor={`${id}-city`} className={styles.label}>
-                City
-              </label>
-              <input
-                id={`${id}-city`}
-                list={`${id}-cities`}
-                className={styles.input}
-                value={d.city}
-                onChange={(e) => set("city", e.target.value)}
-                autoComplete="off"
-                aria-invalid={!cityOk}
-                aria-describedby={cityOk ? undefined : `${id}-cityline`}
-              />
-              <datalist id={`${id}-cities`}>
-                {CITY_NAMES.map((n) => (
-                  <option key={n} value={n} />
+              <div className={styles.field}>
+                <label htmlFor={`${id}-web`} className={styles.label}>
+                  Website
+                </label>
+                <input
+                  id={`${id}-web`}
+                  type="url"
+                  inputMode="url"
+                  className={styles.input}
+                  value={d.website}
+                  onChange={field("website")}
+                  maxLength={200}
+                  placeholder="https://"
+                  aria-invalid={!webOk}
+                  aria-describedby={webOk ? undefined : `${id}-webline`}
+                />
+                {!webOk && (
+                  <span id={`${id}-webline`} className={styles.warn}>
+                    {WEBSITE}
+                  </span>
+                )}
+              </div>
+            </section>
+
+            <section className={styles.seen}>
+              <h2 id={`${id}-seen`} className={home.h2}>
+                Who can find it
+              </h2>
+              <div role="group" aria-labelledby={`${id}-seen`} className={styles.pills}>
+                {(["public", "private"] as const).map((v) => (
+                  <button key={v} type="button" aria-pressed={d.visibility === v} className={styles.pill} onClick={() => set("visibility", v)}>
+                    {SEEN[v].label}
+                  </button>
                 ))}
-              </datalist>
-              {!cityOk && (
-                <span id={`${id}-cityline`} className={styles.warn}>
-                  {CITY}
-                </span>
-              )}
-            </div>
-
-            <div className={styles.field}>
-              <label htmlFor={`${id}-web`} className={styles.label}>
-                Website
-              </label>
-              <input
-                id={`${id}-web`}
-                type="url"
-                inputMode="url"
-                className={styles.input}
-                value={d.website}
-                onChange={field("website")}
-                maxLength={200}
-                placeholder="https://"
-                aria-invalid={!webOk}
-                aria-describedby={webOk ? undefined : `${id}-webline`}
-              />
-              {!webOk && (
-                <span id={`${id}-webline`} className={styles.warn}>
-                  {WEBSITE}
-                </span>
-              )}
-            </div>
-          </section>
-
-          <section className={styles.seen}>
-            <h2 id={`${id}-seen`} className={home.h2}>
-              Who can find it
-            </h2>
-            <div role="group" aria-labelledby={`${id}-seen`} className={styles.pills}>
-              {(["public", "private"] as const).map((v) => (
-                <button key={v} type="button" aria-pressed={d.visibility === v} className={styles.pill} onClick={() => set("visibility", v)}>
-                  {SEEN[v].label}
-                </button>
-              ))}
-            </div>
-            <span className={home.small}>{SEEN[d.visibility].line}</span>
-          </section>
+              </div>
+              <span className={home.small}>{SEEN[d.visibility].line}</span>
+            </section>
+          </fieldset>
         </div>
 
         {aside}
