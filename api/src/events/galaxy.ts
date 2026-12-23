@@ -8,6 +8,7 @@ import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn } from ".
 import { onHost, requirePage, type StaffEnv } from "../roles/access.ts";
 import { sayStaff } from "../hosts/routes.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
+import { latestAsk } from "../slots/asks.ts";
 import { cancelling, cancelRefused, sendBack, tellHolders, toTeamEvent, toTicket } from "./routes.ts";
 import { kindColumns } from "./rules.ts";
 
@@ -74,7 +75,7 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
     const tiers = await db.select().from(ticketTypes).where(eq(ticketTypes.eventId, e.id)).orderBy(asc(ticketTypes.sortOrder), asc(ticketTypes.createdAt));
     const sold = await seatsTaken(db, tiers.map((t) => t.id));
     const [booked] = await db.select({ n: count() }).from(bookings).where(eq(bookings.eventId, e.id));
-    const { onlineLink: _private, ...event } = toTeamEvent(e, h.visibility); // for ticket holders only
+    const { onlineLink: _private, ...event } = toTeamEvent(e, h.visibility, null, await latestAsk(db, e.id)); // for ticket holders only
     const out: StaffEvent = {
       event,
       host: { id: h.id, name: h.name, slug: h.slug },
@@ -103,7 +104,7 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
     if (done instanceof Response) return done;
     const [h] = await db.select({ name: hosts.name, visibility: hosts.visibility }).from(hosts).where(eq(hosts.id, done.hostId));
     await sayStaff(db, notify, at(), { id: done.hostId, name: h!.name }, "eventTakenDown", { eventId: id, title: done.title, action, reason }, action, reason, actor, "events");
-    return c.json(toTeamEvent(done, h!.visibility));
+    return c.json(toTeamEvent(done, h!.visibility, null, await latestAsk(db, done.id)));
   };
 
   // POST /galaxy/events/:id/unpublish: published back to draft, only while it has never had a booking (a cancelled one
@@ -156,7 +157,7 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
       return row!;
     });
     const [h] = await db.select({ visibility: hosts.visibility }).from(hosts).where(eq(hosts.id, row.hostId));
-    return c.json(toTeamEvent(row, h!.visibility));
+    return c.json(toTeamEvent(row, h!.visibility, null, await latestAsk(db, row.id)));
   });
 
   return app;

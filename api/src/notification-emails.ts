@@ -120,6 +120,13 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
   slotFreedAgain: (d) => ({ subject: `A slot at ${str(d.hostName)} is free again`, line: `${str(d.station)}, ${dayTime(d.start)}. Book it before someone else does.` }),
   slotBooked: (d) => ({ subject: `New booking at ${str(d.hostName)}`, line: `${str(d.count)} × ${str(d.station)}, ${dayTime(d.start)}.` }),
   slotCancelled: (d) => ({ subject: `Booking cancelled at ${str(d.hostName)}`, line: `${str(d.count)} × ${str(d.station)}, ${dayTime(d.start)}.` }),
+  // An event at an Orbit venue (slots/asks.ts): the venue's Admins are asked, the event host's Admins hear the answer.
+  venueAsked: (d) => ({ subject: `${str(d.hostName)} asked ${str(d.venueName)} to hold ${str(d.title)}`, line: `${dayTime(d.start)} to ${time(d.end)}. Answer in Orbit Play Partner.` }),
+  venueAccepted: (d) => ({ subject: `${str(d.venueName)} is holding ${str(d.title)}`, line: `${dayTime(d.start)} to ${time(d.end)}. You can publish it now.` }),
+  venueDeclined: (d) => ({
+    subject: `${str(d.venueName)} can’t hold ${str(d.title)}`,
+    line: `${dayTime(d.start)} to ${time(d.end)}.${d.reason ? ` Reason: ${str(d.reason)}.` : ""} Ask for other hours, or pick another place.`,
+  }),
   // Paying (payments/routes.ts): `reason` is the check that failed when the money landed.
   soldOutWhilePaying: (d) => ({
     subject: "We refunded your payment",
