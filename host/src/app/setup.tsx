@@ -51,7 +51,7 @@ import { useStation, useVenue } from '../station/state';
 import { Chip, close, Pill, Round, Sheet, SheetSays, Stepper, styles as ui } from '../station/ui';
 import {
   cancelMath, clockWord, DAY_NAMES, countWhy, CUTOFFS, cutoffTill, cutoffWord, daysName, hourMath, hoursChanged, hoursOk, hoursOthers, hoursWhy, kindChanged, kindForm, kindFrom,
-  MONDAY_FIRST, mostBooked, phoneOk, pinFrom, plural, refusal, repriced, slotsLine, weekWith,
+  MONDAY_FIRST, mostBooked, phoneOk, pinFrom, plural, refusal, repriced, slotsLine, type TeamList, venueApi, weekWith,
 } from '../station/venue';
 import { VenuePage } from './host';
 
@@ -88,7 +88,18 @@ export default function Setup() {
   const reloadDay = useStation().load.reload;
   useEffect(() => void (((p.what === 'kind' && p.type) || p.what === 'day') && reloadDay()), []); // eslint-disable-line react-hooks/exhaustive-deps
   // The team again as an invite opens, so one that has started since reads as such, not as an invite to withdraw.
-  useEffect(() => void (p.what === 'invite' && st.load?.reload()), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Read here too (undefined till it answers; null if it failed), so Withdraw waits on this read's own answer.
+  const inviteSeat = p.what === 'invite' ? st.seat?.hostId : undefined;
+  const [fresh, setFresh] = useState<TeamList | null | undefined>(() => (inviteSeat ? undefined : null));
+  useEffect(() => {
+    if (!inviteSeat) return;
+    let on = true;
+    st.load?.reload();
+    venueApi(inviteSeat, api.authed)
+      .team()
+      .then((r) => on && setFresh(r.ok ? r.data : null), () => on && setFresh(null));
+    return () => void (on = false);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [was] = useState(() => kindForm(t, v.open));
   // The Hours sheet's days (Sunday first, as the API's week), and its hours once touched (till then the first day's).
   const [days, setDays] = useState(() => (p.days ?? '').split(',').filter(Boolean).map(Number));
@@ -455,10 +466,10 @@ export default function Setup() {
     const { confirm, says: waits } = inviteSays(invite);
     const armed = arm.armed === 'withdraw';
     // The team read again as this opened (above) has them on it: they've started, so there's no invite to withdraw.
-    const started = !answer && !!s!.team.some((m) => m.id === invite.id);
+    const started = !answer && (s!.team.some((m) => m.id === invite.id) || !!fresh?.members.some((m) => m.id === invite.id));
     const says = why ?? (answer ? null : started ? 'They’ve started. Remove them from their row in Team.' : waits);
     return (
-      <Sheet title={answer === 'confirmed' ? (invite.acceptedBy ?? invite.contact) : answer === 'withdrawn' ? 'Invite withdrawn' : invite.contact}>
+      <Sheet title={answer === 'confirmed' ? invite.acceptedBy?.trim() || invite.contact : answer === 'withdrawn' ? 'Invite withdrawn' : invite.contact}>
         <Lines flush>
           {answer === 'confirmed'
             ? [said('Role', as), said('Started', 'Today')]
@@ -466,7 +477,7 @@ export default function Setup() {
               ? [said('To', invite.contact), said('As', as)]
               : [
                   said('As', as),
-                  invite.accepted && said('Accepted by', invite.acceptedBy ?? 'Someone'),
+                  invite.accepted && said('Accepted by', invite.acceptedBy?.trim() || invite.contact),
                   !!invite.sent && said('Sent', indiaDay(new Date(invite.sent).toISOString())),
                   !invite.accepted && !!invite.sent && said('Lapses', lapsesLine(invite.sent)),
                 ]}
@@ -480,7 +491,7 @@ export default function Setup() {
             <Pill
               wide
               label={armed ? 'Withdraw? Tap again' : 'Withdraw invite'}
-              disabled={busy}
+              disabled={busy || fresh === undefined}
               onPress={() => (setWhy(undefined), arm.tap('withdraw') && void finish(() => st.endSeat(invite.id), () => setAnswer('withdrawn')))}
             />
           </>
@@ -619,8 +630,11 @@ function StatusSheet({ hostId, name }: { hostId: string; name: string }) {
   const [posting, setPosting] = useState(false);
   // The page as it stood when a move went: the pills stay off till the reload lands (or fails), so a stray tap can't
   // undo the move on the old status.
-  const [before, setBefore] = useState<HostPage | null>(null);
-  const busy = posting || (!!before && p === before && !page.error);
+  // Each answer is a new object (a failure's error too), so either one changing means the reload has answered.
+  const [before, setBefore] = useState<{ data: HostPage | null; error: unknown } | null>(null);
+  const busy = posting || (!!before && page.data === before.data && page.error === before.error);
+  const latest = useRef(page); // the page as of now, not as of the tap (an answer may land during the post)
+  latest.current = page;
   const working = useRef(false); // a quick second tap doesn't post twice
   useEffect(() => {
     if (said) AccessibilityInfo.announceForAccessibility(said);
@@ -657,7 +671,7 @@ function StatusSheet({ hostId, name }: { hostId: string; name: string }) {
     setPosting(true);
     const call = statusCall(hostId, m.action);
     const r = await api.authed(call.method, call.path);
-    setBefore(p);
+    setBefore({ data: latest.current.data, error: latest.current.error });
     working.current = false;
     setPosting(false);
     arm.clear();
