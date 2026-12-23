@@ -51,10 +51,14 @@ export function Thread({ head, messages, refresh }: { head: ReactNode; messages:
 }
 
 /** The reply field and Send. `onSend` gets the trimmed reply and answers the API's error, or null once sent: the field
- * then empties. `send` and `max`: the button's word and the longest text (a ticket's note: Add, 2000). A failed send keeps what was typed and shows the API's message as it came. */
-export function ReplyBar({ onSend, placeholder = 'Reply', send: sendLabel = 'Send', max = SUPPORT_BODY_MAX }: { onSend: (body: string) => Promise<ApiError | null>; placeholder?: string; send?: string; max?: number }) {
+ * then empties. `send` and `max`: the button's word and the longest text (a ticket's note: Add, 2000). `onText` hears what's typed (a ticket keeps its page open while a note waits). A failed send keeps what was typed and shows the API's message as it came. */
+export function ReplyBar({ onSend, placeholder = 'Reply', send: sendLabel = 'Send', max = SUPPORT_BODY_MAX, onText }: { onSend: (body: string) => Promise<ApiError | null>; placeholder?: string; send?: string; max?: number; onText?: (text: string) => void }) {
   const insets = useSafeAreaInsets();
-  const [text, setText] = useState('');
+  const [text, setTextNow] = useState('');
+  const setText = (t: string) => {
+    setTextNow(t);
+    onText?.(t);
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const off = busy || !text.trim();

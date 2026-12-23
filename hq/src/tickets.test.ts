@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import type { PmTask, PmTaskRow } from '@orbit/contract';
 
 import { target } from './routes.ts';
+import { bothLine, CREATE_ONLY, moveBody, rowOf, takenOnCreate, trackButton } from './tickets.ts';
 import { actorName, assigneeOptions, cantSave, draftOf, dueLabel, indiaToday, isOverdue, isStale, nextKey, noteRow, rebase, saveBody, threadOf, ticketChips, ticketRow, ticketsIn, trackOk, trackOptions, withTask } from './tickets.ts';
 
 const ME = '0a1b2c3d-0000-4000-8000-000000000001';
@@ -119,7 +120,7 @@ test('a new ticket takes the next free key on its track; a taken key is refused 
   assert.equal(cantSave(null, { ...d, key: '-x' }, tasks), '');
 });
 
-test('Save sends Galaxy’s body: owner and team as read, labels split, ifUpdatedAt on an edit only', () => {
+test('Save sends Galaxy’s body: owner and team as read, labels split, ifUpdatedAt as read, or CREATE_ONLY on a create', () => {
   const t = task({ team: { id: KM, name: 'Ops' }, labels: ['build'] });
   const d = { ...draftOf(t), title: ' Native Users ', labels: 'build, hq-app,', dueDate: '2026-12-26' };
   assert.deepEqual(saveBody(t, d), {
@@ -136,7 +137,12 @@ test('Save sends Galaxy’s body: owner and team as read, labels split, ifUpdate
     notes: 'List and search.',
     ifUpdatedAt: '2026-12-23T10:00:00.000Z',
   });
-  assert.ok(!('ifUpdatedAt' in saveBody(null, { ...draftOf(null, 'HQ', []), title: 'x' })));
+  // A create carries a time no task has, so a key taken since is refused (409), never overwritten.
+  assert.equal(saveBody(null, { ...draftOf(null, 'HQ', []), title: 'x' }).ifUpdatedAt, CREATE_ONLY);
+  assert.equal(CREATE_ONLY, '1970-01-01T00:00:00.000Z');
+  const refused = { error: 'changed', message: 'HQ1 changed since you opened it. Open it again to see what changed.' };
+  assert.equal(takenOnCreate(null, refused, ' HQ1 '), 'HQ1 already exists. Pick another key.');
+  assert.equal(takenOnCreate(t, refused, 'HQ11'), null); // an edit's refusal is a stale save, not a taken key
 });
 
 test('a refused stale save keeps what was typed; Reload keeps it over the fresh task', () => {
@@ -147,7 +153,12 @@ test('a refused stale save keeps what was typed; Reload keeps it over the fresh 
   assert.ok(!isStale(null, refused)); // a create meeting a new key: no reload to offer
   assert.ok(!isStale(base, { error: 'invalid', message: 'x' }));
   const fresh = task({ status: 'IN_REVIEW', title: 'Renamed by Claude', updatedAt: '2026-12-23T11:00:00.000Z' });
-  const after = rebase(base, typed, fresh);
+  const { draft: after, both } = rebase(base, typed, fresh);
+  assert.deepEqual(both, ['title']); // typed here and changed there: Save replaces it, and says so
+  assert.equal(bothLine(both), 'Title changed too. Saving replaces it.');
+  assert.equal(bothLine(['title', 'status', 'notes']), 'Title, status and notes changed too. Saving replaces them.');
+  assert.equal(bothLine([]), null);
+  assert.deepEqual(rebase(base, typed, task({ title: 'Native Users and search' })).both, []); // the same change: no clash
   assert.equal(after.title, 'Native Users and search'); // typed: kept
   assert.equal(after.notes, 'Typed a long note.');
   assert.equal(after.status, 'IN_REVIEW'); // untouched: the fresh value
@@ -182,4 +193,12 @@ test('Account’s My tickets (openPage(\'/tickets\')) and Activity open here, no
   assert.deepEqual(target('/tickets'), { native: { pathname: '/tickets', params: {} } });
   assert.deepEqual(target('/tickets/activity'), { native: { pathname: '/tickets/activity', params: {} } });
   assert.deepEqual(target('/tickets/connect'), { web: 'https://hq.heyorbit.in/tickets/connect' }); // the owner's, on the web
+});
+
+test('a status move sends {key, status}; a read task becomes its board row; New track names a rename', () => {
+  assert.deepEqual(moveBody('HQ11', 'DONE'), { key: 'HQ11', status: 'DONE' });
+  assert.deepEqual(rowOf(task()), row());
+  const tracks = [{ key: 'HQ', name: 'HQ app', sortOrder: 0 }];
+  assert.equal(trackButton(tracks, ' HQ '), 'Rename HQ');
+  assert.equal(trackButton(tracks, 'WEB'), 'Save track');
 });

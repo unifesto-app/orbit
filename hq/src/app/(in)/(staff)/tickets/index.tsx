@@ -18,7 +18,7 @@ import { Page } from '../../../../page';
 import { api, useSession } from '../../../../session';
 import { PickerSheet, Sheet, SheetLine } from '../../../../sheet';
 import { Empty, Failed, Loading } from '../../../../states';
-import { board, indiaToday, STATUS_OPTIONS, ticketChips, ticketRow, ticketsIn, TRACK_KEY_MAX, TRACK_NAME_MAX, trackOk, withTask, withTrack } from '../../../../tickets';
+import { board, indiaToday, moveBody, STATUS_NAMES, STATUS_OPTIONS, trackButton, ticketChips, ticketRow, ticketsIn, TRACK_KEY_MAX, TRACK_NAME_MAX, trackOk, withTask, withTrack } from '../../../../tickets';
 
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 const openTicket = (key?: string) => router.push({ pathname: '/tickets/task', params: key ? { key } : {} });
@@ -40,6 +40,7 @@ function List() {
   const [chip, setChip] = useState('mine');
   const [moving, setMoving] = useState<PmTaskRow | null>(null);
   const [moveError, setMoveError] = useState<ApiError | null>(null);
+  const [going, setGoing] = useState<string | null>(null); // a move on its way: no other till it lands
   const [tracking, setTracking] = useState(false);
   const turn = useRef(0);
   const flying = useRef(false);
@@ -61,9 +62,11 @@ function List() {
   const move = async (t: PmTaskRow, status: PmStatus) => {
     if (flying.current || t.status === status) return;
     flying.current = true;
+    setGoing(`Moving ${t.key} to ${STATUS_NAMES[status]}.`);
     setMoveError(null);
-    const r = await api.authed<PmTaskRow>('PUT', '/galaxy/pm/tasks', { key: t.key, status });
+    const r = await api.authed<PmTaskRow>('PUT', '/galaxy/pm/tasks', moveBody(t.key, status));
     flying.current = false;
+    setGoing(null);
     const now = board.get();
     if (!r.ok) setMoveError(r.error);
     else if (now) board.set(withTask(now, r.data));
@@ -91,6 +94,7 @@ function List() {
             <Header title="Tickets" onBack={back} right={<Pill label="New" onPress={() => openTicket()} />} />
             <Chips options={ticketChips(b.tasks)} value={chip} onChange={setChip} spoken="Tickets" />
             {error && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
+            {!!going && <Text style={ui.note}>{going}</Text>}
             {moveError && (
               <Text style={s.error} accessibilityRole="alert">
                 {moveError.message}
@@ -104,7 +108,7 @@ function List() {
           const r = ticketRow(item, me, today);
           return (
             <View style={s.row}>
-              <ListRow title={r.title} sub={r.sub} tag={r.tag} onPress={() => openTicket(item.key)} onLongPress={{ label: 'Change status', run: () => setMoving(item) }} />
+              <ListRow title={r.title} sub={r.sub} tag={r.tag} onPress={() => openTicket(item.key)} onLongPress={going ? undefined : { label: 'Change status', run: () => setMoving(item) }} />
             </View>
           );
         }}
@@ -125,14 +129,14 @@ function List() {
         value={moving?.status}
         onPick={(status) => moving && void move(moving, status as PmStatus)}
       />
-      <TrackSheet open={tracking} onClose={() => setTracking(false)} />
+      <TrackSheet open={tracking} onClose={() => setTracking(false)} tracks={b.tracks} />
     </>
   );
 }
 
 /** New track, or a new name for one: PUT /galaxy/pm/tracks {key, name}. A refusal shows as the API words it and keeps
  * what was typed. */
-function TrackSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+function TrackSheet({ open, onClose, tracks }: { open: boolean; onClose: () => void; tracks: readonly PmTrack[] }) {
   const [key, setKey] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -163,7 +167,7 @@ function TrackSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
         </Text>
       )}
       <View style={s.foot}>
-        <Button label="Save track" onPress={() => void save()} disabled={!trackOk(key, name)} busy={busy} />
+        <Button label={trackButton(tracks, key)} onPress={() => void save()} disabled={!trackOk(key, name)} busy={busy} />
       </View>
     </Sheet>
   );

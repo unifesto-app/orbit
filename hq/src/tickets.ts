@@ -125,13 +125,28 @@ export const draftOf = (task: PmTask | null, track = '', tasks: readonly PmTaskR
       }
     : { key: track ? nextKey(track, tasks) : '', track, title: '', status: 'PLANNED', priority: 'normal', assigneeId: '', dueDate: '', labels: '', notes: '' };
 
-/** After a reload: what was typed stays, every field left alone takes the fresh task's value. */
-export function rebase(base: PmTask, draft: Draft, fresh: PmTask): Draft {
+/** After a reload: what was typed stays, every field left alone takes the fresh task's value. `both`: the fields typed
+ * here that someone else changed too, which Save would replace. */
+export function rebase(base: PmTask, draft: Draft, fresh: PmTask): { draft: Draft; both: (keyof Draft)[] } {
   const was = draftOf(base);
   const now = draftOf(fresh);
   const out = { ...now };
-  for (const k of Object.keys(was) as (keyof Draft)[]) if (draft[k] !== was[k]) (out as Record<keyof Draft, string>)[k] = draft[k];
-  return out;
+  const both: (keyof Draft)[] = [];
+  for (const k of Object.keys(was) as (keyof Draft)[]) {
+    if (draft[k] === was[k]) continue;
+    (out as Record<keyof Draft, string>)[k] = draft[k];
+    if (now[k] !== was[k] && now[k] !== draft[k]) both.push(k);
+  }
+  return { draft: out, both };
+}
+
+const FIELD_NAMES: Record<keyof Draft, string> = { key: 'Key', track: 'Track', title: 'Title', status: 'Status', priority: 'Priority', assigneeId: 'Assignee', dueDate: 'Due', labels: 'Labels', notes: 'Notes' };
+/** The line above Save after a reload that met someone else's change: "Notes changed too. Saving replaces it." */
+export function bothLine(both: readonly (keyof Draft)[]): string | null {
+  if (!both.length) return null;
+  const names = both.map((k, i) => (i ? FIELD_NAMES[k].toLowerCase() : FIELD_NAMES[k]));
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return `${list} changed too. Saving replaces ${both.length === 1 ? 'it' : 'them'}.`;
 }
 
 /** Whether Save has anything to send. */
@@ -148,8 +163,12 @@ export function cantSave(task: PmTask | null, draft: Draft, tasks: readonly PmTa
   return null;
 }
 
+/** A create's `ifUpdatedAt`: no task was ever updated then, so a key someone has taken since is refused (409) rather
+ * than overwritten. The API checks it only when the key exists, so a free key still creates. */
+export const CREATE_ONLY = '1970-01-01T00:00:00.000Z';
+
 /** PUT /galaxy/pm/tasks, Galaxy's dialog's body: with `ifUpdatedAt` (when the task was read) on an edit, so a save
- * over a change made since is refused. */
+ * over a change made since is refused; CREATE_ONLY on a create. */
 export const saveBody = (task: PmTask | null, d: Draft): SaveTask => ({
   key: task?.key ?? d.key.trim(),
   track: d.track,
@@ -162,11 +181,24 @@ export const saveBody = (task: PmTask | null, d: Draft): SaveTask => ({
   dueDate: d.dueDate,
   labels: d.labels.split(',').map((l) => l.trim()).filter(Boolean),
   notes: d.notes,
-  ...(task ? { ifUpdatedAt: task.updatedAt } : {}),
+  ifUpdatedAt: task ? task.updatedAt : CREATE_ONLY,
 });
 
 /** A save refused because the task changed since it was read: keep what was typed, offer Reload. */
 export const isStale = (task: PmTask | null, e: ApiError | null) => !!task && e?.error === 'changed';
+/** A create refused because the key is taken: Galaxy's words for it, or null. */
+export const takenOnCreate = (task: PmTask | null, e: ApiError | null, key: string) => (!task && e?.error === 'changed' ? `${key.trim()} already exists. Pick another key.` : null);
+
+/** A row's status move, Galaxy's card picker: PUT /galaxy/pm/tasks. */
+export const moveBody = (key: string, status: PmStatus) => ({ key, status });
+/** The board's row for a task as read. */
+export const rowOf = ({ notes: _n, activity: _a, ...row }: PmTask): PmTaskRow => row;
+
+/** New track's button: renaming when the key is one already. */
+export const trackButton = (tracks: readonly PmTrack[], key: string) => {
+  const on = tracks.find((t) => t.key === key.trim());
+  return on ? `Rename ${on.key}` : 'Save track';
+};
 
 // ---------- The thread and Activity ----------
 

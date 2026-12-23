@@ -2,7 +2,8 @@
 // and on a pull (the board too, for the pickers, when the list hasn't read it). Save is PUT /galaxy/pm/tasks with
 // Galaxy's body and `ifUpdatedAt`, when the ticket was read: a save over a change made since is refused, what was typed
 // stays, and Reload reads it again with the typed fields kept over the fresh ones. A note is POST /galaxy/pm/notes
-// {key, message}, added to the thread from its answer. Rules are tickets.ts's.
+// {key, message}, added to the thread from its answer. A create sends CREATE_ONLY, so a key taken since is refused, never
+// overwritten. After a save the page closes, unless a note is typed and not yet added. Rules are tickets.ts's.
 import type { ApiError, PmActivity, PmBoard, PmPriority, PmStatus, PmTask, PmTaskRow } from '@orbit/contract';
 import { Header, layout, Pill, Section, styles as ui } from '@orbit/mobile/parts';
 import { color, font, space } from '@orbit/mobile/theme';
@@ -22,6 +23,7 @@ import { ReplyBar } from '../../../../thread';
 import {
   assigneeOptions,
   board,
+  bothLine,
   cantSave,
   type Draft,
   draftOf,
@@ -34,8 +36,10 @@ import {
   noteRow,
   PRIORITY_OPTIONS,
   rebase,
+  rowOf,
   saveBody,
   STATUS_OPTIONS,
+  takenOnCreate,
   threadOf,
   TITLE_MAX,
   trackOptions,
@@ -67,9 +71,16 @@ function Body() {
   const [busy, setBusy] = useState(false);
   const [pulled, setPulled] = useState(false);
   const [picking, setPicking] = useState<'track' | 'labels' | null>(null);
+  const [both, setBoth] = useState<(keyof Draft)[]>([]); // typed here and changed there since
+  const drafted = useRef<Draft | null>(null);
+  drafted.current = draft;
+  const noteText = useRef(''); // a note typed and not yet added
   const base = useRef<PmTask | null>(null);
   const turn = useRef(0);
   const flying = useRef(false);
+  const leave = () => {
+    if (!flying.current) back(); // never mid-save, so the save's own close can't pop a second screen
+  };
 
   // The task, and the board when nobody has read it yet. A fresh task keeps whatever was typed over it.
   const read = useCallback(async () => {
@@ -84,9 +95,16 @@ function Body() {
     setError(failed);
     if (t?.ok) {
       const was = base.current;
+      const d = drafted.current;
       base.current = t.data;
       setTask(t.data);
-      setDraft((d) => (d && was ? rebase(was, d, t.data) : draftOf(t.data)));
+      const held = board.get();
+      if (held) board.set(withTask(held, rowOf(t.data))); // the list shows it as read
+      if (d && was) {
+        const r = rebase(was, d, t.data);
+        setDraft(r.draft);
+        setBoth(r.both);
+      } else setDraft(draftOf(t.data));
     }
   }, [key]);
   useEffect(() => {
@@ -111,7 +129,7 @@ function Body() {
   if (!ok || !b || !draft || (key && !task))
     return (
       <View style={[ui.page, { paddingTop: insets.top + space.big }]}>
-        <Header title={title} onBack={back} />
+        <Header title={title} onBack={leave} />
         {!ok ? <Empty text="That ticket isn’t here." /> : error ? <Failed text="Couldn’t load the ticket." error={error} onRetry={pull} /> : <Loading />}
       </View>
     );
@@ -124,13 +142,33 @@ function Body() {
     flying.current = true; // one save per tap
     setBusy(true);
     setSaveError(null);
-    const r = await api.authed<PmTaskRow>('PUT', '/galaxy/pm/tasks', saveBody(task, draft));
+    const body = saveBody(task, draft);
+    const r = await api.authed<PmTaskRow>('PUT', '/galaxy/pm/tasks', body);
     flying.current = false;
     setBusy(false);
-    if (!r.ok) return setSaveError(r.error); // what was typed stays
+    if (!r.ok) {
+      // What was typed stays. A key taken since: Galaxy's words, and the board read again so the next free key moves on.
+      const taken = takenOnCreate(task, r.error, draft.key);
+      setSaveError(taken ? { ...r.error, message: taken } : r.error);
+      if (taken) void retake();
+      return;
+    }
     const now = board.get();
     if (now) board.set(withTask(now, r.data));
-    back();
+    setBoth([]);
+    if (!task || !noteText.current.trim()) return back();
+    // A note still waits in the bar: stay, with the ticket as saved.
+    const saved: PmTask = { ...task, ...r.data, notes: body.notes?.trim() ? body.notes : null };
+    base.current = saved;
+    setTask(saved);
+    setDraft(draftOf(saved));
+  };
+  const retake = async () => {
+    const r = await api.authed<PmBoard>('GET', '/galaxy/pm/board');
+    if (!r.ok) return;
+    const old = board.get()?.tasks ?? [];
+    board.set(r.data);
+    setDraft((d) => d && (d.key === nextKey(d.track, old) ? { ...d, key: nextKey(d.track, r.data.tasks) } : d));
   };
   const note = async (message: string): Promise<ApiError | null> => {
     if (!task) return null;
@@ -146,6 +184,7 @@ function Body() {
 
   const now = Date.now();
   const stale = isStale(task, saveError);
+  const clash = bothLine(both);
   const page = (
     <ScrollView
       style={ui.page}
@@ -154,7 +193,7 @@ function Body() {
       keyboardDismissMode="interactive"
       refreshControl={task ? <RefreshControl refreshing={pulled} onRefresh={pull} tintColor={color.secondary} /> : undefined}
     >
-      <Header title={title} onBack={back} right={<Pill label={task ? 'Save' : 'Create task'} muted={!ready} onPress={ready ? () => void save() : undefined} />} />
+      <Header title={title} onBack={leave} backDisabled={busy} right={<Pill label={task ? 'Save' : 'Create task'} muted={!ready} onPress={ready ? () => void save() : undefined} />} />
       {error && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
       {(saveError || blocked) && (
         <View style={s.said}>
@@ -168,24 +207,28 @@ function Body() {
           )}
         </View>
       )}
-      <View style={s.top}>
+      {!!clash && <Text style={[s.error, s.clash]}>{clash}</Text>}
+      {/* Locked while a save is on its way, so what's shown is what was sent. */}
+      <View pointerEvents={busy ? 'none' : 'auto'}>
+        <View style={s.top}>
+          <Stack>
+            {!task && <TextLine label="Key" value={draft.key} onChangeText={(k) => set({ key: k })} editable={!busy} maxLength={KEY_MAX} autoCapitalize="characters" autoCorrect={false} />}
+            <TextArea value={draft.title} onChangeText={(t) => set({ title: t.replace(/[\r\n]+/g, '') })} placeholder="Title" maxLength={TITLE_MAX} minHeight={52} editable={!busy} />
+          </Stack>
+        </View>
+        <Group style={s.lines}>
+          <PickLine label="Status" options={STATUS_OPTIONS} value={draft.status} onPick={(v) => set({ status: v as PmStatus })} />
+          <PickLine label="Priority" options={PRIORITY_OPTIONS} value={draft.priority} onPick={(v) => set({ priority: v as PmPriority })} />
+          <PickLine label="Assignee" options={assigneeOptions(b.staff, task?.assignee ?? null)} value={draft.assigneeId} onPick={(v) => set({ assigneeId: v })} />
+          <DateLine label="Due" value={draft.dueDate} onChange={(v) => set({ dueDate: v })} day clearable empty="None" />
+          <Line label="Track" value={draft.track || 'Choose'} onPress={() => setPicking('track')} />
+          <Line label="Labels" value={draft.labels || 'None'} onPress={() => setPicking('labels')} />
+        </Group>
+        <Section title="Notes" />
         <Stack>
-          {!task && <TextLine label="Key" value={draft.key} onChangeText={(k) => set({ key: k })} maxLength={KEY_MAX} autoCapitalize="characters" autoCorrect={false} />}
-          <TextArea value={draft.title} onChangeText={(t) => set({ title: t })} placeholder="Title" maxLength={TITLE_MAX} minHeight={52} />
+          <TextArea value={draft.notes} onChangeText={(n) => set({ notes: n })} placeholder="Notes" maxLength={NOTES_MAX} minHeight={96} maxHeight={280} editable={!busy} />
         </Stack>
       </View>
-      <Group style={s.lines}>
-        <PickLine label="Status" options={STATUS_OPTIONS} value={draft.status} onPick={(v) => set({ status: v as PmStatus })} />
-        <PickLine label="Priority" options={PRIORITY_OPTIONS} value={draft.priority} onPick={(v) => set({ priority: v as PmPriority })} />
-        <PickLine label="Assignee" options={assigneeOptions(b.staff, task?.assignee ?? null)} value={draft.assigneeId} onPick={(v) => set({ assigneeId: v })} />
-        <DateLine label="Due" value={draft.dueDate} onChange={(v) => set({ dueDate: v })} day clearable empty="None" />
-        <Line label="Track" value={draft.track || 'Choose'} onPress={() => setPicking('track')} />
-        <Line label="Labels" value={draft.labels || 'None'} onPress={() => setPicking('labels')} />
-      </Group>
-      <Section title="Notes" />
-      <Stack>
-        <TextArea value={draft.notes} onChangeText={(n) => set({ notes: n })} placeholder="Notes" maxLength={NOTES_MAX} minHeight={96} />
-      </Stack>
       {task && task.activity.length > 0 && (
         <>
           <Section title="Thread" />
@@ -204,7 +247,7 @@ function Body() {
     <>
       <KeyboardAvoidingView style={ui.page} behavior="padding">
         {page}
-        {task && <ReplyBar key={task.key} onSend={note} placeholder="Add a note" send="Add" max={NOTE_MAX} />}
+        {task && <ReplyBar key={task.key} onSend={note} onText={(t) => (noteText.current = t)} placeholder="Add a note" send="Add" max={NOTE_MAX} />}
       </KeyboardAvoidingView>
       <PickerSheet open={picking === 'track'} onClose={() => setPicking(null)} title="Track" options={trackOptions(b, task?.track)} value={draft.track} onPick={pickTrack} />
       <Sheet open={picking === 'labels'} onClose={() => setPicking(null)} title="Labels">
@@ -223,6 +266,7 @@ const s = StyleSheet.create({
   said: { marginTop: 16, marginHorizontal: layout.side, gap: 12, alignItems: 'flex-start' },
   error: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: functional.amber },
   reload: { flexDirection: 'row' },
+  clash: { marginTop: 16, marginHorizontal: layout.side },
   top: { marginTop: layout.block },
   lines: { marginTop: 16 },
   thread: { marginHorizontal: layout.side, gap: 20 },
