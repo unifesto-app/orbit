@@ -27,8 +27,9 @@ import { useHostMoney } from '../hostMoney';
 import { hourLabel, setupOk, setupWhy } from '../launch/request';
 import { nums } from '../launch/ui';
 import { Line, LineInput, Lines } from './request';
+import { paiseFrom } from '../money';
 import { hourWord } from '../station/day';
-import { useVenue } from '../station/state';
+import { useStation, useVenue } from '../station/state';
 import { Chip, close, Pill, Round, Sheet, SheetSays, Stepper, styles as ui } from '../station/ui';
 import { contactOk, countWhy, hourMath, hoursOk, kindChanged, kindForm, kindFrom, mostBooked, phoneOk, pinFrom, plural, repriced, slotsLine } from '../station/venue';
 import { variants } from '../../variants';
@@ -58,6 +59,9 @@ export default function Setup() {
   // A kind, archived ones too (they open here to Restore).
   const t = p.type ? (v.types.find((x) => x.id === p.type) ?? s?.archived?.find((x) => x.id === p.type)) : undefined;
   const money = useHostMoney(p.what === 'kind' ? st.seat?.hostId : null); // the fee plan, for Players pay and You get
+  // The day again as a kind opens, so How many counts the bookings as they are now (mostBooked).
+  const reloadDay = useStation().load.reload;
+  useEffect(() => void (p.what === 'kind' && p.type && reloadDay()), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [was] = useState(() => kindForm(t, v.open));
   const day = p.dow !== undefined ? s?.week[Number(p.dow)] : null;
   // The form, from what's there now. One state object, so each mode keeps its own fields.
@@ -153,7 +157,7 @@ export default function Setup() {
     const changed = kindChanged(f, was);
     const floor = t ? countWhy(t, f.count, mostBooked(st.claims, t.id, now), now) : null;
     const wrong = floor ?? ('why' in made ? made.why : null);
-    const price = 'kind' in made ? made.kind.price : 0;
+    const price = paiseFrom(f.price); // its own, so Players pay and You get don't go when another field is wrong
     const m = price && money.data ? hourMath(price, money.data.plan, money.data.feeIncluded) : null;
     const says = why ?? (gone ? 'Archived. Players can’t book it; Restore brings it back.' : changed && wrong ? wrong : t && repriced(f, was) ? 'New prices apply to new bookings. Booked ones keep what they paid.' : null);
     const hourRow = (k: 'opFrom' | 'opTo', label: string, min: number, max: number) => (
@@ -352,7 +356,7 @@ export default function Setup() {
   if (p.what === 'invite') {
     if (!invite) return null;
     return (
-      <Sheet title={invite.contact} note={invite.role ? `Invited as ${invite.role}` : invite.accepted ? `Accepted by ${invite.acceptedBy ?? 'them'}` : 'Invited'}>
+      <Sheet title={invite.contact} note={invite.accepted ? `Accepted by ${invite.acceptedBy ?? 'them'}` : invite.role ? `Invited as ${invite.role}` : 'Invited'}>
         <SheetSays
           text={
             !invite.accepted

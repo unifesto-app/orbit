@@ -31,6 +31,9 @@ test('How many: never below the most booked at once, naming when', () => {
   const on = mostBooked([b('g', 1, at(17), at(19))], 'pc', now); // on now
   assert.equal(countWhy(pc, 0, on, now), '1 PC is booked now. Keep at least 1.');
   assert.equal(mostBooked([b('h', 5, at(16), at(17))], 'pc', now), null); // played already
+  assert.equal(mostBooked([b('i', 5, at(19), at(20), { held: true, holdEnds: at(18) })], 'pc', now), null); // a lapsed hold
+  assert.deepEqual(mostBooked([b('j', 2, at(19), at(20), { held: true, holdEnds: at(18, 5) })], 'pc', now), { n: 2, at: at(19) }); // a live one
+  assert.deepEqual(mostBooked([b('k', 3, at(19), at(20)), b('l', 4, at(20), at(21))], 'pc', now), { n: 4, at: at(20) }); // end == start: no overlap
 });
 
 test('Players pay and You get on ₹162 an hour, as the API charges a slot', () => {
@@ -215,9 +218,10 @@ test('the venue read: a noVenue 404 is not set up yet, a notFound 404 is the sea
 });
 
 test('an edit leaves out what one is called; a new kind says its tile; Desk invites a desk seat, Admin an admin', () => {
-  const edit = kindBody(pc, true, 'gaming');
+  const edit = kindBody(pc, [pc], 'gaming');
   assert.ok('edit' in edit && !('unit' in edit.edit) && !('tile' in edit.edit) && edit.edit.pricePaise === 16200);
-  const add = kindBody(pc, false, 'sports');
+  assert.ok('edit' in kindBody(pc, [{ id: 'ps5' }, { id: pc.id }], 'gaming')); // restored, then saved: still an edit
+  const add = kindBody(pc, [{ id: 'ps5' }], 'sports');
   assert.ok('add' in add && add.add.unit === 'PC' && add.add.tile === 'sports');
   assert.deepEqual(inviteBody(' ravi@example.com ', 'Desk'), { to: 'ravi@example.com', role: 'desk' });
   assert.deepEqual(inviteBody('+91 90000 22010', 'Admin'), { to: '+91 90000 22010', role: 'admin' });

@@ -16,7 +16,8 @@ export const kindRow = (t: StationType) => `${many(t, t.count)} · ${rupees(t.pr
  * the API refuses for later days itself (409 inTheWay).
  */
 export function mostBooked(claims: readonly Claim[], typeId: string, now: number): { n: number; at: number } | null {
-  const mine = claims.filter((c) => c.type === typeId && c.kind === 'booking' && !c.released && !c.refunded && c.end > now);
+  // A lapsed hold no longer counts (the API's liveBookings drops it).
+  const mine = claims.filter((c) => c.type === typeId && c.kind === 'booking' && !c.released && !c.refunded && c.end > now && !(c.held && c.holdEnds !== undefined && c.holdEnds <= now));
   let most: { n: number; at: number } | null = null;
   for (const at of mine.map((c) => Math.max(c.start, now))) {
     const n = mine.reduce((sum, c) => sum + (c.start <= at && at < c.end ? c.count : 0), 0);
@@ -264,10 +265,13 @@ export function putFor(fresh: Settings & { stations: StationRowish[] }, edit: (s
   };
 }
 
-/** A kind's request: an edit (what one is called is set once, so no unit) or a new one, which says its tile. */
-export function kindBody(t: StationType, known: boolean, tile: 'gaming' | 'sports') {
+/**
+ * A kind's request: an edit (what one is called is set once, so no unit) or a new one, which says its tile. `kinds` is
+ * every kind the venue has, archived ones too, so a kind just restored is still an edit.
+ */
+export function kindBody(t: StationType, kinds: readonly { id: string }[], tile: 'gaming' | 'sports') {
   const body = toStation(t);
-  if (known) {
+  if (kinds.some((x) => x.id === t.id)) {
     const { unit: _unit, ...edit } = body;
     return { edit } as const;
   }

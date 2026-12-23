@@ -17,7 +17,7 @@ import { Figures, Header, Pill as NewPill, Wide as NewWide, layout } from '@orbi
 import { Failed, FailedLine, Loading, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Children, Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Children, Fragment, isValidElement, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, BackHandler, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -373,7 +373,7 @@ export function Lines({ children, closed = false, top = false, flush = false }: 
   return (
     <View style={[!flush && l.lines, top && l.group]}>
       {rows.map((row, i) => (
-        <Fragment key={i}>
+        <Fragment key={isValidElement(row) && row.key != null ? row.key : i}>
           {i > 0 && <View style={l.hairline} />}
           {row}
         </Fragment>

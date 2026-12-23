@@ -9,7 +9,7 @@
 // - You: Account, Help and support, then Sign out and the app's version.
 // Changes that would strand a booking are refused in the sheet, naming the bookings (Play). Desk never comes here.
 // It's the API's venue and team (state.tsx useLiveVenue); a venue not set up yet shows only how to start.
-// ponytail: one row per day, not "Mon to Thu": the day sheet edits one day. The head waits for PLAY7's shared Top.
+// ponytail: one row per day, not "Mon to Thu": the day sheet edits one day.
 import type { HostPage } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
@@ -18,18 +18,17 @@ import { FailedLine } from '@orbit/mobile/states';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { color, font, space } from '@orbit/mobile/theme';
 import * as Application from 'expo-application';
-import { type Href, router } from 'expo-router';
-import { type ReactNode, useRef, useState } from 'react';
+import { type Href, router, useFocusEffect } from 'expo-router';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AgreementBanner } from '../agreement';
 import { STATUS_WORD, moveWord, statusCall } from '../../launch/host';
 import { type StatusAction, statusMoves, statusNote } from '../../launch/team';
-import { Monogram } from '../../launch/ui';
-import { api, refreshMe, signOut, useSession } from '../../session';
+import { api, refreshMe, signOut } from '../../session';
 import { useVenue } from '../../station/state';
-import { styles as station } from '../../station/ui';
+import { Top } from '../../station/ui';
 import { daysLeft, kindRow, LOST_SEAT, span } from '../../station/venue';
 
 const CHEVRON = require('../../../assets/tabs/chevron.png');
@@ -41,12 +40,21 @@ export default function VenueTab() {
   const { venue: v, setup: s, load, said: told, tell, role, now, seat, changeSetup } = useVenue();
   const hostId = role === 'admin' ? seat?.hostId : undefined;
   const page = useLoad<HostPage>(hostId ? `host|${hostId}` : null, () => api.authed<HostPage>('GET', `/hosts/${hostId}`));
-  const me = useSession()?.me;
   const [said, setSaid] = useState<string | null>(null); // the walk-ins switch's refusal
   const [busy, setBusy] = useState(false);
   const [walkIns, setWalkIns] = useState<boolean | null>(null); // the switch's new value while it's sent
-  const [armed, setArmed] = useState(false); // Status's moves showing, a second tap to go
-  const [statusError, setStatusError] = useState<string | null>(null);
+  // Status's moves showing (by venue, so they never carry to another), a second tap to go; gone after 3 s or on leaving.
+  const [armedFor, setArmedFor] = useState<string | null>(null);
+  const armed = !!hostId && armedFor === hostId;
+  useEffect(() => {
+    if (!armedFor) return;
+    const t = setTimeout(() => setArmedFor(null), 3000);
+    return () => clearTimeout(t);
+  }, [armedFor]);
+  useFocusEffect(useCallback(() => () => setArmedFor(null), []));
+  const [statusSaid, setStatusSaid] = useState<{ hostId: string; line: string } | null>(null);
+  const statusError = statusSaid && statusSaid.hostId === hostId ? statusSaid.line : null;
+  const working = useRef(false); // a quick second tap doesn't post twice
   const insets = useSafeAreaInsets();
   const onScroll = useTabBarScroll();
   // One sheet per tap: a quick second tap doesn't push another.
@@ -72,14 +80,16 @@ export default function VenueTab() {
   const moves = p ? statusMoves(p.status, p.owner, false) : []; // the API says why when bookings or payouts are open
   const note = p ? statusNote(p.status, p.owner, false) : undefined;
   const move = async (action: StatusAction) => {
-    if (busy || !hostId) return;
+    if (working.current || !hostId) return;
+    working.current = true;
     setBusy(true);
-    setStatusError(null);
+    setStatusSaid(null);
     const c = statusCall(hostId, action);
     const r = await api.authed(c.method, c.path);
+    working.current = false;
     setBusy(false);
-    if (!r.ok) setStatusError(r.error.message);
-    else setArmed(false);
+    if (!r.ok) setStatusSaid({ hostId, line: r.error.message });
+    else setArmedFor(null);
     page.reload();
     void refreshMe(); // an archived host leaves the switcher
   };
@@ -87,29 +97,17 @@ export default function VenueTab() {
     <Line
       label="Status"
       value={STATUS_WORD[p.status]}
-      onPress={moves.length > 0 ? () => (setStatusError(null), setArmed((a) => !a)) : undefined}
+      onPress={moves.length > 0 && hostId ? () => (setStatusSaid(null), setArmedFor(armed ? null : hostId)) : undefined}
       right={armed && moves.map((m) => <Pill key={m.action} label={moveWord(m.label)} onPress={busy ? undefined : () => void move(m.action)} spoken={m.label} />)}
     />
   );
-  const statusSaid = (
+  const statusLines = (
     <>
       {statusError && <Under><FailedLine>{statusError}</FailedLine></Under>}
       {note && (armed || p?.status === 'suspended' || !p?.owner) && <Text style={ui.note}>{note}</Text>}
     </>
   );
-  const head = (
-    <View style={st.head}>
-      <View style={st.name}>
-        <Monogram host={v} size={32} />
-        <Text style={st.title} numberOfLines={1} accessibilityRole="header">
-          {v.name}
-        </Text>
-      </View>
-      <Pressable onPress={() => router.push('/you')} accessibilityRole="button" accessibilityLabel="You" hitSlop={4} style={station.me}>
-        <Text style={station.meText}>{me?.name?.trim()[0]?.toUpperCase() ?? 'Y'}</Text>
-      </Pressable>
-    </View>
-  );
+  const head = <Top venue={v} caret />;
   const you = (
     <>
       <Section title="You" />
@@ -127,7 +125,7 @@ export default function VenueTab() {
       </View>
     </>
   );
-  const top = { paddingTop: insets.top + 12, paddingBottom: insets.bottom + space.big };
+  const top = { paddingBottom: insets.bottom + space.big };
   const trouble = !load.error ? null : load.status === 0 ? 'Can’t reach Orbit. Pull to try again.' : load.status === 404 ? LOST_SEAT : load.error.message;
   // Before the venue lands, or a venue not set up yet: what to do.
   if (!s)
@@ -148,7 +146,7 @@ export default function VenueTab() {
           <>
             <Section title="Venue page" />
             <Card>{status}</Card>
-            {statusSaid}
+            {statusLines}
           </>
         )}
         {you}
@@ -223,7 +221,7 @@ export default function VenueTab() {
             <Line
               key={x.id}
               label={x.contact}
-              value={`${x.role ?? 'Invite'} · ${!x.accepted ? 'invited' : x.byYou ? 'confirm' : 'accepted'}`}
+              value={`${x.role ?? 'Invite'} · ${x.accepted ? `accepted by ${x.acceptedBy ?? 'them'}` : 'invited'}`}
               onPress={() => open({ pathname: '/setup', params: { what: 'invite', contact: x.id } })}
             />
           ))}
@@ -239,7 +237,7 @@ export default function VenueTab() {
         <Line label="Desk phone" value={s.deskPhone} onPress={() => open({ pathname: '/setup', params: { what: 'field', key: 'deskPhone' } })} />
         {status}
       </Card>
-      {statusSaid}
+      {statusLines}
 
       {you}
     </ScrollView>
@@ -280,9 +278,6 @@ function Line({ label, value, onPress, right }: { label: string; value?: string;
 }
 
 const st = StyleSheet.create({
-  head: { marginHorizontal: layout.side, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  name: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { flexShrink: 1, fontFamily: font.headline, fontSize: 24, lineHeight: 30, color: color.text },
   after: { marginTop: 12, marginHorizontal: layout.side, flexDirection: 'row' },
   line: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.small },
   right: { flexDirection: 'row', gap: 12 }, // wider than the pills' hitSlop twice, so a tap can't land on its neighbour
