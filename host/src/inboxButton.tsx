@@ -45,7 +45,7 @@ export function InboxButton({ style }: { style?: StyleProp<ViewStyle> }) {
 const styles = StyleSheet.create({
   ring: { width: BAR, height: BAR, borderRadius: BAR / 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   bell: { width: 22, height: 22, tintColor: color.text },
-  // The count on the accent (an element), Charcoal on Sage: Stone on Sage is only 2.3:1. Ringed in the ground colour.
+  // The count on the Lilac accent (an element) in onAccent, ringed in the ground colour.
   badge: {
     position: 'absolute',
     top: -3,
