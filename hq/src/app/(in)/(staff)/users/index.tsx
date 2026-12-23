@@ -37,6 +37,7 @@ function List() {
   return (
     <>
       <PagedList<GalaxyPerson>
+        key={access.list ? 'list' : 'exact'} // losing Users mid-session drops the kept list
         title="Users"
         onBack={back}
         search={access.list ? 'Name, phone or email' : 'Exact phone or email'}

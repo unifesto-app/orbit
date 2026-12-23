@@ -70,16 +70,19 @@ export function PagedList<T extends { id: string }>({
   live.current = { read, onFail };
 
   const kept = useRef<Paged<T> | null>(null); // the last unsearched list shown, for clearing a search without a read
+  const from = useRef<string | null>(null); // the key of the list shown last
   useEffect(() => {
+    from.current = paged?.key ?? null;
     if (paged && unsearched(paged.key)) kept.current = paged;
   }, [paged]);
 
-  // `again`: a pull or Try again reads, even where a kept list could show.
+  // `again`: a pull or Try again reads, even where a kept list could show. A kept list shows only when a search is
+  // cleared (lists.ts restore); a chip changed, there and back, reads.
   const first = useCallback(async (again = false) => {
     const at = ++epoch.current;
     setError(null); // a read of this list again: an old failure isn't this read's answer
     setMore('idle'); // a next page on its way belongs to the list before; its answer is dropped
-    const back = again ? null : restore(kept.current, key);
+    const back = again ? null : restore(kept.current, key, from.current);
     if (back) return setPaged(back); // the search cleared: the list it covered, as it was
     const r = await live.current.read({ page: 1, chip, q });
     if (at !== epoch.current) return;

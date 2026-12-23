@@ -42,6 +42,7 @@ function Body() {
     if (at < applied.current) return;
     applied.current = at;
     setT(data);
+    setError(null); // fresh: an older failed pull no longer stands
   };
 
   const read = useCallback(async () => {
@@ -60,7 +61,9 @@ function Body() {
     const at = ++turn.current;
     const r = await api.authed<StaffSupportThread>('POST', `${path}/${to}`, body);
     if (!r.ok) return r.error;
-    apply(at, r.data);
+    // A pull overtook this write: what it read may predate the write, so read again rather than drop it.
+    if (at < applied.current) void read();
+    else apply(at, r.data);
     setActed(null); // done: an older refusal no longer stands
     return null;
   };

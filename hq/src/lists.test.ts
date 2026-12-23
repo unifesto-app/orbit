@@ -91,8 +91,11 @@ test('clearing a search shows the list it covered again, unread, only for the sa
   const all = listKey('open', '');
   const list = mergePage(null, all, { items: rows('a', 'b'), total: 9, page: 1, pageSize: 2 });
   assert.ok(unsearched(all) && !unsearched(listKey('open', 'riya')));
-  assert.equal(restore(list, all), list); // page and next kept as they were
-  assert.equal(restore(list, listKey('closed', '')), null); // another chip: read
-  assert.equal(restore(list, listKey('open', 'riya')), null); // a search: read
-  assert.equal(restore(null, all), null);
+  const search = listKey('open', 'riya');
+  assert.equal(restore(list, all, search), list); // page and next kept as they were
+  assert.equal(restore(list, listKey('closed', ''), listKey('closed', 'riya')), null); // another chip: read
+  assert.equal(restore(list, search, all), null); // a search: read
+  assert.equal(restore(list, all, listKey('closed', '')), null); // a chip there and back: read
+  assert.equal(restore(list, all, null), null);
+  assert.equal(restore(null, all, search), null);
 });
