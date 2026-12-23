@@ -78,6 +78,10 @@ function Body() {
   const base = useRef<PmTask | null>(null);
   const turn = useRef(0);
   const flying = useRef(false);
+  const gone = useRef(false); // left by a swipe or Android Back while a save was on its way
+  useEffect(() => () => {
+    gone.current = true;
+  }, []);
   const leave = () => {
     if (!flying.current) back(); // never mid-save, so the save's own close can't pop a second screen
   };
@@ -103,7 +107,7 @@ function Body() {
       if (d && was) {
         const r = rebase(was, d, t.data);
         setDraft(r.draft);
-        setBoth(r.both);
+        setBoth((p) => [...new Set([...p, ...r.both])].filter((k) => r.draft[k] !== draftOf(t.data)[k])); // a second read keeps the warning
       } else setDraft(draftOf(t.data));
     }
   }, [key]);
@@ -156,9 +160,10 @@ function Body() {
     const now = board.get();
     if (now) board.set(withTask(now, r.data));
     setBoth([]);
+    if (gone.current) return; // already left: back() would pop the list too
     if (!task || !noteText.current.trim()) return back();
     // A note still waits in the bar: stay, with the ticket as saved.
-    const saved: PmTask = { ...task, ...r.data, notes: body.notes?.trim() ? body.notes : null };
+    const saved: PmTask = { ...(base.current ?? task), ...r.data, notes: body.notes?.trim() ? body.notes : null };
     base.current = saved;
     setTask(saved);
     setDraft(draftOf(saved));
@@ -212,8 +217,11 @@ function Body() {
       <View pointerEvents={busy ? 'none' : 'auto'}>
         <View style={s.top}>
           <Stack>
-            {!task && <TextLine label="Key" value={draft.key} onChangeText={(k) => set({ key: k })} editable={!busy} maxLength={KEY_MAX} autoCapitalize="characters" autoCorrect={false} />}
-            <TextArea value={draft.title} onChangeText={(t) => set({ title: t.replace(/[\r\n]+/g, '') })} placeholder="Title" maxLength={TITLE_MAX} minHeight={52} editable={!busy} />
+            {!task && <TextLine label="Key" value={draft.key} onChangeText={(k) => {
+                  set({ key: k });
+                  setSaveError(null);
+                }} editable={!busy} maxLength={KEY_MAX} autoCapitalize="characters" autoCorrect={false} />}
+            <TextArea value={draft.title} onChangeText={(t) => set({ title: t.replace(/[\r\n]+$/, '').replace(/[\r\n]+/g, ' ') })} placeholder="Title" maxLength={TITLE_MAX} minHeight={52} editable={!busy} />
           </Stack>
         </View>
         <Group style={s.lines}>
