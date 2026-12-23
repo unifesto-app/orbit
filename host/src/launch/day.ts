@@ -92,8 +92,7 @@ export type Ask = { key: 'payout' | 'invites'; n: number; what: string };
 
 /** Needs you: a payout ready to ask for, and invites accepted that wait for this Admin, who sent them, to confirm. Only
  * what's there. */
-// ponytail: refund requests return with EVENT11's refund sheet; till then nothing here can answer one, and `refundsOpen`
-// also counts asks past the host's window, which only Orbit staff decide.
+// Refund requests join them in Events itself (EVENT11), from GET /hosts/:id/refund-requests.
 export function asks(o: { readyPaise: number | null | undefined; invites: readonly { accepted: boolean; addedBy: string }[]; me: string }): Ask[] {
   const invites = o.invites.filter((i) => i.accepted && i.addedBy === o.me).length;
   return [

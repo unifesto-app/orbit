@@ -40,6 +40,8 @@ test('the search box reads at 3 characters', () => {
   assert.equal(queryOf('  '), '');
   assert.equal(queryOf(' ri '), null);
   assert.equal(queryOf(' riy '), 'riy');
+  assert.equal(queryOf(' ri ', 2), 'ri'); // host searches
+  assert.equal(queryOf('r', 2), null);
 });
 
 test('a reason is 3 to 500 characters, trimmed', () => {

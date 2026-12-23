@@ -30,11 +30,11 @@ export function mergePage<T extends { id: string }>(prev: Paged<T> | null, key: 
   return { key, items: fresh ? added : [...prev.items, ...added], page, next: hasNext(a), total: a.total };
 }
 
-/** What the search box asks for: '' (the whole list) when empty, the trimmed words at 3 characters or more, else null
- * (nothing is read: the API refuses under 3). */
-export function queryOf(text: string): string | null {
+/** What the search box asks for: '' (the whole list) when empty, the trimmed words at `min` characters or more (3 by
+ * default; host searches take 2), else null (nothing is read: the API refuses shorter). */
+export function queryOf(text: string, min = 3): string | null {
   const q = text.trim();
-  return q === '' ? '' : q.length >= 3 ? q : null;
+  return q === '' ? '' : q.length >= min ? q : null;
 }
 
 /** One key per chip and query, so an answer for a filter the screen has left is told apart. */

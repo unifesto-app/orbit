@@ -215,6 +215,10 @@ export const KINDS = {
   loveRemoved: host("normal", "PIE"),
   slotBooked: host("normal", "PI", "station", ["hostName", "station", "start", "count"], "today"),
   slotCancelled: host("normal", "PI", "station", ["hostName", "station", "start", "count"], "today"),
+  // An event at an Orbit venue (B51): the ask to the venue's Admins in Play Partner; the answer to the event host's Admins.
+  venueAsked: host("normal", "PIE", "station", ["hostName", "venueName", "title", "start", "end"]),
+  venueAccepted: host("normal", "PIE", "launch", ["venueName", "eventId", "title", "start", "end"]),
+  venueDeclined: host("normal", "PIE", "launch", ["venueName", "eventId", "title", "start", "end", "reason"]),
   judgeReady: host("normal", "E", null),
   judgeDue: host("normal", "E", null),
 

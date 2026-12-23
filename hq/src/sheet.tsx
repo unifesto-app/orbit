@@ -54,7 +54,8 @@ export function SheetLine({ children }: { children: string }) {
  * the reason (Suspend's end chips, Refund's amount); `ready` says they're filled. `onConfirm` gets the trimmed reason
  * and answers the API's error, or null once the write is made: the sheet then closes and forgets the reason. A refusal
  * shows as the API worded it and keeps what was typed (closing clears the refusal, not the reason). A screen keys each
- * ReasonSheet by its target (`key={person.id}`), so one person's reason never shows for the next.
+ * ReasonSheet by its target (`key={person.id}`), so one person's reason never shows for the next. `other`: a second
+ * act on the same reason, its dark button first (RoomCard3's Bar from rooms beside Remove card).
  */
 export function ReasonSheet({
   open,
@@ -68,6 +69,7 @@ export function ReasonSheet({
   ready = true,
   children,
   onConfirm,
+  other,
 }: {
   open: boolean;
   onClose: () => void;
@@ -80,19 +82,22 @@ export function ReasonSheet({
   ready?: boolean;
   children?: ReactNode;
   onConfirm: (reason: string) => Promise<ApiError | null>;
+  other?: { label: string; bad?: boolean; onConfirm: (reason: string) => Promise<ApiError | null> };
 }) {
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [going, setGoing] = useState<'main' | 'other' | null>(null); // which act's write is on its way
+  const busy = going !== null;
   const [error, setError] = useState<ApiError | null>(null);
   const flying = useRef(false); // a write on its way: a second tap before the button turns off sends nothing
-  const go = async () => {
+  const go = async (which: 'main' | 'other') => {
+    const act = which === 'other' && other ? other.onConfirm : onConfirm;
     if (flying.current) return;
     flying.current = true;
-    setBusy(true);
+    setGoing(which);
     setError(null);
-    const e = await onConfirm(text.trim()).catch((): ApiError => ({ error: 'server', message: 'Something went wrong. Try again.' }));
+    const e = await act(text.trim()).catch((): ApiError => ({ error: 'server', message: 'Something went wrong. Try again.' }));
     flying.current = false;
-    setBusy(false);
+    setGoing(null);
     if (e) return setError(e);
     setText('');
     onClose();
@@ -114,7 +119,8 @@ export function ReasonSheet({
         </Text>
       )}
       <View style={s.foot}>
-        <Button label={confirm} bad={bad} onPress={go} disabled={!ready || !reasonOk(text, optional)} busy={busy} />
+        {other && <Button label={other.label} bad={other.bad} dark onPress={() => go('other')} disabled={!ready || !reasonOk(text, optional) || going === 'main'} busy={going === 'other'} />}
+        <Button label={confirm} bad={bad} onPress={() => go('main')} disabled={!ready || !reasonOk(text, optional) || going === 'other'} busy={going === 'main'} />
       </View>
     </Sheet>
   );

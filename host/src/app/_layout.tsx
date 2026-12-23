@@ -47,6 +47,8 @@ export default function Layout() {
           <Stack.Screen name="you" options={SHEET} />
           {/* Venue's edits, Admins only (take 4). */}
           <Stack.Screen name="setup" options={SHEET} />
+          {/* Money's Fee plan, Admins only (PLAY9a). */}
+          <Stack.Screen name="feeplan" options={SHEET} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="signin" />
@@ -73,6 +75,7 @@ export default function Layout() {
           {/* An event's page, from its row in Events, and its Cancel sheet, from the page's menu (EVENT5). */}
           <Stack.Screen name="event/[id]" dangerouslySingular />
           <Stack.Screen name="cancel" options={SHEET} />
+          <Stack.Screen name="refund" options={SHEET} />
         </Stack.Protected>
         {/* Money's sheets (X4), for a host's Admins in either app: ask for a payout, add or replace the bank account; and
             Orbit's host agreement, which payouts wait on. */}
