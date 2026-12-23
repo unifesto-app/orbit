@@ -5,7 +5,7 @@ import { cache } from "react";
 import { ACCESS, apiFetch, type Result } from "./session";
 
 // A signed-in call to the Orbit API, from a page or a Server Action. proxy.ts has already renewed the access token.
-// Signed out or suspended goes to sign-in.
+// Signed out or suspended goes to sign-in. A FormData body goes as multipart (session.ts apiFetch), for uploads.
 export async function call<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<Result<T>> {
   const access = (await cookies()).get(ACCESS)?.value;
   if (!access) redirect("/login");

@@ -1,0 +1,47 @@
+"use server";
+
+import { EditHost } from "@orbit/contract";
+import { revalidatePath } from "next/cache";
+import { call } from "../../../../api";
+import { isUuid } from "../../../../home";
+import { ACTIONS, BUSY, pictureProblem } from "../../../../hostpage";
+
+// The Host page's writes (WEB22). Public endpoints: every id is checked as a UUID and every input against the contract's
+// own schema before the API is called. Each done write re-reads the page (revalidatePath).
+
+export type Said = { ok: true } | { ok: false; message: string; error?: string };
+const FAIL = "Couldn't save. Try again.";
+const again = (host: string) => revalidatePath(`/${host}/page-settings`);
+
+// Only the changed fields (EditHost is partial). `error`: the API's code, so a taken link shows under Link.
+export async function saveHost(host: unknown, changes: unknown): Promise<Said> {
+  const b = EditHost.safeParse(changes);
+  if (!isUuid(host) || !b.success) return { ok: false, message: FAIL };
+  const r = await call("PATCH", `/hosts/${host}`, b.data);
+  if (!r.ok) return { ok: false, message: r.error.message, error: r.error.error };
+  again(host);
+  return { ok: true };
+}
+
+// A logo or banner, sent on at once as multipart (field `image`). The API checks the bytes and the shape.
+export async function uploadPicture(host: unknown, which: unknown, form: unknown): Promise<Said> {
+  const file = form instanceof FormData ? form.get("image") : null;
+  if (!isUuid(host) || (which !== "logo" && which !== "banner") || !(file instanceof File)) return { ok: false, message: "Couldn't upload. Try again." };
+  const problem = pictureProblem(file.size, file.type);
+  if (problem) return { ok: false, message: problem };
+  const body = new FormData();
+  body.set("image", file);
+  const r = await call("PUT", `/hosts/${host}/${which}`, body);
+  if (!r.ok) return { ok: false, message: r.error.message };
+  again(host);
+  return { ok: true };
+}
+
+// Pause, resume, archive or restore: the owner's. Busy (something still in the way) reads again, so Not yet shows.
+export async function moveHost(host: unknown, action: unknown): Promise<Said> {
+  if (!isUuid(host) || !ACTIONS.includes(action as never)) return { ok: false, message: "Couldn't do that. Try again." };
+  const r = await call("POST", `/hosts/${host}/${action as string}`, {});
+  if (r.ok || r.status === 409) again(host);
+  if (r.ok) return { ok: true };
+  return { ok: false, message: r.error.error === "busy" ? BUSY : r.error.message };
+}
