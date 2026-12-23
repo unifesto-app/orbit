@@ -65,12 +65,11 @@ export const BUILT: ReadonlySet<string> = new Set([
   '/papers/[id]', // the invite's signing screen (HQ build plan PR 21)
 ]);
 
-// Pages Galaxy (and the API under them) gates tighter than their nav item: Notifications opens to holders of Users for
-// the delivery log only, and a holder of Staff alone searches Users but can't open a person (GET /galaxy/people/:id is
-// for Users).
+// Pages Galaxy (and the API under them) gates tighter than their nav item: holders of Users read Notifications' kinds
+// and delivery log, but its broadcasts and wording are for holders of Notifications; a holder of Staff alone searches
+// Users but can't open a person (GET /galaxy/people/:id is for Users).
 const TIGHTER: Partial<Record<string, StaffPage>> = {
   '/users/[id]': 'users',
-  '/notifications': 'notifications',
   '/notifications/broadcasts': 'notifications',
   '/notifications/broadcasts/new': 'notifications',
   '/notifications/broadcasts/[id]': 'notifications',

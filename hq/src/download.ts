@@ -50,10 +50,10 @@ export function makeOpenFile(d: Deps) {
     }
   }
 
-  /** Downloads `path` (an API path starting with "/") and opens the share sheet on it as `name`. `name` is the caller's
-   * own fixed name ("paper.pdf"), never one from the server. Each call writes its own part file, so two downloads never
-   * write the same file; only an answer kept after api.file (a 2xx still for this sign-in) becomes `name`. Never throws. */
-  return async function openFile(path: string, name: string): Promise<Result<null>> {
+  // Downloads `path` (an API path starting with "/") and opens the share sheet on it as `name`, the caller's own fixed
+  // name ("paper.pdf"), never one from the server. Only an answer kept after api.file (a 2xx still for this sign-in)
+  // becomes `name`. Never throws.
+  async function one(path: string, name: string): Promise<Result<null>> {
     if (!d.cache || !/^[\w-]+\.pdf$/.test(name)) return { ok: false, status: 0, error: BROKEN };
     const dir = `${d.cache}${DOWNLOADS}`;
     const part = `${dir}${name}.${d.now()}.part`;
@@ -80,5 +80,14 @@ export function makeOpenFile(d: Deps) {
     } catch {
       return { ok: false, status: 0, error: BROKEN }; // no share sheet on this phone
     }
+  }
+
+  // One at a time: a second download of the same name (another résumé opened while the first was slow) would replace the
+  // file the first one's share sheet is still showing.
+  let last: Promise<unknown> = Promise.resolve();
+  return function openFile(path: string, name: string): Promise<Result<null>> {
+    const next = last.then(() => one(path, name));
+    last = next;
+    return next;
   };
 }

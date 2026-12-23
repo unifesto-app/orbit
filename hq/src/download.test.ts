@@ -37,7 +37,7 @@ function phone(answer: { status: number; body: string } | 'hang', file?: Deps['f
     now: () => 1,
     limitMs: 10,
   };
-  return { files, shared, openFile: makeOpenFile(deps) };
+  return { files, shared, deps, openFile: makeOpenFile(deps) };
 }
 
 test('a 200 is kept as the given name and shared', async () => {
@@ -73,6 +73,36 @@ test('a 200 that lands after a sign-out is not kept', async () => {
   const p = phone({ status: 200, body: '%PDF' }, signedOut);
   const r = await p.openFile('/me/papers/1/pdf', 'paper.pdf');
   assert.ok(!r.ok && r.error.error === 'signedOut');
+  assert.equal(p.files.size, 0);
+  assert.equal(p.shared.length, 0);
+});
+
+test('two downloads go one after the other, so a second of the same name never replaces the file being shared', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((done) => (release = done));
+  const calls: string[] = [];
+  const p = phone({ status: 200, body: '%PDF' }, async (path, save) => {
+    calls.push(`${path} after ${p.shared.length} shared`);
+    if (path === '/a') await gate;
+    return save(`https://api.test${path}`, { authorization: 'Bearer t' });
+  });
+  const a = p.openFile('/a', 'resume.pdf');
+  const b = p.openFile('/b', 'resume.pdf');
+  await new Promise((done) => setTimeout(done, 5));
+  assert.deepEqual(calls, ['/a after 0 shared']); // b waits for a
+  release();
+  assert.deepEqual([await a, await b], [{ ok: true, data: null }, { ok: true, data: null }]);
+  assert.deepEqual(calls, ['/a after 0 shared', '/b after 1 shared']);
+});
+
+test('a failed move leaves no part behind', async () => {
+  const p = phone({ status: 200, body: '%PDF' });
+  const move = async () => {
+    throw new Error('disk full');
+  };
+  const q = makeOpenFile({ ...p.deps, move });
+  const r = await q('/me/papers/1/pdf', 'paper.pdf');
+  assert.ok(!r.ok && r.error.error === 'server');
   assert.equal(p.files.size, 0);
   assert.equal(p.shared.length, 0);
 });
