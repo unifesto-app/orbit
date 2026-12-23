@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { answered, bookingDays, firstTeam, freeAt, holdLeft, liveTiers, teamFits, teamNameOk, maxGuests, maxTickets, mmss, slotLine, slotPrice, slotWhat, slotWhen, startTimes, ticketMax } from './booking.ts';
+import { answered, bookingDays, firstTeam, freeAt, holdLeft, liveTiers, teamFits, teamNameOk, maxGuests, maxTickets, mmss, mmssSaid, slotLine, slotPrice, slotWhat, slotWhen, startTimes, ticketMax } from './booking.ts';
 import { venues } from './kinds.ts';
 
 const NOW = Date.parse('2026-11-20T09:00:00+05:30'); // a Friday morning in India
@@ -75,6 +75,10 @@ test('the hold counts down from ten minutes and stops at nothing', () => {
   assert.equal(mmss(holdLeft(0, 30_000)), '9:30');
   assert.equal(holdLeft(0, 11 * 60_000), 0);
   assert.equal(mmss(0), '0:00');
+  assert.equal(mmssSaid(299_000), '4 minutes 59 seconds');
+  assert.equal(mmssSaid(60_000), '1 minute');
+  assert.equal(mmssSaid(1_000), '1 second');
+  assert.equal(mmssSaid(0), '0 seconds');
 });
 
 test('a ticket type can take no more than the booking limit and the seats left; a team ticket takes its team', () => {
