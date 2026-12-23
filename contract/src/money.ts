@@ -156,10 +156,12 @@ export const askStatus = (stored: "open" | "approved" | "declined", booking: Boo
 // this ticket earns the host now, which an approve takes to ₹0. `decides`: whose call it is now, null once it isn't
 // open: the host's Admins until `hostUntil` (3 days after the ask, or 24 hours before the start, whichever comes
 // first) while the host is live or paused, else Orbit. `answer`: the decider's reason, which the buyer reads.
+// `buyerFeePaise`: the buyer fee on the payment (Orbit's, never back); `refundedBeforePaise`: refunded on it other than
+// by this ask, so paid − fee − refunded before = amountPaise while open. Both optional: APIs before 23 Dec send neither.
 export type RefundAsk = {
   id: string; bookingId: string; eventId: string; eventTitle: string; startsAt: string; hostId: string; hostName: string;
   buyerName: string | null; ticketTypeName: string; quantity: number; paidPaise: number; amountPaise: number; earningsPaise: number;
-  reason: string; status: RefundAskStatus; decides: "host" | "orbit" | null; hostUntil: string;
+  buyerFeePaise?: number; refundedBeforePaise?: number; reason: string; status: RefundAskStatus; decides: "host" | "orbit" | null; hostUntil: string;
   answer: string | null; decidedAs: "host" | "orbit" | null; decidedAt: string | null; createdAt: string;
 };
 export type PayoutStatus = "requested" | "paid" | "cancelled";
