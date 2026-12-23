@@ -121,10 +121,10 @@ export function taken(claims: readonly Claim[], t: StationType, at: number) {
 
 /** A booking the counter waits for: in Next up, the no-show banner, Check in and Release. Not one still being paid for. */
 export const atDoor = (c: Claim) => c.kind === 'booking' && !c.held;
-/** An online hold still live, as Next up says it: "Paying… · 7 min left" ("Holding" on a free one); null once it's lapsed. */
+/** An online hold still live, as Next up says it: "Paying, 7 min left" ("Holding" on a free one); null once it's lapsed. */
 export function heldLine(c: Claim, now: number): string | null {
   if (c.kind !== 'booking' || !c.held || !c.holdEnds || c.holdEnds <= now) return null;
-  return `${c.paying ? 'Paying…' : 'Holding'} · ${Math.ceil((c.holdEnds - now) / MIN)} min left`;
+  return `${c.paying ? 'Paying' : 'Holding'}, ${Math.ceil((c.holdEnds - now) / MIN)} min left`;
 }
 
 export function door(c: Claim, now: number): Door {
@@ -134,6 +134,85 @@ export function door(c: Claim, now: number): Door {
   if (now < c.start - EARLY) return 'soon';
   if (now < c.start) return 'open';
   return now < c.start + NO_SHOW ? 'late' : 'noShow';
+}
+
+const SOON = 2 * HOUR; // Next up looks this far ahead
+
+/**
+ * Next up: bookings due from `from` (now, or the opening) in the next two hours, soonest first; one still being paid
+ * for, whenever it starts; part of a group in (the rest are still due); and any in `kept` (checked in or released here,
+ * so the row stays to say so).
+ */
+export function nextUp(claims: readonly Claim[], now: number, from: number, kept: ReadonlySet<string>): Claim[] {
+  return claims
+    .filter((c) => {
+      if (heldLine(c, now) !== null) return true;
+      if (!atDoor(c)) return false;
+      const d = door(c, now);
+      return kept.has(c.id) || (['soon', 'open', 'late', 'noShow'].includes(d) && c.start <= from + SOON) || (d === 'here' && (c.in ?? 0) < c.count);
+    })
+    .sort((a, b) => a.start - b.start);
+}
+
+/** "7:15", a time whose AM or PM the line around it already says. */
+const short = (at: number) => timeLabel(at).slice(0, -3);
+
+/**
+ * A Next up row's standing: its line ("25 min late", "2 of 4 in", "Check-in from 7:15"), its dot (in: Lilac, soon: a
+ * Lilac ring, late: amber) and whether it shows Check in (before or after the start, until the whole group is in).
+ */
+export function due(c: Claim, now: number): { line: string; dot: 'in' | 'soon' | 'late'; check: boolean } {
+  const held = heldLine(c, now);
+  if (held) return { line: held, dot: 'soon', check: false };
+  const d = door(c, now);
+  const late = `${Math.round((now - c.start) / MIN)} min late`;
+  switch (d) {
+    case 'soon':
+      return { line: `Check-in from ${short(c.start - EARLY)}`, dot: 'soon', check: false };
+    case 'open':
+      return { line: 'Check-in open', dot: 'soon', check: true };
+    case 'late':
+    case 'noShow':
+      return { line: late, dot: 'late', check: true };
+    case 'here':
+      return { line: (c.in ?? 0) < c.count ? `${c.in ?? 0} of ${c.count} in` : 'Here', dot: 'in', check: (c.in ?? 0) < c.count };
+    case 'ended':
+      return { line: 'Played', dot: 'in', check: false };
+    case 'missed':
+      return { line: 'Never came', dot: 'late', check: false };
+    case 'released':
+      return { line: 'Released', dot: 'late', check: false };
+  }
+}
+
+/** The no-show nudge's booking: the first due in that nobody came for 15 minutes in, while it's open and not waited on. */
+export const noShow = (v: Venue, claims: readonly Claim[], now: number, open: boolean, waited: ReadonlySet<string>) =>
+  open ? claims.find((c) => atDoor(c) && door(c, now) === 'noShow' && !waited.has(c.id) && v.types.some((t) => t.id === c.type)) : undefined;
+
+/** A new venue's first day, or any day with nothing on it yet: no booking, walk-in or block. No nudge, no bars. */
+export const nothingBooked = (claims: readonly Claim[]) => claims.length === 0;
+
+const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+
+/**
+ * Today's numbers, each a value with its label after it: free now per kind ("9", "PCs free now · of 12"; a kind
+ * sharing its unit with another goes by its name), then the hours ("2 AM", "Open till · Wed 9 Dec"). While it's shut,
+ * each kind's count alone ("12", "PCs").
+ */
+export function numbers(v: Venue, claims: readonly Claim[], h: { opens: number; closes: number; state: 'before' | 'open' | 'after' }, now: number) {
+  const open = h.state === 'open';
+  const kinds = v.types.map((t) => {
+    const word = v.types.some((x) => x !== t && x.unit[0] === t.unit[0]) ? t.name : cap(t.count === 1 ? t.unit[0] : t.unit[1]);
+    return open ? { value: String(taken(claims, t, now).free), label: `${word} free now · of ${t.count}` } : { value: String(t.count), label: word };
+  });
+  const on = (at: number) => (indiaMidnight(at) === indiaMidnight(now) ? 'Today' : dayLabel(at));
+  const until =
+    h.opens === h.closes
+      ? { value: 'Closed', label: 'Today' }
+      : h.state === 'before'
+        ? { value: timeLabel(h.opens).replace(':00', ''), label: `Opens · ${on(h.opens)}` }
+        : { value: timeLabel(h.closes).replace(':00', ''), label: `${open ? 'Open till' : 'Closed at'} · ${on(h.closes - 1)}` }; // a midnight close is today's
+  return [...kinds, until];
 }
 
 /** The step a walk-in starts at: the one `now` is in, floored in India time. */

@@ -33,3 +33,6 @@ export * from "./rooms.ts";
 export * from "./sign.ts";
 export * from "./status.ts";
 export * from "./qr.ts";
+export * from "./ist.ts";
+export * from "./details.ts";
+export * from "./words.ts";

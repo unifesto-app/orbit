@@ -1,4 +1,4 @@
-import type { PaymentStatus, RefundRow } from "@orbit/contract";
+import { type PaymentStatus, REFUND_STATUS_WORDS, type RefundRow } from "@orbit/contract";
 import { Badge, PageHeader, ui } from "../../ui";
 import { Act } from "../act";
 import Link from "next/link";
@@ -29,14 +29,14 @@ export const when = (iso: string) =>
 
 export const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-// A payment's status as staff read it, with its badge tone.
-export const STATUS: Record<PaymentStatus, [string, "success" | "info" | "warning" | "error" | "neutral"]> = {
-  created: ["Not paid yet", "neutral"],
-  paid: ["Paid", "success"],
-  refundPending: ["Refund pending", "warning"],
-  refunded: ["Refunded", "info"],
-  expired: ["Expired", "neutral"],
-  failed: ["Failed", "error"],
+// A payment's status badge tone; its word is PAYMENT_STATUS_WORDS (@orbit/contract).
+export const STATUS_TONES: Record<PaymentStatus, "success" | "info" | "warning" | "error" | "neutral"> = {
+  created: "neutral",
+  paid: "success",
+  refundPending: "warning",
+  refunded: "info",
+  expired: "neutral",
+  failed: "error",
 };
 
 const KINDS = { auto: "Automatic", staff: "Staff", request: "Asked for" } as const;
@@ -64,7 +64,7 @@ export function RefundTable({ rows, retry, payments }: { rows: RefundRow[]; retr
           <tr key={f.id}>
             <td className={`num ${ui.amount}`}>{inr(f.amountPaise)}</td>
             <td>
-              <Badge tone={TONES[f.status]}>{f.status[0]!.toUpperCase() + f.status.slice(1)}</Badge>
+              <Badge tone={TONES[f.status]}>{REFUND_STATUS_WORDS[f.status]}</Badge>
             </td>
             <td>{KINDS[f.kind]}{f.byName ? `, ${f.byName}` : ""}</td>
             <td>{f.reason}</td>

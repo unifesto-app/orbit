@@ -4,13 +4,13 @@
 // read (all of them with no ids). A tap shows read at once. A read of the inbox that set out before a tap's POST came
 // back is dropped, so it can't flip the row back to unread; the next one has the final word.
 // ponytail: the first page (30) only; add "Load more" with `next` once a host's inbox runs past it.
-import type { InboxPage, InboxRow } from '@orbit/contract';
+import type { InboxPage } from '@orbit/contract';
 import { useSyncExternalStore } from 'react';
 
 import { inboxPath, readBody } from '../notices';
 import { api, signedInId, useSession } from '../session';
 import { thisApp } from '../variant';
-import { type Message, type Picture, kept, readLocally } from './inbox';
+import { type Message, kept, readLocally, toMessage } from './inbox';
 
 const app = thisApp.word;
 
@@ -27,20 +27,6 @@ const subscribe = (on: () => void) => {
   return () => listeners.delete(on);
 };
 const now = () => state;
-
-// "teamInvite" → "Team invite": the catalog's kind as the row's small grey label.
-const kindLabel = (k: string) => {
-  const words = k.replace(/([A-Z])/g, ' $1').toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
-// The API's picture is free-form; only the shapes the row draws pass, else Orbit's orb.
-const pictureOf = (p: unknown): Picture => {
-  if (!p || typeof p !== 'object') return null;
-  if ('event' in p && typeof p.event === 'string') return { event: p.event };
-  if ('host' in p && p.host && typeof p.host === 'object') return p as Picture;
-  return null;
-};
-const toMessage = (r: InboxRow): Message => ({ id: r.id, at: r.at, from: r.from, kind: kindLabel(r.kind), text: r.text, picture: pictureOf(r.picture), read: r.read, opens: r.opens });
 
 /** Reads the inbox again for this account. */
 export async function refreshInbox(user: string) {

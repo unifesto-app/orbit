@@ -189,7 +189,7 @@ export function missingOf(
     where: !!e.place || (e.online && !!e.onlineLink),
     category: !!e.category,
     tickets: tickets > 0,
-    venue: !ask || ask.status === 'held' || e.place?.venue !== ask.venueName, // asked an Orbit venue: its yes (API3)
+    venue: !ask || ask.status === 'held' || e.place?.venue !== ask.venueName || e.place?.address !== ask.address, // asked an Orbit venue: its yes (API3)
   };
   return PUBLISH_MISSING.filter((m) => !has[m]);
 }

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type Message, badge, dayHeading, inboxDays, kept, readLocally, timeLabel, unreadCount } from './inbox.ts';
+import type { InboxRow } from '@orbit/contract';
+
+import { pushHref } from '../notices.ts';
+import { type Message, badge, dayHeading, inboxDays, kept, kindWord, pictureOf, readLocally, timeLabel, toMessage, unreadCount } from './inbox.ts';
 
 const now = Date.parse('2026-11-20T18:40:00+05:30');
 const m = (id: string, at: string): Message => ({ id, at: `${at}+05:30`, from: 'Orbit', kind: 'Test', text: '', picture: null });
@@ -68,4 +71,54 @@ test('marking read on the phone: the ids given, or all; the count drops by what 
   const all = readLocally(items, 40);
   assert.ok(all.items.every((x) => x.read));
   assert.equal(all.unread, 0);
+});
+
+const VENUE = '11111111-1111-4111-8111-111111111111';
+const row = (id: string, kind: string, at: string, more: Partial<InboxRow> = {}): InboxRow =>
+  ({ id, at: `${at}+05:30`, from: 'Respawn Zone', kind, type: 'account', text: `${kind} text`, picture: null, opens: null, read: false, ...more }) as InboxRow;
+
+test('rows group by India day: 11:50 PM UTC on the 19th is the 20th in India', () => {
+  const days = inboxDays([toMessage({ ...row('late', 'slotBooked', '2026-11-20T05:20:00'), at: '2026-11-19T23:50:00Z' }), toMessage(row('y', 'slotBooked', '2026-11-19T21:00:00'))], now);
+  assert.deepEqual(days.map((d) => [d.day, d.items.map((x) => x.id)]), [['Today', ['late']], ['Yesterday', ['y']]]);
+});
+
+test('a row: the API’s words, who and what in the board’s words, the venue’s square, unread until read', () => {
+  const m = toMessage(row('b1', 'slotBooked', '2026-11-20T18:31:00', { text: '4 × Gaming PCs, Sat 12 Dec, 7:00 PM', picture: { host: { id: VENUE, name: 'Respawn Zone', logo: null } }, opens: { to: 'today', host: VENUE } }));
+  assert.equal(m.text, '4 × Gaming PCs, Sat 12 Dec, 7:00 PM');
+  assert.equal(`${m.from} · ${m.kind}`, 'Respawn Zone · New booking');
+  assert.ok(m.picture && 'host' in m.picture && m.picture.host.initials === 'RZ');
+  assert.equal(m.read, false);
+  assert.equal(pushHref('station', m.opens), `/today?host=${VENUE}`); // the row opens what it's about
+  assert.equal(toMessage(row('o', 'payoutPaid', '2026-11-20T10:00:00')).picture, null); // from Orbit: the orb
+  assert.equal(toMessage(row('e', 'eventSummary', '2026-11-20T10:00:00', { picture: { event: { id: 'e1', title: 'T', poster: 'p' } } })).picture, null); // no event pictures yet: the orb
+  assert.equal(kindWord('teamInvite'), 'Team invite');
+});
+
+test('Mark all read clears every dot and the count', () => {
+  const items = [toMessage(row('a', 'slotBooked', '2026-11-20T10:00:00')), toMessage(row('b', 'slotCancelled', '2026-11-20T11:00:00'))];
+  const all = readLocally(items, 2);
+  assert.ok(all.items.every((x) => x.read));
+  assert.equal(all.unread, 0);
+  assert.equal(readLocally(items, 2, ['a']).items.filter((x) => !x.read).length, 1); // a tap clears its own dot only
+});
+
+// Desk's inbox is what the API sends Desk (money and the team go to Admins, by role); the Inbox draws it all, the
+// role-started row included, and no row opens money.
+test('Desk: the role-started row shows in the row look, and nothing opens money', () => {
+  const desk = [row('r', 'teamRoleStarted', '2026-11-18T11:05:00', { from: 'Respawn Zone', text: 'You’re on the team as Desk.' }), row('b', 'slotBooked', '2026-11-20T18:31:00', { opens: { to: 'today', host: VENUE } })].map(toMessage);
+  const days = inboxDays(desk, now);
+  assert.deepEqual(days.map((d) => [d.day, d.items.map((x) => x.id)]), [['Today', ['b']], ['Wed 18 Nov', ['r']]]);
+  const started = days[1]!.items[0]!;
+  assert.equal(started.text, 'You’re on the team as Desk.');
+  assert.equal(`${started.from} · ${started.kind}`, 'Respawn Zone · Team');
+  for (const opens of [{ to: 'payout' }, { to: 'money' }, { to: 'statement' }, { to: 'bank' }, null]) assert.equal(pushHref('station', opens), '/inbox');
+});
+
+test('a picture the Inbox can’t draw falls back to the orb, and a nameless host to "?"', () => {
+  assert.equal(pictureOf(null), null);
+  assert.equal(pictureOf({ venue: { id: 'v' } } as unknown as InboxRow['picture']), null);
+  assert.equal(pictureOf({ host: {} } as unknown as InboxRow['picture']), null); // a host with no id
+  const p = pictureOf({ host: { id: VENUE } } as unknown as InboxRow['picture']);
+  assert.ok(p && 'host' in p);
+  assert.equal(p.host.initials, '?');
 });

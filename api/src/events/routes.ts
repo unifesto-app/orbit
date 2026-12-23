@@ -19,7 +19,8 @@ import { dayOf } from "./stats.ts";
 import { actsOf, setActs, toTeamAct } from "../people.ts";
 import { changeable, teamOf } from "../roles/access.ts";
 import { savedCount } from "../saves.ts";
-import { askOut, endAsk, fullOf, latestAsk, latestAskRow, LIVE, takenLine, tellAdmins, unitsOn } from "../slots/asks.ts";
+import { HOUR } from "../slots/rules.ts";
+import { ASKS_PER_HOUR, askOut, asksOf, endAsk, fullOf, type LatestAsk, latestAsk, LIVE, takenLine, tellAdmins, unitsOn } from "../slots/asks.ts";
 import { slugFor } from "../slugs.ts";
 import { editRule, effectiveVisibility, kindColumns, placeColumns, stageOf, timesRule, visibilityRule } from "./rules.ts";
 
@@ -65,20 +66,50 @@ export const toTeamEvent = (e: Event, host: HostVisibility, saved: number | null
 const rowColumns = {
   id: events.id, slug: events.slug, status: events.status, visibility: events.visibility, title: events.title, category: events.category,
   startsAt: events.startsAt, endsAt: events.endsAt, timezone: events.timezone, area: events.area, city: events.city, online: events.online,
+  poster: events.poster, wide: events.wide, venue: events.venue, address: events.address, onlineLink: events.onlineLink, publishedAt: events.publishedAt, updatedAt: events.updatedAt,
 };
+
+// What Publish refuses a draft for, in PUBLISH_MISSING's order: the publish route and the host's list both ask, so they
+// never disagree. `types`: how many ticket types it has.
+// `ask`: the event's latest ask to an Orbit venue (asksOf), if any.
+export function missingOf(
+  e: Pick<Event, "poster" | "title" | "startsAt" | "endsAt" | "venue" | "address" | "online" | "onlineLink" | "category">, types: number, now: number,
+  ask?: LatestAsk,
+) {
+  const missing: PublishMissing[] = [];
+  if (!e.poster) missing.push("poster");
+  if (!e.title || !e.startsAt || !e.endsAt || e.endsAt.getTime() <= now) missing.push("when");
+  if (e.venue === null && !(e.online && e.onlineLink)) missing.push("where");
+  if (!e.category) missing.push("category");
+  if (!types) missing.push("tickets");
+  // At an Orbit venue it asked, it waits for the venue's yes; a host that moved elsewhere since isn't held back.
+  // ponytail: advisory, by the place's name and address: a host who edits the address isn't bound. A real rule needs
+  // events.venue_host_id.
+  if (ask && ask.status !== "held" && e.venue === ask.venueName && e.address === ask.address) missing.push("venue");
+  return missing;
+}
 
 // sold and checkedIn count the confirmed bookings' tickets and admits; capacity sums the ticket types' quantities;
 // refundsOpen counts the refund asks nobody has answered (OPEN_ASK); soldDays the confirmed tickets on each of the last
 // SOLD_DAYS India days, oldest first, today last.
 const SOLD_DAYS = 10;
-type Counts = { sold: number; checkedIn: number; capacity: number | null; refundsOpen: number; soldDays: number[] };
+// pricePaise and the sales window come from the ticket types (null with none); missing from missingOf, on a draft.
+type Counts = {
+  sold: number; checkedIn: number; capacity: number | null; refundsOpen: number; soldDays: number[];
+  pricePaise: number | null; salesStartAt: Date | null; salesEndAt: Date | null; missing: PublishMissing[];
+};
 export const toRow = (
   e: Pick<Event, keyof typeof rowColumns>, host: HostVisibility,
-  { sold = 0, checkedIn = 0, capacity = null, refundsOpen = 0, soldDays = new Array<number>(SOLD_DAYS).fill(0) }: Partial<Counts> = {},
+  {
+    sold = 0, checkedIn = 0, capacity = null, refundsOpen = 0, soldDays = new Array<number>(SOLD_DAYS).fill(0),
+    pricePaise = null, salesStartAt = null, salesEndAt = null, missing = [],
+  }: Partial<Counts> = {},
 ): EventRow => ({
   id: e.id, slug: e.slug, status: e.status, visibility: effectiveVisibility(host, e.visibility), title: e.title, category: e.category,
   startsAt: iso(e.startsAt), endsAt: iso(e.endsAt), timezone: e.timezone, area: e.area, city: e.city, online: e.online,
   sold, checkedIn, capacity, refundsOpen, soldDays,
+  picture: e.wide ?? e.poster, venue: e.venue, publishedAt: iso(e.publishedAt), updatedAt: e.updatedAt.toISOString(),
+  pricePaise, salesStartAt: iso(salesStartAt), salesEndAt: iso(salesEndAt), missing,
 });
 
 // A draft on the host, from its name and whatever else is known. POST /hosts/:id/events, a copy, and an approved Event Request.
@@ -319,7 +350,9 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       .orderBy(desc(events.endsAt))
       .limit(PAST_SHOWN);
     // Tickets sold and admitted per event, in one grouped count over the host's confirmed bookings; capacity in another
-    // over its ticket types (null when any has no limit).
+    // over its ticket types (null when any has no limit), with the cheapest price (as the buyer's card, so the status says
+    // Registration or Booking the same way), the sales window (each end only when
+    // every type has one, as statusEvent in the contract) and how many types there are.
     const counts = await db
       .select({ id: bookings.eventId, sold: sql<number>`sum(${bookings.quantity})::int`, checkedIn: sql<number>`sum(${bookings.admitted})::int` })
       .from(bookings)
@@ -327,7 +360,14 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       .where(and(mine, eq(bookings.status, "confirmed")))
       .groupBy(bookings.eventId);
     const caps = await db
-      .select({ id: ticketTypes.eventId, capacity: sql<number | null>`case when bool_or(${ticketTypes.quantity} is null) then null else sum(${ticketTypes.quantity})::int end` })
+      .select({
+        id: ticketTypes.eventId,
+        capacity: sql<number | null>`case when bool_or(${ticketTypes.quantity} is null) then null else sum(${ticketTypes.quantity})::int end`,
+        pricePaise: sql<number>`min(${ticketTypes.pricePaise})::int`,
+        salesStartAt: sql<Date | null>`case when bool_and(${ticketTypes.salesStartAt} is not null) then min(${ticketTypes.salesStartAt}) end`.mapWith(ticketTypes.salesStartAt),
+        salesEndAt: sql<Date | null>`case when bool_and(${ticketTypes.salesEndAt} is not null) then max(${ticketTypes.salesEndAt}) end`.mapWith(ticketTypes.salesEndAt),
+        types: sql<number>`count(*)::int`,
+      })
       .from(ticketTypes)
       .innerJoin(events, eq(events.id, ticketTypes.eventId))
       .where(mine)
@@ -357,10 +397,14 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       days.get(r.id)![i]! += r.n;
     }
     const sold = new Map(counts.map(({ id, ...n }) => [id, n]));
-    const cap = new Map(caps.map((r) => [r.id, r.capacity]));
+    const types = new Map(caps.map(({ id, ...r }) => [id, r]));
     const open = new Map(asks.map((r) => [r.id, r.n]));
-    const row = (e: (typeof drafts)[number]) =>
-      toRow(e, v, { ...sold.get(e.id), capacity: cap.get(e.id) ?? null, refundsOpen: open.get(e.id) ?? 0, soldDays: days.get(e.id) });
+    const latest = await asksOf(db, drafts.map((d) => d.id)); // the drafts' asks to a venue, for "venue" in missing
+    const row = (e: (typeof drafts)[number]) => {
+      const { types: n = 0, ...tt } = types.get(e.id) ?? {};
+      const missing = e.status === "draft" ? missingOf(e, n, when.getTime(), latest.get(e.id)) : [];
+      return toRow(e, v, { ...sold.get(e.id), ...tt, refundsOpen: open.get(e.id) ?? 0, soldDays: days.get(e.id), missing });
+    };
     const out: HostEvents = { drafts: drafts.map(row), upcoming: upcoming.map(row), past: past.map(row) };
     return c.json(out);
   });
@@ -454,7 +498,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         return { row: row!, host: host!.visibility };
       });
       if ("row" in done) return c.json(toTeamEvent(done.row!, done.host!, null, await latestAsk(db, done.row!.id)));
-      if (done.error === "venueHeld") return fail(c, 409, "venueHeld", `${done.name} is holding these hours for your guests. Withdraw the ask first, then change the day, hours or place.`);
+      if (done.error === "venueHeld") return fail(c, 409, "venueHeld", `${done.name} is holding these hours for your guests, so the day, hours and place can't change.`);
       if (done.error === "gone") return nothing(c);
       if (done.error === "closed") return closed(c);
       if (done.error === "taken") return fail(c, 409, "linkTaken", "That link is taken. Try another.");
@@ -516,18 +560,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     const res = await move(c, async (cur, tx) => {
       if (cur.status !== "draft") return fail(c, 409, "notNow", `You can't publish an event that is ${cur.status}.`);
       const [tiers] = await tx.select({ n: count() }).from(ticketTypes).where(eq(ticketTypes.eventId, cur.id));
-      const missing: PublishMissing[] = [];
-      if (!cur.poster) missing.push("poster");
-      if (!cur.title || !cur.startsAt || !cur.endsAt || cur.endsAt.getTime() <= now()) missing.push("when");
-      if (cur.venue === null && !(cur.online && cur.onlineLink)) missing.push("where");
-      if (!cur.category) missing.push("category");
-      if (!tiers!.n) missing.push("tickets");
-      // At an Orbit venue it asked, it waits for the venue's yes; a host that moved elsewhere since isn't held back.
-      const ask = await latestAskRow(tx, cur.id);
-      if (ask && ask.status !== "held") {
-        const [v] = await tx.select({ name: hosts.name, address: venues.address }).from(venues).innerJoin(hosts, eq(hosts.id, venues.hostId)).where(eq(venues.hostId, ask.venueHostId));
-        if (cur.venue === v!.name && cur.address === v!.address) missing.push("venue");
-      }
+      const missing = missingOf(cur, tiers!.n, now(), (await asksOf(tx, [cur.id])).get(cur.id));
       if (missing.length) return fail(c, 409, "notReady", "This event isn't ready to publish yet.", { missing });
       return { status: "published", publishedAt: cur.publishedAt ?? at() };
     });
@@ -580,6 +613,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
 
   // ---------- An event at an Orbit venue (plan NB31, B51) ----------
 
+  // A published event keeps its venue's hold until it's cancelled: its guests booked for that place and time.
+  const notDraft = (c: Context) => fail(c, 409, "notDraft", "Only a draft can ask a venue or withdraw its ask.");
   // PUT /events/:id/venue-ask: ask a Venue host to hold units for the event's own hours, and take its place. Refused in
   // words when the event has no hours or has started, the venue isn't one or isn't live, or a unit is taken then. One
   // live ask an event: a new one replaces one still asked; one held is withdrawn first.
@@ -590,7 +625,12 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
     const done = await locked(c, got, async (tx, host, cur) => {
-      if (cur.status === "cancelled") return fail(c, 409, "cancelled", "A cancelled event can't be edited.");
+      if (cur.status !== "draft") return notDraft(c);
+      const [recent] = await tx
+        .select({ n: count() })
+        .from(venueAsks)
+        .where(and(eq(venueAsks.askedBy, c.var.user.id), gt(venueAsks.askedAt, new Date(now() - HOUR))));
+      if (recent!.n >= ASKS_PER_HOUR) return fail(c, 429, "tooMany", "Too many asks to venues in the last hour. Try again later.");
       if (!cur.startsAt || !cur.endsAt) return fail(c, 409, "noTime", "Pick the day and hours first: they're what the venue holds.");
       if (cur.startsAt.getTime() <= now()) return fail(c, 409, "started", "This event has started, so it's too late to ask a venue.");
       const [v] = await tx.select({ host: hosts, venue: venues }).from(venues).innerJoin(hosts, eq(hosts.id, venues.hostId)).where(eq(venues.hostId, b.venueHostId));
@@ -619,9 +659,9 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         .where(eq(events.id, cur.id))
         .returning();
       await tellAdmins(tx, notify, v.host.id, "venueAsked", {
-        askId: ask!.id, hostId: host.id, hostName: host.name, venueName: v.host.name, title: cur.title, start: cur.startsAt.toISOString(), end: cur.endsAt.toISOString(),
+        askId: ask!.id, hostId: v.host.id, eventHostId: host.id, hostName: host.name, venueName: v.host.name, title: cur.title, start: cur.startsAt.toISOString(), end: cur.endsAt.toISOString(),
       }, ask!.id);
-      return toTeamEvent(row!, host.visibility, null, askOut(ask!, v.host.name));
+      return toTeamEvent(row!, host.visibility, null, askOut(ask!, v.host.name, v.venue.address));
     });
     return done instanceof Response ? done : c.json(done);
   });
@@ -632,6 +672,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
     const done = await locked(c, got, async (tx, host, cur) => {
+      if (cur.status !== "draft") return notDraft(c);
       const a = await endAsk(tx, cur.id, "withdrawn", at());
       return a ? { row: cur, host: host.visibility } : nothing(c);
     });

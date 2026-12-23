@@ -65,7 +65,7 @@ test('the line over Publish names what PUBLISH_MISSING says is left, in its orde
   assert.deepEqual(missingOf({ ...e, poster: 'p' }, 2, Date.parse('2026-12-13T00:00:00Z')), ['when']); // it has ended
   assert.equal(leftLine([]), 'Ready to publish');
   // Asked an Orbit venue (API3): waits for its yes while the place is still that venue's.
-  const ask = { id: 'a', venueHostId: 'v', venueName: 'Kickoff Arena', units: [], startsAt: '', endsAt: '', note: null, status: 'asked' as const, askedAt: '', answeredAt: null };
+  const ask = { id: 'a', venueHostId: 'v', venueName: 'Kickoff Arena', address: 'Plot 9', units: [], startsAt: '', endsAt: '', note: null, status: 'asked' as const, askedAt: '', answeredAt: null };
   const atVenue = { ...e, poster: 'p', place: { venue: 'Kickoff Arena', address: 'Plot 9', area: 'Gachibowli', city: 'Hyderabad', lat: null, lng: null, placeId: null } };
   assert.deepEqual(missingOf({ ...atVenue, venueAsk: ask }, 1, now), ['venue']);
   assert.deepEqual(missingOf({ ...atVenue, venueAsk: { ...ask, status: 'held' } }, 1, now), []);

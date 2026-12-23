@@ -247,6 +247,91 @@ test('a 401 retry is not sent with the next account’s token after sign-out and
   assert.equal(h.reqs.filter((q) => q.path === '/a').length, 1);
 });
 
+// `file`'s saver, scripted like fetch: records the URL and headers it was handed, answers by status.
+function saver(answer: (n: number) => number | Promise<number>) {
+  const saves: { url: string; headers: Record<string, string> }[] = [];
+  const save = async (url: string, headers: Record<string, string>) => {
+    saves.push({ url, headers });
+    const status = await answer(saves.length);
+    return status === 200
+      ? { ok: true as const, data: 'file:///cache/x.pdf' }
+      : { ok: false as const, status, error: { error: status === 403 ? 'suspended' : 'unauthorized', message: 'No.' } };
+  };
+  return { save, saves };
+}
+
+test('file: the saver gets the API URL and the bearer header, and its answer comes back', async () => {
+  const h = setup(() => json(204));
+  const s = saver(() => 200);
+  h.api.start({ access: 'a1', refresh: 'r1', expiresIn: 900 });
+  assert.deepEqual(await h.api.file('/me/papers/p1/pdf', s.save), { ok: true, data: 'file:///cache/x.pdf' });
+  assert.deepEqual(s.saves, [{ url: 'https://x/me/papers/p1/pdf', headers: { authorization: 'Bearer a1' } }]);
+});
+
+test('file: a 401 renews once and tries once more; a second 401 is returned', async () => {
+  const h = setup(() => tokens(3));
+  const s = saver(() => 401);
+  h.api.start({ access: 'a1', refresh: 'r1', expiresIn: 900 });
+  const r = await h.api.file('/a', s.save);
+  assert.ok(!r.ok && r.status === 401);
+  assert.deepEqual(s.saves.map((x) => x.headers.authorization), ['Bearer a1', 'Bearer a3']);
+  assert.equal(refreshes(h.reqs).length, 1);
+});
+
+test('file: a 401 retry is not sent with the next account’s token after sign-out and start', async () => {
+  let release!: () => void;
+  const gate = new Promise<number>((res) => (release = () => res(401)));
+  const h = setup(() => tokens(3));
+  const s = saver(() => gate);
+  h.api.start({ access: 'a1', refresh: 'r1', expiresIn: 900 });
+  const pending = h.api.file('/a', s.save);
+  await settle();
+  h.api.signOut();
+  h.api.start({ access: 'b1', refresh: 'rb', expiresIn: 900 });
+  release();
+  const r = await pending;
+  assert.ok(!r.ok && r.error.error === 'signedOut');
+  assert.deepEqual(s.saves.map((x) => x.headers.authorization), ['Bearer a1']);
+});
+
+// The check right after the first send: a late answer for account A, after A signed out and B signed in, is neither
+// handed back (A's PDF opened in B's session) nor allowed to end B's session.
+test('file: a late 200 or 403 suspended for the last account is dropped and leaves the next one signed in', async () => {
+  for (const status of [200, 403]) {
+    let release!: () => void;
+    const gate = new Promise<number>((res) => (release = () => res(status)));
+    const h = setup(() => tokens(3));
+    const s = saver(() => gate);
+    h.api.start({ access: 'a1', refresh: 'r1', expiresIn: 900 });
+    const pending = h.api.file('/a', s.save);
+    await settle();
+    h.api.signOut();
+    h.api.start({ access: 'b1', refresh: 'rb', expiresIn: 900 });
+    release();
+    const r = await pending;
+    assert.ok(!r.ok && r.error.error === 'signedOut');
+    assert.deepEqual(h.whys, []);
+    assert.equal(h.stored(), 'rb');
+  }
+});
+
+test('file: suspended ends the session; a throwing saver is offline; a path not from the API root is refused', async () => {
+  const h = setup(() => json(204));
+  h.api.start({ access: 'a1', refresh: 'r1', expiresIn: 900 });
+  const s = saver(() => 403);
+  assert.ok(!(await h.api.file('/a', s.save)).ok);
+  assert.equal(h.whys[0]?.error, 'suspended');
+  h.api.start({ access: 'a2', refresh: 'r2', expiresIn: 900 });
+  assert.deepEqual(await h.api.file('/a', () => Promise.reject(new Error('disk'))), { ok: false, status: 0, error: OFFLINE });
+  const throws = () => {
+    throw new Error('sync');
+  };
+  assert.deepEqual(await h.api.file('/a', throws), { ok: false, status: 0, error: OFFLINE });
+  const never = saver(() => 200);
+  for (const path of ['@evil.example/x', 'https://evil.example/x', '']) assert.ok(!(await h.api.file(path, never.save)).ok);
+  assert.equal(never.saves.length, 0);
+});
+
 test('a 200 with an unparseable body is a server error', async () => {
   const { api } = setup(() => new Response('<html>', { status: 200 }));
   const r = await api.call('GET', '/a');

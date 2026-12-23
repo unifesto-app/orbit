@@ -29,3 +29,12 @@ test('a new key forgets it, even while the old data is kept', () => {
   assert.equal(asOf(settle(g, 'b', offline), 'b'), null); // the new key failed: no time of its own
   assert.equal(asOf(g, null), null);
 });
+
+test('each failure is its own error, so a screen sees a second identical one', () => {
+  const g = settle(nothing as Got<number>, 'a', ok(1), six40);
+  const one = settle(g, 'a', offline);
+  const two = settle(one, 'a', offline);
+  assert.notEqual(one.last?.error, two.last?.error);
+  assert.deepEqual(one.last?.error, two.last?.error);
+  assert.equal(asOf(two, 'a'), six40);
+});

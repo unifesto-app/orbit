@@ -13,7 +13,8 @@ CREATE TABLE "venue_asks" (
 	"answered_by" uuid,
 	"answered_at" timestamp with time zone,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "venue_asks_ends_after_starts" CHECK ("venue_asks"."ends_at" > "venue_asks"."starts_at")
+	CONSTRAINT "venue_asks_ends_after_starts" CHECK ("venue_asks"."ends_at" > "venue_asks"."starts_at"),
+	CONSTRAINT "venue_asks_status" CHECK ("venue_asks"."status" in ('asked', 'held', 'declined', 'withdrawn', 'ended'))
 );
 --> statement-breakpoint
 ALTER TABLE "station_claims" ADD COLUMN "ask_id" uuid;--> statement-breakpoint
@@ -24,6 +25,6 @@ ALTER TABLE "venue_asks" ADD CONSTRAINT "venue_asks_answered_by_users_id_fk" FOR
 CREATE UNIQUE INDEX "venue_asks_one_live" ON "venue_asks" USING btree ("event_id") WHERE "venue_asks"."status" in ('asked', 'held');--> statement-breakpoint
 CREATE INDEX "venue_asks_event_id_asked_at_index" ON "venue_asks" USING btree ("event_id","asked_at");--> statement-breakpoint
 CREATE INDEX "venue_asks_venue_host_id_status_asked_at_index" ON "venue_asks" USING btree ("venue_host_id","status","asked_at");--> statement-breakpoint
-ALTER TABLE "station_claims" ADD CONSTRAINT "station_claims_ask_id_venue_asks_id_fk" FOREIGN KEY ("ask_id") REFERENCES "public"."venue_asks"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "station_claims" ADD CONSTRAINT "station_claims_ask_id_venue_asks_id_fk" FOREIGN KEY ("ask_id") REFERENCES "public"."venue_asks"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "station_claims_ask_id_index" ON "station_claims" USING btree ("ask_id") WHERE "station_claims"."ask_id" is not null;--> statement-breakpoint
 ALTER TABLE "station_claims" ADD CONSTRAINT "station_claims_ask_blocks" CHECK ("station_claims"."ask_id" is null or "station_claims"."kind" = 'block');

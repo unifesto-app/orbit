@@ -151,7 +151,8 @@ test("NewTicketType needs only a name and a price", () => {
 
 const id = "3f2b8c1e-5a4d-4e6f-9a7b-1c2d3e4f5a6b";
 const iso = "2026-12-01T12:00:00.000Z";
-const eventRow = { id, slug: "night-k3f9ab", status: "draft", visibility: "public", title: "Night", category: null, startsAt: null, endsAt: null, timezone: "Asia/Kolkata", area: null, city: null, online: false, sold: 0, checkedIn: 0, capacity: null, refundsOpen: 0 };
+const eventRow = { id, slug: "night-k3f9ab", status: "draft", visibility: "public", title: "Night", category: null, startsAt: null, endsAt: null, timezone: "Asia/Kolkata", area: null, city: null, online: false, sold: 0, checkedIn: 0, capacity: null, refundsOpen: 0,
+  picture: null, venue: null, publishedAt: null, updatedAt: iso, pricePaise: null, salesStartAt: null, salesEndAt: null, missing: ["poster", "when"] };
 const teamEvent = {
   ...eventRow, hostId: id, place: null, onlineLink: null, about: null, agenda: [], faq: [], terms: [], vibes: [], details: {}, inRoom: false, minAge: null,
   poster: null, wide: null, wideEdge: null, tone: null, publishedAt: null, cancelledAt: null, cancelReason: null, saved: null, createdAt: iso, updatedAt: iso,
@@ -163,7 +164,7 @@ test("TeamEvent, EventRow and HostEvents are what the API answers", () => {
   bad(TeamEvent, { ...teamEvent, status: "live" });
   bad(TeamEvent, { ...teamEvent, title: undefined });
   assert.equal(TeamEvent.parse(teamEvent).venueAsk, null); // older responses parse without it
-  const ask = { id, venueHostId: id, venueName: "Kickoff Arena", units: [{ id: `${id}:1`, name: "Pitch 1" }], startsAt: iso, endsAt: iso, note: null, status: "held", askedAt: iso, answeredAt: iso };
+  const ask = { id, venueHostId: id, venueName: "Kickoff Arena", address: "Plot 9", units: [{ id: `${id}:1`, name: "Pitch 1" }], startsAt: iso, endsAt: iso, note: null, status: "held", askedAt: iso, answeredAt: iso };
   ok(TeamEvent, { ...teamEvent, venueAsk: ask });
   bad(TeamEvent, { ...teamEvent, venueAsk: { ...ask, status: "maybe" } });
   ok(EventRow, eventRow);
@@ -174,6 +175,8 @@ test("TeamEvent, EventRow and HostEvents are what the API answers", () => {
   bad(EventRow, { ...eventRow, capacity: undefined });
   bad(EventRow, { ...eventRow, capacity: "40" });
   bad(EventRow, { ...eventRow, visibility: "secret" });
+  bad(EventRow, { ...eventRow, missing: ["price"] });
+  bad(EventRow, { ...eventRow, picture: undefined });
   ok(HostEvents, { drafts: [eventRow], upcoming: [], past: [] });
   bad(HostEvents, { drafts: [], upcoming: [] });
 });

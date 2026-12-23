@@ -55,8 +55,8 @@ export default function Layout() {
         <Stack.Protected guard={(isLaunch || isStation) && signedIn}>
           <Stack.Screen name="welcome" />
         </Stack.Protected>
-        {/* The Event Request's three steps, from welcome. */}
-        <Stack.Protected guard={isLaunch && signedIn}>
+        {/* The request's steps, from welcome: Event Partner's three, Play Partner's venue two (X9). */}
+        <Stack.Protected guard={(isLaunch || isStation) && signedIn}>
           <Stack.Screen name="request" />
         </Stack.Protected>
         <Stack.Protected guard={admin}>
@@ -70,6 +70,9 @@ export default function Layout() {
           <Stack.Screen name="new" options={SHEET} />
           {/* The ticket scanner, full screen over Events, from an open event's Scan or Find someone (X6). */}
           <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
+          {/* An event's page, from its row in Events, and its Cancel sheet, from the page's menu (EVENT5). */}
+          <Stack.Screen name="event/[id]" dangerouslySingular />
+          <Stack.Screen name="cancel" options={SHEET} />
         </Stack.Protected>
         {/* Money's sheets (X4), for a host's Admins in either app: ask for a payout, add or replace the bank account; and
             Orbit's host agreement, which payouts wait on. */}
@@ -85,8 +88,8 @@ export default function Layout() {
           {/* The Inbox's Settings, and Account (ways in, Delete account, Sign out) from Host, Venue, Crew and welcome. */}
           <Stack.Screen name="notifications" />
           <Stack.Screen name="account" />
-          {/* An event's announcements and automatic messages, from Messages on its card. */}
-          <Stack.Screen name="event/[id]" />
+          {/* An event's announcements and automatic messages, from Messages on its page. */}
+          <Stack.Screen name="messages" />
         </Stack.Protected>
       </Stack>
     </>

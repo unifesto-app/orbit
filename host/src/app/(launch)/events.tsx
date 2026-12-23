@@ -1,17 +1,17 @@
 // Events, Event Partner's first tab, in the new look (plan NB31, EVENT4; approved 23 Dec 2026, boards in
 // docs/context/artifacts/event-partner-canvas: Main, EventsNew, EventsLoading, EventsOffline, EventsFailed). Top down:
-// - the host switcher, with the verified tick, and New event (the editor, src/app/edit.tsx);
+// - the host switcher, with the verified tick, and New event (the sheet, src/app/new.tsx);
 // - Tonight (or Today, Tomorrow) while an event's check-in is open: who's in of the tickets sold, Scan and Find someone
 //   (src/app/scan.tsx; check-in is open from 24 hours before the start until 3 hours after the end, launch/day.ts);
 // - This week: tickets sold and earned against last week; the 30-day charts once anything has sold;
 // - Needs you: a payout ready, accepted invites waiting for this Admin to confirm;
-// - Coming up and Drafts as open rows (each opens the editor), and Past folded into one row that opens in place.
+// - Coming up and Drafts as open rows (an event opens its page, a draft the editor), and Past folded into one row that opens in place.
 // A new host gets "Nothing coming up yet" and no charts; while loading, a skeleton; offline, "No signal · As of" over the
 // page as last loaded; nothing loaded, "Couldn’t load your events" with Try again.
 // From GET /hosts/:id/events, /stats, /money (readyPaise), /team (invites) and /hosts/:id (verified), each per host.
-// ponytail: Messages moves to the event page (EVENT5); refund requests join Needs you with EVENT11's refund sheet.
+// ponytail: refund requests join Needs you with EVENT11's refund sheet.
 import type { HostEvents, HostPage, HostStats } from '@orbit/contract';
-import { Charts, type Series } from '@orbit/mobile/charts';
+import { Charts, type Series, Sparkline } from '@orbit/mobile/charts';
 import { clock, rupees, short } from '@orbit/mobile/format';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
@@ -40,6 +40,7 @@ type Row = HostEvents['upcoming'][number];
 type Listed = Row & { startsAt: string };
 type TeamList = { invites: { accepted: boolean; addedBy: string }[] }; // GET /hosts/:id/team, the part read here
 const edit = (id: string) => router.push({ pathname: '/edit', params: { id } });
+const open = (id: string) => router.push({ pathname: '/event/[id]', params: { id } });
 const ASK_TO = { payout: '/earnings', invites: '/team' } as const;
 
 export default function Events() {
@@ -141,7 +142,7 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
             {page.data?.verified && <Verified />}
             {several && <Image source={CARET} style={s.caret} />}
           </Pressable>
-          <Pressable onPress={() => router.push('/edit')} accessibilityRole="button" style={({ pressed }) => pressed && ui.pressed}>
+          <Pressable onPress={() => router.push('/new')} accessibilityRole="button" style={({ pressed }) => pressed && ui.pressed}>
             <Glass style={s.newEvent}>
               <Text style={s.buttonText}>New event</Text>
             </Glass>
@@ -203,8 +204,8 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
             {sec.coming.length === 0 && <Text style={s.empty}>Nothing coming up yet</Text>}
             <View style={s.rows}>
               {sec.coming.map((e) => (
-                <Line key={e.id} title={e.title} sub={soldLine(e)} onPress={e.status === 'cancelled' ? undefined : () => edit(e.id)}>
-                  {/* ponytail: the row's sparkline (Main's r.path, from soldDays) goes here once API23 sends it. */}
+                <Line key={e.id} title={e.title} sub={soldLine(e)} onPress={e.status === 'cancelled' ? undefined : () => open(e.id)}>
+                  {(e.soldDays ?? []).length > 0 && <Sparkline days={(e.soldDays ?? []).map((count, i) => ({ day: String(i), count }))} />}
                 </Line>
               ))}
             </View>
@@ -257,7 +258,7 @@ function Tonight({ event: e, hostId, now }: { event: Listed; hostId: string; now
   const scan = (find: boolean) => router.push({ pathname: '/scan', params: { hostId, eventId: e.id, title: e.title, ...(find ? { find: '1' } : {}) } });
   return (
     <View>
-      <Pressable onPress={() => edit(e.id)} accessibilityRole="button" accessibilityLabel={`${e.title}, ${doorLine(e.startsAt, now)}`} style={({ pressed }) => [s.tonightHead, pressed && ui.pressed]}>
+      <Pressable onPress={() => open(e.id)} accessibilityRole="button" accessibilityLabel={`${e.title}, ${doorLine(e.startsAt, now)}`} style={({ pressed }) => [s.tonightHead, pressed && ui.pressed]}>
         <Text style={s.tonightTitle} numberOfLines={2}>
           {e.title}
         </Text>

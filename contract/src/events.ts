@@ -199,7 +199,8 @@ export const venueUnits = (s: { id: string; name: string; unit: string; count: n
     id: `${s.id}:${i + 1}`,
     name: s.count === 1 ? s.name : `${s.unit.charAt(0).toUpperCase()}${s.unit.slice(1)} ${i + 1}`,
   }));
-// - asked: waiting for the venue; held: the venue said yes and its units are blocked for the hours; declined: it said no;
+// - asked: waiting for the venue; held: the venue said yes and its units are blocked for the hours; declined: it said no,
+//   or let a hold go after all (release);
 // - withdrawn: the host took it back; ended: the event's day, hours or place changed, or it was cancelled (ask again).
 export const VENUE_ASK_STATUSES = ["asked", "held", "declined", "withdrawn", "ended"] as const;
 export const VenueAskStatus = z.enum(VENUE_ASK_STATUSES);
@@ -215,6 +216,7 @@ export const VenueAsk = z.object({
   id: z.uuid(),
   venueHostId: z.uuid(),
   venueName: z.string(),
+  address: z.string(), // the venue's, as the event's place takes it
   units: z.array(z.object({ id: z.string(), name: z.string() })),
   startsAt: z.string(),
   endsAt: z.string(),
@@ -225,7 +227,7 @@ export const VenueAsk = z.object({
 });
 export type VenueAsk = z.infer<typeof VenueAsk>;
 // GET /venues/:hostId/events: the venue's open asks and the events it holds, newest first.
-export type VenueEventAsk = Omit<VenueAsk, "venueHostId" | "venueName"> & {
+export type VenueEventAsk = Omit<VenueAsk, "venueHostId" | "venueName" | "address"> & {
   event: { id: string; title: string; status: EventStatus; hostId: string; hostName: string };
 };
 
@@ -276,6 +278,11 @@ export const TeamEvent = z.object({
 });
 export type TeamEvent = z.infer<typeof TeamEvent>;
 
+// What a draft still lacks at publish, one row each in Console with a fix button (H5.3).
+// "venue": the event is at an Orbit venue it asked, and the venue hasn't said yes (B51).
+export const PUBLISH_MISSING = ["poster", "when", "where", "category", "tickets", "venue"] as const;
+export type PublishMissing = (typeof PUBLISH_MISSING)[number];
+
 // One row in a host's list.
 export const EventRow = z.object({
   id: z.uuid(),
@@ -295,6 +302,14 @@ export const EventRow = z.object({
   capacity: z.number().nullable(), // the ticket types' quantities summed; null with none, or any without a limit
   refundsOpen: z.number(), // refund asks nobody has answered yet, the host's to answer or Orbit's (B9)
   soldDays: z.array(z.number()).default([]), // confirmed tickets on each of the last 10 India days, oldest first, today last (API23)
+  picture: z.string().nullable(), // the 4:3, else the poster (WEB16)
+  venue: z.string().nullable(), // the place's name
+  publishedAt: Iso.nullable(),
+  updatedAt: Iso,
+  pricePaise: z.number().nullable(), // the cheapest ticket type's, as EventCard's; null with none
+  salesStartAt: Iso.nullable(), // the earliest type's sales start, only when every type has one
+  salesEndAt: Iso.nullable(), // the latest type's sales end, only when every type has one
+  missing: z.array(z.enum(PUBLISH_MISSING)), // what Publish would refuse a draft for; [] on anything else
 });
 export type EventRow = z.infer<typeof EventRow>;
 
@@ -385,11 +400,6 @@ export type StaffEvent = {
   event: Omit<TeamEvent, "onlineLink">; host: { id: string; name: string; slug: string };
   tickets: (TicketType & { sold: number })[]; bookings: number;
 };
-
-// What a draft still lacks at publish, one row each in Console with a fix button (H5.3).
-// "venue": the event is at an Orbit venue it asked, and the venue hasn't said yes (B51).
-export const PUBLISH_MISSING = ["poster", "when", "where", "category", "tickets", "venue"] as const;
-export type PublishMissing = (typeof PUBLISH_MISSING)[number];
 
 // PUT /events/:id/poster and /wide: the saved link and the colour of the image the page shows.
 export type PosterSaved = { poster: string; tone: string };

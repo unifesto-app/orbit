@@ -1,5 +1,5 @@
 {
-  "id": "99b46922-06e9-48a1-a1a0-dc72c8198920",
+  "id": "54dd7ef9-f56b-446e-bac8-1c2fc48cee24",
   "prevId": "34d99acc-7aa6-46dd-8494-7ada8e4fbe25",
   "version": "7",
   "dialect": "postgresql",
@@ -7938,7 +7938,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
         "station_claims_created_by_users_id_fk": {
@@ -9379,6 +9379,10 @@
         "venue_asks_ends_after_starts": {
           "name": "venue_asks_ends_after_starts",
           "value": "\"venue_asks\".\"ends_at\" > \"venue_asks\".\"starts_at\""
+        },
+        "venue_asks_status": {
+          "name": "venue_asks_status",
+          "value": "\"venue_asks\".\"status\" in ('asked', 'held', 'declined', 'withdrawn', 'ended')"
         }
       },
       "isRLSEnabled": false

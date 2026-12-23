@@ -263,6 +263,44 @@ test("a host's events split into drafts, upcoming and past, each in its order", 
   assert.equal((await as(a)("GET", "/hosts/nope/events")).status, 404);
 });
 
+test("a list row carries its picture, place, price, sales window and what a draft still needs", async () => {
+  const a = await join();
+  const h = await start(a);
+  const d = await draft(a, h.id, "Bare");
+  const e = await draft(a, h.id, "Full");
+  const set = { status: "published" as const, publishedAt: ago(DAY), startsAt: ahead(DAY), endsAt: ahead(DAY + HOUR), category: "comedy", poster: "p.webp", wide: "w.webp" };
+  await seed(e.id, set);
+  await t.db.insert(ticketTypes).values([
+    { eventId: e.id, name: "Early", pricePaise: 10000, quantity: 20, salesStartAt: ago(DAY), salesEndAt: ahead(HOUR) },
+    { eventId: e.id, name: "Door", pricePaise: 25000, quantity: 10, salesStartAt: ago(2 * DAY), salesEndAt: ahead(2 * HOUR) },
+  ]);
+  const list = HostEvents.parse((await as(a)("GET", `/hosts/${h.id}/events`)).body);
+  const bare = list.drafts.find((r) => r.id === d.id)!;
+  assert.deepEqual(bare.missing, ["poster", "when", "where", "category", "tickets"]);
+  assert.deepEqual([bare.picture, bare.venue, bare.publishedAt, bare.pricePaise, bare.salesStartAt, bare.salesEndAt], [null, null, null, null, null, null]);
+  const full = list.upcoming[0]!;
+  assert.deepEqual(full.missing, []);
+  assert.equal(full.picture, "w.webp"); // the 4:3 over the poster
+  assert.equal(full.venue, place.venue);
+  assert.equal(full.publishedAt, set.publishedAt.toISOString());
+  assert.equal(full.pricePaise, 10000);
+  assert.equal(full.salesStartAt, ago(2 * DAY).toISOString());
+  assert.equal(full.salesEndAt, ahead(2 * HOUR).toISOString());
+  assert.equal(full.capacity, 30);
+  // One type with no sales end: no end for the event; a draft lacking only a poster says just that.
+  await t.db.insert(ticketTypes).values({ eventId: e.id, name: "Late", pricePaise: 0, quantity: null, salesStartAt: ago(DAY) });
+  await seed(d.id, { ...set, status: "draft", publishedAt: null, poster: null, wide: null, ...place, placeId: null });
+  await t.db.insert(ticketTypes).values({ eventId: d.id, name: "Free", pricePaise: 0 });
+  const again = HostEvents.parse((await as(a)("GET", `/hosts/${h.id}/events`)).body);
+  const up = again.upcoming[0]!;
+  assert.deepEqual([up.salesStartAt, up.salesEndAt, up.capacity, up.pricePaise], [ago(2 * DAY).toISOString(), null, null, 0]);
+  const dr = again.drafts.find((r) => r.id === d.id)!;
+  assert.deepEqual([dr.missing, dr.pricePaise, dr.picture], [["poster"], 0, null]);
+  // Publish refuses it for the same.
+  const pub = await as(a)("POST", `/events/${d.id}/publish`);
+  assert.deepEqual([pub.status, pub.body.missing], [409, ["poster"]]);
+});
+
 test("a running event is upcoming; past shows the newest 50", async () => {
   const a = await join();
   const h = await start(a);
@@ -432,7 +470,8 @@ test("a team event carries exactly its documented keys", async () => {
   assert.deepEqual(Object.keys(made.body).sort(), keys);
   assert.deepEqual(Object.keys((await as(a)("GET", `/events/${made.body.id}`)).body).sort(), keys);
   assert.deepEqual(Object.keys((await as(a)("PATCH", `/events/${made.body.id}`, { title: "Keys 2" })).body).sort(), keys);
-  const rowKeys = ["id", "slug", "status", "visibility", "title", "category", "startsAt", "endsAt", "timezone", "area", "city", "online", "sold", "checkedIn", "capacity", "refundsOpen", "soldDays"].sort();
+  const rowKeys = ["id", "slug", "status", "visibility", "title", "category", "startsAt", "endsAt", "timezone", "area", "city", "online", "sold", "checkedIn", "capacity", "refundsOpen", "soldDays",
+    "picture", "venue", "publishedAt", "updatedAt", "pricePaise", "salesStartAt", "salesEndAt", "missing"].sort();
   assert.deepEqual(Object.keys((await as(a)("GET", `/hosts/${h.id}/events`)).body.drafts[0]).sort(), rowKeys);
 });
 

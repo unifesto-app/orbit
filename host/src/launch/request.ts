@@ -5,6 +5,7 @@
 // The rules are the contract's own schemas, never copied here.
 import { type ApiError, type EventRequest, NewEventRequest, RequestEvent, RequestHost } from '@orbit/contract';
 
+import { phoneOk, pinFrom } from '../station/venue.ts';
 import { dayLabel, istDate, momentLabel } from './money.ts';
 
 // ---------- Welcome ----------
@@ -15,6 +16,24 @@ import { dayLabel, istDate, momentLabel } from './money.ts';
 export type WelcomeState = 'start' | 'waiting' | 'changes' | 'declined' | 'approved';
 export const welcomeState = (r: (Pick<EventRequest, 'status'> & { host?: { kind: string } }) | null, venueOnly = false): WelcomeState =>
   !r || r.status === 'withdrawn' || (venueOnly && r.host?.kind !== 'venue') ? 'start' : r.status === 'open' ? 'waiting' : r.status;
+
+// The request's lines on welcome (Play Partner NewChecking, NewChanges, NewDeclined, approved 23 Dec 2026): its heading,
+// the dot and word beside the name, whether Orbit's note shows as its bubble, the pill that opens it, and whether it can
+// be withdrawn. None for start (List your venue) and approved (opening the venue).
+export type RequestCard = {
+  title: string;
+  word: string;
+  dot: 'lilac' | 'amber' | 'grey';
+  note: boolean;
+  open: { label: string; href: string };
+  withdraw: boolean;
+};
+export function requestCard(state: WelcomeState): RequestCard | null {
+  if (state === 'waiting') return { title: 'Your request', word: 'Checking', dot: 'lilac', note: false, open: { label: 'See request', href: '/request?mode=see' }, withdraw: true };
+  if (state === 'changes') return { title: 'Your request', word: 'Changes asked', dot: 'amber', note: true, open: { label: 'Edit request', href: '/request?mode=edit' }, withdraw: true };
+  if (state === 'declined') return { title: 'Your last request', word: 'Not approved', dot: 'grey', note: true, open: { label: 'Start a new request', href: '/request' }, withdraw: false };
+  return null;
+}
 
 // "Sent today, 11:40 AM", or "Sent Mon 23 Nov, 11:40 AM" on an earlier day.
 export function sentLabel(iso: string, now: number) {
@@ -200,3 +219,19 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 // "12 December", a calendar day as a screen reader says it.
 export const dayName = (day: string) => `${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
 export const monthLabel = (month: string) => `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`;
+
+// ---------- The approved venue's first setup (Play Partner NewSetup, approved 23 Dec 2026) ----------
+
+export type SetupForm = { address: string; area: string; pin: string; phone: string };
+// What Orbit's bubble says is missing, top down; Save goes once nothing is. The pin reads as the Place sheet's does.
+export function setupWhy(f: SetupForm): string | null {
+  if (!f.address.trim()) return 'Where is it?';
+  if (!f.area.trim()) return 'Which area is it in?';
+  if (!f.pin.trim()) return 'Add the map pin from Google Maps.';
+  if (!pinFrom(f.pin)) return 'Paste the map pin from Google Maps, like 17.4632, 78.3618.';
+  if (!phoneOk(f.phone)) return 'A desk phone number, please.';
+  return null;
+}
+export const setupOk = (f: SetupForm) => !setupWhy(f);
+// An opening hour as the sheet says it: "6 AM", "12 PM", "12 AM" (past 24 is the next morning).
+export const hourLabel = (h: number) => `${h % 12 || 12} ${h % 24 < 12 ? 'AM' : 'PM'}`;

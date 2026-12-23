@@ -1,4 +1,4 @@
-import { describePages, type DocList, type InviteState, ONBOARDING_LINK, type StaffPage, type StaffInvite, type StaffRole } from "@orbit/contract";
+import { describePages, type DocList, type InviteState, ONBOARDING_LINK, type StaffPage, type StaffGrant, type StaffInvite, type StaffRole } from "@orbit/contract";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
@@ -15,15 +15,7 @@ import { PagesField } from "./pages-field";
 // Someone new is invited by phone or email (PR 8): their roles are added that way once they've signed the papers picked.
 export const metadata: Metadata = { title: "Staff" };
 
-type Grant = {
-  id: string;
-  userId: string;
-  name: string | null;
-  role: { id: string; name: string; permissions: StaffPage[] };
-  addedBy: string;
-  status: "waitingConfirm" | "startsLater" | "active";
-  startsAt: string | null;
-};
+type Grant = StaffGrant;
 
 const permissions = (ps: StaffPage[]) => describePages(ps);
 

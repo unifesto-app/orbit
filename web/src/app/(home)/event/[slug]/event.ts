@@ -13,11 +13,18 @@ const get = async (path: string) => {
   return fetch(`${API_URL}${path}`, { signal: AbortSignal.timeout(3000) }).catch(() => null);
 };
 
-export const event = cache(async (slug: string): Promise<PublicEvent | null> => {
-  if (!EventSlug.safeParse(slug).success) notFound();
+/** The event by any slug it has had, "missing" for a draft or unknown link, or null when the API can't be read. Also
+ * the share image's (share/[...path]/route.ts), which answers those its own way. */
+export async function readEvent(slug: string): Promise<PublicEvent | "missing" | null> {
+  if (!EventSlug.safeParse(slug).success) return "missing";
   const res = await get(`/public/events/${slug}`);
-  if (res?.status === 404) notFound();
-  const e: PublicEvent | null = res?.ok ? await res.json().catch(() => null) : null;
+  if (res?.status === 404) return "missing";
+  return res?.ok ? await res.json().catch(() => null) : null;
+}
+
+export const event = cache(async (slug: string): Promise<PublicEvent | null> => {
+  const e = await readEvent(slug);
+  if (e === "missing") notFound();
   // ponytail: inside the page's Suspense this streams as a client-side redirect, not a 308; a 308 needs proxy.ts.
   if (e && e.slug !== slug) permanentRedirect(`/event/${e.slug}`);
   return e;

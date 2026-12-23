@@ -1,4 +1,4 @@
-import type { StaffVenue, StaffVenues } from "@orbit/contract";
+import { HOST_STATUS_WORDS, type StaffVenue, type StaffVenues } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../api";
@@ -14,9 +14,8 @@ export const metadata: Metadata = { title: "Venues" };
 const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: paise % 100 ? 2 : 0 })}`;
 
 // The host's own state first: a venue that isn't live isn't taking bookings, set up or not.
-const HELD = { paused: "Paused", suspended: "Suspended", archived: "Archived" } as const;
 function VenueBadge({ host, venue, stations }: StaffVenue) {
-  if (host.status !== "live") return <Badge tone={host.status === "suspended" ? "error" : "neutral"}>{HELD[host.status]}</Badge>;
+  if (host.status !== "live") return <Badge tone={host.status === "suspended" ? "error" : "neutral"}>{HOST_STATUS_WORDS[host.status]}</Badge>;
   if (!venue) return <Badge tone="warning">Setup pending</Badge>;
   if (!stations.some((s) => !s.archived)) return <Badge tone="warning">No stations</Badge>;
   return <Badge tone="success">Live</Badge>;

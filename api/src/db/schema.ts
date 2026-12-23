@@ -539,7 +539,7 @@ export const stationClaims = pgTable(
     // piece a minus splits off, and walk-ins from before it was kept. Never paid out.
     cashPaise: integer("cash_paise"),
     // A block an event host's ask put here when the venue said yes (venue_asks, B51); it goes when the ask ends.
-    askId: uuid("ask_id").references((): AnyPgColumn => venueAsks.id, { onDelete: "set null" }),
+    askId: uuid("ask_id").references((): AnyPgColumn => venueAsks.id, { onDelete: "cascade" }),
     createdBy: uuid("created_by").references(() => users.id), // who added it at the counter, or the player for a hold
     createdAt: at("created_at").notNull().defaultNow(),
     updatedAt: at("updated_at").notNull().defaultNow(),
@@ -586,6 +586,7 @@ export const venueAsks = pgTable(
   },
   (t) => [
     check("venue_asks_ends_after_starts", sql`${t.endsAt} > ${t.startsAt}`),
+    check("venue_asks_status", sql`${t.status} in ('asked', 'held', 'declined', 'withdrawn', 'ended')`),
     uniqueIndex("venue_asks_one_live").on(t.eventId).where(sql`${t.status} in ('asked', 'held')`),
     index().on(t.eventId, t.askedAt), // the event's latest
     index().on(t.venueHostId, t.status, t.askedAt), // the venue's list

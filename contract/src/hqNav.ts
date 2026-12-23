@@ -79,7 +79,8 @@ export const sections: { title: string; items: NavItem[] }[] = [
       // for Orbit App in galaxy web").
       { label: "App content", href: "/app-content", page: "app-content" },
       // Notification kinds with their kill switches and wording, broadcasts, and the delivery log by person
-      // (notifications build plan, PR 7). Holders of Users open only the delivery log.
+      // (notifications build plan, PR 7). Holders of Users read the kinds and the delivery log; switches, wording and
+      // broadcasts are for holders of Notifications.
       { label: "Notifications", href: "/notifications", page: "notifications", openedBy: ["users"] },
     ],
   },

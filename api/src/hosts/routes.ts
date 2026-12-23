@@ -3,7 +3,7 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 import {
-  type BannerSaved, EditHost, type HostClosing, HostSlug, type HostPage, type LogoSaved, type NoticeKind, PHOTO_MAX_BYTES, SetParent, type StaffPage, StaffReason,
+  type BannerSaved, EditHost, type GalaxyHostFile, type GalaxyHostRow, type GalaxySeats, type HostClosing, HostSlug, type HostPage, type LogoSaved, type NoticeKind, PHOTO_MAX_BYTES, SetParent, type StaffPage, StaffReason,
   VerifyHost,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
@@ -383,7 +383,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
       .where(q ? or(bySlug, ilike(hosts.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`)) : undefined)
       .orderBy(q ? hosts.name : desc(hosts.createdAt))
       .limit(q ? 20 : 50);
-    return c.json(rows.map((h) => ({ id: h.id, slug: h.slug, name: h.name, city: h.city, status: h.status, verified: !!h.verifiedAt })));
+    return c.json(rows.map((h) => ({ id: h.id, slug: h.slug, name: h.name, city: h.city, status: h.status, verified: !!h.verifiedAt })) satisfies GalaxyHostRow[]);
   });
 
   // GET /galaxy/hosts/:id: the staff page. Opening it is logged; the owner's contacts stay masked.
@@ -391,7 +391,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
     const h = await hostById(c.req.param("id"));
     if (!h) return nothing(c);
     const seats = await db
-      .select({ userId: teamRoles.userId, name: users.name, role: teamRoles.role })
+      .select({ userId: users.id, name: users.name, role: teamRoles.role })
       .from(teamRoles)
       .innerJoin(users, eq(users.id, teamRoles.userId))
       .where(and(eq(teamRoles.hostId, h.id), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt), isNull(teamRoles.eventId)));
@@ -409,7 +409,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
       team: seats.map((s) => ({ userId: s.userId, name: s.name, role: s.role, owner: s.userId === h.ownerId })),
       owner: masked(owner!),
       agreement: a.latest && { current: a.current, signed: a.signed && { id: a.signed.id, version: a.signed.version, at: a.signed.signedAt!.toISOString() } },
-    });
+    } satisfies GalaxyHostFile);
   });
 
   // GET /galaxy/teams?page=: every started seat on every host's team, newest first: who runs which host, and who leads or
@@ -420,7 +420,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
     const live = and(isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt), seatLive(now()));
     const rows = await db
       .select({
-        id: teamRoles.id, userId: teamRoles.userId, name: users.name, role: teamRoles.role, since: teamRoles.startedAt, hostId: hosts.id, host: hosts.name, status: hosts.status,
+        id: teamRoles.id, userId: users.id, name: users.name, role: teamRoles.role, since: teamRoles.startedAt, hostId: hosts.id, host: hosts.name, status: hosts.status,
         ownerId: hosts.ownerId, eventId: events.id, eventTitle: events.title,
       })
       .from(teamRoles)
@@ -439,7 +439,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
       total: total!.n,
       page,
       pageSize: limit,
-    });
+    } satisfies GalaxySeats);
   });
 
   // The host, once staff may act on it: they're not on its team, invited, or recently gone from it (Roles flow).

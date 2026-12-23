@@ -22,7 +22,7 @@ import {
 import { type ReactNode, startTransition, useActionState, useMemo, useRef, useState } from "react";
 import { Badge, ui } from "../../ui";
 import act from "../act.module.css";
-import { fromBox, toBox } from "../../../ist";
+import { fromBox, toBox } from "@orbit/contract";
 import { saveList, setAsk, uploadImage } from "./actions";
 import styles from "./content.module.css";
 

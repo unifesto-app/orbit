@@ -1,5 +1,8 @@
-// How Launch's Inbox lays out its messages (Inbox take 1, approved 22 Nov 2026, the Orbit app's Rows take): a heading per
-// India day, newest first, and each message's time. The Orbit app's own rules are app/src/inbox.ts; these follow them.
+// How the host apps' Inbox lays out its messages (Play Partner's NewInbox, plan NB28 PLAY13; Event Partner and Crew share
+// it): a heading per India day, newest first, and each message's time. The Orbit app's own rules are app/src/inbox.ts.
+import type { InboxRow } from '@orbit/contract';
+import { markOf } from '@orbit/mobile/mark';
+
 import { istDay } from './day.ts';
 import { dayLabel, istDate } from './money.ts';
 
@@ -7,12 +10,39 @@ const IST = 19_800_000; // +05:30, all year
 const DAY = 86_400_000;
 const KEEP_DAYS = 180; // the inbox shows the last 180 days (Notifications flow), counted to the moment, as the app's
 
-export type Picture = { event: string } | { host: { initials: string; bg: string; fg: string; name: string } } | null; // null: from Orbit
+export type Picture = { host: { initials: string; bg: string; fg: string } } | null; // null: from Orbit
 
-// One message: who it's from and what it is ("Open Mic Night · Refund request"), the words, when, and its picture.
+// One message: who it's from and what it is ("Respawn Zone · New booking"), the API's words, when, and its picture.
 // `at` carries its offset (or Z); one without would read in the phone's own zone.
 // `opens`: the API's Opens, where a tap goes (notices.ts pushHref); absent on the sample messages.
 export type Message = { id: string; at: string; from: string; kind: string; text: string; picture: Picture; read?: boolean; opens?: unknown };
+
+// What a row is, after who it's from: the board's word where it has one, else the catalog's kind in words
+// ("teamInvite" → "Team invite").
+const WORD: Record<string, string> = {
+  slotBooked: 'New booking',
+  slotCancelled: 'Booking cancelled',
+  payoutPaid: 'Payout',
+  payoutCancelled: 'Payout',
+  teamAccepted: 'Team',
+  teamRoleStarted: 'Team',
+  teamRemoved: 'Team',
+  teamLeft: 'Team',
+};
+export const kindWord = (k: string) => {
+  if (WORD[k]) return WORD[k];
+  const words = k.replace(/([A-Z])/g, ' $1').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+// The API's picture: a host's or venue's square (its monogram until logos draw), else Orbit's orb. No host-app kind
+// carries an event yet, so an event's picture is the orb too.
+export const pictureOf = (p: InboxRow['picture']): Picture => {
+  if (p && 'host' in p && typeof p.host?.id === 'string') return { host: markOf({ id: p.host.id, name: p.host.name ?? '' }) };
+  return null;
+};
+// A row as the API sends it, drawn as it is: the Inbox filters nothing (who hears what is the API's, by role).
+export const toMessage = (r: InboxRow): Message => ({ id: r.id, at: r.at, from: r.from, kind: kindWord(r.kind), text: r.text, picture: pictureOf(r.picture), read: r.read, opens: r.opens });
 
 // The messages the Inbox shows: from the last 180 days, with a time that reads. The list, the count on the Inbox circle
 // and Mark all read all start from these, so a count never points at a row that isn't there.

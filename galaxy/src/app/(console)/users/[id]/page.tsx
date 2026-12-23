@@ -1,11 +1,11 @@
-import { describePages, type StaffPage, type StaffRole } from "@orbit/contract";
+import { describePages, type GalaxyPersonFile, type StaffPage, type StaffRole } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../../api";
 import { Alert, Badge, Container, day, PageHeader, Pairs, phone, ui } from "../../../ui";
-import { type Person, unbarFromRooms } from "../../actions";
+import { unbarFromRooms } from "../../actions";
 import { Act } from "../../act";
 import { HostStatus } from "../../hosts/status";
 import { PersonActions } from "../search";
@@ -14,23 +14,7 @@ import { PersonActions } from "../search";
 // messages join it with their slices.
 export const metadata: Metadata = { title: "User" };
 
-type PersonFile = Person & {
-  phoneVerified: boolean;
-  emailVerified: boolean;
-  dob: string | null;
-  gender: string | null;
-  suspendedUntil: string | null;
-  suspensionReason: string | null;
-  deletionDue: string | null;
-  roomBarredAt: string | null;
-  waitlistedAt: string | null; // joined the old heyorbit.in waitlist, merged by phone (4 Dec 2026)
-  review: boolean; // an App Store or Play reviewer's account (api/src/auth/review.ts)
-  owner: boolean | null; // null, with staff, for viewers without Staff
-  staff: StaffPage[] | null;
-  hosts: { id: string; slug: string; name: string; status: string; owner: boolean }[];
-  devices: { name: string; client: "app" | "web"; since: string; lastActive: string }[];
-  history: { action: string; by: string | null; reason: string | null; at: string }[];
-};
+type PersonFile = GalaxyPersonFile;
 
 // What staff (or the person, for a lapse) did, in words.
 const DID: Record<string, string> = {

@@ -61,7 +61,7 @@ export async function Home({ host }: { host: string }) {
       <aside className={styles.aside}>
         {coming.length > 0 && (
           <section className={styles.list}>
-            <h2 className={`${styles.h2} ${styles.listHead}`}>Coming up</h2>
+            <ComingHead host={host} />
             {coming.map((c) => (
               <Link key={c.id} href={`/events/${c.id}`} className={styles.coming}>
                 <span className={styles.rowTitle}>{c.title}</span>
@@ -146,6 +146,16 @@ async function Tonight({ e, earningsPaise, now }: { e: EventRow & { startsAt: st
   );
 }
 
+// Coming up's title, with the board's All events beside it.
+const ComingHead = ({ host }: { host: string }) => (
+  <div className={`${styles.listHead} ${styles.headRow}`}>
+    <h2 className={styles.h2}>Coming up</h2>
+    <Link href={`/${host}/events`} className={styles.small}>
+      All events
+    </Link>
+  </div>
+);
+
 // Take 18: the titles at once, soft blocks where the API's answers go.
 const sk = (width: number | string, height: number, round?: boolean) => (
   <span className={`${styles.sk} ${round ? styles.skRound : ""}`} style={{ width, height }} />
@@ -156,7 +166,7 @@ const skRows = [
   ["56%", "40%"],
 ];
 
-export function HomeLoading() {
+export function HomeLoading({ host }: { host: string }) {
   return (
     <div className={styles.body}>
       <div className={styles.main}>
@@ -198,7 +208,7 @@ export function HomeLoading() {
       </div>
       <aside className={styles.aside}>
         <section aria-busy="true" className={styles.list}>
-          <h2 className={`${styles.h2} ${styles.listHead}`}>Coming up</h2>
+          <ComingHead host={host} />
           {skRows.map(([a, b]) => (
             <div key={a} className={styles.coming} style={{ gap: 8, padding: "12px 0" }}>
               {sk(a, 16)}
