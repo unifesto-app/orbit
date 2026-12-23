@@ -10,7 +10,10 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { figParts } from '../figs';
+import { useSession } from '../session';
 import type { Venue } from './day';
+
+const CARET = require('../../assets/tabs/caret.png');
 
 /** The top of a tab: the venue on top, the title, its line, and your circle (You: your venues and Sign out). */
 export function Head({ venue, title, line }: { venue: Venue; title: string; line: ReactNode }) {
@@ -31,6 +34,42 @@ export function Head({ venue, title, line }: { venue: Venue; title: string; line
       </View>
       <Pressable onPress={() => router.push('/you')} accessibilityRole="button" accessibilityLabel="You" hitSlop={4} style={styles.me}>
         <Text style={styles.meText}>A</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/**
+ * The new look's top (Play Partner's boards): the venue's logo and name, with a caret where you can switch venues (not
+ * Desk), and your initial in a circle; both open You, where your venues are.
+ */
+export function Top({ venue, caret }: { venue: Venue; caret: boolean }) {
+  const insets = useSafeAreaInsets();
+  const name = useSession()?.me.name?.trim();
+  const you = () => router.push('/you');
+  return (
+    <View style={[styles.top, { paddingTop: insets.top + 12 }]}>
+      <Pressable
+        onPress={caret ? you : undefined}
+        disabled={!caret}
+        accessibilityRole={caret ? 'button' : 'header'}
+        accessibilityLabel={caret ? `${venue.name}, switch venue` : venue.name}
+        style={({ pressed }) => [styles.switcher, pressed && styles.pressed]}
+      >
+        <View style={[styles.mark, { backgroundColor: venue.bg }]}>
+          <Text style={[styles.markText, { color: venue.fg }]}>{venue.initials}</Text>
+        </View>
+        <Text style={styles.venueName} numberOfLines={1}>
+          {venue.name}
+        </Text>
+        {caret && <Image source={CARET} style={styles.caret} />}
+      </Pressable>
+      <Pressable onPress={you} accessibilityRole="button" accessibilityLabel="You" hitSlop={4} style={({ pressed }) => pressed && styles.pressed}>
+        <Glass style={styles.you}>
+          <View style={styles.face}>
+            <Text style={styles.faceText}>{name ? name[0]!.toUpperCase() : '·'}</Text>
+          </View>
+        </Glass>
       </Pressable>
     </View>
   );
@@ -62,7 +101,7 @@ export function Pill({ label, onPress, disabled, wide, spoken }: { label: ReactN
   );
 }
 
-/** A frosted 36pt circle with − or +. */
+/** A frosted 44pt circle with − or +. */
 export function Round({ label, glyph, onPress, disabled }: { label: string; glyph: string; onPress: () => void; disabled?: boolean }) {
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} hitSlop={4} style={({ pressed }) => [disabled && styles.off, pressed && styles.pressed]}>
@@ -154,6 +193,15 @@ export const styles = StyleSheet.create({
   venue: { fontFamily: font.medium, fontSize: 14, color: color.text },
   title: { marginTop: 10, fontFamily: font.headline, fontSize: 30, lineHeight: 36, letterSpacing: -0.3, color: color.text },
   line: { marginTop: 2, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
+  top: { paddingHorizontal: 20, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  switcher: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  mark: { width: 32, height: 32, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  markText: { fontFamily: font.headline, fontSize: 13 },
+  venueName: { flexShrink: 1, fontFamily: font.headline, fontSize: 24, lineHeight: 30, color: color.text },
+  caret: { width: 14, height: 14, marginTop: 3, tintColor: color.secondary },
+  you: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  face: { width: 38, height: 38, borderRadius: 19, backgroundColor: color.fill, alignItems: 'center', justifyContent: 'center' },
+  faceText: { fontFamily: font.headline, fontSize: 16, color: color.text },
   me: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.fill, alignItems: 'center', justifyContent: 'center' },
   meText: { fontFamily: font.headline, fontSize: 15, color: color.text },
   pill: { height: 36, paddingHorizontal: 16, borderRadius: 18, justifyContent: 'center', overflow: 'hidden' },
@@ -162,7 +210,7 @@ export const styles = StyleSheet.create({
   wideText: { fontFamily: font.title, fontSize: 16, color: color.text },
   off: { opacity: 0.38 },
   pressed: { opacity: 0.7 },
-  round: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   glyph: { fontFamily: font.title, fontSize: 19, lineHeight: 22, color: color.text },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: space.small },
   count: { minWidth: 18, textAlign: 'center', ...figures, fontSize: 15, color: color.text },
