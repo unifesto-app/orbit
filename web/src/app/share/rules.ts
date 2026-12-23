@@ -84,3 +84,25 @@ export function eventShare(e: PublicEvent): EventShare {
   const version = createHash("sha256").update(JSON.stringify([DESIGN, words, picture])).digest("hex").slice(0, 10);
   return { words, picture, path: `/share/event/${e.slug}/${version}.jpg`, alt: e.title };
 }
+
+/** What an image answer is, for its Cache-Control (plan NB25 WZ3): the current version is the same image for good;
+ * an old version gets today's for 5 minutes; a cancelled event's, the site's own image, as long; the no-picture state
+ * when the picture couldn't be read, a minute, so the next ask tries it again; the site's image when the event couldn't
+ * be read, never kept. */
+export type Answer = "current" | "old" | "cancelled" | "noPicture" | "fallback";
+export const cacheControl = (a: Answer) =>
+  ({
+    current: "public, max-age=31536000, immutable",
+    old: "public, max-age=300",
+    cancelled: "public, max-age=300",
+    noPicture: "public, max-age=60",
+    fallback: "no-store",
+  })[a];
+
+/** An event picture's key under one of `bases` (the API's public /media addresses), or null: only such a file is
+ * fetched, never any other address from event data. */
+export function mediaKey(url: string, bases: string[]): string | null {
+  const at = bases.find((b) => url.startsWith(b));
+  const key = at ? url.slice(at.length) : "";
+  return /^events\/[0-9a-f-]{36}\/[\w-]{22}\.webp$/.test(key) ? key : null;
+}

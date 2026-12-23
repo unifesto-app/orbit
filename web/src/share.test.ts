@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { PublicEvent } from "@orbit/contract";
 import sharp from "sharp";
 import { drawEvent } from "./app/share/draw.ts";
-import { column, DRAWABLE, drawable, eventShare, INVERTER, pictureWidth, titleFont, titleLines, titleSize, venueLines } from "./app/share/rules.ts";
+import { cacheControl, column, mediaKey, DRAWABLE, drawable, eventShare, INVERTER, pictureWidth, titleFont, titleLines, titleSize, venueLines } from "./app/share/rules.ts";
 
 // An event's link-preview image (plan NB25 WZ2): what it says, and that it draws without calling out.
 // SHARE_OUT=<dir> writes each drawn image there, to set beside the W-Z boards.
@@ -54,6 +54,32 @@ test("the version changes with what's drawn, never with about", () => {
   for (const o of [{ title: "Improv nite" }, { startsAt: "2026-12-12T15:00:00Z" }, { tiers: [tier(199)] }, { wide: "w.webp" }, { poster: "p.webp" }, { place: { venue: "Other Hall", city: "Hyderabad" } }])
     assert.notEqual(v(o), base, JSON.stringify(o));
   assert.equal(v({ about: "Something else entirely." }), base);
+});
+
+test("cache: a year for the current version, 5 minutes for an old one or a cancelled event, a minute without its picture, never for a fallback", () => {
+  assert.equal(cacheControl("current"), "public, max-age=31536000, immutable");
+  assert.equal(cacheControl("old"), "public, max-age=300");
+  assert.equal(cacheControl("cancelled"), "public, max-age=300");
+  assert.equal(cacheControl("noPicture"), "public, max-age=60");
+  assert.equal(cacheControl("fallback"), "no-store");
+});
+
+test("only the API's own event pictures are fetched", () => {
+  const bases = ["https://api.heyorbit.in/media/", "http://localhost:4000/media/"];
+  const key = "events/0b6f1c2e-6a4d-4c43-9a51-2f0d3c9e8a11/AbCdEfGhIjKlMnOpQrSt_-.webp";
+  assert.equal(mediaKey(`https://api.heyorbit.in/media/${key}`, bases), key);
+  assert.equal(mediaKey(`http://localhost:4000/media/${key}`, bases), key);
+  for (const url of [
+    `https://api.heyorbit.in.evil.com/media/${key}`,
+    `https://evil.com/?https://api.heyorbit.in/media/${key}`,
+    "https://api.heyorbit.in/media/../auth/x",
+    "https://api.heyorbit.in/media/events/%2e%2e/x",
+    `https://api.heyorbit.in/media/${key}?x=1`,
+    `https://api.heyorbit.in/media/${key}\n`,
+    `https://api.heyorbit.in/media/${key.replace(".webp", ".png")}`,
+    "http://localhost:3000/_next/static/media/jam.webp",
+  ])
+    assert.equal(mediaKey(url, bases), null, url);
 });
 
 test("lines from people: only what the fonts draw", () => {
