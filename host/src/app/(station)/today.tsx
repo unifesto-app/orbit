@@ -21,7 +21,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { AppState, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { type Claim, type StationType, MIN, due, nextUp, noShow, nothingBooked, numbers, steps, taken, timeLabel } from '../../station/day';
+import { type Claim, type StationType, type Venue, MIN, due, nextUp, noShow, nothingBooked, numbers, steps, taken, timeLabel } from '../../station/day';
 import { PushAsk } from '../../push';
 import { blank } from '../../station/live';
 import { useStation, useToday } from '../../station/state';
@@ -35,6 +35,19 @@ const GLOW = `linear-gradient(180deg, ${alpha(palette.iris, 0.28)} 0%, ${alpha(p
 const RAIL = 12; // the gap between the day's cards
 const DOT = { in: { backgroundColor: color.accent }, soon: { borderWidth: 1.5, borderColor: color.accent }, late: { backgroundColor: functional.amber } } as const;
 type RowSaid = { key: string; line: string } | null;
+// "2 PCs" with its count in figures; the kind's words are the host's, so never through figs().
+const whatFigs = (v: Venue, c: Claim) => {
+  const w = what(v, c);
+  const n = String(c.count);
+  return c.count > 1 && w.startsWith(n) ? (
+    <>
+      {figs(n)}
+      {w.slice(n.length)}
+    </>
+  ) : (
+    w
+  );
+};
 
 // The day is the API's: fetched again every 30 seconds while Today is open, when the app comes back to the front, and on
 // a pull. A failed fetch keeps the last good day on screen under No signal and its time.
@@ -71,7 +84,7 @@ export default function Today() {
   const onScroll = useTabBarScroll();
   // What went wrong, said once: No signal over the last good day; else why it couldn't load.
   const why = !load.error ? undefined : notSetUp(load) ? 'This venue isn’t set up yet. Its Admin sets it up in Venue.' : load.status === 404 ? LOST_SEAT : load.status === 0 ? undefined : load.error.message;
-  const trouble = !load.error ? null : today && load.status === 0 ? <NoSignal asOf={load.asOf} /> : <Failed title="Couldn’t load today" line={why} onRetry={retry} />;
+  const trouble = !load.error ? null : today && (load.status === 0 || load.status >= 500) ? <NoSignal asOf={load.asOf} /> : <Failed title="Couldn’t load today" line={why} onRetry={retry} />;
   return (
     <View style={parts.page}>
       <View pointerEvents="none" style={[styles.glow, { backgroundImage: GLOW }]} />
@@ -81,7 +94,7 @@ export default function Today() {
         scrollEventThrottle={16}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => (setPulling(true), reload())} tintColor={color.secondary} />}
       >
-        <Top venue={today?.venue ?? blank(seat!)} caret={role !== 'desk'} />
+        <Top venue={today?.venue ?? blank(seat!)} caret={role !== 'desk' || seats.length > 1} />
         <PushAsk />
         {today && !retrying ? (
           // Keyed by venue and opening, so a Wait, a row kept after Check in or a picked bar never carries over.
@@ -130,9 +143,11 @@ function Day({ trouble }: { trouble: ReactNode }) {
   const touch = (id: string) => setTouched((s) => new Set(s).add(id));
   const quiet = nothingBooked(claims);
   const late = quiet ? undefined : noShow(v, claims, now, h.state === 'open', waited);
-  // A refusal for a row (Check in or Release, a −) stays under that row; any other (the walk-in sheet's) shows here.
-  const rowSaid = said && /^(claim|free):/.test(said.key) ? said : null;
   const working = !closed && v.types.length > 0;
+  // A refusal for a row (Check in or Release, a −) stays under that row while the row is there; any other (the walk-in
+  // sheet's, or one whose row has gone) shows here.
+  const rowSaid =
+    working && said && (claims.some((c) => said.key === `claim:${c.id}`) || v.types.some((t) => said.key === `free:${t.id}`)) ? said : null;
   return (
     <>
       {trouble}
@@ -178,7 +193,7 @@ function NoShow({ claim: c, onWait, onRelease }: { claim: Claim; onWait: () => v
       <Said>
         <Text style={styles.nudgeTitle}>{first(c.who)} hasn’t come</Text>
         <Text style={styles.nudgeText}>
-          {figs(`${what(v, c)} from ${timeLabel(c.start).slice(0, -3)} · ${mins} min late. Release frees ${c.count > 1 ? 'them' : 'it'}, with no refund.`)}
+          {whatFigs(v, c)} from {figs(`${timeLabel(c.start).slice(0, -3)} · ${mins} min late`)}. Release frees {c.count > 1 ? 'them' : 'it'}, with no refund.
         </Text>
         <View style={styles.answers}>
           <Pill label="Wait" onPress={onWait} />
@@ -206,7 +221,7 @@ function NextUp({ touched, onTouch, quiet, failed }: { touched: ReadonlySet<stri
                 <Text style={styles.name}>{c.who}</Text>
                 <View style={styles.sline}>
                   <View style={[styles.dot, DOT[d.dot]]} />
-                  <Text style={[styles.meta, styles.grow]}>{figs(`${what(v, c)} · ${range(c.start, c.end)} · ${d.line}`)}</Text>
+                  <Text style={[styles.meta, styles.grow]}>{whatFigs(v, c)} · {figs(`${range(c.start, c.end)} · ${d.line}`)}</Text>
                 </View>
                 {failed?.key === key && <FailedLine>{failed.line}</FailedLine>}
               </View>
@@ -229,7 +244,7 @@ function NextUp({ touched, onTouch, quiet, failed }: { touched: ReadonlySet<stri
 }
 
 // A row per kind: − frees one walk-in early, + opens the walk-in sheet. Block time opens it as a block, on the first
-// kind (the sheet that picks the kind is PLAY8's).
+// kind; the sheet picks another.
 function WalkIns({ failed }: { failed: RowSaid }) {
   const { venue: v, claims, now, freeOne, busy } = useToday();
   return (
@@ -262,7 +277,7 @@ function WalkIns({ failed }: { failed: RowSaid }) {
 function TheDay() {
   const { venue: v } = useToday();
   const { width } = useWindowDimensions();
-  const card = width - 72; // 318 on a 390 phone: the next card peeks
+  const card = v.types.length > 1 ? width - 72 : width - 40; // 318 on a 390 phone: the next card peeks; one kind fills the width
   const [at, setAt] = useState(0);
   return (
     <>

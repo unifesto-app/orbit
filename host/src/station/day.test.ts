@@ -239,13 +239,13 @@ test('Today’s numbers: free now per kind, then open till', () => {
   assert.deepEqual(numbers(two, [], hours(two, at(12)), at(12)).slice(0, 2).map((n) => n.label), ['5-a-side football free now · of 2', '7-a-side football free now · of 2']);
 });
 
-test('who is late: amber from the start, the nudge from 15 minutes in, Check in until someone is in', () => {
+test('who is late: amber from the start, the nudge from 15 minutes in, Check in until the whole group is in', () => {
   const c: Claim = { id: 'k', type: 'pc', kind: 'booking', count: 2, start: at(18, 15), end: at(20, 15), who: 'Kabir Shah' };
   assert.deepEqual(due(c, at(17, 50)), { line: 'Check-in from 6:00', dot: 'soon', check: false });
   assert.deepEqual(due(c, at(18, 5)), { line: 'Check-in open', dot: 'soon', check: true });
   assert.deepEqual(due(c, at(18, 25)), { line: '10 min late', dot: 'late', check: true });
   assert.deepEqual(due(c, at(18, 40)), { line: '25 min late', dot: 'late', check: true });
-  assert.deepEqual(due({ ...c, checkedIn: at(18, 20), in: 1 }, at(18, 40)), { line: '1 of 2 in', dot: 'in', check: false });
+  assert.deepEqual(due({ ...c, checkedIn: at(18, 20), in: 1 }, at(18, 40)), { line: '1 of 2 in', dot: 'in', check: true });
   assert.deepEqual(due({ ...c, held: true, holdEnds: at(18, 46), paying: true }, at(18, 40)), { line: 'Paying, 6 min left', dot: 'soon', check: false });
   // The nudge: 15 minutes in, while open, not waited on.
   assert.equal(noShow(cafe, [c], at(18, 25), true, new Set()), undefined);
@@ -264,4 +264,33 @@ test('a first day with nothing booked', () => {
   assert.equal(nothingBooked([{ id: 'w', type: 'football', kind: 'walkin', count: 1, start: at(18), end: at(19) }]), false);
   assert.deepEqual(nextUp([], at(18), at(18), new Set()), []);
   assert.deepEqual(numbers(turf, [], hours(turf, at(18)), at(18)).map((n) => n.value), ['2', '1', '12 AM']);
+});
+
+test('a closed day says so, and a day over says when it closed', () => {
+  const shut = { ...turf, open: [6, 6] as [number, number] };
+  assert.deepEqual(numbers(shut, [], hours(shut, at(12)), at(12)).at(-1), { value: 'Closed', label: 'Today' });
+  // The courts close at 11 PM: past it, the hours read as closed at.
+  const courts = venues[2];
+  assert.equal(hours(courts, at(23, 30)).state, 'after');
+  assert.deepEqual(numbers(courts, [], hours(courts, at(23, 30)), at(23, 30)).at(-1), { value: '11 PM', label: 'Closed at · Today' });
+});
+
+test('Next up keeps a row touched here, and shows a hold whenever it starts', () => {
+  const c: Claim = { id: 'k', type: 'pc', kind: 'booking', count: 1, start: at(16), end: at(17), who: 'Kabir Shah' };
+  const now = at(18);
+  assert.deepEqual(nextUp([c], now, now, new Set()), []); // ended, nobody came
+  assert.deepEqual(nextUp([c], now, now, new Set(['k'])).map((x) => x.id), ['k']);
+  const held: Claim = { ...c, id: 'h', start: at(23), end: at(24), held: true, holdEnds: at(18, 7) };
+  assert.deepEqual(nextUp([held], now, now, new Set()).map((x) => x.id), ['h']); // past the two hours, still shown
+  assert.deepEqual(nextUp([held], at(18, 8), at(18, 8), new Set()), []); // the hold lapsed
+});
+
+test('a row’s standing once it is over, and while it is held', () => {
+  const c: Claim = { id: 'k', type: 'pc', kind: 'booking', count: 2, start: at(18), end: at(20), who: 'Kabir Shah' };
+  assert.deepEqual(due({ ...c, checkedIn: at(18), in: 2 }, at(19)), { line: 'Here', dot: 'in', check: false });
+  assert.deepEqual(due({ ...c, checkedIn: at(18), in: 2 }, at(20)), { line: 'Played', dot: 'in', check: false });
+  assert.deepEqual(due(c, at(20)), { line: 'Never came', dot: 'late', check: false });
+  assert.deepEqual(due({ ...c, released: at(18, 20) }, at(18, 30)), { line: 'Released', dot: 'late', check: false });
+  assert.deepEqual(due({ ...c, held: true, holdEnds: at(17, 50) }, at(17, 40)), { line: 'Holding, 10 min left', dot: 'soon', check: false });
+  assert.deepEqual(due({ ...c, held: true, holdEnds: at(17, 50), paying: true }, at(17, 41)), { line: 'Paying, 9 min left', dot: 'soon', check: false });
 });

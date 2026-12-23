@@ -159,7 +159,7 @@ const short = (at: number) => timeLabel(at).slice(0, -3);
 
 /**
  * A Next up row's standing: its line ("25 min late", "2 of 4 in", "Check-in from 7:15"), its dot (in: Lilac, soon: a
- * Lilac ring, late: amber) and whether it shows Check in (before or after the start, until someone's in).
+ * Lilac ring, late: amber) and whether it shows Check in (before or after the start, until the whole group is in).
  */
 export function due(c: Claim, now: number): { line: string; dot: 'in' | 'soon' | 'late'; check: boolean } {
   const held = heldLine(c, now);
@@ -175,7 +175,7 @@ export function due(c: Claim, now: number): { line: string; dot: 'in' | 'soon' |
     case 'noShow':
       return { line: late, dot: 'late', check: true };
     case 'here':
-      return { line: (c.in ?? 0) < c.count ? `${c.in ?? 0} of ${c.count} in` : 'Here', dot: 'in', check: false };
+      return { line: (c.in ?? 0) < c.count ? `${c.in ?? 0} of ${c.count} in` : 'Here', dot: 'in', check: (c.in ?? 0) < c.count };
     case 'ended':
       return { line: 'Played', dot: 'in', check: false };
     case 'missed':
