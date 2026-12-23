@@ -198,7 +198,7 @@ function useLiveVenue(admin: { hostId: string; name: string } | undefined, meId:
       return send(putFor(now.v, f));
     },
     saveKind: async (t: StationType, tile: 'gaming' | 'sports'): Said => {
-      const b = kindBody(t, shown.venue.types.some((x) => x.id === t.id), tile);
+      const b = kindBody(t, [...shown.venue.types, ...(shown.setup?.archived ?? [])], tile);
       if ('edit' in b) {
         const ok = EditStation.safeParse(b.edit);
         return ok.success ? venueSaid(await to.editStation(t.id, ok.data)) : fieldWhy(ok.error);
