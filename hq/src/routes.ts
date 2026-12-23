@@ -63,6 +63,10 @@ export const NATIVE: Record<string, string> = {
 // The pages that open here, by Galaxy path: each slice adds its pages' lines.
 export const BUILT: ReadonlySet<string> = new Set([
   '/papers/[id]', // the invite's signing screen (HQ build plan PR 21)
+  '/requests', // HQ37
+  '/requests/[id]', // HQ37
+  '/hosts', // HQ37
+  '/hosts/[id]', // HQ37
   '/reports', // HQ36b
   '/reports/[id]',
   '/rooms',

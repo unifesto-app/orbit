@@ -32,6 +32,7 @@ export function PagedList<T extends { id: string }>({
   head,
   chips,
   search,
+  min,
   read,
   row,
   empty,
@@ -44,6 +45,7 @@ export function PagedList<T extends { id: string }>({
   head?: ReactNode;
   chips?: readonly ChipOption[];
   search?: string;
+  min?: number; // the search's shortest query (queryOf), 3 unless the API takes fewer
   read: ReadPage<T>;
   row: (item: T) => ReactElement;
   empty: string;
@@ -100,7 +102,7 @@ export function PagedList<T extends { id: string }>({
     if (r.ok) setPaged((p) => p && mergePage(p, key, r.data));
   };
   const submit = (t: string) => {
-    const next = queryOf(t);
+    const next = queryOf(t, min);
     setShort(next === null);
     if (next !== null) setQ(next);
   };
@@ -136,7 +138,7 @@ export function PagedList<T extends { id: string }>({
           />
         </Glass>
       )}
-      {short && <Text style={ui.note}>Type at least 3 characters.</Text>}
+      {short && <Text style={ui.note}>{`Type at least ${min ?? 3} characters.`}</Text>}
       {chips && chip !== undefined && <Chips options={chips} value={chip} onChange={setChip} spoken={title} />}
       <View style={s.gap} />
       {!shown && (err && !pulled ? <Failed text={failed} error={err} onRetry={pull} /> : <Loading />)}
