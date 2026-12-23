@@ -1,56 +1,60 @@
-// An event's messages to its ticket holders, from Messages on the event's page (event/[id].tsx; notifications PR 10): Announce (the
-// text, who it goes to, Send, how many are left of today's 3), what was sent, and the switches for the three automatic
-// messages. Pushed over the tabs with the Inbox's back circle. From GET /events/:id/announcements; Send is POST, a
-// switch is PUT /events/:id/auto-messages.
-// ponytail: "Only those not checked in" reaches everyone until the door records check-ins (Crew slice).
-import { ANNOUNCEMENTS_A_DAY, type Announcement, type AutoMessages, type EventAnnouncements } from '@orbit/contract';
-import { DARK_TINT, Glass } from '@orbit/mobile/glass';
+// An event's messages to its ticket holders in the new look (EVENT10, plan NB31; board Messages in
+// docs/context/artifacts/event-partner-canvas, approved 23 Dec 2026), from Messages on the event's page (event/[id].tsx):
+// the text, who it goes to (Everyone or Not in yet), "Send to 71 people", what's left of today's 3, the switches for the
+// three automatic messages, and what was sent with who it reached. From GET /events/:id/announcements; Send is POST, a
+// switch is PUT /events/:id/auto-messages. The rules are in launch/messages.ts.
+import type { Announcement, Audience, AutoMessages, EventAnnouncements } from '@orbit/contract';
+import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
-import { color, figures, font, space } from '@orbit/mobile/theme';
+import { Figures, Header, layout, Section, styles as ui } from '@orbit/mobile/parts';
+import { Failed, FailedLine, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
+import { color, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { timeLabel } from '../launch/inbox';
-import { dayLabel, istDate } from '../launch/money';
-import { Card, Note, nums, Row, Section, Wide, styles as ui } from '../launch/ui';
+import { AUDIENCE_CHIPS, canSend, leftLine, reachOf, sendLabel, sentMeta } from '../launch/messages';
 import { api } from '../session';
 
-const BACK = require('../../assets/tabs/chevron.png');
 // A 404 here means the seat is no longer Admin's (Crew reads only).
-const say = (r: { status: number; error: { message: string } }) => (r.status === 404 ? 'Only event admins can send messages.' : r.error.message);
+const ADMINS_ONLY = 'Only event admins can send messages.';
+const say = (r: { status: number; error: { message: string } }) => (r.status === 404 ? ADMINS_ONLY : r.error.message);
 const back = () => (router.canGoBack() ? router.back() : router.replace('/events'));
 const SWITCHES: { key: keyof AutoMessages; label: string; note: string }[] = [
-  { key: 'tomorrow', label: 'A day before', note: 'When and where, the day before' },
+  { key: 'tomorrow', label: 'A day before', note: 'When and where' },
   { key: 'startingSoon', label: 'An hour before', note: 'Starting soon' },
   { key: 'thanks', label: 'After it ends', note: 'Thanks for coming' },
 ];
 
 export default function EventMessages() {
   const insets = useSafeAreaInsets();
-  const { id, title } = useLocalSearchParams<{ id: string; title?: string }>();
+  const { id } = useLocalSearchParams<{ id: string; title?: string }>();
   const load = useLoad<EventAnnouncements>(id ? `announcements|${id}` : null, () => api.authed<EventAnnouncements>('GET', `/events/${id}/announcements`));
   const [text, setText] = useState('');
-  const [notIn, setNotIn] = useState(false);
+  const [audience, setAudience] = useState<Audience>('everyone');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [auto, setAuto] = useState<AutoMessages | null>(null); // shown at once, back as it was on a refusal
   const flips = useRef(0); // only the latest switch's answer lands
-  const left = load.data?.left ?? ANNOUNCEMENTS_A_DAY;
-  const switches = auto ?? load.data?.autoMessages;
+  const sending = useRef(false); // a double tap doesn't send twice
+  const d = load.data;
+  const refused = load.status === 404 ? ADMINS_ONLY : undefined;
 
   const send = async () => {
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError(null);
-    const r = await api.authed<Announcement>('POST', `/events/${id}/announcements`, { text, audience: notIn ? 'notCheckedIn' : 'everyone' });
+    const r = await api.authed<Announcement>('POST', `/events/${id}/announcements`, { text: text.trim(), audience });
+    sending.current = false;
     setBusy(false);
     if (!r.ok) return setError(say(r));
     setText('');
     load.reload();
   };
   const flip = async (key: keyof AutoMessages, on: boolean) => {
-    const was = switches!;
+    const was = auto ?? d!.autoMessages;
     const n = ++flips.current;
     setAuto({ ...was, [key]: on });
     const r = await api.authed<AutoMessages>('PUT', `/events/${id}/auto-messages`, { [key]: on });
@@ -61,67 +65,71 @@ export default function EventMessages() {
 
   return (
     <View style={ui.page}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 4, paddingBottom: insets.bottom + space.big }} keyboardShouldPersistTaps="handled">
-        <View style={styles.bar}>
-          <Pressable onPress={back} accessibilityRole="button" accessibilityLabel="Back" hitSlop={4} style={({ pressed }) => pressed && ui.pressed}>
-            <Glass tint={DARK_TINT} style={styles.backCircle}>
-              <Image source={BACK} style={styles.backMark} />
-            </Glass>
-          </Pressable>
-        </View>
-        <Text style={ui.pageTitle} accessibilityRole="header">
-          Messages
-        </Text>
-        {title ? <Note>{title}</Note> : null}
-        {load.error && <Note>{load.error.message}</Note>}
-
-        <Section title="Announce" />
-        <Card>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            placeholder="Doors open at 7. Bring your ID."
-            placeholderTextColor={color.secondary}
-            selectionColor={color.accent}
-            multiline
-            maxLength={500}
-            accessibilityLabel="Announcement"
-            style={styles.input}
-          />
-          <Row label="Only those not checked in" right={<Switch value={notIn} onValueChange={setNotIn} accessibilityLabel="Only those not checked in" />} />
-        </Card>
-        <View style={styles.send}>
-          <Wide label={busy ? 'Sending…' : 'Send to ticket holders'} onPress={send} disabled={busy || !text.trim() || left === 0} />
-        </View>
-        <Note live={!!error}>{error ?? (left === 0 ? nums('That’s all 3 for today. More tomorrow.') : <><Text style={figures}>{left}</Text> of <Text style={figures}>{ANNOUNCEMENTS_A_DAY}</Text> left today. Each goes by push and inbox.</>)}</Note>
-
-        {switches && (
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + space.big }} keyboardShouldPersistTaps="handled">
+        <Header title="Messages" onBack={back} />
+        {!d ? (
+          load.error ? (
+            load.status === 0 ? (
+              <NoSignal asOf={null} />
+            ) : (
+              <Failed title="Couldn’t load messages" line={refused} onRetry={load.reload} />
+            )
+          ) : (
+            <Loading label="Loading messages" style={s.skeleton}>
+              <Skeleton width="100%" height={120} />
+              <Skeleton width={200} height={40} />
+              <Skeleton width="100%" height={52} />
+            </Loading>
+          )
+        ) : (
           <>
-            <Section title="Automatic messages" />
-            <Card>
-              {SWITCHES.map((s) => (
-                <Row key={s.key} label={s.label} note={s.note} right={<Switch value={switches[s.key]} onValueChange={(on) => void flip(s.key, on)} accessibilityLabel={s.label} />} />
-              ))}
-            </Card>
-          </>
-        )}
-
-        {!!load.data?.items.length && (
-          <>
-            <Section title="Sent" />
-            <View style={styles.sent}>
-              {load.data.items.map((a) => (
-                <Card key={a.id}>
-                  <Text style={styles.text}>{a.text}</Text>
-                  <Text style={styles.meta}>
-                    <Text style={figures}>{`${dayLabel(istDate(Date.parse(a.createdAt)))} · ${timeLabel(a.createdAt)}`}</Text>
-                    {` · ${a.audience === 'everyone' ? 'Everyone' : 'Not checked in'} · `}
-                    <Text style={figures}>{a.reached}</Text>
-                    {' reached'}
-                  </Text>
-                </Card>
-              ))}
+            {load.error && (load.status === 0 ? <NoSignal asOf={load.asOf} /> : <Failed title="Couldn’t load messages" line={refused} onRetry={load.reload} />)}
+            <Compose
+              text={text}
+              onText={setText}
+              audience={audience}
+              onAudience={setAudience}
+              reach={reachOf(d, audience)}
+              left={d.left}
+              busy={busy}
+              error={error}
+              onSend={() => void send()}
+            />
+            <Section title="Automatic" />
+            <View style={s.box}>
+              {SWITCHES.map((w, i) => {
+                const on = (auto ?? d.autoMessages)[w.key];
+                return (
+                  <View key={w.key} style={[s.switchRow, i > 0 && s.line]}>
+                    <View style={s.words}>
+                      <Text style={s.label}>{w.label}</Text>
+                      <Text style={s.note}>{w.note}</Text>
+                    </View>
+                    <Switch
+                      value={on}
+                      onValueChange={(v) => void flip(w.key, v)}
+                      accessibilityLabel={`${w.label}, ${w.note}`}
+                      trackColor={{ true: color.accent, false: color.track }}
+                    />
+                  </View>
+                );
+              })}
             </View>
+            {d.items.length > 0 && (
+              <>
+                <Section title="Sent" />
+                <View style={s.sent}>
+                  {d.items.map((a) => (
+                    <View key={a.id} style={s.sentRow} accessible>
+                      <Text style={s.sentText}>{a.text}</Text>
+                      <Text style={s.note}>
+                        <Figures>{sentMeta(a)}</Figures>
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </>
+            )}
           </>
         )}
       </ScrollView>
@@ -129,13 +137,124 @@ export default function EventMessages() {
   );
 }
 
-const styles = StyleSheet.create({
-  bar: { height: 48, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center' },
-  backCircle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  backMark: { width: 18, height: 18, tintColor: color.text, transform: [{ scaleX: -1 }] },
-  input: { minHeight: 96, fontFamily: font.text, fontSize: 15, lineHeight: 20, color: color.text, textAlignVertical: 'top' },
-  send: { marginTop: space.big, marginHorizontal: 20 },
-  sent: { gap: space.small },
-  text: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
-  meta: { marginTop: 4, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+type ComposeProps = {
+  text: string;
+  onText: (t: string) => void;
+  audience: Audience;
+  onAudience: (a: Audience) => void;
+  reach: number;
+  left: number;
+  busy: boolean;
+  error: string | null;
+  onSend: () => void;
+};
+
+// The box, Everyone or Not in yet, Send with its count, and the line under it.
+function Compose({ text, onText, audience, onAudience, reach, left, busy, error, onSend }: ComposeProps) {
+  const off = busy || !canSend(text, left, reach);
+  const label = busy ? 'Sending…' : sendLabel(reach);
+  return (
+    <>
+      <TextInput
+        value={text}
+        onChangeText={onText}
+        placeholder="Doors open at 9. Bring your ID."
+        placeholderTextColor={stoneAt(0.48)}
+        selectionColor={color.accent}
+        multiline
+        maxLength={500}
+        accessibilityLabel="Announcement to ticket holders"
+        style={s.input}
+      />
+      <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel="Who gets it">
+        {AUDIENCE_CHIPS.map((c) => {
+          const on = c.key === audience;
+          return (
+            <Pressable
+              key={c.key}
+              onPress={() => onAudience(c.key)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              style={({ pressed }) => pressed && ui.pressed}
+            >
+              {on ? (
+                <View style={[s.chip, s.chipOn]}>
+                  <Text style={[s.chipText, s.chipTextOn]}>{c.label}</Text>
+                </View>
+              ) : (
+                <Glass style={s.chip}>
+                  <Text style={s.chipText}>{c.label}</Text>
+                </Glass>
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+      {/* Wide's label isn't set in figures, so the count's button is drawn here. */}
+      <Pressable
+        onPress={onSend}
+        disabled={off}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled: off, busy }}
+        style={({ pressed }) => [s.send, off && s.off, pressed && ui.pressed]}
+      >
+        <Glass style={s.wide}>
+          <Text style={s.wideText}>
+            <Figures>{label}</Figures>
+          </Text>
+        </Glass>
+      </Pressable>
+      {error ? (
+        <View style={s.error}>
+          <FailedLine>{error}</FailedLine>
+        </View>
+      ) : (
+        <Text style={s.left} accessibilityLiveRegion="polite">
+          <Figures>{leftLine(left)}</Figures>
+        </Text>
+      )}
+    </>
+  );
+}
+
+const s = StyleSheet.create({
+  skeleton: { marginTop: layout.block, marginHorizontal: layout.side, gap: 12 },
+  input: {
+    marginTop: layout.block,
+    marginHorizontal: layout.side,
+    minHeight: 120,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 16,
+    borderRadius: 26,
+    borderWidth: 1,
+    borderColor: stoneAt(0.22),
+    backgroundColor: stoneAt(0.06),
+    fontFamily: font.text,
+    fontSize: 16,
+    lineHeight: 22,
+    color: color.text,
+    textAlignVertical: 'top',
+  },
+  chips: { marginTop: 12, marginHorizontal: layout.side, flexDirection: 'row', gap: space.small },
+  chip: { height: 40, paddingHorizontal: 16, borderRadius: 20, justifyContent: 'center', overflow: 'hidden' },
+  chipOn: { backgroundColor: color.text },
+  chipText: { fontFamily: font.label, fontSize: 14, color: color.text },
+  chipTextOn: { color: color.ground },
+  send: { marginTop: 20, marginHorizontal: layout.side },
+  off: { opacity: 0.4 },
+  wide: { height: layout.button, borderRadius: layout.button / 2, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
+  wideText: { fontFamily: font.title, fontSize: 16, color: color.text },
+  left: { marginTop: 12, marginHorizontal: layout.side, textAlign: 'center', fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  error: { marginTop: 12, marginHorizontal: layout.side },
+  box: { marginHorizontal: layout.side, paddingHorizontal: 16, paddingVertical: 2, borderRadius: 33, borderCurve: 'continuous', borderWidth: 1, borderColor: stoneAt(0.12) },
+  switchRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: stoneAt(0.12) },
+  words: { flex: 1, minWidth: 0, gap: 2 },
+  label: { fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.text },
+  note: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  sent: { marginHorizontal: layout.side, gap: 20 },
+  sentRow: { gap: 4 },
+  sentText: { fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.text },
 });
