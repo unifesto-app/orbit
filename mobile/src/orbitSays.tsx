@@ -37,7 +37,7 @@ export function OrbitSays({
     <View style={[styles.says, { marginTop: top }]}>
       <Said>
         {title && <Text style={styles.title}>{title}</Text>}
-        <Text style={[styles.text, amber && styles.amber]} accessibilityRole={amber ? 'alert' : undefined}>
+        <Text style={[styles.text, amber && styles.amber]} accessibilityRole={amber ? 'alert' : undefined} accessibilityLiveRegion={amber ? 'polite' : undefined}>
           {text}
         </Text>
       </Said>

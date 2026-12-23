@@ -2,26 +2,23 @@
 // 2026; plan NB28 PLAY9b), from either host app's Money: an event's money (`eventId`, Event Partner), or with none a
 // venue's slot money. All that's ready, or a part with Change; two taps send POST /hosts/:id/payouts for exactly the
 // amount shown. The API holds the rules (3 days after the end, a verified account, at most what's there, a venue once a
-// week, the host agreement signed) and says which one stopped it; while the agreement or the account waits, the sheet
-// shows which, with Request off. Orbit transfers it by hand and sends the UTR. Admins only.
-import type { HostAgreement, PayoutAsked } from '@orbit/contract';
+// week, the host agreement signed) and says which one stopped it; while the agreement or the account waits, or the
+// Money tab's limits hold (a venue's next ask day, an event's ask still open), Request is off and the sheet says why. An
+// ask with no answer is looked for in the money read again, never sent again by itself. What it shows is
+// src/money.ts's payoutView. Orbit transfers it by hand and sends the UTR. Admins only.
+import type { HostAgreement, HostMoney, PayoutAsked } from '@orbit/contract';
 import { Figures, PagePill, Wide } from '@orbit/mobile/parts';
 import { Failed, Loading, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, stoneAt } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useFresh, useHostMoney } from '../hostMoney';
 import { ARM_FOR, tapCancel } from '../launch/cancel';
-import { payoutAsk, rupees } from '../money';
+import { landed, payoutView, prefill, rupees, type Says, UNSURE } from '../money';
 import { api } from '../session';
-import { dayLabel, HOUR } from '../station/day';
-import { shortDay } from '../station/money';
 import { close, Sheet, SheetSays } from '../station/ui';
-
-const WEEK = 7 * 24 * HOUR; // a venue's next ask: from the start of the day a week after this one (the API's)
-const bare = (paise: number) => rupees(paise).replace('₹', ''); // "18,240", for the amount field
 
 export default function Payout() {
   const { hostId, eventId, name = '' } = useLocalSearchParams<{ hostId: string; eventId?: string; name?: string }>();
@@ -31,7 +28,7 @@ export default function Payout() {
   // Request's first tap arms; the rest of a double tap does nothing, a second tap after it and within ARM_FOR sends.
   const [armedAt, setArmedAt] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<{ text: string; amber: boolean } | null>(null);
+  const [said, setSaid] = useState<Says | null>(null);
   const [unsigned, setUnsigned] = useState(false); // the API said the agreement waits
   const [sent, setSent] = useState<number | null>(null); // what the API made of the ask, in paise
   const sending = useRef(false);
@@ -68,80 +65,45 @@ export default function Payout() {
       </Sheet>
     );
 
-  const event = eventId ? m.events.find((e) => e.eventId === eventId) : undefined;
-  const available = event ? event.availablePaise : (m.venue?.availablePaise ?? 0);
-  const ask = payoutAsk(available, typed);
-  const changing = typed !== null && sent === null;
-  const venue = !eventId ? m.venue : null;
-  const next = venue && `From ${dayLabel(venue.nextAskAt ? Date.parse(venue.nextAskAt) : Date.now() + WEEK)}`;
-  const to = `${a.bankName} ••${a.last4}`;
-  const d = deal.data;
-  const toSign = unsigned || (!!d && !d.current);
-  const verified = a.state === 'verified';
-  const wait = sent === null && (toSign || !verified);
+  const v = payoutView({ m, account: a, eventId, deal: deal.data, unsigned, typed, sent, armed: armedAt !== null, busy, said, now: Date.now() });
   const toBank = () => router.replace({ pathname: '/bank', params: { hostId, name, replace: '1' } });
 
   const send = async () => {
-    if (sending.current || wait || !ask.ok) return;
+    if (sending.current || v.off) return;
     const t = tapCancel(armedAt, Date.now());
     setArmedAt(t.armedAt);
     if (!t.fire) return;
     sending.current = true;
     setBusy(true);
     setSaid(null);
-    const r = await api.authed<PayoutAsked>('POST', `/hosts/${hostId}/payouts`, { ...(eventId && { eventId }), amountPaise: ask.amount });
+    const before = m.payouts.map((p) => p.id);
+    const r = await api.authed<PayoutAsked>('POST', `/hosts/${hostId}/payouts`, { ...(eventId && { eventId }), amountPaise: v.ask.amount });
+    // No answer: it may have landed. Read the money again and look for it; never ask again by itself.
+    let lost: number | null = null;
+    if (!r.ok && r.status === 0) {
+      const again = await api.authed<HostMoney>('GET', `/hosts/${hostId}/money`);
+      lost = landed(before, again.ok ? again.data.payouts : null, eventId);
+    }
     setBusy(false);
     money.reload(); // the next ask's day, or what changed
     if (r.ok) return setSent(r.data.payouts.reduce((n, p) => n + p.amountPaise, 0)); // asked: `sending` stays set
+    if (lost !== null) return setSent(lost);
     sending.current = false;
-    if (r.status === 0) setSaid({ text: 'Couldn’t send the request. Try again.', amber: true });
+    if (r.status === 0) setSaid(UNSURE);
     else if (r.error.error === 'agreementNeeded') {
       setUnsigned(true); // the Host agreement row says it
       deal.reload();
     } else setSaid({ text: r.error.message, amber: false });
   };
 
-  const rows: { label: string; value: ReactNode; note?: string; right?: ReactNode }[] =
-    sent !== null
-      ? [{ label: 'UTR', value: 'In Payouts, once paid' }, ...(next ? [{ label: 'Next ask', value: <Figures>{next}</Figures> }] : [])]
-      : wait
-        ? [
-            ...(toSign
-              ? [{ label: 'Host agreement', value: null, right: <PagePill label={d?.owner ? 'Sign' : 'Read'} onPress={() => router.replace({ pathname: '/agreement', params: { hostId } })} /> }]
-              : d?.signed
-                ? [{ label: 'Host agreement', value: <Figures>{`Signed ${shortDay(d.signed.signedAt, Date.now())}`}</Figures> }]
-                : []),
-            {
-              label: 'Bank account',
-              value: <Figures>{to}</Figures>,
-              note: a.state === 'rejected' ? 'Not verified' : verified ? 'Verified' : a.until ? `Checking, by ${dayLabel(Date.parse(a.until))}` : 'Checking',
-            },
-          ]
-        : [
-            ...(event ? [{ label: 'Event', value: event.eventTitle }] : []),
-            { label: 'To', value: <Figures>{to}</Figures> },
-            ...(changing && ask.ok && ask.left > 0 ? [{ label: 'Stays ready', value: <Figures>{rupees(ask.left)}</Figures> }] : []),
-            ...(next ? [{ label: 'Next ask', value: <Figures>{next}</Figures> }] : []),
-          ];
-  const who = d?.owner ? 'you sign' : d ? 'the owner signs' : 'the agreement is signed';
-  const says =
-    said ??
-    (sent !== null
-      ? null
-      : wait
-        ? { text: a.state === 'rejected' ? 'Orbit pays once your bank account is verified.' : toSign ? `Orbit pays once ${who}${verified ? '' : ' and your bank is checked'}.` : 'You can ask once your bank is checked.', amber: false }
-        : changing && ask.amount > available
-          ? { text: `Ask for up to ${rupees(available)}.`, amber: false }
-          : null);
-
   return (
-    <Sheet title={sent !== null ? 'Payout asked' : 'Request a payout'}>
-      {changing ? (
+    <Sheet title={v.title}>
+      {v.changing ? (
         <View style={st.change}>
           <View style={st.field}>
             <Text style={st.rupee}>₹</Text>
             <TextInput
-              value={typed}
+              value={typed ?? ''}
               onChangeText={(t) => {
                 setTyped(t);
                 setArmedAt(null);
@@ -149,7 +111,7 @@ export default function Payout() {
               }}
               autoFocus
               keyboardType="decimal-pad"
-              placeholder={bare(available)}
+              placeholder={prefill(v.available)}
               placeholderTextColor={stoneAt(0.4)}
               selectionColor={color.accent}
               accessibilityLabel="Amount in rupees"
@@ -157,22 +119,22 @@ export default function Payout() {
             />
           </View>
           <Text style={st.under}>
-            <Figures>{`Up to ${rupees(available)}`}</Figures>
+            <Figures>{`Up to ${rupees(v.available)}`}</Figures>
           </Text>
         </View>
       ) : (
         <View style={st.head}>
           <View style={st.grow}>
-            <Text style={st.big}>{rupees(sent ?? ask.amount)}</Text>
+            <Text style={st.big}>{v.big}</Text>
             <Text style={st.under}>
-              <Figures>{sent !== null ? `On its way to ${to}` : 'All that’s ready'}</Figures>
+              <Figures>{v.under}</Figures>
             </Text>
           </View>
-          {sent === null && !wait && (
+          {v.change && (
             <PagePill
               label="Change"
               onPress={() => {
-                setTyped(bare(available));
+                setTyped(prefill(v.available));
                 setArmedAt(null);
                 setSaid(null);
               }}
@@ -181,12 +143,14 @@ export default function Payout() {
         </View>
       )}
       <View>
-        {rows.map((r) => (
-          <View key={r.label} style={[st.row, wait && st.tall]}>
+        {v.rows.map((r) => (
+          <View key={r.label} style={[st.row, v.wait && st.tall]}>
             <Text style={st.label}>{r.label}</Text>
-            {r.right ?? (
+            {r.sign ? (
+              <PagePill label={r.sign} onPress={() => router.replace({ pathname: '/agreement', params: { hostId } })} />
+            ) : (
               <View style={st.end}>
-                <Text style={st.value}>{r.value}</Text>
+                <Text style={st.value}>{r.words ? r.value : <Figures>{r.value ?? ''}</Figures>}</Text>
                 {r.note && (
                   <Text style={st.note}>
                     <Figures>{r.note}</Figures>
@@ -197,15 +161,11 @@ export default function Payout() {
           </View>
         ))}
       </View>
-      {says && <SheetSays text={says.text} amber={says.amber} answers={wait && a.state === 'rejected' && !said ? [{ label: 'Replace bank account', onPress: toBank }] : undefined} />}
+      {v.says && <SheetSays text={v.says.text} amber={v.says.amber} answers={v.replace ? [{ label: 'Replace bank account', onPress: toBank }] : undefined} />}
       {sent !== null ? (
         <Wide label="Done" onPress={close} />
       ) : (
-        <Wide
-          label={busy ? 'Sending…' : armedAt !== null ? `Request ${rupees(ask.amount)}? Tap again` : ask.ok ? `Request ${rupees(ask.amount)}` : 'Request'}
-          disabled={wait || !ask.ok || busy}
-          onPress={() => void send()}
-        />
+        <Wide label={v.label} disabled={v.disabled} onPress={() => void send()} />
       )}
     </Sheet>
   );

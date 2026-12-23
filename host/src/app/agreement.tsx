@@ -2,7 +2,8 @@
 // plan NB28 PLAY9b; Galaxy staff plan, PR 9), in both host apps for a host's Admins: read it; the owner signs it with
 // their typed full name and a code on WhatsApp, in two taps. Payouts wait till they do (the API's agreementNeeded),
 // nothing else. GET /hosts/:id/agreement, then the owner's paper at POST /me/papers/:id/code and POST /me/papers/:id.
-// A code the API refused stays, with Orbit's line in amber, and Sign waits till it's changed or a new one comes.
+// A code the API refused stays, with Orbit's line in amber, and Sign waits till it's changed or a new one comes (src/
+// money.ts's canSign). Asked again too soon after a code went, the Code field opens anyway, for the one on WhatsApp.
 // AgreementBanner opens it from Event Partner's Money and Play Partner's Venue while the host isn't current.
 // ponytail: no PDF download here; the owner gets their signed copy in Galaxy's My papers, staff on the host's page.
 // ponytail: the body shows as Orbit wrote it, plain text; the board's clause headings wait on a way to mark them.
@@ -20,13 +21,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ARM_FOR, tapCancel } from '../launch/cancel';
 import { Card, Row } from '../launch/ui';
+import { canSign, refusedAfter } from '../money';
 import { api } from '../session';
 import { dayLabel } from '../station/day';
 import { Line, LineInput, Lines } from './request';
 
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 const load = (hostId: string) => api.authed<HostAgreement>('GET', `/hosts/${hostId}/agreement`);
-const REFUSED = ['wrongCode', 'codeExpired', 'tooMany']; // the code itself: Sign waits for another
 
 /** A line on Money and Host while the host's owner hasn't signed: payouts wait for it. Read again on each view. */
 export function AgreementBanner({ hostId }: { hostId: string }) {
@@ -58,7 +59,7 @@ export default function Agreement() {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [refused, setRefused] = useState<string | null>(null);
-  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null); // the masked phone; '' once a code went, phone unknown
   const [said, setSaid] = useState<{ text: string; amber: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [signed, setSigned] = useState(false); // till the read after it lands, so Sign can't go twice
@@ -110,11 +111,17 @@ export default function Agreement() {
     return r;
   }
   const send = async () => {
+    const first = sentTo === null;
     const r = await run(() => api.authed<{ phone: string }>('POST', `/me/papers/${paper!.id}/code`));
-    if (!r?.ok) return;
-    setSentTo(r.data.phone);
-    setCode('');
-    setRefused(null);
+    if (!r) return;
+    if (r.ok) {
+      setSentTo(r.data.phone);
+      setCode('');
+      setRefused(null);
+    } else if (first && r.error.error === 'tooSoon') {
+      setSentTo(''); // a code went moments ago (an answer lost on the way): let it be typed
+      setSaid(null);
+    }
   };
   const sign = async () => {
     if (sending.current || signed) return;
@@ -123,11 +130,12 @@ export default function Agreement() {
     if (!t.fire) return;
     const r = await run(() => api.authed('POST', `/me/papers/${paper!.id}`, { name: name.trim(), code }));
     if (r?.ok) done();
-    else if (r && !r.ok && REFUSED.includes(r.error.error)) setRefused(code);
+    else if (r && !r.ok) setRefused((x) => refusedAfter(r.error.error, code, x));
   };
 
   const mine = !!paper && d!.owner;
   const nameOk = name.trim().length >= 2;
+  const got = sentTo !== null; // a code was sent: the Code field and Sign
   const value = (text: string) => (
     <Text style={st.value}>
       <Figures>{text}</Figures>
@@ -183,6 +191,7 @@ export default function Agreement() {
               value={name}
               onChangeText={(t) => {
                 setName(t);
+                setSaid(null);
                 setArmedAt(null);
               }}
               autoCapitalize="words"
@@ -191,7 +200,7 @@ export default function Agreement() {
               maxLength={120}
             />
           )}
-          {mine && sentTo && (
+          {mine && got && (
             <LineInput
               label="Code"
               placeholder="6 digits"
@@ -211,20 +220,20 @@ export default function Agreement() {
         </Lines>
         <OrbitSays
           top={16}
-          text={said?.text ?? (!mine ? 'Only the host’s owner signs it. Payouts wait till they do.' : sentTo ? `Sent on WhatsApp to ${sentTo}.` : 'You sign with your typed name and a code on WhatsApp.')}
+          text={said?.text ?? (!mine ? 'Only the host’s owner signs it. Payouts wait till they do.' : got ? (sentTo ? `Sent on WhatsApp to ${sentTo}.` : 'Sent on WhatsApp.') : 'You sign with your typed name and a code on WhatsApp.')}
           amber={said?.amber}
         />
-        {mine && sentTo && (
+        {mine && got && (
           <View style={st.resend}>
             <PagePill label="Send a new code" onPress={() => void send()} />
           </View>
         )}
         {mine && (
           <View style={st.button}>
-            {sentTo ? (
+            {got ? (
               <Wide
                 label={busy ? 'Signing…' : armedAt !== null ? 'Sign? Tap again' : 'Sign'}
-                disabled={busy || !nameOk || code.length !== 6 || code === refused}
+                disabled={busy || !canSign(name, code, refused)}
                 onPress={() => void sign()}
               />
             ) : (

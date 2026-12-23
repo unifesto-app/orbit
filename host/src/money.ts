@@ -1,6 +1,7 @@
 // The money rules both host apps share (Money flow; fees per the owner, 25 Nov 2026): rupees as they're written, the
-// fee plans, the two-part price, and the bank account and amount forms. Station builds a venue's numbers on these per
-// booking (src/station/money.ts), Launch a host's per event (src/launch/money.ts). Pure, so money.test.ts runs on Node.
+// fee plans, the two-part price, the bank account and amount forms, and the payout and agreement sheets' rules. Station
+// builds a venue's numbers on these per booking (src/station/money.ts), Launch a host's per event (src/launch/money.ts).
+// Pure, so money.test.ts runs on Node.
 // - Each host picks one of two fee plans, from day one with no intro months: 3% from the buyer + 2% commission from the
 //   host, or 5% from the buyer + 0% from the host. With the fee on top Orbit keeps ₹60 on ₹1,200 either way; with it
 //   included a little less (₹58.25 on 3+2, ₹57.14 on 5+0).
@@ -13,7 +14,9 @@
 //   hand, with no penny drop.
 // The server works all of this out again, with the plan frozen per sale (GET /hosts/:id/money); these draw forms and
 // check them before they go.
-import { bankName, type FeePlan, feeTerms } from '@orbit/contract';
+import { bankName, type FeePlan, feeTerms, type HostAgreement, type HostMoney, type HostPayout, type PayoutAccount } from '@orbit/contract';
+
+import { dayLabel, HOUR, shortDay } from './station/day.ts';
 
 export type Plan = FeePlan;
 /** A plan's two rates in percent, as the contract's fee terms have them: '3+2' → { buyer: 3, host: 2 }. */
@@ -129,3 +132,131 @@ export function payoutAsk(available: number, typed: string | null) {
   const amount = typed === null ? available : (paiseFrom(typed) ?? 0);
   return { amount, ok: amount > 0 && amount <= available, left: Math.max(0, available - amount) };
 }
+
+/** Change's first text: all that's ready in plain rupees, as paiseFrom reads it back ("18240", "18240.5"). */
+export const prefill = (paise: number) => String(paise / 100);
+
+const WEEK = 7 * 24 * HOUR; // a venue's next ask: from the start of the day a week after this one (the API's)
+export type Says = { text: string; amber: boolean };
+/** A row: its label, and its value at the right with any note under it; `words` keeps a title out of the figures' font. */
+export type PayoutLine = { label: string; value: string | null; note?: string; words?: boolean; sign?: 'Sign' | 'Read' };
+export const UNSURE: Says = { text: 'Can’t tell if it went. Check Payouts before asking again.', amber: true };
+
+/**
+ * The payout sheet (NewPayout, NewPayoutWait, NewPayoutFailed; PLAY9b), from GET /hosts/:id/money as the API sent it:
+ * `eventId`'s money (none, for an event the API didn't list), or with no event the venue's slot money. `ask`: what goes,
+ * the amount the button shows. Request is off while the agreement (`deal`, or `unsigned`: the API said so) or the
+ * account waits (`wait`: its rows say which), and on the Money tab's limits (`limit`, the line saying why): a venue asks
+ * once a week, an event not while an ask for it is open. `said`: the sheet's last answer, over the rest; `sent`: the
+ * paise the API asked for. `change`: Change is offered.
+ */
+export function payoutView(o: {
+  m: HostMoney;
+  account: PayoutAccount;
+  eventId?: string;
+  deal: HostAgreement | null;
+  unsigned: boolean;
+  typed: string | null;
+  sent: number | null;
+  armed: boolean;
+  busy: boolean;
+  said: Says | null;
+  now: number;
+}) {
+  const { m, account: a, eventId, deal: d, typed, sent } = o;
+  const event = eventId ? m.events.find((e) => e.eventId === eventId) : undefined;
+  const venue = eventId ? null : m.venue;
+  const available = eventId ? (event?.availablePaise ?? 0) : (venue?.availablePaise ?? 0);
+  const ask = payoutAsk(available, typed);
+  const changing = typed !== null && sent === null;
+  const to = `${a.bankName} ••${a.last4}`;
+  const toSign = o.unsigned || (!!d && !d.current);
+  const verified = a.state === 'verified';
+  const wait = sent === null && (toSign || !verified);
+  const limit =
+    sent !== null || wait
+      ? null
+      : venue?.nextAskAt
+        ? `Next ask from ${dayLabel(Date.parse(venue.nextAskAt))}.`
+        : event && event.requestedPaise > 0
+          ? 'An ask for this event is on its way.'
+          : null;
+  const next = venue && !limit ? `From ${dayLabel(venue.nextAskAt ? Date.parse(venue.nextAskAt) : o.now + WEEK)}` : null;
+  const rows: PayoutLine[] =
+    sent !== null
+      ? [{ label: 'UTR', value: 'In Payouts, once paid' }, ...(next ? [{ label: 'Next ask', value: next }] : [])]
+      : wait
+        ? [
+            ...(toSign
+              ? [{ label: 'Host agreement', value: null, sign: d?.owner ? ('Sign' as const) : ('Read' as const) }]
+              : d?.signed
+                ? [{ label: 'Host agreement', value: `Signed ${shortDay(d.signed.signedAt, o.now)}` }]
+                : []),
+            {
+              label: 'Bank account',
+              value: to,
+              note: a.state === 'rejected' ? 'Not verified' : verified ? 'Verified' : a.until ? `Checking, by ${dayLabel(Date.parse(a.until))}` : 'Checking',
+            },
+          ]
+        : [
+            ...(event ? [{ label: 'Event', value: event.eventTitle, words: true }] : []),
+            { label: 'To', value: to },
+            ...(changing && ask.ok && ask.left > 0 ? [{ label: 'Stays ready', value: rupees(ask.left) }] : []),
+            ...(next ? [{ label: 'Next ask', value: next }] : []),
+          ];
+  const who = d?.owner ? 'you sign' : d ? 'the owner signs' : 'the agreement is signed';
+  const says: Says | null =
+    o.said ??
+    (sent !== null
+      ? null
+      : wait
+        ? {
+            text: a.state === 'rejected' ? 'Orbit pays once your bank account is verified.' : toSign ? `Orbit pays once ${who}${verified ? '' : ' and your bank is checked'}.` : 'You can ask once your bank is checked.',
+            amber: false,
+          }
+        : limit
+          ? { text: limit, amber: false }
+          : changing && ask.amount <= 0
+            ? { text: 'Type an amount, like 12000.50', amber: false }
+            : changing && ask.amount > available
+              ? { text: `Ask for up to ${rupees(available)}.`, amber: false }
+              : available <= 0
+                ? { text: 'Nothing to ask for yet.', amber: false }
+                : null);
+  const off = sent !== null || wait || !!limit || !ask.ok;
+  return {
+    ask,
+    available,
+    changing,
+    to,
+    wait,
+    rows,
+    says,
+    replace: !o.said && wait && a.state === 'rejected', // the line's answer: Replace bank account
+    change: sent === null && !wait && !limit && available > 0,
+    title: sent !== null ? 'Payout asked' : 'Request a payout',
+    big: rupees(sent ?? ask.amount),
+    under: sent !== null ? `On its way to ${to}` : 'All that’s ready',
+    off,
+    label: o.busy ? 'Sending…' : o.armed ? `Request ${rupees(ask.amount)}? Tap again` : ask.ok ? `Request ${rupees(ask.amount)}` : 'Request',
+    disabled: off || o.busy,
+  };
+}
+
+/**
+ * An ask that got no answer (status 0) may still have landed. `payouts`: GET /hosts/:id/money's, read again (null if that
+ * failed too); `before`: the payout ids there were before the ask. What its pot (`eventId`'s, or with none the slot
+ * money) was newly asked for, in paise, else null: the sheet can't tell, and says so (UNSURE). It never asks again itself.
+ */
+export function landed(before: readonly string[], payouts: readonly HostPayout[] | null, eventId?: string): number | null {
+  const mine = (payouts ?? []).filter((p) => p.status === 'requested' && p.eventId === (eventId || null) && !before.includes(p.id));
+  return mine.length ? mine.reduce((n, p) => n + p.amountPaise, 0) : null;
+}
+
+// The agreement's Sign (PLAY9b): the API's answers about the code itself. A code it refused stays refused until it's
+// changed or a new code comes; anything else (no answer, a slip on Orbit's side) lets the same code go again.
+const REFUSED = ['wrongCode', 'codeExpired', 'tooMany'];
+/** The code Sign's failed answer (`error`) leaves refused: the one sent if it was refused, else what was before. */
+export const refusedAfter = (error: string, code: string, before: string | null) => (REFUSED.includes(error) ? code : before);
+/** Sign is on with a full name, 6 digits, and a code the API hasn't refused (`refused`). */
+export const canSign = (name: string, code: string, refused: string | null) => name.trim().length >= 2 && code.length === 6 && code !== refused;

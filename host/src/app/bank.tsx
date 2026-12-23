@@ -1,7 +1,8 @@
 // Add or replace where Orbit pays a host (Play Partner canvas, page "New look", NewBank, approved 23 Dec 2026; plan NB28
 // PLAY9b), from Money in either host app: a bank account (the holder's name, the number twice and the IFSC, which names
 // the bank) or a UPI ID, picked by chips. PUT /hosts/:id/payout-account; Orbit checks it by hand against a cancelled
-// cheque or statement, within 72 hours (owner, NB28 Q1), and pays only to a verified account. Every Admin hears of it.
+// cheque or statement, within 72 hours (owner, NB28 Q1), and pays only to a verified account. Every Admin is told (an
+// email only to a proved address, so the sheet says told). With more than one host, a row says which this is for.
 // The API answers with the account masked, which the sent sheet shows. Admins only: the API answers anyone else with
 // nothing.
 // ponytail: no "Confirm it's you" (a passkey or a code) before a replacement yet; it comes with step-up in the host apps.
@@ -14,7 +15,7 @@ import { useRef, useState } from 'react';
 import { StyleSheet, Text, type TextInputProps, View } from 'react-native';
 
 import { type BankForm, bankCheck } from '../money';
-import { api } from '../session';
+import { api, useSession } from '../session';
 import { dayLabel } from '../station/day';
 import { Chip, close, Sheet, SheetSays } from '../station/ui';
 import { Line, LineInput, Lines } from './request';
@@ -25,6 +26,8 @@ const PRIVATE: TextInputProps = { autoCorrect: false, autoComplete: 'off', textC
 export default function Bank() {
   const { hostId, name = '', replace } = useLocalSearchParams<{ hostId: string; name?: string; replace?: string }>();
   const swap = replace === '1';
+  const me = useSession()?.me;
+  const several = !!me && me.teams.filter((t) => t.owner || t.admin).length > 1;
   const had = useLoad<PayoutAccount | null>(swap && hostId ? `account|${hostId}` : null, () => api.authed('GET', `/hosts/${hostId}/payout-account`)).data;
   const [kind, setKind] = useState<'bank' | 'upi'>('bank');
   const [f, setF] = useState<BankForm>({});
@@ -59,7 +62,7 @@ export default function Bank() {
           <Value label="New account" value={`${sent.bankName} ••${sent.last4}`} />
           {sent.until && <Value label="Checked by" value={dayLabel(Date.parse(sent.until))} />}
           <Value label="Payouts till then" value="On hold" />
-          <Value label="Every Admin" value="Emailed" />
+          <Value label="Every Admin" value="Told" />
         </Lines>
         <Wide label="Done" onPress={close} />
       </Sheet>
@@ -68,6 +71,7 @@ export default function Bank() {
   return (
     <Sheet title={swap ? 'Replace bank account' : 'Add bank account'}>
       <Lines flush>
+        {several && !!name && <Value label="For" value={name} />}
         {swap && had && <Value label="Replacing" value={`${had.bankName} ••${had.last4}`} muted />}
         <View style={st.chips} accessibilityRole="radiogroup">
           {(['bank', 'upi'] as const).map((k) => (
@@ -95,7 +99,7 @@ export default function Bank() {
               <Value key="bank" label="Bank" value={c.bank ?? 'From the IFSC'} faint={!c.bank} />,
             ]}
       </Lines>
-      <SheetSays text={said?.text ?? c.why ?? 'Orbit checks it within 72 hours, and payouts wait till then. Every Admin gets an email.'} amber={said?.amber} />
+      <SheetSays text={said?.text ?? c.why ?? 'Orbit checks it within 72 hours, and payouts wait till then. Every Admin is told.'} amber={said?.amber} />
       <Wide label={busy ? 'Sending…' : c.ok ? `${swap ? 'Replace with' : 'Add'} ${c.to}` : swap ? 'Replace' : 'Add'} disabled={!c.ok || busy} onPress={() => void send()} />
     </Sheet>
   );
