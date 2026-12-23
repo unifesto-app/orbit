@@ -17,7 +17,9 @@ import { boxMoment, momentBox, NOTE_MAX, REASON_MAX, reasonOk } from './lists';
 const SHEET = '#1b1a21'; // the boards' sheet, a step up from the Charcoal page
 
 /** True while the app is locked or out of front (_layout.tsx). A Modal is its own native window above the lock and the
- * app switcher's cover, so every sheet hides while this is true; it stays mounted, so what was typed comes back. */
+ * app switcher's cover, so every sheet hides while this is true, at once, with no fade. `Sheet` stays mounted but the
+ * Modal drops what's inside it: what a sheet must keep (typed text, a write on its way) lives above `<Sheet>`, as
+ * ReasonSheet's does. Signed out it's always true, so no sheet ever opens on the sign-in or Delete account screens. */
 export const SheetsHidden = createContext(false);
 
 /** A sheet over the dimmed page. A tap on the dim or Back closes it, unless `locked` (a write on its way). */
@@ -28,7 +30,7 @@ export function Sheet({ open, onClose, title, locked = false, children }: { open
     if (!locked) onClose();
   };
   return (
-    <Modal visible={open && !hidden} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
+    <Modal visible={open && !hidden} transparent animationType={hidden ? 'none' : 'fade'} statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
       {/* Padding on both: Android is edge to edge (RN 0.88), so the window no longer resizes for the keyboard. */}
       <KeyboardAvoidingView style={s.fill} behavior="padding">
         <Pressable style={s.dim} onPress={close} accessibilityRole="button" accessibilityLabel="Close" />
