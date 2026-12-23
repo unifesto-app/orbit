@@ -75,7 +75,7 @@ test('groups: bookings from two reads merge without repeats, a kind whose reads 
     { read: hosts!, data: [] },
     { read: byPerson!, data: [booking('a'), booking('b')] },
     { read: byEvent!, data: [booking('b'), booking('c', 'cancelled')] },
-  ]);
+  ], true);
   assert.deepEqual(groups.map((g) => [g.kind, g.failed ?? false, g.rows.map((r) => r.id)]), [
     ['people', true, []],
     ['hosts', false, []],
@@ -87,7 +87,8 @@ test('groups: bookings from two reads merge without repeats, a kind whose reads 
   const [first, , cancelled] = groups[2]!.rows;
   assert.equal(first!.value, '₹598');
   assert.equal(first!.face, 'ON');
-  assert.equal(first!.href, '/money/payments/p'); // paid: its payment's page
+  assert.equal(first!.href, '/money/payments/p'); // paid: its payment's page, for holders of Payments
+  assert.equal(groupsOf([{ read: byPerson!, data: [booking('g')] }])[0]!.rows[0]!.href, '/money/bookings'); // without Payments
   // free: the plain list, no query (a typed phone or email stays out of the browser's history)
   assert.equal(groupsOf([{ read: byPerson!, data: [{ ...booking('f'), payment: null }] }])[0]!.rows[0]!.href, '/money/bookings');
   assert.equal(cancelled!.value, 'Cancelled');

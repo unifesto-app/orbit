@@ -1,6 +1,7 @@
 // The money rules both host apps share (Money flow; fees per the owner, 25 Nov 2026): rupees as they're written, the
-// fee plans, the two-part price, and the bank account and amount forms. Station builds a venue's numbers on these per
-// booking (src/station/money.ts), Launch a host's per event (src/launch/money.ts). Pure, so money.test.ts runs on Node.
+// fee plans, the two-part price, the bank account and amount forms, and the payout and agreement sheets' rules. Station
+// builds a venue's numbers on these per booking (src/station/money.ts), Launch a host's per event (src/launch/money.ts).
+// Pure, so money.test.ts runs on Node.
 // - Each host picks one of two fee plans, from day one with no intro months: 3% from the buyer + 2% commission from the
 //   host, or 5% from the buyer + 0% from the host. With the fee on top Orbit keeps ₹60 on ₹1,200 either way; with it
 //   included a little less (₹58.25 on 3+2, ₹57.14 on 5+0).
@@ -13,10 +14,10 @@
 //   hand, with no penny drop.
 // The server works all of this out again, with the plan frozen per sale (GET /hosts/:id/money); these draw forms and
 // check them before they go.
-import { type FeePlan, feeTerms } from '@orbit/contract';
+import { bankName, type FeePlan, feeTerms, type HostAgreement, type HostMoney, type HostPayout, type PayoutAccount } from '@orbit/contract';
 
-const MIN = 60_000;
-const HOUR = 60 * MIN;
+import { dayLabel, HOUR, shortDay } from './station/day.ts';
+
 export type Plan = FeePlan;
 /** A plan's two rates in percent, as the contract's fee terms have them: '3+2' → { buyer: 3, host: 2 }. */
 export function rates(plan: Plan) {
@@ -64,36 +65,50 @@ export function onPrice(price: number, plan: Plan, feeIncluded: boolean) {
   };
 }
 
+// The mock venues' account (station/fixtures.ts, tests only).
 export type Bank = { bank: string; last4: string; holder: string; state: 'checking' | 'verified' | 'rejected'; until?: number } | null;
-// The bank's name from the IFSC's first four letters; others read "Your bank" until the API looks IFSCs up.
-const BANKS: Record<string, string> = {
-  HDFC: 'HDFC Bank', ICIC: 'ICICI Bank', SBIN: 'State Bank of India', UTIB: 'Axis Bank', KKBK: 'Kotak Mahindra Bank',
-  YESB: 'Yes Bank', IDIB: 'Indian Bank', PUNB: 'Punjab National Bank', BARB: 'Bank of Baroda', CNRB: 'Canara Bank',
-};
-export type BankForm = { holder?: string; account?: string; ifsc?: string; upi?: string };
+export type BankForm = { holder?: string; account?: string; again?: string; ifsc?: string; upi?: string };
+const UPI = /^[\w.-]{2,}@[a-z0-9]{2,}$/i; // as the contract's SetPayoutAccount
 /**
- * The account from Add or Replace: the holder's name, an account number of 9 to 18 digits and an IFSC, or a UPI ID,
- * never both. It starts Checking for 72 hours. Otherwise, why not, in the words the sheet shows.
+ * The bank sheet's form (NewBank), a bank account or a UPI ID, judged as it's typed: `why` it can't go yet, in the
+ * sheet's words, only once there's something to judge (null: nothing wrong yet); `ok` once it can; `bank`, the bank's
+ * name once the IFSC reads right; `to`, what it reads as on the button ("ICICI ••5678", "UPI · okicici"); and `body`,
+ * PUT /hosts/:id/payout-account's, from the picked kind's fields only. The number is typed twice, and must match.
  */
-export function bankFrom(f: BankForm, hostName: string, now: number): { bank: Bank & object } | { why: string } {
+export function bankCheck(f: BankForm, kind: 'bank' | 'upi') {
   const holder = (f.holder ?? '').trim();
-  const account = (f.account ?? '').replace(/\s/g, '');
-  const ifsc = (f.ifsc ?? '').toUpperCase().replace(/\s/g, '');
-  const upi = (f.upi ?? '').trim();
-  const until = now + 72 * HOUR;
-  if ((account || ifsc) && upi) return { why: 'Add the account or a UPI ID, not both.' };
-  if (upi) {
-    const [name, handle] = upi.split('@');
-    return /^[\w.-]{2,}@[a-z0-9]{2,}$/i.test(upi)
-      ? { bank: { bank: `UPI · ${handle}`, last4: name.slice(name.length > 4 ? -4 : -1), holder: holder || hostName, state: 'checking', until } }
-      : { why: 'A UPI ID reads like name@bank.' };
+  const named = holder.length > 1;
+  if (kind === 'upi') {
+    const upi = (f.upi ?? '').trim();
+    const good = UPI.test(upi);
+    const why = upi.includes('@') && !good ? 'A UPI ID reads like name@bank.' : holder && !named ? 'Add the name the bank has.' : null;
+    return { why, ok: good && (!holder || named), bank: null, to: `UPI · ${upi.split('@')[1] ?? ''}`, body: bankBody({ holder, upi }) };
   }
-  if (holder.length > 1 && /^\d{9,18}$/.test(account) && /^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc))
-    return { bank: { bank: BANKS[ifsc.slice(0, 4)] ?? 'Your bank', last4: account.slice(-4), holder, state: 'checking', until } };
-  return { why: 'Add the holder’s name, an account number of 9 to 18 digits and an 11-character IFSC, or a UPI ID.' };
+  const account = (f.account ?? '').replace(/\s/g, '');
+  const again = (f.again ?? '').replace(/\s/g, '');
+  const ifsc = (f.ifsc ?? '').toUpperCase().replace(/\s/g, '');
+  const digits = /^\d{9,18}$/.test(account);
+  const ifscOk = /^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc);
+  const why =
+    !named && (account || again || ifsc)
+      ? 'Add the name the bank has.'
+      : account && (/\D/.test(account) || account.length > 18 || (!digits && (again || ifsc)))
+        ? 'An account number is 9 to 18 digits.'
+        : again && (again.length >= account.length ? again !== account : !account.startsWith(again)) // not while it's on its way
+          ? 'The two account numbers don’t match.'
+          : ifsc.length >= 11 && !ifscOk
+            ? 'An IFSC is 11 characters, like HDFC0001234.'
+            : null;
+  return {
+    why,
+    ok: named && digits && again === account && ifscOk,
+    bank: ifscOk ? bankName(ifsc) : null,
+    to: `${bankName(ifsc).replace(/ Bank$/, '')} ••${account.slice(-4)}`,
+    body: bankBody({ holder, account, ifsc }),
+  };
 }
 
-/** PUT /hosts/:id/payout-account's body from a form bankFrom passed: the holder, account and IFSC, or the UPI ID. */
+/** PUT /hosts/:id/payout-account's body: the holder, account and IFSC, or the UPI ID, with a holder only if typed. */
 export function bankBody(f: BankForm) {
   const holder = (f.holder ?? '').trim();
   const upi = (f.upi ?? '').trim();
@@ -107,3 +122,141 @@ export function paiseFrom(text: string): number | undefined {
   const t = text.replace(/[\s,]/g, '');
   return /^\d+(\.\d{1,2})?$/.test(t) ? Math.round(Number(t) * 100) : undefined;
 }
+
+/**
+ * A payout ask (NewPayout): all that's ready, or with Change a part typed in rupees (`typed`). `amount`: the paise asked,
+ * exactly as shown and as the API pays it (0 while the text isn't an amount); `ok`: more than nothing and no more than
+ * what's ready; `left`: what stays ready after it.
+ */
+export function payoutAsk(available: number, typed: string | null) {
+  const amount = typed === null ? available : (paiseFrom(typed) ?? 0);
+  return { amount, ok: amount > 0 && amount <= available, left: Math.max(0, available - amount) };
+}
+
+/** Change's first text: all that's ready in plain rupees, as paiseFrom reads it back ("18240", "18240.5"). */
+export const prefill = (paise: number) => String(paise / 100);
+
+const WEEK = 7 * 24 * HOUR; // a venue's next ask: from the start of the day a week after this one (the API's)
+export type Says = { text: string; amber: boolean };
+/** A row: its label, and its value at the right with any note under it; `words` keeps a title out of the figures' font. */
+export type PayoutLine = { label: string; value: string | null; note?: string; words?: boolean; sign?: 'Sign' | 'Read' };
+export const UNSURE: Says = { text: 'Can’t tell if it went. Check Payouts before asking again.', amber: true };
+
+/**
+ * The payout sheet (NewPayout, NewPayoutWait, NewPayoutFailed; PLAY9b), from GET /hosts/:id/money as the API sent it:
+ * `eventId`'s money (none, for an event the API didn't list), or with no event the venue's slot money. `ask`: what goes,
+ * the amount the button shows. Request is off while the agreement (`deal`, or `unsigned`: the API said so) or the
+ * account waits (`wait`: its rows say which), and on the Money tab's limits (`limit`, the line saying why): a venue asks
+ * once a week, an event not while an ask for it is open. `said`: the sheet's last answer, over the rest; `sent`: the
+ * paise the API asked for. `change`: Change is offered.
+ */
+export function payoutView(o: {
+  m: HostMoney;
+  account: PayoutAccount;
+  eventId?: string;
+  deal: HostAgreement | null;
+  unsigned: boolean;
+  typed: string | null;
+  sent: number | null;
+  armed: boolean;
+  busy: boolean;
+  said: Says | null;
+  now: number;
+}) {
+  const { m, account: a, eventId, deal: d, typed, sent } = o;
+  const event = eventId ? m.events.find((e) => e.eventId === eventId) : undefined;
+  const venue = eventId ? null : m.venue;
+  const available = eventId ? (event?.availablePaise ?? 0) : (venue?.availablePaise ?? 0);
+  const ask = payoutAsk(available, typed);
+  const changing = typed !== null && sent === null;
+  const to = `${a.bankName} ••${a.last4}`;
+  const toSign = o.unsigned || (!!d && !d.current);
+  const verified = a.state === 'verified';
+  const wait = sent === null && (toSign || !verified);
+  const limit =
+    sent !== null || wait
+      ? null
+      : venue?.nextAskAt
+        ? `Next ask from ${dayLabel(Date.parse(venue.nextAskAt))}.`
+        : event && event.requestedPaise > 0
+          ? 'An ask for this event is on its way.'
+          : null;
+  const next = venue && !limit ? `From ${dayLabel(venue.nextAskAt ? Date.parse(venue.nextAskAt) : o.now + WEEK)}` : null;
+  const rows: PayoutLine[] =
+    sent !== null
+      ? [{ label: 'UTR', value: 'In Payouts, once paid' }, ...(next ? [{ label: 'Next ask', value: next }] : [])]
+      : wait
+        ? [
+            ...(toSign
+              ? [{ label: 'Host agreement', value: null, sign: d?.owner ? ('Sign' as const) : ('Read' as const) }]
+              : d?.signed
+                ? [{ label: 'Host agreement', value: `Signed ${shortDay(d.signed.signedAt, o.now)}` }]
+                : []),
+            {
+              label: 'Bank account',
+              value: to,
+              note: a.state === 'rejected' ? 'Not verified' : verified ? 'Verified' : a.until ? `Checking, by ${dayLabel(Date.parse(a.until))}` : 'Checking',
+            },
+          ]
+        : [
+            ...(event ? [{ label: 'Event', value: event.eventTitle, words: true }] : []),
+            { label: 'To', value: to },
+            ...(changing && ask.ok && ask.left > 0 ? [{ label: 'Stays ready', value: rupees(ask.left) }] : []),
+            ...(next ? [{ label: 'Next ask', value: next }] : []),
+          ];
+  const who = d?.owner ? 'you sign' : d ? 'the owner signs' : 'the agreement is signed';
+  const says: Says | null =
+    o.said ??
+    (sent !== null
+      ? null
+      : wait
+        ? {
+            text: a.state === 'rejected' ? 'Orbit pays once your bank account is verified.' : toSign ? `Orbit pays once ${who}${verified ? '' : ' and your bank is checked'}.` : 'You can ask once your bank is checked.',
+            amber: false,
+          }
+        : limit
+          ? { text: limit, amber: false }
+          : changing && ask.amount <= 0
+            ? { text: 'Type an amount, like 12000.50', amber: false }
+            : changing && ask.amount > available
+              ? { text: `Ask for up to ${rupees(available)}.`, amber: false }
+              : available <= 0
+                ? { text: 'Nothing to ask for yet.', amber: false }
+                : null);
+  const off = sent !== null || wait || !!limit || !ask.ok;
+  return {
+    ask,
+    available,
+    changing,
+    to,
+    wait,
+    rows,
+    says,
+    replace: !o.said && wait && a.state === 'rejected', // the line's answer: Replace bank account
+    change: sent === null && !wait && !limit && available > 0,
+    title: sent !== null ? 'Payout asked' : 'Request a payout',
+    big: rupees(sent ?? ask.amount),
+    under: sent !== null ? `On its way to ${to}` : 'All that’s ready',
+    off,
+    label: o.busy ? 'Sending…' : o.armed ? `Request ${rupees(ask.amount)}? Tap again` : ask.ok ? `Request ${rupees(ask.amount)}` : 'Request',
+    disabled: off || o.busy,
+  };
+}
+
+/**
+ * An ask that got no answer (status 0) may still have landed. `payouts`: GET /hosts/:id/money's, read again (null if that
+ * failed too); `before`: the payout ids there were before the ask. What its pot (`eventId`'s, or with none the slot
+ * money) was newly asked for, in paise, else null: the sheet can't tell, and says so (UNSURE). It never asks again itself.
+ */
+export function landed(before: readonly string[], payouts: readonly HostPayout[] | null, eventId?: string): number | null {
+  const mine = (payouts ?? []).filter((p) => p.status === 'requested' && p.eventId === (eventId || null) && !before.includes(p.id));
+  return mine.length ? mine.reduce((n, p) => n + p.amountPaise, 0) : null;
+}
+
+// The agreement's Sign (PLAY9b): the API's answers about the code itself. A code it refused stays refused until it's
+// changed or a new code comes; anything else (no answer, a slip on Orbit's side) lets the same code go again.
+const REFUSED = ['wrongCode', 'codeExpired', 'tooMany'];
+/** The code Sign's failed answer (`error`) leaves refused: the one sent if it was refused, else what was before. */
+export const refusedAfter = (error: string, code: string, before: string | null) => (REFUSED.includes(error) ? code : before);
+/** Sign is on with a full name, 6 digits, and a code the API hasn't refused (`refused`). */
+export const canSign = (name: string, code: string, refused: string | null) => name.trim().length >= 2 && code.length === 6 && code !== refused;

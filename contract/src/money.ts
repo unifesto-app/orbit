@@ -194,7 +194,7 @@ export type Payouts = { payouts: PayoutRow[]; earnings: EventEarnings[]; venues:
 const UPI = /^[\w.-]{2,}@[a-z0-9]{2,}$/i;
 const Holder = z.string().trim().min(2).max(100);
 // PUT /hosts/:id/payout-account: an account number (9 to 18 digits, spaces dropped) and an IFSC, or a UPI ID (the
-// holder then defaults to the host's name). As the host apps' bankFrom checks it.
+// holder then defaults to the host's name). As the host apps' bankCheck checks it.
 export const SetPayoutAccount = z.union([
   z.strictObject({
     holder: Holder,
