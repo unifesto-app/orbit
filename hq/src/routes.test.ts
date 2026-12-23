@@ -53,6 +53,7 @@ test('a built page opens here with its params and query; the rest go to the web'
   assert.deepEqual(target('/hosts/9?tab=team', built), { web: 'https://hq.heyorbit.in/hosts/9?tab=team' });
   assert.deepEqual(target('/nowhere/at/all', built), { web: 'https://hq.heyorbit.in/nowhere/at/all' });
   assert.deepEqual(target('/tokens'), { web: 'https://hq.heyorbit.in/tokens' });
+  assert.deepEqual(target('/users/7', new Set()), { web: 'https://hq.heyorbit.in/users/7' }); // openPage(href, true): the web
   for (const href of ['@evil.example/x', 'https://evil.example/x', '.evil.example/x', ''])
     assert.deepEqual(target(href, built), { web: 'https://hq.heyorbit.in' }, href); // never another host
 });

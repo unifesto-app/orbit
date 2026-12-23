@@ -10,6 +10,8 @@ import {
   type ContentAdmin,
   EVENT_STATUS_WORDS,
   EVENT_STATUSES,
+  hasPage,
+  type Staff,
   indiaDay,
   indiaWhen,
   keysOf,
@@ -62,6 +64,14 @@ type Event = StaffEvent['event'];
 /** Whether the event is in App content's Promoted list, as Galaxy reads it: by its link. */
 export const isPromoted = (c: ContentAdmin, slug: string) => c.content.promoted.some((p) => p.href === `/event/${slug}`);
 
+/** Whether the page reads App content at all: only for its holders (the API refuses anyone else). */
+export const readsPromoted = (staff: Staff | null) => hasPage(staff, 'app-content');
+
+/** Promote's gate: null (not offered) for anyone without App content or while their read of it hasn't come back, else
+ * whether the event is promoted. */
+export const promotedOf = (staff: Staff | null, content: ContentAdmin | null, slug: string): boolean | null =>
+  readsPromoted(staff) && content ? isPromoted(content, slug) : null;
+
 /** Galaxy's (and the API's) rules for the bar. Unpublish: published and never booked (a cancelled booking counts).
  * Cancel: published and not ended, ended being the end (or the start, with no end) at or before now: instants, so the
  * phone's zone doesn't move it. Promote: holders of App content whose read of it came back (`promoted` not null), on a
@@ -90,7 +100,18 @@ export const PROMOTE_PATH = '/galaxy/app-content/promoted';
 export type EventAct = 'unpublish' | 'cancel';
 
 /** The write, its body as Galaxy sends it. */
-export const eventWrite = (id: string, act: EventAct, reason: string) => ({ method: 'POST' as const, path: `/galaxy/events/${encodeURIComponent(id)}/${act}`, body: { reason } });
+export const eventWrite = (id: string, act: EventAct, reason: string) => ({
+  method: 'POST' as const,
+  path: `/galaxy/events/${encodeURIComponent(id)}/${act}`,
+  body: { reason },
+  ms: act === 'cancel' ? CANCEL_WAIT : undefined,
+});
+/** A cancel refunds payment by payment inside one transaction, so it gets a minute rather than the client's usual wait. */
+export const CANCEL_WAIT = 60_000;
+
+/** After a refused or lost write the page may be stale (a timed-out cancel that went through answers 409 on a retry):
+ * read the event again. GET /galaxy/events/:id writes no audit row. */
+export const rereadAfter = (status: number) => status === 409 || status === 0 || status >= 500;
 
 /** The tickets on the page: seats sold, seats there are (null when any type has no limit), and their worth at ticket
  * price, in paise. */
@@ -102,16 +123,20 @@ export function ticketsSold(s: StaffEvent) {
 }
 
 /** The sheets' words. Cancel says plainly that every booking goes and every paid one is refunded in full (the API does
- * it), with the page's count and ticket worth. The reason goes to the host's Admins (eventTakenDown) and, on a cancel,
- * to every ticket holder (eventCancelled carries it). */
+ * it, payment by payment, fees included, less anything already refunded), with the page's count and the tickets' worth
+ * at ticket price, which isn't the refund total. The reason goes to the host's Admins (eventTakenDown) and, on a
+ * cancel, to every ticket holder (eventCancelled carries it). */
 export function actSheet(s: StaffEvent, act: EventAct) {
   if (act === 'unpublish') return { title: 'Unpublish', line: 'Back to draft. It leaves the app until the host publishes it again.', confirm: 'Unpublish', placeholder: 'Reason · the host’s Admins see this', bad: false };
   const t = ticketsSold(s);
-  const tickets = t.sold === 1 ? '1 ticket' : `all ${whole(t.sold)} tickets`;
+  const n = t.sold === 1 ? '1' : whole(t.sold);
+  const tickets = t.sold === 1 ? 'ticket' : 'tickets';
   const line =
     t.sold === 0
       ? 'No tickets are sold. It can’t be undone.'
-      : `Cancels ${tickets}${t.paise ? ` (${inr(t.paise)} at ticket price)` : ''}. Every paid booking is refunded in full. It can’t be undone.`;
+      : t.paise === 0
+        ? `Cancels ${n} free ${tickets}. It can’t be undone.`
+        : `Cancels ${n} ${tickets} worth ${inr(t.paise)} at ticket price. Every paid booking is refunded in full, fees included. It can’t be undone.`;
   return { title: 'Cancel event', line, confirm: 'Cancel event', placeholder: 'Reason · the host’s Admins and ticket holders see this', bad: true };
 }
 

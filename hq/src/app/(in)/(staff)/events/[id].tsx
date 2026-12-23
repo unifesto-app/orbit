@@ -2,24 +2,25 @@
 // page (their editors are on the web until HQ38b), and in the bar Unpublish, Cancel and Promote or Unpromote, each as
 // Galaxy shows it (events.ts eventActs). GET /galaxy/events/:id on opening and on a pull; GET /galaxy/app-content too,
 // for holders of App content only, to know whether it's promoted. A write patches the page from the API's answer.
-import { type ApiError, type ContentAdmin, hasPage, type StaffEvent, type TeamEvent } from '@orbit/contract';
+import { type ApiError, type ContentAdmin, type StaffEvent, type TeamEvent } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, layout, Pill, Stat, styles as ui } from '@orbit/mobile/parts';
 import { color, font, space } from '@orbit/mobile/theme';
 import { functional } from '@orbit/tokens';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Linking, RefreshControl, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { actSheet, afterAct, type EventAct, eventActs, eventFile, eventWrite, isId, isPromoted, PROMOTE_PATH, promoteBody } from '../../../../events';
+import { actSheet, afterAct, type EventAct, eventActs, eventFile, eventWrite, isId, PROMOTE_PATH, promoteBody, promotedOf, readsPromoted, rereadAfter } from '../../../../events';
 import { ActionBar, BAR_SPACE, Button, Group, Line, Tag, Tags } from '../../../../lines';
 import { openPage, Page } from '../../../../page';
-import { allowed, WEB } from '../../../../routes';
+import { allowed } from '../../../../routes';
 import { api, useSession } from '../../../../session';
 import { ReasonSheet } from '../../../../sheet';
 import { Empty, Failed, Loading } from '../../../../states';
 
+const ACTS: readonly EventAct[] = ['unpublish', 'cancel'];
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function EventScreen() {
@@ -35,7 +36,7 @@ function EventPage() {
   const staff = useSession()?.me.staff ?? null;
   const { id } = useLocalSearchParams<{ id: string }>();
   const ok = isId(id);
-  const holder = hasPage(staff, 'app-content');
+  const holder = readsPromoted(staff);
   const [patched, setPatched] = useState<StaffEvent | null>(null); // the page after a write, from its answer
   const [promotedNow, setPromotedNow] = useState<boolean | null>(null); // after a Promote or Unpromote
   const [pulled, setPulled] = useState(false);
@@ -43,20 +44,25 @@ function EventPage() {
   const [promo, setPromo] = useState<{ busy: boolean; error: ApiError | null }>({ busy: false, error: null });
   const flying = useRef(false);
   const scroll = useRef<ScrollViewInstance>(null);
-  const load = useLoad<StaffEvent>(ok ? `event|${id}` : null, () =>
-    api.authed<StaffEvent>('GET', `/galaxy/events/${id}`).then((r) => {
+  // Bumped by each write the API made: a read that started before it answers the page as it was, so it doesn't undo
+  // the write's patch (a pull answered after a Cancel would bring back Published).
+  const writes = useRef(0);
+  const load = useLoad<StaffEvent>(ok ? `event|${id}` : null, () => {
+    const started = writes.current;
+    return api.authed<StaffEvent>('GET', `/galaxy/events/${id}`).then((r) => {
       setPulled(false);
-      if (r.ok) setPatched(null);
+      if (r.ok && started === writes.current) setPatched(null);
       return r;
-    }),
-  );
+    });
+  });
   // Promote's own read: a failure only hides Promote, as on the web.
-  const content = useLoad<ContentAdmin>(ok && holder ? `app-content|${id}` : null, () =>
-    api.authed<ContentAdmin>('GET', '/galaxy/app-content').then((r) => {
-      if (r.ok) setPromotedNow(null);
+  const content = useLoad<ContentAdmin>(ok && holder ? `app-content|${id}` : null, () => {
+    const started = writes.current;
+    return api.authed<ContentAdmin>('GET', '/galaxy/app-content').then((r) => {
+      if (r.ok && started === writes.current) setPromotedNow(null);
       return r;
-    }),
-  );
+    });
+  });
   const s = patched?.event.id === id ? patched : load.data;
 
   const pull = () => {
@@ -66,22 +72,21 @@ function EventPage() {
     content.reload();
   };
 
-  const head = <Header title={s?.event.title ?? 'Event'} onBack={back} />;
   if (!ok || !s)
     return (
       <View style={[ui.page, { paddingTop: insets.top + space.big }]}>
-        {head}
+        <Header title="Event" onBack={back} />
         {!ok ? <Empty text="That event isn’t here." /> : load.error ? <Failed text="Couldn’t load the event." error={load.error} onRetry={load.reload} /> : <Loading />}
       </View>
     );
 
-  const promoted = promotedNow ?? (holder && content.data ? isPromoted(content.data, s.event.slug) : null);
+  const promoted = promotedNow ?? promotedOf(staff, content.data, s.event.slug);
   const f = eventFile(s, promoted);
   const d = f.details;
   const acts = eventActs(s, promoted, Date.now());
   const shown: EventAct[] = [...(acts.unpublish ? (['unpublish'] as const) : []), ...(acts.cancel ? (['cancel'] as const) : [])];
   // Their editors are on the web's event page until HQ38b builds them here.
-  const onWeb = () => void Linking.openURL(`${WEB}/events/${encodeURIComponent(s.event.id)}`).catch(() => {});
+  const onWeb = () => openPage(`/events/${encodeURIComponent(s.event.id)}`, true);
 
   // Promote, as Galaxy's: the list read again now, then saved whole with that read's `at`. One at a time.
   const promote = async () => {
@@ -100,10 +105,23 @@ function EventPage() {
     if ('error' in body) return fail({ error: 'full', message: body.error });
     const w = await api.authed<{ at: string }>('PUT', PROMOTE_PATH, body);
     if (!w.ok) return fail(w.error);
+    writes.current++;
     flying.current = false;
     setPromo({ busy: false, error: null });
     setPromotedNow(on);
   };
+  // Promote or Unpromote in the header's pill, as SupportThread3 draws Close; Event3's bar keeps two buttons.
+  const head = (
+    <Header
+      title={s.event.title}
+      onBack={back}
+      right={
+        acts.promote ? (
+          <Pill label={acts.promote === 'promote' ? 'Promote' : 'Unpromote'} muted={promo.busy} onPress={promo.busy ? undefined : () => void promote()} />
+        ) : undefined
+      }
+    />
+  );
 
   return (
     <View style={ui.page}>
@@ -158,15 +176,15 @@ function EventPage() {
           {f.fest && <Line label="Inside the fest" onPress={onWeb} />}
         </Group>
       </ScrollView>
-      {(shown.length > 0 || acts.promote) && (
+      {shown.length > 0 && (
         <ActionBar>
           {shown.map((a) => (
             <Button key={a} label={a === 'cancel' ? 'Cancel' : 'Unpublish'} bad={a === 'cancel'} dark onPress={() => setAsking(a)} />
           ))}
-          {acts.promote && <Button label={acts.promote === 'promote' ? 'Promote' : 'Unpromote'} dark busy={promo.busy} onPress={() => void promote()} />}
         </ActionBar>
       )}
-      {shown.map((a) => {
+      {/* Both sheets always there, only the buttons gated: a sheet closes rather than unmounts, and a pull keeps a typed reason. */}
+      {ACTS.map((a) => {
         const w = actSheet(s, a);
         return (
           <ReasonSheet
@@ -180,8 +198,12 @@ function EventPage() {
             bad={w.bad}
             onConfirm={async (reason) => {
               const q = eventWrite(s.event.id, a, reason);
-              const r = await api.authed<TeamEvent>(q.method, q.path, q.body);
-              if (!r.ok) return r.error;
+              const r = await api.authed<TeamEvent>(q.method, q.path, q.body, q.ms);
+              if (!r.ok) {
+                if (rereadAfter(r.status)) load.reload();
+                return r.error;
+              }
+              writes.current++;
               setPatched(afterAct(s, a, r.data));
               return null;
             }}

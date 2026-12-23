@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type ContentAdmin, hasPage, type Staff, type StaffEvent, type StaffEventRow, type TeamEvent } from '@orbit/contract';
+import { type ContentAdmin, type Staff, type StaffEvent, type StaffEventRow, type TeamEvent } from '@orbit/contract';
 
-import { actSheet, afterAct, eventActs, eventFile, eventRow, eventsPath, eventWrite, hostSearch, isId, isPromoted, PROMOTE_PATH, promoteBody, ticketsSold } from './events.ts';
+import { actSheet, promotedOf, readsPromoted, rereadAfter, afterAct, eventActs, eventFile, eventRow, eventsPath, eventWrite, hostSearch, isId, isPromoted, PROMOTE_PATH, promoteBody, ticketsSold } from './events.ts';
 
 const ID = '0a1b2c3d-0000-4000-8000-00000000000e';
 const HOST = '0a1b2c3d-0000-4000-8000-00000000000h'.replace('h', '1');
@@ -79,9 +79,19 @@ test('Event3: tags, sold of seats with their worth, lines in India time', () => 
   const f = eventFile(page({ details: {} }), true);
   assert.deepEqual(f.tags.map((t) => t.text), ['Published', 'Promoted']);
   assert.deepEqual(f.big, { value: '86', label: 'of 120 sold · ₹25,714' });
-  assert.equal(f.details.starts, 'Sun 13 Dec · 7:00 PM');
   assert.equal(f.details.place, 'The Daily Grind, Jubilee Hills');
-  assert.equal(f.details.published, 'Fri 4 Dec');
+  const zone = process.env.TZ;
+  try {
+    for (const tz of ['America/Los_Angeles', 'Pacific/Kiritimati', 'Asia/Kolkata']) {
+      process.env.TZ = tz;
+      const z = eventFile(page({ endsAt: '2026-12-13T19:00:00.000Z' }), true).details; // ends 12:30 AM the next India day
+      assert.equal(z.starts, 'Sun 13 Dec · 7:00 PM', tz);
+      assert.equal(z.ends, 'Mon 14 Dec · 12:30 AM', tz);
+      assert.equal(z.published, 'Fri 4 Dec', tz);
+    }
+  } finally {
+    process.env.TZ = zone;
+  }
   assert.deepEqual(f.tickets.map((t) => t.value), ['₹299 · 86 of 100', '₹499 · 0 of 20']);
   assert.equal(f.onPage, '18+');
   const free = page();
@@ -118,11 +128,19 @@ test('Unpublish only with no bookings ever; Cancel only before the end, whatever
 
 test('Promote shows only to holders of App content, Unpromote whenever it is promoted', () => {
   const staff = (pages: string[]): Staff => ({ owner: false, pages, features: [], confirmed: true });
-  // The screen reads App content only for its holders; anyone else's `promoted` is null, so no button.
-  const promotedFor = (s: Staff) => (hasPage(s, 'app-content') ? isPromoted(content(['/event/x']), 'open-mic-night') : null);
+  // The screen's gate: it reads App content only when readsPromoted, and promotedOf is null (no button) otherwise.
+  const c = content(['/event/x']);
   const now = Date.parse('2026-12-10T00:00:00.000Z');
-  assert.equal(eventActs(page(), promotedFor(staff(['events'])), now).promote, null);
-  assert.equal(eventActs(page(), promotedFor(staff(['events', 'app-content'])), now).promote, 'promote');
+  assert.equal(readsPromoted(staff(['events'])), false);
+  assert.equal(readsPromoted(staff(['events', 'app-content'])), true);
+  assert.equal(readsPromoted({ ...staff([]), owner: true }), true);
+  assert.equal(readsPromoted(null), false);
+  assert.equal(promotedOf(staff(['events']), c, 'open-mic-night'), null); // even with a list in hand
+  assert.equal(promotedOf(staff(['events', 'app-content']), null, 'open-mic-night'), null); // its read not back, or failed
+  assert.equal(promotedOf(staff(['events', 'app-content']), c, 'open-mic-night'), false);
+  assert.equal(promotedOf(staff(['app-content']), content(['/event/open-mic-night']), 'open-mic-night'), true);
+  assert.equal(eventActs(page(), promotedOf(staff(['events']), c, 'open-mic-night'), now).promote, null);
+  assert.equal(eventActs(page(), promotedOf(staff(['events', 'app-content']), c, 'open-mic-night'), now).promote, 'promote');
   assert.equal(eventActs(page({ status: 'cancelled' }), true, now).promote, 'unpromote');
   assert.equal(eventActs(page({ status: 'draft' }), false, now).promote, null);
   assert.equal(isPromoted(content(['/event/open-mic-night']), 'open-mic-night'), true);
@@ -146,7 +164,10 @@ test('Promote saves the whole list it just read, with that read’s at', () => {
 });
 
 test('Unpublish and Cancel send { reason }, as Galaxy', () => {
-  assert.deepEqual(eventWrite(ID, 'cancel', 'Venue flooded'), { method: 'POST', path: `/galaxy/events/${ID}/cancel`, body: { reason: 'Venue flooded' } });
+  assert.deepEqual(eventWrite(ID, 'cancel', 'Venue flooded'), { method: 'POST', path: `/galaxy/events/${ID}/cancel`, body: { reason: 'Venue flooded' }, ms: 60_000 });
+  assert.equal(eventWrite(ID, 'unpublish', 'x').ms, undefined);
+  // A refusal or a lost answer reads the event again; a 400 (the reason) doesn't.
+  assert.deepEqual([409, 0, 500, 503, 400, 403].map(rereadAfter), [true, true, true, true, false, false]);
   assert.equal(eventWrite('a/b', 'unpublish', 'x').path, '/galaxy/events/a%2Fb/unpublish');
   assert.ok(isId(ID));
   assert.ok(!isId('../x'));
@@ -154,11 +175,15 @@ test('Unpublish and Cancel send { reason }, as Galaxy', () => {
 
 test('Cancel’s sheet says every booking is refunded, with the count and worth', () => {
   const sheet = actSheet(page(), 'cancel');
-  assert.equal(sheet.line, 'Cancels all 86 tickets (₹25,714 at ticket price). Every paid booking is refunded in full. It can’t be undone.');
+  assert.equal(sheet.line, 'Cancels 86 tickets worth ₹25,714 at ticket price. Every paid booking is refunded in full, fees included. It can’t be undone.');
   assert.ok(sheet.bad);
   const one = page();
+  one.tickets = [tier('t1', 'General', 29900, 1, null)];
+  assert.equal(actSheet(one, 'cancel').line, 'Cancels 1 ticket worth ₹299 at ticket price. Every paid booking is refunded in full, fees included. It can’t be undone.');
   one.tickets = [tier('t1', 'Free', 0, 1, null)];
-  assert.equal(actSheet(one, 'cancel').line, 'Cancels 1 ticket. Every paid booking is refunded in full. It can’t be undone.');
+  assert.equal(actSheet(one, 'cancel').line, 'Cancels 1 free ticket. It can’t be undone.');
+  one.tickets = [tier('t1', 'Free', 0, 12, null)];
+  assert.equal(actSheet(one, 'cancel').line, 'Cancels 12 free tickets. It can’t be undone.');
   const none = page();
   none.tickets = [];
   assert.equal(actSheet(none, 'cancel').line, 'No tickets are sold. It can’t be undone.');
