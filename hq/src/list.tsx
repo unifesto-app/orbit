@@ -32,6 +32,7 @@ export function PagedList<T extends { id: string }>({
   head,
   chips,
   search,
+  chipSearchOnly = false,
   min,
   read,
   row,
@@ -45,6 +46,7 @@ export function PagedList<T extends { id: string }>({
   head?: ReactNode;
   chips?: readonly ChipOption[];
   search?: string | ((chip: string | undefined) => string); // by chip when the chip changes what's searched (Bookings)
+  chipSearchOnly?: boolean; // the chips choose only what a search looks in (Bookings): with no search, a chip reads nothing
   min?: number; // the search's shortest query (queryOf), 3 unless the API takes fewer
   read: ReadPage<T>;
   row: (item: T) => ReactElement;
@@ -63,7 +65,8 @@ export function PagedList<T extends { id: string }>({
   const [error, setError] = useState<{ key: string; error: ApiError } | null>(null); // the first page's
   const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle');
   const [pulled, setPulled] = useState(false);
-  const key = listKey(chip, q);
+  const asked = chipSearchOnly && !q ? undefined : chip; // the chip the read goes with
+  const key = listKey(asked, q);
   const epoch = useRef(0); // bumped by each first-page read, so an answer for a list left behind is dropped
   const moreOn = useRef<number | null>(null); // the epoch a next page's read started under, while it's on its way
   const live = useRef({ read, onFail });
@@ -84,14 +87,14 @@ export function PagedList<T extends { id: string }>({
     setMore('idle'); // a next page on its way belongs to the list before; its answer is dropped
     const back = again ? null : restore(kept.current, key, from.current);
     if (back) return setPaged(back); // the search cleared: the list it covered, as it was
-    const r = await live.current.read({ page: 1, chip, q });
+    const r = await live.current.read({ page: 1, chip: asked, q });
     if (at !== epoch.current) return;
     if (!r.ok) {
       live.current.onFail?.(r.status, r.error);
       return setError({ key, error: r.error });
     }
     setPaged((p) => mergePage(p, key, r.data));
-  }, [chip, q, key]);
+  }, [asked, q, key]);
   useEffect(() => void first(), [first]);
 
   const pull = () => {
@@ -105,7 +108,7 @@ export function PagedList<T extends { id: string }>({
     if (page === null || moreOn.current === at) return;
     moreOn.current = at;
     setMore('loading');
-    const r = await live.current.read({ page, chip, q });
+    const r = await live.current.read({ page, chip: asked, q });
     if (at !== epoch.current) return; // the list was read again meanwhile; that read set `more` back
     moreOn.current = null;
     if (!r.ok) live.current.onFail?.(r.status, r.error);

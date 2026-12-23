@@ -9,6 +9,7 @@ import {
   PAYMENT_STATUSES,
   type PaymentDetail,
   type PaymentRow,
+  type RefundRow,
   REFUND_STATUS_WORDS,
   type Staff,
   type StaffBooking,
@@ -68,15 +69,23 @@ export function paymentRow(p: PaymentRow, now = Date.now()) {
 const halfUp = (n: number, d: number) => Math.floor((2 * n + d) / (2 * d));
 
 /** What came back on this sale, as the API's refundsOf: every refund of this payment's own Razorpay payment, whatever
- * its status (a refund of a second payment on the same order is that money's, not this sale's); `cancel` when one was
- * the buyer's own cancel of a slot (kind "request"). */
+ * its status (a refund of a second payment on the same order is that money's, not this sale's), in all (`n`) and by
+ * where it stands; `cancel` when one was the buyer's own cancel (kind "request"). */
 export function backOf(d: Pick<PaymentDetail, 'payment' | 'refunds'>) {
   const own = d.refunds.filter((r) => d.payment.razorpayPaymentId != null && r.razorpayPaymentId === d.payment.razorpayPaymentId);
-  return { n: own.reduce((sum, r) => sum + r.amountPaise, 0), cancel: own.some((r) => r.kind === 'request') };
+  const sum = (keep: (r: RefundRow) => boolean) => own.filter(keep).reduce((total, r) => total + r.amountPaise, 0);
+  return {
+    n: sum(() => true),
+    processed: sum((r) => r.status === 'processed'),
+    going: sum((r) => r.status === 'requested' || r.status === 'sent'),
+    failed: sum((r) => r.status === 'failed'),
+    cancel: own.some((r) => r.kind === 'request'),
+  };
 }
 
 /** The host's side of a sale, the API's saleMoney exactly: the price less the commission and any included fee (both
- * handed back in proportion to the price refunded), less the price refunded. A refund counts against the price first. */
+ * handed back in proportion to the price refunded), less the price refunded. A refund counts against the price first.
+ * One change: a free sale (price 0) gives 0 where the API's halfUp would divide by 0. */
 export function saleMoney(p: Pick<PaymentRow, 'unitPricePaise' | 'quantity' | 'commissionPaise' | 'buyerFeePaise' | 'feeIncluded'>, r: { n: number; cancel: boolean }) {
   const price = p.unitPricePaise * p.quantity;
   const undone = r.cancel ? price : Math.min(r.n, price);
@@ -85,18 +94,33 @@ export function saleMoney(p: Pick<PaymentRow, 'unitPricePaise' | 'quantity' | 'c
   return { price, undone, commission, included, earnings: price - commission - included - undone };
 }
 
-export type StatementLine = { label: string; paise: number; total?: boolean };
+export type StatementLine = { label: string; paise: number; sub?: string; total?: boolean };
+
+/** Razorpay took the money: paid, or (some of) it on its way back. Created, failed and expired captured nothing. */
+export const captured = (p: Pick<PaymentRow, 'status'>) => p.status === 'paid' || p.status === 'refundPending' || p.status === 'refunded';
 
 /**
- * Payment3's statement, two groups that each end in Charged (amountPaise):
- * - Charged: the seats (quantity × unit price), the buyer fee when it's on top, then Charged.
- * - Where it goes: Back to buyer (when anything came back), Host earns (saleMoney), Orbit keeps (the fee on top less
- *   any of it refunded, the included fee and the commission it still holds, less Razorpay's fee), Razorpay's fee with
- *   its GST (once Razorpay has reported it), then Charged.
+ * Payment3's statement. The price group: the seats (quantity × unit price), the buyer fee when it's on top, then
+ * Charged; for a payment nothing was captured on (created, failed, expired) that total is "Order total" and there is
+ * no second group (`goes` null). Where it goes, captured only, ending in Charged (amountPaise):
+ * - what came back, split as Back to buyer (processed), Going back (requested or sent) and Refund failed;
+ * - Host earns (saleMoney; "cancelled" on a buyer's own cancel);
+ * - Orbit keeps: the fee on top less any of it refunded, the included fee and the commission it still holds, less
+ *   Razorpay's fee (its sub says so, or that Razorpay hasn't reported it yet);
+ * - Razorpay's fee with its GST, once Razorpay has reported it.
  * Every figure is the API's integer paise or an integer sum of them.
  */
 export function statement(d: Pick<PaymentDetail, 'payment' | 'refunds'>) {
   const p = d.payment;
+  const price = p.unitPricePaise * p.quantity;
+  const took = captured(p);
+  const charged: StatementLine[] = [
+    { label: `${p.quantity} × ${inr(p.unitPricePaise)}`, paise: price },
+    ...(p.feeIncluded ? [] : [{ label: `Buyer fee · ${pct(p.buyerFeeBps)} on top`, paise: p.buyerFeePaise }]),
+    { label: took ? 'Charged' : 'Order total', paise: p.amountPaise, total: true },
+  ];
+  if (!took) return { charged, goes: null };
+
   const back = backOf(d);
   const m = saleMoney(p, back);
   const onTop = p.amountPaise - m.price; // the buyer fee on top; 0 when it's in the price
@@ -104,20 +128,17 @@ export function statement(d: Pick<PaymentDetail, 'payment' | 'refunds'>) {
   const razorpay = p.razorpayFeePaise ?? 0; // Razorpay's fee includes its GST (razorpayTaxPaise is the GST part)
   const orbit = feeKept + m.commission - razorpay;
 
-  const charged: StatementLine[] = [
-    { label: `${p.quantity} × ${inr(p.unitPricePaise)}`, paise: m.price },
-    ...(p.feeIncluded ? [] : [{ label: `Buyer fee · ${pct(p.buyerFeeBps)} on top`, paise: p.buyerFeePaise }]),
-    { label: 'Charged', paise: p.amountPaise, total: true },
-  ];
-
   const hostLess = [m.commission ? pct(p.commissionBps) : '', m.included ? 'the fee' : '', m.undone ? `${inr(m.undone)} back` : ''].filter(Boolean);
+  const host = back.cancel ? 'Host earns · cancelled' : hostLess.length ? `Host earns · ${inr(m.price)} less ${hostLess.join(', ')}` : 'Host earns';
   const orbitFrom = [feeKept ? 'fee' : '', m.commission ? pct(p.commissionBps) : ''].filter(Boolean);
-  const orbitLabel = orbitFrom.length ? `Orbit keeps · ${orbitFrom.join(' + ')}${razorpay ? ' − Razorpay' : ''}` : razorpay ? 'Orbit keeps · less Razorpay' : 'Orbit keeps';
+  const orbitSub = p.razorpayFeePaise == null ? 'Razorpay’s fee not in yet' : razorpay ? 'After Razorpay’s fee' : undefined;
   const goes: StatementLine[] = [
-    ...(back.n ? [{ label: 'Back to buyer', paise: back.n }] : []),
-    { label: hostLess.length ? `Host earns · ${inr(m.price)} less ${hostLess.join(', ')}` : 'Host earns', paise: m.earnings },
-    { label: orbitLabel, paise: orbit },
-    ...(p.razorpayFeePaise == null ? [] : [{ label: 'Razorpay fee + GST', paise: p.razorpayFeePaise }]),
+    ...(back.processed ? [{ label: 'Back to buyer', paise: back.processed }] : []),
+    ...(back.going ? [{ label: 'Going back', paise: back.going }] : []),
+    ...(back.failed ? [{ label: 'Refund failed', sub: 'Not sent yet', paise: back.failed }] : []),
+    { label: host, paise: m.earnings },
+    { label: orbitFrom.length ? `Orbit keeps · ${orbitFrom.join(' + ')}` : 'Orbit keeps', paise: orbit, ...(orbitSub && { sub: orbitSub }) },
+    ...(p.razorpayFeePaise == null ? [] : [{ label: 'Razorpay’s fee + GST', paise: p.razorpayFeePaise }]),
     { label: 'Charged', paise: p.amountPaise, total: true },
   ];
   return { charged, goes };
@@ -126,8 +147,9 @@ export function statement(d: Pick<PaymentDetail, 'payment' | 'refunds'>) {
 /** The lines above a total, summed: a statement adds up when this equals its total. */
 export const sumLines = (lines: readonly StatementLine[]) => lines.filter((l) => !l.total).reduce((sum, l) => sum + l.paise, 0);
 
-/** Payment3's head and Details: the status tag, Charged big, when, then the facts Galaxy lists beyond the statement.
- * `can`: the viewer's pages, so Event and Host open only for holders. */
+/** Payment3's head and Details: the buyer, the status tag, the amount big, when ("· Nothing charged" when nothing was
+ * captured), then the facts Galaxy lists beyond the statement. `can`: the viewer's pages, so Event and Host open only
+ * for holders. */
 export function paymentFile(p: PaymentRow, can: { events: boolean; hosts: boolean }) {
   type L = { label: string; value: string; open?: string };
   const details: L[] = [
@@ -142,19 +164,20 @@ export function paymentFile(p: PaymentRow, can: { events: boolean; hosts: boolea
     title: p.userName ?? 'No name yet',
     tag: { text: PAYMENT_STATUS_WORDS[p.status], tone: PAYMENT_TONES[p.status] },
     big: rupees(p.amountPaise),
-    sub: when(p.createdAt),
+    sub: captured(p) ? when(p.createdAt) : `${when(p.createdAt)} · Nothing charged`,
     details,
   };
 }
 
-/** Galaxy's refunds on a payment, as lines: the amount and status, the reason and who, and when. */
+/** Galaxy's refunds on a payment, as lines: the amount, a tag with its status (failed in red), and the reason, who and
+ * when under it. */
 export const refundLines = (d: Pick<PaymentDetail, 'refunds'>) =>
   d.refunds.map((r) => ({
     id: r.id,
-    label: `${rupees(r.amountPaise)} · ${REFUND_STATUS_WORDS[r.status]}`,
+    label: rupees(r.amountPaise),
+    status: REFUND_STATUS_WORDS[r.status],
     tone: REFUND_TONES[r.status] as Tone,
-    sub: [r.reason, r.kind === 'auto' ? 'Automatic' : r.kind === 'request' ? 'Asked for' : 'Staff', r.byName].filter(Boolean).join(' · '),
-    value: when(r.createdAt),
+    sub: [r.reason, r.kind === 'auto' ? 'Automatic' : r.kind === 'request' ? 'Asked for' : 'Staff', r.byName, when(r.createdAt)].filter(Boolean).join(' · '),
   }));
 
 // ---------- Refund ----------
@@ -173,6 +196,14 @@ export function refundAmount(text: string, left: number): number | null {
   return n && n > 0 ? n : null;
 }
 
+/** The sheet's line under its title: what's left, and when the amount is all of it what the API then does too (the
+ * booking cancelled, a slot freed). While a lost answer is checked (`checking`), that says to look first. */
+export function refundLine(p: Pick<PaymentRow, 'kind' | 'bookingId'>, left: number, amount: number | null, checking = false) {
+  if (checking) return RECHECK_LINE;
+  const all = amount === left ? (p.kind === 'slot' ? ' All of it frees the slot.' : p.bookingId ? ' All of it cancels the booking.' : '') : '';
+  return `Up to ${rupees(left)} left.${all}`;
+}
+
 /** The sheet's button: "Refund ₹610.00" once the amount reads, else "Refund". */
 export const refundButton = (amount: number | null) => (amount ? `Refund ${rupees(amount)}` : 'Refund');
 
@@ -182,6 +213,17 @@ export const refundWrite = (id: string, amountPaise: number, reason: string) => 
   path: `/galaxy/money/payments/${encodeURIComponent(id)}/refund`,
   body: { amountPaise, reason },
 });
+
+export const RECHECK_LINE = 'Couldn’t confirm the refund. Check Refunds below before trying again.';
+
+/** After every refund answer the page reads the payment again (GET …/payments/:id writes no audit row), so what's left
+ * is the truth and a refund that landed restarts the sheet on it. The API has no idempotency key and commits before it
+ * calls Razorpay, so with no answer (status 0) or a server error (5xx) the refund may have gone: true keeps Refund off
+ * until that read has answered. */
+export const refundHold = (status: number) => status === 0 || status >= 500;
+
+/** Refund's wait: the API commits, then calls Razorpay (two calls, up to 15 seconds each) before it answers. */
+export const REFUND_MS = 45_000;
 
 // ---------- Bookings ----------
 
@@ -226,6 +268,16 @@ export function bookingRow(b: StaffBooking, now = Date.now()) {
   };
 }
 
+/** A row's tap: Cancel on a confirmed booking (Galaxy's only act); otherwise its payment, for holders of Payments; else
+ * nothing. */
+export function bookingTap(b: Pick<StaffBooking, 'status' | 'payment'>, staff: Staff | null | undefined): 'cancel' | { open: string } | null {
+  if (b.status === 'confirmed') return 'cancel';
+  return b.payment && hasPage(staff, 'payments') ? { open: `/money/payments/${encodeURIComponent(b.payment.id)}` } : null;
+}
+
+/** The row to draw: one cancelled here wins only while the read still says confirmed (a later read is the truth). */
+export const shownBooking = (found: StaffBooking, done: Readonly<Record<string, StaffBooking>>) => (found.status === 'confirmed' ? (done[found.id] ?? found) : found);
+
 /** Galaxy offers Cancel on a confirmed booking only; its sheet says a paid one goes back in full. */
 export const canCancel = (b: Pick<StaffBooking, 'status'>) => b.status === 'confirmed';
 export const cancelLine = (b: Pick<StaffBooking, 'payment'>) => (b.payment ? 'Refunded in full. Everyone with Bookings sees this' : 'Everyone with Bookings sees this');
@@ -236,6 +288,9 @@ export const cancelWrite = (id: string, reason: string) => ({
   path: `/galaxy/bookings/${encodeURIComponent(id)}/cancel`,
   body: { reason },
 });
+
+/** A Cancel refused as notConfirmed is already cancelled (a retry after a lost answer that went through): done. */
+export const alreadyCancelled = (e: { error: string }) => e.error === 'notConfirmed';
 
 /** The row once cancelled here, as the API leaves it (its refundPaid turns a paid payment to Refund pending), so the
  * row shows it without a second, audited, search; a pull reads the truth. */
