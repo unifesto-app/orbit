@@ -1,0 +1,204 @@
+import type { HostAgreement, HostEventMoney, HostMoney, HostPayout, HostStats, Paper } from "@orbit/contract";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  agreementRows, agreementView, bankForm, blocks, byEvent, hero, olderWords, payouts, plans, signedLine, signStep, split, statement, weekly,
+} from "./money.ts";
+
+// India time, as an instant. Now is Wed 23 Dec, noon.
+const ist = (s: string) => Date.parse(`${s}:00+05:30`);
+const iso = (s: string) => new Date(ist(s)).toISOString();
+const NOW = ist("2026-12-23T12:00");
+
+const ev = (o: Partial<HostEventMoney>): HostEventMoney => ({
+  eventId: "e1", eventTitle: "Late Night Laughs", hostId: "h1", hostName: "Punchline", salesPaise: 0, commissionPaise: 0, includedPaise: 0,
+  refundedPaise: 0, earningsPaise: 0, paidOutPaise: 0, requestedPaise: 0, availablePaise: 0, endsAt: iso("2026-12-18T23:00"),
+  opensAt: iso("2026-12-21T23:00"), ...o,
+});
+const po = (o: Partial<HostPayout>): HostPayout => ({
+  id: "o1", eventId: "e1", eventTitle: "Late Night Laughs", amountPaise: 100, status: "paid", utr: "334512908761", reason: null,
+  askedAt: iso("2026-11-28T10:00"), at: iso("2026-12-01T10:00"), ...o,
+});
+const verified = { kind: "bank" as const, bankName: "HDFC Bank", last4: "4821", holder: "Punchline Comedy LLP", state: "verified" as const, reason: null, until: null };
+const money = (o: Partial<HostMoney>): HostMoney => ({
+  plan: "5+0", feeIncluded: false, readyPaise: 0, venue: null, payouts: [], account: verified, events: [], ...o,
+});
+const signedAg: HostAgreement = { current: true, owner: true, version: 1, signed: { version: 1, signedAt: iso("2026-12-11T16:22") }, paper: null };
+const paper = { id: "p1" } as Paper;
+
+// Late Night Laughs ready, Open Mic Night opening, Roast Battle paid.
+const full = money({
+  readyPaise: 1_106_300,
+  events: [
+    ev({ salesPaise: 1_200_000, refundedPaise: 93_700, earningsPaise: 1_106_300, availablePaise: 1_106_300 }),
+    ev({ eventId: "e2", eventTitle: "Open Mic Night", salesPaise: 1_000_000, commissionPaise: 20_000, earningsPaise: 980_000, availablePaise: 980_000, endsAt: iso("2026-12-23T23:00"), opensAt: iso("2026-12-26T23:00") }),
+    ev({ eventId: "e3", eventTitle: "Roast Battle", salesPaise: 4_391_200, earningsPaise: 4_391_200, paidOutPaise: 4_391_200, endsAt: iso("2026-11-14T23:00"), opensAt: iso("2026-11-17T23:00") }),
+  ],
+  payouts: [po({ eventId: "e3", eventTitle: "Roast Battle", amountPaise: 4_391_200, at: iso("2026-11-17T10:00") })],
+});
+
+test("split: the parts sum to the earnings; a part at 0 is out; Opens after each event never below 0", () => {
+  const s = split(full);
+  assert.equal(s.earnings, "₹64,775");
+  assert.deepEqual(s.parts.map((p) => [p.key, p.amount]), [["bank", "₹43,912"], ["ready", "₹11,063"], ["later", "₹9,800"]]);
+  assert.equal(s.parts.reduce((t, p) => t + p.paise, 0), 6_477_500);
+  assert.equal(s.label, "₹43,912 in your bank, ₹11,063 ready to ask, ₹9,800 opens after each event");
+  const over = split(money({ readyPaise: 500, events: [ev({ earningsPaise: 300, availablePaise: 300 })] }));
+  assert.deepEqual(over.parts.map((p) => p.key), ["ready"]);
+});
+
+test("statement: sales less the minus rows is the earnings; earnings less paid out is available", () => {
+  const l = statement(full);
+  const v = (label: string) => l.find((x) => x.label === label);
+  assert.deepEqual(l.map((x) => x.label), ["Ticket sales", "Commission", "Refunded", "Your earnings", "Paid out", "Available"]);
+  assert.equal(v("Ticket sales")!.value, "₹65,912");
+  assert.equal(v("Commission")!.value, "−₹200");
+  assert.equal(v("Commission")!.note, "You’re on 5% from buyers, 0% from you");
+  assert.equal(v("Refunded")!.value, "−₹937");
+  assert.equal(v("Your earnings")!.value, "₹64,775"); // 65,912 − 200 − 937
+  assert.equal(v("Paid out")!.note, "1 payout to HDFC Bank ••4821");
+  assert.equal(v("Available")!.value, "₹20,863"); // 64,775 − 43,912
+  assert.equal(v("Available")!.note, "₹11,063 ready, ₹9,800 opens after each event");
+  const inc = statement(money({ feeIncluded: true }));
+  assert.equal(inc.find((x) => x.label === "Buyer fee you included")!.value, "−₹0");
+  assert.equal(inc.find((x) => x.label === "Paid out")!.note, undefined);
+  assert.equal(inc.find((x) => x.label === "Available")!.note, undefined);
+});
+
+test("blocks: bank first, then the agreement", () => {
+  const titles = (m: HostMoney, ag: HostAgreement) => blocks(m, ag, "h1").map((b) => `${b.title} / ${b.line} / ${b.act?.label ?? ""}`);
+  assert.deepEqual(titles(money({ account: null }), signedAg), ["Add where you get paid / Orbit checks it within 72 hours, then you can ask. / Add bank account"]);
+  assert.deepEqual(titles(money({ account: { ...verified, state: "checking", until: iso("2026-12-14T10:00") } }), signedAg), [
+    "Your bank account is being checked / HDFC Bank ••4821. You can ask once it’s verified, by Mon 14 Dec. / ",
+  ]);
+  assert.deepEqual(titles(money({ account: { ...verified, state: "rejected", reason: "The name doesn't match." } }), signedAg), [
+    "Your bank account wasn’t accepted / The name doesn't match. / Replace",
+  ]);
+  const unsigned = { ...signedAg, current: false, signed: null, paper };
+  assert.deepEqual(titles(money({}), unsigned), ["Sign Orbit’s host agreement / Payouts wait till you do. / Read and sign"]);
+  assert.deepEqual(titles(money({}), { ...unsigned, owner: false, paper: null }), ["Orbit’s host agreement isn’t signed yet / Payouts wait till the owner signs it. / Read it"]);
+  assert.deepEqual(blocks(money({ account: null }), unsigned, "h1").map((b) => b.act), [{ label: "Add bank account", bank: true }, { label: "Read and sign", href: "/h1/money/agreement" }]);
+  assert.deepEqual(blocks(money({}), signedAg, "h1"), []);
+});
+
+test("hero: ready, asked, nothing with and without a next opening", () => {
+  const r = hero(full, false, NOW);
+  assert.equal(r.amount, "₹11,063");
+  assert.equal(r.line, "Ready to ask, to HDFC Bank ••4821");
+  assert.deepEqual(r.ask, {
+    amountPaise: 1_106_300,
+    title: "Ask for ₹11,063 to HDFC Bank ••4821?",
+    from: "All of Late Night Laughs, Fri 18 Dec. Orbit pays by bank transfer and sends you the UTR.",
+  });
+  assert.equal(hero(full, true, NOW).ask, null);
+  const two = money({ readyPaise: 300, events: [ev({ availablePaise: 100 }), ev({ eventId: "e2", availablePaise: 200 })] });
+  assert.equal(hero(two, false, NOW).ask!.from, "From 2 events. Orbit pays by bank transfer and sends you the UTR.");
+  assert.equal(hero(money({ account: null, readyPaise: 300 }), true, NOW).line, "Ready to ask");
+
+  const asked = (askedAt: string) =>
+    hero(money({ payouts: [po({ status: "requested", amountPaise: 500, askedAt }), po({ id: "o2", status: "requested", amountPaise: 700, askedAt })] }), false, NOW);
+  assert.deepEqual([asked(iso("2026-12-23T09:00")).amount, asked(iso("2026-12-23T09:00")).line], ["₹12", "Asked today, on its way to HDFC Bank ••4821"]);
+  assert.equal(asked(iso("2026-12-07T09:00")).line, "Asked Mon 7 Dec, on its way to HDFC Bank ••4821");
+
+  assert.deepEqual(hero(money({}), false, NOW), { amount: "₹0", line: "Nothing to ask yet", ask: null });
+  const later = money({ events: [ev({ availablePaise: 100, opensAt: iso("2026-12-28T10:00") }), ev({ availablePaise: 100, opensAt: iso("2026-12-26T10:00") })] });
+  assert.equal(hero(later, false, NOW).line, "Nothing to ask yet · next opens Sat 26 Dec");
+});
+
+test("byEvent: each state, in order; Show older's words", () => {
+  const m = money({
+    events: [
+      ev({ eventId: "bank", eventTitle: "Roast Battle", earningsPaise: 4_391_200, paidOutPaise: 4_391_200 }),
+      ev({ eventId: "later2", eventTitle: "Year-end Roast", earningsPaise: 100, availablePaise: 100, endsAt: iso("2026-12-26T23:00"), opensAt: iso("2026-12-29T23:00") }),
+      ev({ eventId: "later1", eventTitle: "Open Mic Night", earningsPaise: 926_900, availablePaise: 926_900, endsAt: iso("2026-12-23T23:00"), opensAt: iso("2026-12-26T23:00") }),
+      ev({ eventId: "asked", eventTitle: "Open Mic", earningsPaise: 100, requestedPaise: 100 }),
+      ev({ eventId: "ready", earningsPaise: 1_106_300, availablePaise: 1_106_300 }),
+      ev({ eventId: "none", eventTitle: "Free Jam", earningsPaise: 0, paidOutPaise: 0 }),
+      ev({ eventId: "zero", eventTitle: "Refunded", earningsPaise: 0, paidOutPaise: 0, requestedPaise: 0, salesPaise: 100, refundedPaise: 100 }),
+    ],
+    payouts: [
+      po({ eventId: "bank", at: iso("2026-12-01T10:00") }),
+      po({ eventId: "asked", status: "requested", askedAt: iso("2026-12-07T10:00") }),
+    ],
+  });
+  assert.deepEqual(byEvent(m, NOW).map((r) => `${r.title} · ${r.when} · ${r.earned} · ${r.state} · ${r.sw}`), [
+    "Late Night Laughs · Fri 18 Dec · ₹11,063 · Ready to ask · ready",
+    "Open Mic · Fri 18 Dec · ₹1 · Asked Mon 7 Dec · asked",
+    "Open Mic Night · Tonight · ₹9,269 · Opens Sat 26 Dec · later",
+    "Year-end Roast · Sat 26 Dec · ₹1 · Opens Tue 29 Dec · later",
+    "Roast Battle · Fri 18 Dec · ₹43,912 · In your bank, Tue 1 Dec · bank",
+  ]);
+  const left = money({ events: [ev({ earningsPaise: 100, paidOutPaise: 0, availablePaise: 0, opensAt: iso("2026-12-01T10:00") })] });
+  assert.deepEqual(byEvent(left, NOW).map((r) => [r.state, r.sw]), [["Nothing to pay out", null]]);
+  assert.equal(olderWords([{ sw: "bank" }, { sw: "bank" }]), "Show 2 older, all paid");
+  assert.equal(olderWords([{ sw: "bank" }, { sw: null }]), "Show 2 older");
+  assert.equal(olderWords([]), "");
+});
+
+test("payouts: one ask's payouts are one row; each state's words", () => {
+  const m = money({
+    payouts: [
+      po({ id: "a", eventTitle: "Roast Battle", amountPaise: 4_391_200, askedAt: iso("2026-11-15T10:00"), at: iso("2026-11-17T10:00"), utr: "331560047392" }),
+      po({ id: "b", eventTitle: "Open Mic Night", amountPaise: 897_000, askedAt: iso("2026-11-15T10:00"), at: iso("2026-11-17T10:00"), utr: "331560047392" }),
+      po({ id: "c", status: "requested", amountPaise: 1_106_300, askedAt: iso("2026-12-23T09:00"), utr: null }),
+      po({ id: "d", status: "cancelled", amountPaise: 500, askedAt: iso("2026-11-20T10:00"), at: iso("2026-12-01T10:00"), reason: "Account closed", utr: null }),
+    ],
+  });
+  assert.deepEqual(payouts(m, NOW).map((p) => [p.amount, p.from, p.state, p.sub, p.sw]), [
+    ["₹11,063", "Late Night Laughs", "Asked today, on its way to HDFC Bank ••4821", "UTR once it’s sent", "asked"],
+    ["₹5", "Late Night Laughs", "Cancelled Tue 1 Dec", "Account closed", null],
+    ["₹52,882", "Roast Battle and Open Mic Night", "Sent Tue 17 Nov to HDFC Bank ••4821", "UTR 331560047392", "bank"],
+  ]);
+});
+
+test("plans: worked from FEE_PLANS", () => {
+  assert.deepEqual(plans("5+0"), [
+    { id: "3+2", label: "3% from buyers, 2% from you", note: "On ₹1,200: buyers pay ₹1,236, you keep ₹1,176", mine: false },
+    { id: "5+0", label: "5% from buyers, 0% from you", note: "On ₹1,200: buyers pay ₹1,260, you keep ₹1,200", mine: true },
+  ]);
+});
+
+test("weekly: the last 8 weeks, left out when all 0", () => {
+  const weeks = Array.from({ length: 12 }, (_, i) => ({ from: `2026-10-${String(i + 1).padStart(2, "0")}`, earningsPaise: i < 4 ? 0 : 100 }));
+  const stats = { weeks } as HostStats;
+  const w = weekly(stats)!;
+  assert.equal(w.first, "Week of 5 Oct");
+  assert.equal(w.mid, "9 Oct");
+  assert.equal(w.label, "Earned a week over the last 8 weeks, ₹8 in all");
+  assert.equal(w.bars.split("M").length - 1, 8);
+  assert.equal(weekly({ weeks: weeks.map((x) => ({ ...x, earningsPaise: 0 })) } as HostStats), null);
+});
+
+test("bankForm: the first problem, then the submit pill's words", () => {
+  const f = { holder: "Punchline Comedy LLP", account: "9180 2004 5671234", again: "918020045671234", ifsc: "hdfc0001234", upi: "" };
+  const says = (o: Partial<typeof f>, kind: "bank" | "upi" = "bank") => bankForm(kind, { ...f, ...o }, false).says;
+  assert.equal(says({ holder: " P " }), "Add the name the bank has.");
+  assert.equal(says({ account: "12345" }), "An account number is 9 to 18 digits.");
+  assert.equal(says({ again: "918020045671235" }), "The two account numbers don’t match.");
+  assert.equal(says({ ifsc: "HDFC123" }), "An IFSC is 11 characters, like HDFC0001234.");
+  assert.equal(says({ upi: "punchline" }, "upi"), "A UPI ID reads like name@bank.");
+  const ok = bankForm("bank", f, false);
+  assert.deepEqual([ok.ok, ok.warn, ok.says, ok.bank, ok.label], [true, false, "Orbit checks it within 72 hours, and payouts wait till then. Every Admin gets an email.", "HDFC Bank", "Add HDFC ••1234"]);
+  assert.deepEqual(ok.input, { holder: "Punchline Comedy LLP", account: "918020045671234", ifsc: "HDFC0001234" });
+  assert.equal(bankForm("bank", f, true).label, "Replace with HDFC ••1234");
+  assert.deepEqual([bankForm("bank", { ...f, again: "" }, true).ok, bankForm("bank", { ...f, again: "" }, true).label], [false, "Replace"]);
+  const upi = bankForm("upi", { ...f, holder: "", upi: " punchline@okaxis " }, false);
+  assert.deepEqual([upi.ok, upi.label, upi.input], [true, "Add UPI · okaxis", { upi: "punchline@okaxis" }]);
+  assert.equal(bankForm("upi", { ...f, upi: "" }, false).ok, false);
+});
+
+test("the agreement: owner or not, current or not, code sent or not", () => {
+  const open = { current: false, owner: true, version: 1, signed: null, paper };
+  assert.equal(agreementView(open), "sign");
+  assert.deepEqual(agreementRows(open, "Punchline", null), [["Signing as", "Owner, Punchline"]]);
+  assert.equal(agreementView({ ...open, owner: false, paper: null }), "waiting");
+  assert.deepEqual(agreementRows({ ...open, owner: false, paper: null }, "Punchline", null), []);
+  assert.equal(agreementView(signedAg), "signed");
+  assert.deepEqual(agreementRows(signedAg, "Punchline", "Sana Rao"), [["Signed by", "Sana Rao, Owner"], ["On", "Fri 11 Dec, 4:22 PM"]]);
+  assert.deepEqual(agreementRows({ ...signedAg, owner: false }, "Punchline", null), [["On", "Fri 11 Dec, 4:22 PM"]]);
+  assert.equal(signedLine(signedAg), "Signed version 1 on Fri 11 Dec.");
+  assert.deepEqual(signStep("S", "", false), { label: "Get the code", ready: false });
+  assert.deepEqual(signStep("Sana Rao", "", false), { label: "Get the code", ready: true });
+  assert.deepEqual(signStep("Sana Rao", "48291", true), { label: "Sign", ready: false });
+  assert.deepEqual(signStep("Sana Rao", "482913", true), { label: "Sign", ready: true });
+});

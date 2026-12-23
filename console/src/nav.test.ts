@@ -25,8 +25,8 @@ const crew = team({ hostId: "j1", eventRoles: { e1: "crew" } });
 const nav = (t: Team | null) => navFor(t).map((i) => `${i.label} ${i.href}`);
 
 test("navFor: built pages only, a host's first page under its id", () => {
-  assert.deepEqual(nav(admin), ["Home /h1", "Events /h1/events", "Inbox /inbox"]);
-  assert.deepEqual(nav(team({ owner: true })), ["Home /h1", "Events /h1/events", "Inbox /inbox"]);
+  assert.deepEqual(nav(admin), ["Home /h1", "Events /h1/events", "Money /h1/money", "Inbox /inbox"]);
+  assert.deepEqual(nav(team({ owner: true })), ["Home /h1", "Events /h1/events", "Money /h1/money", "Inbox /inbox"]);
   assert.deepEqual(nav(venue), ["Today /v1", "Inbox /inbox"]);
   assert.deepEqual(nav(desk), ["Today /v1", "Inbox /inbox"]);
   assert.deepEqual(nav(lead), ["Home /j1", "Inbox /inbox"]);
@@ -38,8 +38,10 @@ test("navFor: built pages only, a host's first page under its id", () => {
 });
 
 test("isActive: Home only at its own address, Inbox under its own", () => {
-  const [home, events, inbox] = navFor(admin);
+  const [home, events, money, inbox] = navFor(admin);
   assert.equal(isActive(events, "/h1/events"), true);
+  assert.equal(isActive(money, "/h1/money/agreement"), true);
+  assert.equal(isActive(events, "/h1/money"), false);
   assert.equal(isActive(home, "/h1/events"), false);
   assert.equal(isActive(home, "/h1"), true);
   assert.equal(isActive(home, "/h1/events"), false);

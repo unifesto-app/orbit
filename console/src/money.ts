@@ -1,0 +1,305 @@
+// Console Money's words and numbers (WEB20, plan F42 B43; docs/context/web20-console-money.md, boards Money.dc.html,
+// MoneyNoBank, MoneyChecking, MoneySign, Agreement.dc.html, Takes 6, 12, 17 and 19): worked out here so they can be
+// tested without a browser. The pages read; these only shape.
+import {
+  bankName, FEE_PLANS, type FeePlan, feeTerms, type HostAgreement, type HostEventMoney, type HostMoney, type HostPayout, type HostStats,
+  indiaDay, type PayoutAccount,
+} from "@orbit/contract";
+import { count, istDay, readyEvents, rupees, when } from "./home.ts";
+
+// ---------- Small words ----------
+export const accountLine = (a: PayoutAccount) => `${a.bankName} ••${a.last4}`;
+const to = (a: PayoutAccount | null) => (a ? ` to ${accountLine(a)}` : "");
+const sum = <T>(xs: readonly T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0);
+// "Asked today" or "Asked Mon 7 Dec", India days.
+const asked = (at: string, now: number) => `Asked ${istDay(Date.parse(at)) === istDay(now) ? "today" : indiaDay(at)}`;
+const minus = (paise: number) => `−${rupees(paise)}`;
+// "A", "A and B", "A, B and C".
+const and = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+
+// ---------- What stops an ask (Take 12), bank first, then the agreement ----------
+export type Block = { title: string; line: string; act: { label: string; bank: true } | { label: string; href: string } | null };
+
+export function blocks(m: HostMoney, ag: HostAgreement, host: string): Block[] {
+  const out: Block[] = [];
+  const a = m.account;
+  if (!a) out.push({ title: "Add where you get paid", line: "Orbit checks it within 72 hours, then you can ask.", act: { label: "Add bank account", bank: true } });
+  else if (a.state === "checking")
+    out.push({
+      title: "Your bank account is being checked",
+      line: `${accountLine(a)}. You can ask once it’s verified${a.until ? `, by ${indiaDay(a.until)}` : ""}.`,
+      act: null,
+    });
+  else if (a.state === "rejected") out.push({ title: "Your bank account wasn’t accepted", line: a.reason ?? "", act: { label: "Replace", bank: true } });
+  if (!ag.current) {
+    const href = `/${host}/money/agreement`;
+    out.push(
+      ag.owner
+        ? { title: "Sign Orbit’s host agreement", line: "Payouts wait till you do.", act: { label: "Read and sign", href } }
+        : { title: "Orbit’s host agreement isn’t signed yet", line: "Payouts wait till the owner signs it.", act: { label: "Read it", href } },
+    );
+  }
+  return out;
+}
+
+// ---------- The hero ----------
+export type Hero = { amount: string; line: string; ask: { amountPaise: number; title: string; from: string } | null };
+
+// `ask`: the confirm's words when Request payout can show (money ready, nothing blocking).
+export function hero(m: HostMoney, blocked: boolean, now: number): Hero {
+  const ready = m.readyPaise ?? 0;
+  if (ready > 0) {
+    const from = readyEvents(m, now);
+    const which =
+      from.length === 1 ? `All of ${from[0].eventTitle}${from[0].endsAt ? `, ${indiaDay(from[0].endsAt)}` : ""}.` : from.length > 1 ? `From ${count(from.length)} events.` : "";
+    return {
+      amount: rupees(ready),
+      line: `Ready to ask${m.account ? `,${to(m.account)}` : ""}`,
+      ask:
+        blocked || !m.account
+          ? null
+          : { amountPaise: ready, title: `Ask for ${rupees(ready)}${to(m.account)}?`, from: [which, "Orbit pays by bank transfer and sends you the UTR."].filter(Boolean).join(" ") },
+    };
+  }
+  const open = m.payouts.filter((p) => p.status === "requested");
+  if (open.length > 0) {
+    const latest = open.reduce((a, b) => (Date.parse(b.askedAt) > Date.parse(a.askedAt) ? b : a));
+    return { amount: rupees(sum(open, (p) => p.amountPaise)), line: `${asked(latest.askedAt, now)}, on its way${to(m.account)}`, ask: null };
+  }
+  const next = m.events
+    .filter((e) => e.availablePaise > 0 && e.opensAt && Date.parse(e.opensAt) > now)
+    .map((e) => e.opensAt!)
+    .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+  return { amount: rupees(0), line: `Nothing to ask yet${next ? ` · next opens ${indiaDay(next)}` : ""}`, ask: null };
+}
+
+// ---------- Where your money is ----------
+export type Swatch = "bank" | "asked" | "ready" | "later";
+export type Part = { key: Swatch; paise: number; amount: string; label: string };
+
+export function split(m: HostMoney) {
+  const earnings = sum(m.events, (e) => e.earningsPaise);
+  const bank = sum(m.events, (e) => e.paidOutPaise);
+  const askedP = sum(m.events, (e) => e.requestedPaise);
+  const ready = m.readyPaise ?? 0;
+  const parts: Part[] = (
+    [
+      ["bank", bank, "In your bank"],
+      ["asked", askedP, "Asked, on its way"],
+      ["ready", ready, "Ready to ask"],
+      ["later", Math.max(0, earnings - bank - askedP - ready), "Opens after each event"],
+    ] as const
+  )
+    .filter(([, paise]) => paise > 0)
+    .map(([key, paise, label]) => ({ key, paise, amount: rupees(paise), label }));
+  return { earnings: rupees(earnings), parts, label: parts.map((p) => `${p.amount} ${p.label.toLowerCase()}`).join(", ") };
+}
+
+// ---------- By event ----------
+export type EventLine = { id: string; title: string; when: string; earned: string; state: string; sw: Swatch | null };
+export const EVENTS_SHOWN = 10;
+
+const latestOf = (ps: HostPayout[], at: (p: HostPayout) => string) =>
+  ps.reduce<HostPayout | null>((a, b) => (!a || Date.parse(at(b)) > Date.parse(at(a)) ? b : a), null);
+
+export function byEvent(m: HostMoney, now: number): EventLine[] {
+  const rows = m.events
+    .filter((e) => e.earningsPaise > 0 || e.paidOutPaise > 0 || e.requestedPaise > 0)
+    .map((e: HostEventMoney) => {
+      const mine = m.payouts.filter((p) => p.eventId === e.eventId);
+      const opens = e.opensAt ? Date.parse(e.opensAt) : null;
+      let state = "Nothing to pay out";
+      let sw: Swatch | null = null;
+      let rank = 4;
+      let key = -(e.endsAt ? Date.parse(e.endsAt) : 0);
+      if (e.requestedPaise > 0) {
+        const p = latestOf(mine.filter((p) => p.status === "requested"), (p) => p.askedAt);
+        [state, sw, rank] = [p ? asked(p.askedAt, now) : "Asked", "asked", 1];
+      } else if (e.availablePaise > 0 && (opens === null || opens <= now)) [state, sw, rank] = ["Ready to ask", "ready", 0];
+      else if (opens !== null && opens > now) [state, sw, rank, key] = [`Opens ${indiaDay(e.opensAt!)}`, "later", 2, opens];
+      else if (e.paidOutPaise > 0) {
+        const p = latestOf(mine.filter((p) => p.status === "paid"), (p) => p.at);
+        [state, sw, rank, key] = [p ? `In your bank, ${indiaDay(p.at)}` : "In your bank", "bank", 3, p ? -Date.parse(p.at) : key];
+      }
+      const end = e.endsAt;
+      const whenWord = end ? (istDay(Date.parse(end)) === istDay(now) ? "Tonight" : indiaDay(end)) : "";
+      return { row: { id: e.eventId, title: e.eventTitle, when: whenWord, earned: rupees(e.earningsPaise), state, sw }, rank, key };
+    });
+  return rows.sort((a, b) => a.rank - b.rank || a.key - b.key).map((r) => r.row);
+}
+
+// Show older's words for what's under the first `shown`: "Show 19 older, all paid" when every one is in the bank.
+export function olderWords(rest: { sw: Swatch | null }[], allPaid = rest.every((r) => r.sw === "bank")) {
+  return rest.length ? `Show ${count(rest.length)} older${allPaid ? ", all paid" : ""}` : "";
+}
+
+// ---------- Payouts ----------
+export type PayoutLine = { id: string; amount: string; from: string; state: string; sub: string; sw: Swatch | null };
+export const PAYOUTS_SHOWN = 4;
+
+// Newest first; the payouts of one ask (B8: one per event it took from) as one row. A paid ask whose parts went in
+// different transfers keeps a row per UTR, so no UTR is hidden.
+export function payouts(m: HostMoney, now: number): PayoutLine[] {
+  const groups = new Map<string, HostPayout[]>();
+  for (const p of [...m.payouts].sort((a, b) => Date.parse(b.askedAt) - Date.parse(a.askedAt))) {
+    const k = `${p.askedAt}|${p.status}|${p.status === "paid" ? p.utr : ""}`;
+    groups.set(k, [...(groups.get(k) ?? []), p]);
+  }
+  return [...groups.values()].map((ps) => {
+    const p = ps[0];
+    const titles = [...new Set(ps.map((x) => x.eventTitle).filter((t): t is string => !!t))];
+    const [state, sub, sw]: [string, string, Swatch | null] =
+      p.status === "requested"
+        ? [`${asked(p.askedAt, now)}, on its way${to(m.account)}`, "UTR once it’s sent", "asked"]
+        : p.status === "paid"
+          ? [`Sent ${indiaDay(p.at)}${to(m.account)}`, p.utr ? `UTR ${p.utr}` : "", "bank"]
+          : [`Cancelled ${indiaDay(p.at)}`, p.reason ?? "", null];
+    return { id: p.id, amount: rupees(sum(ps, (x) => x.amountPaise)), from: and(titles), state, sub, sw };
+  });
+}
+
+// ---------- Earned a week ----------
+// The last 8 of stats.weeks, oldest first, as bars in a 600 × 150 box (the board's); null when every week is 0.
+export function weekly(stats: HostStats) {
+  const weeks = stats.weeks.slice(-8);
+  if (weeks.every((w) => w.earningsPaise <= 0)) return null;
+  const hi = Math.max(...weeks.map((w) => w.earningsPaise));
+  const bars = weeks
+    .map((w, i) => {
+      const h = (Math.max(0, w.earningsPaise) / hi) * 140;
+      return `M${i * 75 + 14},${(150 - h).toFixed(1)}h47v${h.toFixed(1)}h-47Z`;
+    })
+    .join(" ");
+  const dayMonth = (d: string) => indiaDay(`${d}T12:00:00Z`).split(" ").slice(1).join(" "); // "19 Oct"
+  return {
+    bars,
+    first: `Week of ${dayMonth(weeks[0].from)}`,
+    mid: dayMonth(weeks[Math.floor(weeks.length / 2)].from),
+    label: `Earned a week over the last ${weeks.length} weeks, ${rupees(sum(weeks, (w) => w.earningsPaise))} in all`,
+  };
+}
+
+// ---------- How it adds up ----------
+export type Line = { label: string; value: string; note?: string; minus?: true; total?: true };
+
+// "5% from buyers, 0% from you", from the plan's own numbers.
+export const planLabel = (plan: FeePlan) => {
+  const t = feeTerms(120_000, 1, plan, false);
+  return `${t.buyerFeeBps / 100}% from buyers, ${t.commissionBps / 100}% from you`;
+};
+
+export function statement(m: HostMoney): Line[] {
+  const e = m.events;
+  const earnings = sum(e, (x) => x.earningsPaise);
+  const paidOut = sum(e, (x) => x.paidOutPaise);
+  const included = sum(e, (x) => x.includedPaise);
+  const paid = m.payouts.filter((p) => p.status === "paid").length;
+  const { parts } = split(m);
+  const part = (k: Swatch) => parts.find((p) => p.key === k)?.amount;
+  const left = [
+    part("asked") && `${part("asked")} asked`,
+    part("ready") && `${part("ready")} ready`,
+    part("later") && `${part("later")} opens after each event`,
+  ].filter(Boolean);
+  const lines: (Line | false)[] = [
+    { label: "Ticket sales", value: rupees(sum(e, (x) => x.salesPaise)) },
+    { label: "Commission", value: minus(sum(e, (x) => x.commissionPaise)), note: `You’re on ${planLabel(m.plan)}`, minus: true },
+    (included > 0 || m.feeIncluded) && { label: "Buyer fee you included", value: minus(included), minus: true },
+    { label: "Refunded", value: minus(sum(e, (x) => x.refundedPaise)), minus: true },
+    { label: "Your earnings", value: rupees(earnings), total: true },
+    {
+      label: "Paid out",
+      value: minus(paidOut),
+      minus: true,
+      ...(paid > 0 ? { note: `${count(paid)} payout${paid === 1 ? "" : "s"}${to(m.account)}` } : {}),
+    },
+    { label: "Available", value: rupees(earnings - paidOut), total: true, ...(left.length > 0 ? { note: left.join(", ") } : {}) },
+  ];
+  return lines.filter((l): l is Line => !!l);
+}
+
+// ---------- Where you get paid ----------
+export function accountRow(a: PayoutAccount | null) {
+  if (!a) return { line: "Not added yet", state: "A bank account or UPI ID", act: "Add" };
+  const state =
+    a.state === "verified"
+      ? `Verified · ${a.holder}`
+      : a.state === "checking"
+        ? `Checking${a.until ? `, by ${indiaDay(a.until)}` : ""} · ${a.holder}`
+        : `Not accepted${a.reason ? ` · ${a.reason}` : ""}`;
+  return { line: accountLine(a), state, act: "Replace" };
+}
+
+// ---------- Fee plan ----------
+export function plans(mine: FeePlan) {
+  return (Object.keys(FEE_PLANS) as FeePlan[]).map((id) => {
+    const t = feeTerms(120_000, 1, id, false);
+    return {
+      id,
+      label: planLabel(id),
+      note: `On ${rupees(t.pricePaise)}: buyers pay ${rupees(t.amountPaise)}, you keep ${rupees(t.pricePaise - t.commissionPaise)}`,
+      mine: id === mine,
+    };
+  });
+}
+
+// ---------- The bank form (Event Partner's Bank.dc.html) ----------
+export type BankKind = "bank" | "upi";
+export type BankFields = { holder: string; account: string; again: string; ifsc: string; upi: string };
+const UPI = /^[\w.-]{2,}@[a-z0-9]{2,}$/i;
+export const BANK_OK = "Orbit checks it within 72 hours, and payouts wait till then. Every Admin gets an email.";
+
+// The first problem (an empty field isn't one yet), the Bank row, the submit pill's words, and SetPayoutAccount's shape.
+export function bankForm(kind: BankKind, f: BankFields, replacing: boolean) {
+  const account = f.account.replace(/\s/g, "");
+  const again = f.again.replace(/\s/g, "");
+  const ifsc = f.ifsc.replace(/\s/g, "").toUpperCase();
+  const upi = f.upi.trim();
+  const holder = f.holder.trim();
+  const ifscOk = /^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc);
+  const problem =
+    kind === "upi"
+      ? upi && !UPI.test(upi)
+        ? "A UPI ID reads like name@bank."
+        : ""
+      : holder.length < 2
+        ? "Add the name the bank has."
+        : account && !/^\d{9,18}$/.test(account)
+          ? "An account number is 9 to 18 digits."
+          : again && again !== account
+            ? "The two account numbers don’t match."
+            : ifsc && !ifscOk
+              ? "An IFSC is 11 characters, like HDFC0001234."
+              : "";
+  const ok = !problem && (kind === "upi" ? !!upi : !!(account && again && ifscOk));
+  const target = kind === "upi" ? `UPI · ${upi.split("@")[1] ?? ""}` : `${bankName(ifsc).replace(" Bank", "")} ••${account.slice(-4)}`;
+  return {
+    ok,
+    says: problem || BANK_OK,
+    warn: !!problem,
+    bank: ifscOk ? bankName(ifsc) : null,
+    label: ok ? (replacing ? `Replace with ${target}` : `Add ${target}`) : replacing ? "Replace" : "Add",
+    input: kind === "upi" ? { upi, ...(holder ? { holder } : {}) } : { holder, account, ifsc },
+  };
+}
+
+// ---------- The host agreement ----------
+// sign: the owner, with a paper to sign. waiting: not current, someone else signs (or nothing to sign yet). signed: current.
+export type AgreementView = "sign" | "waiting" | "signed";
+export const agreementView = (ag: HostAgreement): AgreementView => (ag.current ? "signed" : ag.owner && ag.paper ? "sign" : "waiting");
+
+// The aside's rows: "Signed by" (the owner only, with the signed paper's name) and "On"; "Signing as" while signing.
+export function agreementRows(ag: HostAgreement, hostName: string, typedName: string | null): [string, string][] {
+  const view = agreementView(ag);
+  if (view === "sign") return [["Signing as", `Owner, ${hostName}`]];
+  if (view === "signed" && ag.signed)
+    return [...(ag.owner && typedName ? [["Signed by", `${typedName}, Owner`] as [string, string]] : []), ["On", when(ag.signed.signedAt)]];
+  return [];
+}
+
+// The article with no paper to read: the signed version and its day, or nothing.
+export const signedLine = (ag: HostAgreement) => (ag.signed ? `Signed version ${ag.signed.version} on ${indiaDay(ag.signed.signedAt)}.` : "");
+
+// The sign pill: Get the code once the name has 2 characters; Sign once the code has 6 digits.
+export const signStep = (name: string, code: string, sent: boolean) =>
+  sent ? { label: "Sign", ready: /^\d{6}$/.test(code) } : { label: "Get the code", ready: name.trim().length >= 2 };

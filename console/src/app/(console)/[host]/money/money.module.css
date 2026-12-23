@@ -1,0 +1,522 @@
+/* Console Money (WEB20), from Money.dc.html (Takes 6, 12), Agreement.dc.html (Takes 17, 19) and Event Partner's
+   Bank.dc.html. Colours are --orbit-* only; the glass pills, the columns, the card and the h2 are Home's (home.module.css). */
+
+/* ── The hero and what stops an ask ── */
+.top {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 24px;
+}
+
+.figure {
+  flex-grow: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.heroLine {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--orbit-text-2);
+}
+
+/* Tag and class, so these win over Home's .btn whatever order the two modules load in. */
+button.huge {
+  height: 52px;
+  padding: 0 26px;
+  border-radius: 26px;
+  font-size: 16px;
+}
+
+.block,
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.amber {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  flex-shrink: 0;
+  background: var(--orbit-warn);
+}
+
+.amberTop {
+  align-self: flex-start;
+  margin-top: 7px;
+}
+
+.blockText {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+.blockText p + p {
+  margin-top: 2px;
+}
+
+.blockTitle {
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.confirmText {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Where your money is ── */
+.mid {
+  font-size: 32px;
+  line-height: 36px;
+}
+
+.bar {
+  height: 12px;
+  display: flex;
+  gap: 3px;
+}
+
+.part {
+  flex: 0 1 0;
+  min-width: 3px;
+  box-sizing: border-box;
+  border-radius: 4px;
+}
+
+.legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 16px 20px;
+}
+
+.key {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.key .sw {
+  margin-top: 6px;
+}
+
+.keyText {
+  display: flex;
+  flex-direction: column;
+}
+
+.strong {
+  font-size: 15px;
+  line-height: 22px;
+}
+
+/* The four swatches (the partner apps' too): in the bank Lilac, asked a Lilac ring, ready Stone, the rest hatched. */
+.sw,
+.swNone {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  border-radius: 5px;
+}
+
+.bank {
+  background: var(--orbit-accent);
+}
+
+.asked {
+  border: 2px solid var(--orbit-accent);
+}
+
+.ready {
+  background: var(--orbit-text);
+}
+
+.later {
+  border: 1px solid rgb(var(--orbit-stone-rgb) / 0.4);
+  background: repeating-linear-gradient(135deg, rgb(var(--orbit-stone-rgb) / 0.4) 0 2px, transparent 2px 5px);
+}
+
+/* ── By event ── */
+.evRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px 240px;
+  border-top: 1px solid var(--orbit-hairline);
+}
+
+.evRow > * {
+  padding: 10px 16px 10px 0;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.evRow > :last-child {
+  padding-right: 0;
+}
+
+.evRow > .evName {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.title {
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.earned {
+  white-space: nowrap;
+}
+
+.state {
+  gap: 10px;
+}
+
+.older {
+  margin-top: 12px;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--orbit-text);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ── Earned a week ── */
+.weeks {
+  width: 100%;
+  height: 150px;
+  display: block;
+  fill: var(--orbit-accent);
+}
+
+/* ── Payouts ── */
+.payout {
+  padding: 10px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.payoutText {
+  flex-grow: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.payoutState {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── How it adds up ── */
+.line {
+  padding: 10px 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.line[data-minus] {
+  color: var(--orbit-text-2);
+}
+
+.line[data-total] {
+  border-top: 1px solid rgb(var(--orbit-stone-rgb) / 0.24);
+  font-weight: 600;
+}
+
+.lineText {
+  display: flex;
+  flex-direction: column;
+}
+
+.lineText > :nth-child(2) {
+  font-weight: 400;
+}
+
+.amount {
+  white-space: nowrap;
+}
+
+/* ── Where you get paid, Fee plan ── */
+.acct {
+  padding: 10px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.under {
+  margin-top: 4px;
+}
+
+.yours {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* The bank form, in the row's place. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.formHead {
+  font-size: 16px;
+  line-height: 24px;
+  outline: none;
+}
+
+.kinds {
+  align-self: flex-start;
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 999px;
+}
+
+.kinds button {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--orbit-text);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.kinds button[aria-pressed="true"] {
+  background: var(--orbit-border);
+  font-weight: 600;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+}
+
+.frow {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--orbit-border);
+}
+
+.frow:focus-within {
+  border-bottom-color: var(--orbit-accent);
+}
+
+.flabel {
+  flex-shrink: 0;
+  color: var(--orbit-text-2);
+}
+
+.finput {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  border: 0;
+  background: none;
+  outline: none;
+  color: var(--orbit-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.finput::placeholder {
+  color: rgb(var(--orbit-stone-rgb) / 0.4);
+}
+
+/* ── The agreement ── */
+.agHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+a.back {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 22px;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.agBody {
+  margin-top: -8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 48px 64px;
+  align-items: start;
+}
+
+.paper {
+  max-width: 680px;
+  font-size: 15px;
+  line-height: 24px;
+  white-space: pre-wrap;
+}
+
+.agAside {
+  display: flex;
+  flex-direction: column;
+}
+
+.signHead {
+  margin-bottom: 12px;
+}
+
+.kv {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: 1px solid var(--orbit-border);
+}
+
+.kvValue {
+  font-weight: 500;
+  text-align: right;
+}
+
+.signForm {
+  display: flex;
+  flex-direction: column;
+}
+
+.signLabel {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.signInput {
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 22px;
+  background: none;
+  outline: none;
+  color: var(--orbit-text);
+  font: inherit;
+  font-weight: 400;
+}
+
+.signInput:focus {
+  border-color: var(--orbit-accent);
+}
+
+.code {
+  letter-spacing: 0.2em;
+  font-variant-numeric: tabular-nums;
+}
+
+.signForm > p {
+  margin-top: 12px;
+}
+
+.signForm > div {
+  margin-top: 12px;
+}
+
+button.go {
+  margin-top: 20px;
+  height: 52px;
+  border-radius: 26px;
+  font-size: 16px;
+  justify-content: center;
+}
+
+.open {
+  margin-top: 16px;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.links {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Phones (shell.module.css): By event's row in two lines, the agreement's columns stacked. */
+@media (max-width: 600px) {
+  .evRow {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "name name" "earned state";
+  }
+
+  .evRow > .evName {
+    grid-area: name;
+    padding-bottom: 2px;
+  }
+
+  .evRow > .earned {
+    grid-area: earned;
+    padding-top: 0;
+  }
+
+  .evRow > .state {
+    grid-area: state;
+    padding-top: 0;
+  }
+
+  .payout {
+    flex-wrap: wrap;
+  }
+
+  .payoutText {
+    flex-basis: calc(100% - 22px);
+  }
+
+  .payoutState {
+    flex-basis: 100%;
+    padding-left: 22px;
+    text-align: left;
+  }
+
+  .agBody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
