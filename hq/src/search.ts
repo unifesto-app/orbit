@@ -107,8 +107,9 @@ const year = (iso: string) => iso.slice(0, 4);
 const istDay = (iso: string) => dayLabel(new Date(Date.parse(iso) + 330 * 60_000).toISOString().slice(0, 10));
 const tickets = (n: number) => `${n} ticket${n === 1 ? '' : 's'}`;
 
-/** One read's answer as rows (an answer of an unexpected shape reads as none). */
-export function rowsOf(kind: Kind, data: unknown): Row[] {
+/** One read's answer as rows (an answer of an unexpected shape reads as none). `payments`: the viewer holds Payments,
+ * so a paid booking opens its payment; otherwise the bookings list. */
+export function rowsOf(kind: Kind, data: unknown, payments = false): Row[] {
   const id = encodeURIComponent;
   switch (kind) {
     case 'people':
@@ -130,13 +131,13 @@ export function rowsOf(kind: Kind, data: unknown): Row[] {
         value: v.status === 'published' ? tickets(v.sold) : EVENT_STATUS_WORDS[v.status], href: `/events/${id(v.id)}`,
       }));
     case 'bookings':
-      // Galaxy has no booking page: a paid one opens its payment, a free one the bookings list. No query on it: Galaxy's
+      // Galaxy has no booking page: a paid one opens its payment (for holders of Payments), else the bookings list. No query on it: Galaxy's
       // page ignores one, and a typed phone or email must not sit in the browser's history.
       return (Array.isArray(data) ? (data as StaffBooking[]) : []).map((b) => ({
         kind: 'bookings', id: b.id, face: initials(b.eventTitle), title: `${b.userName ?? 'No name'} · ${tickets(b.quantity)}`,
         sub: `${b.eventTitle} · ${b.hostName}`,
         value: (b.status !== 'confirmed' && BOOKING_STATUS_WORDS[b.status]) || (b.payment ? rupees(b.payment.amountPaise) : 'Free'),
-        href: b.payment ? `/money/payments/${id(b.payment.id)}` : '/money/bookings',
+        href: b.payment && payments ? `/money/payments/${id(b.payment.id)}` : '/money/bookings',
       }));
     case 'payments':
       return ((data as PaymentList | null)?.payments ?? []).map((p) => ({
@@ -163,14 +164,14 @@ export type Answer = { read: Read; data: unknown | null };
  * The answers as groups in KINDS order, one per kind read: `failed` if all its reads failed, else its rows, empty or
  * not. Bookings found by person and by event are one group, each booking once.
  */
-export function groupsOf(answers: Answer[]): Group[] {
+export function groupsOf(answers: Answer[], payments = false): Group[] {
   return KINDS.flatMap((kind): Group[] => {
     const mine = answers.filter((a) => a.read.kind === kind);
     if (!mine.length) return [];
     const ok = mine.filter((a) => a.data !== null);
     if (!ok.length) return [{ kind, rows: [], failed: true }];
     const seen = new Set<string>();
-    const rows = ok.flatMap((a) => rowsOf(kind, a.data)).filter((r) => !seen.has(r.id) && !!seen.add(r.id));
+    const rows = ok.flatMap((a) => rowsOf(kind, a.data, payments)).filter((r) => !seen.has(r.id) && !!seen.add(r.id));
     return [{ kind, rows }];
   });
 }
