@@ -27,7 +27,7 @@
 // what's missing, label-left rows, and Save stays off until the map pin reads as Google Maps gives it; once saved it says
 // so and Add what players book opens the kind sheet.
 // ponytail: a station's 4:3 photo waits for uploads.
-import { type HostClosing, type HostPage, indiaDay } from '@orbit/contract';
+import { type HostClosing, type HostPage, indiaDay, readContact } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Figures } from '@orbit/mobile/parts';
 import { Loading, Skeleton } from '@orbit/mobile/states';
@@ -50,13 +50,13 @@ import { openingDay } from '../station/day';
 import { useStation, useVenue } from '../station/state';
 import { Chip, close, Pill, Round, Sheet, SheetSays, Stepper, styles as ui } from '../station/ui';
 import {
-  cancelMath, clockWord, contactOk, DAY_NAMES, countWhy, CUTOFFS, cutoffTill, cutoffWord, daysName, hourMath, hoursChanged, hoursOk, hoursOthers, hoursWhy, kindChanged, kindForm, kindFrom,
+  cancelMath, clockWord, DAY_NAMES, countWhy, CUTOFFS, cutoffTill, cutoffWord, daysName, hourMath, hoursChanged, hoursOk, hoursOthers, hoursWhy, kindChanged, kindForm, kindFrom,
   MONDAY_FIRST, mostBooked, phoneOk, pinFrom, plural, refusal, repriced, slotsLine, weekWith,
 } from '../station/venue';
 import { VenuePage } from './host';
 
 export default function Setup() {
-  const p = useLocalSearchParams<{ what: string; type?: string; days?: string; name?: string; contact?: string; role?: string; key?: string }>();
+  const p = useLocalSearchParams<{ what: string; type?: string; days?: string; name?: string; contact?: string; role?: string; key?: string; host?: string }>();
   const st = useVenue();
   const { role, venue: v, setup: s, now } = st;
   const done = useRef(false);
@@ -77,12 +77,18 @@ export default function Setup() {
   // The person or invite as the sheet opened, so it never turns into the next one while it closes. By seat id.
   const [who] = useState(() => (p.name ? s?.team.find((m) => m.id === p.name) : undefined));
   const [invite] = useState(() => (p.contact ? s?.invites.find((x) => x.id === p.contact) : undefined));
+  // The Status sheet's venue as it opened (You names it by `host`), so an Archive re-sorting the seats never turns it
+  // into another venue's.
+  const { seats } = useStation();
+  const [statusOf] = useState(() => (p.host ? seats.find((x) => x.hostId === p.host) : st.seat));
   // A kind, archived ones too (they open here to Restore).
   const t = p.type ? (v.types.find((x) => x.id === p.type) ?? s?.archived?.find((x) => x.id === p.type)) : undefined;
   const money = useHostMoney(p.what === 'kind' || p.what === 'cutoff' ? st.seat?.hostId : null); // the fee plan, for the sheets' money
   // The day again as a kind or the hours open, so How many and the hours count the bookings as they are now.
   const reloadDay = useStation().load.reload;
   useEffect(() => void (((p.what === 'kind' && p.type) || p.what === 'day') && reloadDay()), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The team again as an invite opens, so one that has started since reads as such, not as an invite to withdraw.
+  useEffect(() => void (p.what === 'invite' && st.load?.reload()), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [was] = useState(() => kindForm(t, v.open));
   // The Hours sheet's days (Sunday first, as the API's week), and its hours once touched (till then the first day's).
   const [days, setDays] = useState(() => (p.days ?? '').split(',').filter(Boolean).map(Number));
@@ -121,7 +127,7 @@ export default function Setup() {
   useEffect(() => {
     if (missing) AccessibilityInfo.announceForAccessibility(missing);
   }, [missing]);
-  if (p.what === 'status') return role === 'admin' && st.seat ? <StatusSheet hostId={st.seat.hostId} name={st.seat.name} /> : null;
+  if (p.what === 'status') return statusOf?.role === 'admin' ? <StatusSheet hostId={statusOf.hostId} name={statusOf.name} /> : null;
   if (role !== 'admin' || (!s && p.what !== 'first')) return null;
 
   // One save at a time; the sheet closes once it went in (or does `then`), and says why when it didn't.
@@ -388,10 +394,16 @@ export default function Setup() {
           {doneButton}
         </Sheet>
       );
-    const key = contact.replace(/[\s-]/g, '').toLowerCase();
-    const dupe = !!key && s!.invites.some((x) => x.contact.replace(/[\s-]/g, '').toLowerCase() === key);
-    const ok = contactOk(contact);
-    const says = why ?? (dupe ? 'They’re invited already.' : contact && !ok ? 'A phone number or an email, please.' : null);
+    // As the API reads it (contract readContact): an Indian mobile as +91…, an email lowercased. Someone already on the
+    // team the API refuses itself (the team list has no contacts).
+    const read = readContact(contact);
+    const ok = !!read && read !== 'abroad';
+    const key = (c: string) => {
+      const r = readContact(c);
+      return r && r !== 'abroad' ? (r.kind === 'phone' ? r.e164 : r.email) : c;
+    };
+    const dupe = ok && s!.invites.some((x) => key(x.contact) === key(contact));
+    const says = why ?? (dupe ? 'They’re invited already.' : contact && !ok ? (read === 'abroad' ? 'An Indian mobile number or an email, please.' : 'A phone number or an email, please.') : null);
     return (
       <Sheet title="Invite">
         <Lines flush>
@@ -442,7 +454,9 @@ export default function Setup() {
     const as = invite.role ?? 'Admin'; // an older API sends no role: only Admin invites waited then
     const { confirm, says: waits } = inviteSays(invite);
     const armed = arm.armed === 'withdraw';
-    const says = why ?? (answer ? null : waits);
+    // The team read again as this opened (above) has them on it: they've started, so there's no invite to withdraw.
+    const started = !answer && !!s!.team.some((m) => m.id === invite.id);
+    const says = why ?? (answer ? null : started ? 'They’ve started. Remove them from their row in Team.' : waits);
     return (
       <Sheet title={answer === 'confirmed' ? (invite.acceptedBy ?? invite.contact) : answer === 'withdrawn' ? 'Invite withdrawn' : invite.contact}>
         <Lines flush>
@@ -458,7 +472,7 @@ export default function Setup() {
                 ]}
         </Lines>
         {says && <SheetSays text={says} />}
-        {answer ? (
+        {answer || started ? (
           doneButton
         ) : (
           <>
@@ -602,14 +616,26 @@ function StatusSheet({ hostId, name }: { hostId: string; name: string }) {
   const closing = useLoad<HostClosing>(ask ? `closing|${hostId}|${p!.status}` : null, () => api.authed<HostClosing>('GET', `/hosts/${hostId}/closing`));
   const arm = useArm<StatusAction>();
   const [said, setSaid] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [posting, setPosting] = useState(false);
+  // The page as it stood when a move went: the pills stay off till the reload lands (or fails), so a stray tap can't
+  // undo the move on the old status.
+  const [before, setBefore] = useState<HostPage | null>(null);
+  const busy = posting || (!!before && p === before && !page.error);
   const working = useRef(false); // a quick second tap doesn't post twice
   useEffect(() => {
     if (said) AccessibilityInfo.announceForAccessibility(said);
   }, [said]);
+  const venueRow = (
+    <Line label="Venue">
+      <Text style={kind.said} numberOfLines={1}>
+        {name}
+      </Text>
+    </Line>
+  );
   if (!p)
     return (
       <Sheet title="Status">
+        <Lines flush>{venueRow}</Lines>
         {page.error ? (
           <SheetSays text={refusal({ status: page.status, error: page.error })} answers={[{ label: 'Try again', onPress: page.reload }]} />
         ) : (
@@ -628,11 +654,12 @@ function StatusSheet({ hostId, name }: { hostId: string; name: string }) {
     setSaid(null);
     if (twoTaps(m.action) && !arm.tap(m.action)) return;
     working.current = true;
-    setBusy(true);
+    setPosting(true);
     const call = statusCall(hostId, m.action);
     const r = await api.authed(call.method, call.path);
+    setBefore(p);
     working.current = false;
-    setBusy(false);
+    setPosting(false);
     arm.clear();
     if (!r.ok) setSaid(refusal(r, true));
     page.reload();
@@ -642,6 +669,7 @@ function StatusSheet({ hostId, name }: { hostId: string; name: string }) {
   return (
     <Sheet title="Status">
       <Lines flush>
+        {venueRow}
         <View accessible accessibilityLabel={`Now, ${STATUS_WORD[p.status]}`}>
           <Line label="Now">
             <View style={status.now}>

@@ -18,14 +18,15 @@ import { FailedLine } from '@orbit/mobile/states';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { color, font, space } from '@orbit/mobile/theme';
 import * as Application from 'expo-application';
-import { type Href, router } from 'expo-router';
-import { type ReactNode, useRef, useState } from 'react';
+import { type Href, router, useFocusEffect } from 'expo-router';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AgreementBanner } from '../agreement';
 import { STATUS_WORD } from '../../launch/host';
 import { api, signOut } from '../../session';
+import { ARCHIVED } from '../../station/seats';
 import { useVenue } from '../../station/state';
 import { Top } from '../../station/ui';
 import { cutoffRow, daysLeft, daysName, hourGroups, kindRow, LOST_SEAT, span } from '../../station/venue';
@@ -37,6 +38,10 @@ export default function VenueTab() {
   const hostId = role === 'admin' ? seat?.hostId : undefined;
   // Again when /me says the venue's status moved (the status sheet reads /me again).
   const page = useLoad<HostPage>(hostId ? `host|${hostId}|${seat?.status}` : null, () => api.authed<HostPage>('GET', `/hosts/${hostId}`));
+  // And each time the tab comes back, so a suspension by Orbit's staff (not in /me) shows.
+  const reloadPage = page.reload;
+  const focused = useRef(false); // the first focus is the first fetch
+  useFocusEffect(useCallback(() => void (focused.current ? reloadPage() : (focused.current = true)), [reloadPage]));
   const [said, setSaid] = useState<string | null>(null); // the walk-ins switch's refusal
   const [busy, setBusy] = useState(false);
   const [walkIns, setWalkIns] = useState<boolean | null>(null); // the switch's new value while it's sent
@@ -118,6 +123,7 @@ export default function VenueTab() {
     <ScrollView style={ui.page} contentContainerStyle={top} onScroll={onScroll} scrollEventThrottle={16} refreshControl={refresh}>
       {head}
       {hostId && <AgreementBanner hostId={hostId} />}
+      {seat?.status === 'archived' && <OrbitSays text={ARCHIVED} />}
       {trouble && <OrbitSays text={trouble} />}
       {told && <OrbitSays text={told} />}
 
@@ -181,7 +187,7 @@ export default function VenueTab() {
             <Line
               key={x.id}
               label={x.contact}
-              value={`${x.role ?? 'Invite'} · ${x.accepted ? `accepted by ${x.acceptedBy ?? 'them'}` : 'invited'}`}
+              value={`${x.role ?? 'Invite'} · ${x.accepted ? (x.acceptedBy ? `accepted by ${x.acceptedBy}` : 'accepted') : 'invited'}`}
               onPress={() => open({ pathname: '/setup', params: { what: 'invite', contact: x.id } })}
             />
           ))}

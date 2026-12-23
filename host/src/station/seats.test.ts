@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { barTabs, opens, seats } from './seats.ts';
+import { barTabs, heldSeat, opens, seatWord, seats } from './seats.ts';
 
 type Status = 'live' | 'paused' | 'archived';
 const team = (hostId: string, name: string, kind: 'venue' | 'comedy-group', r: { owner?: boolean; admin?: boolean; desk?: boolean; status?: Status }) => ({
@@ -46,4 +46,24 @@ test('tabs: ONE_0 on drops Money, Desk opens Today alone', () => {
   assert.deepEqual(opens('admin', false), ['today', 'money', 'venue']);
   assert.deepEqual(opens('desk', true), ['today']);
   assert.deepEqual(opens('desk', false), ['today']);
+});
+
+test('the venue looked at holds across an Archive and a Restore; a seat gone falls back to the first', () => {
+  const me = (bStatus: Status) => ({ teams: [team('a', 'Arena', 'venue', { owner: true, status: bStatus }), team('c', 'Court', 'venue', { owner: true })] });
+  let held = heldSeat(seats(me('live')), null);
+  assert.equal(held, 'a'); // nothing picked: the first, then held
+  held = heldSeat(seats(me('archived')), held); // Arena goes last
+  assert.equal(seats(me('archived'))[0]!.hostId, 'c');
+  assert.equal(held, 'a');
+  held = heldSeat(seats(me('live')), held);
+  assert.equal(held, 'a');
+  assert.equal(heldSeat(seats({ teams: [team('c', 'Court', 'venue', { owner: true })] }), 'a'), 'c');
+  assert.equal(heldSeat([], 'a'), null);
+});
+
+test('You: a paused or archived seat says so; no status (an API before API22) reads live', () => {
+  assert.equal(seatWord('archived'), 'Archived');
+  assert.equal(seatWord('paused'), 'Paused');
+  assert.equal(seatWord('live'), null);
+  assert.equal(seatWord(undefined), null);
 });

@@ -73,9 +73,9 @@ export const startsWord = (role: 'Admin' | 'Desk') => (role === 'Desk' ? 'When t
 export const lapsesLine = (sent: number) => `${indiaDay(new Date(sent + INVITE_DAYS * DAY).toISOString())}, if not accepted`;
 
 /** A waiting invite's sheet: Confirm only for an accepted one its viewer sent (the API's confirmSeatRule), naming who
- * accepted, so they check it's who they meant; who confirms it otherwise. Anyone may withdraw. */
-export function inviteSays(i: { accepted?: boolean; acceptedBy?: string | null; byYou?: boolean; adder?: string | null }) {
-  const who = i.acceptedBy ?? 'them';
+ * accepted (or, with no name, the contact it went to), so they check it's who they meant; who confirms it otherwise. Anyone may withdraw. */
+export function inviteSays(i: { contact: string; accepted?: boolean; acceptedBy?: string | null; byYou?: boolean; adder?: string | null }) {
+  const who = i.acceptedBy?.trim() || i.contact; // no name on their account: the contact the invite went to
   if (!i.accepted) return { confirm: null, says: null };
   if (!i.byYou) return { confirm: null, says: `${i.adder ?? 'The Admin who invited them'} confirms it.` };
   return { confirm: `Confirm ${who}`, says: `Check ${who} is who you meant. Admins see everything, money too.` };

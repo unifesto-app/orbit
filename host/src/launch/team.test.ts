@@ -75,11 +75,16 @@ test('Play Partner: what each role can see, when it starts, when an invite lapse
 });
 
 test('an accepted Admin invite: only its sender confirms, naming who accepted', () => {
-  assert.deepEqual(inviteSays({ accepted: true, acceptedBy: 'Rahul Verma', byYou: true }), {
+  assert.deepEqual(inviteSays({ contact: '+919876543210', accepted: true, acceptedBy: 'Rahul Verma', byYou: true }), {
     confirm: 'Confirm Rahul Verma', says: 'Check Rahul Verma is who you meant. Admins see everything, money too.',
   });
-  assert.deepEqual(inviteSays({ accepted: true, acceptedBy: 'Rahul Verma', byYou: false, adder: 'Priya Nair' }), { confirm: null, says: 'Priya Nair confirms it.' });
-  assert.deepEqual(inviteSays({ accepted: false, byYou: true }), { confirm: null, says: null });
+  assert.deepEqual(inviteSays({ contact: 'r@x.in', accepted: true, acceptedBy: 'Rahul Verma', byYou: false, adder: 'Priya Nair' }), { confirm: null, says: 'Priya Nair confirms it.' });
+  assert.deepEqual(inviteSays({ contact: 'r@x.in', accepted: false, byYou: true }), { confirm: null, says: null });
+  // No name on the accepter's account: the contact it went to, never "them".
+  for (const acceptedBy of [null, undefined, ' '])
+    assert.deepEqual(inviteSays({ contact: '+919876543210', accepted: true, acceptedBy, byYou: true }), {
+      confirm: 'Confirm +919876543210', says: 'Check +919876543210 is who you meant. Admins see everything, money too.',
+    });
 });
 
 test('venue status moves: the owner’s, none while suspended, Not yet while something is in the way', () => {
