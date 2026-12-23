@@ -1,17 +1,55 @@
-// Venue's words and checks (Station take 4, approved 22 Nov 2026), pure so venue.test.ts runs them on Node.
-import type { VenueGone } from '@orbit/contract';
+// Venue's words and checks (Station take 4, approved 22 Nov 2026; Play Partner new look NB28 PLAY10), pure so
+// venue.test.ts runs them on Node.
+import { type FeePlan, feeTerms, type VenueGone } from '@orbit/contract';
 
 import { paiseFrom, rupees } from '../money.ts';
-import { HOUR, hourWord, type StationType } from './day.ts';
+import { type Claim, HOUR, hourWord, type StationType, timeLabel } from './day.ts';
 
-/** A kind's price line: "₹162/hr · ₹120/hr 11 AM to 4 PM on weekdays · ₹350/hr for two · Valorant, CS2". */
-export function priceLine(t: StationType): string {
-  const parts = [`${rupees(t.price)}/hr`];
-  if (t.offPeak) parts.push(`${rupees(t.offPeak.price)}/hr ${hourWord(t.offPeak.from)} to ${hourWord(t.offPeak.to)}${t.offPeak.weekdays ? ' on weekdays' : ''}`);
-  if (t.coop) parts.push(`${rupees(t.coop)}/hr for two`);
-  if (t.games) parts.push(t.games);
-  return parts.join(' · ');
+const many = (t: Pick<StationType, 'unit'>, n: number) => `${n} ${n === 1 ? t.unit[0] : t.unit[1]}`;
+
+/** A kind's row on Venue: "12 PCs · ₹162/hr". */
+export const kindRow = (t: StationType) => `${many(t, t.count)} · ${rupees(t.price)}/hr`;
+
+/**
+ * The most of a kind booked at one moment from now on, and when (`at` is `now` when they're on now): live bookings,
+ * held ones too, as the API counts them before it lets the count go down. Only the claims the app has (today's opening);
+ * the API refuses for later days itself (409 inTheWay).
+ */
+export function mostBooked(claims: readonly Claim[], typeId: string, now: number): { n: number; at: number } | null {
+  const mine = claims.filter((c) => c.type === typeId && c.kind === 'booking' && !c.released && !c.refunded && c.end > now);
+  let most: { n: number; at: number } | null = null;
+  for (const at of mine.map((c) => Math.max(c.start, now))) {
+    const n = mine.reduce((sum, c) => sum + (c.start <= at && at < c.end ? c.count : 0), 0);
+    if (!most || n > most.n || (n === most.n && at < most.at)) most = { n, at };
+  }
+  return most;
 }
+
+/** "10 PCs are booked at 9:30 PM. Keep at least 10.", when `count` is below the most booked at once; else null. */
+export function countWhy(t: Pick<StationType, 'unit'>, count: number, most: { n: number; at: number } | null, now: number): string | null {
+  if (!most || count >= most.n) return null;
+  return `${many(t, most.n)} ${most.n === 1 ? 'is' : 'are'} booked ${most.at <= now ? 'now' : `at ${timeLabel(most.at)}`}. Keep at least ${most.n}.`;
+}
+
+/**
+ * An hour at `paise` on the venue's fee plan, as the API charges a slot (contract feeTerms on the slot's total): what
+ * players pay and what the venue gets, each with its math.
+ */
+export function hourMath(paise: number, plan: FeePlan, included: boolean) {
+  const t = feeTerms(paise, 1, plan, included);
+  const p = rupees(paise);
+  const fee = `${rupees(t.buyerFeePaise)} buyer fee`;
+  const cut = t.commissionPaise ? ` − ${rupees(t.commissionPaise)} commission` : '';
+  return {
+    pay: rupees(t.amountPaise),
+    payMath: included ? `${p}, buyer fee included` : `${p} + ${fee}`,
+    get: rupees(paise - t.commissionPaise - (included ? t.buyerFeePaise : 0)),
+    getMath: included ? `${p} − ${fee}${cut}` : cut ? `${p}${cut}` : 'No commission',
+  };
+}
+
+/** How a kind's slots go, which Orbit sets: "Every 30 min, one PC each", "On the hour, the whole pitch". */
+export const slotsLine = (gaming: boolean, unit: string) => (gaming ? `Every 30 min, one ${unit || 'station'} each` : `On the hour, the whole ${unit || 'pitch'}`);
 
 /** A day's hours as Venue writes them: "11 AM to 2 AM", or Closed. */
 export const span = (open: readonly [number, number] | null) => (open ? `${hourWord(open[0])} to ${hourWord(open[1])}` : 'Closed');
@@ -39,6 +77,28 @@ export const plural = (unit: string) => (/(s|x|ch|sh)$/i.test(unit) ? `${unit}es
 export const hoursOk = (open: readonly [number, number]) => open[0] >= 0 && open[0] <= 23 && open[1] > open[0] && open[1] - open[0] <= 24 && open[1] <= 30;
 
 export type KindForm = { name: string; unit: string; count: number; price: string; coop: string; op: 'none' | 'weekdays' | 'every'; opFrom: number; opTo: number; opPrice: string; games: string };
+const rupeeText = (paise?: number) => (paise ? String(paise / 100) : '');
+/** The kind sheet's form as a kind is now (a new one blank, its off-peak five hours from opening). */
+export const kindForm = (t: StationType | undefined, open: readonly [number, number]): KindForm => ({
+  name: t?.name ?? '',
+  unit: t?.unit[0] ?? '',
+  count: t?.count ?? 1,
+  price: rupeeText(t?.price),
+  coop: rupeeText(t?.coop),
+  op: t?.offPeak ? (t.offPeak.weekdays ? 'weekdays' : 'every') : 'none',
+  opFrom: t?.offPeak?.from ?? open[0],
+  opTo: t?.offPeak?.to ?? Math.min(open[0] + 5, open[1], 24),
+  opPrice: rupeeText(t?.offPeak?.price),
+  games: t?.games ?? '',
+});
+// Off-peak's hours and price count only while it's on.
+const shown = (f: KindForm): KindForm => (f.op === 'none' ? { ...f, opFrom: 0, opTo: 0, opPrice: '' } : f);
+const differ = (a: KindForm, b: KindForm, keys: readonly (keyof KindForm)[]) => keys.some((k) => shown(a)[k] !== shown(b)[k]);
+const PRICES = ['price', 'coop', 'op', 'opFrom', 'opTo', 'opPrice'] as const;
+/** Save shows only when something changed from `was` (kindForm). */
+export const kindChanged = (f: KindForm, was: KindForm) => differ(f, was, Object.keys(was) as (keyof KindForm)[]);
+/** A price changed (the price, co-op or off-peak): Orbit says booked hours keep what they paid. */
+export const repriced = (f: KindForm, was: KindForm) => differ(f, was, PRICES);
 /**
  * A kind from Venue's sheet (Play, Setting up a venue): a name, how many, the price an hour, co-op for two (gaming), one
  * off-peak window inside the opening and cheaper than the price, and games. A new one also says what one is called;

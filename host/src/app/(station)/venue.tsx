@@ -1,47 +1,52 @@
-// Venue, for Admins (Station take 4, approved 22 Nov 2026: https://claude.ai/artifact/Me5XbAzWHUYi6muYwwSZrP, Take 4),
-// laid out as Launch's Host tab with the Orbit app's Account-style cards. From the Play and Hosts flow docs:
-// - the venue as people see it: logo, name with the tick, kind and area;
-// - What you rent out: a row per kind (how many, the price an hour, off-peak, co-op, games), each edited in a sheet;
-//   Orbit sets how bookings start and whether it's booked whole; Add a kind;
-// - Hours: each day of the week, open or closed; how long before the start players can cancel; We log walk-ins;
-// - Team: Admins (the owner marked) and Desk, invites waiting with their days left, Add Desk or an Admin;
-// - Venue page (place, desk phone; name, logo and banner on the web Console), Status (launch/status.tsx, as on Launch's
-//   Host tab: the owner pauses or archives here, and archiving is what lets an owner delete their account) and You.
+// Venue, for Admins, in the new look (Play Partner NewVenue, approved 23 Dec 2026; plan NB28 PLAY10): settings in cards,
+// one label and value a row, no notes. From the Play and Hosts flow docs:
+// - What you rent out: a row per kind ("12 PCs · ₹162/hr"), archived ones too, each opening the kind sheet (setup.tsx,
+//   where Archive and Restore are); Add a kind;
+// - Hours: each day of the week; how long before the start players can cancel; the free count on Orbit (walk-ins logged);
+// - Team: you, Admins and Desk, invites waiting (an invite ends by itself after 14 days); Invite;
+// - Venue page: name, logo and about (the web Console), Place, Desk phone, and Status, whose owner moves show on a tap
+//   and go on a second (as Event Partner's Host tab: POST /hosts/:id/<action>; archiving lets an owner delete their account);
+// - You: Account, Help and support, then Sign out and the app's version.
 // Changes that would strand a booking are refused in the sheet, naming the bookings (Play). Desk never comes here.
 // It's the API's venue and team (state.tsx useLiveVenue); a venue not set up yet shows only how to start.
-// ponytail: no followers count: it waits for the follows API.
-// ponytail: no Share page or View, as on Launch's Host tab: they wait for the web host pages. Account opens the shared
-// Account screen (account.tsx), Help opens Help and support (help.tsx). Launch's Card and Row until a shared host kit holds them.
+// ponytail: one row per day, not "Mon to Thu": the day sheet edits one day. The head waits for PLAY7's shared Top.
 import type { HostPage } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
+import { Card, Figures, PagePill, Pill, Section, layout, styles as ui } from '@orbit/mobile/parts';
+import { FailedLine } from '@orbit/mobile/states';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
-import { color, figures, font, space } from '@orbit/mobile/theme';
+import { color, font, space } from '@orbit/mobile/theme';
+import * as Application from 'expo-application';
 import { type Href, router } from 'expo-router';
-import { useRef, useState } from 'react';
-import { Linking, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { type ReactNode, useRef, useState } from 'react';
+import { Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Card, nums, Row } from '../../launch/ui';
-import { HostStatus } from '../../launch/status';
 import { AgreementBanner } from '../agreement';
-import { api, signOut } from '../../session';
+import { STATUS_WORD, moveWord, statusCall } from '../../launch/host';
+import { type StatusAction, statusMoves, statusNote } from '../../launch/team';
+import { Monogram } from '../../launch/ui';
+import { api, refreshMe, signOut, useSession } from '../../session';
 import { useVenue } from '../../station/state';
-import { Pill, Section } from '../../station/ui';
-import { daysLeft, LOST_SEAT, priceLine, span } from '../../station/venue';
-import { units } from '../../station/words';
+import { styles as station } from '../../station/ui';
+import { daysLeft, kindRow, LOST_SEAT, span } from '../../station/venue';
 
+const CHEVRON = require('../../../assets/tabs/chevron.png');
 const WEEK = [1, 2, 3, 4, 5, 6, 0]; // Monday first
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const CONSOLE = 'https://console.heyorbit.in';
 
 export default function VenueTab() {
-  const { venue: v, setup: s, load, said: told, tell, role, now, seat, changeSetup, archiveKind } = useVenue();
+  const { venue: v, setup: s, load, said: told, tell, role, now, seat, changeSetup } = useVenue();
   const hostId = role === 'admin' ? seat?.hostId : undefined;
   const page = useLoad<HostPage>(hostId ? `host|${hostId}` : null, () => api.authed<HostPage>('GET', `/hosts/${hostId}`));
-  const [said, setSaid] = useState<string | null>(null); // the walk-ins switch's or a Restore's refusal
+  const me = useSession()?.me;
+  const [said, setSaid] = useState<string | null>(null); // the walk-ins switch's refusal
   const [busy, setBusy] = useState(false);
   const [walkIns, setWalkIns] = useState<boolean | null>(null); // the switch's new value while it's sent
+  const [armed, setArmed] = useState(false); // Status's moves showing, a second tap to go
+  const [statusError, setStatusError] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const onScroll = useTabBarScroll();
   // One sheet per tap: a quick second tap doesn't push another.
@@ -52,13 +57,6 @@ export default function VenueTab() {
     router.push(href);
   };
   if (role !== 'admin' || !load) return null; // settings are an Admin's
-  const today = new Date(now + 330 * 60_000).getUTCDay(); // today's India calendar day
-  const write = (run: () => Promise<string | null>) => {
-    setBusy(true);
-    setSaid(null);
-    tell(null);
-    return run().then((line) => (setBusy(false), setSaid(line), line));
-  };
   const toConsole = () => Linking.openURL(CONSOLE).catch(() => {});
   const refresh = (
     <RefreshControl
@@ -70,119 +68,141 @@ export default function VenueTab() {
       tintColor={color.secondary}
     />
   );
-  // The host's status and the owner's moves (no "Not yet" here: the API names what's still open when it refuses).
-  const status = page.data && hostId && (
+  const p = page.data;
+  const moves = p ? statusMoves(p.status, p.owner, false) : []; // the API says why when bookings or payouts are open
+  const note = p ? statusNote(p.status, p.owner, false) : undefined;
+  const move = async (action: StatusAction) => {
+    if (busy || !hostId) return;
+    setBusy(true);
+    setStatusError(null);
+    const c = statusCall(hostId, action);
+    const r = await api.authed(c.method, c.path);
+    setBusy(false);
+    if (!r.ok) setStatusError(r.error.message);
+    else setArmed(false);
+    page.reload();
+    void refreshMe(); // an archived host leaves the switcher
+  };
+  const status = p && (
+    <Line
+      label="Status"
+      value={STATUS_WORD[p.status]}
+      onPress={moves.length > 0 ? () => (setStatusError(null), setArmed((a) => !a)) : undefined}
+      right={armed && moves.map((m) => <Pill key={m.action} label={moveWord(m.label)} onPress={busy ? undefined : () => void move(m.action)} spoken={m.label} />)}
+    />
+  );
+  const statusSaid = (
     <>
-      <Section title="Status" />
-      <HostStatus id={hostId} status={page.data.status} owner={page.data.owner} wait={false} onDone={page.reload} />
+      {statusError && <Under><FailedLine>{statusError}</FailedLine></Under>}
+      {note && (armed || p?.status === 'suspended' || !p?.owner) && <Text style={ui.note}>{note}</Text>}
     </>
   );
+  const head = (
+    <View style={st.head}>
+      <View style={st.name}>
+        <Monogram host={v} size={32} />
+        <Text style={st.title} numberOfLines={1} accessibilityRole="header">
+          {v.name}
+        </Text>
+      </View>
+      <Pressable onPress={() => router.push('/you')} accessibilityRole="button" accessibilityLabel="You" hitSlop={4} style={station.me}>
+        <Text style={station.meText}>{me?.name?.trim()[0]?.toUpperCase() ?? 'Y'}</Text>
+      </Pressable>
+    </View>
+  );
+  const you = (
+    <>
+      <Section title="You" />
+      <Card>
+        <Line label="Account" onPress={() => router.push('/account')} />
+        <Line label="Help and support" onPress={() => router.push('/help')} />
+      </Card>
+      <View style={st.end}>
+        <Pill label="Sign out" onPress={signOut} />
+        {Application.nativeApplicationVersion && (
+          <Text style={st.version}>
+            <Figures>{`Orbit Play Partner · Version ${Application.nativeApplicationVersion}`}</Figures>
+          </Text>
+        )}
+      </View>
+    </>
+  );
+  const top = { paddingTop: insets.top + 12, paddingBottom: insets.bottom + space.big };
   const trouble = !load.error ? null : load.status === 0 ? 'Can’t reach Orbit. Pull to try again.' : load.status === 404 ? LOST_SEAT : load.error.message;
-  // Before the venue lands, or a venue not set up yet: the name and what to do.
+  // Before the venue lands, or a venue not set up yet: what to do.
   if (!s)
     return (
-      <ScrollView style={styles.page} contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + space.big }} refreshControl={refresh}>
-        <View style={styles.head}>
-          <Text style={styles.name} accessibilityRole="header">
-            {v.name}
-          </Text>
-        </View>
+      <ScrollView style={ui.page} contentContainerStyle={top} refreshControl={refresh}>
+        {head}
         {load.notSetUp ? (
           <>
             <OrbitSays text="Set up your venue: where it is, the desk phone and your hours. Then add what you rent out. Nobody can book till then." />
-            <View style={styles.after}>
-              <Pill label="Set up the venue" onPress={() => open({ pathname: '/setup', params: { what: 'first' } })} />
+            <View style={st.after}>
+              <PagePill label="Set up the venue" onPress={() => open({ pathname: '/setup', params: { what: 'first' } })} />
             </View>
           </>
         ) : (
           <OrbitSays text={trouble ?? 'Getting your venue…'} />
         )}
-        {status}
-        <Section title="You" />
-        <Card>
-          <Row label="Account" value="Sign-in, delete" onPress={() => router.push('/account')} />
-          <Row label="Open the web Console" external onPress={toConsole} />
-          <Row label="Sign out" onPress={signOut} />
-        </Card>
+        {status && (
+          <>
+            <Section title="Venue page" />
+            <Card>{status}</Card>
+            {statusSaid}
+          </>
+        )}
+        {you}
       </ScrollView>
     );
+  const kind = (id: string) => () => open({ pathname: '/setup', params: { what: 'kind', type: id } });
+  const cutoff = s.cutoff / 60;
   return (
-    <ScrollView
-      style={styles.page}
-      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + space.big }}
-      onScroll={onScroll}
-      scrollEventThrottle={16}
-      refreshControl={refresh}
-    >
-      <View style={styles.head}>
-        <View style={styles.top}>
-          <View style={[styles.logo, { backgroundColor: v.bg }]}>
-            <Text style={[styles.initials, { color: v.fg }]}>{v.initials}</Text>
-          </View>
-          <View style={styles.grow}>
-            <View style={styles.nameRow}>
-              <Text style={styles.name} accessibilityRole="header">
-                {v.name}
-              </Text>
-              <View style={styles.tick} accessible accessibilityLabel="Verified">
-                <Text style={styles.tickMark}>✓</Text>
-              </View>
-            </View>
-            <Text style={styles.line}>
-              {s.kind} · {v.area}
-            </Text>
-          </View>
-        </View>
-      </View>
+    <ScrollView style={ui.page} contentContainerStyle={top} onScroll={onScroll} scrollEventThrottle={16} refreshControl={refresh}>
+      {head}
       {hostId && <AgreementBanner hostId={hostId} />}
       {trouble && <OrbitSays text={trouble} />}
       {told && <OrbitSays text={told} />}
 
-      <Section title="What you rent out" aside="New prices, new bookings" />
-      <Card>
-        {v.types.map((t) => (
-          <Row key={t.id} label={t.name} note={<>{nums(priceLine({ ...t, games: undefined }))}{t.games ? ` · ${t.games}` : ''}</>} value={<><Text style={figures}>{t.count}</Text>{units(t, t.count).slice(String(t.count).length)}</>} onPress={() => open({ pathname: '/setup', params: { what: 'kind', type: t.id } })} />
-        ))}
-      </Card>
-      <View style={styles.after}>
-        <Pill label="Add a kind" onPress={() => open({ pathname: '/setup', params: { what: 'kind' } })} />
-      </View>
-      {!!s.archived?.length && (
-        <Card style={styles.gap}>
-          {s.archived.map((t) => (
-            <Row key={t.id} label={t.name} note="Archived · nobody can book it" right={<Pill label="Restore" spoken={`Restore ${t.name}`} disabled={busy} onPress={() => void write(() => archiveKind(t.id, false))} />} />
+      <Section title="What you rent out" />
+      {(v.types.length > 0 || !!s.archived?.length) && (
+        <Card>
+          {v.types.map((t) => (
+            <Line key={t.id} label={t.name} value={kindRow(t)} onPress={kind(t.id)} />
           ))}
+          {s.archived?.map((t) => <Line key={t.id} label={t.name} value="Archived" onPress={kind(t.id)} />)}
         </Card>
       )}
+      <View style={st.after}>
+        <PagePill label="Add a kind" onPress={() => open({ pathname: '/setup', params: { what: 'kind' } })} />
+      </View>
 
       <Section title="Hours" />
       <Card>
         {WEEK.map((d) => (
-          <Row key={d} label={DAY_NAMES[d]} note={d === today ? 'Today' : undefined} value={nums(span(s.week[d]))} onPress={() => open({ pathname: '/setup', params: { what: 'day', dow: String(d) } })} />
+          <Line key={d} label={DAY_NAMES[d]!} value={span(s.week[d] ?? null)} onPress={() => open({ pathname: '/setup', params: { what: 'day', dow: String(d) } })} />
         ))}
-      </Card>
-      <Card style={styles.gap}>
-        <Row label="Players can cancel" value={<>Up to <Text style={figures}>{s.cutoff / 60}</Text>{` hour${s.cutoff === 60 ? '' : 's'} before`}</>} onPress={() => open({ pathname: '/setup', params: { what: 'cutoff' } })} />
-        <Row
-          label="We log walk-ins"
-          note={nums("Shows “4 free now” on Orbit")}
+        <Line label="Players can cancel" value={`Up to ${cutoff} hr${cutoff === 1 ? '' : 's'} before`} onPress={() => open({ pathname: '/setup', params: { what: 'cutoff' } })} />
+        <Line
+          label="Show free count on Orbit"
           right={
             <Switch
               value={walkIns ?? s.logWalkIns}
               disabled={busy}
               onValueChange={(on) => {
                 setWalkIns(on); // shown at once, back as it was on a refusal
-                void write(() => changeSetup((x) => ({ ...x, logWalkIns: on }))).then(() => setWalkIns(null));
+                setBusy(true);
+                setSaid(null);
+                tell(null);
+                void changeSetup((x) => ({ ...x, logWalkIns: on })).then((line) => (setBusy(false), setSaid(line), setWalkIns(null)));
               }}
               trackColor={{ true: color.accent, false: color.track }}
               thumbColor={color.text}
-              accessibilityLabel="We log walk-ins"
+              accessibilityLabel="Show free count on Orbit"
             />
           }
         />
       </Card>
-      {said && <OrbitSays text={said} />}
-      <Text style={styles.note}>{s.logWalkIns ? 'On: people see how many are free right now, so put every walk-in in on Today.' : 'Off: people see your hours and prices, never a free count.'}</Text>
+      {said && <Under><FailedLine>{said}</FailedLine></Under>}
 
       {/* ponytail: no "At your venue" (events asking to be here, Accept or Decline) or "Hosted here": they wait for the
           event-venue links API. */}
@@ -190,67 +210,84 @@ export default function VenueTab() {
       <Section title="Team" />
       <Card>
         {s.team.map((m) => (
-          <Row
+          <Line
             key={m.id}
             label={m.you ? 'You' : m.name}
-            note={m.role === 'Desk' ? 'The counter: walk-ins, blocks, no-shows' : undefined}
             value={m.owner ? 'Owner' : m.role}
             onPress={m.you || m.owner ? undefined : () => open({ pathname: '/setup', params: { what: 'member', name: m.id } })}
           />
         ))}
         {s.invites
-          .filter((x) => x.sent === undefined || daysLeft(x.sent, now) > 0) // an invite ends by itself after 14 days (the API leaves lapsed ones out)
-          .map((x) => {
-            const left = x.sent === undefined ? 0 : daysLeft(x.sent, now);
-            return (
-              <Row
-                key={x.id}
-                label={x.contact}
-                note={x.accepted ? `Accepted by ${x.acceptedBy ?? 'them'} · ${x.byYou ? 'confirm it’s them' : 'waiting for a confirm'}` : x.sent === undefined ? 'Waiting' : <>Waiting · <Text style={figures}>{left}</Text>{` day${left === 1 ? '' : 's'} left`}</>}
-                value={x.role}
-                onPress={() => open({ pathname: '/setup', params: { what: 'invite', contact: x.id } })}
-              />
-            );
-          })}
+          .filter((x) => x.sent === undefined || daysLeft(x.sent, now) > 0) // the API leaves lapsed ones out too
+          .map((x) => (
+            <Line
+              key={x.id}
+              label={x.contact}
+              value={`${x.role ?? 'Invite'} · ${!x.accepted ? 'invited' : x.byYou ? 'confirm' : 'accepted'}`}
+              onPress={() => open({ pathname: '/setup', params: { what: 'invite', contact: x.id } })}
+            />
+          ))}
       </Card>
-      <View style={styles.after}>
-        <Pill label="Add Desk" onPress={() => open({ pathname: '/setup', params: { what: 'add', role: 'Desk' } })} />
-        <Pill label="Add an Admin" onPress={() => open({ pathname: '/setup', params: { what: 'add', role: 'Admin' } })} />
+      <View style={st.after}>
+        <PagePill label="Invite" onPress={() => open({ pathname: '/setup', params: { what: 'add', role: 'Desk' } })} />
       </View>
-      <Text style={styles.note}>Desk works the counter and never sees money, prices or settings. Admins run everything here.</Text>
 
       <Section title="Venue page" />
       <Card>
-        <Row label="Place" value={s.address} onPress={() => open({ pathname: '/setup', params: { what: 'field', key: 'address' } })} />
-        <Row label="Desk phone" value={s.deskPhone} onPress={() => open({ pathname: '/setup', params: { what: 'field', key: 'deskPhone' } })} />
-        <Row label="Name, logo and banner" value="Web Console" external onPress={toConsole} />
+        <Line label="Name, logo and about" onPress={toConsole} />
+        <Line label="Place" value={s.area || s.address} onPress={() => open({ pathname: '/setup', params: { what: 'field', key: 'address' } })} />
+        <Line label="Desk phone" value={s.deskPhone} onPress={() => open({ pathname: '/setup', params: { what: 'field', key: 'deskPhone' } })} />
+        {status}
       </Card>
-      {status}
+      {statusSaid}
 
-      <Section title="You" />
-      <Card>
-        <Row label="Account" value="Sign-in, delete" onPress={() => router.push('/account')} />
-        <Row label="Help and support" onPress={() => router.push('/help')} />
-        <Row label="Open the web Console" external onPress={toConsole} />
-        <Row label="Sign out" onPress={signOut} />
-      </Card>
+      {you}
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: color.ground },
-  grow: { flex: 1, minWidth: 0 },
-  head: { marginHorizontal: 20, gap: 12 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  logo: { width: 56, height: 56, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-  initials: { fontFamily: font.headline, fontSize: 18 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  name: { flexShrink: 1, fontFamily: font.headline, fontSize: 24, lineHeight: 30, color: color.text },
-  tick: { width: 18, height: 18, borderRadius: 9, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center' },
-  tickMark: { fontFamily: font.headline, fontSize: 11, lineHeight: 13, color: color.ground },
-  line: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
-  after: { marginTop: 12, marginHorizontal: 20, flexDirection: 'row', flexWrap: 'wrap', gap: space.small },
-  gap: { marginTop: 12 },
-  note: { marginTop: 10, marginHorizontal: 20, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+function Under({ children }: { children: ReactNode }) {
+  return <View style={st.under}>{children}</View>;
+}
+
+/** A row in a card: its label, a grey value, and a > when it opens something. `right` stands in for the value and the >
+ * (the walk-ins switch, Status's pills), beside the row's own Pressable so a screen reader reaches each. As Event
+ * Partner's Host tab. */
+function Line({ label, value, onPress, right }: { label: string; value?: string; onPress?: () => void; right?: ReactNode }) {
+  return (
+    <View style={ui.row}>
+      <Pressable
+        onPress={onPress}
+        disabled={!onPress}
+        accessibilityRole={onPress ? 'button' : 'text'}
+        accessibilityLabel={value && !right ? `${label}, ${value}` : label}
+        hitSlop={{ top: layout.pad / 2, bottom: layout.pad / 2 }}
+        style={({ pressed }) => [st.line, pressed && ui.pressed]}
+      >
+        <Text style={ui.label} numberOfLines={1}>
+          {label}
+        </Text>
+        {!right && !!value && (
+          <Text style={st.value} numberOfLines={1}>
+            <Figures>{value}</Figures>
+          </Text>
+        )}
+        {onPress && !right && <Image source={CHEVRON} style={ui.chevron} />}
+      </Pressable>
+      {right && <View style={st.right}>{right}</View>}
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  head: { marginHorizontal: layout.side, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  name: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  title: { flexShrink: 1, fontFamily: font.headline, fontSize: 24, lineHeight: 30, color: color.text },
+  after: { marginTop: 12, marginHorizontal: layout.side, flexDirection: 'row' },
+  line: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.small },
+  right: { flexDirection: 'row', gap: 12 }, // wider than the pills' hitSlop twice, so a tap can't land on its neighbour
+  under: { marginTop: space.small, marginHorizontal: layout.side },
+  value: { flexShrink: 1, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
+  end: { marginTop: layout.section, alignItems: 'center', gap: layout.heading },
+  version: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.secondary },
 });

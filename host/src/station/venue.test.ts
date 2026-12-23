@@ -1,14 +1,57 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { HOUR, type StationType } from './day.ts';
-import { type Authed, contactOk, daysLeft, fieldWhy, fromStation, hoursOk, inTheWay, inviteBody, kindBody, kindFrom, type KindForm, pinFrom, plural, priceLine, notSetUp, putFor, readVenue, refusal, span, type StationRowish, teamFrom, toStation, venueApi, weekSpan } from './venue.ts';
+import { type Claim, HOUR, type StationType } from './day.ts';
+import { type Authed, contactOk, countWhy, daysLeft, fieldWhy, fromStation, hoursOk, inTheWay, inviteBody, hourMath, kindBody, kindChanged, kindForm, kindFrom, type KindForm, kindRow, mostBooked, pinFrom, plural, notSetUp, repriced, slotsLine, putFor, readVenue, refusal, span, type StationRowish, teamFrom, toStation, venueApi, weekSpan } from './venue.ts';
 
 const pc: StationType = { id: 'pc', name: 'Gaming PC', count: 12, unit: ['PC', 'PCs'], step: 30, whole: false, price: 16200, offPeak: { from: 11, to: 16, weekdays: true, price: 12000 }, coop: 35000, games: 'Valorant, CS2' };
 
-test('a kind reads with its price, off-peak, co-op and games', () => {
-  assert.equal(priceLine(pc), '₹162/hr · ₹120/hr 11 AM to 4 PM on weekdays · ₹350/hr for two · Valorant, CS2');
-  assert.equal(priceLine({ ...pc, offPeak: undefined, coop: undefined, games: undefined, price: 50000 }), '₹500/hr');
+test('a kind reads as its count and price an hour; its slots as Orbit sets them', () => {
+  assert.equal(kindRow(pc), '12 PCs · ₹162/hr');
+  assert.equal(kindRow({ ...pc, count: 1, price: 25050 }), '1 PC · ₹250.50/hr');
+  assert.deepEqual([slotsLine(true, 'PC'), slotsLine(false, 'pitch')], ['Every 30 min, one PC each', 'On the hour, the whole pitch']);
+});
+
+test('How many: never below the most booked at once, naming when', () => {
+  const now = Date.UTC(2026, 11, 23, 12, 30); // 6 PM in India
+  const at = (h: number, m = 0) => Date.UTC(2026, 11, 23, h - 5, m - 30); // h:m in India
+  const b = (id: string, count: number, start: number, end: number, more: Partial<Claim> = {}): Claim => ({ id, type: 'pc', kind: 'booking', count, start, end, ...more });
+  const claims = [
+    b('a', 6, at(19), at(22)),
+    b('b', 4, at(21, 30), at(23)), // 10 at 9:30 PM
+    b('c', 3, at(20), at(21), { held: true }), // held counts: 9 at 8 PM
+    b('d', 8, at(21, 30), at(22), { released: true }),
+    { ...b('e', 9, at(21, 30), at(22)), kind: 'walkin' as const },
+    { ...b('f', 9, at(21, 30), at(22)), type: 'ps5' },
+  ];
+  const most = mostBooked(claims, 'pc', now);
+  assert.deepEqual(most, { n: 10, at: at(21, 30) });
+  assert.equal(countWhy(pc, 9, most, now), '10 PCs are booked at 9:30 PM. Keep at least 10.');
+  assert.equal(countWhy(pc, 10, most, now), null);
+  const on = mostBooked([b('g', 1, at(17), at(19))], 'pc', now); // on now
+  assert.equal(countWhy(pc, 0, on, now), '1 PC is booked now. Keep at least 1.');
+  assert.equal(mostBooked([b('h', 5, at(16), at(17))], 'pc', now), null); // played already
+});
+
+test('Players pay and You get on ₹162 an hour, as the API charges a slot', () => {
+  assert.deepEqual(hourMath(16200, '3+2', false), { pay: '₹166.86', payMath: '₹162 + ₹4.86 buyer fee', get: '₹158.76', getMath: '₹162 − ₹3.24 commission' });
+  assert.deepEqual(hourMath(16200, '5+0', false), { pay: '₹170.10', payMath: '₹162 + ₹8.10 buyer fee', get: '₹162', getMath: 'No commission' });
+  const inc = hourMath(16200, '3+2', true); // the fee carved out: ₹4.72, then 2% of ₹157.28
+  assert.deepEqual([inc.pay, inc.get, inc.getMath], ['₹162', '₹154.13', '₹162 − ₹4.72 buyer fee − ₹3.15 commission']);
+});
+
+test('Save only when something changed; the bubble only when a price did', () => {
+  const was = kindForm(pc, [11, 26]);
+  assert.deepEqual([was.price, was.coop, was.op, was.opPrice], ['162', '350', 'weekdays', '120']);
+  assert.equal(kindChanged({ ...was }, was), false);
+  assert.equal(kindChanged({ ...was, games: 'Valorant' }, was), true);
+  assert.equal(repriced({ ...was, games: 'Valorant', count: 10 }, was), false);
+  assert.equal(repriced({ ...was, price: '170' }, was), true);
+  assert.equal(repriced({ ...was, op: 'every' }, was), true);
+  const blank = kindForm(undefined, [11, 26]);
+  assert.deepEqual([blank.op, blank.opFrom, blank.opTo], ['none', 11, 16]);
+  assert.equal(kindChanged({ ...blank, opFrom: 12 }, blank), false); // off-peak's hours while it's off
+  assert.equal(kindChanged({ ...blank, name: 'PS5' }, blank), true);
 });
 
 test('hours read as Venue writes them, past midnight too', () => {

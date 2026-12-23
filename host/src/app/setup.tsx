@@ -1,9 +1,11 @@
 // Venue's sheets (Station take 4), one route for each edit by `what`: a kind (or a new one), a day's hours, how long
 // before the start players can cancel, inviting Desk or an Admin, removing someone, withdrawing an invite, and the
 // place or desk phone. From the Play and Hosts flow docs:
-// - a kind (kindFrom in src/station/venue.ts): name, how many, the price an hour, co-op for two (gaming), one off-peak
-//   window inside the opening, games; Orbit sets how it starts and whether it's booked whole. Fewer than are booked is
-//   refused, naming the bookings in the way; new prices apply to new bookings only;
+// - a kind (kindFrom in src/station/venue.ts), in the new look (Play Partner NewKind and NewKindPitch, approved 23 Dec
+//   2026; plan NB28 PLAY10): label-left rows; How many, refused below the most booked at once with the time named; the
+//   price an hour, with Players pay and You get on the venue's fee plan (contract feeTerms) and the math; co-op for two
+//   and games (gaming only); off-peak; Slots, which Orbit sets. Orbit's bubble only when a price changes (or a refusal),
+//   Save only when something changed, Archive in two taps and Restore, the sheet staying up;
 // - hours: open or closed for that weekday, opening before closing and at most a day long; today's are refused while
 //   bookings fall outside them;
 // - invites: Desk starts on Accept and never ends on its own; an Admin starts once you confirm it's them; 14 days.
@@ -15,22 +17,23 @@
 // what's missing, label-left rows, and Save stays off until the map pin reads as Google Maps gives it; once saved it says
 // so and Add what players book opens the kind sheet.
 // ponytail: a station's 4:3 photo waits for uploads.
-import { color, figures, font } from '@orbit/mobile/theme';
+import { Figures } from '@orbit/mobile/parts';
+import { color, figures, font, stoneAt } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { useHostMoney } from '../hostMoney';
 import { hourLabel, setupOk, setupWhy } from '../launch/request';
 import { nums } from '../launch/ui';
 import { Line, LineInput, Lines } from './request';
 import { hourWord } from '../station/day';
 import { useVenue } from '../station/state';
 import { Chip, close, Pill, Round, Sheet, SheetSays, Stepper, styles as ui } from '../station/ui';
-import { contactOk, hoursOk, type KindForm, kindFrom, phoneOk, pinFrom } from '../station/venue';
+import { contactOk, countWhy, hourMath, hoursOk, kindChanged, kindForm, kindFrom, mostBooked, phoneOk, pinFrom, plural, repriced, slotsLine } from '../station/venue';
 import { variants } from '../../variants';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const rupeeText = (paise?: number) => (paise ? String(paise / 100) : '');
 
 export default function Setup() {
   const p = useLocalSearchParams<{ what: string; type?: string; dow?: string; name?: string; contact?: string; role?: string; key?: string }>();
@@ -48,23 +51,18 @@ export default function Setup() {
   }, [arming]);
   const [why, setWhy] = useState<string>();
   const [saved, setSaved] = useState(false); // the first setup went in: the sheet stays, to add what players book
+  const [archived, setArchived] = useState<boolean | null>(null); // a kind archived or restored here, till the venue says so
   // The person or invite as the sheet opened, so it never turns into the next one while it closes. By seat id.
   const [who] = useState(() => (p.name ? s?.team.find((m) => m.id === p.name) : undefined));
   const [invite] = useState(() => (p.contact ? s?.invites.find((x) => x.id === p.contact) : undefined));
-  const t = p.type ? v.types.find((x) => x.id === p.type) : undefined;
+  // A kind, archived ones too (they open here to Restore).
+  const t = p.type ? (v.types.find((x) => x.id === p.type) ?? s?.archived?.find((x) => x.id === p.type)) : undefined;
+  const money = useHostMoney(p.what === 'kind' ? st.seat?.hostId : null); // the fee plan, for Players pay and You get
+  const [was] = useState(() => kindForm(t, v.open));
   const day = p.dow !== undefined ? s?.week[Number(p.dow)] : null;
   // The form, from what's there now. One state object, so each mode keeps its own fields.
   const [f, setF] = useState(() => ({
-    name: t?.name ?? '',
-    unit: t?.unit[0] ?? '',
-    count: t?.count ?? 1,
-    price: rupeeText(t?.price),
-    coop: rupeeText(t?.coop),
-    op: (t?.offPeak ? (t.offPeak.weekdays ? 'weekdays' : 'every') : 'none') as KindForm['op'],
-    opFrom: t?.offPeak?.from ?? v.open[0],
-    opTo: t?.offPeak?.to ?? Math.min(v.open[0] + 5, v.open[1], 24),
-    opPrice: rupeeText(t?.offPeak?.price),
-    games: t?.games ?? '',
+    ...was,
     open: day ? 'yes' : 'no',
     from: p.what === 'first' ? 10 : (day?.[0] ?? v.open[0]), // a day that opens at midnight keeps its 0
     to: p.what === 'first' ? 22 : (day?.[1] ?? v.open[1]),
@@ -82,6 +80,7 @@ export default function Setup() {
   const gaming = t ? !t.whole : f.tile === 'gaming';
   const set = (k: keyof typeof f, val: string | number) => {
     setWhy(undefined);
+    setArming(false);
     setF((x) => ({ ...x, [k]: val }));
   };
   useEffect(() => {
@@ -110,7 +109,7 @@ export default function Setup() {
     if (line) setWhy(line);
     else then();
   };
-  const input = (k: 'name' | 'unit' | 'price' | 'coop' | 'opPrice' | 'games' | 'contact' | 'value' | 'area' | 'pin' | 'phone', label: string, placeholder: string, numeric = false) => (
+  const input = (k: 'contact' | 'value' | 'area' | 'pin', label: string, placeholder: string) => (
     <View style={ui.field}>
       <Text style={ui.label}>{label}</Text>
       <TextInput
@@ -118,11 +117,11 @@ export default function Setup() {
         onChangeText={(x) => set(k, x)}
         placeholder={placeholder}
         placeholderTextColor={ui.label.color}
-        keyboardType={numeric ? 'number-pad' : k === 'contact' ? 'email-address' : k === 'phone' ? 'phone-pad' : 'default'}
+        keyboardType={k === 'contact' ? 'email-address' : 'default'}
         autoCapitalize={k === 'contact' || k === 'pin' ? 'none' : 'sentences'}
         autoCorrect={false}
         accessibilityLabel={label}
-        style={[ui.input, numeric && figures]}
+        style={ui.input}
       />
     </View>
   );
@@ -134,7 +133,7 @@ export default function Setup() {
     </View>
   );
   // An hour with − and +, between `min` and `max` (past 24 is the next morning).
-  const hour = (k: 'opFrom' | 'opTo' | 'from' | 'to', label: string, min: number, max: number) => (
+  const hour = (k: 'from' | 'to', label: string, min: number, max: number) => (
     <View style={ui.frow}>
       <Text style={ui.label}>{label}</Text>
       <View style={ui.stepper}>
@@ -148,60 +147,112 @@ export default function Setup() {
   if (p.what === 'kind') {
     if (p.type && !t) return null; // a kind that's gone
     const offTo = Math.min(v.open[1], 24);
+    const gone = archived ?? (!!t && !v.types.some((x) => x.id === t.id));
+    const unit = t?.unit[0] ?? f.unit.trim();
+    const made = kindFrom(f, t, v.open, gaming, `k${Date.now()}`);
+    const changed = kindChanged(f, was);
+    const floor = t ? countWhy(t, f.count, mostBooked(st.claims, t.id, now), now) : null;
+    const wrong = floor ?? ('why' in made ? made.why : null);
+    const price = 'kind' in made ? made.kind.price : 0;
+    const m = price && money.data ? hourMath(price, money.data.plan, money.data.feeIncluded) : null;
+    const says = why ?? (gone ? 'Archived. Players can’t book it; Restore brings it back.' : changed && wrong ? wrong : t && repriced(f, was) ? 'New prices apply to new bookings. Booked ones keep what they paid.' : null);
+    const hourRow = (k: 'opFrom' | 'opTo', label: string, min: number, max: number) => (
+      <Line label={label}>
+        <View style={ui.stepper}>
+          <Round glyph="−" label={`${label} earlier`} disabled={f[k] <= min} onPress={() => set(k, f[k] - 1)} />
+          <Text style={[ui.count, { minWidth: 64 }]}>{hourLabel(f[k])}</Text>
+          <Round glyph="+" label={`${label} later`} disabled={f[k] >= max} onPress={() => set(k, f[k] + 1)} />
+        </View>
+      </Line>
+    );
+    const rupeeRow = (k: 'price' | 'coop' | 'opPrice', label: string, placeholder: string, spoken: string) => (
+      <Line label={label}>
+        <View style={kind.money}>
+          {(k !== 'coop' || !!f.coop.trim()) && <Text style={kind.num}>₹</Text>}
+          <TextInput
+            value={f[k]}
+            onChangeText={(x) => set(k, x)}
+            placeholder={placeholder}
+            placeholderTextColor={stoneAt(0.4)}
+            selectionColor={color.accent}
+            keyboardType="decimal-pad"
+            accessibilityLabel={spoken}
+            style={[kind.num, kind.input]}
+          />
+        </View>
+      </Line>
+    );
+    const split = (label: string, value: string, math: string) => (
+      <View accessible accessibilityLabel={`${label}, ${value}, ${math}`}>
+        <Line label={label}>
+          <View style={kind.split}>
+            <Text style={kind.num}>{value}</Text>
+            <Text style={kind.math}>
+              <Figures>{math}</Figures>
+            </Text>
+          </View>
+        </Line>
+      </View>
+    );
     return (
-      <Sheet title={t ? t.name : 'Add a kind'} note={gaming ? 'Starts every 30 minutes, each one on its own · Orbit sets these' : 'Booked whole, starting on the hour · Orbit sets these'}>
-        {!t &&
-          chips('tile', [
-            ['gaming', 'Gaming'],
-            ['sports', 'Sports'],
-          ])}
-        {input('name', 'Name', gaming ? 'Gaming PC' : '5-a-side football')}
-        {!t && input('unit', 'What one is called', gaming ? 'PC' : 'pitch')}
-        <View style={ui.frow}>
-          <Text style={ui.label}>How many</Text>
-          <Stepper n={f.count} min={1} max={200} onChange={(n) => set('count', n)} label={t?.unit[1] ?? 'of them'} />
-        </View>
-        {input('price', 'Price an hour, ₹', '162', true)}
-        {gaming && input('coop', 'Co-op price an hour for two, ₹ (optional)', 'None', true)}
-        <View style={ui.field}>
-          <Text style={ui.label}>Off-peak price</Text>
-          {chips('op', [
-            ['none', 'None'],
-            ['weekdays', 'Weekdays'],
-            ['every', 'Every day'],
-          ])}
-        </View>
-        {f.op !== 'none' && (
-          <>
-            {hour('opFrom', 'From', v.open[0], f.opTo - 1)}
-            {hour('opTo', 'To', f.opFrom + 1, offTo)}
-            {input('opPrice', 'Off-peak price an hour, ₹', '120', true)}
-          </>
-        )}
-        {gaming && input('games', 'Games, as people should read them', 'Valorant, CS2')}
-        <View style={ui.frow}>
-          <Text style={ui.label}>{nums('Photo, 4:3')}</Text>
-          <Text style={ui.label}>Comes with photo uploads</Text>
-        </View>
-        {why && <SheetSays text={why} />}
-        <SheetSays text="New prices apply to new bookings only; booked hours keep what was paid." />
+      <Sheet title={!t ? 'Add a kind' : gone ? `${t.name} · archived` : f.name.trim() || t.name}>
+        <Lines flush>
+          {!t && (
+            <Line label="Kind">
+              {chips('tile', [
+                ['gaming', 'Gaming'],
+                ['sports', 'Sports'],
+              ])}
+            </Line>
+          )}
+          <LineInput label="Name" value={f.name} onChangeText={(x) => set('name', x)} placeholder={gaming ? 'Gaming PCs' : '5-a-side football'} autoCorrect={false} />
+          {!t && <LineInput label="One is called" value={f.unit} onChangeText={(x) => set('unit', x)} placeholder={gaming ? 'PC' : 'pitch'} autoCorrect={false} />}
+          <Line label={`How many ${t?.unit[1] ?? (unit ? plural(unit) : '')}`.trim()}>
+            <Stepper n={f.count} min={1} max={200} onChange={(n) => set('count', n)} label={t?.unit[1] ?? 'of them'} />
+          </Line>
+          {rupeeRow('price', 'Price an hour', gaming ? '162' : '1200', 'Price an hour in rupees')}
+          {m && split('Players pay', m.pay, m.payMath)}
+          {m && split('You get', m.get, m.getMath)}
+          {gaming && rupeeRow('coop', 'Co-op for two', 'None', 'Co-op price an hour for two, in rupees')}
+          <Line label="Off-peak" block>
+            {chips('op', [
+              ['none', 'None'],
+              ['weekdays', 'Weekdays'],
+              ['every', 'Every day'],
+            ])}
+          </Line>
+          {f.op !== 'none' && hourRow('opFrom', 'From', v.open[0], f.opTo - 1)}
+          {f.op !== 'none' && hourRow('opTo', 'To', f.opFrom + 1, offTo)}
+          {f.op !== 'none' && rupeeRow('opPrice', 'Off-peak price', '120', 'Off-peak price an hour in rupees')}
+          {gaming && <LineInput label="Games" value={f.games} onChangeText={(x) => set('games', x)} placeholder="Valorant, CS2" autoCorrect={false} />}
+          <Line label="Slots">
+            <Text style={kind.slots}>
+              <Figures>{slotsLine(gaming, unit)}</Figures>
+            </Text>
+          </Line>
+        </Lines>
+        {says && <SheetSays text={says} />}
         <Pill
           wide
-          label={t ? 'Save' : 'Add'}
-          disabled={busy}
-          onPress={() => {
-            const made = kindFrom(f, t, v.open, gaming, `k${Date.now()}`);
-            if ('why' in made) return setWhy(made.why);
-            void finish(() => st.saveKind(made.kind, gaming ? 'gaming' : 'sports'));
-          }}
+          label="Save"
+          disabled={busy || gone || !changed || !!wrong}
+          onPress={() => 'kind' in made && !floor && void finish(() => st.saveKind(made.kind, gaming ? 'gaming' : 'sports'))}
         />
         {t && (
-          <Pill
-            wide
-            label={arming ? 'Archive? Tap again' : `Archive ${t.name}`}
-            disabled={busy}
-            onPress={() => (arming ? void finish(() => st.archiveKind(t.id)) : setArming(true))}
-          />
+          <View style={kind.archive}>
+            <Pill
+              label={gone ? 'Restore' : arming ? 'Archive? Tap again' : `Archive ${t.name}`}
+              spoken={gone ? `Restore ${t.name}` : undefined}
+              disabled={busy}
+              onPress={() =>
+                gone
+                  ? void finish(() => st.archiveKind(t.id, false), () => setArchived(false))
+                  : arming
+                    ? void finish(() => st.archiveKind(t.id), () => (setArming(false), setArchived(true)))
+                    : setArming(true)
+              }
+            />
+          </View>
         )}
       </Sheet>
     );
@@ -406,6 +457,16 @@ export default function Setup() {
   }
   return null;
 }
+
+const kind = StyleSheet.create({
+  money: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 2 },
+  num: { ...figures, fontSize: 16, lineHeight: 22, color: color.text, textAlign: 'right' },
+  input: { minWidth: 64, height: 54, padding: 0 },
+  split: { paddingVertical: 10, alignItems: 'flex-end', gap: 2 },
+  math: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary, textAlign: 'right' },
+  slots: { flexShrink: 1, fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.secondary, textAlign: 'right' },
+  archive: { alignItems: 'center' },
+});
 
 const first = StyleSheet.create({
   help: { paddingBottom: 10, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary }, // under the Map pin row

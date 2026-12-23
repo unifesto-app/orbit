@@ -6,7 +6,7 @@ import { FEE_PLANS } from '@orbit/contract';
 import { figParts } from './figs.ts';
 import { type Claim, HOUR, MIN, heldLine, hourWord, timeLabel } from './station/day.ts';
 import { venues } from './station/fixtures.ts';
-import { priceLine, span } from './station/venue.ts';
+import { hourMath, kindRow, span } from './station/venue.ts';
 
 const numbers = (line: string) => figParts(line).filter((_, i) => i % 2);
 const pc = venues[0].types[0];
@@ -39,8 +39,9 @@ test('figParts on the lines the builders print', () => {
   const held: Claim = { id: 'h', type: pc.id, kind: 'booking', count: 1, start: at(20), end: at(21), held: true, paying: true, holdEnds: at(19, 7) };
   assert.deepEqual(numbers(heldLine(held, at(19))!), ['7']);
   // Prices and opening hours (station/venue.ts), and the fee plans
-  const kind = { price: 16200, offPeak: { price: 12000, from: 11, to: 16, weekdays: true }, coop: 35000 } as unknown as Parameters<typeof priceLine>[0];
-  assert.deepEqual(numbers(priceLine(kind)), ['₹162', '₹120', '11 AM', '4 PM', '₹350']);
+  assert.deepEqual(numbers(kindRow({ ...pc, count: 12, price: 16200 })), ['12', '₹162']);
+  const m = hourMath(16200, '3+2', false);
+  assert.deepEqual([numbers(m.payMath), numbers(m.getMath)], [['₹162', '₹4.86'], ['₹162', '₹3.24']]);
   assert.deepEqual(numbers(span([10, 23])), ['10 AM', '11 PM']);
   assert.deepEqual(numbers(span([10, 24])), ['10 AM']); // midnight is a word
   assert.deepEqual(numbers(FEE_PLANS['3+2']), ['3%', '2%']);
