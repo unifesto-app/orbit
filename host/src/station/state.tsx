@@ -48,13 +48,14 @@ function useStationState() {
   }, [live.status, live.error]);
   // Writes in flight, by control ("claim:<id>" for Check in and Release alike, "free:<station>", "sheet"): the ref stops a
   // second tap before the next render, the state draws it busy. `said` is the last write's refusal for Today, kept with
-  // its seat so another venue never shows it. The sheet shows its own while it's up (`toToday` false), Today's after.
+  // its seat so another venue never shows it, and its control's key, so Today keeps it under that row (`lost` is the
+  // row's own words when Orbit didn't answer). The sheet shows its own while it's up (`toToday` false), Today's after.
   // A walk-in, minus or block that got no answer may have landed (those routes take no idempotency key), so the line
   // says to look before trying again.
   const flying = useRef(new Set<string>());
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-  const [said, setSaid] = useState<{ hostId: string; line: string } | null>(null);
-  const send = async (key: string, run: () => Promise<Result<unknown>>, o: { unsure?: boolean; toToday?: () => boolean } = {}): Promise<Sent> => {
+  const [said, setSaid] = useState<{ hostId: string; key: string; line: string } | null>(null);
+  const send = async (key: string, run: () => Promise<Result<unknown>>, o: { unsure?: boolean; lost?: string; toToday?: () => boolean } = {}): Promise<Sent> => {
     if (!seat || flying.current.has(key)) return { dropped: true };
     const hostId = seat.hostId;
     flying.current.add(key);
@@ -64,8 +65,8 @@ function useStationState() {
     flying.current.delete(key);
     setBusy(new Set(flying.current));
     live.reload();
-    const line = r.ok ? null : r.status !== 0 ? r.error.message : o.unsure ? 'It may have gone through. Check the day before trying again.' : 'Can’t reach Orbit. Try again.';
-    if (line && (o.toToday ?? (() => true))()) setSaid({ hostId, line });
+    const line = r.ok ? null : r.status !== 0 ? r.error.message : o.unsure ? 'It may have gone through. Check the day before trying again.' : (o.lost ?? 'Can’t reach Orbit. Try again.');
+    if (line && (o.toToday ?? (() => true))()) setSaid({ hostId, key, line });
     return { line };
   };
   const desk = seat ? counter(seat.hostId, api.authed) : null;
@@ -78,7 +79,8 @@ function useStationState() {
     now,
     // What Today draws (null until the first answer), and how the fetch stands. Read through useToday().
     today,
-    load: { data: live.data, error: live.error, status: live.status, reload: live.reload },
+    // A failed refetch keeps the last good day; `asOf` is when it came ("No signal · As of 6:40 PM").
+    load: { data: live.data, error: live.error, status: live.status, asOf: live.asOf, reload: live.reload },
     venue,
     claims,
     role,
@@ -88,12 +90,12 @@ function useStationState() {
     setSeat,
     // The counter's writes (busy and said as above). Check in has the whole booking in: Admit's total is everyone it holds.
     busy,
-    said: said && said.hostId === seat?.hostId ? said.line : null,
+    said: said && said.hostId === seat?.hostId ? { key: said.key, line: said.line } : null,
     checkIn: (id: string) => {
       const c = claims.find((x) => x.id === id);
-      if (desk && c) void send(`claim:${id}`, () => desk.admit(id, { total: c.count }));
+      if (desk && c) void send(`claim:${id}`, () => desk.admit(id, { total: c.count }), { lost: 'Couldn’t check them in. Try again.' });
     },
-    release: (id: string) => void (desk && send(`claim:${id}`, () => desk.release(id))),
+    release: (id: string) => void (desk && send(`claim:${id}`, () => desk.release(id), { lost: 'Couldn’t release it. Try again.' })),
     freeOne: (type: string) => void (desk && send(`free:${type}`, () => desk.freeOne({ stationId: type }), { unsure: true })),
     // The walk-in sheet's: the API places it from the current step and answers the line to show in the sheet (null when
     // it's in); `gone` says the sheet was closed, so a refusal goes to Today instead.

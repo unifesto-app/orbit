@@ -64,13 +64,13 @@ test('a held booking takes its stations but nobody is due at the door', () => {
   assert.equal(atDoor(fromApi(api, host, day).claims[0]!), true); // a paid one is
 });
 
-test('a held online booking: Paying… on a priced station, Holding on a free one, with minutes left, gone once lapsed', () => {
+test('a held online booking: Paying on a priced station, Holding on a free one, with minutes left, gone once lapsed', () => {
   const now = day + 18 * HOUR;
   const pitch = { id: 'pitch', name: 'Pitch', unit: 'pitch', tile: 'sports' as const, count: 1, whole: true, step: 60 as const, archived: false, charges: false };
   const h = (id: string, stationId: string, ends: number) =>
     ({ ...claim, id, stationId, kind: 'booking' as const, status: 'held' as const, count: 1, start: iso(20), end: iso(21), holdEndsAt: new Date(ends).toISOString() });
   const t = fromApi({ ...api, stations: [...api.stations, pitch], claims: [h('a', 'pc', now + 7 * MIN), h('b', 'pitch', now + 90_000), h('c', 'pc', now - 1)] }, host, now);
-  assert.deepEqual(t.claims.map((c) => heldLine(c, now)), ['Paying… · 7 min left', 'Holding · 2 min left', null]);
+  assert.deepEqual(t.claims.map((c) => heldLine(c, now)), ['Paying, 7 min left', 'Holding, 2 min left', null]);
   assert.equal(heldLine(fromApi(api, host, now).claims[0]!, now), null); // a paid one isn't held
 });
 
