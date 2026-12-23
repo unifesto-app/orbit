@@ -4,8 +4,8 @@ import path from "node:path";
 import { formatPrice, HOST_KINDS, type PublicEvent, type PublicHost } from "@orbit/contract";
 import { priceRange, when } from "../format.ts";
 
-// What an event's link-preview image says and where its parts go (plan NB25 WZ2; Take W-Z, 17 Dec 2026, drawn by
-// docs/context/artifacts/orbit-share-wz/wz.py). Pure, so share.test.ts runs it on Node; draw.ts draws it.
+// What an event's or a host's link-preview image says and where its parts go (plan NB25 WZ2, WZ4; Take W-Z, 17 Dec 2026, drawn by
+// docs/context/artifacts/orbit-share-wz/wz.py). No drawing, so share.test.ts runs it on Node; only font() reads files (each font once). draw.ts draws it.
 
 export const W = 1200, H = 630, PAD = 56, GAP = 48;
 export const PH = H - 2 * PAD; // the picture's height: 518
