@@ -63,6 +63,9 @@ export const NATIVE: Record<string, string> = {
 // The pages that open here, by Galaxy path: each slice adds its pages' lines.
 export const BUILT: ReadonlySet<string> = new Set([
   '/papers/[id]', // the invite's signing screen (HQ build plan PR 21)
+  '/check-in', // HQ39
+  '/check-in/[id]',
+  '/slot-holds',
 ]);
 
 // Pages Galaxy (and the API under them) gates tighter than their nav item: holders of Users read Notifications' kinds
