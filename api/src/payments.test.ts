@@ -1391,6 +1391,8 @@ test("slot cancel: the venue's cut-off: before it the price back; at it and afte
 
   // At 7 PM exactly, and after it: refused in its own words; still booked and paid, nothing refunded.
   const two = await paidSlot({ ahead: 160 * MIN });
+  const told = async () => (await t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, two.a.me.id), eq(inboxItems.kind, "slotCancelled")))).length;
+  const toldBefore = await told();
   for (const at of [two.start - 2 * HOUR, two.start - 1]) {
     t.tick(at - t.now());
     const no = await cancel(two);
@@ -1398,6 +1400,7 @@ test("slot cancel: the venue's cut-off: before it the price back; at it and afte
     assert.equal((await claimOf(two.claimId)).status, "paid");
     assert.equal((await paymentOf(two.o.orderId)).status, "paid");
     assert.equal((await refundsOf(two.p.id)).length, 0);
+    assert.equal(await told(), toldBefore); // the venue's team isn't told of a cancel that didn't happen
   }
   // From the start, as before: can't be cancelled.
   t.tick(1);
