@@ -207,6 +207,8 @@ test("approve: the ticket cancelled and its seat free, the price back and the fe
   const [it] = await listOf(a, e.hostId);
   // 3+2, fee on top: the host earns the price less 2%; the buyer gets the price back, Orbit keeps its 3%.
   assert.deepEqual([it!.paidPaise, it!.amountPaise, it!.earningsPaise], [123600, 120000, 117600]);
+  // The math behind what goes back: paid − the buyer fee − refunded before.
+  assert.deepEqual([it!.buyerFeePaise, it!.refundedBeforePaise], [3600, 0]);
   assert.equal(before!.earningsPaise, 2 * 117600);
 
   // Two Admins' taps at once: one answer, one refund.
@@ -214,6 +216,7 @@ test("approve: the ticket cancelled and its seat free, the price back and the fe
   assert.deepEqual([x!.status, y!.status].sort(), [200, 409]);
   const ok = x!.status === 200 ? x! : y!;
   assert.deepEqual([ok.body.status, ok.body.decidedAs, ok.body.amountPaise, ok.body.earningsPaise], ["approved", "host", 120000, 0]);
+  assert.deepEqual([ok.body.buyerFeePaise, ok.body.refundedBeforePaise], [3600, 0]); // its own refund isn't "before"
   assert.equal((x!.status === 409 ? x! : y!).body.error, "answered");
   const third = await as(a)("POST", `/hosts/${e.hostId}/refund-requests/${it!.id}/approve`, {});
   assert.deepEqual([third.status, third.body.error], [409, "answered"]);
@@ -335,4 +338,16 @@ test("the fee in the price: the price less the fee in it comes back; an unanswer
   const t2 = await buy(c, later);
   t.tick(2 * HOUR);
   assert.equal((await ask(c, t2.bookingId)).body.error, "started");
+});
+
+test("a ticket partly refunded before the ask: what goes back is paid − the buyer fee − refunded before", async () => {
+  const a = await join(), b = await join(), s = await join();
+  await give(s);
+  const e = await publish(a);
+  const { bookingId, p } = await buy(b, e);
+  const part = await as(s)("POST", `/galaxy/money/payments/${p.id}/refund`, { amountPaise: 10000, reason: "Seat moved" });
+  assert.equal(part.status, 201);
+  assert.equal((await ask(b, bookingId)).body.amountPaise, 123600 - 3600 - 10000);
+  const [it] = await listOf(a, e.hostId);
+  assert.deepEqual([it!.paidPaise, it!.buyerFeePaise, it!.refundedBeforePaise, it!.amountPaise], [123600, 3600, 10000, 110000]);
 });

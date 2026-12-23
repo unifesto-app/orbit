@@ -42,7 +42,7 @@ export function statusOf(e: EventRow, now: number): { status: string; dot: Dot |
 }
 
 // Drafts' Still needs: "A date, a place and tickets".
-const NEEDS: Record<PublishMissing, string> = { poster: "a poster", when: "a date", where: "a place", category: "a category", tickets: "tickets" };
+const NEEDS: Record<PublishMissing, string> = { poster: "a poster", when: "a date", where: "a place", category: "a category", tickets: "tickets", venue: "the venue’s yes" };
 export function stillNeeds(missing: readonly PublishMissing[]) {
   if (!missing.length) return "Ready to publish";
   const w = missing.map((m) => NEEDS[m]);

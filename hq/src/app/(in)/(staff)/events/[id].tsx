@@ -12,9 +12,10 @@ import { useRef, useState } from 'react';
 import { RefreshControl, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { actSheet, afterAct, type EventAct, eventActs, eventFile, eventWrite, isId, PROMOTE_PATH, promoteBody, promotedOf, readsPromoted, rereadAfter } from '../../../../events';
+import { actSheet, afterAct, type EventAct, eventActs, eventFile, eventWrite, PROMOTE_PATH, promoteBody, promotedOf, readsPromoted, rereadAfter } from '../../../../events';
 import { ActionBar, BAR_SPACE, Button, Group, Line, Tag, Tags } from '../../../../lines';
 import { openPage, Page } from '../../../../page';
+import { isId } from '../../../../requests';
 import { allowed } from '../../../../routes';
 import { api, useSession } from '../../../../session';
 import { ReasonSheet } from '../../../../sheet';

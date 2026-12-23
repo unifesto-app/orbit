@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { type ContentAdmin, type Staff, type StaffEvent, type StaffEventRow, type TeamEvent } from '@orbit/contract';
 
-import { actSheet, promotedOf, readsPromoted, rereadAfter, afterAct, eventActs, eventFile, eventRow, eventsPath, eventWrite, hostSearch, isId, isPromoted, PROMOTE_PATH, promoteBody, ticketsSold } from './events.ts';
+import { actSheet, promotedOf, readsPromoted, rereadAfter, afterAct, eventActs, eventFile, eventRow, eventsPath, eventWrite, isPromoted, PROMOTE_PATH, promoteBody, ticketsSold } from './events.ts';
 
 const ID = '0a1b2c3d-0000-4000-8000-00000000000e';
 const HOST = '0a1b2c3d-0000-4000-8000-00000000000h'.replace('h', '1');
@@ -57,7 +57,6 @@ test('the list reads as Galaxy: status unless All, the host when chosen, the pag
   assert.equal(eventsPath('all', null, 1), '/galaxy/events?page=1');
   assert.equal(eventsPath('draft', HOST, 2), `/galaxy/events?status=draft&host=${HOST}&page=2`);
   assert.equal(eventsPath('nonsense', 'not-an-id', 1), '/galaxy/events?page=1');
-  assert.equal(hostSearch('daily grind'), '/galaxy/hosts?q=daily%20grind');
 });
 
 test('a row: host, India day and city; sold when published, else the status', () => {
@@ -169,8 +168,6 @@ test('Unpublish and Cancel send { reason }, as Galaxy', () => {
   // A refusal or a lost answer reads the event again; a 400 (the reason) doesn't.
   assert.deepEqual([409, 0, 500, 503, 400, 403].map(rereadAfter), [true, true, true, true, false, false]);
   assert.equal(eventWrite('a/b', 'unpublish', 'x').path, '/galaxy/events/a%2Fb/unpublish');
-  assert.ok(isId(ID));
-  assert.ok(!isId('../x'));
 });
 
 test('Cancel’s sheet says every booking is refunded, with the count and worth', () => {

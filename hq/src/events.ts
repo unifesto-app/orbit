@@ -24,9 +24,8 @@ import { whole } from '@orbit/mobile/format';
 
 import { initials } from './account.ts';
 import { inr } from './format.ts';
+import { isId } from './requests.ts';
 import { EVENT_TONES, type Tone } from './status.ts';
-
-export const isId = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
 // ---------- Events ----------
 
@@ -42,9 +41,6 @@ export function eventsPath(chip: string | undefined, host: string | null, page: 
   ];
   return `/galaxy/events?${q.join('&')}`;
 }
-
-/** The host picker's search: GET /galaxy/hosts?q= (on Return). */
-export const hostSearch = (q: string) => `/galaxy/hosts?q=${encodeURIComponent(q)}`;
 
 /** A row: the title, "host · day · city", and on the right the tickets sold, or the status when it isn't published. */
 export function eventRow(e: StaffEventRow): { face: string; title: string; sub: string; figure?: { value: string; label: string }; tag?: { text: string; tone: Tone } } {

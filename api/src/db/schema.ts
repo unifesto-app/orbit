@@ -538,6 +538,8 @@ export const stationClaims = pgTable(
     // client. Rung up at the tap: a minus (even an undo of a mis-tap) doesn't change it. Null for bookings, blocks, the
     // piece a minus splits off, and walk-ins from before it was kept. Never paid out.
     cashPaise: integer("cash_paise"),
+    // A block an event host's ask put here when the venue said yes (venue_asks, B51); it goes when the ask ends.
+    askId: uuid("ask_id").references((): AnyPgColumn => venueAsks.id, { onDelete: "cascade" }),
     createdBy: uuid("created_by").references(() => users.id), // who added it at the counter, or the player for a hold
     createdAt: at("created_at").notNull().defaultNow(),
     updatedAt: at("updated_at").notNull().defaultNow(),
@@ -548,8 +550,46 @@ export const stationClaims = pgTable(
     check("station_claims_held_has_end", sql`${t.status} <> 'held' or ${t.holdEndsAt} is not null`),
     check("station_claims_admitted_in_count", sql`${t.admitted} between 0 and ${t.count}`),
     check("station_claims_cash_walk_ins", sql`${t.cashPaise} is null or (${t.kind} = 'walkin' and ${t.cashPaise} >= 0)`),
+    check("station_claims_ask_blocks", sql`${t.askId} is null or ${t.kind} = 'block'`),
     index().on(t.stationId, t.startsAt),
     index().on(t.userId),
+    index("station_claims_ask_id_index").on(t.askId).where(sql`${t.askId} is not null`),
+  ],
+);
+
+// An event host asks a Venue host to hold its event's hours (plan NB31, B51). One live ask (asked or held) per event;
+// the latest one, whatever its status, is the one the host reads. Held: the units are blocks on station_claims (ask_id).
+// `units` are the picked ones as named when asked (@orbit/contract venueUnits); the hours are the event's when asked.
+export const venueAsks = pgTable(
+  "venue_asks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    venueHostId: uuid("venue_host_id")
+      .notNull()
+      .references(() => venues.hostId),
+    units: jsonb("units").$type<{ id: string; name: string }[]>().notNull(),
+    startsAt: at("starts_at").notNull(),
+    endsAt: at("ends_at").notNull(),
+    note: text("note"),
+    status: text("status", { enum: ["asked", "held", "declined", "withdrawn", "ended"] }).notNull().default("asked"),
+    reason: text("reason"), // the venue's, on a decline
+    askedBy: uuid("asked_by")
+      .notNull()
+      .references(() => users.id),
+    askedAt: at("asked_at").notNull(),
+    answeredBy: uuid("answered_by").references(() => users.id),
+    answeredAt: at("answered_at"),
+    updatedAt: at("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("venue_asks_ends_after_starts", sql`${t.endsAt} > ${t.startsAt}`),
+    check("venue_asks_status", sql`${t.status} in ('asked', 'held', 'declined', 'withdrawn', 'ended')`),
+    uniqueIndex("venue_asks_one_live").on(t.eventId).where(sql`${t.status} in ('asked', 'held')`),
+    index().on(t.eventId, t.askedAt), // the event's latest
+    index().on(t.venueHostId, t.status, t.askedAt), // the venue's list
   ],
 );
 

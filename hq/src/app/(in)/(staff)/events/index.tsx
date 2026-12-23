@@ -9,7 +9,8 @@ import { useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { TextLine, TickLine } from '../../../../edit';
-import { EVENT_CHIPS, eventRow, eventsPath, hostSearch } from '../../../../events';
+import { EVENT_CHIPS, eventRow, eventsPath } from '../../../../events';
+import { HOST_MIN, hostSearch } from '../../../../hosts';
 import { Face, Group, ListRow } from '../../../../lines';
 import { PagedList } from '../../../../list';
 import { queryOf } from '../../../../lists';
@@ -65,8 +66,8 @@ function HostSheet({ open, onClose, value, onPick }: { open: boolean; onClose: (
   const [busy, setBusy] = useState(false);
   const asked = useRef(0);
   const search = async (t: string) => {
-    const q = queryOf(t);
-    if (!q) return setSaid(q === null ? 'Type at least 3 characters.' : null);
+    const q = queryOf(t, HOST_MIN);
+    if (!q) return setSaid(q === null ? `Type at least ${HOST_MIN} characters.` : null);
     const at = ++asked.current;
     setBusy(true);
     setSaid(null);

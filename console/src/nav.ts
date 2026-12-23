@@ -31,14 +31,19 @@ export const homeLabel = (t: Team) => {
   return seat === "desk" || (isVenue(t) && seat === "admin") ? "Today" : "Home";
 };
 
-// An event host's Admin: Home and Events are theirs (WEB15, WEB16).
+// An event host's Admin: Home, Events and Money are theirs (WEB15, WEB16, WEB20).
 export const eventAdmin = (t: Team) => seatOf(t) === "admin" && !isVenue(t);
 
 const inbox: NavItem = { label: "Inbox", href: "/inbox" };
 
 export const navFor = (t: Team | null): NavItem[] => [
   t ? { label: homeLabel(t), href: `/${t.hostId}`, exact: true } : { label: "Home", href: "/", exact: true },
-  ...(t && eventAdmin(t) ? [{ label: "Events", href: `/${t.hostId}/events` }] : []),
+  ...(t && eventAdmin(t)
+    ? [
+        { label: "Events", href: `/${t.hostId}/events` },
+        { label: "Money", href: `/${t.hostId}/money` },
+      ]
+    : []),
   inbox,
 ];
 
