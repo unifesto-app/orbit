@@ -51,6 +51,7 @@ test('a reason is 3 to 500 characters, trimmed', () => {
   assert.equal(reasonOk('x'.repeat(501)), false);
   assert.equal(reasonOk('   \n\t  '), false);
   assert.equal(reasonOk('', true), true);
+  assert.equal(reasonOk('x'.repeat(1000), true), true);
   assert.equal(reasonOk('x'.repeat(1001), true), false);
 });
 
@@ -79,6 +80,7 @@ test('date fields keep India time whatever the phone zone', () => {
     assert.equal(momentBox(new Date('2026-12-09T19:00:00Z'), true), '2026-12-10');
     assert.equal(boxMoment('', 5).getTime(), 5);
   } finally {
-    process.env.TZ = was;
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
   }
 });

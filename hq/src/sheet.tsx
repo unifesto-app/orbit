@@ -6,7 +6,7 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { Figures, layout } from '@orbit/mobile/parts';
 import { color, font } from '@orbit/mobile/theme';
 import { alpha, functional, palette } from '@orbit/tokens';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -24,7 +24,8 @@ export function Sheet({ open, onClose, title, locked = false, children }: { open
   };
   return (
     <Modal visible={open} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
-      <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* Padding on both: Android is edge to edge (RN 0.88), so the window no longer resizes for the keyboard. */}
+      <KeyboardAvoidingView style={s.fill} behavior="padding">
         <Pressable style={s.dim} onPress={close} accessibilityRole="button" accessibilityLabel="Close" />
         <View style={[s.sheet, { paddingBottom: Math.max(34, insets.bottom + 8) }]} accessibilityViewIsModal>
           <View style={s.grab} />
@@ -52,7 +53,8 @@ export function SheetLine({ children }: { children: string }) {
  * characters (lists.ts reasonOk), or, `optional`, up to 1000 with none needed. `children` are the act's own fields above
  * the reason (Suspend's end chips, Refund's amount); `ready` says they're filled. `onConfirm` gets the trimmed reason
  * and answers the API's error, or null once the write is made: the sheet then closes and forgets the reason. A refusal
- * shows as the API worded it and keeps what was typed.
+ * shows as the API worded it and keeps what was typed (closing clears the refusal, not the reason). A screen keys each
+ * ReasonSheet by its target (`key={person.id}`), so one person's reason never shows for the next.
  */
 export function ReasonSheet({
   open,
@@ -82,21 +84,29 @@ export function ReasonSheet({
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
+  const flying = useRef(false); // a write on its way: a second tap before the button turns off sends nothing
   const go = async () => {
+    if (flying.current) return;
+    flying.current = true;
     setBusy(true);
     setError(null);
     const e = await onConfirm(text.trim()).catch((): ApiError => ({ error: 'server', message: 'Something went wrong. Try again.' }));
+    flying.current = false;
     setBusy(false);
     if (e) return setError(e);
     setText('');
     onClose();
   };
+  const close = () => {
+    setError(null);
+    onClose();
+  };
   return (
-    <Sheet open={open} onClose={onClose} title={title} locked={busy}>
+    <Sheet open={open} onClose={close} title={title} locked={busy}>
       {!!line && <SheetLine>{line}</SheetLine>}
       {children && <View style={s.fields}>{children}</View>}
       <View style={s.fields}>
-        <TextArea value={text} onChangeText={setText} placeholder={placeholder} maxLength={optional ? NOTE_MAX : REASON_MAX} editable={!busy} minHeight={104} />
+        <TextArea value={text} onChangeText={setText} placeholder={placeholder} maxLength={optional ? NOTE_MAX : REASON_MAX} editable={!busy} minHeight={104} maxHeight={160} />
       </View>
       {error && (
         <Text style={s.error} accessibilityRole="alert">
@@ -152,9 +162,24 @@ const INDIA = 'Asia/Kolkata';
 /**
  * A Group line for a date, or a date and time, in India's time whatever the phone's zone. `value` is India's box text,
  * "2026-12-09T18:30" ("2026-12-09" with `day`), "" for none; send fromBox(value) (contract's ist.ts) to the API. iOS
- * opens a sheet with the wheels and Done; Android its own dialogs, the day then the time.
+ * opens a sheet with the wheels and Done; Android its own dialogs, the day then the time. `clearable`: a Clear button
+ * (Android: the dialog's neutral button) sets it back to none, for an optional date (an end that may be open).
  */
-export function DateLine({ label, value, onChange, day = false, empty = 'Not set' }: { label: string; value: string; onChange: (box: string) => void; day?: boolean; empty?: string }) {
+export function DateLine({
+  label,
+  value,
+  onChange,
+  day = false,
+  empty = 'Not set',
+  clearable = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (box: string) => void;
+  day?: boolean;
+  empty?: string;
+  clearable?: boolean;
+}) {
   const [draft, setDraft] = useState<Date | null>(null);
   const shown = value ? (day ? indiaDay(fromBox(`${value}T00:00`)!) : indiaWhen(fromBox(value)!)) : empty;
   const open = () => {
@@ -164,6 +189,7 @@ export function DateLine({ label, value, onChange, day = false, empty = 'Not set
       value: at,
       mode: 'date',
       timeZoneName: INDIA,
+      ...(clearable && { neutralButton: { label: 'Clear' }, onNeutralButtonPress: () => onChange('') }),
       onValueChange: (_, d) =>
         day
           ? onChange(momentBox(d, true))
@@ -186,6 +212,16 @@ export function DateLine({ label, value, onChange, day = false, empty = 'Not set
           />
         )}
         <View style={s.foot}>
+          {clearable && (
+            <Button
+              label="Clear"
+              dark
+              onPress={() => {
+                onChange('');
+                setDraft(null);
+              }}
+            />
+          )}
           <Button
             label="Done"
             onPress={() => {

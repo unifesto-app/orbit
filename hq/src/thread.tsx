@@ -58,10 +58,14 @@ export function ReplyBar({ onSend, placeholder = 'Reply' }: { onSend: (body: str
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const off = busy || !text.trim();
+  const flying = useRef(false); // a send on its way: a second tap before the button turns off sends nothing
   const send = async () => {
+    if (flying.current) return;
+    flying.current = true;
     setBusy(true);
     setError(null);
     const e = await onSend(text.trim()).catch((): ApiError => ({ error: 'server', message: 'Something went wrong. Try again.' }));
+    flying.current = false;
     setBusy(false);
     if (e) setError(e);
     else setText('');

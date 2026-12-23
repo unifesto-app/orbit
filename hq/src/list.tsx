@@ -51,7 +51,9 @@ export function PagedList<T extends { id: string }>({
   onFail?: (status: number, error: ApiError) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const [chip, setChip] = useState(chips?.[0]?.key);
+  const [picked, setChip] = useState<string>();
+  // The chosen chip, or the first while none is chosen (chips that arrive after the first render too).
+  const chip = picked !== undefined && chips?.some((c) => c.key === picked) ? picked : chips?.[0]?.key;
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [short, setShort] = useState(false); // Return on under 3 characters
@@ -61,20 +63,20 @@ export function PagedList<T extends { id: string }>({
   const [pulled, setPulled] = useState(false);
   const key = listKey(chip, q);
   const epoch = useRef(0); // bumped by each first-page read, so an answer for a list left behind is dropped
-  const moreOn = useRef(false);
+  const moreOn = useRef<number | null>(null); // the epoch a next page's read started under, while it's on its way
   const live = useRef({ read, onFail });
   live.current = { read, onFail };
 
   const first = useCallback(async () => {
     const at = ++epoch.current;
+    setError(null); // a read of this list again: an old failure isn't this read's answer
+    setMore('idle'); // a next page on its way belongs to the list before; its answer is dropped
     const r = await live.current.read({ page: 1, chip, q });
     if (at !== epoch.current) return;
     if (!r.ok) {
       live.current.onFail?.(r.status, r.error);
       return setError({ key, error: r.error });
     }
-    setError(null);
-    setMore('idle');
     setPaged((p) => mergePage(p, key, r.data));
   }, [chip, q, key]);
   useEffect(() => void first(), [first]);
@@ -86,13 +88,13 @@ export function PagedList<T extends { id: string }>({
   const shown = paged?.key === key ? paged : null;
   const loadMore = async () => {
     const page = nextPage(shown);
-    if (page === null || moreOn.current) return;
-    moreOn.current = true;
-    setMore('loading');
     const at = epoch.current;
+    if (page === null || moreOn.current === at) return;
+    moreOn.current = at;
+    setMore('loading');
     const r = await live.current.read({ page, chip, q });
-    moreOn.current = false;
-    if (at !== epoch.current) return;
+    if (at !== epoch.current) return; // the list was read again meanwhile; that read set `more` back
+    moreOn.current = null;
     if (!r.ok) live.current.onFail?.(r.status, r.error);
     setMore(r.ok ? 'idle' : 'failed');
     if (r.ok) setPaged((p) => p && mergePage(p, key, r.data));

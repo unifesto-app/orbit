@@ -72,8 +72,8 @@ export function ListRow({
   chevron?: boolean;
   onPress?: () => void;
 }) {
-  return (
-    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} style={({ pressed }) => [s.it, pressed && s.pressed]}>
+  const inner = (
+    <>
       {lead}
       <View style={s.tx}>
         <Text style={s.t} numberOfLines={1}>
@@ -98,6 +98,18 @@ export function ListRow({
         </View>
       )}
       {chevron && <Chevron />}
+    </>
+  );
+  // Without onPress (a DragList row, whose list takes the taps) a plain row, never read as "dimmed".
+  if (!onPress)
+    return (
+      <View style={s.it} accessible>
+        {inner}
+      </View>
+    );
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [s.it, pressed && s.pressed]}>
+      {inner}
     </Pressable>
   );
 }
@@ -111,7 +123,9 @@ export function Group({ title, style, children }: { title?: string; style?: View
       {title && <Section title={title} />}
       <View style={[s.grp, style]}>
         {lines.map((line, i) => (
-          <Fragment key={i}>
+          // toArray's own key, set by each line's place in the source, so a line shown only sometimes doesn't remount
+          // the lines after it (closing an open PickLine or DateLine sheet).
+          <Fragment key={isValidElement(line) && line.key !== null ? line.key : i}>
             {i > 0 && <View style={[s.rule, isValidElement<{ total?: boolean }>(line) && line.props.total && s.ruleTotal]} />}
             {line}
           </Fragment>
@@ -151,15 +165,8 @@ export function Line({
   checked?: boolean;
   spoken?: string;
 }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      accessibilityRole={checked !== undefined ? 'checkbox' : onPress ? 'button' : undefined}
-      accessibilityState={checked !== undefined ? { checked } : undefined}
-      accessibilityLabel={spoken}
-      style={({ pressed }) => [s.ln, pressed && s.pressed]}
-    >
+  const inner = (
+    <>
       {lead}
       <View style={s.k}>
         <Text style={[s.kText, total && s.kTotal, muted && s.muted]}>
@@ -181,6 +188,25 @@ export function Line({
         ))}
       {right}
       {chevron && <Chevron />}
+    </>
+  );
+  // A line that does nothing is a plain row, read as one (not "dimmed"); with a control in `right` (a switch) the row
+  // steps aside so VoiceOver reaches the control.
+  if (!onPress)
+    return (
+      <View style={s.ln} accessible={!right} accessibilityLabel={spoken}>
+        {inner}
+      </View>
+    );
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole={checked !== undefined ? 'checkbox' : 'button'}
+      accessibilityState={checked !== undefined ? { checked } : undefined}
+      accessibilityLabel={spoken}
+      style={({ pressed }) => [s.ln, pressed && s.pressed]}
+    >
+      {inner}
     </Pressable>
   );
 }

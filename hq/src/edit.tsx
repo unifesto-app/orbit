@@ -11,9 +11,9 @@ import Svg, { Path } from 'react-native-svg';
 
 import { Line } from './lines';
 
-/** A text area, 16 on 24, growing with its text from `minHeight`. The placeholder says where the words go ("Reason · kept
+/** A text area, 16 on 24, growing with its text from `minHeight` (scrolling inside past `maxHeight`). The placeholder says where the words go ("Reason · kept
  * in their history"); it's the spoken label too. */
-export function TextArea({ minHeight = 80, ...input }: TextInputProps & { minHeight?: number }) {
+export function TextArea({ minHeight = 80, maxHeight, ...input }: TextInputProps & { minHeight?: number; maxHeight?: number }) {
   const [on, setOn] = useState(false);
   return (
     <TextInput
@@ -25,7 +25,7 @@ export function TextArea({ minHeight = 80, ...input }: TextInputProps & { minHei
       {...input}
       onFocus={() => setOn(true)}
       onBlur={() => setOn(false)}
-      style={[s.area, { minHeight }, on && ON]}
+      style={[s.area, { minHeight, maxHeight }, on && ON]}
     />
   );
 }
