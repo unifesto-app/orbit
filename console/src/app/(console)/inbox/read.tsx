@@ -29,7 +29,10 @@ export function MarkAll({ app }: { app: string }) {
       disabled={busy}
       onClick={() =>
         start(async () => {
-          if (await markRead(app)) changed();
+          if (await markRead(app)) {
+            changed();
+            document.getElementById("inbox-title")?.focus(); // the button goes once nothing is unread
+          }
           router.refresh();
         })
       }

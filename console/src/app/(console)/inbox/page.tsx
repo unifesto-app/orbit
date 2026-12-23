@@ -32,7 +32,9 @@ export default function Inbox({ searchParams }: PageProps<"/inbox">) {
 const FAILED = "Your inbox didn't load. Reload to try again.";
 const Title = ({ children }: { children?: ReactNode }) => (
   <header className={styles.header}>
-    <h1 className={ui.h1}>Inbox</h1>
+    <h1 id="inbox-title" tabIndex={-1} className={ui.h1}>
+      Inbox
+    </h1>
     {children}
   </header>
 );

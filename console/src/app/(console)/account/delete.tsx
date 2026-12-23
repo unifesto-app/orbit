@@ -35,8 +35,8 @@ export function Deleting({
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
-    (open ? h2.current : pill.current)?.focus();
-  }, [open]);
+    (shown ? h2.current : pill.current)?.focus();
+  }, [shown]); // shown, not open: Keep closes a pending section by clearing the deletion, with open already false
   const toggle = (to: boolean) => {
     moved.current = true;
     setStep({ at: "list" });
