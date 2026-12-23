@@ -4,6 +4,7 @@
 // - `call`: any request. Every failure comes back as the API's own { error, message }, ready to show, never a throw.
 // - `authed`: a signed-in request. The access token lives in memory only; a missing or refused one is renewed with the
 //   refresh token, once, and the request tried again.
+// - `file`: a signed-in download, the same way, written to disk by the app's own saver.
 // The refresh token rotates on every use and the previous one stops working 60 seconds later (api/src/auth/tokens.ts),
 // so one refresh runs at a time and the new token is kept the moment it arrives.
 import { type ApiError, CLIENT_HEADER } from '@orbit/contract';
@@ -118,9 +119,9 @@ export function makeApi(deps: {
     return p;
   }
 
-  // Pinned to the sign-in it started under: after a sign-out or another sign-in, it never goes out with the next
-  // account's token.
-  async function authed<T>(method: Method, path: string, body?: unknown, ms?: number): Promise<Result<T>> {
+  // `send` with this sign-in's access token, renewed first when there is none. Pinned to the sign-in it started under:
+  // after a sign-out or another sign-in, it never goes out with the next account's token.
+  async function pinned<T>(send: (token: string) => Promise<Result<T>>): Promise<Result<T>> {
     const at = epoch;
     let token = access && access.until > now() ? access.token : null;
     if (!token) {
@@ -129,7 +130,7 @@ export function makeApi(deps: {
       if (at !== epoch) return gone();
       token = r.data;
     }
-    const first = await call<T>(method, path, body, token, ms);
+    const first = await send(token);
     if (at !== epoch) return gone();
     if (!first.ok && first.status === 403 && first.error.error === 'suspended') {
       end(first.error);
@@ -139,12 +140,30 @@ export function makeApi(deps: {
     // Refused: the token ran out early or the session ended. One renewal tells which; then one more try.
     const r = await renew();
     if (!r.ok) return r;
-    return at === epoch ? call<T>(method, path, body, r.data, ms) : gone();
+    return at === epoch ? send(r.data) : gone();
+  }
+
+  const authed = <T>(method: Method, path: string, body?: unknown, ms?: number) =>
+    pinned<T>((token) => call<T>(method, path, body, token, ms));
+
+  // A download (a signed paper's PDF, a résumé), with authed's token, renewal and pinning. `save` gets the whole URL and
+  // the headers to send, writes the file itself and answers as call does: the API's own { error, message } on a refusal
+  // (read from the body it was sent), never a throw. The path must start with "/", so the token only ever goes to the API.
+  function file<T>(path: string, save: (url: string, headers: Record<string, string>) => Promise<Result<T>>): Promise<Result<T>> {
+    if (!path.startsWith('/')) return Promise.resolve({ ok: false, status: 0, error: BROKEN });
+    return pinned<T>(async (token) => {
+      try {
+        return await save(deps.base + path, { authorization: `Bearer ${token}`, ...(deps.client ? { [CLIENT_HEADER]: deps.client } : {}) });
+      } catch {
+        return { ok: false, status: 0, error: OFFLINE };
+      }
+    });
   }
 
   return {
     call,
     authed,
+    file,
     // Signed in: the tokens from the sign-in's last step. No delete first: the new token is written straight over.
     start(t: Tokens) {
       epoch++;

@@ -17,6 +17,8 @@ import Constants from 'expo-constants';
 import { useSyncExternalStore } from 'react';
 import { Alert, Platform, Settings } from 'react-native';
 
+import { DOWNLOADS } from './download';
+
 let secure: typeof import('expo-secure-store') | null = null;
 try {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- optional: a static import throws on a build without it
@@ -63,7 +65,10 @@ const listeners = new Set<() => void>();
 function set(next: Session) {
   current = next;
   kept.set(ME, next ? JSON.stringify(next.me) : null);
-  if (!next) kept.set(SEARCHES, null);
+  if (!next) {
+    kept.set(SEARCHES, null);
+    clearDownloads();
+  }
   for (const on of listeners) on();
 }
 function readKept(): Session {
@@ -97,6 +102,7 @@ if (Platform.OS === 'ios' && Settings.get(INSTALLED) !== 1) {
   Settings.set({ [INSTALLED]: 1 });
 }
 current = readKept();
+if (!current) clearDownloads(); // signed out at launch without a sign-out here (the account no longer reads): its PDFs go
 
 export function useSession(): Session {
   return useSyncExternalStore(
@@ -142,4 +148,18 @@ export async function refreshMe() {
 export function signOut() {
   if (current) api.signOut();
   set(null);
+}
+
+// The PDFs opened while signed in (files.ts) go with the account, on every sign-out: best effort, never in its way.
+// Dispatched in the same tick as the sign-out, and the file system runs its calls in order, so a later account's
+// download (which awaits mkdir first) never loses its file to this: keep it off the Keychain's `writes` chain.
+// Required here, not imported: a build from before the module would fail at launch, as with expo-secure-store above.
+function clearDownloads() {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- optional, as above
+    const fs: typeof import('expo-file-system/legacy') = require('expo-file-system/legacy');
+    if (fs.cacheDirectory) fs.deleteAsync(`${fs.cacheDirectory}${DOWNLOADS}`, { idempotent: true }).catch(() => {});
+  } catch {
+    // no file system in this build: nothing was downloaded
+  }
 }

@@ -6,7 +6,7 @@ import { TAB_ICONS } from '@orbit/mobile/tabs';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { palette } from '@orbit/tokens';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
@@ -27,16 +27,15 @@ import {
   splitHit,
   withRecent,
 } from '../../../../search';
+import { openPage } from '../../../../page';
 import { api, kept, SEARCHES, useSession } from '../../../../session';
 
-const WEB = 'https://hq.heyorbit.in'; // Orbit HQ on the web, where each row's page is, as on Home
-const open = (path: string) => Linking.openURL(`${WEB}${path}`).catch(() => {});
 
 type Found = { q: string; groups: Group[] } | { q: string; failed: true } | { q: string; why: NoRead };
 
 // Search (Take 1, hq-canvas/Search.dc.html and SearchResults.dc.html): one line, run on Return only, never per keystroke,
 // since every people, bookings and support search writes an audit row. It reads only what this person's pages open
-// (search.ts), and each row opens its page on the web.
+// (search.ts), and each row opens its page (routes.ts: here once built, else on the web).
 export default function Search() {
   const insets = useSafeAreaInsets();
   const me = useSession()?.me;
@@ -214,7 +213,7 @@ export default function Search() {
               <Section title="Jump to" />
               <View style={s.pages}>
                 {pages.map((p) => (
-                  <Pressable key={p.href} onPress={() => open(p.href)} accessibilityRole="link" style={({ pressed }) => pressed && ui.pressed}>
+                  <Pressable key={p.href} onPress={() => openPage(p.href)} accessibilityRole="link" style={({ pressed }) => pressed && ui.pressed}>
                     <Glass style={s.page}>
                       <Text style={s.pageText}>{p.label}</Text>
                     </Glass>
@@ -229,13 +228,13 @@ export default function Search() {
   );
 }
 
-/** A found item: its face, the title with the typed part bold, a sub line and a value; it opens its page on the web. */
+/** A found item: its face, the title with the typed part bold, a sub line and a value; it opens its page. */
 function ResultRow({ row, q }: { row: Row; q: string }) {
   const [before, hit, after] = splitHit(row.title, q);
   const person = row.kind === 'people' || row.kind === 'support'; // a support thread is a person's: their face
   return (
     <Pressable
-      onPress={() => open(row.href)}
+      onPress={() => openPage(row.href)}
       accessibilityRole="link"
       accessibilityLabel={[row.title, row.sub, row.value].filter(Boolean).join(', ')}
       style={({ pressed }) => [s.row, pressed && ui.pressed]}
