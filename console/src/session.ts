@@ -28,18 +28,20 @@ export async function apiFetch<T>(
   path: string,
   o: { body?: unknown; access?: string; xff?: string | null } = {},
 ): Promise<Result<T>> {
+  // A FormData body goes as multipart (an upload's file, WEB22), fetch setting its boundary; anything else as JSON.
+  const form = o.body instanceof FormData;
   try {
     const res = await fetch(API_URL + path, {
       method,
       headers: {
-        ...(o.body === undefined ? {} : { "content-type": "application/json" }),
+        ...(o.body === undefined || form ? {} : { "content-type": "application/json" }),
         ...(o.access ? { authorization: `Bearer ${o.access}` } : {}),
         // Hosts are people using Orbit, so the Console counts as the web in Analytics (contract's readClient).
         [CLIENT_HEADER]: "web",
         // The API's rate limits read the visitor's address (api/src/http.ts, clientIp), never the Console's.
         ...(o.xff ? { "x-forwarded-for": o.xff } : {}),
       },
-      body: o.body === undefined ? undefined : JSON.stringify(o.body),
+      body: o.body === undefined ? undefined : form ? (o.body as FormData) : JSON.stringify(o.body),
       signal: AbortSignal.timeout(15_000),
     });
     const data: unknown = res.status === 204 ? null : await res.json().catch(() => undefined);
