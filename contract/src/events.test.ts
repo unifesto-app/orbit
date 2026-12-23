@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { categories } from "./categories.ts";
-import { detailsFor, EditEvent, EditEventDetails, EditTicketType, EventDetails, formatLines, parseLines, EventCategory, EventRow, EventSlug, HostEvents, NewEvent, NewTicketType, Place, span, TeamEvent, TicketTypeFields } from "./events.ts";
+import { AskVenue, detailsFor, venueUnits, EditEvent, EditEventDetails, EditTicketType, EventDetails, formatLines, parseLines, EventCategory, EventRow, EventSlug, HostEvents, NewEvent, NewTicketType, Place, span, TeamEvent, TicketTypeFields } from "./events.ts";
 
 type S = { safeParse: (v: unknown) => { success: boolean } };
 const ok = (s: S, v: unknown) => assert.equal(s.safeParse(v).success, true, JSON.stringify(v));
@@ -163,6 +163,10 @@ test("TeamEvent, EventRow and HostEvents are what the API answers", () => {
   ok(TeamEvent, { ...teamEvent, place: { ...place, placeId: null }, agenda: [{ at: iso, item: "Doors" }], startsAt: iso });
   bad(TeamEvent, { ...teamEvent, status: "live" });
   bad(TeamEvent, { ...teamEvent, title: undefined });
+  assert.equal(TeamEvent.parse(teamEvent).venueAsk, null); // older responses parse without it
+  const ask = { id, venueHostId: id, venueName: "Kickoff Arena", address: "Plot 9", units: [{ id: `${id}:1`, name: "Pitch 1" }], startsAt: iso, endsAt: iso, note: null, status: "held", askedAt: iso, answeredAt: iso };
+  ok(TeamEvent, { ...teamEvent, venueAsk: ask });
+  bad(TeamEvent, { ...teamEvent, venueAsk: { ...ask, status: "maybe" } });
   ok(EventRow, eventRow);
   assert.deepEqual(EventRow.parse(eventRow).soldDays, []); // older responses parse without it
   ok(EventRow, { ...eventRow, soldDays: [0, 0, 0, 0, 0, 0, 0, 0, 1, 2] });
@@ -225,4 +229,14 @@ test("parseLines and formatLines go both ways", () => {
   const rows: [string, string][] = [["AI", "Build with models"], ["Open", "Anything | at all"]];
   assert.deepEqual(parseLines(formatLines(rows)), rows);
   assert.deepEqual(parseLines("  Idea |40 \n\n Build\n"), [["Idea", "40"], ["Build", ""]]);
+});
+
+test("a venue ask names units as `<stationId>:<n>`", () => {
+  const sid = "6f1c2a4e-1b2c-4d5e-8f90-1a2b3c4d5e6f";
+  assert.deepEqual(venueUnits({ id: sid, name: "5-a-side football", unit: "pitch", count: 2 }).map((u) => u.name), ["Pitch 1", "Pitch 2"]);
+  assert.deepEqual(venueUnits({ id: sid, name: "Box cricket", unit: "box", count: 1 }), [{ id: `${sid}:1`, name: "Box cricket" }]);
+  ok(AskVenue, { venueHostId: sid, unitIds: [`${sid}:1`, `${sid}:2`], note: "Gates at 5:45" });
+  bad(AskVenue, { venueHostId: sid, unitIds: [] });
+  bad(AskVenue, { venueHostId: sid, unitIds: [`${sid}:0`] });
+  bad(AskVenue, { venueHostId: sid, unitIds: [sid] });
 });
