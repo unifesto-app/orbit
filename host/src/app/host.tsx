@@ -5,19 +5,25 @@
 // the fields.
 // ponytail: the link (slug), the kind and the fee plan aren't here: no host pages on the web to link to yet, a Venue's
 // kind is locked by its counter, and the fee plan is picked on Earnings.
-import type { HostPage } from '@orbit/contract';
+// Play Partner's venue page (VenuePage, below) is a sheet from Venue instead (setup.tsx `page`; NewPage, approved 23 Dec
+// 2026, plan NB28 PLAY11): the square logo with Change (PUT /hosts/:id/logo), then Name, About and Website, in rows.
+import { type HostPage, PHOTO_MAX_BYTES } from '@orbit/contract';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
-import { color } from '@orbit/mobile/theme';
+import { color, font } from '@orbit/mobile/theme';
+import { File } from 'expo-file-system';
+import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, Text, TextInput, View } from 'react-native';
+import { Alert, Image, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useHost } from '../launch/host';
-import { type HostForm, hostChanges } from '../launch/hostEdit';
+import { type HostForm, hostChanges, NAME_TICK, pageSays } from '../launch/hostEdit';
 import { Field, Note, Pill, Wide } from '../launch/ui';
 import { api, refreshMe } from '../session';
-import { Chip, CitySheet, Frame, Label, Opens, s } from './request';
+import type { Venue } from '../station/day';
+import { close, Pill as GlassPill, Sheet, SheetSays } from '../station/ui';
+import { Chip, CitySheet, Frame, Label, Line, LineInput, Lines, Opens, s } from './request';
 
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 const formOf = (p: HostPage): HostForm => ({ name: p.name, about: p.about ?? '', website: p.website ?? '', city: p.city, visibility: p.visibility });
@@ -72,7 +78,7 @@ function Edit({ id, page }: { id: string; page: HostPage }) {
   };
   const save = () =>
     changes.name !== undefined && page.verified
-      ? Alert.alert('Change the name?', 'A new name loses the verified tick till Orbit checks it again.', [
+      ? Alert.alert('Change the name?', NAME_TICK, [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Change it', onPress: () => void send() },
         ])
@@ -126,3 +132,82 @@ function Edit({ id, page }: { id: string; page: HostPage }) {
     </Frame>
   );
 }
+
+/** Play Partner's venue page, a sheet from Venue: the logo, then Name, About and Website; Save once something changed. */
+export function VenuePage({ hostId, venue }: { hostId: string; venue: Venue }) {
+  const page = useLoad<HostPage>(`host|${hostId}`, () => api.authed<HostPage>('GET', `/hosts/${hostId}`));
+  if (!page.data) return <Sheet title="Venue page">{page.error && <SheetSays text={page.error.message} />}</Sheet>;
+  return <PageForm key={hostId} hostId={hostId} venue={venue} page={page.data} reload={page.reload} />;
+}
+
+function PageForm({ hostId, venue, page, reload }: { hostId: string; venue: Venue; page: HostPage; reload: () => void }) {
+  const [was] = useState(() => formOf(page));
+  const [f, setF] = useState(was);
+  const [busy, setBusy] = useState<string | null>(null); // Uploading… or Saving
+  const working = useRef(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const put = (p: Partial<HostForm>) => (setProblem(null), setF((x) => ({ ...x, ...p })));
+  const { changes, wrong, says } = pageSays(was, f, page.verified);
+  // One write at a time; the API's word shows in the bubble.
+  const run = async (word: string, call: () => Promise<{ ok: boolean; error?: { message: string } }>, then: () => void) => {
+    if (working.current) return;
+    working.current = true;
+    setBusy(word);
+    setProblem(null);
+    const r = await call();
+    working.current = false;
+    setBusy(null);
+    if (!r.ok) return setProblem(r.error?.message ?? 'Can’t reach Orbit. Try again.');
+    then();
+  };
+  // Square, cropped in the phone's editor (both platforms crop a square); the API checks it again.
+  const logo = async () => {
+    if (working.current) return;
+    let picked: ImagePicker.ImagePickerResult;
+    try {
+      picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.85 });
+    } catch {
+      return setProblem('Couldn’t open your photos. Try again.');
+    }
+    const a = picked.canceled ? null : picked.assets[0];
+    if (!a) return;
+    if (a.fileSize && a.fileSize > PHOTO_MAX_BYTES) return setProblem('That image is over 5 MB. Choose a smaller one.');
+    const form = new FormData();
+    form.append('image', new File(a.uri)); // as a File: SDK 58's fetch sends a part with bytes() (edit.tsx)
+    await run('Uploading…', () => api.authed('PUT', `/hosts/${hostId}/logo`, form), reload);
+  };
+  const save = () =>
+    void run('Saving', () => api.authed<HostPage>('PATCH', `/hosts/${hostId}`, changes), () => {
+      void refreshMe(); // the name in the switcher
+      close();
+    });
+  return (
+    <Sheet title="Venue page">
+      <Lines flush>
+        <Line label="Logo">
+          <View style={vp.logoRow}>
+            {page.logo ? (
+              <Image source={{ uri: page.logo }} style={vp.logo} alt="" />
+            ) : (
+              <View style={[vp.logo, { backgroundColor: venue.bg }]}>
+                <Text style={[vp.initials, { color: venue.fg }]}>{venue.initials}</Text>
+              </View>
+            )}
+            <GlassPill label={busy === 'Uploading…' ? busy : 'Change'} spoken="Change the logo" disabled={!!busy} onPress={() => void logo()} />
+          </View>
+        </Line>
+        <LineInput label="Name" value={f.name} onChangeText={(name) => put({ name })} placeholder={venue.name} maxLength={100} autoCapitalize="words" autoCorrect={false} />
+        <LineInput label="About" multiline value={f.about} onChangeText={(about) => put({ about })} placeholder="What players find here" maxLength={2000} />
+        <LineInput label="Website" value={f.website} onChangeText={(website) => put({ website })} placeholder="Optional" autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={200} />
+      </Lines>
+      {(problem ?? says) && <SheetSays text={(problem ?? says)!} />}
+      <GlassPill wide label="Save" disabled={!!busy || !!wrong || !Object.keys(changes).length} onPress={save} />
+    </Sheet>
+  );
+}
+
+const vp = StyleSheet.create({
+  logoRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  logo: { width: 40, height: 40, borderRadius: 6, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  initials: { fontFamily: font.headline, fontSize: 15 },
+});

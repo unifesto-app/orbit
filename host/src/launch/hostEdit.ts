@@ -23,3 +23,15 @@ export function hostChanges(was: HostForm, f: HostForm) {
   if (f.visibility !== was.visibility) changes.visibility = f.visibility;
   return { changes, why: site.why };
 }
+
+export const NAME_TICK = 'A new name loses the verified tick till Orbit checks it again.';
+
+/**
+ * Play Partner's venue page (NewPage): name, about and website only. What Orbit's bubble says: what's wrong, else, on
+ * a verified venue's new name, that the tick goes.
+ */
+export function pageSays(was: HostForm, f: HostForm, verified: boolean) {
+  const { changes, why } = hostChanges(was, f);
+  const wrong = !f.name.trim() ? 'Give it a name.' : (why ?? null);
+  return { changes, wrong, says: wrong ?? (changes.name !== undefined && verified ? NAME_TICK : null) };
+}
