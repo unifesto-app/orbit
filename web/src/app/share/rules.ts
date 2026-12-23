@@ -98,3 +98,11 @@ export const cacheControl = (a: Answer) =>
     noPicture: "public, max-age=60",
     fallback: "no-store",
   })[a];
+
+/** An event picture's key under one of `bases` (the API's public /media addresses), or null: only such a file is
+ * fetched, never any other address from event data. */
+export function mediaKey(url: string, bases: string[]): string | null {
+  const at = bases.find((b) => url.startsWith(b));
+  const key = at ? url.slice(at.length) : "";
+  return /^events\/[0-9a-f-]{36}\/[\w-]{22}\.webp$/.test(key) ? key : null;
+}

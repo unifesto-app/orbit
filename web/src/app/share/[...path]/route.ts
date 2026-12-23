@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { readEvent } from "../../(home)/event/[slug]/event";
 import { API_URL } from "../../api";
 import { drawEvent } from "../draw";
-import { type Answer, cacheControl, type EventShare, eventShare } from "../rules";
+import { type Answer, cacheControl, type EventShare, eventShare, mediaKey } from "../rules";
 
 // An event's link-preview image, /share/event/<slug>/<version>.jpg (plan NB25 WZ3), the address its page's og:image
 // names. Whatever is asked, the answer comes within 4 s: the site's own image when the event can't be read in time.
@@ -19,11 +19,10 @@ const kept = new Map<string, Promise<{ jpeg: Buffer; whole: boolean }>>();
 // (production's, or this server's API's locally) for an event's file, read straight from the API on the box's network.
 const MEDIA = ["https://api.heyorbit.in/media/", `${API_URL}/media/`];
 async function picture(url: string): Promise<Buffer | null> {
-  const at = MEDIA.find((m) => url.startsWith(m));
-  const key = at && url.slice(at.length);
-  if (!key || !/^events\/[0-9a-f-]{36}\/[\w-]{22}\.webp$/.test(key)) return null;
+  const key = mediaKey(url, MEDIA);
+  if (!key) return null;
   try {
-    const res = await fetch(`${API_URL}/media/${key}`, { signal: AbortSignal.timeout(1500) });
+    const res = await fetch(`${API_URL}/media/${key}`, { signal: AbortSignal.timeout(1500), redirect: "error" });
     return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
   } catch {
     return null;
@@ -54,7 +53,7 @@ function drawn(share: EventShare) {
 }
 
 let site: Promise<Buffer> | undefined;
-const siteImage = () => (site ??= readFile(path.join(process.cwd(), "src", "app", "opengraph-image.png")).then((png) => sharp(png).jpeg({ quality: 82, mozjpeg: true }).toBuffer()));
+const siteImage = () => (site ??= readFile(path.join(process.cwd(), "src", "app", "opengraph-image.png")).then((png) => sharp(png).jpeg({ quality: 82, mozjpeg: true }).toBuffer()).catch((err) => ((site = undefined), Promise.reject(err))));
 
 const image = (jpeg: Buffer, a: Answer) =>
   new Response(new Uint8Array(jpeg), { headers: { "content-type": "image/jpeg", "content-length": String(jpeg.length), "cache-control": cacheControl(a) } });
@@ -64,7 +63,7 @@ async function answer(slug: string, version: string): Promise<Response | null> {
   const e = await readEvent(slug);
   if (e === "missing") return missing();
   if (!e) return null;
-  if (e.slug !== slug) return new Response(null, { status: 308, headers: { location: `/share/event/${e.slug}/${version}.jpg` } });
+  if (e.slug !== slug) return new Response(null, { status: 308, headers: { location: `/share/event/${e.slug}/${version}.jpg`, "cache-control": cacheControl("old") } });
   if (e.status === "cancelled") return image(await siteImage(), "cancelled");
   const share = eventShare(e);
   const d = await drawn(share);
