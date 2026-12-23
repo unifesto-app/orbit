@@ -53,6 +53,7 @@ test('a built page opens here with its params and query; the rest go to the web'
   assert.deepEqual(target('/hosts/9?tab=team', built), { web: 'https://hq.heyorbit.in/hosts/9?tab=team' });
   assert.deepEqual(target('/nowhere/at/all', built), { web: 'https://hq.heyorbit.in/nowhere/at/all' });
   assert.deepEqual(target('/tokens'), { web: 'https://hq.heyorbit.in/tokens' });
+  assert.deepEqual(target('@evil.example/x', built), { web: 'https://hq.heyorbit.in' }); // never another host
 });
 
 const staff = (pages: string[], owner = false): Staff => ({ owner, pages, features: [], confirmed: true });
@@ -69,6 +70,13 @@ test('who opens a page: the owner all, a holder its page and details, openedBy, 
   assert.ok(!allowed(staff(['bookings']), '/money/payments/[id]')); // a detail page goes by its list
   assert.ok(allowed(staff(['staff']), '/users')); // openedBy
   assert.ok(allowed(staff(['users']), '/notifications/log'));
+  assert.ok(!allowed(staff(['users']), '/notifications')); // Users holders get the log only
+  assert.ok(!allowed(staff(['users']), '/notifications/wording'));
+  assert.ok(!allowed(staff(['users']), '/notifications/broadcasts/new'));
+  assert.ok(allowed(staff(['notifications']), '/notifications/wording/[kind]'));
+  assert.ok(!allowed(staff(['staff']), '/users/[id]')); // Staff alone searches, can't open a person
+  assert.ok(!allowed(staff(['staff']), '/users/7'));
+  assert.ok(allowed(staff(['users']), '/users/7'));
   assert.ok(allowed(staff(['hosts']), '/documents/[slug]'));
   assert.ok(allowed(null, '/papers'));
   assert.ok(allowed(null, '/papers/[id]'));

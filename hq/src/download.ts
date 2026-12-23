@@ -1,55 +1,84 @@
-// Opens a PDF the API sends only to a signed-in staff member (a signed paper, a résumé): downloads it with the session's
-// token (api.file: renewal and sign-in pinning) to the cache folder, then hands it to the share sheet, where the person
-// reads, saves or sends it. A refusal comes back as the API's own { error, message } for the screen to show.
-// The legacy download because it answers with the status and leaves the body in the file on a 4xx; the new File API
-// throws on those and the API's message is lost.
-import type { ApiError } from '@orbit/contract';
+// Opening a PDF the API sends only to a signed-in staff member (a signed paper, a résumé): download it with the
+// session's token (api.file: renewal and sign-in pinning) into the cache's downloads folder, then hand it to the share
+// sheet, where the person reads, saves or sends it. A refusal comes back as the API's own { error, message } for the
+// screen to show. The phone's parts (file system, share sheet, api.file) come in as `deps`, so node:test runs this
+// (download.test.ts); files.ts wires the real ones.
 import { BROKEN, OFFLINE, type Result } from '@orbit/mobile/api';
-import { cacheDirectory, createDownloadResumable, deleteAsync, readAsStringAsync } from 'expo-file-system/legacy';
-import { shareAsync } from 'expo-sharing';
 
-import { api } from './session';
-
+export const DOWNLOADS = 'downloads/'; // under the cache folder; sign-out deletes it whole
 const LIMIT_MS = 60_000; // as the client's uploads: a large PDF on a slow connection
 
-/** Downloads `path` (an API path starting with "/") as `name` and opens the share sheet. `name` is the caller's own fixed
- * name ("paper.pdf"), never one from the server, so nothing outside the cache folder can be written. The same name is
- * written over next time, so the cache holds one copy at most, and the system clears it. */
-export async function openFile(path: string, name: string): Promise<Result<null>> {
-  if (!cacheDirectory || !/^[\w-]+\.pdf$/.test(name)) return { ok: false, status: 0, error: BROKEN };
-  const uri = `${cacheDirectory}${name}`;
-  const got = await api.file<null>(path, (url, headers) => save(url, headers, uri));
-  if (!got.ok) return got;
-  try {
-    await shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
-    return got;
-  } catch {
-    return { ok: false, status: 0, error: BROKEN }; // no share sheet on this phone
-  }
-}
+/** A download under way: `run` answers the status (undefined once cancelled) or throws; `cancel` stops it. */
+export type Task = { run(): Promise<{ status: number } | undefined>; cancel(): Promise<void> };
+export type Deps = {
+  cache: string | null; // the cache folder's URI, ending in "/"
+  download(url: string, uri: string, headers: Record<string, string>): Task;
+  read(uri: string): Promise<string>;
+  remove(uri: string): Promise<void>; // no error when it isn't there
+  mkdir(uri: string): Promise<void>; // no error when it's there
+  move(from: string, to: string): Promise<void>;
+  share(uri: string): Promise<void>;
+  file<T>(path: string, save: (url: string, headers: Record<string, string>) => Promise<Result<T>>): Promise<Result<T>>;
+  now(): number;
+  limitMs?: number;
+};
 
-// Writes the answer to `uri`, as api.file's saver: never throws. A refusal's body is the API's JSON, read back from the
-// file, which then goes.
-async function save(url: string, headers: Record<string, string>, uri: string): Promise<Result<null>> {
-  const task = createDownloadResumable(url, uri, { headers });
-  const timer = setTimeout(() => void task.cancelAsync().catch(() => {}), LIMIT_MS);
-  try {
-    const r = await task.downloadAsync();
-    if (!r) return { ok: false, status: 0, error: OFFLINE }; // cancelled at the limit
-    if (r.status >= 200 && r.status < 300) return { ok: true, data: null };
-    let error: ApiError = BROKEN;
+export function makeOpenFile(d: Deps) {
+  const drop = (uri: string) => d.remove(uri).catch(() => {});
+
+  // Writes the answer to `part`, as api.file's saver: never throws. A refusal's body is the API's JSON, read back from
+  // the part, which openFile then deletes with every other outcome but a kept 2xx.
+  async function save(url: string, headers: Record<string, string>, part: string): Promise<Result<null>> {
+    const task = d.download(url, part, headers);
+    const timer = setTimeout(() => void task.cancel().catch(() => {}), d.limitMs ?? LIMIT_MS);
     try {
-      const e = JSON.parse(await readAsStringAsync(uri));
-      if (typeof e?.error === 'string' && typeof e.message === 'string') error = e;
+      const r = await task.run();
+      if (!r) return { ok: false, status: 0, error: OFFLINE }; // cancelled at the limit
+      if (r.status >= 200 && r.status < 300) return { ok: true, data: null };
+      let error = BROKEN;
+      try {
+        const e = JSON.parse(await d.read(part));
+        if (typeof e?.error === 'string' && typeof e.message === 'string') error = e;
+      } catch {
+        // not the API's JSON (a proxy's page): BROKEN
+      }
+      return { ok: false, status: r.status, error };
     } catch {
-      // not the API's JSON (a proxy's page): BROKEN
+      return { ok: false, status: 0, error: OFFLINE }; // no answer, or cancelled at the limit
+    } finally {
+      clearTimeout(timer);
     }
-    await deleteAsync(uri, { idempotent: true }).catch(() => {});
-    return { ok: false, status: r.status, error };
-  } catch {
-    await deleteAsync(uri, { idempotent: true }).catch(() => {});
-    return { ok: false, status: 0, error: OFFLINE }; // no answer, or cancelled at the limit
-  } finally {
-    clearTimeout(timer);
   }
+
+  /** Downloads `path` (an API path starting with "/") and opens the share sheet on it as `name`. `name` is the caller's
+   * own fixed name ("paper.pdf"), never one from the server. Each call writes its own part file, so two downloads never
+   * write the same file; only an answer kept after api.file (a 2xx still for this sign-in) becomes `name`. Never throws. */
+  return async function openFile(path: string, name: string): Promise<Result<null>> {
+    if (!d.cache || !/^[\w-]+\.pdf$/.test(name)) return { ok: false, status: 0, error: BROKEN };
+    const dir = `${d.cache}${DOWNLOADS}`;
+    const part = `${dir}${name}.${d.now()}.part`;
+    const done = `${dir}${name}`;
+    try {
+      await d.mkdir(dir);
+      // A refusal, a time-out (Android leaves what came) and a sign-out while it came (api.file then answers signedOut,
+      // even over a 200) all leave a part behind: it goes.
+      const got = await d.file<null>(path, (url, headers) => save(url, headers, part));
+      if (!got.ok) {
+        await drop(part);
+        return got;
+      }
+      await drop(done);
+      await d.move(part, done);
+    } catch {
+      await drop(part);
+      return { ok: false, status: 0, error: BROKEN };
+    }
+    try {
+      // Not deleted after: the app it went to may still be reading it. The cache keeps one copy per name until sign-out.
+      await d.share(done);
+      return { ok: true, data: null };
+    } catch {
+      return { ok: false, status: 0, error: BROKEN }; // no share sheet on this phone
+    }
+  };
 }

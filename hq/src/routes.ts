@@ -2,7 +2,7 @@
 // galaxy/src/app/(console)/) to its screen under src/app/(in)/(staff)/. Every page has its line, built or not; a page
 // opens here only once its slice adds it to BUILT, and on hq.heyorbit.in until then. Pure, so node:test runs it
 // (routes.test.ts); page.tsx does the opening and the No access state.
-import { type NavItem, opens, sections, type Staff } from '@orbit/contract';
+import { hasPage, type NavItem, opens, sections, type Staff, type StaffPage } from '@orbit/contract';
 
 export const WEB = 'https://hq.heyorbit.in'; // Orbit HQ on the web, for every page not built here yet
 
@@ -65,6 +65,19 @@ export const BUILT: ReadonlySet<string> = new Set([
   '/papers/[id]', // the invite's signing screen (HQ build plan PR 21)
 ]);
 
+// Pages Galaxy (and the API under them) gates tighter than their nav item: Notifications opens to holders of Users for
+// the delivery log only, and a holder of Staff alone searches Users but can't open a person (GET /galaxy/people/:id is
+// for Users).
+const TIGHTER: Partial<Record<string, StaffPage>> = {
+  '/users/[id]': 'users',
+  '/notifications': 'notifications',
+  '/notifications/broadcasts': 'notifications',
+  '/notifications/broadcasts/new': 'notifications',
+  '/notifications/broadcasts/[id]': 'notifications',
+  '/notifications/wording': 'notifications',
+  '/notifications/wording/[kind]': 'notifications',
+};
+
 const segments = (path: string) => path.split('/').filter(Boolean);
 const dynamic = (seg: string) => /^\[\w+\]$/.test(seg);
 
@@ -116,6 +129,7 @@ export function target(
   href: string,
   built: ReadonlySet<string> = BUILT,
 ): { native: { pathname: string; params: Record<string, string> } } | { web: string } {
+  if (!href.startsWith('/')) return { web: WEB }; // never another host
   const [path = '', q = ''] = href.split('#')[0]!.split('?');
   const line = lineFor(path);
   if (!line || !built.has(line.web)) return { web: `${WEB}${href}` };
@@ -132,8 +146,10 @@ export const itemFor = (path: string): NavItem | undefined =>
     .filter(({ href }) => path === href || path.startsWith(`${href}/`))
     .sort((a, b) => b.href.length - a.href.length)[0]?.item;
 
-/** Whether this person opens the page at a Galaxy path; a path in no section opens to nobody. */
+/** Whether this person opens the page at a Galaxy path ("/users/[id]" or "/users/7"): its nav item's pages, and its own
+ * page where Galaxy asks for more. A path in no section opens to nobody. */
 export const allowed = (staff: Staff | null, path: string) => {
   const item = itemFor(path);
-  return !!item && opens(staff, item);
+  const page = TIGHTER[lineFor(path)?.web ?? path];
+  return !!item && opens(staff, item) && (!page || hasPage(staff, page));
 };
