@@ -792,16 +792,18 @@ test("GET /payments/:orderId: Razorpay down is a 502; open attempts are pending;
 // ---------- Paying for a held slot (X8): POST /venues/:hostId/holds/:claimId/pay, settled through confirmHold ----------
 
 // A venue open 11 AM to 2 AM with one priced PC (₹500 an hour), the clock at the next 6:20 PM India time, and a held
-// hour at 7 PM. People join after the tick: access tokens last 15 minutes.
+// hour at 7 PM (or `ahead` of 6:20 PM). People join after the tick: access tokens last 15 minutes. The venue's cut-off
+// is the API's default (2 hours) unless `cutoffMinutes` says.
 const IST = 330 * MIN;
-const heldSlot = async () => {
+const heldSlot = async (o: { ahead?: number; cutoffMinutes?: number; pricePaise?: number } = {}) => {
   t.tick(((66_000_000 - ((t.now() + IST) % DAY)) + DAY) % DAY);
-  const start = t.now() + 40 * MIN; // 7 PM
+  const start = t.now() + (o.ahead ?? 40 * MIN); // 7 PM
   const a = await join(), b = await join();
   const h = (await as(a)("POST", "/hosts", { name: `Slot Club ${++hn}`, kind: "venue", city: "Hyderabad" })).body.id as string;
   const week = Array(7).fill([11, 26]);
-  assert.equal((await as(a)("PUT", `/venues/${h}`, { address: "1 Road", area: "Madhapur", lat: 17.4, lng: 78.4, deskPhone: "+914012345678", week })).status, 201);
-  const s = await as(a)("POST", `/venues/${h}/stations`, { name: "Gaming PC", unit: "PC", count: 1, pricePaise: 50000, tile: "gaming" });
+  const venue = { address: "1 Road", area: "Madhapur", lat: 17.4, lng: 78.4, deskPhone: "+914012345678", week, cutoffMinutes: o.cutoffMinutes };
+  assert.equal((await as(a)("PUT", `/venues/${h}`, venue)).status, 201);
+  const s = await as(a)("POST", `/venues/${h}/stations`, { name: "Gaming PC", unit: "PC", count: 1, pricePaise: o.pricePaise ?? 50000, tile: "gaming" });
   assert.equal(s.status, 201, JSON.stringify(s.body));
   const hold = await as(b)("POST", `/venues/${h}/holds`, { stationId: s.body.id, start: new Date(start).toISOString(), hours: 1, count: 1 });
   assert.equal(hold.status, 201, JSON.stringify(hold.body));
@@ -1263,8 +1265,8 @@ test("once someone has paid, or is paying, an event's end only moves later", asy
 });
 
 // A held slot, paid and settled: the player, the payment row.
-const paidSlot = async () => {
-  const x = await heldSlot();
+const paidSlot = async (venue: Parameters<typeof heldSlot>[0] = {}) => {
+  const x = await heldSlot(venue);
   const o = (await payHold(x.b, x.h, x.claimId)).body;
   assert.equal((await verify(x.b, o.orderId, capture(o.orderId, o.amountPaise).id)).body.status, "paid");
   return { ...x, o, p: await paymentOf(o.orderId) };
@@ -1321,7 +1323,7 @@ test("slot pay: the venue's earnings and a venue payout; a player's cancel undoe
   assert.equal((await earningsOf(t.db, { venue: one.h }, new Date(t.now())))[0]!.availablePaise, 0);
 
   // Cancel: someone else can't; the player gets the price back, the fee stays; the venue earns nothing from it.
-  const two = await paidSlot();
+  const two = await paidSlot({ cutoffMinutes: 0 }); // cancels till the start
   const cancel = (u: P) => as(u)("POST", `/venues/${two.h}/holds/${two.claimId}/cancel`);
   assert.equal((await cancel(two.a)).status, 404);
   const r = await cancel(two.b);
@@ -1350,7 +1352,7 @@ test("slot pay: the venue's earnings and a venue payout; a player's cancel undoe
 });
 
 test("slot cancel: every one on the venue's team, Admin and Desk, gets one slotCancelled in Play Partner; a retry sends nothing", async () => {
-  const x = await paidSlot();
+  const x = await paidSlot({ cutoffMinutes: 0 });
   const desk = await join();
   const at = new Date(t.now());
   await t.db.insert(teamRoles).values({ hostId: x.h, role: "crew", contact: `+91${desk.p}`, userId: desk.me.id, addedBy: x.a.me.id, addedAt: at, acceptedAt: at, startedAt: at });
@@ -1370,6 +1372,63 @@ test("slot cancel: every one on the venue's team, Admin and Desk, gets one slotC
   for (const u of [x.a, desk]) assert.equal((await cancelled(u)).length, 1);
 });
 
+test("slot cancel: the venue's cut-off: before it the price back; at it and after, refused and nothing moves; a retry keeps its answer", async () => {
+  const refundsOf = (paymentId: string) => t.db.select().from(refunds).where(eq(refunds.paymentId, paymentId));
+  const cancel = (x: Awaited<ReturnType<typeof paidSlot>>) => as(x.b)("POST", `/venues/${x.h}/holds/${x.claimId}/cancel`);
+  const CLOSED = "Cancelling closed at 7:00 PM. Ask the venue: they refund by hand.";
+  // A 9 PM slot, cut-off 2 hours (the default): 1 ms before 7 PM the price comes back, the fee stays.
+  const one = await paidSlot({ ahead: 160 * MIN });
+  t.tick(one.start - 2 * HOUR - 1 - t.now());
+  const r = await cancel(one);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.refundPaise, one.p.amountPaise - one.p.buyerFeePaise);
+  assert.deepEqual((await refundsOf(one.p.id)).map((x) => [x.kind, x.amountPaise]), [["request", r.body.refundPaise]]);
+  // Retried after the cut-off (the first answer lost): the same answer, nothing more.
+  t.tick(HOUR);
+  const again = await cancel(one);
+  assert.deepEqual([again.status, again.body.refundPaise], [200, r.body.refundPaise]);
+  assert.equal((await refundsOf(one.p.id)).length, 1);
+
+  // At 7 PM exactly, and after it: refused in its own words; still booked and paid, nothing refunded.
+  const two = await paidSlot({ ahead: 160 * MIN });
+  for (const at of [two.start - 2 * HOUR, two.start - 1]) {
+    t.tick(at - t.now());
+    const no = await cancel(two);
+    assert.deepEqual([no.status, no.body.error, no.body.message], [409, "pastCutoff", CLOSED]);
+    assert.equal((await claimOf(two.claimId)).status, "paid");
+    assert.equal((await paymentOf(two.o.orderId)).status, "paid");
+    assert.equal((await refundsOf(two.p.id)).length, 0);
+  }
+  // From the start, as before: can't be cancelled.
+  t.tick(1);
+  assert.equal((await cancel(two)).body.error, "cantCancel");
+
+  // Tomorrow's 9 PM with a day's cut-off: refused at 11 PM today it's 9 PM; at 2 AM, the next India day, yesterday's.
+  const day = await paidSlot({ ahead: DAY + 160 * MIN, cutoffMinutes: 24 * 60 });
+  t.tick(day.start - 22 * HOUR - t.now());
+  assert.equal((await cancel(day)).body.message, "Cancelling closed at 9:00 PM. Ask the venue: they refund by hand.");
+  t.tick(3 * HOUR);
+  assert.equal((await cancel(day)).body.message, "Cancelling closed yesterday at 9:00 PM. Ask the venue: they refund by hand.");
+
+  // No cut-off (0): cancels 1 ms before the start; at the start, can't.
+  const zero = await paidSlot({ cutoffMinutes: 0 });
+  t.tick(zero.start - 1 - t.now());
+  assert.equal((await cancel(zero)).status, 200);
+  const late = await paidSlot({ cutoffMinutes: 0 });
+  t.tick(late.start - t.now());
+  const at = await cancel(late);
+  assert.deepEqual([at.status, at.body.error], [409, "cantCancel"]);
+  assert.equal((await claimOf(late.claimId)).status, "paid");
+
+  // A ₹0 booking has nothing to refund: past the cut-off it still lets go, till the start.
+  const free = await heldSlot({ pricePaise: 0 });
+  assert.equal((await as(free.b)("POST", `/venues/${free.h}/holds/${free.claimId}/confirm`)).status, 200);
+  t.tick(free.start - 1 - t.now()); // the cut-off was 5 PM
+  const gone = await as(free.b)("POST", `/venues/${free.h}/holds/${free.claimId}/cancel`);
+  assert.deepEqual([gone.status, gone.body.refundPaise], [200, 0]);
+  assert.equal((await claimOf(free.claimId)).status, "released");
+});
+
 test("venueEarningsOf: slot money waits 3 days after the slot ends; a player's cancel undoes the whole sale", async () => {
   const one = await paidSlot();
   const earned = (await venueEarningsOf(t.db, one.h, t.now())).earningsPaise;
@@ -1381,7 +1440,7 @@ test("venueEarningsOf: slot money waits 3 days after the slot ends; a player's c
   assert.deepEqual([four.waitingPaise, four.availablePaise], [0, earned]);
   assert.equal(four.availablePaise, (await earningsOf(t.db, { venue: one.h }, new Date(t.now())))[0]!.availablePaise);
 
-  const two = await paidSlot();
+  const two = await paidSlot({ cutoffMinutes: 0 });
   assert.equal((await as(two.b)("POST", `/venues/${two.h}/holds/${two.claimId}/cancel`)).status, 200);
   const v = await venueEarningsOf(t.db, two.h, t.now());
   assert.deepEqual([v.bookings, v.refundedPaise, v.commissionPaise, v.includedPaise, v.earningsPaise, v.waitingPaise], [1, 50000, 0, 0, 0, 0]);
