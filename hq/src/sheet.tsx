@@ -16,8 +16,9 @@ import { boxMoment, momentBox, NOTE_MAX, REASON_MAX, reasonOk } from './lists';
 
 const SHEET = '#1b1a21'; // the boards' sheet, a step up from the Charcoal page
 
-/** A sheet over the dimmed page. A tap on the dim or Back closes it, unless `locked` (a write on its way). */
-export function Sheet({ open, onClose, title, locked = false, children }: { open: boolean; onClose: () => void; title: string; locked?: boolean; children: ReactNode }) {
+/** A sheet over the dimmed page. A tap on the dim or Back closes it, unless `locked` (a write on its way). `shrink`: a
+ * tall sheet whose fields scroll inside (a ScrollView) gives way to the keyboard, below the status bar. */
+export function Sheet({ open, onClose, title, locked = false, shrink = false, children }: { open: boolean; onClose: () => void; title: string; locked?: boolean; shrink?: boolean; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const close = () => {
     if (!locked) onClose();
@@ -27,7 +28,7 @@ export function Sheet({ open, onClose, title, locked = false, children }: { open
       {/* Padding on both: Android is edge to edge (RN 0.88), so the window no longer resizes for the keyboard. */}
       <KeyboardAvoidingView style={s.fill} behavior="padding">
         <Pressable style={s.dim} onPress={close} accessibilityRole="button" accessibilityLabel="Close" />
-        <View style={[s.sheet, { paddingBottom: Math.max(34, insets.bottom + 8) }]} accessibilityViewIsModal>
+        <View style={[s.sheet, { paddingBottom: Math.max(34, insets.bottom + 8) }, shrink && { flexShrink: 1, marginTop: insets.top }]} accessibilityViewIsModal>
           <View style={s.grab} />
           <Text style={s.title} accessibilityRole="header">
             <Figures>{title}</Figures>
