@@ -151,11 +151,13 @@ export function makeApi(deps: {
   // (read from the body it was sent), never a throw. The path must start with "/", so the token only ever goes to the API.
   function file<T>(path: string, save: (url: string, headers: Record<string, string>) => Promise<Result<T>>): Promise<Result<T>> {
     if (!path.startsWith('/')) return Promise.resolve({ ok: false, status: 0, error: BROKEN });
-    return pinned<T>((token) =>
-      save(deps.base + path, { authorization: `Bearer ${token}`, ...(deps.client ? { [CLIENT_HEADER]: deps.client } : {}) }).catch(
-        (): Result<T> => ({ ok: false, status: 0, error: OFFLINE }),
-      ),
-    );
+    return pinned<T>(async (token) => {
+      try {
+        return await save(deps.base + path, { authorization: `Bearer ${token}`, ...(deps.client ? { [CLIENT_HEADER]: deps.client } : {}) });
+      } catch {
+        return { ok: false, status: 0, error: OFFLINE };
+      }
+    });
   }
 
   return {
