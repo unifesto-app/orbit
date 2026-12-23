@@ -45,9 +45,12 @@ function SlotHolds() {
     read.reload();
   };
   const release = async (reason: string): Promise<ApiError | null> => {
-    if (!picked || !isUuid(picked.id)) return null;
+    if (!picked || !isUuid(picked.id)) return { error: 'notFound', message: 'That hold isn’t here.' };
     const r = await api.authed('POST', `/galaxy/slot-holds/${picked.id}/release`, releaseBody(reason));
-    if (!r.ok) return r.error;
+    if (!r.ok) {
+      if (r.status === 404) read.reload(); // it has already ended: the list again (this read isn't logged)
+      return r.error;
+    }
     read.reload();
     return null;
   };

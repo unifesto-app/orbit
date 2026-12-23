@@ -44,17 +44,25 @@ export function undoLine(g: Guest, startsAt: string): string {
   return `${g.admitted} of ${g.quantity} let in${at ? ` at ${at}` : ''}${g.by ? ` by ${g.by}` : ''}`;
 }
 
-/** How many stay in: a whole number from 0 to the number let in (`from`); anything else (NaN too) is pulled inside. */
-export const stayIn = (n: number, from: number) => (Number.isFinite(n) ? Math.min(Math.max(0, from), Math.max(0, Math.trunc(n))) : 0);
+/** How many stay in: a whole number from 0 to the number let in (`from`). Anything unreadable (NaN, Infinity) is
+ * `from`, so nobody leaves: never the biggest undo by mistake. */
+export const stayIn = (n: number, from: number) => {
+  const top = Math.max(0, from);
+  return Number.isFinite(n) ? Math.min(top, Math.max(0, Math.trunc(n))) : top;
+};
 
-/** The Stay in field's typed text as a number that stays in: digits only, empty is 0. */
-export const stayOf = (text: string, from: number) => stayIn(Number(text.replace(/\D/g, '') || '0'), from);
+/** The Stay in field's typed text: its ASCII digits as a number that stays in; with none (cleared, native digits,
+ * letters) the value stays `prev`. */
+export function stayOf(text: string, from: number, prev: number): number {
+  const digits = text.replace(/[^0-9]/g, '');
+  return digits ? stayIn(Number(digits), from) : stayIn(prev, from);
+}
 
 /** Whether Undo can go: someone actually leaves. */
 export const undoReady = (from: number, stay: number) => stayIn(stay, from) < from;
 
-/** The button: "Undo 1 of 2". */
-export const undoLabel = (from: number, stay: number) => `Undo ${from - stayIn(stay, from)} of ${from}`;
+/** The button: "Undo 1 of 2"; plain "Undo" while nobody leaves (it's off then). */
+export const undoLabel = (from: number, stay: number) => (undoReady(from, stay) ? `Undo ${from - stayIn(stay, from)} of ${from}` : 'Undo');
 
 /** Galaxy's undoCheckIn body: `from` the count the sheet showed, `total` how many stay in, the trimmed reason. */
 export const undoBody = (from: number, stay: number, reason: string): StaffUndo => ({ from, total: stayIn(stay, from), reason: reason.trim() });
@@ -67,6 +75,14 @@ export function afterUndo(page: CheckInEventPage, g: DoorGuest): CheckInEventPag
   const guests = g.admitted > 0 ? page.guests.map((x) => (x.id === g.id ? { ...x, ...g } : x)) : page.guests.filter((x) => x.id !== g.id);
   return { event: { ...page.event, in: Math.max(0, page.event.in - (was.admitted - g.admitted)) }, guests };
 }
+
+/** The door as shown: the last read with the undos made since laid over it; a newer read drops them. */
+export const shownDoor = (data: CheckInEventPage | null, edits: { base: CheckInEventPage; now: CheckInEventPage } | null) =>
+  data && (edits?.base === data ? edits.now : data);
+
+/** The guest the open Undo sheet shows, taken from the door as shown on each render (so a re-read after a refusal puts
+ * the new count, and `from` with it, on screen in the same frame); null once they're no longer checked in. */
+export const seenAgain = (picked: { id: string }, door: CheckInEventPage | null) => door?.guests.find((g) => g.id === picked.id) ?? null;
 
 // ---------- Slot holds ----------
 

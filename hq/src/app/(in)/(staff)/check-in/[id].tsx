@@ -2,18 +2,19 @@
 // row: read on open and on a pull only). How many are in, then who, latest first; a tap opens Undo: how many stay in (0
 // to the number let in) and a reason, POST /galaxy/check-in/:bookingId/undo {from, total, reason}. `from` is the count
 // the sheet shows, taken when it opened; the API refuses (409) if it has moved since, and the door is read again so the
-// sheet shows the new count beside the API's message. A made undo changes the page in place from the API's answer.
+// sheet shows the new count beside the API's message (Undo stays off until that read lands). A made undo changes the
+// page in place from the API's answer. Rows are inert while a door read is on its way, so no write races it.
 import type { ApiError, CheckedIn, CheckInEventPage, DoorGuest } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { BOX, Figures, Header, layout, Pill, Section, styles as ui } from '@orbit/mobile/parts';
 import { color, figures, font, space } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { initials } from '../../../../account';
-import { afterUndo, doorHead, guestSub, isUuid, stayIn, stayOf, undoBody, undoLabel, undoLine, undoReady } from '../../../../checkin';
+import { afterUndo, doorHead, guestSub, isUuid, seenAgain, shownDoor, stayIn, stayOf, undoBody, undoLabel, undoLine, undoReady } from '../../../../checkin';
 import { Face, ListRow } from '../../../../lines';
 import { Page } from '../../../../page';
 import { api } from '../../../../session';
@@ -34,7 +35,7 @@ function Door() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [pulled, setPulled] = useState(false);
-  const [picked, setPicked] = useState<CheckedIn | null>(null); // the guest as the sheet shows them, taken on the tap
+  const [picked, setPicked] = useState<CheckedIn | null>(null); // the guest tapped; the sheet shows them as the door has them now
   const [stay, setStay] = useState(0); // how many stay in; Galaxy starts at 0 (everyone out)
   const [edits, setEdits] = useState<{ base: CheckInEventPage; now: CheckInEventPage } | null>(null);
   const read = useLoad<CheckInEventPage>(isUuid(id) ? `door|${id}` : null, () =>
@@ -43,10 +44,6 @@ function Door() {
       return r;
     }),
   );
-  // A fresh read (after a refusal) puts the guest's new count in the open sheet, so `from` is still what it shows.
-  useEffect(() => {
-    if (read.data) setPicked((p) => (p ? (read.data!.guests.find((g) => g.id === p.id) ?? null) : p));
-  }, [read.data]);
 
   if (!isUuid(id)) {
     return (
@@ -56,16 +53,17 @@ function Door() {
       </View>
     );
   }
-  const door = read.data && (edits?.base === read.data ? edits.now : read.data); // a new read drops the edits
+  const door = shownDoor(read.data, edits);
+  const guest = picked && seenAgain(picked, door); // null: no longer checked in
   const pull = () => {
     setPulled(true);
     read.reload();
   };
   const undo = async (reason: string): Promise<ApiError | null> => {
-    if (!picked) return null;
-    const r = await api.authed<DoorGuest>('POST', `/galaxy/check-in/${encodeURIComponent(picked.id)}/undo`, undoBody(picked.admitted, stay, reason));
+    if (!guest) return { error: 'gone', message: 'No longer checked in.' };
+    const r = await api.authed<DoorGuest>('POST', `/galaxy/check-in/${encodeURIComponent(guest.id)}/undo`, undoBody(guest.admitted, stay, reason));
     if (!r.ok) {
-      if (r.status === 409) read.reload(); // the count moved: read the door again
+      if (r.status === 409) pull(); // the count moved: read the door again (Undo is off until it lands)
       return r.error;
     }
     if (read.data && door) setEdits({ base: read.data, now: afterUndo(door, r.data) });
@@ -102,10 +100,14 @@ function Door() {
                     lead={<Face initials={initials(g.name)} />}
                     title={g.name ?? 'No name yet'}
                     sub={guestSub(g, door.event.startsAt)}
-                    onPress={() => {
-                      setStay(0);
-                      setPicked(g);
-                    }}
+                    onPress={
+                      pulled
+                        ? undefined
+                        : () => {
+                            setStay(0);
+                            setPicked(g);
+                          }
+                    }
                   />
                 ))}
               </View>
@@ -119,13 +121,13 @@ function Door() {
           open
           onClose={() => setPicked(null)}
           title={`Undo for ${picked.name ?? 'No name yet'}`}
-          line={undoLine(picked, door.event.startsAt)}
+          line={guest ? undoLine(guest, door.event.startsAt) : 'No longer checked in.'}
           placeholder="Reason · staff see this; the host doesn’t"
-          confirm={undoLabel(picked.admitted, stay)}
-          ready={undoReady(picked.admitted, stay)}
+          confirm={guest ? undoLabel(guest.admitted, stay) : 'Undo'}
+          ready={!!guest && undoReady(guest.admitted, stay) && !pulled}
           onConfirm={undo}
         >
-          <StayIn from={picked.admitted} value={stay} onChange={setStay} />
+          {guest && <StayIn from={guest.admitted} value={stay} onChange={setStay} />}
         </ReasonSheet>
       )}
     </View>
@@ -142,8 +144,9 @@ function StayIn({ from, value, onChange }: { from: number; value: number; onChan
       <Pill label="−" spoken="One fewer" onPress={n > 0 ? () => onChange(n - 1) : undefined} />
       <TextInput
         value={String(n)}
-        onChangeText={(t) => onChange(stayOf(t, from))}
+        onChangeText={(t) => onChange(stayOf(t, from, n))}
         keyboardType="number-pad"
+        maxLength={String(from).length}
         selectTextOnFocus
         accessibilityLabel="Stay in"
         selectionColor={color.accent}

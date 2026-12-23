@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { CheckInEvent, CheckInEventPage, StaffSlotHold } from '@orbit/contract';
 
-import { afterUndo, alertTag, clock, doorHead, doorRow, guestSub, holdFigure, isUuid, rate, releaseBody, slotSub, stayIn, stayOf, undoBody, undoLabel, undoLine, undoReady } from './checkin.ts';
+import { afterUndo, alertTag, seenAgain, shownDoor, clock, doorHead, doorRow, guestSub, holdFigure, isUuid, rate, releaseBody, slotSub, stayIn, stayOf, undoBody, undoLabel, undoLine, undoReady } from './checkin.ts';
 
 const EVENT: CheckInEvent = {
   id: '11111111-1111-4111-8111-111111111111', title: 'Open Mic Night', hostId: 'h', hostName: 'The Daily Grind',
@@ -20,11 +20,16 @@ test('stay in is clamped to 0..from', () => {
   assert.equal(stayIn(0, 0), 0); // from = 0
   assert.equal(stayIn(4, 0), 0);
   assert.equal(stayIn(1.7, 3), 1);
-  assert.equal(stayIn(Number.NaN, 3), 0);
-  assert.equal(stayOf('9', 2), 2);
-  assert.equal(stayOf('-1', 2), 1); // only digits are read
-  assert.equal(stayOf('', 2), 0);
-  assert.equal(stayOf('1', 2), 1);
+  assert.equal(stayIn(Number.NaN, 3), 3); // unreadable: nobody leaves
+  assert.equal(stayIn(Infinity, 3), 3);
+  assert.equal(stayIn(-Infinity, 3), 3);
+  assert.equal(stayOf('9', 2, 0), 2);
+  assert.equal(stayOf('-1', 2, 0), 1); // only digits are read
+  assert.equal(stayOf('', 2, 1), 1); // cleared: the value stays
+  assert.equal(stayOf('٣', 4, 1), 1); // native digits aren't read
+  assert.equal(stayOf('abc', 4, 9), 4); // the kept value is still clamped
+  assert.equal(stayOf('9'.repeat(400), 2, 0), 2); // a 400-digit paste is Infinity: clamped to from
+  assert.equal(stayOf('1', 2, 0), 1);
 });
 
 test('undo is ready only when someone leaves', () => {
@@ -32,6 +37,8 @@ test('undo is ready only when someone leaves', () => {
   assert.equal(undoReady(2, 2), false);
   assert.equal(undoReady(2, 9), false);
   assert.equal(undoReady(0, 0), false);
+  assert.equal(undoReady(2, Number.NaN), false);
+  assert.equal(undoLabel(2, 2), 'Undo'); // nobody leaves (the button is off)
   assert.equal(undoLabel(2, 1), 'Undo 1 of 2');
   assert.equal(undoLabel(2, 0), 'Undo 2 of 2');
 });
@@ -53,6 +60,28 @@ test('an undo updates the door in place', () => {
   assert.equal(none.event.in, 83);
   assert.deepEqual(none.guests.map((g) => g.id), ['b1']);
   assert.equal(afterUndo(page, { ...riya, id: 'nope' }), page);
+  const same = afterUndo(page, { id: 'b1', name: 'Riya Sharma', quantity: 2, admitted: 2, checkedInAt: riya.checkedInAt }); // a no-op answer (a retry)
+  assert.equal(same.event.in, 86);
+  assert.deepEqual(same.guests, page.guests);
+});
+
+test('the door as shown, and the sheet after a refusal', () => {
+  const read: CheckInEventPage = { event: EVENT, guests: [riya, arjun] };
+  const edited = afterUndo(read, { ...arjun, admitted: 1 });
+  assert.equal(shownDoor(read, { base: read, now: edited }), edited);
+  const fresh: CheckInEventPage = { event: { ...EVENT, in: 85 }, guests: [{ ...riya, admitted: 1 }, arjun] };
+  assert.equal(shownDoor(fresh, { base: read, now: edited }), fresh); // a newer read drops the edits
+  assert.equal(shownDoor(null, null), null);
+  // Count moved: the sheet shows the re-read's count, and sends it as from.
+  const again = seenAgain(riya, fresh)!;
+  assert.equal(again.admitted, 1);
+  assert.equal(undoBody(again.admitted, 0, 'Wrong ticket').from, 1);
+  // A stay picked against the old count (2 of 2, stay 1) is now at the new from: Undo is off.
+  assert.equal(undoReady(again.admitted, 1), false);
+  assert.equal(undoLabel(again.admitted, 1), 'Undo');
+  // Guest gone: nobody to show.
+  assert.equal(seenAgain(riya, { event: EVENT, guests: [arjun] }), null);
+  assert.equal(seenAgain(riya, null), null);
 });
 
 test('door rows, head and lines', () => {
