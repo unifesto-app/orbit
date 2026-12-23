@@ -73,8 +73,6 @@ async function Body({ host, owner }: { host: string; owner: boolean }) {
 
   return (
     <HostForm
-      // A re-read host (an upload, another Admin's edit) starts the draft again rather than reverting it.
-      key={JSON.stringify([h.name, h.slug, h.about, h.kind, h.city, h.website, h.visibility, h.status])}
       host={host}
       h={h}
       pictures={<Pictures host={host} name={h.name} logo={h.logo} banner={h.banner} off={!editable(h.status)} />}

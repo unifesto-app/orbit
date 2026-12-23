@@ -21,6 +21,14 @@ const CITY = "Pick a city from the list"; // the contract's CityName message
 // An archived or suspended host can't be edited (the API refuses): its fields and Save are off. Paused stays editable.
 export function HostForm({ host, h, pictures, aside }: { host: string; h: HostPage; pictures: ReactNode; aside: ReactNode }) {
   const [d, setD] = useState<Draft>(() => draftOf(h));
+  // A re-read host (a save, an upload, another Admin's edit) starts the draft again rather than reverting it. Done in
+  // render, not by keying the form: a remount would drop the Saved line and its focus.
+  const savedKey = JSON.stringify([draftOf(h), h.status]);
+  const [seen, setSeen] = useState(savedKey);
+  if (seen !== savedKey) {
+    setSeen(savedKey);
+    setD(draftOf(h));
+  }
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState<{ text: string; warn: boolean; link?: true } | null>(null);
   const [busy, start] = useTransition();
