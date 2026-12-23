@@ -3,7 +3,8 @@
 import { ADULT, ageOn, readContact, readPhone } from "@orbit/contract";
 import { useRouter, useSearchParams } from "next/navigation";
 import Script from "next/script";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { DELETED_KEY, deletedLine } from "../../account";
 import ui from "../ui.module.css";
 import { addEmail, confirm, keepAccount, type Next, type Outcome, type Question, resendCode, sendCode, signUp, verifyCode } from "./actions";
 import styles from "./login.module.css";
@@ -15,6 +16,7 @@ import styles from "./login.module.css";
 
 type Step = { at: "start" } | Next | Question;
 
+const none = () => () => {};
 const WWW = "https://heyorbit.in"; // Orbit's terms and privacy pages, as the app links them
 
 // "+91 98765 43210", and where a code went, as the app says it (app/src/signin.ts).
@@ -25,8 +27,16 @@ const today = (now: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asi
 
 export function LoginForm({ turnstile }: { turnstile?: string }) {
   const check = useTurnstile(turnstile);
+  // After Delete account (Account's delete.tsx): the day it goes, till they send a code (none while the server renders),
+  // as the site's sign-in.
+  const deleted = useSyncExternalStore(none, () => sessionStorage.getItem(DELETED_KEY), () => null);
   return (
     <>
+      {deleted && (
+        <p role="status" className={styles.line}>
+          {deletedLine(deleted)}
+        </p>
+      )}
       <Steps take={check.take} />
       {check.widget}
     </>
@@ -84,7 +94,10 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
       then?.(o);
     });
 
-  const send = (to: string, signup?: string) => run(async () => sendCode(to, signup, await take()));
+  const send = (to: string, signup?: string) => {
+    sessionStorage.removeItem(DELETED_KEY); // said once
+    run(async () => sendCode(to, signup, await take()));
+  };
   const alert = <Alert error={error} />;
 
   switch (step.at) {
@@ -214,7 +227,7 @@ function Start({ busy, alert, onContact }: { busy: boolean; alert: ReactNode; on
 
 // The 6-digit code. Filling the sixth digit (typed, pasted or offered by the browser) sends it. A new code waits out the
 // API's resend time, counted down on the button.
-function Code({
+export function Code({
   phone,
   wait,
   busy,
@@ -222,7 +235,9 @@ function Code({
   onCode,
   onResend,
   onChange,
+  back,
 }: {
+  back?: string; // the way out; sign-in's own by default
   phone: boolean;
   wait: number;
   busy: boolean;
@@ -276,7 +291,7 @@ function Code({
         </button>
       </div>
       <button type="button" className={styles.back} onClick={onChange}>
-        {phone ? "Change number" : "Use a different email"}
+        {back ?? (phone ? "Change number" : "Use a different email")}
       </button>
     </form>
   );
@@ -409,7 +424,7 @@ function Choice({
   );
 }
 
-function Alert({ error }: { error: string | null }) {
+export function Alert({ error }: { error: string | null }) {
   return error ? (
     <p role="alert" className={styles.alert}>
       {error}
@@ -435,7 +450,7 @@ declare global {
 // Cloudflare wants a click. A send waits for the token (up to 30 seconds, the button busy meanwhile; at once without one
 // if the widget errs or its script can't load), and a token works once, so the widget starts on the next after one is
 // used. Without a site key (a laptop) there's no widget, and sends go without one.
-function useTurnstile(siteKey?: string) {
+export function useTurnstile(siteKey?: string) {
   const box = useRef<HTMLDivElement>(null);
   const id = useRef<string | null>(null);
   const token = useRef<string | null>(null);

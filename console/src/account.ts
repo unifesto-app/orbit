@@ -59,3 +59,33 @@ export const longDay = (at: string | number) => new Date(at).toLocaleDateString(
 export const deletesOn = (now: number) => longDay(now + GRACE_DAYS * DAY);
 export const goneLine = (day: string) => `Every device signs out now, and the account goes from every Orbit app on ${day}. Sign in before then to keep it.`;
 export const dueLine = (dueAt: string) => `Set to be deleted on ${longDay(dueAt)}.`;
+
+// ---------- The steps after Confirm it's you (written apart: auth) ----------
+// The code goes to the account's own phone on WhatsApp, else its email. Held (signed in with the number on a new phone
+// this week): only a way in from before lifts it (api heldUntil), so only the email; with none there's no way on here.
+export type Via = "phone" | "email";
+export type Ways = { phone: string | null; email: string | null };
+export const codeVia = (w: Ways, held = false): Via | null => (held ? (w.email ? "email" : null) : w.phone ? "phone" : w.email ? "email" : null);
+export const sentTo = (via: Via, w: Ways) => (via === "phone" ? `On WhatsApp to ${showPhone(w.phone ?? "")}` : `Emailed to ${w.email ?? ""}`);
+
+// The step after Confirm it's you: a sign-in under 10 minutes old is fresh already, so the code is skipped, never the
+// question, which always comes last. `null`: no way to send a code.
+export type Step = { at: "list" } | { at: "code"; via: Via } | { at: "ask" };
+export const afterConfirm = (fresh: boolean, w: Ways): Step | null => {
+  if (fresh) return { at: "ask" };
+  const via = codeVia(w);
+  return via ? { at: "code", via } : null;
+};
+// A refused delete: the 10 minutes ran out (back to the code), held (the code to the email), or anything else (the page
+// reads again and shows what changed: blocked, already pending).
+export const afterRefused = (error: string | undefined, w: Ways): Step | "reload" | null => {
+  if (error === "needsFresh") return afterConfirm(false, w);
+  if (error === "held") {
+    const via = codeVia(w, true);
+    return via ? { at: "code", via } : null;
+  }
+  return "reload";
+};
+// Shown once on sign-in after a delete (the page keeps the day in sessionStorage, login/form.tsx).
+export const DELETED_KEY = "orbit.deletedOn";
+export const deletedLine = (day: string) => `Your account is set to be deleted on ${day}. Sign in before then to keep it.`;

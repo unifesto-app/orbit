@@ -1,7 +1,7 @@
 import type { Security, Team } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blocked, blockerOf, deletesOn, dueLine, goneLine, hostNotes, hostRows, waysOf } from "./account.ts";
+import { afterConfirm, afterRefused, blocked, blockerOf, codeVia, deletesOn, dueLine, goneLine, hostNotes, hostRows, sentTo, waysOf } from "./account.ts";
 
 const sec = (o: Partial<Security>): Security => ({ phone: null, email: null, google: null, apple: null, passkeys: [], fresh: false, heldUntil: null, devices: [], ...o });
 const key = { id: "k", name: "Mac", added: "2026-12-01T00:00:00Z", lastUsed: null };
@@ -52,4 +52,26 @@ test("deletion: off while they own a live host; the blocker's words and link; th
     "Every device signs out now, and the account goes from every Orbit app on 22 January 2027. Sign in before then to keep it.",
   );
   assert.equal(dueLine("2027-01-22T10:00:00Z"), "Set to be deleted on 22 January 2027.");
+});
+
+test("steps: fresh skips the code, never the question; the code goes to the phone, else the email", () => {
+  const both = { phone: "+919876543210", email: "sana@example.test" };
+  const mailOnly = { phone: null, email: "sana@example.test" };
+  const none = { phone: null, email: null };
+  assert.deepEqual(afterConfirm(true, none), { at: "ask" });
+  assert.deepEqual(afterConfirm(false, both), { at: "code", via: "phone" });
+  assert.deepEqual(afterConfirm(false, mailOnly), { at: "code", via: "email" });
+  assert.equal(afterConfirm(false, none), null);
+  assert.equal(sentTo("phone", both), "On WhatsApp to +91 98765 43210");
+  assert.equal(sentTo("email", both), "Emailed to sana@example.test");
+});
+
+test("steps: a refused delete goes back to the code, to the email when held, else reads again", () => {
+  const both = { phone: "+919876543210", email: "sana@example.test" };
+  assert.deepEqual(afterRefused("needsFresh", both), { at: "code", via: "phone" });
+  assert.deepEqual(afterRefused("held", both), { at: "code", via: "email" });
+  assert.equal(codeVia({ phone: "+919876543210", email: null }, true), null);
+  assert.equal(afterRefused("held", { phone: "+919876543210", email: null }), null);
+  assert.equal(afterRefused("blocked", both), "reload");
+  assert.equal(afterRefused("pending", both), "reload");
 });

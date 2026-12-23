@@ -226,3 +226,17 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Delete account's steps: the code, then the question (written apart: auth). */
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 420px;
+}
+
+.stepHead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
