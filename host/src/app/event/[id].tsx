@@ -3,11 +3,10 @@
 // - Back, the title, Edit (src/app/edit.tsx) and the menu: View page (heyorbit.in in the phone's browser), Share, and
 //   Cancel event (src/app/cancel.tsx) while it's published and not ended;
 // - the tickets sold, with what sold today, "Sold of 120 · Filling fast" and the bar; when, at what time and where;
-// - a pill for the refund asks that are the host's to answer;
+// - a pill for the refund asks that are the host's to answer, which opens their sheet (src/app/refund.tsx, EVENT11);
 // - Sold a day (the last 14), Tickets per type, then Money (the Money tab) and Messages (src/app/messages.tsx).
 // From GET /events/:id, /events/:id/stats and /events/:id/tickets, /hosts/:id/money (this event's entry),
 // /hosts/:id/refund-requests?event= and /events/:id/announcements.
-// ponytail: the refund pill opens nothing until EVENT11's refund sheet.
 // ponytail: Bars always names its last day Today; an ended event's last day is its end (needs a label prop in mobile/).
 import { type EventAnnouncements, type EventStats, type HostEventMoney, indiaDay, type RefundAsk, type TeamEvent, type TicketType } from '@orbit/contract';
 import { Bars } from '@orbit/mobile/charts';
@@ -200,10 +199,17 @@ function Body({
       )}
       {refunds > 0 && (
         <View style={s.pills}>
-          <View style={s.pill} accessible accessibilityLabel={`${refunds} ${plural(refunds, 'refund request')}`}>
-            <Text style={s.pillCount}>{String(refunds)}</Text>
-            <Text style={s.pillText}>{plural(refunds, 'refund request')}</Text>
-          </View>
+          <Pressable
+            onPress={() => router.push({ pathname: '/refund', params: { host: e.hostId, event: e.id } })}
+            accessibilityRole="button"
+            accessibilityLabel={`${refunds} ${plural(refunds, 'refund request')}`}
+            style={({ pressed }) => pressed && ui.pressed}
+          >
+            <Glass style={s.pill}>
+              <Text style={s.pillCount}>{String(refunds)}</Text>
+              <Text style={s.pillText}>{plural(refunds, 'refund request')}</Text>
+            </Glass>
+          </Pressable>
         </View>
       )}
 
@@ -308,7 +314,7 @@ const s = StyleSheet.create({
   fill: { height: 6, borderRadius: 3, backgroundColor: color.accent },
   facts: { marginTop: 16, marginHorizontal: layout.side, fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.text },
   pills: { marginTop: 16, marginHorizontal: layout.side, flexDirection: 'row', gap: space.small },
-  pill: { height: 40, paddingHorizontal: 16, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: stoneAt(0.08) }, // not glass: it opens nothing yet
+  pill: { height: 40, paddingHorizontal: 16, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' },
   pillCount: { ...figures, fontSize: 14, color: color.text },
   pillText: { fontFamily: font.text, fontSize: 14, color: color.text },
   chart: { marginTop: layout.block, marginHorizontal: layout.side },

@@ -4,15 +4,16 @@
 // - Tonight (or Today, Tomorrow) while an event's check-in is open: who's in of the tickets sold, Scan and Find someone
 //   (src/app/scan.tsx; check-in is open from 24 hours before the start until 3 hours after the end, launch/day.ts);
 // - This week: tickets sold and earned against last week; the 30-day charts once anything has sold;
-// - Needs you: a payout ready, accepted invites waiting for this Admin to confirm;
+// - Needs you: refund requests that are the host's to answer (the sheet, src/app/refund.tsx), a payout ready, accepted
+//   invites waiting for this Admin to confirm;
 // - Coming up and Drafts as open rows (an event opens its page, a draft the editor), and Past folded into one row that opens in place.
 // A new host gets "Nothing coming up yet" and no charts; while loading, a skeleton; offline, "No signal · As of" over the
 // page as last loaded; nothing loaded, "Couldn’t load your events" with Try again.
-// From GET /hosts/:id/events, /stats, /money (readyPaise), /team (invites) and /hosts/:id (verified), each per host.
-// ponytail: refund requests join Needs you with EVENT11's refund sheet.
-import type { HostEvents, HostPage, HostStats } from '@orbit/contract';
+// From GET /hosts/:id/events, /stats, /money (readyPaise), /team (invites), /refund-requests and /hosts/:id (verified),
+// each per host.
+import type { HostEvents, HostPage, HostStats, RefundAsk } from '@orbit/contract';
 import { Charts, type Series, Sparkline } from '@orbit/mobile/charts';
-import { clock, rupees, short } from '@orbit/mobile/format';
+import { clock, plural, rupees, short } from '@orbit/mobile/format';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
 import { ChangePill, Figures, layout, PagePill, Stat, styles as ui } from '@orbit/mobile/parts';
@@ -25,6 +26,7 @@ import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWind
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useHostMoney } from '../../hostMoney';
+import { hostRefunds } from '../../launch/cancel';
 import { anySales, asks, doorLine, doorOf, draftLine, pastLine, sections, soldLine } from '../../launch/day';
 import { adminHosts, type Host, useHost } from '../../launch/host';
 import { Glow, Verified } from '../../launch/ui';
@@ -61,15 +63,18 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
   const events = useLoad<HostEvents>(`events|${id}`, () => api.authed<HostEvents>('GET', `/hosts/${id}/events`).then((r) => (setPulled(false), setRetrying(false), r)));
   const stats = useLoad<HostStats>(`stats|${id}`, () => api.authed<HostStats>('GET', `/hosts/${id}/stats`));
   const team = useLoad<TeamList>(`team|${id}`, () => api.authed<TeamList>('GET', `/hosts/${id}/team`));
+  const refunds = useLoad<RefundAsk[]>(`asks|${id}|`, () => api.authed<RefundAsk[]>('GET', `/hosts/${id}/refund-requests`));
   const money = useHostMoney(id); // read again on focus by itself
   const { reload: reloadEvents } = events;
   const { reload: reloadStats } = stats;
   const { reload: reloadTeam } = team;
+  const { reload: reloadRefunds } = refunds;
   const again = useCallback(() => {
     reloadEvents();
     reloadStats();
     reloadTeam();
-  }, [reloadEvents, reloadStats, reloadTeam]);
+    reloadRefunds();
+  }, [reloadEvents, reloadStats, reloadTeam, reloadRefunds]);
   const seen = useRef(false);
   // Back from the editor or the door, its changes show; the first view is the load itself.
   useFocusEffect(
@@ -93,6 +98,7 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
   const rows = d ? [...d.upcoming, ...d.past] : [];
   const sec = sections(rows.filter((e): e is Listed => !!e.startsAt), now);
   const waiting = asks({ readyPaise: money.data?.readyPaise, invites: team.data?.invites ?? [], me });
+  const toAnswer = refunds.data ? hostRefunds(refunds.data) : 0;
   const st = stats.data;
   const series: Series[] =
     st && anySales(st.days)
@@ -103,7 +109,7 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
       : [];
   // Any load that failed (Needs you would be quietly short without money or team): offline says so with the oldest
   // answer's time; any other error says it couldn't load.
-  const broken = [events, stats, money, team].filter((l) => l.error);
+  const broken = [events, stats, money, team, refunds].filter((l) => l.error);
   const offline = broken.some((l) => l.status === 0);
   const oldest = broken.reduce<Date | null>((at, l) => (l.asOf && (!at || l.asOf < at) ? l.asOf : at), null);
 
@@ -189,10 +195,13 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
               </>
             )}
 
-            {waiting.length > 0 && (
+            {(toAnswer > 0 || waiting.length > 0) && (
               <>
                 <Heading title="Needs you" />
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.asks}>
+                  {toAnswer > 0 && (
+                    <PagePill count={short(toAnswer)} label={plural(toAnswer, 'refund request')} onPress={() => router.push({ pathname: '/refund', params: { host: id } })} />
+                  )}
                   {waiting.map((a) => (
                     <PagePill key={a.key} count={short(a.n)} label={a.what} onPress={() => router.push(ASK_TO[a.key])} />
                   ))}
