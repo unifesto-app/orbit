@@ -1,12 +1,12 @@
 import Form from "next/form";
 import { LiveSearch } from "../../../live-search";
-import { PAYMENT_STATUSES, type PaymentList, type PaymentStatus } from "@orbit/contract";
+import { PAYMENT_STATUS_WORDS, PAYMENT_STATUSES, type PaymentList, type PaymentStatus } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../../api";
 import { Alert, Badge, Container, Pages, ui } from "../../../ui";
-import { first, inr, MoneyHeader, STATUS, when } from "../tabs";
+import { first, inr, MoneyHeader, STATUS_TONES, when } from "../tabs";
 
 // Money › Payments (API: GET /galaxy/money/payments): every Razorpay order, newest first, by status.
 export const metadata: Metadata = { title: "Payments" };
@@ -38,7 +38,7 @@ async function Body({ searchParams }: Pick<PageProps<"/money/payments">, "search
         </Link>
         {PAYMENT_STATUSES.map((s) => (
           <Link key={s} href={`/money/payments?status=${s}`} prefetch={false} className={ui.tab} aria-current={s === status ? "page" : undefined}>
-            {STATUS[s][0]}
+            {PAYMENT_STATUS_WORDS[s]}
           </Link>
         ))}
       </nav>
@@ -49,7 +49,7 @@ async function Body({ searchParams }: Pick<PageProps<"/money/payments">, "search
       {!r.ok ? (
         <Alert>{r.error.message}</Alert>
       ) : (
-        <Container title={status ? STATUS[status][0] : "All"} count={r.data.total}>
+        <Container title={status ? PAYMENT_STATUS_WORDS[status] : "All"} count={r.data.total}>
           {r.data.payments.length === 0 ? (
             <p className={ui.secondary}>No payments here.</p>
           ) : (
@@ -74,7 +74,7 @@ async function Body({ searchParams }: Pick<PageProps<"/money/payments">, "search
                       </Link>
                     </td>
                     <td>
-                      <Badge tone={STATUS[p.status][1]}>{STATUS[p.status][0]}</Badge>
+                      <Badge tone={STATUS_TONES[p.status]}>{PAYMENT_STATUS_WORDS[p.status]}</Badge>
                     </td>
                     <td className={`num ${ui.amount}`}>{inr(p.amountPaise)}</td>
                     <td>{p.userName ?? "No name yet"}</td>

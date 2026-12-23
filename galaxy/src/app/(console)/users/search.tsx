@@ -1,6 +1,6 @@
 "use client";
 
-import { describePages, type StaffRole } from "@orbit/contract";
+import { describePages, type GalaxyPeople, type StaffRole } from "@orbit/contract";
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useEffectEvent } from "react";
 import { Alert, Badge, Container, day, Pages, phone, ui } from "../../ui";
@@ -8,7 +8,7 @@ import { LiveSearch, sendKeeping } from "../../live-search";
 import { Act } from "../act";
 import { grantRoles, liftPerson, type Person, searchPeople, suspendPerson } from "../actions";
 
-export type Listing = { people: Person[]; total: number; page: number; pageSize: number };
+export type Listing = GalaxyPeople;
 
 // The Users page: every account a page at a time (read by the server, so only the page number is in the address), and
 // the search above it. The search is a Server Action held on this page, so nothing typed goes in the address; while it

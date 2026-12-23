@@ -1,6 +1,6 @@
 "use client";
 
-import { allCities } from "@orbit/contract";
+import { allCities, BROADCAST_TYPE_WORDS } from "@orbit/contract";
 import { type ReactNode, startTransition, useActionState, useState, useTransition } from "react";
 import { ui } from "../../../ui";
 import act from "../../act.module.css";
@@ -29,8 +29,8 @@ export function ComposeForm() {
       <div className={styles.fields}>
         <Field label="Type" note={type === "notice" ? "reaches everyone, switches or not: outages and changes to terms only" : "people who switched off From Orbit don’t get it"}>
           <select name="type" className={ui.input} value={type} onChange={(e) => setType(e.currentTarget.value)}>
-            <option value="news">News</option>
-            <option value="notice">Service notice</option>
+            <option value="news">{BROADCAST_TYPE_WORDS.news}</option>
+            <option value="notice">{BROADCAST_TYPE_WORDS.notice}</option>
           </select>
         </Field>
         <Field label="To">

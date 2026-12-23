@@ -1,4 +1,4 @@
-import { HOST_AGREEMENT, HOST_KINDS } from "@orbit/contract";
+import { type GalaxyHostFile, HOST_AGREEMENT, HOST_KINDS } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -13,23 +13,7 @@ import { HostStatus } from "../status";
 // and the API refuses staff on the host's team, invited, or gone from it in the last 30 days.
 export const metadata: Metadata = { title: "Host" };
 
-type HostRef = { id: string; slug: string; name: string };
-type HostFile = HostRef & {
-  kind: keyof typeof HOST_KINDS;
-  city: string;
-  website: string | null;
-  status: string;
-  visibility: string;
-  suspendReason: string | null;
-  verified: { at: string; by: string | null } | null;
-  parent: HostRef | null;
-  clubs: (HostRef & { status: string })[];
-  followers: number;
-  team: { userId: string; name: string | null; role: string; owner: boolean }[];
-  owner: { name: string | null; phone: string | null; email: string | null };
-  // Orbit's host agreement, signed by the owner; null with none published. Payouts wait while it isn't current.
-  agreement: { current: boolean; signed: { id: string; version: number; at: string } | null } | null;
-};
+type HostFile = GalaxyHostFile;
 
 export default function HostPage({ params }: PageProps<"/hosts/[id]">) {
   return (
@@ -57,7 +41,7 @@ async function Host({ params }: Pick<PageProps<"/hosts/[id]">, "params">) {
           pairs={[
             ["Status", <HostStatus key="s" status={h.status} />],
             ["Verified", h.verified ? <Badge tone="info">Since <span className="num">{day(h.verified.at)}</span></Badge> : "No"],
-            ["Kind", HOST_KINDS[h.kind] ?? h.kind],
+            ["Kind", HOST_KINDS[h.kind as keyof typeof HOST_KINDS] ?? h.kind],
             ["City", h.city],
             ["Followers", <span key="f" className="num">{h.followers.toLocaleString("en-IN")}</span>],
             ["Visibility", h.visibility === "public" ? "Public" : "Private"],

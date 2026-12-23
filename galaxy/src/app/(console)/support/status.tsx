@@ -1,12 +1,12 @@
-import { SUPPORT_APP_LABELS, type StaffSupportRow, type SupportStatus } from "@orbit/contract";
+import { SUPPORT_APP_LABELS, SUPPORT_STATUS_WORDS, type StaffSupportRow, type SupportStatus } from "@orbit/contract";
 import { Badge, phone } from "../../ui";
 
 // A thread's status, as the tabs on the Support page name them.
-export const STATUS_LABELS: Record<SupportStatus, string> = { open: "Open", answered: "Answered", closed: "Closed" };
+export { SUPPORT_STATUS_WORDS as STATUS_LABELS };
 const tones = { open: "info", answered: "success", closed: "neutral" } as const;
 
 export function SupportBadge({ status }: { status: SupportStatus }) {
-  return <Badge tone={tones[status]}>{STATUS_LABELS[status]}</Badge>;
+  return <Badge tone={tones[status]}>{SUPPORT_STATUS_WORDS[status]}</Badge>;
 }
 
 export const appLabel = (app: StaffSupportRow["app"]) => SUPPORT_APP_LABELS[app];

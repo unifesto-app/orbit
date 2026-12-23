@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { EventDetails } from "@orbit/contract";
+import type { EventDetails } from "./events.ts";
 import { boxOf, detailsOf } from "./details.ts";
 
 test("kind details go to the form's boxes and back, the category's keys only", () => {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { allCities } from "./cities.ts";
+import type { HostStatus } from "./hosts.ts";
 import { RequestSignature } from "./sign.ts";
 
 // Roles (Orbit flows: Roles, settled 16 Nov 2026): a person's host teams and staff access, as the API sends them.
@@ -177,4 +178,38 @@ export type MyStaffInvite = {
   invitedBy: string | null;
   expiresAt: string;
   papers: { id: string | null; title: string; signedAt: string | null }[];
+};
+
+// GET /galaxy/staff: every open grant, waiting or active, with its role.
+export type StaffGrant = {
+  id: string;
+  userId: string;
+  name: string | null;
+  role: { id: string; name: string; permissions: StaffPage[] };
+  addedBy: string;
+  status: "waitingConfirm" | "startsLater" | "active";
+  startsAt: string | null;
+};
+
+// A person as GET /galaxy/people finds them: contacts in full for holders of Users, masked for holders of Staff alone.
+// A search answers GalaxyPerson[]; no q, a page of everyone (GalaxyPeople).
+export type GalaxyPerson = { id: string; name: string | null; phone: string | null; email: string | null; suspended: boolean; since: string };
+export type GalaxyPeople = { people: GalaxyPerson[]; total: number; page: number; pageSize: number };
+// GET /galaxy/people/:id. `owner` and `staff` are null for viewers without Staff.
+export type GalaxyPersonFile = GalaxyPerson & {
+  phoneVerified: boolean;
+  emailVerified: boolean;
+  dob: string | null;
+  gender: string | null;
+  suspendedUntil: string | null;
+  suspensionReason: string | null;
+  deletionDue: string | null;
+  roomBarredAt: string | null;
+  waitlistedAt: string | null; // joined the old heyorbit.in waitlist, merged by phone (4 Dec 2026)
+  review: boolean; // an App Store or Play reviewer's account (api/src/auth/review.ts)
+  owner: boolean | null;
+  staff: StaffPage[] | null;
+  hosts: { id: string; slug: string; name: string; status: HostStatus; owner: boolean }[];
+  devices: { name: string; client: "app" | "web"; since: string; lastActive: string }[];
+  history: { action: string; by: string | null; reason: string | null; at: string }[];
 };

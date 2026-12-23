@@ -1,9 +1,8 @@
 "use server";
 
 import { refresh } from "next/cache";
-import type { ContentAdmin } from "@orbit/contract";
+import { type ContentAdmin, detailsOf, type GalaxyHostRow, type GalaxyPerson } from "@orbit/contract";
 import { galaxy } from "../../api";
-import { detailsOf } from "../../details";
 
 // Galaxy's risky actions (Roles flow): each carries a written reason the other side sees, and the API writes the change,
 // its audit row and the email to that feature's holders together. Each answers with the API's message when it says no.
@@ -21,7 +20,7 @@ async function run(method: "POST" | "PUT" | "PATCH" | "DELETE", url: string, bod
 }
 
 // ─── People ───
-export type Person = { id: string; name: string | null; phone: string | null; email: string | null; suspended: boolean; since: string };
+export type Person = GalaxyPerson;
 export type Found = { q: string; people?: Person[]; error?: string };
 
 // A Server Action (a POST), never a link: what's typed is often a phone number or an email, and a page address would
@@ -100,7 +99,7 @@ export async function setParent(_: Done, f: FormData) {
     .replace(/^\/+|\/+$/g, "");
   let parentId: string | null = null;
   if (slug) {
-    const r = await galaxy<{ id: string; slug: string }[]>("GET", `/galaxy/hosts?q=${encodeURIComponent(slug)}`);
+    const r = await galaxy<GalaxyHostRow[]>("GET", `/galaxy/hosts?q=${encodeURIComponent(slug)}`);
     if (!r.ok) return { error: r.error.message };
     // The search matches names and old links too; only the current link picks a parent, so it's never a near miss.
     const hit = r.data.find((h) => h.slug === slug);

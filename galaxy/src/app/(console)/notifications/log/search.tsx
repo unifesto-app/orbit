@@ -6,7 +6,7 @@ import { LiveSearch, sendKeeping } from "../../../live-search";
 import { Alert, Badge, Container, ui } from "../../../ui";
 import { time } from "../../requests/status";
 import { type Looked, searchDeliveries } from "../actions";
-import { kindName } from "../kind-name";
+import { kindName } from "@orbit/contract";
 
 // Why a send didn't go, in plain words (api/src/notifications.ts writes these reasons).
 const REASONS: Record<string, string> = {

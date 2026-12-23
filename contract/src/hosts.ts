@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CityName, HostKind } from "./roles.ts";
+import { CityName, type GalaxyPerson, HostKind } from "./roles.ts";
 
 // Hosts without events (Orbit flows: Hosts, Galaxy and Discover): the profile, its edits, and what the app and web read.
 
@@ -63,9 +63,13 @@ export const PublicHost = z.object({
 });
 export type PublicHost = z.infer<typeof PublicHost>;
 
+// A host's status (Hosts flow): live, paused by its owner, archived, or suspended by staff or for want of an Admin.
+export const HOST_STATUSES = ["live", "paused", "suspended", "archived"] as const;
+export type HostStatus = (typeof HOST_STATUSES)[number];
+
 // The team's view: GET /hosts/:id and what PATCH returns.
 export const HostPage = PublicHost.omit({ followers: true, following: true }).extend({
-  status: z.enum(["live", "paused", "suspended", "archived"]),
+  status: z.enum(HOST_STATUSES),
   visibility: z.enum(["public", "private"]),
   suspendReason: z.string().nullable(),
   followers: z.number(),
@@ -110,3 +114,33 @@ export const HostClosing = z.object({
   payout: z.object({ amountPaise: z.number(), count: z.number() }).nullable(), // asked, not yet paid or cancelled
 });
 export type HostClosing = z.infer<typeof HostClosing>;
+
+// GET /galaxy/hosts?q=: by exact slug or by name; with no q, the newest 50.
+export type GalaxyHostRow = { id: string; slug: string; name: string; city: string; status: HostStatus; verified: boolean };
+type HostRef = { id: string; slug: string; name: string };
+// GET /galaxy/hosts/:id: the staff page. The owner's contacts stay masked. `kind` as stored (HOST_KINDS' keys).
+export type GalaxyHostFile = HostRef & {
+  kind: string;
+  city: string;
+  about: string | null;
+  website: string | null;
+  logo: string | null;
+  banner: string | null;
+  status: HostStatus;
+  visibility: "public" | "private";
+  suspendReason: string | null;
+  verified: { at: string; by: string | null } | null;
+  parent: HostRef | null;
+  clubs: (HostRef & { status: HostStatus })[];
+  followers: number;
+  team: { userId: string; name: string | null; role: "admin" | "lead" | "crew"; owner: boolean }[];
+  owner: GalaxyPerson; // contacts masked
+  // Orbit's host agreement, signed by the owner; null with none published. Payouts wait while it isn't current.
+  agreement: { current: boolean; signed: { id: string; version: number; at: string } | null } | null;
+};
+// GET /galaxy/teams?page=: every started seat on every host's team, newest first. `event`: the event a lead or Crew is on.
+export type GalaxySeat = {
+  id: string; userId: string; name: string | null; role: "admin" | "lead" | "crew"; since: string; hostId: string; host: string; status: HostStatus;
+  owner: boolean; event: { id: string; title: string } | null;
+};
+export type GalaxySeats = { seats: GalaxySeat[]; total: number; page: number; pageSize: number };

@@ -1,11 +1,11 @@
-import type { PaymentDetail } from "@orbit/contract";
+import { PAYMENT_STATUS_WORDS, type PaymentDetail } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../../api";
 import { Alert, Badge, Container, Pairs, ui } from "../../../../ui";
 import { Act } from "../../../act";
 import { refund } from "../../actions";
-import { inr, MoneyHeader, RefundTable, STATUS, when } from "../../tabs";
+import { inr, MoneyHeader, RefundTable, STATUS_TONES, when } from "../../tabs";
 
 // Money › one payment (API: GET /galaxy/money/payments/:id): its frozen terms, Razorpay's ids and fee, its refunds, and
 // a staff refund up to what's left.
@@ -32,7 +32,7 @@ async function Body({ params }: Pick<PageProps<"/money/payments/[id]">, "params"
       <Container title="Details">
         <Pairs
           pairs={[
-            ["Status", <Badge key="s" tone={STATUS[p.status][1]}>{STATUS[p.status][0]}</Badge>],
+            ["Status", <Badge key="s" tone={STATUS_TONES[p.status]}>{PAYMENT_STATUS_WORDS[p.status]}</Badge>],
             ["Buyer", p.userName ?? "No name yet"],
             ["Event", p.eventTitle],
             ["Host", p.hostName],
