@@ -137,22 +137,26 @@ function Door() {
 /** Stay in: − the number + of the number let in; typed or stepped, always 0 to `from`. */
 function StayIn({ from, value, onChange }: { from: number; value: number; onChange: (n: number) => void }) {
   const n = stayIn(value, from);
+  const [cleared, setCleared] = useState(false); // the box emptied while typing; the number kept (and sent) is still n
   return (
     <View style={s.field}>
       <Text style={s.label}>Stay in</Text>
       <View style={s.fill} />
-      <Pill label="−" spoken="One fewer" onPress={n > 0 ? () => onChange(n - 1) : undefined} />
+      <Pill label="−" spoken="One fewer" onPress={n > 0 ? () => (setCleared(false), onChange(n - 1)) : undefined} />
       <TextInput
-        value={String(n)}
-        onChangeText={(t) => onChange(stayOf(t, from, n))}
+        value={cleared ? '' : String(n)}
+        onChangeText={(t) => {
+          setCleared(t === '');
+          if (t !== '') onChange(stayOf(t, from, n));
+        }}
+        onBlur={() => setCleared(false)}
         keyboardType="number-pad"
-        maxLength={String(from).length}
         selectTextOnFocus
         accessibilityLabel="Stay in"
         selectionColor={color.accent}
         style={s.num}
       />
-      <Pill label="+" spoken="One more" onPress={n < from ? () => onChange(n + 1) : undefined} />
+      <Pill label="+" spoken="One more" onPress={n < from ? () => (setCleared(false), onChange(n + 1)) : undefined} />
       <Text style={s.label}>
         <Figures>{`of ${from}`}</Figures>
       </Text>

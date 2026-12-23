@@ -28,7 +28,11 @@ test('stay in is clamped to 0..from', () => {
   assert.equal(stayOf('', 2, 1), 1); // cleared: the value stays
   assert.equal(stayOf('٣', 4, 1), 1); // native digits aren't read
   assert.equal(stayOf('abc', 4, 9), 4); // the kept value is still clamped
-  assert.equal(stayOf('9'.repeat(400), 2, 0), 2); // a 400-digit paste is Infinity: clamped to from
+  assert.equal(stayOf('9'.repeat(400), 2, 0), 2); // a long paste reads its last digit, clamped to from
+  assert.equal(stayOf('1'.repeat(399) + '3', 12, 0), 12); // its last two for a two-digit from: 13, clamped
+  assert.equal(stayOf('10', 2, 1), 0); // a keystroke after the 1 replaces it
+  assert.equal(stayOf('12', 2, 1), 2);
+  assert.equal(stayOf('105', 12, 10), 5); // two digits kept for 12: "05"
   assert.equal(stayOf('1', 2, 0), 1);
 });
 

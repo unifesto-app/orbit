@@ -51,10 +51,11 @@ export const stayIn = (n: number, from: number) => {
   return Number.isFinite(n) ? Math.min(top, Math.max(0, Math.trunc(n))) : top;
 };
 
-/** The Stay in field's typed text: its ASCII digits as a number that stays in; with none (cleared, native digits,
- * letters) the value stays `prev`. */
+/** The Stay in field's typed text: its last ASCII digits, as many as `from` has (so a new keystroke replaces the old
+ * one, and a long paste reads its tail), as a number that stays in; with none (cleared, native digits, letters) the
+ * value stays `prev`. */
 export function stayOf(text: string, from: number, prev: number): number {
-  const digits = text.replace(/[^0-9]/g, '');
+  const digits = text.replace(/[^0-9]/g, '').slice(-String(Math.max(0, from)).length);
   return digits ? stayIn(Number(digits), from) : stayIn(prev, from);
 }
 
