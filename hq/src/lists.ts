@@ -40,6 +40,15 @@ export function queryOf(text: string, min = 3): string | null {
 /** One key per chip and query, so an answer for a filter the screen has left is told apart. */
 export const listKey = (chip: string | undefined, q: string) => JSON.stringify([chip ?? '', q]);
 
+/** Whether a key is the unsearched list (no query). */
+export const unsearched = (key: string) => (JSON.parse(key) as [string, string])[1] === '';
+
+/** The unsearched rows kept while a search showed, to show again for `key` without a read when the box is cleared (the
+ * same chip): a read can write an audit row, and Galaxy reads nothing on clear. Only when the list being left (`from`)
+ * was a search: a chip changed and back still reads. Null: read. */
+export const restore = <T>(kept: Paged<T> | null, key: string, from: string | null): Paged<T> | null =>
+  kept && from !== null && !unsearched(from) && kept.key === key && unsearched(key) ? kept : null;
+
 // ---------- The reason sheet ----------
 // As Galaxy's Act (galaxy/src/app/(console)/act.tsx) and the API's reasons (contract MoneyReason): 3 to 500 characters,
 // trimmed. An optional note (Reports) may be empty, up to 1000.
