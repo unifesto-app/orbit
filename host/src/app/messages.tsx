@@ -14,12 +14,9 @@ import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AUDIENCE_CHIPS, canSend, leftLine, reachOf, sendLabel, sentMeta } from '../launch/messages';
+import { AUDIENCE_CHIPS, canSend, flipBack, leftLine, reachOf, refusal, sendLabel, sentMeta } from '../launch/messages';
 import { api } from '../session';
 
-// A 404 here means the seat is no longer Admin's (Crew reads only).
-const ADMINS_ONLY = 'Only event admins can send messages.';
-const say = (r: { status: number; error: { message: string } }) => (r.status === 404 ? ADMINS_ONLY : r.error.message);
 const back = () => (router.canGoBack() ? router.back() : router.replace('/events'));
 const SWITCHES: { key: keyof AutoMessages; label: string; note: string }[] = [
   { key: 'tomorrow', label: 'A day before', note: 'When and where' },
@@ -29,17 +26,15 @@ const SWITCHES: { key: keyof AutoMessages; label: string; note: string }[] = [
 
 export default function EventMessages() {
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string; title?: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>(); // `title` still comes from old pushes, unread
   const load = useLoad<EventAnnouncements>(id ? `announcements|${id}` : null, () => api.authed<EventAnnouncements>('GET', `/events/${id}/announcements`));
   const [text, setText] = useState('');
   const [audience, setAudience] = useState<Audience>('everyone');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [auto, setAuto] = useState<AutoMessages | null>(null); // shown at once, back as it was on a refusal
-  const flips = useRef(0); // only the latest switch's answer lands
+  const [auto, setAuto] = useState<AutoMessages | null>(null); // shown at once; a refused one goes back (flipBack)
   const sending = useRef(false); // a double tap doesn't send twice
   const d = load.data;
-  const refused = load.status === 404 ? ADMINS_ONLY : undefined;
 
   const send = async () => {
     if (sending.current) return;
@@ -49,18 +44,18 @@ export default function EventMessages() {
     const r = await api.authed<Announcement>('POST', `/events/${id}/announcements`, { text: text.trim(), audience });
     sending.current = false;
     setBusy(false);
-    if (!r.ok) return setError(say(r));
-    setText('');
-    load.reload();
+    if (r.ok) setText('');
+    else setError(refusal(r.status, r.error.message));
+    load.reload(); // after a failure too: it may have gone, and `left` moves after a 429
   };
   const flip = async (key: keyof AutoMessages, on: boolean) => {
-    const was = auto ?? d!.autoMessages;
-    const n = ++flips.current;
-    setAuto({ ...was, [key]: on });
+    const base = d!.autoMessages;
+    setError(null);
+    setAuto((a) => ({ ...(a ?? base), [key]: on }));
     const r = await api.authed<AutoMessages>('PUT', `/events/${id}/auto-messages`, { [key]: on });
-    if (n !== flips.current) return;
-    setAuto(r.ok ? r.data : was);
-    if (!r.ok) setError(say(r));
+    if (r.ok) return;
+    setAuto((a) => flipBack(a ?? base, key, on));
+    setError(refusal(r.status, r.error.message, false));
   };
 
   return (
@@ -69,11 +64,7 @@ export default function EventMessages() {
         <Header title="Messages" onBack={back} />
         {!d ? (
           load.error ? (
-            load.status === 0 ? (
-              <NoSignal asOf={null} />
-            ) : (
-              <Failed title="Couldn’t load messages" line={refused} onRetry={load.reload} />
-            )
+            <Failed title="Couldn’t load messages" line={load.error.message} onRetry={load.reload} />
           ) : (
             <Loading label="Loading messages" style={s.skeleton}>
               <Skeleton width="100%" height={120} />
@@ -83,7 +74,7 @@ export default function EventMessages() {
           )
         ) : (
           <>
-            {load.error && (load.status === 0 ? <NoSignal asOf={load.asOf} /> : <Failed title="Couldn’t load messages" line={refused} onRetry={load.reload} />)}
+            {load.error && (load.status === 0 ? <NoSignal asOf={load.asOf} /> : <Failed title="Couldn’t load messages" line={load.error.message} onRetry={load.reload} />)}
             <Compose
               text={text}
               onText={setText}
@@ -100,8 +91,9 @@ export default function EventMessages() {
               {SWITCHES.map((w, i) => {
                 const on = (auto ?? d.autoMessages)[w.key];
                 return (
-                  <View key={w.key} style={[s.switchRow, i > 0 && s.line]}>
-                    <View style={s.words}>
+                  // The whole row flips, as the board draws it; VoiceOver reads the Switch, label and note once.
+                  <Pressable key={w.key} onPress={() => void flip(w.key, !on)} accessible={false} style={[s.switchRow, i > 0 && s.line]}>
+                    <View style={s.words} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                       <Text style={s.label}>{w.label}</Text>
                       <Text style={s.note}>{w.note}</Text>
                     </View>
@@ -111,7 +103,7 @@ export default function EventMessages() {
                       accessibilityLabel={`${w.label}, ${w.note}`}
                       trackColor={{ true: color.accent, false: color.track }}
                     />
-                  </View>
+                  </Pressable>
                 );
               })}
             </View>
@@ -121,7 +113,9 @@ export default function EventMessages() {
                 <View style={s.sent}>
                   {d.items.map((a) => (
                     <View key={a.id} style={s.sentRow} accessible>
-                      <Text style={s.sentText}>{a.text}</Text>
+                      <Text style={s.sentText}>
+                        <Figures>{a.text}</Figures>
+                      </Text>
                       <Text style={s.note}>
                         <Figures>{sentMeta(a)}</Figures>
                       </Text>
@@ -150,6 +144,8 @@ type ComposeProps = {
 };
 
 // The box, Everyone or Not in yet, Send with its count, and the line under it.
+// ponytail: an ended or cancelled event still shows the composer (the API refuses the send); its own state waits on the
+// API saying the event is closed.
 function Compose({ text, onText, audience, onAudience, reach, left, busy, error, onSend }: ComposeProps) {
   const off = busy || !canSend(text, left, reach);
   const label = busy ? 'Sending…' : sendLabel(reach);
@@ -164,6 +160,7 @@ function Compose({ text, onText, audience, onAudience, reach, left, busy, error,
         multiline
         maxLength={500}
         accessibilityLabel="Announcement to ticket holders"
+        editable={!busy}
         style={s.input}
       />
       <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel="Who gets it">
@@ -175,6 +172,7 @@ function Compose({ text, onText, audience, onAudience, reach, left, busy, error,
               onPress={() => onAudience(c.key)}
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
+              hitSlop={4}
               style={({ pressed }) => pressed && ui.pressed}
             >
               {on ? (
@@ -190,7 +188,7 @@ function Compose({ text, onText, audience, onAudience, reach, left, busy, error,
           );
         })}
       </View>
-      {/* Wide's label isn't set in figures, so the count's button is drawn here. */}
+      {/* Wide takes its label as a string, not set in figures, so the count's button is drawn here. */}
       <Pressable
         onPress={onSend}
         disabled={off}

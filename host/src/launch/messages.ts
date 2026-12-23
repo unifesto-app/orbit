@@ -1,6 +1,6 @@
 // An event's Messages screen (EVENT10, plan NB31; board Messages in docs/context/artifacts/event-partner-canvas,
 // approved 23 Dec 2026), the parts that are rules, not drawing. Pure, so node:test runs it (messages.test.ts).
-import { ANNOUNCEMENTS_A_DAY, type Announcement, type Audience, type EventAnnouncements } from '@orbit/contract';
+import { ANNOUNCEMENTS_A_DAY, type Announcement, type Audience, type AutoMessages, type EventAnnouncements } from '@orbit/contract';
 
 import { timeLabel } from './inbox.ts';
 import { dayLabel, istDate } from './money.ts';
@@ -25,3 +25,14 @@ export const leftLine = (left: number) =>
 /** A sent row's line: "Mon 7 Dec · 6:40 PM · Everyone · 63 reached", India time. */
 export const sentMeta = (a: Pick<Announcement, 'createdAt' | 'audience' | 'reached'>) =>
   `${dayLabel(istDate(Date.parse(a.createdAt)))} · ${timeLabel(a.createdAt)} · ${NAMES[a.audience]} · ${a.reached} reached`;
+
+/** A switch the API refused goes back; any other switch flipped since keeps its own state. */
+export const flipBack = (a: AutoMessages, key: keyof AutoMessages, on: boolean): AutoMessages => ({ ...a, [key]: !on });
+
+/** Why a send (or, `send` false, a switch) didn't land. A 404 means the seat is no longer Admin's (Crew reads only). No
+ * answer, or a server error, may come after a send went out (the API tells every holder before it answers). */
+export function refusal(status: number, message: string, send = true): string {
+  if (status === 404) return 'Only event admins can send messages.';
+  if (send && (status === 0 || status >= 500)) return 'It may have gone. Check Sent before sending again.';
+  return message;
+}
