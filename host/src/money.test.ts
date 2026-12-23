@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { bankBody, bankFrom, onPrice, paiseFrom, planName, rupees, twoPart } from './money.ts';
-
-const HOUR = 3_600_000;
-const IST = 330 * 60_000;
-const india = (y: number, m: number, d: number, h = 0, min = 0) => Date.UTC(y, m - 1, d, h, min) - IST;
+import { bankBody, bankCheck, onPrice, paiseFrom, payoutAsk, planName, rupees, twoPart } from './money.ts';
 
 test("the owner's ₹1,200: 3% + 2% → buyer ₹1,236, host ₹1,176; 5% + 0% → buyer ₹1,260, host ₹1,200; Orbit ₹60 either way", () => {
   const a = twoPart(120000, '3+2', false);
@@ -27,24 +23,56 @@ test('amounts round half up to the paisa', () => {
   assert.equal(twoPart(50, '3+2', false).fee, 2); // 1.5 paise
 });
 
-test('a bank account needs a name, 9 to 18 digits and an IFSC, or a UPI ID; it starts Checking for 72 hours', () => {
-  const now = india(2026, 11, 22, 18, 20);
-  const bank = (f: Parameters<typeof bankFrom>[0]) => {
-    const r = bankFrom(f, 'Smash Court', now);
-    return 'bank' in r ? r.bank : r.why;
-  };
-  assert.deepEqual(bank({ holder: 'Smash Court', account: '5010 0223 3445 56', ifsc: 'hdfc0001234' }), { bank: 'HDFC Bank', last4: '4556', holder: 'Smash Court', state: 'checking', until: now + 72 * HOUR });
-  assert.equal(typeof bank({ holder: 'S', account: '50100223344556', ifsc: 'HDFC0001234' }), 'string'); // no real name
-  assert.equal(typeof bank({ holder: 'Smash Court', account: '12345678', ifsc: 'HDFC0001234' }), 'string'); // 8 digits
-  assert.equal(typeof bank({ holder: 'Smash Court', account: '123456789012345678', ifsc: 'HDFC0001234' }), 'object'); // 18
-  assert.equal(typeof bank({ holder: 'Smash Court', account: '1234567890123456789', ifsc: 'HDFC0001234' }), 'string'); // 19
-  assert.equal(typeof bank({ holder: 'Smash Court', account: '50100223344556', ifsc: 'HDFC1001234' }), 'string'); // 5th isn't 0
-  assert.deepEqual(bank({ upi: 'smashcourt@okhdfcbank' }), { bank: 'UPI · okhdfcbank', last4: 'ourt', holder: 'Smash Court', state: 'checking', until: now + 72 * HOUR });
-  assert.equal((bank({ upi: 'venue@s2b' }) as { bank: string }).bank, 'UPI · s2b'); // handles with digits
-  assert.equal(bank({ upi: 'smashcourt' }), 'A UPI ID reads like name@bank.');
-  assert.equal(bank({ holder: 'Smash Court', ifsc: 'HDFX0001234', upi: 'smash@okhdfc' }), 'Add the account or a UPI ID, not both.');
+test('a bank account: a name, 9 to 18 digits typed twice alike, and an IFSC that names the bank', () => {
+  const f = { holder: ' Respawn Gaming LLP ', account: '0024 0156 5678', again: '002401565678', ifsc: 'icic0000024' };
+  assert.deepEqual(bankCheck(f, 'bank'), {
+    why: null,
+    ok: true,
+    bank: 'ICICI Bank',
+    to: 'ICICI ••5678',
+    body: { holder: 'Respawn Gaming LLP', account: '002401565678', ifsc: 'ICIC0000024' },
+  });
+  const why = (g: Partial<typeof f>) => bankCheck({ ...f, ...g }, 'bank');
+  // Number again must match; while it's still being typed, nothing's wrong yet.
+  assert.deepEqual([why({ again: '002401565679' }).why, why({ again: '002401565679' }).ok], ['The two account numbers don’t match.', false]);
+  assert.deepEqual([why({ again: '0024015' }).why, why({ again: '0024015' }).ok], [null, false]);
+  assert.equal(why({ again: '0024015656781' }).why, 'The two account numbers don’t match.');
+  assert.equal(why({ holder: '' }).why, 'Add the name the bank has.');
+  assert.equal(why({ account: '12345678', again: '' }).why, 'An account number is 9 to 18 digits.'); // 8, with an IFSC typed
+  assert.equal(why({ account: '1234567890123456789', again: '1234567890123456789' }).why, 'An account number is 9 to 18 digits.'); // 19
+  assert.equal(why({ account: '123456789012345678', again: '123456789012345678' }).ok, true); // 18
+  assert.equal(why({ ifsc: 'HDFC1001234' }).why, 'An IFSC is 11 characters, like HDFC0001234.'); // the 5th isn't 0
+  assert.deepEqual([why({ ifsc: 'HDFC00' }).why, why({ ifsc: 'HDFC00' }).bank], [null, null]); // on its way
+  assert.equal(why({ ifsc: 'SBIN0001234' }).to, 'State Bank of India ••5678');
+  assert.equal(why({ ifsc: 'ABCD0001234' }).bank, 'Your bank');
+  assert.deepEqual(bankCheck({}, 'bank'), { why: null, ok: false, bank: null, to: 'Your bank ••', body: { holder: '', account: '', ifsc: '' } });
 });
 
+test("a UPI ID reads like name@bank; the holder is the host's unless typed; the bank's fields stay out", () => {
+  const f = { holder: '', account: '002401565678', upi: ' respawnzone@okicici ' };
+  assert.deepEqual(bankCheck(f, 'upi'), { why: null, ok: true, bank: null, to: 'UPI · okicici', body: { upi: 'respawnzone@okicici' } });
+  assert.deepEqual(bankCheck({ ...f, holder: 'Respawn Zone' }, 'upi').body, { holder: 'Respawn Zone', upi: 'respawnzone@okicici' });
+  assert.equal((bankCheck({ upi: 'venue@s2b' }, 'upi') as { to: string }).to, 'UPI · s2b'); // handles with digits
+  assert.deepEqual([bankCheck({ upi: 'respawnzone' }, 'upi').why, bankCheck({ upi: 'respawnzone' }, 'upi').ok], [null, false]); // no @ yet
+  assert.equal(bankCheck({ upi: 'respawnzone@' }, 'upi').why, 'A UPI ID reads like name@bank.');
+  assert.deepEqual([bankCheck({ ...f, holder: 'R' }, 'upi').why, bankCheck({ ...f, holder: 'R' }, 'upi').ok], ['Add the name the bank has.', false]);
+});
+
+test('a payout ask: all that’s ready, or a part to the paisa, never more; what stays ready adds back to it', () => {
+  assert.deepEqual(payoutAsk(1824000, null), { amount: 1824000, ok: true, left: 0 });
+  assert.deepEqual(payoutAsk(1824000, rupees(1824000).replace('₹', '')), { amount: 1824000, ok: true, left: 0 }); // Change starts at all of it
+  assert.deepEqual(payoutAsk(1824000, '12,000.50'), { amount: 1200050, ok: true, left: 623950 });
+  assert.deepEqual(payoutAsk(1824000, '18,240.01'), { amount: 1824001, ok: false, left: 0 });
+  assert.deepEqual(payoutAsk(1824000, '0'), { amount: 0, ok: false, left: 1824000 });
+  assert.deepEqual(payoutAsk(1824000, '12.345'), { amount: 0, ok: false, left: 1824000 });
+  assert.deepEqual(payoutAsk(0, null), { amount: 0, ok: false, left: 0 });
+  for (const t of ['1', '99.99', '1,00,000.10', '1000.29', '18240'])
+    for (const available of [1824000, 10000000]) {
+      const a = payoutAsk(available, t);
+      if (a.ok) assert.equal(a.amount + a.left, available, t);
+    }
+  assert.equal(payoutAsk(10000000, '1000.29').amount, 100029); // no float drift
+});
 
 test('money reads ₹0, ₹11,063 or ₹49.50; plans read 3% + 2% or 5% + 0%', () => {
   assert.deepEqual([rupees(0), rupees(1106300), rupees(4950)], ['₹0', '₹11,063', '₹49.50']);

@@ -1,68 +1,122 @@
-// Add or replace where Orbit pays a host (Money flow, bank account; X4), from Money in either host app: the holder's
-// name, account number (9 to 18 digits) and IFSC, or a UPI ID. PUT /hosts/:id/payout-account; Orbit checks it by hand
-// against a cancelled cheque or statement, and pays only to a verified account. A replacement is checked again and
-// every Admin hears. Admins only: the API answers anyone else with nothing.
+// Add or replace where Orbit pays a host (Play Partner canvas, page "New look", NewBank, approved 23 Dec 2026; plan NB28
+// PLAY9b), from Money in either host app: a bank account (the holder's name, the number twice and the IFSC, which names
+// the bank) or a UPI ID, picked by chips. PUT /hosts/:id/payout-account; Orbit checks it by hand against a cancelled
+// cheque or statement, within 72 hours (owner, NB28 Q1), and pays only to a verified account. Every Admin hears of it.
+// The API answers with the account masked, which the sent sheet shows. Admins only: the API answers anyone else with
+// nothing.
 // ponytail: no "Confirm it's you" (a passkey or a code) before a replacement yet; it comes with step-up in the host apps.
+import type { PayoutAccount } from '@orbit/contract';
+import { useLoad } from '@orbit/mobile/load';
+import { Figures, Wide } from '@orbit/mobile/parts';
+import { color, font, stoneAt } from '@orbit/mobile/theme';
 import { useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, type TextInputProps, View } from 'react-native';
 
-import { type BankForm, bankBody, bankFrom } from '../money';
+import { type BankForm, bankCheck } from '../money';
 import { api } from '../session';
-import { close, Pill, Sheet, SheetSays, styles as ui } from '../station/ui';
+import { dayLabel } from '../station/day';
+import { Chip, close, Sheet, SheetSays } from '../station/ui';
+import { Line, LineInput, Lines } from './request';
+
+// The keyboard doesn't learn or offer account numbers.
+const PRIVATE: TextInputProps = { autoCorrect: false, autoComplete: 'off', textContentType: 'none', spellCheck: false };
 
 export default function Bank() {
   const { hostId, name = '', replace } = useLocalSearchParams<{ hostId: string; name?: string; replace?: string }>();
-  const [f, setF] = useState<BankForm>({});
-  const [why, setWhy] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const done = useRef(false);
   const swap = replace === '1';
-  const field = (k: keyof BankForm, label: string, placeholder: string, keyboardType: 'default' | 'number-pad' | 'email-address' = 'default') => (
-    <View style={ui.field}>
-      <Text style={ui.label}>{label}</Text>
-      <TextInput
-        value={f[k] ?? ''}
-        onChangeText={(t) => setF((x) => ({ ...x, [k]: t }))}
-        placeholder={placeholder}
-        placeholderTextColor={ui.label.color}
-        keyboardType={keyboardType}
-        autoCapitalize={k === 'ifsc' ? 'characters' : k === 'holder' ? 'words' : 'none'}
-        autoCorrect={false}
-        autoComplete="off"
-        textContentType="none" // the keyboard doesn't learn account numbers
-        accessibilityLabel={label}
-        style={ui.input}
-      />
-    </View>
-  );
+  const had = useLoad<PayoutAccount | null>(swap && hostId ? `account|${hostId}` : null, () => api.authed('GET', `/hosts/${hostId}/payout-account`)).data;
+  const [kind, setKind] = useState<'bank' | 'upi'>('bank');
+  const [f, setF] = useState<BankForm>({});
+  const [said, setSaid] = useState<{ text: string; amber: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<PayoutAccount | null>(null);
+  const sending = useRef(false);
+  const c = bankCheck(f, kind);
+  const field = (k: keyof BankForm) => ({
+    value: f[k] ?? '',
+    onChangeText: (t: string) => {
+      setF((x) => ({ ...x, [k]: t }));
+      setSaid(null);
+    },
+  });
   const send = async () => {
-    const r = bankFrom(f, name, Date.now());
-    if ('why' in r) return setWhy(r.why);
-    if (done.current || !hostId) return;
-    done.current = true;
+    if (!c.ok || sending.current || !hostId) return;
+    sending.current = true;
     setBusy(true);
-    const out = await api.authed('PUT', `/hosts/${hostId}/payout-account`, bankBody(f));
+    setSaid(null);
+    const r = await api.authed<PayoutAccount>('PUT', `/hosts/${hostId}/payout-account`, c.body);
     setBusy(false);
-    if (out.ok) return close();
-    done.current = false;
-    setWhy(out.error.message);
+    if (r.ok) return setSent(r.data); // `sending` stays set: it went
+    sending.current = false;
+    setSaid(r.status === 0 ? { text: 'Can’t reach Orbit. Try again.', amber: true } : { text: r.error.message, amber: false });
   };
+
+  if (sent)
+    return (
+      <Sheet title="Sent for checking">
+        <Lines flush>
+          <Value label="New account" value={`${sent.bankName} ••${sent.last4}`} />
+          {sent.until && <Value label="Checked by" value={dayLabel(Date.parse(sent.until))} />}
+          <Value label="Payouts till then" value="On hold" />
+          <Value label="Every Admin" value="Emailed" />
+        </Lines>
+        <Wide label="Done" onPress={close} />
+      </Sheet>
+    );
+
   return (
-    <Sheet title={swap ? 'Replace bank account' : 'Add bank account'} note={name ? `Where Orbit pays ${name}` : undefined}>
-      {field('holder', 'Account holder', 'As the bank has it')}
-      {field('account', 'Account number', '9 to 18 digits', 'number-pad')}
-      {field('ifsc', 'IFSC', 'HDFC0001234')}
-      {field('upi', 'Or a UPI ID', 'name@okhdfcbank', 'email-address')}
-      {why && <SheetSays text={why} />}
-      <SheetSays
-        text={
-          swap
-            ? 'Orbit checks the new one before paying to it, within 72 hours, and every Admin hears it changed.'
-            : 'Orbit checks it by hand against a cancelled cheque or bank statement, within 72 hours. Payouts go to it once it’s verified.'
-        }
-      />
-      <Pill wide label={busy ? 'Sending…' : swap ? 'Replace' : 'Add'} disabled={busy} onPress={() => void send()} />
+    <Sheet title={swap ? 'Replace bank account' : 'Add bank account'}>
+      <Lines flush>
+        {swap && had && <Value label="Replacing" value={`${had.bankName} ••${had.last4}`} muted />}
+        <View style={st.chips} accessibilityRole="radiogroup">
+          {(['bank', 'upi'] as const).map((k) => (
+            <Chip
+              key={k}
+              label={k === 'bank' ? 'Bank account' : 'UPI ID'}
+              on={kind === k}
+              onPress={() => {
+                setKind(k);
+                setSaid(null);
+              }}
+            />
+          ))}
+        </View>
+        {kind === 'upi'
+          ? [
+              <LineInput key="upi" label="UPI ID" placeholder="name@okicici" keyboardType="email-address" autoCapitalize="none" maxLength={100} {...PRIVATE} {...field('upi')} />,
+              <LineInput key="holder" label="Holder" placeholder={name || 'As the bank has it'} autoCapitalize="words" maxLength={100} {...PRIVATE} {...field('holder')} />,
+            ]
+          : [
+              <LineInput key="holder" label="Account holder" placeholder="As the bank has it" autoCapitalize="words" maxLength={100} {...PRIVATE} {...field('holder')} />,
+              <LineInput key="account" label="Account number" placeholder="9 to 18 digits" keyboardType="number-pad" {...PRIVATE} {...field('account')} />,
+              <LineInput key="again" label="Number again" placeholder="To be sure" keyboardType="number-pad" {...PRIVATE} {...field('again')} />,
+              <LineInput key="ifsc" label="IFSC" placeholder="HDFC0001234" autoCapitalize="characters" {...PRIVATE} {...field('ifsc')} />,
+              <Value key="bank" label="Bank" value={c.bank ?? 'From the IFSC'} faint={!c.bank} />,
+            ]}
+      </Lines>
+      <SheetSays text={said?.text ?? c.why ?? 'Orbit checks it within 72 hours, and payouts wait till then. Every Admin gets an email.'} amber={said?.amber} />
+      <Wide label={busy ? 'Sending…' : c.ok ? `${swap ? 'Replace with' : 'Add'} ${c.to}` : swap ? 'Replace' : 'Add'} disabled={!c.ok || busy} onPress={() => void send()} />
     </Sheet>
   );
 }
+
+/** A row read back: its label, and the value at the right (its numbers in figures); grey when `muted`, fainter when `faint`. */
+function Value({ label, value, muted = false, faint = false }: { label: string; value: string; muted?: boolean; faint?: boolean }) {
+  return (
+    <View accessible>
+      <Line label={label}>
+        <Text style={[st.value, muted && st.muted, faint && st.faint]}>
+          <Figures>{value}</Figures>
+        </Text>
+      </Line>
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  chips: { paddingVertical: 12, flexDirection: 'row', gap: 8 },
+  value: { flexShrink: 1, fontFamily: font.medium, fontSize: 16, lineHeight: 22, color: color.text, textAlign: 'right' },
+  muted: { color: color.secondary },
+  faint: { color: stoneAt(0.4) },
+});

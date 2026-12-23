@@ -5,6 +5,7 @@
 // side, Orbit's Charcoal, yours lighter, answers outlined. Shared with the host apps (Orbit Station's Today) since 22 Nov
 // 2026; askOrbit, which opens the people app's chat, stays in app/src/orbitSays.tsx. Said and Mine, the two bubbles, are
 // exported so a chat can be built from them (Orbit HQ's Orbit AI, 7 Dec 2026).
+import { functional } from '@orbit/tokens';
 import type { ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -23,18 +24,22 @@ export function OrbitSays({
   answers = [],
   then,
   top = space.big,
+  amber = false,
 }: {
   title?: string; // none for a single line, as the push ask (src/push.tsx)
   text: string;
   answers?: Answer[];
   then?: { mine: string; reply: string };
   top?: number;
+  amber?: boolean; // a try that didn’t go through ("Couldn’t send the request. Try again."): its words in amber
 }) {
   return (
     <View style={[styles.says, { marginTop: top }]}>
       <Said>
         {title && <Text style={styles.title}>{title}</Text>}
-        <Text style={styles.text}>{text}</Text>
+        <Text style={[styles.text, amber && styles.amber]} accessibilityRole={amber ? 'alert' : undefined}>
+          {text}
+        </Text>
       </Said>
       {then && (
         <>
@@ -105,5 +110,6 @@ const styles = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: color.accent },
   title: { fontFamily: font.title, fontSize: 18, lineHeight: 24, color: color.text },
   text: { fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.text },
+  amber: { color: functional.amber },
   answerText: { fontFamily: font.text, fontSize: 15, lineHeight: 20, color: color.text },
 });

@@ -13,10 +13,8 @@
 //   hand, with no penny drop.
 // The server works all of this out again, with the plan frozen per sale (GET /hosts/:id/money); these draw forms and
 // check them before they go.
-import { type FeePlan, feeTerms } from '@orbit/contract';
+import { bankName, type FeePlan, feeTerms } from '@orbit/contract';
 
-const MIN = 60_000;
-const HOUR = 60 * MIN;
 export type Plan = FeePlan;
 /** A plan's two rates in percent, as the contract's fee terms have them: '3+2' → { buyer: 3, host: 2 }. */
 export function rates(plan: Plan) {
@@ -64,36 +62,50 @@ export function onPrice(price: number, plan: Plan, feeIncluded: boolean) {
   };
 }
 
+// The mock venues' account (station/fixtures.ts, tests only).
 export type Bank = { bank: string; last4: string; holder: string; state: 'checking' | 'verified' | 'rejected'; until?: number } | null;
-// The bank's name from the IFSC's first four letters; others read "Your bank" until the API looks IFSCs up.
-const BANKS: Record<string, string> = {
-  HDFC: 'HDFC Bank', ICIC: 'ICICI Bank', SBIN: 'State Bank of India', UTIB: 'Axis Bank', KKBK: 'Kotak Mahindra Bank',
-  YESB: 'Yes Bank', IDIB: 'Indian Bank', PUNB: 'Punjab National Bank', BARB: 'Bank of Baroda', CNRB: 'Canara Bank',
-};
-export type BankForm = { holder?: string; account?: string; ifsc?: string; upi?: string };
+export type BankForm = { holder?: string; account?: string; again?: string; ifsc?: string; upi?: string };
+const UPI = /^[\w.-]{2,}@[a-z0-9]{2,}$/i; // as the contract's SetPayoutAccount
 /**
- * The account from Add or Replace: the holder's name, an account number of 9 to 18 digits and an IFSC, or a UPI ID,
- * never both. It starts Checking for 72 hours. Otherwise, why not, in the words the sheet shows.
+ * The bank sheet's form (NewBank), a bank account or a UPI ID, judged as it's typed: `why` it can't go yet, in the
+ * sheet's words, only once there's something to judge (null: nothing wrong yet); `ok` once it can; `bank`, the bank's
+ * name once the IFSC reads right; `to`, what it reads as on the button ("ICICI ••5678", "UPI · okicici"); and `body`,
+ * PUT /hosts/:id/payout-account's, from the picked kind's fields only. The number is typed twice, and must match.
  */
-export function bankFrom(f: BankForm, hostName: string, now: number): { bank: Bank & object } | { why: string } {
+export function bankCheck(f: BankForm, kind: 'bank' | 'upi') {
   const holder = (f.holder ?? '').trim();
-  const account = (f.account ?? '').replace(/\s/g, '');
-  const ifsc = (f.ifsc ?? '').toUpperCase().replace(/\s/g, '');
-  const upi = (f.upi ?? '').trim();
-  const until = now + 72 * HOUR;
-  if ((account || ifsc) && upi) return { why: 'Add the account or a UPI ID, not both.' };
-  if (upi) {
-    const [name, handle] = upi.split('@');
-    return /^[\w.-]{2,}@[a-z0-9]{2,}$/i.test(upi)
-      ? { bank: { bank: `UPI · ${handle}`, last4: name.slice(name.length > 4 ? -4 : -1), holder: holder || hostName, state: 'checking', until } }
-      : { why: 'A UPI ID reads like name@bank.' };
+  const named = holder.length > 1;
+  if (kind === 'upi') {
+    const upi = (f.upi ?? '').trim();
+    const good = UPI.test(upi);
+    const why = upi.includes('@') && !good ? 'A UPI ID reads like name@bank.' : holder && !named ? 'Add the name the bank has.' : null;
+    return { why, ok: good && (!holder || named), bank: null, to: `UPI · ${upi.split('@')[1] ?? ''}`, body: bankBody({ holder, upi }) };
   }
-  if (holder.length > 1 && /^\d{9,18}$/.test(account) && /^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc))
-    return { bank: { bank: BANKS[ifsc.slice(0, 4)] ?? 'Your bank', last4: account.slice(-4), holder, state: 'checking', until } };
-  return { why: 'Add the holder’s name, an account number of 9 to 18 digits and an 11-character IFSC, or a UPI ID.' };
+  const account = (f.account ?? '').replace(/\s/g, '');
+  const again = (f.again ?? '').replace(/\s/g, '');
+  const ifsc = (f.ifsc ?? '').toUpperCase().replace(/\s/g, '');
+  const digits = /^\d{9,18}$/.test(account);
+  const ifscOk = /^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc);
+  const why =
+    !named && (account || again || ifsc)
+      ? 'Add the name the bank has.'
+      : account && (/\D/.test(account) || account.length > 18 || (!digits && (again || ifsc)))
+        ? 'An account number is 9 to 18 digits.'
+        : again && (again.length >= account.length ? again !== account : !account.startsWith(again)) // not while it's on its way
+          ? 'The two account numbers don’t match.'
+          : ifsc.length >= 11 && !ifscOk
+            ? 'An IFSC is 11 characters, like HDFC0001234.'
+            : null;
+  return {
+    why,
+    ok: named && digits && again === account && ifscOk,
+    bank: ifscOk ? bankName(ifsc) : null,
+    to: `${bankName(ifsc).replace(/ Bank$/, '')} ••${account.slice(-4)}`,
+    body: bankBody({ holder, account, ifsc }),
+  };
 }
 
-/** PUT /hosts/:id/payout-account's body from a form bankFrom passed: the holder, account and IFSC, or the UPI ID. */
+/** PUT /hosts/:id/payout-account's body: the holder, account and IFSC, or the UPI ID, with a holder only if typed. */
 export function bankBody(f: BankForm) {
   const holder = (f.holder ?? '').trim();
   const upi = (f.upi ?? '').trim();
@@ -106,4 +118,14 @@ export function paiseFrom(text: string): number | undefined {
   if (/,\d{1,2}$/.test(text.trim())) return undefined; // a decimal comma ("1000,50"): Indian grouping never ends so
   const t = text.replace(/[\s,]/g, '');
   return /^\d+(\.\d{1,2})?$/.test(t) ? Math.round(Number(t) * 100) : undefined;
+}
+
+/**
+ * A payout ask (NewPayout): all that's ready, or with Change a part typed in rupees (`typed`). `amount`: the paise asked,
+ * exactly as shown and as the API pays it (0 while the text isn't an amount); `ok`: more than nothing and no more than
+ * what's ready; `left`: what stays ready after it.
+ */
+export function payoutAsk(available: number, typed: string | null) {
+  const amount = typed === null ? available : (paiseFrom(typed) ?? 0);
+  return { amount, ok: amount > 0 && amount <= available, left: Math.max(0, available - amount) };
 }
