@@ -17,14 +17,8 @@ export const maskEmail = (email: string | null) => {
   return at < 1 ? email : `${email[0]}•••${email.slice(at)}`;
 };
 
-// The head card's circle: the first letters of the first and last names, "AR"; "?" with no name.
-export const initials = (name: string | null) => {
-  const words = (name ?? '').trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return '?';
-  const first = Array.from(words[0]!)[0]!; // by code point, so an emoji isn't split
-  const last = words.length > 1 ? Array.from(words[words.length - 1]!)[0]! : '';
-  return (first + last).toUpperCase();
-};
+// The head card's circle (contract, shared with HQ web's Activity): "AR"; "?" with no name.
+export { initials } from '@orbit/contract';
 
 // My papers' value: "1 to sign", or nothing when all are signed (or none asked).
 export const papersLabel = (p: MyPapers | null) => {

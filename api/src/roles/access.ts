@@ -1,7 +1,7 @@
 import { and, arrayOverlaps, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import { routePath } from "hono/route";
-import { featuresOf, type NoticeKind, type Roles, STAFF_FEATURES, STAFF_PAGES, type StaffPage, type Team } from "@orbit/contract";
+import { featuresOf, type NoticeKind, type RolePage, type Roles, STAFF_FEATURES, STAFF_PAGES, type StaffPage, type Team } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { auditLog, documents, events, hosts, signatures, staffGrants, staffInvites, staffRoles, teamRoles, users } from "../db/schema.ts";
 import type { User } from "../auth/sessions.ts";
@@ -201,7 +201,7 @@ export const holdersOf = async (db: Db | Tx, ps: readonly StaffPage[], at: Date)
     .from(staffGrants)
     .innerJoin(staffRoles, eq(staffRoles.id, staffGrants.roleId))
     .innerJoin(users, and(eq(users.id, staffGrants.userId), isNull(users.review)))
-    .where(and(arrayOverlaps(staffRoles.permissions, [...ps]), started(at)));
+    .where(and(arrayOverlaps(staffRoles.permissions, [...ps] as RolePage[]), started(at))); // an owner page is in no role
   return [...new Set([...owners, ...granted].map((r) => r.id))];
 };
 export const tell = async (notify: Notify, ids: string[], kind: NoticeKind, data: Record<string, unknown>, key?: string) => {

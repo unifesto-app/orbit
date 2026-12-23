@@ -28,6 +28,15 @@ export function readContact(text: string): Contact | "abroad" | null {
 }
 
 // "R••• K•••": the masked account on "Is this you?", enough for its owner to know it.
+// A person's monogram, as HQ draws it: the first letters of the first and last names, "AR"; "?" with no name.
+export const initials = (name: string | null) => {
+  const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "?";
+  const first = Array.from(words[0]!)[0]!; // by code point, so an emoji isn't split
+  const last = words.length > 1 ? Array.from(words[words.length - 1]!)[0]! : "";
+  return (first + last).toUpperCase();
+};
+
 export const maskName = (name: string) =>
   name
     .trim()
