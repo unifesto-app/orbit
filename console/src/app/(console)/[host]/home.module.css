@@ -44,6 +44,13 @@
   margin-bottom: 8px;
 }
 
+.headRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .dim {
   color: var(--orbit-text-2);
 }

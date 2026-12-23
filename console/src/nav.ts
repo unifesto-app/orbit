@@ -1,5 +1,5 @@
 // The Console's nav and host switcher: built pages only, as in Galaxy (owner, 19 Nov 2026: "remove all the page not
-// founds from galaxy"). Events, Money, Team, Host page and Venue come in as each page is built (plan F42).
+// founds from galaxy"). Money, Team, Host page and Venue come in as each page is built (plan F42).
 import type { Team } from "@orbit/contract";
 
 // `exact`: a host's Home or Today, and `/`, are current only at their own address, not on the pages under them.
@@ -31,10 +31,14 @@ export const homeLabel = (t: Team) => {
   return seat === "desk" || (isVenue(t) && seat === "admin") ? "Today" : "Home";
 };
 
+// An event host's Admin: Home and Events are theirs (WEB15, WEB16).
+export const eventAdmin = (t: Team) => seatOf(t) === "admin" && !isVenue(t);
+
 const inbox: NavItem = { label: "Inbox", href: "/inbox" };
 
 export const navFor = (t: Team | null): NavItem[] => [
   t ? { label: homeLabel(t), href: `/${t.hostId}`, exact: true } : { label: "Home", href: "/", exact: true },
+  ...(t && eventAdmin(t) ? [{ label: "Events", href: `/${t.hostId}/events` }] : []),
   inbox,
 ];
 
