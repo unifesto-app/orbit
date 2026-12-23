@@ -30,6 +30,7 @@ export default function Layout() {
   const signedIn = !!session;
   const admin = isLaunch && !!session && adminHosts(session.me).length > 0;
   const onStation = isStation && !!session && seats(session.me).length > 0;
+  const stationAdmin = isStation && !!session && seats(session.me).some((s) => s.role === 'admin'); // Desk has no money
   useEffect(() => {
     if (signedIn) void refreshMe(); // once a launch: the account as the API has it now
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, at launch or sign-in
@@ -78,8 +79,8 @@ export default function Layout() {
           <Stack.Screen name="refund" options={SHEET} />
         </Stack.Protected>
         {/* Money's sheets (X4), for a host's Admins in either app: ask for a payout, add or replace the bank account; and
-            Orbit's host agreement, which payouts wait on. */}
-        <Stack.Protected guard={onStation || admin}>
+            Orbit's host agreement, which payouts wait on. Not for Desk, even by a link. */}
+        <Stack.Protected guard={stationAdmin || admin}>
           <Stack.Screen name="payout" options={SHEET} />
           <Stack.Screen name="bank" options={SHEET} />
           <Stack.Screen name="agreement" />
