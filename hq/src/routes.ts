@@ -71,6 +71,9 @@ export const BUILT: ReadonlySet<string> = new Set([
   '/reports/[id]',
   '/rooms',
   '/rooms/[id]',
+  '/money/payments', // HQ40a
+  '/money/payments/[id]',
+  '/money/bookings',
 ]);
 
 // Pages Galaxy (and the API under them) gates tighter than their nav item: holders of Users read Notifications' kinds

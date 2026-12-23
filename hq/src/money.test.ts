@@ -1,0 +1,242 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import type { PaymentDetail, PaymentRow, RefundRow, Staff, StaffBooking } from '@orbit/contract';
+
+import {
+  backOf,
+  bookingChips,
+  bookingRow,
+  bookingSearch,
+  bookingsPath,
+  canCancel,
+  cancelled,
+  cancelLine,
+  cancelWrite,
+  canRefund,
+  findsPeople,
+  paymentFile,
+  paymentRow,
+  paymentsPath,
+  pct,
+  planWords,
+  refundAmount,
+  refundButton,
+  refundLeft,
+  refundLines,
+  refundStart,
+  refundWrite,
+  rupees,
+  statement,
+  sumLines,
+} from './money.ts';
+
+// Payment3's sale: 2 × ₹299, a 2% fee on top, 3% commission, Razorpay ₹14.40 with its GST.
+const pay = (over: Partial<PaymentRow> = {}): PaymentRow => ({
+  id: 'p1', kind: 'ticket', status: 'paid', userId: 'u1', userName: 'Riya Sharma', hostId: 'h1', hostName: 'The Daily Grind',
+  eventId: 'e1', eventTitle: 'Open Mic Night', ticketTypeId: 't1', quantity: 2, unitPricePaise: 29900, plan: '3+2',
+  buyerFeeBps: 200, buyerFeePaise: 1200, commissionBps: 300, commissionPaise: 1794, feeIncluded: false, gstFeePaise: 0,
+  gstCommissionPaise: 0, amountPaise: 61000, merchant: 'orbit', razorpayOrderId: 'order_P9xK2mQ', razorpayPaymentId: 'pay_P9xL7tR',
+  razorpayFeePaise: 1440, razorpayTaxPaise: 220, bookingId: 'b1', createdAt: '2026-12-04T16:11:00.000Z', updatedAt: '2026-12-04T16:11:00.000Z',
+  ...over,
+});
+let n = 0;
+const refund = (amountPaise: number, over: Partial<RefundRow> = {}): RefundRow => ({
+  id: `r${++n}`, paymentId: 'p1', razorpayPaymentId: 'pay_P9xL7tR', amountPaise, reason: 'Asked by the buyer', kind: 'staff',
+  status: 'processed', razorpayRefundId: null, attempts: 1, nextAttemptAt: null, byName: 'Asha', createdAt: '2026-12-05T05:00:00.000Z',
+  updatedAt: '2026-12-05T05:00:00.000Z', ...over,
+});
+const detail = (payment: PaymentRow, refunds: RefundRow[] = [], refundablePaise = 0): PaymentDetail => ({ payment, refunds, refundablePaise });
+
+const addsUp = (d: PaymentDetail) => {
+  const s = statement(d);
+  assert.equal(sumLines(s.charged), d.payment.amountPaise, 'Charged group');
+  assert.equal(sumLines(s.goes), d.payment.amountPaise, 'Where it goes group');
+  assert.equal(s.charged.at(-1)!.paise, d.payment.amountPaise);
+  assert.equal(s.goes.at(-1)!.paise, d.payment.amountPaise);
+  for (const l of [...s.charged, ...s.goes]) assert.ok(Number.isSafeInteger(l.paise), `${l.label} is whole paise`);
+  return s;
+};
+
+test('a full payment: Payment3’s statement, both groups adding up to Charged', () => {
+  const s = addsUp(detail(pay()));
+  assert.deepEqual(s.charged, [
+    { label: '2 × ₹299', paise: 59800 },
+    { label: 'Buyer fee · 2% on top', paise: 1200 },
+    { label: 'Charged', paise: 61000, total: true },
+  ]);
+  assert.deepEqual(s.goes, [
+    { label: 'Host earns · ₹598 less 3%', paise: 58006 },
+    { label: 'Orbit keeps · fee + 3% − Razorpay', paise: 1554 },
+    { label: 'Razorpay fee + GST', paise: 1440 },
+    { label: 'Charged', paise: 61000, total: true },
+  ]);
+  assert.deepEqual(s.goes.map((l) => rupees(l.paise)), ['₹580.06', '₹15.54', '₹14.40', '₹610.00']);
+});
+
+test('a part-refunded payment adds up, the refund off the host’s price and the commission handed back in proportion', () => {
+  const s = addsUp(detail(pay(), [refund(29900)], 31100));
+  // saleMoney: undone 29900; commission 1794 − halfUp(1794 × 29900 / 59800) = 1794 − 897 = 897; earnings 59800 − 897 − 29900.
+  assert.deepEqual(s.goes.slice(0, 3), [
+    { label: 'Back to buyer', paise: 29900 },
+    { label: 'Host earns · ₹598 less 3%, ₹299 back', paise: 29003 },
+    { label: 'Orbit keeps · fee + 3% − Razorpay', paise: 1200 + 897 - 1440 },
+  ]);
+});
+
+test('a fully refunded payment adds up: the host earns nothing and Orbit is left with Razorpay’s fee to carry', () => {
+  const s = addsUp(detail(pay({ status: 'refunded' }), [refund(30000), refund(31000, { status: 'failed' })]));
+  assert.deepEqual(s.goes.slice(0, 3), [
+    { label: 'Back to buyer', paise: 61000 },
+    { label: 'Host earns · ₹598 less ₹598 back', paise: 0 },
+    { label: 'Orbit keeps · less Razorpay', paise: -1440 },
+  ]);
+});
+
+test('a free one adds up, with no Razorpay fee and no division by a zero price', () => {
+  const s = addsUp(detail(pay({ unitPricePaise: 0, buyerFeePaise: 0, commissionPaise: 0, amountPaise: 0, razorpayFeePaise: null, razorpayTaxPaise: null })));
+  assert.deepEqual(s.goes, [
+    { label: 'Host earns', paise: 0 },
+    { label: 'Orbit keeps', paise: 0 },
+    { label: 'Charged', paise: 0, total: true },
+  ]);
+  addsUp(detail(pay({ unitPricePaise: 0, buyerFeePaise: 0, commissionPaise: 0, amountPaise: 0 }), [refund(0, { kind: 'request' })]));
+});
+
+test('more sales add up: fee in the price, 5% + 0%, a slot cancelled by its player, Razorpay not reported, a paid-twice refund', () => {
+  // 5+0 with the fee in the price: ₹500 a seat, fee 500 × 500 / 10500 = 23.81 → 2381; no buyer-fee line.
+  const inc = addsUp(detail(pay({ plan: '5+0', feeIncluded: true, quantity: 1, unitPricePaise: 50000, buyerFeeBps: 500, buyerFeePaise: 2381, commissionBps: 0, commissionPaise: 0, amountPaise: 50000, razorpayFeePaise: 1180 })));
+  assert.deepEqual(inc.charged.map((l) => l.label), ['1 × ₹500', 'Charged']);
+  assert.deepEqual(inc.goes.slice(0, 2), [
+    { label: 'Host earns · ₹500 less the fee', paise: 47619 },
+    { label: 'Orbit keeps · fee − Razorpay', paise: 2381 - 1180 },
+  ]);
+  addsUp(detail(pay({ feeIncluded: true, quantity: 3, unitPricePaise: 33333, buyerFeePaise: 1941, commissionPaise: 1941, amountPaise: 99999 }), [refund(12345), refund(777, { status: 'requested' })]));
+  addsUp(detail(pay({ kind: 'slot', quantity: 1, unitPricePaise: 40000, buyerFeePaise: 800, commissionPaise: 1200, amountPaise: 40800, eventId: null, eventTitle: null }), [refund(40000, { kind: 'request' })]));
+  const unreported = addsUp(detail(pay({ razorpayFeePaise: null, razorpayTaxPaise: null })));
+  assert.equal(unreported.goes.some((l) => l.label.startsWith('Razorpay')), false);
+  assert.equal(unreported.goes[1]!.label, 'Orbit keeps · fee + 3%');
+  // A refund of another Razorpay payment on the same order is that money's, not this sale's (the API's refundsOf).
+  assert.deepEqual(backOf(detail(pay(), [refund(500, { razorpayPaymentId: 'pay_other' })])), { n: 0, cancel: false });
+  assert.deepEqual(backOf(detail(pay({ razorpayPaymentId: null }), [refund(500, { razorpayPaymentId: null })])), { n: 0, cancel: false });
+  assert.equal(statement(detail(pay(), [refund(500, { razorpayPaymentId: 'pay_other' })])).goes[0]!.label, 'Host earns · ₹598 less 3%');
+});
+
+test('what’s left is the API’s refundablePaise; Refund is offered only while some is left', () => {
+  assert.equal(refundLeft(detail(pay(), [refund(10000)], 51000)), 51000);
+  assert.equal(canRefund(detail(pay(), [], 61000)), true);
+  assert.equal(canRefund(detail(pay({ status: 'refundPending' }), [], 0)), false);
+  assert.equal(refundStart(61000), '₹610.00');
+});
+
+test('the refund amount: typed rupees to exact paise through paise(), up to what’s left, never 0', () => {
+  const left = 61000;
+  assert.equal(refundAmount('610.00', left), 61000);
+  assert.equal(refundAmount('₹610.00', left), 61000); // the field's first text
+  assert.equal(refundAmount('0.1', left), 10);
+  assert.equal(refundAmount('0.01', left), 1);
+  assert.equal(refundAmount('100.555', left), null); // three decimals
+  assert.equal(refundAmount('-5', left), null);
+  assert.equal(refundAmount('−5', left), null);
+  assert.equal(refundAmount('610.01', left), null); // more than what's left
+  assert.equal(refundAmount('610', left), 61000); // exactly what's left
+  assert.equal(refundAmount('0', left), null);
+  assert.equal(refundAmount('0.00', left), null);
+  assert.equal(refundAmount('', left), null);
+  assert.equal(refundAmount('1e2', left), null);
+  assert.equal(refundAmount('19.99', 100000), 1999); // a float would make 1998.9999…
+  assert.equal(refundButton(61000), 'Refund ₹610.00');
+  assert.equal(refundButton(null), 'Refund');
+});
+
+test('the refund write is Galaxy’s body, the id escaped', () => {
+  assert.deepEqual(refundWrite('p1', 61000, 'Event moved'), { method: 'POST', path: '/galaxy/money/payments/p1/refund', body: { amountPaise: 61000, reason: 'Event moved' } });
+  assert.equal(refundWrite('a/b', 1, 'xyz').path, '/galaxy/money/payments/a%2Fb/refund');
+});
+
+test('money shows as paise in integers: rupees, percents and the plan', () => {
+  assert.equal(rupees(58006), '₹580.06');
+  assert.equal(rupees(123456789), '₹12,34,567.89');
+  assert.equal(rupees(-1440), '−₹14.40');
+  assert.equal(rupees(0), '₹0.00');
+  assert.equal(pct(300), '3%');
+  assert.equal(pct(250), '2.5%');
+  assert.equal(pct(125), '1.25%');
+  assert.equal(pct(0), '0%');
+  assert.equal(planWords(pay()), '3% + 2%');
+  assert.equal(planWords(pay({ plan: '5+0', feeIncluded: true })), '5% + 0%, fee in the price');
+});
+
+test('Payments: the list path, chips and rows', () => {
+  assert.equal(paymentsPath('all', '', 1), '/galaxy/money/payments?page=1');
+  assert.equal(paymentsPath('failed', 'pay_X 1', 2), '/galaxy/money/payments?status=failed&q=pay_X%201&page=2');
+  assert.equal(paymentsPath('nonsense', '', 1), '/galaxy/money/payments?page=1');
+  const now = Date.parse('2026-12-04T17:00:00.000Z');
+  const r = paymentRow(pay(), now);
+  assert.deepEqual(r, { face: 'RS', title: 'Riya Sharma', sub: 'Open Mic Night · 2 tickets · 21:41', amount: '₹610', tag: undefined });
+  assert.deepEqual(paymentRow(pay({ status: 'failed' }), now).tag, { text: 'Failed', tone: 'bad' });
+  assert.equal(paymentRow(pay({ kind: 'slot', eventTitle: null, hostName: 'Smash Arena', quantity: 1 }), now).sub, 'Smash Arena · Slot · 21:41');
+  assert.equal(paymentRow(pay({ userName: null, quantity: 1 }), now).title, 'No name yet');
+});
+
+test('a payment’s details: Event and Host open only for their holders', () => {
+  const f = paymentFile(pay(), { events: true, hosts: false });
+  assert.equal(f.big, '₹610.00');
+  assert.deepEqual(f.tag, { text: 'Paid', tone: 'plain' });
+  assert.deepEqual(f.details.map((l) => l.label), ['Event', 'Host', 'Fee plan', 'Order', 'Payment', 'Booking']);
+  assert.equal(f.details[0]!.open, '/events/e1');
+  assert.equal(f.details[1]!.open, undefined);
+  assert.equal(paymentFile(pay(), { events: false, hosts: true }).details[0]!.open, undefined);
+  assert.deepEqual(paymentFile(pay({ razorpayPaymentId: null, bookingId: null }), { events: false, hosts: false }).details.map((l) => l.label), ['Event', 'Host', 'Fee plan', 'Order']);
+  const lines = refundLines(detail(pay(), [refund(29900, { status: 'failed' })]));
+  assert.equal(lines[0]!.label, '₹299.00 · Failed');
+  assert.equal(lines[0]!.sub, 'Asked by the buyer · Staff · Asha');
+});
+
+const staff = (pages: string[], owner = false): Staff => ({ owner, pages, features: [], confirmed: true }) as unknown as Staff;
+
+test('Bookings: the Person chip and search only for holders of Users', () => {
+  assert.equal(findsPeople(staff(['bookings'])), false);
+  assert.equal(bookingChips(staff(['bookings'])), undefined);
+  assert.equal(findsPeople(staff(['bookings', 'users'])), true);
+  assert.deepEqual(bookingChips(staff(['bookings', 'users']))!.map((c) => c.key), ['event', 'person']);
+  assert.equal(findsPeople(staff([], true)), true); // the platform owner holds every page
+  assert.equal(findsPeople(null), false);
+  // Without Users, a person search is never sent, even if a chip said so.
+  assert.equal(bookingsPath('person', 'riya', staff(['bookings'])), '/galaxy/bookings?event=riya');
+  assert.equal(bookingsPath('person', '+91 98765 43210', staff(['bookings', 'users'])), '/galaxy/bookings?person=%2B91%2098765%2043210');
+  assert.equal(bookingsPath('event', 'Open Mic', staff(['bookings'])), '/galaxy/bookings?event=Open%20Mic');
+  assert.equal(bookingsPath('event', '', staff(['bookings'])), '/galaxy/bookings');
+  assert.equal(bookingSearch('person'), 'Name, phone or email');
+  assert.equal(bookingSearch('event'), 'Event title or id');
+});
+
+const booking = (over: Partial<StaffBooking> = {}): StaffBooking => ({
+  id: 'b1', status: 'confirmed', quantity: 2, createdAt: '2026-12-04T10:00:00.000Z', cancelledAt: null, userId: 'u1', userName: 'Riya Sharma',
+  eventId: 'e1', eventTitle: 'Open Mic Night', hostId: 'h1', hostName: 'The Daily Grind', ticketTypeName: 'General', pricePaise: 29900,
+  payment: { id: 'p1', status: 'paid', amountPaise: 61000 }, ...over,
+});
+
+test('Bookings rows: quantity × ticket, the tickets’ price, the day or a tag', () => {
+  const now = Date.parse('2026-12-23T06:00:00.000Z');
+  assert.deepEqual(bookingRow(booking(), now), { face: 'RS', title: 'Riya Sharma', sub: 'Open Mic Night · 2 × General', amount: '₹598', side: 'Fri 4 Dec', tag: undefined });
+  assert.equal(bookingRow(booking({ pricePaise: 0, payment: null }), now).amount, 'Free');
+  assert.deepEqual(bookingRow(booking({ status: 'cancelled', payment: { id: 'p1', status: 'refunded', amountPaise: 61000 } }), now).tag, { text: 'Refunded', tone: 'plain' });
+  assert.deepEqual(bookingRow(booking({ status: 'cancelled', payment: null }), now).tag, { text: 'Cancelled', tone: 'bad' });
+  assert.deepEqual(bookingRow(booking({ status: 'cancelledByHost', payment: null }), now).tag, { text: 'Cancelled by host', tone: 'bad' });
+  assert.equal(bookingRow(booking({ status: 'cancelled' }), now).side, undefined);
+});
+
+test('Cancel: offered on a confirmed booking only; its sheet says a paid one goes back in full', () => {
+  assert.equal(canCancel(booking()), true);
+  assert.equal(canCancel(booking({ status: 'cancelled' })), false);
+  assert.equal(canCancel(booking({ status: 'cancelledByHost' })), false);
+  assert.equal(cancelLine(booking()), 'Refunded in full. Everyone with Bookings sees this');
+  assert.equal(cancelLine(booking({ payment: null })), 'Everyone with Bookings sees this');
+  assert.deepEqual(cancelWrite('b1', 'Duplicate booking'), { method: 'POST', path: '/galaxy/bookings/b1/cancel', body: { reason: 'Duplicate booking' } });
+  const c = cancelled(booking());
+  assert.equal(c.status, 'cancelled');
+  assert.equal(c.payment!.status, 'refundPending');
+  assert.deepEqual(bookingRow(c).tag, { text: 'Refund pending', tone: 'plain' });
+  assert.equal(cancelled(booking({ payment: null })).payment, null);
+});

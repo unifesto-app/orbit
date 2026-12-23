@@ -44,7 +44,7 @@ export function PagedList<T extends { id: string }>({
   right?: ReactNode;
   head?: ReactNode;
   chips?: readonly ChipOption[];
-  search?: string;
+  search?: string | ((chip: string | undefined) => string); // by chip when the chip changes what's searched (Bookings)
   min?: number; // the search's shortest query (queryOf), 3 unless the API takes fewer
   read: ReadPage<T>;
   row: (item: T) => ReactElement;
@@ -108,6 +108,7 @@ export function PagedList<T extends { id: string }>({
   };
 
   const err = error?.key === key ? error.error : null;
+  const hint = typeof search === 'function' ? search(chip) : search;
   const top = (
     <>
       <Header title={title} onBack={onBack} right={right} />
@@ -126,14 +127,14 @@ export function PagedList<T extends { id: string }>({
               if (!t.trim()) setQ(''); // cleared: the whole list again
             }}
             onSubmitEditing={(e) => submit(e.nativeEvent.text)}
-            placeholder={search}
+            placeholder={hint}
             placeholderTextColor={color.secondary}
             selectionColor={color.accent}
             returnKeyType="search"
             autoCapitalize="none"
             autoCorrect={false}
             clearButtonMode="while-editing"
-            accessibilityLabel={search}
+            accessibilityLabel={hint}
             style={s.input}
           />
         </Glass>
