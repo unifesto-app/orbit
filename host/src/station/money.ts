@@ -1,19 +1,126 @@
-// A venue's money in Orbit Station (Money flow: the buyer fee and the commission, the seven numbers, payouts and the
-// bank account; Play: slot prices, payouts at most once a week), pure so money.test.ts runs it on Node.
-// - A slot's price: each 30-minute step at half the hourly price in force then, off-peak where it falls, per station.
-// - Two parts on every paid booking (src/money.ts), on the venue's fee plan: the buyer fee (3% or 5%), on top or
-//   included, and the venue's commission (2% or none).
-// - A player's own cancel gives the price back from the venue's share and hands the commission back; the fee stays.
-// - The seven numbers: ticket sales, commission, buyer fee you included, refunded, your earnings, paid out, available.
-// - A booking's money can be asked for 3 days after it ends; a venue asks at most once a week. Cash walk-ins stay off.
+// A venue's money in Play Partner, pure so money.test.ts runs it on Node.
+// Money (plan NB28 PLAY9a; Play Partner canvas, page "New look", NewMoney, approved 23 Dec 2026) shows GET /hosts/:id/money
+// as the API worked it, sale by sale with the plan each booking was made on: these only arrange its numbers.
+// - Where the earnings are: in the bank, asked for, ready to ask, not open yet; the parts add up to the earnings.
+// - How it adds up: slot sales less refunds, Orbit's commission and any buyer fee included, to the earnings.
+// - Earned a day: the API's last 30 India days. Cash at the counter is the venue's own, never in earnings or payouts.
+// - Ready to ask and Request: to a verified account, at most once a week (the API says when next).
 // The rules both host apps share (rupees, the fee plans, the two-part split, the bank form) are in src/money.ts.
-// ponytail: worked on the venue's plan today; the server does it exactly, with the plan frozen per booking, once the
-// money API lands.
-import { type Plan, twoPart } from '../money.ts';
-import { type Claim, HOUR, indiaMidnight, MIN, type StationType } from './day.ts';
+import { feeTerms, type HostMoney, type HostPayout, type PayoutAccount } from '@orbit/contract';
+
+import { onPrice, type Plan, planName, rates, rupees, twoPart } from '../money.ts';
+import { type Claim, dayLabel, HOUR, indiaMidnight, MIN, type StationType } from './day.ts';
 
 const IST = 330 * MIN;
 const DAY = 24 * HOUR;
+export type VenueMoney = NonNullable<HostMoney['venue']>;
+
+/** An amount in a sum: "₹1,24,500", "₹0", or taken off with a spaced minus, "− ₹3,200". */
+export const signed = (paise: number) => (paise < 0 ? `− ${rupees(-paise)}` : rupees(Math.abs(paise))); // never "-₹0"
+
+/** A day as a payout says it: "today", "3 Dec", or "3 Dec 2025" in another year. India time. */
+export function shortDay(iso: string, now: number): string {
+  const at = Date.parse(iso);
+  if (indiaMidnight(at) === indiaMidnight(now)) return 'today';
+  const year = new Date(at + IST).getUTCFullYear();
+  return `${dayLabel(at).slice(4)}${year === new Date(now + IST).getUTCFullYear() ? '' : ` ${year}`}`; // "Fri 11 Dec" less its weekday
+}
+
+export type Part = { part: 'paid' | 'asked' | 'ready' | 'waiting' | 'back'; label: string; note: string | null; paise: number };
+/**
+ * Where the venue's earnings are, the split card's parts in its order: in the bank (paid out), asked for and on its way,
+ * ready to ask, and not open yet (slots not 3 days past their end, played or not; all open by `opensAt`). When refunds
+ * came after an ask the API shows available as no less than 0, so what they took back is a part of its own. Parts at 0
+ * are left out; the rest add up to the earnings.
+ */
+export function whereItIs(v: VenueMoney, payouts: readonly HostPayout[], now: number): Part[] {
+  const paid = payouts.filter((p) => p.status === 'paid').length;
+  const asked = payouts.find((p) => p.status === 'requested'); // the newest: the API lists them newest first
+  const parts: Part[] = [
+    { part: 'paid', label: 'In your bank', note: `Paid out in ${paid} ${paid === 1 ? 'payout' : 'payouts'}`, paise: v.paidOutPaise },
+    { part: 'asked', label: 'Asked, on its way', note: asked ? `Asked ${shortDay(asked.askedAt, now)}, by bank transfer` : 'By bank transfer', paise: v.requestedPaise },
+    { part: 'ready', label: 'Ready to ask', note: 'Slots that ended 3+ days ago', paise: v.availablePaise },
+    { part: 'waiting', label: v.opensAt ? `Opens by ${dayLabel(Date.parse(v.opensAt))}` : 'Not open yet', note: 'Slots not yet 3 days past their end', paise: v.waitingPaise },
+  ];
+  const over = parts.reduce((s, p) => s + p.paise, 0) - v.earningsPaise;
+  return [...parts, { part: 'back' as const, label: 'Refunded since you asked', note: null, paise: -over }].filter((p) => p.paise !== 0);
+}
+
+/**
+ * How it adds up, all time: slot sales, less refunds, Orbit's commission and any buyer fee the venue included, to its
+ * earnings, each as the API summed it. The commission shows its rate on what's left only when that gives exactly the
+ * API's figure (one plan, prices to the rupee); else it says it's worked per booking.
+ */
+export function addsUp(v: VenueMoney, plan: Plan, feeIncluded: boolean) {
+  const { buyer, host } = rates(plan);
+  const base = v.salesPaise - v.refundedPaise - v.includedPaise;
+  const exact = feeTerms(base, 1, plan, false).commissionPaise === v.commissionPaise;
+  const after = v.includedPaise ? 'after refunds and the fee' : 'after refunds';
+  return {
+    rows: [
+      { label: 'Slot sales', note: `${v.bookings} ${v.bookings === 1 ? 'booking' : 'bookings'}`, paise: v.salesPaise },
+      { label: 'Refunded', note: null, paise: -v.refundedPaise },
+      { label: 'Orbit commission', note: !exact ? `On each booking, ${after}` : host ? `${host}% of ${rupees(base)}, ${after}` : `None on ${planName(plan)}`, paise: -v.commissionPaise },
+      { label: 'Buyer fee', note: feeIncluded ? `${buyer}%, out of your prices` : v.includedPaise ? 'Out of your prices on earlier bookings' : `${buyer}%, paid by players on top`, paise: -v.includedPaise },
+    ],
+    total: v.earningsPaise,
+  };
+}
+
+/** Earned a day: the API's 30 days as bars (oldest first, today last), their total, and today's. */
+export function earnedDays(days: VenueMoney['days']) {
+  return {
+    bars: days.map((d) => ({ day: d.day, count: d.earningsPaise })),
+    total: days.reduce((s, d) => s + d.earningsPaise, 0),
+    today: days[days.length - 1]?.earningsPaise ?? 0,
+  };
+}
+
+/**
+ * The wide button under Ready to ask and the line above it: Add where you get paid with no account, Request with money
+ * ready on a verified one, else why not (the API's next ask day, or nothing yet). `go`: the sheet it opens, if any.
+ */
+export function askOf(v: VenueMoney | null, account: PayoutAccount | null) {
+  const to = account ? `${account.bankName} ••${account.last4}` : '';
+  const line =
+    v && v.availablePaise > 0 && account
+      ? `Ready to ask · to ${to}`
+      : v && v.waitingPaise > 0 && v.opensAt
+        ? `Ready to ask · ${rupees(v.waitingPaise)} more by ${dayLabel(Date.parse(v.opensAt))}`
+        : 'Ready to ask';
+  const button: { label: string; go: 'bank' | 'payout' | null } = !account
+    ? { label: 'Add where you get paid', go: 'bank' }
+    : account.state !== 'verified'
+      ? { label: 'Ask once your account is verified', go: null }
+      : v?.nextAskAt
+        ? { label: `Next ask from ${dayLabel(Date.parse(v.nextAskAt))}`, go: null }
+        : v && v.availablePaise > 0
+          ? { label: `Request ${rupees(v.availablePaise)}`, go: 'payout' }
+          : { label: 'Nothing to ask for yet', go: null };
+  return { line, ...button };
+}
+
+/** A payout as its row says it: "Paid 3 Dec" with its UTR, "Asked today" on its way, or "Cancelled" with why. */
+export function payoutRow(p: HostPayout, account: PayoutAccount | null, now: number) {
+  if (p.status === 'paid') return { title: `Paid ${shortDay(p.at, now)}`, line: `UTR ${p.utr ?? ''}` };
+  if (p.status === 'requested') return { title: `Asked ${shortDay(p.askedAt, now)}`, line: account ? `On its way to ${account.bankName} ••${account.last4}` : 'Orbit pays it by bank transfer' };
+  return { title: `Cancelled ${shortDay(p.at, now)}`, line: p.reason ?? '' };
+}
+
+/** The hour Fee plan reads its plans on: the venue's first kind with a price, an hour of it. None before one is priced. */
+export const sampleHour = (types: readonly StationType[]) => types.find((t) => t.price > 0) ?? null;
+
+/** The Fee plan row: "3% from players, 2% from you", and what the venue keeps on the sample hour, if there is one. */
+export function planLine(plan: Plan, feeIncluded: boolean, hour: StationType | null) {
+  const { buyer, host } = rates(plan);
+  return {
+    label: `${buyer}% from players, ${host}% from you`,
+    note: hour ? `On a ${rupees(hour.price)} hour you keep ${rupees(onPrice(hour.price, plan, feeIncluded).gets)}` : null,
+  };
+}
+
+// ---------- The mock venues' money (fixtures.ts' mockMoney, tests only): worked here before the money API landed ----------
+
 export const WAIT = 3 * DAY; // after a booking's end, before its money can be asked for
 export const WEEK = 7 * DAY; // between a venue's payout asks
 

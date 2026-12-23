@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { type Claim, HOUR, MIN, type StationType } from './day.ts';
-import { balance, numbers, type Payout, priceOf, split, type Terms } from './money.ts';
+import type { HostPayout } from '@orbit/contract';
+
+import { addsUp, askOf, balance, earnedDays, numbers, type Payout, payoutRow, planLine, priceOf, sampleHour, shortDay, signed, split, type Terms, type VenueMoney, whereItIs } from './money.ts';
 
 const IST = 330 * MIN;
 const india = (y: number, m: number, d: number, h = 0, min = 0) => Date.UTC(y, m - 1, d, h, min) - IST;
@@ -99,4 +101,90 @@ test("an included fee: commission on what's left after it, and a cancel still co
   assert.deepEqual([kept.included, kept.commission, kept.earnings], [871, 581, 29900 - 871 - 581]);
   const back = split(ticket, hour(india(2026, 9, 20, 18), { refunded: true }), terms); // the player gets ₹299 back
   assert.deepEqual([back.refunded, back.commission, back.earnings], [29900, 0, -871]);
+});
+
+
+// ---------- Money from the API (NewMoney: Respawn Zone on Tue 8 Dec, 3% + 2%, fee on top) ----------
+
+const tue = india(2026, 12, 8, 18);
+const iso = (t: number) => new Date(t).toISOString();
+const days = Array.from({ length: 30 }, (_, i) => ({ day: `2026-11-${String(i + 1).padStart(2, '0')}`, earningsPaise: [612000, 748000, 0, 1234050][i % 4]! }));
+const board = (over: Partial<VenueMoney> = {}): VenueMoney => ({
+  hostId: 'h', hostName: 'Respawn Zone', bookings: 312, salesPaise: 12450000, commissionPaise: 242600, includedPaise: 0, refundedPaise: 320000,
+  earningsPaise: 11887400, paidOutPaise: 9413400, requestedPaise: 0, waitingPaise: 650000, opensAt: iso(india(2026, 12, 11, 2)), availablePaise: 1824000,
+  nextAskAt: null, days, cash: { from: iso(india(2026, 12, 7)), walkIns: 21, totalPaise: 631800 }, ...over,
+});
+const out = (status: HostPayout['status'], asked: number, at: number, paise: number, extra: Partial<HostPayout> = {}): HostPayout => ({
+  id: `p${asked}`, eventId: null, eventTitle: null, amountPaise: paise, status, utr: status === 'paid' ? '433612987745' : null, reason: null, askedAt: iso(asked), at: iso(at), ...extra,
+});
+const paid = [out('paid', india(2026, 12, 2, 11), india(2026, 12, 3, 12), 2231000), out('paid', india(2026, 11, 25), india(2026, 11, 26), 3190000), out('paid', india(2026, 11, 18), india(2026, 11, 19), 3992400)];
+const hdfc = { kind: 'bank', bankName: 'HDFC Bank', last4: '4821', holder: 'Respawn Gaming LLP', state: 'verified', reason: null, until: null } as const;
+const total = (parts: { paise: number }[]) => parts.reduce((s, p) => s + p.paise, 0);
+
+test("the split's parts add up to the earnings: in your bank, ready, not open yet; then asked; and refunds after an ask", () => {
+  const before = whereItIs(board(), paid, tue);
+  assert.deepEqual(before.map((p) => [p.label, p.note, signed(p.paise)]), [
+    ['In your bank', 'Paid out in 3 payouts', '₹94,134'],
+    ['Ready to ask', 'Slots that ended 3+ days ago', '₹18,240'],
+    ['Opens by Fri 11 Dec', 'Slots not yet 3 days past their end', '₹6,500'],
+  ]);
+  assert.equal(total(before), 11887400);
+  const asked = whereItIs(board({ availablePaise: 0, requestedPaise: 1824000 }), [out('requested', tue - HOUR, tue - HOUR, 1824000), ...paid], tue);
+  assert.deepEqual(asked.map((p) => [p.part, p.note]), [['paid', 'Paid out in 3 payouts'], ['asked', 'Asked today, by bank transfer'], ['waiting', 'Slots not yet 3 days past their end']]);
+  assert.equal(total(asked), 11887400);
+  // A refund after ₹94,134 went out: the API shows ₹0 to ask, not a debt, so what it took back is a part of its own.
+  const back = whereItIs(board({ earningsPaise: 9000000, availablePaise: 0, waitingPaise: 0 }), paid, tue);
+  assert.deepEqual(back.map((p) => [p.label, p.paise]), [['In your bank', 9413400], ['Refunded since you asked', -413400]]);
+  assert.equal(total(back), 9000000);
+});
+
+test('How it adds up: slot sales less refunds, commission and the fee make the earnings, with the commission worked out', () => {
+  const s = addsUp(board(), '3+2', false);
+  assert.deepEqual(s.rows.map((r) => [r.label, r.note, signed(r.paise)]), [
+    ['Slot sales', '312 bookings', '₹1,24,500'],
+    ['Refunded', null, '− ₹3,200'],
+    ['Orbit commission', '2% of ₹1,21,300, after refunds', '− ₹2,426'],
+    ['Buyer fee', '3%, paid by players on top', '₹0'],
+  ]);
+  assert.equal(total(s.rows), s.total);
+  assert.equal(s.total, 11887400);
+  // Switched to 5% + 0% after those bookings: 2% of anything isn't the whole story, so it says per booking.
+  assert.equal(addsUp(board(), '5+0', false).rows[2]!.note, 'On each booking, after refunds');
+  assert.equal(addsUp(board({ commissionPaise: 0, earningsPaise: 12130000 }), '5+0', false).rows[2]!.note, 'None on 5% + 0%');
+  // The fee inside the prices: taken off too, and the commission is on what's left.
+  const inside = board({ includedPaise: 352900, commissionPaise: 235542, earningsPaise: 12450000 - 320000 - 235542 - 352900 });
+  const r = addsUp(inside, '3+2', true);
+  assert.equal(total(r.rows), r.total);
+  assert.deepEqual([r.rows[3]!.note, signed(r.rows[3]!.paise)], ['3%, out of your prices', '− ₹3,529']);
+});
+
+test('Earned a day: the 30 days add up to the total shown, today last', () => {
+  const e = earnedDays(days);
+  assert.equal(e.bars.length, 30);
+  assert.equal(e.total, days.reduce((s, d) => s + d.earningsPaise, 0));
+  assert.equal(e.total, 7 * (612000 + 748000 + 0 + 1234050) + 612000 + 748000);
+  assert.equal(e.today, days[29]!.earningsPaise);
+  assert.deepEqual(e.bars[3], { day: '2026-11-04', count: 1234050 });
+});
+
+test('Request, or why not; and each payout as its row says it', () => {
+  assert.deepEqual(askOf(board(), hdfc), { line: 'Ready to ask · to HDFC Bank ••4821', label: 'Request ₹18,240', go: 'payout' });
+  assert.deepEqual(askOf(board({ availablePaise: 0, nextAskAt: iso(india(2026, 12, 15)) }), hdfc), { line: 'Ready to ask · ₹6,500 more by Fri 11 Dec', label: 'Next ask from Tue 15 Dec', go: null });
+  assert.equal(askOf(board(), null).go, 'bank');
+  assert.equal(askOf(board(), { ...hdfc, state: 'checking' }).label, 'Ask once your account is verified');
+  assert.equal(askOf(board({ availablePaise: 0, waitingPaise: 0 }), hdfc).label, 'Nothing to ask for yet');
+  assert.deepEqual(payoutRow(paid[0]!, hdfc, tue), { title: 'Paid 3 Dec', line: 'UTR 433612987745' });
+  assert.deepEqual(payoutRow(out('requested', tue - HOUR, tue - HOUR, 1824000), hdfc, tue), { title: 'Asked today', line: 'On its way to HDFC Bank ••4821' });
+  assert.deepEqual(payoutRow(out('cancelled', india(2026, 12, 1), india(2026, 12, 1, 9), 500, { reason: 'Wrong amount' }), hdfc, tue), { title: 'Cancelled 1 Dec', line: 'Wrong amount' });
+  assert.equal(shortDay(iso(india(2025, 12, 3, 12)), tue), '3 Dec 2025');
+});
+
+test("the Fee plan row: the venue's first priced kind, an hour of it, on the plan", () => {
+  const free: StationType = { ...ticket, id: 'f', price: 0 };
+  const pc: StationType = { ...ticket, id: 'pc', name: 'Gaming PCs', price: 16200 };
+  assert.equal(sampleHour([free, pc]), pc);
+  assert.equal(sampleHour([free]), null);
+  assert.deepEqual(planLine('3+2', false, pc), { label: '3% from players, 2% from you', note: 'On a ₹162 hour you keep ₹158.76' });
+  assert.deepEqual(planLine('5+0', false, pc), { label: '5% from players, 0% from you', note: 'On a ₹162 hour you keep ₹162' });
+  assert.equal(planLine('3+2', false, null).note, null);
 });
