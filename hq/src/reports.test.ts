@@ -42,7 +42,7 @@ test('Event, Host and Room lines open their pages, paths built from the ids and 
   const person = report({ subject: { kind: 'person', id: 'e1', slug: 's', name: 'Gig', person: { userId: 'u1', name: 'Vikram', memberId: 'm#1', line: 'hi' } } });
   const v = reportView(person, all, NOW);
   assert.equal(v.title, 'Vikram in Gig');
-  assert.deepEqual(hrefs(v), { by: '/users/u9', person: '/users/u1', room: '/rooms/e1?member=m%231#m%231', event: '/events/e1' });
+  assert.deepEqual(hrefs(v), { by: '/users/u9', person: '/users/u1', room: '/rooms/e1?member=m%231', event: '/events/e1' });
   // Built here, the room opens with its id and the member to show; on the web, Galaxy's anchor.
   assert.deepEqual(target(v.about.find((l) => l.key === 'room')!.href!, new Set(['/rooms/[id]'])), { native: { pathname: '/rooms/[id]', params: { id: 'e1', member: 'm#1' } } });
   assert.deepEqual(target('/events/e%201%2Fx', new Set()), { web: 'https://hq.heyorbit.in/events/e%201%2Fx' });
@@ -89,7 +89,9 @@ test('India clock and days, whatever the zone', () => {
 });
 
 test('a room row and its facts', () => {
-  assert.equal(roomRow(roomRowOf, NOW).sub, 'Indie Nights · closes Thu 1 am');
+  assert.equal(roomRow(roomRowOf, NOW).sub, 'Indie Nights · closes 1 am'); // tonight, past midnight
+  assert.equal(roomRow({ ...roomRowOf, closesAt: '2026-12-24T23:00:00+05:30' }, NOW).sub, 'Indie Nights · closes Thu 11 pm'); // more than a day off
+  assert.equal(roomRow({ ...roomRowOf, status: 'cancelled' }, NOW).sub, 'Indie Nights · Cancelled');
   assert.equal(roomRow({ ...roomRowOf, startsAt: '2026-12-26T17:00:00+05:30' }, NOW).sub, 'Indie Nights · opens Sat 5 pm');
   assert.equal(roomRow({ ...roomRowOf, closesAt: '2026-12-21T01:00:00+05:30' }, NOW).sub, 'Indie Nights · closed Mon');
   assert.deepEqual(roomFacts(roomRowOf, NOW).map((f) => [f.value, f.label, f.day]), [
@@ -106,6 +108,7 @@ test('a card: its tag, line and sheet line', () => {
   assert.deepEqual(cardTag(member({ leftAt: 'x' })), { text: 'Left', tone: 'plain' });
   assert.deepEqual(cardTag(member({ leftAt: 'x', removedAt: 'y' })), { text: 'Removed', tone: 'bad' });
   assert.equal(cardSub(member()), '“DM for passes” · shares phone');
+  assert.equal(cardSub(member({ barred: true })), 'Barred from rooms · “DM for passes” · shares phone');
   assert.equal(sheetLine(member({ removedAt: 'x', removedBy: 'Asha', barred: true }), NOW), '“DM for passes” · joined Tue 8:12 pm · removed by Asha · barred from rooms');
 });
 

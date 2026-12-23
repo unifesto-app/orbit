@@ -34,6 +34,7 @@ function Report() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [act, setAct] = useState<Act | null>(null);
   const [pulled, setPulled] = useState(false); // a pull, until its answer lands
+  const [decided, setDecided] = useState<{ base: StaffReportDetail; now: StaffReportDetail } | null>(null); // the API's answer to a decision
   const report = useLoad<StaffReportDetail>(isUuid(id) ? `report|${id}` : null, () =>
     api.authed<StaffReportDetail>('GET', `/galaxy/reports/${id}`).then((r) => {
       setPulled(false);
@@ -41,16 +42,16 @@ function Report() {
     }),
   );
   if (!isUuid(id)) return <Gone />;
-  const q = report.data;
+  const q = report.data && (decided?.base === report.data ? decided.now : report.data); // a new read takes over
   const pull = () => {
     setPulled(true);
     report.reload();
   };
   const decide = async (a: Act, note: string): Promise<ApiError | null> => {
-    const r = await api.authed('POST', `/galaxy/reports/${id}/${a}`, { note: note || undefined });
-    if (!r.ok) return r.error;
-    report.reload(); // not logged: the page shows the decision as the API holds it
-    return null;
+    const r = await api.authed<StaffReportDetail>('POST', `/galaxy/reports/${id}/${a}`, { note: note || undefined });
+    if (r.ok && report.data) setDecided({ base: report.data, now: r.data }); // the report as decided: the bar goes at once
+    if (!r.ok && r.error.error === 'decided') report.reload(); // someone else decided it: show theirs (not a logged read)
+    return r.ok ? null : r.error;
   };
   const v = q && reportView(q, staff, Date.now());
   const line = (l: ReportLine) => <Line key={l.key} label={l.label} value={l.value} onPress={l.href ? () => openPage(l.href!) : undefined} />;
@@ -63,7 +64,7 @@ function Report() {
       >
         <Header title={v?.title ?? 'Report'} onBack={back} />
         {!v ? (
-          report.error && !pulled ? <Failed text="Couldn’t load this report." error={report.error} onRetry={report.reload} /> : <Loading />
+          report.error && !pulled ? <Failed text="Couldn’t load this report." error={report.error} onRetry={pull} /> : <Loading />
         ) : (
           <>
             {report.error && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}

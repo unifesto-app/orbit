@@ -94,8 +94,8 @@ export function reportView(q: StaffReportDetail, staff: Staff | null, now: numbe
     about = [
       { key: 'person', label: 'Person', value: s.person.name ?? NO_NAME, href: people ? `/users/${enc(s.person.userId)}` : undefined },
       { key: 'card', label: 'Their card', value: s.person.line ? `“${s.person.line}”` : 'Gone with their account' },
-      // ?member opens their card here; #member is Galaxy's anchor to it on the web.
-      ...(hasPage(staff, 'rooms') ? [{ key: 'room', label: 'Room', value: m ? 'Their card' : undefined, href: `/rooms/${enc(s.id)}${m ? `?member=${enc(m)}#${enc(m)}` : ''}` }] : []),
+      // ?member opens their card's sheet here.
+      ...(hasPage(staff, 'rooms') ? [{ key: 'room', label: 'Room', value: m ? 'Their card' : undefined, href: `/rooms/${enc(s.id)}${m ? `?member=${enc(m)}` : ''}` }] : []),
       event,
     ];
   } else if (s.kind === 'host') about = [{ key: 'host', label: 'Host', value: s.name, href: hasPage(staff, 'hosts') ? `/hosts/${enc(s.id)}` : undefined }];
@@ -115,11 +115,14 @@ export function reportView(q: StaffReportDetail, staff: Staff | null, now: numbe
 
 // ---------- Rooms ----------
 
-/** A room's row, as Rooms3: "Indie Nights · closes 1 am", and how many are in. */
+/** A room's row, as Rooms3: "Indie Nights · closes 1 am", and how many are in. A cancelled event's room says so, as
+ * Galaxy marks it. A close or opening within the next day is its time alone ("closes 1 am"), further off its day too. */
 export function roomRow(r: StaffRoomRow, now: number): Row & { members: number } {
-  const when = (at: string) => (sameDay(at, now) ? hm(at) : `${dayShort(at, now)} ${hm(at)}`);
+  const when = (at: string) => (Date.parse(at) - now < DAY ? hm(at) : `${dayShort(at, now)} ${hm(at)}`);
   const phase =
-    r.startsAt && now < Date.parse(r.startsAt)
+    r.status === 'cancelled'
+      ? 'Cancelled'
+      : r.startsAt && now < Date.parse(r.startsAt)
       ? `opens ${when(r.startsAt)}`
       : r.closesAt && now < Date.parse(r.closesAt)
         ? `closes ${when(r.closesAt)}`
@@ -150,8 +153,8 @@ export function cardTag(m: StaffRoomMember): { text: string; tone: Tone } {
   return { text: m.letIn ? 'In' : 'Not in yet', tone: 'plain' };
 }
 
-/** A card's line: “Here for the opener” · shares phone. */
-export const cardSub = (m: StaffRoomMember) => [`“${m.line}”`, m.reach.length ? `shares ${m.reach.map((x) => x.label.toLowerCase()).join(', ')}` : ''].filter(Boolean).join(' · ');
+/** A card's line: “Here for the opener” · shares phone; "Barred from rooms" first, as Galaxy's badge, so it's never cut. */
+export const cardSub = (m: StaffRoomMember) => [m.barred ? 'Barred from rooms' : '', `“${m.line}”`, m.reach.length ? `shares ${m.reach.map((x) => x.label.toLowerCase()).join(', ')}` : ''].filter(Boolean).join(' · ');
 
 /** The card sheet's line, as RoomCard3: “line” · joined 8:12 pm, and why the act that's gone is gone. */
 export function sheetLine(m: StaffRoomMember, now: number): string {

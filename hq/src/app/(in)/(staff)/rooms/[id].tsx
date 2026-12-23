@@ -36,7 +36,8 @@ function Room() {
   const staff = me?.staff ?? null;
   const { id, member } = useLocalSearchParams<{ id: string; member?: string }>();
   const [pulled, setPulled] = useState(false); // a pull, until its answer lands
-  const [picked, setPicked] = useState<string | null>(member ?? null);
+  const [picked, setPicked] = useState<string | null>(member ?? null); // the last card tapped: its sheet stays mounted
+  const [open, setOpen] = useState(!!member);
   const [edits, setEdits] = useState<{ base: StaffRoom; now: StaffRoom } | null>(null); // the writes made since the last read
   const read = useLoad<StaffRoom>(isUuid(id) ? `room|${id}` : null, () =>
     api.authed<StaffRoom>('GET', `/galaxy/rooms/${id}`).then((r) => {
@@ -55,9 +56,11 @@ function Room() {
   const room = read.data && (edits?.base === read.data ? edits.now : read.data); // a new read drops the edits
   const write = (kind: 'remove' | 'bar', memberId: string) => async (reason: string): Promise<ApiError | null> => {
     const r = await api.authed('POST', `/galaxy/rooms/${id}/members/${encodeURIComponent(memberId)}/${kind}`, { reason });
-    if (!r.ok) return r.error;
-    if (read.data && room) setEdits({ base: read.data, now: kind === 'remove' ? afterRemove(room, memberId, me?.name ?? null, Date.now()) : afterBar(room, memberId) });
-    return null;
+    // A 409 says it's already so (someone else, or a retry of a write that landed): show it so, then the API's words.
+    const done = r.ok || r.error.error === (kind === 'remove' ? 'removed' : 'barred');
+    if (done && read.data && room)
+      setEdits({ base: read.data, now: kind === 'remove' ? afterRemove(room, memberId, r.ok ? (me?.name ?? null) : null, Date.now()) : afterBar(room, memberId) });
+    return r.ok ? null : r.error;
   };
   const pull = () => {
     setPulled(true);
@@ -104,7 +107,14 @@ function Room() {
                       title={m.name ?? 'No name yet'}
                       sub={cardSub(m)}
                       tag={cardTag(m)}
-                      onPress={a.remove || a.bar ? () => setPicked(m.id) : undefined}
+                      onPress={
+                        a.remove || a.bar
+                          ? () => {
+                              setPicked(m.id);
+                              setOpen(true);
+                            }
+                          : undefined
+                      }
                     />
                   );
                 })}
@@ -113,14 +123,15 @@ function Room() {
           </>
         )}
       </ScrollView>
-      {card && acts && (acts.remove || acts.bar) && (
+      {card && acts && (
         <ReasonSheet
           key={card.id}
-          open
-          onClose={() => setPicked(null)}
+          open={open && (acts.remove || acts.bar)}
+          onClose={() => setOpen(false)}
           title={card.name ?? 'No name yet'}
           line={sheetLine(card, now)}
-          placeholder="Reason · kept in their history"
+          // Not RoomCard3's "kept in their history": the API emails them the reason word for word (Galaxy: "They see this").
+          placeholder="Reason · they see this"
           {...(acts.remove
             ? { confirm: 'Remove card', onConfirm: write('remove', card.id), other: acts.bar ? { label: 'Bar from rooms', bad: true, onConfirm: write('bar', card.id) } : undefined }
             : { confirm: 'Bar from rooms', bad: true, onConfirm: write('bar', card.id) })}
