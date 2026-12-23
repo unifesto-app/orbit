@@ -1,0 +1,218 @@
+// An event's editors (EventDetails3, EventPeople3; Acts and Inside the fest in EventPeople3's pattern, plan Q6), ported
+// from Galaxy's event page (events/details.tsx, events/lineup.tsx) and their actions (actions.ts setEventDetails,
+// addEventPerson, setEventPeople, editPerson, the fest item actions, setEventActs). Pure for Node's tests
+// (eventEdit.test.ts); the screens are app/(in)/(staff)/events/[id]/.
+// Reads: GET /galaxy/events/:id, GET /galaxy/events/:id/lineup (neither writes an audit row) and GET /galaxy/persons?q=
+// (the Add sheet's search, on Return only).
+// Each list save sends `shown`, the list as the editor opened it, so the API refuses (409 stale) a list changed since.
+// The fest items' order has no `shown` in the API (OrderFestItems is { ids }): it refuses an order that isn't every item
+// once, which is its stale check, and the body is Galaxy's.
+import {
+  boxOf,
+  DETAIL_LABELS,
+  detailsOf,
+  type EventAct,
+  type EventDetails,
+  FEST_ITEM_KINDS,
+  FEST_TYPES,
+  type FestItemKind,
+  formatLines,
+  keysOf,
+  type PersonLink,
+  parseLines,
+  type StaffEvent,
+  type StaffFestItem,
+  type StaffLineup,
+  type StaffPerson,
+  type TeamEvent,
+} from '@orbit/contract';
+
+import { initials } from './account.ts';
+
+export { formatLines, parseLines };
+
+const enc = encodeURIComponent;
+
+// ---------- What the event screen and its editors share ----------
+// The event screen's reads (and every editor's answer) by event id, so an editor opens on the list the screen showed,
+// reads nothing more, and the screen shows what an editor saved. The event screen forgets its entry when it closes.
+
+export type Shared = { event?: StaffEvent; lineup?: StaffLineup };
+const all = new Map<string, Shared>();
+const subs = new Set<() => void>();
+export const shared = (id: string) => all.get(id);
+export function share(id: string, part: Shared) {
+  all.set(id, { ...all.get(id), ...part });
+  for (const f of subs) f();
+}
+/** An editor's save, put back for the event screen under it; nothing when that screen isn't open. */
+export function update(id: string, part: Shared) {
+  if (all.has(id)) share(id, part);
+}
+export function unshare(id: string) {
+  all.delete(id);
+  for (const f of subs) f();
+}
+export const subscribe = (f: () => void) => {
+  subs.add(f);
+  return () => {
+    subs.delete(f);
+  };
+};
+
+export const lineupPath = (id: string) => `/galaxy/events/${enc(id)}/lineup`;
+
+/** Event3's On the page values: how many people ("4"), acts ("1 host") and things inside the fest; none when empty. */
+export function lineupValues(l: StaffLineup | undefined) {
+  if (!l) return { people: undefined, acts: undefined, fest: undefined };
+  const n = l.acts.length;
+  return {
+    people: l.people.length ? String(l.people.length) : undefined,
+    acts: n ? `${n} ${n === 1 ? 'host' : 'hosts'}` : undefined,
+    fest: l.festItems.length ? String(l.festItems.length) : undefined,
+  };
+}
+
+// ---------- Details (EventDetails3) ----------
+
+type Key = keyof EventDetails;
+/** What's typed: each of the category's boxes as text, the age ('' Any, '18', '21') and the meetup's switch. */
+export type DetailsDraft = { boxes: Partial<Record<Key, string>>; minAge: string; inRoom: boolean };
+
+export const detailsDraft = (e: StaffEvent['event']): DetailsDraft => ({
+  boxes: Object.fromEntries(keysOf(e.category).map((k) => [k, boxOf(k, e.details)])),
+  minAge: e.minAge ? String(e.minAge) : '',
+  inRoom: e.inRoom,
+});
+
+/** The draft once there's one: what's typed is never replaced by a read that comes later (a lock, a refusal, a pull). */
+export const keepDraft = <T>(draft: T | null, loaded: T | null): T | null => draft ?? loaded;
+
+export const AGE_OPTIONS = [
+  { key: '', label: 'Any' },
+  { key: '18', label: '18+' },
+  { key: '21', label: '21+' },
+];
+export const FEST_TYPE_OPTIONS = [{ key: '', label: 'None' }, ...FEST_TYPES.map((t) => ({ key: t, label: t }))];
+
+export type DetailField =
+  | { key: Key; kind: 'pick'; label: string }
+  | { key: Key; kind: 'team'; label: string }
+  | { key: Key; kind: 'line'; label: string }
+  | { key: Key; kind: 'box'; heading: string; hint: string };
+
+/** The category's boxes as Galaxy draws them: fest type a choice, team sizes 1 to 10, the lists a box each ("name |
+ * brief" lines, highlights one a line) under its heading, the rest a line of up to 120. */
+export function detailFields(category: string | null): DetailField[] {
+  return keysOf(category).map((k): DetailField => {
+    const label = DETAIL_LABELS[k];
+    if (k === 'festType') return { key: k, kind: 'pick', label };
+    if (k === 'teamMin' || k === 'teamMax') return { key: k, kind: 'team', label };
+    const at = label.indexOf(' (');
+    if (at > 0) return { key: k, kind: 'box', heading: label.slice(0, at), hint: label.slice(at + 2, -1) };
+    return { key: k, kind: 'line', label };
+  });
+}
+
+/** Whether the category has a "name | brief" list, for EventDetails3's note under the boxes. */
+export const hasPairs = (category: string | null) => keysOf(category).some((k) => ['tracks', 'prizes', 'rounds', 'criteria'].includes(k));
+
+/** PATCH /galaxy/events/:id/details, as Galaxy's setEventDetails: the boxes whole, the age, inRoom on a meetup only. */
+export function detailsWrite(id: string, category: string | null, d: DetailsDraft) {
+  return {
+    path: `/galaxy/events/${enc(id)}/details`,
+    body: {
+      details: detailsOf(category, (k) => (d.boxes[k] ?? '').trim()),
+      minAge: d.minAge ? Number(d.minAge) : null,
+      ...(category === 'meetups' ? { inRoom: d.inRoom } : {}),
+    },
+  };
+}
+
+/** The event screen's page after a details save, from the API's answer (the event as its team reads it). */
+export function afterDetails(s: StaffEvent, answer: TeamEvent): StaffEvent {
+  const { onlineLink: _private, ...event } = answer;
+  return { ...s, event };
+}
+
+// ---------- People (EventPeople3) ----------
+
+export type Credit = { personId: string; role: string };
+export type OnEvent = StaffPerson & { role: string };
+
+export const creditsOf = (people: readonly OnEvent[]): Credit[] => people.map((p) => ({ personId: p.id, role: p.role }));
+export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+export const personRow = (p: OnEvent) => ({ face: initials(p.name), title: p.name, sub: [p.role, p.headline].filter(Boolean).join(' · ') });
+
+/** PUT /galaxy/events/:id/people: the whole list, and `shown`, the list the editor opened on. */
+export const peopleWrite = (id: string, shown: Credit[], people: Credit[]) => ({ path: `/galaxy/events/${enc(id)}/people`, body: { shown, people } });
+
+/** The Add sheet's search, 80 characters at most as Galaxy's; empty reads the first 50 by name. */
+export function personsPath(q: string) {
+  const t = q.trim().slice(0, 80);
+  return `/galaxy/persons${t ? `?q=${enc(t)}` : ''}`;
+}
+
+/** POST /galaxy/persons: someone new, from a name and a line. */
+export const newPersonBody = (name: string, headline: string) => ({ name: name.trim(), headline: headline.trim() });
+
+/** Links as the box shows them, one a line: the label, then the https address ("Website https://asha.in"). */
+export const linksText = (links: readonly PersonLink[]) => links.map((l) => `${l.label} ${l.url}`).join('\n');
+/** And back, as Galaxy's editPerson: split at the last space. */
+export const linksOf = (text: string) =>
+  text
+    .trim()
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => {
+      const at = l.lastIndexOf(' ');
+      return { label: l.slice(0, Math.max(at, 0)).trim(), url: l.slice(at + 1) };
+    });
+
+export type PersonDraft = { role: string; name: string; headline: string; bio: string; links: string };
+export const personDraft = (p: OnEvent): PersonDraft => ({ role: p.role, name: p.name, headline: p.headline, bio: p.bio ?? '', links: linksText(p.links) });
+
+/** PATCH /galaxy/persons/:id, as Galaxy's editPerson; null when only the role (the list's, saved with it) changed. */
+export function personWrite(p: OnEvent, d: PersonDraft) {
+  const body = { name: d.name.trim(), headline: d.headline.trim(), bio: d.bio.trim() || null, links: linksOf(d.links) };
+  const was = { name: p.name, headline: p.headline, bio: p.bio, links: p.links.map(({ label, url }) => ({ label, url })) };
+  return same(body, was) ? null : { path: `/galaxy/persons/${enc(p.id)}`, body };
+}
+
+// ---------- Acts ----------
+
+export const actRow = (a: EventAct) => ({ face: initials(a.name), title: a.name, sub: [a.slug, a.shown ? 'Shown' : 'Hidden'].join(' · ') });
+/** PUT /galaxy/events/:id/acts: the host ids in order, and `shown`, the list the editor opened on. */
+export const actsWrite = (id: string, shown: string[], hostIds: string[]) => ({ path: `/galaxy/events/${enc(id)}/acts`, body: { shown, hostIds } });
+
+// ---------- Inside the fest ----------
+
+export type ItemDraft = { title: string; kind: FestItemKind; when: string; where: string; about: string; team: string; prize: string; actHostId: string };
+export const itemDraft = (it?: StaffFestItem): ItemDraft => ({
+  title: it?.title ?? '',
+  kind: it?.kind ?? FEST_ITEM_KINDS[0],
+  when: it?.when ?? '',
+  where: it?.where ?? '',
+  about: it?.about ?? '',
+  team: it?.team ?? '',
+  prize: it?.prize ?? '',
+  actHostId: it?.actHostId ?? '',
+});
+/** A fest item's body, as Galaxy's festItem: trimmed, the optional ones null when empty. */
+export const itemBody = (d: ItemDraft) => ({
+  title: d.title.trim(),
+  kind: d.kind,
+  when: d.when.trim(),
+  where: d.where.trim(),
+  about: d.about.trim(),
+  team: d.team.trim() || null,
+  prize: d.prize.trim() || null,
+  actHostId: d.actHostId.trim() || null,
+});
+export const itemRow = (it: StaffFestItem) => ({ face: initials(it.title), title: it.title, sub: [it.kind, it.when, it.where].filter(Boolean).join(' · ') });
+export const addItemPath = (id: string) => `/galaxy/events/${enc(id)}/fest-items`;
+export const itemPath = (itemId: string) => `/galaxy/fest-items/${enc(itemId)}`;
+/** PUT /galaxy/events/:id/fest-items/order: every item's id, in the new order. */
+export const orderWrite = (id: string, ids: string[]) => ({ path: `/galaxy/events/${enc(id)}/fest-items/order`, body: { ids } });
