@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { PublicEvent } from "@orbit/contract";
 import sharp from "sharp";
 import { drawEvent } from "./app/share/draw.ts";
-import { column, DRAWABLE, drawable, eventShare, INVERTER, pictureWidth, titleFont, titleLines, titleSize, venueLines } from "./app/share/rules.ts";
+import { cacheControl, column, DRAWABLE, drawable, eventShare, INVERTER, pictureWidth, titleFont, titleLines, titleSize, venueLines } from "./app/share/rules.ts";
 
 // An event's link-preview image (plan NB25 WZ2): what it says, and that it draws without calling out.
 // SHARE_OUT=<dir> writes each drawn image there, to set beside the W-Z boards.
@@ -54,6 +54,14 @@ test("the version changes with what's drawn, never with about", () => {
   for (const o of [{ title: "Improv nite" }, { startsAt: "2026-12-12T15:00:00Z" }, { tiers: [tier(199)] }, { wide: "w.webp" }, { poster: "p.webp" }, { place: { venue: "Other Hall", city: "Hyderabad" } }])
     assert.notEqual(v(o), base, JSON.stringify(o));
   assert.equal(v({ about: "Something else entirely." }), base);
+});
+
+test("cache: a year for the current version, 5 minutes for an old one or a cancelled event, a minute without its picture, never for a fallback", () => {
+  assert.equal(cacheControl("current"), "public, max-age=31536000, immutable");
+  assert.equal(cacheControl("old"), "public, max-age=300");
+  assert.equal(cacheControl("cancelled"), "public, max-age=300");
+  assert.equal(cacheControl("noPicture"), "public, max-age=60");
+  assert.equal(cacheControl("fallback"), "no-store");
 });
 
 test("lines from people: only what the fonts draw", () => {
