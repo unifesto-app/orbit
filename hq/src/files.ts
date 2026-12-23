@@ -14,7 +14,7 @@ import {
 import { shareAsync } from 'expo-sharing';
 
 import { makeOpenFile } from './download';
-import { shut } from './lock';
+import { isShut } from './lock';
 import { api } from './session';
 
 export const openFile = makeOpenFile({
@@ -29,7 +29,7 @@ export const openFile = makeOpenFile({
   move: (from, to) => moveAsync({ from, to }),
   // A download that lands after a relock doesn't put the share sheet over the lock: tap again once unlocked.
   share: async (uri) => {
-    if (!shut.now) await shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
+    if (!isShut()) await shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
   },
   file: api.file,
   now: Date.now,
