@@ -1,0 +1,261 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { eq } from "drizzle-orm";
+import { testApp } from "../testkit.ts";
+import { events, hosts, stationClaims, venueAsks } from "../db/schema.ts";
+
+// An event at an Orbit venue (plan NB31, B51), against a real database: Gachibowli Runners ask Kickoff Arena to hold both
+// pitches for the Sunday Run Club, 6 to 8 AM tomorrow. The clock starts at 6:20 PM India time.
+const device = { name: "iPhone", client: "app" as const };
+let n = 0;
+const phone = () => `8${String(6_000_000 + ++n * 17).padStart(9, "0")}`;
+const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, IST = 330 * MIN;
+const iso = (ms: number) => new Date(ms).toISOString();
+
+type U = { p: string; access: string; refresh: string; me: { id: string } };
+
+async function world() {
+  const t = await testApp();
+  const join = async (name: string): Promise<U> => {
+    const p = phone();
+    t.tick(30_000);
+    assert.equal((await t.call("POST", "/auth/code", { to: p })).status, 200);
+    const v = await t.call("POST", "/auth/code/verify", { to: p, code: t.lastCode(`+91${p}`), device });
+    const s = await t.call("POST", "/auth/signup", { signup: v.body.signup, name, dob: "2000-05-01", device });
+    assert.equal(s.body.step, "signedIn");
+    return { p, ...s.body };
+  };
+  const as = (u: U) => (m: string, path: string, body?: unknown) => t.call(m, path, body, u.access);
+  const venueAdmin = await join("Asha Rao");
+  const desk = await join("Dev Nair");
+  const runner = await join("Kiran Rao"); // the event host's Admin
+  const stranger = await join("Sam Stranger");
+  const player = await join("Meera Pillai");
+  const host = async (u: U, name: string, kind: string) => {
+    const r = await as(u)("POST", "/hosts", { name, kind, city: "Hyderabad" });
+    assert.equal(r.status, 201);
+    return r.body.id as string;
+  };
+  const V = await host(venueAdmin, "Kickoff Arena", "venue");
+  const H = await host(runner, "Gachibowli Runners", "other");
+  const inv = await as(venueAdmin)("POST", `/hosts/${V}/team`, { to: desk.p, role: "desk" });
+  assert.equal((await as(desk)("POST", `/invites/${inv.body.id}/accept`)).status, 200);
+  t.tick(((66_000_000 - ((t.now() + IST) % DAY)) + DAY) % DAY); // 6:20 PM India time
+  const setup = await as(venueAdmin)("PUT", `/venues/${V}`, { address: "Plot 9, Gachibowli", area: "Gachibowli", lat: 17.44, lng: 78.35, deskPhone: "+914012345678", week: Array(7).fill([6, 24]) });
+  assert.equal(setup.status, 201);
+  const station = async (body: object) => {
+    const r = await as(venueAdmin)("POST", `/venues/${V}/stations`, { pricePaise: 120000, tile: "sports", ...body });
+    assert.equal(r.status, 201);
+    return r.body.id as string;
+  };
+  const football = await station({ name: "5-a-side football", unit: "pitch", count: 2 });
+  const box = await station({ name: "Box cricket", unit: "box", count: 1 });
+  const start = t.now() + 11 * HOUR + 40 * MIN; // 6 AM tomorrow
+  const end = start + 2 * HOUR;
+  // A draft with its day and hours, ready to publish but for the venue.
+  const event = async (title = "Sunday Run Club") => {
+    const e = await as(runner)("POST", `/hosts/${H}/events`, { title, category: "sports" });
+    assert.equal(e.status, 201);
+    assert.equal((await as(runner)("PATCH", `/events/${e.body.id}`, { startsAt: iso(start), endsAt: iso(end) })).status, 200);
+    await t.db.update(events).set({ poster: "https://api.test/media/events/x.webp" }).where(eq(events.id, e.body.id));
+    assert.equal((await as(runner)("POST", `/events/${e.body.id}/tickets`, { name: "Runner", pricePaise: 0 })).status, 201);
+    return e.body.id as string;
+  };
+  const both = [`${football}:1`, `${football}:2`];
+  const ask = (id: string, unitIds = both, u = runner) => as(u)("PUT", `/events/${id}/venue-ask`, { venueHostId: V, unitIds });
+  const answer = (askId: string, yes: boolean, u = venueAdmin) => as(u)("POST", `/venues/${V}/events/${askId}/${yes ? "accept" : "decline"}`, yes ? undefined : { reason: "Pitch resurfacing" });
+  const blocks = async (askId: string) => (await t.db.select().from(stationClaims).where(eq(stationClaims.askId, askId))).filter((r) => r.status === "paid");
+  const hold = (stationId: string, count = 1) => as(player)("POST", `/venues/${V}/holds`, { stationId, start: iso(start), hours: 1, count });
+  const publish = (id: string) => as(runner)("POST", `/events/${id}/publish`);
+  // Bookings and blocks never above the station's count at any step.
+  const invariant = async (sid: string, cnt: number) => {
+    const rows = (await t.db.select().from(stationClaims).where(eq(stationClaims.stationId, sid)))
+      .filter((r) => ["paid", "checked_in", "freed", "ended"].includes(r.status) || (r.status === "held" && r.holdEndsAt! > new Date(t.now())));
+    for (let at = start - HOUR; at < end + HOUR; at += 30 * MIN)
+      assert.ok(rows.filter((r) => r.startsAt.getTime() <= at && at < r.endsAt.getTime()).reduce((s, r) => s + r.count, 0) <= cnt, `over at ${iso(at)}`);
+  };
+  return { t, as, venueAdmin, desk, runner, stranger, player, V, H, football, box, start, end, event, both, ask, answer, blocks, hold, publish, invariant };
+}
+
+test("ask, then publish waits for the venue's yes; accept blocks the pitches for players", async () => {
+  const w = await world();
+  const { t } = w;
+  try {
+    const id = await w.event("Run Club 2");
+    const r = await w.ask(id);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const a = r.body.venueAsk;
+    assert.equal(a.status, "asked");
+    assert.equal(a.venueName, "Kickoff Arena");
+    assert.deepEqual(a.units.map((u: { name: string }) => u.name), ["Pitch 1", "Pitch 2"]);
+    assert.deepEqual([a.startsAt, a.endsAt], [iso(w.start), iso(w.end)]);
+    assert.deepEqual([r.body.place.venue, r.body.place.area, r.body.place.city], ["Kickoff Arena", "Gachibowli", "Hyderabad"]);
+    assert.ok(t.notices.some((x) => x.kind === "venueAsked" && "userId" in x.to && x.to.userId === w.venueAdmin.me.id));
+    assert.equal((await w.as(w.runner)("GET", `/events/${id}`)).body.venueAsk.status, "asked");
+
+    // Publish waits.
+    const early = await w.publish(id);
+    assert.equal(early.status, 409);
+    assert.deepEqual(early.body.missing, ["venue"]);
+
+    // The venue's list.
+    const list = await w.as(w.venueAdmin)("GET", `/venues/${w.V}/events`);
+    assert.equal(list.status, 200);
+    assert.equal(list.body[0].id, a.id);
+    assert.deepEqual([list.body[0].event.title, list.body[0].event.hostName], ["Run Club 2", "Gachibowli Runners"]);
+    assert.equal((await w.as(w.desk)("GET", `/venues/${w.V}/events`)).status, 404);
+
+    // Yes: both pitches blocked over the hours; a player can't hold one.
+    const yes = await w.answer(a.id, true);
+    assert.equal(yes.status, 200, JSON.stringify(yes.body));
+    assert.equal(yes.body.status, "held");
+    const b = await w.blocks(a.id);
+    assert.deepEqual(b.map((x) => [x.stationId, x.count, x.kind, x.startsAt.getTime(), x.endsAt.getTime()]), [[w.football, 2, "block", w.start, w.end]]);
+    assert.equal((await w.hold(w.football)).status, 409);
+    assert.equal((await w.hold(w.box)).status, 201); // not asked for
+    assert.ok(t.notices.some((x) => x.kind === "venueAccepted" && "userId" in x.to && x.to.userId === w.runner.me.id));
+    // A second yes changes nothing.
+    const again = await w.answer(a.id, true);
+    assert.equal(again.status, 409);
+    assert.equal(again.body.error, "notAsked");
+
+    const pub = await w.publish(id);
+    assert.equal(pub.status, 200, JSON.stringify(pub.body));
+    assert.equal(pub.body.venueAsk.status, "held");
+    // A published event the venue holds keeps its hours and place.
+    const move = await w.as(w.runner)("PATCH", `/events/${id}`, { startsAt: iso(w.start + HOUR), endsAt: iso(w.end + HOUR) });
+    assert.equal(move.status, 409);
+    assert.equal(move.body.error, "venueHeld");
+    assert.equal((await w.as(w.runner)("PATCH", `/events/${id}`, { title: "Sunday Run Club" })).status, 200); // the rest edits
+    // Asking again for the same hours is refused while held.
+    assert.equal((await w.ask(id)).body.error, "held");
+
+    // Cancelling frees the pitches.
+    assert.equal((await w.as(w.runner)("POST", `/events/${id}/cancel`, { reason: "Rain" })).status, 200);
+    assert.equal((await w.blocks(a.id)).length, 0);
+    assert.equal((await t.db.select().from(venueAsks).where(eq(venueAsks.id, a.id)))[0]!.status, "ended");
+    assert.equal((await w.hold(w.football)).status, 201);
+  } finally {
+    await t.close();
+  }
+});
+
+test("refusals: units taken, no hours, not a venue, a closed venue, and who may ask or answer", async () => {
+  const w = await world();
+  const { t } = w;
+  try {
+    const id = await w.event();
+    // The box is booked from 6 AM.
+    await t.db.insert(stationClaims).values({ stationId: w.box, kind: "booking", status: "paid", count: 1, startsAt: new Date(w.start), endsAt: new Date(w.start + HOUR), userId: w.player.me.id });
+    const taken = await w.ask(id, [`${w.football}:1`, `${w.box}:1`]);
+    assert.equal(taken.status, 409);
+    assert.equal(taken.body.message, "Box cricket is taken then. Pick other hours or fewer.");
+    assert.equal((await w.ask(id, [`${w.football}:3`])).body.error, "badUnits"); // only 2 pitches
+    // Not a venue, or not live.
+    const notVenue = await w.as(w.runner)("PUT", `/events/${id}/venue-ask`, { venueHostId: w.H, unitIds: w.both });
+    assert.equal(notVenue.status, 404);
+    await t.db.update(hosts).set({ status: "paused" }).where(eq(hosts.id, w.V));
+    assert.equal((await w.ask(id)).body.error, "venueClosed");
+    await t.db.update(hosts).set({ status: "live" }).where(eq(hosts.id, w.V));
+    // No hours yet.
+    const bare = await w.as(w.runner)("POST", `/hosts/${w.H}/events`, { title: "No date" });
+    assert.equal((await w.ask(bare.body.id)).body.error, "noTime");
+    // Only the event host's Admins ask.
+    assert.equal((await w.ask(id, w.both, w.stranger)).status, 404);
+    assert.equal((await w.ask(id, w.both, w.venueAdmin)).status, 404);
+    // Only the venue's Admins answer: not its Desk, not the asker, not a stranger.
+    const a = (await w.ask(id)).body.venueAsk;
+    for (const u of [w.desk, w.runner, w.stranger]) assert.equal((await w.answer(a.id, true, u)).status, 404);
+    assert.equal((await w.answer(a.id, false, w.desk)).status, 404);
+    assert.equal((await w.blocks(a.id)).length, 0);
+  } finally {
+    await t.close();
+  }
+});
+
+test("decline, withdraw and asking again", async () => {
+  const w = await world();
+  const { t } = w;
+  try {
+    const id = await w.event();
+    const first = (await w.ask(id)).body.venueAsk;
+    // A new ask replaces one still asked.
+    t.tick(1000);
+    const second = (await w.ask(id, [`${w.football}:1`])).body.venueAsk;
+    assert.notEqual(second.id, first.id);
+    assert.equal((await t.db.select().from(venueAsks).where(eq(venueAsks.id, first.id)))[0]!.status, "withdrawn");
+    assert.equal((await w.answer(first.id, true)).body.error, "notAsked");
+
+    const no = await w.answer(second.id, false);
+    assert.equal(no.status, 200);
+    assert.equal(no.body.status, "declined");
+    assert.ok(t.notices.some((x) => x.kind === "venueDeclined" && x.data?.reason === "Pitch resurfacing"));
+    assert.equal((await w.as(w.runner)("GET", `/events/${id}`)).body.venueAsk.status, "declined");
+    assert.deepEqual((await w.publish(id)).body.missing, ["venue"]);
+
+    // Ask again, held, then withdrawn: the pitches are free again, and publish waits once more.
+    t.tick(1000);
+    const third = (await w.ask(id)).body.venueAsk;
+    assert.equal((await w.answer(third.id, true)).status, 200);
+    assert.equal((await w.hold(w.football)).status, 409);
+    const out = await w.as(w.runner)("DELETE", `/events/${id}/venue-ask`);
+    assert.equal(out.status, 200);
+    assert.equal(out.body.venueAsk.status, "withdrawn");
+    assert.equal((await w.blocks(third.id)).length, 0);
+    assert.equal((await w.hold(w.football)).status, 201);
+    assert.equal((await w.as(w.runner)("DELETE", `/events/${id}/venue-ask`)).status, 404); // nothing live
+    assert.deepEqual((await w.publish(id)).body.missing, ["venue"]);
+    // Moving the event elsewhere lets it publish.
+    const elsewhere = { venue: "Botanical Garden", address: "Kondapur", area: "Kondapur", city: "Hyderabad", lat: null, lng: null, placeId: null };
+    assert.equal((await w.as(w.runner)("PATCH", `/events/${id}`, { place: elsewhere })).status, 200);
+    assert.equal((await w.publish(id)).status, 200);
+  } finally {
+    await t.close();
+  }
+});
+
+test("new hours on a draft end the hold", async () => {
+  const w = await world();
+  const { t } = w;
+  try {
+    const id = await w.event();
+    const a = (await w.ask(id)).body.venueAsk;
+    assert.equal((await w.answer(a.id, true)).status, 200);
+    const r = await w.as(w.runner)("PATCH", `/events/${id}`, { startsAt: iso(w.start + HOUR), endsAt: iso(w.end + HOUR) });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.venueAsk.status, "ended");
+    assert.equal((await w.blocks(a.id)).length, 0);
+    assert.equal((await w.hold(w.football)).status, 201);
+    assert.deepEqual((await w.publish(id)).body.missing, ["venue"]);
+    // The same hours sent back change nothing.
+    const b = (await w.ask(id)).body.venueAsk;
+    assert.equal((await w.as(w.runner)("PATCH", `/events/${id}`, { startsAt: iso(w.start + HOUR) })).body.venueAsk.status, "asked");
+    assert.equal(b.startsAt, iso(w.start + HOUR));
+  } finally {
+    await t.close();
+  }
+});
+
+test("two yeses at once block once; a player's booking racing a yes never double-books", async () => {
+  const w = await world();
+  const { t } = w;
+  try {
+    const id = await w.event();
+    const a = (await w.ask(id)).body.venueAsk;
+    const [x, y] = await Promise.all([w.answer(a.id, true), w.answer(a.id, true)]);
+    assert.deepEqual([x.status, y.status].sort(), [200, 409]);
+    assert.equal((await w.blocks(a.id)).length, 1);
+    await w.invariant(w.football, 2);
+
+    // A fresh ask for both pitches, raced by a player holding one.
+    const id2 = await w.event("Run Club 2");
+    assert.equal((await w.as(w.runner)("DELETE", `/events/${id}/venue-ask`)).status, 200);
+    t.tick(1000);
+    const b = (await w.ask(id2)).body.venueAsk;
+    const [yes, held] = await Promise.all([w.answer(b.id, true), w.hold(w.football)]);
+    assert.equal([yes.status === 200, held.status === 201].filter(Boolean).length, 1, `${yes.status} ${held.status}`);
+    await w.invariant(w.football, 2);
+  } finally {
+    await t.close();
+  }
+});

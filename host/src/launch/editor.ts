@@ -156,6 +156,7 @@ const FIX: Record<PublishMissing, string> = {
   where: 'Add the venue, address, area and city.',
   category: 'Pick a category.',
   tickets: 'Add at least one ticket type.',
+  venue: 'Wait for the venue to say yes, or pick another place.',
 };
 export const fixesOf = (missing: readonly string[]) => missing.map((m) => FIX[m as PublishMissing] ?? 'Something else is missing.');
 

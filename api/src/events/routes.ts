@@ -3,11 +3,11 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, ma
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
-  CancelEvent, EditEvent, EditTicketType, type EventRow, type HostEvents, NewEvent, NewTicketType, PHOTO_MAX_BYTES, type PosterSaved, type PublishMissing,
-  SetEventActs, type TeamEvent, type TicketType, type WideSaved,
+  AskVenue, CancelEvent, EditEvent, EditTicketType, type EventRow, type HostEvents, NewEvent, NewTicketType, PHOTO_MAX_BYTES, type PosterSaved, type PublishMissing,
+  SetEventActs, type TeamEvent, type TicketType, type VenueAsk, type WideSaved,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { bookings, eventActs, events, eventSlugs, follows, hosts, payments, refundRequests, refunds, teamRoles, ticketTypes } from "../db/schema.ts";
+import { bookings, eventActs, events, eventSlugs, follows, hosts, payments, refundRequests, refunds, stations, teamRoles, ticketTypes, venueAsks, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Env, unlinked } from "../http.ts";
 import { contentImage, copyFile, drop, linkOf, type Media, newKey } from "../media.ts";
@@ -19,6 +19,7 @@ import { dayOf } from "./stats.ts";
 import { actsOf, setActs, toTeamAct } from "../people.ts";
 import { changeable, teamOf } from "../roles/access.ts";
 import { savedCount } from "../saves.ts";
+import { askOut, endAsk, fullOf, latestAsk, latestAskRow, LIVE, takenLine, tellAdmins, unitsOn } from "../slots/asks.ts";
 import { slugFor } from "../slugs.ts";
 import { editRule, effectiveVisibility, kindColumns, placeColumns, stageOf, timesRule, visibilityRule } from "./rules.ts";
 
@@ -50,14 +51,14 @@ const TOO_BIG = "That image is over 5 MB.";
 // What the team reads of an event; the place is one object, or null when it has none. A private host's events read as
 // link-only whatever they stored (Hosts flow: "every event link-only"); the event keeps its own choice for if the host
 // goes public again. Discover and the public read must check the host too (a later task): they never read this.
-export const toTeamEvent = (e: Event, host: HostVisibility, saved: number | null = null): TeamEvent => ({
+export const toTeamEvent = (e: Event, host: HostVisibility, saved: number | null = null, venueAsk: VenueAsk | null = null): TeamEvent => ({
   id: e.id, hostId: e.hostId, slug: e.slug, status: e.status, visibility: effectiveVisibility(host, e.visibility), title: e.title, category: e.category,
   startsAt: iso(e.startsAt), endsAt: iso(e.endsAt), timezone: e.timezone,
   place: e.venue === null ? null : { venue: e.venue, address: e.address!, area: e.area!, city: e.city!, lat: e.lat, lng: e.lng, placeId: e.placeId },
   online: e.online, onlineLink: e.onlineLink, about: e.about, agenda: e.agenda, faq: e.faq, terms: e.terms, vibes: e.vibes,
   details: e.details, inRoom: e.inRoom, minAge: e.minAge,
   poster: e.poster, wide: e.wide, wideEdge: e.wideEdge, tone: toneOf(e),
-  publishedAt: iso(e.publishedAt), cancelledAt: iso(e.cancelledAt), cancelReason: e.cancelReason, saved,
+  publishedAt: iso(e.publishedAt), cancelledAt: iso(e.cancelledAt), cancelReason: e.cancelReason, saved, venueAsk,
   createdAt: e.createdAt.toISOString(), updatedAt: e.updatedAt.toISOString(),
 });
 
@@ -108,6 +109,7 @@ export async function cancelling(
 ): Promise<{ error: "notNow" | "ended" } | { set: Partial<typeof events.$inferInsert>; back: string[]; holders: string[] }> {
   if (cur.status !== "published") return { error: "notNow" } as const;
   if (stageOf(cur, at.getTime()) === "past") return { error: "ended" } as const;
+  await endAsk(tx, cur.id, "ended", at); // a venue's hold goes with it (B51)
   const gone = await tx
     .update(bookings)
     .set({ status: "cancelledByHost", cancelledAt: at, link: null })
@@ -366,7 +368,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   // GET /events/:id: the host's Admins.
   app.get("/events/:id", auth, async (c) => {
     const got = await adminOfEvent(c.req.param("id"), c.var.user.id);
-    return got ? c.json(toTeamEvent(got.event, got.host.visibility, await savedCount(db, got.event.id, new Date(now())))) : nothing(c);
+    if (!got) return nothing(c);
+    return c.json(toTeamEvent(got.event, got.host.visibility, await savedCount(db, got.event.id, new Date(now())), await latestAsk(db, got.event.id)));
   });
 
   // PATCH /events/:id: Admins edit until it's cancelled; once an ended event has gone, its date and place lock (Hosts flow).
@@ -391,6 +394,18 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         if (!times.ok) return times;
         const visible = visibilityRule(host!.visibility, b);
         if (!visible.ok) return visible;
+        // A new day, hours or place ends the event's ask to a venue (B51): the host asks again. A published event the
+        // venue holds keeps them: its guests booked for that place and time, so the host withdraws the ask first.
+        const ms = (d: Date | null) => d?.getTime() ?? null;
+        const moved =
+          ("startsAt" in b && (b.startsAt ? Date.parse(b.startsAt) : null) !== ms(cur!.startsAt)) ||
+          ("endsAt" in b && (b.endsAt ? Date.parse(b.endsAt) : null) !== ms(cur!.endsAt)) ||
+          (b.place !== undefined && Object.entries(placeColumns(b.place)).some(([k, v]) => v !== cur![k as keyof ReturnType<typeof placeColumns>]));
+        const [ask] = moved
+          ? await tx.select({ status: venueAsks.status, name: hosts.name }).from(venueAsks).innerJoin(hosts, eq(hosts.id, venueAsks.venueHostId))
+              .where(and(eq(venueAsks.eventId, cur!.id), inArray(venueAsks.status, LIVE)))
+          : [];
+        if (ask?.status === "held" && cur!.status === "published") return { error: "venueHeld", name: ask.name } as const;
         // Payouts open 3 days after the end (X4), so once anyone has paid or is paying, the end can only move later: an
         // earlier end would open the window early. An open order counts too: seatCheck takes this event's lock to make
         // one and to settle it, so none lands between this read and the write.
@@ -434,10 +449,12 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         if (b.vibes !== undefined) set.vibes = b.vibes;
         Object.assign(set, kindColumns(cur!, b));
         if (b.minAge !== undefined) set.minAge = b.minAge;
+        if (ask) await endAsk(tx, cur!.id, "ended", at());
         const [row] = await tx.update(events).set(set).where(eq(events.id, cur!.id)).returning();
         return { row: row!, host: host!.visibility };
       });
-      if ("row" in done) return c.json(toTeamEvent(done.row!, done.host!));
+      if ("row" in done) return c.json(toTeamEvent(done.row!, done.host!, null, await latestAsk(db, done.row!.id)));
+      if (done.error === "venueHeld") return fail(c, 409, "venueHeld", `${done.name} is holding these hours for your guests. Withdraw the ask first, then change the day, hours or place.`);
       if (done.error === "gone") return nothing(c);
       if (done.error === "closed") return closed(c);
       if (done.error === "taken") return fail(c, 409, "linkTaken", "That link is taken. Try another.");
@@ -486,7 +503,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       const [row] = await tx.update(events).set({ ...set, updatedAt: at() }).where(eq(events.id, cur.id)).returning();
       return { row: row!, host: host.visibility };
     });
-    return done instanceof Response ? done : c.json(toTeamEvent(done.row, done.host));
+    return done instanceof Response ? done : c.json(toTeamEvent(done.row, done.host, null, await latestAsk(db, done.row.id)));
   };
 
   // POST /events/:id/publish: a draft only. Needs a poster, a time that hasn't ended, a place or an online link, a category
@@ -505,6 +522,12 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       if (cur.venue === null && !(cur.online && cur.onlineLink)) missing.push("where");
       if (!cur.category) missing.push("category");
       if (!tiers!.n) missing.push("tickets");
+      // At an Orbit venue it asked, it waits for the venue's yes; a host that moved elsewhere since isn't held back.
+      const ask = await latestAskRow(tx, cur.id);
+      if (ask && ask.status !== "held") {
+        const [v] = await tx.select({ name: hosts.name, address: venues.address }).from(venues).innerJoin(hosts, eq(hosts.id, venues.hostId)).where(eq(venues.hostId, ask.venueHostId));
+        if (cur.venue === v!.name && cur.address === v!.address) missing.push("venue");
+      }
       if (missing.length) return fail(c, 409, "notReady", "This event isn't ready to publish yet.", { missing });
       return { status: "published", publishedAt: cur.publishedAt ?? at() };
     });
@@ -553,6 +576,66 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       tell();
     }
     return res;
+  });
+
+  // ---------- An event at an Orbit venue (plan NB31, B51) ----------
+
+  // PUT /events/:id/venue-ask: ask a Venue host to hold units for the event's own hours, and take its place. Refused in
+  // words when the event has no hours or has started, the venue isn't one or isn't live, or a unit is taken then. One
+  // live ask an event: a new one replaces one still asked; one held is withdrawn first.
+  app.put("/events/:id/venue-ask", auth, async (c) => {
+    const b = await parse(c, AskVenue);
+    if (!b) return invalid(c);
+    const got = await adminOfEvent(c.req.param("id"), c.var.user.id);
+    if (!got) return nothing(c);
+    if (!changeable(got.host)) return closed(c);
+    const done = await locked(c, got, async (tx, host, cur) => {
+      if (cur.status === "cancelled") return fail(c, 409, "cancelled", "A cancelled event can't be edited.");
+      if (!cur.startsAt || !cur.endsAt) return fail(c, 409, "noTime", "Pick the day and hours first: they're what the venue holds.");
+      if (cur.startsAt.getTime() <= now()) return fail(c, 409, "started", "This event has started, so it's too late to ask a venue.");
+      const [v] = await tx.select({ host: hosts, venue: venues }).from(venues).innerJoin(hosts, eq(hosts.id, venues.hostId)).where(eq(venues.hostId, b.venueHostId));
+      if (!v || v.host.kind !== "venue") return fail(c, 404, "notVenue", "That place isn't an Orbit venue.");
+      if (v.host.status !== "live") return fail(c, 409, "venueClosed", `${v.host.name} isn't taking events right now.`);
+      const picked = unitsOn(await tx.select().from(stations).where(eq(stations.hostId, v.host.id)), b.unitIds);
+      if (!picked) return fail(c, 400, "badUnits", `Pick what you need at ${v.host.name} again: something there changed.`);
+      const [live] = await tx.select().from(venueAsks).where(and(eq(venueAsks.eventId, cur.id), inArray(venueAsks.status, LIVE))).for("update");
+      if (live?.status === "held" && live.startsAt.getTime() === cur.startsAt.getTime() && live.endsAt.getTime() === cur.endsAt.getTime()) {
+        const [was] = await tx.select({ name: hosts.name }).from(hosts).where(eq(hosts.id, live.venueHostId));
+        return fail(c, 409, "held", `${was!.name} is holding these hours already. Withdraw the ask first to ask again.`);
+      }
+      const full = await fullOf(tx, picked.counts, cur.startsAt, cur.endsAt, now(), live?.id);
+      if (full.length) return fail(c, 409, "taken", takenLine(full));
+      if (live) await endAsk(tx, cur.id, live.status === "held" ? "ended" : "withdrawn", at());
+      const [ask] = await tx
+        .insert(venueAsks)
+        .values({
+          eventId: cur.id, venueHostId: v.host.id, units: picked.units, startsAt: cur.startsAt, endsAt: cur.endsAt, note: b.note ?? null,
+          askedBy: c.var.user.id, askedAt: at(), updatedAt: at(),
+        })
+        .returning();
+      const [row] = await tx
+        .update(events)
+        .set({ venue: v.host.name, address: v.venue.address, area: v.venue.area, city: v.host.city, lat: v.venue.lat, lng: v.venue.lng, placeId: v.venue.placeId, updatedAt: at() })
+        .where(eq(events.id, cur.id))
+        .returning();
+      await tellAdmins(tx, notify, v.host.id, "venueAsked", {
+        askId: ask!.id, hostId: host.id, hostName: host.name, venueName: v.host.name, title: cur.title, start: cur.startsAt.toISOString(), end: cur.endsAt.toISOString(),
+      }, ask!.id);
+      return toTeamEvent(row!, host.visibility, null, askOut(ask!, v.host.name));
+    });
+    return done instanceof Response ? done : c.json(done);
+  });
+
+  // DELETE /events/:id/venue-ask: the host takes its live ask back; a hold's blocks go. The place stays as it was.
+  app.delete("/events/:id/venue-ask", auth, async (c) => {
+    const got = await adminOfEvent(c.req.param("id"), c.var.user.id);
+    if (!got) return nothing(c);
+    if (!changeable(got.host)) return closed(c);
+    const done = await locked(c, got, async (tx, host, cur) => {
+      const a = await endAsk(tx, cur.id, "withdrawn", at());
+      return a ? { row: cur, host: host.visibility } : nothing(c);
+    });
+    return done instanceof Response ? done : c.json(toTeamEvent(done.row, done.host, null, await latestAsk(db, done.row.id)));
   });
 
   // ---------- Poster and 4:3 (Discover slice 1) ----------

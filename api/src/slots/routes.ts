@@ -1,14 +1,15 @@
-import { and, asc, count, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import {
-  Admit, type CounterStation, EditStation, FreeOne, type InTheWay, NewBlock, NewHold, NewSlotAlert, NewStation, type PublicSlots, type SlotAlert, type SlotClaim,
-  type SlotHold, slotPrice, type StationRow, VENUE_GONE, VenueSetup, type VenueDay, type VenueSettings, WalkIn, type WalkInPrice, WalkInPriceQuery, type Week,
+  Admit, type CounterStation, DeclineAsk, EditStation, FreeOne, type InTheWay, NewBlock, NewHold, NewSlotAlert, NewStation, type PublicSlots, type SlotAlert, type SlotClaim,
+  type SlotHold, slotPrice, type StationRow, VENUE_GONE, type VenueEventAsk, VenueSetup, type VenueDay, type VenueSettings, WalkIn, type WalkInPrice, WalkInPriceQuery, type Week,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { hosts, slotAlerts, stationClaims, stations, teamRoles, users, venues } from "../db/schema.ts";
+import { events, hosts, slotAlerts, stationClaims, stations, teamRoles, users, venueAsks, venues } from "../db/schema.ts";
 import { fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Env } from "../http.ts";
 import { changeable, teamOf } from "../roles/access.ts";
 import { type AlertResult, askAlert } from "./alerts.ts";
+import { addBlocks, askOut, fullOf, takenLine, tellAdmins, unitsOn } from "./asks.ts";
 import { confirmHold, type Held, type HoldResult, hold, lockHold, SLOT_DAYS, toClaim } from "./hold.ts";
 import { door, hours, HOUR, MIN, admitTo, openOn, outsideWeek, publicStarts, scanRefusal, stranded, taken as takenAt, timeLabel, walkIn, walkInSpan } from "./rules.ts";
 
@@ -690,6 +691,99 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       )
       .returning({ id: slotAlerts.id });
     return gone.length ? c.body(null, 204) : nothing(c);
+  });
+
+  // ---------- Events asking to be held here (plan NB31, B51) ----------
+
+  const askRow = (a: typeof venueAsks.$inferSelect, e: { id: string; title: string; status: VenueEventAsk["event"]["status"]; hostId: string; hostName: string }): VenueEventAsk => {
+    const { venueHostId: _v, venueName: _n, ...rest } = askOut(a, "");
+    return { ...rest, event: e };
+  };
+  const eventOf = async (q: Db | Tx, eventId: string) =>
+    (await q
+      .select({ id: events.id, title: events.title, status: events.status, hostId: hosts.id, hostName: hosts.name })
+      .from(events)
+      .innerJoin(hosts, eq(hosts.id, events.hostId))
+      .where(eq(events.id, eventId)))[0]!;
+  const ASK_NOT_OPEN: Record<Exclude<typeof venueAsks.$inferSelect["status"], "asked">, string> = {
+    held: "You're holding this already.",
+    declined: "You said no to this already.",
+    withdrawn: "They took this ask back.",
+    ended: "Their event changed, so this ask has ended.",
+  };
+
+  // GET /venues/:hostId/events: Admins read the open asks and the events they hold, newest first.
+  // ponytail: the newest 100; paging when a venue has more.
+  app.get("/venues/:hostId/events", auth, async (c) => {
+    const seat = await seatOn(c.req.param("hostId"), c.var.user.id);
+    if (seat?.role !== "admin") return nothing(c);
+    const rows = await db
+      .select({ a: venueAsks, e: { id: events.id, title: events.title, status: events.status, hostId: hosts.id, hostName: hosts.name } })
+      .from(venueAsks)
+      .innerJoin(events, eq(events.id, venueAsks.eventId))
+      .innerJoin(hosts, eq(hosts.id, events.hostId))
+      .where(and(eq(venueAsks.venueHostId, seat.host.id), inArray(venueAsks.status, ["asked", "held"])))
+      .orderBy(desc(venueAsks.askedAt))
+      .limit(100);
+    return c.json(rows.map((r) => askRow(r.a, r.e)));
+  });
+
+  // The ask, locked under the venue's write (host, venue), still asked. Its stations are locked after it.
+  const openAsk = async (tx: Tx, hostId: string, askId: string) => {
+    const [a] = await tx.select().from(venueAsks).where(and(eq(venueAsks.id, askId), eq(venueAsks.venueHostId, hostId))).for("update");
+    if (!a) return GONE;
+    if (a.status !== "asked") return no(409, "notAsked", ASK_NOT_OPEN[a.status]);
+    if (a.startsAt.getTime() <= now()) return no(409, "started", "Those hours have started, so it's too late to answer.");
+    return a;
+  };
+
+  // POST /venues/:hostId/events/:askId/accept: Admins say yes. In one transaction, under the locks a player's hold takes
+  // (host, venue, then each station for update, in id order), the units are checked free again and blocked for the hours;
+  // a second yes, or a player's booking racing this one, waits on those locks and then finds it held or full.
+  app.post("/venues/:hostId/events/:askId/accept", auth, async (c) => {
+    const askId = c.req.param("askId");
+    if (!isUuid(askId)) return nothing(c);
+    return write(c, c.req.param("hostId"), true, "share", async (tx, { host, venue, userId }) => {
+      if (!venue) return GONE;
+      const a = await openAsk(tx, host.id, askId);
+      if ("no" in a) return a;
+      const ids = [...new Set(a.units.map((u) => u.id.split(":")[0]!))];
+      const list = await tx.select().from(stations).where(and(eq(stations.hostId, host.id), inArray(stations.id, ids))).orderBy(asc(stations.id)).for("update");
+      const picked = unitsOn(list, a.units.map((u) => u.id));
+      if (!picked) return no(409, "taken", "Something they asked for isn't here any more.");
+      const full = await fullOf(tx, picked.counts, a.startsAt, a.endsAt, now());
+      if (full.length) return no(409, "taken", takenLine(full));
+      const e = await eventOf(tx, a.eventId);
+      await addBlocks(tx, a, picked.counts, e.title, userId, at());
+      const [row] = await tx.update(venueAsks).set({ status: "held", answeredBy: userId, answeredAt: at(), updatedAt: at() }).where(eq(venueAsks.id, a.id)).returning();
+      await tellAdmins(tx, notify, e.hostId, "venueAccepted", {
+        askId: a.id, eventId: e.id, venueName: host.name, title: e.title, start: a.startsAt.toISOString(), end: a.endsAt.toISOString(),
+      }, a.id);
+      return { json: askRow(row!, e) };
+    });
+  });
+
+  // POST /venues/:hostId/events/:askId/decline: Admins say no, with a reason the host hears if given.
+  app.post("/venues/:hostId/events/:askId/decline", auth, async (c) => {
+    const b = await parse(c, DeclineAsk);
+    if (!b) return invalid(c);
+    const askId = c.req.param("askId");
+    if (!isUuid(askId)) return nothing(c);
+    return write(c, c.req.param("hostId"), true, "share", async (tx, { host, userId }) => {
+      const a = await openAsk(tx, host.id, askId);
+      if ("no" in a) return a;
+      const e = await eventOf(tx, a.eventId);
+      const [row] = await tx
+        .update(venueAsks)
+        .set({ status: "declined", reason: b.reason ?? null, answeredBy: userId, answeredAt: at(), updatedAt: at() })
+        .where(eq(venueAsks.id, a.id))
+        .returning();
+      await tellAdmins(tx, notify, e.hostId, "venueDeclined", {
+        askId: a.id, eventId: e.id, venueName: host.name, title: e.title, start: a.startsAt.toISOString(), end: a.endsAt.toISOString(),
+        ...(b.reason ? { reason: b.reason } : {}),
+      }, a.id);
+      return { json: askRow(row!, e) };
+    });
   });
 
   // GET /public/venues/:hostId/slots?day=YYYY-MM-DD: anyone, no sign-in. One India day's opening (today's by default, or
