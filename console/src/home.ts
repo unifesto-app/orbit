@@ -97,6 +97,10 @@ export type WaitingRow =
 
 const firstName = (name: string | null) => name?.trim().split(/\s+/)[0] || null;
 
+// The events one ask with no event id takes from now: money left, no ask open on it, its 3 days over (Money, WEB20, too).
+export const readyEvents = (money: HostMoney, now: number) =>
+  money.events.filter((e) => e.availablePaise > 0 && e.requestedPaise === 0 && (!e.opensAt || Date.parse(e.opensAt) <= now));
+
 // The asks Home can answer: open, the host's call, its time not up, something to give back; oldest first. Then a payout
 // ready to ask for (readyPaise already leaves out events with an ask open), keyed by its amount: a different amount later
 // is a new row, not one already asked for.
@@ -116,7 +120,7 @@ export function waiting(asks: readonly RefundAsk[], money: HostMoney, now: numbe
     });
   const ready = money.readyPaise ?? 0;
   if (ready > 0 && money.account?.state === "verified") {
-    const from = money.events.filter((e) => e.availablePaise > 0 && e.requestedPaise === 0 && (!e.opensAt || Date.parse(e.opensAt) <= now));
+    const from = readyEvents(money, now);
     const source =
       from.length === 1 ? `From ${from[0].eventTitle}${from[0].endsAt ? `, ${indiaDay(from[0].endsAt)}` : ""} · ` : from.length > 1 ? `From ${from.length} events · ` : "";
     rows.push({

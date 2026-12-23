@@ -177,17 +177,23 @@ export const lastsLabel = (min: number) => (min % 60 ? `${Math.floor(min / 60)} 
 // ---------- The page's rows ----------
 
 // What Publish still needs, in the API's own order and by its own checks (api/src/events/routes.ts, publish).
-export function missingOf(e: Pick<TeamEvent, 'poster' | 'title' | 'startsAt' | 'endsAt' | 'place' | 'online' | 'onlineLink' | 'category'>, tickets: number, now: number): PublishMissing[] {
+export function missingOf(
+  e: Pick<TeamEvent, 'poster' | 'title' | 'startsAt' | 'endsAt' | 'place' | 'online' | 'onlineLink' | 'category'> & Partial<Pick<TeamEvent, 'venueAsk'>>,
+  tickets: number,
+  now: number,
+): PublishMissing[] {
+  const ask = e.venueAsk;
   const has: Record<PublishMissing, boolean> = {
     poster: !!e.poster,
     when: !!e.title && !!e.startsAt && !!e.endsAt && Date.parse(e.endsAt) > now,
     where: !!e.place || (e.online && !!e.onlineLink),
     category: !!e.category,
     tickets: tickets > 0,
+    venue: !ask || ask.status === 'held' || e.place?.venue !== ask.venueName || e.place?.address !== ask.address, // asked an Orbit venue: its yes (API3)
   };
   return PUBLISH_MISSING.filter((m) => !has[m]);
 }
-const LEFT: Record<PublishMissing, string> = { poster: 'a poster', when: 'a date', where: 'a place', category: 'a category', tickets: 'a ticket' };
+const LEFT: Record<PublishMissing, string> = { poster: 'a poster', when: 'a date', where: 'a place', category: 'a category', tickets: 'a ticket', venue: 'the venue’s yes' };
 const and = (w: string[]) => (w.length < 2 ? w.join('') : `${w.slice(0, -1).join(', ')} and ${w.at(-1)}`);
 // The one line over Publish: "Add a poster and a date to publish". Also says Publish's 409 `missing`. `passed`: the
 // event has a date that's over, so "when" asks for a new one.
