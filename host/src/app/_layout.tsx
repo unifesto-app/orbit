@@ -47,6 +47,8 @@ export default function Layout() {
           <Stack.Screen name="you" options={SHEET} />
           {/* Venue's edits, Admins only (take 4). */}
           <Stack.Screen name="setup" options={SHEET} />
+          {/* Money's Fee plan, Admins only (PLAY9a). */}
+          <Stack.Screen name="feeplan" options={SHEET} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="signin" />

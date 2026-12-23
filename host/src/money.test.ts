@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { bankBody, bankFrom, paiseFrom, percent, rupees, twoPart } from './money.ts';
+import { bankBody, bankFrom, onPrice, paiseFrom, planName, rupees, twoPart } from './money.ts';
 
 const HOUR = 3_600_000;
 const IST = 330 * 60_000;
@@ -46,9 +46,24 @@ test('a bank account needs a name, 9 to 18 digits and an IFSC, or a UPI ID; it s
 });
 
 
-test('money reads ₹0, ₹11,063 or ₹49.50; rates read 6.5% or 3.25%', () => {
+test('money reads ₹0, ₹11,063 or ₹49.50; plans read 3% + 2% or 5% + 0%', () => {
   assert.deepEqual([rupees(0), rupees(1106300), rupees(4950)], ['₹0', '₹11,063', '₹49.50']);
-  assert.deepEqual([percent(0.065), percent(0.0325), percent(0.06)], ['6.5%', '3.25%', '6%']);
+  assert.deepEqual([planName('3+2'), planName('5+0')], ['3% + 2%', '5% + 0%']);
+});
+
+test('the ₹162 hour on each plan: 3% + 2% → players ₹166.86, you ₹158.76; 5% + 0% → ₹170.10 and ₹162', () => {
+  const a = onPrice(16200, '3+2', false);
+  const b = onPrice(16200, '5+0', false);
+  assert.deepEqual([a.pays, a.gets, b.pays, b.gets], [16686, 15876, 17010, 16200]);
+  assert.deepEqual([a.pays, a.gets, b.pays, b.gets].map(rupees), ['₹166.86', '₹158.76', '₹170.10', '₹162']);
+  assert.deepEqual([a.paysSum, a.getsSum], ['₹162 + ₹4.86 buyer fee, 3%', '₹162 − ₹3.24 commission, 2%']);
+  assert.deepEqual([b.paysSum, b.getsSum], ['₹162 + ₹8.10 buyer fee, 5%', 'No commission']);
+  // Staff set the fee inside the price: players pay ₹162; ₹4.72 of it is the fee, and 2% of ₹157.28 is ₹3.15.
+  const c = onPrice(16200, '3+2', true);
+  assert.deepEqual([c.pays, c.gets, c.paysSum, c.getsSum], [16200, 15413, '₹4.72 buyer fee inside it, 3%', '₹162 − ₹4.72 buyer fee − ₹3.15 commission']);
+  // And on 5% + 0%: ₹7.71 of the ₹162 is the fee (₹162 × 5 ÷ 105), no commission.
+  const d = onPrice(16200, '5+0', true);
+  assert.deepEqual([d.pays, rupees(d.gets), d.paysSum, d.getsSum], [16200, '₹154.29', '₹7.71 buyer fee inside it, 5%', '₹162 − ₹7.71 buyer fee']);
 });
 
 
