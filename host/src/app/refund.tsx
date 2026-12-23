@@ -1,14 +1,15 @@
 // A buyer's refund request, the sheet an Admin answers it in (EVENT11, plan NB31; board Refund in
 // docs/context/artifacts/event-partner-canvas, approved 8 Dec, restyled 23 Dec 2026), from an event page's refund pill
-// (`host` and `event`) or Events' Needs you (`host` alone: every event's). Optional `ask` opens that one first.
-// Top down: what they get back, who, the ticket and the event; their words; "If you refund": what they get back, your
-// earnings after with the math, and Decide by; then Refund or Decline (with a Why the buyer reads), each in two taps
-// (cancel.ts tapCancel). Answered, it reads Refunded or Declined, with Next while more are the host's. Once the ask is
-// Orbit's (past Decide by, or a host not live), the buttons give way to With Orbit.
-// From GET /hosts/:id/refund-requests[?event=] and /hosts/:id/money (the event's earnings); answers POST
-// /hosts/:id/refund-requests/:rid/approve {} or /decline {reason}. Any answer, refused or lost, reads the asks again
-// before another tap. The money rule is in launch/refund.ts.
-import type { RefundAsk } from '@orbit/contract';
+// (`host` and `event`) or Events' Needs you (`host` alone: every event's).
+// Top down: what they get back, who, the ticket and the event; their words; "If you refund": what they get back and
+// your earnings after, each with the math, and Decide by; then Refund or Decline (with a Why the buyer reads), each in
+// two taps on that one ask (launch/refund.ts tap). Answered, it reads Refunded or Declined, with Next request while
+// more are the host's. Once an ask is Orbit's (past Decide by, or a host not live) it reads "If Orbit refunds", with no
+// buttons but Next request or Done.
+// From GET /hosts/:id/refund-requests[?event=] and /hosts/:id/money (the event's earnings), both before it shows;
+// answers POST /hosts/:id/refund-requests/:rid/approve {} or /decline {reason}. Any answer, refused or lost, reads both
+// again before another tap; if those can't be read, only Try again shows. The money rule is in launch/refund.ts.
+import type { HostMoney, RefundAsk } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Figures, Pill, Wide } from '@orbit/mobile/parts';
 import { Failed, FailedLine, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
@@ -17,27 +18,43 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { useHostMoney } from '../hostMoney';
-import { ARM_FOR, inr, type Line, tapCancel } from '../launch/cancel';
-import { askedAt, canDecline, declineLabel, doneRows, firstName, heading, ifRows, initials, queue, refundLabel, whoLine, whose } from '../launch/refund';
+import { ARM_FOR, inr, type Line } from '../launch/cancel';
+import {
+  type Armed,
+  askedAt,
+  canDecline,
+  declineLabel,
+  doneRows,
+  firstName,
+  heading,
+  ifRows,
+  initials,
+  nextOf,
+  pick,
+  refundLabel,
+  tap,
+  type Verdict,
+  whoLine,
+  whose,
+} from '../launch/refund';
 import { api } from '../session';
 import { close, Sheet } from '../station/ui';
 
-type Verdict = 'approve' | 'decline';
-type Before = { ask: RefundAsk; eventEarnings: number | null };
-
 export default function Refund() {
-  const { host, event, ask } = useLocalSearchParams<{ host: string; event?: string; ask?: string }>();
+  const { host, event } = useLocalSearchParams<{ host?: string; event?: string }>();
   const path = `/hosts/${host}/refund-requests${event ? `?event=${event}` : ''}`;
   const asks = useLoad<RefundAsk[]>(host ? `asks|${host}|${event ?? ''}` : null, () => api.authed<RefundAsk[]>('GET', path));
-  const money = useHostMoney(host);
-  const [fresh, setFresh] = useState<RefundAsk[] | null>(null); // read again after an answer
-  const [current, setCurrent] = useState<string | null>(ask ?? null);
-  const [before, setBefore] = useState<Record<string, Before>>({}); // the numbers as shown when answered here
+  const money = useLoad<HostMoney>(host ? `money|${host}` : null, () => api.authed<HostMoney>('GET', `/hosts/${host}/money`));
+  // Read again after each answer: the asks, and Money (null: that read failed, so no earnings figure shows).
+  const [fresh, setFresh] = useState<RefundAsk[] | null>(null);
+  const [freshMoney, setFreshMoney] = useState<HostMoney | null | undefined>(undefined);
+  const [current, setCurrent] = useState<string | null>(null); // the ask on screen, pinned when first shown
+  const [answered, setAnswered] = useState<Record<string, number>>({}); // the ticket's earnings, as shown when answered here
   const [declining, setDeclining] = useState(false);
   const [why, setWhy] = useState('');
-  const [armed, setArmed] = useState<{ what: Verdict; at: number } | null>(null);
+  const [armed, setArmed] = useState<Armed>(null);
   const [busy, setBusy] = useState(false);
+  const [lost, setLost] = useState(false); // an answer and the read after it both failed: Try again reads, nothing else
   const [error, setError] = useState<string | null>(null);
   const sending = useRef(false); // a quick third tap doesn't post twice
   // Armed for ARM_FOR, then back; VoiceOver hears it's armed.
@@ -49,14 +66,28 @@ export default function Refund() {
   }, [armed]);
 
   const list = fresh ?? asks.data;
-  if (!list)
+  const m = freshMoney === undefined ? money.data : freshMoney;
+  const now = Date.now();
+  const a = list ? pick(list, current, now) : undefined;
+  if (a && current !== a.id) setCurrent(a.id); // pinned: a reordered queue never swaps the ask under a button
+
+  if (!host)
     return (
       <Sheet title="Refund request">
-        {asks.error ? (
-          asks.status === 0 ? (
+        <FailedLine>Couldn’t load this request.</FailedLine>
+        <Wide label="Done" onPress={close} />
+      </Sheet>
+    );
+  if (!list || (freshMoney === undefined && !money.data)) {
+    const failed = [asks, money].find((l) => l.error);
+    const reload = () => (asks.reload(), money.reload());
+    return (
+      <Sheet title="Refund request">
+        {failed ? (
+          failed.status === 0 ? (
             <NoSignal asOf={null} />
           ) : (
-            <Failed title="Couldn’t load this request" onRetry={asks.reload} />
+            <Failed title="Couldn’t load this request" onRetry={reload} />
           )
         ) : (
           <Loading label="Loading this request" style={s.gap}>
@@ -68,10 +99,7 @@ export default function Refund() {
         )}
       </Sheet>
     );
-
-  const now = Date.now();
-  const open = queue(list, now);
-  const a = list.find((x) => x.id === current) ?? open[0];
+  }
   if (!a)
     return (
       <Sheet title="Refund request">
@@ -80,39 +108,58 @@ export default function Refund() {
       </Sheet>
     );
 
-  const eventEarnings = (x: RefundAsk) => money.data?.events.find((m) => m.eventId === x.eventId)?.earningsPaise ?? null;
+  const earnings = (x: RefundAsk) => (m ? (m.events.find((e) => e.eventId === x.eventId)?.earningsPaise ?? null) : null);
   const mine = whose(a, now) === 'host';
-  const answered = a.status !== 'open';
-  const rows = answered ? doneRows(a, before[a.id] ?? null) : ifRows(a, eventEarnings(a), now);
-  const next = answered ? open.find((x) => x.id !== a.id && whose(x, now) === 'host') : undefined;
+  const isOpen = a.status === 'open';
+  const rows = isOpen ? ifRows(a, earnings(a), now) : doneRows(a, answered[a.id] ?? null, earnings(a));
+  const next = mine ? undefined : nextOf(list, a, now);
 
+  const reread = async () => {
+    const [again, cash] = await Promise.all([api.authed<RefundAsk[]>('GET', path), api.authed<HostMoney>('GET', `/hosts/${host}/money`)]);
+    if (again.ok) setFresh(again.data);
+    setFreshMoney(cash.ok ? cash.data : null);
+    return again.ok;
+  };
+  const tryAgain = async () => {
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    if (await reread()) {
+      setLost(false);
+      setError(null);
+    }
+    setBusy(false);
+    sending.current = false;
+  };
+  const answer = async (verdict: Verdict) => {
+    if (sending.current || (verdict === 'decline' && !canDecline(why))) return;
+    const t = tap(armed, a.id, verdict, Date.now());
+    setArmed(t.armed);
+    if (!t.fire) return;
+    sending.current = true;
+    setBusy(true);
+    setError(null);
+    const ticket = a.earningsPaise;
+    const r = await api.authed<RefundAsk>('POST', `/hosts/${host}/refund-requests/${a.id}/${verdict}`, verdict === 'decline' ? { reason: why.trim() } : {});
+    // Answered, refused (409: answered already, or Orbit's now) or lost: read the asks and Money again, so no live button
+    // stays over an answered ask and the earnings are today's.
+    const read = await reread();
+    if (r.ok) {
+      setAnswered((b) => ({ ...b, [a.id]: ticket }));
+      if (!read) setFresh(list.map((x) => (x.id === a.id ? r.data : x)));
+      setDeclining(false);
+    } else {
+      setError(r.error.message);
+      setLost(!read);
+    }
+    setBusy(false);
+    sending.current = false;
+  };
   const reset = () => {
     setDeclining(false);
     setWhy('');
     setArmed(null);
     setError(null);
-  };
-  const answer = async (verdict: Verdict) => {
-    if (sending.current || (verdict === 'decline' && !canDecline(why))) return;
-    const t = tapCancel(armed?.what === verdict ? armed.at : null, Date.now());
-    setArmed(t.armedAt === null ? null : { what: verdict, at: t.armedAt });
-    if (!t.fire) return;
-    sending.current = true;
-    setBusy(true);
-    setError(null);
-    setCurrent(a.id);
-    const snap = { ask: a, eventEarnings: eventEarnings(a) };
-    const r = await api.authed<RefundAsk>('POST', `/hosts/${host}/refund-requests/${a.id}/${verdict}`, verdict === 'decline' ? { reason: why.trim() } : {});
-    // Answered, refused (409: answered already, or Orbit's now) or lost: read the asks again, so no live button stays over
-    // an ask that's been answered.
-    const again = await api.authed<RefundAsk[]>('GET', path);
-    if (r.ok) setBefore((b) => ({ ...b, [a.id]: snap }));
-    if (again.ok) setFresh(again.data);
-    else if (r.ok) setFresh(list.map((x) => (x.id === a.id ? r.data : x)));
-    if (!r.ok) setError(r.error.message);
-    else setDeclining(false);
-    setBusy(false);
-    sending.current = false;
   };
 
   const who = firstName(a);
@@ -146,7 +193,9 @@ export default function Refund() {
       </View>
 
       {error && <FailedLine>{error}</FailedLine>}
-      {answered ? (
+      {lost ? (
+        <Wide label={busy ? 'Checking…' : 'Try again'} onPress={() => void tryAgain()} disabled={busy} />
+      ) : !isOpen || !mine ? (
         next ? (
           <>
             <Wide label="Next request" onPress={() => (reset(), setCurrent(next.id))} />
@@ -157,8 +206,6 @@ export default function Refund() {
         ) : (
           <Wide label="Done" onPress={close} />
         )
-      ) : !mine ? (
-        <Wide label="With Orbit" onPress={() => {}} disabled />
       ) : declining ? (
         <>
           <View style={s.why}>
@@ -179,7 +226,7 @@ export default function Refund() {
             />
           </View>
           <Wide
-            label={busy ? 'Declining…' : declineLabel(armed?.what === 'decline')}
+            label={busy ? 'Declining…' : declineLabel(armed?.id === a.id && armed.what === 'decline')}
             onPress={() => void answer('decline')}
             disabled={!canDecline(why) || busy}
           />
@@ -189,7 +236,11 @@ export default function Refund() {
         </>
       ) : (
         <>
-          <Wide label={busy ? 'Refunding…' : refundLabel(armed?.what === 'approve', a)} onPress={() => void answer('approve')} disabled={busy} />
+          <Wide
+            label={busy ? 'Refunding…' : refundLabel(armed?.id === a.id && armed.what === 'approve', a)}
+            onPress={() => void answer('approve')}
+            disabled={busy || a.amountPaise <= 0}
+          />
           <Wide label="Decline" onPress={() => (setDeclining(true), setArmed(null), setError(null))} disabled={busy} />
         </>
       )}
@@ -207,11 +258,9 @@ function Row({ line: r, first }: { line: Line; first: boolean }) {
           <Figures>{r.note}</Figures>
         </Text>
       </View>
-      {!!r.amount && (
-        <Text style={s.amount}>
-          <Figures>{r.amount}</Figures>
-        </Text>
-      )}
+      <Text style={s.amount}>
+        <Figures>{r.amount}</Figures>
+      </Text>
     </View>
   );
 }
@@ -247,7 +296,7 @@ const s = StyleSheet.create({
   words: { flexShrink: 1, minWidth: 0, gap: 2 },
   label: { fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.text },
   note: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
-  amount: { ...figures, flexShrink: 0, fontSize: 16, lineHeight: 22, color: color.text, textAlign: 'right' },
+  amount: { flexShrink: 0, fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.text, textAlign: 'right' },
   why: { paddingVertical: 14, gap: space.small, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.12) },
   input: { minHeight: 44, padding: 0, fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.text, textAlignVertical: 'top' },
   center: { alignItems: 'center' },

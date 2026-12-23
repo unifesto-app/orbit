@@ -5,13 +5,14 @@
 // The money follows the API (api/src/payments/refund-requests.ts, galaxy.ts saleMoney), never its own sums:
 // - they get back the ask's `amountPaise`: what they paid less the buyer fee (Orbit's) less anything already refunded.
 //   With the fee on top that's the ticket price; with the fee in the price, the price less the fee in it.
+//   The note shows the math from the ask's buyerFeePaise and refundedBeforePaise.
 // - an approve is a "request" refund, which undoes the whole sale: the ticket's earnings (`earningsPaise`, the price less
 //   commission and any fee the host included) go to ₹0, so the event's earnings after are its earnings less that.
 // Free tickets can't be asked for (the API wants a paid Razorpay payment), so every ask here has money on it.
 import { indiaDay, indiaWhen, type RefundAsk } from '@orbit/contract';
 import { plural } from '@orbit/mobile/format';
 
-import { inr, type Line } from './cancel.ts';
+import { inr, type Line, tapCancel } from './cancel.ts';
 
 /** "Fri 11 Dec, 6:12 PM" in India time. */
 export const indiaAt = (at: string) => `${indiaDay(at)}, ${indiaWhen(at).split(' · ')[1]}`;
@@ -25,12 +26,12 @@ export function askedAt(at: string, now: number): string {
 }
 
 export const nameOf = (a: Pick<RefundAsk, 'buyerName'>) => a.buyerName?.trim() || 'The buyer';
-export const firstName = (a: Pick<RefundAsk, 'buyerName'>) => nameOf(a).split(/\s+/)[0]!;
+export const firstName = (a: Pick<RefundAsk, 'buyerName'>) => a.buyerName?.trim().split(/\s+/)[0] || 'The buyer';
 export const initials = (a: Pick<RefundAsk, 'buyerName'>) =>
   (a.buyerName?.trim() || '?')
     .split(/\s+/)
     .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
+    .map((w) => [...w][0]!.toUpperCase())
     .join('');
 
 /** "Ananya Iyer · General, 1 ticket · The Late Show". */
@@ -49,35 +50,59 @@ export function queue(asks: readonly RefundAsk[], now: number): RefundAsk[] {
   return asks.filter((a) => a.status === 'open').sort((x, y) => rank(x) - rank(y) || Date.parse(x.hostUntil) - Date.parse(y.hostUntil));
 }
 
-/** "₹524 paid − ₹25 buyer fee": the math behind what they get back (anything refunded before is in the second figure). */
-const backNote = (a: Pick<RefundAsk, 'paidPaise' | 'amountPaise'>) =>
-  a.paidPaise > a.amountPaise ? `${inr(a.paidPaise)} paid − ${inr(a.paidPaise - a.amountPaise)} buyer fee` : `${inr(a.paidPaise)} paid`;
+/** The ask the sheet shows: the one pinned when first shown, whatever the queue does since; else the queue's first. */
+export const pick = (asks: readonly RefundAsk[], pinned: string | null, now: number): RefundAsk | undefined =>
+  asks.find((a) => a.id === pinned) ?? queue(asks, now)[0];
 
-/** Your earnings after an approve: the event's earnings (Money's entry) less this ticket's, which goes to ₹0. Without
- * the event's entry, the ticket's own. */
-export function earningsLine(a: Pick<RefundAsk, 'earningsPaise'>, eventEarnings: number | null): Line {
-  const from = eventEarnings ?? a.earningsPaise;
-  return { label: 'Your earnings from it', note: `${inr(from)} − ${inr(a.earningsPaise)}`, amount: inr(from - a.earningsPaise) };
+/** The next ask that is the host's to answer, after `a`. */
+export const nextOf = (asks: readonly RefundAsk[], a: RefundAsk, now: number) => queue(asks, now).find((x) => x.id !== a.id && whose(x, now) === 'host');
+
+export type Verdict = 'approve' | 'decline';
+export type Armed = { id: string; what: Verdict; at: number } | null;
+/** Two taps (cancel.ts tapCancel) on one ask and one verdict: a tap on another ask or the other button arms afresh. A
+ * tap inside the double-tap guard keeps the same armed object, so the timer and the announcement don't restart. */
+export function tap(armed: Armed, id: string, what: Verdict, now: number): { armed: Armed; fire: boolean } {
+  const mine = armed && armed.id === id && armed.what === what ? armed : null;
+  const t = tapCancel(mine?.at ?? null, now);
+  return { armed: t.armedAt === null ? null : mine && t.armedAt === mine.at ? mine : { id, what, at: t.armedAt }, fire: t.fire };
 }
 
-/** "If you refund" (or "If Orbit refunds" once it's Orbit's): what they get back, your earnings after with the math, and
- * until when it's yours to decide. */
+/** The math behind what they get back: "₹523.95 paid − ₹24.95 buyer fee − ₹100 refunded before" (the last only when
+ * something was). From an API that doesn't send the fee yet: "₹523.95 paid − ₹24.95 fee and earlier refunds". */
+export function backNote(a: Pick<RefundAsk, 'paidPaise' | 'amountPaise' | 'buyerFeePaise' | 'refundedBeforePaise'>): string {
+  const paid = `${inr(a.paidPaise)} paid`;
+  if (a.buyerFeePaise === undefined || a.refundedBeforePaise === undefined)
+    return a.paidPaise > a.amountPaise ? `${paid} − ${inr(a.paidPaise - a.amountPaise)} fee and earlier refunds` : paid;
+  return [paid, a.buyerFeePaise ? `${inr(a.buyerFeePaise)} buyer fee` : '', a.refundedBeforePaise ? `${inr(a.refundedBeforePaise)} refunded before` : '']
+    .filter(Boolean)
+    .join(' − ');
+}
+
+/** Your earnings after an approve: the event's earnings now (Money's entry) less this ticket's, which an approve takes
+ * to ₹0. */
+export const earningsLine = (ticket: number, eventEarnings: number): Line => ({
+  label: 'Your earnings from it',
+  note: `${inr(eventEarnings)} − ${inr(ticket)}`,
+  amount: inr(eventEarnings - ticket),
+});
+
+/** "If you refund" (or "If Orbit refunds" once it's Orbit's): what they get back, your earnings after with the math
+ * (none when Money couldn't be read again: never an old figure), and, while it's the host's, Decide by. */
 export function ifRows(a: RefundAsk, eventEarnings: number | null, now: number): Line[] {
-  const back = { label: `${firstName(a)} gets back`, note: backNote(a), amount: inr(a.amountPaise) };
-  const until =
-    whose(a, now) === 'host'
-      ? { label: 'Decide by', note: 'Then Orbit decides', amount: indiaAt(a.hostUntil) }
-      : { label: 'With Orbit', note: 'Orbit decides now', amount: '' };
-  return [back, earningsLine(a, eventEarnings), until];
+  return [
+    { label: `${firstName(a)} gets back`, note: backNote(a), amount: inr(a.amountPaise) },
+    ...(eventEarnings === null ? [] : [earningsLine(a.earningsPaise, eventEarnings)]),
+    ...(whose(a, now) === 'host' ? [{ label: 'Decide by', note: 'Then Orbit decides', amount: indiaAt(a.hostUntil) }] : []),
+  ];
 }
 
-/** After an answer: Refunded (what goes back, your earnings after, from the numbers as they were asked) or Declined.
- * `before`: the ask and event earnings as shown when answered here; null when it was answered elsewhere. */
-export function doneRows(a: RefundAsk, before: { ask: RefundAsk; eventEarnings: number | null } | null): Line[] {
-  if (a.status === 'declined') return [{ label: firstName(a), note: 'Told, with the reason', amount: 'Keeps the ticket' }];
+/** After an answer: Refunded or Declined. Refunded shows your earnings after only when answered here (`ticket`: the
+ * ticket's earnings as shown then) and Money was read again since (`eventEarnings`, which already has it taken off). */
+export function doneRows(a: RefundAsk, ticket: number | null, eventEarnings: number | null): Line[] {
+  if (a.status === 'declined') return [{ label: firstName(a), note: 'Told, with your reason', amount: 'Keeps the ticket' }];
   if (a.status === 'closed') return [{ label: firstName(a), note: 'Cancelled or refunded another way', amount: 'Nothing to answer' }];
   const back = { label: `${firstName(a)} gets back`, note: 'Banks take 5 to 7 working days', amount: inr(a.amountPaise) };
-  return before ? [back, earningsLine(before.ask, before.eventEarnings)] : [back];
+  return ticket !== null && eventEarnings !== null ? [back, earningsLine(ticket, eventEarnings + ticket)] : [back];
 }
 
 /** The heading over the rows. */

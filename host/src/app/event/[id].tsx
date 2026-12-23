@@ -13,7 +13,7 @@ import { Bars } from '@orbit/mobile/charts';
 import { clock, dayLabel, plural, rupeesWhole, whole } from '@orbit/mobile/format';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
-import { Figures, GraphCard, Header, layout, Section, styles as ui } from '@orbit/mobile/parts';
+import { Figures, GraphCard, Header, layout, PagePill, Section, styles as ui } from '@orbit/mobile/parts';
 import { Failed, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -199,17 +199,7 @@ function Body({
       )}
       {refunds > 0 && (
         <View style={s.pills}>
-          <Pressable
-            onPress={() => router.push({ pathname: '/refund', params: { host: e.hostId, event: e.id } })}
-            accessibilityRole="button"
-            accessibilityLabel={`${refunds} ${plural(refunds, 'refund request')}`}
-            style={({ pressed }) => pressed && ui.pressed}
-          >
-            <Glass style={s.pill}>
-              <Text style={s.pillCount}>{String(refunds)}</Text>
-              <Text style={s.pillText}>{plural(refunds, 'refund request')}</Text>
-            </Glass>
-          </Pressable>
+          <PagePill count={String(refunds)} label={plural(refunds, 'refund request')} onPress={() => router.push({ pathname: '/refund', params: { host: e.hostId, event: e.id } })} />
         </View>
       )}
 
@@ -314,9 +304,6 @@ const s = StyleSheet.create({
   fill: { height: 6, borderRadius: 3, backgroundColor: color.accent },
   facts: { marginTop: 16, marginHorizontal: layout.side, fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.text },
   pills: { marginTop: 16, marginHorizontal: layout.side, flexDirection: 'row', gap: space.small },
-  pill: { height: 40, paddingHorizontal: 16, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' },
-  pillCount: { ...figures, fontSize: 14, color: color.text },
-  pillText: { fontFamily: font.text, fontSize: 14, color: color.text },
   chart: { marginTop: layout.block, marginHorizontal: layout.side },
   chartHead: { marginBottom: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   chartTitle: { fontFamily: font.title, fontSize: 16, lineHeight: 22, color: color.text },
