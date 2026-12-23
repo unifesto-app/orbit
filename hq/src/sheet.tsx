@@ -55,7 +55,8 @@ export function SheetLine({ children }: { children: string }) {
  * and answers the API's error, or null once the write is made: the sheet then closes and forgets the reason. A refusal
  * shows as the API worded it and keeps what was typed (closing clears the refusal, not the reason). A screen keys each
  * ReasonSheet by its target (`key={person.id}`), so one person's reason never shows for the next. `other`: a second
- * act on the same reason, its dark button first (RoomCard3's Bar from rooms beside Remove card).
+ * act on the same reason, its dark button first (RoomCard3's Bar from rooms beside Remove card), with its own `ready` when its
+ * fields differ (PayoutPaid3's Cancel payout needs no UTR).
  */
 export function ReasonSheet({
   open,
@@ -82,7 +83,7 @@ export function ReasonSheet({
   ready?: boolean;
   children?: ReactNode;
   onConfirm: (reason: string) => Promise<ApiError | null>;
-  other?: { label: string; bad?: boolean; onConfirm: (reason: string) => Promise<ApiError | null> };
+  other?: { label: string; bad?: boolean; ready?: boolean; onConfirm: (reason: string) => Promise<ApiError | null> };
 }) {
   const [text, setText] = useState('');
   const [going, setGoing] = useState<'main' | 'other' | null>(null); // which act's write is on its way
@@ -124,7 +125,7 @@ export function ReasonSheet({
         </Text>
       )}
       <View style={s.foot}>
-        {other && <Button label={other.label} bad={other.bad} dark onPress={() => go('other')} disabled={!ready || !reasonOk(text, optional) || going === 'main'} busy={going === 'other'} />}
+        {other && <Button label={other.label} bad={other.bad} dark onPress={() => go('other')} disabled={!(other.ready ?? ready) || !reasonOk(text, optional) || going === 'main'} busy={going === 'other'} />}
         <Button label={confirm} bad={bad} onPress={() => go('main')} disabled={!ready || !reasonOk(text, optional) || going === 'other'} busy={going === 'main'} />
       </View>
     </Sheet>
