@@ -2,8 +2,14 @@
 // line fans out to the Galaxy reads this staff member's pages open (their gates in api/src), each with the query
 // key Galaxy's own pages use, and the answers come back as rows grouped by kind.
 import {
+  BOOKING_STATUS_WORDS,
+  EVENT_STATUS_WORDS,
+  type GalaxyHostRow,
+  type GalaxyPerson,
+  HOST_STATUS_WORDS,
   readPhone,
   SUPPORT_APP_LABELS,
+  SUPPORT_STATUS_WORDS,
   type PaymentList,
   type Staff,
   type StaffBooking,
@@ -93,11 +99,6 @@ function readsOf(staff: Staff, q: string): Read[] {
   return reads;
 }
 
-// The answers as the API sends them: GET /galaxy/people (api/src/roles/access.ts person or masked) and GET
-// /galaxy/hosts have no contract type.
-export type FoundPerson = { id: string; name: string | null; phone: string | null; email: string | null; suspended: boolean; since: string };
-export type FoundHost = { id: string; slug: string; name: string; city: string | null; status: string; verified: boolean };
-
 /** A result row: its face (initials, round for a person), the title split round the matched part, and where it opens. */
 export type Row = { kind: Kind; id: string; face: string; title: string; sub: string; value: string; href: string };
 
@@ -105,31 +106,28 @@ const year = (iso: string) => iso.slice(0, 4);
 // India's day of a moment, as "13 Dec".
 const istDay = (iso: string) => dayLabel(new Date(Date.parse(iso) + 330 * 60_000).toISOString().slice(0, 10));
 const tickets = (n: number) => `${n} ticket${n === 1 ? '' : 's'}`;
-const BOOKING_WORD: Record<StaffBooking['status'], string> = { confirmed: '', cancelled: 'Cancelled', cancelledByHost: 'Cancelled by host' };
-const HOST_WORD: Record<string, string> = { live: 'Live', paused: 'Paused', suspended: 'Suspended', archived: 'Archived' };
-const SUPPORT_WORD: Record<string, string> = { open: 'Open', answered: 'Answered', closed: 'Closed' };
 
 /** One read's answer as rows (an answer of an unexpected shape reads as none). */
 export function rowsOf(kind: Kind, data: unknown): Row[] {
   const id = encodeURIComponent;
   switch (kind) {
     case 'people':
-      return (Array.isArray(data) ? (data as FoundPerson[]) : []).map((p) => ({
+      return (Array.isArray(data) ? (data as GalaxyPerson[]) : []).map((p) => ({
         kind: 'people', id: p.id, face: initials(p.name), title: p.name ?? 'No name',
         sub: [p.phone ?? p.email, `since ${year(p.since)}`].filter(Boolean).join(' · '),
         value: p.suspended ? 'Suspended' : '', href: `/users/${id(p.id)}`,
       }));
     case 'hosts':
-      return (Array.isArray(data) ? (data as FoundHost[]) : []).map((h) => ({
+      return (Array.isArray(data) ? (data as GalaxyHostRow[]) : []).map((h) => ({
         kind: 'hosts', id: h.id, face: initials(h.name), title: h.name,
         sub: [`@${h.slug}`, h.city].filter(Boolean).join(' · '),
-        value: h.status === 'live' && h.verified ? 'Verified' : (HOST_WORD[h.status] ?? h.status), href: `/hosts/${id(h.id)}`,
+        value: h.status === 'live' && h.verified ? 'Verified' : (HOST_STATUS_WORDS[h.status] ?? h.status), href: `/hosts/${id(h.id)}`,
       }));
     case 'events':
       return ((data as StaffEvents | null)?.events ?? []).map((v) => ({
         kind: 'events', id: v.id, face: initials(v.title), title: v.title,
         sub: [v.host.name, v.startsAt && istDay(v.startsAt)].filter(Boolean).join(' · '),
-        value: v.status === 'draft' ? 'Draft' : v.status === 'cancelled' ? 'Cancelled' : tickets(v.sold), href: `/events/${id(v.id)}`,
+        value: v.status === 'published' ? tickets(v.sold) : EVENT_STATUS_WORDS[v.status], href: `/events/${id(v.id)}`,
       }));
     case 'bookings':
       // Galaxy has no booking page: a paid one opens its payment, a free one the bookings list. No query on it: Galaxy's
@@ -137,7 +135,7 @@ export function rowsOf(kind: Kind, data: unknown): Row[] {
       return (Array.isArray(data) ? (data as StaffBooking[]) : []).map((b) => ({
         kind: 'bookings', id: b.id, face: initials(b.eventTitle), title: `${b.userName ?? 'No name'} · ${tickets(b.quantity)}`,
         sub: `${b.eventTitle} · ${b.hostName}`,
-        value: BOOKING_WORD[b.status] || (b.payment ? rupees(b.payment.amountPaise) : 'Free'),
+        value: (b.status !== 'confirmed' && BOOKING_STATUS_WORDS[b.status]) || (b.payment ? rupees(b.payment.amountPaise) : 'Free'),
         href: b.payment ? `/money/payments/${id(b.payment.id)}` : '/money/bookings',
       }));
     case 'payments':
@@ -151,7 +149,7 @@ export function rowsOf(kind: Kind, data: unknown): Row[] {
       return ((data as StaffSupportList | null)?.threads ?? []).map((t) => ({
         kind: 'support', id: t.id, face: initials(t.person.name), title: [t.person.name ?? 'No name', t.preview].filter(Boolean).join(' · '),
         sub: `${SUPPORT_APP_LABELS[t.app]} · ${istDay(t.updatedAt)}`,
-        value: SUPPORT_WORD[t.status] ?? t.status, href: `/support/${id(t.id)}`,
+        value: SUPPORT_STATUS_WORDS[t.status] ?? t.status, href: `/support/${id(t.id)}`,
       }));
   }
 }

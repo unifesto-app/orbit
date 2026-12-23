@@ -1,18 +1,12 @@
-import type { RequestStatus } from "@orbit/contract";
+import { REQUEST_STATUS_WORDS, type RequestStatus } from "@orbit/contract";
 import { Badge } from "../../ui";
 
 // An Event Request's status (Hosts flow, H1.5), as the tabs on the Requests page name them.
-export const STATUS_LABELS: Record<RequestStatus, string> = {
-  open: "Open",
-  changes: "Changes asked",
-  approved: "Approved",
-  declined: "Declined",
-  withdrawn: "Withdrawn",
-};
+export { REQUEST_STATUS_WORDS as STATUS_LABELS };
 const tones = { open: "info", changes: "warning", approved: "success", declined: "error", withdrawn: "neutral" } as const;
 
 export function RequestBadge({ status }: { status: RequestStatus }) {
-  return <Badge tone={tones[status]}>{STATUS_LABELS[status]}</Badge>;
+  return <Badge tone={tones[status]}>{REQUEST_STATUS_WORDS[status]}</Badge>;
 }
 
 // A moment as staff read it, in India's time.

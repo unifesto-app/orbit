@@ -1,3 +1,4 @@
+import type { GalaxySeat, GalaxySeats } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -10,14 +11,11 @@ import { Alert, Container, day, PageHeader, Pages, ui } from "../../ui";
 // team, newest first: its Admins and Desk, and each event's lead and Crew until that event's check-in closes.
 export const metadata: Metadata = { title: "Team members" };
 
-type Seat = {
-  id: string; userId: string; name: string | null; role: string; since: string; hostId: string; host: string; status: string; owner: boolean;
-  event: { id: string; title: string } | null;
-};
+type Seat = GalaxySeat;
 // Crew on the host itself is a Venue's Desk; on an event, its Crew.
 const ROLES: Record<string, string> = { admin: "Admin", lead: "Event lead", crew: "Crew" };
 const roleOf = (s: Seat) => (s.role === "crew" && !s.event ? "Desk" : (ROLES[s.role] ?? s.role));
-type Seats = { seats: Seat[]; total: number; page: number; pageSize: number };
+type Seats = GalaxySeats;
 
 export default function Teams({ searchParams }: PageProps<"/teams">) {
   return (

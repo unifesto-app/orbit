@@ -7,6 +7,9 @@ import {
   InviteAdmin,
   InviteStaff,
   InviteToEvent,
+  type GalaxyPeople,
+  type GalaxyPerson,
+  type GalaxyPersonFile,
   type InviteState,
   Lift,
   type MyStaffInvite,
@@ -15,6 +18,7 @@ import {
   SaveRole,
   STAFF_PAGES,
   type StaffPage,
+  type StaffGrant,
   type StaffInvite,
   StaffReason,
   StartHost,
@@ -586,7 +590,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
         addedBy: g.addedBy,
         status: !g.startsAt ? "waitingConfirm" : g.startsAt.getTime() > now() ? "startsLater" : "active",
         startsAt: g.startsAt?.toISOString() ?? null,
-      })),
+      })) satisfies StaffGrant[],
     );
   });
 
@@ -1064,7 +1068,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
         .from(auditLog)
         .where(and(eq(auditLog.actorId, c.var.actor.id), eq(auditLog.action, "people.list"), gte(auditLog.at, dayStart)));
       if (today!.n % HEAVY_PAGES === 0) await say(await holders("users"), "staffHeavyPaging", { by: c.var.actor.id, pages: today!.n });
-      return c.json({ people: rows.map(person), total: total!.n, page, pageSize: limit });
+      return c.json({ people: rows.map(person), total: total!.n, page, pageSize: limit } satisfies GalaxyPeople);
     }
     const q = (c.req.query("q") ?? "").trim();
     if (q.length < 3) return fail(c, 400, "invalid", "Type at least 3 characters.");
@@ -1077,7 +1081,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     // Only ids are kept, never the phone or email typed, so a deleted person leaves no contact in the log.
     const by = exact ? (q.includes("@") ? "email" : "phone") : "name";
     await db.transaction((tx) => audit(tx, { actorId: c.var.actor.id, action: "people.search", data: { by, results: rows.map((r) => r.id) } }));
-    return c.json(rows.map(shown));
+    return c.json(rows.map(shown) satisfies GalaxyPerson[]);
   });
 
   // GET /galaxy/people/:id: a person's page (Galaxy flow, People): contacts and the ways in, staff access, the hosts
@@ -1126,7 +1130,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
       hosts: onHosts.map(({ ownerId, ...h }) => ({ ...h, owner: ownerId === u.id })),
       devices: devices.map((d) => ({ ...d, since: d.since.toISOString(), lastActive: d.lastActive.toISOString() })),
       history: history.map((h) => ({ ...h, at: h.at.toISOString() })),
-    });
+    } satisfies GalaxyPersonFile);
   });
 
   const isStaffAccount = async (userId: string) =>

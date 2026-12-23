@@ -1,3 +1,4 @@
+import type { GalaxyHostRow } from "@orbit/contract";
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
@@ -10,7 +11,7 @@ import { HostStatus } from "./status";
 // Hosts (Galaxy flow, Hosts; API: GET /galaxy/hosts), for holders of Hosts and events.
 export const metadata: Metadata = { title: "Hosts" };
 
-type Found = { id: string; slug: string; name: string; city: string; status: string; verified: boolean };
+type Found = GalaxyHostRow;
 
 export default function Hosts({ searchParams }: PageProps<"/hosts">) {
   return (

@@ -2,7 +2,7 @@
 
 import { type EventDetails, FEST_TYPES, type StaffEvent } from "@orbit/contract";
 import { type ReactNode, useActionState } from "react";
-import { boxOf, isLong, keysOf, LABELS } from "../../../details";
+import { boxOf, DETAIL_LABELS as LABELS, isLong, keysOf } from "@orbit/contract";
 import { Pairs, ui } from "../../ui";
 import { type Done, setEventDetails } from "../actions";
 import styles from "../act.module.css";

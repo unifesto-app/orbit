@@ -1,19 +1,15 @@
 "use client";
 
-import type { BookingStatus } from "@orbit/contract";
+import { BOOKING_STATUS_WORDS, type BookingStatus, PAYMENT_STATUS_WORDS } from "@orbit/contract";
 import Link from "next/link";
 import { startTransition, useActionState } from "react";
 import { Alert, Badge, Container, ui } from "../../../ui";
 import { LiveSearch, sendKeeping } from "../../../live-search";
 import { Act } from "../../act";
 import { cancelBooking, type FoundBookings, searchBookings } from "../actions";
-import { inr, STATUS, when } from "../tabs";
+import { inr, when } from "../tabs";
 
-const BOOKED: Record<BookingStatus, [string, "success" | "neutral" | "warning"]> = {
-  confirmed: ["Booked", "success"],
-  cancelled: ["Cancelled", "neutral"],
-  cancelledByHost: ["Cancelled by host", "warning"],
-};
+const BOOKED: Record<BookingStatus, "success" | "neutral" | "warning"> = { confirmed: "success", cancelled: "neutral", cancelledByHost: "warning" };
 
 // The newest bookings, or found by person (with People) or event, then cancel one. After a cancel the same search runs
 // again so the row shows it. `first`: the newest, read with the page.
@@ -57,7 +53,7 @@ export function BookingSearch({ people, payments, first }: { people: boolean; pa
                       <div className={`${ui.secondary} num`}>{b.pricePaise ? inr(b.pricePaise) : "Free"}</div>
                     </td>
                     <td>
-                      <Badge tone={BOOKED[b.status][1]}>{BOOKED[b.status][0]}</Badge>
+                      <Badge tone={BOOKED[b.status]}>{BOOKING_STATUS_WORDS[b.status]}</Badge>
                     </td>
                     <td>{b.userName ?? "No name yet"}</td>
                     <td>
@@ -67,11 +63,11 @@ export function BookingSearch({ people, payments, first }: { people: boolean; pa
                     <td>
                       {b.payment && payments ? (
                         <Link href={`/money/payments/${b.payment.id}`} prefetch={false}>
-                          <span className="num">{inr(b.payment.amountPaise)}</span>, {STATUS[b.payment.status][0]}
+                          <span className="num">{inr(b.payment.amountPaise)}</span>, {PAYMENT_STATUS_WORDS[b.payment.status]}
                         </Link>
                       ) : b.payment ? (
                         <>
-                          <span className="num">{inr(b.payment.amountPaise)}</span>, {STATUS[b.payment.status][0]}
+                          <span className="num">{inr(b.payment.amountPaise)}</span>, {PAYMENT_STATUS_WORDS[b.payment.status]}
                         </>
                       ) : (
                         "–"

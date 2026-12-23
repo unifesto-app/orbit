@@ -1,4 +1,4 @@
-import type { Channel, GalaxyKind } from "@orbit/contract";
+import { type GalaxyKind, KIND_GROUP_WORDS } from "@orbit/contract";
 import Link from "next/link";
 import { Suspense } from "react";
 import { me } from "../../../api";
@@ -46,13 +46,5 @@ export function NotificationsHeader({ current }: { current: Key }) {
 }
 
 // The catalog's groups, in order, with their titles.
-export const GROUPS: [GalaxyKind["group"], string][] = [
-  ["account", "Account"],
-  ["booking", "Booking and tickets"],
-  ["events", "Events you hold a ticket for"],
-  ["following", "Following and from Orbit"],
-  ["host", "Host apps"],
-  ["staff", "HQ staff"],
-];
-export const CHANNEL_NAMES: Record<Channel, string> = { email: "Email", push: "Push", inbox: "Inbox" };
-export { kindName } from "./kind-name";
+export const GROUPS = Object.entries(KIND_GROUP_WORDS) as [GalaxyKind["group"], string][];
+export { CHANNEL_WORDS as CHANNEL_NAMES, kindName } from "@orbit/contract";

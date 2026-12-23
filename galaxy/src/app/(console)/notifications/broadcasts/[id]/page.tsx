@@ -1,4 +1,4 @@
-import type { Broadcast } from "@orbit/contract";
+import { type Broadcast, BROADCAST_STATUS_WORDS, BROADCAST_TYPE_WORDS } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../../api";
@@ -8,7 +8,7 @@ import { time } from "../../../requests/status";
 import { NotificationsHeader } from "../../tabs";
 import { cancelBroadcast } from "../actions";
 import { Confirm } from "../forms";
-import { channelNames, segmentName, STATUS, TYPES } from "../shared";
+import { channelNames, segmentName, STATUS_TONES } from "../shared";
 
 // "Goes to 1,240 people by push and email"; the inbox always gets it.
 const preview = (b: Broadcast) =>
@@ -42,8 +42,8 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
         <p>{b.text}</p>
         <Pairs
           pairs={[
-            ["Status", <Badge key="status" tone={STATUS[b.status][1]}>{STATUS[b.status][0]}</Badge>],
-            ["Type", TYPES[b.type]],
+            ["Status", <Badge key="status" tone={STATUS_TONES[b.status]}>{BROADCAST_STATUS_WORDS[b.status]}</Badge>],
+            ["Type", BROADCAST_TYPE_WORDS[b.type]],
             ["To", segmentName(b.segment)],
             ["Channels", channelNames(b)],
             [
