@@ -65,9 +65,9 @@ export default function Setup() {
   // A kind, archived ones too (they open here to Restore).
   const t = p.type ? (v.types.find((x) => x.id === p.type) ?? s?.archived?.find((x) => x.id === p.type)) : undefined;
   const money = useHostMoney(p.what === 'kind' || p.what === 'cutoff' ? st.seat?.hostId : null); // the fee plan, for the sheets' money
-  // The day again as a kind opens, so How many counts the bookings as they are now (mostBooked).
+  // The day again as a kind or the hours open, so How many and the hours count the bookings as they are now.
   const reloadDay = useStation().load.reload;
-  useEffect(() => void (p.what === 'kind' && p.type && reloadDay()), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => void (((p.what === 'kind' && p.type) || p.what === 'day') && reloadDay()), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [was] = useState(() => kindForm(t, v.open));
   // The Hours sheet's days (Sunday first, as the API's week), and its hours once touched (till then the first day's).
   const [days, setDays] = useState(() => (p.days ?? '').split(',').filter(Boolean).map(Number));
@@ -476,7 +476,7 @@ export default function Setup() {
     );
   }
 
-  if (p.what === 'page') return st.seat ? <VenuePage hostId={st.seat.hostId} venue={v} /> : null;
+  if (p.what === 'page') return st.seat ? <VenuePage hostId={st.seat.hostId} venue={v} finish={finish} busy={busy} why={why} clear={() => setWhy(undefined)} /> : null;
 
   if (p.what === 'first' && (!s || saved)) {
     // Signed in, a venue with no setup yet: where it is, the desk phone, and one opening for every day (each day can be

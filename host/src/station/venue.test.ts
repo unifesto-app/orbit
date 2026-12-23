@@ -197,7 +197,7 @@ test('the PUT is made on the fresh venue: each edit keeps the pin, place, cutoff
   assert.deepEqual(pick(putFor(fresh, (x) => ({ ...x, deskPhone: '+91 90000 22222' }))), kept);
   assert.deepEqual(pick(putFor(fresh, (x) => ({ ...x, week: x.week.map((w, i) => (i === 0 ? null : w)) }))), kept);
   assert.deepEqual(pick(putFor(fresh, (x) => ({ ...x, address: 'Ground floor', area: 'Kondapur' }))), kept); // the pin unmoved keeps its place
-  assert.deepEqual(putFor(fresh, (x) => ({ ...x, cutoff: 240 })).cutoffMinutes, 240);
+  assert.equal(putFor(fresh, (x) => ({ ...x, cutoff: 240 })).cutoffMinutes, 240); // a cut-off change reaches the PUT
   assert.deepEqual(pick(putFor(fresh, (x) => ({ ...x, logWalkIns: false }))), { ...kept, logsWalkIns: false });
   const moved = putFor(fresh, (x) => ({ ...x, pin: { lat: 17.45, lng: 78.35, placeId: x.pin?.placeId ?? null } }));
   assert.deepEqual([moved.lat, moved.placeId, moved.cutoffMinutes, moved.logsWalkIns], [17.45, null, 90, true]); // a moved pin drops its place
@@ -284,6 +284,6 @@ test('the cut-off: its choices, the row, and the last time to cancel an 8 PM slo
 test('a slot cancelled in time: the price back, the buyer fee kept, as the API refunds it', () => {
   assert.deepEqual(cancelMath(16200, '3+2', false), { back: '₹162', fee: '₹4.86' });
   assert.deepEqual(cancelMath(16200, '5+0', false), { back: '₹162', fee: '₹8.10' });
-  const inc = cancelMath(16200, '3+2', true); // fee inside the price: they get the price less it
-  assert.ok(inc.fee && inc.back !== '₹162');
+  // Fee inside the price: 16200 × 300 ÷ 10300 = 471.84, half up 472; they get the price less it.
+  assert.deepEqual(cancelMath(16200, '3+2', true), { back: '₹157.28', fee: '₹4.72' });
 });

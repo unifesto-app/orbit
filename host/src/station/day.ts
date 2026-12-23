@@ -324,7 +324,9 @@ export function byCode(claims: readonly Claim[], text: string): Claim | undefine
 
 // Changing a venue's setup (Play, Setting up a venue): "Fewer stations, shorter hours or a closed day can't strand a
 // booking. The change is refused and names the bookings in the way, which the host cancels and refunds first."
-const live = (c: Claim, now: number) => c.kind === 'booking' && !c.released && !c.refunded && c.end > now;
+// A hold that lapsed doesn't count (the API ignores it).
+const live = (c: Claim, now: number) =>
+  c.kind === 'booking' && !c.released && !c.refunded && c.end > now && !(c.held && c.holdEnds !== undefined && c.holdEnds <= now);
 
 /** The bookings that wouldn't fit if `t` had only `count`: every one on a moment that needs more than that. */
 export function stranded(claims: readonly Claim[], t: StationType, count: number, now: number): Claim[] {

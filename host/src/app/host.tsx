@@ -22,6 +22,7 @@ import { type HostForm, hostChanges, NAME_TICK, pageSays } from '../launch/hostE
 import { Field, Note, Pill, Wide } from '../launch/ui';
 import { api, refreshMe } from '../session';
 import type { Venue } from '../station/day';
+import { refusal } from '../station/venue';
 import { close, Pill as GlassPill, Sheet, SheetSays } from '../station/ui';
 import { Chip, CitySheet, Frame, Label, Line, LineInput, Lines, Opens, s } from './request';
 
@@ -133,54 +134,60 @@ function Edit({ id, page }: { id: string; page: HostPage }) {
   );
 }
 
+/** How a venue page write goes: setup.tsx's `finish`, which runs one at a time and, once the sheet is gone, tells the Venue tab. */
+type Finish = (run: () => Promise<string | null>, then?: () => void) => Promise<void>;
+type Saves = { finish: Finish; busy: boolean; why?: string; clear: () => void };
+
 /** Play Partner's venue page, a sheet from Venue: the logo, then Name, About and Website; Save once something changed. */
-export function VenuePage({ hostId, venue }: { hostId: string; venue: Venue }) {
+export function VenuePage({ hostId, venue, ...saves }: { hostId: string; venue: Venue } & Saves) {
   const page = useLoad<HostPage>(`host|${hostId}`, () => api.authed<HostPage>('GET', `/hosts/${hostId}`));
   if (!page.data) return <Sheet title="Venue page">{page.error && <SheetSays text={page.error.message} />}</Sheet>;
-  return <PageForm key={hostId} hostId={hostId} venue={venue} page={page.data} reload={page.reload} />;
+  return <PageForm key={hostId} hostId={hostId} venue={venue} page={page.data} reload={page.reload} {...saves} />;
 }
 
-function PageForm({ hostId, venue, page, reload }: { hostId: string; venue: Venue; page: HostPage; reload: () => void }) {
+function PageForm({ hostId, venue, page, reload, finish, busy, why, clear }: { hostId: string; venue: Venue; page: HostPage; reload: () => void } & Saves) {
   const [was] = useState(() => formOf(page));
   const [f, setF] = useState(was);
-  const [busy, setBusy] = useState<string | null>(null); // Uploading… or Saving
-  const working = useRef(false);
+  const [uploading, setUploading] = useState(false); // the busy write is the logo's: its pill says Uploading…
+  const picking = useRef(false); // the photo picker is up: a second tap doesn't open another
   const [problem, setProblem] = useState<string | null>(null);
-  const put = (p: Partial<HostForm>) => (setProblem(null), setF((x) => ({ ...x, ...p })));
+  const put = (p: Partial<HostForm>) => (setProblem(null), clear(), setF((x) => ({ ...x, ...p })));
   const { changes, wrong, says } = pageSays(was, f, page.verified);
-  // One write at a time; the API's word shows in the bubble.
-  const run = async (word: string, call: () => Promise<{ ok: boolean; error?: { message: string } }>, then: () => void) => {
-    if (working.current) return;
-    working.current = true;
-    setBusy(word);
-    setProblem(null);
+  // No answer may still have landed (refusal's `sent`); the API's word shows in the bubble, or on Venue once the sheet's gone.
+  const sent = async (call: () => Promise<{ ok: true } | { ok: false; status: number; error: { message: string } }>) => {
     const r = await call();
-    working.current = false;
-    setBusy(null);
-    if (!r.ok) return setProblem(r.error?.message ?? 'Can’t reach Orbit. Try again.');
-    then();
+    return r.ok ? null : refusal(r, true);
   };
   // Square, cropped in the phone's editor (both platforms crop a square); the API checks it again.
   const logo = async () => {
-    if (working.current) return;
+    if (busy || picking.current) return;
+    picking.current = true;
+    setProblem(null);
     let picked: ImagePicker.ImagePickerResult;
     try {
       picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.85 });
     } catch {
       return setProblem('Couldn’t open your photos. Try again.');
+    } finally {
+      picking.current = false;
     }
     const a = picked.canceled ? null : picked.assets[0];
     if (!a) return;
     if (a.fileSize && a.fileSize > PHOTO_MAX_BYTES) return setProblem('That image is over 5 MB. Choose a smaller one.');
     const form = new FormData();
     form.append('image', new File(a.uri)); // as a File: SDK 58's fetch sends a part with bytes() (edit.tsx)
-    await run('Uploading…', () => api.authed('PUT', `/hosts/${hostId}/logo`, form), reload);
+    setUploading(true);
+    await finish(() => sent(() => api.authed('PUT', `/hosts/${hostId}/logo`, form)), reload);
   };
-  const save = () =>
-    void run('Saving', () => api.authed<HostPage>('PATCH', `/hosts/${hostId}`, changes), () => {
+  const save = () => {
+    setUploading(false);
+    setProblem(null);
+    void finish(() => sent(() => api.authed<HostPage>('PATCH', `/hosts/${hostId}`, changes)), () => {
       void refreshMe(); // the name in the switcher
       close();
     });
+  };
+  const line = problem ?? why ?? says;
   return (
     <Sheet title="Venue page">
       <Lines flush>
@@ -193,15 +200,15 @@ function PageForm({ hostId, venue, page, reload }: { hostId: string; venue: Venu
                 <Text style={[vp.initials, { color: venue.fg }]}>{venue.initials}</Text>
               </View>
             )}
-            <GlassPill label={busy === 'Uploading…' ? busy : 'Change'} spoken="Change the logo" disabled={!!busy} onPress={() => void logo()} />
+            <GlassPill label={busy && uploading ? 'Uploading…' : 'Change'} spoken="Change the logo" disabled={busy} onPress={() => void logo()} />
           </View>
         </Line>
         <LineInput label="Name" value={f.name} onChangeText={(name) => put({ name })} placeholder={venue.name} maxLength={100} autoCapitalize="words" autoCorrect={false} />
         <LineInput label="About" multiline value={f.about} onChangeText={(about) => put({ about })} placeholder="What players find here" maxLength={2000} />
         <LineInput label="Website" value={f.website} onChangeText={(website) => put({ website })} placeholder="Optional" autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={200} />
       </Lines>
-      {(problem ?? says) && <SheetSays text={(problem ?? says)!} />}
-      <GlassPill wide label="Save" disabled={!!busy || !!wrong || !Object.keys(changes).length} onPress={save} />
+      {line && <SheetSays text={line} />}
+      <GlassPill wide label="Save" disabled={busy || !!wrong || !Object.keys(changes).length} onPress={save} />
     </Sheet>
   );
 }
