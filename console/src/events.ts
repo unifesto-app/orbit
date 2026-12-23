@@ -1,7 +1,7 @@
 // Console Events' words and numbers (WEB16, plan F42 B39; boards Events.dc.html, Takes 2, 18 and 19): each tab's rows
 // shaped on the server, searched and paged in the browser. The page reads; these only shape.
 import { eventStatus, type EventRow, type HostEvents, type HostMoney, indiaDay, type PublishMissing } from "@orbit/contract";
-import { count, istDay, rupees, soldPct, tonightWhen } from "./home.ts";
+import { type Answer, count, istDay, rupees, soldPct, tonightWhen } from "./home.ts";
 
 export type Tab = "upcoming" | "drafts" | "past";
 export const TABS: [Tab, string][] = [["upcoming", "Upcoming"], ["drafts", "Drafts"], ["past", "Past"]];
@@ -68,7 +68,7 @@ export function edited(at: string, now: number) {
 export function payoutOf(e: EventRow, money: HostMoney, now: number): { status: string; dot: Dot; ask: number | null } {
   const m = money.events.find((x) => x.eventId === e.id);
   if (e.status === "cancelled") return { status: "Cancelled", dot: "closed", ask: null };
-  if (!m || (m.earningsPaise <= 0 && m.paidOutPaise <= 0)) return { status: "Nothing to pay out", dot: "closed", ask: null };
+  if (!m || (m.earningsPaise <= 0 && m.paidOutPaise <= 0 && m.requestedPaise <= 0)) return { status: "Nothing to pay out", dot: "closed", ask: null };
   if (m.requestedPaise > 0) return { status: "Payout requested", dot: "soon", ask: null };
   if (m.availablePaise > 0 && m.opensAt && Date.parse(m.opensAt) > now) return { status: `Payout opens ${indiaDay(m.opensAt)}`, dot: "soon", ask: null };
   if (m.availablePaise > 0) return { status: "Payout ready", dot: "open", ask: money.account?.state === "verified" ? m.availablePaise : null };
@@ -121,4 +121,14 @@ export function shown(rows: readonly Row[], tab: Tab, q: string, open: boolean) 
     older: Math.max(0, found.length - cut),
     line: found.length ? null : k ? `No events match “${q.trim()}”.` : EMPTY[tab],
   };
+}
+
+// A done ask stays done: a second ask from a row remounted mid-request (a tab switch, a search) is refused by the API, and
+// that refusal mustn't turn the row back to Payout ready. undefined clears the row's line before a retry.
+export function settle(x: Record<string, Answer>, id: string, a: Answer | undefined): Record<string, Answer> {
+  if (x[id]?.state === "done") return x;
+  const next = { ...x };
+  if (a) next[id] = a;
+  else delete next[id];
+  return next;
 }

@@ -261,7 +261,7 @@ export const EventRow = z.object({
   venue: z.string().nullable(), // the place's name
   publishedAt: Iso.nullable(),
   updatedAt: Iso,
-  pricePaise: z.number().nullable(), // the dearest ticket type's; null with none
+  pricePaise: z.number().nullable(), // the cheapest ticket type's, as EventCard's; null with none
   salesStartAt: Iso.nullable(), // the earliest type's sales start, only when every type has one
   salesEndAt: Iso.nullable(), // the latest type's sales end, only when every type has one
   missing: z.array(z.enum(PUBLISH_MISSING)), // what Publish would refuse a draft for; [] on anything else

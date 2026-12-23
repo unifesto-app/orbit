@@ -22,12 +22,14 @@ export default function EventsPage({ params }: PageProps<"/[host]/events">) {
   );
 }
 
-// When /me didn't answer the page goes on: the API still guards both reads (a 404 is Page not found).
+// When /me didn't answer the page says so: the API checks the role but not the host's kind, so a venue's Admin would get
+// through to the reads.
 async function Gate({ params }: Pick<PageProps<"/[host]/events">, "params">) {
   const { host } = await params;
   const r = await me();
   const team = r.ok ? r.data.teams.find((t) => t.hostId === host) : undefined;
-  if (r.ok && !(team && eventAdmin(team))) notFound();
+  if (!r.ok) return <List host={host} view={null} />;
+  if (!(team && eventAdmin(team))) notFound();
   return (
     <Suspense fallback={<Loading />}>
       <Body host={host} />

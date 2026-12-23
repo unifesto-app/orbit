@@ -93,9 +93,10 @@
 }
 
 .grid {
-  min-width: 820px;
+  /* The board's columns, with the event's own kept to 240px so a title doesn't wrap word by word on a phone. */
+  min-width: 950px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 170px 200px 110px 230px;
+  grid-template-columns: minmax(240px, 1fr) 170px 200px 110px 230px;
   align-items: stretch;
 }
 

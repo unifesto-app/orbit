@@ -283,7 +283,7 @@ test("a list row carries its picture, place, price, sales window and what a draf
   assert.equal(full.picture, "w.webp"); // the 4:3 over the poster
   assert.equal(full.venue, place.venue);
   assert.equal(full.publishedAt, set.publishedAt.toISOString());
-  assert.equal(full.pricePaise, 25000);
+  assert.equal(full.pricePaise, 10000);
   assert.equal(full.salesStartAt, ago(2 * DAY).toISOString());
   assert.equal(full.salesEndAt, ahead(2 * HOUR).toISOString());
   assert.equal(full.capacity, 30);
@@ -293,7 +293,7 @@ test("a list row carries its picture, place, price, sales window and what a draf
   await t.db.insert(ticketTypes).values({ eventId: d.id, name: "Free", pricePaise: 0 });
   const again = HostEvents.parse((await as(a)("GET", `/hosts/${h.id}/events`)).body);
   const up = again.upcoming[0]!;
-  assert.deepEqual([up.salesStartAt, up.salesEndAt, up.capacity, up.pricePaise], [ago(2 * DAY).toISOString(), null, null, 25000]);
+  assert.deepEqual([up.salesStartAt, up.salesEndAt, up.capacity, up.pricePaise], [ago(2 * DAY).toISOString(), null, null, 0]);
   const dr = again.drafts.find((r) => r.id === d.id)!;
   assert.deepEqual([dr.missing, dr.pricePaise, dr.picture], [["poster"], 0, null]);
   // Publish refuses it for the same.

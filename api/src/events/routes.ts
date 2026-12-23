@@ -339,7 +339,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       .orderBy(desc(events.endsAt))
       .limit(PAST_SHOWN);
     // Tickets sold and admitted per event, in one grouped count over the host's confirmed bookings; capacity in another
-    // over its ticket types (null when any has no limit), with the dearest price, the sales window (each end only when
+    // over its ticket types (null when any has no limit), with the cheapest price (as the buyer's card, so the status says
+    // Registration or Booking the same way), the sales window (each end only when
     // every type has one, as statusEvent in the contract) and how many types there are.
     const counts = await db
       .select({ id: bookings.eventId, sold: sql<number>`sum(${bookings.quantity})::int`, checkedIn: sql<number>`sum(${bookings.admitted})::int` })
@@ -351,7 +352,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       .select({
         id: ticketTypes.eventId,
         capacity: sql<number | null>`case when bool_or(${ticketTypes.quantity} is null) then null else sum(${ticketTypes.quantity})::int end`,
-        pricePaise: sql<number>`max(${ticketTypes.pricePaise})::int`,
+        pricePaise: sql<number>`min(${ticketTypes.pricePaise})::int`,
         salesStartAt: sql<Date | null>`case when bool_and(${ticketTypes.salesStartAt} is not null) then min(${ticketTypes.salesStartAt}) end`.mapWith(ticketTypes.salesStartAt),
         salesEndAt: sql<Date | null>`case when bool_and(${ticketTypes.salesEndAt} is not null) then max(${ticketTypes.salesEndAt}) end`.mapWith(ticketTypes.salesEndAt),
         types: sql<number>`count(*)::int`,

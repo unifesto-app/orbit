@@ -1,7 +1,7 @@
 import type { EventRow, HostMoney, HostPayout } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { edited, eventsView, payoutOf, shown, statusOf, stillNeeds } from "./events.ts";
+import { edited, eventsView, payoutOf, settle, shown, statusOf, stillNeeds } from "./events.ts";
 
 // India time, as an instant: "2026-12-25T19:00" → 7 PM on 25 Dec in India. Now is Wed 23 Dec, noon.
 const ist = (s: string) => Date.parse(`${s}:00+05:30`);
@@ -95,6 +95,8 @@ test("payoutOf: the first that holds, in order; Request only with a verified acc
   assert.deepEqual(p({ events: [] }), { status: "Nothing to pay out", dot: "closed", ask: null });
   assert.deepEqual(p({ events: [line({ earningsPaise: 0, availablePaise: 0 })] }).status, "Nothing to pay out");
   assert.deepEqual(p({ events: [line({ requestedPaise: 500 })] }), { status: "Payout requested", dot: "soon", ask: null });
+  // Asked, then every ticket refunded: the open ask still shows.
+  assert.equal(p({ events: [line({ earningsPaise: 0, availablePaise: 0, requestedPaise: 500 })] }).status, "Payout requested");
   assert.deepEqual(p({ events: [line({ opensAt: iso("2026-12-28T23:00") })] }), { status: "Payout opens Mon 28 Dec", dot: "soon", ask: null });
   assert.deepEqual(p({}), { status: "Payout ready", dot: "open", ask: 1_106_300 });
   const check = { kind: "bank" as const, bankName: "HDFC Bank", last4: "4821", holder: "P", state: "checking" as const, reason: null, until: null };
@@ -127,4 +129,16 @@ test("shown: search by title keeps the counts; empty and no-match lines; Past pa
   assert.deepEqual([shown(v.rows.past, "past", "roast", false).rows.length, shown(v.rows.past, "past", "roast", false).older], [23, 0]);
   // Only Past pages.
   assert.equal(shown(v.rows.past, "upcoming", "", false).rows.length, 24);
+});
+
+test("settle: a done ask stays done; undefined clears the line before a retry", () => {
+  const done = { state: "done", line: "" } as const;
+  const failed = { state: "failed", line: "Couldn't request. Try again." } as const;
+  const settled = { state: "settled", line: "You've already asked for this event's money." } as const;
+  assert.deepEqual(settle({}, "e1", failed), { e1: failed });
+  assert.deepEqual(settle({ e1: failed }, "e1", undefined), {});
+  assert.deepEqual(settle({ e1: failed }, "e1", done), { e1: done });
+  // The second ask's refusal lands after the first's done.
+  assert.deepEqual(settle({ e1: done }, "e1", settled), { e1: done });
+  assert.deepEqual(settle({ e1: done }, "e2", failed), { e1: done, e2: failed });
 });

@@ -32,7 +32,7 @@ Add to `EventRow` (contract/src/events.ts, required, nullable where said) and fi
 - `picture`: the 4:3 `wide`, else the `poster`; null with neither.
 - `venue`: the venue's name; null with none.
 - `publishedAt`, `updatedAt` (ISO; `publishedAt` null on a draft).
-- `pricePaise`: the highest ticket price, null with no ticket types (so a status says Booking or Registration).
+- `pricePaise`: the lowest ticket price, as the buyer's card, null with no ticket types (so a status says Booking or Registration the same way the app and web do).
 - `salesStartAt`: the earliest ticket type's sales start, only when every type has one; `salesEndAt`: the latest end,
   only when every type has one; else null. (The same rule as `statusEvent` in contract/src/status.ts.)
 - `missing`: `PublishMissing[]`, what Publish would refuse for, in the publish check's order; `[]` on anything not a

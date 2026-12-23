@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { unstable_rethrow, useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { type Dot, type EventsView, type Row, shown, type Tab, TABS } from "../../../../events";
+import { useRef, useState, useTransition } from "react";
+import { type Dot, type EventsView, type Row, settle, shown, type Tab, TABS } from "../../../../events";
 import type { Answer } from "../../../../home";
 import ui from "../../../ui.module.css";
 import { askPayout } from "../actions";
@@ -47,7 +47,7 @@ export function List({ host, view }: { host: string; view: EventsView | null }) 
     <>
       <Header q={q} onSearch={setQ} />
       {view ? (
-        <Tabs host={host} view={view} tab={tab} setTab={setTab} q={q} open={open} setOpen={setOpen} answers={answers} onAnswer={(id, a) => setAnswers((x) => ({ ...x, [id]: a }))} />
+        <Tabs host={host} view={view} tab={tab} setTab={setTab} q={q} open={open} setOpen={setOpen} answers={answers} onAnswer={(id, a) => setAnswers((x) => settle(x, id, a))} />
       ) : (
         <Failed />
       )}
@@ -59,7 +59,7 @@ function Tabs({
   host, view, tab, setTab, q, open, setOpen, answers, onAnswer,
 }: {
   host: string; view: EventsView; tab: Tab; setTab: (t: Tab) => void; q: string; open: boolean; setOpen: (o: boolean) => void;
-  answers: Record<string, Answer>; onAnswer: (id: string, a: Answer) => void;
+  answers: Record<string, Answer>; onAnswer: (id: string, a: Answer | undefined) => void;
 }) {
   const { rows, older, line } = shown(view.rows[tab], tab, q, open);
   const heads = HEADS[tab];
@@ -91,7 +91,9 @@ function Tabs({
       {line && <p className={q.trim() ? ui.secondary : styles.empty}>{line}</p>}
       {older > 0 && (
         <button type="button" className={`${home.btn} ${home.tall} ${styles.older}`} onClick={() => setOpen(true)}>
-          <Figs text={`Show ${older} older`} />
+          <span>
+            <Figs text={`Show ${older} older`} />
+          </span>
         </button>
       )}
     </div>
@@ -100,14 +102,18 @@ function Tabs({
 
 const dotClass: Record<Dot, string> = { open: styles.open, soon: styles.soon, closed: styles.closed };
 
-// One row's five cells, and the line under it after a Request.
-function EventLine({ host, row, tab, answer, onAnswer }: { host: string; row: Row; tab: Tab; answer?: Answer; onAnswer: (a: Answer) => void }) {
+// One row's five cells, and the line under it after a Request. A flex cell's text and its Figs sit in one span, so the
+// spaces between them stay.
+function EventLine({ host, row, tab, answer, onAnswer }: { host: string; row: Row; tab: Tab; answer?: Answer; onAnswer: (a: Answer | undefined) => void }) {
   const [busy, start] = useTransition();
+  const said = useRef<HTMLSpanElement>(null);
   const done = answer?.state === "done";
   const [status, dot] = done ? ["Payout requested", "soon" as const] : [row.status, row.dot];
   const pill = row.ask !== null && answer?.state !== "done" && answer?.state !== "settled";
   // A thrown action (the network dropped, a deploy changed the action's id) is a failure like any other.
-  const request = () =>
+  // The pill goes once answered, so focus moves to the row's status (as Home's waiting list does).
+  const request = () => {
+    onAnswer(undefined);
     start(async () => {
       let a: Answer;
       try {
@@ -117,7 +123,9 @@ function EventLine({ host, row, tab, answer, onAnswer }: { host: string; row: Ro
         a = { state: "failed", line: FAILED };
       }
       onAnswer(a);
+      if (a.state !== "failed") said.current?.focus();
     });
+  };
   return (
     <>
       <Link href={`/events/${row.id}`} className={`${styles.cell} ${styles.event}`}>
@@ -133,7 +141,9 @@ function EventLine({ host, row, tab, answer, onAnswer }: { host: string; row: Ro
         </span>
       </Link>
       <span className={`${styles.cell} ${styles.nowrap}`}>
-        <Figs text={row.when} />
+        <span>
+          <Figs text={row.when} />
+        </span>
       </span>
       <span className={`${styles.cell} ${styles.c3}`}>
         <span>
@@ -146,12 +156,16 @@ function EventLine({ host, row, tab, answer, onAnswer }: { host: string; row: Ro
         )}
       </span>
       <span className={`${styles.cell} ${styles.nowrap} ${tab === "drafts" ? ui.secondary : ""}`}>
-        <Figs text={row.c4} />
+        <span>
+          <Figs text={row.c4} />
+        </span>
       </span>
       <span className={`${styles.cell} ${styles.last}`}>
-        <span className={styles.status} aria-live="polite">
+        <span ref={said} tabIndex={-1} className={styles.status} aria-live="polite">
           {dot && <span aria-hidden="true" className={`${styles.dot} ${dotClass[dot]}`} />}
-          <Figs text={status} />
+          <span>
+            <Figs text={status} />
+          </span>
         </span>
         {pill && (
           <button type="button" className={`${home.btn} ${home.glass}`} disabled={busy} onClick={request}>
