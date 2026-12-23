@@ -1,20 +1,26 @@
-// A walk-in or a block on one kind of station, from Today's + and Block (Play, At the desk): it starts at the current
-// half hour or hour and runs whole hours, refused while a booking needs the station ("Only 1 free until 7:00 PM") or
-// the venue is shut. A walk-in pays cash at the counter (the money stays off Orbit); a block says why.
+// A walk-in or a block on one kind of station, from Today's + and Block time (Play, At the desk; boards NewWalkIn,
+// NewBlock): it starts at the current half hour or hour and runs whole hours, refused while a booking needs the station
+// ("Only 1 free until 7:00 PM") or the venue is shut. A walk-in pays cash at the counter (the money stays off Orbit), the
+// amount the API's (GET …/walk-ins/price); a block says why.
 // ponytail: cash only; the Pay now QR comes back with Pay now's API.
+import { useLoad } from '@orbit/mobile/load';
+import { color, font } from '@orbit/mobile/theme';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { HOUR, timeLabel, walkIn, walkInStart } from '../station/day';
+import { addLabel, blockLabel, cash, span } from '../station/counter';
 import { useToday } from '../station/state';
-import { Chip, close, figs, Pill, Sheet, SheetSays, Stepper, styles } from '../station/ui';
+import { Chip, close, figs, Pill, Round, Sheet, SheetSays, Stepper, styles } from '../station/ui';
+import { Line, Lines } from './request';
 
 const WHY = ['Maintenance', 'Private party', 'Closed'];
+const HOURS = [1, 2, 3];
 
 export default function WalkIn() {
   const { type, mode } = useLocalSearchParams<{ type: string; mode?: string }>();
-  const { venue: v, claims, now, hours: h, place, busy, today, load } = useToday(); // the API's stations and claims
+  const { venue: v, claims, now, hours: h, place, price, busy, today, load, seat } = useToday(); // the API's stations and claims
   const block = mode === 'block';
   const [hours, setHours] = useState(block ? 2 : 1);
   const [count, setCount] = useState(1);
@@ -29,68 +35,88 @@ export default function WalkIn() {
   useEffect(() => () => void (up.current = false), []);
   const done = useRef(false); // a second tap while the sheet closes adds nothing
   const t = v.types.find((x) => x.id === kind);
+  const start = t ? walkInStart(t, now) : 0;
+  // A walk-in's cash, read again for each ask and each step (off-peak and closing move it), and with each new day.
+  const ask = { stationId: kind, hours, count };
+  const cost = useLoad(!block && seat && t && h.state === 'open' ? `price|${seat.hostId}|${kind}|${hours}|${count}|${start}` : null, () => price(ask));
+  const day = useRef(load.data);
+  useEffect(() => {
+    if (day.current !== load.data) (day.current = load.data), cost.reload();
+  }, [load.data, cost.reload]);
   if (!today || !t) return null; // a seat switch while the sheet is up: no day yet
   const sending = busy.has('sheet');
   const tried = walkIn(claims, v, t, now, hours, count);
-  const start = walkInStart(t, now);
   const end = Math.min(start + hours * HOUR, h.closes);
-  const note = h.state === 'open' ? `${timeLabel(start)} to ${timeLabel(end)}, from this ${t.step === 30 ? 'half hour' : 'hour'}` : undefined;
+  const paise = cost.data?.pricePaise;
+  const says = refused?.line ?? (!tried.ok ? tried.line : !block && cost.error ? cost.error.message : null);
+  const label = block ? blockLabel(count, t.unit) : addLabel(count);
   return (
-    <Sheet title={`${block ? 'Block' : 'Walk-in'} · ${t.name}`} note={note && figs(note)}>
-      {block && v.types.length > 1 && (
-        <View style={styles.field}>
-          <Text style={styles.label}>What</Text>
-          <View style={styles.chips}>
-            {v.types.map((x) => (
-              <Chip key={x.id} label={x.name} on={x.id === t.id} onPress={() => (setKind(x.id), setCount(1))} />
-            ))}
-          </View>
-        </View>
-      )}
-      {t.count > 1 && (
-        <View style={styles.frow}>
-          <Text style={styles.label}>How many</Text>
-          <Stepper n={count} min={1} max={t.count} onChange={setCount} label={t.unit[1]} />
-        </View>
-      )}
-      <View style={styles.field}>
-        <Text style={styles.label}>For</Text>
-        <View style={styles.chips}>
-          {[1, 2, 3].map((n) => (
-            <Chip key={n} label={figs(n === 1 ? '1 hour' : `${n} hours`)} on={hours === n} onPress={() => setHours(n)} />
-          ))}
-        </View>
-      </View>
-      {block ? (
-        <View style={styles.field}>
-          <Text style={styles.label}>Why</Text>
-          <View style={styles.chips}>
-            {WHY.map((w) => (
-              <Chip key={w} label={w} on={why === w} onPress={() => setWhy(w)} />
-            ))}
-          </View>
-        </View>
-      ) : (
-        // Cash is the only way for now: said, not a choice.
-        <View style={styles.frow}>
-          <Text style={styles.label}>They pay</Text>
-          <Text style={styles.chipText}>Cash here</Text>
-        </View>
-      )}
-      {refused ? (
-        <SheetSays text={refused.line} />
-      ) : !tried.ok ? (
-        <SheetSays text={tried.line} />
-      ) : null}
+    <Sheet title={block ? 'Block time' : `Walk-in · ${t.name}`}>
+      <Lines flush>
+        {block && v.types.length > 1 && (
+          <Line label="What" block>
+            <View style={styles.chips}>
+              {v.types.map((x) => (
+                <Chip key={x.id} label={x.name} on={x.id === t.id} onPress={() => (setKind(x.id), setCount(1))} />
+              ))}
+            </View>
+          </Line>
+        )}
+        {block && (
+          <Line label="For" block>
+            <View style={styles.chips}>
+              {HOURS.map((n) => (
+                <Chip key={n} label={figs(n === 1 ? '1 hour' : `${n} hours`)} on={hours === n} onPress={() => setHours(n)} />
+              ))}
+            </View>
+          </Line>
+        )}
+        {block && (
+          <Line label="Why" block>
+            <View style={styles.chips}>
+              {WHY.map((w) => (
+                <Chip key={w} label={w} on={why === w} onPress={() => setWhy(w)} />
+              ))}
+            </View>
+          </Line>
+        )}
+        {t.count > 1 && (
+          <Line label={`How many ${t.unit[1]}`}>
+            <Stepper n={count} min={1} max={t.count} onChange={setCount} label={t.unit[1]} />
+          </Line>
+        )}
+        {!block && (
+          <Line label="For">
+            <View style={styles.stepper}>
+              <Round glyph="−" label="An hour less" disabled={hours <= HOURS[0]!} onPress={() => setHours(hours - 1)} />
+              <Text style={[styles.count, { minWidth: 44 }]}>{`${hours} hr`}</Text>
+              <Round glyph="+" label="An hour more" disabled={hours >= HOURS[HOURS.length - 1]!} onPress={() => setHours(hours + 1)} />
+            </View>
+          </Line>
+        )}
+        {h.state === 'open' && (
+          <Line label="Time">
+            <Text style={s.value}>{figs(span(timeLabel(start), timeLabel(end)))}</Text>
+          </Line>
+        )}
+        {/* Cash is the only way for now: said, not a choice. */}
+        {!block && h.state === 'open' && (
+          <Line label="They pay">
+            <Text style={s.value}>{paise === undefined ? '…' : figs(cash(paise))}</Text>
+          </Line>
+        )}
+      </Lines>
+      {says && <SheetSays text={says} />}
       <Pill
         wide
-        label={sending ? 'Sending…' : block ? 'Block' : 'Add walk-in'}
-        disabled={!tried.ok || sending}
+        label={sending ? 'Sending…' : figs(label)}
+        spoken={sending ? 'Sending' : label}
+        disabled={!tried.ok || sending || (!block && paise === undefined)}
         onPress={async () => {
           if (!tried.ok || done.current) return;
           done.current = true;
           // The API places it from the current step (the day is fetched again either way); a refusal stays in the sheet.
-          const sent = await place({ stationId: t.id, hours, count, why: block ? why : undefined }, () => !up.current);
+          const sent = await place({ stationId: t.id, hours, count, ...(block ? { why } : { pricePaise: paise }) }, () => !up.current);
           if ('dropped' in sent) return void (done.current = false); // another send is still on its way: nothing went
           if (!sent.line) return close();
           done.current = false;
@@ -100,3 +126,7 @@ export default function WalkIn() {
     </Sheet>
   );
 }
+
+const s = StyleSheet.create({
+  value: { flexShrink: 1, fontFamily: font.medium, fontSize: 16, lineHeight: 22, color: color.text, textAlign: 'right' },
+});
