@@ -61,6 +61,9 @@ test('the ₹162 hour on each plan: 3% + 2% → players ₹166.86, you ₹158.76
   // Staff set the fee inside the price: players pay ₹162; ₹4.72 of it is the fee, and 2% of ₹157.28 is ₹3.15.
   const c = onPrice(16200, '3+2', true);
   assert.deepEqual([c.pays, c.gets, c.paysSum, c.getsSum], [16200, 15413, '₹4.72 buyer fee inside it, 3%', '₹162 − ₹4.72 buyer fee − ₹3.15 commission']);
+  // And on 5% + 0%: ₹7.71 of the ₹162 is the fee (₹162 × 5 ÷ 105), no commission.
+  const d = onPrice(16200, '5+0', true);
+  assert.deepEqual([d.pays, rupees(d.gets), d.paysSum, d.getsSum], [16200, '₹154.29', '₹7.71 buyer fee inside it, 5%', '₹162 − ₹7.71 buyer fee']);
 });
 
 

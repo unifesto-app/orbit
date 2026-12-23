@@ -5,11 +5,13 @@
 // audited). A switch counts for new bookings; each booking keeps the plan it was made on.
 import { FEE_PLANS } from '@orbit/contract';
 import { Figures, Wide } from '@orbit/mobile/parts';
+import { Failed, Loading, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, stoneAt } from '@orbit/mobile/theme';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useHostMoney } from '../hostMoney';
+import { ARM_FOR, tapCancel } from '../launch/cancel';
 import { onPrice, type Plan, planName, rupees } from '../money';
 import { api } from '../session';
 import { sampleHour } from '../station/money';
@@ -23,28 +25,51 @@ export default function FeePlan() {
   const hostId = role === 'admin' ? seat?.hostId : null;
   const money = useHostMoney(hostId);
   const [pick, setPick] = useState<Plan | null>(null);
-  const [arming, setArming] = useState(false); // Switch's first tap; a second within 3 seconds switches
+  // Switch's first tap arms; the rest of a double tap does nothing, a second tap after it and within ARM_FOR switches.
+  const [armedAt, setArmedAt] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Plan | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const sending = useRef(false);
   useEffect(() => {
-    if (!arming) return;
-    const t = setTimeout(() => setArming(false), 3000);
+    if (armedAt === null) return;
+    const t = setTimeout(() => setArmedAt(null), ARM_FOR);
     return () => clearTimeout(t);
-  }, [arming]);
-  if (!hostId) return null; // a Desk seat has no Money
+  }, [armedAt]);
+  useEffect(() => {
+    if (role !== 'admin') close(); // a Desk seat has no Money, nor a deep link here
+  }, [role]);
+  if (!hostId) return null;
   const m = money.data;
-  if (!m) return <Sheet title="Fee plan">{money.error && <SheetSays text={money.error.message} />}</Sheet>;
+  if (!m)
+    return (
+      <Sheet title="Fee plan">
+        {money.error ? (
+          money.status === 0 ? (
+            <SheetSays text="Can’t reach Orbit." answers={[{ label: 'Try again', onPress: money.reload }]} />
+          ) : (
+            <Failed title="Couldn’t load your fee plan" onRetry={money.reload} />
+          )
+        ) : (
+          <Loading label="Loading your fee plan" style={st.loading}>
+            <Skeleton width={220} height={36} round />
+            <Skeleton width="100%" height={64} />
+            <Skeleton width="100%" height={64} />
+            <Skeleton width="100%" height={64} />
+          </Loading>
+        )}
+      </Sheet>
+    );
   const now = m.plan;
   const shown = done ?? pick ?? now;
   const hour = sampleHour(venue.types);
   const on = hour && onPrice(hour.price, shown, m.feeIncluded);
   const send = async () => {
     if (sending.current) return;
-    if (!arming) return setArming(true);
+    const t = tapCancel(armedAt, Date.now());
+    setArmedAt(t.armedAt);
+    if (!t.fire) return;
     sending.current = true;
-    setArming(false);
     setBusy(true);
     setSaid(null);
     const r = await api.authed('PATCH', `/hosts/${hostId}`, { feePlan: shown });
@@ -53,7 +78,7 @@ export default function FeePlan() {
     if (r.ok) setDone(shown);
     else setSaid(r.status === 0 ? 'Can’t reach Orbit. Try again.' : r.error.message);
   };
-  const says = said ?? (done ? `New bookings pay this. Ones already made keep ${planName(now)}.` : shown !== now ? 'For new bookings, on every kind. Ones already made keep their plan.' : null);
+  const says = said ?? (done ? 'New bookings pay this. Ones already made keep the plan they were made on.' : shown !== now ? 'For new bookings, on every kind. Ones already made keep their plan.' : null);
 
   return (
     <Sheet title={done ? 'Fee plan switched' : 'Fee plan'}>
@@ -66,7 +91,7 @@ export default function FeePlan() {
               label={<Figures>{`${planName(k)}${k === now ? ' · now' : ''}`}</Figures>}
               onPress={() => {
                 setPick(k);
-                setArming(false);
+                setArmedAt(null);
                 setSaid(null);
               }}
             />
@@ -84,7 +109,7 @@ export default function FeePlan() {
       {done ? (
         <Wide label="Done" onPress={close} />
       ) : (
-        <Wide label={shown === now ? 'Switch' : arming ? 'Switch? Tap again' : `Switch to ${planName(shown)}`} disabled={shown === now || busy} onPress={send} />
+        <Wide label={shown === now ? 'Switch' : armedAt !== null ? 'Switch? Tap again' : `Switch to ${planName(shown)}`} disabled={shown === now || busy} onPress={send} />
       )}
     </Sheet>
   );
@@ -107,6 +132,7 @@ function Row({ label, sum, value }: { label: string; sum?: string; value: string
 }
 
 const st = StyleSheet.create({
+  loading: { gap: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   row: { minHeight: 64, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: stoneAt(0.12) },
   grow: { flex: 1, minWidth: 0, gap: 2 },

@@ -26,18 +26,23 @@ export function shortDay(iso: string, now: number): string {
   return `${dayLabel(at).slice(4)}${year === new Date(now + IST).getUTCFullYear() ? '' : ` ${year}`}`; // "Fri 11 Dec" less its weekday
 }
 
+/** The venue's slot payouts, less any of its events' (an event's money is Event Partner's). */
+export const slotPayouts = (payouts: readonly HostPayout[]) => payouts.filter((p) => !p.eventId);
+const PAYOUTS_MAX = 100; // GET /hosts/:id/money sends the last 100 payouts, so a full list may not be all of them
+
 export type Part = { part: 'paid' | 'asked' | 'ready' | 'waiting' | 'back'; label: string; note: string | null; paise: number };
 /**
  * Where the venue's earnings are, the split card's parts in its order: in the bank (paid out), asked for and on its way,
  * ready to ask, and not open yet (slots not 3 days past their end, played or not; all open by `opensAt`). When refunds
  * came after an ask the API shows available as no less than 0, so what they took back is a part of its own. Parts at 0
- * are left out; the rest add up to the earnings.
+ * are left out; the rest add up to the earnings. Only slot payouts count; with the API's last 100 the count is left out.
  */
 export function whereItIs(v: VenueMoney, payouts: readonly HostPayout[], now: number): Part[] {
-  const paid = payouts.filter((p) => p.status === 'paid').length;
-  const asked = payouts.find((p) => p.status === 'requested'); // the newest: the API lists them newest first
+  const slots = slotPayouts(payouts);
+  const paid = slots.filter((p) => p.status === 'paid').length;
+  const asked = slots.find((p) => p.status === 'requested'); // the newest: the API lists them newest first
   const parts: Part[] = [
-    { part: 'paid', label: 'In your bank', note: `Paid out in ${paid} ${paid === 1 ? 'payout' : 'payouts'}`, paise: v.paidOutPaise },
+    { part: 'paid', label: 'In your bank', note: payouts.length < PAYOUTS_MAX ? `Paid out in ${paid} ${paid === 1 ? 'payout' : 'payouts'}` : null, paise: v.paidOutPaise },
     { part: 'asked', label: 'Asked, on its way', note: asked ? `Asked ${shortDay(asked.askedAt, now)}, by bank transfer` : 'By bank transfer', paise: v.requestedPaise },
     { part: 'ready', label: 'Ready to ask', note: 'Slots that ended 3+ days ago', paise: v.availablePaise },
     { part: 'waiting', label: v.opensAt ? `Opens by ${dayLabel(Date.parse(v.opensAt))}` : 'Not open yet', note: 'Slots not yet 3 days past their end', paise: v.waitingPaise },
@@ -48,20 +53,21 @@ export function whereItIs(v: VenueMoney, payouts: readonly HostPayout[], now: nu
 
 /**
  * How it adds up, all time: slot sales, less refunds, Orbit's commission and any buyer fee the venue included, to its
- * earnings, each as the API summed it. The commission shows its rate on what's left only when that gives exactly the
- * API's figure (one plan, prices to the rupee); else it says it's worked per booking.
+ * earnings, each as the API summed it. The commission and an included fee show their rates only when those give exactly
+ * the API's figures (one plan, prices to the rupee); else they say they're worked per booking.
  */
 export function addsUp(v: VenueMoney, plan: Plan, feeIncluded: boolean) {
   const { buyer, host } = rates(plan);
   const base = v.salesPaise - v.refundedPaise - v.includedPaise;
   const exact = feeTerms(base, 1, plan, false).commissionPaise === v.commissionPaise;
+  const feeExact = feeTerms(v.salesPaise - v.refundedPaise, 1, plan, true).buyerFeePaise === v.includedPaise;
   const after = v.includedPaise ? 'after refunds and the fee' : 'after refunds';
   return {
     rows: [
       { label: 'Slot sales', note: `${v.bookings} ${v.bookings === 1 ? 'booking' : 'bookings'}`, paise: v.salesPaise },
       { label: 'Refunded', note: null, paise: -v.refundedPaise },
       { label: 'Orbit commission', note: !exact ? `On each booking, ${after}` : host ? `${host}% of ${rupees(base)}, ${after}` : `None on ${planName(plan)}`, paise: -v.commissionPaise },
-      { label: 'Buyer fee', note: feeIncluded ? `${buyer}%, out of your prices` : v.includedPaise ? 'Out of your prices on earlier bookings' : `${buyer}%, paid by players on top`, paise: -v.includedPaise },
+      { label: 'Buyer fee', note: feeIncluded ? (feeExact ? `${buyer}%, out of your prices` : 'Out of your prices, per booking') : v.includedPaise ? 'Out of your prices on earlier bookings' : `${buyer}%, paid by players on top`, paise: -v.includedPaise },
     ],
     total: v.earningsPaise,
   };
@@ -77,26 +83,29 @@ export function earnedDays(days: VenueMoney['days']) {
 }
 
 /**
- * The wide button under Ready to ask and the line above it: Add where you get paid with no account, Request with money
- * ready on a verified one, else why not (the API's next ask day, or nothing yet). `go`: the sheet it opens, if any.
+ * The wide button under Ready to ask and the line above it: Add where you get paid with no account, Replace a rejected
+ * one, Request with money ready on a verified one, else why not (the API's next ask day, or nothing yet). `go`: the sheet
+ * it opens, if any (the bank sheet replaces an account there is). The line names the account only once it's verified.
  */
 export function askOf(v: VenueMoney | null, account: PayoutAccount | null) {
   const to = account ? `${account.bankName} ••${account.last4}` : '';
   const line =
-    v && v.availablePaise > 0 && account
+    v && v.availablePaise > 0 && account?.state === 'verified'
       ? `Ready to ask · to ${to}`
       : v && v.waitingPaise > 0 && v.opensAt
         ? `Ready to ask · ${rupees(v.waitingPaise)} more by ${dayLabel(Date.parse(v.opensAt))}`
         : 'Ready to ask';
   const button: { label: string; go: 'bank' | 'payout' | null } = !account
     ? { label: 'Add where you get paid', go: 'bank' }
-    : account.state !== 'verified'
-      ? { label: 'Ask once your account is verified', go: null }
-      : v?.nextAskAt
-        ? { label: `Next ask from ${dayLabel(Date.parse(v.nextAskAt))}`, go: null }
-        : v && v.availablePaise > 0
-          ? { label: `Request ${rupees(v.availablePaise)}`, go: 'payout' }
-          : { label: 'Nothing to ask for yet', go: null };
+    : account.state === 'rejected'
+      ? { label: 'Replace your bank account', go: 'bank' }
+      : account.state !== 'verified'
+        ? { label: 'Ask once your account is verified', go: null }
+        : v?.nextAskAt
+          ? { label: `Next ask from ${dayLabel(Date.parse(v.nextAskAt))}`, go: null }
+          : v && v.availablePaise > 0
+            ? { label: `Request ${rupees(v.availablePaise)}`, go: 'payout' }
+            : { label: 'Nothing to ask for yet', go: null };
   return { line, ...button };
 }
 
@@ -110,11 +119,14 @@ export function payoutRow(p: HostPayout, account: PayoutAccount | null, now: num
 /** The hour Fee plan reads its plans on: the venue's first kind with a price, an hour of it. None before one is priced. */
 export const sampleHour = (types: readonly StationType[]) => types.find((t) => t.price > 0) ?? null;
 
-/** The Fee plan row: "3% from players, 2% from you", and what the venue keeps on the sample hour, if there is one. */
+/**
+ * The Fee plan row: "3% from players, 2% from you" ("3% out of your prices, …" with the fee included), and what the
+ * venue keeps on the sample hour, if there is one.
+ */
 export function planLine(plan: Plan, feeIncluded: boolean, hour: StationType | null) {
   const { buyer, host } = rates(plan);
   return {
-    label: `${buyer}% from players, ${host}% from you`,
+    label: `${buyer}% ${feeIncluded ? 'out of your prices' : 'from players'}, ${host}% from you`,
     note: hour ? `On a ${rupees(hour.price)} hour you keep ${rupees(onPrice(hour.price, plan, feeIncluded).gets)}` : null,
   };
 }

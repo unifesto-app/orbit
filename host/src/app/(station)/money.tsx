@@ -17,7 +17,7 @@ import { Failed, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { type Href, router } from 'expo-router';
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, type StyleProp, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Pattern, Rect } from 'react-native-svg';
@@ -26,7 +26,7 @@ import { useFresh, useHostMoney } from '../../hostMoney';
 import { rupees } from '../../money';
 import { api } from '../../session';
 import { dayLabel } from '../../station/day';
-import { addsUp, askOf, earnedDays, type Part, payoutRow, planLine, sampleHour, signed, whereItIs } from '../../station/money';
+import { addsUp, askOf, earnedDays, type Part, payoutRow, planLine, sampleHour, signed, slotPayouts, whereItIs } from '../../station/money';
 import { useVenue } from '../../station/state';
 import { Section, Top } from '../../station/ui';
 
@@ -36,6 +36,9 @@ export default function Money() {
   const onScroll = useTabBarScroll();
   const hostId = role === 'admin' ? seat?.hostId : null;
   const money = useHostMoney(hostId);
+  // Pull to refresh: the spinner shows till the reload's answer (good or not) comes.
+  const [refreshing, setRefreshing] = useState(false);
+  useEffect(() => setRefreshing(false), [money.asOf, money.error]);
   // One sheet per tap: a quick second tap doesn't push another.
   const last = useRef(0);
   const open = (href: Href) => {
@@ -53,6 +56,7 @@ export default function Money() {
   const sum = m && b && addsUp(b, m.plan, m.feeIncluded);
   const earned = b && earnedDays(b.days);
   const plan = m && planLine(m.plan, m.feeIncluded, sampleHour(v.types));
+  const outs = m ? slotPayouts(m.payouts) : []; // an event's payouts are Event Partner's
 
   return (
     <ScrollView
@@ -60,7 +64,16 @@ export default function Money() {
       contentContainerStyle={{ paddingBottom: insets.bottom + space.big }}
       onScroll={onScroll}
       scrollEventThrottle={16}
-      refreshControl={<RefreshControl refreshing={money.loading && !!m} onRefresh={money.reload} tintColor={color.secondary} />}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            money.reload();
+          }}
+          tintColor={color.secondary}
+        />
+      }
     >
       <Top venue={v} caret />
       <AgreementSays hostId={hostId} open={open} />
@@ -91,7 +104,7 @@ export default function Money() {
             <Wide
               label={ask.label}
               disabled={!ask.go}
-              onPress={() => open(ask.go === 'bank' ? bankSheet(false) : { pathname: '/payout', params: { hostId, name: v.name } })}
+              onPress={() => open(ask.go === 'bank' ? bankSheet(!!a) : { pathname: '/payout', params: { hostId, name: v.name } })}
             />
           </View>
 
@@ -170,11 +183,11 @@ export default function Money() {
           )}
 
           <Section title="Payouts" />
-          {m.payouts.length === 0 ? (
+          {outs.length === 0 ? (
             <Text style={s.empty}>No payouts yet.</Text>
           ) : (
             <View style={s.lines}>
-              {m.payouts.map((p) => {
+              {outs.map((p) => {
                 const r = payoutRow(p, a, now);
                 return (
                   <View key={p.id} style={s.line}>
