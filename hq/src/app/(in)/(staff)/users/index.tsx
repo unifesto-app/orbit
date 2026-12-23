@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Face, ListRow } from '../../../../lines';
 import { PagedList } from '../../../../list';
 import { openPage, Page } from '../../../../page';
-import { EXACT_ONLY, pageOf, peopleRead, personRow, usersAccess } from '../../../../people';
+import { pageOf, peopleEmpty, peopleRead, personRow, usersAccess } from '../../../../people';
 import { GiveSheet } from '../../../../personSheets';
 import { api, useSession } from '../../../../session';
 
@@ -26,8 +26,9 @@ function List() {
   const me = useSession()?.me;
   const staff = me?.staff ?? null;
   const access = usersAccess(staff);
-  const [asked, setAsked] = useState(''); // the last query read, for the empty state's words
+  // The person Give access is for: kept after the sheet closes, so reopening it for them keeps the typed reason.
   const [giving, setGiving] = useState<GalaxyPerson | null>(null);
+  const [open, setOpen] = useState(false);
   // What Give access offers, for a holder of Staff alone (a holder of Users gives it from the person's page).
   const giveHere = access.give && !access.list;
   const roles = useLoad(giveHere && me ? `roles|${me.id}` : null, () => api.authed<StaffRole[]>('GET', '/galaxy/staff/roles'));
@@ -40,10 +41,9 @@ function List() {
         onBack={back}
         search={access.list ? 'Name, phone or email' : 'Exact phone or email'}
         read={async ({ page, q }) => {
-          setAsked(q);
           const r = peopleRead(staff, q, page);
-          if ('none' in r) return { ok: true, data: { items: [] } };
-          if ('refuse' in r) return { ok: false, status: 400, error: { error: 'invalid', message: r.refuse } };
+          // Nothing to read, or a search the API would refuse: no rows, and the empty state says why (peopleEmpty).
+          if (!('path' in r)) return { ok: true, data: { items: [] } };
           const got = await api.authed<GalaxyPeople | GalaxyPerson[]>('GET', r.path);
           return got.ok ? { ok: true, data: pageOf(got.data) } : got;
         }}
@@ -53,11 +53,12 @@ function List() {
           const give = () => {
             if (roles.error) roles.reload(); // the roles' read failed: again, on this tap
             setGiving(p);
+            setOpen(true);
           };
           const onPress = access.open ? () => openPage(`/users/${encodeURIComponent(p.id)}`) : giveHere && !mine ? give : undefined;
           return <ListRow lead={<Face initials={row.face} />} title={row.title} sub={row.sub} tag={row.tag} side={mine && !access.open ? 'You' : undefined} onPress={onPress} />;
         }}
-        empty={!access.list && !asked ? EXACT_ONLY : 'Nobody matches.'}
+        empty={(q) => peopleEmpty(staff, q)}
         failed="Couldn’t load users."
       />
       {giving && (
@@ -66,9 +67,10 @@ function List() {
           id={giving.id}
           name={giving.name ?? 'them'}
           roles={roles.data}
-          open
-          onClose={() => setGiving(null)}
-          onDone={() => setGiving(null)}
+          failed={!!roles.error}
+          open={open}
+          onClose={() => setOpen(false)}
+          onDone={() => setOpen(false)}
         />
       )}
     </>

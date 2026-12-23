@@ -1,12 +1,13 @@
 // The reason sheets on a person (UserSuspend3, and the same sheet for Lift, Give access and Lift bar from rooms): each
 // sends Galaxy's body and answers the API's own refusal. Who sees which is people.ts actionsOn; the screen gates them.
 import type { ApiError, StaffRole } from '@orbit/contract';
-import { useState } from 'react';
-import { ScrollView, useWindowDimensions } from 'react-native';
+import { color } from '@orbit/mobile/theme';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, ScrollView, useWindowDimensions } from 'react-native';
 
 import { Chips, Tick } from './edit';
 import { Group, Line } from './lines';
-import { ENDS, endsLine, grantBody, roleLine, suspendUntil } from './people';
+import { ENDS, endsLine, grantBody, roleLine, suspendSend, suspendUntil } from './people';
 import { api } from './session';
 import { ReasonSheet, SheetLine } from './sheet';
 
@@ -21,7 +22,12 @@ type Props = { id: string; name: string; open: boolean; onClose: () => void; onD
 /** Suspend: 3, 7 or 30 days (to the end of that India day) or no end, and a reason. */
 export function SuspendSheet({ id, name, open, onClose, onDone }: Props) {
   const [end, setEnd] = useState<string>(ENDS[0].key);
+  const [at, setAt] = useState(Date.now); // when the end shown was worked out: on opening and on each chip
+  useEffect(() => {
+    if (open) setAt(Date.now());
+  }, [open]);
   const days = ENDS.find((e) => e.key === end)!.days;
+  const shown = suspendUntil(days, at);
   return (
     <ReasonSheet
       open={open}
@@ -32,14 +38,29 @@ export function SuspendSheet({ id, name, open, onClose, onDone }: Props) {
       confirm="Suspend"
       bad
       onConfirm={async (reason) => {
-        // The end is worked out at the tap, so a sheet left open past midnight still ends N days from today.
-        const e = await sent(`/galaxy/people/${encodeURIComponent(id)}/suspend`, { reason, until: suspendUntil(days) });
+        // Worked out again at the tap: past India's midnight the shown end is stale, so it's shown anew, not sent.
+        const now = Date.now();
+        const send = suspendSend(days, shown, now);
+        if ('refuse' in send) {
+          setAt(now);
+          return { error: 'dayChanged', message: send.refuse };
+        }
+        const e = await sent(`/galaxy/people/${encodeURIComponent(id)}/suspend`, { reason, until: send.until });
         if (!e) onDone();
         return e;
       }}
     >
-      <Chips options={ENDS} value={end} onChange={setEnd} wrap spoken="Ends" />
-      <SheetLine>{endsLine(suspendUntil(days))}</SheetLine>
+      <Chips
+        options={ENDS}
+        value={end}
+        onChange={(k) => {
+          setEnd(k);
+          setAt(Date.now());
+        }}
+        wrap
+        spoken="Ends"
+      />
+      <SheetLine>{endsLine(shown)}</SheetLine>
     </ReasonSheet>
   );
 }
@@ -81,8 +102,9 @@ export function UnbarSheet({ id, open, onClose, onDone }: Omit<Props, 'name'>) {
   );
 }
 
-/** Give access: tick any of the roles GET /galaxy/staff/roles offered (null: that read failed), and a reason. */
-export function GiveSheet({ id, name, roles, open, onClose, onDone }: Props & { roles: StaffRole[] | null }) {
+/** Give access: tick any of the roles GET /galaxy/staff/roles offered (null while it's read, or when it failed:
+ * `failed`), and a reason. */
+export function GiveSheet({ id, name, roles, failed, open, onClose, onDone }: Props & { roles: StaffRole[] | null; failed: boolean }) {
   const { height } = useWindowDimensions();
   const [ticked, setTicked] = useState<string[]>([]);
   const offered = roles ?? [];
@@ -92,7 +114,7 @@ export function GiveSheet({ id, name, roles, open, onClose, onDone }: Props & { 
       open={open}
       onClose={onClose}
       title={`Give ${name} access`}
-      line={roles ? 'Everyone with Staff sees this.' : 'Couldn’t load the roles.'}
+      line={roles || !failed ? 'Everyone with Staff sees this.' : 'Couldn’t load the roles.'}
       placeholder="Reason"
       confirm="Give access"
       ready={!!grantBody(id, ticked, offered, '')}
@@ -107,6 +129,7 @@ export function GiveSheet({ id, name, roles, open, onClose, onDone }: Props & { 
         return e;
       }}
     >
+      {!roles && !failed && <ActivityIndicator color={color.secondary} />}
       {offered.length > 0 && (
         <ScrollView style={{ maxHeight: height * 0.4 }}>
           <Group style={{ marginHorizontal: 0 }}>

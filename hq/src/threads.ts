@@ -31,11 +31,14 @@ export const threadRow = (t: StaffSupportRow, now: number) => ({
   side: whenShort(t.updatedAt, now),
 });
 
+// The app tag as SupportThread3 words it ("Orbit app"); the hosts' apps by their names.
+const APP_TAG: Record<StaffSupportRow['app'], string> = { ...SUPPORT_APP_LABELS, orbit: 'Orbit app' };
+
 /** SupportThread3's head: the status and app tags, and "phone · email · since 9:40". */
 export function threadHead(t: StaffSupportThread, now: number) {
   const tags: { text: string; tone: Tone }[] = [
     { text: SUPPORT_STATUS_WORDS[t.status], tone: SUPPORT_TONES[t.status] },
-    { text: SUPPORT_APP_LABELS[t.app], tone: 'plain' },
+    { text: APP_TAG[t.app], tone: 'plain' },
   ];
   const contact = [t.person.phone && showPhone(t.person.phone), t.person.email, `since ${whenShort(t.createdAt, now)}`].filter(Boolean).join(' · ');
   return { title: who(t.person), tags, contact };

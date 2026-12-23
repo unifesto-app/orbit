@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { type ChipOption, Chips } from './edit';
-import { listKey, mergePage, nextPage, type PageIn, type Paged, queryOf } from './lists';
+import { listKey, mergePage, nextPage, type PageIn, type Paged, queryOf, restore, unsearched } from './lists';
 import { Empty, Failed, Loading } from './states';
 
 export type ReadPage<T> = (at: { page: number; chip?: string; q: string }) => Promise<Result<PageIn<T>>>;
@@ -46,7 +46,7 @@ export function PagedList<T extends { id: string }>({
   search?: string;
   read: ReadPage<T>;
   row: (item: T) => ReactElement;
-  empty: string;
+  empty: string | ((q: string) => string);
   failed: string;
   onFail?: (status: number, error: ApiError) => void;
 }) {
@@ -67,10 +67,18 @@ export function PagedList<T extends { id: string }>({
   const live = useRef({ read, onFail });
   live.current = { read, onFail };
 
-  const first = useCallback(async () => {
+  const kept = useRef<Paged<T> | null>(null); // the last unsearched list shown, for clearing a search without a read
+  useEffect(() => {
+    if (paged && unsearched(paged.key)) kept.current = paged;
+  }, [paged]);
+
+  // `again`: a pull or Try again reads, even where a kept list could show.
+  const first = useCallback(async (again = false) => {
     const at = ++epoch.current;
     setError(null); // a read of this list again: an old failure isn't this read's answer
     setMore('idle'); // a next page on its way belongs to the list before; its answer is dropped
+    const back = again ? null : restore(kept.current, key);
+    if (back) return setPaged(back); // the search cleared: the list it covered, as it was
     const r = await live.current.read({ page: 1, chip, q });
     if (at !== epoch.current) return;
     if (!r.ok) {
@@ -83,7 +91,7 @@ export function PagedList<T extends { id: string }>({
 
   const pull = () => {
     setPulled(true);
-    void first().finally(() => setPulled(false));
+    void first(true).finally(() => setPulled(false));
   };
   const shown = paged?.key === key ? paged : null;
   const loadMore = async () => {
@@ -141,7 +149,7 @@ export function PagedList<T extends { id: string }>({
       <View style={s.gap} />
       {!shown && (err && !pulled ? <Failed text={failed} error={err} onRetry={pull} /> : <Loading />)}
       {shown && err && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
-      {shown?.items.length === 0 && <Empty text={empty} />}
+      {shown?.items.length === 0 && <Empty text={typeof empty === 'function' ? empty(q) : empty} />}
     </>
   );
 

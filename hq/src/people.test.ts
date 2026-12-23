@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { GalaxyPersonFile, Staff, StaffRole } from '@orbit/contract';
+import { describePages, type GalaxyPersonFile, type Staff, type StaffRole } from '@orbit/contract';
 
-import { actionsOn, detailLines, EXACT_ONLY, endsLine, grantBody, isExact, pageOf, peopleRead, personRow, personTags, suspendUntil, usersAccess } from './people.ts';
+import {
+  actionsOn, DAY_CHANGED, detailLines, deviceLines, EXACT_ONLY, endsLine, grantBody, historyLines, isExact, pageOf, peopleEmpty, peopleRead, personRow, personTags,
+  roleLine, suspendSend, suspendUntil, usersAccess,
+} from './people.ts';
 
 const staff = (pages: string[], owner = false) => ({ owner, pages, features: [], confirmed: true }) as unknown as Staff;
 const users = staff(['users']);
@@ -96,4 +99,53 @@ test('rows, tags and lines', () => {
   // Staff access only when the API sends it (viewers with Staff).
   assert.equal(detailLines({ ...file, staff: [], owner: false }).find((l) => l.key === 'staff')?.value, 'None');
   assert.equal(detailLines({ ...file, staff: [], owner: true }).find((l) => l.key === 'staff')?.value, 'Platform owner');
+});
+
+test('suspend sends the end it showed, or refuses once India’s day has turned', () => {
+  const shownAt = Date.parse('2026-12-06T18:29:00Z'); // 23:59 on 6 Dec in India
+  const shown = suspendUntil(3, shownAt);
+  assert.deepEqual(suspendSend(3, shown, shownAt + 30_000), { until: shown }); // the same India day
+  assert.deepEqual(suspendSend(3, shown, shownAt + 60_000), { refuse: DAY_CHANGED }); // past midnight: 7 Dec
+  assert.deepEqual(suspendSend(null, null, shownAt + 60_000), { until: null }); // no end never goes stale
+});
+
+test('nothing the API refuses on the platform owner or a review account', () => {
+  const p = { id: 'p', suspended: false, roomBarredAt: '2026-12-01T00:00:00Z' };
+  assert.deepEqual(actionsOn(both, 'me', { ...p, owner: true }), { suspend: false, lift: false, give: false, unbar: true });
+  assert.deepEqual(actionsOn(both, 'me', { ...p, suspended: true, owner: true }), { suspend: false, lift: false, give: false, unbar: true });
+  assert.deepEqual(actionsOn(both, 'me', { ...p, review: true }), { suspend: true, lift: false, give: false, unbar: true });
+  assert.deepEqual(actionsOn(both, 'me', { ...p, owner: null }), { suspend: true, lift: false, give: true, unbar: true }); // not sent: as Galaxy
+});
+
+test('the empty list says why', () => {
+  assert.equal(peopleEmpty(staffOnly, ''), EXACT_ONLY);
+  assert.equal(peopleEmpty(staffOnly, 'Riya'), EXACT_ONLY);
+  assert.equal(peopleEmpty(staffOnly, 'a@b.in'), 'Nobody matches.');
+  assert.equal(peopleEmpty(users, 'Riya'), 'Nobody matches.');
+});
+
+test('history, devices, roles and the rest of the tags', () => {
+  const base = {
+    id: 'a', name: 'Riya', phone: null, email: null, suspended: false, since: '2025-03-02T20:00:00Z', phoneVerified: false, emailVerified: false,
+    dob: null, gender: null, suspendedUntil: null, suspensionReason: null, deletionDue: null, roomBarredAt: null, waitlistedAt: null, review: false,
+    owner: null, staff: null, hosts: [],
+    devices: [{ name: 'iPhone 15', client: 'app', since: '2026-11-01T00:00:00Z', lastActive: '2026-12-06T05:00:00Z' }],
+    history: [
+      { action: 'people.suspend', by: 'Karthik M.', reason: 'spam in two rooms', at: '2026-11-01T20:00:00Z' },
+      { action: 'people.lapse', by: null, reason: null, at: '2026-11-05T00:00:00Z' },
+      { action: 'something.new', by: 'A', reason: null, at: '2026-11-06T00:00:00Z' },
+    ],
+  } as GalaxyPersonFile;
+  assert.deepEqual(historyLines(base).map((l) => [l.label, l.sub, l.value]), [
+    ['Suspended the account', 'Karthik M. · spam in two rooms', '2 Nov 2026'],
+    ['Suspension ran out', 'No name yet', '5 Nov 2026'],
+    ['something.new', 'A', '6 Nov 2026'],
+  ]);
+  assert.deepEqual(deviceLines(base, Date.parse('2026-12-06T10:00:00Z')).map((l) => [l.label, l.value]), [['iPhone 15 · app', 'Today']]);
+  assert.deepEqual(roleLine({ id: 'r', name: 'Desk', permissions: ['support'], holders: 0 } as StaffRole), { key: 'r', label: 'Desk', sub: describePages(['support']) });
+  assert.deepEqual(personTags({ ...base, suspended: true, review: true, deletionDue: '2027-01-09T00:00:00Z' }), [
+    { text: 'Closed for good', tone: 'bad' },
+    { text: 'Review account', tone: 'plain' },
+    { text: 'Deleting Sat 9 Jan', tone: 'plain' },
+  ]);
 });

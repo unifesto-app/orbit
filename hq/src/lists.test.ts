@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { boxMoment, hasNext, listKey, mergePage, momentBox, move, nextPage, queryOf, reasonOk, slotOf } from './lists.ts';
+import { boxMoment, hasNext, listKey, mergePage, momentBox, move, nextPage, queryOf, reasonOk, restore, slotOf, unsearched } from './lists.ts';
 
 const rows = (...ids: string[]) => ids.map((id) => ({ id }));
 const ids = (p: { items: { id: string }[] }) => p.items.map((x) => x.id).join('');
@@ -83,4 +83,14 @@ test('date fields keep India time whatever the phone zone', () => {
     if (was === undefined) delete process.env.TZ;
     else process.env.TZ = was;
   }
+});
+
+test('clearing a search shows the list it covered again, unread, only for the same chip', () => {
+  const all = listKey('open', '');
+  const list = mergePage(null, all, { items: rows('a', 'b'), total: 9, page: 1, pageSize: 2 });
+  assert.ok(unsearched(all) && !unsearched(listKey('open', 'riya')));
+  assert.equal(restore(list, all), list); // page and next kept as they were
+  assert.equal(restore(list, listKey('closed', '')), null); // another chip: read
+  assert.equal(restore(list, listKey('open', 'riya')), null); // a search: read
+  assert.equal(restore(null, all), null);
 });

@@ -36,14 +36,19 @@ function Body() {
   const [acted, setActed] = useState<ApiError | null>(null); // Close or Reopen's refusal
   const [pulled, setPulled] = useState(false);
   const busy = useRef(false);
-  const turn = useRef(0); // each read or write's answer replaces the thread only if nothing newer started since
+  const turn = useRef(0); // each read and write's number, in the order they started
+  const applied = useRef(0); // the number of the answer shown: an older one coming in late is dropped
+  const apply = (at: number, data: StaffSupportThread) => {
+    if (at < applied.current) return;
+    applied.current = at;
+    setT(data);
+  };
 
   const read = useCallback(async () => {
     const at = ++turn.current;
     const r = await api.authed<StaffSupportThread>('GET', path);
-    if (at !== turn.current) return;
-    if (r.ok) setT(r.data);
-    setError(r.ok ? null : r.error);
+    if (r.ok) apply(at, r.data);
+    if (at === turn.current) setError(r.ok ? null : r.error);
   }, [path]);
   useEffect(() => void read(), [read]);
   const pull = () => {
@@ -54,13 +59,16 @@ function Body() {
   const write = async (to: string, body: unknown): Promise<ApiError | null> => {
     const at = ++turn.current;
     const r = await api.authed<StaffSupportThread>('POST', `${path}/${to}`, body);
-    if (r.ok && at === turn.current) setT(r.data);
-    return r.ok ? null : r.error;
+    if (!r.ok) return r.error;
+    apply(at, r.data);
+    setActed(null); // done: an older refusal no longer stands
+    return null;
   };
   const setStatus = async (status: 'open' | 'closed') => {
     if (busy.current) return; // one send per tap
     busy.current = true;
-    setActed(await write('status', { status }));
+    const e = await write('status', { status });
+    if (e) setActed(e);
     busy.current = false;
   };
 
@@ -99,16 +107,18 @@ function Body() {
             ) : (
               contact
             )}
-            {acted && (
-              <Text style={s.error} accessibilityRole="alert">
-                {acted.message}
-              </Text>
-            )}
+            {error && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
           </>
         }
         messages={t.messages}
         refresh={<RefreshControl refreshing={pulled} onRefresh={pull} />}
       />
+      {/* Close or Reopen's refusal, outside the scroll so the thread opening at its newest can't hide it. */}
+      {acted && (
+        <Text style={s.error} accessibilityRole="alert">
+          {acted.message}
+        </Text>
+      )}
       <ReplyBar onSend={(body) => write('reply', { body })} />
     </KeyboardAvoidingView>
   );

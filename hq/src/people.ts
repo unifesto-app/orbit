@@ -49,14 +49,21 @@ export const usersAccess = (staff: Staff | null) => ({
   give: hasPage(staff, 'staff'),
 });
 
-/** The actions offered on a person, as Galaxy's PersonActions and its Lift bar from rooms: none on one's own account. */
-export function actionsOn(staff: Staff | null, selfId: string | null, p: Pick<GalaxyPerson, 'id' | 'suspended'> & { roomBarredAt?: string | null }) {
+/** The actions offered on a person, as Galaxy's PersonActions and its Lift bar from rooms: none on one's own account.
+ * Where the person's file says so, none the API refuses: nothing but Lift bar on the platform owner (`owner` is sent to
+ * holders of Staff only), and no Give access to an app review account. */
+export function actionsOn(
+  staff: Staff | null,
+  selfId: string | null,
+  p: Pick<GalaxyPerson, 'id' | 'suspended'> & { roomBarredAt?: string | null; owner?: boolean | null; review?: boolean },
+) {
   const mine = !staff || !selfId || p.id === selfId;
-  const users = !mine && hasPage(staff, 'users');
+  const owner = p.owner === true;
+  const users = !mine && !owner && hasPage(staff, 'users');
   return {
     suspend: users && !p.suspended,
     lift: users && p.suspended,
-    give: !mine && hasPage(staff, 'staff'),
+    give: !mine && !owner && !p.review && hasPage(staff, 'staff'),
     unbar: !mine && !!p.roomBarredAt && hasPage(staff, 'rooms'),
   };
 }
@@ -78,6 +85,13 @@ export function peopleRead(staff: Staff | null, q: string, page: number): { path
   if (!q) return a.list ? { path: `/galaxy/people?page=${page}` } : { none: true };
   if (!a.list && !isExact(q)) return { refuse: EXACT_ONLY };
   return { path: `/galaxy/people?q=${encodeURIComponent(q)}` };
+}
+
+/** The words where the list has no rows: Staff alone before a search, a search the API would refuse in its words, else
+ * none matched. */
+export function peopleEmpty(staff: Staff | null, q: string) {
+  const r = peopleRead(staff, q, 1);
+  return 'refuse' in r ? r.refuse : 'none' in r ? EXACT_ONLY : 'Nobody matches.';
 }
 
 /** GET /galaxy/people's answer as the list's page: a page of everyone, or a search's whole list. */
@@ -167,6 +181,15 @@ export function suspendUntil(days: number | null, now = Date.now()): string | nu
   if (days === null) return null;
   const day = new Date(now + IST + days * DAY).toISOString().slice(0, 10);
   return new Date(`${day}T23:59:59+05:30`).toISOString();
+}
+
+export const DAY_CHANGED = 'The day has changed. Check the end and confirm again.';
+
+/** The `until` a confirm sends: the one the sheet showed, worked out again at the tap; a refusal when India's day has
+ * turned since it was shown (the sheet then shows the new end), so what's sent is always what was shown. */
+export function suspendSend(days: number | null, shown: string | null, now = Date.now()): { until: string | null } | { refuse: string } {
+  const until = suspendUntil(days, now);
+  return until === shown ? { until } : { refuse: DAY_CHANGED };
 }
 
 /** The line under the chips: "Ends Tue 9 Dec, end of day", or what no end means. */

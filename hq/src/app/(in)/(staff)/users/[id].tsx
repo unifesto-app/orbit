@@ -3,7 +3,7 @@ import { Header, layout, styles as ui } from '@orbit/mobile/parts';
 import { space } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionBar, BAR_SPACE, Button, Group, Line, Tag, Tags } from '../../../../lines';
@@ -13,7 +13,7 @@ import { GiveSheet, LiftSheet, SuspendSheet, UnbarSheet } from '../../../../pers
 import { api, useSession } from '../../../../session';
 import { Failed, Loading } from '../../../../states';
 
-type Got = { file: GalaxyPersonFile | null; roles: StaffRole[] | null; error: ApiError | null };
+type Got = { file: GalaxyPersonFile | null; roles: StaffRole[] | null; rolesFailed: boolean; error: ApiError | null };
 
 // A person (User3; Galaxy's users/[id]): Details, Hosts, Devices and History from GET /galaxy/people/:id (each read
 // logged: on opening and on a pull only), and the roles Give access offers (GET /galaxy/staff/roles, holders of Staff).
@@ -34,7 +34,7 @@ function Person() {
   const me = useSession()?.me;
   const staff = me?.staff ?? null;
   const { id = '' } = useLocalSearchParams<{ id: string }>();
-  const [got, setGot] = useState<Got>({ file: null, roles: null, error: null });
+  const [got, setGot] = useState<Got>({ file: null, roles: null, rolesFailed: false, error: null });
   const [pulled, setPulled] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   const turn = useRef(0);
@@ -50,6 +50,7 @@ function Person() {
     setGot((g) => ({
       file: r.ok ? r.data : g.file,
       roles: roles?.ok ? roles.data : g.roles,
+      rolesFailed: !!roles && !roles.ok,
       error: r.ok ? null : r.error,
     }));
   }, [id, gives]);
@@ -82,19 +83,17 @@ function Person() {
         refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} />}
       >
         <Header title={name} onBack={back} />
+        {got.error && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
         <Tags>
           {personTags(p).map((t) => (
             <Tag key={t.text} {...t} />
           ))}
         </Tags>
         <Group title="Details">
-          {detailLines(p).map((l) =>
-            l.key === 'rooms' && can.unbar ? (
-              <Line key={l.key} label={l.label} value={l.value} onPress={() => setSheet('unbar')} spoken={`${l.value}. Lift bar from rooms`} />
-            ) : (
-              <Line key={l.key} label={l.label} value={l.value} />
-            ),
-          )}
+          {detailLines(p).map((l) => (
+            <Line key={l.key} label={l.label} value={l.value} />
+          ))}
+          {can.unbar && <Line key="unbar" label="Lift bar from rooms" onPress={() => setSheet('unbar')} />}
         </Group>
         {p.hosts.length > 0 && (
           <Group title="Hosts">
@@ -132,7 +131,7 @@ function Person() {
       )}
       {can.suspend && <SuspendSheet key={`s${p.id}`} id={p.id} name={name} open={sheet === 'suspend'} onClose={close} onDone={done} />}
       {can.lift && <LiftSheet key={`l${p.id}`} id={p.id} open={sheet === 'lift'} onClose={close} onDone={done} />}
-      {can.give && <GiveSheet key={`g${p.id}`} id={p.id} name={name} roles={got.roles} open={sheet === 'give'} onClose={close} onDone={done} />}
+      {can.give && <GiveSheet key={`g${p.id}`} id={p.id} name={name} roles={got.roles} failed={got.rolesFailed} open={sheet === 'give'} onClose={close} onDone={done} />}
       {can.unbar && <UnbarSheet key={`u${p.id}`} id={p.id} open={sheet === 'unbar'} onClose={close} onDone={done} />}
     </View>
   );
