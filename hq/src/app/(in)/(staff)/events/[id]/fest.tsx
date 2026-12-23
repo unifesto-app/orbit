@@ -11,8 +11,8 @@ import { type ScrollViewInstance, View } from 'react-native';
 
 import { DragList } from '../../../../../drag';
 import { Chips, TextArea, TextLine } from '../../../../../edit';
-import { addItemPath, itemBody, type ItemDraft, itemDraft, itemPath, itemRow, orderWrite, shared, update } from '../../../../../eventEdit';
-import { back, Editor, NotYet, reread, SheetBody, SheetError, SheetFoot, useLineup } from '../../../../../eventEditors';
+import { addItemPath, itemBody, type ItemDraft, itemDraft, itemPath, itemRow, orderWrite, shared, update, reloads } from '../../../../../eventEdit';
+import { Editor, useBackAfter, NotYet, reread, SheetBody, SheetError, SheetFoot, useLineup } from '../../../../../eventEditors';
 import { Button, Buttons, Face, ListRow } from '../../../../../lines';
 import { Page } from '../../../../../page';
 import { isId } from '../../../../../requests';
@@ -41,6 +41,7 @@ function Fest() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const flying = useRef(false);
+  const back = useBackAfter();
   const scroll = useRef<ScrollViewInstance>(null);
   // The items as the API has them now, for the event screen's count.
   useEffect(() => {
@@ -89,7 +90,7 @@ function Fest() {
   return (
     <View style={{ flex: 1 }}>
       <Editor title="Inside the fest" onSave={changed ? () => void save() : undefined} saving={saving} scroll={!held} scrollRef={scroll}>
-        {error && <Refused error={error} onReload={() => void reload()} />}
+        {error && <Refused error={error} onReload={reloads(error.error) ? () => void reload() : undefined} />}
         {list.length === 0 ? (
           <Empty text="Nothing inside this fest yet." />
         ) : (

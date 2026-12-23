@@ -11,8 +11,8 @@ import { type ScrollViewInstance, View } from 'react-native';
 
 import { DragList } from '../../../../../drag';
 import { TextLine } from '../../../../../edit';
-import { actRow, actsWrite, update } from '../../../../../eventEdit';
-import { back, Editor, NotYet, reread, SheetBody, SheetFoot, useLineup } from '../../../../../eventEditors';
+import { actRow, actsWrite, update, reloads } from '../../../../../eventEdit';
+import { Editor, useBackAfter, NotYet, reread, SheetBody, SheetFoot, useLineup } from '../../../../../eventEditors';
 import { Button, Buttons, Face, Group, Line, ListRow } from '../../../../../lines';
 import { Page } from '../../../../../page';
 import { isId } from '../../../../../requests';
@@ -43,6 +43,7 @@ function Acts() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const flying = useRef(false);
+  const back = useBackAfter();
   const scroll = useRef<ScrollViewInstance>(null);
   const start = (acts: EventAct[]) => {
     setBase(acts.map((a) => a.hostId));
@@ -86,7 +87,7 @@ function Acts() {
   return (
     <View style={{ flex: 1 }}>
       <Editor title="Acts" onSave={changed ? () => void save() : undefined} saving={saving} scroll={!held} scrollRef={scroll}>
-        {error && <Refused error={error} onReload={() => void reload()} />}
+        {error && <Refused error={error} onReload={reloads(error.error) ? () => void reload() : undefined} />}
         {list.length === 0 ? (
           <Empty text="No acts on this event yet." />
         ) : (

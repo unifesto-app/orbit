@@ -6,7 +6,7 @@ import { Header, Pill, styles as ui } from '@orbit/mobile/parts';
 import { color, font, space } from '@orbit/mobile/theme';
 import { functional } from '@orbit/tokens';
 import { router } from 'expo-router';
-import { type ReactNode, type RefObject, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, type ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,6 +15,21 @@ import { api } from './session';
 import { Empty, Failed, Loading } from './states';
 
 export const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
+/** Back after a save, only while the editor is still on screen: left by a swipe or Android's Back mid-save, a late
+ * answer must not pop the event screen too (as paper/[id].tsx). */
+export function useBackAfter() {
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  return () => {
+    if (live.current) back();
+  };
+}
 
 /** The lineup the editor opens on: the event screen's, as it showed it, else (opened on its own) read once now. */
 export function useLineup(id: string, ok: boolean) {

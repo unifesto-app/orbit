@@ -35,23 +35,45 @@ const enc = encodeURIComponent;
 
 // ---------- What the event screen and its editors share ----------
 // The event screen's reads (and every editor's answer) by event id, so an editor opens on the list the screen showed,
-// reads nothing more, and the screen shows what an editor saved. The event screen forgets its entry when it closes.
+// reads nothing more, and the screen shows what an editor saved. Each open event screen holds its entry (counted, so
+// the same event twice in the stack keeps it until both close). `v` goes up with every save: a read that started
+// before a save answers the page as it was, so it's dropped rather than undo the save.
 
 export type Shared = { event?: StaffEvent; lineup?: StaffLineup };
-const all = new Map<string, Shared>();
+type Entry = Shared & { v: number; held: number };
+const all = new Map<string, Entry>();
 const subs = new Set<() => void>();
-export const shared = (id: string) => all.get(id);
-export function share(id: string, part: Shared) {
-  all.set(id, { ...all.get(id), ...part });
+const tell = () => {
   for (const f of subs) f();
+};
+export const shared = (id: string): Shared | undefined => all.get(id);
+/** The entry's version now: a read notes it when it starts and hands it to share. */
+export const version = (id: string) => all.get(id)?.v ?? 0;
+/** An event screen opening: holds the entry until the function it answers is called. */
+export function hold(id: string) {
+  const e = all.get(id);
+  all.set(id, e ? { ...e, held: e.held + 1 } : { v: 0, held: 1 });
+  return () => {
+    const now = all.get(id);
+    if (!now) return;
+    if (now.held > 1) all.set(id, { ...now, held: now.held - 1 });
+    else all.delete(id);
+    tell();
+  };
 }
-/** An editor's save, put back for the event screen under it; nothing when that screen isn't open. */
+/** A read's answer, for an open event screen, unless a save came after the read started (`from`, its version). */
+export function share(id: string, part: Shared, from: number) {
+  const e = all.get(id);
+  if (!e || e.v !== from) return;
+  all.set(id, { ...e, ...part });
+  tell();
+}
+/** A save's answer (an editor's, or the event screen's own), for the event screen when it's open. */
 export function update(id: string, part: Shared) {
-  if (all.has(id)) share(id, part);
-}
-export function unshare(id: string) {
-  all.delete(id);
-  for (const f of subs) f();
+  const e = all.get(id);
+  if (!e) return;
+  all.set(id, { ...e, ...part, v: e.v + 1 });
+  tell();
 }
 export const subscribe = (f: () => void) => {
   subs.add(f);
@@ -59,6 +81,13 @@ export const subscribe = (f: () => void) => {
     subs.delete(f);
   };
 };
+
+/** A refused list save offers Reload only when the list itself moved (stale, a person or host gone): elsewise
+ * (offline, your own host) Reload would only throw away what's here. */
+export const reloads = (error: string) => ['stale', 'noPerson', 'noHost'].includes(error);
+
+/** A person's own fields saved: in the shared lineup too, with the role they have there. */
+export const withPerson = (l: StaffLineup, p: StaffPerson): StaffLineup => ({ ...l, people: l.people.map((x) => (x.id === p.id ? { ...p, role: x.role } : x)) });
 
 export const lineupPath = (id: string) => `/galaxy/events/${enc(id)}/lineup`;
 
@@ -114,8 +143,8 @@ export function detailFields(category: string | null): DetailField[] {
   });
 }
 
-/** Whether the category has a "name | brief" list, for EventDetails3's note under the boxes. */
-export const hasPairs = (category: string | null) => keysOf(category).some((k) => ['tracks', 'prizes', 'rounds', 'criteria'].includes(k));
+/** A list box's note under it, EventDetails3's: "One per line: name | brief", each list in its own words. */
+export const boxNote = (hint: string) => (hint.includes('|') ? `One per line: ${hint}` : null);
 
 /** PATCH /galaxy/events/:id/details, as Galaxy's setEventDetails: the boxes whole, the age, inRoom on a meetup only. */
 export function detailsWrite(id: string, category: string | null, d: DetailsDraft) {

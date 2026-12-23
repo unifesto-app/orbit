@@ -15,7 +15,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { RefreshControl, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { lineupPath, lineupValues, share, shared, subscribe, unshare } from '../../../../eventEdit';
+import { hold, lineupPath, lineupValues, share, shared, subscribe, update, version } from '../../../../eventEdit';
 import { actSheet, afterAct, type EventAct, eventActs, eventFile, eventWrite, PROMOTE_PATH, promoteBody, promotedOf, readsPromoted, rereadAfter } from '../../../../events';
 import { ActionBar, BAR_SPACE, Button, Group, Line, Tag, Tags } from '../../../../lines';
 import { openPage, Page } from '../../../../page';
@@ -43,14 +43,7 @@ function EventPage() {
   const ok = isId(id);
   const holder = readsPromoted(staff);
   const sh = useSyncExternalStore(subscribe, () => (ok ? shared(id) : undefined)); // the page after a write, from its answer
-  const live = useRef(true); // a read answering after the screen closed shares nothing
-  useEffect(() => {
-    live.current = true;
-    return () => {
-      live.current = false;
-      unshare(id);
-    };
-  }, [id]);
+  useEffect(() => hold(id), [id]); // the shared entry, while this screen is open (a late read then shares nothing)
   const [promotedNow, setPromotedNow] = useState<boolean | null>(null); // after a Promote or Unpromote
   const [pulled, setPulled] = useState(false);
   const [asking, setAsking] = useState<EventAct | null>(null);
@@ -62,19 +55,21 @@ function EventPage() {
   const writes = useRef(0);
   const load = useLoad<StaffEvent>(ok ? `event|${id}` : null, () => {
     const started = writes.current;
+    const from = version(id);
     return api.authed<StaffEvent>('GET', `/galaxy/events/${id}`).then((r) => {
       setPulled(false);
-      if (r.ok && started === writes.current && live.current) share(id, { event: r.data });
+      if (r.ok && started === writes.current) share(id, { event: r.data }, from);
       return r;
     });
   });
   // People, Acts and Inside the fest: their counts here, and the lists their editors open on.
-  const lineup = useLoad<StaffLineup>(ok ? `lineup|${id}` : null, () =>
-    api.authed<StaffLineup>('GET', lineupPath(id)).then((r) => {
-      if (r.ok && live.current) share(id, { lineup: r.data });
+  const lineup = useLoad<StaffLineup>(ok ? `lineup|${id}` : null, () => {
+    const from = version(id);
+    return api.authed<StaffLineup>('GET', lineupPath(id)).then((r) => {
+      if (r.ok) share(id, { lineup: r.data }, from);
       return r;
-    }),
-  );
+    });
+  });
   // Promote's own read: a failure only hides Promote, as on the web.
   const content = useLoad<ContentAdmin>(ok && holder ? `app-content|${id}` : null, () => {
     const started = writes.current;
@@ -225,7 +220,7 @@ function EventPage() {
                 return r.error;
               }
               writes.current++;
-              share(s.event.id, { event: afterAct(s, a, r.data) });
+              update(s.event.id, { event: afterAct(s, a, r.data) });
               return null;
             }}
           />

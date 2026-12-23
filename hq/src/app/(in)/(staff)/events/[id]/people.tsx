@@ -24,8 +24,11 @@ import {
   personWrite,
   same,
   update,
+  reloads,
+  shared,
+  withPerson,
 } from '../../../../../eventEdit';
-import { back, Editor, NotYet, reread, SheetBody, SheetError, SheetFoot, useLineup } from '../../../../../eventEditors';
+import { Editor, useBackAfter, NotYet, reread, SheetBody, SheetError, SheetFoot, useLineup } from '../../../../../eventEditors';
 import { Button, Buttons, Face, Group, ListRow } from '../../../../../lines';
 import { Page } from '../../../../../page';
 import { isId } from '../../../../../requests';
@@ -52,6 +55,7 @@ function People() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const flying = useRef(false);
+  const back = useBackAfter();
   const scroll = useRef<ScrollViewInstance>(null);
   if (base === null && l.data) {
     setBase(l.data.people);
@@ -60,22 +64,26 @@ function People() {
   if (!base || !list) return <NotYet title="People" ok={ok} error={l.error} retry={l.retry} />;
 
   const changed = !same(creditsOf(base), creditsOf(list));
-  const save = async () => {
+  // Save, or (`made`) someone new just made: saved at once, as on the web, and the editor stays. If that's refused they
+  // stay in the list here, so Save tries again and a second add can't make them twice.
+  const save = async (next: OnEvent[], made?: OnEvent) => {
     if (flying.current) return;
     flying.current = true;
     setSaving(true);
     setError(null);
-    const w = peopleWrite(id, creditsOf(base), creditsOf(list));
+    const w = peopleWrite(id, creditsOf(base), creditsOf(next));
     const r = await api.authed<StaffLineup>('PUT', w.path, w.body);
     flying.current = false;
     setSaving(false);
     if (!r.ok) {
-      setError(r.error);
+      setError(made ? { ...r.error, message: `${made.name} is saved, but not on this event yet. ${r.error.message}` } : r.error);
       scroll.current?.scrollTo({ y: 0 });
       return;
     }
     update(id, { lineup: r.data });
-    back();
+    if (!made) return back();
+    setBase(r.data.people);
+    setList(r.data.people);
   };
   const reload = async () => {
     const r = await reread(id);
@@ -89,13 +97,15 @@ function People() {
     const put = (xs: OnEvent[]) => xs.map((x) => (x.id === p.id ? { ...p, role: x.role } : x));
     setBase((xs) => xs && put(xs));
     setList((xs) => xs && put(xs));
+    const cur = shared(id)?.lineup; // and for the event screen, so the editor opens on it next time
+    if (cur) update(id, { lineup: withPerson(cur, p) });
   };
   const person = list.find((p) => p.id === open);
 
   return (
     <View style={{ flex: 1 }}>
-      <Editor title="People" onSave={changed ? () => void save() : undefined} saving={saving} scroll={!held} scrollRef={scroll}>
-        {error && <Refused error={error} onReload={() => void reload()} />}
+      <Editor title="People" onSave={changed ? () => void save(list) : undefined} saving={saving} scroll={!held} scrollRef={scroll}>
+        {error && <Refused error={error} onReload={reloads(error.error) ? () => void reload() : undefined} />}
         {list.length === 0 ? (
           <Empty text="Nobody on this event yet." />
         ) : (
@@ -129,7 +139,12 @@ function People() {
           onEdited={edited}
         />
       )}
-      <AddSheet open={open === 'add'} onClose={() => setOpen(null)} on={list} onAdd={(p) => setList((xs) => xs && [...xs, p])} />
+      <AddSheet open={open === 'add'} onClose={() => setOpen(null)} on={list} onAdd={(p, made) => {
+          const next = [...list, p];
+          setList(next);
+          if (made) void save(next, p);
+        }}
+      />
     </View>
   );
 }
@@ -202,7 +217,7 @@ function PersonSheet({
 }
 
 /** Add a person: find them by name (on Return), or someone new from a name and a line; and their role here. */
-function AddSheet({ open, onClose, on, onAdd }: { open: boolean; onClose: () => void; on: OnEvent[]; onAdd: (p: OnEvent) => void }) {
+function AddSheet({ open, onClose, on, onAdd }: { open: boolean; onClose: () => void; on: OnEvent[]; onAdd: (p: OnEvent, made: boolean) => void }) {
   const [q, setQ] = useState('');
   const [found, setFound] = useState<StaffPerson[] | null>(null);
   const [pick, setPick] = useState<string | null>(null); // a found person's id; null: someone new
@@ -244,7 +259,7 @@ function AddSheet({ open, onClose, on, onAdd }: { open: boolean; onClose: () => 
       if (!r.ok) return setError(r.error);
       p = r.data;
     }
-    onAdd({ ...p, role: role.trim() });
+    onAdd({ ...p, role: role.trim() }, !chosen);
     close();
   };
 

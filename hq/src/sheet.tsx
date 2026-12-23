@@ -249,7 +249,7 @@ export function DateLine({
 const s = StyleSheet.create({
   fill: { flex: 1, justifyContent: 'flex-end' },
   dim: { ...StyleSheet.absoluteFill, backgroundColor: alpha(palette.shade, 0.72) },
-  sheet: { paddingTop: 12, paddingHorizontal: layout.side, borderTopLeftRadius: 33, borderTopRightRadius: 33, borderCurve: 'continuous', borderTopWidth: 1, borderColor: alpha(palette.stone, 0.16), backgroundColor: SHEET },
+  sheet: { flexShrink: 1, paddingTop: 12, paddingHorizontal: layout.side, borderTopLeftRadius: 33, borderTopRightRadius: 33, borderCurve: 'continuous', borderTopWidth: 1, borderColor: alpha(palette.stone, 0.16), backgroundColor: SHEET },
   grab: { width: 36, height: 5, borderRadius: 3, marginBottom: 20, alignSelf: 'center', backgroundColor: alpha(palette.stone, 0.24) },
   title: { fontFamily: font.title, fontSize: 20, lineHeight: 26, color: color.text },
   line: { marginTop: 8, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },

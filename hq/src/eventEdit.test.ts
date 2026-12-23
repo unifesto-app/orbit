@@ -11,7 +11,12 @@ import {
   detailsDraft,
   detailsWrite,
   formatLines,
-  hasPairs,
+  boxNote,
+  hold,
+  actRow,
+  reloads,
+  version,
+  withPerson,
   itemBody,
   itemDraft,
   keepDraft,
@@ -28,7 +33,6 @@ import {
   share,
   shared,
   subscribe,
-  unshare,
   update,
 } from './eventEdit.ts';
 
@@ -70,8 +74,12 @@ test('the details editor saves as Galaxy: lists from lines, numbers, the age, in
     minAge: 18,
   });
   assert.deepEqual(detailsWrite(ID, 'meetups', { boxes: {}, minAge: '', inRoom: true }).body, { details: {}, minAge: null, inRoom: true });
-  assert.ok(hasPairs('hackathons'));
-  assert.ok(!hasPairs('fests'));
+  // Each list's note in its own words; highlights have none.
+  assert.deepEqual(
+    detailFields('hackathons').flatMap((f) => (f.kind === 'box' ? [boxNote(f.hint)] : [])),
+    ['One per line: name | brief', 'One per line: place | prize', 'One per line: name | when', 'One per line: name | weight, adding to 100'],
+  );
+  assert.equal(boxNote('one a line'), null);
   assert.deepEqual(
     detailFields('fests').map((f) => [f.key, f.kind]),
     [['festType', 'pick'], ['highlights', 'box']],
@@ -99,6 +107,7 @@ test('every list save sends shown, the list as the editor opened it', () => {
   const shown = creditsOf(opened);
   const moved = [shown[1]!, { ...shown[0]!, role: 'Host' }];
   assert.deepEqual(peopleWrite(ID, shown, moved), { path: `/galaxy/events/${ID}/people`, body: { shown, people: moved } });
+  assert.deepEqual(peopleWrite(ID, shown, moved).body.shown, [{ personId: P1, role: 'Poet' }, { personId: P2, role: 'Singer' }]); // as opened, not as moved
   assert.deepEqual(actsWrite(ID, [P1, P2], [P2]), { path: `/galaxy/events/${ID}/acts`, body: { shown: [P1, P2], hostIds: [P2] } });
   // The order has no `shown` in the API: every item once is its check.
   assert.deepEqual(orderWrite(ID, [P2, P1]), { path: `/galaxy/events/${ID}/fest-items/order`, body: { ids: [P2, P1] } });
@@ -136,12 +145,48 @@ test('the event screen shows the counts, and what an editor saved', () => {
   assert.equal(shared(ID), undefined); // the event screen isn't open
   let told = 0;
   const off = subscribe(() => told++);
-  share(ID, { lineup: l });
+  const close = hold(ID);
+  const from = version(ID);
+  share(ID, { lineup: l }, from);
   assert.equal(shared(ID)?.lineup, l);
-  unshare(ID);
+  // A read that started before a save answers the page as it was: dropped, for the event and the lineup alike.
+  const saved = { ...l, people: [] };
+  const started = version(ID);
+  update(ID, { lineup: saved });
+  share(ID, { lineup: l }, started);
+  share(ID, { event: {} as StaffEvent }, started);
+  assert.equal(shared(ID)?.lineup, saved);
+  assert.equal(shared(ID)?.event, undefined);
+  // The same event open twice: the entry stays until both close.
+  const second = hold(ID);
+  close();
+  assert.equal(shared(ID)?.lineup, saved);
+  second();
+  assert.equal(shared(ID), undefined);
+  share(ID, { lineup: l }, 0); // a read answering after the screen closed shares nothing
   assert.equal(shared(ID), undefined);
   off();
-  share(ID, { lineup: l });
-  assert.equal(told, 2);
-  unshare(ID);
+  assert.ok(told >= 4);
+});
+
+test('a person edited shows in the shared lineup with the role they have there', () => {
+  const l = { people: [person(P1, 'Meera', 'Poet'), person(P2, 'Arjun', 'Singer')], acts: [], festItems: [] } as unknown as StaffLineup;
+  const { role: _r, ...p } = { ...person(P1, 'Meera Iyer', 'ignored'), bio: 'New bio' };
+  const out = withPerson(l, p);
+  assert.deepEqual(out.people[0], { ...p, role: 'Poet' });
+  assert.equal(out.people[1], l.people[1]);
+});
+
+test('Reload only when the list moved; offline or your own host keep what is here', () => {
+  for (const e of ['stale', 'noPerson', 'noHost']) assert.ok(reloads(e), e);
+  for (const e of ['offline', 'ownHost', 'invalid', 'server']) assert.ok(!reloads(e), e);
+});
+
+test('rows and drafts of what is already there', () => {
+  const it = { id: P1, title: 'Battle of bands', kind: 'Performance', when: '6 PM', where: 'Main stage', about: 'Loud', team: null, prize: '₹10,000', actHostId: P2 } as const;
+  assert.deepEqual(itemDraft(it), { title: 'Battle of bands', kind: 'Performance', when: '6 PM', where: 'Main stage', about: 'Loud', team: '', prize: '₹10,000', actHostId: P2 });
+  assert.deepEqual(itemBody(itemDraft(it)), { title: 'Battle of bands', kind: 'Performance', when: '6 PM', where: 'Main stage', about: 'Loud', team: null, prize: '₹10,000', actHostId: P2 });
+  const a = { hostId: P2, name: 'Band Baaja', slug: 'band-baaja', shown: false, addedBy: null, addedAt: '2026-12-01T00:00:00.000Z' };
+  assert.deepEqual(actRow(a), { face: 'BB', title: 'Band Baaja', sub: 'band-baaja · Hidden' });
+  assert.equal(actRow({ ...a, shown: true }).sub, 'band-baaja · Shown');
 });

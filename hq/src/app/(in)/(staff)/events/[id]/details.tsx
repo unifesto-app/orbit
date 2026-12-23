@@ -19,17 +19,17 @@ import {
   detailsDraft,
   detailsWrite,
   FEST_TYPE_OPTIONS,
-  hasPairs,
+  boxNote,
   keepDraft,
   shared,
   update,
 } from '../../../../../eventEdit';
-import { back, Editor, Note, NotYet } from '../../../../../eventEditors';
-import { Group } from '../../../../../lines';
+import { Editor, useBackAfter, Note, NotYet } from '../../../../../eventEditors';
+import { Group, Line } from '../../../../../lines';
 import { Page } from '../../../../../page';
 import { isId } from '../../../../../requests';
 import { api } from '../../../../../session';
-import { PickLine } from '../../../../../sheet';
+import { type Option, PickLine } from '../../../../../sheet';
 import { Refused } from '../../../../../states';
 
 export default function DetailsScreen() {
@@ -50,6 +50,7 @@ function Details() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const flying = useRef(false);
+  const back = useBackAfter();
   const scroll = useRef<ScrollViewInstance>(null);
 
   const d = keepDraft(draft, s ? detailsDraft(s.event) : null);
@@ -58,6 +59,13 @@ function Details() {
   const set = (part: Partial<DetailsDraft>) => setDraft({ ...d, ...part });
   const box = (k: keyof DetailsDraft['boxes'], v: string) => set({ boxes: { ...d.boxes, [k]: v } });
   const fields = detailFields(e.category);
+  // A choice opens its picker; while saving, it's a plain line (what's shown is what's sent).
+  const pick = (label: string, options: readonly Option[], value: string, onPick: (v: string) => void, empty: string) =>
+    saving ? (
+      <Line key={label} label={label} value={options.find((o) => o.key === value)?.label ?? empty} />
+    ) : (
+      <PickLine key={label} label={label} options={options} value={value} onPick={onPick} empty={empty} />
+    );
 
   const save = async () => {
     if (flying.current) return;
@@ -83,10 +91,10 @@ function Details() {
     <Editor title="Details" onSave={draft ? () => void save() : undefined} saving={saving} scrollRef={scroll}>
       {error && <Refused error={error} />}
       <Group style={{ marginTop: 24 }}>
-        <PickLine label="Minimum age" options={AGE_OPTIONS} value={d.minAge} onPick={(v) => set({ minAge: v })} empty="Any" />
+        {pick('Minimum age', AGE_OPTIONS, d.minAge, (v) => set({ minAge: v }), 'Any')}
         {e.category === 'meetups' && <SwitchLine label="Guests meet in the app" value={d.inRoom} onValueChange={(v) => set({ inRoom: v })} disabled={saving} />}
         {fields.flatMap((f) =>
-          f.kind === 'pick' ? [<PickLine key={f.key} label={f.label} options={FEST_TYPE_OPTIONS} value={d.boxes[f.key] ?? ''} onPick={(v) => box(f.key, v)} />] : [],
+          f.kind === 'pick' ? [pick(f.label, FEST_TYPE_OPTIONS, d.boxes[f.key] ?? '', (v) => box(f.key, v), 'None')] : [],
         )}
       </Group>
       {fields.some((f) => f.kind === 'line' || f.kind === 'team') && (
@@ -117,11 +125,11 @@ function Details() {
                 <Stack>
                   <TextArea value={d.boxes[f.key] ?? ''} onChangeText={(v) => box(f.key, v)} placeholder={f.hint} accessibilityLabel={f.heading} editable={!saving} minHeight={104} />
                 </Stack>
+                {!!boxNote(f.hint) && <Note>{boxNote(f.hint)!}</Note>}
               </Fragment>,
             ]
           : [],
       )}
-      {hasPairs(e.category) && <Note>One per line: name | brief</Note>}
     </Editor>
   );
 }
