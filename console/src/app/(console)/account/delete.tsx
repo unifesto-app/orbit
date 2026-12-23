@@ -63,10 +63,11 @@ export function Deleting({
     const r = await sendFreshCode(via, await check.take());
     if (r.ok) setStep({ at: "code", via, wait: r.wait ?? 30 });
     else setSaid(r.message);
+    return r.ok;
   };
   const go = (next: Step | null, why?: string) => {
     if (!next) return setSaid(why ?? "Your account has no number. Use another way in.");
-    if (next.at === "code") return start(() => toCode(next.via));
+    if (next.at === "code") return start(async () => void (await toCode(next.via)));
     setSaid(null);
     setStep(next);
   };
@@ -106,8 +107,7 @@ export function Deleting({
         setStep({ at: "list" });
         setSaid(r.message);
       } else if (next?.at === "code") {
-        await toCode(next.via);
-        setSaid(r.message);
+        if (await toCode(next.via)) setSaid(r.message); // a failed send keeps its own reason
       } else setSaid(r.message);
     });
   const onKeep = () =>
@@ -222,9 +222,9 @@ export function Deleting({
                 <Alert error={said} />
               </>
             )}
-            {check.widget}
           </section>
         )}
+        {check.widget /* always mounted: a box drawn inside the section would die with it, and useTurnstile draws once */}
       </div>
 
       <aside className={styles.aside}>
