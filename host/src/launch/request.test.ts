@@ -20,7 +20,6 @@ import {
   requestCard,
   sentLabel,
   setupOk,
-  setupPin,
   setupWhy,
   shiftMonth,
   slots,
@@ -159,18 +158,21 @@ test('each request status picks its card on welcome', () => {
   assert.equal(requestCard(welcomeState({ status: 'changes', host: { kind: 'venue' } }, true))?.word, 'Changes asked');
 });
 
-test('the first setup: Save stays off until the pin is valid', () => {
+test('the first setup: Save goes once nothing is missing, and the bubble says what is', () => {
   const f = { address: 'Lane 3, off Kothaguda Road', area: 'Kondapur', pin: '17.4483, 78.3915', phone: '+91 98490 22416' };
-  assert.deepEqual(setupPin(f.pin), { lat: 17.4483, lng: 78.3915 });
   assert.equal(setupOk(f), true);
+  assert.equal(setupWhy(f), null);
+  // An empty pin is said, not left as a dead Save.
   assert.equal(setupOk({ ...f, pin: '' }), false);
-  assert.equal(setupWhy({ ...f, pin: '' }), null); // not typed yet: nothing wrong, just off
-  for (const pin of ['17.4483', '17.44, 78.39', 'near the metro', '17.4483 78.3915', '97.4483, 78.3915']) {
-    assert.equal(setupPin(pin), undefined, pin);
-    assert.equal(setupOk({ ...f, pin }), false, pin);
-    assert.match(setupWhy({ ...f, pin })!, /map pin/, pin);
+  assert.equal(setupWhy({ ...f, pin: '  ' }), 'Add the map pin from Google Maps.');
+  // The pin reads as the Place sheet's (pinFrom): fewer decimals, whole numbers, the globe's edges, a link.
+  for (const pin of ['17.4483, 78.39', '90, 180', '-90, -180', '-0.123, 0.456', ' -33.8688 , 151.2093 ', 'https://www.google.com/maps/@17.4401,78.3489,17z', 'https://www.google.com/maps/place/X/@17.40,78.30,17z/data=!3m1!4b1!4m6!3m5!8m2!3d17.4401!4d78.3489']) {
+    assert.equal(setupOk({ ...f, pin }), true, pin);
   }
-  assert.equal(setupOk({ ...f, pin: ' -33.8688 , 151.2093 ' }), true);
+  for (const pin of ['17.4483', '90.1, 0', '0, 180.1', '97.4483, 78.3915', '17.4483, 78.3915 near gate', '17.4483, 78.3915x', 'near the metro', '17.4483 78.3915']) {
+    assert.equal(setupOk({ ...f, pin }), false, pin);
+    assert.match(setupWhy({ ...f, pin })!, /Paste the map pin/, pin);
+  }
   assert.equal(setupWhy({ ...f, address: ' ' }), 'Where is it?');
   assert.equal(setupWhy({ ...f, area: '' }), 'Which area is it in?');
   assert.equal(setupWhy({ ...f, phone: '12345' }), 'A desk phone number, please.');

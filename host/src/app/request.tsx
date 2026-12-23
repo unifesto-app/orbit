@@ -251,7 +251,7 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
             </View>
           </Line>
           <LineOpens label="When" num value={d.startsAt && whenLabel(d.startsAt)} placeholder="Pick a day and time" onPress={() => setSheet('when')} />
-          <LineInput label="Where" value={d.venue} onChangeText={(venue) => put({ venue })} placeholder="Venue name or area" maxLength={120} />
+          <LineInput label="Where · optional" value={d.venue} onChangeText={(venue) => put({ venue })} placeholder="Venue name or area" maxLength={120} />
           <Line label="Tickets">
             <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel="Tickets">
               {[false, true].map((paid) => (
@@ -259,7 +259,7 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
               ))}
             </View>
           </Line>
-          <LineInput label="How many people" value={d.size} onChangeText={(size) => put({ size })} placeholder="About 80" keyboardType="number-pad" maxLength={7} />
+          <LineInput label="How many people · optional" value={d.size} onChangeText={(size) => put({ size })} placeholder="About 80" keyboardType="number-pad" maxLength={7} />
         </Lines>
       )}
       {why && (

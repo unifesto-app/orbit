@@ -105,12 +105,21 @@ export default function Welcome() {
   useEffect(() => {
     if (opened && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(opened);
   }, [opened]);
+  const armedAt = useRef(0);
+  const sending = useRef(false); // two taps in one frame both see the old state: one DELETE only
   async function withdraw() {
-    if (!arming) return setArming(true);
+    if (sending.current) return;
+    if (!arming) {
+      armedAt.current = Date.now();
+      if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility('Withdraw? Tap again');
+      return setArming(true);
+    }
+    if (Date.now() - armedAt.current < 400) return; // a quick double-tap is one tap, not a withdraw
+    sending.current = true;
     setArming(false);
     setWithdrawing(true);
     setSaid(null);
-    const out = await api.authed('DELETE', '/me/event-request');
+    const out = await api.authed('DELETE', '/me/event-request').finally(() => (sending.current = false));
     setWithdrawing(false);
     if (out.ok) kept.set(REQUEST_DRAFT, null); // an edit in progress goes with it
     else {

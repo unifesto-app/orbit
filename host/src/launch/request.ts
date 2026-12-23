@@ -5,7 +5,7 @@
 // The rules are the contract's own schemas, never copied here.
 import { type ApiError, type EventRequest, NewEventRequest, RequestEvent, RequestHost } from '@orbit/contract';
 
-import { contactOk } from '../station/venue.ts';
+import { phoneOk, pinFrom } from '../station/venue.ts';
 import { dayLabel, istDate, momentLabel } from './money.ts';
 
 // ---------- Welcome ----------
@@ -222,24 +222,16 @@ export const monthLabel = (month: string) => `${MONTHS[Number(month.slice(5)) - 
 
 // ---------- The approved venue's first setup (Play Partner NewSetup, approved 23 Dec 2026) ----------
 
-// The map pin as Google Maps shows it on a long press, "17.4483, 78.3915": two numbers with three or more decimals each,
-// on the globe. Anything else is no pin.
-const PIN = /^\s*(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})\s*$/;
-export function setupPin(text: string): { lat: number; lng: number } | undefined {
-  const m = PIN.exec(text);
-  const pin = m && { lat: Number(m[1]), lng: Number(m[2]) };
-  return pin && Math.abs(pin.lat) <= 90 && Math.abs(pin.lng) <= 180 ? pin : undefined;
-}
 export type SetupForm = { address: string; area: string; pin: string; phone: string };
-// What Orbit's bubble says is missing, top down; a pin not typed yet isn't wrong, only not there (setupOk).
+// What Orbit's bubble says is missing, top down; Save goes once nothing is. The pin reads as the Place sheet's does.
 export function setupWhy(f: SetupForm): string | null {
   if (!f.address.trim()) return 'Where is it?';
   if (!f.area.trim()) return 'Which area is it in?';
-  if (f.pin.trim() && !setupPin(f.pin)) return 'Paste the map pin from Google Maps, like 17.4632, 78.3618.';
-  if (!(/^\+?[\d\s-]+$/.test(f.phone.trim()) && contactOk(f.phone))) return 'A desk phone number, please.';
+  if (!f.pin.trim()) return 'Add the map pin from Google Maps.';
+  if (!pinFrom(f.pin)) return 'Paste the map pin from Google Maps, like 17.4632, 78.3618.';
+  if (!phoneOk(f.phone)) return 'A desk phone number, please.';
   return null;
 }
-// Save stays off until all of it is there and the pin is valid.
-export const setupOk = (f: SetupForm) => !setupWhy(f) && !!setupPin(f.pin);
+export const setupOk = (f: SetupForm) => !setupWhy(f);
 // An opening hour as the sheet says it: "6 AM", "12 PM", "12 AM" (past 24 is the next morning).
 export const hourLabel = (h: number) => `${h % 12 || 12} ${h % 24 < 12 ? 'AM' : 'PM'}`;

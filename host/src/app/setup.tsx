@@ -20,18 +20,17 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { hourLabel, setupOk, setupPin, setupWhy } from '../launch/request';
+import { hourLabel, setupOk, setupWhy } from '../launch/request';
 import { nums } from '../launch/ui';
 import { Line, LineInput, Lines } from './request';
 import { hourWord } from '../station/day';
 import { useVenue } from '../station/state';
 import { Chip, close, Pill, Round, Sheet, SheetSays, Stepper, styles as ui } from '../station/ui';
-import { contactOk, hoursOk, type KindForm, kindFrom, pinFrom } from '../station/venue';
+import { contactOk, hoursOk, type KindForm, kindFrom, phoneOk, pinFrom } from '../station/venue';
 import { variants } from '../../variants';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const rupeeText = (paise?: number) => (paise ? String(paise / 100) : '');
-const phoneOk = (text: string) => /^\+?[\d\s-]+$/.test(text.trim()) && contactOk(text);
 
 export default function Setup() {
   const p = useLocalSearchParams<{ what: string; type?: string; dow?: string; name?: string; contact?: string; role?: string; key?: string }>();
@@ -91,6 +90,12 @@ export default function Setup() {
   useEffect(() => {
     if (why) AccessibilityInfo.announceForAccessibility(why); // a refusal is heard, not only seen
   }, [why]);
+  // The first setup: Orbit greets first, then says what's missing, heard as well as seen.
+  const form = { address: f.value, area: f.area, pin: f.pin, phone: f.phone };
+  const missing = p.what === 'first' && (f.value || f.area || f.pin || f.phone) ? setupWhy(form) : null;
+  useEffect(() => {
+    if (missing) AccessibilityInfo.announceForAccessibility(missing);
+  }, [missing]);
   if (role !== 'admin' || (!s && p.what !== 'first')) return null;
 
   // One save at a time; the sheet closes once it went in (or does `then`), and says why when it didn't.
@@ -352,8 +357,6 @@ export default function Setup() {
   if (p.what === 'first' && (!s || saved)) {
     // Signed in, a venue with no setup yet: where it is, the desk phone, and one opening for every day (each day can be
     // changed after). Cancelling up to 2 hours before and no walk-in count, as the API starts them.
-    const form = { address: f.value, area: f.area, pin: f.pin, phone: f.phone };
-    const missing = f.value || f.area || f.pin || f.phone ? setupWhy(form) : null; // Orbit greets first, then says what's missing
     const row = (k: 'from' | 'to', label: string, min: number, max: number) => (
       <Line label={label}>
         <View style={ui.stepper}>
@@ -387,7 +390,7 @@ export default function Setup() {
             label="Save"
             disabled={busy || !setupOk(form)}
             onPress={() => {
-              const pin = setupPin(f.pin)!;
+              const pin = pinFrom(f.pin)!;
               const open: [number, number] = [f.from, f.to];
               if (!hoursOk(open)) return setWhy('It opens before it closes, for a day at most, closing by 6 AM.');
               void finish(
