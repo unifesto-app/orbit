@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type Claim, HOUR, MIN, admit, admitTo, byCode, dayLabel, door, freeOne, heldLine, hourWord, hours, openingDay, outside, scan, seenRecently, steps, stranded, taken, timeLabel, walkIn, walkInStart } from './day.ts';
+import { type Claim, HOUR, MIN, admit, admitTo, byCode, dayLabel, door, due, freeOne, heldLine, hourWord, hours, nextUp, noShow, nothingBooked, numbers, openingDay, outside, scan, seenRecently, steps, stranded, taken, timeLabel, walkIn, walkInStart } from './day.ts';
 import { mockDay, venues } from './fixtures.ts';
 
 const [cafe, turf] = venues;
@@ -211,4 +211,86 @@ test('fewer stations or shorter hours are refused while bookings stand in the wa
   assert.deepEqual(outside(claims, day, null, now).map((c) => c.id), ['a', 'b', 'c']);
   const late: Claim[] = [{ id: 'n', type: 'pc', kind: 'booking', count: 1, start: at(25), end: at(26) }];
   assert.deepEqual(outside(late, day, [11, 25], now).map((c) => c.id), ['n']);
+});
+
+test('Today’s numbers: free now per kind, then open till', () => {
+  const now = at(18, 40);
+  const claims: Claim[] = [
+    { id: 'b', type: 'pc', kind: 'booking', count: 3, start: at(18), end: at(20) },
+    { id: 'w', type: 'pc', kind: 'walkin', count: 2, start: at(18, 30), end: at(19, 30) },
+    { id: 'x', type: 'vr', kind: 'block', count: 1, start: at(18), end: at(21) },
+    { id: 'r', type: 'ps5', kind: 'booking', count: 1, start: at(18), end: at(20), released: at(18, 20) }, // frees its PS5
+  ];
+  assert.deepEqual(numbers(cafe, claims, hours(cafe, now), now), [
+    { value: '7', label: 'PCs free now · of 12' },
+    { value: '4', label: 'PS5s free now · of 4' },
+    { value: '1', label: 'Bays free now · of 2' },
+    { value: '2 AM', label: 'Open till · Mon 23 Nov' }, // past midnight: tomorrow's date
+  ]);
+  // Shut: each kind's count; a midnight close is today's; a single one is said once.
+  assert.deepEqual(numbers(turf, [], hours(turf, at(5)), at(5)), [
+    { value: '2', label: 'Pitches' },
+    { value: '1', label: 'Box' },
+    { value: '6 AM', label: 'Opens · Today' },
+  ]);
+  assert.deepEqual(numbers(turf, [], hours(turf, at(12)), at(12)).at(-1), { value: '12 AM', label: 'Open till · Today' });
+  // Two kinds on one unit go by their names.
+  const two = { ...turf, types: [pitch, { ...pitch, id: 'seven', name: '7-a-side football' }] };
+  assert.deepEqual(numbers(two, [], hours(two, at(12)), at(12)).slice(0, 2).map((n) => n.label), ['5-a-side football free now · of 2', '7-a-side football free now · of 2']);
+});
+
+test('who is late: amber from the start, the nudge from 15 minutes in, Check in until the whole group is in', () => {
+  const c: Claim = { id: 'k', type: 'pc', kind: 'booking', count: 2, start: at(18, 15), end: at(20, 15), who: 'Kabir Shah' };
+  assert.deepEqual(due(c, at(17, 50)), { line: 'Check-in from 6:00', dot: 'soon', check: false });
+  assert.deepEqual(due(c, at(18, 5)), { line: 'Check-in open', dot: 'soon', check: true });
+  assert.deepEqual(due(c, at(18, 25)), { line: '10 min late', dot: 'late', check: true });
+  assert.deepEqual(due(c, at(18, 40)), { line: '25 min late', dot: 'late', check: true });
+  assert.deepEqual(due({ ...c, checkedIn: at(18, 20), in: 1 }, at(18, 40)), { line: '1 of 2 in', dot: 'in', check: true });
+  assert.deepEqual(due({ ...c, held: true, holdEnds: at(18, 46), paying: true }, at(18, 40)), { line: 'Paying, 6 min left', dot: 'soon', check: false });
+  // The nudge: 15 minutes in, while open, not waited on.
+  assert.equal(noShow(cafe, [c], at(18, 25), true, new Set()), undefined);
+  assert.equal(noShow(cafe, [c], at(18, 40), true, new Set())?.id, 'k');
+  assert.equal(noShow(cafe, [c], at(18, 40), true, new Set(['k'])), undefined);
+  assert.equal(noShow(cafe, [c], at(18, 40), false, new Set()), undefined);
+  // Next up: soonest first, the next two hours only, a group partly in stays.
+  const later: Claim = { ...c, id: 'later', start: at(21), end: at(22) };
+  const soon: Claim = { ...c, id: 'soon', start: at(19), end: at(20) };
+  const part: Claim = { ...c, id: 'part', start: at(18), end: at(20), checkedIn: at(18), in: 1 };
+  assert.deepEqual(nextUp([later, soon, c, part], at(18, 40), at(18, 40), new Set()).map((x) => x.id), ['part', 'k', 'soon']);
+});
+
+test('a first day with nothing booked', () => {
+  assert.equal(nothingBooked([]), true);
+  assert.equal(nothingBooked([{ id: 'w', type: 'football', kind: 'walkin', count: 1, start: at(18), end: at(19) }]), false);
+  assert.deepEqual(nextUp([], at(18), at(18), new Set()), []);
+  assert.deepEqual(numbers(turf, [], hours(turf, at(18)), at(18)).map((n) => n.value), ['2', '1', '12 AM']);
+});
+
+test('a closed day says so, and a day over says when it closed', () => {
+  const shut = { ...turf, open: [6, 6] as [number, number] };
+  assert.deepEqual(numbers(shut, [], hours(shut, at(12)), at(12)).at(-1), { value: 'Closed', label: 'Today' });
+  // The courts close at 11 PM: past it, the hours read as closed at.
+  const courts = venues[2];
+  assert.equal(hours(courts, at(23, 30)).state, 'after');
+  assert.deepEqual(numbers(courts, [], hours(courts, at(23, 30)), at(23, 30)).at(-1), { value: '11 PM', label: 'Closed at · Today' });
+});
+
+test('Next up keeps a row touched here, and shows a hold whenever it starts', () => {
+  const c: Claim = { id: 'k', type: 'pc', kind: 'booking', count: 1, start: at(16), end: at(17), who: 'Kabir Shah' };
+  const now = at(18);
+  assert.deepEqual(nextUp([c], now, now, new Set()), []); // ended, nobody came
+  assert.deepEqual(nextUp([c], now, now, new Set(['k'])).map((x) => x.id), ['k']);
+  const held: Claim = { ...c, id: 'h', start: at(23), end: at(24), held: true, holdEnds: at(18, 7) };
+  assert.deepEqual(nextUp([held], now, now, new Set()).map((x) => x.id), ['h']); // past the two hours, still shown
+  assert.deepEqual(nextUp([held], at(18, 8), at(18, 8), new Set()), []); // the hold lapsed
+});
+
+test('a row’s standing once it is over, and while it is held', () => {
+  const c: Claim = { id: 'k', type: 'pc', kind: 'booking', count: 2, start: at(18), end: at(20), who: 'Kabir Shah' };
+  assert.deepEqual(due({ ...c, checkedIn: at(18), in: 2 }, at(19)), { line: 'Here', dot: 'in', check: false });
+  assert.deepEqual(due({ ...c, checkedIn: at(18), in: 2 }, at(20)), { line: 'Played', dot: 'in', check: false });
+  assert.deepEqual(due(c, at(20)), { line: 'Never came', dot: 'late', check: false });
+  assert.deepEqual(due({ ...c, released: at(18, 20) }, at(18, 30)), { line: 'Released', dot: 'late', check: false });
+  assert.deepEqual(due({ ...c, held: true, holdEnds: at(17, 50) }, at(17, 40)), { line: 'Holding, 10 min left', dot: 'soon', check: false });
+  assert.deepEqual(due({ ...c, held: true, holdEnds: at(17, 50), paying: true }, at(17, 41)), { line: 'Paying, 9 min left', dot: 'soon', check: false });
 });

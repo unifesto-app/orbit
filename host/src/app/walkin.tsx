@@ -19,15 +19,16 @@ export default function WalkIn() {
   const [hours, setHours] = useState(block ? 2 : 1);
   const [count, setCount] = useState(1);
   const [why, setWhy] = useState(WHY[0]);
+  const [kind, setKind] = useState(type); // Block time picks the kind here; a walk-in comes from its kind's +
   // The API's line when it won't place it: gone when what's asked changes, or when the day comes back new
   // after the fetch the refusal itself set off (`skip`), as the sheet's own check then reads the fresh day.
   const [refused, setRefused] = useState<{ line: string; skip: number } | null>(null);
-  useEffect(() => setRefused(null), [hours, count, why]);
+  useEffect(() => setRefused(null), [hours, count, why, kind]);
   useEffect(() => setRefused((r) => r && (r.skip > 0 ? { ...r, skip: r.skip - 1 } : null)), [load.data]);
   const up = useRef(true); // closed mid-send: a refusal goes to Today
   useEffect(() => () => void (up.current = false), []);
   const done = useRef(false); // a second tap while the sheet closes adds nothing
-  const t = v.types.find((x) => x.id === type);
+  const t = v.types.find((x) => x.id === kind);
   if (!today || !t) return null; // a seat switch while the sheet is up: no day yet
   const sending = busy.has('sheet');
   const tried = walkIn(claims, v, t, now, hours, count);
@@ -36,6 +37,16 @@ export default function WalkIn() {
   const note = h.state === 'open' ? `${timeLabel(start)} to ${timeLabel(end)}, from this ${t.step === 30 ? 'half hour' : 'hour'}` : undefined;
   return (
     <Sheet title={`${block ? 'Block' : 'Walk-in'} · ${t.name}`} note={note && figs(note)}>
+      {block && v.types.length > 1 && (
+        <View style={styles.field}>
+          <Text style={styles.label}>What</Text>
+          <View style={styles.chips}>
+            {v.types.map((x) => (
+              <Chip key={x.id} label={x.name} on={x.id === t.id} onPress={() => (setKind(x.id), setCount(1))} />
+            ))}
+          </View>
+        </View>
+      )}
       {t.count > 1 && (
         <View style={styles.frow}>
           <Text style={styles.label}>How many</Text>

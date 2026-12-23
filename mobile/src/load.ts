@@ -15,7 +15,7 @@ export type Got<T> = { good: { key: string; data: T; at: Date } | null; last: { 
 export const nothing: Got<never> = { good: null, last: null };
 
 export const settle = <T>(g: Got<T>, key: string, r: Result<T>, at = new Date()): Got<T> =>
-  r.ok ? { good: { key, data: r.data, at }, last: { key, error: null, status: 200 } } : { good: g.good, last: { key, error: r.error, status: r.status } };
+  r.ok ? { good: { key, data: r.data, at }, last: { key, error: null, status: 200 } } : { good: g.good, last: { key, error: { ...r.error }, status: r.status } };
 
 // A new key starts a new visit: the latest answer belonged to the key before, and an old failure must not read as this
 // visit's answer when the screen comes back to that key.

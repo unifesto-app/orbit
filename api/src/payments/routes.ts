@@ -11,6 +11,7 @@ import { type Env, fail, invalid, isUuid, type Notify, parse, signedIn, taken, t
 import { mine } from "../saves.ts";
 import { confirmHold, lockHold } from "../slots/hold.ts";
 import { stationRow, tellCancelled, tellTeam } from "../slots/routes.ts";
+import { indiaMidnight, timeLabel } from "../slots/rules.ts";
 import { tellQueue } from "../roles/access.ts";
 import type { Razorpay, RzPayment, RzRefund } from "./razorpay.ts";
 
@@ -433,9 +434,11 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
     return c.json(orderOf(done.row, rz.keyId, false), 201);
   });
 
-  // POST /venues/:hostId/holds/:claimId/cancel: the player gives up their own paid slot before it starts, nobody yet
-  // checked in. The slot frees (the claim refunded) and the price comes back; Orbit's fee stays (the host earns nothing
-  // on it, earningsOf). Locks: the hold's (person first), then the paid payment, as account deletion takes them.
+  // POST /venues/:hostId/holds/:claimId/cancel: the player gives up their own paid slot before the venue's cut-off
+  // (venues.cutoffMinutes before the start, Play Partner's "Players can cancel"), nobody yet checked in. The slot frees
+  // (the claim refunded) and the price comes back; Orbit's fee stays (the host earns nothing on it, earningsOf). From the
+  // cut-off on it's pastCutoff, the venue refunds by hand; from the start, cantCancel. Locks: the hold's (person first;
+  // the venue's row read under it), then the paid payment, as account deletion takes them.
   app.post("/venues/:hostId/holds/:claimId/cancel", auth, async (c) => {
     if (!rz) return off(c);
     const hostId = c.req.param("hostId");
@@ -462,13 +465,16 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
         .where(and(eq(payments.claimId, claimId), eq(payments.slotBooked, true), eq(payments.status, "paid")))
         .for("update");
       if (!p) {
-        // A ₹0 booking (no payment ever made on it): it just lets the slot go.
+        // A ₹0 booking (no payment ever made on it): nothing to refund, so no cut-off; it lets the slot go till the start.
         const [any] = await tx.select({ id: payments.id }).from(payments).where(eq(payments.claimId, claimId)).limit(1);
         if (any) return { no: true } as const;
         await tx.update(stationClaims).set({ status: "released", updatedAt: at }).where(eq(stationClaims.id, claimId));
         await tellCancelled(tx, notify, h);
         return { id: null, back: 0 };
       }
+      // At or past the venue's cut-off (its row share-locked by lockHold: a cut-off being saved waits for this).
+      const cut = h.startsAt.getTime() - k.venue.cutoffMinutes * MIN;
+      if (at.getTime() >= cut) return { cut } as const;
       if (!p.razorpayPaymentId) return { no: true } as const;
       const back = Math.min(p.amountPaise - p.buyerFeePaise, p.amountPaise - (await askedBack(tx, p)));
       await tx.update(stationClaims).set({ status: "refunded", updatedAt: at }).where(eq(stationClaims.id, claimId));
@@ -479,6 +485,11 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
     });
     if (!r) return nothing(c);
     if ("no" in r) return fail(c, 409, "cantCancel", "This slot can't be cancelled any more.");
+    if ("cut" in r && r.cut !== undefined) {
+      // Before the start, so the cut-off is today or yesterday in India (it's at most a day before the start).
+      const when = `${indiaMidnight(r.cut) === indiaMidnight(at.getTime()) ? "" : "yesterday "}at ${timeLabel(r.cut)}`;
+      return fail(c, 409, "pastCutoff", `Cancelling closed ${when}. Ask the venue: they refund by hand.`);
+    }
     if (r.id) await sendRefund(db, rz, notify, r.id, now(), true);
     return c.json({ refundPaise: r.back });
   });
