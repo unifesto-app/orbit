@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { HOUR, timeLabel, walkIn, walkInStart } from '../station/day';
-import { addLabel, blockLabel, cash, span } from '../station/counter';
+import { addLabel, blockLabel, cash, span, upTo } from '../station/counter';
 import { useToday } from '../station/state';
 import { Chip, close, figs, Pill, Round, Sheet, SheetSays, Stepper, styles } from '../station/ui';
 import { Line, Lines } from './request';
@@ -46,8 +46,10 @@ export default function WalkIn() {
   if (!today || !t) return null; // a seat switch while the sheet is up: no day yet
   const sending = busy.has('sheet');
   const tried = walkIn(claims, v, t, now, hours, count);
-  const end = Math.min(start + hours * HOUR, h.closes);
+  // A walk-in ends where the API says it will be stored; until the price comes, the sheet's own reckoning.
+  const end = cost.data ? Date.parse(cost.data.end) : Math.min(start + hours * HOUR, h.closes);
   const paise = cost.data?.pricePaise;
+  const retry = !block && !!cost.error && paise === undefined; // the price read failed and Today's poll is under the sheet
   const says = refused?.line ?? (!tried.ok ? tried.line : !block && cost.error ? cost.error.message : null);
   const label = block ? blockLabel(count, t.unit) : addLabel(count);
   return (
@@ -82,7 +84,7 @@ export default function WalkIn() {
         )}
         {t.count > 1 && (
           <Line label={`How many ${t.unit[1]}`}>
-            <Stepper n={count} min={1} max={t.count} onChange={setCount} label={t.unit[1]} />
+            <Stepper n={count} min={1} max={upTo(claims, t, now)} onChange={setCount} label={t.unit[1]} />
           </Line>
         )}
         {!block && (
@@ -109,18 +111,20 @@ export default function WalkIn() {
       {says && <SheetSays text={says} />}
       <Pill
         wide
-        label={sending ? 'Sending…' : figs(label)}
-        spoken={sending ? 'Sending' : label}
-        disabled={!tried.ok || sending || (!block && paise === undefined)}
+        label={retry ? 'Try again' : sending ? 'Sending…' : figs(label)}
+        spoken={retry ? 'Try again' : sending ? 'Sending' : label}
+        disabled={retry ? false : !tried.ok || sending || (!block && paise === undefined)}
         onPress={async () => {
+          if (retry) return cost.reload();
           if (!tried.ok || done.current) return;
           done.current = true;
           // The API places it from the current step (the day is fetched again either way); a refusal stays in the sheet.
           const sent = await place({ stationId: t.id, hours, count, ...(block ? { why } : { pricePaise: paise }) }, () => !up.current);
           if ('dropped' in sent) return void (done.current = false); // another send is still on its way: nothing went
-          if (!sent.line) return close();
+          if (!sent.line) return up.current ? close() : undefined; // swiped away mid-send: nothing left to close
           done.current = false;
           setRefused({ line: sent.line, skip: 1 });
+          if (!block) cost.reload(); // a changed price loads even if the day's fetch fails
         }}
       />
     </Sheet>

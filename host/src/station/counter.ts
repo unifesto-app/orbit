@@ -7,6 +7,7 @@ import type { Admit, FreeOne, NewBlock, SlotClaim, WalkIn, WalkInPrice } from '@
 import type { Result } from '@orbit/mobile/api';
 
 import { rupees } from '../money.ts';
+import { type Claim, type StationType, taken } from './day.ts';
 
 export type Authed = <T>(method: 'GET' | 'POST', path: string, body?: unknown) => Promise<Result<T>>;
 
@@ -33,3 +34,6 @@ export const cash = (paise: number) => `${rupees(paise)} in cash`;
 /** The sheets' buttons: "Add 2 walk-ins", "Block 1 PC". */
 export const addLabel = (count: number) => `Add ${count} walk-in${count === 1 ? '' : 's'}`;
 export const blockLabel = (count: number, unit: [string, string]) => `Block ${count} ${unit[count === 1 ? 0 : 1]}`;
+
+/** The sheets' count stepper tops out at what's free now (board NewWalkIn), never below 1. */
+export const upTo = (claims: readonly Claim[], t: StationType, now: number) => Math.max(1, taken(claims, t, now).free);

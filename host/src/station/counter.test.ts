@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { addLabel, type Authed, blockLabel, cash, counter, span } from './counter.ts';
+import { addLabel, type Authed, blockLabel, cash, counter, span, upTo } from './counter.ts';
+import { type Claim, HOUR, MIN } from './day.ts';
+import { venues } from './fixtures.ts';
 
 test('each counter call sends its method, path and body', async () => {
   const sent: unknown[][] = [];
@@ -32,4 +34,13 @@ test("the sheets' words: the time, the cash, the buttons", () => {
   assert.equal(addLabel(3), 'Add 3 walk-ins');
   assert.equal(blockLabel(1, ['PC', 'PCs']), 'Block 1 PC');
   assert.equal(blockLabel(2, ['PC', 'PCs']), 'Block 2 PCs');
+});
+
+test("the count stepper's top is what's free now, never below 1", () => {
+  const pc = venues[0]!.types[0]!;
+  const at = (h: number) => Date.UTC(2026, 10, 22) - 330 * MIN + h * HOUR;
+  const claims: Claim[] = [{ id: 'a', type: pc.id, kind: 'booking', count: pc.count - 2, start: at(19), end: at(21) }];
+  assert.equal(upTo(claims, pc, at(18)), pc.count);
+  assert.equal(upTo(claims, pc, at(19)), 2);
+  assert.equal(upTo([{ ...claims[0]!, count: pc.count }], pc, at(19)), 1);
 });
