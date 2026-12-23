@@ -3,7 +3,7 @@
 import type { GalaxyHostRow } from '@orbit/contract';
 import { router } from 'expo-router';
 
-import { hostRow, hostSearch } from '../../../../hosts';
+import { HOST_MIN, hostRow, hostSearch } from '../../../../hosts';
 import { Face, ListRow } from '../../../../lines';
 import { PagedList } from '../../../../list';
 import { openPage, Page } from '../../../../page';
@@ -18,6 +18,7 @@ export default function Hosts() {
         title="Hosts"
         onBack={back}
         search="Name or link"
+        min={HOST_MIN}
         read={async ({ q }) => {
           const r = await api.authed<GalaxyHostRow[]>('GET', q ? hostSearch(q) : '/galaxy/hosts');
           return r.ok ? { ok: true, data: { items: r.data } } : r;

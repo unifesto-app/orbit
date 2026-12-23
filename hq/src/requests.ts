@@ -7,6 +7,7 @@ import { whole } from '@orbit/mobile/format';
 
 import { initials } from './account.ts';
 import { when } from './format.ts';
+import { dayLabel, timeLabel } from './inbox.ts';
 import { REQUEST_TONES, type Tone } from './status.ts';
 
 /** An id the API could hold (a deep link may carry anything): only one of these goes into a path. */
@@ -18,11 +19,17 @@ export const REQUEST_CHIPS = (['open', 'changes', 'approved', 'declined'] as con
 export const kindWord = (kind: string) => HOST_KINDS[kind as keyof typeof HOST_KINDS] ?? kind;
 
 /** A list row: the host's name, its kind, city and first event ("Host only" without one), and when it was sent. */
-export const requestRow = (q: StaffEventRequest) => ({
+/** A row's time, as Requests3 draws it: "10:42" today, else "Yesterday" or the day. */
+export const sentLabel = (at: string, now: number) => {
+  const day = dayLabel(at, now);
+  return day === 'Today' ? timeLabel(at) : day;
+};
+
+export const requestRow = (q: StaffEventRequest, now = Date.now()) => ({
   face: initials(q.host.name),
   title: q.host.name,
   sub: [kindWord(q.host.kind), q.host.city, q.event?.title ?? 'Host only'].join(' · '),
-  side: when(q.createdAt),
+  side: sentLabel(q.createdAt, now),
 });
 
 /** Galaxy's rule, as the API's: staff never answer their own request, the platform owner aside. */
@@ -53,7 +60,7 @@ export const decisionWrite = (id: string, d: Decision, reason: string) => ({
   body: { reason },
 });
 
-type L = { label: string; value?: string; open?: string; muted?: boolean };
+type L = { label: string; sub?: string; value?: string; open?: string; muted?: boolean };
 
 /** Request3's page: the tags under the title, then Request, Host and First event. `people`: the viewer holds Users, so
  * the sender opens; `hosts`: they hold Hosts, so an approved request's new host opens. */
@@ -63,12 +70,12 @@ export function requestFile(q: StaffEventRequest, can: { people: boolean; hosts:
     { text: kindWord(q.host.kind), tone: 'plain' },
     { text: q.host.city, tone: 'plain' },
   ];
-  const sender = [q.user.name ?? 'No name yet', q.user.phone ?? q.user.email].filter(Boolean).join(' · ');
+  const sender = [q.user.name ?? 'No name yet', q.user.phone, q.user.email].filter(Boolean).join(' · ');
   const request: L[] = [
     { label: 'Sent by', value: sender, ...(can.people && { open: `/users/${q.user.id}` }) },
     { label: 'Sent', value: when(q.createdAt) },
     ...(q.decidedAt ? [{ label: 'Answered', value: when(q.decidedAt) }] : []),
-    ...(q.note ? [{ label: q.note }] : []),
+    ...(q.note ? [{ label: 'Reason given', sub: q.note }] : []), // staff's, for Changes or Decline
     ...(q.hostId && can.hosts ? [{ label: 'Open the new host', open: `/hosts/${q.hostId}` }] : []),
   ];
   const host: L[] = [q.host.about ? { label: q.host.about } : { label: 'No about yet', muted: true }];

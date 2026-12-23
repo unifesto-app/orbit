@@ -76,7 +76,7 @@ function RequestPage() {
         {load.error && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
         <Group title="Request">
           {f.request.map((l) => (
-            <Line key={l.label} label={l.label} value={l.value} onPress={l.open ? () => openPage(l.open!) : undefined} />
+            <Line key={l.label} label={l.label} sub={l.sub} value={l.value} onPress={l.open ? () => openPage(l.open!) : undefined} />
           ))}
         </Group>
         <Group title="Host">

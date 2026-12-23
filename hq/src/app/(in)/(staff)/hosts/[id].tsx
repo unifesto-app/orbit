@@ -18,6 +18,7 @@ import {
   afterParent,
   AGREEMENT_FILE,
   HOST_ACT,
+  HOST_MIN,
   type HostAct,
   hostActs,
   hostFile,
@@ -177,8 +178,8 @@ function ParentSheet({ host, open, onClose, onSet }: { host: GalaxyHostFile; ope
   const [picked, setPicked] = useState<string | null>(null);
   const asked = useRef(0);
   const search = async (t: string) => {
-    const q = queryOf(t);
-    if (!q) return setSaid(q === null ? 'Type at least 3 characters.' : null);
+    const q = queryOf(t, HOST_MIN);
+    if (!q) return setSaid(q === null ? `Type at least ${HOST_MIN} characters.` : null);
     const at = ++asked.current;
     setBusy(true);
     setSaid(null);
@@ -188,7 +189,7 @@ function ParentSheet({ host, open, onClose, onSet }: { host: GalaxyHostFile; ope
     if (!r.ok) return setSaid(r.error.message);
     setFound(r.data);
     setPicked((p) => (p === NO_PARENT || r.data.some((x) => x.id === p) ? p : null)); // a pick the new list lacks goes
-    if (!r.data.some((x) => x.id !== host.id)) setSaid('No host matches.');
+    if (!parentChoices(host, r.data).some((c) => c.key !== NO_PARENT)) setSaid(host.clubs.length ? 'A host with clubs can’t go under another.' : 'No host matches.');
   };
   const choices = parentChoices(host, found);
   return (
@@ -236,6 +237,6 @@ function ParentSheet({ host, open, onClose, onSet }: { host: GalaxyHostFile; ope
 const s = StyleSheet.create({
   error: { marginTop: 8, marginHorizontal: 20, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: functional.amber },
   said: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
-  found: { maxHeight: 220 },
+  found: { maxHeight: 160 }, // the title and search stay on a small phone with the keyboard up
   flush: { marginHorizontal: 0 },
 });

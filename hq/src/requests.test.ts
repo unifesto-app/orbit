@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { StaffEventRequest } from '@orbit/contract';
 
-import { decisions, decisionWrite, isId, own, requestFile, requestRow } from './requests.ts';
+import { decisions, decisionWrite, isId, own, requestFile, requestRow, sentLabel } from './requests.ts';
 
 const ME = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const req = (over: Partial<StaffEventRequest> = {}): StaffEventRequest => ({
@@ -45,11 +45,20 @@ test('each answer posts { reason } to its own path', () => {
 });
 
 test('a row: kind, city and first event, or Host only', () => {
-  const r = requestRow(req());
+  const r = requestRow(req(), Date.parse('2026-12-23T06:00:00.000Z'));
   assert.equal(r.sub, 'Café meetup · Hyderabad · Open Mic Night');
   assert.equal(r.face, 'TG');
   assert.equal(requestRow(req({ event: null })).sub, 'Café meetup · Hyderabad · Host only');
-  assert.match(r.side, /9 Dec · 10:42 AM/); // India's time
+  assert.equal(r.side, 'Wed 9 Dec');
+});
+
+test('a row’s time: the clock today, Yesterday, else the day, in India’s time', () => {
+  const now = Date.parse('2026-12-23T06:00:00.000Z'); // 11:30 in India
+  assert.equal(sentLabel('2026-12-23T05:12:00.000Z', now), '10:42');
+  assert.equal(sentLabel('2026-12-22T19:00:00.000Z', now), '0:30'); // the 23rd in India, the 22nd in UTC
+  assert.equal(sentLabel('2026-12-22T05:12:00.000Z', now), 'Yesterday');
+  assert.equal(sentLabel('2026-12-17T05:12:00.000Z', now), 'Thu 17 Dec');
+  assert.equal(sentLabel('2025-12-17T05:12:00.000Z', now), 'Wed 17 Dec 2025');
 });
 
 test('the page: sender opens only for Users, the new host only for Hosts', () => {
@@ -62,7 +71,8 @@ test('the page: sender opens only for Users, the new host only for Hosts', () =>
   assert.equal(requestFile(req(), { people: true, hosts: false }).request[0]!.open, `/users/${req().user.id}`);
   assert.deepEqual(f.event.at(-1), { label: 'Expected', value: '1,200 people' });
   assert.equal(requestFile(req({ event: null, host: { ...req().host, kind: 'venue' } }), { people: false, hosts: false }).event[0]!.label, 'A venue, no event');
-  assert.equal(requestFile(req({ status: 'changes', note: 'Add the venue' }), { people: false, hosts: false }).request.at(-1)!.label, 'Add the venue');
+  assert.deepEqual(requestFile(req({ status: 'changes', note: 'Add the venue' }), { people: false, hosts: false }).request.at(-1), { label: 'Reason given', sub: 'Add the venue' });
+  assert.equal(requestFile(req({ user: { ...req().user, email: 'a•••@x.in' } }), { people: false, hosts: false }).request[0]!.value, 'Ananya Rao · +91•••••7781 · a•••@x.in');
 });
 
 test('isId takes only an id', () => {

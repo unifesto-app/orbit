@@ -4,6 +4,7 @@
 // with a reason: Verify POST …/verify { reason, name as seen }, Unverify DELETE …/verify, Suspend and Lift POST …/suspend
 // and …/lift, Parent PUT …/parent { parentId or null, reason }. The screens are app/(in)/(staff)/hosts/.
 import { type GalaxyHostFile, type GalaxyHostRow, HOST_STATUS_WORDS, indiaDay } from '@orbit/contract';
+
 import { whole } from '@orbit/mobile/format';
 
 import { initials } from './account.ts';
@@ -17,11 +18,19 @@ export function hostRow(h: GalaxyHostRow) {
   return { face: initials(h.name), title: h.name, sub: `@${h.slug} · ${h.city}`, tag };
 }
 
-// Galaxy's team words, the owner's seat named Owner as the board has it.
-const ROLE = { admin: 'Admin', lead: 'Lead', crew: 'Crew' } as const;
+// Galaxy's team words, as Host3 names them: the owner's seat Owner, and a crew seat with no event (this list has only
+// those) the Desk (api/src/roles/routes.ts).
+const ROLE = { admin: 'Admin', lead: 'Lead', crew: 'Desk' } as const;
+
+/** India's day, with the year when it isn't this one: "Wed 2 Dec", "Mon 1 Dec 2025". */
+export function dayOf(at: string, now: number) {
+  const year = (t: number) => new Date(t + 330 * 60_000).getUTCFullYear();
+  const y = year(Date.parse(at));
+  return y === year(now) ? indiaDay(at) : `${indiaDay(at)} ${y}`;
+}
 
 /** Host3's page: tags, then Details, Team and Clubs. Parent and Agreement are the lines that do something. */
-export function hostFile(h: GalaxyHostFile) {
+export function hostFile(h: GalaxyHostFile, now = Date.now()) {
   const tags: { text: string; tone: Tone }[] = [
     { text: HOST_STATUS_WORDS[h.status], tone: HOST_TONES[h.status] },
     ...(h.verified ? [{ text: 'Verified', tone: 'plain' as const }] : []),
@@ -29,7 +38,7 @@ export function hostFile(h: GalaxyHostFile) {
   ];
   const a = h.agreement;
   const details = {
-    verified: h.verified ? `since ${indiaDay(h.verified.at)}` : 'No',
+    verified: h.verified ? `since ${dayOf(h.verified.at, now)}` : 'No',
     city: h.city,
     followers: whole(h.followers),
     shown: h.visibility === 'public' ? 'Public' : 'Private',
@@ -37,7 +46,7 @@ export function hostFile(h: GalaxyHostFile) {
     parent: h.parent?.name ?? 'None',
     owner: [h.owner.name, h.owner.phone, h.owner.email].filter(Boolean).join(' · '),
     // null: no agreement published, so no line. A signed one opens its PDF.
-    agreement: !a ? null : !a.signed ? 'Not signed' : `v${a.signed.version} · signed ${indiaDay(a.signed.at)}${a.current ? '' : ' · newer to sign'}`,
+    agreement: !a ? null : !a.signed ? 'Not signed' : `v${a.signed.version} · signed ${dayOf(a.signed.at, now)}${a.current ? '' : ' · newer to sign'}`,
     pdf: a?.signed ? `/galaxy/signatures/${encodeURIComponent(a.signed.id)}/pdf` : null,
     suspendedFor: h.suspendReason,
   };
@@ -56,7 +65,7 @@ export const HOST_ACT: Record<HostAct, { button: string; title: string; bad: boo
   suspend: { button: 'Suspend', title: 'Suspend', bad: true },
   lift: { button: 'Lift', title: 'Lift suspension', bad: false },
   verify: { button: 'Verify', title: 'Verify', bad: false },
-  unverify: { button: 'Unverify', title: 'Remove verification', bad: true },
+  unverify: { button: 'Unverify', title: 'Remove verification', bad: false },
 };
 /** Galaxy's `who` for every host action. */
 export const hostWho = (h: GalaxyHostFile) => `Reason · ${h.name}'s Admins see this`;
@@ -82,12 +91,13 @@ export function afterAct(h: GalaxyHostFile, act: HostAct, reason: string, answer
 // the chosen row's id goes. "None" takes it out from under its parent, as Galaxy's empty link does.
 export const NO_PARENT = '';
 
-/** The picker's lines: the found hosts but the host itself (the API refuses a host as its own parent), and None first
- * while it has a parent. */
+/** The picker's lines, less what the API's parentRule refuses that a row shows: the host itself, an archived host, and
+ * any host at all while this one has clubs (one level deep). None comes first while it has a parent. A pick that is a
+ * club already, or suspended from archived, isn't on the row: the API's refusal says so. */
 export function parentChoices(h: GalaxyHostFile, found: readonly GalaxyHostRow[]) {
   return [
     ...(h.parent ? [{ key: NO_PARENT, label: 'None', value: undefined as string | undefined }] : []),
-    ...found.filter((r) => r.id !== h.id).map((r) => ({ key: r.id, label: r.name, value: `@${r.slug}` })),
+    ...(h.clubs.length ? [] : found.filter((r) => r.id !== h.id && r.status !== 'archived')).map((r) => ({ key: r.id, label: r.name, value: `@${r.slug}` })),
   ];
 }
 
@@ -106,8 +116,15 @@ export const afterParent = (h: GalaxyHostFile, picked: string, found: readonly G
   return { ...h, parent: picked === NO_PARENT ? null : p ? { id: p.id, slug: p.slug, name: p.name } : h.parent };
 };
 
-/** The search the picker reads: Galaxy's GET /galaxy/hosts?q=. */
-export const hostSearch = (q: string) => `/galaxy/hosts?q=${encodeURIComponent(q)}`;
+/** A host search, the list's and the picker's: Galaxy's GET /galaxy/hosts?q=, a pasted link or "@link" read as the link,
+ * as Galaxy's Set parent reads it. */
+export const hostSearch = (q: string) => {
+  const t = q.trim();
+  const link = /heyorbit\.in\//i.test(t) ? t.replace(/^.*heyorbit\.in\//i, '').split(/[?#]/)[0]!.replace(/^\/+|\/+$/g, '') : t.replace(/^@/, '');
+  return `/galaxy/hosts?q=${encodeURIComponent(link)}`;
+};
+/** Host searches take 2 characters, as the API and Galaxy do. */
+export const HOST_MIN = 2;
 
 /** The signed agreement, as a file under a fixed name. */
 export const AGREEMENT_FILE = 'agreement.pdf';
