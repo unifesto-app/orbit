@@ -11,22 +11,26 @@
 // Each save goes to the API (S5) and the sheet stays up until it answers: a refusal (a 409 naming the bookings in the
 // way, a field the contract refuses, no answer) shows here, a success closes it. The API checks bookings in the way
 // itself. There's also the first setup (`first`), a kind's Archive, and confirming an accepted Admin.
+// The first setup is in the new look (Play Partner NewSetup, approved 23 Dec 2026; plan NB28 PLAY6): Orbit's bubble says
+// what's missing, label-left rows, and Save stays off until the map pin reads as Google Maps gives it; once saved it says
+// so and Add what players book opens the kind sheet.
 // ponytail: a station's 4:3 photo waits for uploads.
-import { figures } from '@orbit/mobile/theme';
-import { useLocalSearchParams } from 'expo-router';
+import { color, figures, font } from '@orbit/mobile/theme';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { hourLabel, setupOk, setupWhy } from '../launch/request';
 import { nums } from '../launch/ui';
+import { Line, LineInput, Lines } from './request';
 import { hourWord } from '../station/day';
 import { useVenue } from '../station/state';
 import { Chip, close, Pill, Round, Sheet, SheetSays, Stepper, styles as ui } from '../station/ui';
-import { contactOk, hoursOk, type KindForm, kindFrom, pinFrom } from '../station/venue';
+import { contactOk, hoursOk, type KindForm, kindFrom, phoneOk, pinFrom } from '../station/venue';
 import { variants } from '../../variants';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const rupeeText = (paise?: number) => (paise ? String(paise / 100) : '');
-const phoneOk = (text: string) => /^\+?[\d\s-]+$/.test(text.trim()) && contactOk(text);
 
 export default function Setup() {
   const p = useLocalSearchParams<{ what: string; type?: string; dow?: string; name?: string; contact?: string; role?: string; key?: string }>();
@@ -43,6 +47,7 @@ export default function Setup() {
     return () => clearTimeout(t);
   }, [arming]);
   const [why, setWhy] = useState<string>();
+  const [saved, setSaved] = useState(false); // the first setup went in: the sheet stays, to add what players book
   // The person or invite as the sheet opened, so it never turns into the next one while it closes. By seat id.
   const [who] = useState(() => (p.name ? s?.team.find((m) => m.id === p.name) : undefined));
   const [invite] = useState(() => (p.contact ? s?.invites.find((x) => x.id === p.contact) : undefined));
@@ -85,10 +90,16 @@ export default function Setup() {
   useEffect(() => {
     if (why) AccessibilityInfo.announceForAccessibility(why); // a refusal is heard, not only seen
   }, [why]);
+  // The first setup: Orbit greets first, then says what's missing, heard as well as seen.
+  const form = { address: f.value, area: f.area, pin: f.pin, phone: f.phone };
+  const missing = p.what === 'first' && (f.value || f.area || f.pin || f.phone) ? setupWhy(form) : null;
+  useEffect(() => {
+    if (missing) AccessibilityInfo.announceForAccessibility(missing);
+  }, [missing]);
   if (role !== 'admin' || (!s && p.what !== 'first')) return null;
 
-  // One save at a time; the sheet closes once it went in, and says why when it didn't.
-  const finish = async (run: () => Promise<string | null>) => {
+  // One save at a time; the sheet closes once it went in (or does `then`), and says why when it didn't.
+  const finish = async (run: () => Promise<string | null>, then = close) => {
     if (done.current) return;
     done.current = true;
     setBusy(true);
@@ -97,7 +108,7 @@ export default function Setup() {
     if (!up.current) return void (line && st.tell(line)); // already closed: nothing to close, the tab says it
     setBusy(false);
     if (line) setWhy(line);
-    else close();
+    else then();
   };
   const input = (k: 'name' | 'unit' | 'price' | 'coop' | 'opPrice' | 'games' | 'contact' | 'value' | 'area' | 'pin' | 'phone', label: string, placeholder: string, numeric = false) => (
     <View style={ui.field}>
@@ -343,38 +354,59 @@ export default function Setup() {
       </Sheet>
     );
   }
-  if (p.what === 'first' && !s) {
+  if (p.what === 'first' && (!s || saved)) {
     // Signed in, a venue with no setup yet: where it is, the desk phone, and one opening for every day (each day can be
     // changed after). Cancelling up to 2 hours before and no walk-in count, as the API starts them.
+    const row = (k: 'from' | 'to', label: string, min: number, max: number) => (
+      <Line label={label}>
+        <View style={ui.stepper}>
+          <Round glyph="−" label={`${label} earlier`} disabled={saved || f[k] <= min} onPress={() => set(k, f[k] - 1)} />
+          <Text style={[ui.count, { minWidth: 64 }]}>{hourLabel(f[k])}</Text>
+          <Round glyph="+" label={`${label} later`} disabled={saved || f[k] >= max} onPress={() => set(k, f[k] + 1)} />
+        </View>
+      </Line>
+    );
     return (
-      <Sheet title="Set up the venue" note={v.name}>
-        {input('value', 'Address', 'Above Inorbit Mall entrance, Gachibowli, Hyderabad')}
-        {input('area', 'Area', 'Gachibowli')}
-        {input('pin', 'Map pin', '17.4401, 78.3489')}
-        <SheetSays text="For the map pin, press and hold your entrance in Google Maps and paste the numbers it shows." />
-        {input('phone', 'Desk phone', '+91 90000 11001')}
-        {hour('from', 'Opens every day', 0, Math.min(f.to - 1, 23))}
-        {hour('to', 'Closes', f.from + 1, Math.min(f.from + 24, 30))}
-        {why && <SheetSays text={why} />}
-        <Pill
-          wide
-          label="Save"
-          disabled={busy}
-          onPress={() => {
-            const pin = pinFrom(f.pin);
-            if (!f.value.trim()) return setWhy('Where is it?');
-            if (!f.area.trim()) return setWhy('Which area is it in?');
-            if (!pin) return setWhy('Paste the map pin from Google Maps, like 17.4401, 78.3489.');
-            if (!phoneOk(f.phone)) return setWhy('A desk phone number, please.');
-            const open: [number, number] = [f.from, f.to];
-            if (!hoursOk(open)) return setWhy('It opens before it closes, for a day at most, closing by 6 AM.');
-            void finish(() =>
-              st.firstSetup({ address: f.value.trim(), area: f.area.trim(), ...pin, placeId: null, deskPhone: f.phone.trim(), week: Array.from({ length: 7 }, () => open), cutoffMinutes: 120, logsWalkIns: false }),
-            );
-          }}
+      <Sheet title={`Set up ${v.name}`}>
+        <SheetSays
+          text={saved ? 'Saved. Now add what players book, with its price an hour.' : (why ?? missing ?? `Approved. Set up ${v.name}, then add what players book. Nobody can book till then.`)}
         />
+        <Lines closed flush>
+            <LineInput label="Address" value={f.value} onChangeText={(x) => set('value', x)} placeholder="Street, landmark, area" autoComplete="street-address" editable={!saved} />
+            <LineInput label="Area" value={f.area} onChangeText={(x) => set('area', x)} placeholder="Kondapur" autoCapitalize="words" editable={!saved} />
+            <View>
+              <LineInput label="Map pin" value={f.pin} onChangeText={(x) => set('pin', x)} placeholder="17.4632, 78.3618" keyboardType="numbers-and-punctuation" autoCapitalize="none" autoCorrect={false} editable={!saved} />
+              <Text style={first.help}>Press and hold your entrance in Google Maps, then paste the numbers it shows.</Text>
+            </View>
+            <LineInput label="Desk phone" value={f.phone} onChangeText={(x) => set('phone', x)} placeholder="+91 90000 11001" keyboardType="phone-pad" autoComplete="tel" editable={!saved} />
+            {row('from', 'Opens every day', 0, Math.min(f.to - 1, 23))}
+            {row('to', 'Closes', f.from + 1, Math.min(f.from + 24, 30))}
+        </Lines>
+        {saved ? (
+          <Pill wide label="Add what players book" onPress={() => router.replace({ pathname: '/setup', params: { what: 'kind' } })} />
+        ) : (
+          <Pill
+            wide
+            label="Save"
+            disabled={busy || !setupOk(form)}
+            onPress={() => {
+              const pin = pinFrom(f.pin)!;
+              const open: [number, number] = [f.from, f.to];
+              if (!hoursOk(open)) return setWhy('It opens before it closes, for a day at most, closing by 6 AM.');
+              void finish(
+                () =>
+                  st.firstSetup({ address: f.value.trim(), area: f.area.trim(), ...pin, placeId: null, deskPhone: f.phone.trim(), week: Array.from({ length: 7 }, () => open), cutoffMinutes: 120, logsWalkIns: false }),
+                () => setSaved(true),
+              );
+            }}
+          />
+        )}
       </Sheet>
     );
   }
   return null;
 }
+
+const first = StyleSheet.create({
+  help: { paddingBottom: 10, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary }, // under the Map pin row
+});

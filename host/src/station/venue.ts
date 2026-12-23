@@ -24,6 +24,8 @@ export const contactOk = (text: string) => {
   const t = text.trim();
   return /^\+?[\d\s-]+$/.test(t) ? (t.match(/\d/g) ?? []).length >= 10 && (t.match(/\d/g) ?? []).length <= 13 : /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t);
 };
+/** A desk phone: a contact that is a phone number, never an email. */
+export const phoneOk = (text: string) => /^\+?[\d\s-]+$/.test(text.trim()) && contactOk(text);
 
 /** "3 bookings need more than 10: Meera P., 3 × Gaming PC, 7:30 to 10:30 PM; …, and 2 more": the first three named. */
 export function inTheWay<T>(list: readonly T[], line: (x: T) => string): string {
@@ -143,12 +145,17 @@ export function weekSpan(week: readonly (readonly [number, number] | null)[]): [
 }
 
 /**
- * A map pin from what Google Maps copies: "17.4401, 78.3489", or a link. A link's place (!3d…!4d…) beats its view
- * (@lat,lng), which is where the map was looking. Whole numbers count; 117.44 is never read as 17.44.
+ * A map pin from what Google Maps copies: "17.4401, 78.3489" (the whole text), or a link. A link's place (!3d…!4d…)
+ * beats its view (@lat,lng), which is where the map was looking. Whole numbers count; 117.44 is never read as 17.44;
+ * off the globe is no pin.
  */
+const PAIR = String.raw`(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)`;
 export function pinFrom(text: string): { lat: number; lng: number } | undefined {
-  const m = text.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/) ?? text.match(/(?<![\d.])(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)(?![\d.])/);
-  return m ? { lat: Number(m[1]), lng: Number(m[2]) } : undefined;
+  const m =
+    text.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/) ??
+    (/^\s*https?:\/\//i.test(text) ? text.match(new RegExp(String.raw`(?<![\d.])${PAIR}(?![\d.])`)) : text.match(new RegExp(String.raw`^\s*${PAIR}\s*$`)));
+  const pin = m && { lat: Number(m[1]), lng: Number(m[2]) };
+  return pin && Math.abs(pin.lat) <= 90 && Math.abs(pin.lng) <= 180 ? pin : undefined;
 }
 
 /**
