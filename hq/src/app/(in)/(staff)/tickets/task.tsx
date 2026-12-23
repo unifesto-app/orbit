@@ -79,8 +79,11 @@ function Body() {
   const turn = useRef(0);
   const flying = useRef(false);
   const gone = useRef(false); // left by a swipe or Android Back while a save was on its way
-  useEffect(() => () => {
-    gone.current = true;
+  useEffect(() => {
+    gone.current = false; // again after a StrictMode re-run or Fast Refresh
+    return () => {
+      gone.current = true;
+    };
   }, []);
   const leave = () => {
     if (!flying.current) back(); // never mid-save, so the save's own close can't pop a second screen
