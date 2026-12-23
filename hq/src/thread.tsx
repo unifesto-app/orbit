@@ -51,8 +51,8 @@ export function Thread({ head, messages, refresh }: { head: ReactNode; messages:
 }
 
 /** The reply field and Send. `onSend` gets the trimmed reply and answers the API's error, or null once sent: the field
- * then empties. A failed send keeps what was typed and shows the API's message as it came. */
-export function ReplyBar({ onSend, placeholder = 'Reply' }: { onSend: (body: string) => Promise<ApiError | null>; placeholder?: string }) {
+ * then empties. `send` and `max`: the button's word and the longest text (a ticket's note: Add, 2000). A failed send keeps what was typed and shows the API's message as it came. */
+export function ReplyBar({ onSend, placeholder = 'Reply', send: sendLabel = 'Send', max = SUPPORT_BODY_MAX }: { onSend: (body: string) => Promise<ApiError | null>; placeholder?: string; send?: string; max?: number }) {
   const insets = useSafeAreaInsets();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -85,13 +85,13 @@ export function ReplyBar({ onSend, placeholder = 'Reply' }: { onSend: (body: str
           accessibilityLabel={placeholder}
           placeholderTextColor={color.secondary}
           selectionColor={color.accent}
-          maxLength={SUPPORT_BODY_MAX}
+          maxLength={max}
           editable={!busy}
           multiline
           style={s.field}
         />
-        <Pressable onPress={send} disabled={off} accessibilityRole="button" accessibilityLabel="Send" accessibilityState={{ disabled: off, busy }} style={({ pressed }) => [!text.trim() && s.offBtn, pressed && s.pressed]}>
-          <Glass style={s.send}>{busy ? <ActivityIndicator color={color.text} /> : <Text style={s.sendText}>Send</Text>}</Glass>
+        <Pressable onPress={send} disabled={off} accessibilityRole="button" accessibilityLabel={sendLabel} accessibilityState={{ disabled: off, busy }} style={({ pressed }) => [!text.trim() && s.offBtn, pressed && s.pressed]}>
+          <Glass style={s.send}>{busy ? <ActivityIndicator color={color.text} /> : <Text style={s.sendText}>{sendLabel}</Text>}</Glass>
         </Pressable>
       </View>
     </View>

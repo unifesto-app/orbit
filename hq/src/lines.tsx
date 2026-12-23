@@ -52,7 +52,9 @@ export function Face({ initials, shape = 'person' }: { initials: string; shape?:
 }
 
 /** One row of a list: a face (or a thumbnail) as `lead`, a title and its line, and on the right a tag, a number with its
- * word ("86 sold") or a time. `chevron`: a › (the boards draw it on editor lists, EventPeople3 and Slides3). */
+ * word ("86 sold") or a time. `chevron`: a › (the boards draw it on editor lists, EventPeople3 and Slides3). `wrap`: the line under
+ * the title in full (a ticket's note). `onLongPress`: a second act on a long press, named for VoiceOver (a ticket's
+ * Change status). */
 export function ListRow({
   lead,
   title,
@@ -61,7 +63,9 @@ export function ListRow({
   figure,
   side,
   chevron = false,
+  wrap = false,
   onPress,
+  onLongPress,
 }: {
   lead?: ReactNode;
   title: string;
@@ -70,7 +74,9 @@ export function ListRow({
   figure?: { value: string; label: string };
   side?: string;
   chevron?: boolean;
+  wrap?: boolean;
   onPress?: () => void;
+  onLongPress?: { label: string; run: () => void };
 }) {
   const inner = (
     <>
@@ -80,7 +86,7 @@ export function ListRow({
           <Figures>{title}</Figures>
         </Text>
         {!!sub && (
-          <Text style={s.u} numberOfLines={1}>
+          <Text style={s.u} numberOfLines={wrap ? undefined : 1}>
             <Figures>{sub}</Figures>
           </Text>
         )}
@@ -108,7 +114,14 @@ export function ListRow({
       </View>
     );
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [s.it, pressed && s.pressed]}>
+    <Pressable
+      onPress={onPress}
+      onLongPress={onLongPress?.run}
+      accessibilityRole="button"
+      accessibilityActions={onLongPress && [{ name: 'longpress', label: onLongPress.label }]}
+      onAccessibilityAction={onLongPress && ((e) => e.nativeEvent.actionName === 'longpress' && onLongPress.run())}
+      style={({ pressed }) => [s.it, pressed && s.pressed]}
+    >
       {inner}
     </Pressable>
   );
