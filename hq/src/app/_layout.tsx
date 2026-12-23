@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, BackHandler, Keyboard, StyleSheet, Text, View } from 'react-native';
 
 import { mustUnlock } from '../lock';
+import { SheetsHidden } from '../sheet';
 import { PushHost } from '../push';
 import { refreshMe, signOut, useSession } from '../session';
 import { Cover, Splash } from '../splash';
@@ -80,7 +81,8 @@ export default function Layout() {
   }, [ready]);
   if (!ready) return null;
   return (
-    <>
+    // Sheets are Modals, native windows above everything here: locked or out of front, they hide (sheet.tsx).
+    <SheetsHidden.Provider value={locked || covered}>
       <StatusBar style="light" />
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.ground } }}
@@ -121,7 +123,7 @@ export default function Layout() {
       <PushHost ready={signedIn && !locked} relocks={relocks} />
       <Splash />
       {covered && <Cover />}
-    </>
+    </SheetsHidden.Provider>
   );
 }
 

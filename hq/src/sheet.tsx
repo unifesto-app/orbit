@@ -6,7 +6,7 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { Figures, layout } from '@orbit/mobile/parts';
 import { color, font } from '@orbit/mobile/theme';
 import { alpha, functional, palette } from '@orbit/tokens';
-import { type ReactNode, useRef, useState } from 'react';
+import { createContext, type ReactNode, useContext, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -16,14 +16,19 @@ import { boxMoment, momentBox, NOTE_MAX, REASON_MAX, reasonOk } from './lists';
 
 const SHEET = '#1b1a21'; // the boards' sheet, a step up from the Charcoal page
 
+/** True while the app is locked or out of front (_layout.tsx). A Modal is its own native window above the lock and the
+ * app switcher's cover, so every sheet hides while this is true; it stays mounted, so what was typed comes back. */
+export const SheetsHidden = createContext(false);
+
 /** A sheet over the dimmed page. A tap on the dim or Back closes it, unless `locked` (a write on its way). */
 export function Sheet({ open, onClose, title, locked = false, children }: { open: boolean; onClose: () => void; title: string; locked?: boolean; children: ReactNode }) {
   const insets = useSafeAreaInsets();
+  const hidden = useContext(SheetsHidden);
   const close = () => {
     if (!locked) onClose();
   };
   return (
-    <Modal visible={open} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
+    <Modal visible={open && !hidden} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
       {/* Padding on both: Android is edge to edge (RN 0.88), so the window no longer resizes for the keyboard. */}
       <KeyboardAvoidingView style={s.fill} behavior="padding">
         <Pressable style={s.dim} onPress={close} accessibilityRole="button" accessibilityLabel="Close" />
