@@ -189,6 +189,10 @@ button.huge {
   gap: 10px;
 }
 
+.rest {
+  display: contents;
+}
+
 .older {
   margin-top: 12px;
   align-self: flex-start;

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { me, read } from "../../../../api";
 import {
-  accountLine, accountRow, blocks, byEvent, EVENTS_SHOWN, hero, olderWords, PAYOUTS_SHOWN, payouts, plans, split, statement, type Swatch, weekly,
+  accountLine, accountRow, type AgreementRead, blocks, byEvent, EVENTS_SHOWN, hero, olderWords, PAYOUTS_SHOWN, payouts, plans, split, statement, type Swatch, weekly,
 } from "../../../../money";
 import { eventAdmin } from "../../../../nav";
 import ui from "../../../ui.module.css";
@@ -51,7 +51,7 @@ async function Gate({ params }: Pick<PageProps<"/[host]/money">, "params">) {
       <Title />
       {team ? (
         <Suspense fallback={null}>
-          <Body host={host} name={team.name} />
+          <Body host={host} name={team.name} owner={team.owner} />
         </Suspense>
       ) : (
         <Failed />
@@ -60,12 +60,14 @@ async function Gate({ params }: Pick<PageProps<"/[host]/money">, "params">) {
   );
 }
 
-// The three reads at once, and the moment they came back. The host's name comes from /me, already read.
-async function load(host: string) {
+// The three reads at once, and the moment they came back. The host's name comes from /me, already read. The agreement
+// read's 409 (it can't be filled in, the owner is leaving, it changed) is a block with the API's words, not a failure.
+async function load(host: string, owner: boolean) {
   const h = `/hosts/${encodeURIComponent(host)}`;
   const [money, stats, agreement] = await Promise.all([read<HostMoney>(`${h}/money`), read<HostStats>(`${h}/stats`), read<HostAgreement>(`${h}/agreement`)]);
-  if (!money.ok || !stats.ok || !agreement.ok) return null;
-  return { m: money.data, stats: stats.data, ag: agreement.data, now: Date.now() };
+  if (!money.ok || !stats.ok || !(agreement.ok || agreement.status === 409)) return null;
+  const ag: AgreementRead = agreement.ok ? agreement.data : { stuck: agreement.error.message, owner };
+  return { m: money.data, stats: stats.data, ag, now: Date.now() };
 }
 
 const swClass: Record<Swatch, string> = { bank: styles.bank, asked: styles.asked, ready: styles.ready, later: styles.later };
@@ -76,8 +78,8 @@ const Sw = ({ sw, bar }: { sw: Swatch | null; bar?: number }) =>
     <span aria-hidden="true" className={styles.swNone} />
   );
 
-async function Body({ host, name }: { host: string; name: string }) {
-  const got = await load(host);
+async function Body({ host, name, owner }: { host: string; name: string; owner: boolean }) {
+  const got = await load(host, owner);
   if (!got) return <Failed />;
   const { m, stats, ag, now } = got;
   const stops = blocks(m, ag, host);

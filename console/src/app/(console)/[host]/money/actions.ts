@@ -39,11 +39,26 @@ export async function switchPlan(host: unknown, plan: unknown): Promise<Said> {
   return { ok: true };
 }
 
-// A code on WhatsApp for the owner's paper; `phone` is the API's masked number.
-export async function sendCode(host: unknown, paperId: unknown): Promise<{ ok: true; phone: string } | { ok: false; message: string }> {
+// The paper went another way meanwhile (gone, signed, a newer version, withdrawn): both pages read again, so the form
+// that can't sign any more goes.
+const STALE = new Set(["signed", "newer", "notOpen"]);
+function stale(host: string, r: { status: number; error: { error: string } }) {
+  if (r.status !== 404 && !STALE.has(r.error.error)) return;
+  money(host);
+  revalidatePath(`/${host}/money/agreement`);
+}
+
+// A code on WhatsApp for the owner's paper; `phone` is the API's masked number. `error`: the API's code (tooSoon: a code
+// was sent under a minute ago, so the Code field still shows).
+export async function sendCode(
+  host: unknown,
+  paperId: unknown,
+): Promise<{ ok: true; phone: string } | { ok: false; message: string; error?: string }> {
   if (!isUuid(host) || !isUuid(paperId)) return { ok: false, message: "Couldn't send the code. Try again." };
   const r = await call<{ phone: string }>("POST", `/me/papers/${paperId}/code`, {});
-  return r.ok ? { ok: true, phone: r.data.phone } : { ok: false, message: r.error.message };
+  if (r.ok) return { ok: true, phone: r.data.phone };
+  stale(host, r);
+  return { ok: false, message: r.error.message, error: r.error.error };
 }
 
 export async function signPaper(host: unknown, paperId: unknown, name: unknown, code: unknown): Promise<Said> {
@@ -51,7 +66,10 @@ export async function signPaper(host: unknown, paperId: unknown, name: unknown, 
   if (!isUuid(host) || !isUuid(paperId)) return { ok: false, message: "Couldn't sign. Try again." };
   if (!b.success) return { ok: false, message: "Type your full name and the 6-digit code." };
   const r = await call("POST", `/me/papers/${paperId}`, b.data);
-  if (!r.ok) return { ok: false, message: r.error.message };
+  if (!r.ok) {
+    stale(host, r);
+    return { ok: false, message: r.error.message };
+  }
   money(host);
   revalidatePath(`/${host}/money/agreement`);
   return { ok: true };

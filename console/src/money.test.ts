@@ -2,7 +2,8 @@ import type { HostAgreement, HostEventMoney, HostMoney, HostPayout, HostStats, P
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  agreementRows, agreementView, bankForm, blocks, byEvent, hero, olderWords, payouts, plans, signedLine, signStep, split, statement, weekly,
+  agreementRows, agreementView, bankForm, blocks, byEvent, hero, olderWords, payouts, plans, shownVersion, signedLine, signedOf, signStep, split,
+  statement, weekly,
 } from "./money.ts";
 
 // India time, as an instant. Now is Wed 23 Dec, noon.
@@ -47,6 +48,22 @@ test("split: the parts sum to the earnings; a part at 0 is out; Opens after each
   assert.deepEqual(over.parts.map((p) => p.key), ["ready"]);
 });
 
+test("split and Available: from the API's clamped numbers, so a refund after a payout isn't a debt", () => {
+  // One event earned ₹1,000 and was paid ₹1,500 (a refund came after), its available clamped at 0; another has ₹2,000 ready.
+  const m = money({
+    readyPaise: 200_000,
+    events: [
+      ev({ earningsPaise: 100_000, paidOutPaise: 150_000, availablePaise: 0 }),
+      ev({ eventId: "e2", earningsPaise: 200_000, availablePaise: 200_000 }),
+    ],
+  });
+  const s = split(m);
+  assert.deepEqual(s.parts.map((p) => [p.key, p.amount]), [["bank", "₹1,500"], ["ready", "₹2,000"]]);
+  assert.equal(s.available, 200_000);
+  const available = statement(m).find((x) => x.label === "Available")!;
+  assert.deepEqual([available.value, available.note], ["₹2,000", "₹2,000 ready"]);
+});
+
 test("statement: sales less the minus rows is the earnings; earnings less paid out is available", () => {
   const l = statement(full);
   const v = (label: string) => l.find((x) => x.label === label);
@@ -79,6 +96,13 @@ test("blocks: bank first, then the agreement", () => {
   assert.deepEqual(titles(money({}), { ...unsigned, owner: false, paper: null }), ["Orbit’s host agreement isn’t signed yet / Payouts wait till the owner signs it. / Read it"]);
   assert.deepEqual(blocks(money({ account: null }), unsigned, "h1").map((b) => b.act), [{ label: "Add bank account", bank: true }, { label: "Read and sign", href: "/h1/money/agreement" }]);
   assert.deepEqual(blocks(money({}), signedAg, "h1"), []);
+  // The agreement read's 409: the usual title, the API's words, no link.
+  const stuck = "The owner's Orbit account is set to be deleted, so they can't sign the agreement.";
+  assert.deepEqual(blocks(money({}), { stuck, owner: true }, "h1"), [{ title: "Sign Orbit’s host agreement", line: stuck, act: null }]);
+  assert.deepEqual(blocks(money({ account: null }), { stuck, owner: false }, "h1").map((b) => [b.title, b.act?.label ?? null]), [
+    ["Add where you get paid", "Add bank account"],
+    ["Orbit’s host agreement isn’t signed yet", null],
+  ]);
 });
 
 test("hero: ready, asked, nothing with and without a next opening", () => {
@@ -99,6 +123,10 @@ test("hero: ready, asked, nothing with and without a next opening", () => {
     hero(money({ payouts: [po({ status: "requested", amountPaise: 500, askedAt }), po({ id: "o2", status: "requested", amountPaise: 700, askedAt })] }), false, NOW);
   assert.deepEqual([asked(iso("2026-12-23T09:00")).amount, asked(iso("2026-12-23T09:00")).line], ["₹12", "Asked today, on its way to HDFC Bank ••4821"]);
   assert.equal(asked(iso("2026-12-07T09:00")).line, "Asked Mon 7 Dec, on its way to HDFC Bank ••4821");
+  // A replaced account still being checked isn't named as where the money goes.
+  const checking = money({ account: { ...verified, state: "checking" }, payouts: [po({ status: "requested", askedAt: iso("2026-12-23T09:00") })] });
+  assert.equal(hero(checking, false, NOW).line, "Asked today, on its way");
+  assert.equal(payouts(checking, NOW)[0].state, "Asked today, on its way");
 
   assert.deepEqual(hero(money({}), false, NOW), { amount: "₹0", line: "Nothing to ask yet", ask: null });
   const later = money({ events: [ev({ availablePaise: 100, opensAt: iso("2026-12-28T10:00") }), ev({ availablePaise: 100, opensAt: iso("2026-12-26T10:00") })] });
@@ -172,6 +200,13 @@ test("weekly: the last 8 weeks, left out when all 0", () => {
 test("bankForm: the first problem, then the submit pill's words", () => {
   const f = { holder: "Punchline Comedy LLP", account: "9180 2004 5671234", again: "918020045671234", ifsc: "hdfc0001234", upi: "" };
   const says = (o: Partial<typeof f>, kind: "bank" | "upi" = "bank") => bankForm(kind, { ...f, ...o }, false).says;
+  // A fresh form: nothing typed is no problem yet, and the pill is off.
+  const fresh = bankForm("bank", { holder: "", account: "", again: "", ifsc: "", upi: "" }, false);
+  assert.deepEqual([fresh.ok, fresh.warn, fresh.label], [false, false, "Add"]);
+  // Everything but the holder: no problem shown, still off.
+  assert.deepEqual([bankForm("bank", { ...f, holder: "" }, false).ok, bankForm("bank", { ...f, holder: "" }, false).warn], [false, false]);
+  assert.equal(says({ upi: "punchline@okaxis", holder: "P" }, "upi"), "Add the name the bank has.");
+  assert.equal(bankForm("upi", { ...f, upi: "punchline@okaxis", holder: "P" }, false).ok, false);
   assert.equal(says({ holder: " P " }), "Add the name the bank has.");
   assert.equal(says({ account: "12345" }), "An account number is 9 to 18 digits.");
   assert.equal(says({ again: "918020045671235" }), "The two account numbers don’t match.");
@@ -201,4 +236,23 @@ test("the agreement: owner or not, current or not, code sent or not", () => {
   assert.deepEqual(signStep("Sana Rao", "", false), { label: "Get the code", ready: true });
   assert.deepEqual(signStep("Sana Rao", "48291", true), { label: "Sign", ready: false });
   assert.deepEqual(signStep("Sana Rao", "482913", true), { label: "Sign", ready: true });
+  assert.deepEqual(signStep(" S ", "482913", true), { label: "Sign", ready: false });
+  assert.equal(shownVersion({ ...signedAg, version: 2 }), 1);
+  assert.equal(shownVersion({ ...signedAg, current: false, version: 2, paper }), 2);
+});
+
+test("signedOf: this host's signed agreement, the newest first", () => {
+  const p = (o: Partial<Paper>): Paper => ({
+    id: "p", slug: "host-agreement", audience: "host", title: "Host agreement", version: 1, host: { id: "h1", name: "Punchline" }, body: "",
+    requestedAt: iso("2026-12-01T10:00"), signedAt: iso("2026-12-11T16:22"), typedName: "Sana Rao", ...o,
+  });
+  const papers = [
+    p({ id: "open", version: 2, signedAt: null }),
+    p({ id: "other", host: { id: "h2", name: "Kickoff" } }),
+    p({ id: "nda", slug: "staff-nda", host: null }),
+    p({ id: "v1" }),
+    p({ id: "v0", version: 0 }),
+  ];
+  assert.equal(signedOf(papers, "h1")?.id, "v1");
+  assert.equal(signedOf(papers, "h3"), null);
 });

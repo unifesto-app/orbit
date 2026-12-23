@@ -1,7 +1,7 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import type { Answer } from "../../../../home";
 import type { Hero } from "../../../../money";
 import { Figs } from "../figs";
@@ -19,6 +19,19 @@ export function Ask({ host, hero }: { host: string; hero: Hero }) {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [busy, start] = useTransition();
   const request = hero.ask;
+  const line = useRef<HTMLSpanElement>(null);
+  const pill = useRef<HTMLButtonElement>(null);
+  // Focus stays on the hero: back on Request payout after Not now; on the hero's line once answered (the pill is gone).
+  const closing = useRef<"pill" | "line" | null>(null);
+  useEffect(() => {
+    if (asking || !closing.current) return;
+    (closing.current === "pill" ? pill : line).current?.focus();
+    closing.current = null;
+  }, [asking]);
+  const close = (to: "pill" | "line") => {
+    closing.current = to;
+    setAsking(false);
+  };
 
   const ask = () => {
     if (!request) return;
@@ -32,7 +45,7 @@ export function Ask({ host, hero }: { host: string; hero: Hero }) {
         a = { state: "failed", line: FAILED };
       }
       setAnswer(a);
-      if (a.state !== "failed") setAsking(false);
+      if (a.state !== "failed") close("line");
     });
   };
 
@@ -41,12 +54,12 @@ export function Ask({ host, hero }: { host: string; hero: Hero }) {
       <div className={styles.hero}>
         <div className={styles.figure}>
           <span className={`num ${home.big}`}>{hero.amount}</span>
-          <span className={styles.heroLine}>
+          <span ref={line} tabIndex={-1} className={styles.heroLine}>
             <Figs text={hero.line} />
           </span>
         </div>
         {request && !asking && (
-          <button type="button" className={`${home.btn} ${home.glass} ${styles.huge}`} onClick={() => setAsking(true)}>
+          <button ref={pill} type="button" className={`${home.btn} ${home.glass} ${styles.huge}`} onClick={() => setAsking(true)}>
             Request payout
           </button>
         )}
@@ -67,7 +80,7 @@ export function Ask({ host, hero }: { host: string; hero: Hero }) {
             )}
           </span>
           <span className={home.btns}>
-            <button type="button" className={`${home.btn} ${home.glass} ${home.tall}`} disabled={busy} onClick={() => setAsking(false)}>
+            <button type="button" className={`${home.btn} ${home.glass} ${home.tall}`} disabled={busy} onClick={() => close("pill")}>
               Not now
             </button>
             <button type="button" className={`${home.btn} ${home.glass} ${home.tall}`} disabled={busy} onClick={ask}>

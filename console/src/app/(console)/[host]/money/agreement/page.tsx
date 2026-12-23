@@ -3,14 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { me, read } from "../../../../../api";
-import { agreementRows, agreementView, signedLine } from "../../../../../money";
+import { agreementRows, agreementView, shownVersion, signedLine } from "../../../../../money";
 import { eventAdmin } from "../../../../../nav";
 import ui from "../../../../ui.module.css";
 import { Figs } from "../../figs";
 import home from "../../home.module.css";
 import styles from "../money.module.css";
 import { signedPaper } from "./paper";
-import { Sign } from "./sign";
+import { Opened, Sign } from "./sign";
 
 // The host agreement (WEB20; Agreement.dc.html, Takes 17 and 19): the paper, and beside it signing (the owner), waiting
 // (another Admin) or the signed copy. The Money page's gate: an event host's Admins only.
@@ -24,9 +24,10 @@ export default function AgreementPage({ params }: PageProps<"/[host]/money/agree
   );
 }
 
-const Failed = () => (
+// The API's own words for a 409 (cantFill, ownerLeaving, tryAgain); else the reload line.
+const Failed = ({ said }: { said?: string }) => (
   <p role="alert" className={ui.secondary}>
-    The agreement didn&apos;t load. Reload to try again.
+    {said ?? "The agreement didn’t load. Reload to try again."}
   </p>
 );
 
@@ -75,19 +76,20 @@ async function Body({ host, name }: { host: string; name: string }) {
     return (
       <>
         <Header host={host} version={null} />
-        <Failed />
+        <Failed said={r.status === 409 ? r.error.message : undefined} />
       </>
     );
   const ag = r.data;
   const view = agreementView(ag);
-  const mine = !ag.paper && ag.owner && ag.signed ? await signedPaper(host) : null;
+  const got = !ag.paper && ag.owner && ag.signed ? await signedPaper(host) : null;
+  const mine = got && !got.failed ? got.paper : null;
   const body = ag.paper?.body ?? mine?.body ?? null;
   const line = body ? "" : signedLine(ag);
   const rows = agreementRows(ag, name, mine?.typedName ?? null);
 
   return (
     <>
-      <Header host={host} version={ag.version} />
+      <Header host={host} version={shownVersion(ag)} />
       <div className={styles.agBody}>
         {(body || line) && <article className={styles.paper}>{body ?? <Figs text={line} />}</article>}
         <aside className={styles.agAside}>
@@ -116,9 +118,7 @@ async function Body({ host, name }: { host: string; name: string }) {
           {view === "sign" && ag.paper && <Sign host={host} paperId={ag.paper.id} />}
           {view === "signed" && (
             <>
-              <p role="status" className={styles.open}>
-                Payouts are open.
-              </p>
+              <Opened />
               <div className={styles.links}>
                 {mine && (
                   <a href={`/${host}/money/agreement/pdf`} target="_blank" rel="noopener" className={`${home.btn} ${home.tall}`}>

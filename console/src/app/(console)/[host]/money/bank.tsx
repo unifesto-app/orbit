@@ -1,7 +1,7 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { type BankFields, bankForm, type BankKind } from "../../../../money";
 import { Figs } from "../figs";
 import home from "../home.module.css";
@@ -34,15 +34,15 @@ export function Bank({ host, line, state, act, replacing }: { host: string; line
     window.addEventListener(OPEN, on);
     return () => window.removeEventListener(OPEN, on);
   }, []);
-  // Focus follows the form: onto its heading when it opens (which scrolls it into view).
+  // Focus follows the form: onto its heading when it opens (which scrolls it into view), back onto Add or Replace once
+  // it closes, saved or cancelled.
+  const wasOpen = useRef(false);
   useEffect(() => {
     if (open) head.current?.focus();
+    else if (wasOpen.current) actBtn.current?.focus();
+    wasOpen.current = open;
   }, [open]);
-
-  const close = (focus: boolean) => {
-    setOpen(false);
-    if (focus) requestAnimationFrame(() => actBtn.current?.focus());
-  };
+  const close = () => setOpen(false);
 
   return (
     <section className={home.list}>
@@ -73,20 +73,24 @@ export function Bank({ host, line, state, act, replacing }: { host: string; line
 
 function Form({
   host, replacing, head, onClose,
-}: { host: string; replacing: string | null; head: React.RefObject<HTMLHeadingElement | null>; onClose: (focus: boolean) => void }) {
+}: { host: string; replacing: string | null; head: React.RefObject<HTMLHeadingElement | null>; onClose: () => void }) {
   const [kind, setKind] = useState<BankKind>("bank");
   const [f, setF] = useState<BankFields>(EMPTY);
   const [error, setError] = useState("");
   const [busy, start] = useTransition();
+  const id = useId();
   const v = bankForm(kind, f, !!replacing);
   const set = (k: keyof BankFields) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setError("");
     setF((x) => ({ ...x, [k]: e.target.value }));
   };
   const field = (label: string, k: keyof BankFields, mode: "text" | "numeric" | "email", placeholder: string, caps = "off") => (
-    <label key={k} className={styles.frow}>
-      <span className={styles.flabel}>{label}</span>
+    <div key={k} className={styles.frow}>
+      <label htmlFor={`${id}-${k}`} className={styles.flabel}>
+        {label}
+      </label>
       <input
+        id={`${id}-${k}`}
         className={styles.finput}
         value={f[k]}
         onChange={set(k)}
@@ -96,7 +100,7 @@ function Form({
         spellCheck={false}
         placeholder={placeholder}
       />
-    </label>
+    </div>
   );
 
   const send = (e: React.FormEvent) => {
@@ -111,7 +115,7 @@ function Form({
         unstable_rethrow(x);
         r = { ok: false as const, message: FAILED };
       }
-      if (r.ok) onClose(false);
+      if (r.ok) onClose();
       else setError(r.message);
     });
   };
@@ -159,7 +163,7 @@ function Form({
         <Figs text={says} />
       </p>
       <div className={home.btns}>
-        <button type="button" className={`${home.btn} ${home.glass} ${home.tall}`} disabled={busy} onClick={() => onClose(true)}>
+        <button type="button" className={`${home.btn} ${home.glass} ${home.tall}`} disabled={busy} onClick={onClose}>
           Cancel
         </button>
         <button type="submit" className={`${home.btn} ${home.glass} ${home.tall}`} disabled={busy || !v.ok}>

@@ -1,7 +1,7 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Figs } from "../figs";
 import home from "../home.module.css";
 import { switchPlan } from "./actions";
@@ -14,14 +14,29 @@ type PlanLine = { id: string; label: string; note: string; mine: boolean };
 export function Plan({ host, plans }: { host: string; plans: PlanLine[] }) {
   const [error, setError] = useState("");
   const [busy, start] = useTransition();
+  // Switch goes with the switch, so focus moves to the row that's now Yours once the page has read again.
+  const want = useRef<string | null>(null);
+  const rows = useRef<Record<string, HTMLDivElement | null>>({});
+  const mine = plans.find((p) => p.mine)?.id;
+  useEffect(() => {
+    if (mine && want.current === mine) {
+      rows.current[mine]?.focus();
+      want.current = null;
+    }
+  }, [mine]);
   const pick = (id: string) => {
     setError("");
+    want.current = id;
     start(async () => {
       try {
         const r = await switchPlan(host, id);
-        if (!r.ok) setError(r.message);
+        if (!r.ok) {
+          want.current = null;
+          setError(r.message);
+        }
       } catch (e) {
         unstable_rethrow(e);
+        want.current = null;
         setError("Couldn't switch. Try again.");
       }
     });
@@ -30,7 +45,14 @@ export function Plan({ host, plans }: { host: string; plans: PlanLine[] }) {
     <section className={home.list}>
       <h2 className={`${home.h2} ${home.listHead}`}>Fee plan</h2>
       {plans.map((p) => (
-        <div key={p.id} className={styles.acct}>
+        <div
+          key={p.id}
+          ref={(el) => {
+            rows.current[p.id] = el;
+          }}
+          tabIndex={-1}
+          className={styles.acct}
+        >
           <span className={styles.payoutText}>
             <span className={styles.title}>
               <Figs text={p.label} />
