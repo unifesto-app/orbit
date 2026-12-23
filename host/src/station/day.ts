@@ -91,6 +91,13 @@ export function dayLabel(at: number): string {
   const d = new Date(at + IST);
   return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
+/** A day as a payout says it: "today", "3 Dec", or "3 Dec 2025" in another year. India time. */
+export function shortDay(iso: string, now: number): string {
+  const at = Date.parse(iso);
+  if (indiaMidnight(at) === indiaMidnight(now)) return 'today';
+  const year = new Date(at + IST).getUTCFullYear();
+  return `${dayLabel(at).slice(4)}${year === new Date(now + IST).getUTCFullYear() ? '' : ` ${year}`}`; // "Fri 11 Dec" less its weekday
+}
 /** An opening hour as the head says it: "11 AM", "2 AM" (26), "midnight", "noon". */
 export function hourWord(h: number): string {
   const x = h % 24;

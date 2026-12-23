@@ -9,7 +9,7 @@
 import { feeTerms, type HostMoney, type HostPayout, type PayoutAccount } from '@orbit/contract';
 
 import { onPrice, type Plan, planName, rates, rupees, twoPart } from '../money.ts';
-import { type Claim, dayLabel, HOUR, indiaMidnight, MIN, type StationType } from './day.ts';
+import { type Claim, dayLabel, HOUR, indiaMidnight, MIN, shortDay, type StationType } from './day.ts';
 
 const IST = 330 * MIN;
 const DAY = 24 * HOUR;
@@ -18,13 +18,7 @@ export type VenueMoney = NonNullable<HostMoney['venue']>;
 /** An amount in a sum: "₹1,24,500", "₹0", or taken off with a spaced minus, "− ₹3,200". */
 export const signed = (paise: number) => (paise < 0 ? `− ${rupees(-paise)}` : rupees(Math.abs(paise))); // never "-₹0"
 
-/** A day as a payout says it: "today", "3 Dec", or "3 Dec 2025" in another year. India time. */
-export function shortDay(iso: string, now: number): string {
-  const at = Date.parse(iso);
-  if (indiaMidnight(at) === indiaMidnight(now)) return 'today';
-  const year = new Date(at + IST).getUTCFullYear();
-  return `${dayLabel(at).slice(4)}${year === new Date(now + IST).getUTCFullYear() ? '' : ` ${year}`}`; // "Fri 11 Dec" less its weekday
-}
+export { shortDay }; // in day.ts, so src/money.ts's payout sheet uses it without importing this file
 
 /** The venue's slot payouts, less any of its events' (an event's money is Event Partner's). */
 export const slotPayouts = (payouts: readonly HostPayout[]) => payouts.filter((p) => !p.eventId);

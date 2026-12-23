@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { bankBody, bankFrom, onPrice, paiseFrom, planName, rupees, twoPart } from './money.ts';
+import type { AccountState, HostAgreement, HostEventMoney, HostMoney, HostPayout, PayoutAccount, PayoutStatus } from '@orbit/contract';
 
-const HOUR = 3_600_000;
-const IST = 330 * 60_000;
-const india = (y: number, m: number, d: number, h = 0, min = 0) => Date.UTC(y, m - 1, d, h, min) - IST;
+import { bankBody, bankCheck, canSign, landed, onPrice, paiseFrom, payoutAsk, payoutView, planName, prefill, refusedAfter, rupees, twoPart, UNSURE } from './money.ts';
 
 test("the owner's ₹1,200: 3% + 2% → buyer ₹1,236, host ₹1,176; 5% + 0% → buyer ₹1,260, host ₹1,200; Orbit ₹60 either way", () => {
   const a = twoPart(120000, '3+2', false);
@@ -27,24 +25,56 @@ test('amounts round half up to the paisa', () => {
   assert.equal(twoPart(50, '3+2', false).fee, 2); // 1.5 paise
 });
 
-test('a bank account needs a name, 9 to 18 digits and an IFSC, or a UPI ID; it starts Checking for 72 hours', () => {
-  const now = india(2026, 11, 22, 18, 20);
-  const bank = (f: Parameters<typeof bankFrom>[0]) => {
-    const r = bankFrom(f, 'Smash Court', now);
-    return 'bank' in r ? r.bank : r.why;
-  };
-  assert.deepEqual(bank({ holder: 'Smash Court', account: '5010 0223 3445 56', ifsc: 'hdfc0001234' }), { bank: 'HDFC Bank', last4: '4556', holder: 'Smash Court', state: 'checking', until: now + 72 * HOUR });
-  assert.equal(typeof bank({ holder: 'S', account: '50100223344556', ifsc: 'HDFC0001234' }), 'string'); // no real name
-  assert.equal(typeof bank({ holder: 'Smash Court', account: '12345678', ifsc: 'HDFC0001234' }), 'string'); // 8 digits
-  assert.equal(typeof bank({ holder: 'Smash Court', account: '123456789012345678', ifsc: 'HDFC0001234' }), 'object'); // 18
-  assert.equal(typeof bank({ holder: 'Smash Court', account: '1234567890123456789', ifsc: 'HDFC0001234' }), 'string'); // 19
-  assert.equal(typeof bank({ holder: 'Smash Court', account: '50100223344556', ifsc: 'HDFC1001234' }), 'string'); // 5th isn't 0
-  assert.deepEqual(bank({ upi: 'smashcourt@okhdfcbank' }), { bank: 'UPI · okhdfcbank', last4: 'ourt', holder: 'Smash Court', state: 'checking', until: now + 72 * HOUR });
-  assert.equal((bank({ upi: 'venue@s2b' }) as { bank: string }).bank, 'UPI · s2b'); // handles with digits
-  assert.equal(bank({ upi: 'smashcourt' }), 'A UPI ID reads like name@bank.');
-  assert.equal(bank({ holder: 'Smash Court', ifsc: 'HDFX0001234', upi: 'smash@okhdfc' }), 'Add the account or a UPI ID, not both.');
+test('a bank account: a name, 9 to 18 digits typed twice alike, and an IFSC that names the bank', () => {
+  const f = { holder: ' Respawn Gaming LLP ', account: '0024 0156 5678', again: '002401565678', ifsc: 'icic0000024' };
+  assert.deepEqual(bankCheck(f, 'bank'), {
+    why: null,
+    ok: true,
+    bank: 'ICICI Bank',
+    to: 'ICICI ••5678',
+    body: { holder: 'Respawn Gaming LLP', account: '002401565678', ifsc: 'ICIC0000024' },
+  });
+  const why = (g: Partial<typeof f>) => bankCheck({ ...f, ...g }, 'bank');
+  // Number again must match; while it's still being typed, nothing's wrong yet.
+  assert.deepEqual([why({ again: '002401565679' }).why, why({ again: '002401565679' }).ok], ['The two account numbers don’t match.', false]);
+  assert.deepEqual([why({ again: '0024015' }).why, why({ again: '0024015' }).ok], [null, false]);
+  assert.equal(why({ again: '0024015656781' }).why, 'The two account numbers don’t match.');
+  assert.equal(why({ holder: '' }).why, 'Add the name the bank has.');
+  assert.equal(why({ account: '12345678', again: '' }).why, 'An account number is 9 to 18 digits.'); // 8, with an IFSC typed
+  assert.equal(why({ account: '1234567890123456789', again: '1234567890123456789' }).why, 'An account number is 9 to 18 digits.'); // 19
+  assert.equal(why({ account: '123456789012345678', again: '123456789012345678' }).ok, true); // 18
+  assert.equal(why({ ifsc: 'HDFC1001234' }).why, 'An IFSC is 11 characters, like HDFC0001234.'); // the 5th isn't 0
+  assert.deepEqual([why({ ifsc: 'HDFC00' }).why, why({ ifsc: 'HDFC00' }).bank], [null, null]); // on its way
+  assert.equal(why({ ifsc: 'SBIN0001234' }).to, 'State Bank of India ••5678');
+  assert.equal(why({ ifsc: 'ABCD0001234' }).bank, 'Your bank');
+  assert.deepEqual(bankCheck({}, 'bank'), { why: null, ok: false, bank: null, to: 'Your bank ••', body: { holder: '', account: '', ifsc: '' } });
 });
 
+test("a UPI ID reads like name@bank; the holder is the host's unless typed; the bank's fields stay out", () => {
+  const f = { holder: '', account: '002401565678', upi: ' respawnzone@okicici ' };
+  assert.deepEqual(bankCheck(f, 'upi'), { why: null, ok: true, bank: null, to: 'UPI · okicici', body: { upi: 'respawnzone@okicici' } });
+  assert.deepEqual(bankCheck({ ...f, holder: 'Respawn Zone' }, 'upi').body, { holder: 'Respawn Zone', upi: 'respawnzone@okicici' });
+  assert.equal((bankCheck({ upi: 'venue@s2b' }, 'upi') as { to: string }).to, 'UPI · s2b'); // handles with digits
+  assert.deepEqual([bankCheck({ upi: 'respawnzone' }, 'upi').why, bankCheck({ upi: 'respawnzone' }, 'upi').ok], [null, false]); // no @ yet
+  assert.equal(bankCheck({ upi: 'respawnzone@' }, 'upi').why, 'A UPI ID reads like name@bank.');
+  assert.deepEqual([bankCheck({ ...f, holder: 'R' }, 'upi').why, bankCheck({ ...f, holder: 'R' }, 'upi').ok], ['Add the name the bank has.', false]);
+});
+
+test('a payout ask: all that’s ready, or a part to the paisa, never more; what stays ready adds back to it', () => {
+  assert.deepEqual(payoutAsk(1824000, null), { amount: 1824000, ok: true, left: 0 });
+  assert.deepEqual(payoutAsk(1824000, prefill(1824000)), { amount: 1824000, ok: true, left: 0 }); // Change starts at all of it
+  assert.deepEqual(payoutAsk(1824000, '12,000.50'), { amount: 1200050, ok: true, left: 623950 });
+  assert.deepEqual(payoutAsk(1824000, '18,240.01'), { amount: 1824001, ok: false, left: 0 });
+  assert.deepEqual(payoutAsk(1824000, '0'), { amount: 0, ok: false, left: 1824000 });
+  assert.deepEqual(payoutAsk(1824000, '12.345'), { amount: 0, ok: false, left: 1824000 });
+  assert.deepEqual(payoutAsk(0, null), { amount: 0, ok: false, left: 0 });
+  for (const t of ['1', '99.99', '1,00,000.10', '1000.29', '18240'])
+    for (const available of [1824000, 10000000]) {
+      const a = payoutAsk(available, t);
+      if (a.ok) assert.equal(a.amount + a.left, available, t);
+    }
+  assert.equal(payoutAsk(10000000, '1000.29').amount, 100029); // no float drift
+});
 
 test('money reads ₹0, ₹11,063 or ₹49.50; plans read 3% + 2% or 5% + 0%', () => {
   assert.deepEqual([rupees(0), rupees(1106300), rupees(4950)], ['₹0', '₹11,063', '₹49.50']);
@@ -85,4 +115,120 @@ test("the account's body for the API: spaces out, the IFSC in capitals; a UPI ID
   assert.deepEqual(bankBody({ holder: ' Riya Kapoor ', account: '1234 5678 9012', ifsc: 'hdfc 0001234' }), { holder: 'Riya Kapoor', account: '123456789012', ifsc: 'HDFC0001234' });
   assert.deepEqual(bankBody({ upi: ' riya@okhdfc ' }), { upi: 'riya@okhdfc' });
   assert.deepEqual(bankBody({ holder: 'Riya', upi: 'riya@okhdfc' }), { holder: 'Riya', upi: 'riya@okhdfc' });
+});
+
+test('Change starts at all that’s ready in plain rupees, and it reads back to the paisa', () => {
+  assert.deepEqual([1824000, 1824050, 1824001, 5, 0].map(prefill), ['18240', '18240.5', '18240.01', '0.05', '0']);
+  for (let p = 1; p <= 300000; p++) if (payoutAsk(p, prefill(p)).amount !== p) assert.fail(`${p} → ${prefill(p)}`);
+  for (const p of [999999999, 1234567890123, 2 ** 40 + 7, 9e14 + 99]) assert.equal(payoutAsk(p, prefill(p)).amount, p, prefill(p));
+});
+
+// The payout sheet on Wed 23 Dec 2026, 11:30 AM India: Respawn's ₹18,240 of slot money to ICICI ••5678, agreement signed.
+const NOW = Date.parse('2026-12-23T06:00:00Z');
+const account = (state: AccountState, until: string | null = null): PayoutAccount => ({ kind: 'bank', bankName: 'ICICI Bank', last4: '5678', holder: 'Respawn Zone', state, reason: null, until });
+const slots = (o: Partial<NonNullable<HostMoney['venue']>> = {}): HostMoney['venue'] => ({
+  hostId: 'h1', hostName: 'Respawn Zone', bookings: 12, salesPaise: 1900000, commissionPaise: 38000, includedPaise: 0, refundedPaise: 38000, earningsPaise: 1824000,
+  paidOutPaise: 0, requestedPaise: 0, waitingPaise: 0, opensAt: null, availablePaise: 1824000, nextAskAt: null, days: [], cash: { from: '2026-12-21T00:00:00+05:30', walkIns: 0, totalPaise: 0 }, ...o,
+});
+const gig = (o: Partial<HostEventMoney> = {}): HostEventMoney => ({
+  eventId: 'e1', eventTitle: 'Open mic night', hostId: 'h1', hostName: 'Respawn Zone', salesPaise: 1000000, commissionPaise: 0, includedPaise: 0, refundedPaise: 0,
+  earningsPaise: 1000000, paidOutPaise: 0, requestedPaise: 0, availablePaise: 1000000, endsAt: '2026-12-18T18:00:00Z', opensAt: '2026-12-21T18:00:00Z', ...o,
+});
+const money = (o: Partial<HostMoney> = {}): HostMoney => ({ plan: '3+2', feeIncluded: false, account: null, events: [], readyPaise: null, venue: slots(), payouts: [], ...o });
+const deal = (o: Partial<HostAgreement> = {}): HostAgreement => ({ current: true, owner: true, version: 1, signed: { version: 1, signedAt: '2026-12-20T06:00:00Z' }, paper: null, ...o });
+const view = (o: Partial<Parameters<typeof payoutView>[0]> = {}) =>
+  payoutView({ m: money(), account: account('verified'), deal: deal(), unsigned: false, typed: null, sent: null, armed: false, busy: false, said: null, now: NOW, ...o });
+
+test('a payout: all that’s ready to a verified account, the next ask a week on, and the button sends what it shows', () => {
+  const v = view();
+  assert.deepEqual([v.title, v.big, v.under, v.says, v.change, v.wait], ['Request a payout', '₹18,240', 'All that’s ready', null, true, false]);
+  assert.deepEqual(v.rows, [{ label: 'To', value: 'ICICI Bank ••5678' }, { label: 'Next ask', value: 'From Wed 30 Dec' }]);
+  assert.deepEqual([v.ask.amount, v.label, v.disabled], [1824000, 'Request ₹18,240', false]);
+  assert.equal(view({ armed: true }).label, 'Request ₹18,240? Tap again');
+  assert.deepEqual([view({ busy: true }).label, view({ busy: true }).disabled], ['Sending…', true]);
+});
+
+test('a part with Change: what stays ready, and a line instead of a dead button', () => {
+  const v = view({ typed: '12000.50' });
+  assert.deepEqual([v.changing, v.ask.amount, v.label, v.disabled, v.says], [true, 1200050, 'Request ₹12,000.50', false, null]);
+  assert.deepEqual(v.rows[1], { label: 'Stays ready', value: '₹6,239.50' });
+  for (const typed of ['', 'abc', '1000,50', '0', '12.345'])
+    assert.deepEqual([view({ typed }).says, view({ typed }).disabled, view({ typed }).label], [{ text: 'Type an amount, like 12000.50', amber: false }, true, 'Request'], typed);
+  assert.deepEqual([view({ typed: '18240.01' }).says, view({ typed: '18240.01' }).disabled], [{ text: 'Ask for up to ₹18,240.', amber: false }, true]);
+  assert.equal(view({ typed: '18240' }).rows.some((r) => r.label === 'Stays ready'), false); // all of it: nothing stays
+});
+
+test('while the account waits, Request is off and the rows say which', () => {
+  const checking = view({ account: account('checking', '2026-12-26T06:00:00Z') });
+  assert.deepEqual([checking.wait, checking.disabled, checking.change], [true, true, false]);
+  assert.deepEqual(checking.rows, [
+    { label: 'Host agreement', value: 'Signed 20 Dec' },
+    { label: 'Bank account', value: 'ICICI Bank ••5678', note: 'Checking, by Sat 26 Dec' },
+  ]);
+  assert.deepEqual(checking.says, { text: 'You can ask once your bank is checked.', amber: false });
+  assert.equal(checking.replace, false);
+  const rejected = view({ account: account('rejected') });
+  assert.deepEqual([rejected.says?.text, rejected.rows[1]?.note, rejected.replace], ['Orbit pays once your bank account is verified.', 'Not verified', true]);
+  assert.equal(view({ account: account('rejected'), said: { text: 'Something else.', amber: false } }).replace, false); // an answer is over it
+});
+
+test('while the agreement waits: Sign for the owner, Read for an Admin, and Request off', () => {
+  const own = view({ deal: deal({ current: false, signed: null }) });
+  assert.deepEqual([own.wait, own.disabled, own.rows[0]], [true, true, { label: 'Host agreement', value: null, sign: 'Sign' }]);
+  assert.equal(own.says?.text, 'Orbit pays once you sign.');
+  const admin = view({ deal: deal({ current: false, owner: false }), account: account('checking') });
+  assert.deepEqual([admin.rows[0]?.sign, admin.rows[1]?.note, admin.says?.text], ['Read', 'Checking', 'Orbit pays once the owner signs and your bank is checked.']);
+  const told = view({ unsigned: true }); // the API said agreementNeeded, the read before it said current
+  assert.deepEqual([told.wait, told.rows[0]?.sign], [true, 'Sign']);
+  assert.equal(view({ deal: null, unsigned: true }).says?.text, 'Orbit pays once the agreement is signed.'); // the agreement didn't load
+});
+
+test('the Money tab’s limits: a venue once a week, an event not while an ask is open; an unlisted event has nothing', () => {
+  const week = view({ m: money({ venue: slots({ nextAskAt: '2026-12-29T18:30:00Z' }) }) });
+  assert.deepEqual([week.says, week.disabled, week.change], [{ text: 'Next ask from Wed 30 Dec.', amber: false }, true, false]);
+  assert.deepEqual(week.rows, [{ label: 'To', value: 'ICICI Bank ••5678' }]); // said once, in the line
+  const ev = view({ m: money({ venue: null, events: [gig()] }), eventId: 'e1' });
+  assert.deepEqual([ev.ask.amount, ev.disabled, ev.says], [1000000, false, null]);
+  assert.deepEqual(ev.rows, [{ label: 'Event', value: 'Open mic night', words: true }, { label: 'To', value: 'ICICI Bank ••5678' }]);
+  const open = view({ m: money({ venue: null, events: [gig({ requestedPaise: 500000, availablePaise: 500000 })] }), eventId: 'e1' });
+  assert.deepEqual([open.says, open.disabled, open.change], [{ text: 'An ask for this event is on its way.', amber: false }, true, false]);
+  const gone = view({ eventId: 'e9' }); // not the venue's slot money
+  assert.deepEqual([gone.available, gone.ask.amount, gone.says?.text, gone.label, gone.disabled, gone.change], [0, 0, 'Nothing to ask for yet.', 'Request', true, false]);
+  assert.equal(view({ m: money({ venue: slots({ nextAskAt: '2026-12-29T18:30:00Z' }) }), account: account('checking') }).says?.text, 'You can ask once your bank is checked.'); // the wait first
+});
+
+test('asked: the API’s figure, where it goes, and the next ask', () => {
+  const v = view({ sent: 1200050, typed: '12000.50', m: money({ venue: slots({ nextAskAt: '2026-12-29T18:30:00Z' }) }) });
+  assert.deepEqual([v.title, v.big, v.under, v.says, v.changing, v.change], ['Payout asked', '₹12,000.50', 'On its way to ICICI Bank ••5678', null, false, false]);
+  assert.deepEqual(v.rows, [{ label: 'UTR', value: 'In Payouts, once paid' }, { label: 'Next ask', value: 'From Wed 30 Dec' }]);
+});
+
+test('an ask with no answer: sent if the money read again has it for this pot, else the sheet can’t tell', () => {
+  const po = (id: string, eventId: string | null, amountPaise: number, status: PayoutStatus = 'requested'): HostPayout => ({
+    id, eventId, eventTitle: null, amountPaise, status, utr: null, reason: null, askedAt: '2026-12-23T06:00:00Z', at: '2026-12-23T06:00:00Z',
+  });
+  const before = ['p1'];
+  assert.equal(landed(before, [po('p2', null, 1824000), po('p1', null, 50000)]), 1824000); // the slot money's new ask
+  assert.equal(landed(before, [po('p2', 'e1', 1000000), po('p1', null, 50000)], 'e1'), 1000000);
+  assert.equal(landed(before, [po('p2', 'e1', 1000000)]), null); // an event's, not the slot money
+  assert.equal(landed(before, [po('p2', null, 1824000)], 'e1'), null);
+  assert.equal(landed(before, [po('p1', null, 1824000)]), null); // there before
+  assert.equal(landed(before, [po('p2', null, 1824000, 'cancelled')]), null);
+  assert.equal(landed(before, null), null); // the read failed too
+  assert.equal(landed(before, [po('p1', null, 1)]), null);
+  const v = view({ said: UNSURE });
+  assert.deepEqual([v.says, v.disabled], [{ text: 'Can’t tell if it went. Check Payouts before asking again.', amber: true }, false]); // never "Try again"; asking again is the Admin's call
+});
+
+test('Sign: a name, 6 digits, and never the code the API just refused until it changes or a new one comes', () => {
+  assert.equal(canSign('Riya Kapoor', '123456', null), true);
+  assert.deepEqual([canSign('R', '123456', null), canSign('Riya Kapoor', '12345', null)], [false, false]);
+  let refused = refusedAfter('wrongCode', '123456', null);
+  assert.deepEqual([refused, canSign('Riya Kapoor', '123456', refused)], ['123456', false]);
+  assert.equal(canSign('Riya Kapoor', '123457', refused), true); // changed
+  assert.equal(canSign('Riya Kapoor', '123456', refused), false); // changed back
+  assert.equal(refusedAfter('codeExpired', '654321', refused), '654321');
+  assert.equal(refusedAfter('tryLater', '654321', refused), '123456'); // not the code's fault: it may go again
+  refused = null; // a new code came
+  assert.equal(canSign('Riya Kapoor', '123456', refused), true);
 });
