@@ -33,7 +33,7 @@ type Step = { at: 'account' } | { at: 'delete' } | { at: 'confirm'; sec: Securit
 
 const DAY = 86_400_000;
 const day = (at: string | number) => new Date(at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
-// Where the fix is: an owner archives from the host's Status card (launch/status.tsx), in whichever host app runs it.
+// Where the fix is: an owner archives from the host's Status row (Event Partner's Host tab, Play Partner's Venue tab).
 const say = (b: Blocker) =>
   b.kind === 'ownsHost'
     ? { label: `Archive ${b.name}, the host you started`, note: 'Its Status card: the Host tab in Orbit Event Partner, the Venue tab in Orbit Play Partner' }

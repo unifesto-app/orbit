@@ -1,0 +1,250 @@
+// Sheets on React Native's Modal, as UserSuspend3, PaymentRefund3 and Slide3 draw them: the page dimmed, a sheet from
+// the foot with a grab bar, its title, and its button at the foot. The reason sheet guards every risky staff write; the
+// picker sheet chooses one from a list. The fields that open a sheet (PickLine, DateLine) live here too.
+import { type ApiError, fromBox, indiaDay, indiaWhen } from '@orbit/contract';
+import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { Figures, layout } from '@orbit/mobile/parts';
+import { color, font } from '@orbit/mobile/theme';
+import { alpha, functional, palette } from '@orbit/tokens';
+import { type ReactNode, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { TextArea, TickLine } from './edit';
+import { Button, Group, Line } from './lines';
+import { boxMoment, momentBox, NOTE_MAX, REASON_MAX, reasonOk } from './lists';
+
+const SHEET = '#1b1a21'; // the boards' sheet, a step up from the Charcoal page
+
+/** A sheet over the dimmed page. A tap on the dim or Back closes it, unless `locked` (a write on its way). */
+export function Sheet({ open, onClose, title, locked = false, children }: { open: boolean; onClose: () => void; title: string; locked?: boolean; children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const close = () => {
+    if (!locked) onClose();
+  };
+  return (
+    <Modal visible={open} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
+      {/* Padding on both: Android is edge to edge (RN 0.88), so the window no longer resizes for the keyboard. */}
+      <KeyboardAvoidingView style={s.fill} behavior="padding">
+        <Pressable style={s.dim} onPress={close} accessibilityRole="button" accessibilityLabel="Close" />
+        <View style={[s.sheet, { paddingBottom: Math.max(34, insets.bottom + 8) }]} accessibilityViewIsModal>
+          <View style={s.grab} />
+          <Text style={s.title} accessibilityRole="header">
+            <Figures>{title}</Figures>
+          </Text>
+          {children}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+/** What a sheet says will happen, under its title: "They can’t sign in or book until it ends." */
+export function SheetLine({ children }: { children: string }) {
+  return (
+    <Text style={s.line}>
+      <Figures>{children}</Figures>
+    </Text>
+  );
+}
+
+/**
+ * The reason a risky write asks for, as Galaxy's Act: the button stays off until the trimmed reason is 3 to 500
+ * characters (lists.ts reasonOk), or, `optional`, up to 1000 with none needed. `children` are the act's own fields above
+ * the reason (Suspend's end chips, Refund's amount); `ready` says they're filled. `onConfirm` gets the trimmed reason
+ * and answers the API's error, or null once the write is made: the sheet then closes and forgets the reason. A refusal
+ * shows as the API worded it and keeps what was typed (closing clears the refusal, not the reason). A screen keys each
+ * ReasonSheet by its target (`key={person.id}`), so one person's reason never shows for the next.
+ */
+export function ReasonSheet({
+  open,
+  onClose,
+  title,
+  line,
+  placeholder,
+  confirm,
+  bad = false,
+  optional = false,
+  ready = true,
+  children,
+  onConfirm,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  line?: string;
+  placeholder: string;
+  confirm: string;
+  bad?: boolean;
+  optional?: boolean;
+  ready?: boolean;
+  children?: ReactNode;
+  onConfirm: (reason: string) => Promise<ApiError | null>;
+}) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const flying = useRef(false); // a write on its way: a second tap before the button turns off sends nothing
+  const go = async () => {
+    if (flying.current) return;
+    flying.current = true;
+    setBusy(true);
+    setError(null);
+    const e = await onConfirm(text.trim()).catch((): ApiError => ({ error: 'server', message: 'Something went wrong. Try again.' }));
+    flying.current = false;
+    setBusy(false);
+    if (e) return setError(e);
+    setText('');
+    onClose();
+  };
+  const close = () => {
+    setError(null);
+    onClose();
+  };
+  return (
+    <Sheet open={open} onClose={close} title={title} locked={busy}>
+      {!!line && <SheetLine>{line}</SheetLine>}
+      {children && <View style={s.fields}>{children}</View>}
+      <View style={s.fields}>
+        <TextArea value={text} onChangeText={setText} placeholder={placeholder} maxLength={optional ? NOTE_MAX : REASON_MAX} editable={!busy} minHeight={104} maxHeight={160} />
+      </View>
+      {error && (
+        <Text style={s.error} accessibilityRole="alert">
+          {error.message}
+        </Text>
+      )}
+      <View style={s.foot}>
+        <Button label={confirm} bad={bad} onPress={go} disabled={!ready || !reasonOk(text, optional)} busy={busy} />
+      </View>
+    </Sheet>
+  );
+}
+
+export type Option = { key: string; label: string };
+
+/** Choose one from a list: tick lines, the chosen one ticked; a tap picks and closes. */
+export function PickerSheet({ open, onClose, title, options, value, onPick }: { open: boolean; onClose: () => void; title: string; options: readonly Option[]; value?: string; onPick: (key: string) => void }) {
+  const { height } = useWindowDimensions();
+  return (
+    <Sheet open={open} onClose={onClose} title={title}>
+      <ScrollView style={[s.list, { maxHeight: height * 0.6 }]}>
+        <Group style={s.flush}>
+          {options.map((o) => (
+            <TickLine
+              key={o.key}
+              label={o.label}
+              on={o.key === value}
+              onPress={() => {
+                onPick(o.key);
+                onClose();
+              }}
+            />
+          ))}
+        </Group>
+      </ScrollView>
+    </Sheet>
+  );
+}
+
+/** A Group line that opens a PickerSheet: its label, the chosen option's words and a ›. */
+export function PickLine({ label, title = label, options, value, onPick, empty = 'Choose' }: { label: string; title?: string; options: readonly Option[]; value?: string; onPick: (key: string) => void; empty?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Line label={label} value={options.find((o) => o.key === value)?.label ?? empty} onPress={() => setOpen(true)} />
+      <PickerSheet open={open} onClose={() => setOpen(false)} title={title} options={options} value={value} onPick={onPick} />
+    </>
+  );
+}
+
+const INDIA = 'Asia/Kolkata';
+
+/**
+ * A Group line for a date, or a date and time, in India's time whatever the phone's zone. `value` is India's box text,
+ * "2026-12-09T18:30" ("2026-12-09" with `day`), "" for none; send fromBox(value) (contract's ist.ts) to the API. iOS
+ * opens a sheet with the wheels and Done; Android its own dialogs, the day then the time. `clearable`: a Clear button
+ * (Android: the dialog's neutral button) sets it back to none, for an optional date (an end that may be open).
+ */
+export function DateLine({
+  label,
+  value,
+  onChange,
+  day = false,
+  empty = 'Not set',
+  clearable = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (box: string) => void;
+  day?: boolean;
+  empty?: string;
+  clearable?: boolean;
+}) {
+  const [draft, setDraft] = useState<Date | null>(null);
+  const shown = value ? (day ? indiaDay(fromBox(`${value}T00:00`)!) : indiaWhen(fromBox(value)!)) : empty;
+  const open = () => {
+    const at = boxMoment(value);
+    if (Platform.OS === 'ios') return setDraft(at);
+    DateTimePickerAndroid.open({
+      value: at,
+      mode: 'date',
+      timeZoneName: INDIA,
+      ...(clearable && { neutralButton: { label: 'Clear' }, onNeutralButtonPress: () => onChange('') }),
+      onValueChange: (_, d) =>
+        day
+          ? onChange(momentBox(d, true))
+          : DateTimePickerAndroid.open({ value: d, mode: 'time', timeZoneName: INDIA, onValueChange: (__, t) => onChange(momentBox(t, false)) }),
+    });
+  };
+  return (
+    <>
+      <Line label={label} value={shown} onPress={open} />
+      <Sheet open={!!draft} onClose={() => setDraft(null)} title={label}>
+        {draft && (
+          <DateTimePicker
+            value={draft}
+            mode={day ? 'date' : 'datetime'}
+            display="spinner"
+            timeZoneName={INDIA}
+            themeVariant="dark"
+            textColor={color.text}
+            onValueChange={(_, d) => setDraft(d)}
+          />
+        )}
+        <View style={s.foot}>
+          {clearable && (
+            <Button
+              label="Clear"
+              dark
+              onPress={() => {
+                onChange('');
+                setDraft(null);
+              }}
+            />
+          )}
+          <Button
+            label="Done"
+            onPress={() => {
+              if (draft) onChange(momentBox(draft, day));
+              setDraft(null);
+            }}
+          />
+        </View>
+      </Sheet>
+    </>
+  );
+}
+
+const s = StyleSheet.create({
+  fill: { flex: 1, justifyContent: 'flex-end' },
+  dim: { ...StyleSheet.absoluteFill, backgroundColor: alpha(palette.shade, 0.72) },
+  sheet: { paddingTop: 12, paddingHorizontal: layout.side, borderTopLeftRadius: 33, borderTopRightRadius: 33, borderCurve: 'continuous', borderTopWidth: 1, borderColor: alpha(palette.stone, 0.16), backgroundColor: SHEET },
+  grab: { width: 36, height: 5, borderRadius: 3, marginBottom: 20, alignSelf: 'center', backgroundColor: alpha(palette.stone, 0.24) },
+  title: { fontFamily: font.title, fontSize: 20, lineHeight: 26, color: color.text },
+  line: { marginTop: 8, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  fields: { marginTop: 20, gap: 8 },
+  error: { marginTop: 12, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: functional.amber },
+  foot: { marginTop: layout.block, flexDirection: 'row', gap: 8 },
+  list: { marginTop: 16 },
+  flush: { marginHorizontal: 0 },
+});

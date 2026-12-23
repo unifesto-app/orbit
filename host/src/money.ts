@@ -4,20 +4,27 @@
 // - Each host picks one of two fee plans, from day one with no intro months: 3% from the buyer + 2% commission from the
 //   host, or 5% from the buyer + 0% from the host. With the fee on top Orbit keeps ₹60 on ₹1,200 either way; with it
 //   included a little less (₹58.25 on 3+2, ₹57.14 on 5+0).
-// - Two parts on every paid sale: the plan's buyer fee with no cap, on top of the price, or carved out of it
-//   (price × b ÷ (1 + b)) where staff set the host to include it; and the plan's commission out of the host's sales, on
-//   what's left after an included fee (decision 19). A refund hands the commission back; an included fee stays the
-//   host's cost and the buyer gets the whole price (decision 13). Amounts round half up to the paisa.
+// - Two parts on every paid sale, worked by @orbit/contract's feeTerms, as the API charges them: the plan's buyer fee
+//   with no cap, on top of the price, or carved out of it (price × b ÷ (1 + b)) where staff set the host to include it;
+//   and the plan's commission out of the host's sales, on what's left after an included fee (decision 19). A refund
+//   hands the commission back; an included fee stays the host's cost and the buyer gets the whole price (decision 13).
+//   Amounts round half up to the paisa, in whole paise.
 // - A bank account (holder, 9 to 18 digits and an IFSC, or a UPI ID) starts Checking for 72 hours; staff check it by
 //   hand, with no penny drop.
 // The server works all of this out again, with the plan frozen per sale (GET /hosts/:id/money); these draw forms and
 // check them before they go.
+import { type FeePlan, feeTerms } from '@orbit/contract';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
-/** The two fee plans as shares: what the buyer pays on top, and Orbit's commission from the host. */
-export const PLANS = { '3+2': { buyer: 0.03, host: 0.02 }, '5+0': { buyer: 0.05, host: 0 } } as const;
-export type Plan = keyof typeof PLANS;
+export type Plan = FeePlan;
+/** A plan's two rates in percent, as the contract's fee terms have them: '3+2' → { buyer: 3, host: 2 }. */
+export function rates(plan: Plan) {
+  const t = feeTerms(0, 1, plan, false);
+  return { buyer: t.buyerFeeBps / 100, host: t.commissionBps / 100 };
+}
+/** "3% + 2%". */
+export const planName = (plan: Plan) => `${rates(plan).buyer}% + ${rates(plan).host}%`;
 
 // "₹0", "₹11,063" or "₹49.50": paise only when there are some, and nothing is ever "Free" here.
 // ponytail: @orbit/contract's formatPrice says "Free" for 0; use it once the host apps read the API's shapes.
@@ -26,20 +33,35 @@ const inr = (fraction: number) =>
 const whole = inr(0);
 const withPaise = inr(2);
 export const rupees = (paise: number) => (paise % 100 ? withPaise : whole).format(paise / 100);
-/** A rate as a share, read as a percent: 0.065 → "6.5%", 0.0325 → "3.25%". */
-export const percent = (rate: number) => `${+(rate * 100).toFixed(2)}%`;
 
 /**
  * One sale's two parts on fee `plan`: what the buyer pays, the buyer fee, the part of it the host included (else 0), the
  * commission (on what's left after an included fee), what went back on a refund, and the host's earnings.
  */
 export function twoPart(price: number, plan: Plan, feeIncluded: boolean, refunded = false) {
-  const { buyer, host } = PLANS[plan];
-  const fee = Math.round(feeIncluded ? (price * buyer) / (1 + buyer) : price * buyer);
-  const commission = refunded ? 0 : Math.round((feeIncluded ? price - fee : price) * host);
+  const t = feeTerms(price, 1, plan, feeIncluded);
+  const fee = t.buyerFeePaise;
+  const commission = refunded ? 0 : t.commissionPaise;
   const included = feeIncluded ? fee : 0; // the host's cost even when the price goes back
   const back = refunded ? price : 0;
-  return { buyerPays: feeIncluded ? price : price + fee, fee, included, commission, refunded: back, earnings: price - commission - included - back };
+  return { buyerPays: t.amountPaise, fee, included, commission, refunded: back, earnings: price - commission - included - back };
+}
+
+/**
+ * A price on fee `plan`, as the Fee plan sheet shows it: what players pay and what the host gets, each with its sum in
+ * words ("₹162 + ₹4.86 buyer fee, 3%"; "₹162 − ₹3.24 commission, 2%"), from twoPart.
+ */
+export function onPrice(price: number, plan: Plan, feeIncluded: boolean) {
+  const t = twoPart(price, plan, feeIncluded);
+  const { buyer, host } = rates(plan);
+  const fee = `${rupees(t.fee)} buyer fee`;
+  const cut = `${rupees(t.commission)} commission`;
+  return {
+    pays: t.buyerPays,
+    paysSum: feeIncluded ? `${fee} inside it, ${buyer}%` : `${rupees(price)} + ${fee}, ${buyer}%`,
+    gets: t.earnings,
+    getsSum: feeIncluded ? `${rupees(price)} − ${fee}${t.commission ? ` − ${cut}` : ''}` : t.commission ? `${rupees(price)} − ${cut}, ${host}%` : 'No commission',
+  };
 }
 
 export type Bank = { bank: string; last4: string; holder: string; state: 'checking' | 'verified' | 'rejected'; until?: number } | null;

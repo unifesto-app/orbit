@@ -1,6 +1,6 @@
-// Orbit Station's parts, drawn as the Orbit app draws its own (Today take 1, approved 22 Nov 2026): the page head like
-// the event page's (the venue's logo and name on top, the title, a grey line), frosted pills and circles for buttons,
-// chips, and the short sheet on the glass with its X.
+// Orbit Station's parts, drawn as the Orbit app draws its own (Today take 1, approved 22 Nov 2026): a tab's top (the
+// venue's logo and name, and your circle), frosted pills and circles for buttons, chips, and the short sheet on the glass
+// with its X.
 import { Glass } from '@orbit/mobile/glass';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
 import { color, figures, font, groundAt, space, stoneAt } from '@orbit/mobile/theme';
@@ -14,30 +14,6 @@ import { useSession } from '../session';
 import type { Venue } from './day';
 
 const CARET = require('../../assets/tabs/caret.png');
-
-/** The top of a tab: the venue on top, the title, its line, and your circle (You: your venues and Sign out). */
-export function Head({ venue, title, line }: { venue: Venue; title: string; line: ReactNode }) {
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={[styles.head, { paddingTop: insets.top + 12 }]}>
-      <View style={styles.grow}>
-        <View style={styles.hostline}>
-          <View style={[styles.logo, { backgroundColor: venue.bg }]}>
-            <Text style={[styles.initials, { color: venue.fg }]}>{venue.initials}</Text>
-          </View>
-          <Text style={styles.venue}>{venue.name}</Text>
-        </View>
-        <Text style={styles.title} accessibilityRole="header">
-          {title}
-        </Text>
-        <Text style={styles.line}>{line}</Text>
-      </View>
-      <Pressable onPress={() => router.push('/you')} accessibilityRole="button" accessibilityLabel="You" hitSlop={4} style={styles.me}>
-        <Text style={styles.meText}>A</Text>
-      </Pressable>
-    </View>
-  );
-}
 
 /**
  * The new look's top (Play Partner's boards): the venue's logo and name, with a caret where you can switch venues (not
@@ -186,13 +162,6 @@ export function close() {
 
 export const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
-  head: { paddingHorizontal: 20, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  hostline: { flexDirection: 'row', alignItems: 'center', gap: space.small },
-  logo: { width: 28, height: 28, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-  initials: { fontFamily: font.headline, fontSize: 11 },
-  venue: { fontFamily: font.medium, fontSize: 14, color: color.text },
-  title: { marginTop: 10, fontFamily: font.headline, fontSize: 30, lineHeight: 36, letterSpacing: -0.3, color: color.text },
-  line: { marginTop: 2, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
   top: { paddingHorizontal: 20, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   switcher: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   mark: { width: 32, height: 32, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
@@ -202,8 +171,6 @@ export const styles = StyleSheet.create({
   you: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   face: { width: 38, height: 38, borderRadius: 19, backgroundColor: color.fill, alignItems: 'center', justifyContent: 'center' },
   faceText: { fontFamily: font.headline, fontSize: 16, color: color.text },
-  me: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.fill, alignItems: 'center', justifyContent: 'center' },
-  meText: { fontFamily: font.headline, fontSize: 15, color: color.text },
   pill: { height: 36, paddingHorizontal: 16, borderRadius: 18, justifyContent: 'center', overflow: 'hidden' },
   pillText: { fontFamily: font.title, fontSize: 14, color: color.text },
   wide: { height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

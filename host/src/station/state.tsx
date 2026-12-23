@@ -98,9 +98,11 @@ function useStationState() {
     release: (id: string) => void (desk && send(`claim:${id}`, () => desk.release(id), { lost: 'Couldn’t release it. Try again.' })),
     freeOne: (type: string) => void (desk && send(`free:${type}`, () => desk.freeOne({ stationId: type }), { unsure: true })),
     // The walk-in sheet's: the API places it from the current step and answers the line to show in the sheet (null when
-    // it's in); `gone` says the sheet was closed, so a refusal goes to Today instead.
-    place: (b: { stationId: string; hours: number; count: number; why?: string }, gone: () => boolean): Promise<Sent> =>
-      desk ? send('sheet', () => (b.why ? desk.block({ ...b, why: b.why }) : desk.walkIn(b)), { unsure: true, toToday: gone }) : Promise.resolve({ dropped: true }),
+    // it's in); `gone` says the sheet was closed, so a refusal goes to Today instead. A walk-in carries the cash it showed
+    // (`price`, the API's), so one that changed since is refused with its new amount.
+    place: (b: { stationId: string; hours: number; count: number; why?: string; pricePaise?: number }, gone: () => boolean): Promise<Sent> =>
+      desk ? send('sheet', () => (b.why ? desk.block({ stationId: b.stationId, hours: b.hours, count: b.count, why: b.why }) : desk.walkIn(b)), { unsure: true, toToday: gone }) : Promise.resolve({ dropped: true }),
+    price: (q: { stationId: string; hours: number; count: number }) => desk!.price(q), // only with a seat (the sheet's useLoad key)
     // Venue's, Admins only, read through useVenue(): the venue and its setup (null until it loads or while it isn't set
     // up yet, `load` saying which), and its edits, each answering its line (Said).
     venueTab: real ? { venue: real.venue, setup: real.setup, load: real.load, said: real.said } : { venue, setup: null, load: null, said: null },
@@ -198,7 +200,7 @@ function useLiveVenue(admin: { hostId: string; name: string } | undefined, meId:
       return send(putFor(now.v, f));
     },
     saveKind: async (t: StationType, tile: 'gaming' | 'sports'): Said => {
-      const b = kindBody(t, shown.venue.types.some((x) => x.id === t.id), tile);
+      const b = kindBody(t, [...shown.venue.types, ...(shown.setup?.archived ?? [])], tile);
       if ('edit' in b) {
         const ok = EditStation.safeParse(b.edit);
         return ok.success ? venueSaid(await to.editStation(t.id, ok.data)) : fieldWhy(ok.error);
