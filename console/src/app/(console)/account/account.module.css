@@ -1,37 +1,255 @@
-/* Account.dc.html's "This account": Sign out as the glass button, its grey line under it. */
-.block {
+/* Console Account (WEB23), from Account.dc.html and AccountDelete.dc.html (Take 9). Colours are --orbit-* only; the glass
+   pills, the columns and the h2 are Home's (home.module.css). */
+
+.section {
+  display: flex;
+  flex-direction: column;
+}
+
+.h2 {
+  margin-bottom: 8px;
+}
+
+.text {
+  flex-grow: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.note {
+  margin-top: 8px;
+}
+
+.warn {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--orbit-warn);
+}
+
+/* ── The head ── */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.avatar {
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  border-radius: 32px;
+  background: var(--orbit-fill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-family-heading);
+  font-weight: 700;
+  font-size: 22px;
+}
+
+.me {
+  font-family: var(--font-family-heading);
+  font-weight: 700;
+  font-size: 22px;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+}
+
+/* ── Ways in ── */
+.way {
+  padding: 10px 0;
+  border-top: 1px solid var(--orbit-hairline);
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.value {
+  min-width: 0;
+  color: var(--orbit-text-2);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* ── Your hosts ── */
+.hostRow {
+  padding: 10px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.host {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mark {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: var(--orbit-accent);
+  color: var(--orbit-on-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 17px;
+}
+
+.name {
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.after {
+  margin-top: 4px;
+}
+
+/* ── Delete your account? ── */
+.delete {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.deleteHead {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.blockers {
+  list-style: none;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.h2 {
-  margin-bottom: 8px;
-  color: var(--orbit-text);
-  font-size: 18px;
-  line-height: 24px;
+.blocker {
+  display: flex;
+  flex-direction: column;
 }
 
-.glass {
-  align-self: flex-start;
-  height: 40px;
-  padding: 0 18px;
-  border: 1px solid var(--orbit-glass-border);
-  border-radius: 20px;
-  background: var(--orbit-glass-background);
-  box-shadow: var(--orbit-glass-highlight);
-  color: var(--orbit-glass-label);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
+.blockerText {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
 }
 
-.glass:disabled {
-  cursor: default;
+.amber {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  background: var(--orbit-amber);
 }
 
-.line {
+.blockerLink {
+  padding: 2px 0 0 16px;
   font-size: 13px;
   line-height: 18px;
   color: var(--orbit-text-2);
+}
+
+.lists {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+}
+
+.list ul {
+  list-style: none;
+}
+
+.listTitle {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.listItem {
+  padding: 5px 0;
+  color: var(--orbit-text-2);
+}
+
+/* Off (blocked) or busy: every pill in the section and Keep my account. */
+.delete [aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ── This account ── */
+.aside {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.start {
+  align-self: flex-start;
+}
+
+/* Two classes, so it wins over Home's .btn whatever order the sheets load in. */
+.aside .danger {
+  margin-top: 24px;
+  color: var(--orbit-love);
+}
+
+.aside .danger:hover {
+  color: var(--orbit-love);
+}
+
+/* Yes, delete it. */
+.step .danger,
+.step .danger:hover {
+  color: var(--orbit-love);
+}
+
+/* Phones (shell.module.css): the three lists one under another. */
+@media (max-width: 600px) {
+  .lists {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Delete account's steps: the code, then the question (written apart: auth). */
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 420px;
+}
+
+.stepHead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Delete account while a step's request is out. */
+.aside [aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
 }
