@@ -1,24 +1,24 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { Figs } from "../../figs";
 import home from "../../home.module.css";
 import t from "../../today.module.css";
 import { copyEvent, makeDraft } from "../actions";
 import ev from "../[id]/event.module.css";
 import styles from "../[id]/edit/edit.module.css";
-import { tryIt } from "../[id]/edit/try";
+import { tryIt, useWrite } from "../[id]/edit/try";
 
 // The draft from its name alone. Done: the action goes on to its Edit. A second click while it goes makes nothing.
 export function NewForm({ host }: { host: string }) {
   const [title, setTitle] = useState("");
   const [said, setSaid] = useState<string | null>(null);
-  const [busy, start] = useTransition();
+  const { busy, run } = useWrite();
   const fid = useId();
   const named = title.trim().length > 0;
   const make = () => {
-    if (!named || busy) return;
-    start(async () => {
+    if (!named) return;
+    run(async () => {
       setSaid(null);
       const r = await tryIt(() => makeDraft(host, title));
       if (!r.ok) setSaid(r.message);
@@ -56,12 +56,12 @@ export function NewForm({ host }: { host: string }) {
 // Or copy one: the page, pictures, tickets and acts, without a date. Each row goes on to the copy's Edit.
 export function CopyRows({ host, rows }: { host: string; rows: { id: string; title: string; when: string }[] }) {
   const [said, setSaid] = useState<string | null>(null);
-  const [busy, start] = useTransition();
+  const { busy, run } = useWrite();
   const [going, setGoing] = useState<string | null>(null);
   const copy = (id: string) => {
     if (busy) return;
-    setGoing(id);
-    start(async () => {
+    run(async () => {
+      setGoing(id);
       setSaid(null);
       const r = await tryIt(() => copyEvent(host, id));
       if (!r.ok) setSaid(r.message);
