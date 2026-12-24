@@ -1,13 +1,14 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes, sign as nodeSign } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { sign } from "hono/jwt";
 import { createApp } from "../app.ts";
 import { testApp } from "../testkit.ts";
 import { identities, passkeys, sessions, users } from "../db/schema.ts";
 import { runDeletions } from "./deletion.ts";
-import type { WaysConfig } from "./ways.ts";
+import { ANDROID_ORIGIN, defaultWays, type WaysConfig } from "./ways.ts";
 
 // ---- doubles: Apple's and Google's signing key, and their endpoints
 const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -26,7 +27,7 @@ const stub = (async (url: string | URL | Request) => {
   if (u === "https://oauth2.googleapis.com/token") return Response.json({ id_token: googleToken });
   return new Response("no", { status: 404 });
 }) as typeof fetch;
-const waysCfg: WaysConfig = { passkey: { rpId: "heyorbit.in", origins: ["https://heyorbit.in"] }, apple: { audiences: ["in.heyorbit.app"] }, google: GOOGLE, fetch: stub };
+const waysCfg: WaysConfig = { passkey: defaultWays.passkey, apple: { audiences: ["in.heyorbit.app"] }, google: GOOGLE, fetch: stub };
 
 // ---- double: a software passkey (ES256, "none" attestation)
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest();
@@ -204,6 +205,27 @@ test("passkey: add needs fresh, lists with device name, rename, sign in, replay,
   assert.equal((await as(a.access)("DELETE", `/me/passkeys/${r.body.id}`)).status, 204);
   assert.equal(passkeyNotices(`+91${a.p}`, "removed").length, 1);
   assert.equal((await security(a.access)).passkeys.length, 0);
+});
+
+test("passkey on Android: made and used from the app signed by Play's key, never another app's; the site names that key", async () => {
+  const a = await join();
+  const k = authenticator();
+  const o = await as(a.access)("POST", "/me/passkeys/options");
+  const made = await as(a.access)("POST", "/me/passkeys", { challenge: o.body.challenge, credential: k.create(o.body.challenge, ANDROID_ORIGIN) });
+  assert.equal(made.status, 201);
+  const ok = await t.call("POST", "/auth/passkey", { ...(await passkeyProof(k, ANDROID_ORIGIN)), device });
+  assert.equal(ok.body.step, "signedIn");
+  assert.equal(ok.body.me.id, a.me.id);
+  const other = `android:apk-key-hash:${b64(sha("another app's key"))}`;
+  assert.equal((await t.call("POST", "/auth/passkey", { ...(await passkeyProof(k, other)), device })).status, 400);
+
+  // Android asks heyorbit.in first: the same key, for both links and passkeys.
+  const caddy = readFileSync(new URL("../../../deploy/Caddyfile", import.meta.url), "utf8");
+  const [link] = JSON.parse(/respond `(\[\{"relation".*?\])` 200/.exec(caddy)![1]!);
+  assert.deepEqual(link.relation, ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"]);
+  assert.equal(link.target.package_name, "in.heyorbit.app");
+  const prints = link.target.sha256_cert_fingerprints.map((p: string) => `android:apk-key-hash:${Buffer.from(p.replaceAll(":", ""), "hex").toString("base64url")}`);
+  assert.deepEqual(prints, [ANDROID_ORIGIN]);
 });
 
 // ---- 2. the hold
