@@ -1,0 +1,401 @@
+/* A venue's Today (WEB25), from VenueToday.dc.html; Venue (venue/) uses its pills, fields and choices too. Colours are
+   --orbit-* only; amber is --orbit-warn. The glass, the h2 and the small lines are Home's (home.module.css). */
+
+/* ── Pills and round buttons, 44 tall ── */
+.go {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+}
+
+.round {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 22px;
+  justify-content: center;
+  font-family: var(--font-family-base);
+  font-weight: 400;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.round:disabled,
+.go:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.start {
+  align-self: flex-start;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Header ── */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.line {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin-left: 4px;
+  color: var(--orbit-text-2);
+}
+
+.search {
+  width: 320px;
+  max-width: 100%;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 22px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--orbit-text-2);
+}
+
+.search:focus-within {
+  border-color: var(--orbit-accent);
+}
+
+.search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  outline: none;
+  color: var(--orbit-text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.search input::placeholder {
+  color: var(--orbit-text-2);
+}
+
+/* ── The nudge ── */
+.nudge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.amber {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  background: var(--orbit-warn);
+}
+
+.nudgeText {
+  flex: 1 1 420px;
+  min-width: 0;
+}
+
+.nudgeTitle {
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.none {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ── The day and Next up ── */
+.cols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 40px 56px;
+  align-items: flex-start;
+}
+
+.day {
+  flex: 2 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.next {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dayHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--orbit-text-2);
+}
+
+.key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border-radius: 4px;
+}
+
+.swatch[data-k="booked"],
+.cell[data-k="booked"] {
+  background: var(--orbit-accent);
+}
+
+.swatch[data-k="walkin"],
+.cell[data-k="walkin"] {
+  background: var(--orbit-stone);
+}
+
+.swatch[data-k="block"],
+.cell[data-k="block"] {
+  border: 1px solid rgb(var(--orbit-stone-rgb) / 0.4);
+  background: repeating-linear-gradient(135deg, rgb(var(--orbit-stone-rgb) / 0.4) 0 2px, transparent 2px 5px);
+}
+
+.swatch[data-k="free"],
+.cell[data-k="free"] {
+  background: rgb(var(--orbit-stone-rgb) / 0.1);
+}
+
+/* The day's one card a kind: nothing carded inside it. */
+.card {
+  padding: 20px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 39px;
+  corner-shape: squircle;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.kindHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.kindName {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.who {
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.n {
+  min-width: 20px;
+  text-align: center;
+}
+
+.barWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bar {
+  position: relative;
+  display: grid;
+}
+
+.col {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.col[data-past] {
+  opacity: 0.45;
+}
+
+.cell {
+  flex: 1 1 0;
+  min-height: 2px;
+  box-sizing: border-box;
+  border-radius: 3px;
+}
+
+.nowLine {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--orbit-warn);
+}
+
+.axis {
+  position: relative;
+  height: 16px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--orbit-text-2);
+}
+
+.tick {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+
+/* + and Block's open row, inside the card and not carded. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fieldRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.label {
+  min-width: 88px;
+  font-weight: 600;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.choice {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  border: 1px solid var(--orbit-glass-border);
+  background: rgb(var(--orbit-charcoal-rgb) / 0.6);
+  box-shadow: var(--orbit-glass-highlight);
+  color: var(--orbit-text);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.choice[aria-checked="true"] {
+  border-color: var(--orbit-text);
+  background: var(--orbit-border);
+  font-weight: 600;
+}
+
+/* ── Next up rows ── */
+.row {
+  min-height: 64px;
+  padding: 8px 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rowText {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.state {
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  border-radius: 4px;
+  border: 2px solid transparent;
+}
+
+.dot[data-dot="in"] {
+  background: var(--orbit-accent);
+  border-color: var(--orbit-accent);
+}
+
+.dot[data-dot="soon"] {
+  border-color: var(--orbit-accent);
+}
+
+.dot[data-dot="late"] {
+  background: var(--orbit-warn);
+  border-color: var(--orbit-warn);
+}
+
+.dot[data-dot="gone"] {
+  background: rgb(var(--orbit-stone-rgb) / 0.4);
+}
+
+/* Phones (shell.module.css): Next up above the day, the card's padding in. */
+@media (max-width: 600px) {
+  .next {
+    order: -1;
+  }
+
+  .card {
+    padding: 16px;
+  }
+
+  .search {
+    width: 100%;
+  }
+}
