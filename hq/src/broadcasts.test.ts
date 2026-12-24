@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { Broadcast } from '@orbit/contract';
+import type { Broadcast, Staff } from '@orbit/contract';
 
-import { BLANK, broadcastActs, broadcastLines, broadcastPath, broadcastRow, canSave, countBody, type Counted, countFor, type Draft, preview, saveBody, segmentKey } from './broadcasts.ts';
+import { audienceLine, BLANK, broadcastActs, MAYBE_SAVED, saveFailed, broadcastLines, broadcastPath, broadcastRow, canSave, countBody, type Counted, countFor, type Draft, preview, saveBody, segmentKey } from './broadcasts.ts';
 import { boxMoment, momentBox } from './lists.ts';
-import { target } from './routes.ts';
+import { allowed, target } from './routes.ts';
 
 const HOST = '6f1c2b1e-1d2a-4c3b-9e8f-0a1b2c3d4e5f';
+const staff = (pages: string[]) => ({ owner: false, pages, features: [], confirmed: true }) as unknown as Staff;
+const notif = staff(['notifications']);
+const restore = (zone: string | undefined) => {
+  if (zone === undefined) delete process.env.TZ;
+  else process.env.TZ = zone;
+};
 const draft = (x: Partial<Draft> = {}): Draft => ({ ...BLANK, title: 'Pay by UPI is back', text: 'UPI works again.', ...x });
 const counted = (d: Draft, n = 1880): Counted => ({ key: segmentKey(d), n });
 
@@ -24,6 +30,10 @@ test('Save stays off until the audience is counted, and goes off again when the 
   const hc = counted(h, 12);
   assert.equal(canSave(h, hc), true);
   assert.equal(canSave({ ...h, hostId: `${HOST}0` }, hc), false);
+  const e = draft({ by: 'event', eventId: HOST });
+  const ec = counted(e, 40);
+  assert.equal(canSave(e, ec), true);
+  assert.equal(canSave({ ...e, eventId: HOST.replace('6f', '7f') }, ec), false);
   // A city kept from before doesn't count for another kind: Everyone counted stays counted when only the city box moves.
   const all = draft();
   assert.equal(canSave({ ...all, city: 'Pune' }, counted(all)), true);
@@ -59,7 +69,7 @@ test('the save body is Galaxy’s; a later time carries +05:30 whatever the phon
       assert.equal(body.type, 'notice');
     }
   } finally {
-    process.env.TZ = zone;
+    restore(zone);
   }
 });
 
@@ -109,14 +119,14 @@ test('rows and lines as the boards draw them, in India time', () => {
     });
     assert.deepEqual(broadcastRow(b({ type: 'news', status: 'cancelled', segment: { hostId: HOST } })).sub, 'News · host followers');
     assert.deepEqual(broadcastRow(b({ status: 'cancelled' })).tag, { text: 'Cancelled', tone: 'bad' });
-    assert.deepEqual(broadcastLines(b()), [
+    assert.deepEqual(broadcastLines(b(), notif), [
       { label: 'Audience', value: 'Hyderabad' },
       { label: 'People', value: '1,880', figure: true },
       { label: 'Channels', value: 'Push' },
       { label: 'When', value: 'Once confirmed' },
       { label: 'Written by', value: 'Karthik M. · Thu 24 Dec · 10:05 AM' },
     ]);
-    const done = broadcastLines(b({ status: 'cancelled', confirmer: { id: 'c', name: 'Asha' }, sent: 900, failed: 3, reason: 'Wrong city', channels: [] }));
+    const done = broadcastLines(b({ status: 'cancelled', confirmer: { id: 'c', name: 'Asha' }, sent: 900, failed: 3, reason: 'Wrong city', channels: [] }), notif);
     assert.deepEqual(done.slice(2, 3), [{ label: 'Channels', value: 'Inbox only' }]);
     assert.deepEqual(done.slice(5), [
       { label: 'Confirmed by', value: 'Asha' },
@@ -124,9 +134,35 @@ test('rows and lines as the boards draw them, in India time', () => {
       { label: 'Failed', value: '3', figure: true },
       { label: 'Why cancelled', value: 'Wrong city' },
     ]);
-    assert.deepEqual(broadcastLines(b({ status: 'sent', autoSent: true })).at(-2), { label: 'Confirmed by', value: 'Sent after the 24 h wait' });
+    assert.deepEqual(broadcastLines(b({ status: 'sent', autoSent: true }), notif).at(-2), { label: 'Confirmed by', value: 'Sent after the 24 h wait' });
   } finally {
-    process.env.TZ = zone;
+    restore(zone);
+  }
+});
+
+test('the Audience line opens the host or event when this person may; else the id shows', () => {
+  const both = staff(['notifications', 'hosts', 'events']);
+  assert.deepEqual(audienceLine({ hostId: HOST }, both), { label: 'Audience', value: 'Host followers', open: `/hosts/${HOST}` });
+  assert.deepEqual(audienceLine({ eventId: HOST }, both), { label: 'Audience', value: 'Event guests', open: `/events/${HOST}` });
+  assert.deepEqual(audienceLine({ hostId: HOST }, notif), { label: 'Audience', value: `Followers of host ${HOST}` });
+  assert.deepEqual(audienceLine({ eventId: HOST }, notif), { label: 'Audience', value: `Guests of event ${HOST}` });
+  assert.deepEqual(audienceLine({ city: 'Pune' }, both), { label: 'Audience', value: 'Pune' });
+  assert.deepEqual(audienceLine({ all: true }, null), { label: 'Audience', value: 'Everyone' });
+});
+
+test('a Save with no answer or a server error may have landed: say so before a second Save', () => {
+  assert.equal(saveFailed(0), MAYBE_SAVED);
+  assert.equal(saveFailed(500), MAYBE_SAVED);
+  assert.equal(saveFailed(502), MAYBE_SAVED);
+  assert.equal(saveFailed(400), null);
+  assert.equal(saveFailed(403), null);
+});
+
+test('the three pages are Notifications’; a holder of Users alone opens none of them', () => {
+  const users = staff(['users']);
+  for (const path of ['/notifications/broadcasts', '/notifications/broadcasts/new', `/notifications/broadcasts/${HOST}`]) {
+    assert.equal(allowed(notif, path), true, path);
+    assert.equal(allowed(users, path), false, path);
   }
 });
 

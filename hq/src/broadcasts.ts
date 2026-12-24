@@ -2,10 +2,11 @@
 // app/(in)/(staff)/notify/broadcasts/. Rules, bodies and words are Galaxy's (galaxy/src/app/(console)/notifications/
 // broadcasts/) and the API's (api/src/broadcasts.ts): written as waiting, then a second Notifications holder confirms it
 // (the author only when the API says canConfirm). The audience is counted for the segment as it stands before Save is on.
-import { type Broadcast, type BroadcastChannel, type BroadcastSegment, BROADCAST_STATUS_WORDS, BROADCAST_TYPE_WORDS, type BroadcastType, CHANNEL_WORDS, fromBox } from '@orbit/contract';
+import { type Broadcast, type BroadcastChannel, type BroadcastSegment, BROADCAST_STATUS_WORDS, BROADCAST_TYPE_WORDS, type BroadcastType, CHANNEL_WORDS, fromBox, type Staff } from '@orbit/contract';
 import { whole } from '@orbit/mobile/format';
 
 import { when } from './format.ts';
+import { allowed } from './routes.ts';
 import { BROADCAST_TONES, type Tone } from './status.ts';
 
 export const BASE = '/galaxy/notifications/broadcasts';
@@ -67,6 +68,11 @@ export const saveBody = (d: Draft) => {
   };
 };
 
+/** A save with no answer (status 0) or a server error may have landed; the API has no idempotency key, so a second
+ * Save could make two. Null for a plain refusal, whose own message shows. */
+export const MAYBE_SAVED = 'It may have been saved. Pull Broadcasts to check before saving again.';
+export const saveFailed = (status: number) => (status === 0 || status >= 500 ? MAYBE_SAVED : null);
+
 /** "1,880 people", "1 person". */
 export const people = (n: number) => `${whole(n)} ${n === 1 ? 'person' : 'people'}`;
 
@@ -94,10 +100,18 @@ export const broadcastRow = (b: Broadcast) => ({
   tag: statusTag(b),
 });
 
+/** Broadcast3's Audience line: a host's followers or an event's guests open that host or event when this person may
+ * open it there; otherwise the id shows, as Galaxy's segmentName. */
+export const audienceLine = (s: BroadcastSegment, staff: Staff | null): { label: string; value: string; open?: string } => {
+  const page = 'hostId' in s ? `/hosts/${encodeURIComponent(s.hostId)}` : 'eventId' in s ? `/events/${encodeURIComponent(s.eventId)}` : null;
+  if (page && allowed(staff, page)) return { label: 'Audience', value: audienceName(s), open: page };
+  return { label: 'Audience', value: 'hostId' in s ? `Followers of host ${s.hostId}` : 'eventId' in s ? `Guests of event ${s.eventId}` : audienceName(s) };
+};
+
 /** Broadcast3's lines under Sends to, then how it went and why it was cancelled when there's anything to say. */
-export const broadcastLines = (b: Broadcast) =>
+export const broadcastLines = (b: Broadcast, staff: Staff | null) =>
   [
-    { label: 'Audience', value: audienceName(b.segment) },
+    audienceLine(b.segment, staff),
     { label: 'People', value: whole(b.audienceCount), figure: true },
     { label: 'Channels', value: channelsLine(b) },
     { label: 'When', value: b.sendAt ? when(b.sendAt) : 'Once confirmed' },
@@ -106,7 +120,7 @@ export const broadcastLines = (b: Broadcast) =>
     b.status === 'sending' || b.status === 'sent' || b.sent || b.failed ? { label: 'Sent', value: whole(b.sent), figure: true } : null,
     b.failed ? { label: 'Failed', value: whole(b.failed), figure: true } : null,
     b.reason ? { label: 'Why cancelled', value: b.reason } : null,
-  ].filter((l): l is { label: string; value: string; figure?: boolean } => !!l);
+  ].filter((l): l is { label: string; value: string; figure?: boolean; open?: string } => !!l);
 
 /** Cancel while waiting, scheduled or part sent; Confirm only when the API says so. */
 export const broadcastActs = (b: Broadcast) => {

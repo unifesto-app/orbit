@@ -11,7 +11,7 @@ import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BASE, BLANK, type By, canSave, countBody, type Counted, countFor, type Draft, people, saveBody, segmentKey, TEXT_MAX, TITLE_MAX, WHEN_OPTIONS } from '../../../../../broadcasts';
+import { BASE, BLANK, type By, canSave, countBody, saveFailed, type Counted, countFor, type Draft, people, saveBody, segmentKey, TEXT_MAX, TITLE_MAX, WHEN_OPTIONS } from '../../../../../broadcasts';
 import { Stack, SwitchLine, TextArea, TextLine, TickLine } from '../../../../../edit';
 import { ActionBar, BAR_SPACE, Button, Group } from '../../../../../lines';
 import { Page } from '../../../../../page';
@@ -56,7 +56,10 @@ function Form() {
     const r = await api.authed<T>('POST', path, body);
     flying.current = false;
     setGoing(null);
-    if (!r.ok) return setError({ on, e: r.error });
+    if (!r.ok) {
+      const maybe = on === 'save' ? saveFailed(r.status) : null;
+      return setError({ on, e: maybe ? { ...r.error, message: maybe } : r.error });
+    }
     done(r.data);
   };
   const count = () => {

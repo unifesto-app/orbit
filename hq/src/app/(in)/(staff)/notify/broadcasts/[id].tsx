@@ -14,9 +14,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { broadcastActs, broadcastLines, broadcastPath, OTHER_CONFIRMS, preview, statusTag } from '../../../../../broadcasts';
 import { ActionBar, BAR_SPACE, Button, Group, Line, Tag, Tags } from '../../../../../lines';
-import { Page } from '../../../../../page';
+import { openPage, Page } from '../../../../../page';
 import { isId } from '../../../../../requests';
-import { api } from '../../../../../session';
+import { api, useSession } from '../../../../../session';
 import { ReasonSheet, Sheet, SheetLine } from '../../../../../sheet';
 import { Empty, Failed, Loading } from '../../../../../states';
 
@@ -32,6 +32,7 @@ export default function BroadcastScreen() {
 
 function Body() {
   const insets = useSafeAreaInsets();
+  const staff = useSession()?.me.staff ?? null;
   const { id } = useLocalSearchParams<{ id: string }>();
   const ok = isId(id);
   const [pulled, setPulled] = useState(false);
@@ -73,8 +74,8 @@ function Body() {
         {load.error && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
         <Text style={s.body}>{b.text}</Text>
         <Group title="Sends to">
-          {broadcastLines(b).map((l) => (
-            <Line key={l.label} label={l.label} value={l.value} figure={l.figure} />
+          {broadcastLines(b, staff).map((l) => (
+            <Line key={l.label} label={l.label} value={l.value} figure={l.figure} onPress={l.open ? () => openPage(l.open!) : undefined} />
           ))}
         </Group>
         {acts.otherConfirms && <Text style={[ui.note, s.note]}>{OTHER_CONFIRMS}</Text>}
@@ -85,8 +86,9 @@ function Body() {
           {acts.confirm && <Button label="Confirm and send" onPress={() => setOpen('confirm')} />}
         </ActionBar>
       )}
-      {acts.confirm && <ConfirmSheet key={b.id} b={b} open={open === 'confirm'} onClose={() => setOpen(null)} onDone={load.reload} />}
-      {acts.cancel && (
+      {/* Kept while open even when the reload takes the act away, so a refusal's message (and the typed reason) stays. */}
+      {(acts.confirm || open === 'confirm') && <ConfirmSheet key={b.id} b={b} open={open === 'confirm'} onClose={() => setOpen(null)} onDone={load.reload} />}
+      {(acts.cancel || open === 'cancel') && (
         <ReasonSheet
           key={`cancel|${b.id}`}
           open={open === 'cancel'}
