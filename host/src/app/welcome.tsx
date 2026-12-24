@@ -13,6 +13,8 @@
 // Play Partner (X9) shows the same request card, as List your venue: a Venue request with no event. Approved, the new
 // Admin seat on the Venue opens Today, which sends a venue not set up yet to setup. Another kind's approved request
 // (sent from Event Partner) reads as no request here, whatever its state (welcomeState's venueOnly).
+// Event Partner (canvas boards Welcome, Checking, Changes): the invite's host in a circle, and under the request's name
+// its first event and when it was sent on one line ("Freshers Open Mic · Sent today, 7:10 PM").
 import { markOf } from '@orbit/mobile/mark';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
 import { Figures, Pill, layout, styles as ui } from '@orbit/mobile/parts';
@@ -186,7 +188,9 @@ export default function Welcome() {
             {waiting.map((i) => (
               <View key={i.id}>
                 <View style={styles.invite}>
-                  <Monogram host={markOf({ id: i.hostId, name: i.hostName })} size={44} />
+                  <View style={!isStation && styles.circle}>
+                    <Monogram host={markOf({ id: i.hostId, name: i.hostName })} size={44} />
+                  </View>
                   <View style={styles.inviteLines}>
                     <Text style={styles.inviteName}>{i.hostName}</Text>
                     <Text style={styles.role}>{i.accepted ? `${ROLE[i.role]} · accepted, waiting for them to confirm it’s you` : ROLE[i.role]}</Text>
@@ -236,12 +240,13 @@ export default function Welcome() {
               <Text style={styles.cardLine}>{card.word}</Text>
             </View>
           </View>
-          {r.event && state === 'waiting' && (
+          {isStation && r.event && state === 'waiting' && (
             <Text style={[styles.cardLine, styles.sent, styles.grey]}>
               {r.event.title} · <Text style={figures}>{dayLabel(istDate(Date.parse(r.event.startsAt)))}</Text>
             </Text>
           )}
           <Text style={[styles.cardLine, styles.sent, styles.grey]}>
+            {!isStation && r.event && `${r.event.title} · `}
             {/* Waiting, its last send; after Orbit's answer (which moves updatedAt), when it was first sent. */}
             <Figures>{sentLabel(state === 'waiting' ? r.updatedAt : r.createdAt, Date.now())}</Figures>
           </Text>
@@ -292,6 +297,7 @@ const styles = StyleSheet.create({
   after: { marginTop: 48 }, // under an invite or Orbit's bubble
   invites: { gap: layout.block },
   invite: { marginHorizontal: layout.side, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  circle: { width: 44, height: 44, borderRadius: 22, overflow: 'hidden' }, // Event Partner's host circle
   inviteLines: { flex: 1, gap: 2 },
   inviteName: { fontFamily: font.title, fontSize: 16, lineHeight: 22, color: color.text },
   role: { fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },

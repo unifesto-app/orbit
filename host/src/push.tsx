@@ -8,7 +8,8 @@
 // - The device token, read once push is allowed: at the ask, at each launch, and whenever it rolls; sent to the API
 //   (PUT /me/push-device) once per account and token a launch. Signing out sends nothing: the device row goes with the
 //   session on the API.
-// - A tap on a push marks its inbox message read and opens the Event Request (Event Partner, `{to: 'request'}`) or the
+// - A tap on a push marks its inbox message read and opens what it's about (notices.ts tapTarget: in Event Partner the
+//   Welcome for the Event Request, or the refund sheet, event, Money or Host on one of the account's Admin hosts, picked first), else the
 //   Inbox; the app icon's number is the inbox's unread count. Android also needs google-services.json (app.config.ts).
 import { OrbitSays } from '@orbit/mobile/orbitSays';
 import { type Href, router } from 'expo-router';
@@ -16,7 +17,8 @@ import { useEffect, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { refreshInbox, markRead, useInbox } from './launch/inboxStore';
-import { pushHref } from './notices';
+import { adminHosts, pickHost } from './launch/host';
+import { tapTarget } from './notices';
 import { api, kept, PUSH_ASKED, useSession } from './session';
 import { thisApp } from './variant';
 
@@ -44,6 +46,7 @@ async function pushStatus(): Promise<'on' | 'ask' | 'off'> {
 }
 
 let me: string | null = null; // the account signed in, as PushHost last saw it
+let hosts: string[] = []; // its Admin hosts, as PushHost last saw them: a push opens only on one of these
 let token: string | null = null; // this install's APNs or FCM token
 let sent: { me: string; token: string } | null = null; // as the API last took it
 // ponytail: __DEV__ picks the APNs environment, as the people app does; a dev-client build is on sandbox.
@@ -113,7 +116,10 @@ function openPush(n: import('expo-notifications').Notification) {
   opened = n.request.identifier;
   const { id, opens } = (n.request.content.data ?? {}) as { id?: unknown; opens?: unknown };
   if (typeof id === 'string' && id) markRead([id]);
-  router.push(pushHref(app, opens) as Href);
+  const to = tapTarget(app, opens, hosts);
+  if (to.host) pickHost(to.host); // Event Partner: the push's host, not the one last picked
+  if (to.dismiss) router.dismissTo(to.href as Href);
+  else router.push(to.href as Href);
 }
 
 // Mount once at the root (src/app/_layout.tsx): banners while the app is open, a tapped push opens its screen (the one
@@ -121,6 +127,7 @@ function openPush(n: import('expo-notifications').Notification) {
 export function PushHost() {
   const session = useSession();
   const id = session?.me.id ?? null;
+  hosts = session ? adminHosts(session.me).map((h) => h.id) : []; // set while rendering, so a launching push sees it
   const { unread } = useInbox();
   // First, so a push that launched the app knows who's signed in. Signed in: the token goes to the API for this
   // account, and the inbox is read, and again whenever the app comes back to the front. Signed out, nothing is sent and

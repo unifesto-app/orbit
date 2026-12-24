@@ -160,10 +160,11 @@ export function stepOk(d: Draft, step: 1 | 2 | 3, now: number): boolean {
   return NewEventRequest.safeParse(bodyOf(d)).success && (d.skip || Date.parse(d.startsAt!) > now);
 }
 
-// Why step 2's Continue is off, when a typed answer is wrong rather than missing.
-export function stepWhy(d: Draft, now: number): string | null {
+// Why step 2's Continue is off, when a typed answer is wrong rather than missing: Orbit's bubble (FirstEvent board).
+// `station`: Play Partner keeps its own words.
+export function stepWhy(d: Draft, now: number, station = false): string | null {
   const n = Number(d.size.trim()); // as the body reads it
-  if (d.size.trim() && !(Number.isInteger(n) && n >= 1 && n <= 1_000_000)) return 'How many people is a whole number, 1 or more.';
+  if (d.size.trim() && !(Number.isInteger(n) && n >= 1 && n <= 1_000_000)) return station ? 'How many people is a whole number, 1 or more.' : 'People expected is a number, like 150.';
   if (d.startsAt && Date.parse(d.startsAt) <= now) return 'That time has passed. Pick a time that’s still ahead.';
   return null;
 }

@@ -9,11 +9,15 @@
 // never comes back. It's kept a moment after each change, and at once when the screen goes away.
 // In Play Partner (X9) a new request is a Venue's, with no event: no kind chips, no event step, Your venue then Check and
 // send, the same POST. Approved, the account's new Admin seat on the Venue opens setup.
+// Event Partner (canvas boards HostRequest, FirstEvent, Send; plan NB31 EVENT12): Your host with Kind and City rows that
+// open a list, Your first event with Category opening a list, Paid or Free and People expected, Orbit's bubble when an
+// answer is wrong, then Check and send under Your host and First event headings, each with its Edit pill.
 // Frame, Label, Chip, Opens and the sheets below keep their 26 Nov look for the screens that still use them.
 import { allCities, categories, type EventRequest, HOST_KINDS, type RequestStatus, popularCities, searchCities } from '@orbit/contract';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
-import { Figures, Header, Pill as NewPill, Wide as NewWide, layout } from '@orbit/mobile/parts';
+import { OrbitSays } from '@orbit/mobile/orbitSays';
+import { Figures, Header, Pill as NewPill, Wide as NewWide, layout, styles as parts } from '@orbit/mobile/parts';
 import { Failed, FailedLine, Loading, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -50,6 +54,7 @@ import { isStation } from '../variant';
 
 const CHEVRON = require('../../assets/tabs/chevron.png');
 const KINDS = Object.entries(HOST_KINDS);
+const CATEGORIES = categories.map((c) => [c.slug, c.label] as const);
 const kindOf = (k: string | null) => (k ? (HOST_KINDS as Record<string, string>)[k] ?? k : '');
 const categoryOf = (slug: string | null) => categories.find((c) => c.slug === slug)?.label ?? '';
 
@@ -110,7 +115,7 @@ const SEE_LINE: Record<RequestStatus, string> = {
 function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | null }) {
   const [d, setD] = useState(initial);
   const [step, setStep] = useState<1 | 2 | 3>(see ? 3 : 1);
-  const [sheet, setSheet] = useState<'city' | 'when' | null>(null);
+  const [sheet, setSheet] = useState<'city' | 'when' | 'kind' | 'category' | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const sending = useRef(false); // a second tap before the first answer sends nothing
@@ -118,7 +123,11 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
   const put = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
   const now = Date.now();
   const ok = stepOk(d, step, now);
-  const why = step === 2 ? stepWhy(d, now) : null;
+  const why = step === 2 ? stepWhy(d, now, isStation) : null;
+  // Orbit's bubble said aloud as it changes: iOS has no live regions (FailedLine, Play Partner's, announces itself).
+  useEffect(() => {
+    if (why && !isStation && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(why);
+  }, [why]);
 
   // Kept a moment after each change, not on every keystroke; at once when the screen goes or loses focus.
   const latest = useRef(d);
@@ -177,7 +186,7 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
     router.back(); // welcome reads the request again, showing no card until it's in
   }
 
-  const title = { 1: isStation ? 'Your venue' : 'Who’s hosting?', 2: 'Your first event', 3: see ? 'Your request' : 'Check and send' }[step];
+  const title = { 1: isStation ? 'Your venue' : 'Your host', 2: 'Your first event', 3: see ? 'Your request' : 'Check and send' }[step];
 
   const foot =
     step === 3 ? (
@@ -218,29 +227,21 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
     >
       {step === 1 && (
         <Lines closed>
-          <LineInput label="Name" value={d.name} onChangeText={(name) => put({ name })} placeholder={isStation ? 'Respawn Gaming Lounge' : 'Punchline Comedy'} autoCapitalize="words" maxLength={100} />
-          {!isStation && (
-            <Line label="Kind" block>
-              <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel="Kind">
-                {KINDS.map(([k, label]) => (
-                  <Chip key={k} label={label} on={d.kind === k} onPress={() => put({ kind: k })} />
-                ))}
-              </View>
-            </Line>
-          )}
+          <LineInput label="Name" value={d.name} onChangeText={(name) => put({ name })} placeholder={isStation ? 'Respawn Gaming Lounge' : 'Your club or group'} autoCapitalize="words" maxLength={100} />
+          {!isStation && <LineOpens label="Kind" value={kindOf(d.kind) || null} placeholder="Pick a kind" onPress={() => setSheet('kind')} />}
           <LineOpens label="City" value={d.city} placeholder="Pick your city" onPress={() => setSheet('city')} />
           <LineInput
             label="About"
             value={d.about}
             onChangeText={(about) => put({ about })}
-            placeholder={isStation ? 'What players book: PCs, consoles, a turf or court' : 'What you run, who comes'}
+            placeholder={isStation ? 'What players book: PCs, consoles, a turf or court' : 'What you put on, and for whom'}
             multiline
             maxLength={2000}
           />
         </Lines>
       )}
 
-      {step === 2 && (
+      {step === 2 && isStation && (
         <Lines closed>
           <LineInput label="Title" value={d.title} onChangeText={(title) => put({ title })} placeholder="Open Mic Friday" autoCapitalize="words" maxLength={120} />
           <Line label="Category" block>
@@ -262,14 +263,40 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
           <LineInput label="How many people · optional" value={d.size} onChangeText={(size) => put({ size })} placeholder="About 80" keyboardType="number-pad" maxLength={7} />
         </Lines>
       )}
-      {why && (
-        <View style={l.after}>
-          <FailedLine>{why}</FailedLine>
-        </View>
+      {step === 2 && !isStation && (
+        <Lines closed>
+          <LineInput label="Name" value={d.title} onChangeText={(title) => put({ title })} placeholder="Its name" autoCapitalize="words" maxLength={120} />
+          <LineOpens label="Category" value={categoryOf(d.category) || null} placeholder="Pick a category" onPress={() => setSheet('category')} />
+          <LineOpens label="When" num value={d.startsAt && whenLabel(d.startsAt)} placeholder="Pick a day and time" onPress={() => setSheet('when')} />
+          <LineInput label="Where" value={d.venue} onChangeText={(venue) => put({ venue })} placeholder="Optional" maxLength={120} />
+          <Line label="Tickets">
+            <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel="Tickets">
+              {[true, false].map((paid) => (
+                <Chip key={String(paid)} label={paid ? 'Paid' : 'Free'} on={d.paid === paid} onPress={() => put({ paid })} />
+              ))}
+            </View>
+          </Line>
+          <LineInput label="People expected" value={d.size} onChangeText={(size) => put({ size })} placeholder="Optional" keyboardType="number-pad" maxLength={7} />
+        </Lines>
       )}
+      {why &&
+        (isStation ? (
+          <View style={l.after}>
+            <FailedLine>{why}</FailedLine>
+          </View>
+        ) : (
+          <View accessibilityLiveRegion="polite">
+            <OrbitSays text={why} top={layout.block} />
+          </View>
+        ))}
 
       {step === 3 && (
         <>
+          {!isStation && (
+            <Text style={[parts.h2, l.h2First]} accessibilityRole="header">
+              Your host
+            </Text>
+          )}
           <Lines>
             <LineValue label="Name" value={d.name.trim()} />
             {!isStation && <LineValue label="Kind" value={kindOf(d.kind)} />}
@@ -281,7 +308,7 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
               <NewPill label="Edit" spoken={isStation ? 'Edit your venue' : 'Edit the host'} onPress={() => setStep(1)} />
             </View>
           )}
-          {!d.skip && (
+          {!d.skip && isStation && (
             <>
               <Lines top>
                 <LineValue label="Title" value={d.title.trim()} />
@@ -289,6 +316,26 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
                 <LineValue label="Category" value={categoryOf(d.category)} />
                 {d.venue.trim() ? <LineValue label="Where" value={d.venue.trim()} /> : null}
                 <LineValue label="Tickets" value={`${d.paid ? 'Paid' : 'Free'}${d.size.trim() ? ` · about ${d.size.trim()}` : ''}`} num />
+              </Lines>
+              {!see && (
+                <View style={l.edit}>
+                  <NewPill label="Edit" spoken="Edit the first event" onPress={() => setStep(2)} />
+                </View>
+              )}
+            </>
+          )}
+          {!d.skip && !isStation && (
+            <>
+              <Text style={[parts.h2, l.h2]} accessibilityRole="header">
+                First event
+              </Text>
+              <Lines>
+                <LineValue label="Name" value={d.title.trim()} />
+                <LineValue label="Category" value={categoryOf(d.category)} />
+                <LineValue label="When" value={d.startsAt ? whenLabel(d.startsAt) : ''} num />
+                {d.venue.trim() ? <LineValue label="Where" value={d.venue.trim()} /> : null}
+                <LineValue label="Tickets" value={d.paid ? 'Paid' : 'Free'} />
+                {d.size.trim() ? <LineValue label="People expected" value={d.size.trim()} num /> : null}
               </Lines>
               {!see && (
                 <View style={l.edit}>
@@ -305,7 +352,7 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
               <LineValue label="You hear by" value="Notification and email" />
             </Lines>
           )}
-          {!d.skip && d.paid && <Text style={l.note}>Paid tickets go on sale once payments open on Orbit.</Text>}
+          {isStation && !d.skip && d.paid && <Text style={l.note}>Paid tickets go on sale once payments open on Orbit.</Text>}
           {said && (
             <View style={l.after}>
               <FailedLine>{said}</FailedLine>
@@ -319,6 +366,18 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
           chosen={d.city}
           onPick={(city) => {
             put({ city });
+            setSheet(null);
+          }}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {(sheet === 'kind' || sheet === 'category') && (
+        <ListSheet
+          title={sheet === 'kind' ? 'Kind' : 'Category'}
+          items={sheet === 'kind' ? KINDS : CATEGORIES}
+          chosen={sheet === 'kind' ? d.kind : d.category}
+          onPick={(v) => {
+            put(sheet === 'kind' ? { kind: v } : { category: v });
             setSheet(null);
           }}
           onClose={() => setSheet(null)}
@@ -457,7 +516,42 @@ const l = StyleSheet.create({
   edit: { marginTop: 12, marginHorizontal: layout.side, flexDirection: 'row' },
   note: { marginTop: 16, marginHorizontal: layout.side, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
   after: { marginTop: 16, marginHorizontal: layout.side },
+  h2First: { marginTop: 8, marginBottom: space.small }, // 32 under the header, with the scroll's 24
+  h2: { marginBottom: space.small },
 });
+
+// A list to pick one from (Kind, Category), as the city list's rows: the name, and the dot on the one picked.
+function ListSheet({ title, items, chosen, onPick, onClose }: { title: string; items: readonly (readonly [string, string])[]; chosen: string | null; onPick: (v: string) => void; onClose: () => void }) {
+  return (
+    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View style={[ui.page, s.sheetPage]}>
+        <View style={s.sheetHead}>
+          <Text style={s.sheetTitle} accessibilityRole="header">
+            {title}
+          </Text>
+          <Pill label="Close" onPress={onClose} />
+        </View>
+        <FlatList
+          data={items}
+          keyExtractor={([v]) => v}
+          contentContainerStyle={s.listTop}
+          renderItem={({ item: [v, label] }) => (
+            <Pressable
+              onPress={() => onPick(v)}
+              style={({ pressed }) => [s.cityRow, pressed && s.cityPressed]}
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              accessibilityState={{ selected: chosen === v }}
+            >
+              <Text style={[s.cityName, s.listName]}>{label}</Text>
+              {chosen === v && <View style={s.dot} />}
+            </Pressable>
+          )}
+        />
+      </View>
+    </Modal>
+  );
+}
 
 // The page: the back circle, the progress in `of` parts and "1 of 3" (none when `step` is null), what scrolls, and the
 // buttons pinned at the foot, above the keyboard.
@@ -691,6 +785,8 @@ export const s = StyleSheet.create({
   cityRow: { minHeight: 44, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: space.small },
   cityPressed: { backgroundColor: stoneAt(0.08) },
   cityName: { fontFamily: font.medium, fontSize: 15, color: color.text },
+  listTop: { paddingTop: space.small },
+  listName: { flex: 1 },
   cityState: { flex: 1, fontFamily: font.text, fontSize: 13, color: color.secondary },
   dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
   when: { paddingTop: 10, backgroundColor: color.ground, borderTopLeftRadius: 23, borderTopRightRadius: 23, borderTopWidth: 1, borderColor: color.border },
