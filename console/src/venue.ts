@@ -238,6 +238,18 @@ export function kindDraft(s: StationRow | undefined, week: Week): KindDraft {
 }
 
 type KindOut = { body: NewStation | EditStation } | { why: string };
+const MAX_PAISE = 10_000_000; // the contract's most for an hour (StationFields.pricePaise)
+const FIELDS: Record<string, string> = {
+  name: "the name", unit: "what one is called", count: "how many", pricePaise: "the price", coopPaise: "the co-op price", offPeak: "off-peak", games: "the games",
+};
+// A zod refusal as one line, as Play Partner's fieldWhy: a rule's own words, else which field to look at. Never zod's text.
+function fieldWhy(e: { issues: readonly { code: string; path: readonly PropertyKey[]; message: string }[] }) {
+  const i = e.issues[0];
+  if (!i) return "Check what you typed.";
+  if (i.code === "custom") return i.message;
+  const f = FIELDS[String(i.path[0])];
+  return f ? `Check ${f}.` : "Check what you typed.";
+}
 /**
  * The request from the form, or its line in Play Partner's words. A new kind is NewStation; an edit sends only what
  * changed and never the unit (set once). A pitch or court sends no co-op or games. An empty off-peak price is no
@@ -252,11 +264,13 @@ export function kindBody(d: KindDraft, week: Week, was?: StationRow): KindOut {
   if (!Number.isInteger(count) || count < 1 || count > 200) return { why: "How many, 1 to 200." };
   const price = paiseFrom(d.price);
   if (!price || price < 100) return { why: "Its price an hour, in rupees." };
+  if (price > MAX_PAISE) return { why: `The price an hour is ${rupees(MAX_PAISE)} at most.` };
   const gaming = (was?.tile ?? d.tile) === "gaming";
   let coopPaise: number | null = null;
   if (gaming && d.coop.trim()) {
     const c = paiseFrom(d.coop);
     if (!c) return { why: "The co-op price in rupees, or leave it empty." };
+    if (c > MAX_PAISE) return { why: `The co-op price is ${rupees(MAX_PAISE)} at most.` };
     coopPaise = c;
   }
   let offPeak: NewStation["offPeak"] = null;
@@ -271,13 +285,13 @@ export function kindBody(d: KindDraft, week: Week, was?: StationRow): KindOut {
   const extra = gaming ? { coopPaise, games: d.games.trim() || null } : {};
   if (!was) {
     const r = NewStation.safeParse({ tile: d.tile, name, unit, count, pricePaise: price, offPeak, ...extra });
-    return r.success ? { body: r.data } : { why: r.error.issues[0]?.message ?? "Check what you typed." };
+    return r.success ? { body: r.data } : { why: fieldWhy(r.error) };
   }
   const all: Record<string, unknown> = { name, count, pricePaise: price, offPeak, ...extra };
   const old: Record<string, unknown> = { name: was.name, count: was.count, pricePaise: was.pricePaise, offPeak: was.offPeak, coopPaise: was.coopPaise, games: was.games };
   const changed = Object.fromEntries(Object.entries(all).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(old[k])));
   const r = EditStation.safeParse(changed);
-  return r.success ? { body: r.data } : { why: r.error.issues[0]?.message ?? "Check what you typed." };
+  return r.success ? { body: r.data } : { why: fieldWhy(r.error) };
 }
 
 /** Orbit's part, under the form: "Orbit sets the rest: 1-hour slots, each pitch booked whole." */

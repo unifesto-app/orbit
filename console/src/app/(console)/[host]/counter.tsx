@@ -49,11 +49,21 @@ export function Counter({ host, admin, day, now }: { host: string; admin: boolea
   const [waited, setWaited] = useState<ReadonlySet<string>>(new Set());
   const [said, setSaid] = useState<{ key: string; text: string } | null>(null);
   const [busy, start] = useTransition();
-  const run = (key: string, act: () => Promise<Said>) =>
+  // After Release or Check in the pill is gone: focus goes to that booking's state line in Next up, else the heading.
+  const focusTo = useRef<string | null>(null);
+  const run = (key: string, act: () => Promise<Said>, then?: string) =>
     start(async () => {
       const r = await tryIt(act);
       setSaid(r.ok ? null : { key, text: r.message });
+      if (r.ok && then) focusTo.current = then;
     });
+  const id = useId();
+  useEffect(() => {
+    if (busy || !focusTo.current) return;
+    const el = document.getElementById(`${id}-st-${focusTo.current}`) ?? document.getElementById(`${id}-next`);
+    focusTo.current = null;
+    el?.focus();
+  });
 
   const live = new Map(day.stations.filter((s) => !s.archived).map((s) => [s.id, s]));
   const claims = day.claims.filter((c) => live.has(c.stationId));
@@ -71,7 +81,6 @@ export function Counter({ host, admin, day, now }: { host: string; admin: boolea
       : state === "after"
         ? "That's the day done."
         : "Nobody's due in the next two hours.";
-  const id = useId();
 
   return (
     <>
@@ -94,28 +103,14 @@ export function Counter({ host, admin, day, now }: { host: string; admin: boolea
       </header>
 
       {late && words && (
-        <div role="status" className={styles.nudge}>
-          <span aria-hidden="true" className={styles.amber} />
-          <div className={styles.nudgeText}>
-            <p className={styles.nudgeTitle}>{words.title}</p>
-            <p className={home.dim}>
-              <Figs text={words.line} />
-            </p>
-            {said?.key === `nudge:${late.id}` && (
-              <p role="alert" className={home.warn}>
-                {said.text}
-              </p>
-            )}
-          </div>
-          <div className={home.btns}>
-            <button type="button" className={`${home.btn} ${styles.go}`} onClick={() => setWaited((w) => new Set(w).add(late.id))}>
-              Wait
-            </button>
-            <button type="button" className={`${home.btn} ${home.glass} ${styles.go}`} disabled={busy} onClick={() => run(`nudge:${late.id}`, () => release(host, late.id))}>
-              Release
-            </button>
-          </div>
-        </div>
+        <Nudge
+          key={late.id}
+          words={words}
+          busy={busy}
+          said={said?.key === `nudge:${late.id}` ? said.text : null}
+          onWait={() => setWaited((w) => new Set(w).add(late.id))}
+          onRelease={() => run(`nudge:${late.id}`, () => release(host, late.id), late.id)}
+        />
       )}
 
       {live.size === 0 ? (
@@ -152,14 +147,23 @@ export function Counter({ host, admin, day, now }: { host: string; admin: boolea
 
           <section className={styles.next} aria-labelledby={`${id}-next`}>
             <div className={`${home.headRow} ${home.listHead}`}>
-              <h2 id={`${id}-next`} className={home.h2}>
+              <h2 id={`${id}-next`} tabIndex={-1} className={home.h2}>
                 Next up
               </h2>
               <span className={home.small}>{searching ? "Today" : "Next two hours"}</span>
             </div>
             {rows.length === 0 && <p className={home.dim}>{empty}</p>}
             {rows.map((c) => (
-              <Booking key={c.id} c={c} s={live.get(c.stationId)!} now={now} busy={busy} said={said?.key === `row:${c.id}` ? said.text : null} onCheck={() => run(`row:${c.id}`, () => checkIn(host, c.id, c.count))} />
+              <Booking
+                key={c.id}
+                c={c}
+                s={live.get(c.stationId)!}
+                now={now}
+                busy={busy}
+                stateId={`${id}-st-${c.id}`}
+                said={said?.key === `row:${c.id}` ? said.text : null}
+                onCheck={() => run(`row:${c.id}`, () => checkIn(host, c.id, c.count), c.id)}
+              />
             ))}
           </section>
         </div>
@@ -168,7 +172,43 @@ export function Counter({ host, admin, day, now }: { host: string; admin: boolea
   );
 }
 
-function Booking({ c, s, now, busy, said, onCheck }: { c: SlotClaim; s: CounterStation; now: number; busy: boolean; said: string | null; onCheck: () => void }) {
+// A new no-show's nudge, keyed by its booking: Release stays off for a moment, so a second click meant for the last one
+// never releases this one.
+function Nudge({ words, busy, said, onWait, onRelease }: { words: { title: string; line: string }; busy: boolean; said: string | null; onWait: () => void; onRelease: () => void }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setReady(true), 600);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div role="status" className={styles.nudge}>
+      <span aria-hidden="true" className={styles.amber} />
+      <div className={styles.nudgeText}>
+        <p className={styles.nudgeTitle}>{words.title}</p>
+        <p className={home.dim}>
+          <Figs text={words.line} />
+        </p>
+        {said && (
+          <p role="alert" className={home.warn}>
+            {said}
+          </p>
+        )}
+      </div>
+      <div className={home.btns}>
+        <button type="button" className={`${home.btn} ${styles.go}`} onClick={onWait}>
+          Wait
+        </button>
+        <button type="button" className={`${home.btn} ${home.glass} ${styles.go}`} disabled={busy || !ready} onClick={onRelease}>
+          Release
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Booking({
+  c, s, now, busy, stateId, said, onCheck,
+}: { c: SlotClaim; s: CounterStation; now: number; busy: boolean; stateId: string; said: string | null; onCheck: () => void }) {
   const st = stateOf(c, now, s.charges);
   return (
     <div className={styles.row}>
@@ -178,7 +218,7 @@ function Booking({ c, s, now, busy, said, onCheck }: { c: SlotClaim; s: CounterS
           <Figs text={`${what(s, c.count)} · ${spanWords(c.start, c.end)}`} />
         </span>
         {st && (
-          <span className={styles.state}>
+          <span id={stateId} tabIndex={-1} className={styles.state}>
             <span aria-hidden="true" className={styles.dot} data-dot={st.dot} />
             <Figs text={st.word} />
           </span>
@@ -293,7 +333,7 @@ function TheBar({ b }: { b: Bar }) {
 }
 
 const WHY = ["Maintenance", "Private party", "Closed"];
-type Price = { pricePaise: number; end: string; now: number };
+type Price = { key: string; pricePaise: number; end: string; now: number };
 
 // + and Block's open row (walkin.tsx's fields): How many (1 to what's free now), For, the walk-in's Time and cash from the
 // API's price read, a block's Why. The amount shown is the one sent; a changed price is refused and shown anew.
@@ -308,7 +348,9 @@ function CounterForm({
   const [pick, setPick] = useState("1");
   const hours = pick === "till" && till ? till : Number(pick === "till" ? 1 : pick);
   const [why, setWhy] = useState(WHY[0]);
-  const [price, setPrice] = useState<Price | null>(null);
+  const [read, setRead] = useState<Price | null>(null);
+  const ask = `${hours}:${n}`;
+  const price = read?.key === ask ? read : null; // shown only for the ask it was read for
   const [said, setSaid] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const id = useId();
@@ -319,7 +361,7 @@ function CounterForm({
     let on = true;
     tryIt(() => walkInPrice(host, { stationId: s.id, hours, count: n })).then((r) => {
       if (!on) return;
-      if (r.ok && "pricePaise" in r) setPrice({ pricePaise: r.pricePaise, end: r.end, now: r.now });
+      if (r.ok && "pricePaise" in r) setRead({ key: `${hours}:${n}`, pricePaise: r.pricePaise, end: r.end, now: r.now });
       else setSaid(r.ok ? FAILED : r.message);
     });
     return () => {
@@ -329,7 +371,6 @@ function CounterForm({
 
   const change = (f: () => void) => {
     setSaid(null);
-    if (walkin) setPrice(null);
     f();
   };
   const send = () =>
@@ -340,7 +381,7 @@ function CounterForm({
       if (r.ok) return onClose(true);
       setSaid(r.message);
       const fresh = (r as { pricePaise?: number }).pricePaise;
-      if (fresh !== undefined && price) setPrice({ ...price, pricePaise: fresh });
+      if (fresh !== undefined && price) setRead({ ...price, pricePaise: fresh });
     });
 
   const forOptions: [string, string][] = [
@@ -429,7 +470,7 @@ export function Choices({ label, value, options, onPick }: { label: string; valu
             aria-checked={v === value}
             tabIndex={i === (at < 0 ? 0 : at) ? 0 : -1}
             className={styles.choice}
-            onClick={() => onPick(v)}
+            onClick={() => v !== value && onPick(v)}
             onKeyDown={(e) => key(e, i)}
           >
             <Figs text={l} />

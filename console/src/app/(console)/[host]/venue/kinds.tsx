@@ -2,7 +2,7 @@
 
 import type { StationRow, Week } from "@orbit/contract";
 import { unstable_rethrow } from "next/navigation";
-import { useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { closesWord, kindBody, type KindDraft, kindDraft, kindLine, opensWord, plural, slotsLine } from "../../../../venue";
 import { Choices } from "../counter";
 import { Figs } from "../figs";
@@ -33,18 +33,27 @@ export function Kinds({ host, stations, week }: { host: string; stations: Statio
   const [open, setOpen] = useState<string | null>(null); // a kind's id, or "new"
   const [said, setSaid] = useState<{ id: string; text: string } | null>(null);
   const [busy, start] = useTransition();
-  const edits = useRef(new Map<string, HTMLButtonElement | null>());
+  // The button that opened a form is gone while it's open (and Edit becomes Restore on Archive): the key to focus is kept
+  // and taken by whichever button mounts with it.
+  const refocus = useRef<string | null>(null);
+  const mount = (key: string) => (el: HTMLButtonElement | null) => {
+    if (el && refocus.current === key) {
+      refocus.current = null;
+      el.focus();
+    }
+  };
   const id = useId();
   const live = stations.filter((s) => !s.archived);
   const gone = stations.filter((s) => s.archived);
   const close = (which: string) => {
+    refocus.current = which;
     setOpen(null);
-    edits.current.get(which)?.focus();
   };
   const restore = (s: StationRow) =>
     start(async () => {
       const r = await tryIt(() => archiveKind(host, s.id, false));
       setSaid(r.ok ? null : { id: s.id, text: r.message });
+      if (r.ok) refocus.current = s.id;
     });
 
   return (
@@ -66,9 +75,7 @@ export function Kinds({ host, stations, week }: { host: string; stations: Statio
             </span>
             {open !== s.id && (
               <button
-                ref={(el) => {
-                  edits.current.set(s.id, el);
-                }}
+                ref={mount(s.id)}
                 type="button"
                 className={`${home.btn} ${t.go}`}
                 onClick={() => setOpen(s.id)}
@@ -91,7 +98,7 @@ export function Kinds({ host, stations, week }: { host: string; stations: Statio
                 </span>
               )}
             </span>
-            <button type="button" aria-label={`Restore ${s.name}`} className={`${home.btn} ${t.go}`} disabled={busy} onClick={() => restore(s)}>
+            <button ref={mount(s.id)} type="button" aria-label={`Restore ${s.name}`} className={`${home.btn} ${t.go}`} disabled={busy} onClick={() => restore(s)}>
               Restore
             </button>
           </div>
@@ -103,9 +110,7 @@ export function Kinds({ host, stations, week }: { host: string; stations: Statio
         </div>
       ) : (
         <button
-          ref={(el) => {
-            edits.current.set("new", el);
-          }}
+          ref={mount("new")}
           type="button"
           className={`${home.btn} ${home.glass} ${t.go} ${styles.add}`}
           onClick={() => setOpen("new")}
@@ -129,9 +134,12 @@ function KindForm({ host, was, week, onClose }: { host: string; was?: StationRow
     setD(blank);
   }
   const [said, setSaid] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);
   const [busy, start] = useTransition();
   const arm = useArm();
   const id = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => nameRef.current?.focus(), []);
 
   const set = <K extends keyof KindDraft>(k: K, v: KindDraft[K]) => {
     setSaid(null);
@@ -140,7 +148,8 @@ function KindForm({ host, was, week, onClose }: { host: string; was?: StationRow
   const made = kindBody(d, week, was);
   const changed = JSON.stringify(d) !== key;
   const ok = changed && "body" in made && (!was || Object.keys(made.body).length > 0) && !busy;
-  const why = changed && "why" in made ? made.why : null;
+  // Save is off: the first check's line, once something's typed or Save was tried.
+  const why = (changed || tried) && "why" in made ? made.why : null;
   const gaming = (was?.tile ?? d.tile) === "gaming";
   const unit = (was?.unit ?? d.unit).trim();
 
@@ -151,7 +160,7 @@ function KindForm({ host, was, week, onClose }: { host: string; was?: StationRow
       else setSaid(r.message);
     });
   const save = () => {
-    if (!ok || !("body" in made)) return;
+    if (!ok || !("body" in made)) return setTried(true);
     go(() => (was ? saveKind(host, was.id, made.body) : addKind(host, made.body)));
   };
   const archive = () => {
@@ -166,6 +175,7 @@ function KindForm({ host, was, week, onClose }: { host: string; was?: StationRow
         {label}
       </label>
       <input
+        ref={k === "name" ? nameRef : undefined}
         id={`${id}-${k}`}
         className={styles.input}
         value={d[k]}

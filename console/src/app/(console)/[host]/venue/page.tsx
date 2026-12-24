@@ -29,7 +29,9 @@ export default function VenuePage({ params }: PageProps<"/[host]/venue">) {
 
 const Title = ({ link }: { link?: string | null }) => (
   <header className={styles.header}>
-    <h1 className={ui.h1}>Venue</h1>
+    <h1 tabIndex={-1} className={ui.h1}>
+      Venue
+    </h1>
     {link && (
       <a href={link} target="_blank" rel="noopener noreferrer" className={`${home.btn} ${t.go}`}>
         Venue page
@@ -100,7 +102,7 @@ async function Body({ host }: { host: string }) {
           </p>
         </section>
       ) : (
-        asks.data.length > 0 && <Asks host={host} asks={asks.data} />
+        <Asks host={host} asks={asks.data} />
       )}
     </>
   );

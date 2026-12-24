@@ -2,7 +2,7 @@ import type { CounterStation, SlotClaim, StationRow, VenueDay, VenueEventAsk, Ve
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  askLine, bars, closeHours, closesWord, cutoffOptions, find, freeNow, kindBody, kindDraft, kindLine, nextUp, noShow, nudge, openLine, putBody, spanWords, stateOf,
+  askLine, bars, closeHours, closesWord, cutoffOptions, editOf, find, freeNow, kindBody, kindDraft, kindLine, nextUp, noShow, nudge, openLine, putBody, spanWords, stateOf,
   tillClosing, weekBody, weekDraft, what,
 } from "./venue.ts";
 
@@ -231,4 +231,29 @@ test("askLine: the day, the hours with one AM or PM, the units; held, by its hos
   assert.deepEqual(askLine(a), { title: "Gachibowli Runners asked to hold Sunday Run Club here", line: "Sun 20 Dec, 6 to 8 AM · Pitch 1, Pitch 2" });
   const held = { ...a, status: "held" as const, startsAt: iso("2026-12-19T16:00"), endsAt: iso("2026-12-19T22:00"), event: { ...a.event, title: "Weekend League", hostName: "Goal Diggers FC" } };
   assert.deepEqual(askLine(held), { title: "Weekend League", line: "Sat 19 Dec, 4 to 10 PM · by Goal Diggers FC" });
+});
+
+test("kindBody: an edit of name and count; a gaming edit clearing co-op and games; count bounds; the most a price can be", () => {
+  const was = row({});
+  const d = kindDraft(was, WEEK);
+  assert.deepEqual(kindBody({ ...d, name: "Turf", count: "3" }, WEEK, was), { body: { name: "Turf", count: 3 } });
+  const pc = row({ id: "g", name: "Gaming PC", unit: "PC", tile: "gaming", whole: false, step: 30, count: 12, pricePaise: 16_200, coopPaise: 25_000, games: "Valorant" });
+  assert.deepEqual(kindBody({ ...kindDraft(pc, WEEK), coop: "", games: " " }, WEEK, pc), { body: { coopPaise: null, games: null } });
+  assert.deepEqual(kindBody({ ...d, count: "0" }, WEEK, was), { why: "How many, 1 to 200." });
+  assert.deepEqual(kindBody({ ...d, count: "201" }, WEEK, was), { why: "How many, 1 to 200." });
+  assert.deepEqual(kindBody({ ...d, price: "100001" }, WEEK, was), { why: "The price an hour is ₹1,00,000 at most." });
+  assert.ok("body" in kindBody({ ...d, price: "100000" }, WEEK, was));
+  assert.deepEqual(kindBody({ ...kindDraft(pc, WEEK), coop: "100001" }, WEEK, pc), { why: "The co-op price is ₹1,00,000 at most." });
+});
+
+test("editOf: a week or the rules, nothing else", () => {
+  assert.deepEqual(editOf({ week: WEEK }), { week: WEEK });
+  assert.equal(editOf({ week: [[6, 24]] }), null);
+  assert.equal(editOf({ week: [[24, 25], null, null, null, null, null, null] }), null);
+  assert.deepEqual(editOf({ cutoffMinutes: 120, logsWalkIns: true }), { cutoffMinutes: 120, logsWalkIns: true });
+  assert.equal(editOf({ cutoffMinutes: -1, logsWalkIns: true }), null);
+  assert.equal(editOf({ cutoffMinutes: 1441, logsWalkIns: true }), null);
+  assert.equal(editOf({ cutoffMinutes: 90.5, logsWalkIns: true }), null);
+  assert.equal(editOf({ cutoffMinutes: 120, logsWalkIns: "yes" }), null);
+  assert.equal(editOf(null), null);
 });

@@ -67,12 +67,18 @@ export function Hours({ host, week }: { host: string; week: Week }) {
       </h2>
       {s.d.map((r) => {
         const name = DAY_NAMES[r.d];
+        const at = `${id}-${r.d}`;
         return (
           <div key={r.d} className={styles.day}>
-            <span className={styles.dayName}>{name}</span>
+            <span id={`${at}-day`} className={styles.dayName}>
+              {name}
+            </span>
+            <label htmlFor={`${at}-opens`} className={t.hidden}>
+              {name} opens
+            </label>
             <select
-              aria-label={`${name} opens`}
-              className={`${styles.input} ${styles.opens}`}
+              id={`${at}-opens`}
+              className={styles.input}
               value={r.open}
               disabled={r.closed}
               onChange={(e) => {
@@ -87,9 +93,12 @@ export function Hours({ host, week }: { host: string; week: Week }) {
               ))}
             </select>
             <span className={`${home.dim} ${styles.to}`}>to</span>
+            <label htmlFor={`${at}-closes`} className={t.hidden}>
+              {name} closes
+            </label>
             <select
-              aria-label={`${name} closes`}
-              className={`${styles.input} ${styles.closes}`}
+              id={`${at}-closes`}
+              className={styles.input}
               value={r.close}
               disabled={r.closed}
               onChange={(e) => edit(r.d, (x) => ({ ...x, close: Number(e.target.value) }))}
@@ -100,10 +109,18 @@ export function Hours({ host, week }: { host: string; week: Week }) {
                 </option>
               ))}
             </select>
-            <label className={`${styles.check} ${styles.closed}`}>
-              <input type="checkbox" aria-label={`${name} closed`} checked={r.closed} onChange={(e) => edit(r.d, (x) => ({ ...x, closed: e.target.checked }))} />
-              Closed
-            </label>
+            <span className={`${styles.check} ${styles.closed}`}>
+              <input
+                id={`${at}-closed`}
+                type="checkbox"
+                aria-labelledby={`${at}-day ${at}-closedword`}
+                checked={r.closed}
+                onChange={(e) => edit(r.d, (x) => ({ ...x, closed: e.target.checked }))}
+              />
+              <label id={`${at}-closedword`} htmlFor={`${at}-closed`}>
+                Closed
+              </label>
+            </span>
           </div>
         );
       })}
