@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Chips, Stack, SwitchLine, TextArea, TextLine } from '../../../../../edit';
 import { Button, Buttons, Group, Line } from '../../../../../lines';
 import {
-  BOARD_CHANNELS, CODE_ONLY, type Draft, editorOf, emptyDraft, type Field, FIELDS, insertVar, kindOk, NO_VARS, offLine, preview, RESET, SAVED, saveBody, sentOf, stale,
+  BOARD_CHANNELS, CODE_ONLY, afterReset, afterSave, type Ed, editorOf, emptyDraft, type Field, FIELDS, insertVar, kindOk, NO_VARS, offLine, preview, reloaded, RESET, SAVED, saveBody, sentOf, stale,
   switchOf, templatePath, testNote, unknownLine, unknownOf,
 } from '../../../../../notify';
 import { type Flip, SwitchSheet } from '../../../../../notifyParts';
@@ -48,27 +48,26 @@ function Load() {
         {!ok ? <Empty text="That message isn’t here." /> : tmpl.error ? <Failed text="Couldn’t load the wording." error={tmpl.error} onRetry={tmpl.reload} /> : <Loading />}
       </View>
     );
-  // Keyed on the read: Reload (after a stale save) opens the editors on what's saved now.
-  return <Editors key={String(tmpl.asOf?.getTime())} w={tmpl.data} kinds={kinds.data} onSwitched={kinds.reload} onReload={tmpl.reload} />;
+  return <Editors w={tmpl.data} kinds={kinds} />;
 }
 
-type Ed = { draft: Draft; readAt: string | null };
 type Said = { error?: ApiError; note?: string };
 
-function Editors({ w, kinds, onSwitched, onReload }: { w: GalaxyWording; kinds: GalaxyKinds | null; onSwitched: () => void; onReload: () => void }) {
+function Editors({ w, kinds }: { w: GalaxyWording; kinds: { data: GalaxyKinds | null; error: ApiError | null; reload: () => void } }) {
   const insets = useSafeAreaInsets();
   const channels = BOARD_CHANNELS.filter((c) => w.channels.some((x) => x.channel === c));
   const [ch, setCh] = useState<Channel>(channels[0]!);
   const [eds, setEds] = useState(() => Object.fromEntries(w.channels.map((c) => [c.channel, editorOf(c)])) as Record<Channel, Ed>);
   const [said, setSaid] = useState<Said>({});
   const [busy, setBusy] = useState(false);
+  const flying = useRef(false); // a write on its way: a second tap in the same frame sends nothing
   const [flip, setFlip] = useState<Flip | null>(null);
   const last = useRef<{ ch: Channel; field: Field; sel: { start: number; end: number } } | null>(null);
 
   const c = w.channels.find((x) => x.channel === ch)!;
   const ed = eds[ch];
-  const k = kinds?.kinds.find((x) => x.kind === w.kind);
-  const sends = k && kinds ? switchOf(k, ch, kinds.all) : null;
+  const k = kinds.data?.kinds.find((x) => x.kind === w.kind);
+  const sends = k && kinds.data ? switchOf(k, ch, kinds.data.all) : null;
   const names = Object.keys(w.vars);
   const empty = emptyDraft(ch, ed.draft);
   const shown = c.editable ? preview(ch, ed.draft, w.vars) : { subject: c.code.subject ?? '–', title: c.code.title ?? '–', body: c.code.body || '–' };
@@ -76,6 +75,7 @@ function Editors({ w, kinds, onSwitched, onReload }: { w: GalaxyWording; kinds: 
 
   const set = (field: Field, text: string) => setEds((e) => ({ ...e, [ch]: { ...e[ch], draft: { ...e[ch].draft, [field]: text } } }));
   const pick = (next: string) => {
+    if (flying.current) return;
     setCh(next as Channel);
     setSaid({});
   };
@@ -88,10 +88,12 @@ function Editors({ w, kinds, onSwitched, onReload }: { w: GalaxyWording; kinds: 
     last.current = { ch, field, sel: { start: r.at, end: r.at } };
   };
   const run = async (go: () => Promise<Said & { ed?: Ed }>) => {
-    if (busy) return;
+    if (flying.current) return;
+    flying.current = true;
     setBusy(true);
     setSaid({});
     const r = await go().catch((): Said => ({ error: { error: 'server', message: 'Something went wrong. Try again.' } }));
+    flying.current = false;
     setBusy(false);
     setSaid({ error: r.error, note: r.note });
     if ('ed' in r && r.ed) {
@@ -103,7 +105,7 @@ function Editors({ w, kinds, onSwitched, onReload }: { w: GalaxyWording; kinds: 
   const save = () =>
     run(async () => {
       const r = await api.authed<{ updatedAt: string }>('PUT', path, saveBody(ch, ed.draft, ed.readAt));
-      return r.ok ? { note: SAVED, ed: { draft: ed.draft, readAt: r.data.updatedAt } } : { error: r.error };
+      return r.ok ? { note: SAVED, ed: afterSave(ed.draft, r.data.updatedAt) } : { error: r.error };
     });
   const test = () =>
     run(async () => {
@@ -113,7 +115,15 @@ function Editors({ w, kinds, onSwitched, onReload }: { w: GalaxyWording; kinds: 
   const reset = () =>
     run(async () => {
       const r = await api.authed('DELETE', path);
-      return r.ok ? { note: RESET, ed: editorOf({ ...c, saved: null }) } : { error: r.error };
+      return r.ok ? { note: RESET, ed: afterReset() } : { error: r.error };
+    });
+  // After a stale save: this channel as saved now, read again; the other channels keep what's typed.
+  const reload = () =>
+    run(async () => {
+      const r = await api.authed<GalaxyWording>('GET', templatePath(w.kind));
+      if (!r.ok) return { error: r.error };
+      const next = reloaded(r.data.channels, ch);
+      return next ? { ed: next } : { error: { error: 'notFound', message: 'There’s nothing here.' } };
     });
   const canSave = c.editable && !empty && !busy;
 
@@ -127,6 +137,12 @@ function Editors({ w, kinds, onSwitched, onReload }: { w: GalaxyWording; kinds: 
           right={<Pill label="Save" muted={!canSave} onPress={canSave ? save : undefined} />}
         />
         <Chips options={channels.map((x) => ({ key: x, label: CHANNEL_WORDS[x] }))} value={ch} onChange={pick} spoken="Channels" />
+        {!kinds.data && kinds.error && (
+          <View style={s.retry}>
+            <Text style={s.retryText}>Couldn’t load the switch.</Text>
+            <Pill label="Try again" onPress={kinds.reload} />
+          </View>
+        )}
         {sends && (
           <Group style={s.first}>
             {'fixed' in sends ? (
@@ -179,7 +195,7 @@ function Editors({ w, kinds, onSwitched, onReload }: { w: GalaxyWording; kinds: 
           {ch !== 'inbox' && <Text style={s.bold}>{ch === 'email' ? shown.subject : shown.title}</Text>}
           <Text style={s.text}>{shown.body}</Text>
         </View>
-        {said.error && <Refused error={said.error} onReload={stale(said.error) ? onReload : undefined} />}
+        {said.error && <Refused error={said.error} onReload={stale(said.error) ? reload : undefined} />}
         {!!said.note && <Text style={ui.note}>{said.note}</Text>}
         {c.editable && (
           <Buttons>
@@ -188,13 +204,15 @@ function Editors({ w, kinds, onSwitched, onReload }: { w: GalaxyWording; kinds: 
           </Buttons>
         )}
       </ScrollView>
-      {flip && <SwitchSheet key={`${flip.kind}|${flip.channel}`} flip={flip} onClose={() => setFlip(null)} onDone={onSwitched} />}
+      {flip && <SwitchSheet key={`${flip.kind}|${flip.channel}`} flip={flip} onClose={() => setFlip(null)} onDone={kinds.reload} />}
     </KeyboardAvoidingView>
   );
 }
 
 const s = StyleSheet.create({
   first: { marginTop: layout.block },
+  retry: { marginTop: layout.block, marginHorizontal: layout.side, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  retryText: { flex: 1, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   block: { marginTop: layout.block },
   vars: { marginTop: 12, marginHorizontal: layout.side, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   warn: { marginTop: 12, marginHorizontal: layout.side, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: functional.amber },

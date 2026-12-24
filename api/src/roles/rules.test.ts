@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { STAFF_PAGES } from "@orbit/contract";
 import {
   acceptInviteRule,
+  holds,
   acceptRule,
   addRule,
   confirmRule,
@@ -268,4 +269,11 @@ test("adding to an event's team: an Admin its lead or Crew, its lead Crew alone;
     [null, "crew", false],
   ];
   for (const [actor, role, want] of manages) assert.equal(managesSeat(actor, role), want, `${actor} ${role}`);
+});
+
+// An owner page (Activity) is the platform owner's alone, even if a role row somehow held it.
+test("an owner page opens to the owner only", () => {
+  assert.equal(holds({ id: "x", owner: false, pages: ["activity", "staff"] }, "activity"), false);
+  assert.equal(holds({ id: "x", owner: false, pages: ["activity", "staff"] }, "staff"), true);
+  assert.equal(holds(owner, "activity"), true);
 });

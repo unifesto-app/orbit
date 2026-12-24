@@ -63,8 +63,14 @@ export const kindCaption = (k: GalaxyKind, all: GalaxyKinds['all']) =>
       .map((c) => `${CHANNEL_WORDS[c].toLowerCase()} off`),
   ].join(' · ');
 
-/** Who switched it off and when, as Galaxy's switch: "Karthik M. · Sat 21 Nov · 6:00 PM". */
-export const offLine = (off: KillSwitch | undefined) => (off ? `${off.by ?? 'Staff'} · ${when(off.at)}` : undefined);
+/** Who switched it off, when and why, as Galaxy's switch: "Karthik M. · Sat 21 Nov · 6:00 PM · SES down". */
+export const offLine = (off: KillSwitch | undefined) => (off ? `${off.by ?? 'Staff'} · ${when(off.at)} · ${off.reason}` : undefined);
+
+/** The switch sheet's line: a kind's channel, or the whole channel, warned of what switching it off stops. */
+export const switchLine = (f: { kind: string; channel: Channel; off: boolean }) =>
+  f.kind !== '*'
+    ? `${kindName(f.kind)} · ${CHANNEL_WORDS[f.channel]}`
+    : `${CHANNEL_WORDS[f.channel]} · whole channel${f.off ? '. Stops every kind on it, Must kinds too, but never HQ staff emails.' : ''}`;
 
 /** PUT /galaxy/notifications/switches/:kind/:channel; kind * is the whole channel. */
 export const switchPath = (kind: string, ch: Channel) => `/galaxy/notifications/switches/${encodeURIComponent(kind)}/${encodeURIComponent(ch)}`;
@@ -96,6 +102,18 @@ export const editorOf = (c: WordingChannel): { draft: Draft; readAt: string | nu
   draft: c.saved ? { subject: c.saved.subject ?? '', title: c.saved.title ?? '', body: c.saved.body } : BLANK,
   readAt: c.saved?.updatedAt ?? null,
 });
+
+/** One channel's editor: what's typed and the saved row's time as read. */
+export type Ed = { draft: Draft; readAt: string | null };
+/** After a save, readAt moves to the saved time, so the next save is guarded by it. */
+export const afterSave = (draft: Draft, updatedAt: string): Ed => ({ draft, readAt: updatedAt });
+/** After Use default: nothing saved, readAt clears (the next save inserts). */
+export const afterReset = (): Ed => ({ draft: BLANK, readAt: null });
+/** Reload after a stale save: that channel's editor from the wording read again, or null if it's gone. */
+export const reloaded = (channels: readonly WordingChannel[], ch: Channel): Ed | null => {
+  const c = channels.find((x) => x.channel === ch);
+  return c ? editorOf(c) : null;
+};
 
 /** The channel's own fields of the draft, as sent. */
 export const sentOf = (ch: Channel, d: Draft) => Object.fromEntries(FIELDS[ch].map(([f]) => [f, d[f]])) as Partial<Draft>;

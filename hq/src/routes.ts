@@ -54,6 +54,7 @@ export const NATIVE: Record<string, string> = {
   '/careers': '/careers',
   '/careers/new': '/careers/new',
   '/careers/[id]': '/careers/[id]',
+  '/activity': '/activity', // HQ46: the web page only for now
   '/tickets': '/tickets',
   '/tickets/activity': '/tickets/activity',
   '/papers': '/papers',
@@ -74,6 +75,13 @@ export const BUILT: ReadonlySet<string> = new Set([
   '/requests/[id]', // HQ37
   '/hosts', // HQ37
   '/hosts/[id]', // HQ37
+  '/notifications', // HQ43c
+  '/notifications/log', // HQ43c
+  '/notifications/wording', // HQ43c
+  '/notifications/wording/[kind]', // HQ43c
+  '/notifications/broadcasts', // HQ43d
+  '/notifications/broadcasts/new',
+  '/notifications/broadcasts/[id]',
   '/reports', // HQ36b
   '/reports/[id]',
   '/rooms',
@@ -85,13 +93,8 @@ export const BUILT: ReadonlySet<string> = new Set([
   '/money/bookings',
   '/tickets', // HQ41a
   '/tickets/activity', // HQ41a
-  '/notifications', // HQ43c
-  '/notifications/log', // HQ43c
-  '/notifications/wording', // HQ43c
-  '/notifications/wording/[kind]', // HQ43c
-  '/notifications/broadcasts', // HQ43d
-  '/notifications/broadcasts/new',
-  '/notifications/broadcasts/[id]',
+  '/money/payout-accounts', // HQ40c
+  '/money/fees',
 ]);
 
 // Pages Galaxy (and the API under them) gates tighter than their nav item: holders of Users read Notifications' kinds
