@@ -27,7 +27,8 @@ Migration numbers are claimed at merge (next free on origin/main), never before.
 4. Docs are silent, so: a second qualifying move restarts the 7 days, for orders made before it; no limit on moves;
    exactly 2 hours is not "more than 2 hours"; a change of the end alone tells holders but opens no refund.
 5. A draft asking an Orbit venue (B51) can't carry a repeat, and one with a repeat can't ask: a venue holds one date's
-   hours. Publish the first date, then ask for each.
+   hours. Corrected 24 Dec: venue asks are drafts only, so a series can't use an Orbit venue at all; a host who needs
+   one makes single events. (The first wording, "publish the first date, then ask for each", can't be done.)
 6. Changing the rule of a published series isn't built (no take draws it), so `seriesDateKept` stays unsent.
 
 ## EVENT17: move a date
