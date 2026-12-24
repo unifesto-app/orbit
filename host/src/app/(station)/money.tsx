@@ -52,7 +52,7 @@ export default function Money() {
   const a = m?.account ?? null;
   const bankSheet = (replace: boolean): Href => ({ pathname: '/bank', params: { hostId, name: v.name, ...(replace && { replace: '1' }) } });
   const ask = m && askOf(b, a);
-  const parts = m && b ? whereItIs(b, m.payouts, now) : [];
+  const parts = m && b ? whereItIs(b, m.payouts, now, m) : [];
   const sum = m && b && addsUp(b, m.plan, m.feeIncluded);
   const earned = b && earnedDays(b.days);
   const plan = m && planLine(m.plan, m.feeIncluded, sampleHour(v.types));
