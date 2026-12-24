@@ -6,7 +6,7 @@
 // dot until it's read. The Inbox draws what GET /me/inbox sends (src/launch/inboxStore.ts): who hears what, Desk's money
 // kept out, is the API's, by role. A tap marks it read and opens what it's about where this app has a screen for it
 // (notices.ts pushHref): in Event Partner, on one of the account's own hosts, picked first so the tabs show it; the rest
-// stay here. Event Partner's board has no Settings pill: its Notifications sit in the Host tab.
+// stay here. Event Partner's board has no Settings pill: its Admins have Notifications in the Host tab (settingsPill).
 // ponytail: a ScrollView suits the first page of 30; a SectionList when more pages load.
 import { ORB } from '@orbit/mobile/orbitSays';
 import { Header, Pill, Section, layout, styles as ui } from '@orbit/mobile/parts';
@@ -18,12 +18,12 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { adminHosts, pickHost } from '../launch/host';
-import { type Message, inboxDays, timeLabel } from '../launch/inbox';
+import { type Look, type Message, inboxDays, rowLook, settingsPill, timeLabel } from '../launch/inbox';
 import { markRead, refreshInbox, useInbox } from '../launch/inboxStore';
 import { Monogram } from '../launch/ui';
 import { tapTarget } from '../notices';
 import { useSession } from '../session';
-import { isStation, thisApp } from '../variant';
+import { thisApp } from '../variant';
 
 const PICTURE = 44;
 
@@ -32,7 +32,9 @@ const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 export default function Inbox() {
   const insets = useSafeAreaInsets();
   const { loaded, messages, unread, error } = useInbox();
-  const me = useSession()?.me.id;
+  const session = useSession();
+  const me = session?.me.id;
+  const admin = !!session && adminHosts(session.me).length > 0;
   const [retrying, setRetrying] = useState(false); // Try again, until the inbox answers: the skeleton shows
   const retry = () => {
     if (!me) return;
@@ -52,7 +54,7 @@ export default function Inbox() {
         right={
           <View style={styles.pills}>
             {unread > 0 && <Pill label="Mark all read" onPress={() => markRead()} />}
-            {thisApp.word !== 'launch' && <Pill label="Settings" onPress={() => router.push('/notifications')} />}
+            {settingsPill(thisApp.word, admin) && <Pill label="Settings" onPress={() => router.push('/notifications')} />}
           </View>
         }
       />
@@ -86,22 +88,24 @@ export default function Inbox() {
 function MessageRow({ m }: { m: Message }) {
   const me = useSession()?.me;
   const at = timeLabel(m.at);
-  const who = `${m.from} · ${m.kind}`;
+  const look = rowLook(thisApp.word, m);
+  const who = `${m.from} · ${look.word}`;
   return (
     <Pressable
       onPress={() => {
         markRead([m.id]);
-        const { href, host } = tapTarget(thisApp.word, m.opens, me ? adminHosts(me).map((h) => h.id) : []);
-        if (href === '/inbox') return;
-        if (host) pickHost(host); // the message's host, not the one last picked
-        router.push(href as Href);
+        const to = tapTarget(thisApp.word, m.opens, me ? adminHosts(me).map((h) => h.id) : []);
+        if (to.href === '/inbox') return;
+        if (to.host) pickHost(to.host); // the message's host, not the one last picked
+        if (to.dismiss) router.dismissTo(to.href as Href);
+        else router.push(to.href as Href);
       }}
       accessibilityRole="button"
       accessibilityLabel={`${m.read ? '' : 'New. '}${m.text}. ${who}. ${at}`}
       accessibilityHint={m.read ? undefined : 'Marks it read'}
       style={({ pressed }) => [styles.row, pressed && ui.pressed]}
     >
-      <Picture of={m.picture} />
+      <Picture of={look.picture} />
       <View style={styles.lines}>
         <Text style={[styles.text, !m.read && styles.unread]}>{m.text}</Text>
         <Text style={styles.who} numberOfLines={1}>
@@ -116,20 +120,20 @@ function MessageRow({ m }: { m: Message }) {
   );
 }
 
-// An event's poster tile; the venue's square (Play Partner) or the host's circle with its logo or monogram (Event Partner
-// and Crew); else Orbit's orb.
-function Picture({ of }: { of: Message['picture'] }) {
-  if (of && 'poster' in of)
+// As rowLook says: an event's poster tile, the host's circle with its logo or monogram (Event Partner), the venue's or
+// host's square (Play Partner, Crew), else Orbit's orb.
+function Picture({ of }: { of: Look }) {
+  if ('poster' in of)
     return (
       <View style={styles.picture}>
         <Image source={{ uri: of.poster }} style={styles.poster} accessibilityIgnoresInvertColors />
       </View>
     );
-  if (of && isStation) return <Monogram host={of.host} size={PICTURE} />;
-  if (of)
+  if ('square' in of) return <Monogram host={of.square} size={PICTURE} />;
+  if ('circle' in of)
     return (
       <View style={styles.circle}>
-        {of.host.logo ? <Image source={{ uri: of.host.logo }} style={styles.orb} accessibilityIgnoresInvertColors /> : <Monogram host={of.host} size={PICTURE} />}
+        {of.logo ? <Image source={{ uri: of.logo }} style={styles.orb} accessibilityIgnoresInvertColors /> : <Monogram host={of.circle} size={PICTURE} />}
       </View>
     );
   return <Image source={ORB} style={styles.orb} accessibilityIgnoresInvertColors />;

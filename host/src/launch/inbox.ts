@@ -3,6 +3,8 @@
 import type { InboxRow } from '@orbit/contract';
 import { markOf } from '@orbit/mobile/mark';
 
+import type { Variant } from '../../variants.ts';
+
 import { istDay } from './day.ts';
 import { dayLabel, istDate } from './money.ts';
 
@@ -16,7 +18,8 @@ export type Picture = { host: { initials: string; bg: string; fg: string; logo: 
 // One message: who it's from and what it is ("Respawn Zone · New booking"), the API's words, when, and its picture.
 // `at` carries its offset (or Z); one without would read in the phone's own zone.
 // `opens`: the API's Opens, where a tap goes (notices.ts pushHref); absent on the sample messages.
-export type Message = { id: string; at: string; from: string; kind: string; text: string; picture: Picture; read?: boolean; opens?: unknown };
+// `notice`: the catalog's kind, for the per-app look (rowLook); absent on the sample messages.
+export type Message = { id: string; at: string; from: string; kind: string; text: string; picture: Picture; read?: boolean; opens?: unknown; notice?: string };
 
 // What a row is, after who it's from: the board's word where it has one, else the catalog's kind in words
 // ("teamInvite" → "Team invite").
@@ -25,16 +28,20 @@ const WORD: Record<string, string> = {
   slotCancelled: 'Booking cancelled',
   payoutPaid: 'Payout',
   payoutCancelled: 'Payout',
-  refundRequested: 'Refund request',
-  eventSummary: 'After the event',
-  bankChecked: 'Bank account',
-  bankChanged: 'Bank account',
   teamAccepted: 'Team',
   teamRoleStarted: 'Team',
   teamRemoved: 'Team',
   teamLeft: 'Team',
 };
-export const kindWord = (k: string) => {
+// Event Partner's Inbox board words; Play Partner and Crew keep the catalog's.
+const LAUNCH_WORD: Record<string, string> = {
+  refundRequested: 'Refund request',
+  eventSummary: 'After the event',
+  bankChecked: 'Bank account',
+  bankChanged: 'Bank account',
+};
+export const kindWord = (k: string, app?: Variant) => {
+  if (app === 'launch' && LAUNCH_WORD[k]) return LAUNCH_WORD[k];
   if (WORD[k]) return WORD[k];
   const words = k.replace(/([A-Z])/g, ' $1').toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -49,7 +56,27 @@ export const pictureOf = (p: InboxRow['picture']): Picture => {
   return null;
 };
 // A row as the API sends it, drawn as it is: the Inbox filters nothing (who hears what is the API's, by role).
-export const toMessage = (r: InboxRow): Message => ({ id: r.id, at: r.at, from: r.from, kind: kindWord(r.kind), text: r.text, picture: pictureOf(r.picture), read: r.read, opens: r.opens });
+export const toMessage = (r: InboxRow): Message => ({ id: r.id, at: r.at, from: r.from, kind: kindWord(r.kind), text: r.text, picture: pictureOf(r.picture), read: r.read, opens: r.opens, notice: r.kind });
+
+// Money news is from Orbit (Inbox board: payout and bank rows show the orb), whatever host it later opens on.
+const FROM_ORBIT = new Set(['payoutPaid', 'payoutCancelled', 'bankChecked', 'bankChanged']);
+type Mark = { initials: string; bg: string; fg: string };
+export type Look = { orb: true } | { square: Mark } | { circle: Mark; logo: string | null } | { poster: string; title: string };
+// How a row draws in each app. Event Partner (its Inbox board): the board's words, an event's poster tile, the host's
+// circle with its logo or monogram, Orbit's orb for money news. Play Partner and Crew (PLAY13): the catalog's words, the
+// venue's or host's square monogram, else the orb.
+export function rowLook(app: Variant, m: Message): { word: string; picture: Look } {
+  const word = m.notice ? kindWord(m.notice, app) : m.kind;
+  const p = m.picture;
+  if (!p || (app === 'launch' && m.notice && FROM_ORBIT.has(m.notice))) return { word, picture: { orb: true } };
+  if ('poster' in p) return { word, picture: app === 'launch' ? { poster: p.poster, title: p.title } : { orb: true } };
+  const { logo, ...mark } = p.host;
+  return { word, picture: app === 'launch' ? { circle: mark, logo } : { square: mark } };
+}
+
+// The Inbox's Settings pill: Event Partner's Admins reach Notifications from the Host tab (its board has no pill);
+// everyone else, Event Partner's welcome included, keeps it here.
+export const settingsPill = (app: Variant, admin: boolean) => !(app === 'launch' && admin);
 
 // The messages the Inbox shows: from the last 180 days, with a time that reads. The list, the count on the Inbox circle
 // and Mark all read all start from these, so a count never points at a row that isn't there.

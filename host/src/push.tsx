@@ -9,7 +9,7 @@
 //   (PUT /me/push-device) once per account and token a launch. Signing out sends nothing: the device row goes with the
 //   session on the API.
 // - A tap on a push marks its inbox message read and opens what it's about (notices.ts tapTarget: in Event Partner the
-//   Event Request, or the refund sheet, event, Money or Host on one of the account's Admin hosts, picked first), else the
+//   Welcome for the Event Request, or the refund sheet, event, Money or Host on one of the account's Admin hosts, picked first), else the
 //   Inbox; the app icon's number is the inbox's unread count. Android also needs google-services.json (app.config.ts).
 import { OrbitSays } from '@orbit/mobile/orbitSays';
 import { type Href, router } from 'expo-router';
@@ -118,7 +118,8 @@ function openPush(n: import('expo-notifications').Notification) {
   if (typeof id === 'string' && id) markRead([id]);
   const to = tapTarget(app, opens, hosts);
   if (to.host) pickHost(to.host); // Event Partner: the push's host, not the one last picked
-  router.push(to.href as Href);
+  if (to.dismiss) router.dismissTo(to.href as Href);
+  else router.push(to.href as Href);
 }
 
 // Mount once at the root (src/app/_layout.tsx): banners while the app is open, a tapped push opens its screen (the one

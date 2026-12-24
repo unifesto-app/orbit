@@ -110,6 +110,7 @@ test('step 2 says why Continue is off', () => {
   assert.equal(stepWhy({ ...full, size: '0' }, NOW), 'People expected is a number, like 150.');
   assert.equal(stepWhy({ ...full, size: '8.5' }, NOW), 'People expected is a number, like 150.');
   assert.equal(stepWhy({ ...full, size: 'lots' }, NOW), 'People expected is a number, like 150.');
+  assert.equal(stepWhy({ ...full, size: '0' }, NOW, true), 'How many people is a whole number, 1 or more.'); // Play Partner's words
   assert.match(stepWhy({ ...full, startsAt: '2026-11-26T11:30:00+05:30' }, NOW)!, /still ahead/);
   assert.equal(stepWhy({ ...full, title: '' }, NOW), null); // missing, not wrong: nothing to say
 });

@@ -31,6 +31,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InboxButton } from '../inboxButton';
 import { adminHosts, mustPick } from '../launch/host';
 import { type Invite, useInvites } from '../launch/invites';
+import { dayLabel, istDate } from '../launch/money';
 import { errorText, requestCard, sentLabel, welcomeState } from '../launch/request';
 import { Monogram } from '../launch/ui';
 import { api, kept, refreshMe, REQUEST_DRAFT, signOut, useSession } from '../session';
@@ -239,8 +240,13 @@ export default function Welcome() {
               <Text style={styles.cardLine}>{card.word}</Text>
             </View>
           </View>
+          {isStation && r.event && state === 'waiting' && (
+            <Text style={[styles.cardLine, styles.sent, styles.grey]}>
+              {r.event.title} · <Text style={figures}>{dayLabel(istDate(Date.parse(r.event.startsAt)))}</Text>
+            </Text>
+          )}
           <Text style={[styles.cardLine, styles.sent, styles.grey]}>
-            {r.event && `${r.event.title} · `}
+            {!isStation && r.event && `${r.event.title} · `}
             {/* Waiting, its last send; after Orbit's answer (which moves updatedAt), when it was first sent. */}
             <Figures>{sentLabel(state === 'waiting' ? r.updatedAt : r.createdAt, Date.now())}</Figures>
           </Text>

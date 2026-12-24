@@ -123,7 +123,11 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
   const put = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
   const now = Date.now();
   const ok = stepOk(d, step, now);
-  const why = step === 2 ? stepWhy(d, now) : null;
+  const why = step === 2 ? stepWhy(d, now, isStation) : null;
+  // Orbit's bubble said aloud as it changes: iOS has no live regions (FailedLine, Play Partner's, announces itself).
+  useEffect(() => {
+    if (why && !isStation && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(why);
+  }, [why]);
 
   // Kept a moment after each change, not on every keystroke; at once when the screen goes or loses focus.
   const latest = useRef(d);
@@ -237,7 +241,29 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
         </Lines>
       )}
 
-      {step === 2 && (
+      {step === 2 && isStation && (
+        <Lines closed>
+          <LineInput label="Title" value={d.title} onChangeText={(title) => put({ title })} placeholder="Open Mic Friday" autoCapitalize="words" maxLength={120} />
+          <Line label="Category" block>
+            <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel="Category">
+              {categories.map((c) => (
+                <Chip key={c.slug} label={c.label} on={d.category === c.slug} onPress={() => put({ category: c.slug })} />
+              ))}
+            </View>
+          </Line>
+          <LineOpens label="When" num value={d.startsAt && whenLabel(d.startsAt)} placeholder="Pick a day and time" onPress={() => setSheet('when')} />
+          <LineInput label="Where · optional" value={d.venue} onChangeText={(venue) => put({ venue })} placeholder="Venue name or area" maxLength={120} />
+          <Line label="Tickets">
+            <View style={s.chips} accessibilityRole="radiogroup" accessibilityLabel="Tickets">
+              {[false, true].map((paid) => (
+                <Chip key={String(paid)} label={paid ? 'Paid' : 'Free'} on={d.paid === paid} onPress={() => put({ paid })} />
+              ))}
+            </View>
+          </Line>
+          <LineInput label="How many people · optional" value={d.size} onChangeText={(size) => put({ size })} placeholder="About 80" keyboardType="number-pad" maxLength={7} />
+        </Lines>
+      )}
+      {step === 2 && !isStation && (
         <Lines closed>
           <LineInput label="Name" value={d.title} onChangeText={(title) => put({ title })} placeholder="Its name" autoCapitalize="words" maxLength={120} />
           <LineOpens label="Category" value={categoryOf(d.category) || null} placeholder="Pick a category" onPress={() => setSheet('category')} />
@@ -253,11 +279,16 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
           <LineInput label="People expected" value={d.size} onChangeText={(size) => put({ size })} placeholder="Optional" keyboardType="number-pad" maxLength={7} />
         </Lines>
       )}
-      {why && (
-        <View accessibilityLiveRegion="polite">
-          <OrbitSays text={why} top={layout.block} />
-        </View>
-      )}
+      {why &&
+        (isStation ? (
+          <View style={l.after}>
+            <FailedLine>{why}</FailedLine>
+          </View>
+        ) : (
+          <View accessibilityLiveRegion="polite">
+            <OrbitSays text={why} top={layout.block} />
+          </View>
+        ))}
 
       {step === 3 && (
         <>
@@ -277,7 +308,23 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
               <NewPill label="Edit" spoken={isStation ? 'Edit your venue' : 'Edit the host'} onPress={() => setStep(1)} />
             </View>
           )}
-          {!d.skip && (
+          {!d.skip && isStation && (
+            <>
+              <Lines top>
+                <LineValue label="Title" value={d.title.trim()} />
+                <LineValue label="When" value={d.startsAt ? whenLabel(d.startsAt) : ''} num />
+                <LineValue label="Category" value={categoryOf(d.category)} />
+                {d.venue.trim() ? <LineValue label="Where" value={d.venue.trim()} /> : null}
+                <LineValue label="Tickets" value={`${d.paid ? 'Paid' : 'Free'}${d.size.trim() ? ` · about ${d.size.trim()}` : ''}`} num />
+              </Lines>
+              {!see && (
+                <View style={l.edit}>
+                  <NewPill label="Edit" spoken="Edit the first event" onPress={() => setStep(2)} />
+                </View>
+              )}
+            </>
+          )}
+          {!d.skip && !isStation && (
             <>
               <Text style={[parts.h2, l.h2]} accessibilityRole="header">
                 First event
@@ -305,6 +352,7 @@ function Steps({ initial, see = null }: { initial: Draft; see?: RequestStatus | 
               <LineValue label="You hear by" value="Notification and email" />
             </Lines>
           )}
+          {isStation && !d.skip && d.paid && <Text style={l.note}>Paid tickets go on sale once payments open on Orbit.</Text>}
           {said && (
             <View style={l.after}>
               <FailedLine>{said}</FailedLine>
