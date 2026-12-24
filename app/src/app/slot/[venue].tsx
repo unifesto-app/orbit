@@ -124,7 +124,7 @@ function MockSlots({ id }: { id: string }) {
                 <Text style={styles.label}>Day</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
                   {days.map((d, i) => (
-                    <Chip key={d.start} label={d.label} num picked={i === day} onPress={() => pick(() => setDay(i))} />
+                    <Chip key={d.start} label={d.label} num={i > 1} picked={i === day} onPress={() => pick(() => setDay(i))} />
                   ))}
                 </ScrollView>
               </View>
@@ -197,7 +197,6 @@ function MockSlots({ id }: { id: string }) {
         )}
       </ScrollView>
       <BookBar
-        dark
         // Before a start is picked, the station's cheapest hour (its off-peak where it has one), as the venue page's from.
         price={chosen !== null ? formatPrice(price) : perHour(Math.min(s.pricePaise, s.offPeak?.pricePaise ?? Infinity))}
         from={chosen === null}
@@ -474,7 +473,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
                 <Text style={styles.label}>Day</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
                   {days.map((d, i) => (
-                    <Chip key={d.day} label={d.label} num picked={i === di} onPress={() => pick(() => setDi(i))} />
+                    <Chip key={d.day} label={d.label} num={/\d/.test(d.label)} picked={i === di} onPress={() => pick(() => setDi(i))} />
                   ))}
                 </ScrollView>
               </View>
@@ -535,7 +534,6 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
         {said && <SheetSays text={said} />}
       </ScrollView>
       <BookBar
-        dark
         price={cost !== null ? formatPrice(cost) : perHour(from)}
         from={cost === null}
         note={shown ?? 'Pick a start time'}
@@ -631,7 +629,7 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.small },
   row: { gap: space.small },
   line: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: space.small },
-  label: { fontFamily: font.medium, fontSize: 12, color: color.secondary }, // a fact's label (src/fact.tsx)
+  label: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text }, // over its chips (owner, 24 Dec 2026)
   value: { fontFamily: font.title, fontSize: 15, color: color.text },
   note: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   num: { ...figures }, // a count, time, price or code inside a line of words

@@ -206,7 +206,6 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
           {said && <SheetSays text={said} />}
         </ScrollView>
         <BookBar
-          dark
           price="Sold out"
           from={false}
           note={<><Text style={styles.num}>{wanted}</Text> {wanted === 1 ? 'ticket' : 'tickets'} wanted</>}
@@ -469,7 +468,6 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
         {said && <SheetSays text={said} />}
       </ScrollView>
       <BookBar
-        dark
         price={price}
         from={false}
         note={note}

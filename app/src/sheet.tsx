@@ -10,7 +10,7 @@ import Svg, { Ellipse, G, Path } from 'react-native-svg';
 import { Field, Pill, styles as kit } from './account/kit';
 import { Glass } from './glass';
 import { OrbitSays } from './orbitSays';
-import { CloseButton, GlassFill, Glow } from './rows';
+import { CloseButton, FILL, GlassFill, Glow } from './rows';
 import { readPhone } from './signin';
 import { BACK_OPACITY, BACK_SCALE, MARK, RINGS } from './splash/motion';
 import { color, font, space } from './theme';
@@ -237,7 +237,7 @@ export function Choice({
 const WAY = 50; // as tall as the wide pills
 
 export const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: FILL,
   content: { gap: space.big },
   scene: { width: SCENE, alignSelf: 'center', marginBottom: space.small },
   sceneWord: { position: 'absolute', zIndex: 2 },

@@ -17,8 +17,7 @@ import {
 } from 'react-native';
 
 import { DARK_TINT, Glass, useAccessibility } from '../glass';
-import type { AppRatio } from '../media';
-import { around, color, font, groundAt, radius, rim, space, stoneAt } from '../theme';
+import { color, font, groundAt, stoneAt } from '../theme';
 
 export type CarouselSlide = {
   key: string;
@@ -51,30 +50,21 @@ const shade = (edge: string, top: number, height: number, pill: boolean) => {
 // bottom (`top`), with the poster's own top-edge colour flat above it (owner, 24 Dec 2026, on both platforms; it was a
 // blurred copy on iOS), so it reads as running to the top. A light wash behind the header keeps it readable; one small
 // pill on the tab bar's dark glass centred at the bottom, no text on the poster.
-// The event and host pages show their own poster or banner the same way (owner, 15 Nov 2026: "apply 4:3/ 3:4 poster
-// full", "same like home page carousel"): one slide, so no dots, no paging and no auto-advance, and `ratio` 3:4 for an
-// event that has no 4:3 poster. They pass `extend` off and `top` 0: the poster starts at the top of the screen, sharp,
-// with nothing above it and no wash over it (owner, 15 Nov 2026: "posters in detail pages top is blurred,
-// disturbing the poster content", then "remove the poster top blur, instead start poster from top").
-// `tablet` (Home, owner, 24 Dec 2026): a whole poster `poster` wide with its corners rounded, `left` in from the window's
+// `tablet` (owner, 24 Dec 2026): a whole poster `poster` wide with its corners rounded, `left` in from the window's
 // edge, the open slide's colour a band behind the top of the page, from edge to edge. With `peek` the strip runs the
 // window's width and the neighbours show either side; without, it's just the poster, for a column beside it.
 export function Carousel({
   slides,
   top,
-  ratio = '4:3',
-  extend = true,
   tablet,
 }: {
   slides: CarouselSlide[];
   top: number;
-  ratio?: AppRatio;
-  extend?: boolean;
   tablet?: { poster: number; left: number; peek: boolean };
 }) {
   const { width: windowWidth } = useWindowDimensions();
   const width = tablet?.poster ?? windowWidth; // a poster's
-  const posterHeight = ratio === '3:4' ? (width * 4) / 3 : (width * 3) / 4;
+  const posterHeight = (width * 3) / 4;
   const height = tablet ? posterHeight : top + posterHeight; // a slide's
   const peek = !!tablet?.peek;
   const gap = peek ? PEEK_GAP : 0;
@@ -158,76 +148,69 @@ export function Carousel({
             ]}
           />
         ))}
-      {/* On the event and host pages, the thin frosted rim along the bottom only (owner: "apply rim to carousel bottom",
-          "fix the rim of carousel", then "carousel side rim shouldnt visible"): the slides run the full width, and the
-          glass behind them shows rim px below and round the bottom corners, tapering into the straight sides. Home's has
-          none (owner, 24 Dec 2026). */}
-      <View style={!extend && styles.rimRoom}>
-        {!extend && <Glass style={styles.rim} />}
-        <View style={[styles.clip, extend && styles.homeClip, tablet && (peek ? styles.open : styles.poster), { height }]}>
-          <Animated.ScrollView
-            ref={scroller}
-            horizontal
-            pagingEnabled={!peek}
-            {...(peek && { snapToInterval: step, decelerationRate: 'fast' as const, disableIntervalMomentum: true })}
-            scrollEnabled={slides.length > 1}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingLeft: lead, paddingRight: stage - lead - width, gap }}
-            onContentSizeChange={() => {
-              settled.current = step;
-              scroller.current?.scrollTo({ x: slide.current * step, animated: false });
-            }}
-            scrollEventThrottle={16}
-            // eslint-disable-next-line react-hooks/refs -- the listener reads them on a scroll, never in render
-            onScroll={Animated.event([{ nativeEvent: { contentOffset: { x } } }], {
-              useNativeDriver: true,
-              listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-                if (settled.current !== step) return;
-                slide.current = Math.max(0, Math.min(slides.length - 1, Math.round(e.nativeEvent.contentOffset.x / step)));
-                setIndex(slide.current);
-              },
-            })}
-            onTouchStart={() => setTouching(true)}
-            onTouchEnd={() => setTouching(false)}
-            onTouchCancel={() => setTouching(false)}
-            onScrollBeginDrag={() => setDragging(true)}
-            onScrollEndDrag={() => setDragging(false)}
-            onMomentumScrollEnd={() => setDragging(false)}>
-            {/* `edge` fills in while the image loads, and on the phone's Home stays above the poster. */}
-            {slides.map((s, i) => (
-              <Animated.View key={s.key} style={[{ width, height, backgroundColor: s.edge }, tablet && styles.poster, peek && { opacity: near(i, PEEK_DIM) }]}>
-                {poster(s)}
-                {extend && !tablet && <View style={[styles.layer, { width, height, backgroundImage: shade(s.edge, top, height, !!s.action) }]} />}
-              </Animated.View>
-            ))}
-            {ends.map(({ s, at }) => (
-              <View key={at} aria-hidden style={[styles.layer, styles.poster, { left: lead + at * step, width, height, backgroundColor: s.edge, opacity: PEEK_DIM }]}>
-                {poster(s)}
-              </View>
-            ))}
-          </Animated.ScrollView>
-          {/* The app's frosted glass (src/glass.tsx). Only the pill opens the page, never the poster (owner, 15 Nov
-            2026: "in home carousel, only the button should work"); a swipe that starts on it doesn't page. */}
-          <View style={[styles.over, { left: lead, width }]}>
-            {slides[active].action && (
-              <Pressable
-                style={[styles.pill, tablet && styles.tabletPill]}
-                disabled={!slides[active].href}
-                onPress={() => router.push(slides[active].href!)}
-                accessibilityRole={slides[active].href ? 'button' : undefined}
-                hitSlop={6}>
-                <Glass style={[styles.pillGlass, tablet && styles.tabletPillGlass]} tint={DARK_TINT}>
-                  <Text style={[styles.pillText, tablet && styles.tabletPillText]}>{slides[active].action}</Text>
-                </Glass>
-              </Pressable>
-            )}
-            {/* A paid slide says so, small on the glass at the bottom left, level with the pill (owner, 19 Nov 2026). */}
-            {slides[active].mark && (
-              <Glass style={[styles.mark, tablet && styles.tabletMark]} tint={DARK_TINT}>
-                <Text style={styles.markText}>{slides[active].mark}</Text>
+      <View style={[styles.clip, tablet && (peek ? styles.open : styles.poster), { height }]}>
+        <Animated.ScrollView
+          ref={scroller}
+          horizontal
+          pagingEnabled={!peek}
+          {...(peek && { snapToInterval: step, decelerationRate: 'fast' as const, disableIntervalMomentum: true })}
+          scrollEnabled={slides.length > 1}
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingLeft: lead, paddingRight: stage - lead - width, gap }}
+          onContentSizeChange={() => {
+            settled.current = step;
+            scroller.current?.scrollTo({ x: slide.current * step, animated: false });
+          }}
+          scrollEventThrottle={16}
+          // eslint-disable-next-line react-hooks/refs -- the listener reads them on a scroll, never in render
+          onScroll={Animated.event([{ nativeEvent: { contentOffset: { x } } }], {
+            useNativeDriver: true,
+            listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+              if (settled.current !== step) return;
+              slide.current = Math.max(0, Math.min(slides.length - 1, Math.round(e.nativeEvent.contentOffset.x / step)));
+              setIndex(slide.current);
+            },
+          })}
+          onTouchStart={() => setTouching(true)}
+          onTouchEnd={() => setTouching(false)}
+          onTouchCancel={() => setTouching(false)}
+          onScrollBeginDrag={() => setDragging(true)}
+          onScrollEndDrag={() => setDragging(false)}
+          onMomentumScrollEnd={() => setDragging(false)}>
+          {/* `edge` fills in while the image loads, and on the phone's Home stays above the poster. */}
+          {slides.map((s, i) => (
+            <Animated.View key={s.key} style={[{ width, height, backgroundColor: s.edge }, tablet && styles.poster, peek && { opacity: near(i, PEEK_DIM) }]}>
+              {poster(s)}
+              {!tablet && <View style={[styles.layer, { width, height, backgroundImage: shade(s.edge, top, height, !!s.action) }]} />}
+            </Animated.View>
+          ))}
+          {ends.map(({ s, at }) => (
+            <View key={at} aria-hidden style={[styles.layer, styles.poster, { left: lead + at * step, width, height, backgroundColor: s.edge, opacity: PEEK_DIM }]}>
+              {poster(s)}
+            </View>
+          ))}
+        </Animated.ScrollView>
+        {/* The app's frosted glass (src/glass.tsx). Only the pill opens the page, never the poster (owner, 15 Nov
+          2026: "in home carousel, only the button should work"); a swipe that starts on it doesn't page. */}
+        <View style={[styles.over, { left: lead, width }]}>
+          {slides[active].action && (
+            <Pressable
+              style={[styles.pill, tablet && styles.tabletPill]}
+              disabled={!slides[active].href}
+              onPress={() => router.push(slides[active].href!)}
+              accessibilityRole={slides[active].href ? 'button' : undefined}
+              hitSlop={6}>
+              <Glass style={[styles.pillGlass, tablet && styles.tabletPillGlass]} tint={DARK_TINT}>
+                <Text style={[styles.pillText, tablet && styles.tabletPillText]}>{slides[active].action}</Text>
               </Glass>
-            )}
-          </View>
+            </Pressable>
+          )}
+          {/* A paid slide says so, small on the glass at the bottom left, level with the pill (owner, 19 Nov 2026). */}
+          {slides[active].mark && (
+            <Glass style={[styles.mark, tablet && styles.tabletMark]} tint={DARK_TINT}>
+              <Text style={styles.markText}>{slides[active].mark}</Text>
+            </Glass>
+          )}
         </View>
       </View>
 
@@ -248,32 +231,13 @@ export function Carousel({
   );
 }
 
-// The bottom corners nest like the cards' (owner, 15 Nov 2026: "Inner Radius = Outer Radius - Padding", "even
-// carousel"): the 6px corner plus the small gap gives 14, and the rim 16.
-const BOTTOM = around(radius.md, space.small);
-const HOME = 16;
+// The posters' corners (owner, 24 Dec 2026): the phone's at the bottom, all four on a tablet.
+const CORNER = 16;
 
 const styles = StyleSheet.create({
-  rimRoom: { paddingBottom: rim },
-  // One rounded shape behind the slides (native glass rounds all corners alike); the slides cover all but its bottom.
-  rim: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderCurve: 'continuous', borderRadius: around(BOTTOM, rim),
-  },
-  clip: {
-    borderCurve: 'continuous',
-    borderBottomLeftRadius: BOTTOM,
-    borderBottomRightRadius: BOTTOM,
-    overflow: 'hidden',
-  },
-  // Home's (owner, 24 Dec 2026): a corner of 16, all four of them round a tablet's poster.
-  homeClip: { borderBottomLeftRadius: HOME, borderBottomRightRadius: HOME },
+  clip: { borderCurve: 'continuous', borderBottomLeftRadius: CORNER, borderBottomRightRadius: CORNER, overflow: 'hidden' },
   open: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
-  poster: { borderCurve: 'continuous', borderRadius: HOME, overflow: 'hidden' },
+  poster: { borderCurve: 'continuous', borderRadius: CORNER, overflow: 'hidden' },
   over: { position: 'absolute', bottom: 0, top: 0, justifyContent: 'flex-end', pointerEvents: 'box-none' },
   layer: { position: 'absolute', top: 0, left: 0, pointerEvents: 'none' },
   // Centred on the slide (owner, 15 Nov 2026: "in carousel, make the button center").

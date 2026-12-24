@@ -1,21 +1,30 @@
-// A fact on a page: a small grey label, the value, and a note under it, as the event page's When and Where; with
-// `onPress` it opens more, with a chevron. `FactCard` holds facts in an outlined text card with the room every text
+// A fact on a page: the value first, then its label and a note on the line after ("Where · Gachibowli"), as the event
+// page's When and Where (owner, 24 Dec 2026; the label was above until then); with `onPress` it opens more, with a chevron. `FactCard` holds facts in an outlined text card with the room every text
 // card has (16 inside and between facts, corner 6 + 16; owner, 19 Nov 2026: "remember for cards add proper padding").
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from './icons';
+import { Figures } from './rows';
 import { around, color, font, radius, space } from './theme';
 
 const PAD = 16;
 
-// label, value and note render only inside a Text: a number in them goes in a nested `figures` Text.
+const line = (x: ReactNode) => (typeof x === 'string' ? <Figures text={x} /> : x);
+
+// label, value and note render only inside a Text. A plain string gets its numbers in figures; in anything else a number
+// goes in a nested `figures` Text.
 export function Fact({ label, value, note, onPress }: { label?: ReactNode; value: ReactNode; note?: ReactNode; onPress?: () => void }) {
   const lines = (
-    <View style={[styles.grow, styles.lines]}>
-      {!!label && <Text style={styles.label}>{label}</Text>}
-      <Text style={styles.value}>{value}</Text>
-      {!!note && <Text style={styles.note}>{note}</Text>}
+    <View style={[styles.lines, onPress && styles.grow]}>
+      <Text style={styles.value}>{line(value)}</Text>
+      {(!!label || !!note) && (
+        <Text style={styles.note}>
+          {!!label && <Text style={styles.label}>{line(label)}</Text>}
+          {!!label && !!note && ' · '}
+          {line(note)}
+        </Text>
+      )}
     </View>
   );
   return onPress ? (
@@ -36,10 +45,10 @@ export function FactCard({ flush = false, children }: { flush?: boolean; childre
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
-  lines: { gap: 2 }, // line spacing between a fact's label, value and note
+  lines: { gap: 2 }, // line spacing between a fact's value and its line
   row: { flexDirection: 'row', alignItems: 'center', gap: space.small },
   pressed: { opacity: 0.7 },
-  label: { fontFamily: font.medium, fontSize: 12, color: color.secondary },
+  label: { fontFamily: font.medium, color: color.text },
   value: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
   note: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   card: {

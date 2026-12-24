@@ -1,4 +1,4 @@
-// The venue sheet, from Where on the event page (owner, 15 Nov 2026: "remove open in Google Maps, when Where clicked
+// The Where sheet (owner, 24 Dec 2026; titled Venue until then), from Where on the event page (owner, 15 Nov 2026: "remove open in Google Maps, when Where clicked
 // Open Modal", "Venue", "copy share and get directions button", "short modal"). A short sheet sized to what's in it, in
 // the ticket bar's frosted glass ("modal is glass one ( same as cta )"; registered in src/app/_layout.tsx): the venue,
 // with Copy and Share as icon circles to the right of its address ("icons for copy and share right to address"), then
@@ -7,7 +7,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
-import { Glass } from '../../glass';
+import { DARK_TINT, Glass } from '../../glass';
 import { CircleButton, Sheet } from '../../rows';
 import { useEvent } from '../../useEvent';
 import { color, font, space } from '../../theme';
@@ -47,17 +47,17 @@ export default function VenueSheet() {
   };
 
   return (
-    <Sheet title="Venue">
+    <Sheet title="Where">
       <View style={styles.place}>
         <View style={styles.grow}>
           <Text style={styles.name}>{e.venue.name}</Text>
           <Text style={styles.address}>{e.venue.address}</Text>
         </View>
-        <CircleButton icon={copied ? 'check' : 'copy'} label={copied ? 'Copied' : 'Copy address'} onPress={copy} />
-        <CircleButton icon="share" label="Share address" onPress={() => Share.share({ message: `${place}\n${mapLink(place)}` })} />
+        <CircleButton icon={copied ? 'check' : 'copy'} label={copied ? 'Copied' : 'Copy address'} onPress={copy} tint={DARK_TINT} />
+        <CircleButton icon="share" label="Share address" onPress={() => Share.share({ message: `${place}\n${mapLink(place)}` })} tint={DARK_TINT} />
       </View>
       <Pressable onPress={() => getDirections(place)} accessibilityRole="button">
-        <Glass style={styles.wide}>
+        <Glass style={styles.wide} tint={DARK_TINT}>
           <Text style={styles.label}>Get directions</Text>
         </Glass>
       </Pressable>
@@ -71,6 +71,6 @@ const styles = StyleSheet.create({
   name: { fontFamily: font.title, fontSize: 17, lineHeight: 22, color: color.text },
   address: { marginTop: 2, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
   // A wide frosted pill, as Set location and Use my current location.
-  wide: { height: 50, borderCurve: 'continuous', borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
+  wide: { minHeight: 50, borderCurve: 'continuous', borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
   label: { fontFamily: font.title, fontSize: 15, color: color.text },
 });

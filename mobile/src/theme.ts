@@ -8,8 +8,9 @@ export const color = {
   ground: role.ground,
   // Cards are Charcoal like the page, set apart by their glass rim or, where they have none, a 1px `border` (owner,
   // 19 Nov 2026: "switch cards", ending the iOS greys #1C1C1E and #2C2C30). Tags and placeholders while a poster or
-  // photo loads stay grey (owner, same day: "keep tags and placeholders grey"): Stone at 12% over the Charcoal. Ink
-  // (`fill`) is for your own: your profile circle and your messages in a support chat.
+  // photo loads stay grey (owner, same day: "keep tags and placeholders grey"; the people app's tags are Ink since
+  // 24 Dec 2026): Stone at 12% over the Charcoal. Ink (`fill`) is for your own: your profile circle and your
+  // messages in a support chat.
   card: role.ground,
   raised: alpha(palette.stone, 0.12),
   fill: role.fill,

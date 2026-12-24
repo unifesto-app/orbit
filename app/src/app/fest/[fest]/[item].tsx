@@ -6,13 +6,13 @@
 // A uuid item is a real fest's (orbit-pm X14): `fest` is then the event's slug and the item comes from its public read,
 // with the act's host only while it's public and live; anything else stays on the mock (src/kinds.ts).
 import { router, useLocalSearchParams } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text } from 'react-native';
 
 import { Fact, FactCard } from '../../../fact';
 import { type Host, toHost } from '../../../events';
 import { festItems, type FestItem as MockItem } from '../../../kinds';
 import { events, hosts } from '../../../mock';
-import { FollowRow, NotFound, Section, Sheet } from '../../../rows';
+import { Block, FollowRow, NotFound, Sheet } from '../../../rows';
 import { useEvent } from '../../../useEvent';
 import { color, font, space } from '../../../theme';
 
@@ -52,13 +52,10 @@ function ItemView({ it, fest: e, act }: { it: Omit<MockItem, 'act'>; fest: { tit
           <Fact label="Entry" value={`Included with ${e.title}`} />
         </FactCard>
         {act && (
-          <View>
-            <View style={styles.flush}>
-              <Section top={0} title="On stage" />
-            </View>
+          <Block title="On stage">
             {/* Closes this sheet on the way, as the person sheet does, so the act's page doesn't open under it. */}
             <FollowRow host={act} line={act.about} onPress={() => router.dismissTo(`/host/${act.slug}`)} />
-          </View>
+          </Block>
         )}
       </ScrollView>
     </Sheet>
@@ -67,6 +64,5 @@ function ItemView({ it, fest: e, act }: { it: Omit<MockItem, 'act'>; fest: { tit
 
 const styles = StyleSheet.create({
   list: { gap: space.big },
-  flush: { marginHorizontal: -20 }, // a Section heading brings the page's margin, which the sheet already has
   about: { fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.secondary },
 });

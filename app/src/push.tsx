@@ -163,6 +163,7 @@ export function PushAsk({ moment, line, top }: { moment: string; line: string; t
   if (!asking) return null;
   return (
     <OrbitSays
+      ink
       text={line}
       top={top}
       answers={[

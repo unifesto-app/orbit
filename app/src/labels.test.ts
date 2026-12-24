@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { eventLabel, figureRuns, promoteOne } from './labels.ts';
+import { eventLabel, figureRuns, titleAndLine, promoteOne } from './labels.ts';
 import { eventStatus, type StatusEvent } from './status.ts';
 
 const NOW = Date.parse('2026-11-20T09:00:00+05:30');
@@ -68,4 +68,14 @@ test('figureRuns: count keeps later numbers in the words, and the line joins bac
   const typed = '12 events for “2024 fest”';
   assert.deepEqual(figureRuns(typed, 1), ['', '12', ' events for “2024 fest”']);
   assert.equal(figureRuns(typed, 1).join(''), typed);
+});
+
+test('an API message splits into a title and the line under it', () => {
+  assert.deepEqual(titleAndLine('Can’t reach Orbit. Check your connection and try again.'), ['Can’t reach Orbit', 'Check your connection and try again.']);
+  assert.deepEqual(titleAndLine('Still there? Try again. Or later.'), ['Still there?', 'Try again. Or later.']);
+  assert.deepEqual(titleAndLine('Version 1.2 is too old.'), ['Version 1.2 is too old']);
+});
+
+test('a weekday and its time are one run', () => {
+  assert.deepEqual(figureRuns('Sat 10:30 AM to Sun 7 AM'), ['', 'Sat 10:30 AM', ' to ', 'Sun 7 AM', '']);
 });
