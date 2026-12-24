@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   admitBody, afterAdmit, afterFail, afterUndo, alreadyIn, capped, merged, pruneMine, countLine, csvCell, csvOf, doorState, lastIn, peopleRows, stillToCome, TABS, tabsFor, undoBody,
-  announceOff, barsLabel, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, sendError, soldBars, statusWord, tabHref, ticketBody, ticketDraft,
+  announceOff, barsLabel, leadPayout, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, sendError, soldBars, statusWord, tabHref, ticketBody, ticketDraft,
   ticketsLocked, tiles,
 } from "./event.ts";
 
@@ -158,13 +158,28 @@ test("moneyRows add up to Earned, with a cancel charge and an included fee", () 
   assert.equal(earned, "−₹70");
   assert.equal(rows[0].note, ""); // the sales hold refunded tickets: no count beside them
   assert.equal(moneyRows(undefined, "5+0", 1).rows[0].note, "1 ticket");
+  // A lead's: no plan, so commission's note is blank; the amounts the same.
+  const lead = moneyRows(m, null, 4);
+  assert.equal(lead.rows[2].note, "");
+  assert.deepEqual(lead.rows.map((r) => r.value), rows.map((r) => r.value));
+  assert.equal(lead.earned, earned);
+});
+
+test("leadPayout: one line per state, an Admin requests it", () => {
+  const now = ist("2026-12-11T20:00");
+  const m = { earningsPaise: 5_000, opensAt: iso("2026-12-14T23:00") };
+  assert.equal(leadPayout(m, "cancelled", now), "Cancelled");
+  assert.equal(leadPayout({ ...m, earningsPaise: 0 }, "published", now), "Nothing to pay out");
+  assert.equal(leadPayout(undefined, "published", now), "Nothing to pay out");
+  assert.equal(leadPayout(m, "published", now), "Payout opens Mon 14 Dec · an Admin requests it");
+  assert.equal(leadPayout(m, "published", ist("2026-12-15T00:00")), "Payout ready · an Admin requests it");
 });
 
 // ---------- Attendees and Door (WEB18) ----------
 const guest = (o: Partial<DoorGuest>): DoorGuest => ({ id: "g", name: "Meera Iyer", quantity: 1, admitted: 0, checkedInAt: null, ...o });
 const AT = iso("2026-12-11T20:35");
 
-test("tabsFor: Team for the host's Admins only", () => {
+test("tabsFor: Team for those who manage its team", () => {
   assert.equal(tabsFor(true).at(-1)?.label, "Team");
   assert.deepEqual(tabsFor(false).map((t) => t.label), ["Overview", "Tickets", "Attendees", "Door", "Messages"]);
 });

@@ -10,10 +10,11 @@ import home from "../../../home.module.css";
 import { Add, People, Says, SaysLine } from "../../../team/people";
 import teamStyles from "../../../team/team.module.css";
 import styles from "../event.module.css";
-import { eventOf, withNow } from "../load";
+import { eventOf, gate, withNow } from "../load";
 
-// An event's Team tab (WEB21 part A; EventTeam.dc.html): who's on this event, Add Crew and Add Event lead, and the host's
-// Admins. Its host's Admins only in part A; anyone else finds Page not found (part B opens it to the lead).
+// An event's Team tab (WEB21; EventTeam.dc.html): who's on this event, Add Crew and Add Event lead, and the host's
+// Admins, for an event host's Admins. Its lead (part B) reads the event's team alone (the host's is a 404 to them):
+// Remove and Withdraw on Crew, Add Crew, and one line for the Admins. Anyone else finds Page not found.
 export default function EventTeamTab({ params }: PageProps<"/[host]/events/[id]/team">) {
   return (
     <Suspense fallback={null}>
@@ -30,22 +31,25 @@ const Failed = () => (
 
 async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/team">, "params">) {
   const { host, id } = await params;
+  const role = await gate(host, id, ["admin", "lead"]);
+  if (!role) return null; // the layout says so
   const [r, m] = await Promise.all([eventOf(host, id), me()]);
   const team = m.ok ? m.data.teams.find((x) => x.hostId === host) : undefined;
-  if (!r || (m.ok && !(team && eventAdmin(team)))) notFound();
+  const lead = role === "lead";
+  if (!r || !team || !(lead || eventAdmin(team))) notFound();
   if (!r.ok) return null; // the layout says so
-  if (!m.ok || !team) return <Failed />;
+  if (!m.ok) return <Failed />;
   const uid = m.data.id;
   const {
     got: [on, admins],
     now,
-  } = await withNow(Promise.all([call<EventTeam>("GET", `/events/${id}/team`), call<HostTeam>("GET", `/hosts/${host}/team`)]));
+  } = await withNow(Promise.all([call<EventTeam>("GET", `/events/${id}/team`), lead ? null : call<HostTeam>("GET", `/hosts/${host}/team`)]));
   if (!on.ok && on.status === 404) notFound();
   const shut = eventShut(r.data, now);
   const cancelled = r.data.status === "cancelled";
-  const names = admins.ok ? hostNames(admins.data) : new Map<string, string | null>();
+  const names = admins?.ok ? hostNames(admins.data) : new Map<string, string | null>();
   // A closed door: the API answers an empty team. Cancelled: its seats stand till then, so the rows stay, with no Add.
-  const here = on.ok && (!shut || cancelled) ? eventRows(on.data, uid, now, names, cancelled) : null;
+  const here = on.ok && (!shut || cancelled) ? eventRows(on.data, { id: uid, role: lead ? "lead" : "admin" }, now, names, cancelled) : null;
 
   return (
     <Says>
@@ -78,7 +82,9 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/team">, "par
           )}
         </div>
         <div className={styles.half}>
-          {admins.ok ? (
+          {!admins ? (
+            <p className={`${home.small} ${teamStyles.note}`}>Admins of {team.name} can do everything on every event.</p>
+          ) : admins.ok ? (
             <div>
               <People host={host} list="admin" title={`Admins of ${team.name}`} rows={eventAdmins(admins.data, uid)} />
               <p className={`${home.small} ${teamStyles.note}`}>

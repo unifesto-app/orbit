@@ -245,6 +245,17 @@ export function changeOf(
   return { told: start || end || text, refund: far || other };
 }
 
+/** What an Event lead can't save (the API's 403 adminOnly, routes.ts leadDates and leadPlace): a published event's day
+ * or hours, or a place that lets holders take a full refund. null: theirs to save. An Admin's live venue ask is the
+ * API's to refuse, with its own line. */
+export function leadProblem(e: Pick<TeamEvent, "status" | "startsAt" | "endsAt" | "place">, b: Record<string, unknown>) {
+  if (e.status !== "published") return null;
+  const hours = Object.fromEntries((["startsAt", "endsAt"] as const).filter((k) => k in b).map((k) => [k, b[k]]));
+  if (changeOf(e, hours).told) return "This event is on sale, so an Admin changes its day and hours.";
+  if ("place" in b && changeOf(e, { place: b.place }).refund) return "A new place lets holders take a full refund, so an Admin changes it.";
+  return null;
+}
+
 /** "18 tickets are sold", "1 ticket is sold". */
 const soldWord = (n: number) => `${ticketCount(n)} ${n === 1 ? "is" : "are"} sold`;
 /** Save's extra step: a published event's day, time or place changes with tickets sold (EVENT17). `sold` null: the stats

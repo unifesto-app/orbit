@@ -7,7 +7,8 @@ import {
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  type Before, bodyOf, canCancel, checklist, detailFields, type Form, formOf, LAST_DAY, LASTS, lastsLabel, moveStep, publishedLine, saveProblem, ticketCount,
+  type Before, bodyOf, canCancel, checklist, detailFields, type Form, formOf, LAST_DAY, LASTS, lastsLabel, leadProblem, moveStep, publishedLine, saveProblem,
+  ticketCount,
 } from "../../../../../../edit";
 import { eventLink, ticketsLocked } from "../../../../../../event";
 import { CITY_NAMES } from "../../../../../../hostpage";
@@ -34,6 +35,9 @@ const AGES = [
 export type EditProps = {
   host: string;
   hostName: string;
+  // Its Event lead (WEB21 part B): no Orbit venue ask, fee plan, Cancel, checklist or Publish, and Save off for what the
+  // API keeps for an Admin. Anything Admin-only added here later goes behind this too.
+  lead: boolean;
   e: TeamEvent;
   tickets: TicketType[] | null;
   acts: TeamAct[] | null;
@@ -50,7 +54,7 @@ export type EditProps = {
 // Save sends only what changed. The draft re-syncs from a re-read event in render (WEB22's way). Cancelled: read-only,
 // no Save, no pills. Ended: only About, Details and Age change (the API locks the date, place and tickets). Each write
 // goes once (useWrite), however fast the clicks.
-export function EditForm({ host, hostName, e, tickets, acts, stats, fees, money, missing, places, now }: EditProps) {
+export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, money, missing, places, now }: EditProps) {
   const was = formOf(e);
   const key = JSON.stringify(was);
   const [seen, setSeen] = useState(key);
@@ -100,7 +104,7 @@ export function EditForm({ host, hostName, e, tickets, acts, stats, fees, money,
   const fixed = ended || heldLive; // the day, hours and place can't change
   const body = bodyOf(f, was);
   const dirty = Object.keys(body).length > 0;
-  const problem = saveProblem(f, was);
+  const problem = saveProblem(f, was) ?? (lead ? leadProblem(e, body) : null);
   const canSave = dirty && !problem && !busy;
   // Stats that didn't load on a published event: taken as sold, so a move never skips its step.
   const sold = stats ? stats.types.reduce((n, x) => n + x.sold, 0) : draft ? 0 : null;
@@ -249,7 +253,7 @@ export function EditForm({ host, hostName, e, tickets, acts, stats, fees, money,
                 <option key={c} value={c} />
               ))}
             </datalist>
-            {!cancelled && <Venue host={host} e={e} typed={f.venue} dirty={dirty} places={places} now={now} />}
+            {!cancelled && !lead && <Venue host={host} e={e} typed={f.venue} dirty={dirty} places={places} now={now} />}
             <div className={ev.field}>
               <label htmlFor={`${fid}-about`} className={ev.label}>
                 About
@@ -307,30 +311,32 @@ export function EditForm({ host, hostName, e, tickets, acts, stats, fees, money,
         <Tickets host={host} id={e.id} types={tickets} locked={ticketsOff} />
         <Acts host={host} id={e.id} ownHostId={e.hostId} acts={acts} locked={cancelled || ended || started} />
 
-        <section className={`${styles.section} ${styles.tight}`} aria-labelledby={`${fid}-fee`}>
-          <h2 id={`${fid}-fee`} className={home.h2}>
-            Orbit’s fee on paid tickets
-          </h2>
-          {fees ? (
-            <div className={styles.fee}>
-              <span className={styles.rowText}>
-                <span>
-                  <Figs text={`${planLabel(fees.plan)}${fees.feeIncluded ? ", included in the price" : ""}`} />
+        {!lead && (
+          <section className={`${styles.section} ${styles.tight}`} aria-labelledby={`${fid}-fee`}>
+            <h2 id={`${fid}-fee`} className={home.h2}>
+              Orbit’s fee on paid tickets
+            </h2>
+            {fees ? (
+              <div className={styles.fee}>
+                <span className={styles.rowText}>
+                  <span>
+                    <Figs text={`${planLabel(fees.plan)}${fees.feeIncluded ? ", included in the price" : ""}`} />
+                  </span>
+                  <span className={home.small}>{hostName}’s plan for every event. Free tickets pay nothing.</span>
                 </span>
-                <span className={home.small}>{hostName}’s plan for every event. Free tickets pay nothing.</span>
-              </span>
-              <Link href={`/${host}/money`} className={styles.link}>
-                Change in Money
-              </Link>
-            </div>
-          ) : (
-            <p role="alert" className={styles.line}>
-              This didn&apos;t load. Reload to try again.
-            </p>
-          )}
-        </section>
+                <Link href={`/${host}/money`} className={styles.link}>
+                  Change in Money
+                </Link>
+              </div>
+            ) : (
+              <p role="alert" className={styles.line}>
+                This didn&apos;t load. Reload to try again.
+              </p>
+            )}
+          </section>
+        )}
 
-        {canCancel(e, now) || cancelled ? (
+        {lead ? null : canCancel(e, now) || cancelled ? (
           <Cancel host={host} e={e} stats={stats} plan={fees?.plan ?? null} money={money} now={now} onDone={setCancelledNow} said={cancelSaid} setSaid={setCancelSaid} />
         ) : (
           cancelSaid && (
@@ -347,7 +353,8 @@ export function EditForm({ host, hostName, e, tickets, acts, stats, fees, money,
       </div>
 
       <aside className={styles.aside}>
-        {draft && (
+        {draft && lead && <p className={home.small}>An Admin publishes it.</p>}
+        {draft && !lead && (
           <div className={styles.publish}>
             {checks && (
               <div id={`${fid}-checks`} className={styles.checks}>
