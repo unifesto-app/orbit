@@ -89,13 +89,15 @@ const EVENT_WORD = { lead: "Event lead", crew: "Crew" } as const;
 
 // On this event, as its host's Admin sees it: the lead, then Crew, then invites (a lead's first). `names`: the host's
 // members, for who confirms another Admin's lead. Add Event lead only with no lead started or waiting (409 hasLead).
-// Part B opens it to the lead: Crew's rows only, never their own (managesSeat).
-export function eventRows(t: EventTeam, me: string, now: number, names: ReadonlyMap<string, string | null>) {
+// Part B opens it to the lead: Crew's rows only, never their own (managesSeat). A cancelled event keeps its seats till
+// its door closes, so its rows stay, to Remove or Withdraw; the API refuses Confirm on it.
+export function eventRows(t: EventTeam, me: string, now: number, names: ReadonlyMap<string, string | null>, cancelled = false) {
   const lead = (r: { role: "lead" | "crew" }) => (r.role === "lead" ? 0 : 1);
   const rows: Row[] = [
     ...memberRows([...t.members].sort((a, b) => lead(a) - lead(b)), me, (m) => EVENT_WORD[m.role]),
     ...[...t.invites].sort((a, b) => lead(a) - lead(b)).map((i) => inviteRow(i, me, now, names, EVENT_WORD[i.role])),
   ];
+  if (cancelled) for (const r of rows) r.acts = r.acts.filter((a) => a !== "confirm");
   const addLead = !t.members.some((m) => m.role === "lead") && !t.invites.some((i) => i.role === "lead");
   return { rows, addLead };
 }

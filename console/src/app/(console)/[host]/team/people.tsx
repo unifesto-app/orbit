@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
 import { type Act, ASK, doneLine, type List, ROLE_LABEL, ROLE_NOTE, type Role, type Row, WITHDRAW_ASK } from "../../../../team";
 import ui from "../../../ui.module.css";
 import { Choices } from "../counter";
@@ -18,24 +18,43 @@ import styles from "./team.module.css";
 type Line = { ok: boolean; text: string } | null;
 const WORD: Record<Act, string> = { confirm: "Confirm", remove: "Remove", withdraw: "Withdraw" };
 
-function Said({ said }: { said: Line }) {
-  if (!said) return null;
+// One line per page for what the latest write did (as inbox/invites.tsx): always mounted, so a screen reader hears it
+// fill; focus goes to it after a write, as the row or form it came from is gone. Empty, it's hidden but still there.
+type Says = { line: Line; say: (l: Line, focus?: boolean) => void; focus: boolean };
+const SaysCtx = createContext<Says>({ line: null, say: () => {}, focus: false });
+
+export function Says({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<{ line: Line; focus: boolean }>({ line: null, focus: false });
+  return <SaysCtx.Provider value={{ ...state, say: (line, focus = false) => setState({ line, focus }) }}>{children}</SaysCtx.Provider>;
+}
+
+export function SaysLine() {
+  const { line, focus } = useContext(SaysCtx);
+  const ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (focus && line) ref.current?.focus();
+  }, [line, focus]);
   return (
-    <p role={said.ok ? "status" : "alert"} className={said.ok ? home.dim : home.warn}>
-      <Figs text={said.text} />
+    <p ref={ref} tabIndex={-1} role="status" className={`${styles.said} ${line && !line.ok ? home.warn : home.dim}`}>
+      {line && <Figs text={line.text} />}
     </p>
   );
 }
 
 export function People({ host, event, list, title, rows, empty }: { host: string; event?: string; list: List; title: string; rows: Row[]; empty?: string }) {
   const [asked, setAsked] = useState<{ id: string; act: Act } | null>(null);
-  const [said, setSaid] = useState<Line>(null);
+  const { say } = useContext(SaysCtx);
   const { busy, run } = useWrite();
   const hid = useId();
+  // The ask's confirming pill takes focus when it opens.
+  const askPill = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (asked) askPill.current?.focus();
+  }, [asked]);
 
   const go = (r: Row, act: Act) => {
     if (act !== "confirm" && (asked?.id !== r.id || asked.act !== act)) {
-      setSaid(null);
+      say(null);
       return setAsked({ id: r.id, act });
     }
     run(async () => {
@@ -49,7 +68,7 @@ export function People({ host, event, list, title, rows, empty }: { host: string
             : () => endSeat(host, r.id);
       const a = await tryIt(write);
       setAsked(null);
-      setSaid(a.ok ? { ok: true, text: doneLine(list, act, r.who) } : { ok: false, text: a.message });
+      say(a.ok ? { ok: true, text: doneLine(list, act, r.who) } : { ok: false, text: a.message }, true);
     });
   };
 
@@ -79,10 +98,10 @@ export function People({ host, event, list, title, rows, empty }: { host: string
                 {ask ? (
                   <>
                     <span className={home.small}>{ask === "withdraw" ? WITHDRAW_ASK : ASK[list]}</span>
-                    <button type="button" aria-disabled={busy} aria-label={`${WORD[ask]} ${r.name}`} className={`${home.btn} ${home.glass} ${t.go}`} onClick={() => !busy && go(r, ask)}>
+                    <button ref={askPill} type="button" aria-disabled={busy} aria-label={`${WORD[ask]} ${r.name}`} className={`${home.btn} ${home.glass} ${t.go}`} onClick={() => !busy && go(r, ask)}>
                       {WORD[ask]}
                     </button>
-                    <button type="button" aria-label={`Keep ${r.name}`} className={`${home.btn} ${t.go}`} onClick={() => setAsked(null)}>
+                    <button type="button" aria-label={`Cancel, keep ${r.name}`} className={`${home.btn} ${t.go}`} onClick={() => setAsked(null)}>
                       Cancel
                     </button>
                   </>
@@ -105,7 +124,6 @@ export function People({ host, event, list, title, rows, empty }: { host: string
           </div>
         );
       })}
-      <Said said={said} />
     </section>
   );
 }
@@ -118,17 +136,18 @@ export function Add({ host, event, pills, h1 }: { host: string; event?: string; 
   const [open, setOpen] = useState<Pill | null>(null);
   const [role, setRole] = useState<Role>("admin");
   const [to, setTo] = useState("");
-  const [said, setSaid] = useState<Line>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const { say } = useContext(SaysCtx);
   const { busy, run } = useWrite();
   const fid = useId();
 
   const send = () =>
     run(async () => {
       const r = await tryIt(() => (event ? inviteToEvent(host, event, to, role) : invite(host, to, role)), "Couldn't send. Try again.");
-      if (!r.ok) return setSaid({ ok: false, text: r.message });
+      if (!r.ok) return setRefused(r.message);
       setOpen(null);
       setTo("");
-      setSaid({ ok: true, text: "Invite sent." });
+      say({ ok: true, text: "Invite sent." }, true);
     });
 
   const buttons = !open && (
@@ -141,7 +160,8 @@ export function Add({ host, event, pills, h1 }: { host: string; event?: string; 
           onClick={() => {
             setOpen(p);
             setRole(p.roles[0]);
-            setSaid(null);
+            setRefused(null);
+            say(null);
           }}
         >
           {p.label}
@@ -188,7 +208,7 @@ export function Add({ host, event, pills, h1 }: { host: string; event?: string; 
                 className={styles.input}
                 value={to}
                 onChange={(e) => {
-                  setSaid(null);
+                  setRefused(null);
                   setTo(e.target.value);
                 }}
               />
@@ -196,18 +216,24 @@ export function Add({ host, event, pills, h1 }: { host: string; event?: string; 
             <p id={`${fid}-note`} className={home.small}>
               <Figs text={ROLE_NOTE[role]} />
             </p>
-            {said && !said.ok && <Said said={said} />}
+            {refused && (
+              <p role="alert" className={home.warn}>
+                <Figs text={refused} />
+              </p>
+            )}
             <div className={styles.pills}>
               <button type="submit" aria-disabled={busy} className={`${home.btn} ${home.glass} ${t.go}`}>
                 {busy ? "Sending…" : "Send invite"}
               </button>
               <button
                 type="button"
+                aria-disabled={busy}
                 className={`${home.btn} ${t.go}`}
                 onClick={() => {
+                  if (busy) return; // a send in flight: its answer shows here
                   setOpen(null);
                   setTo("");
-                  setSaid(null);
+                  setRefused(null);
                 }}
               >
                 Cancel
@@ -216,7 +242,6 @@ export function Add({ host, event, pills, h1 }: { host: string; event?: string; 
           </form>
         </section>
       )}
-      {!open && said?.ok && <Said said={said} />}
     </>
   );
 }

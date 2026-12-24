@@ -106,6 +106,14 @@ test("eventRows: the lead first, then Crew, then invites; Add Event lead only wi
   assert.equal(eventRows({ members: [], invites: [] }, ME, now, names).addLead, true);
 });
 
+test("eventRows on a cancelled event: the rows stay with Remove and Withdraw, never Confirm", () => {
+  const { rows } = eventRows({ members: [lead, crew], invites: [leadInvite, crewInvite] }, ME, now, hostNames(host), true);
+  assert.deepEqual(
+    rows.map((r) => r.acts),
+    [["remove"], ["remove"], ["withdraw"], ["withdraw"]],
+  );
+});
+
 test("eventAdmins: Owner · you, Owner, Admin · you, Admin", () => {
   assert.deepEqual(
     eventAdmins(host, ME).map((r) => [r.name, r.line]),

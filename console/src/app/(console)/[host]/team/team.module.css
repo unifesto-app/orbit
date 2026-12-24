@@ -126,7 +126,8 @@
   gap: 8px;
 }
 
-.acts button[aria-disabled="true"] {
+.acts button[aria-disabled="true"],
+.form button[aria-disabled="true"] {
   opacity: 0.64;
   cursor: default;
 }
@@ -176,4 +177,13 @@
   .event > :last-child {
     justify-self: start;
   }
+}
+
+/* The page's one done line: hidden while empty, but mounted, so it's heard when it fills. */
+.said:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

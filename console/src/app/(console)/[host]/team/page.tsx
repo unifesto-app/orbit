@@ -10,7 +10,7 @@ import { withNow } from "../events/[id]/load";
 import { Figs } from "../figs";
 import home from "../home.module.css";
 import t from "../today.module.css";
-import { Add, People } from "./people";
+import { Add, People, Says, SaysLine } from "./people";
 import styles from "./team.module.css";
 
 // A host's Team (WEB21 part A, docs/context/web21-console-team.md and its 25 Dec amendments; Team.dc.html,
@@ -57,8 +57,9 @@ async function Gate({ params }: Pick<PageProps<"/[host]/team">, "params">) {
   const uid = m.data.id;
 
   return (
-    <>
+    <Says>
       <Add host={host} h1="Team" pills={[venue ? { label: "Add someone", roles: ["admin", "desk"] } : { label: "Add an Admin", roles: ["admin"] }]} />
+      <SaysLine />
       <div className={home.body}>
         <div className={home.main}>
           {list.ok ? (
@@ -90,7 +91,7 @@ async function Gate({ params }: Pick<PageProps<"/[host]/team">, "params">) {
                       )}
                     </span>
                     <span className={e.line === "No team yet" ? home.dim : undefined}>{e.line && <Figs text={e.line} />}</span>
-                    <Link href={href} aria-label={`${e.act}, ${e.title}`} className={`${home.btn} ${t.go}`}>
+                    <Link href={href} aria-label={[e.act, e.title, e.when].filter(Boolean).join(", ")} className={`${home.btn} ${t.go}`}>
                       {e.act}
                     </Link>
                   </div>
@@ -111,6 +112,6 @@ async function Gate({ params }: Pick<PageProps<"/[host]/team">, "params">) {
           ))}
         </aside>
       </div>
-    </>
+    </Says>
   );
 }

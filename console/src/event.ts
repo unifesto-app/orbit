@@ -23,6 +23,8 @@ export const TABS = [
   { slug: "messages", label: "Messages" },
   { slug: "team", label: "Team" },
 ] as const;
+// The tabs someone sees: Team is the host's Admins' only.
+export const tabsFor = (admin: boolean) => TABS.filter((x) => admin || x.slug !== "team");
 export type TabSlug = (typeof TABS)[number]["slug"];
 // Overview is the event's bare address.
 export const tabHref = (host: string, id: string, slug: TabSlug) => `/${host}/events/${id}${slug ? `/${slug}` : ""}`;
