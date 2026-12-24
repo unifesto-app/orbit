@@ -40,9 +40,11 @@ export type Part = { part: 'paid' | 'asked' | 'ready' | 'waiting' | 'back'; labe
 /**
  * Your earnings split (Money board), in its order: in your bank (paid out), asked and on its way, ready to ask (the API's
  * readyPaise), and opens later (what's left of each event's available: not 3 days past its end, or held while an ask
- * for it is open). The API floors an event's available at 0 when refunds came after a payout, so then the parts come to
- * more than the earnings; that much is a part of its own, below 0, "Refunded after a payout", and the bar draws the rest.
- * Parts at 0 are left out; the rest add up exactly to the earnings. Counts in the notes read the phone's clock.
+ * for it is open). A Venue host's (readyPaise null: its events are asked for one by one) has no ready part: what's left
+ * is "Not asked for yet". The API floors an event's available at 0 when refunds came after a payout or an ask, so then
+ * the parts come to more than the earnings; that much is a part of its own, below 0, named for what went before it, and
+ * the bar draws the rest. Parts at 0 are left out; the rest add up exactly to the earnings. Counts in the notes read the
+ * phone's clock.
  */
 export function whereItIs(m: HostMoney, now: number): Part[] {
   const ev = m.events;
@@ -52,16 +54,24 @@ export function whereItIs(m: HostMoney, now: number): Part[] {
   const readyN = ev.filter((e) => isOpen(e) && !e.requestedPaise && e.availablePaise > 0).length;
   const laterN = ev.filter((e) => e.availablePaise > 0).length - readyN;
   const held = ev.some((e) => e.requestedPaise > 0 && e.availablePaise > 0);
+  const one = m.readyPaise === null; // a Venue host: no ask across events
   const paidN = m.payouts.filter((p) => p.status === 'paid').length;
   const asked = m.payouts.find((p) => p.status === 'requested'); // the newest: the API lists them newest first
   const parts: Part[] = [
     { part: 'paid', label: 'In your bank', note: m.payouts.length < PAYOUTS_MAX ? `Paid out in ${paidN} ${paidN === 1 ? 'payout' : 'payouts'}` : null, paise: total(ev, (e) => e.paidOutPaise) },
     { part: 'asked', label: 'Asked, on its way', note: asked ? `Asked ${shortDay(asked.askedAt, now)}, by bank transfer` : 'By bank transfer', paise: total(ev, (e) => e.requestedPaise) },
     { part: 'ready', label: 'Ready to ask', note: readyN ? `${events(readyN)} that ended 3+ days ago` : 'Events that ended 3+ days ago', paise: ready },
-    { part: 'waiting', label: 'Opens later', note: `${laterN > 0 ? `${events(laterN)}, ` : ''}3 days after each ends${held ? ', or once its ask is paid' : ''}`, paise: later },
+    one
+      ? { part: 'waiting', label: 'Not asked for yet', note: 'Each event’s, from 3 days after it ends', paise: later }
+      : { part: 'waiting', label: 'Opens later', note: `${laterN > 0 ? `${events(laterN)}, ` : ''}3 days after each ends${held ? ', or once its ask is paid' : ''}`, paise: later },
   ];
   const over = parts.reduce((n, p) => n + p.paise, 0) - total(ev, (e) => e.earningsPaise);
-  return [...parts, { part: 'back' as const, label: 'Refunded after a payout', note: null, paise: -over }].filter((p) => p.paise !== 0);
+  // Which went before the refunds on the events floored at 0: money paid out, an ask still open, or both.
+  const floored = ev.filter((e) => e.paidOutPaise + e.requestedPaise + e.availablePaise > e.earningsPaise);
+  const paid = floored.some((e) => e.paidOutPaise > 0);
+  const open = floored.some((e) => e.requestedPaise > 0);
+  const back = `Refunded after ${paid && open ? 'a payout or ask' : paid ? 'a payout' : 'an ask'}`;
+  return [...parts, { part: 'back' as const, label: back, note: null, paise: -over }].filter((p) => p.paise !== 0);
 }
 
 /**
@@ -94,9 +104,11 @@ export function addsUp(m: HostMoney) {
 
 /**
  * The line under Ready to ask and the wide button (Money, MoneySign): Add where you get paid with no account, Replace a
- * rejected one, Request the API's readyPaise on a verified one, else why not. After an ask, Request is off until
- * something more is ready (owner, Q2). `go`: the sheet it opens. The line names the account only once it's verified, or
- * says when the next event opens.
+ * rejected one, else Request the API's readyPaise with any account, checking or verified (MoneySign: the payout sheet
+ * says what waits). After an ask, Request is off until something more is ready (owner, Q2). `go`: the sheet it opens.
+ * The line names the account once something is ready, or says when the next event opens.
+ * A Venue host (readyPaise null) asks event by event, as before EVENT7: `byEvent`, each event with money left, its
+ * Request on once its payout is open with no ask on it (the API checks again), else why not yet; null for event hosts.
  */
 export function askOf(m: HostMoney, now: number) {
   const a = m.account;
@@ -105,7 +117,7 @@ export function askOf(m: HostMoney, now: number) {
     .filter((e) => e.availablePaise > 0 && e.opensAt && Date.parse(e.opensAt) > now)
     .reduce<number | null>((n, e) => Math.min(n ?? Infinity, Date.parse(e.opensAt!)), null);
   const line =
-    ready > 0 && a?.state === 'verified'
+    ready > 0 && a
       ? `Ready to ask · to ${a.bankName} ••${a.last4}`
       : next !== null
         ? `Ready to ask · next opens ${dayLabel(istDate(next))}`
@@ -114,12 +126,21 @@ export function askOf(m: HostMoney, now: number) {
     ? { label: 'Add where you get paid', go: 'bank' }
     : a.state === 'rejected'
       ? { label: 'Replace your bank account', go: 'bank' }
-      : a.state !== 'verified'
-        ? { label: 'Ask once your account is verified', go: null }
-        : ready > 0
+      : ready > 0
           ? { label: `Request ${rupees(ready)}`, go: 'payout' }
           : { label: 'Nothing to ask for yet', go: null };
-  return { ready, line, ...button };
+  const can = !!a && a.state !== 'rejected';
+  const byEvent =
+    m.readyPaise !== null
+      ? null
+      : m.events
+          .filter((e) => e.availablePaise > 0)
+          .map((e) => {
+            const open = !!e.opensAt && Date.parse(e.opensAt) <= now;
+            const note = e.requestedPaise > 0 ? 'Once its ask is paid' : open ? 'Ready to ask' : e.opensAt ? `Opens ${dayLabel(istDate(Date.parse(e.opensAt)))}` : 'Opens 3 days after it ends';
+            return { eventId: e.eventId, title: e.eventTitle, note, paise: e.availablePaise, go: can && open && !e.requestedPaise };
+          });
+  return { ready, line, ...button, byEvent };
 }
 
 export type PayoutLine = { key: string; status: HostPayout['status']; title: string; line: string; paise: number };

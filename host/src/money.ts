@@ -148,7 +148,8 @@ export const UNSURE: Says = { text: 'Can’t tell if it went. Check Payouts befo
  * (`readyPaise` sent, no venue: EVENT7) one ask across its ready events, the API's readyPaise. `ask`: what goes,
  * the amount the button shows. Request is off while the agreement (`deal`, or `unsigned`: the API said so) or the
  * account waits (`wait`: its rows say which), and on the Money tab's limits (`limit`, the line saying why): a venue asks
- * once a week, an event not while an ask for it is open. `said`: the sheet's last answer, over the rest; `sent`: the
+ * once a week, an event not while an ask for it is open. `stuck`: an ask that may have landed unseen (askEnd): Request
+ * stays off and the sheet says check Payouts. `said`: the sheet's last answer, over the rest; `sent`: the
  * paise the API asked for; `from`: how many events it took from (an ask across events). `change`: Change is offered.
  */
 export function payoutView(o: {
@@ -160,6 +161,7 @@ export function payoutView(o: {
   typed: string | null;
   sent: number | null;
   from?: number;
+  stuck?: boolean;
   armed: boolean;
   busy: boolean;
   said: Says | null;
@@ -208,11 +210,12 @@ export function payoutView(o: {
         : [
             ...(event ? [{ label: 'Event', value: event.eventTitle, words: true }] : []),
             { label: 'To', value: to },
-            ...(changing && ask.ok && ask.left > 0 ? [{ label: 'Stays ready', value: rupees(ask.left) }] : []),
+            // Across events what stays ready is the server's to say (an event with an ask open leaves ready), so no row.
+            ...(!across && changing && ask.ok && ask.left > 0 ? [{ label: 'Stays ready', value: rupees(ask.left) }] : []),
             ...(next ? [{ label: 'Next ask', value: next }] : []),
           ];
   const who = d?.owner ? 'you sign' : d ? 'the owner signs' : 'the agreement is signed';
-  const says: Says | null =
+  const says: Says | null = o.stuck ? UNSURE : (
     o.said ??
     (sent !== null
       ? null
@@ -229,8 +232,8 @@ export function payoutView(o: {
               ? { text: `Ask for up to ${rupees(available)}.`, amber: false }
               : available <= 0
                 ? { text: 'Nothing to ask for yet.', amber: false }
-                : null);
-  const off = sent !== null || wait || !!limit || !ask.ok;
+                : null));
+  const off = sent !== null || wait || !!limit || !ask.ok || !!o.stuck;
   return {
     ask,
     available,
@@ -241,7 +244,7 @@ export function payoutView(o: {
     rows,
     says,
     replace: !o.said && wait && a.state === 'rejected', // the line's answer: Replace bank account
-    change: sent === null && !wait && !limit && available > 0,
+    change: sent === null && !o.stuck && !wait && !limit && available > 0,
     title: sent !== null ? 'Payout asked' : 'Request a payout',
     big: rupees(sent ?? ask.amount),
     under: sent !== null ? `On its way to ${to}` : 'All that’s ready',
@@ -263,8 +266,23 @@ export function landed(before: readonly string[], payouts: readonly HostPayout[]
 /** The payouts an ask made since `before` (landed's; `across`: on any of an event host's events, one per event it took from). */
 export const newAsks = (before: readonly string[], payouts: readonly HostPayout[] | null, eventId?: string, across = false) =>
   (payouts ?? []).filter((p) => p.status === 'requested' && (across || p.eventId === (eventId || null)) && !before.includes(p.id));
-/** An event host's ask with no answer, and the money read again shows nothing asked (PayoutFailed): Request stays. */
-export const NOT_SENT: Says = { text: 'Couldn’t send the request. Try again.', amber: true };
+/**
+ * How an ask ended, from the POST's answer (`status`; `error` and `message`, the API's when it refused) and `made`: the
+ * payouts it made (the answer's, or with no answer or a 5xx, what the money read again shows as new). Made: sent, with
+ * how many events it took from. No answer or a 5xx and nothing seen: it may still land (the phone gives up at 15 s, a 5xx
+ * can come after the commit), so UNSURE and Request off for this sheet; Money's fresh read is how to ask again. A 4xx
+ * is the API's refusal in its own words: nothing was asked, Request stays (amber across events, as PayoutFailed draws).
+ * ponytail: an idempotency key on POST /hosts/:id/payouts would let the sheet ask again safely; an API change.
+ */
+/** An answer after which the ask may have landed: none (0), a 5xx, or a 2xx whose body didn't read. */
+export const mayHaveLanded = (status: number) => status === 0 || status >= 500 || (status >= 200 && status < 300);
+export type AskEnd = { sent: number; from: number } | { agreement: true } | { says: Says; stuck: boolean };
+export function askEnd(o: { status: number; error?: string; message?: string; made: readonly HostPayout[]; across: boolean }): AskEnd {
+  if (o.made.length) return { sent: o.made.reduce((n, p) => n + p.amountPaise, 0), from: o.made.length };
+  if (mayHaveLanded(o.status)) return { says: UNSURE, stuck: true };
+  if (o.error === 'agreementNeeded') return { agreement: true };
+  return { says: { text: o.message ?? 'Orbit didn’t take it.', amber: o.across }, stuck: false };
+}
 
 // The agreement's Sign (PLAY9b): the API's answers about the code itself. A code it refused stays refused until it's
 // changed or a new code comes; anything else (no answer, a slip on Orbit's side) lets the same code go again.

@@ -8,6 +8,7 @@
 // - How it adds up, all time: ticket sales less refunds, commission and any included fee, to your earnings.
 // - Earned a week, 12 bars, a tap reads one; Payouts with the UTR; Where you get paid (the bank sheet); Fee plan with
 //   Change (the fee plan sheet).
+// A Venue host (readyPaise null) asks event by event, each open event's own Request (the sheet's per-event case).
 // Waiting on API2 (not on main): "You owe Orbit" and Ready less the fee (MoneyOwes, MoneyNetted).
 import type { HostAgreement, HostPage, HostStats } from '@orbit/contract';
 import { dayLabel as axisDay } from '@orbit/mobile/format';
@@ -125,21 +126,47 @@ function MoneyTab({ host }: { host: Host }) {
           <>
             {money.error && (money.status === 0 ? <NoSignal asOf={money.asOf} /> : <Failed title="Couldn’t load money" onRetry={money.reload} />)}
 
-            <View style={s.ready}>
-              <Text style={s.big} accessibilityLabel={`Ready to ask: ${rupees(ask.ready)}`}>
-                {rupees(ask.ready)}
-              </Text>
-              <Text style={s.readyLine}>
-                <Figures>{ask.line}</Figures>
-              </Text>
-            </View>
-            <View style={s.ask}>
-              <Wide
-                label={ask.label}
-                disabled={!ask.go}
-                onPress={() => open(ask.go === 'bank' ? bankSheet(!!a) : { pathname: '/payout', params: { hostId: id, name: host.name } })}
-              />
-            </View>
+            {ask.byEvent ? (
+              // A Venue host: its events are asked for one by one (the payout sheet's per-event case).
+              <>
+                {ask.byEvent.length > 0 && (
+                  <View style={[s.lines, s.byEvent]}>
+                    {ask.byEvent.map((e) => (
+                      <Line
+                        key={e.eventId}
+                        label={e.title}
+                        note={e.note}
+                        value={rupees(e.paise)}
+                        right={e.go ? <PagePill label="Request" onPress={() => open({ pathname: '/payout', params: { hostId: id, eventId: e.eventId, name: host.name } })} /> : undefined}
+                      />
+                    ))}
+                  </View>
+                )}
+                {ask.go === 'bank' && (
+                  <View style={s.ask}>
+                    <Wide label={ask.label} onPress={() => open(bankSheet(!!a))} />
+                  </View>
+                )}
+              </>
+            ) : (
+              <>
+                <View style={s.ready}>
+                  <Text style={s.big} accessibilityLabel={`Ready to ask: ${rupees(ask.ready)}`}>
+                    {rupees(ask.ready)}
+                  </Text>
+                  <Text style={s.readyLine}>
+                    <Figures>{ask.line}</Figures>
+                  </Text>
+                </View>
+                <View style={s.ask}>
+                  <Wide
+                    label={ask.label}
+                    disabled={!ask.go}
+                    onPress={() => open(ask.go === 'bank' ? bankSheet(!!a) : { pathname: '/payout', params: { hostId: id, name: host.name } })}
+                  />
+                </View>
+              </>
+            )}
 
             {parts.length > 0 && (
               <View style={s.card}>
@@ -363,6 +390,7 @@ const s = StyleSheet.create({
   big: { ...figures, fontSize: 52, lineHeight: 56, letterSpacing: -1.5, color: color.text },
   readyLine: { fontFamily: font.text, fontSize: 15, lineHeight: 20, color: color.secondary },
   ask: { marginTop: 20, marginHorizontal: layout.side },
+  byEvent: { marginTop: 32 },
   card: { marginTop: 32, marginHorizontal: layout.side },
   graph: { marginTop: layout.section },
   cardHead: { marginBottom: 20, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
