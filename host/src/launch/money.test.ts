@@ -175,3 +175,82 @@ test('a rejected account’s line doesn’t name it', () => {
   const rejected = { kind: 'bank' as const, bankName: 'ICICI Bank', last4: '0193', holder: 'Laugh Lab', state: 'rejected' as const, reason: 'Name differs', until: null };
   assert.equal(askOf(money([], { readyPaise: 538_200, account: rejected }), NOW).line, 'Ready to ask');
 });
+
+// B50, the boards' sample (event-partner-canvas MoneyOwes, MoneyNetted; owner's Choice 2): Punchline on 5% + 0%, The
+// Late Show cancelled, ₹38,114 back to buyers and its ₹1,905.70 charge off the earnings: ₹2,44,849 − ₹39,611 − ₹1,905.70.
+const OPENS_LATER = '2026-12-11T23:00:00+05:30'; // Fri 11 Dec
+const punchline = (asked: boolean, cancelledAs: 'host' | 'orbit' = 'host') => [
+  sold(980_000, 0, '5+0', false, 980_000, 0, { eventId: 'a' }),
+  sold(1_250_000, 0, '5+0', false, 1_250_000, 0, { eventId: 'b' }),
+  // ₹51,458 ready, asked this morning (owes) or ready, less the charge (netted: the API took it off the newest)
+  sold(3_000_000, 0, '5+0', false, 0, asked ? 3_000_000 : 0, { eventId: 'c', availablePaise: asked ? 0 : 3_000_000 - 190_570 }),
+  sold(2_145_800, 0, '5+0', false, 0, asked ? 2_145_800 : 0, { eventId: 'd' }),
+  sold(5_000_000, 0, '5+0', false, 0, 0, { eventId: 'e', opensAt: OPENS_LATER }),
+  sold(4_000_000, 0, '5+0', false, 0, 0, { eventId: 'f', opensAt: '2026-12-14T23:00:00+05:30' }),
+  sold(4_297_700, 149_700, '5+0', false, 0, 0, { eventId: 'g', opensAt: '2026-12-15T23:00:00+05:30' }),
+  ev({ eventId: 'late', eventTitle: 'The Late Show', opensAt: '2026-12-20T23:00:00+05:30', salesPaise: 3_811_400, refundedPaise: 3_811_400, earningsPaise: -190_570, chargePaise: 190_570, cancelledAs }),
+];
+
+test('B50 owing (MoneyOwes): asked this morning, then the cancel: − ₹1,905.70 owed, off what opens Fri 11 Dec; the split adds up to ₹2,03,332.30', () => {
+  const m = money(punchline(true), { plan: '5+0', readyPaise: 0, heldPaise: 0, owesPaise: 190_570 });
+  assert.equal(earned(m), 20_333_230);
+  assert.deepEqual(whereItIs(m, NOW).map((p) => [p.part, p.paise, p.note]), [
+    ['paid', 2_230_000, 'Paid out in 0 payouts'],
+    ['asked', 5_145_800, 'By bank transfer'],
+    ['waiting', 13_148_000, '3 events, 3 days after each ends'],
+    ['owes', -190_570, 'The Late Show’s cancel charge'],
+  ]);
+  assert.equal(sumParts(m), 20_333_230);
+  const ask = askOf(m, NOW);
+  assert.deepEqual([ask.owes, ask.line, ask.label, ask.go], [190_570, 'You owe Orbit · comes off what opens Fri 11 Dec', 'Nothing to ask for yet', null]);
+});
+
+test('B50 netted (MoneyNetted): ready covers it, ₹51,458 − ₹1,905.70 = ₹49,552.30 to ask, the math in the ready note', () => {
+  const m = money(punchline(false), { plan: '5+0', readyPaise: 4_955_230, heldPaise: 190_570, owesPaise: 0 });
+  const parts = whereItIs(m, NOW);
+  assert.deepEqual(parts.map((p) => [p.part, p.paise]), [['paid', 2_230_000], ['ready', 4_955_230], ['waiting', 13_148_000]]);
+  assert.equal(parts[1]!.note, '2 events, less ₹1,905.70 for The Late Show');
+  assert.equal(sumParts(m), 20_333_230);
+  const ask = askOf(m, NOW);
+  assert.deepEqual([ask.owes, ask.line, ask.label], [undefined, 'Ready to ask · to HDFC Bank ••4821', 'Request ₹49,552.30']);
+});
+
+test('B50 How it adds up: the cancel charge is its own line, so sales − refunded − commission − fee − charge = earnings', () => {
+  for (const [as, note] of [['host', 'The Late Show, cancelled'], ['orbit', 'The Late Show, cancelled by Orbit']] as const) {
+    const sum = addsUp(money(punchline(true, as), { plan: '5+0', owesPaise: 190_570 }));
+    assert.deepEqual(sum.rows.map((r) => r.paise), [24_484_900, -3_961_100, -0, -0, -190_570]);
+    assert.deepEqual(sum.rows[4], { label: 'Cancel charge', note, paise: -190_570 });
+    assert.equal(sum.total, 20_333_230);
+    assert.equal(sum.rows.reduce((n, r) => n + r.paise, 0), sum.total);
+  }
+});
+
+test('B50 a charged event below 0 after a payout: owed, the refunds past the payout, and slot money each a part; still adds up', () => {
+  // ₹1,000 paid out, then cancelled: ₹1,000 refunded and ₹50 charged, earnings − ₹50; nothing covers it: owes ₹50.
+  const x = ev({ eventId: 'x', eventTitle: 'Gig', salesPaise: 100_000, refundedPaise: 100_000, earningsPaise: -5_000, paidOutPaise: 100_000, chargePaise: 5_000, cancelledAs: 'host' });
+  const m = money([x], { readyPaise: 0, owesPaise: 5_000, heldPaise: 0 });
+  assert.deepEqual(whereItIs(m, NOW).map((p) => [p.part, p.label, p.paise]), [
+    ['paid', 'In your bank', 100_000],
+    ['back', 'Refunded after a payout', -100_000],
+    ['owes', 'You owe Orbit', -5_000],
+  ]);
+  assert.equal(sumParts(m), earned(m));
+  // A Venue host: the charge came off its slot money (heldPaise), which isn't in these events.
+  const late = ev({ eventId: 'late', eventTitle: 'The Late Show', salesPaise: 3_811_400, refundedPaise: 3_811_400, earningsPaise: -190_570, chargePaise: 190_570 });
+  const v = money([late, sold(100_000, 0, '5+0', false, 0, 0, { eventId: 'y' })], { readyPaise: null, heldPaise: 190_570, owesPaise: 0 });
+  assert.deepEqual(whereItIs(v, NOW).map((p) => [p.part, p.paise, p.note]), [
+    ['waiting', 100_000, 'Each event’s, from 3 days after it ends'],
+    ['slot', -190_570, 'The Late Show’s cancel charge'],
+  ]);
+  assert.equal(sumParts(v), earned(v));
+});
+
+test('B50 fields absent or 0: Money reads exactly as before', () => {
+  const evs = [sold(1_000_000, 0, '3+2', false, 980_000, 0, { eventId: 'a' }), sold(500_000, 0, '3+2', false, 0, 0, { eventId: 'b' })];
+  const before = money(evs, { readyPaise: 490_000 });
+  const after = money(evs.map((e) => ({ ...e, chargePaise: 0, cancelledAs: null })), { readyPaise: 490_000, heldPaise: 0, owesPaise: 0 });
+  assert.deepEqual(whereItIs(after, NOW), whereItIs(before, NOW));
+  assert.deepEqual(addsUp(after), addsUp(before));
+  assert.deepEqual(askOf(after, NOW), askOf(before, NOW));
+  assert.equal(addsUp(before).rows.length, 4);
+});

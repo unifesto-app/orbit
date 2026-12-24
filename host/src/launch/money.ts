@@ -2,7 +2,7 @@
 // in whole paise. The rules both host apps share (rupees, the fee plans, the payout sheet) are in src/money.ts.
 import { feeTerms, type HostMoney, type HostPayout, type PayoutAccount } from '@orbit/contract';
 
-import { onPrice, type Plan, rates, rupees } from '../money.ts';
+import { chargedFor, onPrice, type Plan, rates, rupees } from '../money.ts';
 import { shortDay } from '../station/day.ts';
 
 const IST = 19_800_000; // +05:30, all year
@@ -36,7 +36,7 @@ const PAYOUTS_MAX = 100; // the API sends the last 100 payouts, so a full list m
 /** A ticket the Fee plan reads its plans on (Money board: "On ₹1,200 … you keep ₹1,200"). */
 export const TICKET = 120_000;
 
-export type Part = { part: 'paid' | 'asked' | 'ready' | 'waiting' | 'back'; label: string; note: string | null; paise: number };
+export type Part = { part: 'paid' | 'asked' | 'ready' | 'waiting' | 'back' | 'owes' | 'slot'; label: string; note: string | null; paise: number };
 /**
  * Your earnings split (Money board), in its order: in your bank (paid out), asked and on its way, ready to ask (the API's
  * readyPaise), and opens later (what's left of each event's available: not 3 days past its end, or held while an ask
@@ -45,6 +45,11 @@ export type Part = { part: 'paid' | 'asked' | 'ready' | 'waiting' | 'back'; labe
  * the parts come to more than the earnings; that much is a part of its own, below 0, named for what went before it, and
  * the bar draws the rest. Parts at 0 are left out; the rest add up exactly to the earnings. Counts in the notes read the
  * phone's clock.
+ * B50 (MoneyOwes, MoneyNetted): a cancel's charge takes its event's earnings below 0, which the API also floors. What it
+ * holds back from ready money is off readyPaise already (the ready note says how much: heldPaise); what ready money
+ * doesn't cover is "You owe Orbit" (owesPaise, below 0, in amber); on a Venue host what it took from slot money (its
+ * heldPaise) is a part of its own, below 0, as slot money isn't in these events. Then over − owes − slot is exactly the
+ * refunds-after-a-payout gap (≥ 0), so the parts still add up. With neither field (an API before B50), as before.
  */
 export function whereItIs(m: HostMoney, now: number): Part[] {
   const ev = m.events;
@@ -55,24 +60,44 @@ export function whereItIs(m: HostMoney, now: number): Part[] {
   const laterN = ev.filter((e) => e.availablePaise > 0).length - readyN;
   const held = ev.some((e) => e.requestedPaise > 0 && e.availablePaise > 0);
   const one = m.readyPaise === null; // a Venue host: no ask across events
+  const hold = m.heldPaise ?? 0;
+  const owes = m.owesPaise ?? 0;
+  const slot = one ? hold : 0; // a Venue's heldPaise is its slot money's
   const outs = eventPayouts(m.payouts); // a Venue host's slot payouts are Play Partner's
   const paidN = outs.filter((p) => p.status === 'paid').length;
   const asked = outs.find((p) => p.status === 'requested'); // the newest: the API lists them newest first
   const parts: Part[] = [
     { part: 'paid', label: 'In your bank', note: m.payouts.length < PAYOUTS_MAX ? `Paid out in ${paidN} ${paidN === 1 ? 'payout' : 'payouts'}` : null, paise: total(ev, (e) => e.paidOutPaise) },
     { part: 'asked', label: 'Asked, on its way', note: asked ? `Asked ${shortDay(asked.askedAt, now)}, by bank transfer` : 'By bank transfer', paise: total(ev, (e) => e.requestedPaise) },
-    { part: 'ready', label: 'Ready to ask', note: readyN ? `${events(readyN)} that ended 3+ days ago` : 'Events that ended 3+ days ago', paise: ready },
+    {
+      part: 'ready',
+      label: 'Ready to ask',
+      note:
+        !one && hold > 0
+          ? `${readyN ? `${events(readyN)}, ` : ''}less ${rupees(hold)} for ${chargedFor(m)}`
+          : readyN
+            ? `${events(readyN)} that ended 3+ days ago`
+            : 'Events that ended 3+ days ago',
+      paise: ready,
+    },
     one
       ? { part: 'waiting', label: 'Not asked for yet', note: 'Each event’s, from 3 days after it ends', paise: later }
       : { part: 'waiting', label: 'Opens later', note: `${laterN > 0 ? `${events(laterN)}, ` : ''}3 days after each ends${held ? ', or once its ask is paid' : ''}`, paise: later },
   ];
   const over = parts.reduce((n, p) => n + p.paise, 0) - total(ev, (e) => e.earningsPaise);
-  // Which went before the refunds on the events floored at 0: money paid out, an ask still open, or both.
-  const floored = ev.filter((e) => e.paidOutPaise + e.requestedPaise + e.availablePaise > e.earningsPaise);
+  // Which went before the refunds on the events floored at 0: money paid out, an ask still open, or both (a cancel's
+  // charge taking it below 0 is owed, not this).
+  const floored = ev.filter((e) => e.paidOutPaise + e.requestedPaise + e.availablePaise > e.earningsPaise + (e.chargePaise ?? 0));
   const paid = floored.some((e) => e.paidOutPaise > 0);
   const open = floored.some((e) => e.requestedPaise > 0);
   const back = `Refunded after ${paid && open ? 'a payout or ask' : paid ? 'a payout' : 'an ask'}`;
-  return [...parts, { part: 'back' as const, label: back, note: null, paise: -over }].filter((p) => p.paise !== 0);
+  const charge = `${chargedFor(m)}’s cancel charge`;
+  return [
+    ...parts,
+    { part: 'back' as const, label: back, note: null, paise: -(over - owes - slot) },
+    { part: 'slot' as const, label: 'Taken from slot money', note: charge, paise: -slot },
+    { part: 'owes' as const, label: 'You owe Orbit', note: charge, paise: -owes },
+  ].filter((p) => p.paise !== 0);
 }
 
 /**
@@ -92,12 +117,20 @@ export function addsUp(m: HostMoney) {
   const feeExact = feeTerms(sales - refunded, 1, m.plan, true).buyerFeePaise === included;
   const after = included ? 'after refunds and the fee' : 'after refunds';
   const sold = ev.filter((e) => e.salesPaise > 0).length;
+  // B50: what cancels charged (CancelFeeDone: "The Late Show, cancelled"; owner's Choice 2: "cancelled by Orbit").
+  const cut = ev.filter((e) => (e.chargePaise ?? 0) > 0);
+  const byOrbit = cut.filter((e) => e.cancelledAs === 'orbit').length;
+  const cutNote =
+    cut.length === 1
+      ? `${cut[0]!.eventTitle}, cancelled${byOrbit ? ' by Orbit' : ''}`
+      : `${events(cut.length)} cancelled${byOrbit ? `, ${byOrbit === cut.length ? 'all' : byOrbit} by Orbit` : ''}`;
   return {
     rows: [
       { label: 'Ticket sales', note: events(sold), paise: sales },
       { label: 'Refunded', note: null, paise: -refunded },
       { label: 'Orbit commission', note: !exact ? `On each ticket, ${after}` : host ? `${host}% of ${rupees(base)}, ${after}` : `${host}% on your plan`, paise: -commission },
       { label: 'Buyer fee', note: m.feeIncluded ? (feeExact ? `${buyer}%, out of your prices` : 'Out of your prices, per ticket') : included ? 'Out of your prices on earlier tickets' : `${buyer}%, paid by buyers on top`, paise: -included },
+      ...(cut.length ? [{ label: 'Cancel charge', note: cutNote, paise: -total(cut, (e) => e.chargePaise!) }] : []),
     ],
     total: total(ev, (e) => e.earningsPaise),
   };
@@ -107,7 +140,8 @@ export function addsUp(m: HostMoney) {
  * The line under Ready to ask and the wide button (Money, MoneySign): Add where you get paid with no account, Replace a
  * rejected one, else Request the API's readyPaise with any account, checking or verified (MoneySign: the payout sheet
  * says what waits). After an ask, Request is off until something more is ready (owner, Q2). `go`: the sheet it opens.
- * The line names the account once something is ready, or says when the next event opens.
+ * The line names the account once something is ready, or says when the next event opens. `owes` (B50, MoneyOwes): what
+ * the host owes Orbit past its ready money, the big figure then, in amber, with what it comes off.
  * A Venue host (readyPaise null) asks event by event, as before EVENT7: `byEvent`, each event with money left, its
  * Request on once its payout is open with no ask on it (the API checks again), else why not yet; null for event hosts.
  */
@@ -117,8 +151,11 @@ export function askOf(m: HostMoney, now: number) {
   const next = m.events
     .filter((e) => e.availablePaise > 0 && e.opensAt && Date.parse(e.opensAt) > now)
     .reduce<number | null>((n, e) => Math.min(n ?? Infinity, Date.parse(e.opensAt!)), null);
+  const owes = m.owesPaise ?? 0; // B50 (MoneyOwes): with it, nothing is ready (all ready money went to it)
   const line =
-    ready > 0 && a && a.state !== 'rejected'
+    owes > 0
+      ? `You owe Orbit · comes off what opens ${next !== null ? dayLabel(istDate(next)) : 'next'}`
+      : ready > 0 && a && a.state !== 'rejected'
       ? `Ready to ask · to ${a.bankName} ••${a.last4}`
       : next !== null
         ? `Ready to ask · next opens ${dayLabel(istDate(next))}`
@@ -141,7 +178,7 @@ export function askOf(m: HostMoney, now: number) {
             const note = e.requestedPaise > 0 ? 'Once its ask is paid' : open ? 'Ready to ask' : e.opensAt ? `Opens ${dayLabel(istDate(Date.parse(e.opensAt)))}` : 'Opens 3 days after it ends';
             return { eventId: e.eventId, title: e.eventTitle, note, paise: e.availablePaise, go: can && open && !e.requestedPaise };
           });
-  return { ready, line, ...button, byEvent };
+  return { ready, ...(owes > 0 && { owes }), line, ...button, byEvent };
 }
 
 /** A host's event payouts, less a Venue host's slot payouts (those are Play Partner's: its slotPayouts). */

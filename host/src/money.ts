@@ -173,6 +173,7 @@ export function payoutView(o: {
   const across = !eventId && !venue && m.readyPaise !== null; // an event host's one ask (B8)
   const available = eventId ? (event?.availablePaise ?? 0) : venue ? venue.availablePaise : (m.readyPaise ?? 0);
   const ask = payoutAsk(available, typed);
+  const held = across || venue ? (m.heldPaise ?? 0) : 0; // heldPaise is the slot money's or the ready events', never one event's
   const changing = typed !== null && sent === null;
   const to = `${a.bankName} ••${a.last4}`;
   const toSign = o.unsigned || (!!d && !d.current);
@@ -248,11 +249,21 @@ export function payoutView(o: {
     change: sent === null && !o.stuck && !wait && !limit && available > 0,
     title: sent !== null ? 'Payout asked' : 'Request a payout',
     big: rupees(sent ?? ask.amount),
-    under: sent !== null ? `On its way to ${to}` : 'All that’s ready',
+    // B50: the slot money, or an event host's ready events, less what a cancel's charge holds back (the API's heldPaise).
+    under: sent !== null ? `On its way to ${to}` : held > 0 ? `All that’s ready, less ${rupees(held)} for ${chargedFor(m)}` : 'All that’s ready',
     off,
     label: o.busy ? 'Sending…' : o.armed ? `Request ${rupees(ask.amount)}? Tap again` : ask.ok ? `Request ${rupees(ask.amount)}` : 'Request',
     disabled: off || o.busy,
   };
+}
+
+/**
+ * The events a cancel's charge still holds against (B50: a charge, and below 0 past what's paid and asked), as Money
+ * names them: "The Late Show", or "2 cancelled events".
+ */
+export function chargedFor(m: HostMoney) {
+  const all = m.events.filter((e) => (e.chargePaise ?? 0) > 0 && e.earningsPaise < e.paidOutPaise + e.requestedPaise);
+  return all.length > 1 ? `${all.length} cancelled events` : (all[0]?.eventTitle ?? 'a cancelled event');
 }
 
 /**
