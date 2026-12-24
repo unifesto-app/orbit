@@ -21,13 +21,18 @@ so the words name refunds the host caused, not only cancels. Same key (WEB20), n
 - `owesPaise > 0`: the amount is `−₹179.10` in the owe colour (amber token). The line is "You owe Orbit · comes off what
   opens Mon 14 Dec", the soonest future `opensAt` of an event with money; with none, "You owe Orbit · comes off what you
   earn next". No Request payout: ready is 0 then.
-- The hold is for good in the API: `heldPaise` stays above 0 after the payout that covered it. So the words use the
-  hold this ask newly takes, `newHold`: `heldPaise` less what earlier payouts left on free due events
-  (max(0, earnings − paid out − asked) on each with a payout). An ask for less than ready also leaves money behind, so
-  then the words under-report; the amounts are always the API's.
+- The hold is for good in the API: `heldPaise` stays above 0 after the asks that covered it. So the words use the
+  hold this ask newly takes, `newHold`: `heldPaise` less what's left (max(0, earnings − paid out − asked)) on the free
+  due events an earlier ask already saw: those with a payout, or open by the host's latest ask (the newest `askedAt` of
+  a payout not cancelled). A per-event ask (the apps) or an ask for less than ready also leaves money behind, so then
+  the words under-report; the amounts are always the API's. The fix is the API recording the hold on each payout (a
+  follow-up).
+- The charged events a hold is "for": charged events still below 0, newest first, till what they owe reaches the new
+  hold plus `owesPaise`. Older ones are settled.
 - New hold > 0 and money ready: "Ready to ask, less ₹179.10 for Sunday Jam". One charged event names it; several say
   "for 2 events". The account goes after it, as now when nothing is held. The confirm's "from" reads "Late Night Laughs,
-  Fri 4 Dec, less ₹179.10 for Sunday Jam." in place of "All of …". When the new hold touched more than one event, "From
+  Fri 4 Dec, less ₹179.10 for Sunday Jam." in place of "All of …"; never "All of …" while `heldPaise > 0` ("Late Night
+  Laughs, Fri 4 Dec."). When the new hold touched more than one event, "From
   2 events, less ₹179.10 for Sunday Jam." The "for" names only charged events still below 0.
 - Otherwise as now.
 
@@ -38,12 +43,13 @@ so the words name refunds the host caused, not only cancels. Same key (WEB20), n
 
 **By event**
 - An event with `chargePaise > 0` whose earnings are at or below 0 shows. Today's filter drops it.
-- Its earned is negative ("−₹179.10"). Its state is "Cancelled · Orbit's fee", or "Cancelled by Orbit · Orbit's fee" for
+- An open ask or a payout on it keeps that state. With neither, its earned is negative ("−₹179.10") and its state is "Cancelled · Orbit's fee", or "Cancelled by Orbit · Orbit's fee" for
   `cancelledAs === "orbit"`; one charged and not cancelled (a date move) reads "Refunds after a date or place change · Orbit's
-  fee". While something is owed or newly held: the owe swatch, and it sorts first. Otherwise no swatch, by date with
-  the paid.
-- The new hold, spread over the free due unpaid events newest first (the API's order), each at most its raw − shown
-  `availablePaise`: an event with some left reads "Ready, less ₹179.10"; one swallowed whole reads "Held for Sunday Jam"
+  fee". A charged event the new hold or the debt is for (above): the owe swatch, and it sorts first, also a date move's
+  that was above 0 before its refunds. Every other charged event: no swatch, by date with the paid.
+- The new hold, spread over the free due events no earlier ask saw, newest first (the API's order), each at most its
+  raw − shown `availablePaise`: an event with some left reads "Ready, less ₹179.10". A due event with nothing paid and
+  nothing shown though it has money (raw − shown above 0), the hold's now or from before, reads "Held for Sunday Jam"
   ("Held for 2 events"), no swatch (not on the boards: a default). A paid event with nothing shown is "In your bank".
 - When `owesPaise > 0`, the soonest event still to open says "Opens Mon 14 Dec, less ₹179.10", capped at its money.
 
