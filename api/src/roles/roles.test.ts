@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import sharp from "sharp";
-import { feeTerms } from "@orbit/contract";
+import { feeTerms, Me } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
 import { auditLog, bookings, events, hosts, inboxItems, payments, refunds, staffGrants, staffRoles, teamRoles, ticketTypes, users, venueAsks, venues } from "../db/schema.ts";
 import { eventTeamOf, onHost } from "./access.ts";
@@ -1114,6 +1114,47 @@ test("one person crews several of a host's events in a day, and is asked to its 
   await seatOn(a, e2, b, "crew");
   assert.deepEqual((await me(b)).teams[0].eventRoles, { [e1]: "crew", [e2]: "crew" });
   assert.equal((await as(a)("POST", `/hosts/${h.id}/team`, { to: b.p })).status, 201);
+});
+
+test("a person's event seats in /me: soonest first, the one on now leading, then over, undated, cancelled; kept through JSON and the contract", async () => {
+  const a = await join(), b = await join(), c = await join();
+  const mine = await startHost(b); // their own host: an Admin seat, taken first
+  const h = await startHost(a), h2 = await startHost(c);
+  const ev = (title: string) => newEvent(a, h.id, title);
+  const off = await ev("Called Off"), undated = await ev("Some Day"), early = await ev("Early Show"), sat = await ev("Saturday");
+  const twin1 = await ev("Twin"), twin2 = await ev("Twin"), fri = await ev("Friday"), late = await ev("Late Show"), fest = await ev("Festival");
+  const other = await newEvent(c, h2.id, "Elsewhere");
+  // Seated in no order the answer could copy: Elsewhere first, then this host's from last to first.
+  await seatOn(c, other, b, "lead");
+  for (const e of [off, undated, early, twin2, twin1, sat, fri, late, fest]) await seatOn(a, e, b, "crew");
+  await t.db.update(events).set({ startsAt: new Date(t.now() - DAY), endsAt: new Date(t.now() + 3 * DAY) }).where(eq(events.id, fest)); // on now, ends last
+  await timed(late, HOUR); // on now: started an hour ago
+  await timed(early, -HOUR); // over an hour ago: its door is still open
+  await timed(fri, DAY);
+  await timed(sat, 2 * DAY);
+  await timed(twin1, 3 * DAY);
+  await timed(twin2, 3 * DAY);
+  await timed(off, HOUR);
+  await timed(other, 3 * HOUR);
+  await t.db.update(events).set({ status: "cancelled", cancelledAt: new Date(t.now()) }).where(eq(events.id, off));
+  const twins = [twin1, twin2].sort(); // same hours: the id settles it
+  const want = [fest, late, fri, sat, ...twins, early, undated, off];
+  const body = await me(b); // already through JSON (t.call parses the response)
+  const at = (teams: { hostId: string; eventRoles: Record<string, string> }[], id: string) => teams.find((x) => x.hostId === id)!.eventRoles;
+  assert.deepEqual(Object.keys(at(body.teams, h.id)), want);
+  const parsed = Me.parse(body);
+  assert.deepEqual(Object.keys(at(parsed.teams, h.id)), want);
+  assert.deepEqual(Object.keys(at(JSON.parse(JSON.stringify(parsed)).teams, h.id)), want); // and as the app keeps it
+  // Teams: a seat on a host first, then by their soonest event seat (Festival's host before Elsewhere's, though its
+  // seats were made after).
+  assert.deepEqual(parsed.teams.map((x) => [x.hostId, x.admin]), [[mine.id, true], [h.id, false], [h2.id, false]]);
+  // Only the order moved: the same seats, each its own role.
+  assert.deepEqual(at(parsed.teams, mine.id), {});
+  assert.deepEqual(at(parsed.teams, h2.id), { [other]: "lead" });
+  assert.ok(Object.values(at(parsed.teams, h.id)).every((r) => r === "crew"));
+  // Two hours on, the early show's door has closed and it's gone; the late show is over, door open.
+  t.tick(2 * HOUR + 1);
+  assert.deepEqual(Object.keys(at((await me(b)).teams, h.id)), [fest, fri, sat, ...twins, late, undated, off]);
 });
 
 test("ten event invites a day to one address, whichever hosts send them", async () => {

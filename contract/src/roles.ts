@@ -90,7 +90,9 @@ export const Team = z.object({
   // parses its kept /me on every start, so anything else would sign them out. Event seats are `eventRoles`.
   events: z.record(z.string(), z.enum(["Curator", "Co-curator", "Crew"])),
   // An event's id → their seat on it, Event lead or Crew, till its check-in closes (3 hours after its end); then it's
-  // gone (B10). Missing from a /me kept before it, so it defaults.
+  // gone (B10). Missing from a /me kept before it, so it defaults. In order, soonest first (API1b): events not yet over by
+  // their start, so the one on now leads; then those over whose door is still open; then those with no date yet;
+  // cancelled last. The app lands a lead or Crew on the first.
   eventRoles: z.record(z.string(), z.enum(["lead", "crew"])).default({}),
   // The host's status (API22), so Play Partner keeps an owner's archived venue in You with Restore. Staff suspension
   // reads as archived if it was archived, else paused. Missing from an older API's /me, or a value added later: live.
