@@ -180,6 +180,7 @@ export const cancelMoney = (paid: (typeof payments.$inferSelect)[], asked: Await
 // Cancel the rest from this date: refused, as a cancel of it alone is, unless it is published and first of the rest.
 const restRefused = (c: Context, dates: Event[], cur: Event) =>
   dates[0]?.id === cur.id && cur.status === "published" ? null : cancelRefused(c, cur.status === "published" ? "ended" : "notNow", cur.status);
+const pgCode = (e: unknown) => (e as { code?: string; cause?: { code?: string } }).cause?.code ?? (e as { code?: string }).code;
 type Saw = { backPaise?: number; chargePaise?: number };
 const differs = (saw: Saw, backPaise: number, chargePaise: number) =>
   (saw.backPaise !== undefined && saw.backPaise !== backPaise) || (saw.chargePaise !== undefined && saw.chargePaise !== chargePaise);
@@ -973,16 +974,18 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     const got = await seatOn(c.req.param("id"), userId, ADMIN_ONLY);
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
-    const out = await db
-      .transaction(async (tx) => {
-        const dates = await restOf(tx, got.event, now());
+    // One clock for the cancel (restOf's "not ended" and cancelling's). A deadlock (an account deletion locking a holder's
+    // bookings on two dates, say) is tried again once: Postgres rolled it all back.
+    const run = () =>
+      db.transaction(async (tx) => {
+        const when = at();
+        const dates = await restOf(tx, got.event, when.getTime());
         const [host] = await tx.select().from(hosts).where(eq(hosts.id, got.event.hostId)); // share-locked by restOf
         if (!changeable(host!)) return closed(c);
         if (!(await adminSeat(tx, host!.id, userId))) return nothing(c);
         const [cur] = await tx.select().from(events).where(eq(events.id, got.event.id)); // locked by restOf
         const no = restRefused(c, dates, cur!);
         if (no) return no;
-        const when = at();
         const done = { rows: [] as Event[], back: [] as string[], tell: [] as (() => void)[], backPaise: 0, chargePaise: 0 };
         for (const d of dates) {
           const r = await cancelling(tx, d, userId, "host", b.reason, when);
@@ -997,7 +1000,9 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         }
         if (differs(b, done.backPaise, done.chargePaise)) throw new SawOther(done.backPaise, done.chargePaise);
         return { ...done, host: host! };
-      })
+      });
+    const out = await run()
+      .catch((e) => (pgCode(e) === "40P01" ? run() : Promise.reject(e)))
       .catch(sawOther(c));
     if (out instanceof Response) return out;
     sendBack(db, rz, notify, out.back, now);
