@@ -10,6 +10,8 @@
 // lift them over it. Icons are Phosphor filled ("use filled instead of duotone"), the PNGs in mobile/assets/tabs made
 // by app/scripts/icons.mjs: the open tab's in a Lilac to Indigo gradient, the others in the text colour ("move other
 // gradiant to active, for other use text color"); the labels in DM Sans 600 ("add some font weight").
+// On tablets an app can pass `layout` (owner, 24 Dec 2026; the people app does, HQ doesn't): portrait centres the capsule
+// at its own size, landscape stands it up as a rail on the left edge, the icon over the label and the orb at the bottom.
 import { alpha, role } from '@orbit/tokens';
 import { router, useIsFocused, type Href } from 'expo-router';
 import { TabList, Tabs, TabSlot, TabTrigger, type TabTriggerSlotProps } from 'expo-router/ui';
@@ -21,6 +23,7 @@ import {
   Keyboard,
   LayoutAnimation,
   PanResponder,
+  type PanResponderGestureState,
   Platform,
   Pressable,
   StyleSheet,
@@ -34,12 +37,12 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area
 // no Liquid Glass it's the fill, dark enough that the page doesn't show through the labels.
 import { DARK_TINT as DARK, Glass } from './glass';
 import { ORB } from './orbitSays';
-import { BAR, barAfterScroll, barBottom, SIDE, TabBarScroll, TabBarSmall } from './tabBar';
+import { BAR, barAfterScroll, barBottom, barSide, GAP, type Layout, RAIL, RAIL_ORB, TabBarScroll, TabBarSmall } from './tabBar';
 import { color, font, stoneAt } from './theme';
 
 const PAD = 4; // round the pill inside the capsule
 const DISC = BAR - 8; // the orb's art inside its ring; app/scripts/chat-orb.cjs renders it at 44
-const GAP = 10; // between the capsule and the orb
+const RAIL_TAB = { width: 60, height: 72, gap: 4 }; // a tab on the rail
 
 /** A tab: its route's name and href, its label, and its icon closed and open (`on`), as in TAB_ICONS. */
 export type Tab = { name: string; href: Href; label: string; icon: ImageSourcePropType; on: ImageSourcePropType };
@@ -57,51 +60,59 @@ export const TAB_ICONS = {
 } as const;
 
 /** The tabs layout: the open tab's screen under a glass capsule of `tabs`, with the chat orb beside it if `orb`.
- * Pass `tabs` as a constant: a new array each render rebuilds the drag handler, mid-drag too. */
-export function GlassTabs({ tabs, orb }: { tabs: readonly Tab[]; orb?: TabsOrb }) {
+ * Pass `tabs` as a constant: a new array each render rebuilds the drag handler, mid-drag too. `layout` is the window's,
+ * for an app with tablet screens; without it the bar is the phone's at every width. */
+export function GlassTabs({ tabs, orb, layout = 'phone' }: { tabs: readonly Tab[]; orb?: TabsOrb; layout?: Layout }) {
+  const rail = layout === 'landscape';
   const insets = useSafeAreaInsets();
-  const bottom = barBottom(insets.bottom, Platform.OS === 'ios');
+  const bottom = barBottom(insets.bottom, Platform.OS === 'ios', layout);
   const keyboard = useKeyboardShown();
-  const [small, onScroll, setSmall] = useShrink();
+  const [shrunk, onScroll, setSmall] = useShrink();
+  const small = shrunk && !rail; // the rail never shrinks
   const [open, setOpen] = useState(0); // the open tab, as its button reports it
   // A tab opens with the bar wide, so its top bar shows whole (Home's city line, Search's chips fold with the bar).
-  useEffect(() => setSmall(false), [open, setSmall]);
+  useEffect(() => setSmall(false), [open, rail, setSmall]);
   const { width } = useWindowDimensions();
-  // One tab's width in the wide capsule, which keeps room for the orb if there is one.
-  const slot = (width - SIDE - (orb ? SIDE + BAR + GAP : SIDE) - 2 * PAD) / tabs.length;
-  const pill = usePill(tabs, slot, open, small);
+  const side = barSide(width, layout);
+  const right = orb ? side + BAR + GAP : side; // no orb, no room kept for it
+  // One tab's width in the wide capsule, which keeps room for the orb if there is one; on the rail, a tab's step down.
+  const slot = rail ? RAIL_TAB.height + RAIL_TAB.gap : (width - side - right - 2 * PAD) / tabs.length;
+  const pill = usePill(tabs, slot, open, small, rail);
+  const railHeight = tabs.length * slot - RAIL_TAB.gap + 2 * PAD;
   return (
     <Tabs style={styles.root}>
-      <Screens bottom={bottom + BAR} onScroll={onScroll} small={small} />
+      <Screens bottom={rail ? insets.bottom : bottom + BAR} left={rail ? RAIL : insets.left} onScroll={rail ? noShrink : onScroll} small={small} />
       <TabList asChild>
         {/* One style object: TabList's Slot refuses an array on its child. Small, it's a circle round the open tab. */}
         <Glass
           {...pill.panHandlers}
           tint={DARK}
-          style={StyleSheet.flatten([styles.capsule, { bottom }, small ? styles.small : orb ? styles.wide : styles.full, keyboard && styles.hidden])}
+          style={StyleSheet.flatten([rail ? [styles.rail, { height: railHeight, marginTop: -railHeight / 2 }] : [styles.capsule, { bottom, left: side }, small ? styles.small : { right }], keyboard && styles.hidden])}
         >
-          {!small && <Animated.View style={[styles.pill, styles.slider, { width: slot, transform: [{ translateX: pill.x }] }]} />}
+          {!small && <Animated.View style={[styles.pill, rail ? styles.railSlider : [styles.slider, { width: slot }], { transform: [rail ? { translateY: pill.at } : { translateX: pill.at }] }]} />}
           {tabs.map((t, i) => (
             <TabTrigger key={t.name} name={t.name} href={t.href} asChild>
-              <TabButton tab={t} index={i} small={small} onGrow={() => setSmall(false)} onOpen={setOpen} />
+              <TabButton tab={t} index={i} small={small} rail={rail} onGrow={() => setSmall(false)} onOpen={setOpen} />
             </TabTrigger>
           ))}
         </Glass>
       </TabList>
-      {orb && !keyboard && <ChatOrb bottom={bottom} onPress={orb.onPress} />}
+      {orb && !keyboard && <ChatOrb bottom={bottom} side={side} rail={rail} onPress={orb.onPress} />}
       {orb?.nudge && (
-        <OrbNudge tab={tabs[open].name} bottom={bottom} hidden={small || keyboard} orb={orb} nudge={orb.nudge} />
+        <OrbNudge tab={tabs[open].name} bottom={bottom} side={side} rail={rail} hidden={small || keyboard} orb={orb} nudge={orb.nudge} />
       )}
     </Tabs>
   );
 }
 
-// The open tab's screen, told the bar's room as part of the bottom safe area, where to send its scroll and whether the
+const noShrink = () => {};
+
+// The open tab's screen, told the bar's room as part of the bottom safe area (the rail's, of the left one), where to send its scroll and whether the
 // bar is small (Home's and Search's top bars fold with it).
-function Screens({ bottom, onScroll, small }: { bottom: number; onScroll: (y: number) => void; small: boolean }) {
+function Screens({ bottom, left, onScroll, small }: { bottom: number; left: number; onScroll: (y: number) => void; small: boolean }) {
   const insets = useSafeAreaInsets();
   return (
-    <SafeAreaInsetsContext.Provider value={{ ...insets, bottom }}>
+    <SafeAreaInsetsContext.Provider value={{ ...insets, bottom, left }}>
       <TabBarScroll.Provider value={onScroll}>
         <TabBarSmall.Provider value={small}>
           <TabSlot />
@@ -111,31 +122,33 @@ function Screens({ bottom, onScroll, small }: { bottom: number; onScroll: (y: nu
   );
 }
 
-// The pill: it springs to the open tab, and a sideways drag on the bar carries it under the finger; let go, it settles
+// The pill: it springs to the open tab, and a drag along the bar (down the rail) carries it under the finger; let go, it settles
 // on the nearest tab and opens it. A tap still goes to the tab under it; only a drag of more than 6pt moves the pill.
-function usePill(tabs: readonly Tab[], slot: number, open: number, small: boolean) {
-  const [x] = useState(() => new Animated.Value(open * slot));
+function usePill(tabs: readonly Tab[], slot: number, open: number, small: boolean, rail: boolean) {
+  const [at] = useState(() => new Animated.Value(open * slot));
   const settle = useCallback(
-    (i: number) => Animated.spring(x, { toValue: i * slot, useNativeDriver: true, speed: 18, bounciness: 6 }).start(),
-    [slot, x],
+    (i: number) => Animated.spring(at, { toValue: i * slot, useNativeDriver: true, speed: 18, bounciness: 6 }).start(),
+    [slot, at],
   );
   useEffect(() => settle(open), [open, settle]);
   const panHandlers = useMemo(() => {
     // From the open tab, under the finger, never past the first or last tab.
-    const under = (dx: number) => Math.min(Math.max(open * slot + dx, 0), slot * (tabs.length - 1));
+    const under = (d: number) => Math.min(Math.max(open * slot + d, 0), slot * (tabs.length - 1));
+    const along = (g: PanResponderGestureState) => (rail ? g.dy : g.dx);
+    const across = (g: PanResponderGestureState) => (rail ? g.dx : g.dy);
     return PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) => !small && Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
-      onPanResponderGrant: () => x.stopAnimation(),
-      onPanResponderMove: (_, g) => x.setValue(under(g.dx)),
+      onMoveShouldSetPanResponder: (_, g) => !small && Math.abs(along(g)) > 6 && Math.abs(along(g)) > Math.abs(across(g)),
+      onPanResponderGrant: () => at.stopAnimation(),
+      onPanResponderMove: (_, g) => at.setValue(under(along(g))),
       onPanResponderRelease: (_, g) => {
-        const i = Math.round(under(g.dx) / slot);
+        const i = Math.round(under(along(g)) / slot);
         settle(i);
         if (i !== open) router.navigate(tabs[i].href);
       },
       onPanResponderTerminate: () => settle(open),
     }).panHandlers;
-  }, [tabs, open, slot, small, settle, x]);
-  return { x, panHandlers };
+  }, [tabs, open, slot, small, rail, settle, at]);
+  return { at, panHandlers };
 }
 
 // Small after a scroll down past the first few points, wide again on any scroll up or back at the top, the change
@@ -165,12 +178,13 @@ type TabButtonProps = Omit<TabTriggerSlotProps, 'ref'> & {
   tab: Tab;
   index: number;
   small: boolean;
+  rail: boolean;
   onGrow: () => void;
   onOpen: (index: number) => void;
 };
 
 // Small, only the open tab shows, as its icon on the pill; tapping it opens the bar out again.
-function TabButton({ tab, index, small, onGrow, onOpen, isFocused, onPress, ...props }: TabButtonProps) {
+function TabButton({ tab, index, small, rail, onGrow, onOpen, isFocused, onPress, ...props }: TabButtonProps) {
   useEffect(() => {
     if (isFocused) onOpen(index);
   }, [isFocused, index, onOpen]);
@@ -181,26 +195,26 @@ function TabButton({ tab, index, small, onGrow, onOpen, isFocused, onPress, ...p
       accessibilityRole="tab"
       accessibilityLabel={tab.label}
       accessibilityState={{ selected: isFocused }}
-      style={[styles.tab, small && (isFocused ? styles.pill : styles.hidden)]}
+      style={[styles.tab, rail && styles.railTab, small && (isFocused ? styles.pill : styles.hidden)]}
     >
-      <Image source={isFocused ? tab.on : tab.icon} style={isFocused ? styles.icon : styles.plain} />
-      {!small && <Text style={styles.label}>{tab.label}</Text>}
+      <Image source={isFocused ? tab.on : tab.icon} style={[isFocused ? styles.icon : styles.plain, rail && styles.railIcon]} />
+      {!small && <Text style={[styles.label, rail && styles.railLabel]} {...(rail && { numberOfLines: 1, maxFontSizeMultiplier: 1.4 })}>{tab.label}</Text>}
     </Pressable>
   );
 }
 
 // The chat orb (owner, 19 Nov 2026: "a separate circle on right side"): a glass ring like the capsule round a gradient
 // disc with the splash's orbits (app/scripts/chat-orb.cjs). It opens the chat, not built yet.
-function ChatOrb({ bottom, onPress }: { bottom: number; onPress: () => void }) {
+function ChatOrb({ bottom, side, rail, onPress }: { bottom: number; side: number; rail: boolean; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel="Chat"
-      style={({ pressed }) => [styles.orb, { bottom }, pressed && { opacity: 0.8 }]}
+      style={({ pressed }) => [styles.orb, { bottom }, rail ? { left: RAIL_ORB.left } : { right: side }, pressed && { opacity: 0.8 }]}
     >
-      <Glass style={styles.ring} tint={DARK}>
-        <Image source={ORB} style={styles.disc} />
+      <Glass style={[styles.ring, rail && styles.railRing]} tint={DARK}>
+        <Image source={ORB} style={[styles.disc, rail && styles.railDisc]} />
       </Glass>
     </Pressable>
   );
@@ -219,7 +233,7 @@ const NUDGE_ROUND = 18;
 // Light, so it stands out on the dark app, with Charcoal words, as the chat's Send (owner, 19 Nov 2026: "to make it
 // better visibility, any backshade for it. or make the tint lighter"); a soft Shade shadow parts it from posters.
 const LIGHT = stoneAt(0.85);
-function OrbNudge({ tab, bottom, hidden, orb, nudge }: { tab: string; bottom: number; hidden: boolean; orb: TabsOrb; nudge: (tab: string) => string }) {
+function OrbNudge({ tab, bottom, side, rail, hidden, orb, nudge }: { tab: string; bottom: number; side: number; rail: boolean; hidden: boolean; orb: TabsOrb; nudge: (tab: string) => string }) {
   const inView = useIsFocused(); // false while the chat, or any page, is over the tabs
   const used = !!orb.nudgeOff;
   // Read when the bubble shows, so a new nudge function each render doesn't restart its timer.
@@ -242,18 +256,18 @@ function OrbNudge({ tab, bottom, hidden, orb, nudge }: { tab: string; bottom: nu
   if (!text || hidden || used) return null;
   return (
     <Animated.View
-      style={[styles.nudge, { bottom: bottom + BAR + 2, opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }]}
+      style={[styles.nudge, rail ? [styles.railNudge, { bottom }] : { right: side, bottom: bottom + BAR + 2 }, { opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }]}
       accessibilityLiveRegion="polite"
     >
-      <Pressable onPress={orb.onPress} accessibilityRole="button" accessibilityHint="Opens the chat" style={[styles.shade, { borderCurve: 'continuous', borderRadius: NUDGE_ROUND }]}>
+      <Pressable onPress={orb.onPress} accessibilityRole="button" accessibilityHint="Opens the chat" style={[styles.shade, { borderCurve: 'continuous', borderRadius: NUDGE_ROUND }, rail && { flexShrink: 1 }]}>
         <Glass tint={LIGHT} style={styles.nudgeBubble}>
           <Text style={styles.nudgeText}>{text}</Text>
           <View style={[styles.rim, styles.rimLight, { borderCurve: 'continuous', borderRadius: NUDGE_ROUND }]} pointerEvents="none" />
         </Glass>
       </Pressable>
-      {/* Two glass dots, smaller toward the orb, pointing the bubble at it, centred over it. */}
+      {/* Two glass dots, smaller toward the orb, pointing the bubble at it, centred over it (on the rail, beside it). */}
       {[9, 5].map((d) => (
-        <View key={d} style={[styles.shade, { borderCurve: 'continuous', borderRadius: d / 2, marginRight: BAR / 2 - d / 2 }]}>
+        <View key={d} style={[styles.shade, { borderCurve: 'continuous', borderRadius: d / 2, marginRight: rail ? 0 : BAR / 2 - d / 2 }]}>
           <Glass tint={LIGHT} style={[styles.nudgeDot, { width: d, height: d, borderCurve: 'continuous', borderRadius: d / 2 }]}>
             <View style={[styles.rim, styles.rimLight, { borderCurve: 'continuous', borderRadius: d / 2 }]} pointerEvents="none" />
           </Glass>
@@ -279,16 +293,21 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.ground },
   capsule: {
     position: 'absolute',
-    left: SIDE,
     height: BAR,
     borderCurve: 'continuous', borderRadius: BAR / 2,
     padding: PAD,
     flexDirection: 'row',
     overflow: 'hidden',
   },
-  wide: { right: SIDE + BAR + GAP },
-  full: { right: SIDE }, // no orb, no room kept for it
   small: { width: BAR },
+  // The rail: the capsule stood up, half its height over the middle (marginTop, above).
+  rail: { position: 'absolute', left: 20, top: '50%', width: RAIL_TAB.width + 2 * PAD, borderCurve: 'continuous', borderRadius: RAIL_TAB.width / 2 + PAD, padding: PAD, gap: RAIL_TAB.gap, overflow: 'hidden' },
+  railTab: { flexDirection: 'column', gap: 4 },
+  railSlider: { position: 'absolute', left: PAD, right: PAD, top: PAD, height: RAIL_TAB.height, borderRadius: RAIL_TAB.width / 2 },
+  railIcon: { width: 22, height: 22 },
+  railLabel: { fontSize: 12, lineHeight: 15 },
+  railRing: { width: RAIL_ORB.size, height: RAIL_ORB.size, borderRadius: RAIL_ORB.size / 2 },
+  railDisc: { width: RAIL_ORB.size - 10, height: RAIL_ORB.size - 10, borderRadius: RAIL_ORB.size / 2 - 5 },
   hidden: { display: 'none' },
   tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderCurve: 'continuous', borderRadius: (BAR - 2 * PAD) / 2 },
   pill: { backgroundColor: stoneAt(0.14), borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.24), borderCurve: 'continuous', borderRadius: (BAR - 2 * PAD) / 2 },
@@ -296,14 +315,15 @@ const styles = StyleSheet.create({
   icon: { width: 20, height: 20 },
   plain: { width: 20, height: 20, tintColor: color.text },
   label: { fontFamily: font.label, fontSize: 14, color: color.text }, // DM Sans 600
-  orb: { position: 'absolute', right: SIDE },
+  orb: { position: 'absolute' },
   nudge: {
     position: 'absolute',
-    right: SIDE,
     maxWidth: 240,
     alignItems: 'flex-end',
     gap: 3,
   },
+  // Beside the orb, level with its middle.
+  railNudge: { left: RAIL_ORB.left + RAIL_ORB.size + 4, minHeight: RAIL_ORB.size, flexDirection: 'row-reverse', alignItems: 'center' },
   // The soft Shade shadow, on each glass shape. boxShadow follows the rounded corners and draws only outside them, so
   // see-through glass needs no solid fill (a plain shadow on a see-through view is redrawn pixel by pixel, and React
   // Native warns). Its blur is twice the old shadowRadius 14: iOS halves it.

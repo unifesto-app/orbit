@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 
 import { useChatUsed } from '../../chatUsed';
 import { orbNudge } from '../../tabBar';
+import { useLayout } from '../../useLayout';
 
 const TABS = [
   { name: 'index', href: '/', label: 'Home', ...TAB_ICONS.home },
@@ -16,5 +17,6 @@ const nudge = (tab: string) => orbNudge(tab, new Date(), Math.random());
 
 export default function TabsLayout() {
   const used = useChatUsed();
-  return <GlassTabs tabs={TABS} orb={{ onPress: openChat, nudge, nudgeOff: used }} />;
+  const { layout } = useLayout(); // the rail and the centred capsule on tablets
+  return <GlassTabs tabs={TABS} layout={layout} orb={{ onPress: openChat, nudge, nudgeOff: used }} />;
 }

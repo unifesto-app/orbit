@@ -21,6 +21,7 @@ import { around, color, darkInkOn, font, groundAt, radius, rim, space } from './
 // The card corners every Home card nests (its contents' 6, the small gap, then the frosted rim).
 const FACE = around(radius.sm, space.small);
 const PAD = 16; // a text card's padding
+export const STRIP = 640; // the widest a strip is drawn, on a tablet: past it the shape is far too tall for its words
 const MAX_TEXT = 1.15; // how far the words grow with the phone's text size: 51pt of lines stay inside 64
 
 // The old splash's rings (radius as a share of the scene, tilt back, turn in the plane, opacity), and where each symbol

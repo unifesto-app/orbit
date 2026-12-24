@@ -28,7 +28,7 @@ import { type Event, eventsApi, type Host, hostsOf, toEvent, toHost, toPlace, wh
 import { useLoad } from '../../load';
 import { hosts as mockHosts } from '../../mock';
 import { usePlace } from '../../place';
-import { OrbitAdStrip } from '../../orbitAd';
+import { OrbitAdStrip, STRIP } from '../../orbitAd';
 import { askOrbit, OrbitSays } from '../../orbitSays';
 import { ExploreRow } from '../../categories';
 import { figureRuns, isNewHost, promoteOne } from '../../labels';
@@ -37,12 +37,16 @@ import { countLine, firstUnseen, MAX_QUERY, search, WHEN, type When } from '../.
 import { api } from '../../session';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
 import { color, figures, font, groundAt, space, stoneAt } from '../../theme';
+import { useLayout } from '../../useLayout';
 
 const CHIP = 40; // the When capsule's and Free's height
 export default function Search() {
   const insets = useSafeAreaInsets();
   const onTabScroll = useTabBarScroll(); // shrinks the tab bar on the way down
-  const { width } = useWindowDimensions();
+  // A tablet's wider margins, added to the 20 its sections keep (owner, 24 Dec 2026); the rail's room comes as insets.left.
+  const page = useLayout();
+  const sides = { paddingLeft: insets.left + page.margin - 20, paddingRight: page.margin - 20 };
+  const width = page.content - 2 * (page.margin - 20);
   const content = useContent(); // Ask Orbit's chips, from Galaxy's App content (src/content.ts)
   const ad = useAds('search')[0];
   const promoted = usePromoted(); // events staff marked Promoted (src/content.ts)
@@ -134,6 +138,7 @@ export default function Search() {
           paddingTop: insets.top + space.small + SEARCH_BOX + chips,
           // Clear of the tab bar, as on Home: under the tabs the bottom safe area includes it (@orbit/mobile/tabs).
           paddingBottom: insets.bottom + space.big,
+          ...sides,
         }}
       >
         {/* A failed read with last results still up: the failure over them, with a way to retry. */}
@@ -152,7 +157,7 @@ export default function Search() {
             <EventSection title="This weekend" events={weekend} hostOf={hostOf} now={now} onMore={() => setWhen('weekend')} />
             {/* One of Orbit's own ads, before the places to play (owner, 19 Nov 2026: "add one strip in search"). */}
             {/* A link to Search itself goes nowhere from here, so the strip is only read. */}
-            {ad && <OrbitAdStrip ad={{ ...ad, href: ad.href === '/search' ? undefined : ad.href }} width={width - 40} />}
+            {ad && <OrbitAdStrip ad={{ ...ad, href: ad.href === '/search' ? undefined : ad.href }} width={Math.min(width - 40, STRIP)} style={styles.strip} />}
             {places.length > 0 && (
               <>
                 <CenteredHeading title="Places to play" />
@@ -226,7 +231,7 @@ export default function Search() {
         )}
       </ScrollView>
       {/* Over the page, so it can reach up behind the clock. */}
-      <View style={[styles.bar, { paddingTop: insets.top + space.small }]}>
+      <View style={[styles.bar, { paddingTop: insets.top + space.small }, sides]}>
         {/* Nothing behind the box and chips: they're on their own dark glass (owner, 19 Nov 2026: "as cards are added,
             remove the header bg in both home and search"; glass faded in behind them once the page scrolled). */}
         {/* Glass like every control, so the glow shows through (owner: "search box bg is odd. blend everything and
@@ -456,6 +461,7 @@ const styles = StyleSheet.create({
   dot: { width: 6, height: 6, borderCurve: 'continuous', borderRadius: 3, backgroundColor: color.accent },
 
   hosts: { marginHorizontal: 20, gap: 20 }, // as Home's rows
+  strip: { alignSelf: 'center' },
   more: { alignItems: 'center' },
   // 40 above each section and 24 under its heading (owner: "add space after explore and coming up and sections gap
   // also add").
