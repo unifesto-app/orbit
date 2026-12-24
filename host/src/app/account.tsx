@@ -1,5 +1,6 @@
 // Account, in every host app (App Store 5.1.1(v): an account made in the app can be deleted in it), from Event
-// Partner's Host tab, Play Partner's Venue tab and Crew's screen. One screen in three steps:
+// Partner's Host tab, Play Partner's Venue tab and Crew's Door initials (or its name screen); Crew get an Inbox row
+// here too, since the Door has no Inbox button. One screen in three steps:
 // - the account: its ways in, read only from GET /me/security (the Orbit app's Sign-in and security changes them),
 //   Delete account and Sign out;
 // - Delete account: the Orbit app's screen (app/src/app/account/delete.tsx) on GET /me/deletion, with what blocks it
@@ -24,6 +25,7 @@ import { Alert, Text, View } from 'react-native';
 import { Card, Field, Note, Pill, Row, Section, Wide } from '../launch/ui';
 import { requestCode } from '../proof';
 import { api, refreshMe, signOut, useSession } from '../session';
+import { isCrew } from '../variant';
 import { Frame, s } from './request';
 
 type Blocker = { kind: 'ownsHost'; hostId: string; name: string } | { kind: 'onlyStaffHolder' };
@@ -165,6 +167,7 @@ export default function Account() {
         )}
         <Section title="Account" />
         <Card>
+          {isCrew && <Row label="Inbox" onPress={() => router.push('/inbox')} />}
           {me.deletionDue ? <Row label={busy ? 'Keeping…' : 'Keep my account'} onPress={busy ? undefined : keep} /> : <Row label="Delete account" onPress={() => go({ at: 'delete' })} />}
           <Row label="Sign out" plain onPress={signOut} />
         </Card>

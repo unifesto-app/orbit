@@ -21,6 +21,7 @@
 // alone, their initials (Account) in place of the X, the title from the door's own read (DoorGuests.title), and the push
 // ask. For a lead or Crew, a door that refuses its guests read (API1 not deployed, or the seat ended) shows "Couldn't
 // open this door" with no camera; Try again reads it again, or lands them anew once it's no longer one of their seats.
+// A door no longer theirs (its seat gone from /me) lands them anew too: the next Crew door, or Crew's name screen.
 import type { DoorGuest, DoorGuests, ScanResult } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { DARK_TINT as DARK, Glass, useAccessibility } from '@orbit/mobile/glass';
@@ -31,7 +32,7 @@ import { color, figures, font, groundAt, stoneAt } from '@orbit/mobile/theme';
 import { alpha, functional } from '@orbit/tokens';
 import { type BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -43,6 +44,7 @@ import { PushAsk } from '../push';
 import { api, useSession } from '../session';
 import { seenRecently, timeLabel } from '../station/day';
 import { figs, Pill } from '../station/ui';
+import { isCrew } from '../variant';
 
 // A card's dot, and its glow from the foot of the screen (Lilac a little stronger, as the board has it).
 const TONE: Record<Tone, string> = { in: color.accent, amber: functional.amber, red: functional.love };
@@ -194,11 +196,13 @@ export default function Scanner() {
 
   const listening = !finding && shown?.kind !== 'ask' && undo === null;
   // A lead's or Crew's door that answered with a refusal (not just no signal): nothing to scan against.
-  const shut = notAdmin && !!load.error && !load.data && load.status !== 0;
+  const shut = (isCrew || notAdmin) && !!load.error && !load.data && load.status !== 0;
   const camOn = !!perm?.granted && !shut;
   const foot = Math.max(insets.bottom, 22);
   const head = countLine(counts, offline);
   const glow = shown && !finding ? alpha(TONE[toneOf(shown)], GLOW[toneOf(shown)]) : null;
+  // This seat ended but another is held (the guard stays open): index picks the next door, or the name screen with none.
+  if (me && (isCrew || notAdmin) && !mine.length) return <Redirect href="/" />;
 
   return (
     <View style={[styles.root, !camOn && styles.dark]}>

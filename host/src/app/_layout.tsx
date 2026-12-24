@@ -44,7 +44,8 @@ export default function Layout() {
     if (signedIn) void refreshMe(); // once a launch: the account as the API has it now
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, at launch or sign-in
   }, [signedIn]);
-  // And on each return to the front, so a phone left running drops a seat that ended and moves on to the next door.
+  // And on each return to the front, so a phone left running drops a seat that ended: the Door moves on to the
+  // next Crew door (scan.tsx), or index with none.
   useEffect(() => {
     if (!signedIn) return;
     const sub = AppState.addEventListener('change', (s) => s === 'active' && void refreshMe());

@@ -21,7 +21,8 @@ export default function Index() {
   if (!session) return <Redirect href="/signin" />;
   if (isStation) return <Redirect href={!seats(session.me).length ? '/welcome' : '/today'} />;
   if (isLaunch) return <Redirect href={landing(session.me, 'launch', kept.get(PICKED_HOST))!} />;
-  // Re-read with /me (launch, each return to the front): a seat that starts moves on to its Door; one that ends lands here.
+  // Re-read with /me (launch, each return to the front): a seat that starts moves on to its Door; one that
+  // ends moves on to the next Crew door, or lands here with none.
   const door = isCrew && landing(session.me, 'crew', null);
   if (door) return <Redirect href={door} />;
   return (
