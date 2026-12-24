@@ -8,14 +8,18 @@
 // you pay on the dark bar's left, and Orbit saying what a hold means, that it ended, and what isn't on yet.
 // A real venue books on the API (LiveSlots below, X8). The mock's venues keep the mock: Pay says payments aren't on and
 // charges nothing, and free stations are a made-up pattern.
+// Since 23 Dec 2026 (APP29, owner-approved pattern 10, "Glass hold timer") a live hold shows as a slab: the venue's
+// picture with the countdown, a draining line and Let go on Orbit's glass (HoldSlab, below).
 import { formatPrice, type NewHold, type SlotHold } from '@orbit/contract';
 import { router, useLocalSearchParams } from 'expo-router';
-import { type ComponentRef, useEffect, useReducer, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ComponentRef, type ReactNode, useEffect, useReducer, useRef, useState } from 'react';
+import { AccessibilityInfo, Image, type ImageSourcePropType, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BookBar } from '../../bookBar';
-import { bookingDays, freeAt, HOLD_MS, holdLeft, MAX_HOURS, mmss, slotLine, slotPrice, slotWhat, slotWhen, startTimes, timeLabel } from '../../booking';
+import { bookingDays, freeAt, HOLD_MS, holdLeft, MAX_HOURS, mmss, holdSaid, slotLine, slotPrice, slotWhat, slotWhen, startTimes, timeLabel } from '../../booking';
 import { Fact, FactCard } from '../../fact';
+import { Glass } from '../../glass';
+import { markOf } from '../../hosts';
 import { perHour, startsLine, venues } from '../../kinds';
 import { hosts, now } from '../../mock';
 import { checkoutCancelled, PAY_SAYS, payLabel, paymentsApi, payReady, prefillOf, RAZORPAY_KEY } from '../../pay';
@@ -23,11 +27,11 @@ import { PayMark } from '../../payChoices';
 import { Chip, Stepper, Steps } from '../../pickers';
 import { openCheckout, razorpay } from '../../checkout';
 import { answerPush } from '../../push';
-import { Failed, NotFound, Sheet, SheetSays, Waiting } from '../../rows';
+import { FaceWash, Failed, NotFound, Sheet, SheetSays, Waiting } from '../../rows';
 import { api, needsAccount, real, usePayWith, useSession } from '../../session';
 import { confirmed, holdLapsed, holdMsLeft, holdSheet, NO_HOLD, PAYS, payForHold, payWord, slotDays, slotMessage, slotsApi, startsFor } from '../../slots';
 import { useLoad } from '../../load';
-import { color, figures, font, space } from '../../theme';
+import { around, color, figures, font, radius, space } from '../../theme';
 
 
 const NOT_PAYING = 'Orbit isn’t taking payments yet, so nothing was charged.';
@@ -186,9 +190,7 @@ function MockSlots({ id }: { id: string }) {
           </>
         ) : (
           <>
-            <FactCard flush>
-              <Fact label={<><Text style={styles.num}>{mmss(left)}</Text> left to pay</>} value={shown ?? ''} note={<Text style={styles.num}>{formatPrice(price)}</Text>} />
-            </FactCard>
+            <HoldSlab left={left} word="pay" shown={shown} line={chosen !== null ? slotLine(v, s, chosen, hours, need) : ''} picture={host.banner?.source} tint={host.bg} onLetGo={() => pick(() => undefined)} />
             <SheetSays text="It’s yours if you pay before the time’s up. You can cancel up to 2 hours before the start." />
             {said && <SheetSays text={NOT_PAYING} />}
           </>
@@ -516,18 +518,17 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
           </>
         ) : (
           <>
-            <FactCard flush>
-              <Fact
-                label={paying ? 'Confirming your payment' : <><Text style={styles.num}>{mmss(left)}</Text> left to {priced ? 'pay' : 'confirm'}</>}
-                value={shown ?? ''}
-                note={cost !== null ? <Text style={styles.num}>{formatPrice(cost)}</Text> : undefined}
-              />
-            </FactCard>
-            {!paying && (
-              <SheetSays
-                text={priced ? 'It’s yours if you pay before the time’s up. Fees, if any, show when you pay.' : 'It’s yours once you confirm, before the time’s up.'}
-                answers={[{ label: 'Let go', onPress: letGo }]}
-              />
+            {paying ? (
+              <FactCard flush>
+                <Fact label="Confirming your payment" value={shown ?? ''} note={cost !== null ? <Text style={styles.num}>{formatPrice(cost)}</Text> : undefined} />
+              </FactCard>
+            ) : (
+              <>
+                {/* No picture uploads yet: a real venue glows in its monogram's colour, as on its host page. Let go
+                    moved from Orbit's answers onto the slab. */}
+                <HoldSlab left={left} word={priced ? 'pay' : 'confirm'} shown={shown} line={line ?? ''} tint={markOf({ id, name: name ?? '' }).bg} onLetGo={letGo} />
+                <SheetSays text={priced ? 'It’s yours if you pay before the time’s up. Fees, if any, show when you pay.' : 'It’s yours once you confirm, before the time’s up.'} />
+              </>
             )}
           </>
         )}
@@ -577,7 +578,53 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
   );
 }
 
+// A live hold (pattern 10): the venue's 4:3 banner fills the slab (cover, so a 4:3 banner shows whole); without one, its
+// colour glows up from the bottom, as a host card with no picture (FaceWash). On it, Orbit's glass with the clock, the
+// slot held (the bar's pay row takes the place its note had), a Lilac line draining over the 10 minutes, and Let go.
+// Screen readers get one label, rounded up to the minute so it's always true and changes only once a minute, not every
+// second. The line steps with the once-a-second clock, so there's no animation for Reduce Motion to stop. The clock's
+// size is capped (as Orbit's ads are) so the largest text sizes can't clip it in the fixed slab.
+const PAD = 16; // a text card's room (src/fact.tsx)
+const PANEL = around(radius.sm, PAD);
+const SLAB = around(PANEL, space.small);
+const MAX_CLOCK = 1.3;
+function HoldSlab({ left, word, shown, line, picture, tint, onLetGo }: { left: number; word: 'pay' | 'confirm'; shown: ReactNode; line: string; picture?: ImageSourcePropType; tint: string; onLetGo: () => void }) {
+  return (
+    <View style={styles.slab}>
+      {picture ? <Image source={picture} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <FaceWash tint={tint} corner={SLAB} />}
+      <Glass style={styles.panel}>
+        <View accessible accessibilityLabel={`Held for you, ${line}, ${holdSaid(left)} left to ${word}`} style={styles.panelLines}>
+          <Text style={styles.clock} maxFontSizeMultiplier={MAX_CLOCK}>{mmss(left)}</Text>
+          <View>
+            <Text style={styles.heldFor}>Held for you</Text>
+            <Text style={styles.note}>{shown}</Text>
+          </View>
+          <View style={styles.track}>
+            <View style={[styles.drain, { width: `${(left / HOLD_MS) * 100}%` }]} />
+          </View>
+        </View>
+        <Pressable onPress={onLetGo} accessibilityRole="button" hitSlop={6} style={styles.letGo}>
+          <Glass style={styles.pill}>
+            <Text style={styles.pillText}>Let go</Text>
+          </Glass>
+        </Pressable>
+      </Glass>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  slab: { aspectRatio: 4 / 3, justifyContent: 'flex-end', padding: space.small, overflow: 'hidden', borderCurve: 'continuous', borderRadius: SLAB, backgroundColor: color.card },
+  panel: { padding: PAD, gap: space.small, borderCurve: 'continuous', borderRadius: PANEL, overflow: 'hidden' },
+  panelLines: { gap: space.small },
+  clock: { ...figures, fontSize: 40, lineHeight: 44, color: color.text },
+  heldFor: { fontFamily: font.text, fontSize: 15, lineHeight: 20, color: color.text },
+  track: { height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: color.track },
+  drain: { height: 4, backgroundColor: color.accent },
+  letGo: { alignSelf: 'flex-start' },
+  // Fully round, as every action pill (the 32pt small one, src/rows.tsx).
+  pill: { height: 32, paddingHorizontal: 12, borderCurve: 'continuous', borderRadius: 16, justifyContent: 'center' },
+  pillText: { fontFamily: font.title, fontSize: 13, color: color.text },
   list: { gap: space.big },
   grow: { flex: 1, minWidth: 0 },
   group: { gap: space.small },
