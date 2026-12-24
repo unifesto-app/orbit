@@ -1,9 +1,9 @@
-import type { RefundAsk, TeamEvent, TicketType } from "@orbit/contract";
+import type { HostEventMoney, RefundAsk, TeamEvent, TicketType } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  announceOff, barsLabel, canSend, closesLine, MAYBE_SENT, paiseOf, reachOf, refundRows, sendError, soldBars, statusWord, tabHref, ticketBody, ticketDraft,
-  tiles,
+  announceOff, barsLabel, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, sendError, soldBars, statusWord, tabHref, ticketBody, ticketDraft,
+  ticketsLocked, tiles,
 } from "./event.ts";
 
 const MIN = 60_000;
@@ -63,7 +63,8 @@ const ticket: TicketType = {
 test("ticketBody", () => {
   assert.equal(paiseOf("299"), 29_900);
   assert.equal(paiseOf("0.5"), null);
-  assert.equal(paiseOf(""), 0);
+  assert.equal(paiseOf(""), null);
+  assert.equal(paiseOf("0"), 0);
   const d = { ...ticketDraft(), name: "General", price: "299" };
   const made = ticketBody(d);
   assert.ok("body" in made);
@@ -74,6 +75,11 @@ test("ticketBody", () => {
   assert.deepEqual(ticketBody({ ...ticketDraft(ticket), note: "One ticket covers four" }, ticket), { body: { note: "One ticket covers four" } });
   assert.deepEqual(ticketBody({ ...ticketDraft(ticket), closes: "2026-12-11T19:00" }, ticket), { body: { salesEndAt: "2026-12-11T19:00:00+05:30" } });
   assert.deepEqual(ticketBody(ticketDraft(ticket), ticket), { why: "Nothing changed yet." });
+  assert.deepEqual(ticketBody({ ...ticketDraft(ticket), quantity: "60" }, ticket), { body: { quantity: 60 } });
+  assert.deepEqual(ticketBody({ ...ticketDraft(ticket), name: "Early bird" }, ticket), { body: { name: "Early bird" } });
+  // A blank price is refused, on Add and on an edit.
+  assert.deepEqual(ticketBody({ ...d, price: "" }), { why: "Say a price, or 0 for free." });
+  assert.deepEqual(ticketBody({ ...ticketDraft(ticket), price: " " }, ticket), { why: "Say a price, or 0 for free." });
   assert.deepEqual(ticketBody({ ...d, opens: "2026-12-10T10:00", closes: "2026-12-10T09:00" }), { why: "Sales close after they open." });
 });
 
@@ -95,6 +101,9 @@ test("refundRows: each state's word; the host's open one answerable only before 
   assert.equal(refundRows([ask({ status: "approved", decides: null })], NOW)[0].state, "Refunded");
   assert.equal(refundRows([ask({ status: "declined", decides: null })], NOW)[0].state, "Declined");
   assert.equal(refundRows([ask({ status: "closed", decides: null })], NOW)[0].state, "Closed");
+  const none = refundRows([ask({ amountPaise: 0 })], NOW)[0];
+  assert.equal(none.state, "Nothing left to refund");
+  assert.equal(none.answer, null);
   // Newest first.
   assert.deepEqual(refundRows([ask({ id: "old" }), ask({ id: "new", createdAt: iso("2026-12-11T10:00") })], NOW).map((r) => r.id), ["new", "old"]);
 });
@@ -128,4 +137,24 @@ test("tabHref: Overview is the bare address", () => {
 
 test("statusWord's minute before the start is the day", () => {
   assert.equal(statusWord(ev({}), ist("2026-12-11T20:00") - MIN), "Fri 11 Dec");
+});
+
+test("ticketsLocked", () => {
+  assert.equal(ticketsLocked(ev({}), NOW), null);
+  assert.equal(ticketsLocked(ev({ status: "cancelled" }), NOW), "A cancelled event can't be edited.");
+  assert.equal(ticketsLocked(ev({}), ist("2026-12-11T22:00")), "This event has ended, so its tickets are locked.");
+  assert.equal(ticketsLocked(ev({ status: "draft" }), ist("2026-12-12T22:00")), null); // a draft never ends
+});
+
+test("moneyRows add up to Earned, with a cancel charge and an included fee", () => {
+  const m = {
+    salesPaise: 100_000, refundedPaise: 20_000, commissionPaise: 5_000, includedPaise: 2_000, chargePaise: 80_000, earningsPaise: -7_000,
+  } as HostEventMoney;
+  const { rows, earned } = moneyRows(m, "5+0", 4);
+  assert.deepEqual(rows.map((r) => r.label), ["Ticket sales", "Refunded", "Orbit commission", "Buyer fee you included", "Cancel charge"]);
+  const paise = (v: string) => (v.startsWith("−") ? -1 : 1) * Math.round(Number(v.replace(/[−₹,]/g, "")) * 100);
+  assert.equal(rows.reduce((n, r) => n + paise(r.value), 0), m.earningsPaise);
+  assert.equal(earned, "−₹70");
+  assert.equal(rows[0].note, ""); // the sales hold refunded tickets: no count beside them
+  assert.equal(moneyRows(undefined, "5+0", 1).rows[0].note, "1 ticket");
 });

@@ -123,16 +123,21 @@ export const eventLink = (slug: string) => `heyorbit.in/event/${slug}`;
 
 export type MoneyRow = { label: string; note: string; value: string; dim: boolean };
 const minus = (p: number) => `−${rupees(p)}`;
-/** This event's money: Ticket sales, Refunded, Orbit commission, Buyer fee you included (above ₹0 only), then Earned. */
+/** "₹50", or "−₹50" below nothing (a cancel charge can take earnings there). */
+const signed = (p: number) => (p < 0 ? minus(-p) : rupees(p));
+/** This event's money: Ticket sales, Refunded, Orbit commission, Buyer fee you included and Cancel charge (each above ₹0
+ * only), then Earned, which they add up to. The ticket count goes once anything was refunded: the sales still hold those. */
 export function moneyRows(m: HostEventMoney | undefined, plan: FeePlan, tickets: number) {
-  const x = m ?? { salesPaise: 0, refundedPaise: 0, commissionPaise: 0, includedPaise: 0, earningsPaise: 0 };
+  const x = m ?? { salesPaise: 0, refundedPaise: 0, commissionPaise: 0, includedPaise: 0, earningsPaise: 0, chargePaise: 0 };
+  const charge = x.chargePaise ?? 0;
   const rows: MoneyRow[] = [
-    { label: "Ticket sales", note: `${count(tickets)} ticket${tickets === 1 ? "" : "s"}`, value: rupees(x.salesPaise), dim: false },
+    { label: "Ticket sales", note: x.refundedPaise ? "" : `${count(tickets)} ticket${tickets === 1 ? "" : "s"}`, value: rupees(x.salesPaise), dim: false },
     { label: "Refunded", note: x.refundedPaise ? "" : "None yet", value: minus(x.refundedPaise), dim: !x.refundedPaise },
     { label: "Orbit commission", note: planLabel(plan), value: minus(x.commissionPaise), dim: !x.commissionPaise },
   ];
   if (x.includedPaise > 0) rows.push({ label: "Buyer fee you included", note: "", value: minus(x.includedPaise), dim: false });
-  return { rows, earned: rupees(x.earningsPaise) };
+  if (charge > 0) rows.push({ label: "Cancel charge", note: "", value: minus(charge), dim: false });
+  return { rows, earned: signed(x.earningsPaise) };
 }
 
 /** The payout line under Earned: Events' Payout status for this event ("Payout opens Mon 14 Dec"). */
@@ -169,9 +174,9 @@ export function ticketsLocked(e: Pick<TeamEvent, "status" | "endsAt">, now: numb
   return ended(e, now) ? "This event has ended, so its tickets are locked." : null;
 }
 
-/** Typed rupees to paise: blank is free (0); else ₹1 and up, at most ₹10,00,000; null when it isn't one. */
+/** Typed rupees to paise: 0 is free; else ₹1 and up, at most ₹10,00,000; null when it isn't one (blank too). */
 export function paiseOf(text: string): number | null {
-  if (!text.trim()) return 0;
+  if (!text.trim()) return null;
   const p = paiseFrom(text);
   return p === undefined || (p > 0 && p < 100) || p > 100_000_000 ? null : p;
 }
@@ -204,6 +209,7 @@ function fieldWhy(e: { issues: readonly { code: string; path: readonly PropertyK
 export function ticketBody(d: TicketDraft, old?: TicketType): { body: NewTicketType | EditTicketType } | { why: string } {
   const name = d.name.trim();
   if (!name) return { why: "Give it a name." };
+  if (!d.price.trim()) return { why: "Say a price, or 0 for free." };
   const pricePaise = paiseOf(d.price);
   if (pricePaise === null) return { why: "A price is ₹0 for free, or ₹1 and up." };
   const q = d.quantity.trim().replace(/,/g, "");
@@ -250,7 +256,8 @@ export function refundRows(asks: readonly RefundAsk[], now: number): RefundRow[]
       if (a.status === "approved") return { ...base, state: "Refunded" };
       if (a.status === "declined") return { ...base, state: "Declined" };
       if (a.status === "closed") return { ...base, state: "Closed" };
-      if (a.decides === "host" && Date.parse(a.hostUntil) > now && a.amountPaise > 0) {
+      if (a.decides === "host" && Date.parse(a.hostUntil) > now && a.amountPaise <= 0) return { ...base, state: "Nothing left to refund" };
+      if (a.decides === "host" && Date.parse(a.hostUntil) > now) {
         const detail = `${asked} · you decide until ${when(a.hostUntil)}`;
         const why = `Why? ${firstName(a.buyerName) || "The buyer"} reads this`;
         return { ...base, line: detail, state: `You decide until ${when(a.hostUntil)}`, answer: { kind: "refund", id: a.id, text, detail, why } };

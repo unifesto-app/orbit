@@ -10,7 +10,7 @@ import { eventOf, withNow } from "./load";
 import { Tabs } from "./tabs";
 
 // An event's page (WEB17, docs/context/web17-console-event.md; Event.dc.html): Back, the title, its status word and
-// Event page, then the tabs; each tab is its own route under this. Without an Admin seat (Crew reading Sent), the
+// Event page, then the tabs; each tab is its own route under this. Without an Admin seat (a host-level seat reading Sent), the
 // tab's page alone.
 export default function EventLayout({ children, params }: LayoutProps<"/[host]/events/[id]">) {
   return (
@@ -55,7 +55,9 @@ async function Head({ params }: Pick<LayoutProps<"/[host]/events/[id]">, "params
         {word && (
           <span className={styles.status}>
             {word === "On now" && <span aria-hidden="true" className={styles.dot} />}
-            <Figs text={word} />
+            <span>
+              <Figs text={word} />
+            </span>
           </span>
         )}
         {e.status === "published" && (

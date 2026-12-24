@@ -14,7 +14,7 @@ The event page under its host, with a header, a tab row and three tabs (Event.dc
 
 An Admin of the event's host. GET /events/:id answers Admins only (`adminOfEvent`, api/src/events/routes.ts:194), so that read is the gate. An event under another host's id is Page not found.
 
-Crew can read an event's Sent list today (announcements.ts:86 takes any seat). That stays: with no Admin seat, `/messages` shows Sent alone, with no header facts, tabs or forms, and every other tab is Page not found. Nothing else is planned for an Event lead or Crew (API1).
+A host-level seat (Desk, Crew on the host) can read an event's Sent list today (announcements.ts:40 seats through `teamOf`, which takes only seats with no event: access.ts:111). That stays: with no Admin seat, `/messages` shows Sent alone, with no header facts, tabs or forms, the announcements read deciding (a 404 is Page not found), and every other tab is Page not found. Event seats (Event lead, Crew on one event) get that 404 and wait on API1.
 
 ## Calls made here (the board against the API)
 
@@ -104,7 +104,7 @@ Refusals show the API's own message (`role="alert"`): `hasBookings`, `belowTaken
 - new `console/src/event.ts`, `event.test.ts`: `TABS`, `tabHref`, `statusWord`, `tiles`, `soldBars`, `barsLabel`, `whenLine`, `whereLines`, `moneyRows`, `ticketRows`, `closesLine`, `ticketBody(draft, old?)`, `paiseOf`, `refundRows`, `reachOf`, `canSend`, `sentLine`, `announceOff`, `sendError`.
 - new `[host]/events/[id]/layout.tsx`, `load.ts` (`eventOf`), `tabs.tsx` (client, `usePathname`), `page.tsx` (Overview), `copy.tsx` (Copy link), `tickets/page.tsx`, `tickets/form.tsx`, `messages/page.tsx`, `actions.ts`.
 - moved: `events/[id]/forms.tsx` → `[host]/events/[id]/messages/forms.tsx`; `event.module.css` → `[host]/events/[id]/event.module.css`, rewritten as open sections on `--orbit-*`.
-- `(console)/events/[id]/page.tsx`: becomes a redirect. The host comes from GET /events/:id, else from the `/me` team whose `eventRoles` holds the id (→ `/messages`); else Page not found. Its actions.ts goes.
+- `(console)/events/[id]/page.tsx`: becomes a redirect. The host comes from GET /events/:id; without an Admin seat, the first `/me` team with a host-level Desk seat (→ `/messages`, where the announcements read decides); else Page not found. Another failure of the read says "This didn't load. Reload to try again." Its actions.ts goes.
 - `[host]/events/list.tsx:131`, `[host]/home.tsx:66`, `:141`: the new address.
 - `[host]/waiting.tsx`: nothing; imported.
 

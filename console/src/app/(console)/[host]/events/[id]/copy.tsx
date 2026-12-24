@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import home from "../../home.module.css";
+import t from "../../today.module.css";
 import styles from "./event.module.css";
 
 // Copy link: the event's public address to the clipboard, "Copied" for 2 seconds.
@@ -15,7 +16,7 @@ export function CopyLink({ url }: { url: string }) {
   return (
     <button
       type="button"
-      className={`${home.btn} ${styles.start}`}
+      className={`${home.btn} ${t.go} ${styles.start}`}
       onClick={() =>
         navigator.clipboard.writeText(url).then(
           () => setCopied(true),

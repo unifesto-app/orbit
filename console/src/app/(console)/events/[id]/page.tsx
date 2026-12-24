@@ -1,12 +1,14 @@
 import type { TeamEvent } from "@orbit/contract";
 import { notFound, redirect } from "next/navigation";
+import ui from "../../../ui.module.css";
 import { Suspense } from "react";
 import { call, me } from "../../../../api";
 import { isUuid } from "../../../../home";
 
 // The old address of an event (notifications PR 10), kept so links in the wild still land (WEB17): an Admin goes to
-// the event's page under its host; an Event lead or Crew, whose /me seat names the event, to its Messages (Sent).
-// Anyone else finds Page not found. Read at request time (cacheComponents), so it resolves inside Suspense.
+// the event's page under its host; anyone else with a host-level seat (Desk, Crew on the host) to Messages under their
+// first such host, where the announcements read decides (the host can't be learnt without an Admin seat). Anyone else
+// finds Page not found; a read that failed says so. Read at request time (cacheComponents), so it resolves inside Suspense.
 export default function OldEventPage({ params }: PageProps<"/events/[id]">) {
   return (
     <Suspense fallback={null}>
@@ -20,8 +22,16 @@ async function Go({ params }: Pick<PageProps<"/events/[id]">, "params">) {
   if (!isUuid(id)) notFound();
   const e = await call<TeamEvent>("GET", `/events/${id}`);
   if (e.ok) redirect(`/${e.data.hostId}/events/${id}`);
+  if (e.status !== 404)
+    return (
+      <div className={ui.page}>
+        <p role="alert" className={ui.secondary}>
+          This didn&apos;t load. Reload to try again.
+        </p>
+      </div>
+    );
   const r = await me();
-  const team = r.ok ? r.data.teams.find((t) => id in t.eventRoles) : undefined;
+  const team = r.ok ? r.data.teams.find((t) => t.desk && !t.owner && !t.admin) : undefined;
   if (team) redirect(`/${team.hostId}/events/${id}/messages`);
   return notFound();
 }

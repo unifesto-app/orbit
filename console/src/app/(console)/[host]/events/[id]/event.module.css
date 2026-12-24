@@ -52,9 +52,9 @@
 
 .tabs a {
   flex-shrink: 0;
-  height: 36px;
-  padding: 0 16px;
-  border-radius: 18px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
   display: inline-flex;
   align-items: center;
   color: var(--orbit-text);

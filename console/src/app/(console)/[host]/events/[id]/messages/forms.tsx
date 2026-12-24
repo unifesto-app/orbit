@@ -2,7 +2,7 @@
 
 import type { Audience, AutoMessages } from "@orbit/contract";
 import { unstable_rethrow } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { AUDIENCE_LABELS, canSend, leftLine, MAYBE_SENT, reachOf } from "../../../../../../event";
 import { Figs } from "../../../figs";
 import home from "../../../home.module.css";
@@ -29,6 +29,12 @@ export function Announce({ host, id, left, holders, notIn }: { host: string; id:
   const [busy, start] = useTransition();
   const fid = useId();
   const reach = reachOf({ holders, notIn }, audience);
+  // After a send the button stays, but the page re-reads under it: focus goes to the "Sent." line, else Sent's heading.
+  const done = useRef<HTMLParagraphElement>(null);
+  const [sentAt, setSentAt] = useState(0);
+  useEffect(() => {
+    if (sentAt) (done.current ?? document.getElementById("event-sent"))?.focus();
+  }, [sentAt]);
   const ok = canSend(text, left, reach) && !busy;
   const why = ok ? null : left <= 0 ? "left" : reach <= 0 ? "reach" : tried && !text.trim() ? "text" : null;
 
@@ -41,6 +47,7 @@ export function Announce({ host, id, left, holders, notIn }: { host: string; id:
       setText("");
       setTried(false);
       setSaid("Sent.");
+      setSentAt(Date.now());
     });
   };
 
@@ -74,7 +81,9 @@ export function Announce({ host, id, left, holders, notIn }: { host: string; id:
         {(Object.keys(AUDIENCE_LABELS) as Audience[]).map((a) => (
           <label key={a} className={styles.check}>
             <input type="radio" name={`${fid}-audience`} value={a} checked={audience === a} onChange={() => setAudience(a)} />
-            <Figs text={`${AUDIENCE_LABELS[a]} · ${reachOf({ holders, notIn }, a)}`} />
+            <span>
+              <Figs text={`${AUDIENCE_LABELS[a]} · ${reachOf({ holders, notIn }, a)}`} />
+            </span>
           </label>
         ))}
       </fieldset>
@@ -89,7 +98,12 @@ export function Announce({ host, id, left, holders, notIn }: { host: string; id:
         </p>
       )}
       {said && (
-        <p role={said === "Sent." ? "status" : "alert"} className={said === "Sent." ? home.dim : home.warn}>
+        <p
+          ref={said === "Sent." ? done : undefined}
+          tabIndex={said === "Sent." ? -1 : undefined}
+          role={said === "Sent." ? "status" : "alert"}
+          className={said === "Sent." ? home.dim : home.warn}
+        >
           <Figs text={said} />
         </p>
       )}

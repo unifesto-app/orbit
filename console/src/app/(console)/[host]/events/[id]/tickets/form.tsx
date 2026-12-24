@@ -96,12 +96,16 @@ export function TicketTypes({ host, id, types, rows, locked }: { host: string; i
                 </span>
                 <span className={styles.cell}>
                   <span className={styles.cellLabel}>Price</span>
-                  <Figs text={r.price} />
+                  <span>
+                    <Figs text={r.price} />
+                  </span>
                 </span>
                 <span className={styles.cell}>
                   <span className={styles.cellLabel}>Sold</span>
                   <span className={styles.soldCell}>
-                    <Figs text={r.sold} />
+                    <span>
+                      <Figs text={r.sold} />
+                    </span>
                     {r.pct !== null && (
                       <span aria-hidden="true" className={`${home.thin} ${styles.soldBar}`}>
                         <span style={{ width: `${r.pct}%` }} />
@@ -111,11 +115,13 @@ export function TicketTypes({ host, id, types, rows, locked }: { host: string; i
                 </span>
                 <span className={styles.cell}>
                   <span className={styles.cellLabel}>Sales close</span>
-                  <Figs text={r.closes} />
+                  <span>
+                    <Figs text={r.closes} />
+                  </span>
                 </span>
                 <span className={styles.editCell}>
                   {!locked && (
-                    <button ref={mount(r.id)} type="button" aria-label={`Edit ${r.name}`} className={home.btn} onClick={() => start(r.id)}>
+                    <button ref={mount(r.id)} type="button" aria-label={`Edit ${r.name}`} className={`${home.btn} ${t.go}`} onClick={() => start(r.id)}>
                       Edit
                     </button>
                   )}
@@ -130,7 +136,7 @@ export function TicketTypes({ host, id, types, rows, locked }: { host: string; i
       ) : open === "new" ? (
         <div className={styles.tform}>{form("new")}</div>
       ) : (
-        <button ref={mount("new")} type="button" className={`${home.btn} ${home.glass} ${home.tall} ${styles.start}`} onClick={() => start("new")}>
+        <button ref={mount("new")} type="button" className={`${home.btn} ${home.glass} ${t.go} ${styles.start}`} onClick={() => start("new")}>
           Add a ticket type
         </button>
       )}
@@ -245,7 +251,7 @@ function TicketForm({
         <button type="submit" aria-disabled={!ok} aria-describedby={why ? `${fid}-why` : undefined} className={`${home.btn} ${home.glass} ${t.go} ${styles.save}`}>
           {was ? "Save ticket" : "Add ticket"}
         </button>
-        <button type="button" className={`${home.btn} ${t.go}`} onClick={() => onClose()}>
+        <button type="button" aria-disabled={busy} className={`${home.btn} ${t.go} ${styles.save}`} onClick={() => !busy && onClose()}>
           Cancel
         </button>
         {was && (
