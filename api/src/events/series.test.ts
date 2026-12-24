@@ -468,3 +468,32 @@ test("two adds at once make one batch", async () => {
   assert.deepEqual((await datesOf(s.seriesId)).map((e) => e.seriesIndex), [...Array(13).keys()]);
   assert.equal(t.media.files.keys().length, files + 1);
 });
+
+test("an edit of the rest from a date made long alone takes that date's length; publish racing an edit of the rest on the draft doesn't deadlock", async () => {
+  const a = await join();
+  const s = await series(a, 14);
+  const dates = await datesOf(s.seriesId);
+  const last = dates[11]!;
+  // The last date alone 3 h longer (5 h); then the rest from it starts 3 h later, its end kept: 2 h long.
+  assert.equal((await as(a)("PATCH", `/events/${last.id}`, { endsAt: new Date(last.endsAt!.getTime() + 3 * HOUR).toISOString() })).status, 200);
+  const r = await as(a)("PATCH", `/events/${last.id}/rest`, { startsAt: new Date(last.startsAt!.getTime() + 3 * HOUR).toISOString() });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const [ser] = await t.db.select().from(eventSeries).where(eq(eventSeries.id, s.seriesId));
+  assert.deepEqual([ser!.shiftMs, ser!.lengthMs], [3 * HOUR, 2 * HOUR]);
+  await t.db.update(events).set({ status: "cancelled", cancelledAt: new Date(t.now()) }).where(inArray(events.id, [dates[1]!.id, dates[2]!.id]));
+  assert.equal((await as(a)("POST", `/series/${s.seriesId}/more`)).status, 201);
+  for (const e of (await datesOf(s.seriesId)).slice(12)) {
+    assert.equal(e.startsAt!.getTime(), dates[0]!.startsAt!.getTime() + e.seriesIndex! * WEEK + 3 * HOUR);
+    assert.equal(e.endsAt!.getTime() - e.startsAt!.getTime(), 2 * HOUR);
+  }
+
+  // Publish locks the series before the draft, as an edit of the rest does: neither is a deadlock's victim.
+  for (let i = 0; i < 6; i++) {
+    const u = await join(); // a host each: a person's hosts are capped
+    const d = await ready(u);
+    assert.equal((await repeat(u, d.id, { every: "week", count: 3 })).status, 200);
+    const [p, rest] = await Promise.all([publish(u, d.id), sleep(i * 5).then(() => as(u)("PATCH", `/events/${d.id}/rest`, { title: `Open Mic ${i}` }))]);
+    assert.equal(p.status, 200, JSON.stringify(p.body));
+    assert.notEqual(rest.status, 500, JSON.stringify(rest.body));
+  }
+});

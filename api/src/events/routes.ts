@@ -9,7 +9,7 @@ import {
 import type { Db } from "../db/index.ts";
 import { bookings, events, eventSeries, eventSlugs, follows, hosts, payments, refundRequests, refunds, stations, teamRoles, ticketTypes, venueAsks, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
-import { fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Env, unlinked } from "../http.ts";
+import { fail, invalid, isUuid, type Notify, parse, pgCode, signedIn, taken, type Env, unlinked } from "../http.ts";
 import { contentImage, drop, linkOf, type Media, newKey } from "../media.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
 import { cancelCharge, DAY, IST, indiaMidnight, refundsOf } from "../payments/galaxy.ts";
@@ -180,7 +180,6 @@ export const cancelMoney = (paid: (typeof payments.$inferSelect)[], asked: Await
 // Cancel the rest from this date: refused, as a cancel of it alone is, unless it is published and first of the rest.
 const restRefused = (c: Context, dates: Event[], cur: Event) =>
   dates[0]?.id === cur.id && cur.status === "published" ? null : cancelRefused(c, cur.status === "published" ? "ended" : "notNow", cur.status);
-const pgCode = (e: unknown) => (e as { code?: string; cause?: { code?: string } }).cause?.code ?? (e as { code?: string }).code;
 type Saw = { backPaise?: number; chargePaise?: number };
 const differs = (saw: Saw, backPaise: number, chargePaise: number) =>
   (saw.backPaise !== undefined && saw.backPaise !== backPaise) || (saw.chargePaise !== undefined && saw.chargePaise !== chargePaise);
@@ -620,6 +619,11 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       const [host] = await tx.select().from(hosts).where(eq(hosts.id, hostId)).for("share");
       if (!(await eventAs(tx, got.event.id, c.var.user.id, now(), who))) return "gone" as const;
       if (!changeable(host!)) return "closed" as const;
+      // EVENT16: an event's series row before the event, as restOf and "Add dates" take them, so publish and PUT or
+      // DELETE repeat (which write the row under the event's lock) don't cross an edit of the rest.
+      // ponytail: a repeat added between the peek and the event lock goes unlocked; only a draft's series can change.
+      const [peek] = await tx.select({ seriesId: events.seriesId }).from(events).where(eq(events.id, got.event.id));
+      if (peek?.seriesId) await tx.select({ id: eventSeries.id }).from(eventSeries).where(eq(eventSeries.id, peek.seriesId)).for("no key update");
       const [cur] = await tx.select().from(events).where(eq(events.id, got.event.id)).for("update");
       return step(tx, host!, cur!);
     });
@@ -863,8 +867,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     const t = ser && (await teamOf(db, ser.hostId, userId));
     if (!ser || t?.mine.role !== "admin") return nothing(c);
     if (!changeable(t.host)) return closed(c);
-    for (let tries = 0; ; tries++) {
-      const plan = await morePlan(db, ser, now());
+    for (let tries = 0, latest = ser; ; tries++) {
+      const plan = await morePlan(db, latest, now());
       if ("error" in plan) return moreRefused(c, plan.error);
       const { pics, undo } = await copyPictures(media, plan.src, plan.dates.map((d) => d.id));
       try {
@@ -889,7 +893,10 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         return c.json(done.rows.map((e) => toRow(e, done.host, { series: toSeries(done.series, e.seriesIndex!) })), 201);
       } catch (e) {
         await undo();
-        if ((taken(e) || e instanceof Stale) && tries < 2) continue;
+        if ((taken(e) || e instanceof Stale) && tries < 2) {
+          latest = (await db.select().from(eventSeries).where(eq(eventSeries.id, ser.id)))[0] ?? latest; // an edit of the rest since
+          continue;
+        }
         if (e instanceof Stale) return busy(c);
         throw e;
       }
@@ -943,9 +950,14 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
           if (!("row" in r)) throw new Refused(r, cur);
           done.push(r);
         }
-        // "Add dates" carries the move on: the start's change, and the length's.
-        if (head.seriesId && (ds !== null || de !== null))
-          await tx.update(eventSeries).set({ shiftMs: sql`${eventSeries.shiftMs} + ${ds ?? 0}`, lengthMs: sql`${eventSeries.lengthMs} + ${(de ?? 0) - (ds ?? 0)}`, updatedAt: at() }).where(eq(eventSeries.id, head.seriesId));
+        // "Add dates" carries the move on: the start's change, and the length of the date it was made from (always above
+        // 0, as each event's own is). A draft's series is set again at publish.
+        const edited = done[0]!.row!;
+        if (head.seriesId && head.status !== "draft" && (ds !== null || de !== null) && edited.startsAt && edited.endsAt)
+          await tx
+            .update(eventSeries)
+            .set({ shiftMs: sql`${eventSeries.shiftMs} + ${ds ?? 0}`, lengthMs: edited.endsAt.getTime() - edited.startsAt.getTime(), updatedAt: at() })
+            .where(eq(eventSeries.id, head.seriesId));
         return { done, host: host! };
       });
       const series = await seriesOne(db, got.event);
