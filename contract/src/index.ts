@@ -13,6 +13,7 @@ export * from "./media.ts";
 export * from "./money.ts";
 export * from "./roles.ts";
 export * from "./hqNav.ts";
+export * from "./audit.ts";
 export * from "./slots.ts";
 export * from "./user.ts";
 export * from "./pm.ts";

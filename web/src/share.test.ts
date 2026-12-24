@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import type { PublicEvent } from "@orbit/contract";
+import type { PublicEvent, PublicHost } from "@orbit/contract";
 import sharp from "sharp";
-import { drawEvent } from "./app/share/draw.ts";
-import { cacheControl, column, mediaKey, DRAWABLE, drawable, eventShare, INVERTER, pictureWidth, titleFont, titleLines, titleSize, venueLines } from "./app/share/rules.ts";
+import { drawEvent, drawHost } from "./app/share/draw.ts";
+import { BG, cacheControl, column, cutName, mediaKey, DRAWABLE, drawable, eventShare, fitName, font, hostLayout, hostShare, INVERTER, monogram, nameBudget, nameSize, pictureWidth, titleFont, titleLines, titleSize, venueLines } from "./app/share/rules.ts";
 
 // An event's link-preview image (plan NB25 WZ2): what it says, and that it draws without calling out.
 // SHARE_OUT=<dir> writes each drawn image there, to set beside the W-Z boards.
@@ -69,8 +69,16 @@ test("only the API's own event pictures are fetched", () => {
   const key = "events/0b6f1c2e-6a4d-4c43-9a51-2f0d3c9e8a11/AbCdEfGhIjKlMnOpQrSt_-.webp";
   assert.equal(mediaKey(`https://api.heyorbit.in/media/${key}`, bases), key);
   assert.equal(mediaKey(`http://localhost:4000/media/${key}`, bases), key);
+  const host = "hosts/0b6f1c2e-6a4d-4c43-9a51-2f0d3c9e8a11/AbCdEfGhIjKlMnOpQrSt_-.webp";
+  assert.equal(mediaKey(`https://api.heyorbit.in/media/${host}`, bases), host);
+  assert.equal(mediaKey(`http://localhost:4000/media/${host}`, bases), host);
   for (const url of [
     `https://api.heyorbit.in.evil.com/media/${key}`,
+    `https://api.heyorbit.in.evil.com/media/${host}`,
+    `https://api.heyorbit.in/media/${host.replace("hosts/", "users/")}`,
+    `https://api.heyorbit.in/media/${host.replace("hosts/", "content/")}`,
+    `https://api.heyorbit.in/media/${host.replace("hosts/", "hosts/../")}`,
+    `https://api.heyorbit.in/media/${host}#x`,
     `https://evil.com/?https://api.heyorbit.in/media/${key}`,
     "https://api.heyorbit.in/media/../auth/x",
     "https://api.heyorbit.in/media/events/%2e%2e/x",
@@ -103,38 +111,98 @@ test("lines from people: only what the fonts draw", () => {
   assert.equal(eventShare(ev({ place: { venue: "ది అటిక్", city: "Hyderabad" } })).words.where, null);
 });
 
-// Every character drawable() keeps, in runs short enough to stay on the image.
-// Code points a font maps to a glyph, from its cmap (formats 4 and 12).
-function cmap(file: string): Set<number> {
-  const b = readFileSync(path.join(process.cwd(), "..", "tokens", "fonts", file));
-  let off = 0;
-  for (let i = 0; i < b.readUInt16BE(4); i++) if (b.toString("latin1", 12 + i * 16, 16 + i * 16) === "cmap") off = b.readUInt32BE(20 + i * 16);
-  const set = new Set<number>();
-  for (let i = 0; i < b.readUInt16BE(off + 2); i++) {
-    const t = off + b.readUInt32BE(off + 8 + i * 8);
-    if (b.readUInt16BE(t) === 4) {
-      const n = b.readUInt16BE(t + 6) / 2;
-      const [ends, starts, deltas, ranges] = [t + 14, t + 16 + n * 2, t + 16 + n * 4, t + 16 + n * 6];
-      for (let s = 0; s < n; s++) {
-        const [end, start, delta, range] = [b.readUInt16BE(ends + s * 2), b.readUInt16BE(starts + s * 2), b.readInt16BE(deltas + s * 2), b.readUInt16BE(ranges + s * 2)];
-        for (let c = start; c <= end && c !== 0xffff; c++) {
-          const g = range ? b.readUInt16BE(ranges + s * 2 + range + (c - start) * 2) : c;
-          if (g && (g + delta) & 0xffff) set.add(c);
-        }
-      }
-    } else if (b.readUInt16BE(t) === 12) {
-      for (let g = 0; g < b.readUInt32BE(t + 12); g++) for (let c = b.readUInt32BE(t + 16 + g * 12); c <= b.readUInt32BE(t + 20 + g * 12); c++) set.add(c);
-    }
-  }
-  return set;
-}
+// The host's image (plan NB25 WZ4).
+const LONG_HOST = "The Hyderabad Collective of Independent Musicians, Poets, Storytellers and Street Performers";
+const hs = (o: Partial<Record<keyof PublicHost, unknown>>) =>
+  ({
+    id: "0b6f1c2e-6a4d-4c43-9a51-2f0d3c9e8a11", slug: "the-attic", name: "The Attic Collective", kind: "comedy-group", city: "Hyderabad",
+    verified: true, about: "Stand-up.", website: null, logo: null, banner: null, parent: null, clubs: [], followers: 12, following: null, ...o,
+  }) as PublicHost;
+// 100-character names, as the contract's longest (hosts.ts).
+const HUNDRED = [
+  "Society for the Promotion of Indian Classical Music and Culture Amongst Youth, Hyderabad Chapter Two",
+  "Hyderabad Weekend Runners, Cyclists, Swimmers and Triathletes Association of Gachibowli and Kondapur",
+];
 
+test("the name's size steps at 30 and 60 characters", () => {
+  assert.deepEqual([30, 31, 60, 61].map((n) => nameSize("x".repeat(n))), [52, 44, 44, 36]);
+  assert.equal(hostShare(hs({ name: "x".repeat(61) })).words.size, 36);
+});
+
+test("a long name is cut at a word, and the tick still follows it", () => {
+  for (const name of [...HUNDRED, LONG_HOST])
+    for (const banner of [null, "b.webp"]) {
+      const s = hostShare(hs({ name, banner }));
+      assert.equal(s.words.size, 36);
+      const cut = s.words.name!;
+      const budget = nameBudget(36, !!banner);
+      if ([...name].length <= budget) assert.equal(cut, name);
+      else {
+        assert.ok(cut.endsWith("…") && [...cut].length <= budget + 1, cut);
+        assert.ok(name.startsWith(`${cut.slice(0, -1)} `) || name.startsWith(`${cut.slice(0, -1)},`), cut); // at a word
+      }
+      assert.equal(s.words.verified, true);
+    }
+  assert.equal(cutName(LONG_HOST, 58), "The Hyderabad Collective of Independent Musicians, Poets…");
+  assert.equal(cutName("x".repeat(70), 58), `${"x".repeat(58)}…`);
+  assert.equal(hostShare(hs({ name: "The Attic Collective" })).words.name, "The Attic Collective");
+  assert.equal(hostShare(hs({ name: "హైదరాబాద్ కామెడీ" })).words.name, null);
+  assert.equal(hostShare(hs({ city: "Hyderabad", kind: "jam-circle" })).words.kind, "Jam circle · Hyderabad");
+});
+
+test("a long word steps the size down, and one too wide even at 36 px is cut, the tick after it", () => {
+  // At 52 or 44 px "Thiruvananthapuram" and the tick are wider than the 349 column: 36, whole.
+  assert.deepEqual(fitName("Comedy Thiruvananthapuram", true, true), { name: "Comedy Thiruvananthapuram", size: 36 });
+  assert.deepEqual(fitName("Comedy Thiruvananthapuram", false, true), { name: "Comedy Thiruvananthapuram", size: 52 });
+  const one = fitName("Entrepreneurshipinnovationcell", true, true);
+  assert.equal(one.size, 36);
+  assert.ok(one.name.endsWith("…") && "Entrepreneurshipinnovationcell".startsWith(one.name.slice(0, -1)), one.name);
+  assert.ok(font("Inverter-Bold.otf").em(one.name) * 36 + 0.2 * 36 + 34 <= 349, one.name);
+  assert.equal(fitName("Entrepreneurshipinnovationcell", false, true).name, "Entrepreneurshipinnovationcell");
+  // A middle word too wide: the name ends there.
+  const mid = fitName("The Entrepreneurshipandsustainabilityinnovationcell Club", true, false).name;
+  assert.match(mid, /^The Entrepreneurship\w+…$/);
+});
+
+test("a cut keeps most of the name, and the monogram is the whole name's, in letters Resolution has", () => {
+  const long = "The Entrepreneurshipandsustainabilityinnovationcellofhyderabadsecunderabad";
+  assert.equal(cutName(long, 54), `${[...long].slice(0, 54).join("")}…`); // not "The…"
+  assert.equal(cutName("Rock & Roll Society", 7), "Rock…");
+  assert.equal(cutName("Art / Craft Club", 6), "Art…");
+  assert.equal(cutName("Jam – Circle Club", 6), "Jam…");
+  assert.equal(cutName("Supercalifragilisti(x) Club", 20), "Supercalifragilisti…"); // a hard cut
+  assert.equal(cutName("Jamcircleclub+ Hyd", 14), "Jamcircleclub…");
+  assert.equal(cutName("Open Jam Circle", 10), "Open Jam…");
+  assert.equal(hostShare(hs({ name: long, banner: "b.webp" })).words.initials, "TE");
+  assert.equal(monogram("The Attic Collective"), "TA");
+  assert.equal(monogram("µTech ƒorum"), "TO"); // Μ and Ƒ, µ and ƒ in capitals, aren't drawable
+  assert.equal(monogram("µ ƒ"), "");
+});
+
+test("no tick when not verified", () => assert.equal(hostShare(hs({ verified: false })).words.verified, false));
+
+test("no banner: the 518 square, and no small logo", () => {
+  assert.deepEqual(hostLayout(true), { picture: [691, 518], column: 349, small: 96 });
+  assert.deepEqual(hostLayout(false), { picture: [518, 518], column: 522, small: null });
+});
+
+test("the host's version changes with the tick, the banner or the logo, never with about", () => {
+  const v = (o: Parameters<typeof hs>[0]) => hostShare(hs(o)).path;
+  const base = v({});
+  assert.match(base, /^\/share\/host\/the-attic\/[0-9a-f]{10}\.jpg$/);
+  for (const o of [{ verified: false }, { banner: "b.webp" }, { logo: "l.webp" }, { name: "The Attic" }, { city: "Pune" }])
+    assert.notEqual(v(o), base, JSON.stringify(o));
+  assert.equal(v({ about: "Something else.", followers: 99 }), base);
+  assert.equal(hostShare(hs({})).alt, "The Attic Collective");
+});
+
+// Every character drawable() keeps, in runs short enough to stay on the image.
 test("the character lists match the fonts", () => {
-  const [inverter, dm] = [cmap("Inverter-Bold.otf"), cmap("DMSans-Medium.ttf")];
+  const [inverter, dm] = [font("Inverter-Bold.otf"), font("DMSans-Medium.ttf")];
   for (let c = 0; c <= 0xffff; c++) {
     const ch = String.fromCharCode(c);
-    if (DRAWABLE.test(ch)) assert.ok(inverter.has(c) || dm.has(c), `U+${c.toString(16)} is in neither font`);
-    assert.equal(INVERTER.test(ch), DRAWABLE.test(ch) && inverter.has(c), `U+${c.toString(16)}`);
+    if (DRAWABLE.test(ch)) assert.ok(inverter.has(ch) || dm.has(ch), `U+${c.toString(16)} is in neither font`);
+    assert.equal(INVERTER.test(ch), DRAWABLE.test(ch) && inverter.has(ch), `U+${c.toString(16)}`);
   }
   assert.equal(titleFont("Improv night: à la “Café” – ₹299…"), "Inverter");
   assert.deepEqual(["Tickets $5", "Łódź jam", "Ørsted"].map(titleFont), ["DM Sans", "DM Sans", "DM Sans"]);
@@ -182,6 +250,40 @@ test("draws every board sample as a JPEG, without calling out", async () => {
       assert.deepEqual([m.format, m.width, m.height], ["jpeg", 1200, 630], name);
       assert.ok(jpg.length < 300 * 1024, `${name}: ${jpg.length} bytes`);
       if (out) writeFileSync(path.join(out, `${name}.jpg`), jpg);
+    }
+    const logo = await webp(800, 800, "#2A2342", "#BEB6E8");
+    const clear = await sharp({ create: { width: 800, height: 800, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+    const hosts: [string, PublicHost, Buffer | null, Buffer | null, boolean][] = [
+      ["host", hs({ logo: "l.webp", banner: "b.webp" }), logo, wide, true],
+      ["host-mono", hs({ banner: "b.webp" }), null, wide, true],
+      ["host-square", hs({ logo: "l.webp" }), logo, null, true],
+      ["host-no-banner", hs({}), null, null, true],
+      ["host-unverified", hs({ verified: false, banner: "b.webp" }), null, wide, true],
+      ["host-long", hs({ name: LONG_HOST, kind: "other", banner: "b.webp" }), null, wide, true],
+      ...HUNDRED.map((name, i): [string, PublicHost, null, Buffer, boolean] => [`host-100-${i}`, hs({ name, banner: "b.webp" }), null, wide, true]),
+      ...HUNDRED.map((name, i): [string, PublicHost, null, null, boolean] => [`host-100-square-${i}`, hs({ name, kind: "startup-community" }), null, null, true]),
+      ["host-44", hs({ name: "Hyderabad Independent Musicians and Poets Society", banner: "b.webp" }), null, wide, true],
+      ["host-bad-logo", hs({ logo: "l.webp", banner: "b.webp" }), Buffer.from("not a picture"), wide, false],
+      ["host-no-banner-read", hs({ logo: "l.webp", banner: "b.webp" }), logo, null, false],
+      ["host-tvm", hs({ name: "Comedy Thiruvananthapuram", banner: "b.webp" }), null, wide, true],
+      ["host-one-word", hs({ name: "Entrepreneurshipinnovationcell", banner: "b.webp" }), null, wide, true],
+      ["host-mid-word", hs({ name: "The Entrepreneurshipandsustainabilityinnovationcellofhyderabadsecunderabad", banner: "b.webp" }), null, wide, true],
+      ["host-micro", hs({ name: "µTech ƒorum" }), null, null, true],
+      ["host-no-letters", hs({ name: "µ ƒ", banner: "b.webp" }), null, wide, true],
+      ["host-clear-logo", hs({ logo: "l.webp" }), clear, null, true],
+    ];
+    for (const [name, host, l, b, whole] of hosts) {
+      const d = await drawHost(hostShare(host), l, b);
+      const m = await sharp(d.jpeg).metadata();
+      assert.deepEqual([m.format, m.width, m.height, d.whole], ["jpeg", 1200, 630, whole], name);
+      assert.ok(d.jpeg.length < 300 * 1024, `${name}: ${d.jpeg.length} bytes`);
+      if (out) writeFileSync(path.join(out, `${name}.jpg`), d.jpeg);
+      if (name === "host-clear-logo") {
+        // The middle of the 518 square: the frame's Charcoal through the clear logo, not black.
+        const { data } = await sharp(d.jpeg).extract({ left: 1200 - 56 - 259, top: 315, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true });
+        const want = [0x12, 0x12, 0x15];
+        assert.ok([...data].every((v, i) => Math.abs(v - want[i]!) <= 4), `${[...data]} isn't ${BG}`);
+      }
     }
     assert.deepEqual(calls, []);
     await assert.rejects(drawEvent(eventShare(ev({ wide: "w.webp" })), Buffer.from("not a picture")));

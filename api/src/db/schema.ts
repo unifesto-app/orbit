@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import type { AgendaItem, AutoMessages, BroadcastChannel, BroadcastSegment, EventDetails, FaqItem, PersonLink, RequestEvent, RequestHost, RoomReach, SignFields, StaffPage, Week } from "@orbit/contract";
+import type { AgendaItem, AutoMessages, BroadcastChannel, BroadcastSegment, EventDetails, FaqItem, PersonLink, RequestEvent, RequestHost, RolePage, RoomReach, SignFields, Week } from "@orbit/contract";
 
 // The User flow's tables (Orbit flows: User). Migrated people keep their Unifesto ids, so `id` takes any UUID.
 // Phone and email are the ways in by code; Google and Apple live in `identities`, passkeys in `passkeys`.
@@ -627,7 +627,7 @@ export const slotAlerts = pgTable(
 // one of the six the migration from features to roles made.
 const PERMISSIONS = [
   "analytics", "website", "users", "support", "reports", "rooms", "requests", "hosts", "teams", "events", "check-in", "venues", "slot-holds", "payments", "bookings", "refunds", "payouts", "payout-accounts", "fees", "failed-webhooks", "app-content", "notifications", "staff", "careers",
-] as const satisfies readonly StaffPage[];
+] as const satisfies readonly RolePage[]; // never an owner page (OWNER_PAGES): no role holds one
 export const staffRoles = pgTable(
   "staff_roles",
   {
