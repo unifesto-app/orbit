@@ -39,8 +39,10 @@ function PayoutAccounts() {
   const read = useLoad<StaffPayoutAccount[]>(me ? `accounts|${me.id}` : null, () =>
     api.authed<StaffPayoutAccount[]>('GET', '/galaxy/money/payout-accounts').then((r) => {
       setPulled(false);
-      if (r.ok) setMine({});
-      else if (r.status === 404) void refreshMe(); // access ended: No access shows
+      if (r.ok) {
+        setMine({});
+        setPicked((p) => (p && r.data.some((a) => a.hostId === p.hostId) ? p : null)); // a row gone never reopens later
+      } else if (r.status === 404) void refreshMe(); // access ended: No access shows
       return r;
     }),
   );

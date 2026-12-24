@@ -137,5 +137,17 @@ export function withSet<H extends { id: string; readAt: number } & Fees>(h: H, s
   return x && h.readAt < x.at ? { ...h, ...x.to } : h;
 }
 
+/** A read stamped `at` that answered: each row it has with a plan set here before it becomes that set, its values
+ * the read's, so a kept row older than it (shown again when a search is cleared) shows the newer truth, not my older
+ * save. The same object back when nothing changed. */
+export function setFromRead(set: Readonly<Record<string, FeesSet>>, rows: readonly ({ id: string } & Fees)[], at: number): Record<string, FeesSet> {
+  let out: Record<string, FeesSet> | null = null;
+  for (const h of rows) {
+    const x = set[h.id];
+    if (x && x.at < at) (out ??= { ...set })[h.id] = { at, to: { plan: h.plan, feeIncluded: h.feeIncluded } };
+  }
+  return out ?? (set as Record<string, FeesSet>);
+}
+
 /** Change plan is ready only once the plan or where the buyer fee sits differs from the host's (shown) values. */
 export const planChanged = (shown: Fees, f: Fees) => f.plan !== shown.plan || f.feeIncluded !== shown.feeIncluded;
