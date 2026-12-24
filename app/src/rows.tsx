@@ -30,8 +30,9 @@ import { hosts, now as mockNow } from './mock';
 import { showNote } from './note';
 import { api, followsNow, lovedNow, needsAccount, real, setFollowing, setLoved, tapSave, useFollowing, useLoved, useSaved, useViewer } from './session';
 import { usePromoted } from './content';
-import { eventLabel, figureRuns } from './labels';
+import { eventLabel, figureRuns, titleAndLine } from './labels';
 import { OrbitSays } from './orbitSays';
+import { useLayout } from './useLayout';
 import { eventStatus, isNews, rowTag, seatsLine, type Status } from './status';
 import { around, color, figures, font, groundAt, radius, rim, space, stoneAt } from './theme';
 
@@ -175,7 +176,7 @@ export function HostRow({ host }: { host: Host }) {
         </View>
       </Pressable>
       <Pressable onPress={() => needsAccount(action.run)} accessibilityRole="button" accessibilityLabel={`${action.label}, ${host.name}`} hitSlop={6}>
-        <Glass style={[styles.smallPill, styles.growPill]} tint={following && !place ? undefined : DARK_TINT}>
+        <Glass style={[styles.smallPill, styles.tallPill]} tint={following && !place ? undefined : DARK_TINT}>
           <Text style={styles.smallPillText}>{action.label}</Text>
         </Glass>
       </Pressable>
@@ -185,21 +186,22 @@ export function HostRow({ host }: { host: Host }) {
 
 // A host with Follow, as a row: the 1:1 logo, the name with its tick, one `line`, and Follow / Following on the right
 // (signed out, sign in first). `onPress` opens the host. The event page's Hosted by and a fest item's On stage (the
-// detail pages' Takes 1 and 3, owner, 19 Nov 2026), as Home's and Search's host rows. No margins: a page sets them.
+// detail pages' Takes 1 and 3, owner, 19 Nov 2026; its look, 24 Dec), as Home's and Search's host rows. No margins: a
+// page sets them.
 // `shown` is drawn in place of `line` when given (its numbers in figures); `line` stays the row's spoken words.
 export function FollowRow({ host, line, shown, onPress }: { host: Host; line: string; shown?: ReactNode; onPress: () => void }) {
   const following = useFollowing(host.id);
   return (
-    <View style={styles.hostRow}>
+    <View style={[styles.hostRow, styles.personGap]}>
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={`${host.name}${host.verified ? ', verified' : ''}, ${line}`}
-        style={({ pressed }) => [styles.grow, styles.rowLink, pressed && styles.pressed]}>
+        style={({ pressed }) => [styles.grow, styles.rowLink, styles.personGap, pressed && styles.pressed]}>
         <Monogram mark={host} size={44} />
         <View style={[styles.grow, styles.hostLines]}>
           <View style={styles.nameRow}>
-            <Text style={[styles.rowTitle, styles.shrink]} numberOfLines={1}>{host.name}</Text>
+            <Text style={[styles.rowTitle, styles.bareTitle, styles.shrink]} numberOfLines={1}>{host.name}</Text>
             {host.verified && <Verified size={16} />}
           </View>
           <Text style={styles.meta} numberOfLines={1}>{shown ?? line}</Text>
@@ -210,7 +212,7 @@ export function FollowRow({ host, line, shown, onPress }: { host: Host; line: st
         accessibilityRole="button"
         accessibilityLabel={`${following ? 'Following' : 'Follow'}, ${host.name}`}
         hitSlop={6}>
-        <Glass style={styles.smallPill}>
+        <Glass style={[styles.smallPill, styles.tallPill]} tint={DARK_TINT}>
           <Text style={[styles.smallPillText, following && styles.mutedText]}>{following ? 'Following' : 'Follow'}</Text>
         </Glass>
       </Pressable>
@@ -354,12 +356,23 @@ export function FaceWash({ tint, opacity = 0.75, corner = FACE }: { tint: string
 
 // Titles only, no descriptions under them (owner, 15 Nov 2026); 16 down to their content ("add gap after Your Tickets
 // and apply to all"). `top` is the gap above, a big gap unless a screen spaces its sections wider (Home's 40).
-// Home's and Search's gap between sections (owner, 19 Nov 2026: "add proper gaps b/w sections"), on the detail pages too.
+// SECTION is Home's and Search's gap between sections (owner, 19 Nov 2026: "add proper gaps b/w sections"), on the detail
+// pages too. A Block is a section with no margins of its own, for a page that lays its sections out in columns on a
+// tablet (event, host, person).
 export const SECTION = 40;
 export function Section({ title, top = space.big }: { title: string; top?: number }) {
   return (
     <View style={[styles.section, { marginTop: top }]}>
       <Text style={styles.h2} accessibilityRole="header">{title}</Text>
+    </View>
+  );
+}
+
+export function Block({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View>
+      <Text style={[styles.h2, styles.blockTitle]} accessibilityRole="header">{title}</Text>
+      {children}
     </View>
   );
 }
@@ -374,7 +387,7 @@ export function Glow({ tint = color.accent }: { tint?: string }) {
 }
 
 // Back, or Home when a link opened the page with nothing under it.
-const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+export const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 // The pinned bar on pages pushed over the tabs (event and host): a frosted back circle, as every icon-only button, with
 // Home's glass fading in behind it once the page scrolls under (BarGlass). Nothing behind it at the top of the page,
@@ -382,6 +395,8 @@ const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 // content starts under it, after the top safe area; BAR is the bar's bottom.
 export const BAR = 4 + 44;
 export const TOP = BAR + space.small;
+// The bar's circles sit 16 in on the phone, and on a tablet at the page's own margin (owner, 24 Dec 2026).
+const barSide = (layout: ReturnType<typeof useLayout>['layout']) => (layout === 'phone' ? 16 : 40);
 // `children` sit on the right: the page's own circles, such as Save and the menu (owner, 15 Nov 2026: "add top right,
 // love and menu").
 // `dark`: the circles on the tab bar's dark glass with nothing behind the bar, as Home's and Search's controls since
@@ -389,8 +404,10 @@ export const TOP = BAR + space.small;
 // `scrollY` no glass fades in behind it.
 export function BackBar({ scrollY, dark = false, children }: { scrollY?: Animated.Value; dark?: boolean; children?: ReactNode }) {
   const insets = useSafeAreaInsets();
+  const { layout } = useLayout();
+  const side = barSide(layout);
   return (
-    <View style={[styles.backBar, { paddingTop: insets.top + 4 }]}>
+    <View style={[styles.backBar, { paddingTop: insets.top + (layout === 'phone' ? 4 : 8), paddingHorizontal: side }]}>
       {scrollY && <BarGlass scrollY={scrollY} />}
       <CircleButton icon="back" label="Back" onPress={goBack} tint={dark ? DARK_TINT : undefined} />
       {children && <View style={styles.barRight}>{children}</View>}
@@ -456,21 +473,28 @@ async function offerFollow(e: Pick<Event, 'id' | 'slug' | 'acts'>) {
 
 // "Loved it", the heart, on an event you went to, once it's over (owner, 19 Nov 2026: "replace the love with loved
 // it"): on its History row and in place of Save on its page. A tap says you loved it, red; another takes it back.
-// Signed out, it asks to sign in first. `dark` as SaveButton's.
+// Signed out, it asks to sign in first. `dark` as SaveButton's in a bar; on a row, the heart with no glass, as the star on
+// Home's rows (owner, 24 Dec 2026).
 export function LoveButton({ event: e, bar = false, dark = false }: { event: Pick<Event, 'id' | 'slug' | 'title' | 'acts'>; bar?: boolean; dark?: boolean }) {
   const loved = useLoved(e.id);
+  const heart = <Icon name={loved ? 'heartFill' : 'heart'} size={20} color={loved ? color.love : color.text} />;
+  const bare = dark && !bar;
   return (
     <Pressable
       onPress={() => loveIt(e, !loved)}
-      style={bar ? undefined : styles.rowCircle}
+      style={bar ? undefined : [styles.rowCircle, bare && styles.bareHeart]}
       hitSlop={bar ? 4 : 0}
       accessibilityRole="button"
       accessibilityLabel={loved ? `Loved it, ${e.title}` : `Loved it? ${e.title}`}
       accessibilityHint={loved ? 'Takes your Loved it back' : 'Says you loved it'}
       accessibilityState={{ selected: loved }}>
-      <Glass style={bar ? styles.backGlass : styles.rowGlass} tint={dark ? DARK_TINT : undefined}>
-        {loved ? <Icon name="heartFill" size={20} color={color.love} /> : <Icon name="heart" size={20} color={color.text} />}
-      </Glass>
+      {bare ? (
+        heart
+      ) : (
+        <Glass style={bar ? styles.backGlass : styles.rowGlass} tint={dark ? DARK_TINT : undefined}>
+          {heart}
+        </Glass>
+      )}
     </Pressable>
   );
 }
@@ -547,6 +571,7 @@ export function MenuButton({
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const { layout } = useLayout();
   const [open, setOpen] = useState(false);
   const [top, setTop] = useState(0);
   const button = useRef<ComponentRef<typeof View>>(null);
@@ -590,7 +615,7 @@ export function MenuButton({
         onRequestClose={() => setOpen(false)}
         onDismiss={run}>
         <Pressable style={styles.menuScrim} onPress={() => setOpen(false)} accessibilityLabel="Close menu" />
-        <View style={[styles.menu, { top: anchored ? top : insets.top + BAR + space.small }]} accessibilityViewIsModal>
+        <View style={[styles.menu, anchored ? { top } : { top: insets.top + TOP + (layout === 'phone' ? 0 : 4), right: barSide(layout) }]} accessibilityViewIsModal>
           <Glass style={styles.menuFill} />
           <View style={[styles.menuFill, styles.menuShade]} />
           {actions.map((a) => (
@@ -626,19 +651,22 @@ export function GlassFill() {
 
 // A modal's frame (venue, agenda, FAQ, terms), on the glass: its title, an optional grey line under it, and an X on
 // top, then what's in it. The short venue sheet fits its contents, so nothing in it may stretch; a `full` modal fills
-// the screen like the person and location sheets: a gap at its top on iOS, clear of the status bar on Android.
+// the screen like the person and location sheets: a gap at its top on iOS, clear of the status bar on Android. FILL, not
+// `flex: 1`, on every sheet's outer view: a tablet's card (src/sheetCard.tsx) is as tall as what's in it, and `flex: 1`
+// counts for nothing there.
+export const FILL = { flexGrow: 1, flexShrink: 1 } as const;
 export function Sheet({ title, note, full = false, children }: { title: string; note?: ReactNode; full?: boolean; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const top = full && Platform.OS !== 'ios' ? insets.top + space.small : space.big;
   return (
-    <View style={[styles.sheet, full && styles.fullSheet, { paddingTop: top, paddingBottom: Math.max(insets.bottom, space.big) }]}>
+    <View style={[styles.sheet, full && FILL, { paddingTop: top, paddingBottom: Math.max(insets.bottom, space.big) }]}>
       <GlassFill />
       <View style={styles.sheetHead}>
         <View style={styles.grow}>
           <Text style={styles.sheetTitle} accessibilityRole="header">
             {title}
           </Text>
-          {!!note && <Text style={styles.sheetNote}>{note}</Text>}
+          {!!note && <Text style={styles.sheetNote}>{typeof note === 'string' ? <Figures text={note} /> : note}</Text>}
         </View>
         <CloseButton />
       </View>
@@ -647,12 +675,12 @@ export function Sheet({ title, note, full = false, children }: { title: string; 
   );
 }
 
-// Orbit's bubble inside a Sheet, which already has the page's margins: the booking sheets' rules, notes and answers
-// (the Tickets and Slot sheets' Takes 4 and 5, owner, 19 Nov 2026).
+// Orbit's bubble where the margins are already there: the booking sheets' rules, notes and answers (the Tickets and Slot
+// sheets' Takes 4 and 5, owner, 19 Nov 2026), and the event and host pages'. In Ink, as Home's (owner, 24 Dec 2026).
 export function SheetSays(props: Omit<ComponentProps<typeof OrbitSays>, 'top'>) {
   return (
     <View style={styles.sheetSays}>
-      <OrbitSays top={0} {...props} />
+      <OrbitSays ink top={0} {...props} />
     </View>
   );
 }
@@ -678,38 +706,29 @@ export function HostSays({ host, text, line }: { host: Pick<Host, 'initials' | '
 
 // A page whose link names nothing on Orbit (a stale or mistyped link): one line and a way back.
 export function NotFound({ what }: { what: string }) {
+  return <Missing title={`This ${what} isn’t on Orbit`} line="It may have been taken down, or the link has a typo." action="Go back" onPress={goBack} />;
+}
+
+// Nothing to draw: a title, a line under it and the one thing to do, on the lighter pill, centred (owner, 24 Dec 2026).
+function Missing({ title, line, action, onPress }: { title: string; line?: string; action: string; onPress: () => void }) {
   return (
     <View style={styles.missing}>
-      <Text style={styles.missingTitle}>{`This ${what} isn’t on Orbit`}</Text>
-      <Text style={styles.missingText}>It may have been taken down, or the link has a typo.</Text>
-      <Pressable onPress={goBack} accessibilityRole="button">
-        <Glass style={styles.wideButton}>
-          <Text style={styles.buttonText}>Go back</Text>
+      <Text style={styles.missingTitle} accessibilityRole="header">{title}</Text>
+      {!!line && <Text style={styles.missingText}><Figures text={line} /></Text>}
+      <Pressable onPress={onPress} accessibilityRole="button" style={styles.missingTap}>
+        <Glass style={styles.missingPill}>
+          <Text style={styles.missingPillText}>{action}</Text>
         </Glass>
       </Pressable>
     </View>
   );
 }
 
-// A page whose request failed: the API's own message, which says what to do, and Try again. A link to something that
-// isn't there (404) is NotFound instead. A whole mode that failed (Console) also offers Back to Home, since its own tabs,
-// and the re-tap on Home, aren't drawn.
-export function Failed({ message, retry, home = false }: { message: string; retry: () => void; home?: boolean }) {
-  return (
-    <View style={styles.missing}>
-      <Text style={styles.missingText}>{message}</Text>
-      {[
-        { label: 'Try again', onPress: retry },
-        ...(home ? [{ label: 'Back to Home', onPress: () => router.dismissAll() }] : []),
-      ].map((b) => (
-        <Pressable key={b.label} onPress={b.onPress} accessibilityRole="button">
-          <Glass style={styles.wideButton}>
-            <Text style={styles.buttonText}>{b.label}</Text>
-          </Glass>
-        </Pressable>
-      ))}
-    </View>
-  );
+// A page whose request failed: the API's own message, its first sentence the title and what to do the line under it, and
+// Try again. A link to something that isn't there (404) is NotFound instead.
+export function Failed({ message, retry }: { message: string; retry: () => void }) {
+  const [title, line] = titleAndLine(message);
+  return <Missing title={title} line={line} action="Try again" onPress={retry} />;
 }
 
 // The empty ground while a page's first answer is on its way, usually well under a second.
@@ -733,7 +752,7 @@ export function Verified({ size = 18 }: { size?: number }) {
 export function CloseButton() {
   return (
     <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10}>
-      <Glass style={styles.closeGlass}>
+      <Glass style={styles.closeGlass} tint={DARK_TINT}>
         <Icon name="close" size={16} color={color.text} />
       </Glass>
     </Pressable>
@@ -764,10 +783,11 @@ export function StatusDot({ tone }: { tone: Status['tone'] }) {
   return <View style={[styles.statusDot, tone === 'soon' && styles.statusSoon, tone === 'closed' && styles.statusClosed]} />;
 }
 
+// A fact in a word or two, on Ink (owner, 24 Dec 2026; grey until then).
 export function Tag({ text }: { text: string }) {
   return (
     <View style={styles.tag}>
-      <Text style={styles.tagText}>{text}</Text>
+      <Text style={styles.tagText}><Figures text={text} /></Text>
     </View>
   );
 }
@@ -794,6 +814,7 @@ const styles = StyleSheet.create({
   bareRow: { marginHorizontal: 0, marginBottom: 0, gap: 16 },
   bareTitle: { fontSize: 16, lineHeight: 21 },
   bareStar: { marginRight: -12, marginBottom: -12 }, // the star itself on the row's edges, its 44 round it
+  bareHeart: { marginTop: -12, marginRight: -12 },
   foundLink: { alignItems: 'stretch' },
   foundLines: { justifyContent: 'center', gap: 4 },
   kick: { fontFamily: font.medium, fontSize: 12, color: color.secondary },
@@ -803,12 +824,13 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   hostRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   hostLines: { gap: 2 },
+  personGap: { gap: 14 },
+  tallPill: { height: undefined, minHeight: 32 }, // taller with big text
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   placeRow: { gap: 14 },
   fromPrice: { ...figures, color: color.text },
   // Fully round, as every action pill (the 32pt small one).
   smallPill: { height: 32, paddingHorizontal: 12, borderCurve: 'continuous', borderRadius: 16, justifyContent: 'center' },
-  growPill: { height: undefined, minHeight: 32 }, // taller with big text
   smallPillText: { fontFamily: font.title, fontSize: 13, color: color.text },
   mutedText: { color: color.secondary },
   meta: { fontFamily: font.text, fontSize: 13, color: color.secondary },
@@ -825,7 +847,7 @@ const styles = StyleSheet.create({
   statusDot: { width: 6, height: 6, borderCurve: 'continuous', borderRadius: 3, backgroundColor: color.accent },
   statusSoon: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: color.accent },
   statusClosed: { backgroundColor: color.secondary },
-  tag: { minHeight: 22, paddingHorizontal: 8, paddingVertical: 1, borderCurve: 'continuous', borderRadius: radius.sm, backgroundColor: color.raised, justifyContent: 'center' },
+  tag: { minHeight: 24, paddingHorizontal: 9, paddingVertical: 1, borderCurve: 'continuous', borderRadius: radius.sm, backgroundColor: color.fill, justifyContent: 'center' },
   tagText: { fontFamily: font.medium, fontSize: 12, color: color.text },
   searchBox: {
     minHeight: SEARCH_BOX, // taller with big text
@@ -843,14 +865,14 @@ const styles = StyleSheet.create({
   seat: { position: 'absolute' },
 
   section: { marginBottom: 16, marginHorizontal: 20 },
-  h2: { fontFamily: font.headline, fontSize: 18, color: color.text },
+  blockTitle: { marginBottom: 16 },
+  h2: { fontFamily: font.headline, fontSize: 20, lineHeight: 26, color: color.text },
   glow: { position: 'absolute', top: 0, left: 0, right: 0, pointerEvents: 'none' },
   backBar: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    paddingHorizontal: 20,
     paddingBottom: space.small,
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -858,7 +880,6 @@ const styles = StyleSheet.create({
   },
   barRight: { flexDirection: 'row', gap: space.small },
   sheet: { paddingHorizontal: 20, gap: space.big },
-  fullSheet: { flex: 1 },
   // No hairline: the glass's fallback edge would draw one round the whole modal.
   glassFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: -BLEED, borderWidth: 0 },
   glassShade: { backgroundColor: `${color.ground}80` },
@@ -868,8 +889,8 @@ const styles = StyleSheet.create({
   // 20 round with the 6 tail corner on the speaker's side, Charcoal (src/orbitSays.tsx).
   theirs: { maxWidth: '80%', paddingVertical: 10, paddingHorizontal: 14, borderCurve: 'continuous', borderRadius: 20, borderBottomLeftRadius: 6, borderWidth: StyleSheet.hairlineWidth, backgroundColor: groundAt(0.6), borderColor: stoneAt(0.12) },
   saysText: { fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.text },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sheetTitle: { fontFamily: font.headline, fontSize: 20, color: color.text },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  sheetTitle: { fontFamily: font.headline, fontSize: 20, lineHeight: 26, color: color.text },
   sheetNote: { marginTop: 2, fontFamily: font.medium, fontSize: 14, color: color.secondary },
   menuScrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   menu: { position: 'absolute', right: 20, minWidth: 200, padding: space.small, borderCurve: 'continuous', borderRadius: FACE, overflow: 'hidden' },
@@ -891,10 +912,10 @@ const styles = StyleSheet.create({
   closeGlass: { width: 32, height: 32, borderCurve: 'continuous', borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   verified: { alignItems: 'center', justifyContent: 'center' },
   verifiedDisc: { position: 'absolute', backgroundColor: color.text },
-  // Centred, with Home's notice type, as Search's empty state.
-  missing: { flex: 1, justifyContent: 'center', paddingHorizontal: 20, gap: 4, backgroundColor: color.ground },
-  missingTitle: { fontFamily: font.title, fontSize: 16, color: color.text, textAlign: 'center' },
-  missingText: { fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary, textAlign: 'center' },
-  wideButton: { marginTop: space.small, height: 50, borderCurve: 'continuous', borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { fontFamily: font.title, fontSize: 14, color: color.text },
+  missing: { ...FILL, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, gap: space.small, backgroundColor: color.ground },
+  missingTitle: { maxWidth: 480, fontFamily: font.headline, fontSize: 24, lineHeight: 30, color: color.text, textAlign: 'center' },
+  missingText: { maxWidth: 480, fontFamily: font.text, fontSize: 15, lineHeight: 21, color: color.secondary, textAlign: 'center' },
+  missingTap: { marginTop: 16 },
+  missingPill: { minHeight: 44, paddingHorizontal: 18, borderCurve: 'continuous', borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  missingPillText: { fontFamily: font.title, fontSize: 15, color: color.text },
 });

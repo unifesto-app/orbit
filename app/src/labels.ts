@@ -44,9 +44,18 @@ export function promoteOne<E>(events: readonly E[], isPromoted: (e: E) => boolea
 const WEEKDAY = '(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)';
 const MONTH = '(?:Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sept?|Oct|Nov|Dec)';
 const DATE = `(?:${WEEKDAY},? )?\\d{1,2} ${MONTH}(?: \\d{4})?`;
+const TIME = `${WEEKDAY} \\d{1,2}(?::\\d{2})? [AP]M`; // "Sat 10:30 AM", a round's
 const NUMBER = '₹?\\d(?:[\\d,:.]*\\d)?(?: [AP]M)?%?';
-const RUN = new RegExp(`((?<![A-Za-z\\d])(?:${DATE}|${NUMBER})(?![A-Za-z\\d]))`);
+const RUN = new RegExp(`((?<![A-Za-z\\d])(?:${DATE}|${TIME}|${NUMBER})(?![A-Za-z\\d]))`);
 export function figureRuns(text: string, count = Infinity): string[] {
   const runs = text.split(RUN);
   return runs.length <= 2 * count + 1 ? runs : [...runs.slice(0, 2 * count), runs.slice(2 * count).join('')];
+}
+
+// An API message as a title and the line under it: its first sentence, without its full stop, then the rest. "Can’t reach
+// Orbit. Check your connection and try again." → ['Can’t reach Orbit', 'Check your connection and try again.'].
+export function titleAndLine(message: string): [title: string, line?: string] {
+  const m = /^(.+?)([.!?])\s+(\S.*)$/s.exec(message.trim());
+  if (!m) return [message.trim().replace(/\.$/, '')];
+  return [m[2] === '.' ? m[1]! : m[1]! + m[2], m[3]!];
 }

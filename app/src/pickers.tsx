@@ -1,5 +1,5 @@
 // The booking screens' controls (src/app/book/[slug].tsx, src/app/slot/[venue].tsx): a glass chip, its pick marked with
-// an accent dot as every chip's is (never accent text), and a − and + stepper for how many. Buttons are glass, never
+// an accent dot as every chip's is (never accent text) and the lighter pill (owner, 24 Dec 2026), and a − and + stepper for how many. Buttons are glass, never
 // squared: chips are pills and the stepper's buttons circles.
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -14,11 +14,12 @@ export function Chip({ label, tail, picked = false, disabled = false, num = fals
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      hitSlop={space.small / 2}
       accessibilityRole="button"
       accessibilityLabel={tail ? `${label} · ${tail}` : label}
       accessibilityState={{ selected: picked, disabled }}
       style={disabled && styles.off}>
-      <Glass style={styles.chip}>
+      <Glass style={styles.chip} tint={picked ? undefined : DARK_TINT}>
         {picked && <View style={styles.dot} />}
         <Text style={[styles.chipText, num && styles.num]}>
           {label}
@@ -45,13 +46,13 @@ export function Stepper({ value, min = 0, max, label, onChange }: { value: numbe
         if (e.nativeEvent.actionName === 'decrement' && value > min) onChange(value - 1);
       }}>
       <Pressable onPress={() => onChange(value - 1)} disabled={value <= min} accessibilityRole="button" accessibilityLabel={`Fewer ${label.toLowerCase()}`} hitSlop={6}>
-        <Glass style={[styles.round, value <= min && styles.off]}>
+        <Glass tint={DARK_TINT} style={[styles.round, value <= min && styles.off]}>
           <Text style={styles.sign}>−</Text>
         </Glass>
       </Pressable>
       <Text style={styles.value}>{value}</Text>
       <Pressable onPress={() => onChange(value + 1)} disabled={value >= max} accessibilityRole="button" accessibilityLabel={`More ${label.toLowerCase()}`} hitSlop={6}>
-        <Glass style={[styles.round, value >= max && styles.off]}>
+        <Glass tint={DARK_TINT} style={[styles.round, value >= max && styles.off]}>
           <Text style={styles.sign}>+</Text>
         </Glass>
       </Pressable>
@@ -80,6 +81,7 @@ export function Steps<K extends string>({ steps, at, onPick }: { steps: readonly
           key={s.key}
           onPress={() => onPick(s.key)}
           disabled={!s.ready}
+          hitSlop={{ top: 6, bottom: 6 }} // 32 tall, 44 to the finger
           accessibilityRole="tab"
           accessibilityState={{ selected: s.key === at, disabled: !s.ready }}
           style={styles.step}>
@@ -99,7 +101,7 @@ const styles = StyleSheet.create({
   step: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   stepText: { fontFamily: font.title, fontSize: 14, color: color.text },
   stepOff: { color: color.secondary },
-  chip: { height: 36, paddingHorizontal: 14, borderCurve: 'continuous', borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  chip: { minHeight: 36, paddingHorizontal: 14, borderCurve: 'continuous', borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 6 },
   chipText: { fontFamily: font.medium, fontSize: 14, color: color.text },
   num: { ...figures },
   dot: { width: 6, height: 6, borderCurve: 'continuous', borderRadius: 3, backgroundColor: color.accent },

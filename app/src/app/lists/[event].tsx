@@ -19,7 +19,7 @@ import { Icon } from '../../icons';
 import { events as mockEvents, now as mockNow } from '../../mock';
 import { OrbitSays } from '../../orbitSays';
 import { offerPush, PushAsk } from '../../push';
-import { CloseButton, GlassFill } from '../../rows';
+import { CloseButton, FILL, GlassFill } from '../../rows';
 import { newList, real, removeSaves, tickList, useSaved, useSession } from '../../session';
 import { eventStatus } from '../../status';
 import { color, font, space } from '../../theme';
@@ -91,7 +91,6 @@ export default function ListModal() {
 
       {known && (
         <ScrollView
-          style={styles.grow}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets
@@ -148,7 +147,7 @@ export default function ListModal() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 }, // on the glass (GlassFill), owner: "Glass for all"
+  screen: FILL, // on the glass (GlassFill), owner: "Glass for all"
   grow: { flex: 1, minWidth: 0 },
   head: { marginHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: space.small },
   title: { fontFamily: font.headline, fontSize: 20, color: color.text },

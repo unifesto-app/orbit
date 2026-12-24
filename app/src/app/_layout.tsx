@@ -10,6 +10,7 @@ import { Platform } from 'react-native';
 import { NoteHost } from '../note';
 import { PushHost } from '../push';
 import { refreshAccount } from '../session';
+import { sheet, SheetCard } from '../sheetCard';
 import { scrubBreadcrumb, scrubEvent, scrubSpan, scrubTransaction } from '../scrub';
 import { Splash } from '../splash/Splash';
 import { color } from '../theme';
@@ -38,14 +39,19 @@ export const unstable_settings = { anchor: '(tabs)' };
 // all"). The venue's is a short sheet, as tall as what's in it, with a grabber.
 // Android has no such glass, and there a modal is a plain push: the page under it stays drawn until the 450 ms
 // slide ends, so a see-through one showed both pages at once, then snapped (owner's tablet video, 24 Dec 2026).
+// In a window 600 or wider both are a card in the middle instead (src/sheetCard.tsx).
 const BEHIND = { backgroundColor: Platform.OS === 'ios' ? 'transparent' : color.ground };
-const MODAL = { presentation: 'modal', contentStyle: BEHIND } as const;
-const SHEET = {
+const MODAL = sheet({ presentation: 'modal', contentStyle: BEHIND } as const);
+const SHEET = sheet({
   presentation: 'formSheet',
   sheetAllowedDetents: 'fitToContents',
   sheetGrabberVisible: true,
   contentStyle: BEHIND,
-} as const;
+} as const);
+const TALL = ['location', 'account/city']; // every city A to Z
+// The sheets with nothing to lose, which a tap on the dimmed page closes. The rest hold a running slot, a payment or
+// something typed, so a stray tap beside the card does nothing: they close by their X, or back.
+const LOOSE = [...TALL, 'person/[id]', 'venue/[slug]', 'agenda/[slug]', 'faq/[slug]', 'terms/[slug]', 'fest/[fest]/[item]', 'legal'];
 
 export default Sentry.wrap(RootLayout);
 
@@ -77,6 +83,11 @@ function RootLayout() {
             headerShown: false,
             contentStyle: { backgroundColor: color.ground },
           }}
+          screenLayout={({ route, options, children }) => (
+            <SheetCard routeKey={route.key} short={options.presentation === 'formSheet'} tall={TALL.includes(route.name)} loose={LOOSE.includes(route.name)}>
+              {children}
+            </SheetCard>
+          )}
         >
           {/* The tabs, Home and Search (src/app/(tabs)/_layout.tsx), with the location as a sheet over them: swipe down
               on iOS, back on Android. */}
