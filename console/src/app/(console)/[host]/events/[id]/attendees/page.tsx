@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { PAGE_ROLES } from "../../../../../../event";
 import ui from "../../../../../ui.module.css";
 import styles from "../event.module.css";
 import { eventOf, gate, guestsOf, withNow } from "../load";
@@ -17,7 +18,7 @@ export default function Attendees({ params }: PageProps<"/[host]/events/[id]/att
 
 async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/attendees">, "params">) {
   const { host, id } = await params;
-  if (!(await gate(host, id, ["admin", "lead"]))) return null; // the layout says so
+  if (!(await gate(host, id, PAGE_ROLES.attendees))) return null; // the layout says so
   const r = await eventOf(host, id);
   if (!r) notFound();
   if (!r.ok) return null; // the layout says so

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { doorState } from "../../../../../../event";
+import { doorState, PAGE_ROLES } from "../../../../../../event";
 import ui from "../../../../../ui.module.css";
 import styles from "../event.module.css";
 import { eventOf, gate, guestsOf, withNow } from "../load";
@@ -26,7 +26,7 @@ const Failed = () => (
 
 async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/door">, "params">) {
   const { host, id } = await params;
-  const role = await gate(host, id, ["admin", "lead", "crew"]);
+  const role = await gate(host, id, PAGE_ROLES.door);
   if (!role) return null; // the layout says so
   if (role === "crew") {
     const { got, now } = await withNow(guestsOf(host, id));

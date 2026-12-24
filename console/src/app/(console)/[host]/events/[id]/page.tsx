@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { call } from "../../../../../api";
-import { eventLink, leadPayout, moneyRows, payoutLine, soldBars, tiles, whenLine, whereLines } from "../../../../../event";
+import { eventLink, leadPayout, moneyRows, PAGE_ROLES, payoutLine, soldBars, tiles, whenLine, whereLines } from "../../../../../event";
 import { waiting } from "../../../../../home";
 import ui from "../../../../ui.module.css";
 import { Figs } from "../../figs";
@@ -33,7 +33,7 @@ const Failed = () => (
 
 async function Body({ params }: Pick<PageProps<"/[host]/events/[id]">, "params">) {
   const { host, id } = await params;
-  const role = await gate(host, id, ["admin", "lead"]);
+  const role = await gate(host, id, PAGE_ROLES.overview);
   if (!role) return null; // the layout says so
   const r = await eventOf(host, id);
   if (!r) notFound();

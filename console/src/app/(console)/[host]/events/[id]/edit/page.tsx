@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { call, me } from "../../../../../../api";
 import { eventAdmin } from "../../../../../../nav";
+import { PAGE_ROLES } from "../../../../../../event";
 import ui from "../../../../../ui.module.css";
 import home from "../../../home.module.css";
 import t from "../../../today.module.css";
@@ -28,7 +29,7 @@ const WORD = { draft: "Draft", published: "Published", cancelled: "Cancelled" } 
 
 async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/edit">, "params">) {
   const { host, id } = await params;
-  const role = await gate(host, id, ["admin", "lead"]);
+  const role = await gate(host, id, PAGE_ROLES.edit);
   const m = await me();
   const team = m.ok ? m.data.teams.find((x) => x.hostId === host) : undefined;
   const lead = role === "lead";

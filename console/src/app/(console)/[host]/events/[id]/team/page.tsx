@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { call, me } from "../../../../../../api";
 import { eventAdmin } from "../../../../../../nav";
 import { eventAdmins, eventRows, eventShut, type HostTeam, hostNames } from "../../../../../../team";
+import { PAGE_ROLES } from "../../../../../../event";
 import ui from "../../../../../ui.module.css";
 import home from "../../../home.module.css";
 import { Add, People, Says, SaysLine } from "../../../team/people";
@@ -31,7 +32,7 @@ const Failed = () => (
 
 async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/team">, "params">) {
   const { host, id } = await params;
-  const role = await gate(host, id, ["admin", "lead"]);
+  const role = await gate(host, id, PAGE_ROLES.team);
   if (!role) return null; // the layout says so
   const [r, m] = await Promise.all([eventOf(host, id), me()]);
   const team = m.ok ? m.data.teams.find((x) => x.hostId === host) : undefined;

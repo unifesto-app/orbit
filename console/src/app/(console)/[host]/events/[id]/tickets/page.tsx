@@ -2,7 +2,7 @@ import type { EventStats, RefundAsk, TicketType } from "@orbit/contract";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { call } from "../../../../../../api";
-import { refundRows, ticketRows, ticketsLocked } from "../../../../../../event";
+import { PAGE_ROLES, refundRows, ticketRows, ticketsLocked } from "../../../../../../event";
 import ui from "../../../../../ui.module.css";
 import home from "../../../home.module.css";
 import styles from "../event.module.css";
@@ -28,7 +28,7 @@ const Failed = () => (
 
 async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/tickets">, "params">) {
   const { host, id } = await params;
-  const role = await gate(host, id, ["admin", "lead"]);
+  const role = await gate(host, id, PAGE_ROLES.tickets);
   if (!role) return null; // the layout says so
   const r = await eventOf(host, id);
   if (!r) notFound();

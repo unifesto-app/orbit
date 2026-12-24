@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   admitBody, afterAdmit, afterFail, afterUndo, alreadyIn, capped, merged, pruneMine, countLine, csvCell, csvOf, doorState, lastIn, peopleRows, stillToCome, TABS, tabsFor, undoBody,
-  announceOff, barsLabel, leadPayout, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, sendError, soldBars, statusWord, tabHref, ticketBody, ticketDraft,
+  announceOff, barsLabel, leadPayout, PAGE_ROLES, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, sendError, soldBars, statusWord, tabHref, ticketBody, ticketDraft,
   ticketsLocked, tiles,
 } from "./event.ts";
 
@@ -342,4 +342,11 @@ test("pruneMine: only rows still in past their count before", () => {
 test("csvCell: a leading tab or return is guarded too", () => {
   assert.equal(csvCell("\t=1"), `"'\t=1"`);
   assert.equal(csvCell("\r=1"), `"'\r=1"`);
+});
+
+test("PAGE_ROLES: Crew the door and Sent alone; a lead every page; Admins every page", () => {
+  const by = (r: string) => Object.entries(PAGE_ROLES).filter(([, rs]) => (rs as readonly string[]).includes(r)).map(([k]) => k);
+  assert.deepEqual(by("crew"), ["door", "messages"]);
+  assert.deepEqual(by("lead"), ["overview", "tickets", "attendees", "door", "messages", "team", "edit"]);
+  assert.deepEqual(by("admin"), by("lead")); // no page is the Admins' alone; their parts inside are
 });

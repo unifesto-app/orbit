@@ -245,13 +245,20 @@ export function changeOf(
   return { told: start || end || text, refund: far || other };
 }
 
-/** What an Event lead can't save (the API's 403 adminOnly, routes.ts leadDates and leadPlace): a published event's day
- * or hours, or a place that lets holders take a full refund. null: theirs to save. An Admin's live venue ask is the
- * API's to refuse, with its own line. */
-export function leadProblem(e: Pick<TeamEvent, "status" | "startsAt" | "endsAt" | "place">, b: Record<string, unknown>) {
-  if (e.status !== "published") return null;
-  const hours = Object.fromEntries((["startsAt", "endsAt"] as const).filter((k) => k in b).map((k) => [k, b[k]]));
-  if (changeOf(e, hours).told) return "This event is on sale, so an Admin changes its day and hours.";
+/** What an Event lead can't save (the API's 403 adminOnly, routes.ts leadDates, leadAsk and leadPlace, in its order): a
+ * published event's day or hours; any new day, hours or place while an Admin's ask to an Orbit venue is live (asked or
+ * held, slots/asks.ts LIVE); a place that lets holders take a full refund. null: theirs to save. */
+const PLACE_COLUMNS = ["venue", "address", "area", "city", "lat", "lng", "placeId"] as const;
+export function leadProblem(e: Pick<TeamEvent, "status" | "startsAt" | "endsAt" | "place" | "venueAsk">, b: Record<string, unknown>) {
+  const ms = (v: unknown) => (typeof v === "string" && v ? Date.parse(v) : null);
+  const redated = (["startsAt", "endsAt"] as const).some((k) => k in b && ms(b[k]) !== ms(e[k]));
+  const to = (b.place ?? null) as Record<string, unknown> | null;
+  const cur = e.place as Record<string, unknown> | null;
+  const moved = redated || ("place" in b && PLACE_COLUMNS.some((k) => (to?.[k] ?? null) !== (cur?.[k] ?? null)));
+  if (redated && e.status !== "draft") return "This event is on sale, so an Admin changes its day and hours.";
+  const ask = e.venueAsk;
+  if (moved && (ask?.status === "asked" || ask?.status === "held"))
+    return `An Admin asked ${ask.venueName} to hold this event's hours, so an Admin changes its day, hours and place.`;
   if ("place" in b && changeOf(e, { place: b.place }).refund) return "A new place lets holders take a full refund, so an Admin changes it.";
   return null;
 }

@@ -2,7 +2,7 @@ import type { EventAnnouncements } from "@orbit/contract";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { call } from "../../../../../../api";
-import { announceOff, sentLine } from "../../../../../../event";
+import { announceOff, PAGE_ROLES, sentLine } from "../../../../../../event";
 import ui from "../../../../../ui.module.css";
 import { Figs } from "../../../figs";
 import home from "../../../home.module.css";
@@ -29,7 +29,7 @@ const Failed = () => (
 
 async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/messages">, "params">) {
   const { host, id } = await params;
-  const role = await gate(host, id, ["admin", "lead", "crew"]);
+  const role = await gate(host, id, PAGE_ROLES.messages);
   if (!role) return null; // the layout says so
   const r = role === "crew" ? null : await eventOf(host, id);
   if (role !== "crew" && !r) notFound();

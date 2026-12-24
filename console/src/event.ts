@@ -7,6 +7,7 @@ import {
   fromBox, type HostEventMoney, type HostMoney, indiaDay, NewTicketType, type RefundAsk, type TeamEvent, type TicketType, toBox,
 } from "@orbit/contract";
 import { payoutOf } from "./events.ts";
+import type { EventRole } from "./nav.ts";
 import { clock, count, istDay, rupees, type WaitingRow, when } from "./home.ts";
 import { planLabel } from "./money.ts";
 import { paiseFrom } from "./venue.ts";
@@ -26,6 +27,17 @@ export const TABS = [
 // The tabs someone sees: Team only for those who manage its team.
 export const tabsFor = (team: boolean) => TABS.filter((x) => team || x.slug !== "team");
 export type TabSlug = (typeof TABS)[number]["slug"];
+// Who reaches each page under an event (WEB21 part B, the plan's table), by role on it (nav.ts roleOn): Crew (Desk too)
+// the door and Sent alone; its lead all but the Admins' parts inside them. Anyone else is Page not found (load.ts gate).
+export const PAGE_ROLES = {
+  overview: ["admin", "lead"],
+  tickets: ["admin", "lead"],
+  attendees: ["admin", "lead"],
+  door: ["admin", "lead", "crew"],
+  messages: ["admin", "lead", "crew"],
+  team: ["admin", "lead"],
+  edit: ["admin", "lead"],
+} as const satisfies Record<string, readonly EventRole[]>;
 // Overview is the event's bare address.
 export const tabHref = (host: string, id: string, slug: TabSlug) => `/${host}/events/${id}${slug ? `/${slug}` : ""}`;
 

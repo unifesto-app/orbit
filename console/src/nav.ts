@@ -46,7 +46,7 @@ export const anyAdmin = (t: Team) => seatOf(t) === "admin";
 // which reads as Crew on any event of its venue. null: none of these, or no team.
 export type EventRole = "admin" | "lead" | "crew";
 export const roleOn = (t: Team | undefined, eventId: string): EventRole | null =>
-  !t ? null : t.owner || t.admin ? "admin" : (t.eventRoles[eventId] ?? (t.desk ? "crew" : null));
+  !t ? null : t.owner || t.admin ? "admin" : Object.hasOwn(t.eventRoles, eventId) ? t.eventRoles[eventId] : t.desk ? "crew" : null;
 
 // Their event seats on a host, in /me's order (soonest first).
 export type EventSeat = { id: string; role: "lead" | "crew" };
