@@ -127,13 +127,16 @@ async function Body({ host, name, owner }: { host: string; name: string; owner: 
             </div>
             {where.parts.length > 0 && (
               <>
-                <div role="img" aria-label={where.label} className={styles.bar}>
-                  {where.parts
-                    .filter((p) => p.key !== "owe")
-                    .map((p) => (
-                      <Sw key={p.key} sw={p.key} bar={p.paise} />
-                    ))}
-                </div>
+                {/* What's owed has no bar: it's not money the host has. */}
+                {where.parts.some((p) => p.key !== "owe") && (
+                  <div role="img" aria-label={where.label} className={styles.bar}>
+                    {where.parts
+                      .filter((p) => p.key !== "owe")
+                      .map((p) => (
+                        <Sw key={p.key} sw={p.key} bar={p.paise} />
+                      ))}
+                  </div>
+                )}
                 <div className={styles.legend}>
                   {where.parts.map((p) => (
                     <span key={p.key} className={styles.key}>
