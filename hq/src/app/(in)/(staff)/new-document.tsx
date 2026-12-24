@@ -77,13 +77,13 @@ function Editor() {
             <TextArea value={f.body} onChangeText={(body) => set({ body })} placeholder="Text" maxLength={DOC_BODY_MAX} minHeight={420} maxHeight={560} editable={!busy} />
           </Stack>
         </View>
-        {error && (
-          <Text style={s.error} accessibilityRole="alert">
-            {error.message}
-          </Text>
-        )}
         <Text style={ui.note}>Lowercase letters, digits and hyphens. It never changes.</Text>
       </ScrollView>
+      {error && (
+        <Text style={[s.error, { marginBottom: Math.max(22, insets.bottom) + 60 }]} accessibilityRole="alert">
+          {error.message}
+        </Text>
+      )}
       <ActionBar>
         <Button label="Save draft" onPress={() => void save()} disabled={!ready} busy={busy} />
       </ActionBar>

@@ -98,10 +98,13 @@ function Body() {
     setSigs(mergePage<DocSignature>(null, SIGS, pageOf(data)));
     setMore('idle');
   }, []);
+  const inFlight = useRef(false); // a read on its way, for a save to start again once it drops it
   const read = useCallback(async () => {
     const at = ++turn.current;
+    inFlight.current = true;
     const r = await api.authed<DocDetail>('GET', detailPath(slug));
     if (at !== turn.current) return;
+    inFlight.current = false;
     setError(r.ok ? null : r.error);
     if (r.ok) apply(r.data);
   }, [slug, apply]);
@@ -141,6 +144,7 @@ function Body() {
     flying.current = false;
     setBusy(false);
     if (!r.ok) return setSaveError(r.error); // what was typed stays
+    const again = inFlight.current; // a read after a void or an ask: started again below, after this save
     turn.current++; // a read started before this save lands after it: dropped, so it can't put the old text back
     setMore('idle');
     const v = r.data;
@@ -148,6 +152,7 @@ function Body() {
     setTyped(typedOf(v));
     setD((x) => x && { ...x, versions: [v, ...(x.versions[0]?.id === v.id ? x.versions.slice(1) : x.versions)] });
     docEdits.bump();
+    if (again) void read();
   };
   const loadMore = async () => {
     const page = nextPage(sigs);
@@ -195,11 +200,6 @@ function Body() {
                   <TextArea value={typed.body} onChangeText={(b) => setTyped({ ...typed, body: b })} placeholder="Text" maxLength={DOC_BODY_MAX} minHeight={420} maxHeight={560} editable={!busy} />
                 </Stack>
               </View>
-              {saveError && (
-                <Text style={s.error} accessibilityRole="alert">
-                  {saveError.message}
-                </Text>
-              )}
               <Text style={s.line}>{draftLine(top)}</Text>
             </>
           )}
@@ -258,6 +258,11 @@ function Body() {
               })
             ))}
         </ScrollView>
+        {tab === 'draft' && saveError && (
+          <Text style={[s.error, { marginBottom: Math.max(22, insets.bottom) + 60 }]} accessibilityRole="alert">
+            {saveError.message}
+          </Text>
+        )}
         {tab === 'draft' && (
           <ActionBar>
             <Button label="Save draft" dark onPress={() => void save()} disabled={!saveOk(top, typed)} busy={busy} />
@@ -368,8 +373,8 @@ function AskSheet({ open, onClose, version, onDone }: { open: boolean; onClose: 
         <TextLine label="Name on the paper" value={f.name} onChangeText={(name) => set({ name })} placeholder="The name on their account" maxLength={FIELD_MAX} editable={!busy} />
         <TextLine label="Role" value={f.role} onChangeText={(role) => set({ role })} placeholder="Fills {{role}}" maxLength={FIELD_MAX} editable={!busy} />
         {host && <TextLine label="Host's name on the paper" value={f.host} onChangeText={(h) => set({ host: h })} placeholder="The host's name, or one in Latin letters" maxLength={FIELD_MAX} editable={!busy} />}
-        <SheetError error={error} />
       </SheetBody>
+      <SheetError error={error} />
       <View style={s.foot}>
         <Button label="Ask to sign" onPress={() => void go()} disabled={!askOk(f, host)} busy={busy} />
       </View>
