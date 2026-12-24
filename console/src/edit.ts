@@ -1,0 +1,398 @@
+// New event, Edit and Cancel in the Console (WEB19, plan F42 B42; docs/context/web19-console-edit.md; boards NewEvent,
+// EditEvent, EditVenue*, EditCancel*): the rules, worked out here so they can be tested without a browser. Ported from
+// Event Partner (host/src/launch/editor.ts, acts.ts, cancel.ts): the Console can't import the app. Ticket types use
+// event.ts's ticketBody (WEB17), never a second copy. Times are India time; money is paise.
+import {
+  categories, DETAIL_KEYS, EditEvent, EventDetails, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard, indiaDay,
+  parseLines, type PlaceCard, type PublicSlots, type PublishMissing, type SetEventActs, type TeamAct, type TeamEvent, type TicketType, toBox,
+  venueUnits,
+} from "@orbit/contract";
+import { capacityOf, whenLine } from "./event.ts";
+import { clock, count, istDay, rupees, when } from "./home.ts";
+
+const MIN = 60_000;
+
+// ---------- The form ----------
+export type FestType = (typeof FEST_TYPES)[number];
+// Day and Starts at as the boxes hold them (India time): "2026-12-13", "18:00".
+export type Form = {
+  title: string;
+  category: string | null;
+  day: string;
+  time: string;
+  minutes: number | null; // how long it lasts; the end is the start plus this
+  venue: string;
+  address: string;
+  area: string;
+  city: string;
+  about: string;
+  // Details, as typed: every stored key, so switching category shows what's kept for that one. Lists are "A | B" lines.
+  language: string;
+  seating: string;
+  style: string;
+  bring: string;
+  onSite: string;
+  teamMin: string;
+  teamMax: string;
+  tracks: string;
+  prizes: string;
+  rounds: string;
+  criteria: string;
+  festType: FestType | null;
+  highlights: string; // one per line
+  inRoom: boolean;
+  minAge: 18 | 21 | null;
+};
+
+export const LASTS = [1, 2, 3, 4, 6, 8].map((h) => h * 60); // How long's six pills, in minutes
+export const lastsLabel = (min: number) => (min % 60 ? `${Math.floor(min / 60)} hr ${min % 60} min` : `${min / 60} hr`);
+export const categoryLabel = (slug: string | null) => categories.find((c) => c.slug === slug)?.label ?? "";
+
+export const formOf = (e: TeamEvent): Form => {
+  const box = toBox(e.startsAt ?? undefined);
+  const d = e.details ?? {};
+  return {
+    title: e.title,
+    category: e.category,
+    day: box.slice(0, 10),
+    time: box.slice(11, 16),
+    minutes: e.startsAt && e.endsAt ? Math.round((Date.parse(e.endsAt) - Date.parse(e.startsAt)) / MIN) : null,
+    venue: e.place?.venue ?? "",
+    address: e.place?.address ?? "",
+    area: e.place?.area ?? "",
+    city: e.place?.city ?? "",
+    about: e.about ?? "",
+    language: d.language ?? "",
+    seating: d.seating ?? "",
+    style: d.style ?? "",
+    bring: d.bring ?? "",
+    onSite: d.onSite ?? "",
+    teamMin: d.teamMin?.toString() ?? "",
+    teamMax: d.teamMax?.toString() ?? "",
+    tracks: formatLines((d.tracks ?? []).map((r) => [r.name, r.brief])),
+    prizes: formatLines((d.prizes ?? []).map((r) => [r.place, r.prize])),
+    rounds: formatLines((d.rounds ?? []).map((r) => [r.name, r.when])),
+    criteria: formatLines((d.criteria ?? []).map((r) => [r.name, r.weight])),
+    festType: d.festType ?? null,
+    highlights: (d.highlights ?? []).join("\n"),
+    inRoom: !!e.inRoom,
+    minAge: e.minAge ?? null,
+  };
+};
+
+/** The start the boxes say, India time; null unless both are filled. */
+export const startsOf = (f: Pick<Form, "day" | "time">) => (f.day && f.time ? `${f.day}T${f.time}:00+05:30` : null);
+
+// Details, by category: Event Partner's labels and samples (host/src/app/edit.tsx TEXT).
+export type DetailField = { key: Exclude<keyof Form, "festType" | "inRoom" | "minAge" | "category" | "minutes">; label: string; placeholder: string; max: number; lines?: boolean; number?: boolean };
+const F: Record<string, DetailField> = {
+  language: { key: "language", label: "Language", placeholder: "Hindi and English", max: 60 },
+  seating: { key: "seating", label: "Seating", placeholder: "Floor cushions up front, chairs behind", max: 120 },
+  style: { key: "style", label: "Playing", placeholder: "Acoustic, Bollywood and indie", max: 120 },
+  bring: { key: "bring", label: "Bring", placeholder: "Your own instrument", max: 120 },
+  onSite: { key: "onSite", label: "There already", placeholder: "A cajon, two guitars and a mic", max: 120 },
+  teamMin: { key: "teamMin", label: "Smallest team", placeholder: "1", max: 2, number: true },
+  teamMax: { key: "teamMax", label: "Biggest team", placeholder: "4", max: 2, number: true },
+  tracks: { key: "tracks", label: "Tracks", placeholder: "AI | Build with open models\nFintech | Payments for small shops", max: 2000, lines: true },
+  prizes: { key: "prizes", label: "Prizes", placeholder: "First | ₹50,000\nSecond | ₹25,000", max: 2000, lines: true },
+  rounds: { key: "rounds", label: "Rounds", placeholder: "Ideas | Sat 10 AM\nFinals | Sun 4 PM", max: 2000, lines: true },
+  criteria: { key: "criteria", label: "Judged on", placeholder: "Idea | 40\nBuild | 60", max: 2000, lines: true },
+  highlights: { key: "highlights", label: "What’s on", placeholder: "Battle of the bands\nFood court", max: 2000, lines: true },
+};
+/** The typed fields a category shows (fests' Kind of fest is a list, drawn apart). */
+export const detailFields = (category: string | null): DetailField[] =>
+  ((DETAIL_KEYS[category as keyof typeof DETAIL_KEYS] ?? []) as readonly string[]).filter((k) => F[k]).map((k) => F[k]);
+
+// The category's own details as typed, unchecked: blanks left out; a number that isn't one stays NaN, so the schema
+// refuses it (and Save stays off) rather than the field quietly vanishing.
+export function detailsOf(f: Form): Record<string, unknown> {
+  const num = (t: string) => (t.trim() ? Number(t.trim()) : undefined);
+  const lines = <K extends string, L extends string>(t: string, a: K, b: L) => {
+    const rows = parseLines(t).map(([x, y]) => ({ [a]: x, [b]: y }) as Record<K | L, string>);
+    return rows.length ? rows : undefined;
+  };
+  const highlights = f.highlights.split("\n").map((l) => l.trim()).filter(Boolean);
+  const all: Record<string, unknown> = {
+    language: f.language.trim() || undefined,
+    seating: f.seating.trim() || undefined,
+    style: f.style.trim() || undefined,
+    bring: f.bring.trim() || undefined,
+    onSite: f.onSite.trim() || undefined,
+    teamMin: num(f.teamMin),
+    teamMax: num(f.teamMax),
+    tracks: lines(f.tracks, "name", "brief"),
+    prizes: lines(f.prizes, "place", "prize"),
+    rounds: lines(f.rounds, "name", "when"),
+    criteria: lines(f.criteria, "name", "weight")?.map((c) => ({ name: c.name, weight: c.weight ? Number(c.weight) : NaN })),
+    festType: f.festType ?? undefined,
+    highlights: highlights.length ? highlights : undefined,
+  };
+  const keys = DETAIL_KEYS[f.category as keyof typeof DETAIL_KEYS] ?? [];
+  return Object.fromEntries(keys.filter((k) => all[k] !== undefined).map((k) => [k, all[k]]));
+}
+
+const NAMES: Record<string, string> = {
+  language: "the language", seating: "the seating", style: "what’s played", bring: "what to bring", onSite: "what’s there already",
+  teamMin: "the smallest team (1 to 10)", teamMax: "the biggest team (1 to 10)", tracks: "the tracks (8 at most, each “Name | brief”)",
+  prizes: "the prizes (10 at most, each “Place | prize”)", rounds: "the rounds (3 at most, each “Name | when”)",
+  criteria: "Judged on (8 at most, each “Name | weight”)", festType: "the kind of fest", highlights: "What’s on (6 at most)",
+};
+/** Why the details can't be saved: the contract's own words for its checks (weights, team sizes), else "Check <field>". */
+export const detailsProblem = (f: Form) => {
+  const i = EventDetails.safeParse(detailsOf(f)).error?.issues[0];
+  if (!i) return null;
+  return i.code === "custom" ? i.message : `Check ${NAMES[String(i.path[0])] ?? "the details"}.`;
+};
+
+// The place goes only whole (venue, address, area and city), or as null when none is typed.
+const placeOf = (f: Form) => {
+  const [venue, address, area, city] = [f.venue.trim(), f.address.trim(), f.area.trim(), f.city.trim()];
+  return venue && address && area && city ? { venue, address, area, city } : null;
+};
+export const placeHalf = (f: Form) => !placeOf(f) && !!(f.venue.trim() || f.address.trim() || f.area.trim() || f.city.trim());
+
+const instant = (s: string | null) => (s ? Date.parse(s) : null);
+
+/** PATCH /events/:id: only the keys changed from `was` (the form as the event loaded). A retyped place goes typed by hand,
+ * with no coordinates: the event then matches by its city. */
+export function bodyOf(f: Form, was: Form) {
+  const b: Record<string, unknown> = {};
+  if (f.title.trim() !== was.title) b.title = f.title.trim();
+  if (f.category !== was.category) b.category = f.category;
+  const start = startsOf(f);
+  // The same instant written another way (+05:30 against the API's Z) isn't a change.
+  const moved = instant(start) !== instant(startsOf(was));
+  if (moved) b.startsAt = start;
+  if (moved || f.minutes !== was.minutes) b.endsAt = start && f.minutes ? new Date(Date.parse(start) + f.minutes * MIN).toISOString() : null;
+  if (f.venue !== was.venue || f.address !== was.address || f.area !== was.area || f.city !== was.city) b.place = placeOf(f);
+  if ((f.about.trim() || null) !== (was.about || null)) b.about = f.about.trim() || null;
+  // Details replace the category's own keys, so they go whole, and only when what that category shows changed.
+  const details = detailsOf(f);
+  if (JSON.stringify(details) !== JSON.stringify(detailsOf({ ...was, category: f.category }))) b.details = details;
+  if (f.inRoom !== was.inRoom && f.category === "meetups") b.inRoom = f.inRoom;
+  if (f.minAge !== was.minAge) b.minAge = f.minAge;
+  return b;
+}
+
+/** Why Save can't send this, in words, or null (nothing changed is not a problem: Save is just off). */
+export function saveProblem(f: Form, was: Form): string | null {
+  const b = bodyOf(f, was);
+  if (!Object.keys(b).length) return null;
+  if (!f.title.trim()) return "Add a name.";
+  if (!f.day !== !f.time) return "Pick a day and a time.";
+  if (startsOf(f) && !f.minutes) return "Pick how long it lasts.";
+  if ("place" in b && placeHalf(f)) return "Add the venue, address, area and city, or none of them.";
+  const i = EditEvent.safeParse(b).error?.issues[0];
+  if (!i) return null;
+  if (i.path[0] === "details") return detailsProblem(f) ?? "Check the details.";
+  if (i.path[0] === "place") return i.path[1] === "city" ? "Pick a city from the list." : "Check the place.";
+  if (i.path[0] === "about") return "About is 5,000 characters at most.";
+  return i.code === "custom" ? i.message : "Check what you typed.";
+}
+
+/** Of a changes object from the browser, only the keys this page edits; then EditEvent checks it. */
+const EDIT_KEYS = ["title", "category", "startsAt", "endsAt", "place", "about", "details", "inRoom", "minAge"] as const;
+export function editKeys(changes: unknown): Record<string, unknown> | null {
+  if (!changes || typeof changes !== "object" || Array.isArray(changes)) return null;
+  const c = changes as Record<string, unknown>;
+  return Object.fromEntries(EDIT_KEYS.filter((k) => k in c).map((k) => [k, c[k]]));
+}
+
+/** Save's extra step: tickets are sold and the day, time or place changed (nobody is told, EVENT17). */
+export const movedOnSold = (body: Record<string, unknown>, sold: number) => sold > 0 && ("startsAt" in body || "endsAt" in body || "place" in body);
+
+// ---------- The checklist (the API's `missing`, never worked out here) ----------
+export type Check = { key: "category" | "when" | "where" | "poster" | "tickets"; label: string; done: boolean; note: string };
+const ticketCount = (n: number) => `${count(n)} ${n === 1 ? "ticket" : "tickets"}`;
+const priceWord = (p: number) => (p === 0 ? "Free" : rupees(p));
+export const datePassed = (e: Pick<TeamEvent, "startsAt" | "endsAt">, now: number) => !!e.startsAt && Date.parse(e.endsAt ?? e.startsAt) <= now;
+
+/** "both pitches", "pitch 1 and box cricket". "Both" only when the two are all of one kind (`all`: the venue's units). */
+export function unitsLine(units: readonly { id: string; name: string }[], all?: readonly { id: string; name: string }[]) {
+  const lower = (n: string) => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
+  const kind = (id: string) => id.split(":")[0];
+  if (units.length === 2 && all && kind(units[0].id) === kind(units[1].id) && all.filter((u) => kind(u.id) === kind(units[0].id)).length === 2) {
+    const word = lower(units[0].name.replace(/\s+\d+$/, ""));
+    return `both ${/(s|sh|ch|x|z)$/.test(word) ? `${word}es` : `${word}s`}`;
+  }
+  const names = units.map((u) => lower(u.name));
+  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+/** The aside's five rows, each done unless `missing` names it; `venue` turns Where. The h2 says whether any is left. */
+export function checklist(e: TeamEvent, missing: readonly PublishMissing[], tickets: readonly Pick<TicketType, "name" | "pricePaise">[], now: number) {
+  const ask = e.venueAsk;
+  const needs = (k: PublishMissing) => missing.includes(k);
+  const whereNeeded = needs("where")
+    ? "Add a place."
+    : needs("venue") && ask
+      ? ask.status === "asked"
+        ? `Waiting for ${ask.venueName}`
+        : ask.status === "declined"
+          ? `${ask.venueName} said no`
+          : `Ask ${ask.venueName} to hold it.`
+      : "";
+  const whereDone =
+    ask?.status === "held" && e.place?.venue === ask.venueName
+      ? `${ask.venueName}, holding ${unitsLine(ask.units)}`
+      : e.place
+        ? [e.place.venue, e.place.area].filter(Boolean).join(", ")
+        : e.online
+          ? "Online"
+          : "";
+  const rows: Check[] = [
+    { key: "category", label: "Category", done: !needs("category"), note: needs("category") ? "Pick a category." : categoryLabel(e.category) },
+    {
+      key: "when",
+      label: "When",
+      done: !needs("when"),
+      note: needs("when") ? (datePassed(e, now) ? "The date has passed. Pick a new one." : "Pick a day and time.") : whenLine(e),
+    },
+    { key: "where", label: "Where", done: !needs("where") && !needs("venue"), note: whereNeeded || whereDone },
+    { key: "poster", label: "Poster", done: !needs("poster"), note: needs("poster") ? "Add a 3:4 poster." : "Added" },
+    {
+      key: "tickets",
+      label: "Tickets",
+      done: !needs("tickets"),
+      note: needs("tickets") ? "Add at least one ticket type." : tickets.map((t) => `${t.name} · ${priceWord(t.pricePaise)}`).join(", "),
+    },
+  ];
+  return { head: rows.some((r) => !r.done) ? "Before it can go out" : "Ready to go out", rows };
+}
+
+/** The aside once published: "Published · 18 of 60 sold", "Published · 18 sold" with no limit. */
+export function publishedLine(types: EventStats["types"]) {
+  const sold = types.reduce((n, t) => n + t.sold, 0);
+  const c = capacityOf(types);
+  return `Published · ${c === null ? count(sold) : `${count(sold)} of ${count(c)}`} sold`;
+}
+
+// ---------- Tickets ----------
+/** A ticket type's row: "General · ₹199" over "60 tickets · up to 10 a booking". */
+export const ticketRow = (t: Pick<TicketType, "name" | "pricePaise" | "quantity" | "perPersonLimit">) => ({
+  title: `${t.name} · ${priceWord(t.pricePaise)}`,
+  line: `${t.quantity === null ? "No limit" : ticketCount(t.quantity)} · up to ${t.perPersonLimit} a booking`,
+});
+export const MAX_TICKETS = 20; // the API's
+
+// ---------- New event: Or copy one ----------
+/** "Tonight", "Today" or "Fri 4 Dec", India time; "" with no date. */
+export function copyWhen(startsAt: string | null, now: number) {
+  if (!startsAt) return "";
+  const t = Date.parse(startsAt);
+  if (istDay(t) !== istDay(now)) return indiaDay(startsAt);
+  return new Date(t + 19_800_000).getUTCHours() >= 17 ? "Tonight" : "Today";
+}
+
+// ---------- With: acts (Event Partner's acts.ts) ----------
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+/** A search result can go on when it isn't on already and isn't the event's own host. */
+export const pickable = (hosts: readonly HostCard[], list: readonly TeamAct[], ownHostId: string) =>
+  hosts.filter((h) => !list.some((a) => same(a.hostId, h.id)) && !same(h.id, ownHostId));
+const ids = (list: readonly TeamAct[]) => list.map((a) => a.hostId.toLowerCase());
+/** PUT /events/:id/acts: `shown` is the list as loaded, so a change made since is refused (409 stale), not overwritten. */
+export const actsBody = (loaded: readonly TeamAct[], next: readonly { hostId: string }[]): SetEventActs => ({
+  shown: ids(loaded),
+  hostIds: next.map((a) => a.hostId.toLowerCase()),
+});
+export const actName = (a: TeamAct) => (a.shown ? a.name : "Hidden");
+
+// ---------- An Orbit venue (B51) ----------
+/** The Orbit venue the typed Venue names, by name (case aside); null for none. */
+export function venueMatch(places: readonly PlaceCard[], venueName: string) {
+  const n = venueName.trim().toLowerCase();
+  return n ? (places.find((p) => p.name.trim().toLowerCase() === n) ?? null) : null;
+}
+/** Which ask block shows: the form (no ask, or one withdrawn or ended), or the ask's state. */
+export const askView = (e: Pick<TeamEvent, "venueAsk">): "form" | "asked" | "held" | "declined" => {
+  const s = e.venueAsk?.status;
+  return s === "asked" || s === "held" || s === "declined" ? s : "form";
+};
+/** A venue's units, in order, from its slots read. */
+export const unitsOf = (slots: Pick<PublicSlots, "stations">) => slots.stations.flatMap((s) => venueUnits(s));
+
+/** "today, 4:20 PM" or "Sun 13 Dec, 4:20 PM". */
+export const atLine = (at: string, now: number) => (istDay(Date.parse(at)) === istDay(now) ? `today, ${clock(at)}` : when(at));
+
+/**
+ * The line under the hours: free, or booked from a step, for the picked units over the event's hours. Null when the
+ * slots say nothing about that day (a day past the next 14, or a closed one): the ask itself still checks.
+ */
+export function freeLine(slots: Pick<PublicSlots, "stations"> | null, unitIds: readonly string[], startsAt: string, endsAt: string): { text: string; warn: boolean } | null {
+  if (!unitIds.length) return { text: "Pick what you need.", warn: false };
+  if (!slots) return null;
+  const s0 = Date.parse(startsAt);
+  const s1 = Date.parse(endsAt);
+  const all = unitsOf(slots);
+  let seen = false;
+  for (const st of slots.stations) {
+    const need = unitIds.filter((u) => u.split(":")[0] === st.id).length;
+    if (!need) continue;
+    const steps = st.free.filter((f) => Date.parse(f.at) < s1 && Date.parse(f.at) + st.step * MIN > s0).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    if (steps.length) seen = true;
+    const short = steps.find((f) => f.free < need);
+    if (short) return { text: `${st.name} is booked from ${clock(short.at)} then.`, warn: true };
+  }
+  if (!seen) return null;
+  const picked = all.filter((u) => unitIds.includes(u.id));
+  return { text: `${cap(unitsLine(picked, all))} ${picked.length > 1 ? "are" : "is"} free then.`, warn: false };
+}
+
+// ---------- Cancel ----------
+/** Cancel event shows on a published event that hasn't ended (the API: 409 notNow, ended). */
+export const canCancel = (e: Pick<TeamEvent, "status" | "endsAt">, now: number) => e.status === "published" && !(e.endsAt && Date.parse(e.endsAt) <= now);
+/** Cancel goes only with a reason: every ticket holder reads it. */
+export const reasonOk = (reason: string) => reason.trim().length > 0;
+
+export type Line = { label: string; note: string; value: string; total?: boolean; owes?: boolean };
+type Paid = EventStats["paid"];
+const signed = (p: number) => (p < 0 ? `−${rupees(-p)}` : rupees(p));
+const minus = (p: number) => `−${rupees(p)}`;
+
+/**
+ * The Cancel statement, from GET /events/:id/stats before the cancel. Buyers: tickets cancelled (free ones too), then the
+ * prices and the fee they paid on top, to the API's backPaise. Earnings (B50, EditCancelFee): earned now, less the
+ * prices and the fee going back, to the API's earningsAfterPaise. Each total is the API's own; a detail row shows only
+ * while the rows add up to it, so no row ever makes the sum wrong. Left out when nothing goes back, or the API sends no
+ * B50 figures. Never a row saying Orbit pays the fee: the host bears it.
+ */
+export function cancelRows(paid: Paid, sold: number, plan: FeePlan | null) {
+  const buyers: Line[] = [{ label: "Tickets cancelled", note: "", value: count(sold) }];
+  if (paid.backPaise <= 0) return { buyers, earnings: null, nothing: "Nothing was paid, so nothing goes back." };
+  if (paid.pricesPaise + paid.buyerFeesPaise === paid.backPaise) {
+    buyers.push({ label: "Ticket prices back", note: ticketCount(paid.tickets), value: rupees(paid.pricesPaise) });
+    if (paid.buyerFeesPaise > 0) buyers.push({ label: "Buyer fee back", note: "Paid on top", value: rupees(paid.buyerFeesPaise) });
+  }
+  buyers.push({ label: "Buyers get back", note: "Every ticket in full", value: rupees(paid.backPaise), total: true });
+
+  const { earningsPaise: earned, chargePaise: charge, earningsAfterPaise: after } = paid;
+  if (earned === undefined || charge === undefined || after === undefined) return { buyers, earnings: null, nothing: null };
+  const pct = plan ? `${feeTerms(120_000, 1, plan, false).buyerFeeBps / 100}% · from your earnings` : "From your earnings";
+  const earnings: Line[] =
+    earned - paid.pricesPaise - paid.buyerFeesPaise === after
+      ? [
+          { label: "Earned from it", note: "", value: signed(earned) },
+          { label: "Ticket prices back", note: "", value: minus(paid.pricesPaise) },
+          ...(paid.buyerFeesPaise > 0 ? [{ label: "Buyer fee", note: pct, value: minus(paid.buyerFeesPaise) }] : []),
+        ]
+      : [];
+  earnings.push({ label: "Your earnings from it", note: after < 0 ? "Taken from your next payouts" : "", value: signed(after), total: true, owes: after < 0 });
+  return { buyers, earnings, nothing: null };
+}
+
+export type Before = { sold: number; tickets: number; backPaise: number };
+/** The cancelled state: "Cancelled today, 4:20 PM", then what goes back, from the stats read before the cancel (this
+ * visit only: after it, `paid` and `sold` read 0). */
+export function cancelledLine(cancelledAt: string, before: Before | null, now: number) {
+  const head = `Cancelled ${atLine(cancelledAt, now)}`;
+  if (!before) return { head, money: null };
+  if (before.backPaise > 0) return { head, money: `${rupees(before.backPaise)} is going back to the buyers of ${ticketCount(before.tickets)}.` };
+  return { head, money: before.sold > 0 ? `${ticketCount(before.sold)} cancelled.` : null };
+}
+/** A cancelled event's earnings on a later open (the money read): "−₹179.10", with the payouts note below 0; null when the
+ * cancel charged nothing. */
+export function cancelledEarnings(m: { earningsPaise: number; chargePaise?: number } | undefined) {
+  if (!m?.chargePaise) return null;
+  return { value: signed(m.earningsPaise), owes: m.earningsPaise < 0 };
+}
