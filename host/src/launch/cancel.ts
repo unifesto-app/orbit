@@ -1,9 +1,8 @@
 // An event's page and its Cancel sheet (EVENT5, plan NB31; boards Event, EventMore, CancelFee, CancelFeeKept,
 // CancelFeeDone in docs/context/artifacts/event-partner-canvas, approved 23 Dec 2026), the parts that are rules, not
 // drawing. Pure, so node:test runs it (cancel.test.ts).
-// ponytail: the Cancel sheet's "Your earnings from it" group (CancelFeeKept: earned, ticket prices back, the buyer fee
-// from earnings, Orbit keeps its commission) waits on API2: no response sends what a cancel charges the host yet, and the
-// app never works it out. Only the buyers' group shows, from GET /events/:id/stats's `paid`.
+// The "Your earnings from it" group (EVENT5b) shows only the server's numbers (API2's earningsPaise, chargePaise,
+// earningsAfterPaise); the app never works out a fee or charge. APIs before API2 send none: then only the buyers' group.
 import { type EventStats, eventStatus, indiaWhen, type RefundAsk, type TeamEvent, type TicketType } from '@orbit/contract';
 import { whole } from '@orbit/mobile/format';
 
@@ -31,6 +30,26 @@ export function buyersGroup(p: Paid): Group | null {
     total: { label: 'Buyers get back', note: 'Every ticket in full', amount: inr(p.backPaise) },
   };
 }
+
+/** Your earnings from it (CancelFeeKept): earned now, less the ticket prices and the buyer fee that go back, to the
+ * server's earnings after (= earningsPaise − backPaise), the charge (chargePaise) the host bears inside it. Null when the API sends none of it (before API2) or nothing goes back. */
+export function earningsGroup(p: Paid): Group | null {
+  const { earningsPaise: now, chargePaise: charge, earningsAfterPaise: after } = p;
+  if (now === undefined || charge === undefined || after === undefined || !p.backPaise) return null;
+  return {
+    rows: [
+      { label: 'Earned from it', note: charge ? '' : 'So far', amount: inr(now) },
+      { label: 'Ticket prices back', note: ticketCount(p.tickets), amount: inr(-p.pricesPaise) },
+      ...(p.buyerFeesPaise ? [{ label: 'Buyer fee', note: 'From your earnings', amount: inr(-p.buyerFeesPaise) }] : []),
+    ],
+    total: { label: 'Your earnings from it', note: after < 0 ? 'Taken from your next payouts' : 'Yours after the cancel', amount: inr(after) },
+  };
+}
+
+/** The cancel's second tap reads the numbers again: it goes only if what the sheet shows still holds (tickets, what
+ * goes back, and the charge and earnings after when sent); otherwise the sheet reloads and asks again. */
+export const sameNumbers = (a: Paid, b: Paid) =>
+  a.tickets === b.tickets && a.backPaise === b.backPaise && a.chargePaise === b.chargePaise && a.earningsAfterPaise === b.earningsAfterPaise;
 
 /** Once cancelled (CancelFeeDone): every ticket gone (`sold`, free ones too), and what goes back to buyers, if anything. */
 export function doneGroup(p: Paid, sold: number): Group {
