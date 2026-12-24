@@ -32,20 +32,24 @@ export function buyersGroup(p: Paid): Group | null {
 }
 
 /** Your earnings from it (CancelFeeKept): earned now, less the ticket prices and the buyer fee that go back, to the
- * server's earnings after (= earningsPaise − backPaise); the note on earned says what Orbit keeps (chargePaise), which
- * the host bears. Null when the API sends none of it (before API2) or nothing goes back. */
+ * server's earnings after (= earningsPaise − backPaise), the charge (chargePaise) the host bears inside it. Null when the API sends none of it (before API2) or nothing goes back. */
 export function earningsGroup(p: Paid): Group | null {
   const { earningsPaise: now, chargePaise: charge, earningsAfterPaise: after } = p;
   if (now === undefined || charge === undefined || after === undefined || !p.backPaise) return null;
   return {
     rows: [
-      { label: 'Earned from it', note: charge ? `Orbit keeps its ${inr(charge)} fee and commission` : 'So far', amount: inr(now) },
+      { label: 'Earned from it', note: charge ? '' : 'So far', amount: inr(now) },
       { label: 'Ticket prices back', note: ticketCount(p.tickets), amount: inr(-p.pricesPaise) },
       ...(p.buyerFeesPaise ? [{ label: 'Buyer fee', note: 'From your earnings', amount: inr(-p.buyerFeesPaise) }] : []),
     ],
     total: { label: 'Your earnings from it', note: after < 0 ? 'Taken from your next payouts' : 'Yours after the cancel', amount: inr(after) },
   };
 }
+
+/** The cancel's second tap reads the numbers again: it goes only if what the sheet shows still holds (tickets, what
+ * goes back, and the charge and earnings after when sent); otherwise the sheet reloads and asks again. */
+export const sameNumbers = (a: Paid, b: Paid) =>
+  a.tickets === b.tickets && a.backPaise === b.backPaise && a.chargePaise === b.chargePaise && a.earningsAfterPaise === b.earningsAfterPaise;
 
 /** Once cancelled (CancelFeeDone): every ticket gone (`sold`, free ones too), and what goes back to buyers, if anything. */
 export function doneGroup(p: Paid, sold: number): Group {

@@ -12,7 +12,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { ARM_FOR, buyersGroup, cancelLabel, canSend, doneGroup, earningsGroup, type Group, soldOf, tapCancel } from '../launch/cancel';
+import { ARM_FOR, buyersGroup, cancelLabel, canSend, doneGroup, earningsGroup, type Group, sameNumbers, soldOf, tapCancel } from '../launch/cancel';
 import { api } from '../session';
 import { Sheet } from '../station/ui';
 
@@ -74,6 +74,15 @@ export default function Cancel() {
     sending.current = true;
     setBusy(true);
     setError(null);
+    // What the sheet shows must still hold: a sale or a refund since it opened stops the cancel, and the sheet reloads.
+    const fresh = await api.authed<EventStats>('GET', `/events/${id}/stats`);
+    if (!fresh.ok || !sameNumbers(fresh.data.paid, st.paid)) {
+      setBusy(false);
+      sending.current = false;
+      setError(fresh.ok ? 'Sales changed. Check the numbers, then cancel again.' : 'Couldn’t load what goes back');
+      if (fresh.ok) stats.reload();
+      return;
+    }
     const r = await api.authed('POST', `/events/${id}/cancel`, { reason: why.trim() });
     // A refusal (409) or no answer may mean it went already: read the event again before offering Cancel again.
     const now = r.ok ? null : await api.authed<TeamEvent>('GET', `/events/${id}`);
@@ -115,12 +124,14 @@ function Statement({ group }: { group: Group }) {
   return (
     <View>
       {group.rows.map((r, i) => (
-        <View key={r.label} style={[s.row, i > 0 && s.line]} accessible accessibilityLabel={`${r.label}, ${r.note}, ${r.amount}`}>
+        <View key={r.label} style={[s.row, i > 0 && s.line]} accessible accessibilityLabel={[r.label, r.note, r.amount].filter(Boolean).join(', ')}>
           <View style={s.words}>
             <Text style={s.label}>{r.label}</Text>
-            <Text style={s.note}>
-              <Figures>{r.note}</Figures>
-            </Text>
+            {!!r.note && (
+              <Text style={s.note}>
+                <Figures>{r.note}</Figures>
+              </Text>
+            )}
           </View>
           <Text style={s.amount}>{r.amount}</Text>
         </View>
