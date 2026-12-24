@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import { eq } from "drizzle-orm";
-import { STAFF_FEATURES, STAFF_PAGES } from "@orbit/contract";
+import { ROLE_PAGES, STAFF_FEATURES, STAFF_PAGES } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
 import { type AskModel, staffPrompt } from "../ask.ts";
 import { askLog, auditLog, bookings, documents, events, payments, refunds, reports, staffGrants, staffInvites, supportThreads, ticketTypes, users } from "../db/schema.ts";
@@ -236,7 +236,7 @@ test("Orbit AI answers HQ's reviewer from the Dashboard's sample, with no audit 
   const r = await t.call("POST", ASSISTANT, { messages: [{ from: "you", text: "How did this week go?" }] }, await fresh(hqId));
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(r.body, { reply: "A good week." });
-  assert.equal(systemText(sent[0]!), staffPrompt(dashboardSample(t.now()), { owner: false, pages: [...STAFF_PAGES], features: [...STAFF_FEATURES], confirmed: true, demo: true }, t.now()));
+  assert.equal(systemText(sent[0]!), staffPrompt(dashboardSample(t.now()), { owner: false, pages: [...ROLE_PAGES], features: [...STAFF_FEATURES], confirmed: true, demo: true }, t.now()));
   noCanary("POST", ASSISTANT, JSON.stringify(sent[0]));
   const rows = await t.db.select().from(askLog).where(eq(askLog.userId, hqId));
   assert.deepEqual(rows.map((x) => [x.question, x.surface]), [["How did this week go?", "hq"]]);

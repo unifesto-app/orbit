@@ -54,6 +54,7 @@ export const NATIVE: Record<string, string> = {
   '/careers': '/careers',
   '/careers/new': '/careers/new',
   '/careers/[id]': '/careers/[id]',
+  '/activity': '/activity', // HQ46: the web page only for now
   '/tickets': '/tickets',
   '/tickets/activity': '/tickets/activity',
   '/papers': '/papers',
@@ -85,6 +86,8 @@ export const BUILT: ReadonlySet<string> = new Set([
   '/money/bookings',
   '/tickets', // HQ41a
   '/tickets/activity', // HQ41a
+  '/money/payout-accounts', // HQ40c
+  '/money/fees',
   '/notifications', // HQ43c
   '/notifications/log', // HQ43c
   '/notifications/wording', // HQ43c
