@@ -61,5 +61,14 @@ test('an included fee and a cancel charge show only when there was one, and the 
 test('the payout opens 3 days after the end; open once that day has come; nothing with no end', () => {
   assert.equal(payoutLine(money(), Date.parse('2026-12-08T00:00:00Z')), 'Opens Mon 14 Dec');
   assert.equal(payoutLine(money(), Date.parse('2026-12-15T00:00:00Z')), 'Open');
-  assert.equal(payoutLine({ opensAt: null }, 0), null);
+  assert.equal(payoutLine({ opensAt: null, earningsPaise: 100 }, 0), null);
+});
+
+test('a cancelled event: its charge takes Earned below nothing, the rows still add up, and no payout line shows', () => {
+  const m = money({ salesPaise: 0, refundedPaise: 0, commissionPaise: 0, chargePaise: 5_000, cancelledAs: 'host', earningsPaise: -5_000 });
+  assert.ok(addsUp(m));
+  const { rows, earned } = leadSums(m);
+  assert.deepEqual(rows.at(-1), { label: 'Cancel charge', note: 'Cancelled', amount: '− ₹50', off: true });
+  assert.equal(earned, '−₹50');
+  assert.equal(payoutLine(m, Date.parse('2026-12-08T00:00:00Z')), null);
 });

@@ -83,7 +83,7 @@ function Editor({ id }: { id: string }) {
   const tickets = useLoad<TicketType[]>(`tickets|${id}`, () => api.authed<TicketType[]>('GET', `/events/${id}/tickets`));
   const acts = useLoad<TeamAct[]>(`acts|${id}`, () => api.authed<TeamAct[]>('GET', `/events/${id}/acts`));
   const [actsSaved, setActsSaved] = useState<TeamAct[] | null>(null); // the PUT's answer, over the load
-  const money = useHostMoney(e?.hostId); // the fee plan, for New ticket's math
+  const money = useHostMoney(lead ? null : e?.hostId); // the fee plan, for New ticket's math; never a lead's
   const [open, setOpen] = useState<Open | null>(null);
   const [busy, setBusy] = useState(false);
   const [say, setSay] = useState<string | null>(null); // the last answer: a refusal, or publish's missing list
@@ -279,7 +279,7 @@ function Editor({ id }: { id: string }) {
       {open?.k === 'ticket' && (
         <TicketSheet
           ticket={open.t}
-          fees={money.data ? { plan: money.data.plan, included: money.data.feeIncluded } : money.error ? { retry: money.reload } : null}
+          fees={lead ? 'none' : money.data ? { plan: money.data.plan, included: money.data.feeIncluded } : money.error ? { retry: money.reload } : null}
           onClose={close}
           onSave={saveTicket(open.t)}
           onRemove={open.t ? () => removeTicket(open.t!) : undefined}

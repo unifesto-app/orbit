@@ -36,6 +36,6 @@ export function leadSums(m: EventMoney): { rows: Sum[]; earned: string } {
 /** The statement holds: sales less what came off is what the server says was earned. */
 export const addsUp = (m: EventMoney) => m.salesPaise - m.refundedPaise - m.commissionPaise - m.includedPaise - m.chargePaise === m.earningsPaise;
 
-/** The payout's line: when it opens (3 days after the end), or open; null with no end set yet. */
-export const payoutLine = (m: Pick<EventMoney, 'opensAt'>, now: number) =>
-  !m.opensAt ? null : Date.parse(m.opensAt) > now ? `Opens ${indiaDay(m.opensAt)}` : 'Open';
+/** The payout's line: when it opens (3 days after the end), or open; null with no end set yet, or nothing earned. */
+export const payoutLine = (m: Pick<EventMoney, 'opensAt' | 'earningsPaise'>, now: number) =>
+  !m.opensAt || m.earningsPaise <= 0 ? null : Date.parse(m.opensAt) > now ? `Opens ${indiaDay(m.opensAt)}` : 'Open';

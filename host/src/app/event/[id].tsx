@@ -29,8 +29,9 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { useHostMoney } from '../../hostMoney';
 import { InboxButton } from '../../inboxButton';
+import { PushAsk } from '../../push';
 import { canCancel, capacityOf, factsLine, hostRefunds, soldLine, soldOf, ticketRow, todayCount } from '../../launch/cancel';
-import { eventSeats } from '../../launch/hosts';
+import { adminHosts, eventSeats } from '../../launch/hosts';
 import { api, useSession } from '../../session';
 
 const CHEVRON = require('../../../assets/tabs/chevron.png');
@@ -44,6 +45,8 @@ export default function EventPage() {
   const me = useSession()?.me;
   // Their lead seat on this event; null for an Admin of its host (eventSeats leaves those out): the page as before.
   const lead = (me && eventSeats(me).find((x) => x.eventId === id && x.role === 'lead')) || null;
+  // No Admin seat and no seat on this event (it ended, with another still held): Try again lands them where they are now.
+  const gone = !!me && !lead && !adminHosts(me).length;
   const [retrying, setRetrying] = useState(false); // Try again, until the event and its stats answer: the skeleton shows
   const answered = <T,>(r: T) => (setRetrying(false), r);
   const event = useLoad<TeamEvent>(id ? `event|${id}` : null, () => api.authed<TeamEvent>('GET', `/events/${id}`).then(answered));
@@ -80,6 +83,7 @@ export default function EventPage() {
   const offline = broken.some((l) => l.status === 0);
   const oldest = broken.reduce<Date | null>((at, l) => (l.asOf && (!at || l.asOf < at) ? l.asOf : at), null);
   const retry = () => {
+    if (gone) return router.replace('/');
     setRetrying(true);
     reloadAll();
   };
@@ -108,7 +112,7 @@ export default function EventPage() {
   return (
     <View style={ui.page}>
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + space.big + (lead ? 72 : 0) }}>
-        {lead && me ? (
+        {(lead || gone) && me ? (
           <View style={ui.header}>
             <You id={me.id} name={me.name} />
             <Text style={[ui.title, ui.titleBack]} accessibilityRole="header" numberOfLines={1}>
@@ -119,6 +123,7 @@ export default function EventPage() {
         ) : (
           <Header title={e?.title ?? ''} onBack={back} right={right} />
         )}
+        {lead && <PushAsk />}
 
         {!retrying && ((!e && event.error) || (!st && stats.error)) ? (
           <Failed title="Couldn’t load this event" onRetry={retry} />

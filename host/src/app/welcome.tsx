@@ -9,7 +9,9 @@
 // PLAY6): Start a request, or the request's name with a dot and its word: Checking in Lilac (See request, Withdraw),
 // Changes asked in amber with Orbit's note as its bubble (Edit request, Withdraw), Not approved in grey with Orbit's
 // reason (Start a new request). Withdraw takes two taps. Approved, the account is read again and the Admin redirect below
-// takes over. Someone on a host's team but not its Admin is told Event Partner is for Admins; an Admin goes to the tabs.
+// takes over. Event Partner sends anyone with somewhere to land there (launch/hosts.ts landing, EVENT13): an Admin to
+// the tabs, an Event lead to their event, Crew to its door; it also lists an event's lead and Crew invites, named by the
+// event, so accepting one (Crew start at once; a lead once confirmed) moves them on.
 // Play Partner (X9) shows the same request card, as List your venue: a Venue request with no event. Approved, the new
 // Admin seat on the Venue opens Today, which sends a venue not set up yet to setup. Another kind's approved request
 // (sent from Event Partner) reads as no request here, whatever its state (welcomeState's venueOnly).
@@ -29,16 +31,16 @@ import { AccessibilityInfo, Platform, RefreshControl, ScrollView, StyleSheet, Te
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { InboxButton } from '../inboxButton';
-import { adminHosts, mustPick } from '../launch/host';
+import { landing } from '../launch/hosts';
 import { type Invite, useInvites } from '../launch/invites';
 import { dayLabel, istDate } from '../launch/money';
 import { errorText, requestCard, sentLabel, welcomeState } from '../launch/request';
 import { Monogram } from '../launch/ui';
-import { api, kept, refreshMe, REQUEST_DRAFT, signOut, useSession } from '../session';
+import { api, kept, PICKED_HOST, refreshMe, REQUEST_DRAFT, signOut, useSession } from '../session';
 import { seats } from '../station/seats';
 import { isStation } from '../variant';
 
-const ROLE = { admin: 'Admin', crew: isStation ? 'Desk' : 'Crew' } as const;
+const ROLE = { admin: 'Admin', crew: isStation ? 'Desk' : 'Crew', lead: 'Event lead' } as const;
 // "Sat 20 Dec", the day an account's deletion is due, in India time.
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 // The board's glow from the top: Iris at 28%, 8% halfway, gone by 360.
@@ -49,7 +51,7 @@ export default function Welcome() {
   const insets = useSafeAreaInsets();
   const session = useSession();
   const me = session?.me ?? null;
-  const { invites, busy, error, accept } = useInvites();
+  const { invites, busy, error, accept } = useInvites(!isStation);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [opening, setOpening] = useState<string | null>(null); // the venue whose Desk seat was just taken, till Today opens
   const request = useLoad<EventRequest | null>(me ? `request|${me.id}` : null, () => api.authed('GET', '/me/event-request'));
@@ -133,18 +135,11 @@ export default function Welcome() {
   }
   if (!me) return null;
   if (isStation && seats(me).length) return <Redirect href="/today" />; // an accepted seat opens Today
-  if (!isStation && adminHosts(me).length) return <Redirect href={mustPick(me) ? '/pick' : '/events'} />; // an Admin opens Events
+  const to = isStation ? null : landing(me, 'launch', kept.get(PICKED_HOST));
+  if (to && to.pathname !== '/welcome') return <Redirect href={to} />; // an Admin opens Events, a lead their event, Crew the door
 
   const first = me.name?.trim().split(/\s+/)[0];
   const waiting = (invites.data ?? []).filter((i) => !hidden.has(i.id));
-  const onTeams = me.teams.length;
-  // A line under the greeting only when there's something to say: Event Partner's teams.
-  const line =
-    !isStation && onTeams ? (
-      <>
-        You’re on {onTeams === 1 ? 'a host’s team' : <><Text style={figures}>{onTeams}</Text> hosts’ teams</>}, but not as an Admin. Event Partner is for Admins.
-      </>
-    ) : null;
   const card = r ? requestCard(state) : null;
   const above = waiting.length > 0 || !!opening; // List your venue sits further down under an invite or Orbit's bubble
 
@@ -172,7 +167,6 @@ export default function Welcome() {
         </Text>
         <InboxButton />
       </View>
-      {line && <Text style={styles.line}>{line}</Text>}
       {me.deletionDue && (
         <Text style={styles.line}>
           Your account is set to be deleted on <Text style={figures}>{dayOf(me.deletionDue)}</Text>. To keep it, open the Orbit app and tap Keep my account.
@@ -192,8 +186,10 @@ export default function Welcome() {
                     <Monogram host={markOf({ id: i.hostId, name: i.hostName })} size={44} />
                   </View>
                   <View style={styles.inviteLines}>
-                    <Text style={styles.inviteName}>{i.hostName}</Text>
-                    <Text style={styles.role}>{i.accepted ? `${ROLE[i.role]} · accepted, waiting for them to confirm it’s you` : ROLE[i.role]}</Text>
+                    <Text style={styles.inviteName}>{i.eventTitle ?? i.hostName}</Text>
+                    <Text style={styles.role}>
+                      {[ROLE[i.role], i.eventTitle ? i.hostName : null, i.accepted ? 'accepted, waiting for them to confirm it’s you' : null].filter(Boolean).join(' · ')}
+                    </Text>
                   </View>
                 </View>
                 {!i.accepted && (

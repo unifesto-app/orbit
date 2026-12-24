@@ -67,7 +67,7 @@ export default function LeadMoney() {
               </View>
             </View>
 
-            {opens && m.earningsPaise > 0 && (
+            {opens && (
               <>
                 <Section title="Payout" />
                 <View style={[s.line, s.side]} accessible accessibilityLabel={`Payout, ${opens}, an Admin requests it, ${sums.earned}`}>

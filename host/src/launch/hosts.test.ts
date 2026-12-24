@@ -57,3 +57,20 @@ test('an Admin lands as before, event seats or not; an ended seat (gone from /me
   assert.deepEqual(landing({ teams: [team('h', 'Punchline', false)] }, 'launch', null), { pathname: '/welcome' });
   assert.deepEqual(landing({ teams: [] }, 'launch', null), { pathname: '/welcome' });
 });
+
+test('welcome moves on once a seat starts: a new lead to the event, new Crew to the door; no seat stays', () => {
+  const before = { teams: [] };
+  assert.deepEqual(landing(before, 'launch', null), { pathname: '/welcome' });
+  assert.deepEqual(landing({ teams: [team('h', 'Punchline', false, { e: 'lead' })] }, 'launch', null), { pathname: '/event/[id]', params: { id: 'e' } });
+  assert.deepEqual(landing({ teams: [team('h', 'Punchline', false, { e: 'crew' })] }, 'launch', null), {
+    pathname: '/scan',
+    params: { hostId: 'h', eventId: 'e' },
+  });
+});
+
+test('two seats of the same role: the first in /me (the API lists the soonest first) wins', () => {
+  const leads = { teams: [team('h', 'H', false, { soon: 'lead', later: 'lead' })] };
+  assert.deepEqual(landing(leads, 'launch', null), { pathname: '/event/[id]', params: { id: 'soon' } });
+  const crews = { teams: [team('a', 'A', false, { soon: 'crew' }), team('b', 'B', false, { later: 'crew' })] };
+  assert.deepEqual(landing(crews, 'crew', null), { pathname: '/scan', params: { hostId: 'a', eventId: 'soon' } });
+});

@@ -12,7 +12,8 @@ export const adminHosts = (me: Pick<Me, 'teams'>): Host[] =>
 export const chosen = (hosts: readonly Host[], picked: string | null) => hosts.find((h) => h.id === picked) ?? (hosts.length === 1 ? hosts[0]! : null);
 
 // An Event lead's and Crew's seats (B10, EVENT13): from `eventRoles`, on hosts the account isn't an Admin of (an Admin
-// sees all of a host's events anyway). Leads first. A seat that ended with its event's door is already gone from /me.
+// sees all of a host's events anyway). Leads first, then in /me's own order: the API lists seats soonest event first,
+// cancelled last. A seat that ended with its event's door is already gone from /me.
 export type EventSeat = { hostId: string; eventId: string; role: 'lead' | 'crew' };
 export const eventSeats = (me: Pick<Me, 'teams'>): EventSeat[] =>
   me.teams
@@ -27,7 +28,8 @@ export const doorOf = (s: Pick<EventSeat, 'hostId' | 'eventId'>) => ({ pathname:
  * Where a signed-in person lands. Event Partner (`launch`): an Admin on Events (the picker first with several and none
  * picked), as before; else an Event lead on their event's page; else Crew on the Scan alone; else welcome. The Crew app
  * (`crew`, for EVENT14): Crew on Scan, else null (its own screen).
- * ponytail: with several event seats, the first (a lead's first); a picker comes if people hold several at once.
+ * With several seats, the first (a lead's first; /me lists them soonest first). ponytail: no picker; add one if people
+ * work several events at once.
  */
 export function landing(me: Pick<Me, 'teams'>, app: 'launch' | 'crew', picked: string | null) {
   const hosts = app === 'launch' ? adminHosts(me) : [];

@@ -309,7 +309,8 @@ const saleLabel = (t: TicketType | null) =>
  * ticket's price is sent only when retyped, so a renamed one keeps a price the rupee field can't hold (₹49.50). */
 export function TicketSheet({ ticket, fees, onClose, onSave, onRemove }: {
   ticket: TicketType | null;
-  fees: { plan: FeePlan; included: boolean } | { retry: () => void } | null; // null while loading
+  // null while loading; 'none' for an Event lead, who never sees the host's fee plan (EVENT13): no math at all.
+  fees: { plan: FeePlan; included: boolean } | { retry: () => void } | 'none' | null;
   onClose: () => void;
   onSave: (body: Record<string, unknown>) => ReturnType<Done>;
   onRemove?: () => Promise<string | null>; // a refusal in words, else null (the page closes the sheet)
@@ -327,7 +328,7 @@ export function TicketSheet({ ticket, fees, onClose, onSave, onRemove }: {
   const quantity = quantityOf(qty);
   const ok = !!name.trim() && paise !== null && !Number.isNaN(quantity);
   const body = () => ticketBody({ name, pricePaise: paise!, quantity, perPersonLimit: per, note }, ticket);
-  const math = fees && 'plan' in fees && paise ? ticketMath(paise, fees.plan, fees.included) : null;
+  const math = fees && fees !== 'none' && 'plan' in fees && paise ? ticketMath(paise, fees.plan, fees.included) : null;
   return (
     <EditSheet title={ticket ? ticket.name : 'New ticket'} done={ticket ? 'Save ticket' : 'Add ticket'} canDone={ok} onClose={onClose} onDone={() => (ticket && !Object.keys(body()).length ? null : onSave(body()))}>
       <Group>
@@ -355,7 +356,7 @@ export function TicketSheet({ ticket, fees, onClose, onSave, onRemove }: {
           <Skeleton width="100%" height={64} />
         </Loading>
       )}
-      {!!paise && fees && 'retry' in fees && (
+      {!!paise && fees && fees !== 'none' && 'retry' in fees && (
         <View style={s.gapRow}>
           <Text style={[s.note, s.grow]}>Couldn’t load your fee plan.</Text>
           <Pill label="Try again" onPress={fees.retry} />
