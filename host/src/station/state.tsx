@@ -14,7 +14,7 @@ import { useLoad } from '@orbit/mobile/load';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { StationType } from './day';
-import { seats as seatsOf } from './seats';
+import { heldSeat, seats as seatsOf } from './seats';
 import { counter } from './counter';
 import { blank, fromApi } from './live';
 import { fieldWhy, fromStation, inviteBody, kindBody, notSetUp, putFor, readVenue, refusal, setupFrom, type TeamList, teamFrom, type VenueSetup, venueApi, weekSpan } from './venue';
@@ -34,8 +34,11 @@ function useStationState() {
   const session = useSession();
   // Signed out (or Launch's dev demo) there are no seats, and Station's screens are closed (the app's layout).
   const seats = useMemo(() => (session && 'me' in session ? seatsOf(session.me) : []), [session]);
+  // Held once seats arrive (seats.ts heldSeat), so an Archive re-sorting the list never moves you to another venue.
   const [hostId, setSeat] = useState<string | null>(null);
-  const seat = seats.find((x) => x.hostId === hostId) ?? seats[0];
+  const held = heldSeat(seats, hostId);
+  if (held !== hostId) setSeat(held); // while rendering, as React suggests for state that follows a prop
+  const seat = seats.find((x) => x.hostId === held);
   const role: Role = seat?.role ?? 'desk';
   // Today's day from the API, read through the contract so a payload this app can't read is an error, not a crash. A
   // failed refetch keeps the last good day (useLoad).
