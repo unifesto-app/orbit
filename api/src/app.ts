@@ -36,6 +36,7 @@ import { broadcastsRoutes } from "./broadcasts.ts";
 import { careersRoutes } from "./careers.ts";
 import { analyticsRoutes } from "./analytics.ts";
 import { dashboardRoutes } from "./dashboard.ts";
+import { staffActivityRoutes } from "./staff-activity.ts";
 import { visitRoutes } from "./visits.ts";
 import { rolesRoutes } from "./roles/routes.ts";
 import { signRoutes } from "./sign/routes.ts";
@@ -91,6 +92,7 @@ export function createApp(deps?: Deps) {
     app.route("/", broadcastsRoutes(deps));
     app.route("/", careersRoutes(deps));
     app.route("/", dashboardRoutes(deps));
+    app.route("/", staffActivityRoutes(deps));
     app.route("/", analyticsRoutes(deps));
     app.route("/", unsubscribeRoutes(deps));
     app.route("/", signRoutes(deps));

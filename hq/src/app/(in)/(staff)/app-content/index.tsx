@@ -70,6 +70,7 @@ function AppContent() {
     [],
   );
   const c = useSyncExternalStore(subscribeContent, contentNow);
+  const asked = useSyncExternalStore(subscribeContent, askNow);
   const pull = () => {
     setPulled(true);
     load.reload();
@@ -90,7 +91,7 @@ function AppContent() {
         )
       ) : (
         <>
-          {load.error && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
+          {(load.error || (askLoad.error && asked)) && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
           <Group style={{ marginTop: layout.block }}>
             {contentLines(c, Date.now()).map((l) => (
               <Line key={l.key} label={l.label} value={l.value} onPress={() => router.push(l.route as never)} />
@@ -107,14 +108,14 @@ function AppContent() {
 function Ask({ error, onRetry }: { error: ApiError | null; onRetry: () => void }) {
   const a = useSyncExternalStore(subscribeContent, askNow);
   const may = maySwitchAsk(useSession()?.me.staff);
-  const [flipping, setFlipping] = useState(false);
+  const [flipping, setFlipping] = useState<boolean | null>(null); // the value asked for while the PUT is out
   const [refused, setRefused] = useState<ApiError | null>(null);
   if (!a) return error ? <Failed text="Couldn’t load Ask Orbit." error={error} onRetry={onRetry} /> : <Loading />;
   const flip = async (on: boolean) => {
-    setFlipping(true);
+    setFlipping(on);
     setRefused(null);
     const r = await api.authed<{ on: boolean }>('PUT', ASK_SWITCH_PATH, { on });
-    setFlipping(false);
+    setFlipping(null);
     if (r.ok) putAskOn(r.data.on);
     else setRefused(r.error);
   };
@@ -123,7 +124,7 @@ function Ask({ error, onRetry }: { error: ApiError | null; onRetry: () => void }
     <>
       <Group title="Ask Orbit">
         {may ? (
-          <SwitchLine label="On" value={a.on} onValueChange={(on) => void flip(on)} disabled={flipping} />
+          <SwitchLine label="On" value={flipping ?? a.on} onValueChange={(on) => void flip(on)} disabled={flipping !== null} />
         ) : (
           <Line label="On" value={a.on ? 'On' : 'Off'} />
         )}

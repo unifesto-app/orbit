@@ -2,7 +2,7 @@
 // support's questions, each answer opening under it, saved whole with PUT /galaxy/app-content/help { value, at }.
 import type { HelpAnswer } from '@orbit/contract';
 
-import { BLANK, MAX, VALUE } from '../../../../content';
+import { BLANK, MAX, PROBLEM, VALUE } from '../../../../content';
 import { ListEditor } from '../../../../contentEditor';
 import { TextArea, TextLine } from '../../../../edit';
 import { ListRow } from '../../../../lines';
@@ -20,6 +20,7 @@ export default function HelpScreen() {
         max={MAX.help}
         blank={BLANK.help}
         toValue={VALUE.help}
+        problem={PROBLEM.help}
         row={(h) => <ListRow title={h.q || 'No question yet'} sub={h.a} chevron />}
         fields={(h, { set }) => (
           <>

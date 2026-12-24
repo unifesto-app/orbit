@@ -3,7 +3,7 @@
 // to phones, but anyone can get it back by asking Orbit.
 import type { Knowledge } from '@orbit/contract';
 
-import { BLANK, MAX, VALUE } from '../../../../content';
+import { BLANK, MAX, PROBLEM, VALUE } from '../../../../content';
 import { ListEditor } from '../../../../contentEditor';
 import { TextArea, TextLine } from '../../../../edit';
 import { ListRow } from '../../../../lines';
@@ -21,6 +21,7 @@ export default function KnowledgeScreen() {
         max={MAX.knowledge}
         blank={BLANK.knowledge}
         toValue={VALUE.knowledge}
+        problem={PROBLEM.knowledge}
         row={(e) => <ListRow title={e.title || 'No title yet'} sub={e.body} chevron />}
         fields={(e, { set }) => (
           <>

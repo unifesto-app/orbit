@@ -1,4 +1,4 @@
-import { STAFF_PAGES, type Staff, type StaffPage } from "./roles.ts";
+import { OWNER_PAGES, STAFF_PAGES, type Staff, type StaffPage } from "./roles.ts";
 
 // Orbit HQ's sections and pages, shared by Galaxy's side nav (galaxy/src/app/nav.ts) and the Orbit HQ phone app's home
 // (hq/src/app/index.tsx), so both list the same pages to the same people.
@@ -90,6 +90,8 @@ export const sections: { title: string; items: NavItem[] }[] = [
     items: [
       // Who has access to HQ, and the roles that give it, page by page.
       { label: "Staff", href: "/staff", page: "staff" },
+      // Every staff action from the audit log, in sentences (HQ46); the platform owner's alone (OWNER_PAGES).
+      { label: "Activity", href: "/activity", page: "activity" },
       // Papers to sign, typed here and published as versions: staff papers for holders of Staff, the host agreement
       // for holders of Hosts (DOC_PAGE; api/src/sign/). Not a permission of its own.
       { label: "Documents", href: "/documents", openedBy: ["staff", "hosts"] },
@@ -117,9 +119,10 @@ export const hasPage = (staff: Staff | null | undefined, page: StaffPage) => !!s
 export const navFor = (staff: Staff | null) =>
   sections.map((s) => ({ ...s, items: s.items.filter((item) => opens(staff, item)) })).filter((s) => s.items.length);
 
-/** The pages a role is made of, by section in nav order, for Staff's role editor. */
+const owners: readonly StaffPage[] = OWNER_PAGES;
+/** The pages a role is made of, by section in nav order, for Staff's role editor. Never the owner's own pages. */
 export const pageGroups = sections
-  .map((s) => ({ title: s.title, pages: s.items.flatMap((i) => (i.page ? [{ page: i.page, label: i.label }] : [])) }))
+  .map((s) => ({ title: s.title, pages: s.items.flatMap((i) => (i.page && !owners.includes(i.page) ? [{ page: i.page, label: i.label }] : [])) }))
   .filter((g) => g.pages.length);
 
 /** A role's pages in few words: a whole section by its title, else "Section: Page, Page". */

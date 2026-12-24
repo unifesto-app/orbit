@@ -3,7 +3,7 @@
 // an event saves it (events.ts promoteBody, through content.ts's path and at).
 import type { Promotion } from '@orbit/contract';
 
-import { BLANK, MAX, promotedRow, VALUE } from '../../../../content';
+import { BLANK, MAX, PROBLEM, promotedRow, VALUE } from '../../../../content';
 import { ListEditor, TimeLines } from '../../../../contentEditor';
 import { TextLine } from '../../../../edit';
 import { ListRow } from '../../../../lines';
@@ -21,6 +21,7 @@ export default function PromotedScreen() {
         max={MAX.promoted}
         blank={BLANK.promoted}
         toValue={VALUE.promoted}
+        problem={PROBLEM.promoted}
         row={(p) => {
           const r = promotedRow(p, Date.now());
           return <ListRow title={r.title} sub={r.sub} chevron />;

@@ -54,6 +54,7 @@ export const NATIVE: Record<string, string> = {
   '/careers': '/careers',
   '/careers/new': '/careers/new',
   '/careers/[id]': '/careers/[id]',
+  '/activity': '/activity', // HQ46: the web page only for now
   '/tickets': '/tickets',
   '/tickets/activity': '/tickets/activity',
   '/papers': '/papers',
@@ -78,6 +79,7 @@ export const BUILT: ReadonlySet<string> = new Set([
   '/reports/[id]',
   '/rooms',
   '/rooms/[id]',
+  '/app-content', // HQ43a: Featured slides, Promoted, Ad strips; HQ43b: Help, chips, Knowledge, Interests, Ask Orbit
   '/events', // HQ38a
   '/events/[id]', // HQ38a
   '/money/payments', // HQ40a
@@ -85,7 +87,8 @@ export const BUILT: ReadonlySet<string> = new Set([
   '/money/bookings',
   '/tickets', // HQ41a
   '/tickets/activity', // HQ41a
-  '/app-content', // HQ43a: Featured slides, Promoted, Ad strips (HQ43b adds its lists on the same page)
+  '/money/payout-accounts', // HQ40c
+  '/money/fees',
 ]);
 
 // Pages Galaxy (and the API under them) gates tighter than their nav item: holders of Users read Notifications' kinds

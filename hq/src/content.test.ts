@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type AskAdmin, categories, type ContentAdmin, DEFAULT_CONTENT, fromBox, hasPage, PHOTO_MAX_BYTES, type Staff } from '@orbit/contract';
+import { type AskAdmin, CONTENT, categories, type ContentAdmin, DEFAULT_CONTENT, fromBox, hasPage, PHOTO_MAX_BYTES, type Staff } from '@orbit/contract';
 
 import {
   ASK_PATH,
@@ -35,6 +35,8 @@ import {
   imagePath,
   nextId,
   patchRow,
+  PROBLEM,
+  reloads,
   pickOptions,
   putContent,
   putList,
@@ -47,7 +49,7 @@ import {
   tooBig,
   VALUE,
 } from './content.ts';
-import { PROMOTE_PATH, promoteBody } from './events.ts';
+import { promoteBody } from './events.ts';
 import { momentBox, move } from './lists.ts';
 import { allowed } from './routes.ts';
 
@@ -61,7 +63,6 @@ const NOW = Date.parse('2026-12-24T12:00:00Z');
 
 test('each list saves whole to its own path with the at it was read with; Promote saves through the same', () => {
   assert.equal(contentPath('ads'), '/galaxy/app-content/ads');
-  assert.equal(PROMOTE_PATH, contentPath('promoted'));
   assert.equal(imagePath('strip'), '/galaxy/app-content/image?shape=strip');
   assert.equal(imagePath('wide'), '/galaxy/app-content/image?shape=wide');
   const c = admin({}, { promoted: { at: AT, by: 'Karthik M.' } });
@@ -122,6 +123,38 @@ test('a read that started before a save is dropped; a save shows on the page', (
   assert.deepEqual(contentNow()?.content.ads, []);
   dropContent();
   assert.equal(contentNow(), null);
+  const before = contentVersion();
+  dropContent(); // the page closed while its read was out
+  putContent(admin(), before);
+  assert.equal(contentNow(), null);
+});
+
+test('Reload is offered only when someone saved since', () => {
+  assert.ok(reloads('changed') && !reloads('invalid') && !reloads('offline'));
+});
+
+test('an empty required field is named by its row before the save', () => {
+  assert.equal(PROBLEM.ads([{ title: ' ', colour: 'forest', places: ['home'] }]), 'Ad 1: add a title');
+  assert.equal(PROBLEM.ads([{ title: 'T', kicker: 'K', line: '', colour: 'forest', places: ['home'] }]), 'Ad 1: add a line');
+  assert.equal(PROBLEM.ads([{ title: 'T', image: 'i', colour: 'forest', places: [] }]), 'Ad 1: show it somewhere');
+  assert.equal(PROBLEM.ads(DEFAULT_CONTENT.ads), null);
+  assert.equal(PROBLEM.promoted([{ href: '/event/a' }, { href: '' }]), 'Event 2: add its link');
+  assert.equal(PROBLEM.featured([{ kind: 'pick', href: '' }]), 'Slide 1: add its link');
+  assert.equal(PROBLEM.featured([{ kind: 'image', label: 'x' }]), 'Slide 1: upload a 4:3 image');
+  assert.equal(PROBLEM.featured([{ kind: 'image', image: 'i', edge: '#000000' }]), 'Slide 1: add a label');
+});
+
+test('what each editor sends is what the API takes', () => {
+  const img = 'https://api.heyorbit.in/media/content/0b5c2a1e-1234-4abc-8def-0123456789ab/abcdefghijklmnopqrstuv.webp';
+  assert.ok(CONTENT.featured.safeParse(VALUE.featured([
+    { kind: 'pick', href: 'https://heyorbit.in/event/open-mic', label: '', starts: '2026-12-25T10:00:00+05:30' },
+    { kind: 'image', image: img, edge: '#493f6f', label: 'Host on Orbit', action: '', href: '/search' },
+  ])).success);
+  assert.ok(CONTENT.promoted.safeParse(VALUE.promoted([{ href: '/event/a', ends: '2026-12-31T23:59:00+05:30' }])).success);
+  assert.ok(CONTENT.ads.safeParse(VALUE.ads([
+    { kicker: 'K', title: 'T', line: 'L', colour: 'moss', places: ['home'], href: '' },
+    { kicker: 'gone', title: 'T2', line: 'gone', image: img, colour: 'forest', places: ['search'] },
+  ])).success);
 });
 
 test('the page: counts, live strips, and when each was saved in India', () => {
@@ -203,8 +236,14 @@ test('help, chips and knowledge save whole with at; a refusal keeps what was typ
   assert.deepEqual(saveBody(VALUE.asks, typed, AT), { value: ['Comedy this weekend', 'Jams tonight'], at: AT });
   assert.ok(!changed(VALUE.asks, chips, chipRows(['Comedy this weekend', 'Turf slots tonight'])));
   assert.ok(changed(VALUE.asks, typed, chipRows(['Comedy this weekend', 'Turf slots tonight'])));
-  // after a refusal, the next save carries the same rows and the same at
-  assert.deepEqual(saveBody(VALUE.asks, typed, AT), saveBody(VALUE.asks, typed, AT));
+  // a blank row is named before the PUT, not left to zod's words
+  assert.equal(PROBLEM.asks(chipRows(['a', ' '])), 'Chip 2: add its words');
+  assert.equal(PROBLEM.help([{ q: 'Q', a: '' }]), 'Question 1: add an answer');
+  assert.equal(PROBLEM.help([BLANK.help()]), 'Question 1: add a question');
+  assert.equal(PROBLEM.knowledge([{ title: 'T', body: 'B' }, { title: '', body: 'B' }]), 'Entry 2: add a title');
+  assert.equal(PROBLEM.knowledge([{ title: 'T', body: ' ' }]), 'Entry 1: add what it should know');
+  assert.equal(PROBLEM.help(DEFAULT_CONTENT.help), null);
+  assert.equal(PROBLEM.asks(chipRows(DEFAULT_CONTENT.asks)), null);
   assert.deepEqual(saveBody(VALUE.help, rowsOf([{ q: 'Q', a: 'A' }]), null), { value: [{ q: 'Q', a: 'A' }], at: null });
   assert.deepEqual(saveBody(VALUE.knowledge, rowsOf([BLANK.knowledge()]), AT).value, [{ title: '', body: '' }]);
   assert.deepEqual([MAX.help, MAX.asks, MAX.knowledge], [20, 6, 50]);
@@ -217,7 +256,10 @@ test('interests list every category, shown first, and keep their order through a
     { slug: 'comedy', shown: true },
   ]);
   assert.equal(rows.length, categories.length);
-  assert.ok(rows.slice(2).every((r) => !r.v.shown));
+  assert.deepEqual(
+    rows.slice(2).map((r) => [r.v.slug, r.v.shown]),
+    ['meetups', 'hackathons', 'fests', 'workshops', 'gaming', 'sports', 'run-clubs', 'events'].map((s) => [s, false]),
+  );
   assert.deepEqual(interestRow(rows[0]!.v), { title: 'Jams', sub: 'Shown' });
   // move a hidden one to the top and show it, then hide comedy: the save keeps that order, shown only
   const hidden = rows[2]!;

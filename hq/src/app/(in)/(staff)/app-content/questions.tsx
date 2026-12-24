@@ -71,8 +71,9 @@ function Questions() {
         )}
       </ScrollView>
       {item && d && (
-        <Sheet open onClose={() => setOpen(null)} title={item.question} shrink>
+        <Sheet open onClose={() => setOpen(null)} title="Question" shrink>
           <SheetBody>
+            <SheetLine>{item.question}</SheetLine>
             <SheetLine>{d.reply}</SheetLine>
             <Group style={flush}>
               {d.lines.map(([k, v]) => (

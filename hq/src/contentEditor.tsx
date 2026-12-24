@@ -25,6 +25,7 @@ import {
   pickOptions,
   putContent,
   putList,
+  reloads,
   type Row,
   rowsOf,
   saveBody,
@@ -58,6 +59,7 @@ export function ListEditor<T extends object>({
   max,
   blank,
   toValue,
+  problem = () => null,
   rowsFrom = (list) => list as T[],
   row,
   fields,
@@ -68,6 +70,7 @@ export function ListEditor<T extends object>({
   title: string;
   empty: string;
   toValue: (rows: T[]) => unknown;
+  problem?: (rows: T[]) => string | null; // an empty required field, before the PUT (content.ts PROBLEM)
   rowsFrom?: (list: ContentAdmin['content'][ContentKey]) => T[]; // as edited (chips: { text }; Interests: every category)
   row: (v: T) => ReactElement;
   stop?: (rows: T[]) => string | null; // a reason Save stays off ("Show at least one.")
@@ -92,6 +95,7 @@ export function ListEditor<T extends object>({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [uploading, setUploading] = useState<number | null>(null);
+  const [reloading, setReloading] = useState(false);
   const [imageError, setImageError] = useState<{ id: number; text: string } | null>(null);
   const flying = useRef(false);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -115,6 +119,12 @@ export function ListEditor<T extends object>({
 
   const save = async () => {
     if (flying.current) return;
+    const p = problem(rows.map((r) => r.v));
+    if (p) {
+      setError({ error: 'invalid', message: p });
+      scroll.current?.scrollTo({ y: 0 });
+      return;
+    }
     flying.current = true;
     setSaving(true);
     setError(null);
@@ -131,15 +141,18 @@ export function ListEditor<T extends object>({
     backAfter();
   };
   const reload = async () => {
+    if (reloading) return;
+    setReloading(true);
     const from = contentVersion();
     const r = await api.authed<ContentAdmin>('GET', CONTENT_PATH);
-    if (!r.ok) return setError(r.error); // Reload stays offered
+    setReloading(false);
+    if (!r.ok) return setError({ ...r.error, error: 'changed' }); // its words, and Reload stays offered
     putContent(r.data, from);
     start(r.data);
     setError(null);
   };
   const pick = (id: number) => async (shape: ContentShape, apply: (img: ContentImage) => Partial<T>) => {
-    if (uploading !== null) return;
+    if (uploading !== null || reloading) return;
     setImageError(null);
     let picked: ImagePicker.ImagePickerResult;
     try {
@@ -162,7 +175,7 @@ export function ListEditor<T extends object>({
   };
 
   const item = rows.find((r) => r.id === open);
-  const busy = saving || uploading !== null;
+  const busy = saving || reloading || uploading !== null;
   const stopped = stop?.(rows.map((r) => r.v)) ?? null;
   const addRow = () => {
     if (!blank) return;
@@ -175,13 +188,13 @@ export function ListEditor<T extends object>({
     <View style={{ flex: 1 }}>
       <Editor
         title={title}
-        onSave={changed(toValue, rows, base.list) && uploading === null && !stopped ? () => void save() : undefined}
+        onSave={changed(toValue, rows, base.list) && uploading === null && !reloading && !stopped ? () => void save() : undefined}
         saving={saving}
         scroll={!held}
         scrollRef={scroll}
       >
         <Note>{stopped ?? savedLine(base.saved)}</Note>
-        {error && <Refused error={error} onReload={() => void reload()} />}
+        {error && <Refused error={error} onReload={reloads(error.error) && !reloading ? () => void reload() : undefined} />}
         {rows.length === 0 ? (
           <Empty text={empty} />
         ) : (
