@@ -2,7 +2,7 @@
 // app-content/editors.tsx): rows in order (hold one to move it), a tap opens its sheet (its fields, Remove, Done), Add
 // at the foot, then the Save pill. The list goes with the `at` it was read with; a refusal (someone saved since
 // included) shows the API's words over what's still typed, and Reload offers the list as it is now. The rules are
-// content.ts's. HQ43b's lists (Help, chips, Knowledge) use this as it is.
+// content.ts's. With `tap` (Interests) a tap patches the row in place: no sheet, no Add.
 import { type ApiError, type ContentAdmin, type ContentImage, type ContentKey, type ContentShape, fromBox, toBox } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, layout, Pill, styles as ui } from '@orbit/mobile/parts';
@@ -63,20 +63,28 @@ export function ListEditor<T extends object>({
   rowsFrom = (list) => list as T[],
   row,
   fields,
+  tap,
+  stop,
 }: {
   k: ContentKey;
   title: string;
-  sheetTitle: string;
-  add: string; // "Add a slide"
   empty: string;
-  max: number;
-  blank: () => T;
   toValue: (rows: T[]) => unknown;
   problem?: (rows: T[]) => string | null; // an empty required field, before the PUT (content.ts PROBLEM)
-  rowsFrom?: (list: ContentAdmin['content'][ContentKey]) => T[]; // as edited (HQ43b's chips: { text })
+  rowsFrom?: (list: ContentAdmin['content'][ContentKey]) => T[]; // as edited (chips: { text }; Interests: every category)
   row: (v: T) => ReactElement;
-  fields: (v: T, f: Fields<T>) => ReactNode;
-}) {
+  stop?: (rows: T[]) => string | null; // a reason Save stays off ("Show at least one.")
+} & (
+  | {
+      sheetTitle: string;
+      add: string; // "Add a slide"
+      max: number;
+      blank: () => T;
+      fields: (v: T, f: Fields<T>) => ReactNode;
+      tap?: never;
+    }
+  | { tap: (v: T) => Partial<T>; sheetTitle?: never; add?: never; max?: never; blank?: never; fields?: never } // Interests: a tap ticks
+)) {
   const me = useSession()?.me.name ?? null;
   const [had] = useState(contentNow); // the list as the page showed it; opened on its own, read once now
   const load = useLoad<ContentAdmin>(had ? null : `app-content|${k}`, () => api.authed<ContentAdmin>('GET', CONTENT_PATH));
@@ -168,7 +176,9 @@ export function ListEditor<T extends object>({
 
   const item = rows.find((r) => r.id === open);
   const busy = saving || reloading || uploading !== null;
+  const stopped = stop?.(rows.map((r) => r.v)) ?? null;
   const addRow = () => {
+    if (!blank) return;
     const id = nextId(rows);
     setRows([...rows, { id, v: blank() }]);
     setOpen(id);
@@ -176,24 +186,33 @@ export function ListEditor<T extends object>({
 
   return (
     <View style={{ flex: 1 }}>
-      <Editor title={title} onSave={changed(toValue, rows, base.list) && uploading === null && !reloading ? () => void save() : undefined} saving={saving} scroll={!held} scrollRef={scroll}>
-        <Note>{savedLine(base.saved)}</Note>
+      <Editor
+        title={title}
+        onSave={changed(toValue, rows, base.list) && uploading === null && !reloading && !stopped ? () => void save() : undefined}
+        saving={saving}
+        scroll={!held}
+        scrollRef={scroll}
+      >
+        <Note>{stopped ?? savedLine(base.saved)}</Note>
         {error && <Refused error={error} onReload={reloads(error.error) && !reloading ? () => void reload() : undefined} />}
         {rows.length === 0 ? (
           <Empty text={empty} />
         ) : (
           <View style={{ marginTop: layout.block, marginHorizontal: layout.side }} pointerEvents={saving ? 'none' : 'auto'}>
-            <DragList items={rows} keyOf={(r) => String(r.id)} row={(r) => row(r.v)} onChange={setRows} onOpen={(r) => setOpen(r.id)} onHold={setHeld} />
+            <DragList items={rows} keyOf={(r) => String(r.id)} row={(r) => row(r.v)} onChange={setRows}
+              onOpen={(r) => (tap ? setRows((rs) => patchRow(rs, r.id, tap(r.v))) : setOpen(r.id))}
+              onHold={setHeld}
+            />
           </View>
         )}
-        {rows.length < max && (
+        {add && rows.length < (max ?? 0) && (
           <Buttons>
             <Button label={add} dark onPress={addRow} disabled={busy} />
           </Buttons>
         )}
       </Editor>
-      {item && (
-        <Sheet open onClose={() => setOpen(null)} title={sheetTitle} locked={uploading === item.id} shrink>
+      {item && fields && (
+        <Sheet open onClose={() => setOpen(null)} title={sheetTitle ?? title} locked={uploading === item.id} shrink>
           <SheetBody>
             {fields(item.v, {
               set: (p) => setRows((rs) => patchRow(rs, item.id, p)),

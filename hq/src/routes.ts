@@ -98,7 +98,7 @@ export const BUILT: ReadonlySet<string> = new Set([
   '/reports/[id]',
   '/rooms',
   '/rooms/[id]',
-  '/app-content', // HQ43a: Featured slides, Promoted, Ad strips (HQ43b adds its lists on the same page)
+  '/app-content', // HQ43a: Featured slides, Promoted, Ad strips; HQ43b: Help, chips, Knowledge, Interests, Ask Orbit
   '/events', // HQ38a
   '/events/[id]', // HQ38a
   '/money/payments', // HQ40a
