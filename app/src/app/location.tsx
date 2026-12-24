@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { CitySheet } from '../citySheet';
-import { Glass } from '../glass';
+import { DARK_TINT, Glass } from '../glass';
 import { Blocked, locate, locationStatus, setPlace, usePlace } from '../place';
 import { color, font, space } from '../theme';
 
@@ -50,7 +50,7 @@ export default function LocationScreen() {
       onPick={(c) => choose({ area: c.name, city: c.state, state: c.state }, 'pick')}
     >
       <Pressable onPress={useCurrent} disabled={status === 'locating'} accessibilityRole="button">
-        <Glass style={styles.current}>
+        <Glass style={styles.current} tint={DARK_TINT}>
           <Text style={styles.currentText}>{status === 'locating' ? 'Locating…' : 'Use my current location'}</Text>
         </Glass>
       </Pressable>
@@ -62,7 +62,7 @@ export default function LocationScreen() {
 }
 
 const styles = StyleSheet.create({
-  current: { marginTop: space.small, marginHorizontal: 20, height: 50, borderCurve: 'continuous', borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
+  current: { marginTop: space.small, marginHorizontal: 20, minHeight: 50, borderCurve: 'continuous', borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
   currentText: { fontFamily: font.title, fontSize: 15, color: color.text },
   note: { marginTop: space.small, marginHorizontal: 20 },
   noteText: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },

@@ -169,8 +169,9 @@ function ExploreCard({ slug, label, width, height, onPress }: { slug: CategorySl
   );
 }
 
-// Every category as a row that scrolls sideways off the right edge; larger cards on a tablet.
-export function ExploreRow({ onPress }: { onPress: (slug: CategorySlug) => void }) {
+// Every category as a row that scrolls sideways off the screen's edges; larger cards on a tablet. `left` and `right` are
+// the page's margins, which the row runs out over: the first card starts on the left one.
+export function ExploreRow({ left, right, onPress }: { left: number; right: number; onPress: (slug: CategorySlug) => void }) {
   const { width } = useWindowDimensions();
   const size = width >= 1000 ? { width: 188, height: 248 } : width >= 600 ? { width: 192, height: 256 } : { width: 160, height: 216 };
   return (
@@ -178,7 +179,8 @@ export function ExploreRow({ onPress }: { onPress: (slug: CategorySlug) => void 
       horizontal
       showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="handled" // as the page's: one tap works with the keyboard up
-      contentContainerStyle={{ paddingHorizontal: 20, gap: width >= 600 ? 12 : space.small }}>
+      style={{ marginLeft: -left, marginRight: -right }}
+      contentContainerStyle={{ paddingLeft: left, paddingRight: right, gap: width >= 600 ? 12 : space.small }}>
       {categories.map((c) => (
         <ExploreCard key={c.slug} slug={c.slug} label={c.label} {...size} onPress={() => onPress(c.slug)} />
       ))}

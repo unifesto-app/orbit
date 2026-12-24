@@ -55,8 +55,8 @@ const RIM = around(FACE, rim);
 // `kicker` false drops that top line (and so the label) on a host's own page, where every row is theirs (its Take 2,
 // owner, 19 Nov 2026); a string takes its place, with no label (a person's role there and the host, on their sheet:
 // Take 3). A `past` found row drops the price and star, keeping Loved it for one you `went` to.
-// `bare` is Home's found row (owner, 24 Dec 2026): words only, no poster, the star with no glass, Lilac when saved. No
-// margins: Home lays the rows out, in columns on a tablet.
+// `bare` is Home's and Search's found row (owner, 24 Dec 2026): words only, no poster, the star with no glass, Lilac when
+// saved. No margins: the page lays the rows out, in columns on a tablet (src/columns.tsx).
 export function EventRow({
   event: e,
   host,
@@ -137,7 +137,7 @@ export function StatusLine({ event: e, status: st }: { event: Event; status: Sta
   return (
     <View style={styles.statusLine}>
       {news && <StatusDot tone={st.tone} />}
-      <Text style={[styles.small, styles.shrink]} numberOfLines={1}>
+      <Text style={[styles.meta, styles.shrink]} numberOfLines={1}>
         {/* "Opens Sat 21 Nov" (the contract's one string): the whole date in figures, "Opens" in the row's face. */}
         {news && st.short.startsWith(OPENS) ? <>{OPENS}<Text style={styles.num}>{st.short.slice(OPENS.length)}</Text><Figures text={words.slice(st.short.length)} /></> : <Figures text={words} />}
       </Text>
@@ -146,33 +146,37 @@ export function StatusLine({ event: e, status: st }: { event: Event; status: Sta
 }
 
 // A place to play or a host as one row with its button (owner, 19 Nov 2026: picked "With a button" from the section
-// takes): the logo, the name, its line and a place's cheapest hour; on the right Book for a place (its slot sheet, after
+// takes): the logo, the name (a verified host's with its tick), its line and a place's cheapest hour; on the right Book for a place (its slot sheet, after
 // signing in, as the host page's Book a slot) or Follow / Following for a host. The rest of the row opens its page.
-// Home's Places to play, and Search's Places to play, New on Orbit and the hosts it finds.
+// Home's Places to play, and Search's Places to play, New on Orbit and the hosts it finds. No margins: a page sets them.
 export function HostRow({ host }: { host: Host }) {
   const venue = venues[host.id];
   const following = useViewer().follows.includes(host.id);
   const place = !!venue || !!host.tile; // a mock venue, or a real place to play (GET /public/places)
+  const ticked = host.verified && !place;
   const action = place
     ? { label: 'Book', run: () => router.push({ pathname: '/slot/[venue]', params: { venue: host.id, name: host.name } }) }
     : { label: following ? 'Following' : 'Follow', run: () => setFollowing(host.id, !following) };
   return (
-    <View style={styles.hostRow}>
+    <View style={[styles.hostRow, styles.placeRow]}>
       <Pressable
         onPress={() => router.push(`/host/${host.slug}`)}
         accessibilityRole="button"
-        accessibilityLabel={`${host.name}, ${host.about}`}
-        style={({ pressed }) => [styles.grow, styles.rowLink, pressed && styles.pressed]}>
+        accessibilityLabel={`${host.name}${ticked ? ', verified' : ''}, ${host.about}${venue ? `, from ${perHour(fromPricePaise(venue))}` : ''}`}
+        style={({ pressed }) => [styles.grow, styles.rowLink, styles.placeRow, pressed && styles.pressed]}>
         <Monogram mark={host} size={44} />
         <View style={[styles.grow, styles.hostLines]}>
-          <Text style={styles.rowTitle} numberOfLines={1}>{host.name}</Text>
-          <Text style={styles.meta} numberOfLines={1}>{host.about}</Text>
-          {venue && <Text style={styles.from}>From <Text style={styles.num}>{perHour(fromPricePaise(venue))}</Text></Text>}
+          <View style={styles.nameRow}>
+            <Text style={[styles.rowTitle, styles.bareTitle, styles.shrink]} numberOfLines={1}>{host.name}</Text>
+            {ticked && <Verified size={16} />}
+          </View>
+          <Text style={styles.meta} numberOfLines={1}><Figures text={host.about} /></Text>
+          {venue && <Text style={styles.meta}>From <Text style={styles.fromPrice}>{perHour(fromPricePaise(venue))}</Text></Text>}
         </View>
       </Pressable>
       <Pressable onPress={() => needsAccount(action.run)} accessibilityRole="button" accessibilityLabel={`${action.label}, ${host.name}`} hitSlop={6}>
-        <Glass style={styles.smallPill}>
-          <Text style={[styles.smallPillText, following && !place && styles.mutedText]}>{action.label}</Text>
+        <Glass style={[styles.smallPill, styles.growPill]} tint={following && !place ? undefined : DARK_TINT}>
+          <Text style={styles.smallPillText}>{action.label}</Text>
         </Glass>
       </Pressable>
     </View>
@@ -800,9 +804,11 @@ const styles = StyleSheet.create({
   hostRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   hostLines: { gap: 2 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  from: { fontFamily: font.medium, fontSize: 13, color: color.text },
+  placeRow: { gap: 14 },
+  fromPrice: { ...figures, color: color.text },
   // Fully round, as every action pill (the 32pt small one).
   smallPill: { height: 32, paddingHorizontal: 12, borderCurve: 'continuous', borderRadius: 16, justifyContent: 'center' },
+  growPill: { height: undefined, minHeight: 32 }, // taller with big text
   smallPillText: { fontFamily: font.title, fontSize: 13, color: color.text },
   mutedText: { color: color.secondary },
   meta: { fontFamily: font.text, fontSize: 13, color: color.secondary },
@@ -822,14 +828,14 @@ const styles = StyleSheet.create({
   tag: { minHeight: 22, paddingHorizontal: 8, paddingVertical: 1, borderCurve: 'continuous', borderRadius: radius.sm, backgroundColor: color.raised, justifyContent: 'center' },
   tagText: { fontFamily: font.medium, fontSize: 12, color: color.text },
   searchBox: {
-    height: SEARCH_BOX,
-    paddingHorizontal: 12,
+    minHeight: SEARCH_BOX, // taller with big text
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.small,
     borderCurve: 'continuous', borderRadius: SEARCH_BOX / 2, // a pill, like every button
   },
-  searchInput: { flex: 1, height: '100%', fontFamily: font.text, fontSize: 15, color: color.text },
+  searchInput: { flex: 1, minHeight: SEARCH_BOX - 2, paddingVertical: 0, fontFamily: font.text, fontSize: 15, color: color.text },
   cardRim: { padding: rim, borderCurve: 'continuous', borderRadius: RIM },
   seatFace: { borderCurve: 'continuous', borderRadius: FACE, backgroundColor: color.card, paddingHorizontal: space.small, alignItems: 'center', gap: 2 },
   wash: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, pointerEvents: 'none' },

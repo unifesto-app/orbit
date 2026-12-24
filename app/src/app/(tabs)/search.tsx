@@ -3,15 +3,17 @@
 // picked, the categories follow under "Explore" ("replace types with Explore") as a sideways row of cards (owner,
 // 23 Dec 2026), then everything coming up, so the tab is never blank.
 // Otherwise: a one-line count, hosts that match, and the events as Home's rows.
+// The new look and the tablets are the owner's of 24 Dec 2026 (src/useLayout.ts has the widths): on a tablet the headings
+// go left, and rows run in two columns, or three in landscape, where the chips sit on the box's line at the right.
 // No title (owner: "remove title search"): the box and the chips under it sit at the top under a glow, on their own
 // dark glass, pinned over the page, which scrolls under them with nothing behind the bar. The page's scroll view comes
 // first in the tree, so the tab bar watches it to shrink on scroll. What matches is src/search.ts.
 import { type CategorySlug, categories } from '@orbit/contract';
+import { alpha, palette } from '@orbit/tokens';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
-  Image,
   Keyboard,
   Pressable,
   ScrollView,
@@ -22,6 +24,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Columns } from '../../columns';
 import { DARK_TINT, Glass } from '../../glass';
 import { useAds, useContent, usePromoted } from '../../content';
 import { type Event, eventsApi, type Host, hostsOf, toEvent, toHost, toPlace, whereOf } from '../../events';
@@ -36,17 +39,22 @@ import { EventRow, Failed, HostRow, isPromoted, labelOf, SEARCH_BOX, SearchBox, 
 import { countLine, firstUnseen, MAX_QUERY, search, WHEN, type When } from '../../search';
 import { api } from '../../session';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
-import { color, figures, font, groundAt, space, stoneAt } from '../../theme';
+import { color, figures, font, space, stoneAt } from '../../theme';
 import { useLayout } from '../../useLayout';
 
 const CHIP = 40; // the When capsule's and Free's height
+const UNDER_BOX = 16; // from the box down to the chips (owner: "no gap after search box")
+const CHIP_TEXT = 1.3; // how far the bar's chips grow with the phone's text size: past it they'd be cut off on one line
+const BOX = 520; // the box's width in landscape, less when the chips need the room
+
 export default function Search() {
   const insets = useSafeAreaInsets();
   const onTabScroll = useTabBarScroll(); // shrinks the tab bar on the way down
-  // A tablet's wider margins, added to the 20 its sections keep (owner, 24 Dec 2026); the rail's room comes as insets.left.
-  const page = useLayout();
-  const sides = { paddingLeft: insets.left + page.margin - 20, paddingRight: page.margin - 20 };
-  const width = page.content - 2 * (page.margin - 20);
+  const { layout, margin, content: pageWidth } = useLayout();
+  const phone = layout === 'phone';
+  const landscape = layout === 'landscape';
+  const left = insets.left + margin; // under the tabs the left safe area is the rail's room (@orbit/mobile/tabs)
+  const inner = pageWidth - 2 * margin; // what the page has between its margins
   const content = useContent(); // Ask Orbit's chips, from Galaxy's App content (src/content.ts)
   const ad = useAds('search')[0];
   const promoted = usePromoted(); // events staff marked Promoted (src/content.ts)
@@ -91,25 +99,32 @@ export default function Search() {
   const answer = browsing ? discover : searched;
   const nothing = !!answer.data && !answer.loading && found.events.length === 0 && found.hosts.length === 0;
   // The first answer still on its way, or failed with nothing to show: one line in place of the events.
-  const pending = !answer.data && (answer.loading || !answer.error ? <Waiting /> : <Failed message={answer.error.message} retry={answer.reload} />);
+  const failed = answer.error && <View style={[styles.bleed, styles.failed]}><Failed message={answer.error.message} retry={answer.reload} /></View>;
+  const pending = !answer.data && (answer.loading || !failed ? <Waiting /> : failed);
   // While browsing, sections between Explore and Coming up (owner, 19 Nov 2026: "add more sections in search screen"):
-  // up to three events each, none repeated in a later section; places to play; hosts new on Orbit. Coming up keeps
-  // everything.
+  // up to three events each (two in portrait, a full line of its columns), none repeated in a later section; places to
+  // play; hosts new on Orbit. Coming up keeps everything.
   const everything = { q: '', free: false };
   const [choice, weekend, freeOnes] = browsing
-    ? firstUnseen([
-        found.events.filter((e) => labelOf(e, hostOf(e.hostId), promoted, now) === 'People’s choice'),
-        search({ ...everything, when: 'weekend' }, events, [], now).events,
-        search({ ...everything, free: true }, events, [], now).events,
-      ])
+    ? firstUnseen(
+        [
+          found.events.filter((e) => labelOf(e, hostOf(e.hostId), promoted, now) === 'People’s choice'),
+          search({ ...everything, when: 'weekend' }, events, [], now).events,
+          search({ ...everything, free: true }, events, [], now).events,
+        ],
+        layout === 'portrait' ? 2 : 3,
+      )
     : [[], [], []];
   const places = browsing ? findable.filter((h) => h.tile) : [];
   const newHosts = browsing
     ? apiHosts.filter((h) => isNewHost(h, now)).sort((a, b) => Date.parse(b.joined) - Date.parse(a.joined)).slice(0, 4)
     : [];
   const picked = categories.find((c) => c.slug === category);
-  // The chips' full height under the box, first a guess until it's measured; it grows when a category adds a line.
-  const [chips, setChips] = useState(16 + CHIP);
+  // The box's and the chips' full heights, the plain ones until they're measured: both grow with the phone's text size,
+  // and the chips when a category adds a line. In landscape they share one line.
+  const [box, setBox] = useState(SEARCH_BOX);
+  const [chips, setChips] = useState(CHIP);
+  const bar = landscape ? Math.max(box, chips) : box + UNDER_BOX + chips;
   // Whether you're typing, so the chips don't fold then (Fold). Android's Back hides the keyboard without leaving the box.
   const [typing, setTyping] = useState(false);
   useEffect(() => {
@@ -123,10 +138,43 @@ export default function Search() {
     setCategory(undefined);
   };
 
+  // Events and hosts as rows in the page's columns, one alone keeping the whole width.
+  const row = phone ? 20 : space.big;
+  const across = (n: number) => (n > 1 ? { phone: 1, portrait: 2, landscape: 3 }[layout] : 1);
+  // `quiet` drops the label, under a heading that already says it.
+  const eventRows = (list: Event[], quiet = false) => (
+    <Columns width={inner} across={across(list.length)} row={row} ruled>
+      {list.map((e) => (
+        <EventRow key={e.id} event={e} host={hostOf(e.hostId)} now={now} found bare kicker={quiet ? hostOf(e.hostId).name : true} />
+      ))}
+    </Columns>
+  );
+  const hostRows = (list: Host[]) => (
+    <Columns width={inner} across={across(list.length)} row={row}>
+      {list.map((h) => (
+        <HostRow key={h.id} host={h} />
+      ))}
+    </Columns>
+  );
+  // A browsing section; nothing when it's empty. `onMore` adds a See all under it that turns on the matching chip.
+  const section = (title: string, list: Event[], { quiet, onMore }: { quiet?: boolean; onMore?: () => void } = {}) =>
+    list.length > 0 && (
+      <>
+        <Heading title={title} />
+        {eventRows(list, quiet)}
+        {onMore && (
+          <View style={styles.more}>
+            <Chip label="See all" on={false} onPress={onMore} />
+          </View>
+        )}
+      </>
+    );
+  const pickedChip = picked && <Chip label={picked.label} on onPress={() => setCategory(undefined)} />;
+
   return (
     <View style={styles.screen}>
       {/* A glow from the top (owner, 15 Nov 2026: "add accent from top"), fixed behind the page, in the orb's colours. */}
-      <OrbGlow />
+      <View style={[styles.glow, phone ? styles.glowPhone : styles.glowTablet]} />
       <ScrollView
         keyboardShouldPersistTaps="handled" // one tap on a chip works with the keyboard up
         keyboardDismissMode="on-drag"
@@ -135,65 +183,63 @@ export default function Search() {
         onScroll={onTabScroll}
         contentContainerStyle={{
           // Starts under the pinned bar at its full height, so it doesn't move when the chips fold.
-          paddingTop: insets.top + space.small + SEARCH_BOX + chips,
+          paddingTop: insets.top + space.small + bar,
           // Clear of the tab bar, as on Home: under the tabs the bottom safe area includes it (@orbit/mobile/tabs).
           paddingBottom: insets.bottom + space.big,
-          ...sides,
+          paddingLeft: left,
+          paddingRight: margin,
         }}
       >
         {/* A failed read with last results still up: the failure over them, with a way to retry. */}
-        {answer.error && answer.data && <Failed message={answer.error.message} retry={answer.reload} />}
+        {answer.data && failed}
         {browsing ? (
           <View>
             {/* Orbit offers the chat first, its own four questions as your answers (the Orbit speaks take, 19 Nov). */}
-            <OrbitSays
-              title="Not sure yet?"
-              text="Ask me about events, places to play and hosts near you."
-              answers={content.asks.map((ask) => ({ label: ask, onPress: () => askOrbit(ask) }))}
-            />
-            <CenteredHeading title="Explore" script />
-            <ExploreRow onPress={setCategory} />
-            <EventSection title="People’s choice" events={choice} hostOf={hostOf} now={now} />
-            <EventSection title="This weekend" events={weekend} hostOf={hostOf} now={now} onMore={() => setWhen('weekend')} />
+            <View style={styles.bleed}>
+              <OrbitSays
+                ink
+                top={phone ? space.big : 32}
+                title="Not sure yet?"
+                text="Ask me about events, places to play and hosts near you."
+                answers={content.asks.map((ask) => ({ label: ask, onPress: () => askOrbit(ask) }))}
+              />
+            </View>
+            <Heading title="Explore" script />
+            <ExploreRow left={left} right={margin} onPress={setCategory} />
+            {section('People’s choice', choice, { quiet: true })}
+            {section('This weekend', weekend, { onMore: () => setWhen('weekend') })}
             {/* One of Orbit's own ads, before the places to play (owner, 19 Nov 2026: "add one strip in search"). */}
             {/* A link to Search itself goes nowhere from here, so the strip is only read. */}
-            {ad && <OrbitAdStrip ad={{ ...ad, href: ad.href === '/search' ? undefined : ad.href }} width={Math.min(width - 40, STRIP)} style={styles.strip} />}
+            {ad && <OrbitAdStrip ad={{ ...ad, href: ad.href === '/search' ? undefined : ad.href }} width={Math.min(inner, STRIP)} style={styles.strip} />}
             {places.length > 0 && (
               <>
-                <CenteredHeading title="Places to play" />
-                <View style={styles.hosts}>
-                  {places.map((h) => (
-                    <HostRow key={h.id} host={h} />
-                  ))}
-                </View>
+                <Heading title="Places to play" />
+                {hostRows(places)}
               </>
             )}
-            <EventSection title="Free" events={freeOnes} hostOf={hostOf} now={now} onMore={() => setFree(true)} />
+            {section('Free', freeOnes, { onMore: () => setFree(true) })}
             {newHosts.length > 0 && (
               <>
-                <CenteredHeading title="New on Orbit" />
-                <View style={styles.hosts}>
-                  {newHosts.map((h) => (
-                    <HostRow key={h.id} host={h} />
-                  ))}
-                </View>
+                <Heading title="New on Orbit" />
+                {hostRows(newHosts)}
               </>
             )}
-            {answer.data ? <CenteredHeading title="Coming up" /> : pending}
-            {found.events.map((e) => (
-              <EventRow key={e.id} event={e} host={hostOf(e.hostId)} now={now} found />
-            ))}
+            {answer.data ? <Heading title="Coming up" /> : pending}
+            {eventRows(found.events)}
           </View>
         ) : !answer.data ? (
           pending
         ) : nothing ? (
           // Orbit says so, as in the chat, 40 under the bar as a section; what you typed can go to the chat as it is.
-          <OrbitSays
-            top={40}
-            title="Nothing here yet"
-            text={q0 ? `Nothing for “${q0}” on Orbit yet. Try a shorter word or another category.` : 'Try another day, or another category.'}
-            answers={[{ label: 'See all events', onPress: seeAll }, ...(q0 ? [{ label: 'Ask Orbit', onPress: () => askOrbit(q0) }] : [])]}
-          />
+          <View style={styles.bleed}>
+            <OrbitSays
+              ink
+              top={40}
+              title="Nothing here yet"
+              text={q0 ? `Nothing for “${q0}” on Orbit yet. Try a shorter word or another category.` : 'Try another day, or another category.'}
+              answers={[{ label: 'See all events', onPress: seeAll }, ...(q0 ? [{ label: 'Ask Orbit', onPress: () => askOrbit(q0) }] : [])]}
+            />
+          </View>
         ) : (
           // What was found (owner, 19 Nov 2026: picked "Left summary" from the section takes): the count on the left with
           // Clear on the right, which turns every filter off; then Hosts (or Places to play, for a category alone) and
@@ -207,60 +253,57 @@ export default function Search() {
               </Text>
               <Pressable onPress={seeAll} accessibilityRole="button" accessibilityLabel="Clear the search" hitSlop={6}>
                 <Glass style={styles.chip} tint={DARK_TINT}>
-                  <Text style={styles.chipText}>Clear</Text>
+                  <Text style={styles.clearText}>Clear</Text>
                 </Glass>
               </Pressable>
             </View>
             {found.hosts.length > 0 ? (
               <>
                 <FoundHeading title={q0 ? 'Hosts' : 'Places to play'} count={found.hosts.length} />
-                <View style={styles.hosts}>
-                  {found.hosts.map((h) => (
-                    <HostRow key={h.id} host={h} />
-                  ))}
-                </View>
+                {hostRows(found.hosts)}
                 {found.events.length > 0 && <FoundHeading title="Events" count={found.events.length} />}
               </>
             ) : (
               <View style={styles.rowsTop} />
             )}
-            {found.events.map((e) => (
-              <EventRow key={e.id} event={e} host={hostOf(e.hostId)} now={now} found />
-            ))}
+            {eventRows(found.events)}
           </View>
         )}
       </ScrollView>
       {/* Over the page, so it can reach up behind the clock. */}
-      <View style={[styles.bar, { paddingTop: insets.top + space.small }, sides]}>
+      <View style={[styles.bar, landscape && styles.barLine, { paddingTop: insets.top + space.small, paddingLeft: left, paddingRight: margin }]}>
         {/* Nothing behind the box and chips: they're on their own dark glass (owner, 19 Nov 2026: "as cards are added,
             remove the header bg in both home and search"; glass faded in behind them once the page scrolled). */}
         {/* Glass like every control, so the glow shows through (owner: "search box bg is odd. blend everything and
             fix"), dark like the tab bar's since 19 Nov 2026. Nothing is behind it (owner: "the page can be dragged so
             remove the bg of search box"). */}
-        <SearchBox
-          style={styles.field}
-          tint={DARK_TINT}
-          onFocus={() => setTyping(true)}
-          onBlur={() => setTyping(false)}
-          value={q}
-          onChangeText={setQ}
-          placeholder="Events, hosts, areas or categories"
-          accessibilityLabel="Search events, hosts, areas or categories"
-          autoCapitalize="none"
-          maxLength={MAX_QUERY}
-        />
+        <View style={landscape && styles.boxLine} onLayout={(e) => setBox(e.nativeEvent.layout.height)}>
+          <SearchBox
+            tint={DARK_TINT}
+            onFocus={() => setTyping(true)}
+            onBlur={() => setTyping(false)}
+            value={q}
+            onChangeText={setQ}
+            placeholder="Events, hosts, areas or categories"
+            accessibilityLabel="Search events, hosts, areas or categories"
+            autoCapitalize="none"
+            maxLength={MAX_QUERY}
+          />
+        </View>
         {/* Pinned under the box, 16 below it (owner, 15 Nov 2026: "move the chips below the search with proper
             padding", after "move the chips from their to page" while the box still had a backdrop). Centred ("make
             the chips center"). One line, always (owner: "free is going to next line"): the When capsule's words shrink to
-            fit before anything wraps. */}
-        <Fold hold={typing || !!category} onHeight={setChips}>
+            fit before anything wraps. In landscape they're at the right of the box's line (owner, 24 Dec 2026), the
+            picked category before them, so the bar stays one line. */}
+        <Fold hold={typing || !!category} gap={landscape ? 0 : UNDER_BOX} onHeight={setChips}>
           <View style={styles.chips}>
+            {landscape && pickedChip}
             <WhenCapsule when={when} onPick={setWhen} />
             {/* Free: its own capsule, the tab bar's lighter pill inside it when on, so it never changes width. */}
-            <Pressable onPress={() => setFree(!free)} accessibilityRole="button" accessibilityState={{ selected: free }}>
+            <Pressable onPress={() => setFree(!free)} accessibilityRole="button" accessibilityState={{ selected: free }} hitSlop={2}>
               <Glass tint={DARK_TINT} style={styles.capsule}>
-                <View style={[styles.segment, styles.freeIn, free && styles.on]}>
-                  <Text style={styles.chipText} numberOfLines={1}>Free</Text>
+                <View style={[styles.segment, styles.freeIn, !phone && styles.wide, free && styles.on]}>
+                  <Text style={styles.chipText} numberOfLines={1} maxFontSizeMultiplier={CHIP_TEXT}>Free</Text>
                 </View>
               </Glass>
             </Pressable>
@@ -268,74 +311,40 @@ export default function Search() {
           {/* The category picked from the cards below, dotted, on a centred line of its own under the four (owner:
               "when any type is selected, free is going to next line instead the should be in line two"); tapping it
               goes back to all of them. */}
-          {picked && (
-            <View style={[styles.chips, styles.pickedRow]}>
-              <Chip label={picked.label} on onPress={() => setCategory(undefined)} />
-            </View>
-          )}
+          {!landscape && pickedChip && <View style={[styles.chips, styles.pickedRow]}>{pickedChip}</View>}
         </Fold>
       </View>
     </View>
   );
 }
 
-// A centred section heading (owner, 15 Nov 2026: "move the explore center", "even coming up too"; side lines tried,
-// then "remove side lines").
+// A browsing section's heading, centred on the phone (owner, 15 Nov 2026: "move the explore center", "even coming up
+// too"; side lines tried, then "remove side lines"), at the left over a tablet's columns (24 Dec); Explore's is always
+// centred.
 // `script` sets it in Sacramento, for Explore (owner, 15 Nov 2026: "for explore title use handelson three font", then
 // "use Sacramento").
 // Sacramento comes in one thin weight and iOS won't thicken a custom font, so the script is made bolder by hand
 // ("increase the boldness of explore"): a second copy 0.8pt lower, each with a crisp shadow 0.8pt right, fills the
 // strokes out on all four corners.
-function CenteredHeading({ title, script = false }: { title: string; script?: boolean }) {
+function Heading({ title, script = false }: { title: string; script?: boolean }) {
+  const { layout } = useLayout();
+  const tablet = layout !== 'phone';
+  const top = layout === 'landscape' && styles.closer;
   if (!script) {
     return (
-      <Text style={styles.centered} accessibilityRole="header">
+      <Text style={[styles.heading, tablet && styles.leftHeading, top]} accessibilityRole="header">
         {title}
       </Text>
     );
   }
   return (
-    <View style={[styles.centered, styles.scriptBox]}>
-      <Text style={styles.script} accessibilityRole="header">
+    <View style={[styles.heading, styles.scriptBox, top]}>
+      <Text style={[styles.script, tablet && styles.bigScript]} accessibilityRole="header">
         {title}
       </Text>
-      <Text style={[styles.script, styles.scriptCopy]} accessible={false} importantForAccessibility="no">
+      <Text style={[styles.script, tablet && styles.bigScript, styles.scriptCopy]} accessible={false} importantForAccessibility="no">
         {title}
       </Text>
-    </View>
-  );
-}
-
-// A browsing section of event rows under a centred heading; nothing when it's empty. `onMore` adds a See all under it
-// that turns on the matching chip.
-function EventSection({ title, events: list, hostOf, now, onMore }: { title: string; events: Event[]; hostOf: (id: string) => Host; now: number; onMore?: () => void }) {
-  if (list.length === 0) return null;
-  return (
-    <>
-      <CenteredHeading title={title} />
-      {list.map((e) => (
-        <EventRow key={e.id} event={e} host={hostOf(e.hostId)} now={now} found />
-      ))}
-      {onMore && (
-        <View style={styles.more}>
-          <Chip label="See all" on={false} onPress={onMore} />
-        </View>
-      )}
-    </>
-  );
-}
-
-// Search's top glow in the orb's own colours (owner, 19 Nov 2026: "Both", the Orbit speaks take), in place of flat
-// Sage: the chat's colour disc (assets/orb-field.png) centred on the screen's top edge, faded into the ground by GLOW.
-// Fixed behind the page, never on text.
-const GLOW = 320;
-function OrbGlow() {
-  const { width } = useWindowDimensions();
-  const size = width * 1.6;
-  return (
-    <View style={styles.glow}>
-      <Image source={require('../../../assets/orb-field.png')} style={[styles.orbField, { width: size, height: size, left: (width - size) / 2, top: -size / 2 }]} />
-      <View style={[StyleSheet.absoluteFill, styles.orbFade]} />
     </View>
   );
 }
@@ -347,7 +356,7 @@ function OrbGlow() {
 // (down to three quarters) rather than letting Free wrap.
 function WhenCapsule({ when, onPick }: { when?: When; onPick: (w?: When) => void }) {
   const { width } = useWindowDimensions();
-  const pad = width >= 380 ? 12 : 8;
+  const pad = width >= 600 ? 14 : width >= 380 ? 12 : 8;
   const [frames, setFrames] = useState<Partial<Record<When, { x: number; width: number }>>>({});
   const [left] = useState(() => new Animated.Value(0));
   const [wide] = useState(() => new Animated.Value(0));
@@ -380,8 +389,9 @@ function WhenCapsule({ when, onPick }: { when?: When; onPick: (w?: When) => void
           onPress={() => onPick(when === w.id ? undefined : w.id)}
           accessibilityRole="button"
           accessibilityState={{ selected: when === w.id }}
+          hitSlop={{ top: 6, bottom: 6 }}
           style={[styles.segment, styles.shrink, { paddingHorizontal: pad }]}>
-          <Text style={styles.chipText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+          <Text style={styles.chipText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={CHIP_TEXT}>
             {w.label}
           </Text>
         </Pressable>
@@ -394,8 +404,9 @@ function WhenCapsule({ when, onPick }: { when?: When; onPick: (w?: When) => void
 // take), unless `hold`: while you type (the tab bar hides under the keyboard, so nothing would bring them back) or while
 // a category is picked (its chip is how you clear it). They stay mounted and this wrapper clips them to nothing, so the
 // bar's LayoutAnimation moves a frame instead of fading glass in and out, and the capsule's pill keeps its place.
-// `onHeight` is their full height, folded or not, for the page under them. Only this re-renders when the bar changes.
-function Fold({ hold, onHeight, children }: { hold: boolean; onHeight: (height: number) => void; children: ReactNode }) {
+// `gap` is above them, folding too. `onHeight` is their full height without it, folded or not, for the page under them.
+// Only this re-renders when the bar changes.
+function Fold({ hold, gap, onHeight, children }: { hold: boolean; gap: number; onHeight: (height: number) => void; children: ReactNode }) {
   const folded = useTabBarSmall() && !hold;
   return (
     <View
@@ -403,7 +414,7 @@ function Fold({ hold, onHeight, children }: { hold: boolean; onHeight: (height: 
       style={[styles.fold, folded && styles.folded]}
       accessibilityElementsHidden={folded}
       importantForAccessibility={folded ? 'no-hide-descendants' : 'auto'}>
-      <View style={styles.fold} onLayout={(e) => onHeight(e.nativeEvent.layout.height)}>
+      <View style={[styles.fold, { marginTop: gap }]} onLayout={(e) => onHeight(e.nativeEvent.layout.height)}>
         {children}
       </View>
     </View>
@@ -411,13 +422,13 @@ function Fold({ hold, onHeight, children }: { hold: boolean; onHeight: (height: 
 }
 
 // A filter: the tab bar's dark glass like Search's other controls, the accent on a dot when it's picked, never on the
-// text (as the location screen's chips). See all under a section, and the picked category.
+// text (as the location screen's chips). 32 tall, 44 to the finger. See all under a section, and the picked category.
 function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} hitSlop={6}>
       <Glass style={styles.chip} tint={DARK_TINT}>
         {on && <View style={styles.dot} />}
-        <Text style={styles.chipText}>{label}</Text>
+        <Text style={styles.chipText} numberOfLines={1} maxFontSizeMultiplier={CHIP_TEXT}>{label}</Text>
       </Glass>
     </Pressable>
   );
@@ -433,16 +444,18 @@ function FoundHeading({ title, count }: { title: string; count: number }) {
   );
 }
 
+const glow = (wide: number) =>
+  `radial-gradient(ellipse ${wide}% 100% at 50% 0%, ${alpha(palette.iris, 0.32)} 0%, ${alpha(palette.indigo, 0.14)} 50%, ${alpha(palette.charcoal, 0)} 100%)`;
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.ground },
-  grow: { flex: 1, minWidth: 0 },
   // Pinned over the page; only the box and chips take touches, so the page under the gaps stays tappable.
   bar: { position: 'absolute', top: 0, left: 0, right: 0, pointerEvents: 'box-none' },
-  field: { marginHorizontal: 20 },
-  // 16 down from the box (owner: "no gap after search box").
+  barLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.big },
+  boxLine: { flexShrink: 1, width: BOX },
   fold: { pointerEvents: 'box-none' },
   folded: { height: 0, overflow: 'hidden' },
-  chips: { marginTop: 16, marginHorizontal: 20, flexDirection: 'row', justifyContent: 'center', gap: space.small, pointerEvents: 'box-none' },
+  chips: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.small, pointerEvents: 'box-none' },
   pickedRow: { marginTop: space.small },
   // The tab bar's shape: a capsule with 4 round its pill.
   capsule: { height: CHIP, padding: 4, borderCurve: 'continuous', borderRadius: CHIP / 2, flexDirection: 'row' },
@@ -451,20 +464,21 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   // A hairline always, clear when off, so turning Free on doesn't change its width.
   freeIn: { paddingHorizontal: 10, borderCurve: 'continuous', borderRadius: CHIP / 2 - 4, borderWidth: StyleSheet.hairlineWidth, borderColor: 'transparent' },
+  wide: { paddingHorizontal: 14 },
   on: { backgroundColor: stoneAt(0.14), borderColor: stoneAt(0.24) },
-  glow: { position: 'absolute', top: 0, left: 0, right: 0, height: GLOW, overflow: 'hidden', pointerEvents: 'none' },
-  orbField: { position: 'absolute', opacity: 0.45 },
-  orbFade: { backgroundImage: `linear-gradient(180deg, ${groundAt(0)} 0%, ${groundAt(0.6)} 45%, ${groundAt(1)} 100%)` },
-  // The small button's size, so the four fit on one line on a 390pt phone.
-  chip: { height: 32, paddingHorizontal: 12, borderCurve: 'continuous', borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  // The orb's Iris and Indigo from the middle of the top edge, gone by its foot (owner, 24 Dec 2026).
+  glow: { position: 'absolute', top: 0, left: 0, right: 0, pointerEvents: 'none' },
+  glowPhone: { height: 320, backgroundImage: glow(75) },
+  glowTablet: { height: 360, backgroundImage: glow(60) },
+  chip: { minHeight: 32, paddingHorizontal: 14, borderCurve: 'continuous', borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
   chipText: { fontFamily: font.label, fontSize: 13, color: color.text }, // font.label (words), as the tab bar's labels
+  clearText: { fontFamily: font.title, fontSize: 13, color: color.text },
   dot: { width: 6, height: 6, borderCurve: 'continuous', borderRadius: 3, backgroundColor: color.accent },
 
-  hosts: { marginHorizontal: 20, gap: 20 }, // as Home's rows
-  strip: { alignSelf: 'center' },
-  more: { alignItems: 'center' },
-  // 40 above each section and 24 under its heading (owner: "add space after explore and coming up and sections gap
-  // also add").
+  bleed: { marginHorizontal: -20 }, // round a shared part that keeps the phone's 20 margins itself
+  failed: { marginTop: space.big },
+  strip: { marginHorizontal: 0, alignSelf: 'center' },
+  more: { marginTop: 20, alignItems: 'center' },
   // Sacramento is thin and small for its size, so it runs larger.
   // No lineHeight: Sacramento's tall capitals reach the font's full ascent, and anything under its natural line height
   // (about 1.46 times the size) clips the top of the E.
@@ -480,13 +494,17 @@ const styles = StyleSheet.create({
   // Closer to its cards than a heading to its rows: the script's own line leaves room under it.
   scriptBox: { marginBottom: 12 },
   scriptCopy: { position: 'absolute', top: 0.8, left: 0, right: 0 },
-  centered: { marginTop: 40, marginBottom: space.big, marginHorizontal: 20, fontFamily: font.headline, fontSize: 18, color: color.text, textAlign: 'center' },
-  summary: { marginTop: space.big, marginHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  bigScript: { fontSize: 48 },
+  // 40 above each section and 24 under its heading (owner: "add space after explore and coming up and sections gap
+  // also add"); on a tablet 16 under it, and in landscape 28 above.
+  heading: { marginTop: 40, marginBottom: space.big, fontFamily: font.headline, fontSize: 20, lineHeight: 26, color: color.text, textAlign: 'center' },
+  leftHeading: { marginBottom: 16, textAlign: 'left' },
+  closer: { marginTop: 28 },
+  summary: { marginTop: space.big, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   summaryText: { flexShrink: 1, fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
   num: { ...figures }, // the count, not what was typed
-  foundHeading: { marginTop: 32, marginBottom: 16, marginHorizontal: 20, flexDirection: 'row', alignItems: 'baseline', gap: space.small },
-  foundTitle: { fontFamily: font.headline, fontSize: 18, color: color.text },
+  foundHeading: { marginTop: 32, marginBottom: 16, flexDirection: 'row', alignItems: 'baseline', gap: space.small },
+  foundTitle: { fontFamily: font.headline, fontSize: 20, lineHeight: 26, color: color.text },
   foundCount: { ...figures, fontSize: 14, color: color.secondary },
   rowsTop: { height: space.big },
-
 });

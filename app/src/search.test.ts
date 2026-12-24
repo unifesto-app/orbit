@@ -73,6 +73,9 @@ test('opening sections take the first three of each list not shown in one above'
   const xs = (...ids: string[]) => ids.map((id) => ({ id }));
   const out = firstUnseen([xs('a', 'b'), xs('a', 'c', 'd', 'e', 'f'), xs('b', 'c', 'g')]);
   assert.deepEqual(out.map((l) => l.map((x) => x.id)), [['a', 'b'], ['c', 'd', 'e'], ['g']]);
+  // Two each on a portrait tablet; what one leaves out, a later list can still show.
+  const two = firstUnseen([xs('a', 'b', 'c'), xs('a', 'c', 'd', 'e')], 2);
+  assert.deepEqual(two.map((l) => l.map((x) => x.id)), [['a', 'b'], ['c', 'd']]);
 });
 
 test('this weekend is Saturday and Sunday in India time, or what is left of it', () => {
