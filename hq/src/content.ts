@@ -117,6 +117,40 @@ export const changed = <T>(toValue: (rows: T[]) => unknown, rows: readonly Row<T
 /** The body of a save: the whole list and the `at` it was read with (after a refusal, still that one). */
 export const saveBody = <T>(toValue: (rows: T[]) => unknown, rows: readonly Row<T>[], at: string | null) => ({ value: toValue(rows.map((r) => r.v)), at });
 
+/** A refused save offers Reload only when someone saved the list since: anything else, Reload would only throw away
+ * what's typed. */
+export const reloads = (error: string) => error === 'changed';
+
+// What Galaxy's `required` boxes stop before a save: the first empty field, named by its row ("Ad 1: add a title"),
+// so the API's schema words never show for a box left empty.
+const first = <T>(rows: readonly T[], noun: string, check: (v: T) => string | null) => {
+  for (const [i, v] of rows.entries()) {
+    const p = check(v);
+    if (p) return `${noun} ${i + 1}: ${p}`;
+  }
+  return null;
+};
+const empty = (v: string | undefined) => !v?.trim();
+export const PROBLEM = {
+  featured: (rows: readonly Slide[]) =>
+    first(rows, 'Slide', (s) =>
+      s.kind === 'pick' ? (empty(s.href) ? 'add its link' : null) : !s.image ? 'upload a 4:3 image' : empty(s.label) ? 'add a label' : null,
+    ),
+  promoted: (rows: readonly Promotion[]) => first(rows, 'Event', (p) => (empty(p.href) ? 'add its link' : null)),
+  ads: (rows: readonly Ad[]) =>
+    first(rows, 'Ad', (a) =>
+      empty(a.title)
+        ? 'add a title'
+        : !a.image && empty(a.kicker)
+          ? 'add a kicker'
+          : !a.image && empty(a.line)
+            ? 'add a line'
+            : a.places.length === 0
+              ? 'show it somewhere'
+              : null,
+    ),
+};
+
 // ---------- Rows ----------
 
 type Timed = { starts?: string; ends?: string };

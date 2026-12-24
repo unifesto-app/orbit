@@ -3,7 +3,7 @@
 // 4:3 picture) or Orbit's own image slide (a 4:3 upload, its label, an optional button and where it opens).
 import { SLIDE_KINDS, type Slide } from '@orbit/contract';
 
-import { BLANK, MAX, slideRow, VALUE } from '../../../../content';
+import { BLANK, MAX, PROBLEM, slideRow, VALUE } from '../../../../content';
 import { ImageBox, ListEditor, Tile, TimeLines } from '../../../../contentEditor';
 import { Chips, TextLine } from '../../../../edit';
 import { ListRow } from '../../../../lines';
@@ -23,6 +23,7 @@ export default function FeaturedScreen() {
         max={MAX.featured}
         blank={BLANK.featured}
         toValue={VALUE.featured}
+        problem={PROBLEM.featured}
         row={(sl) => {
           const r = slideRow(sl, Date.now());
           return <ListRow lead={<Tile image={sl.kind === 'image' ? sl.image : undefined} fill={sl.kind === 'image' ? sl.edge : undefined} />} title={r.title} sub={r.sub} chevron />;

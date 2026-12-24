@@ -7,7 +7,7 @@ import { font } from '@orbit/mobile/theme';
 import { palette } from '@orbit/tokens';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { adRow, BLANK, MAX, togglePlace, VALUE } from '../../../../content';
+import { adRow, BLANK, MAX, PROBLEM, togglePlace, VALUE } from '../../../../content';
 import { flush, ImageBox, ListEditor, Tile, TimeLines } from '../../../../contentEditor';
 import { Chips, TextLine, TickLine } from '../../../../edit';
 import { Group, ListRow } from '../../../../lines';
@@ -29,6 +29,7 @@ export default function AdsScreen() {
         max={MAX.ads}
         blank={BLANK.ads}
         toValue={VALUE.ads}
+        problem={PROBLEM.ads}
         row={(a) => {
           const r = adRow(a, Date.now());
           return <ListRow lead={<Tile image={a.image} fill={FILL[a.colour]} />} title={r.title} sub={r.sub} chevron />;
