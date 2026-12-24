@@ -78,6 +78,11 @@ export const BUILT: ReadonlySet<string> = new Set([
   '/careers/new', // HQ42b
   '/support', // HQ36a
   '/support/[id]', // HQ36a
+  '/teams', // HQ44
+  '/venues', // HQ44
+  '/money/failed-webhooks', // HQ44
+  '/analytics', // HQ44
+  '/website', // HQ44
   '/requests', // HQ37
   '/requests/[id]', // HQ37
   '/hosts', // HQ37
