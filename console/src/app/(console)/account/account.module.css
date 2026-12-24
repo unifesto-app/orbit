@@ -192,7 +192,8 @@
   color: var(--orbit-text-2);
 }
 
-.confirm[aria-disabled="true"] {
+/* Off (blocked) or busy: every pill in the section and Keep my account. */
+.delete [aria-disabled="true"] {
   opacity: 0.4;
   cursor: default;
 }
@@ -217,6 +218,12 @@
 }
 
 .aside .danger:hover {
+  color: var(--orbit-love);
+}
+
+/* Yes, delete it. */
+.step .danger,
+.step .danger:hover {
   color: var(--orbit-love);
 }
 

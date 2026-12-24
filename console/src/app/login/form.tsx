@@ -16,7 +16,27 @@ import styles from "./login.module.css";
 
 type Step = { at: "start" } | Next | Question;
 
-const none = () => () => {};
+// After Delete account (Account's delete.tsx): the day it goes, said till they send a code, as the site's sign-in. A
+// small store, so sending clears the line at once; storage a browser blocks reads as nothing.
+const heard = new Set<() => void>();
+const deletedStore = {
+  on: (f: () => void) => (heard.add(f), () => void heard.delete(f)),
+  get: () => {
+    try {
+      return sessionStorage.getItem(DELETED_KEY);
+    } catch {
+      return null;
+    }
+  },
+  forget: () => {
+    try {
+      sessionStorage.removeItem(DELETED_KEY);
+    } catch {
+      // nothing held
+    }
+    heard.forEach((f) => f());
+  },
+};
 const WWW = "https://heyorbit.in"; // Orbit's terms and privacy pages, as the app links them
 
 // "+91 98765 43210", and where a code went, as the app says it (app/src/signin.ts).
@@ -27,9 +47,7 @@ const today = (now: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asi
 
 export function LoginForm({ turnstile }: { turnstile?: string }) {
   const check = useTurnstile(turnstile);
-  // After Delete account (Account's delete.tsx): the day it goes, till they send a code (none while the server renders),
-  // as the site's sign-in.
-  const deleted = useSyncExternalStore(none, () => sessionStorage.getItem(DELETED_KEY), () => null);
+  const deleted = useSyncExternalStore(deletedStore.on, deletedStore.get, () => null); // none while the server renders
   return (
     <>
       {deleted && (
@@ -95,7 +113,7 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
     });
 
   const send = (to: string, signup?: string) => {
-    sessionStorage.removeItem(DELETED_KEY); // said once
+    deletedStore.forget(); // said once
     run(async () => sendCode(to, signup, await take()));
   };
   const alert = <Alert error={error} />;

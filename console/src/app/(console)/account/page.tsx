@@ -63,7 +63,8 @@ async function Body() {
       deletion={del.ok ? del.data : null}
       day={day}
       fresh={sec.ok && sec.data.fresh}
-      ways={{ phone: sec.ok ? sec.data.phone : null, email: sec.ok ? sec.data.email : null }}
+      held={sec.ok && !!sec.data.heldUntil}
+      ways={sec.ok ? { phone: sec.data.phone, email: sec.data.email } : null}
       turnstile={process.env.TURNSTILE_SITE_KEY}
       main={
         <>

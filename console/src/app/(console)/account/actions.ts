@@ -1,8 +1,9 @@
 "use server";
 
-import { FreshCheck, type Security } from "@orbit/contract";
+import type { Security } from "@orbit/contract";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
+import { freshBody, isVia } from "../../../account";
 import { call } from "../../../api";
 import { isUuid } from "../../../home";
 import { forget } from "../../../session";
@@ -26,11 +27,10 @@ export async function leaveHost(host: unknown): Promise<Said> {
 // It then ends every session, this one too, and deletes the account 30 days on unless they sign in and keep it.
 export type Answer = { ok: true; wait?: number; dueAt?: string } | { ok: false; message: string; code?: string };
 const TRY = "Couldn't do that. Try again.";
-const via = (v: unknown): v is "phone" | "email" => v === "phone" || v === "email";
 
 // A code to the account's own number or email. Where it goes is read here from the account, never from the page.
 export async function sendFreshCode(v: unknown, turnstile: unknown): Promise<Answer> {
-  if (!via(v)) return { ok: false, message: TRY };
+  if (!isVia(v)) return { ok: false, message: TRY };
   const s = await call<Security>("GET", "/me/security");
   if (!s.ok) return { ok: false, message: TRY };
   const to = v === "phone" ? s.data.phone : s.data.email;
@@ -41,9 +41,9 @@ export async function sendFreshCode(v: unknown, turnstile: unknown): Promise<Ans
 
 // "Confirm it's you": the code that went to that number or email.
 export async function confirmFresh(v: unknown, code: unknown): Promise<Answer> {
-  const b = FreshCheck.safeParse({ via: v, code });
-  if (!b.success || !via(v)) return { ok: false, message: "Enter the 6-digit code." };
-  const r = await call("POST", "/me/fresh", b.data);
+  const b = freshBody(v, code);
+  if (!b) return { ok: false, message: "Enter the 6-digit code." };
+  const r = await call("POST", "/me/fresh", b);
   return r.ok ? { ok: true } : { ok: false, message: r.error.message, code: r.error.error };
 }
 
@@ -59,10 +59,10 @@ export async function deleteAccount(): Promise<Answer> {
   return { ok: true, dueAt: r.data.dueAt };
 }
 
-// Keep my account, while it's set to be deleted.
+// Keep my account, while it's set to be deleted. The page reads again either way: refused as not pending means another
+// tab kept it already.
 export async function keepAccount(): Promise<Answer> {
   const r = await call("POST", "/me/deletion/keep");
-  if (!r.ok) return { ok: false, message: r.error.message };
   revalidatePath("/account");
-  return { ok: true };
+  return r.ok ? { ok: true } : { ok: false, message: r.error.message };
 }

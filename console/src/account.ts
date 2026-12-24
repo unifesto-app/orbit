@@ -1,6 +1,6 @@
 // Console Account's words (WEB23, plan F42 B46; docs/context/web23-console-inbox-account.md, boards Account.dc.html,
 // AccountDelete.dc.html): worked out here so they can be tested without a browser. The page reads; these only shape.
-import type { Security, Team } from "@orbit/contract";
+import { FreshCheck, type Security, type Team } from "@orbit/contract";
 import { count } from "./home.ts";
 import { seatOf } from "./nav.ts";
 
@@ -71,11 +71,16 @@ export const sentTo = (via: Via, w: Ways) => (via === "phone" ? `On WhatsApp to 
 // The step after Confirm it's you: a sign-in under 10 minutes old is fresh already, so the code is skipped, never the
 // question, which always comes last. `null`: no way to send a code.
 export type Step = { at: "list" } | { at: "code"; via: Via } | { at: "ask" };
-export const afterConfirm = (fresh: boolean, w: Ways): Step | null => {
+export const afterConfirm = (fresh: boolean, w: Ways, held = false): Step | null => {
   if (fresh) return { at: "ask" };
-  const via = codeVia(w);
+  const via = codeVia(w, held);
   return via ? { at: "code", via } : null;
 };
+// No way to send a code here: held with no email (the other ways in are the app's), or no number or email at all.
+export const noCodeLine = (held: boolean) =>
+  held
+    ? "You signed in with your number on a new phone. To delete your account this week, confirm it's you in the Orbit app."
+    : "This account has no number or email for a code. Delete it from the Orbit app, under Account.";
 // A refused delete: the 10 minutes ran out (back to the code), held (the code to the email), or anything else (the page
 // reads again and shows what changed: blocked, already pending).
 export const afterRefused = (error: string | undefined, w: Ways): Step | "reload" | null => {
@@ -86,6 +91,15 @@ export const afterRefused = (error: string | undefined, w: Ways): Step | "reload
   }
   return "reload";
 };
+// The actions' input checks (account/actions.ts): where a code goes, and the code sent back. Only the account's own
+// number or email; the page never names an address.
+export const isVia = (v: unknown): v is Via => v === "phone" || v === "email";
+export const freshBody = (v: unknown, code: unknown) => {
+  if (!isVia(v)) return null;
+  const b = FreshCheck.safeParse({ via: v, code });
+  return b.success ? b.data : null;
+};
+
 // Shown once on sign-in after a delete (the page keeps the day in sessionStorage, login/form.tsx).
 export const DELETED_KEY = "orbit.deletedOn";
 export const deletedLine = (day: string) => `Your account is set to be deleted on ${day}. Sign in before then to keep it.`;
