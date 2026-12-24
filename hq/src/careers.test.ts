@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { type ApplicationAdmin, Opening, type CareersStats, type OpeningAdmin } from '@orbit/contract';
 
+import { nextPage } from './lists.ts';
 import {
   afterDelete,
   afterOpening,
@@ -163,9 +164,12 @@ test('held: a status, a delete and a save patch the list, the opening and its co
   assert.equal(h.apps!.total, 1);
   assert.equal(h.opening!.applications, 2);
   assert.equal(h.opening!.fresh, 0);
-  const saved = afterSave(o, { ...o, title: ' New title ', pay: undefined } as never, '2026-12-23T05:00:00.000Z');
+  const withPay = opening({ pay: '₹1' });
+  const body = openingBody({ ...draftOf(withPay), title: ' New title ', pay: '' });
+  assert.ok('body' in body);
+  const saved = afterSave(withPay, body.body, '2026-12-23T05:00:00.000Z');
   assert.equal(saved.title, 'New title');
-  assert.ok(!('pay' in saved && saved.pay !== undefined));
+  assert.ok(!('pay' in saved)); // a cleared pay is gone, not kept from before
   h = { ...h, ...afterOpening(h, saved) };
   assert.equal(h.list![0]!.title, 'New title');
   assert.equal(h.opening!.updatedAt, '2026-12-23T05:00:00.000Z');
@@ -177,4 +181,24 @@ test('held: a status, a delete and a save patch the list, the opening and its co
   assert.deepEqual(h.list!.map((x) => x.id), ['o3', 'o2']);
   assert.equal(h.opening, null);
   assert.equal(h.apps, null);
+});
+
+test('a delete with pages still to read steps back a page, so More reads the row that moved up', () => {
+  const rows = (from: number, n: number) => Array.from({ length: n }, (_, i) => app(`a${from + i}`));
+  const p1 = withPage({ list: null, opening: null, apps: null }, 'o1', { items: rows(0, 50), total: 120, page: 1, pageSize: 50 });
+  const p2 = withPage({ list: null, opening: null, apps: p1 }, 'o1', { items: rows(50, 50), total: 120, page: 2, pageSize: 50 });
+  let h: Held = { list: null, opening: opening({ applications: 120 }), apps: p2 };
+  h = { ...h, ...afterDelete(h, 'a3') };
+  assert.equal(h.apps!.page, 1);
+  assert.equal(nextPage(h.apps), 2);
+  // On the API a3 is gone, so page 2 is now a51..a100: the repeats drop and a100, which moved up, arrives.
+  const again = withPage(h, 'o1', { items: rows(51, 50), total: 119, page: 2, pageSize: 50 });
+  assert.equal(again.items.length, 100);
+  assert.equal(again.items.at(-1)!.id, 'a100');
+  const more = withPage({ ...h, apps: again }, 'o1', { items: rows(101, 19), total: 119, page: 3, pageSize: 50 });
+  assert.equal(more.items.length, 119);
+  assert.equal(new Set(more.items.map((x) => x.id)).size, 119);
+  // Every row read: the page stays.
+  const all = withPage({ list: null, opening: null, apps: null }, 'o1', { items: rows(0, 3), total: 3, page: 1, pageSize: 50 });
+  assert.equal(afterDelete({ list: null, opening: null, apps: all }, 'a1').apps!.page, 1);
 });

@@ -8,7 +8,7 @@ import { Header, layout, Section, styles as ui } from '@orbit/mobile/parts';
 import { color, font, space } from '@orbit/mobile/theme';
 import { functional } from '@orbit/tokens';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -35,11 +35,21 @@ function Body() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const h = useSyncExternalStore(careers.listen, careers.get);
-  const a = h.apps?.items.find((x) => x.id === id) ?? null;
+  const found = h.apps?.items.find((x) => x.id === id) ?? null;
+  const last = useRef(found);
+  if (found) last.current = found;
+  const a = found ?? last.current; // the last one shown, so a delete's pop doesn't flash "isn't here"
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState<'status' | 'delete' | 'resume' | null>(null);
   const [asking, setAsking] = useState<'status' | 'delete' | null>(null);
   const flying = useRef(false);
+  const live = useRef(true); // false once left (a swipe or Android Back mid-delete): then the answer doesn't navigate
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
 
   if (!a)
     return (
@@ -71,8 +81,8 @@ function Body() {
     const done = await run('delete', () => api.authed<null>('DELETE', `/galaxy/applications/${encodeURIComponent(a.id)}`));
     if (!done) return;
     setAsking(null);
-    back();
-    careers.set(afterDelete(careers.get(), a.id)); // after leaving: this screen would draw "isn't here" first
+    if (live.current) back();
+    careers.set(afterDelete(careers.get(), a.id));
   };
   const resume = () => void run('resume', () => openFile(resumePath(a.id), resumeName(a.name)));
 

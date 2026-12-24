@@ -56,13 +56,23 @@ function Body() {
   const id = typeof param === 'string' && param ? param : null; // null: a new opening
   const ok = id === null || isUuid(id);
   const h = useSyncExternalStore(careers.listen, careers.get);
-  const held = id && h.opening?.id === id ? h.opening : null;
+  const found = id && h.opening?.id === id ? h.opening : null;
+  const last = useRef(found);
+  if (found) last.current = found;
+  const held = found ?? (id ? last.current : null); // the last one shown, so a delete's pop doesn't flash Loading
   const [draft, setDraft] = useState<Draft | null>(id ? (held ? draftOf(held) : null) : draftOf());
   const [readError, setReadError] = useState<ApiError | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'save' | 'delete' | null>(null);
   const [asking, setAsking] = useState(false);
   const flying = useRef(false);
+  const live = useRef(true); // false once left (a swipe or Android Back mid-save): then a save's answer doesn't navigate
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
 
   // Opened without its opening held (a link): read it, not audited.
   const read = async () => {
@@ -104,14 +114,15 @@ function Body() {
       setBusy(null);
       if (!r.ok) return setError(r.error.message);
       careers.set(afterOpening(careers.get(), made(b.body, r.data, new Date().toISOString())));
-      return router.replace({ pathname: '/careers/[id]', params: { id: r.data.id } });
+      if (live.current) router.replace({ pathname: '/careers/[id]', params: { id: r.data.id } });
+      return;
     }
     const r = await api.authed<{ at: string }>('PUT', `/galaxy/openings/${encodeURIComponent(held.id)}`, b.body);
     flying.current = false;
     setBusy(null);
     if (!r.ok) return setError(r.error.message);
     careers.set(afterOpening(careers.get(), afterSave(held, b.body, r.data.at)));
-    back();
+    if (live.current) back();
   };
   const remove = async () => {
     if (!held || flying.current) return;
@@ -123,7 +134,7 @@ function Body() {
     setBusy(null);
     if (!r.ok) return setError(r.error.message);
     setAsking(false);
-    router.dismissTo('/careers');
+    if (live.current) router.dismissTo('/careers');
     careers.set(afterOpeningGone(careers.get(), held.id));
   };
 

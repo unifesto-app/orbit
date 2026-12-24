@@ -17,6 +17,7 @@ import Constants from 'expo-constants';
 import { useSyncExternalStore } from 'react';
 import { Alert, Platform, Settings } from 'react-native';
 
+import { careers } from './careers';
 import { DOWNLOADS } from './download';
 
 let secure: typeof import('expo-secure-store') | null = null;
@@ -68,6 +69,7 @@ function set(next: Session) {
   if (!next) {
     kept.set(SEARCHES, null);
     clearDownloads();
+    careers.reset();
   }
   for (const on of listeners) on();
 }

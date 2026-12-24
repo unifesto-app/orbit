@@ -187,6 +187,10 @@ export const careers = {
     held = { ...held, ...patch };
     for (const f of heard) f();
   },
+  /** On sign-out (session.ts): the applicants go with the account. */
+  reset() {
+    careers.set({ list: null, opening: null, apps: null });
+  },
   listen(f: () => void) {
     heard.add(f);
     return () => void heard.delete(f);
@@ -215,7 +219,9 @@ export function afterDelete(h: Held, id: string): Partial<Held> {
   if (!h.apps || !was) return {};
   const opening = h.opening && { ...h.opening, applications: Math.max(0, h.opening.applications - 1), fresh: Math.max(0, h.opening.fresh - (was.status === 'new' ? 1 : 0)) };
   return {
-    apps: { ...h.apps, items: h.apps.items.filter((x) => x.id !== id), total: h.apps.total === undefined ? undefined : Math.max(0, h.apps.total - 1) },
+    // With pages still to read, the next page's first row has moved up into the pages read: step back one so More reads
+    // it (mergePage drops the repeats; from page 1, More reads page 1 afresh).
+    apps: { ...h.apps, items: h.apps.items.filter((x) => x.id !== id), page: h.apps.next ? Math.max(0, h.apps.page - 1) : h.apps.page, total: h.apps.total === undefined ? undefined : Math.max(0, h.apps.total - 1) },
     opening,
     list: h.list && opening ? h.list.map((o) => (o.id === opening.id ? opening : o)) : h.list,
   };
