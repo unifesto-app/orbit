@@ -5,6 +5,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 
 import { NoteHost } from '../note';
 import { PushHost } from '../push';
@@ -33,14 +34,17 @@ Sentry.init({
 // screen to go back to (without it: "GO_BACK was not handled", and the sheet shows as a plain card).
 export const unstable_settings = { anchor: '(tabs)' };
 
-// Every modal is see-through, so its own frosted glass shows (GlassFill in src/rows.tsx; owner, 15 Nov 2026: "Glass for
+// On iOS every modal is see-through, so its own frosted glass shows (GlassFill in src/rows.tsx; owner, 15 Nov 2026: "Glass for
 // all"). The venue's is a short sheet, as tall as what's in it, with a grabber.
-const MODAL = { presentation: 'modal', contentStyle: { backgroundColor: 'transparent' } } as const;
+// Android has no such glass, and there a modal is a plain push: the page under it stays drawn until the 450 ms
+// slide ends, so a see-through one showed both pages at once, then snapped (owner's tablet video, 24 Dec 2026).
+const BEHIND = { backgroundColor: Platform.OS === 'ios' ? 'transparent' : color.ground };
+const MODAL = { presentation: 'modal', contentStyle: BEHIND } as const;
 const SHEET = {
   presentation: 'formSheet',
   sheetAllowedDetents: 'fitToContents',
   sheetGrabberVisible: true,
-  contentStyle: { backgroundColor: 'transparent' },
+  contentStyle: BEHIND,
 } as const;
 
 export default Sentry.wrap(RootLayout);
