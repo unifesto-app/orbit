@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { TeamEvent } from '@orbit/contract';
 
-import { ARM_FOR, ARM_WAIT, buyersGroup, canCancel, cancelLabel, canSend, capacityOf, doneGroup, factsLine, hostRefunds, inr, soldLine, tapCancel, ticketRow, todayCount } from './cancel.ts';
+import { ARM_FOR, ARM_WAIT, buyersGroup, canCancel, cancelLabel, canSend, capacityOf, doneGroup, earningsGroup, factsLine, hostRefunds, inr, soldLine, tapCancel, ticketRow, todayCount } from './cancel.ts';
 
 // The Late Show on the board: 86 tickets, ₹38,114 in prices, the 5% buyer fee on top.
 const paid = { tickets: 86, pricesPaise: 3_811_400, buyerFeesPaise: 190_570, backPaise: 4_001_970 };
@@ -45,6 +45,35 @@ test('a mixed event: free tickets are cancelled too, only the paid ones go back'
   addsUp(buyersGroup(mixed), mixed.backPaise);
   assert.equal(buyersGroup(mixed)!.rows[0]!.note, '10 tickets');
   assert.equal(doneGroup(mixed, 30).rows[0]!.amount, '30');
+});
+
+// CancelFeeKept: on 3% + 2% the host earned ₹37,351.72 (after the ₹762.28 commission); the 3% fee (₹1,143.42) went on
+// top; the cancel charges the host both, ₹1,905.70, as the API2 server sends it.
+const kept = { tickets: 86, pricesPaise: 3_811_400, buyerFeesPaise: 114_342, backPaise: 3_925_742, earningsPaise: 3_735_172, chargePaise: 190_570, earningsAfterPaise: -190_570 };
+
+test('your earnings from it: earned less all that goes back, to the server’s after, with what Orbit keeps', () => {
+  const g = earningsGroup(kept)!;
+  assert.deepEqual(g.rows, [
+    { label: 'Earned from it', note: 'Orbit keeps its ₹1,905.70 fee and commission', amount: '₹37,351.72' },
+    { label: 'Ticket prices back', note: '86 tickets', amount: '−₹38,114' },
+    { label: 'Buyer fee', note: 'From your earnings', amount: '−₹1,143.42' },
+  ]);
+  assert.deepEqual(g.total, { label: 'Your earnings from it', note: 'Taken from your next payouts', amount: '−₹1,905.70' });
+  const v = (a: string) => (a.startsWith('−') ? -paise(a.slice(1)) : paise(a));
+  assert.equal(g.rows.reduce((n, r) => n + v(r.amount), 0), v(g.total!.amount));
+});
+
+test('a fee-included host: no fee row; earnings left after a part refund are still yours', () => {
+  const incl = { tickets: 2, pricesPaise: 15_000, buyerFeesPaise: 0, backPaise: 15_000, earningsPaise: 30_000, chargePaise: 750, earningsAfterPaise: 15_000 };
+  const g = earningsGroup(incl)!;
+  assert.deepEqual(g.rows.map((r) => r.label), ['Earned from it', 'Ticket prices back']);
+  assert.deepEqual(g.total, { label: 'Your earnings from it', note: 'Yours after the cancel', amount: '₹150' });
+});
+
+test('no earnings group before API2, or when nothing goes back', () => {
+  assert.equal(earningsGroup(paid), null);
+  assert.equal(earningsGroup({ ...kept, chargePaise: undefined }), null);
+  assert.equal(earningsGroup({ tickets: 0, pricesPaise: 0, buyerFeesPaise: 0, backPaise: 0, earningsPaise: 0, chargePaise: 0, earningsAfterPaise: 0 }), null);
 });
 
 test('two taps: a double tap does nothing more, a second tap cancels, a late one arms again', () => {

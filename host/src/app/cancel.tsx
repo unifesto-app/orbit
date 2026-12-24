@@ -2,7 +2,7 @@
 // CancelFeeDone in docs/context/artifacts/event-partner-canvas, approved 23 Dec 2026): what buyers get back (the ticket
 // prices and the buyer fee, every ticket in full, from GET /events/:id/stats's `paid`), Why (every ticket holder reads
 // it), and Cancel in two taps: POST /events/:id/cancel {reason}. Then the cancelled state, whose Done opens Money.
-// ponytail: "Your earnings from it" waits on API2 (launch/cancel.ts).
+// Then "Your earnings from it" (EVENT5b, CancelFeeKept), on both, once the API sends it (API2; launch/cancel.ts).
 import type { EventStats, TeamEvent } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Figures, Wide } from '@orbit/mobile/parts';
@@ -12,7 +12,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { ARM_FOR, buyersGroup, cancelLabel, canSend, doneGroup, type Group, soldOf, tapCancel } from '../launch/cancel';
+import { ARM_FOR, buyersGroup, cancelLabel, canSend, doneGroup, earningsGroup, type Group, soldOf, tapCancel } from '../launch/cancel';
 import { api } from '../session';
 import { Sheet } from '../station/ui';
 
@@ -54,11 +54,13 @@ export default function Cancel() {
     );
 
   const buyers = buyersGroup(st.paid);
+  const yours = earningsGroup(st.paid);
   // Back to the Money tab under the event page, never a second one over the sheet.
   if (done)
     return (
       <Sheet title={`${title} is cancelled`}>
         <Statement group={doneGroup(st.paid, soldOf(st.types))} />
+        {yours && <Statement group={yours} />}
         <Wide label="Done" onPress={() => router.dismissTo('/earnings')} />
       </Sheet>
     );
@@ -84,6 +86,7 @@ export default function Cancel() {
   return (
     <Sheet title={`Cancel ${title}`}>
       {buyers && <Statement group={buyers} />}
+      {yours && <Statement group={yours} />}
       <View style={s.why}>
         <Text style={s.label}>Why</Text>
         <TextInput
