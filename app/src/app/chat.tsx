@@ -68,7 +68,7 @@ const ORB = 112; // voice mode's colour orb on the card
 // Its round card hugs it like the tab bar's ring round its orb, with room for its breath (owner, 19 Nov 2026: "reduce
 // ring size and also card size", "now adjust the card size"; was 260, then 200).
 const CARD = ORB + 20;
-// The splash's ring radii (screen widths) in the orb's 100 units: the widest stays inside its solid colour (80% of its
+// The old splash's ring radii (screen widths) in the orb's 100 units: the widest stays inside its solid colour (80% of its
 // radius, SOLID), even turned.
 const RING = 46;
 const PHOTOS = 4; // photos in one message
@@ -648,7 +648,7 @@ function Picker({ held, chosen, minTop, onPick, onDismiss }: { held: Held; chose
   );
 }
 
-// Voice mode: the colours as a breathing orb on a round Charcoal-tinted glass card like the tab bar's orb, the splash's
+// Voice mode: the colours as a breathing orb on a round Charcoal-tinted glass card like the tab bar's orb, the old splash's
 // orbits round it (owner, 19 Nov 2026: "add charcoal tinted glass card to glyph", "add orbits too", "rounded same as in
 // tab nav"). It can't hear you yet, and says so.
 function Voice({ top, bottom, onEnd }: { top: number; bottom: number; onEnd: () => void }) {

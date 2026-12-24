@@ -16,9 +16,9 @@ import { BACK_OPACITY, BACK_SCALE, MARK, RINGS } from './splash/motion';
 import { color, font, space } from './theme';
 import { Wordmark } from './wordmark';
 
-// The sheet's scene (sign-in Take 1 "In orbit", owner, 25 Nov 2026: "Build Take 1"): the splash's 3D word in its three
+// The sheet's scene (sign-in Take 1 "In orbit", owner, 25 Nov 2026: "Build Take 1"): the 3D word in three
 // tilted rings, with the star, pearl, spark and heart at rest on them, two on the near side below the word and two
-// round the back above it, smaller and dimmer as on the splash. Still: nothing moves. Full size on a sheet's first step
+// round the back above it, smaller and dimmer. Still: nothing moves. Full size on a sheet's first step
 // (`big`), 0.6 after it, so a code or a number still clears the keyboard. Drawn on a 390-wide box, centred.
 const SCENE = 390;
 const AT_REST = [
@@ -35,7 +35,7 @@ function Scene({ big }: { big: boolean }) {
   const wordW = 180 * s;
   const wordH = (MARK.h * wordW) / MARK.w;
   const rings = RINGS.map((g) => {
-    const rx = g.r * SCENE * 0.42 * s; // the splash's ring sizes, brought in round the word
+    const rx = g.r * SCENE * 0.42 * s; // the ring sizes, brought in round the word
     return { ...g, rx, ry: rx * Math.cos(rad(g.tilt)) };
   });
   return (
