@@ -33,9 +33,16 @@ export const STAFF_PAGES = [
   "notifications",
   "staff",
   "careers",
+  "activity",
 ] as const;
 export const StaffPage = z.enum(STAFF_PAGES);
 export type StaffPage = z.infer<typeof StaffPage>;
+// Pages no role can hold: the platform owner's alone (owner, 23 Dec 2026: Activity, the audit log, is owner only).
+// Never in a role's ticks, and the staff_roles check (api/src/db/schema.ts) refuses them.
+export const OWNER_PAGES = ["activity"] as const satisfies readonly StaffPage[];
+export const RolePage = StaffPage.exclude(OWNER_PAGES);
+export type RolePage = z.infer<typeof RolePage>;
+export const ROLE_PAGES = RolePage.options;
 
 // The six permissions a role was until 8 Dec 2026, now only for HQ phone builds from before pages (1.0.0), which draw
 // their sections from them. `FEATURE_PAGES`: the pages each one opened in full (the 0052 migration turned each role's
@@ -132,7 +139,7 @@ export const StaffReason = z.object({ reason }); // confirming or taking away a 
 // A role, made, renamed and retired by the platform owner only. Its pages come back in STAFF_PAGES order, once each.
 export const SaveRole = z.object({
   name: z.string().trim().min(1).max(60),
-  permissions: z.array(StaffPage).min(1).transform((ps) => STAFF_PAGES.filter((p) => ps.includes(p))),
+  permissions: z.array(RolePage).min(1).transform((ps) => ROLE_PAGES.filter((p) => ps.includes(p))),
   reason,
 });
 export const EditRole = z.union([SaveRole, StaffReason.extend({ retire: z.literal(true) })]); // PATCH: edit, or retire

@@ -25,6 +25,7 @@ import { type Claim, type StationType, type Venue, MIN, due, nextUp, noShow, not
 import { PushAsk } from '../../push';
 import { blank } from '../../station/live';
 import { useStation, useToday } from '../../station/state';
+import { ARCHIVED } from '../../station/seats';
 import { LOST_SEAT, notSetUp } from '../../station/venue';
 import { figs, Pill, Round, Section, Top } from '../../station/ui';
 import { first, range, what } from '../../station/words';
@@ -96,7 +97,10 @@ export default function Today() {
       >
         <Top venue={today?.venue ?? blank(seat!)} caret={role !== 'desk' || seats.length > 1} />
         <PushAsk />
-        {today && !retrying ? (
+        {seat?.status === 'archived' ? (
+          // The API refuses every write on an archived venue: nothing to run here till it's restored.
+          <OrbitSays text={ARCHIVED} />
+        ) : today && !retrying ? (
           // Keyed by venue and opening, so a Wait, a row kept after Check in or a picked bar never carries over.
           <Day key={`${today.venue.id}:${today.hours.day}`} trouble={trouble} />
         ) : load.error && !retrying ? (
