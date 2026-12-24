@@ -1,6 +1,7 @@
 // Ask for a payout (Play Partner canvas, page "New look", NewPayout, NewPayoutWait and NewPayoutFailed, approved 23 Dec
-// 2026; plan NB28 PLAY9b), from either host app's Money: an event's money (`eventId`, Event Partner), or with none a
-// venue's slot money. All that's ready, or a part with Change; two taps send POST /hosts/:id/payouts for exactly the
+// 2026; plan NB28 PLAY9b), from either host app's Money: an event's money (`eventId`), or with none a venue's slot money
+// or, on an event host, one ask across its ready events (Event Partner canvas Payout, PayoutWait, PayoutFailed; EVENT7):
+// after it, how many events it took from; with no answer and nothing found asked, Request stays, Orbit's line in amber. All that's ready, or a part with Change; two taps send POST /hosts/:id/payouts for exactly the
 // amount shown. The API holds the rules (3 days after the end, a verified account, at most what's there, a venue once a
 // week, the host agreement signed) and says which one stopped it; while the agreement or the account waits, or the
 // Money tab's limits hold (a venue's next ask day, an event's ask still open), Request is off and the sheet says why. An
@@ -16,7 +17,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useFresh, useHostMoney } from '../hostMoney';
 import { ARM_FOR, tapCancel } from '../launch/cancel';
-import { landed, payoutView, prefill, rupees, type Says, UNSURE } from '../money';
+import { newAsks, NOT_SENT, payoutView, prefill, rupees, type Says, UNSURE } from '../money';
 import { api } from '../session';
 import { close, Sheet, SheetSays } from '../station/ui';
 
@@ -31,6 +32,7 @@ export default function Payout() {
   const [said, setSaid] = useState<Says | null>(null);
   const [unsigned, setUnsigned] = useState(false); // the API said the agreement waits
   const [sent, setSent] = useState<number | null>(null); // what the API made of the ask, in paise
+  const [from, setFrom] = useState(0); // how many events an ask across events took from
   const sending = useRef(false);
   useEffect(() => {
     if (armedAt === null) return;
@@ -65,7 +67,7 @@ export default function Payout() {
       </Sheet>
     );
 
-  const v = payoutView({ m, account: a, eventId, deal: deal.data, unsigned, typed, sent, armed: armedAt !== null, busy, said, now: Date.now() });
+  const v = payoutView({ m, account: a, eventId, deal: deal.data, unsigned, typed, sent, from, armed: armedAt !== null, busy, said, now: Date.now() });
   const toBank = () => router.replace({ pathname: '/bank', params: { hostId, name, replace: '1' } });
 
   const send = async () => {
@@ -79,17 +81,23 @@ export default function Payout() {
     const before = m.payouts.map((p) => p.id);
     const r = await api.authed<PayoutAsked>('POST', `/hosts/${hostId}/payouts`, { ...(eventId && { eventId }), amountPaise: v.ask.amount });
     // No answer: it may have landed. Read the money again and look for it; never ask again by itself.
-    let lost: number | null = null;
+    let lost: HostMoney['payouts'] = [];
+    let unseen = true; // the money read again didn't answer either
     if (!r.ok && r.status === 0) {
       const again = await api.authed<HostMoney>('GET', `/hosts/${hostId}/money`);
-      lost = landed(before, again.ok ? again.data.payouts : null, eventId);
+      unseen = !again.ok;
+      lost = newAsks(before, again.ok ? again.data.payouts : null, eventId, v.across);
     }
     setBusy(false);
     money.reload(); // the next ask's day, or what changed
-    if (r.ok) return setSent(r.data.payouts.reduce((n, p) => n + p.amountPaise, 0)); // asked: `sending` stays set
-    if (lost !== null) return setSent(lost);
+    const made = r.ok ? r.data.payouts : lost;
+    if (made.length) {
+      setFrom(made.length);
+      return setSent(made.reduce((n, p) => n + p.amountPaise, 0)); // asked: `sending` stays set
+    }
     sending.current = false;
-    if (r.status === 0) setSaid(UNSURE);
+    if (r.ok) return;
+    if (r.status === 0) setSaid(v.across && !unseen ? NOT_SENT : UNSURE);
     else if (r.error.error === 'agreementNeeded') {
       setUnsigned(true); // the Host agreement row says it
       deal.reload();

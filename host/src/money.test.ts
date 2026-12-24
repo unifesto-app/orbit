@@ -3,7 +3,8 @@ import { test } from 'node:test';
 
 import type { AccountState, HostAgreement, HostEventMoney, HostMoney, HostPayout, PayoutAccount, PayoutStatus } from '@orbit/contract';
 
-import { bankBody, bankCheck, canSign, landed, onPrice, paiseFrom, payoutAsk, payoutView, planName, prefill, refusedAfter, rupees, twoPart, UNSURE } from './money.ts';
+import { TICKET } from './launch/money.ts';
+import { bankBody, bankCheck, canSign, landed, newAsks, NOT_SENT, onPrice, paiseFrom, payoutAsk, payoutView, planName, prefill, refusedAfter, rupees, twoPart, UNSURE } from './money.ts';
 
 test("the owner's ₹1,200: 3% + 2% → buyer ₹1,236, host ₹1,176; 5% + 0% → buyer ₹1,260, host ₹1,200; Orbit ₹60 either way", () => {
   const a = twoPart(120000, '3+2', false);
@@ -231,4 +232,37 @@ test('Sign: a name, 6 digits, and never the code the API just refused until it c
   assert.equal(refusedAfter('tryLater', '654321', refused), '123456'); // not the code's fault: it may go again
   refused = null; // a new code came
   assert.equal(canSign('Riya Kapoor', '123456', refused), true);
+});
+
+// Event Partner (EVENT7): no event and no venue, with the API's readyPaise, is one ask across the host's ready events.
+test('an event host’s one ask: the API’s readyPaise, no next-ask row, and after it how many events it took from', () => {
+  const host = money({ venue: null, readyPaise: 5145800, events: [gig({ availablePaise: 3000000 }), gig({ eventId: 'e2', availablePaise: 2145800 })] });
+  const v = view({ m: host });
+  assert.deepEqual([v.across, v.available, v.label, v.says, v.change], [true, 5145800, 'Request ₹51,458', null, true]);
+  assert.deepEqual(v.rows, [{ label: 'To', value: 'ICICI Bank ••5678' }]);
+  const sent = view({ m: host, sent: 5145800, from: 2 });
+  assert.deepEqual(sent.rows, [{ label: 'From', value: '2 events' }, { label: 'UTR', value: 'In Payouts, once paid' }]);
+  const none = view({ m: money({ venue: null, readyPaise: 0 }) });
+  assert.deepEqual([none.says?.text, none.disabled], ['Nothing to ask for yet.', true]); // after an ask, off till more is ready (Q2)
+  // The venue and the per-event cases are as before: a Venue host's readyPaise is null.
+  assert.equal(view().across, false);
+  assert.equal(view({ m: money({ events: [gig()] }), eventId: 'e1' }).across, false);
+});
+
+test('an event host’s ask with no answer: what landed on any of its events counts; nothing landed, Request stays in amber', () => {
+  const po = (id: string, eventId: string | null, amountPaise: number): HostPayout => ({
+    id, eventId, eventTitle: null, amountPaise, status: 'requested', utr: null, reason: null, askedAt: '2026-12-23T06:00:00Z', at: '2026-12-23T06:00:00Z',
+  });
+  assert.deepEqual(newAsks(['p1'], [po('p3', 'e2', 2145800), po('p2', 'e1', 3000000), po('p1', 'e0', 1)], undefined, true).map((p) => p.id), ['p3', 'p2']);
+  assert.equal(landed(['p1'], [po('p2', 'e1', 3000000)], undefined, true), 3000000);
+  const v = view({ m: money({ venue: null, readyPaise: 100000 }), said: NOT_SENT });
+  assert.deepEqual([v.says, v.disabled], [{ text: 'Couldn’t send the request. Try again.', amber: true }, false]);
+});
+
+test('the fee plan sheet’s ₹1,200 ticket, off feeTerms: buyers pay ₹1,236 or ₹1,260, you get ₹1,176 or ₹1,200', () => {
+  assert.equal(TICKET, 120000);
+  const a = onPrice(TICKET, '3+2', false);
+  const b = onPrice(TICKET, '5+0', false);
+  assert.deepEqual([a.pays, a.gets, b.pays, b.gets].map(rupees), ['₹1,236', '₹1,176', '₹1,260', '₹1,200']);
+  assert.deepEqual([a.paysSum, a.getsSum, b.getsSum], ['₹1,200 + ₹36 buyer fee, 3%', '₹1,200 − ₹24 commission, 2%', 'No commission']);
 });

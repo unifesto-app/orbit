@@ -144,11 +144,12 @@ export const UNSURE: Says = { text: 'Can’t tell if it went. Check Payouts befo
 
 /**
  * The payout sheet (NewPayout, NewPayoutWait, NewPayoutFailed; PLAY9b), from GET /hosts/:id/money as the API sent it:
- * `eventId`'s money (none, for an event the API didn't list), or with no event the venue's slot money. `ask`: what goes,
+ * `eventId`'s money (none, for an event the API didn't list); with no event the venue's slot money, or on an event host
+ * (`readyPaise` sent, no venue: EVENT7) one ask across its ready events, the API's readyPaise. `ask`: what goes,
  * the amount the button shows. Request is off while the agreement (`deal`, or `unsigned`: the API said so) or the
  * account waits (`wait`: its rows say which), and on the Money tab's limits (`limit`, the line saying why): a venue asks
  * once a week, an event not while an ask for it is open. `said`: the sheet's last answer, over the rest; `sent`: the
- * paise the API asked for. `change`: Change is offered.
+ * paise the API asked for; `from`: how many events it took from (an ask across events). `change`: Change is offered.
  */
 export function payoutView(o: {
   m: HostMoney;
@@ -158,6 +159,7 @@ export function payoutView(o: {
   unsigned: boolean;
   typed: string | null;
   sent: number | null;
+  from?: number;
   armed: boolean;
   busy: boolean;
   said: Says | null;
@@ -166,7 +168,8 @@ export function payoutView(o: {
   const { m, account: a, eventId, deal: d, typed, sent } = o;
   const event = eventId ? m.events.find((e) => e.eventId === eventId) : undefined;
   const venue = eventId ? null : m.venue;
-  const available = eventId ? (event?.availablePaise ?? 0) : (venue?.availablePaise ?? 0);
+  const across = !eventId && !venue && m.readyPaise !== null; // an event host's one ask (B8)
+  const available = eventId ? (event?.availablePaise ?? 0) : venue ? venue.availablePaise : (m.readyPaise ?? 0);
   const ask = payoutAsk(available, typed);
   const changing = typed !== null && sent === null;
   const to = `${a.bankName} ••${a.last4}`;
@@ -184,7 +187,11 @@ export function payoutView(o: {
   const next = venue && !limit ? `From ${dayLabel(venue.nextAskAt ? Date.parse(venue.nextAskAt) : o.now + WEEK)}` : null;
   const rows: PayoutLine[] =
     sent !== null
-      ? [{ label: 'UTR', value: 'In Payouts, once paid' }, ...(next ? [{ label: 'Next ask', value: next }] : [])]
+      ? [
+          ...(across && o.from ? [{ label: 'From', value: `${o.from} ${o.from === 1 ? 'event' : 'events'}` }] : []),
+          { label: 'UTR', value: 'In Payouts, once paid' },
+          ...(next ? [{ label: 'Next ask', value: next }] : []),
+        ]
       : wait
         ? [
             ...(toSign
@@ -227,6 +234,7 @@ export function payoutView(o: {
   return {
     ask,
     available,
+    across,
     changing,
     to,
     wait,
@@ -248,10 +256,15 @@ export function payoutView(o: {
  * failed too); `before`: the payout ids there were before the ask. What its pot (`eventId`'s, or with none the slot
  * money) was newly asked for, in paise, else null: the sheet can't tell, and says so (UNSURE). It never asks again itself.
  */
-export function landed(before: readonly string[], payouts: readonly HostPayout[] | null, eventId?: string): number | null {
-  const mine = (payouts ?? []).filter((p) => p.status === 'requested' && p.eventId === (eventId || null) && !before.includes(p.id));
+export function landed(before: readonly string[], payouts: readonly HostPayout[] | null, eventId?: string, across = false): number | null {
+  const mine = newAsks(before, payouts, eventId, across);
   return mine.length ? mine.reduce((n, p) => n + p.amountPaise, 0) : null;
 }
+/** The payouts an ask made since `before` (landed's; `across`: on any of an event host's events, one per event it took from). */
+export const newAsks = (before: readonly string[], payouts: readonly HostPayout[] | null, eventId?: string, across = false) =>
+  (payouts ?? []).filter((p) => p.status === 'requested' && (across || p.eventId === (eventId || null)) && !before.includes(p.id));
+/** An event host's ask with no answer, and the money read again shows nothing asked (PayoutFailed): Request stays. */
+export const NOT_SENT: Says = { text: 'Couldn’t send the request. Try again.', amber: true };
 
 // The agreement's Sign (PLAY9b): the API's answers about the code itself. A code it refused stays refused until it's
 // changed or a new code comes; anything else (no answer, a slip on Orbit's side) lets the same code go again.
