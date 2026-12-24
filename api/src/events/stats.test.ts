@@ -171,9 +171,8 @@ test("a refund lowers the day it was sold on, in proportion, never the day refun
   const other = await event(a, h);
   await sale(other, await type(other.id), onDay(4));
   const st2 = await eventStats(a, e.id);
-  const { earningsPaise: was, earningsAfterPaise: after, ...paid2 } = st2.paid;
-  assert.deepEqual(paid2, { tickets: 6, pricesPaise: 30_000, buyerFeesPaise: 900, backPaise: 30_900, chargePaise: 1_950 }); // + the 300 of fee left
-  assert.equal(after, was! - 30_900);
+  // + the 300 of fee left; earnings count the seeded refundPending and refunded sales too (no refund rows: 19,600 each).
+  assert.deepEqual(st2.paid, { tickets: 6, pricesPaise: 30_000, buyerFeesPaise: 900, backPaise: 30_900, earningsPaise: 68_150, chargePaise: 1_950, earningsAfterPaise: 37_250 });
 });
 
 test("the host's earnings leave out slot money and other hosts' sales", async () => {

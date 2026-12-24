@@ -73,7 +73,7 @@ export async function seedDemoRoom(db: Db | Tx, now = Date.now()) {
     // after the end).
     const yesterday = istDay(now - DAY);
     const startsAt = new Date(`${yesterday}T10:00:00+05:30`), endsAt = new Date(`${yesterday}T12:00:00+05:30`);
-    const set = { status: "published", visibility: "link", category: "meetups", inRoom: true, startsAt, endsAt, autoMessages: OFF, cancelledAt: null, cancelledBy: null, cancelledAs: null, cancelReason: null, updatedAt: at } as const;
+    const set = { status: "published", visibility: "link", category: "meetups", inRoom: true, startsAt, endsAt, autoMessages: OFF, cancelledAt: null, cancelledBy: null, cancelledAs: null, cancelChargePaise: 0, cancelReason: null, updatedAt: at } as const;
     let [event] = await tx.select({ id: events.id }).from(events).where(eq(events.hostId, host.id)).orderBy(events.createdAt).limit(1);
     if (event) await tx.update(events).set(set).where(eq(events.id, event.id));
     else {

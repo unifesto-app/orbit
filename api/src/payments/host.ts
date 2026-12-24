@@ -7,7 +7,7 @@ import { auditLog, events, payoutAccounts, payouts, users, venues } from "../db/
 import { type Env, fail, invalid, parse, signedIn } from "../http.ts";
 import { adminsOf, changeable, holdersOf, onHost, teamOf, tell, tellQueue } from "../roles/access.ts";
 import { agreementOf } from "../sign/routes.ts";
-import { askable, askPayout, booksOf, earningsOf, readyEvents, venueMoneyOf, WAIT } from "./galaxy.ts";
+import { askPayout, booksOf, earningsOf, venueMoneyOf, WAIT } from "./galaxy.ts";
 
 // A host's own money (Money flow: Your earnings, Bank account and payouts; X4), for its Admins in Event Partner and Play
 // Partner: the numbers worked out on the server (earningsOf, venueMoneyOf), asking for a payout, and where Orbit
@@ -57,11 +57,29 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
       .where(eq(payouts.hostId, host.id))
       .orderBy(desc(payouts.createdAt))
       .limit(100);
-    const earned = (await earningsOf(db, { eventIds: mine.map((e) => e.id) }, new Date(now()))).map((e) => ({ ...e, endsAt: ends.get(e.eventId!) ?? null }));
-    // B50: what's ready less what its cancels' charges hold back (booksOf), and what that doesn't cover, owed.
-    const free = host.kind === "venue" ? 0 : askable(await readyEvents(db, host.id, now()));
-    const k = booksOf(earned, now()).get(host.id) ?? { owedPaise: 0, coverPaise: 0 };
-    const ready = Math.max(0, Math.min(free, k.coverPaise - k.owedPaise));
+    const t = now();
+    const earned = (await earningsOf(db, { eventIds: mine.map((e) => e.id) }, new Date(t))).map((e) => ({ ...e, endsAt: ends.get(e.eventId!) ?? null }));
+    const slot = venue ? await venueMoneyOf(db, host.id, t) : null;
+    // B50: what its cancels' charges hold back (booksOf, as askPayout caps an ask) comes off the Available shown where
+    // the money stays: first a ready event with an ask open (or a Venue's events: its ask is its slot money), then the
+    // free ready events newest first (one ask takes oldest first), then slot money. `held`: what came off money the host
+    // could ask for now; `owes`: what the cover doesn't reach.
+    const k = booksOf([...earned, ...(slot ? [{ ...slot, eventId: null, endsAt: null }] : [])], t).get(host.id) ?? { owedPaise: 0, coverPaise: 0 };
+    const free = (e: { requestedPaise: number }) => host.kind !== "venue" && e.requestedPaise === 0;
+    let hold = Math.min(k.owedPaise, k.coverPaise), held = 0, ready = 0;
+    const off = (paise: number, askable: boolean) => {
+      const take = Math.min(hold, Math.max(0, paise));
+      hold -= take;
+      if (askable) held += take;
+      return Math.max(0, paise) - take;
+    };
+    const shown = new Map<string, number>();
+    const due = earned.filter((e) => e.endsAt && e.endsAt.getTime() + WAIT <= t);
+    for (const e of due.sort((x, y) => Number(free(x)) - Number(free(y)) || y.endsAt!.getTime() - x.endsAt!.getTime())) {
+      shown.set(e.eventId!, off(e.availablePaise, free(e)));
+      if (free(e)) ready += shown.get(e.eventId!)!;
+    }
+    const left = slot ? off(slot.availablePaise, true) : 0;
     const out: HostMoney = {
       plan: host.feePlan,
       feeIncluded: host.feeIncluded,
@@ -69,12 +87,12 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
       events: earned.map(({ endsAt: end, ...e }) => ({
         // An eventIds scope gives events only, each with its title. Below 0 when refunds came after an ask, or by a
         // cancel's charge (owed, below): the host sees nothing to ask for on it.
-        ...e, eventId: e.eventId!, eventTitle: e.eventTitle!, availablePaise: Math.max(0, e.availablePaise), endsAt: end?.toISOString() ?? null, opensAt: end ? new Date(end.getTime() + WAIT).toISOString() : null,
+        ...e, eventId: e.eventId!, eventTitle: e.eventTitle!, availablePaise: shown.get(e.eventId!) ?? Math.max(0, e.availablePaise), endsAt: end?.toISOString() ?? null, opensAt: end ? new Date(end.getTime() + WAIT).toISOString() : null,
       })),
       readyPaise: host.kind === "venue" ? null : ready,
-      venue: venue ? await venueMoneyOf(db, host.id, now()).then((v) => ({ ...v, availablePaise: Math.max(0, v.availablePaise) })) : null,
+      venue: slot ? { ...slot, availablePaise: left } : null,
       payouts: rows.map(({ o, eventTitle }) => hostPayout(o, eventTitle)),
-      heldPaise: free - ready,
+      heldPaise: held,
       owesPaise: Math.max(0, k.owedPaise - k.coverPaise),
     };
     return c.json(out);

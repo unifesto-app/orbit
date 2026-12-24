@@ -243,10 +243,11 @@ export type CounterCash = { from: string; walkIns: number; totalPaise: number };
 // GET /hosts/:id/money. `venue`: Venue hosts only; `days`: the last 30, oldest first, today last. `readyPaise`: what one
 // ask with no event can take now, on an event host (null on a Venue: its ask is its slot money), less what the host
 // owes for its cancels (B50).
-// B50: a cancel's charge (each event's chargePaise) comes off the host's ready money, its events 3 days past their end.
-// `heldPaise`: ready money held back for it ("less ₹… for The Late Show"), so readyPaise + heldPaise is what was ready
-// to ask; `owesPaise`: what the ready money doesn't cover, "You owe Orbit", which comes off what opens next. Both
-// optional: APIs before B50 send neither.
+// B50: a cancel's charge (each event's chargePaise) comes off the host's ready money, its events 3 days past their end,
+// and a Venue's slot money. The events' and the venue's availablePaise are shown less what's held for it. `heldPaise`:
+// what's held back from money the host could ask for now ("less ₹… for The Late Show"), so readyPaise + heldPaise is
+// what was ready to ask (on a Venue, its slot money); `owesPaise`: what the ready money doesn't cover, "You owe Orbit",
+// which comes off what opens next. Both optional: APIs before B50 send neither.
 export type HostMoney = {
   plan: FeePlan; feeIncluded: boolean; account: PayoutAccount | null; events: HostEventMoney[]; readyPaise: number | null;
   venue: (VenueEarnings & { days: EarnedDay[]; cash: CounterCash }) | null; payouts: HostPayout[];
