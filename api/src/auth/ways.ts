@@ -38,11 +38,17 @@ export type WaysConfig = {
   fetch?: typeof fetch; // tests answer for Google and Apple
 };
 
+// Orbit on Android, as signed by Play's app signing key: its SHA-256 in base64url, the same key as assetlinks.json's hex
+// fingerprint (deploy/Caddyfile), which ways-api.test.ts holds it to. Public, not a secret.
+export const ANDROID_ORIGIN = "android:apk-key-hash:U_QDpq8UvwbpWkOOCB2rBvVh8xknBmfFZE5V_6O5LK8";
+
 export const defaultWays: WaysConfig = {
-  passkey: { rpId: "heyorbit.in", origins: ["https://heyorbit.in"] },
+  passkey: { rpId: "heyorbit.in", origins: ["https://heyorbit.in", ANDROID_ORIGIN] },
   apple: { audiences: ["in.heyorbit.app"] },
 };
 
+// Why a passkey was refused (a wrong origin, say): the person only hears that it didn't work.
+const refused = (e: unknown) => console.warn(`[ways] passkey refused: ${String(e).replace(/\s+/g, " ").slice(0, 300)}`);
 const MIN = 60 * 1000;
 const random = () => randomBytes(32).toString("base64url");
 export const hashOf = (s: string) => createHash("sha256").update(s).digest("base64url");
@@ -237,7 +243,8 @@ export function ways(cfg: WaysConfig, store: Store) {
         if (!r.verified) return null;
         await db.update(passkeys).set({ counter: r.authenticationInfo.newCounter, lastUsedAt: new Date(now) }).where(eq(passkeys.id, row.id));
         return row;
-      } catch {
+      } catch (e) {
+        refused(e);
         return null;
       }
     },
@@ -271,7 +278,8 @@ export function ways(cfg: WaysConfig, store: Store) {
         if (!r.verified) return null;
         const c = r.registrationInfo.credential;
         return { credentialId: c.id, publicKey: Buffer.from(c.publicKey).toString("base64url"), counter: c.counter, transports: c.transports ?? null };
-      } catch {
+      } catch (e) {
+        refused(e);
         return null;
       }
     },

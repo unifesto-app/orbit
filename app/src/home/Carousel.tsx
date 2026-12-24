@@ -1,4 +1,4 @@
-import { palette } from '@orbit/tokens';
+import { alpha, palette } from '@orbit/tokens';
 import { router } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
@@ -6,6 +6,7 @@ import {
   Easing,
   Image,
   type ImageSourcePropType,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,7 +18,7 @@ import Svg, { Defs, Image as SvgImage, LinearGradient, Mask, Rect, Stop } from '
 
 import { DARK_TINT, Glass, useAccessibility } from '../glass';
 import type { AppRatio } from '../media';
-import { around, color, font, radius, rim, space, stoneAt } from '../theme';
+import { around, color, font, groundAt, radius, rim, space, stoneAt } from '../theme';
 
 export type CarouselSlide = {
   key: string;
@@ -34,6 +35,18 @@ export type CarouselSlide = {
 const ADVANCE_MS = 5000;
 const BLUR = 24; // the extension's blur
 const FADE = 90; // how far into the poster the blur hands over to the sharp image
+// Android blurs each poster twice and paints the masked Svg into a slide-sized bitmap on the main thread, for every
+// slide. There a slide is the sharp poster and one gradient (`shade`).
+const LIGHT = Platform.OS === 'android';
+const DISSOLVE = 24; // how far `shade` runs into the poster: a flat colour, so FADE's 90 would tint art near the top
+
+// Android's slide over its poster: the header's wash and the pill's shade (as the Svg's `wash`), and under them the
+// poster's top-row colour, solid down to the poster and gone DISSOLVE px into it. `edge` is #rrggbb.
+const shade = (edge: string, top: number, height: number, pill: boolean) => {
+  const at = (y: number) => `${(y / height) * 100}%`;
+  const wash = `linear-gradient(180deg, ${groundAt(0.5)} 0%, ${groundAt(0.3)} ${at(top)}, ${groundAt(0)} ${at(top + 38)}, ${groundAt(0)} 68%, ${groundAt(pill ? 0.35 : 0)} 100%)`;
+  return `${wash}, linear-gradient(180deg, ${alpha(edge, 1)} 0%, ${alpha(edge, 1)} ${at(top)}, ${alpha(edge, 0)} ${at(top + DISSOLVE)}, ${alpha(edge, 0)} 100%)`;
+};
 
 // Home's carousel (owner's calls, 15 Nov 2026): each slide is a 4:3 poster edge to edge, its top at the header's
 // bottom (`top`), with the poster's own top-edge colour filling the space above, so it reads as running to the top.
@@ -125,8 +138,8 @@ export function Carousel({
                   then a mirror ending on a line, both showed a seam). Behind: the poster reflected upward and a copy in
                   place, blurred alike, so the blur crosses the poster's top edge without a seam. In front: the sharp
                   poster, faded in over its top FADE px, so detail like a grid dissolves into the blur. `edge` only
-                  fills in while the image loads. */}
-                {extend && (
+                  fills in while the image loads; on Android it stands in for the blur (`shade`). */}
+                {extend && !LIGHT && (
                   <>
                 <Image
                   source={s.image}
@@ -153,15 +166,18 @@ export function Carousel({
                 />
                   </>
                 )}
-                {!extend ? (
-                  <Image
-                    source={s.image}
-                    resizeMode="cover"
-                    style={{ position: 'absolute', top, width, height: posterHeight }}
-                    accessible
-                    accessibilityRole="image"
-                    accessibilityLabel={s.label}
-                  />
+                {!extend || LIGHT ? (
+                  <>
+                    <Image
+                      source={s.image}
+                      resizeMode="cover"
+                      style={{ position: 'absolute', top, width, height: posterHeight }}
+                      accessible
+                      accessibilityRole="image"
+                      accessibilityLabel={s.label}
+                    />
+                    {extend && <View style={[styles.layer, { width, height, backgroundImage: shade(s.edge, top, height, !!s.action) }]} />}
+                  </>
                 ) : (
                 <Svg
                   width="100%"

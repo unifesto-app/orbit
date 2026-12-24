@@ -63,6 +63,8 @@ async function passkey(options: unknown, make: boolean): Promise<Got<Record<stri
     if (code === 'UserCancelled' || code === 'Interrupted') return no(null);
     if (code === 'NoCredentials') return no(said('There’s no Orbit passkey on this phone. Use your phone number or email.'));
     if (code === 'CredentialAlreadyExists') return no(said('This phone already has a passkey for your account.'));
+    // Android with nowhere to keep one: no Google account and no other password manager.
+    if (code === 'NoCreateOption') return no(said('Add a Google account to this phone first, so it can keep a passkey.'));
     return no(said('The passkey didn’t work. Try again.'));
   }
 }

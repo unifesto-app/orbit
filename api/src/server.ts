@@ -11,7 +11,7 @@ import { sweepActivity } from "./analytics.ts";
 import { pruneApplications } from "./careers.ts";
 import { sweepSlotAlerts } from "./slots/alerts.ts";
 import { pruneVisits } from "./visits.ts";
-import { ways, type WaysConfig } from "./auth/ways.ts";
+import { defaultWays, ways, type WaysConfig } from "./auth/ways.ts";
 import { connect, migrateDb } from "./db/index.ts";
 import { checkProviders, createNotifier, pruneNotifications, runDeliveries } from "./notifications.ts";
 import { sendReminders } from "./announcements.ts";
@@ -128,7 +128,8 @@ console.log(`[media] ${env.MEDIA_BUCKET ? `bucket ${env.MEDIA_BUCKET}` : files ?
 
 // Ways in beyond codes (auth/ways.ts):
 // - Passkeys: RP ID heyorbit.in, fixed for good once anyone adds one. iOS apps answer with the site's origin; Android
-//   apps with "android:apk-key-hash:<their signing key's SHA-256, base64url>", so PASSKEY_ORIGINS lists those too.
+//   apps with "android:apk-key-hash:<their signing key's SHA-256, base64url>". Orbit's two are defaultWays'; PASSKEY_ORIGINS
+//   replaces the whole list, so one set there needs both.
 // - Google: off until GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (a "Web application" client whose redirect URI is
 //   <API_URL>/auth/google/callback) are set; the buttons say it isn't set up.
 // - Apple: tokens for the app's bundle id. APPLE_KEY_ID and APPLE_PRIVATE_KEY (a Sign in with Apple key, .p8 text with
@@ -137,7 +138,7 @@ const list = (v?: string) => v?.split(",").map((s) => s.trim()).filter(Boolean);
 const apiUrl = env.API_URL?.trim() || "https://api.heyorbit.in";
 const audiences = list(env.APPLE_AUDIENCES) ?? ["in.heyorbit.app"];
 const waysConfig: WaysConfig = {
-  passkey: { rpId: env.PASSKEY_RP_ID?.trim() || "heyorbit.in", origins: list(env.PASSKEY_ORIGINS) ?? ["https://heyorbit.in"] },
+  passkey: { rpId: env.PASSKEY_RP_ID?.trim() || "heyorbit.in", origins: list(env.PASSKEY_ORIGINS) ?? defaultWays.passkey.origins },
   google:
     env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
       ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, callback: `${apiUrl}/auth/google/callback`, app: "heyorbit://google" }

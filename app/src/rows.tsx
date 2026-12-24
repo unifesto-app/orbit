@@ -1,8 +1,9 @@
 // Pieces more than one screen draws: the event row and what it's made of, a host's logo, the seat card, the search
 // box, section headings, the top glow, and the back bar and not-found view of the pages pushed over the tabs.
 import { formatPrice } from '@orbit/contract';
+import { alpha } from '@orbit/tokens';
 import { router } from 'expo-router';
-import { type ComponentProps, type ComponentRef, type ReactNode, useId, useRef, useState } from 'react';
+import { type ComponentProps, type ComponentRef, type ReactNode, useRef, useState } from 'react';
 import {
   type Animated,
   Modal,
@@ -19,7 +20,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { BarGlass, DARK_TINT, Glass } from './glass';
 import { Icon, type IconName } from './icons';
@@ -324,23 +324,23 @@ export function SearchBox({ style, tint, ...input }: Omit<TextInputProps, 'style
 // A radial glow, not a linear fade: the colour at 75% from the bottom centre out to the ground (owner, 15 Nov 2026:
 // "fip the card tint top and bottom"; it glowed from the top, behind the prop, before). The event page's cards use it
 // faintly, in the poster's colour (`opacity`, and `corner` for their bigger face).
-// Pinned to the face's four edges by its wrapper: sized 100% itself, it measured the face less its padding, so it
-// filled only an inset box and stopped short of the bottom (owner's screenshot, 15 Nov 2026: "the card tint has an
-// issue").
+// Pinned to the face's four edges: sized 100%, it measured the face less its padding and stopped short of the bottom
+// (owner's screenshot, 15 Nov 2026: "the card tint has an issue").
+// A CSS gradient, not an Svg: on Android react-native-svg paints each Svg into a bitmap its own size on the main thread
+// (SvgView.drawOutput), a cost that grows with the screen. The same for Glow and Search's glow. `tint` is #rrggbb.
 export function FaceWash({ tint, opacity = 0.75, corner = FACE }: { tint: string; opacity?: number; corner?: number }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
-    <View style={[styles.wash, { borderCurve: 'continuous', borderRadius: corner, overflow: 'hidden' }]}>
-      <Svg width="100%" height="100%">
-        <Defs>
-          <RadialGradient id={id} cx="0.5" cy="1" r="0.9">
-            <Stop offset={0} stopColor={tint} stopOpacity={opacity} />
-            <Stop offset={1} stopColor={tint} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill={`url(#${id})`} />
-      </Svg>
-    </View>
+    <View
+      style={[
+        styles.wash,
+        {
+          borderCurve: 'continuous',
+          borderRadius: corner,
+          overflow: 'hidden',
+          backgroundImage: `radial-gradient(ellipse 90% 90% at 50% 100%, ${alpha(tint, opacity)} 0%, ${alpha(tint, 0)} 100%)`,
+        },
+      ]}
+    />
   );
 }
 
@@ -360,25 +360,9 @@ export function Section({ title, top = space.big }: { title: string; top?: numbe
 // accent from top"), the host's own colour on its event and host pages, so a host's pages read as theirs. A wash
 // fixed behind the page, never on text. Put it first in the screen.
 const GLOW = 320;
-const GLOW_STOPS = [
-  [0, 0.35],
-  [0.45, 0.12],
-  [1, 0],
-] as const; // [offset, opacity]
 export function Glow({ tint = color.accent }: { tint?: string }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
-  return (
-    <Svg width="100%" height={GLOW} style={styles.glow}>
-      <Defs>
-        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          {GLOW_STOPS.map(([offset, opacity]) => (
-            <Stop key={offset} offset={offset} stopColor={tint} stopOpacity={opacity} />
-          ))}
-        </LinearGradient>
-      </Defs>
-      <Rect width="100%" height="100%" fill={`url(#${id})`} />
-    </Svg>
-  );
+  const fade = `linear-gradient(180deg, ${alpha(tint, 0.35)} 0%, ${alpha(tint, 0.12)} 45%, ${alpha(tint, 0)} 100%)`;
+  return <View style={[styles.glow, { height: GLOW, backgroundImage: fade }]} />;
 }
 
 // Back, or Home when a link opened the page with nothing under it.
@@ -616,7 +600,7 @@ export function MenuButton({
 // all"): the ticket bar's glass, darkened by the ground at half. It runs BLEED past its frame's bottom, so a sheet that
 // is a little taller than what's in it shows no line where the glass stops (owner: "in venue modal why bottom divider
 // ?"); the sheet clips it. Put it first in the modal's frame, which paints no background of its own (its screen's
-// contentStyle is transparent, src/app/_layout.tsx).
+// contentStyle is transparent on iOS and the ground on Android, src/app/_layout.tsx).
 const BLEED = 200;
 export function GlassFill() {
   return (
