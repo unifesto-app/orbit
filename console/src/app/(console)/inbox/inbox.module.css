@@ -81,6 +81,15 @@
   gap: 12px;
 }
 
+/* The no-host page's rows (WEB24): two pills, or Open <host>, go under the name on a phone. */
+.invite[data-wrap] {
+  flex-wrap: wrap;
+}
+
+.invite[data-wrap] .text {
+  flex-basis: 260px;
+}
+
 .mark {
   width: 40px;
   height: 40px;

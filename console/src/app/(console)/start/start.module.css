@@ -1,0 +1,347 @@
+/* No host yet and the request to host (WEB24), from NoHost.dc.html and HostRequest.dc.html (Take 16). Colours are
+   --orbit-* only; the glass pills and the h2 are Home's (home.module.css), the form's fields the Host page's. */
+
+.stack {
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pillTop {
+  margin-top: 8px;
+  align-self: flex-start;
+}
+
+.warn {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--orbit-warn);
+}
+
+/* ── The request ── */
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nameRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.name {
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--orbit-text-2);
+}
+
+/* Checking: a hollow grey ring; Changes asked: amber; Not approved: grey. The word beside it says the same. */
+.dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  border-radius: 4px;
+  background: var(--orbit-text-2);
+}
+
+.dot[data-dot="ring"] {
+  background: none;
+  border: 2px solid var(--orbit-text-2);
+}
+
+.dot[data-dot="warn"] {
+  background: var(--orbit-warn);
+}
+
+.dot[data-big] {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+}
+
+.nudge {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.noteText {
+  flex: 1 1 420px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.note {
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.pills {
+  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pills:empty {
+  display: none;
+}
+
+/* ── The request form ── */
+.header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.back {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  border-radius: 22px;
+  border: 1px solid var(--orbit-glass-border);
+  background: rgb(var(--orbit-charcoal-rgb) / 0.6);
+  box-shadow: var(--orbit-glass-highlight);
+  color: var(--orbit-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.back:hover {
+  color: var(--orbit-text);
+  border-color: var(--orbit-text-2);
+}
+
+.body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 48px 64px;
+  align-items: flex-start;
+}
+
+.main {
+  flex: 1 1 520px;
+  max-width: 680px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 56px;
+}
+
+.part {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.field {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.label {
+  font-weight: 600;
+}
+
+.optional {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--orbit-text-2);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.input,
+.area {
+  min-width: 0;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  border: 1px solid var(--orbit-border);
+  background: none;
+  color: var(--orbit-text);
+  font: inherit;
+  outline: none;
+}
+
+.area {
+  height: auto;
+  padding: 12px 16px;
+  resize: vertical;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--orbit-warn);
+}
+
+.input:focus,
+.area:focus {
+  border-color: var(--orbit-accent);
+}
+
+/* The browser's own date and time pickers, in the dark. */
+.input[type="date"],
+.input[type="time"] {
+  color-scheme: dark;
+}
+
+.input option {
+  background: var(--orbit-ground);
+  color: var(--orbit-text);
+}
+
+/* Category and Tickets: pills, the picked one filled. */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.choice {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  border: 1px solid var(--orbit-border);
+  background: transparent;
+  color: var(--orbit-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.choice[aria-checked="true"],
+.choice[aria-pressed="true"] {
+  background: var(--orbit-border);
+  font-weight: 600;
+}
+
+.skip {
+  align-self: flex-start;
+}
+
+.skip[aria-pressed="true"] {
+  border-color: var(--orbit-text);
+  background: var(--orbit-border);
+}
+
+/* The aside: label left, value right, a hairline above each. */
+.aside {
+  flex: 1 1 280px;
+  max-width: 360px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fact {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: 1px solid var(--orbit-border);
+}
+
+.fact > :last-child {
+  font-weight: 500;
+  text-align: right;
+}
+
+.send {
+  margin-top: 16px;
+  height: 52px;
+  border-radius: 26px;
+  font-size: 16px;
+  justify-content: center;
+}
+
+.send[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.sendLine {
+  margin-top: 12px;
+}
+
+/* See request: what was sent, as rows. */
+.rows {
+  max-width: 680px;
+  display: flex;
+  flex-direction: column;
+}
+
+.rows > div {
+  padding: 12px 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: 1px solid var(--orbit-hairline);
+}
+
+.rows dt {
+  color: var(--orbit-text-2);
+}
+
+.rows dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* Phones (shell.module.css): Orbit's note keeps its dot to the left, Edit request under the words. */
+@media (max-width: 600px) {
+  .nudge {
+    display: grid;
+    grid-template-columns: 10px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .nudge > .dot {
+    align-self: start;
+    margin-top: 7px;
+  }
+
+  .nudge > a {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
