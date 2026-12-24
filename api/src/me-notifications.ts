@@ -65,6 +65,7 @@ async function picturesOf(db: Db, all: unknown[]): Promise<InboxPicture[]> {
     const r = (o ?? {}) as Record<string, unknown>;
     const e = evs.find((x) => x.id === r.event);
     if (e) return e.poster ? { event: { id: e.id, title: e.title, poster: e.poster } } : e.hvis === "public" ? { host: { id: e.hid, name: e.hname, logo: e.hlogo } } : null;
+    if (r.event !== undefined) return null; // an event that no longer opens: the orb, not its host (Event Partner's carry both)
     const h = hs.find((x) => x.id === (r.host ?? r.venue));
     return h ? { host: h } : null;
   });

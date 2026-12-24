@@ -478,6 +478,10 @@ test("inbox: Event Partner's rows show the event or the host, but Money's keeps 
     [opens[1], { host: { id: hostId, name, logo: "https://x.test/logo.jpg" } }],
     [opens[2], null],
   ]);
+  // An event that no longer opens (a draft): the orb, never the host it names beside it.
+  await t.db.update(events).set({ status: "draft" }).where(eq(events.id, eventId));
+  const d = await as(a)("GET", "/me/inbox?app=launch");
+  assert.deepEqual(d.body.items.map((i: { picture: unknown }) => i.picture), [null, { host: { id: hostId, name, logo: "https://x.test/logo.jpg" } }, null]);
 });
 
 const png = () => sharp({ create: { width: 900, height: 1200, channels: 3, background: "#1D372A" } }).png().toBuffer();

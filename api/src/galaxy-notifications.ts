@@ -26,7 +26,7 @@ import type { Deps } from "./auth/routes.ts";
 import { auditLog, deliveries, inboxItems, notificationSwitches, notificationTemplates, pushDevices, users } from "./db/schema.ts";
 import { fail, invalid, isUuid, parse, signedIn } from "./http.ts";
 import { branches, clearWording, fill, inboxFor, pushFor, samplesOf, SUBJECT_OFF, varsOf, words } from "./notification-emails.ts";
-import { killedFor, liveDevices } from "./notifications.ts";
+import { killedFor, liveDevices, opensIn } from "./notifications.ts";
 import { holdersOf, requirePage, type StaffEnv, tell } from "./roles/access.ts";
 import { holds } from "./roles/rules.ts";
 
@@ -273,7 +273,7 @@ export function galaxyNotificationsRoutes({ db, secret, notify, now = Date.now }
       sent = (await db.insert(deliveries).values(devices.map((d) => ({ ...row, channel: "push" as const, target: d.sessionId }))).returning()).length;
     } else {
       const i = inboxFor(t.kind, payload, w);
-      await db.insert(inboxItems).values({ userId: me.id, app, kind: t.kind, type: t.def.type, fromName: i.fromName, text: i.text, opens: i.opens, dedupeKey, createdAt: at });
+      await db.insert(inboxItems).values({ userId: me.id, app, kind: t.kind, type: t.def.type, fromName: i.fromName, text: i.text, opens: opensIn(app, t.kind, payload, i.opens), dedupeKey, createdAt: at });
       sent = 1;
     }
     await db.insert(auditLog).values({ actorId: me.id, action: "notifications.wordingTest", data: { kind: t.kind, channel: t.channel }, at });
