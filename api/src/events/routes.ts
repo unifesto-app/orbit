@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, max, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, max, ne, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
@@ -196,16 +196,25 @@ export function tellHolders(db: Db, notify: Notify, holders: string[], back: str
 
 // EVENT17: a published event's new day, hours or place, to each holder of a confirmed booking, after the edit commits and
 // in the background, as tellHolders. Keyed by the edit, so every change goes once. `refundUntil` only when this change
-// opened the refund window (movedAt): the earlier of 7 days on and the new start.
-export function tellChanged(db: Db, notify: Notify, e: Event, was: Date | null, hostName: string, opened: boolean) {
+// opened the refund window (movedAt), it hasn't closed (the earlier of 7 days on and the new start), and only to holders
+// who could take it: paid in Orbit, the order made before the change.
+export function tellChanged(db: Db, notify: Notify, e: Event, was: Date | null, hostName: string, opened: boolean, now: number) {
   void (async () => {
-    const holders = await db.selectDistinct({ userId: bookings.userId }).from(bookings).where(and(eq(bookings.eventId, e.id), eq(bookings.status, "confirmed")));
-    const until = opened && e.movedAt && e.startsAt ? new Date(Math.min(e.movedAt.getTime() + CHANGE_REFUND_FOR, e.startsAt.getTime())) : null;
-    const data = {
-      eventId: e.id, title: e.title, hostName, startsAt: e.startsAt?.toISOString() ?? null, was: was?.toISOString() ?? null, venue: e.venue,
-      ...(until ? { refundUntil: until.toISOString() } : {}),
-    };
-    for (const { userId } of holders) await notify({ to: { userId }, kind: "eventChanged", key: `changed:${e.id}:${e.updatedAt.getTime()}`, data });
+    const holders = await db.select({ userId: bookings.userId, id: bookings.id }).from(bookings).where(and(eq(bookings.eventId, e.id), eq(bookings.status, "confirmed")));
+    const until = opened && e.movedAt && e.startsAt ? Math.min(e.movedAt.getTime() + CHANGE_REFUND_FOR, e.startsAt.getTime()) : 0;
+    const can = new Set(
+      until > now && holders.length
+        ? (
+            await db
+              .select({ userId: payments.userId })
+              .from(payments)
+              .where(and(inArray(payments.bookingId, holders.map((h) => h.id)), eq(payments.status, "paid"), isNotNull(payments.razorpayPaymentId), lt(payments.createdAt, e.movedAt!)))
+          ).map((p) => p.userId)
+        : [],
+    );
+    const data = { eventId: e.id, title: e.title, hostName, startsAt: e.startsAt?.toISOString() ?? null, was: was?.toISOString() ?? null, venue: e.venue };
+    for (const userId of new Set(holders.map((h) => h.userId)))
+      await notify({ to: { userId }, kind: "eventChanged", key: `changed:${e.id}:${e.updatedAt.getTime()}`, data: can.has(userId) ? { ...data, refundUntil: new Date(until).toISOString() } : data });
   })().catch((err) => {
     const x = err as { code?: string; cause?: { code?: string } };
     console.error(`[edit] holders not told of the change (${x.cause?.code ?? x.code ?? "error"})`);
@@ -480,6 +489,14 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         // And any move that would end an Admin's ask to a venue (B51), which only an Admin makes or withdraws.
         if (seat.role === "lead" && redated && cur!.status !== "draft") return { error: "leadDates" } as const;
         if (seat.role === "lead" && ask) return { error: "leadAsk", name: ask.name } as const;
+        // EVENT17: a far move or a new place opens holders' 7 days to take everything back, charged to the host, so a
+        // lead can't open it (its day and hours are refused above; this is the place).
+        const change = changeOf(cur!, {
+          ...(b.startsAt !== undefined ? { startsAt: b.startsAt ? new Date(b.startsAt) : null } : {}),
+          ...(b.endsAt !== undefined ? { endsAt: b.endsAt ? new Date(b.endsAt) : null } : {}),
+          ...(b.place !== undefined ? placeColumns(b.place) : {}),
+        });
+        if (seat.role === "lead" && change.refund) return { error: "leadPlace" } as const;
         // Payouts open 3 days after the end (X4), so once anyone has paid or is paying, the end can only move later: an
         // earlier end would open the window early. An open order counts too: seatCheck takes this event's lock to make
         // one and to settle it, so none lands between this read and the write.
@@ -524,18 +541,19 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         Object.assign(set, kindColumns(cur!, b));
         if (b.minAge !== undefined) set.minAge = b.minAge;
         if (ask) await endAsk(tx, cur!.id, "ended", at());
-        // EVENT17: a far move or a new place opens holders' 7 days to take everything back.
-        const change = changeOf(cur!, set);
-        if (change.refund) set.movedAt = at();
+        // The window counts from movedFrom: the new start once it opens, else the start before this run of small moves.
+        if (change.refund) Object.assign(set, { movedAt: at(), movedFrom: set.startsAt ?? cur!.startsAt });
+        else if (change.told && !cur!.movedFrom) set.movedFrom = cur!.startsAt;
         const [row] = await tx.update(events).set(set).where(eq(events.id, cur!.id)).returning();
         return { row: row!, host: host!.visibility, change, was: cur!.startsAt, hostName: host!.name };
       });
       if ("row" in done) {
-        if (done.change!.told) tellChanged(db, notify, done.row!, done.was!, done.hostName!, done.change!.refund);
+        if (done.change!.told) tellChanged(db, notify, done.row!, done.was!, done.hostName!, done.change!.refund, now());
         return c.json(toTeamEvent(done.row!, done.host!, null, await latestAsk(db, done.row!.id)));
       }
       if (done.error === "venueHeld") return fail(c, 409, "venueHeld", `${done.name} is holding these hours for your guests, so the day, hours and place can't change.`);
       if (done.error === "leadDates") return fail(c, 403, "adminOnly", "This event is on sale, so an Admin changes its day and hours.");
+      if (done.error === "leadPlace") return fail(c, 403, "adminOnly", "A new place lets holders take a full refund, so an Admin changes it.");
       if (done.error === "leadAsk") return fail(c, 403, "adminOnly", `An Admin asked ${done.name} to hold this event's hours, so an Admin changes its day, hours and place.`);
       if (done.error === "gone") return nothing(c);
       if (done.error === "closed") return closed(c);

@@ -54,7 +54,7 @@ event published (`notNow`); `movedAt` set (`noChange`); now < movedAt + 7 days (
 now < startsAt (`started`); booking confirmed (`notNow`); admitted 0 (`checkedIn`); its payment paid with a Razorpay
 payment (`notPaid`); the order made before the move, `payment.createdAt < movedAt` (`bookedAfter`: they chose the new
 date; an order in flight during the move counts as before); something left to send (`nothingBack`). 503 `paymentsOff`
-with no Razorpay. Answers the holder's Ticket.
+with no Razorpay. Answers `ChangeRefunded` { amountPaise } (the app re-reads the ticket).
 
 Money (written by this session, not the implementer):
 - amount = `p.amountPaise − askedBack(p)`: everything left, fee included, as `refundPaid` sends on a cancel.

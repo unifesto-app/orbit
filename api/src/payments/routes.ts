@@ -328,7 +328,10 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       const [h] = await tx.select({ plan: hosts.feePlan, included: hosts.feeIncluded }).from(hosts).where(eq(hosts.id, ok.e.hostId));
       const terms = feeTerms(ok.tier.pricePaise, b.quantity, h!.plan, h!.included);
       const open = await openOf(tx, ok.tier.id);
-      if (open && open.quantity === terms.quantity && open.amountPaise === terms.amountPaise && open.plan === terms.plan && open.feeIncluded === terms.feeIncluded)
+      // An order made before the event moved (EVENT17) was for the old date, and would carry its change refund: a new one.
+      const [ev] = await tx.select({ movedAt: events.movedAt }).from(events).where(eq(events.id, ok.e.id));
+      const fresh = !ev?.movedAt || (open && open.createdAt.getTime() >= ev.movedAt.getTime());
+      if (open && fresh && open.quantity === terms.quantity && open.amountPaise === terms.amountPaise && open.plan === terms.plan && open.feeIncluded === terms.feeIncluded)
         return { open };
       return { hostId: ok.e.hostId, tierId: ok.tier.id, terms, stale: open?.id };
     });

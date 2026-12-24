@@ -329,7 +329,7 @@ export async function askPayout(
   if (!b.eventId && !slots && !most)
     return {
       no: [409, "nothingReady", askable(pots)
-        ? "What's ready goes to what you owe Orbit for a cancelled event, so there's nothing to ask for yet."
+        ? "What's ready goes to what you owe Orbit for a cancel or a date change, so there's nothing to ask for yet."
         : "Nothing is ready to ask for. An event's money is ready 3 days after it ends; one already asked for is paid first."],
     };
   if (b.amountPaise > most) return { no: [400, "tooMuch", `At most ₹${(most / 100).toFixed(2)} is available${b.eventId ? " for this event" : ""}.`, { availablePaise: most }] };

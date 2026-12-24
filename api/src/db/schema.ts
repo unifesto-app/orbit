@@ -275,6 +275,9 @@ export const events = pgTable(
     // EVENT17: when the start last moved by more than 2 hours or the place changed (changeOf). Holders whose order came
     // before it may take everything back for 7 days after (POST /me/tickets/:id/change-refund).
     movedAt: at("moved_at"),
+    // EVENT17: the start a refund-opening move is measured from, so small moves add up: the start before the first told
+    // change since the last refund-opening one, or that one's new start. Null until a published event's date or place changes.
+    movedFrom: at("moved_from"),
     // The host's switches for the automatic reminders to ticket holders (notifications PR 10).
     autoMessages: jsonb("auto_messages").$type<AutoMessages>().notNull().default({ tomorrow: true, startingSoon: true, thanks: true }),
     // What the category's page shows beyond the basics (@orbit/contract's EventDetails, checked there only), the meetup

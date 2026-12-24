@@ -1,5 +1,5 @@
 {
-  "id": "3b47da7f-8f1a-47a8-ae73-ff13ba5c976e",
+  "id": "afe550b1-77e9-45bc-bcf6-5683e0108d63",
   "prevId": "be10e4d6-43da-40fb-9fb4-ecc72fdbb754",
   "version": "7",
   "dialect": "postgresql",
@@ -2452,6 +2452,12 @@
         },
         "moved_at": {
           "name": "moved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "moved_from": {
+          "name": "moved_from",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { ApproveRefund, AskRefund, askStatus, type BookingStatus, MoneyReason, type RefundAsk, type TicketRefundAsk } from "@orbit/contract";
+import { ApproveRefund, AskRefund, askStatus, type BookingStatus, type ChangeRefunded, MoneyReason, type RefundAsk, type TicketRefundAsk } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, hosts, payments, refundRequests, teamRoles, ticketTypes, users } from "../db/schema.ts";
@@ -227,7 +227,8 @@ export function refundRequestsRoutes({ db, secret, notify, razorpay: rz, now = D
   // event's charge, which earnings take off. Locks: the person (mine), the event (it serialises the charge's update and
   // waits for a cancel, which takes the event first), the ticket, then its payment. Answers what comes back.
   // ponytail: settle holds a payment before its person, so a paid-twice webhook on this very payment at the same moment
-  // can deadlock with this (40P01, a 500; tapping again works), as answer() has it.
+  // can deadlock with this (40P01, a 500; tapping again works), as answer() has it; markRefund (the refund, its payment,
+  // then the buyer's inbox) can meet it the same way.
   app.post("/me/tickets/:id/change-refund", auth, async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return nothing(c);
@@ -265,7 +266,7 @@ export function refundRequestsRoutes({ db, secret, notify, razorpay: rz, now = D
     });
     if (done instanceof Response) return done;
     await sendRefund(db, rz, notify, done.refundId, now(), true);
-    return c.json({ amountPaise: done.amount });
+    return c.json({ amountPaise: done.amount } satisfies ChangeRefunded);
   });
 
   // GET /hosts/:id/refund-requests?event=: the host's asks, newest first, for its Admins; anyone else gets the same 404

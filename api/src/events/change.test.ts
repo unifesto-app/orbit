@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import type { Ticket } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
-import { bookings, events, hosts, payments, refunds, staffGrants } from "../db/schema.ts";
+import { bookings, events, hosts, payments, refunds, staffGrants, teamRoles } from "../db/schema.ts";
 import { razorpay, type RzPayment, type RzRefund } from "../payments/razorpay.ts";
 
 // EVENT17: a moved date or place tells every holder, and a far move or a new place gives holders whose order came
@@ -248,4 +248,129 @@ test("a cancel after a change refund charges only the still-paid sales; an open 
   assert.equal((await eventOf(e.id)).cancelChargePaise, 5000);
   assert.equal((await as(a)("POST", `/events/${e.id}/cancel`, { reason: "Venue flooded" })).status, 200);
   assert.equal((await eventOf(e.id)).cancelChargePaise, 10000);
+});
+
+const patch = async (u: P, e: E, body: object) => {
+  t.tick(1000);
+  return as(u)("PATCH", `/events/${e.id}`, body);
+};
+const lastChange = (u: P) => changed(u).at(-1)!.data as { refundUntil?: string };
+
+test("small moves add up: +1 h, +1 h, +1 h open the refund on the third (3 h from the first start); then +2 h, +2 h from the new start open it again on the second", async () => {
+  const a = await join(), b = await join();
+  const e = await publish(a);
+  const start = (await eventOf(e.id)).startsAt!;
+  await buy(b, e);
+  await move(a, e, HOUR);
+  assert.equal((await eventOf(e.id)).movedFrom!.getTime(), start.getTime()); // kept from the first small move
+  await move(a, e, HOUR); // 2 h from it: exactly 2 hours is no
+  assert.equal((await eventOf(e.id)).movedAt, null);
+  await move(a, e, HOUR);
+  const first = await eventOf(e.id);
+  assert.equal(first.movedAt!.getTime(), t.now());
+  assert.equal(first.movedFrom!.getTime(), first.startsAt!.getTime());
+  await move(a, e, 2 * HOUR); // 2 h from the new start: no
+  assert.equal((await eventOf(e.id)).movedAt!.getTime(), first.movedAt!.getTime());
+  await move(a, e, 2 * HOUR); // 4 h from it: yes
+  assert.equal((await eventOf(e.id)).movedAt!.getTime(), t.now());
+  const got = await waitFor(() => changed(b), 5);
+  assert.deepEqual(got.map((x) => !!(x.data as { refundUntil?: string }).refundUntil), [false, false, true, false, true]);
+});
+
+test("an address made fuller tells holders but opens nothing", async () => {
+  const a = await join(), b = await join();
+  const e = await publish(a);
+  await buy(b, e);
+  assert.equal((await patch(a, e, { place: { ...place, address: "Road 1, Jubilee Hills" } })).status, 200);
+  assert.equal((await waitFor(() => changed(b), 1)).length, 1);
+  assert.equal(lastChange(b).refundUntil, undefined);
+  assert.equal((await eventOf(e.id)).movedAt, null);
+});
+
+test("a lead can't move a published event to another place; on a draft it can", async () => {
+  const a = await join(), l = await join();
+  const seat = async (e: E) =>
+    t.db.insert(teamRoles).values({ hostId: e.hostId, role: "lead", eventId: e.id, contact: `+91900000${++n}`, userId: l.me.id, addedBy: a.me.id, addedAt: new Date(t.now()), acceptedAt: new Date(t.now()), startedAt: new Date(t.now()) });
+  const e = await publish(a);
+  await seat(e);
+  const r = await patch(l, e, { place: { ...place, venue: "Another Hall" } });
+  assert.deepEqual([r.status, r.body.error, r.body.message], [403, "adminOnly", "A new place lets holders take a full refund, so an Admin changes it."]);
+  const after = await eventOf(e.id);
+  assert.deepEqual([after.venue, after.movedAt, after.movedFrom], ["Hall", null, null]);
+  assert.equal((await patch(l, e, { place: { ...place, address: "Road 1, Jubilee Hills" } })).status, 200); // the same place
+  const d = await publish(a, { publish: false });
+  await seat(d);
+  assert.equal((await patch(l, d, { place: { ...place, venue: "Another Hall" } })).status, 200);
+});
+
+test("refundUntil: not once the event has started, and only to holders who paid in Orbit before the change", async () => {
+  const a = await join(), b = await join(), c = await join();
+  const e = await publish(a, { startIn: HOUR });
+  await buy(b, e);
+  t.tick(2 * HOUR); // running
+  assert.equal((await patch(a, e, { startsAt: iso(-4 * HOUR) })).status, 200);
+  assert.equal((await waitFor(() => changed(b), 1)).length, 1);
+  assert.equal(lastChange(b).refundUntil, undefined);
+  assert.ok((await eventOf(e.id)).movedAt); // the window opened, and closed at the start
+
+  const f = await publish(a);
+  await buy(b, f);
+  const free = await as(a)("POST", `/events/${f.id}/tickets`, { name: "Guest list", pricePaise: 0 });
+  assert.equal((await as(c)("POST", `/events/${f.id}/book`, { ticketTypeId: free.body.id, quantity: 1 })).status, 201);
+  await move(a, f, 3 * HOUR);
+  await waitFor(() => changed(b), 2);
+  await waitFor(() => changed(c), 1);
+  assert.ok(lastChange(b).refundUntil);
+  assert.equal(lastChange(c).refundUntil, undefined);
+});
+
+test("a second far move restarts the 7 days, for orders before it; until is the start when that's sooner", async () => {
+  const a = await join(), b = await join(), c = await join();
+  const e = await publish(a);
+  const one = await buy(b, e);
+  await move(a, e, 3 * HOUR);
+  t.tick(6 * DAY);
+  const two = await buy(c, e); // after the first move
+  assert.equal((await ticket(c, two.bookingId)).changeRefund, null);
+  await move(a, e, 3 * HOUR);
+  const again = await eventOf(e.id);
+  t.tick(2 * DAY); // past the first window's end
+  const until = new Date(again.movedAt!.getTime() + 7 * DAY).toISOString();
+  assert.equal((await ticket(b, one.bookingId)).changeRefund!.until, until);
+  assert.equal((await ticket(c, two.bookingId)).changeRefund!.until, until);
+  assert.equal((await back(b, one.bookingId)).status, 200);
+  assert.equal((await back(c, two.bookingId)).status, 200);
+
+  const soon = await publish(a, { startIn: 2 * DAY });
+  const s = await buy(b, soon);
+  await move(a, soon, 3 * HOUR);
+  assert.equal((await ticket(b, s.bookingId)).changeRefund!.until, (await eventOf(soon.id)).startsAt!.toISOString());
+});
+
+test("/pay after a move makes a new order, the old one expired; paying it opens no change refund", async () => {
+  const a = await join(), b = await join();
+  const e = await publish(a);
+  const old = await order(b, e);
+  await move(a, e, 3 * HOUR);
+  const fresh = await order(b, e);
+  assert.notEqual(fresh.orderId, old.orderId);
+  const [was] = await t.db.select().from(payments).where(eq(payments.razorpayOrderId, old.orderId));
+  assert.equal(was!.status, "expired");
+  const { bookingId } = await pay(b, fresh);
+  assert.equal((await ticket(b, bookingId)).changeRefund, null);
+  // With no move since, the open order is reused as before.
+  const c = await join();
+  const o1 = await order(c, e);
+  assert.equal((await order(c, e)).orderId, o1.orderId);
+});
+
+test("a cancel racing two change refunds: one refund per sale, the charge each sale's fee and commission once", async () => {
+  const a = await join(), b = await join(), c = await join();
+  const e = await publish(a);
+  const x = await buy(b, e), y = await buy(c, e);
+  await move(a, e, 3 * HOUR);
+  const rs = await Promise.all([as(a)("POST", `/events/${e.id}/cancel`, { reason: "Venue flooded" }), back(b, x.bookingId), back(c, y.bookingId)]);
+  assert.equal(rs[0]!.status, 200);
+  for (const p of [x.p, y.p]) assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, p.id))).length, 1);
+  assert.equal((await eventOf(e.id)).cancelChargePaise, 2 * 5000);
 });
