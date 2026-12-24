@@ -19,7 +19,7 @@ export const ORB = require('../assets/orb.png');
 export type Answer = { label: string; onPress: () => void; picked?: boolean };
 
 // `then` is what was said since: your answer and Orbit's reply (Loved it). `top` is the gap above it.
-// `ink` is the people app's Home (owner, 24 Dec 2026): Ink bubbles with the orb at their head, the answers under them as
+// `ink` is the people app's Home and Search (owner, 24 Dec 2026): Ink bubbles with the orb at their head, the answers under them as
 // glass pills.
 export function OrbitSays({
   title,
@@ -83,7 +83,7 @@ export function OrbitSays({
   );
 }
 
-// One of Orbit's bubbles, the orb at its foot (at its head on Home's Ink).
+// One of Orbit's bubbles, the orb at its foot (at its head in Ink).
 export function Said({ children, ink = false }: { children: ReactNode; ink?: boolean }) {
   return (
     <View style={[styles.row, ink && styles.inkRow]}>

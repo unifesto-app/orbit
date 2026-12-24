@@ -1,6 +1,6 @@
 import { type CategorySlug, categories, formatPrice, type Ticket } from '@orbit/contract';
 import { palette } from '@orbit/tokens';
-import { Children, type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Reanimated, {
   Easing,
@@ -17,6 +17,7 @@ import { Carousel, type CarouselSlide } from '../../home/Carousel';
 import { DARK_TINT, Glass } from '../../glass';
 import { planHome, type Viewer } from '../../home/layout';
 import { Icon } from '../../icons';
+import { Columns, COLUMN, columnOf } from '../../columns';
 import { useAds, useFeatured, useOffered, usePromoted } from '../../content';
 import { type Event, eventsApi, type Host, hostsOf, toEvent, toPlace, whereOf } from '../../events';
 import { useLoad } from '../../load';
@@ -33,7 +34,7 @@ import { bookAction, eventStatus } from '../../status';
 import { api, needsAccount, setFollowing, setInterests, skipInterests, useLoved, useTickets, useTicketsOnFocus, useViewer } from '../../session';
 import { thanksOf } from '../../tickets';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
-import { around, color, figures, font, groundAt, radius, space, stoneAt } from '../../theme';
+import { around, color, figures, font, groundAt, radius, space } from '../../theme';
 import { useLayout } from '../../useLayout';
 
 const HEADER = 44;
@@ -61,7 +62,6 @@ const STACK_PEEK = 6; // how much of each stacked card behind shows: a Pearl sli
 // Between sections (owner, 19 Nov 2026: "feels like everything was clumpsed. add proper gaps b/w sections"): 40, as
 // Search's sections, Orbit's strips and the promoted card already had; a heading is 16 above what it heads.
 const SECTION = 40;
-const COLUMN = 32; // between a tablet's columns
 
 // Home B ("Orbit"), picked by the owner on 15 Nov 2026: the boards are on the Orbit canvas. Which blocks show
 // comes from planHome (src/home/layout.ts); the state to look at is `viewer` in src/mock.ts.
@@ -260,11 +260,9 @@ export default function Home() {
                   {/* One promoted event leads the list (Boost); it's still one of the list's own events, never an extra.
                       The banner's event is the banner just below, so it isn't a row too. On the phone a hairline parts
                       the rows. */}
-                  <Columns width={inner} across={rowsAcross} row={phone ? 20 : space.big}>
-                    {list.map((e, i) => (
-                      <View key={e.id} style={phone && i > 0 && styles.ruled}>
-                        <EventRow event={e} host={hostOf(e.hostId)} now={now} found bare />
-                      </View>
+                  <Columns width={inner} across={rowsAcross} row={phone ? 20 : space.big} ruled>
+                    {list.map((e) => (
+                      <EventRow key={e.id} event={e} host={hostOf(e.hostId)} now={now} found bare />
                     ))}
                   </Columns>
                 </View>
@@ -331,20 +329,6 @@ function Heading({ title, aside }: { title: string; aside?: string }) {
           <Text style={styles.aside} numberOfLines={1} maxFontSizeMultiplier={1.3}>{aside}</Text>
         </View>
       )}
-    </View>
-  );
-}
-
-const columnOf = (width: number, across: number, gap: number) => Math.floor((width - (across - 1) * gap) / across);
-// Rows or cards `across` a `width`, `gap` apart, those in one line as tall as each other. One across is a plain column.
-function Columns({ width, across, gap = COLUMN, row, children }: { width: number; across: number; gap?: number; row: number; children: ReactNode }) {
-  if (across === 1) return <View style={{ gap: row }}>{children}</View>;
-  const column = columnOf(width, across, gap);
-  return (
-    <View style={[styles.columns, { columnGap: gap, rowGap: row }]}>
-      {Children.map(children, (child) => (
-        <View style={{ width: column }}>{child}</View>
-      ))}
     </View>
   );
 }
@@ -705,8 +689,6 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: COLUMN },
   says: { marginHorizontal: -20, maxWidth: 680 },
   strip: { marginTop: 0, marginHorizontal: 0, alignSelf: 'center' },
-  columns: { flexDirection: 'row', flexWrap: 'wrap' },
-  ruled: { paddingTop: 20, borderTopWidth: 1, borderColor: stoneAt(0.08) },
   heading: { marginBottom: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.small },
   h2: { fontFamily: font.headline, fontSize: 20, lineHeight: 26, color: color.text },
   // No lineHeight: anything under Sacramento's own clips its tall letters, so it stands out of a room the title's height.
