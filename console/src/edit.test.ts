@@ -240,6 +240,9 @@ test("changeOf: the API's rule (EVENT17) over the event and Save's body", () => 
   const nudged = ev({ status: "published", place: spot, movedFrom: by(-1.5 * H) });
   assert.deepEqual(changeOf(nudged, { startsAt: by(1.5 * H) }), { told: true, refund: true }); // 3 hours from movedFrom
   assert.deepEqual(changeOf(nudged, { startsAt: by(-H) }), { told: true, refund: false }); // back toward it, within 2 hours
+  assert.deepEqual(changeOf(nudged, { startsAt: by(-2.5 * H) }), { told: true, refund: true }); // 1 hour from movedFrom, 2.5 from the start now
+  assert.deepEqual(changeOf(nudged, { startsAt: by(0.5 * H) }), { told: true, refund: false }); // exactly 2 hours from movedFrom: no
+  assert.deepEqual(changeOf(nudged, { startsAt: by(0.5 * H + 60_000) }), { told: true, refund: true });
   assert.deepEqual(changeOf(cur, { startsAt: by(1.5 * H) }), { told: true, refund: false }); // movedFrom null: from the start only
 });
 
@@ -317,7 +320,8 @@ test("leadProblem: a published event's day and hours, or a new place, are an Adm
   assert.equal(leadProblem(pub, { place: { ...pub.place!, address: "Road 36, near the park" } }), null); // a fuller address
   assert.equal(leadProblem(pub, { about: "Bring a friend." }), null);
   assert.equal(leadProblem(pub, {}), null);
-  assert.equal(leadProblem(pub, { startsAt: null }), DAYS); // a cleared start
+  // A cleared start: the API answers 400 needed before the lead's 403, so these aren't the API's words; Save is off either way.
+  assert.equal(leadProblem(pub, { startsAt: null }), DAYS);
   assert.equal(leadProblem(pub, { startsAt: "2026-12-27T18:00:00+05:30", endsAt: "2026-12-27T21:00:00+05:30" }), null); // the same instants
 });
 

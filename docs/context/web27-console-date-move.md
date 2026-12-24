@@ -39,3 +39,8 @@ WEB20 (#455) shows the fee in Money. There is no WEB27 board; H16.2's "tickets s
 
 1. **`movedFrom` reaches ticket holders' reads.** Default: yes, it's harmless.
 2. **No "Moved from Fri 8 Jan" line on Overview.** It's not on any board; the default is to leave it out.
+
+## Amendments, 25 Dec (after the build and Fable's review)
+
+- **`movedFrom` after a refund.** A move that opens a refund resets `movedFrom` to the new start (routes.ts ~548), so the 7-day window and the next 2 hours count from there. It isn't "unchanged" after the second move; the API test asserts the reset.
+- **Owner call 1 is moot.** The galaxy read (galaxy.ts:78) is staff-only, and `toTeamEvent` reaches Admins, the lead and staff, never ticket holders. `movedFrom` stays in all of them.
