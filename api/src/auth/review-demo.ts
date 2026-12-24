@@ -3,7 +3,6 @@ import {
   APPLICATION_STATUSES,
   type ApplicationList,
   type AskAdmin,
-  bankName,
   type Broadcast,
   type Broadcasts,
   type CareersStats,
@@ -82,7 +81,7 @@ import {
 import { istDay } from "../activity.ts";
 import { addDays, last30, weeksOf } from "../analytics.ts";
 import { isUuid, pageOf } from "../http.ts";
-import { saleMoney } from "../payments/galaxy.ts";
+import { saleMoney } from "../payments/sale.ts";
 import { branches, fill, inboxFor, pushFor, samplesOf, SUBJECT_OFF, varsOf, words } from "../notification-emails.ts";
 
 // What the HQ app's App Review account sees (auth/review.ts; build plan "Review account: demo-safe by default"). It holds
@@ -349,7 +348,8 @@ const HOSTS = [
 ] as const;
 // Each with its one ticket type. `created` hours ago, starting on [days from today, at that hour] in India (a draft has
 // no start yet; "now": at the top of the hour before this one) and lasting `long` hours. The draft has no bookings, so
-// the status filter has one of each to show. 305 is on now (its door and room open), 306 ended yesterday: Check-in and
+// the status filter has one of each to show. 305 is on now (its door and room open), 306 ended two days ago (25 to 49
+// hours), so its refund (803, 12 hours ago) and payout ask (1401, 10 hours ago) come after it at any hour: Check-in and
 // Rooms show them.
 const EVENTS: readonly {
   id: string; hostId: string; slug: string; title: string; category: string; status: "draft" | "published"; created: number;
@@ -360,7 +360,7 @@ const EVENTS: readonly {
   { id: uuid(303), hostId: uuid(201), slug: "demo-pebble-sunrise-5k", title: "Pebble Sunrise 5K", category: "run-clubs", status: "published", created: 500, on: [7, 6], long: 2, ticketTypeId: uuid(403), ticketTypeName: "Runner", pricePaise: 19_900 },
   { id: uuid(304), hostId: uuid(204), slug: "demo-monsoon-doubles-ladder", title: "Monsoon Doubles Ladder", category: "sports", status: "draft", created: 20, on: null, long: 4, ticketTypeId: uuid(404), ticketTypeName: "Pair", pricePaise: 39_900 },
   { id: uuid(305), hostId: uuid(203), slug: "demo-lantern-makers-meetup", title: "Lantern Makers Meetup", category: "meetups", status: "published", created: 350, on: "now", long: 4, ticketTypeId: uuid(405), ticketTypeName: "Entry", pricePaise: 9_900 },
-  { id: uuid(306), hostId: uuid(202), slug: "demo-marigold-late-show", title: "Marigold Late Show", category: "comedy", status: "published", created: 600, on: [-1, 20], long: 3, ticketTypeId: uuid(406), ticketTypeName: "Standard", pricePaise: 24_900 },
+  { id: uuid(306), hostId: uuid(202), slug: "demo-marigold-late-show", title: "Marigold Late Show", category: "comedy", status: "published", created: 600, on: [-2, 20], long: 3, ticketTypeId: uuid(406), ticketTypeName: "Standard", pricePaise: 24_900 },
 ];
 // When an event starts, in hours from `at` (null: a draft's).
 const startsIn = (at: number, e: Pick<(typeof EVENTS)[number], "on">) => {
@@ -525,7 +525,8 @@ const SUPPORT: { id: string; userId: string; app: SupportApp; status: StaffSuppo
   },
 ];
 const PREVIEW = 140; // support.ts cuts the last message to this
-// As maskContact (roles/access.ts) masks a contact; not imported, since access.ts imports this file.
+// As maskContact (roles/access.ts) masks a contact; not imported: access.ts imports this file, and this file imports
+// nothing that reaches roles/ (saleMoney is in the leaf payments/sale.ts for that).
 const mask = (c: string) => (c.startsWith("+") ? `+91 ••••••${c.slice(-4)}` : c.includes("@") ? `${c[0]}•••@${c.split("@")[1]}` : c);
 
 const supportRow = (at: number, t: (typeof SUPPORT)[number]): StaffSupportRow => {
@@ -725,7 +726,7 @@ const REQUESTS: (Omit<EventRequest, "createdAt" | "updatedAt" | "decidedAt"> & {
   {
     id: uuid(1002), status: "changes", note: "Add the café's name, so people can find it.", userId: uuid(106), hostId: null, eventId: null, hours: 70, decided: 50, by: uuid(113),
     host: { name: "Saffron Quiz Nights", kind: "cafe-meetup", city: "Pune", about: null },
-    event: { title: "Thursday Quiz", category: "events", startsAt: "", venue: null, paid: false, expectedSize: 40 },
+    event: { title: "Quiz Night", category: "events", startsAt: "", venue: null, paid: false, expectedSize: 40 },
   },
   {
     id: uuid(1003), status: "approved", note: null, userId: uuid(107), hostId: uuid(203), eventId: uuid(301), hours: 1_950, decided: 1_920, by: uuid(111),
@@ -961,7 +962,7 @@ export function refundAsksSample(at: number): RefundAsk[] {
   }];
 }
 
-// Each event's money, sale by sale with payments/galaxy.ts's saleMoney over every refund of the sale (refundsOf counts
+// Each event's money, sale by sale with payments/sale.ts's saleMoney (as payments/galaxy.ts's earningsOf) over every refund of the sale (refundsOf counts
 // a failed one too); the Late Show's host asked for all of it.
 const earningsOf = (at: number) =>
   EVENTS.flatMap((e) => {
@@ -1003,18 +1004,19 @@ export function payoutsSample(at: number): Payouts {
   };
 }
 
-// Where each host is paid, those still to check first.
+// Where each host is paid, those still to check first. The bank's name is the sample's own: the DEMO IFSCs are no real
+// bank's, so bankName would say "Your bank".
 const ACCOUNTS = [
-  { hostId: uuid(202), kind: "bank", holder: "Marigold Comedy House", accountNumber: "000000004821", ifsc: "DEMO0000001", upi: null, state: "checking", reason: null, by: null, hours: 12 },
-  { hostId: uuid(201), kind: "upi", holder: "Anika Rain", accountNumber: null, ifsc: null, upi: "pebblerun@okdemo", state: "checking", reason: null, by: null, hours: 30 },
-  { hostId: uuid(203), kind: "upi", holder: "Lantern Jam Club", accountNumber: null, ifsc: null, upi: "lanternjam@okdemo", state: "verified", reason: null, by: uuid(112), hours: 1_800 },
-  { hostId: uuid(204), kind: "bank", holder: "Monsoon Courts", accountNumber: "000000007310", ifsc: "DEMO0000002", upi: null, state: "verified", reason: null, by: uuid(112), hours: 2_200 },
+  { hostId: uuid(202), kind: "bank", holder: "Marigold Comedy House", accountNumber: "000000004821", ifsc: "DEMO0000001", bank: "Demo Bank", upi: null, state: "checking", reason: null, by: null, hours: 12 },
+  { hostId: uuid(201), kind: "upi", holder: "Anika Rain", accountNumber: null, ifsc: null, bank: "UPI", upi: "pebblerun@okdemo", state: "checking", reason: null, by: null, hours: 30 },
+  { hostId: uuid(203), kind: "upi", holder: "Lantern Jam Club", accountNumber: null, ifsc: null, bank: "UPI", upi: "lanternjam@okdemo", state: "verified", reason: null, by: uuid(112), hours: 1_800 },
+  { hostId: uuid(204), kind: "bank", holder: "Monsoon Courts", accountNumber: "000000007310", ifsc: "DEMO0000002", bank: "Demo Bank", upi: null, state: "verified", reason: null, by: uuid(112), hours: 2_200 },
 ] as const;
 // GET /galaxy/money/payout-accounts: every detail, as Money holders check them.
 export function payoutAccountsSample(at: number): StaffPayoutAccount[] {
   return ACCOUNTS.map((a) => ({
     hostId: a.hostId, hostName: hostOf(a.hostId).name, kind: a.kind, holder: a.holder, accountNumber: a.accountNumber, ifsc: a.ifsc, upi: a.upi,
-    bankName: a.ifsc ? bankName(a.ifsc) : "UPI", state: a.state, reason: a.reason, checkedByName: a.by && personOf(a.by).name,
+    bankName: a.bank, state: a.state, reason: a.reason, checkedByName: a.by && personOf(a.by).name,
     checkedAt: a.by ? ago(at, a.hours - 20) : null, updatedAt: ago(at, a.hours),
   }));
 }
@@ -1183,7 +1185,8 @@ export function askSample(at: number): AskAdmin {
 
 // ---------- Notifications ----------
 
-// As galaxy-notifications.ts's channelsOf; not imported, since it imports access.ts, which imports this file.
+// As galaxy-notifications.ts's channelsOf; not imported, since it imports access.ts, which imports this file (no cycle
+// here: see mask).
 const channelsOf = (d: KindDef): Channel[] => [...(d.email ? ["email" as const] : []), ...(d.push ? ["push" as const] : []), ...(d.inbox ? ["inbox" as const] : [])];
 // GET /galaxy/notifications/kinds: the real catalog; one switch off.
 export function kindsSample(at: number): GalaxyKinds {

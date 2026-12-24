@@ -15,6 +15,7 @@ import { adminsOf, changeable, holdersOf, onHost, requirePage, type StaffEnv, te
 import { holds } from "../roles/rules.ts";
 import { lockHold } from "../slots/hold.ts";
 import { askedBack, CLAIM, refundPaid, sendRefund } from "./routes.ts";
+import { saleMoney, type SaleTerms } from "./sale.ts";
 
 // Galaxy's Money pages (Money flow, "Galaxy"; X2), for holders of Money: payments with their frozen terms and a refund,
 // the refunds queue and the failed ones, payouts with their UTRs, each host's fee plan, and webhooks refused. Every
@@ -25,8 +26,6 @@ type Ref = typeof refunds.$inferSelect;
 
 const ownHost = (c: Context) =>
   fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
-
-const halfUp = (n: number, d: number) => Math.floor((2 * n + d) / (2 * d));
 
 // The names only: callers pass their whole joined row, whose `p` would otherwise ride along as a second copy.
 const paymentRow = (p: Pay, { userName, hostName, eventTitle }: { userName: string | null; hostName: string; eventTitle: string | null }): PaymentRow => ({
@@ -63,18 +62,8 @@ export async function refundsOf(db: Db | Tx, paymentIds: string[]): Promise<Map<
     .groupBy(refunds.paymentId);
   return new Map(rows.map(({ id, ...r }) => [id, r]));
 }
-// One sale that gave a ticket or booked a slot: the price, less the commission and any fee the host included (both
-// handed back in proportion to the price refunded), less the price refunded. A refund counts against the price first;
-// any fee on top it hands back is Orbit's. A player's own cancel of a slot (a "request" refund) undoes the whole sale:
-// the fee it kept is Orbit's.
-type SaleTerms = Pick<Pay, "unitPricePaise" | "quantity" | "commissionPaise" | "buyerFeePaise" | "feeIncluded">;
-export function saleMoney(p: SaleTerms, r: { n: number; cancel: boolean } | undefined) {
-  const price = p.unitPricePaise * p.quantity;
-  const undone = r?.cancel ? price : Math.min(r?.n ?? 0, price);
-  const commission = p.commissionPaise - halfUp(p.commissionPaise * undone, price);
-  const included = p.feeIncluded ? p.buyerFeePaise - halfUp(p.buyerFeePaise * undone, price) : 0;
-  return { price, undone, commission, included, earnings: price - commission - included - undone };
-}
+// saleMoney (sale.ts): one sale's earnings.
+export { saleMoney };
 
 // B50 (owner, 9 Dec; host agreement v1 5(b)): what a cancel charges the host over the sales it sends the rest of back
 // (`paid`, each with what came back on it so far, refundsOf). Every paise it sends back comes off the host's earnings:

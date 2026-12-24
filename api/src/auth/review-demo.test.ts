@@ -326,6 +326,39 @@ test("whatever it holds: HQ's with all six roles, and Orbit's as the platform ow
   }
 });
 
+// A sample at a fixed moment, as requirePage would answer it.
+const sampleAt = (at: number, route: string, query: Record<string, string> = {}, params: Record<string, string> = {}) =>
+  JSON.parse(JSON.stringify(SAMPLES.get(`GET ${route}`)!(at, query, params)));
+
+test("pinned money: the Late Show earns 63,406 paise, and Tara's ask refunded her 49,900", () => {
+  const at = Date.parse("2026-12-24T15:00:00+05:30");
+  const late = sampleAt(at, "/galaxy/money/payouts").earnings.find((e: { eventTitle: string }) => e.eventTitle === "Marigold Late Show");
+  assert.equal(late.earningsPaise, 63_406);
+  assert.equal(late.requestedPaise, 63_406);
+  const r801 = sampleAt(at, "/galaxy/money/payments/:id", {}, { id: "00000000-0000-4000-8000-000000000603" }).refunds[0];
+  assert.deepEqual([r801.id, r801.amountPaise], ["00000000-0000-4000-8000-000000000801", 49_900]);
+});
+
+test("at any clock time: starts on India's whole hours, 305 on now, and 306 over before its refund and payout ask", () => {
+  const times = ["2026-12-24T00:00:00+05:30", "2026-12-24T08:59:00+05:30", "2026-12-31T23:30:00+05:30", "2027-01-31T23:30:00+05:30", "2027-02-28T23:59:00+05:30", "2027-06-15T12:10:00+05:30"];
+  for (const iso of times) {
+    const at = Date.parse(iso);
+    const event = (id: number) => sampleAt(at, "/galaxy/events/:id", {}, { id: `00000000-0000-4000-8000-000000000${id}` }).event;
+    for (const e of sampleAt(at, "/galaxy/events").events) {
+      if (!e.startsAt) continue;
+      const ist = new Date(Date.parse(e.startsAt) + 330 * 60_000);
+      assert.deepEqual([ist.getUTCMinutes(), ist.getUTCSeconds(), ist.getUTCMilliseconds()], [0, 0, 0], `${iso} ${e.title} ${e.startsAt}`);
+    }
+    const on = event(305);
+    assert.ok(Date.parse(on.startsAt) <= at - 3_600_000 && Date.parse(on.endsAt) > at, `${iso} 305`);
+    const late = event(306);
+    const r803 = sampleAt(at, "/galaxy/money/refunds").open.find((r: { id: string }) => r.id.endsWith("803"));
+    const ask = sampleAt(at, "/galaxy/money/payouts").payouts.find((p: { id: string }) => p.id.endsWith("1401"));
+    assert.ok(Date.parse(late.endsAt) < Date.parse(r803.createdAt) && Date.parse(r803.createdAt) < Date.parse(ask.createdAt), `${iso} 306`);
+    assert.ok(sampleAt(at, "/galaxy/check-in").events.some((e: { id: string }) => e.id === late.id), `${iso} 306 at the door`);
+  }
+});
+
 test("HQ's samples parse with the contract's schemas, and each list's ids open their own detail", async () => {
   const token = await fresh(hqId);
   const get = async (path: string) => {
