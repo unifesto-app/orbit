@@ -154,7 +154,8 @@ export async function cancelling(
   const charge = cancelCharge(paid, await refundsOf(tx, paid.map((p) => p.id)));
   const back = await refundPaid(tx, eq(payments.eventId, cur.id), "The event was cancelled", at);
   return {
-    set: { status: "cancelled", cancelledAt: at, cancelledBy: by, cancelledAs: as, cancelChargePaise: charge, cancelReason: reason },
+    // Added to what change refunds (EVENT17) charged already: those sales aren't paid any more, so never charged twice.
+    set: { status: "cancelled", cancelledAt: at, cancelledBy: by, cancelledAs: as, cancelChargePaise: cur.cancelChargePaise + charge, cancelReason: reason },
     back, holders: [...new Set(gone.map((g) => g.userId))],
   };
 }

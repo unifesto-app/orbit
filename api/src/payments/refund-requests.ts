@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNotNull, isNull, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { ApproveRefund, AskRefund, askStatus, type BookingStatus, MoneyReason, type RefundAsk, type TicketRefundAsk } from "@orbit/contract";
@@ -7,9 +7,9 @@ import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, hosts, payments, refundRequests, teamRoles, ticketTypes, users } from "../db/schema.ts";
 import { fail, invalid, isUuid, type Notify, parse, signedIn, type Tx } from "../http.ts";
 import { adminsOf, holdersOf, onHost, requirePage, type StaffEnv, teamOf, tell } from "../roles/access.ts";
-import { stageOf } from "../events/rules.ts";
+import { CHANGE_REFUND_FOR, stageOf } from "../events/rules.ts";
 import { mine } from "../saves.ts";
-import { refundsOf, saleMoney } from "./galaxy.ts";
+import { cancelCharge, refundsOf, saleMoney } from "./galaxy.ts";
 import { askedBack, autoRefund, sendRefund } from "./routes.ts";
 
 // Refund asks (B9; Money flow, Refunds; P14.1, H13.2, H13.3). A ticket's buyer asks for its price back, with a reason,
@@ -218,6 +218,54 @@ export function refundRequestsRoutes({ db, secret, notify, razorpay: rz, now = D
       }, `refundAsk:${done.ask.id}`);
     }
     return c.json(ticketAsk(done.ask, done.bk.status), done.fresh ? 201 : 200);
+  });
+
+  // POST /me/tickets/:id/change-refund (EVENT17; Money flow, Refunds): once its host moved the start by more than 2 hours
+  // or changed the place (events.movedAt), a holder whose order came before that gets everything left on it back, fee
+  // included, as a cancel sends it, with nobody to answer: within 7 days of the change, before the start and before
+  // anyone on the ticket is in. The host bears Orbit's buyer fee and commission on it, as on a cancel (B50): added to the
+  // event's charge, which earnings take off. Locks: the person (mine), the event (it serialises the charge's update and
+  // waits for a cancel, which takes the event first), the ticket, then its payment. Answers what comes back.
+  // ponytail: settle holds a payment before its person, so a paid-twice webhook on this very payment at the same moment
+  // can deadlock with this (40P01, a 500; tapping again works), as answer() has it.
+  app.post("/me/tickets/:id/change-refund", auth, async (c) => {
+    const id = c.req.param("id");
+    if (!isUuid(id)) return nothing(c);
+    if (!rz) return off(c);
+    const userId = c.var.user.id;
+    const done = await mine(db, c, userId, async (tx) => {
+      // A booking's event never changes, so it's read unlocked to lock the event first.
+      const [seen] = await tx.select({ eventId: bookings.eventId }).from(bookings).where(and(eq(bookings.id, id), eq(bookings.userId, userId)));
+      if (!seen) return nothing(c);
+      const e = (await tx.select().from(events).where(eq(events.id, seen.eventId)).for("update"))[0]!;
+      const bk = (await tx.select().from(bookings).where(eq(bookings.id, id)).for("update"))[0]!;
+      const t = now();
+      if (bk.status !== "confirmed" || e.status !== "published") return fail(c, 409, "notNow", "This ticket is already cancelled.");
+      if (bk.admitted > 0) return fail(c, 409, "checkedIn", "You've checked in, so this ticket can't be refunded.");
+      if (!e.startsAt || e.startsAt.getTime() <= t) return fail(c, 409, "started", "The event has started, so a refund can't be asked for now.");
+      if (!e.movedAt) return fail(c, 409, "noChange", "This event's date and place haven't changed, so this refund isn't open.");
+      const until = e.movedAt.getTime() + CHANGE_REFUND_FOR;
+      if (t >= until) return fail(c, 409, "refundClosed", `The 7 days for a refund after the change ended on ${india(new Date(until))}.`);
+      const [p] = await tx.select().from(payments).where(and(eq(payments.bookingId, bk.id), eq(payments.status, "paid"))).for("update");
+      if (!p?.razorpayPaymentId) return fail(c, 409, "notPaid", "This ticket wasn't paid for in Orbit, so there's nothing to refund.");
+      // The order, not the booking: one paid while the date moved was made for the old date.
+      if (p.createdAt.getTime() >= e.movedAt.getTime()) return fail(c, 409, "bookedAfter", "You booked after the change, so this refund isn't open.");
+      const amount = p.amountPaise - (await askedBack(tx, p));
+      if (amount <= 0) return fail(c, 409, "nothingBack", "What you paid for this ticket has already come back.");
+      // Read before this refund is written, as the cancel reads it: what Orbit still has on the sale, at most.
+      const charge = cancelCharge([p], await refundsOf(tx, [p.id]));
+      const at = new Date(t);
+      await tx.update(bookings).set({ status: "cancelled", cancelledAt: at, link: null }).where(eq(bookings.id, bk.id));
+      await tx.update(payments).set({ status: "refundPending", updatedAt: at }).where(eq(payments.id, p.id));
+      const refundId = await autoRefund(tx, p, p.razorpayPaymentId, "The date or place changed", at, amount);
+      if (charge > 0) await tx.update(events).set({ cancelChargePaise: sql`${events.cancelChargePaise} + ${charge}` }).where(eq(events.id, e.id));
+      // With the refund, so a rollback takes the notice too; refundSent follows once Razorpay has sent the money.
+      await notify({ to: { userId }, kind: "refundApproved", data: { eventId: e.id, title: e.title, amountPaise: amount }, key: `changeRefund:${bk.id}` }, tx);
+      return { refundId, amount };
+    });
+    if (done instanceof Response) return done;
+    await sendRefund(db, rz, notify, done.refundId, now(), true);
+    return c.json({ amountPaise: done.amount });
   });
 
   // GET /hosts/:id/refund-requests?event=: the host's asks, newest first, for its Admins; anyone else gets the same 404

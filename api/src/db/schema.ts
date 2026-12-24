@@ -270,7 +270,11 @@ export const events = pgTable(
     // charged the host: Orbit's buyer fee and commission on every sale it refunded (cancelCharge). Events cancelled
     // before B50 have neither, and no charge: their hosts were shown none.
     cancelledAs: text("cancelled_as", { enum: ["host", "orbit"] }),
+    // EVENT17 widens it: change refunds (movedAt) add their charge here too, so it is every refund the host caused.
     cancelChargePaise: integer("cancel_charge_paise").notNull().default(0),
+    // EVENT17: when the start last moved by more than 2 hours or the place changed (changeOf). Holders whose order came
+    // before it may take everything back for 7 days after (POST /me/tickets/:id/change-refund).
+    movedAt: at("moved_at"),
     // The host's switches for the automatic reminders to ticket holders (notifications PR 10).
     autoMessages: jsonb("auto_messages").$type<AutoMessages>().notNull().default({ tomorrow: true, startingSoon: true, thanks: true }),
     // What the category's page shows beyond the basics (@orbit/contract's EventDetails, checked there only), the meetup
