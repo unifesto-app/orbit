@@ -13,9 +13,9 @@ import { Menu } from "./menu";
 
 // The live hero (canvas F3dQbseEkRHVtvG9snqNuW, 17 Dec 2026), at rest: the HITEC sky, Home's own header (the shared one
 // steps aside on /, layout.tsx), the line, and an open iPhone Duo whose screen shows Orbit's categories one by one
-// under a search; upright windows and phones give it all the height under the line (owner, 24 Dec 2026). The sky is a
-// static import (hashed, long cache), not next/image, with a centred crop for phones; likely the LCP, so eager and high
-// priority.
+// under a search; on phones the Duo folded shut. Upright windows and phones give it all the height under the line (owner,
+// 24 Dec 2026). The sky is a static import (hashed, long cache), not next/image, with a centred crop for phones; likely
+// the LCP, so eager and high priority.
 export function Hero() {
   return (
     <div className={s.hero}>
