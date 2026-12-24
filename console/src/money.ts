@@ -62,11 +62,22 @@ const rawOf = (e: HostEventMoney) => e.earningsPaise - e.paidOutPaise - e.reques
 // all of ready, so what's left on them is the hold the ask was already less). `per`: that, spread over the other free
 // due events newest first (the API's order), each at most what its shown availablePaise is below its own.
 // ponytail: a per-event ask (the apps) or an ask for less than ready also leaves money behind, so then the "less" words
-// under-report; the amounts are always the API's. The fix is the API recording the hold on each payout (a follow-up).
+// under-report; the amounts are always the API's. And (N3) charges are ordered by endsAt, not by when the cancel
+// came, so the "for …" name and the owe ring can pick a settled event. The fix for both is the API recording the hold
+// on each payout, or sending each charge's time (a follow-up).
 export function newHold(m: HostMoney, now: number) {
-  const lastAsk = Math.max(-Infinity, ...m.payouts.filter((p) => p.status !== "cancelled").map((p) => Date.parse(p.askedAt)));
+  // An ask is a payout on money already open when it was asked: staff paying an event early isn't the host's ask.
+  const opensOf = new Map(m.events.map((e) => [e.eventId, e.opensAt]));
+  const asks = m.payouts.filter((p) => {
+    if (p.status === "cancelled") return false;
+    const o = p.eventId === null ? undefined : opensOf.get(p.eventId);
+    return !o || Date.parse(o) <= Date.parse(p.askedAt);
+  });
+  const lastAsk = Math.max(-Infinity, ...asks.map((p) => Date.parse(p.askedAt)));
+  // An event whose ask was cancelled at or after the last ask is free again: what's left on it isn't that ask's.
+  const freed = new Set(m.payouts.filter((p) => p.status === "cancelled" && Date.parse(p.at) >= lastAsk).map((p) => p.eventId));
   const free = m.events.filter((e) => e.requestedPaise === 0 && !!e.opensAt && Date.parse(e.opensAt) <= now);
-  const seen = (e: HostEventMoney) => e.paidOutPaise > 0 || Date.parse(e.opensAt!) <= lastAsk;
+  const seen = (e: HostEventMoney) => e.paidOutPaise > 0 || (Date.parse(e.opensAt!) <= lastAsk && !freed.has(e.eventId));
   const paise = Math.max(0, (m.heldPaise ?? 0) - sum(free.filter(seen), (e) => Math.max(0, rawOf(e))));
   const per = new Map<string, number>();
   let rest = paise;
@@ -201,14 +212,15 @@ export function byEvent(m: HostMoney, now: number): EventLine[] {
       else if ((m.heldPaise ?? 0) > 0 && due && e.paidOutPaise === 0 && e.availablePaise === 0 && rawOf(e) > 0)
         [state, rank] = [`Held${forWhom(hold.per.has(e.eventId) ? current : held)}`, 0];
       else if (e.availablePaise > 0 && (opens === null || opens <= now)) [state, sw, rank] = ["Ready to ask", "ready", 0];
+      // Paid with nothing left (early by staff too): in the bank, not "Opens".
+      else if (e.paidOutPaise > 0 && e.availablePaise === 0) {
+        const p = latestOf(mine.filter((p) => p.status === "paid"), (p) => p.at);
+        [state, sw, rank, key] = [p ? `In your bank, ${indiaDay(p.at)}` : "In your bank", "bank", 3, p ? -Date.parse(p.at) : key];
+      }
       else if (opens !== null && opens > now) {
         // What's owed comes off the next to open: as much of it as that event has.
         const less = e === next ? `, less ${rupees(Math.min(owes, e.availablePaise))}` : "";
         [state, sw, rank, key] = [`Opens ${indiaDay(e.opensAt!)}${less}`, "later", 2, opens];
-      }
-      else if (e.paidOutPaise > 0) {
-        const p = latestOf(mine.filter((p) => p.status === "paid"), (p) => p.at);
-        [state, sw, rank, key] = [p ? `In your bank, ${indiaDay(p.at)}` : "In your bank", "bank", 3, p ? -Date.parse(p.at) : key];
       }
       if (current.includes(e)) [sw, rank] = ["owe", -1];
       const end = e.endsAt;

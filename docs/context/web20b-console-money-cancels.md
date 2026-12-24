@@ -24,11 +24,14 @@ so the words name refunds the host caused, not only cancels. Same key (WEB20), n
 - The hold is for good in the API: `heldPaise` stays above 0 after the asks that covered it. So the words use the
   hold this ask newly takes, `newHold`: `heldPaise` less what's left (max(0, earnings − paid out − asked)) on the free
   due events an earlier ask already saw: those with a payout, or open by the host's latest ask (the newest `askedAt` of
-  a payout not cancelled). A per-event ask (the apps) or an ask for less than ready also leaves money behind, so then
+  a payout not cancelled whose event was open when it was asked, so staff paying an event early isn't an ask; a payout
+  with no event counts), unless the event had a payout cancelled at or after that ask (freed since). A per-event ask (the apps) or an ask for less than ready also leaves money behind, so then
   the words under-report; the amounts are always the API's. The fix is the API recording the hold on each payout (a
   follow-up).
 - The charged events a hold is "for": charged events still below 0, newest first, till what they owe reaches the new
-  hold plus `owesPaise`. Older ones are settled.
+  hold plus `owesPaise`. Older ones are settled. Known (N3): newest is by `endsAt`, not by when the cancel came, so a
+  far-out event cancelled earlier can be named (and ringed) for a nearer one's new hold; the API's cancel time, or a
+  per-payout hold, closes it.
 - New hold > 0 and money ready: "Ready to ask, less ₹179.10 for Sunday Jam". One charged event names it; several say
   "for 2 events". The account goes after it, as now when nothing is held. The confirm's "from" reads "Late Night Laughs,
   Fri 4 Dec, less ₹179.10 for Sunday Jam." in place of "All of …"; never "All of …" while `heldPaise > 0` ("Late Night
@@ -50,7 +53,7 @@ so the words name refunds the host caused, not only cancels. Same key (WEB20), n
 - The new hold, spread over the free due events no earlier ask saw, newest first (the API's order), each at most its
   raw − shown `availablePaise`: an event with some left reads "Ready, less ₹179.10". A due event with nothing paid and
   nothing shown though it has money (raw − shown above 0), the hold's now or from before, reads "Held for Sunday Jam"
-  ("Held for 2 events"), no swatch (not on the boards: a default). A paid event with nothing shown is "In your bank".
+  ("Held for 2 events"), no swatch (not on the boards: a default). A paid event with nothing shown is "In your bank", even before it opens (staff paid it early).
 - When `owesPaise > 0`, the soonest event still to open says "Opens Mon 14 Dec, less ₹179.10", capped at its money.
 
 **How it adds up (statement)**

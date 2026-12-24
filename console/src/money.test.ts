@@ -517,3 +517,50 @@ test("charged events keep an open ask's or a payout's state; a date move's charg
   assert.equal(hero(m, false, NOW).line, "Ready to ask, less ₹9.95 for Moved Gig, to HDFC Bank ••4821");
   assert.deepEqual(rowsOf(m), ["Moved Gig · ₹480 · In your bank, Tue 22 Dec · owe", "Open Mic · ₹5,000 · Ready, less ₹9.95 · ready"]);
 });
+
+// ---------- Early payouts and cancelled asks don't hide a new hold ----------
+const bash = (o: Partial<Raw> = {}): Raw => ({ id: "X", title: "New Year Bash", earnings: 800_000, paid: 800_000, ends: "2027-01-01T23:00", ...o });
+const early = po({ id: "x1", eventId: "X", eventTitle: "New Year Bash", amountPaise: 800_000, askedAt: iso("2026-12-22T09:00"), at: iso("2026-12-22T15:00") });
+
+test("staff paying an event early isn't the host's ask: a new hold is still said, and the paid event is in the bank", () => {
+  const m = fromApi([sj, lnl(), bash()], [early]);
+  assert.deepEqual([m.readyPaise, m.heldPaise, m.owesPaise], [982_090, 17_910, 0]);
+  assert.equal(newHold(m, NOW).paise, 17_910);
+  assert.equal(hero(m, false, NOW).line, "Ready to ask, less ₹179.10 for Sunday Jam, to HDFC Bank ••4821");
+  assert.deepEqual(rowsOf(m), [
+    "Sunday Jam · −₹179.10 · Cancelled · Orbit’s fee · owe",
+    "Late Night Laughs · ₹10,000 · Ready, less ₹179.10 · ready",
+    "New Year Bash · ₹8,000 · In your bank, Tue 22 Dec · bank",
+  ]);
+});
+
+test("an early-paid event then cancelled reads In your bank, not Opens", () => {
+  const m = fromApi([bash({ earnings: -17_910, charge: 17_910 })], [early]);
+  assert.equal(m.owesPaise, 17_910);
+  assert.deepEqual(rowsOf(m), ["New Year Bash · −₹179.10 · In your bank, Tue 22 Dec · owe"]);
+});
+
+test("an ask cancelled at or after the last ask frees its event: a new hold on it is said", () => {
+  // One ask took Laughs and Open Mic; Laughs' payout was cancelled (its at stays its askedAt); then Sunday Jam.
+  const asked = iso("2026-12-21T09:00");
+  const m = fromApi([sj, lnl(), { id: "B", title: "Open Mic", earnings: 500_000, paid: 500_000, ends: "2026-12-10T23:00" }], [
+    po({ eventId: "B", eventTitle: "Open Mic", amountPaise: 500_000, askedAt: asked, at: iso("2026-12-22T09:00") }),
+    po({ id: "o2", eventId: "A", amountPaise: 1_000_000, status: "cancelled", askedAt: asked, at: asked }),
+  ]);
+  assert.deepEqual([m.readyPaise, m.heldPaise, m.owesPaise], [982_090, 17_910, 0]);
+  assert.equal(hero(m, false, NOW).line, "Ready to ask, less ₹179.10 for Sunday Jam, to HDFC Bank ••4821");
+  assert.equal(byEvent(m, NOW).find((r) => r.title === "Late Night Laughs")!.state, "Ready, less ₹179.10");
+});
+
+test("an ask cancelled before the last ask doesn't count as freed: no over-report", () => {
+  // Small Gig's own ask was cancelled on the 20th; the full ask on the 21st left it swallowed by the hold; Open Mic opened since.
+  const gig: Raw = { id: "S", title: "Small Gig", earnings: 10_000, ends: "2026-12-10T23:00" };
+  const ps = [
+    po({ eventId: "A", amountPaise: 992_090, askedAt: iso("2026-12-21T09:00"), at: iso("2026-12-22T09:00") }),
+    po({ id: "o2", eventId: "S", eventTitle: "Small Gig", amountPaise: 10_000, status: "cancelled", askedAt: iso("2026-12-19T09:00"), at: iso("2026-12-20T09:00") }),
+  ];
+  const m = fromApi([sj, lnl({ paid: 992_090 }), gig, { id: "C", title: "Open Mic", earnings: 500_000, ends: "2026-12-19T23:00" }], ps);
+  assert.deepEqual([m.readyPaise, m.heldPaise, m.owesPaise], [500_000, 17_910, 0]);
+  assert.equal(newHold(m, NOW).paise, 0);
+  assert.equal(hero(m, false, NOW).line, "Ready to ask, to HDFC Bank ••4821");
+});
