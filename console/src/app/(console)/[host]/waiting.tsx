@@ -30,7 +30,7 @@ export function Waiting({ host, rows }: { host: string; rows: WaitingRow[] }) {
   );
 }
 
-function Row({ host, row, done, onDone }: { host: string; row: WaitingRow; done?: string; onDone: (line: string) => void }) {
+export function Row({ host, row, done, onDone }: { host: string; row: WaitingRow; done?: string; onDone: (line: string) => void }) {
   const [busy, start] = useTransition();
   const [error, setError] = useState("");
   const [declining, setDeclining] = useState(false);

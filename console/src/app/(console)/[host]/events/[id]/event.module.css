@@ -1,0 +1,499 @@
+/* An event's page (WEB17), from Event.dc.html: open sections, --orbit-* only. The glass pills, h2, small lines and
+   Waiting rows are Home's (home.module.css), the 44 pills and circle Today's (today.module.css). The cards: the Sold a
+   day graph only. */
+
+.frame {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* ── The header and tabs ── */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  margin-left: 4px;
+  flex-grow: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--orbit-text-2);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  background: var(--orbit-accent);
+}
+
+.tabs {
+  align-self: flex-start;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: auto;
+  scrollbar-width: none;
+  display: inline-flex;
+  padding: 4px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 999px;
+}
+
+.tabs a {
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--orbit-text);
+  font-size: 14px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.tabs a[aria-current="page"] {
+  background: var(--orbit-border);
+  font-weight: 600;
+}
+
+/* ── Columns: the main part and the aside (Overview), the two halves (Messages) ── */
+.cols {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 40px 56px;
+  align-items: flex-start;
+}
+
+.main {
+  flex: 2 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+
+.aside {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.half {
+  flex: 1 1 360px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+}
+
+.stack {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+}
+
+/* A section's children stack; nothing in it grows on the column's axis. */
+.section {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.half.section {
+  gap: 4px;
+}
+
+.start {
+  align-self: flex-start;
+}
+
+/* ── Overview ── */
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 48px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.big {
+  font-family: var(--font-family-heading);
+  font-weight: 700;
+  font-size: 32px;
+  line-height: 38px;
+}
+
+.card {
+  padding: 20px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 39px;
+  corner-shape: squircle;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bars {
+  width: 100%;
+  height: 140px;
+  display: block;
+  fill: var(--orbit-accent);
+}
+
+.pic {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 6px;
+  background: var(--orbit-fill);
+  object-fit: cover;
+  display: block;
+}
+
+.fact {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.factV {
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.money {
+  margin-top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.mrow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.mrow[data-dim] {
+  color: var(--orbit-text-2);
+}
+
+.mtext {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mval {
+  flex-shrink: 0;
+  font-weight: 500;
+}
+
+.earned {
+  padding-top: 20px;
+  border-top: 1px solid var(--orbit-hairline);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+.earnedV {
+  font-size: 18px;
+}
+
+/* ── Tickets: the types as a grid of rows; at 390 each stacks, its labels shown ── */
+/* 720 wide at least, scrolling sideways in its box below that (the board's), stacking on a phone. */
+.table {
+  overflow-x: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.trow {
+  display: grid;
+  min-width: 720px;
+  grid-template-columns: minmax(0, 1fr) 120px 220px 200px 90px;
+  align-items: center;
+  border-top: 1px solid var(--orbit-hairline);
+}
+
+.trow > * {
+  padding: 14px 16px 14px 0;
+}
+
+.thead {
+  border-top: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--orbit-text-2);
+}
+
+.thead > * {
+  padding-top: 0;
+  padding-bottom: 10px;
+}
+
+.tname {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.tTitle {
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.cell {
+  min-width: 0;
+}
+
+/* Read by screen readers by the value on a wide screen, shown on a phone. */
+.cellLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.soldCell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.soldBar {
+  width: 140px;
+  max-width: 100%;
+}
+
+.editCell {
+  display: flex;
+  justify-content: flex-end;
+  padding-right: 0 !important;
+}
+
+.tform {
+  padding: 16px 0;
+  border-top: 1px solid var(--orbit-hairline);
+}
+
+/* ── Forms ── */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.label {
+  padding: 0;
+  font-weight: 600;
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 22px;
+  background: var(--orbit-ground);
+  color: var(--orbit-text);
+  font: inherit;
+  outline: none;
+}
+
+.input:focus {
+  border-color: var(--orbit-accent);
+}
+
+.area {
+  height: auto;
+  padding: 12px 16px;
+  line-height: 20px;
+  resize: vertical;
+}
+
+.choice {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.choice .label {
+  margin-bottom: 6px;
+}
+
+.check {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--orbit-accent);
+}
+
+.btns,
+.sendRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.save[aria-disabled="true"],
+.sendRow button[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.remove {
+  margin-left: auto;
+}
+
+/* ── Refunds and Sent ── */
+.refund {
+  padding: 12px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.refundText {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.state {
+  color: var(--orbit-text-2);
+}
+
+.sent {
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sentText {
+  font-size: 15px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Phones (shell.module.css): the tabs scroll sideways; a ticket type stacks into label-left, value-right lines. */
+@media (max-width: 600px) {
+  .tabs {
+    align-self: stretch;
+  }
+
+  .thead {
+    display: none;
+  }
+
+  .trow {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px 0;
+    gap: 6px;
+  }
+
+  .trow > * {
+    padding: 0;
+  }
+
+  .cell {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .cellLabel {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    color: var(--orbit-text-2);
+  }
+
+  .soldCell {
+    align-items: flex-end;
+  }
+
+  .editCell {
+    justify-content: flex-start;
+    padding-top: 6px !important;
+  }
+
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .remove {
+    margin-left: 0;
+  }
+}
