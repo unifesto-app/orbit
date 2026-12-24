@@ -3,7 +3,7 @@
 import { type FeePlan, feeTerms, type VenueGone } from '@orbit/contract';
 
 import { paiseFrom, rupees } from '../money.ts';
-import { type Claim, HOUR, hourWord, type StationType, timeLabel } from './day.ts';
+import { type Claim, HOUR, hourWord, outside, type StationType, timeLabel } from './day.ts';
 
 const many = (t: Pick<StationType, 'unit'>, n: number) => `${n} ${n === 1 ? t.unit[0] : t.unit[1]}`;
 
@@ -54,6 +54,95 @@ export const slotsLine = (gaming: boolean, unit: string) => (gaming ? `Every 30 
 
 /** A day's hours as Venue writes them: "11 AM to 2 AM", or Closed. */
 export const span = (open: readonly [number, number] | null) => (open ? `${hourWord(open[0])} to ${hourWord(open[1])}` : 'Closed');
+
+// ---------- Hours and the cut-off (Play Partner NewHours, NewCutoff; plan NB28 PLAY11) ----------
+export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** The week Monday first, as Venue and the Hours sheet draw it; days are Sunday-first indices, as the API's week. */
+export const MONDAY_FIRST = [1, 2, 3, 4, 5, 6, 0];
+const SHORT = (d: number) => DAY_NAMES[d]!.slice(0, 3);
+
+/** Days as the Hours sheet names them: "Every day", "Tuesday", "Mon to Thu" (three or more in a row), "Sat, Sun". */
+export function daysName(days: readonly number[]): string {
+  const at = MONDAY_FIRST.filter((d) => days.includes(d)).map((d) => MONDAY_FIRST.indexOf(d));
+  if (!at.length) return 'Hours';
+  if (at.length === 7) return 'Every day';
+  if (at.length === 1) return DAY_NAMES[MONDAY_FIRST[at[0]!]!]!;
+  const d = at.map((i) => SHORT(MONDAY_FIRST[i]!));
+  return at.length > 2 && at[at.length - 1]! - at[0]! === at.length - 1 ? `${d[0]} to ${d[d.length - 1]}` : d.join(', ');
+}
+
+const same = (a: readonly [number, number] | null | undefined, b: readonly [number, number] | null | undefined) => (a ?? null) === (b ?? null) || (!!a && !!b && a[0] === b[0] && a[1] === b[1]);
+/** Venue's Hours rows: days with the same hours together, Monday first, each by its first day. */
+export function hourGroups(week: readonly ([number, number] | null)[]): { days: number[]; open: [number, number] | null }[] {
+  const groups: { days: number[]; open: [number, number] | null }[] = [];
+  for (const d of MONDAY_FIRST) {
+    const open = week[d] ?? null;
+    const g = groups.find((x) => same(x.open, open));
+    if (g) g.days.push(d);
+    else groups.push({ days: [d], open });
+  }
+  return groups;
+}
+
+/** The week with `days` set to `open` (null: closed); the Hours sheet sends all seven. */
+export const weekWith = (week: readonly ([number, number] | null)[], days: readonly number[], open: [number, number] | null) => week.map((w, i) => (days.includes(i) ? open : w));
+
+/** Whether Save changes anything: a picked day whose hours aren't `open`. */
+export const hoursChanged = (week: readonly ([number, number] | null)[], days: readonly number[], open: [number, number] | null) => days.some((d) => !same(week[d], open));
+
+/** The picked days, after the first, whose hours differ from the first's: "Fri, Sat had other hours…". */
+export function hoursOthers(week: readonly ([number, number] | null)[], days: readonly number[]): string | null {
+  const [first, ...rest] = MONDAY_FIRST.filter((d) => days.includes(d));
+  const others = first === undefined ? [] : rest.filter((d) => !same(week[d], week[first]));
+  return others.length ? `${others.map(SHORT).join(', ')} had other hours. Save gives them these too.` : null;
+}
+
+/** An hour on the Hours sheet: "11 AM", "12 PM", "2 AM next day" (past 24 is the next morning). */
+export const clockWord = (h: number, next = true) => `${h % 12 || 12} ${h % 24 < 12 ? 'AM' : 'PM'}${next && h >= 24 ? ' next day' : ''}`;
+
+/**
+ * Why new hours for `days` can't go, while bookings on the opening of `day` (its India midnight, today's) would fall
+ * outside them: "Tonight has a booking till 1:30 AM. Close at 2 AM or later." Null when today isn't picked or nothing's
+ * in the way. The API checks every day itself (409 naming the bookings).
+ */
+export function hoursWhy(claims: readonly Claim[], day: number, days: readonly number[], open: [number, number] | null, now: number): string | null {
+  const dow = new Date(day + 330 * 60_000).getUTCDay();
+  if (!days.includes(dow)) return null;
+  const out = outside(claims, day, open, now);
+  if (!out.length) return null;
+  const start = Math.min(...out.map((c) => c.start));
+  const end = Math.max(...out.map((c) => c.end));
+  const when = end - day >= 18 * HOUR ? 'Tonight' : 'Today';
+  if (!open) return `${when} has a booking till ${timeLabel(end)}. Keep ${DAY_NAMES[dow]} open.`;
+  if (start < day + open[0] * HOUR) return `Today has a booking at ${timeLabel(start)}. Open at ${clockWord(Math.floor((start - day) / HOUR))} or earlier.`;
+  return `${when} has a booking till ${timeLabel(end)}. Close at ${clockWord(Math.ceil((end - day) / HOUR), false)} or later.`;
+}
+
+/** The cut-off's choices, in minutes before the start (the API takes 0 to 1440; 0 is till the start). */
+export const CUTOFFS = [60, 120, 240, 720, 1440];
+/** "1 hr", "2 hrs", "90 min", "1 day". */
+export const cutoffWord = (m: number) => (m === 1440 ? '1 day' : m % 60 ? `${m} min` : `${m / 60} hr${m === 60 ? '' : 's'}`);
+/** Venue's row: "Up to 2 hrs before", or "Till it starts". */
+export const cutoffRow = (m: number) => (m ? `Up to ${cutoffWord(m)} before` : 'Till it starts');
+/**
+ * The last time a player can cancel a slot starting at `slot` (minutes after midnight, an 8 PM one by default), `m`
+ * minutes before: "Till 6 PM", "Till 6:30 PM", "Till 8 PM the day before".
+ */
+export function cutoffTill(m: number, slot = 20 * 60): string {
+  const at = slot - m;
+  const t = ((at % 1440) + 1440) % 1440;
+  const h = Math.floor(t / 60);
+  const min = t % 60;
+  return `Till ${h % 12 || 12}${min ? `:${String(min).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}${at < 0 ? ' the day before' : ''}`;
+}
+/**
+ * A slot at `paise` cancelled in time, as the API refunds it: the player gets back what they paid less the buyer fee,
+ * which Orbit keeps; the venue gets nothing and pays no commission.
+ */
+export function cancelMath(paise: number, plan: FeePlan, included: boolean) {
+  const t = feeTerms(paise, 1, plan, included);
+  return { back: rupees(t.amountPaise - t.buyerFeePaise), fee: t.buyerFeePaise ? rupees(t.buyerFeePaise) : null };
+}
 
 /** Days left on an invite, which ends by itself 14 days after it's sent (Hosts flow, Team and roles). */
 export const daysLeft = (sent: number, now: number) => Math.max(14 - Math.floor((now - sent) / (24 * HOUR)), 0);

@@ -2,14 +2,14 @@
 // one label and value a row, no notes. From the Play and Hosts flow docs:
 // - What you rent out: a row per kind ("12 PCs · ₹162/hr"), archived ones too, each opening the kind sheet (setup.tsx,
 //   where Archive and Restore are); Add a kind;
-// - Hours: each day of the week; how long before the start players can cancel; the free count on Orbit (walk-ins logged);
+// - Hours: days with the same hours in one row ("Mon to Thu"), each opening the Hours sheet on those days; how long
+//   before the start players can cancel; the free count on Orbit (walk-ins logged);
 // - Team: you, Admins and Desk, invites waiting (an invite ends by itself after 14 days); Invite;
-// - Venue page: name, logo and about (the web Console), Place, Desk phone, and Status, whose owner moves show on a tap
+// - Venue page: name, logo and about (the venue page sheet), Place, Desk phone, and Status, whose owner moves show on a tap
 //   and go on a second (as Event Partner's Host tab: POST /hosts/:id/<action>; archiving lets an owner delete their account);
 // - You: Account, Help and support, then Sign out and the app's version.
 // Changes that would strand a booking are refused in the sheet, naming the bookings (Play). Desk never comes here.
 // It's the API's venue and team (state.tsx useLiveVenue); a venue not set up yet shows only how to start.
-// ponytail: one row per day, not "Mon to Thu": the day sheet edits one day.
 import type { HostPage } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
@@ -20,7 +20,7 @@ import { color, font, space } from '@orbit/mobile/theme';
 import * as Application from 'expo-application';
 import { type Href, router, useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AgreementBanner } from '../agreement';
@@ -29,12 +29,9 @@ import { type StatusAction, statusMoves, statusNote } from '../../launch/team';
 import { api, refreshMe, signOut } from '../../session';
 import { useVenue } from '../../station/state';
 import { Top } from '../../station/ui';
-import { daysLeft, kindRow, LOST_SEAT, span } from '../../station/venue';
+import { cutoffRow, daysLeft, daysName, hourGroups, kindRow, LOST_SEAT, span } from '../../station/venue';
 
 const CHEVRON = require('../../../assets/tabs/chevron.png');
-const WEEK = [1, 2, 3, 4, 5, 6, 0]; // Monday first
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const CONSOLE = 'https://console.heyorbit.in';
 
 export default function VenueTab() {
   const { venue: v, setup: s, load, said: told, tell, role, now, seat, changeSetup } = useVenue();
@@ -65,7 +62,6 @@ export default function VenueTab() {
     router.push(href);
   };
   if (role !== 'admin' || !load) return null; // settings are an Admin's
-  const toConsole = () => Linking.openURL(CONSOLE).catch(() => {});
   const refresh = (
     <RefreshControl
       refreshing={false}
@@ -153,7 +149,6 @@ export default function VenueTab() {
       </ScrollView>
     );
   const kind = (id: string) => () => open({ pathname: '/setup', params: { what: 'kind', type: id } });
-  const cutoff = s.cutoff / 60;
   return (
     <ScrollView style={ui.page} contentContainerStyle={top} onScroll={onScroll} scrollEventThrottle={16} refreshControl={refresh}>
       {head}
@@ -176,10 +171,10 @@ export default function VenueTab() {
 
       <Section title="Hours" />
       <Card>
-        {WEEK.map((d) => (
-          <Line key={d} label={DAY_NAMES[d]!} value={span(s.week[d] ?? null)} onPress={() => open({ pathname: '/setup', params: { what: 'day', dow: String(d) } })} />
+        {hourGroups(s.week).map((g) => (
+          <Line key={g.days.join()} label={daysName(g.days)} value={span(g.open)} onPress={() => open({ pathname: '/setup', params: { what: 'day', days: g.days.join(',') } })} />
         ))}
-        <Line label="Players can cancel" value={`Up to ${cutoff} hr${cutoff === 1 ? '' : 's'} before`} onPress={() => open({ pathname: '/setup', params: { what: 'cutoff' } })} />
+        <Line label="Players can cancel" value={cutoffRow(s.cutoff)} onPress={() => open({ pathname: '/setup', params: { what: 'cutoff' } })} />
         <Line
           label="Show free count on Orbit"
           right={
@@ -232,7 +227,7 @@ export default function VenueTab() {
 
       <Section title="Venue page" />
       <Card>
-        <Line label="Name, logo and about" onPress={toConsole} />
+        <Line label="Name, logo and about" onPress={() => open({ pathname: '/setup', params: { what: 'page' } })} />
         <Line label="Place" value={s.area || s.address} onPress={() => open({ pathname: '/setup', params: { what: 'field', key: 'address' } })} />
         <Line label="Desk phone" value={s.deskPhone} onPress={() => open({ pathname: '/setup', params: { what: 'field', key: 'deskPhone' } })} />
         {status}
