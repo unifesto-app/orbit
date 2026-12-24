@@ -14,7 +14,7 @@
 // - The terms line also ends the first step, under Other ways in, so it's seen before any way of signing in.
 // Nothing asks for an email, push or anything else here.
 // Drawn as Take 1 "In orbit" (owner, 25 Nov 2026: "Build Take 1", https://claude.ai/artifact/4H6R7Di4qXbT9T8w6XrW1w):
-// the splash's scene heads the sheet (Frame in src/sheet.tsx, full on the first step), Continue names where the code
+// the orbits scene heads the sheet (Frame in src/sheet.tsx, full on the first step), Continue names where the code
 // goes, the code is six cells, +91 sits in the WhatsApp field, "Is this you?" shows a photo circle, About you ends with
 // Create account, and after signing in the title says you're in (or welcome back) while Orbit asks the question.
 // Every step is the Orbit API's (api/src/auth/routes.ts): it checks the codes, knows the accounts and says which step is

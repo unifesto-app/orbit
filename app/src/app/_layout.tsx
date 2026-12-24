@@ -69,7 +69,7 @@ function RootLayout() {
   return (
     <>
       <StatusBar style="light" />
-      {/* Home mounts underneath as soon as it can draw, so the splash's zoom lands on it; and if the
+      {/* Home mounts underneath as soon as it can draw, so the splash fades away over it; and if the
           splash starts leaving through its cap first, Home mounts then, never a blank screen. */}
       {(ready || splashLeaving) && (
         <Stack

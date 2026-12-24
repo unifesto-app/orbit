@@ -1,7 +1,7 @@
 // The Search tab (owner, 15 Nov 2026: "build the Search Page"), from the Discover flow doc's Search section: one box,
-// then the four chips, When and Free (owner: "keep only four"; since 19 Nov the three When chips are one capsule). With nothing typed or picked, the categories follow as
-// boxes under "Explore" in rows of three, three and four ("after that add the Types in boxes same as hosts in home",
-// "replace types with Explore", "Explore Three Three Four"), then everything coming up, so the tab is never blank.
+// then the four chips, When and Free (owner: "keep only four"; since 19 Nov the three When chips are one capsule). With nothing typed or
+// picked, the categories follow under "Explore" ("replace types with Explore") as a sideways row of cards (owner,
+// 23 Dec 2026), then everything coming up, so the tab is never blank.
 // Otherwise: a one-line count, hosts that match, and the events as Home's rows.
 // No title (owner: "remove title search"): the box and the chips under it sit at the top under a glow, on their own
 // dark glass, pinned over the page, which scrolls under them with nothing behind the bar. The page's scroll view comes
@@ -30,7 +30,7 @@ import { hosts as mockHosts } from '../../mock';
 import { usePlace } from '../../place';
 import { OrbitAdStrip } from '../../orbitAd';
 import { askOrbit, OrbitSays } from '../../orbitSays';
-import { CategoryGrid } from '../../categories';
+import { ExploreRow } from '../../categories';
 import { figureRuns, isNewHost, promoteOne } from '../../labels';
 import { EventRow, Failed, HostRow, isPromoted, labelOf, SEARCH_BOX, SearchBox, Waiting } from '../../rows';
 import { countLine, firstUnseen, MAX_QUERY, search, WHEN, type When } from '../../search';
@@ -147,7 +147,7 @@ export default function Search() {
               answers={content.asks.map((ask) => ({ label: ask, onPress: () => askOrbit(ask) }))}
             />
             <CenteredHeading title="Explore" script />
-            <CategoryGrid onPress={setCategory} />
+            <ExploreRow onPress={setCategory} />
             <EventSection title="People’s choice" events={choice} hostOf={hostOf} now={now} />
             <EventSection title="This weekend" events={weekend} hostOf={hostOf} now={now} onMore={() => setWhen('weekend')} />
             {/* One of Orbit's own ads, before the places to play (owner, 19 Nov 2026: "add one strip in search"). */}
@@ -260,7 +260,7 @@ export default function Search() {
               </Glass>
             </Pressable>
           </View>
-          {/* The category picked from the boxes below, dotted, on a centred line of its own under the four (owner:
+          {/* The category picked from the cards below, dotted, on a centred line of its own under the four (owner:
               "when any type is selected, free is going to next line instead the should be in line two"); tapping it
               goes back to all of them. */}
           {picked && (
@@ -290,7 +290,7 @@ function CenteredHeading({ title, script = false }: { title: string; script?: bo
     );
   }
   return (
-    <View style={styles.centered}>
+    <View style={[styles.centered, styles.scriptBox]}>
       <Text style={styles.script} accessibilityRole="header">
         {title}
       </Text>
@@ -471,6 +471,8 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0.8, height: 0 },
     textShadowRadius: 0.1, // Android draws no shadow at 0
   },
+  // Closer to its cards than a heading to its rows: the script's own line leaves room under it.
+  scriptBox: { marginBottom: 12 },
   scriptCopy: { position: 'absolute', top: 0.8, left: 0, right: 0 },
   centered: { marginTop: 40, marginBottom: space.big, marginHorizontal: 20, fontFamily: font.headline, fontSize: 18, color: color.text, textAlign: 'center' },
   summary: { marginTop: space.big, marginHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },

@@ -1,7 +1,9 @@
-// The categories as Explore's boxes: Search's Explore, and Account › Interests, where you pick the kinds of event you
-// like (owner, 19 Nov 2026: "add interest cards for events"). One drawing and one colour each.
+// The categories: Search's Explore, a sideways row of cards (ExploreRow), and Account › Interests, where you pick the
+// kinds of event you like (owner, 19 Nov 2026: "add interest cards for events"), still Explore's old boxes, one drawing
+// and one colour each (CategoryGrid).
 import { type CategorySlug, categories } from '@orbit/contract';
-import { Image, type ImageSourcePropType, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { alpha, palette } from '@orbit/tokens';
+import { Image, type ImageSourcePropType, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { SeatCard } from './rows';
 import { color, font, space } from './theme';
@@ -48,7 +50,7 @@ const CATEGORY_ART: Record<CategorySlug, ImageSourcePropType> = {
 // small"), and Fests, wide and short, a little bigger ("increase its size little"); scaled about the centre, so the
 // card and its seat keep their size.
 const ART_SCALE: Partial<Record<CategorySlug, number>> = { jams: 0.85, fests: 1.15 };
-// Explore's rows: three, three and four for the ten tiles (26 Nov 2026, as the owner's "Explore Three Three Four" for
+// The boxes' rows: three, three and four for the ten tiles (26 Nov 2026, as the owner's "Explore Three Three Four" for
 // ten, 15 Nov; it was four and four for the eight tiles from 19 Nov), in the Discover doc's order. Fewer (staff hid
 // some from Interests, orbit-pm X13) go in threes, a lone last one joining the row before.
 type Category = (typeof categories)[number];
@@ -100,7 +102,7 @@ function CategoryCard({
   );
 }
 
-// Every category (or `only` these, in that order) in Explore's rows, on the page's 20pt margins. `picked`, when given,
+// Every category (or `only` these, in that order) in rows, on the page's 20pt margins. `picked`, when given,
 // marks the ones chosen; a tap calls `onPress` with the category.
 export function CategoryGrid({ onPress, picked, only }: { onPress: (slug: CategorySlug) => void; picked?: readonly CategorySlug[]; only?: readonly CategorySlug[] }) {
   const { width } = useWindowDimensions();
@@ -125,7 +127,70 @@ export function CategoryGrid({ onPress, picked, only }: { onPress: (slug: Catego
   );
 }
 
+// Explore's cards (owner, 23 Dec 2026): each a rich fill lit from its top left, the kind over a short dimmer line, and
+// two of its posters tilted off the bottom right corner. No icon, arrow or tag: the whole card is the button.
+// A fill: its light, its base, its deep corner, and its text.
+const FILLS = {
+  iris: ['#b8acee', palette.iris, '#6658a3', palette.pearl, alpha(palette.pearl, 0.66)],
+  ink: ['#40366a', palette.ink, '#19152a', palette.pearl, alpha(palette.pearl, 0.6)],
+  pearl: ['#fffbf3', palette.pearl, '#ddd2bd', palette.charcoal, alpha(palette.charcoal, 0.52)],
+  indigo: ['#6f64a0', palette.indigo, '#332b51', palette.pearl, alpha(palette.pearl, 0.62)],
+  lilac: ['#e6e1fa', palette.lilac, '#9b91d2', palette.charcoal, alpha(palette.charcoal, 0.55)],
+} as const;
+// The posters are baked by scripts/explore-posters.cjs, each pair the bottom 160 x 156 of a 160 x 216 card.
+const EXPLORE: Record<CategorySlug, { line: string; fill: keyof typeof FILLS; art: ImageSourcePropType }> = {
+  comedy: { line: 'Stand-up', fill: 'iris', art: require('../assets/explore/posters/comedy.png') },
+  jams: { line: 'Live music', fill: 'ink', art: require('../assets/explore/posters/jams.png') },
+  meetups: { line: 'New people', fill: 'pearl', art: require('../assets/explore/posters/meetups.png') },
+  hackathons: { line: 'Build nights', fill: 'indigo', art: require('../assets/explore/posters/hackathons.png') },
+  fests: { line: 'Big nights', fill: 'lilac', art: require('../assets/explore/posters/fests.png') },
+  workshops: { line: 'Hands-on', fill: 'ink', art: require('../assets/explore/posters/workshops.png') },
+  gaming: { line: 'Game nights', fill: 'iris', art: require('../assets/explore/posters/gaming.png') },
+  sports: { line: 'Pick-up games', fill: 'pearl', art: require('../assets/explore/posters/sports.png') },
+  'run-clubs': { line: 'Early miles', fill: 'indigo', art: require('../assets/explore/posters/run-clubs.png') },
+  events: { line: 'Gigs and films', fill: 'lilac', art: require('../assets/explore/posters/events.png') },
+};
+
+function ExploreCard({ slug, label, width, height, onPress }: { slug: CategorySlug; label: string; width: number; height: number; onPress: () => void }) {
+  const { line, fill, art } = EXPLORE[slug];
+  const [light, base, deep, ink, dim] = FILLS[fill];
+  const backgroundImage = `radial-gradient(ellipse 120% 75% at 10% 0%, ${light} 0%, ${alpha(light, 0)} 62%), linear-gradient(160deg, ${base} 30%, ${deep} 100%)`;
+  const text = { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.8, maxFontSizeMultiplier: 1.2 } as const;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}, ${line}`} style={[styles.card, { width, height, backgroundImage }]}>
+      <Image source={art} fadeDuration={0} style={[styles.posters, { width, height: (width * 156) / 160 }]} />
+      <Text {...text} style={[styles.kind, { color: ink }]}>
+        {label}
+      </Text>
+      <Text {...text} style={[styles.kind, { color: dim }]}>
+        {line}
+      </Text>
+    </Pressable>
+  );
+}
+
+// Every category as a row that scrolls sideways off the right edge; larger cards on a tablet.
+export function ExploreRow({ onPress }: { onPress: (slug: CategorySlug) => void }) {
+  const { width } = useWindowDimensions();
+  const size = width >= 1000 ? { width: 188, height: 248 } : width >= 600 ? { width: 192, height: 256 } : { width: 160, height: 216 };
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled" // as the page's: one tap works with the keyboard up
+      contentContainerStyle={{ paddingHorizontal: 20, gap: width >= 600 ? 12 : space.small }}>
+      {categories.map((c) => (
+        <ExploreCard key={c.slug} slug={c.slug} label={c.label} {...size} onPress={() => onPress(c.slug)} />
+      ))}
+    </ScrollView>
+  );
+}
+
 const styles = StyleSheet.create({
+  // A text card's corner and padding (owner: 22, with 16 inside).
+  card: { borderCurve: 'continuous', borderRadius: 22, overflow: 'hidden', paddingTop: 16, paddingLeft: 16, paddingRight: 12 },
+  posters: { position: 'absolute', left: 0, bottom: 0 },
+  kind: { fontFamily: font.title, fontSize: 20, lineHeight: 24, letterSpacing: -0.2 },
   // 8 between boxes so three and four fit across; 16 between rows, room for each drawing poking over the edge.
   grid: { marginHorizontal: 20, gap: 16 },
   row: { flexDirection: 'row', gap: space.small },

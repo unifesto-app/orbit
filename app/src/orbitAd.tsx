@@ -7,8 +7,8 @@
 // boost, so no Promoted. The ads themselves are staff's, from Galaxy's App content (src/content.ts), filled with one of
 // the brand's fills by name.
 // `symbols` (Account; owner, 19 Nov 2026: "bring symbols and orbit in card in account screen", "dont add animation"):
-// the splash's three tilted rings instead, still, with the pearl, spark, star and heart resting on them, smaller and
-// dimmer round the back as on the splash (src/splash/motion.ts).
+// the old splash's three tilted rings instead, still, with the pearl, spark, star and heart resting on them, smaller and
+// dimmer round the back as on the old splash (src/splash/motion.ts).
 import type { Ad } from '@orbit/contract';
 import { palette } from '@orbit/tokens';
 import { router } from 'expo-router';
@@ -23,7 +23,7 @@ const FACE = around(radius.sm, space.small);
 const PAD = 16; // a text card's padding
 const MAX_TEXT = 1.15; // how far the words grow with the phone's text size: 51pt of lines stay inside 64
 
-// The splash's rings (radius as a share of the scene, tilt back, turn in the plane, opacity), and where each symbol
+// The old splash's rings (radius as a share of the scene, tilt back, turn in the plane, opacity), and where each symbol
 // rests: its ring, its angle round it (past 180 is round the back), and its size as a share of the strip's height.
 const RINGS = [
   { r: 0.62, tilt: 74, turn: -12, opacity: 0.6 },
@@ -40,7 +40,7 @@ const SYMBOLS: { art: ImageSourcePropType; ring: number; at: number; size: numbe
 // name is a palette key, passed through.
 const AD_FILL: Record<string, string> = { forest: palette.ink, moss: palette.indigo };
 
-const BACK_SCALE = 0.76; // the splash's: round the back a symbol is this much of its near self
+const BACK_SCALE = 0.76; // the old splash's: round the back a symbol is this much of its near self
 const BACK_OPACITY = 0.55;
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
@@ -113,7 +113,7 @@ export function OrbitAdStrip({
           {ad.image ? (
             <Image source={{ uri: ad.image }} resizeMode="cover" accessible={false} style={StyleSheet.absoluteFill} />
           ) : symbols ? (
-            // Accent rings, as the splash draws them, on a dark strip; the ad's own ink on a light one.
+            // Accent rings, as the old splash drew them, on a dark strip; the ad's own ink on a light one.
             <Symbols inner={inner} tall={tall} cx={cx} cy={cy} stroke={dark ? ink : color.accent} />
           ) : (
             <Svg style={StyleSheet.absoluteFill} width={inner} height={tall} pointerEvents="none">

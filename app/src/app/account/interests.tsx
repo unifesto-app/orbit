@@ -1,5 +1,5 @@
 // Account › Interests (owner, 19 Nov 2026: "add interest cards for events", all four): the kinds of event you like, as
-// Explore's boxes (src/categories.tsx). A tap picks or unpicks at once; Home's near-you list then puts those kinds first
+// Explore's old boxes (src/categories.tsx). A tap picks or unpicks at once; Home's near-you list then puts those kinds first
 // (src/home/layout.ts). Kept by the API (src/session.ts); the kinds offered are staff's (Galaxy App content, orbit-pm X13).
 import { View } from 'react-native';
 
