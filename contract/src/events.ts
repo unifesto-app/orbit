@@ -390,7 +390,9 @@ export const TicketType = z.object({
 export type TicketType = z.infer<typeof TicketType>;
 
 // POST /events/:id/cancel: the reason every ticket holder gets.
-export const CancelEvent = z.object({ reason: Text(1, 500) });
+// API27: `backPaise` and `chargePaise`, what the host was shown (EventStats paid). Sent, the cancel answers 409 "changed"
+// with both as they are now when either differs; left out, it cancels as before (apps from before API27).
+export const CancelEvent = z.object({ reason: Text(1, 500), backPaise: z.number().int().min(0).optional(), chargePaise: z.number().int().min(0).optional() });
 export type CancelEvent = z.infer<typeof CancelEvent>;
 
 // ---------- Galaxy: every host's events (staff with Hosts) ----------

@@ -146,7 +146,12 @@ test("Galaxy cancels as the host does: its bookings with it", async () => {
   const a = await join(), b = await join(), st = await staff();
   const e = await publish(a, (await start(a)).id);
   assert.equal((await as(b)("POST", `/events/${e.id}/book`, { ticketTypeId: e.tier, quantity: 2 })).status, 201);
-  const r = await as(st)("POST", `/galaxy/events/${e.id}/cancel`, { reason: "The venue closed" });
+  // API27: numbers other than what's true (free: nothing back, no charge) refuse, and nothing is written or logged.
+  const stale = await as(st)("POST", `/galaxy/events/${e.id}/cancel`, { reason: "The venue closed", backPaise: 0, chargePaise: 500 });
+  assert.deepEqual([stale.status, stale.body.error, stale.body.backPaise, stale.body.chargePaise], [409, "changed", 0, 0]);
+  assert.equal((await t.db.select().from(events).where(eq(events.id, e.id)))[0]!.status, "published");
+  assert.equal((await t.db.select().from(auditLog).where(eq(auditLog.action, "events.cancel"))).length, 0);
+  const r = await as(st)("POST", `/galaxy/events/${e.id}/cancel`, { reason: "The venue closed", backPaise: 0, chargePaise: 0 });
   assert.equal(r.status, 200);
   assert.equal(r.body.status, "cancelled");
   assert.equal(r.body.cancelReason, "The venue closed");

@@ -139,9 +139,13 @@ export async function newDraft(
 // B50: the host bears Orbit's buyer fee and commission on what goes back, whether its Admins (`as` "host") or Orbit's
 // staff ("orbit") cancel: cancelCharge over the paid payments as refundPaid then refunds them, read under the same
 // locks (the booking's, then the payment's, as a staff refund takes them), written on the event with who cancelled.
+// API27: `saw`, what the host was shown (GET /events/:id/stats paid.backPaise and paid.chargePaise), when it sends it.
+// A sale or refund landing since makes the cancel refuse with the numbers as they are now (SawOther, thrown so the
+// transaction takes back what the cancel had written), rather than record what nobody saw. Answers both too, for a
+// cancel of several dates to add up (EVENT16).
 export async function cancelling(
-  tx: Tx, cur: Event, by: string, as: "host" | "orbit", reason: string, at: Date,
-): Promise<{ error: "notNow" | "ended" } | { set: Partial<typeof events.$inferInsert>; back: string[]; holders: string[] }> {
+  tx: Tx, cur: Event, by: string, as: "host" | "orbit", reason: string, at: Date, saw: Saw = {},
+): Promise<{ error: "notNow" | "ended" } | { set: Partial<typeof events.$inferInsert>; back: string[]; holders: string[]; backPaise: number; chargePaise: number }> {
   if (cur.status !== "published") return { error: "notNow" } as const;
   if (stageOf(cur, at.getTime()) === "past") return { error: "ended" } as const;
   await endAsk(tx, cur.id, "ended", at); // a venue's hold goes with it (B51)
@@ -151,14 +155,36 @@ export async function cancelling(
     .where(and(eq(bookings.eventId, cur.id), eq(bookings.status, "confirmed")))
     .returning({ userId: bookings.userId });
   const paid = await tx.select().from(payments).where(and(eq(payments.eventId, cur.id), eq(payments.status, "paid"))).for("update");
-  const charge = cancelCharge(paid, await refundsOf(tx, paid.map((p) => p.id)));
+  const asked = await refundsOf(tx, paid.map((p) => p.id));
+  const charge = cancelCharge(paid, asked);
+  // What refundPaid sends next: each paid sale less what's been asked back on it, as the stats preview adds it up.
+  const backPaise = paid.reduce((n, p) => n + Math.max(0, p.amountPaise - (asked.get(p.id)?.n ?? 0)), 0);
+  if (differs(saw, backPaise, charge)) throw new SawOther(backPaise, charge);
   const back = await refundPaid(tx, eq(payments.eventId, cur.id), "The event was cancelled", at);
   return {
+    backPaise, chargePaise: charge,
     // Added to what change refunds (EVENT17) charged already: those sales aren't paid any more, so never charged twice.
     set: { status: "cancelled", cancelledAt: at, cancelledBy: by, cancelledAs: as, cancelChargePaise: cur.cancelChargePaise + charge, cancelReason: reason },
     back, holders: [...new Set(gone.map((g) => g.userId))],
   };
 }
+type Saw = { backPaise?: number; chargePaise?: number };
+const differs = (saw: Saw, backPaise: number, chargePaise: number) =>
+  (saw.backPaise !== undefined && saw.backPaise !== backPaise) || (saw.chargePaise !== undefined && saw.chargePaise !== chargePaise);
+export class SawOther extends Error {
+  backPaise: number;
+  chargePaise: number;
+  constructor(backPaise: number, chargePaise: number) {
+    super("changed");
+    this.backPaise = backPaise;
+    this.chargePaise = chargePaise;
+  }
+}
+// The cancel's answer to SawOther; anything else thrown goes on up.
+export const sawOther = (c: Context) => (e: unknown) => {
+  if (!(e instanceof SawOther)) throw e;
+  return fail(c, 409, "changed", "Sales or refunds changed since you looked. Check the new amounts and cancel again.", { backPaise: e.backPaise, chargePaise: e.chargePaise });
+};
 export const cancelRefused = (c: Context, error: "notNow" | "ended", status: string) =>
   error === "notNow" ? fail(c, 409, "notNow", `You can't cancel an event that is ${status}.`) : fail(c, 409, "ended", "This event has ended, so it can't be cancelled.");
 // A cancel's refunds, sent after the answer one at a time; any that don't go are the poller's after 15 minutes.
@@ -660,12 +686,12 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     let back: string[] = [];
     let tell = () => {};
     const res = await move(c, async (cur, tx, host) => {
-      const r = await cancelling(tx, cur, c.var.user.id, "host", b.reason, at());
+      const r = await cancelling(tx, cur, c.var.user.id, "host", b.reason, at(), b);
       if ("error" in r) return cancelRefused(c, r.error, cur.status);
       back = r.back;
       tell = () => tellHolders(db, notify, r.holders, r.back, { eventId: cur.id, title: cur.title, reason: b.reason, hostName: host.name });
       return r.set;
-    });
+    }).catch(sawOther(c));
     if (res.status === 200) {
       sendBack(db, rz, notify, back, now);
       tell();

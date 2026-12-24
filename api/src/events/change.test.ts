@@ -378,3 +378,39 @@ test("a cancel racing two change refunds: one refund per sale, the charge each s
   for (const p of [x.p, y.p]) assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, p.id))).length, 1);
   assert.equal((await eventOf(e.id)).cancelChargePaise, 2 * 5000);
 });
+
+// ---------- API27: the cancel takes what the host saw ----------
+
+test("API27: a cancel with the numbers the host saw goes; a sale or a refund since answers 409 changed with the new ones, nothing written; none sent cancels as before", async () => {
+  const a = await join(), b = await join(), c = await join();
+  const e = await publish(a);
+  const first = await buy(b, e);
+  const seen = (await as(a)("GET", `/events/${e.id}/stats`)).body.paid as { backPaise: number; chargePaise: number };
+  assert.deepEqual([seen.backPaise, seen.chargePaise], [103000, 5000]);
+  await buy(c, e); // a sale lands after the host looked
+  const no = await as(a)("POST", `/events/${e.id}/cancel`, { reason: "Rain", backPaise: seen.backPaise, chargePaise: seen.chargePaise });
+  assert.equal(no.status, 409);
+  assert.deepEqual([no.body.error, no.body.backPaise, no.body.chargePaise], ["changed", 206000, 10000]);
+  // Nothing was written: still published, both tickets live, no refund, no charge.
+  assert.equal((await eventOf(e.id)).status, "published");
+  assert.equal((await eventOf(e.id)).cancelChargePaise, 0);
+  assert.equal((await t.db.select().from(bookings).where(eq(bookings.eventId, e.id))).filter((x) => x.status === "confirmed").length, 2);
+  assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, first.p.id))).length, 0);
+  // Only the charge sent, and it's stale: refused too.
+  assert.equal((await as(a)("POST", `/events/${e.id}/cancel`, { reason: "Rain", chargePaise: 5000 })).status, 409);
+  // A staff part refund lands: the back changes, the charge too.
+  await t.db.insert(refunds).values({ paymentId: first.p.id, razorpayPaymentId: first.p.razorpayPaymentId!, amountPaise: 20000, reason: "Part", kind: "staff", status: "processed", createdAt: new Date(t.now()), updatedAt: new Date(t.now()) });
+  const now = (await as(a)("GET", `/events/${e.id}/stats`)).body.paid as { backPaise: number; chargePaise: number };
+  assert.deepEqual([now.backPaise, now.chargePaise], [186000, 9600]);
+  const stale = await as(a)("POST", `/events/${e.id}/cancel`, { reason: "Rain", backPaise: 206000, chargePaise: 10000 });
+  assert.deepEqual([stale.status, stale.body.backPaise, stale.body.chargePaise], [409, 186000, 9600]);
+  // With what's true now, it cancels and records that charge.
+  const ok = await as(a)("POST", `/events/${e.id}/cancel`, { reason: "Rain", backPaise: now.backPaise, chargePaise: now.chargePaise });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal((await eventOf(e.id)).cancelChargePaise, 9600);
+  // An app from before API27 sends neither and cancels as before.
+  const old = await publish(a);
+  await buy(b, old);
+  assert.equal((await as(a)("POST", `/events/${old.id}/cancel`, { reason: "Rain" })).status, 200);
+  assert.equal((await eventOf(old.id)).cancelChargePaise, 5000);
+});
