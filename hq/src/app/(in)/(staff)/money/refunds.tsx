@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Face, Group, Line, ListRow } from '../../../../lines';
 import { REFUND_MS, releases, rupees } from '../../../../money';
 import { openPage, Page } from '../../../../page';
-import { answerRefusal, askLines, askNote, askRow, askTitle, askWrite, CHECKING_LINE, lost, made, mayHaveGone, refundRow, retryRefusal, retryWrite } from '../../../../payouts';
+import { answerRefusal, askLines, askNote, askRow, askTitle, askWrite, CHECKING_LINE, made, mayHaveGone, refundRow, retryWrite } from '../../../../payouts';
 import { api, useSession } from '../../../../session';
 import { ReasonSheet } from '../../../../sheet';
 import { Empty, Failed, Loading } from '../../../../states';
@@ -44,7 +44,7 @@ function Refunds() {
   const runs = useRef(0);
   const holdFrom = useRef(Infinity);
   const held = useRef<string | null>(null); // the refund whose Send again was lost: the release closes only its sheet
-  const tried = useRef(new Set<string>()); // `${ask id}|${verdict}` or `retry|${refund id}` whose answer was lost
+  const tried = useRef(new Set<string>()); // `${ask id}|${verdict}` whose answer may have gone
   const load = useLoad<Data>('refunds', () => {
     const n = ++runs.current;
     return Promise.all([api.authed<RefundAsk[]>('GET', '/galaxy/money/refund-requests'), api.authed<RefundQueue>('GET', '/galaxy/money/refunds')]).then(([a, q]): Result<Data> => {
@@ -54,7 +54,6 @@ function Refunds() {
         holdFrom.current = Infinity;
         setChecking(false);
         const id = held.current;
-        if (id) tried.current.delete(`retry|${id}`);
         setRetrying((x) => (x && x.id === id ? null : x));
       }
       return r;
@@ -151,13 +150,10 @@ function Refunds() {
           onConfirm={async (reason) => {
             const w = retryWrite(retrying.id, reason);
             const r = await api.authed(w.method, w.path, w.body, REFUND_MS); // Razorpay asked, then sent
-            if (!r.ok && lost(r.status)) {
-              if (mayHaveGone(r)) tried.current.add(`retry|${retrying.id}`);
-              hold(retrying.id);
-            }
+            if (!r.ok && mayHaveGone(r)) hold(retrying.id); // not paymentsOff: nothing went, its message shows
             load.reload();
             if (r.ok || made(r)) return null;
-            return retryRefusal(r.error, tried.current.has(`retry|${retrying.id}`));
+            return r.error; // notFailed too: Send again stays off after a lost try until the read closes the sheet
           }}
         />
       )}

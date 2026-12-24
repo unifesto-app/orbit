@@ -28,9 +28,9 @@ export const lost = refundHold;
 export const made = (r: { ok: boolean; status?: number }) => r.ok || (r.status !== undefined && r.status >= 200 && r.status < 300);
 
 // A refusal a repeat of a write that already went through would also get (its first answer was lost) counts as done only
-// when it's provably this sheet's own act: an earlier try of the same act was lost (`lostBefore`) and, where the API's
-// refusal doesn't say whose act it was, a fresh read shows exactly that act. Otherwise the refusal stays, worded for what
-// the row is now. The page reads again after every answer, so the truth shows.
+// when it's provably this act: a paid row with exactly the UTR typed (a UTR is on one payout only), or else an earlier
+// try of the same act was lost (`lostBefore`) and a fresh read shows exactly that act. Otherwise the refusal stays,
+// worded for what the row is now. The page reads again after every answer, so the truth shows.
 
 /** Mark paid or Cancel refused as notOpen (the payout is no longer requested, whoever moved it). Done when the fresh
  * read has it paid with the UTR typed now (a UTR is on one payout only, galaxy.ts), or, after this sheet's own lost
@@ -56,10 +56,6 @@ export function answerRefusal(e: ApiError, lostBefore: boolean, stillOpen: boole
   if (e.error !== 'answered') return e;
   return lostBefore && stillOpen === false ? null : { ...e, message: 'This ask has already been answered.' };
 }
-
-/** Send again refused as notFailed: already sent, or the hourly retry is due within minutes. Done only when this refund's
- * own lost Send again explains it; otherwise the API's message. */
-export const retryRefusal = (e: ApiError, lostBefore: boolean): ApiError | null => (e.error === 'notFailed' && lostBefore ? null : e);
 
 /** The line a sheet shows while a lost answer is being read again: look first, then try. */
 export const CHECKING_LINE = 'Couldn’t confirm that. Checking before you try again.';

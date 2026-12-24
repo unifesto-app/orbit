@@ -30,7 +30,6 @@ import {
   payoutRow,
   payTitle,
   refundRow,
-  retryRefusal,
   retryWrite,
   settleRefusal,
   utrOk,
@@ -179,7 +178,7 @@ test('payouts: Asked, Paid, Cancelled groups, empty ones dropped; rows as Payout
   assert.equal(canSettle(payout({ status: 'cancelled' })), false);
 });
 
-test('Mark paid or Cancel refused as notOpen: done only when a fresh read shows this sheet’s own lost act', () => {
+test('Mark paid or Cancel refused as notOpen: done when the read has it paid with the UTR typed, or cancelled after its own lost Cancel', () => {
   const notOpen = { error: 'notOpen', message: 'Only a requested payout can be marked paid.' };
   const paidMine = payout({ status: 'paid', utr: 'HDFC00008890' });
   // Its own lost Mark paid, and the read has it paid with the UTR typed (any case, spaces round it): done.
@@ -223,14 +222,6 @@ test('a lost answer may have gone through, unless it is paymentsOff, sent before
   assert.equal(mayHaveGone({ status: 502, error: { error: 'server' } }), true);
   assert.equal(mayHaveGone({ status: 503, error: { error: 'paymentsOff' } }), false);
   assert.equal(mayHaveGone({ status: 409, error: { error: 'answered' } }), false);
-});
-
-test('Send again refused as notFailed: done only when its own lost try explains it, else the API’s message', () => {
-  const notFailed = { error: 'notFailed', message: 'This refund is not waiting to be sent again.' };
-  assert.equal(retryRefusal(notFailed, true), null);
-  assert.equal(retryRefusal(notFailed, false), notFailed);
-  const off = { error: 'paymentsOff', message: 'Refunds aren’t working right now.' };
-  assert.equal(retryRefusal(off, true), off);
 });
 
 test('Mark paid: the sheet’s words and the account state', () => {
