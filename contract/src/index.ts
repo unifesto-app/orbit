@@ -7,6 +7,7 @@ export * from "./content.ts";
 export * from "./dashboard.ts";
 export * from "./cities.ts";
 export * from "./events.ts";
+export * from "./series.ts";
 export * from "./health.ts";
 export * from "./hosts.ts";
 export * from "./media.ts";

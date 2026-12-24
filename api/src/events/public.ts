@@ -3,7 +3,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { type BigEvent, categoriesFor, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, type EventFees, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSlugs, hosts, hostSlugs, persons, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
+import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSeries, eventSlugs, hosts, hostSlugs, persons, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { fail, invalid } from "../http.ts";
 import { effectiveVisibility } from "./rules.ts";
@@ -34,7 +34,13 @@ const iso = (d: Date | null) => d?.toISOString() ?? "";
 // A host the public sees: public and live (as in hosts/routes.ts).
 const visible = and(eq(hosts.visibility, "public"), eq(hosts.status, "live"));
 // An event the lists show: published, public on a visible host, and not ended. One clock: until its end time (Discover D).
-export const listed = (now: Date) => and(eq(events.status, "published"), eq(events.visibility, "public"), visible, gt(events.endsAt, now));
+// Of a series (EVENT16), only its next such date, by (startsAt, id); each date's own link still opens it.
+export const listed = (now: Date) =>
+  and(
+    eq(events.status, "published"), eq(events.visibility, "public"), visible, gt(events.endsAt, now),
+    sql`(${events.seriesId} is null or not exists (select 1 from events s where s.series_id = ${events.seriesId} and s.status = 'published'
+      and s.visibility = 'public' and s.ends_at > ${now.toISOString()}::timestamptz and (s.starts_at, s.id) < (${events.startsAt}, ${events.id})))`,
+  );
 
 // An account that counts: not deleted, not suspended right now (a suspension with an end lapses by itself). `stamp`: ISO now.
 const counts = (stamp: string) => sql`(${users.deletedAt} is null and not (${users.suspendedAt} is not null and (${users.suspendedUntil} is null or ${users.suspendedUntil} > ${stamp}::timestamptz)))`;
@@ -62,9 +68,10 @@ const km = (d: unknown) => (d === null || d === undefined ? null : Math.round(Nu
 // The one builder behind all four reads: a card select with its host, then every event's tiers in one more query.
 export async function cards(db: Db, q: { where: SQL | undefined; order: SQL[]; limit?: number; at?: Point; full?: boolean }): Promise<EventCard[]> {
   const rows = await db
-    .select({ ...base, ...(q.full ? long : {}), ...hostColumns, dist: distance(q.at ?? null) })
+    .select({ ...base, ...(q.full ? long : {}), ...hostColumns, dist: distance(q.at ?? null), every: eventSeries.every })
     .from(events)
     .innerJoin(hosts, eq(hosts.id, events.hostId))
+    .leftJoin(eventSeries, eq(eventSeries.id, events.seriesId))
     .where(q.where)
     .orderBy(...q.order)
     .limit(q.limit ?? 2 ** 31 - 1);
@@ -85,6 +92,7 @@ export async function cards(db: Db, q: { where: SQL | undefined; order: SQL[]; l
       online: r.online, poster: r.poster, wide: r.wide, wideEdge: r.wideEdge, tone: r.wideTone ?? r.posterTone,
       pricePaise: mine.length ? Math.min(...mine.map((t) => t.pricePaise)) : null, tiers: mine, host,
       distanceKm: km(r.dist), inRoom: r.category === "meetups" && r.inRoom, // a stored switch shows on meetups only
+      series: r.every ? { every: r.every } : null,
       ...(q.full
         ? { about: r.about ?? null, agenda: r.agenda ?? [], faq: r.faq ?? [], terms: r.terms ?? [], vibes: r.vibes ?? [], details: detailsFor(r.category, r.details ?? {}), minAge: r.minAge ?? null }
         : {}),

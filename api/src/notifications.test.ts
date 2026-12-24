@@ -453,6 +453,12 @@ test("wording: eventChanged gives the new day and place, and the refund's end on
   assert.equal(inboxFor("eventChanged", { ...d, venue: null, refundUntil: "2026-12-12T13:30:00.000Z" }).text, "Now 5 Dec, 7:00 pm. Can’t make it? Get a full refund in the app until 12 Dec.");
 });
 
+test("wording: seriesDatesAdded names the host and the event", () => {
+  const d = { eventId: "e", title: "Open Mic Night", hostName: "Jam Circle" };
+  assert.equal(emailFor("seriesDatesAdded", d).subject, "Jam Circle added dates to Open Mic Night");
+  assert.equal(inboxFor("seriesDatesAdded", d).text, "You’re on the new dates too.");
+});
+
 test("wording: eventCancelled names the reason with one stop, and the money only when some comes back", () => {
   const base = { eventId: "e", title: "Open Mic Night", hostName: "Jam Circle" };
   const free = { ...base, reason: "Venue flooded" };

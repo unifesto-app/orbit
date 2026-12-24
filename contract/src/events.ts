@@ -183,6 +183,22 @@ export const EditEvent = z
   .refine((b) => Object.keys(b).length > 0, "Change at least one thing")
   .refine(endsAfterStart, { message: "The event must end after it starts", path: ["endsAt"] });
 export type EditEvent = z.infer<typeof EditEvent>;
+// PATCH /events/:id/rest (EVENT16): this date and every later one of its series take the edit; a new start or end moves
+// each by as much as this date's. Each date keeps its own link.
+export const EditRest = EditEvent.refine((b) => b.slug === undefined, { message: "Each date keeps its own link", path: ["slug"] });
+
+// ---------- Series (EVENT16, plan F42 B14): a draft repeats weekly or monthly; each date is its own event ----------
+
+// PUT /events/:id/repeat: until a date (a date starting on it counts), or for 2 to 52 dates; exactly one of them.
+export const Repeat = z
+  .object({ every: z.enum(["week", "month"]), until: When.optional(), count: z.number().int().min(2).max(52).optional() })
+  .refine((r) => (r.until === undefined) !== (r.count === undefined), "Pick an end date or a number of dates");
+export type Repeat = z.infer<typeof Repeat>;
+// The series a date is on, and which date it is (0 the first).
+export const Series = z.object({
+  id: z.uuid(), every: z.enum(["week", "month"]), until: z.string().nullable(), count: z.number().nullable(), index: z.number(),
+});
+export type Series = z.infer<typeof Series>;
 
 // ---------- What the API answers (plain types, like PublicHost: the input validators above aren't reused) ----------
 
@@ -273,6 +289,7 @@ export const TeamEvent = z.object({
   cancelReason: z.string().nullable(),
   saved: z.number().nullable(), // how many saved it, from 10 up, else null (Saved doc, P9.3); set on the team's own read only
   venueAsk: VenueAsk.nullable().default(null), // the latest ask to an Orbit venue (B51); defaulted, as older APIs don't send it
+  series: Series.nullable().default(null), // EVENT16; defaulted, as older APIs don't send it
   createdAt: Iso,
   updatedAt: Iso,
 });
@@ -310,6 +327,7 @@ export const EventRow = z.object({
   salesStartAt: Iso.nullable(), // the earliest type's sales start, only when every type has one
   salesEndAt: Iso.nullable(), // the latest type's sales end, only when every type has one
   missing: z.array(z.enum(PUBLISH_MISSING)), // what Publish would refuse a draft for; [] on anything else
+  series: Series.nullable().default(null), // EVENT16: "Every Friday" (repeatLabel); defaulted, as older APIs don't send it
 });
 export type EventRow = z.infer<typeof EventRow>;
 
@@ -430,6 +448,7 @@ export type EventCard = {
   pricePaise: number | null; // the lowest tier price; null with no tiers
   tiers: TierCard[]; host: HostCard; distanceKm: number | null; // only when a point was given
   inRoom: boolean; // a meetup whose checked-in guests can meet in the app; false on any other category
+  series?: { every: "week" | "month" } | null; // EVENT16: Discover's "Every Friday" tag; optional, as older APIs don't send it
 };
 // GET /public/big: `taken` is confirmed seats across every tier.
 export type BigEvent = EventCard & { taken: number };

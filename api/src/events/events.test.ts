@@ -464,14 +464,14 @@ test("a team event carries exactly its documented keys", async () => {
   const h = await start(a);
   const keys = [
     "id", "hostId", "slug", "status", "visibility", "title", "category", "startsAt", "endsAt", "timezone", "place", "online", "onlineLink",
-    "about", "agenda", "faq", "terms", "vibes", "details", "inRoom", "minAge", "poster", "wide", "wideEdge", "tone", "publishedAt", "cancelledAt", "cancelReason", "saved", "venueAsk", "createdAt", "updatedAt",
+    "about", "agenda", "faq", "terms", "vibes", "details", "inRoom", "minAge", "poster", "wide", "wideEdge", "tone", "publishedAt", "cancelledAt", "cancelReason", "saved", "venueAsk", "series", "createdAt", "updatedAt",
   ].sort();
   const made = await as(a)("POST", `/hosts/${h.id}/events`, { title: "Keys" });
   assert.deepEqual(Object.keys(made.body).sort(), keys);
   assert.deepEqual(Object.keys((await as(a)("GET", `/events/${made.body.id}`)).body).sort(), keys);
   assert.deepEqual(Object.keys((await as(a)("PATCH", `/events/${made.body.id}`, { title: "Keys 2" })).body).sort(), keys);
   const rowKeys = ["id", "slug", "status", "visibility", "title", "category", "startsAt", "endsAt", "timezone", "area", "city", "online", "sold", "checkedIn", "capacity", "refundsOpen", "soldDays",
-    "picture", "venue", "publishedAt", "updatedAt", "pricePaise", "salesStartAt", "salesEndAt", "missing"].sort();
+    "picture", "venue", "publishedAt", "updatedAt", "pricePaise", "salesStartAt", "salesEndAt", "missing", "series"].sort();
   assert.deepEqual(Object.keys((await as(a)("GET", `/hosts/${h.id}/events`)).body.drafts[0]).sort(), rowKeys);
 });
 

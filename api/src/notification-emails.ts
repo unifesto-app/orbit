@@ -143,6 +143,8 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     subject: `${str(d.title)} has changed`,
     line: `Now ${dayTime(d.startsAt)}${d.venue ? ` at ${str(d.venue)}` : ""}.${d.refundUntil ? ` Can’t make it? Get a full refund in the app until ${day(d.refundUntil)}.` : ""}`,
   }),
+  // EVENT16 (events/routes.ts POST /series/:id/more): to the Admins of each act host on the new dates.
+  seriesDatesAdded: (d) => ({ subject: `${str(d.hostName)} added dates to ${str(d.title)}`, line: "You’re on the new dates too." }),
   refundSent: (d) => ({
     subject: "Your refund is on its way",
     line: `${formatPrice(Number(d.amountPaise) || 0)} is on its way back to you. It takes 5 to 7 working days to reach your account.`,
@@ -265,6 +267,7 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   paidTwice: {},
   eventCancelled: { ...T, ...R, refundPaise: [49900, rupees] },
   eventChanged: { ...T, ...H, startsAt: [SOON, dayTime], was: ["2026-12-04T13:30:00.000Z", dayTime], venue: ["The Courtyard"], refundUntil: [SOON, day] },
+  seriesDatesAdded: { ...H, ...T },
   refundSent: { amountPaise: [49900, rupees] },
   refundRequested: { ...T, amountPaise: [120000, rupees], until: [SOON, dayTime] },
   refundApproved: { ...T, amountPaise: [120000, rupees] },
