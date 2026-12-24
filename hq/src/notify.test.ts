@@ -33,11 +33,11 @@ test('switches and wording are for holders of Notifications; Users holders get t
   assert.equal(allowed(notif, '/notifications/wording/bookingConfirmed'), true);
   assert.equal(allowed(staffOnly, '/notifications/log'), false);
   assert.equal(allowed(staffOnly, '/notifications'), false);
-  // Built here: Kinds, the log and a kind's wording; Broadcasts still the web's until HQ43d.
+  // Built here: Kinds, the log, a kind's wording and Broadcasts (HQ43d).
   assert.deepEqual(target('/notifications'), { native: { pathname: '/notify', params: {} } });
   assert.deepEqual(target('/notifications/log'), { native: { pathname: '/notify/log', params: {} } });
   assert.deepEqual(target('/notifications/wording/eventReminder'), { native: { pathname: '/notify/wording/[kind]', params: { kind: 'eventReminder' } } });
-  assert.ok('web' in target('/notifications/broadcasts'));
+  assert.deepEqual(target('/notifications/broadcasts'), { native: { pathname: '/notify/broadcasts', params: {} } });
 });
 
 test('a channel is off for the whole channel, always on, or its own switch, as Galaxy shows it', () => {

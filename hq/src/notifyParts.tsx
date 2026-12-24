@@ -11,7 +11,7 @@ import { api, useSession } from './session';
 import { ReasonSheet } from './sheet';
 
 /** The tabs across Notifications' pages, for holders of Notifications; nothing for a holder of the log alone. A built
- * tab replaces this page; Broadcasts opens where openPage sends it (the web until HQ43d). */
+ * tab replaces this page; one not built opens where openPage sends it. */
 export function NotifyTabs({ current }: { current: 'kinds' | 'log' | 'broadcasts' }) {
   const tabs = notifyTabs(useSession()?.me.staff ?? null);
   if (!tabs.length) return null;

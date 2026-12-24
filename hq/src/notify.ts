@@ -26,8 +26,7 @@ import type { Tone } from './status.ts';
 /** Kinds, switches and wording (and Broadcasts, HQ43d) are Notifications'; a holder of Users alone opens the log only. */
 export const notifyAll = (staff: Staff | null) => hasPage(staff, 'notifications');
 
-/** The chips across Kinds and the Delivery log, as the boards draw them, each a Galaxy path for openPage (Broadcasts
- * opens on the web until HQ43d builds it). None for a holder of the log alone: one page, no tabs. */
+/** The chips across Kinds, the Delivery log and Broadcasts, as the boards draw them, each a Galaxy path. None for a holder of the log alone: one page, no tabs. */
 export const notifyTabs = (staff: Staff | null) =>
   notifyAll(staff)
     ? [
