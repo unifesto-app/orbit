@@ -241,7 +241,7 @@ function BlockView({ block }: { block: Block }) {
 // The platform split's colours, in the tally's order: Lilac (the accent), Iris, Indigo, then Stone.
 const SPLIT = [BANDS[2], BANDS[1], BANDS[0], stoneAt(0.24)];
 
-/** A page: its name, its number when there is one, and a ›. It opens here once built, else on the web (routes.ts). */
+/** A page: its name, its number when there is one, and a ›. It opens here (routes.ts). */
 function PageLink({ page }: { page: Page }) {
   return (
     <Pressable

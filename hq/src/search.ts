@@ -7,6 +7,7 @@ import {
   type GalaxyHostRow,
   type GalaxyPerson,
   HOST_STATUS_WORDS,
+  navFor,
   readPhone,
   SUPPORT_APP_LABELS,
   SUPPORT_STATUS_WORDS,
@@ -20,6 +21,7 @@ import {
 import { dayLabel, rupees } from '@orbit/mobile/format';
 
 import { initials } from './account.ts';
+import { linked } from './routes.ts';
 
 export type Kind = 'people' | 'hosts' | 'events' | 'bookings' | 'payments' | 'support';
 export const KINDS: readonly Kind[] = ['people', 'hosts', 'events', 'bookings', 'payments', 'support'];
@@ -223,3 +225,9 @@ export function readRecents(json: string | null): Recent[] {
 
 // Jump to: Galaxy's daily-work pages, in the mockup's order, those this person can open (from navFor).
 export const JUMP = ['/users', '/requests', '/money/payments', '/money/refunds', '/money/payouts', '/support', '/reports', '/tickets'];
+
+/** Search's Jump to pills: JUMP's pages this person can open, that open here. */
+export const jumpTo = (staff: Staff) =>
+  linked(navFor(staff).flatMap((s) => s.items))
+    .filter((i) => JUMP.includes(i.href))
+    .sort((a, b) => JUMP.indexOf(a.href) - JUMP.indexOf(b.href));
