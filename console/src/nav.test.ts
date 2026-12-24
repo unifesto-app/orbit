@@ -1,7 +1,7 @@
 import type { Team } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defaultHost, initials, isActive, navFor, roleLine } from "./nav.ts";
+import { defaultHost, initials, isActive, navFor, roleLine, venueSeat } from "./nav.ts";
 
 const team = (o: Partial<Team>): Team => ({
   hostId: "h1",
@@ -28,7 +28,7 @@ test("navFor: built pages only, a host's first page under its id", () => {
   const full = ["Home /h1", "Events /h1/events", "Money /h1/money", "Host page /h1/page-settings", "Inbox /inbox"];
   assert.deepEqual(nav(admin), full);
   assert.deepEqual(nav(team({ owner: true })), full);
-  assert.deepEqual(nav(venue), ["Today /v1", "Host page /v1/page-settings", "Inbox /inbox"]);
+  assert.deepEqual(nav(venue), ["Today /v1", "Venue /v1/venue", "Host page /v1/page-settings", "Inbox /inbox"]);
   assert.deepEqual(nav(desk), ["Today /v1", "Inbox /inbox"]);
   assert.deepEqual(nav(lead), ["Home /j1", "Inbox /inbox"]);
   assert.deepEqual(nav(team({ kind: "venue", eventRoles: { e1: "crew" } })), ["Home /h1", "Inbox /inbox"]);
@@ -87,4 +87,19 @@ test("initials: first and last words", () => {
   assert.equal(initials(" kabir  dev sen "), "KS");
   assert.equal(initials(""), "");
   assert.equal(initials(null), "");
+});
+
+test("navFor: a venue's Admin gets Venue after Today; Desk stays Today and Inbox", () => {
+  assert.deepEqual(nav(team({ kind: "venue", owner: true })), ["Today /h1", "Venue /h1/venue", "Host page /h1/page-settings", "Inbox /inbox"]);
+  assert.deepEqual(nav(desk), ["Today /v1", "Inbox /inbox"]);
+  const [today, venuePage] = navFor(venue);
+  assert.equal(isActive(today, "/v1/venue"), false);
+  assert.equal(isActive(venuePage, "/v1/venue"), true);
+});
+
+test("venueSeat: Desk and a venue's Admin; nobody else", () => {
+  assert.equal(venueSeat(venue), true);
+  assert.equal(venueSeat(desk), true);
+  assert.equal(venueSeat(admin), false);
+  assert.equal(venueSeat(team({ kind: "venue", eventRoles: { e1: "lead" } })), false);
 });
