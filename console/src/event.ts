@@ -3,7 +3,7 @@
 // can be tested without a browser. Rules ported from Event Partner (host/src/launch/cancel.ts, messages.ts, refund.ts,
 // editor.ts): the Console can't import the app. Times are the API's ISO instants, said in India time; money is paise.
 import {
-  ANNOUNCEMENTS_A_DAY, type Announcement, type Audience, EditTicketType, type EventAnnouncements, type EventRow, type EventStats, type FeePlan,
+  ANNOUNCEMENTS_A_DAY, type Announcement, type Audience, type DoorGuest, type DoorGuests, EditTicketType, type EventAnnouncements, type EventRow, type EventStats, type FeePlan,
   fromBox, type HostEventMoney, type HostMoney, indiaDay, NewTicketType, type RefundAsk, type TeamEvent, type TicketType, toBox,
 } from "@orbit/contract";
 import { payoutOf } from "./events.ts";
@@ -14,10 +14,12 @@ import { paiseFrom } from "./venue.ts";
 const DAY = 86_400_000;
 
 // ---------- The tabs ----------
-// In board order. WEB18 adds Attendees and Door after Tickets, WEB21 Team at the end: one entry and one folder each.
+// In board order. WEB21 adds Team at the end: one entry and one folder.
 export const TABS = [
   { slug: "", label: "Overview" },
   { slug: "tickets", label: "Tickets" },
+  { slug: "attendees", label: "Attendees" },
+  { slug: "door", label: "Door" },
   { slug: "messages", label: "Messages" },
 ] as const;
 export type TabSlug = (typeof TABS)[number]["slug"];
@@ -301,4 +303,132 @@ export function sendError(status: number, message: string) {
   if (status === 0 || status >= 500) return MAYBE_SENT;
   if (status === 404) return "Only event admins can send messages.";
   return message;
+}
+
+// ---------- Attendees and Door (WEB18, docs/context/web18-console-attendees-door.md) ----------
+// The guest read (GET /hosts/:host/events/:id/guests, api/src/checkin.ts) as rows, and the door's rules from Event
+// Partner (host/src/launch/door.ts), copied. A guest carries no ticket type, code or door point: B12's read will.
+const HOUR = 3_600_000;
+export const GUESTS_CAP = 500; // the API's one read, by name, no paging
+export const SHOWN = 50; // rows before Show all
+export type Mine = { id: string; before: number }; // let in on this visit, and the count Undo goes back to
+export type Failure = { status: number; code?: string; message: string; guest?: DoorGuest };
+
+/** "Meera", or "Guest" when the account has no name. */
+export const nameOf = (g: Pick<DoorGuest, "name">) => g.name?.trim() || "Guest";
+const ticketsWord = (n: number) => (n === 1 ? "1 ticket" : `${count(n)} tickets`);
+/** "Not in yet", "1 of 2 in", "In". */
+export const inWord = (g: Pick<DoorGuest, "quantity" | "admitted">) =>
+  g.admitted === 0 ? "Not in yet" : g.admitted < g.quantity ? `${g.admitted} of ${g.quantity} in` : "In";
+/** The first arrival's time ("8:35 PM"), with the day when it wasn't today ("Thu 10 Dec, 8:35 PM"); "" with nobody in. */
+export function checkedInLine(g: Pick<DoorGuest, "admitted" | "checkedInAt">, now: number) {
+  if (!g.admitted || !g.checkedInAt) return "";
+  return istDay(Date.parse(g.checkedInAt)) === istDay(now) ? clock(g.checkedInAt) : when(g.checkedInAt);
+}
+
+/** "33 people · 24 in", counted in seats. */
+export const peopleLine = (n: Pick<DoorGuests, "booked" | "in">) => `${count(n.booked)} ${n.booked === 1 ? "person" : "people"} · ${count(n.in)} in`;
+
+export type PersonRow = { id: string; name: string; tickets: string; in: string; out: boolean; at: string; line: string };
+/** Attendees' rows: Name, Tickets, In, Checked in; `line` is the phone's second line ("2 tickets · In · 8:35 PM"). */
+export const peopleRows = (guests: readonly DoorGuest[], now: number): PersonRow[] =>
+  guests.map((g) => {
+    const at = checkedInLine(g, now);
+    return { id: g.id, name: nameOf(g), tickets: count(g.quantity), in: inWord(g), out: g.admitted === 0, at, line: [ticketsWord(g.quantity), inWord(g), at].filter(Boolean).join(" · ") };
+  });
+
+/** The read stopped at 500 bookings: more may be past it. */
+export const capped = (guests: readonly unknown[]) => guests.length >= GUESTS_CAP;
+
+/** Under the Door's figure: "In, of 33 · 9 still to come", with " · No connection" after a request that got no answer. */
+export function countLine(n: Pick<DoorGuests, "booked" | "in">, offline: boolean) {
+  const toCome = Math.max(0, n.booked - n.in);
+  return `In, of ${count(n.booked)}${toCome ? ` · ${count(toCome)} still to come` : ""}${offline ? " · No connection" : ""}`;
+}
+
+/** Still to come: anyone with a seat still out, in the read's order (by name). */
+export const stillToCome = (guests: readonly DoorGuest[]) => guests.filter((g) => g.admitted < g.quantity);
+/** A Still to come row's line: "2 tickets", "2 tickets · 1 of 2 in"; a Find match with everyone in, "In at 8:35 PM". */
+export function comingLine(g: DoorGuest, now: number) {
+  if (g.admitted >= g.quantity) {
+    const at = checkedInLine(g, now);
+    return at ? `In at ${at}` : "In";
+  }
+  return g.admitted ? `${ticketsWord(g.quantity)} · ${inWord(g)}` : ticketsWord(g.quantity);
+}
+
+export type LastRow = { id: string; name: string; what: string; undo: Mine | null };
+/** Last in: this visit's, latest first, then the rest by when they came; five at most. A group says "× 2". */
+export function lastIn(guests: readonly DoorGuest[], mine: readonly Mine[], now: number): LastRow[] {
+  const byId = new Map(guests.map((g) => [g.id, g]));
+  const here = mine.filter((m) => (byId.get(m.id)?.admitted ?? 0) > 0);
+  const ids = new Set(here.map((m) => m.id));
+  const rest = guests
+    .filter((g) => g.admitted > 0 && g.checkedInAt && !ids.has(g.id))
+    .sort((a, b) => Date.parse(b.checkedInAt!) - Date.parse(a.checkedInAt!));
+  const row = (g: DoorGuest, m: Mine | null): LastRow => ({
+    id: g.id,
+    name: `${nameOf(g)}${g.admitted > 1 ? ` × ${g.admitted}` : ""}`,
+    what: m ? "Just now · by you" : checkedInLine(g, now),
+    undo: m,
+  });
+  return [...here.map((m) => row(byId.get(m.id)!, m)), ...rest.map((g) => row(g, null))].slice(0, 5);
+}
+
+/** Let in admits everyone still out on the ticket, from the count shown: a retry sends the same. */
+export const admitBody = (g: DoorGuest) => ({ from: g.admitted, total: g.quantity });
+/** Undo goes back to the count before this visit's Let in. */
+export const undoBody = (g: DoorGuest, m: Mine) => ({ from: g.admitted, total: Math.min(m.before, g.admitted) });
+
+/** The list and counts after a ticket came back fresh (a Let in, an Undo, another door's change): the row swapped, the
+ * count moved by its seats. */
+export function afterAdmit(d: DoorGuests, g: DoorGuest): DoorGuests {
+  const old = d.guests.find((x) => x.id === g.id);
+  return {
+    guests: old ? d.guests.map((x) => (x.id === g.id ? g : x)) : [...d.guests, g],
+    booked: d.booked,
+    in: Math.max(0, d.in + g.admitted - (old?.admitted ?? 0)),
+  };
+}
+export const afterUndo = afterAdmit;
+/** A Find's rows into the list, with its counts (fresh from the API). */
+export const merged = (d: DoorGuests, found: DoorGuests): DoorGuests => {
+  const fresh = new Map(found.guests.map((g) => [g.id, g]));
+  const known = new Set(d.guests.map((g) => g.id));
+  return { guests: [...d.guests.map((g) => fresh.get(g.id) ?? g), ...found.guests.filter((g) => !known.has(g.id))], booked: found.booked, in: found.in };
+};
+
+/**
+ * A Let in or Undo that failed, as the row shows it. Another door moved the count: the fresh guest. Cancelled or the door
+ * shut: the API's line, no pill. A closed host: its line, the pill kept. Gone: reload. Anything else (no answer, a
+ * server error) keeps the row as it was for a safe retry; no answer at all is " · No connection".
+ */
+export function afterFail(f: Failure, action: "admit" | "undo"): { line: string; pill: boolean; guest?: DoorGuest; offline: boolean } {
+  if (f.code === "changed" && f.guest) return { line: "Changed at another door.", pill: true, guest: f.guest, offline: false };
+  if (f.code === "cancelled" || f.code === "early" || f.code === "ended") return { line: f.message, pill: false, offline: false };
+  if (f.code === "hostClosed") return { line: f.message, pill: true, offline: false };
+  if (f.status === 404) return { line: "This ticket is gone. Reload.", pill: false, offline: false };
+  return { line: action === "admit" ? "Couldn't let them in. Try again." : "Couldn't undo. Try again.", pill: true, offline: f.status === 0 };
+}
+
+/** Why the door is shut now, or null while check-in runs: 24 hours before the start to 3 hours after the end. */
+export function doorState(e: Pick<TeamEvent, "status" | "startsAt" | "endsAt">, now: number) {
+  if (e.status === "cancelled") return "This event is cancelled.";
+  if (e.status === "draft" || !e.startsAt || !e.endsAt || now < Date.parse(e.startsAt) - DAY) return "Check-in opens 24 hours before the start.";
+  return now > Date.parse(e.endsAt) + 3 * HOUR ? "Check-in for this event has closed." : null;
+}
+
+// ---------- Export CSV ----------
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "11 Dec 2026, 8:35 PM", India time. */
+const csvTime = (at: string) => {
+  const d = new Date(Date.parse(at) + 19_800_000);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${clock(at)}`;
+};
+/** One quoted cell. Names are typed by buyers: one starting = + - @ gets a ' so a spreadsheet never runs it. */
+export const csvCell = (v: string) => `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
+/** The attendee list as CSV, with a BOM for Excel: Name, Tickets, In, Checked in. */
+export function csvOf(guests: readonly DoorGuest[]) {
+  const rows = [["Name", "Tickets", "In", "Checked in"], ...guests.map((g) => [nameOf(g), String(g.quantity), inWord(g), g.admitted && g.checkedInAt ? csvTime(g.checkedInAt) : ""])];
+  return `\uFEFF${rows.map((r) => r.map(csvCell).join(",")).join("\r\n")}\r\n`;
 }

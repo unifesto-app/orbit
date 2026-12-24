@@ -1,9 +1,9 @@
 "use server";
 
-import { AutoMessagesBody, EditTicketType, NewAnnouncement, NewTicketType } from "@orbit/contract";
+import { AutoMessagesBody, CheckInTotal, type DoorGuest, type DoorGuests, EditTicketType, NewAnnouncement, NewTicketType } from "@orbit/contract";
 import { revalidatePath } from "next/cache";
 import { call } from "../../../../../api";
-import { sendError } from "../../../../../event";
+import { type Failure, sendError } from "../../../../../event";
 import { isUuid } from "../../../../../home";
 import type { Result } from "../../../../../session";
 
@@ -53,4 +53,33 @@ export async function saveAuto(host: unknown, id: unknown, body: unknown): Promi
   if (!isUuid(host) || !isUuid(id)) return { ok: false, message: FAIL };
   if (!b.success) return { ok: false, message: TYPED };
   return answer(host, id, await call("PUT", `/events/${id}/auto-messages`, b.data));
+}
+
+// ---------- The door (WEB18): Let in, Undo, Find ----------
+// Nothing is revalidated: the row settles in place (event.ts afterAdmit, afterFail). A failure goes back as the API
+// said it, for afterFail to word; a 409 `changed` carries the fresh guest.
+export type DoorSaid = { ok: true; guest: DoorGuest } | ({ ok: false } & Failure);
+
+async function change(path: "admit" | "undo", host: unknown, bookingId: unknown, from: unknown, total: unknown): Promise<DoorSaid> {
+  const b = CheckInTotal.safeParse({ from, total });
+  if (!isUuid(host) || !isUuid(bookingId) || !b.success) return { ok: false, status: 400, code: "invalid", message: FAIL };
+  const r = await call<DoorGuest>("POST", `/hosts/${host}/check-in/${bookingId}/${path}`, b.data);
+  if (r.ok) return { ok: true, guest: r.data };
+  const guest = (r.error as { guest?: DoorGuest }).guest;
+  return { ok: false, status: r.status, code: r.error.error, message: r.error.message, ...(guest ? { guest } : {}) };
+}
+
+export async function letIn(host: unknown, bookingId: unknown, from: unknown, total: unknown) {
+  return change("admit", host, bookingId, from, total);
+}
+export async function undoIn(host: unknown, bookingId: unknown, from: unknown, total: unknown) {
+  return change("undo", host, bookingId, from, total);
+}
+
+// Find and Search: part of a name or a whole code, phone or email; 2 to 100 characters. At most 50 rows (the API's).
+export async function findGuests(host: unknown, id: unknown, q: unknown): Promise<{ ok: true; data: DoorGuests } | { ok: false; status: number }> {
+  const text = typeof q === "string" ? q.trim() : "";
+  if (!isUuid(host) || !isUuid(id) || text.length < 2 || text.length > 100) return { ok: false, status: 400 };
+  const r = await call<DoorGuests>("GET", `/hosts/${host}/events/${id}/guests?q=${encodeURIComponent(text)}`);
+  return r.ok ? r : { ok: false, status: r.status };
 }

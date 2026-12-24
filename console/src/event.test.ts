@@ -1,7 +1,8 @@
-import type { HostEventMoney, RefundAsk, TeamEvent, TicketType } from "@orbit/contract";
+import type { DoorGuest, DoorGuests, HostEventMoney, RefundAsk, TeamEvent, TicketType } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  admitBody, afterAdmit, afterFail, afterUndo, capped, countLine, csvCell, csvOf, doorState, lastIn, peopleRows, stillToCome, TABS, undoBody,
   announceOff, barsLabel, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, sendError, soldBars, statusWord, tabHref, ticketBody, ticketDraft,
   ticketsLocked, tiles,
 } from "./event.ts";
@@ -157,4 +158,128 @@ test("moneyRows add up to Earned, with a cancel charge and an included fee", () 
   assert.equal(earned, "−₹70");
   assert.equal(rows[0].note, ""); // the sales hold refunded tickets: no count beside them
   assert.equal(moneyRows(undefined, "5+0", 1).rows[0].note, "1 ticket");
+});
+
+// ---------- Attendees and Door (WEB18) ----------
+const guest = (o: Partial<DoorGuest>): DoorGuest => ({ id: "g", name: "Meera Iyer", quantity: 1, admitted: 0, checkedInAt: null, ...o });
+const AT = iso("2026-12-11T20:35");
+
+test("TABS: Attendees and Door between Tickets and Messages", () => {
+  assert.deepEqual(TABS.map((t) => t.label), ["Overview", "Tickets", "Attendees", "Door", "Messages"]);
+});
+
+test("peopleRows: one seat, a part-admitted group, all in, no name", () => {
+  const [one, part, all, none] = peopleRows(
+    [
+      guest({ id: "a" }),
+      guest({ id: "b", name: "Aditya Rao", quantity: 2, admitted: 1, checkedInAt: AT }),
+      guest({ id: "c", name: "Riya", quantity: 2, admitted: 2, checkedInAt: iso("2026-12-10T20:35") }),
+      guest({ id: "d", name: "  " }),
+    ],
+    NOW,
+  );
+  assert.deepEqual(one, { id: "a", name: "Meera Iyer", tickets: "1", in: "Not in yet", out: true, at: "", line: "1 ticket · Not in yet" });
+  assert.equal(part.in, "1 of 2 in");
+  assert.equal(part.line, "2 tickets · 1 of 2 in · 8:35 PM");
+  assert.equal(all.in, "In");
+  assert.equal(all.at, "Thu 10 Dec, 8:35 PM");
+  assert.equal(none.name, "Guest");
+});
+
+test("csvOf: header, BOM, quoting, formulas, India time across midnight, blank when not in", () => {
+  const out = csvOf([
+    guest({ name: 'Rao, "Adi"', quantity: 2, admitted: 2, checkedInAt: "2026-12-11T18:45:00Z" }), // 12:15 AM on 12 Dec in India
+    guest({ name: '=HYPERLINK("http://x")' }),
+    guest({ name: "Line\nbreak", admitted: 1, checkedInAt: AT }),
+    guest({ name: "+1", quantity: 1 }),
+  ]);
+  assert.ok(out.startsWith("\uFEFF"));
+  const lines = out.slice(1).split("\r\n");
+  assert.equal(lines[0], '"Name","Tickets","In","Checked in"');
+  assert.equal(lines[1], '"Rao, ""Adi""","2","In","12 Dec 2026, 12:15 AM"');
+  assert.equal(lines[2], '"\'=HYPERLINK(""http://x"")","1","Not in yet",""');
+  assert.equal(lines[3], '"Line\nbreak","1","In","11 Dec 2026, 8:35 PM"');
+  assert.equal(lines[4], '"\'+1","1","Not in yet",""');
+  for (const c of ["-1", "@x"]) assert.equal(csvCell(c), `"'${c}"`);
+  assert.equal(csvCell("Ok"), '"Ok"');
+});
+
+test("capped: 499 no, 500 yes", () => {
+  assert.equal(capped(Array(499).fill(0)), false);
+  assert.equal(capped(Array(500).fill(0)), true);
+});
+
+test("stillToCome and lastIn: order, five at most, a group's × 2, this visit's on top with Undo", () => {
+  const gs = [
+    guest({ id: "a", name: "Anita" }),
+    guest({ id: "b", name: "Bala", quantity: 2, admitted: 1, checkedInAt: iso("2026-12-11T20:01") }),
+    ...[2, 3, 4, 5, 6].map((m) => guest({ id: `i${m}`, name: `In ${m}`, quantity: m === 6 ? 2 : 1, admitted: m === 6 ? 2 : 1, checkedInAt: iso(`2026-12-11T20:0${m}`) })),
+  ];
+  assert.deepEqual(stillToCome(gs).map((g) => g.id), ["a", "b"]);
+  const l = lastIn(gs, [], NOW);
+  assert.deepEqual(l.map((r) => r.id), ["i6", "i5", "i4", "i3", "i2"]);
+  assert.equal(l[0].name, "In 6 × 2");
+  assert.equal(l[0].what, "8:06 PM");
+  assert.equal(l[0].undo, null);
+  const mine = lastIn(gs, [{ id: "i2", before: 0 }], NOW);
+  assert.equal(mine[0].id, "i2");
+  assert.equal(mine[0].what, "Just now · by you");
+  assert.deepEqual(mine[0].undo, { id: "i2", before: 0 });
+  assert.equal(mine.length, 5);
+});
+
+test("afterAdmit and afterUndo: the count moves by the seats and back", () => {
+  const g = guest({ id: "r", quantity: 2, admitted: 0 });
+  const d: DoorGuests = { guests: [g], booked: 33, in: 24 };
+  const body = admitBody(g);
+  assert.deepEqual(body, { from: 0, total: 2 });
+  const inNow = afterAdmit(d, { ...g, admitted: 2, checkedInAt: AT });
+  assert.equal(inNow.in, 26);
+  assert.equal(stillToCome(inNow.guests).length, 0);
+  const g2 = inNow.guests[0];
+  assert.deepEqual(undoBody(g2, { id: "r", before: 0 }), { from: 2, total: 0 });
+  const back = afterUndo(inNow, { ...g2, admitted: 0, checkedInAt: null });
+  assert.equal(back.in, 24);
+  assert.deepEqual(back.guests, [g]);
+});
+
+test("afterFail: a failed Let in leaves the row and its count; changed swaps the guest; ended drops the pill", () => {
+  const g = guest({ id: "k" });
+  const d: DoorGuests = { guests: [g], booked: 33, in: 24 };
+  const apply = (f: ReturnType<typeof afterFail>) => (f.guest ? afterAdmit(d, f.guest) : d);
+  const down = afterFail({ status: 0, code: "offline", message: "Can't reach the Orbit API." }, "admit");
+  assert.deepEqual(down, { line: "Couldn't let them in. Try again.", pill: true, offline: true });
+  assert.deepEqual(apply(down), d);
+  const broken = afterFail({ status: 500, code: "server", message: "x" }, "undo");
+  assert.deepEqual(broken, { line: "Couldn't undo. Try again.", pill: true, offline: false });
+  const fresh = { ...g, admitted: 1, checkedInAt: AT };
+  const changed = afterFail({ status: 409, code: "changed", message: "Someone else…", guest: fresh }, "admit");
+  assert.equal(changed.line, "Changed at another door.");
+  assert.equal(apply(changed).in, 25);
+  assert.equal(apply(changed).guests[0], fresh);
+  assert.deepEqual(afterFail({ status: 409, code: "ended", message: "Check-in for this event has closed." }, "admit"), {
+    line: "Check-in for this event has closed.", pill: false, offline: false,
+  });
+  assert.equal(afterFail({ status: 409, code: "hostClosed", message: "This host can't change anything right now." }, "admit").pill, true);
+  assert.equal(afterFail({ status: 404, code: "notFound", message: "There's nothing here." }, "admit").line, "This ticket is gone. Reload.");
+  assert.equal(afterFail({ status: 400, code: "invalid", message: "Invalid input: expected number" }, "admit").line, "Couldn't let them in. Try again.");
+});
+
+test("countLine: with and without No connection", () => {
+  assert.equal(countLine({ booked: 33, in: 24 }, false), "In, of 33 · 9 still to come");
+  assert.equal(countLine({ booked: 33, in: 24 }, true), "In, of 33 · 9 still to come · No connection");
+  assert.equal(countLine({ booked: 33, in: 33 }, false), "In, of 33");
+});
+
+test("doorState: 25 and 24 hours before, 3 hours after the end, a draft, cancelled", () => {
+  const e = ev({});
+  const start = ist("2026-12-11T20:00");
+  const end = ist("2026-12-11T22:00");
+  const OPENS = "Check-in opens 24 hours before the start.";
+  assert.equal(doorState(e, start - 25 * 60 * MIN), OPENS);
+  assert.equal(doorState(e, start - 24 * 60 * MIN), null);
+  assert.equal(doorState(e, end + 3 * 60 * MIN), null);
+  assert.equal(doorState(e, end + 3 * 60 * MIN + 1), "Check-in for this event has closed.");
+  assert.equal(doorState(ev({ status: "draft" }), NOW), OPENS);
+  assert.equal(doorState(ev({ status: "cancelled" }), NOW), "This event is cancelled.");
 });
