@@ -13,7 +13,7 @@ import { PushHost } from '../push';
 import { refreshMe, useSession } from '../session';
 import { seats } from '../station/seats';
 import { StationProvider } from '../station/state';
-import { isLaunch, isStation } from '../variant';
+import { isCrew, isLaunch, isStation } from '../variant';
 
 // The short sheets (Station's walk-in and block, you, Venue's edits; Money's payout and bank in both apps) are see-through, so their own frosted glass shows, as the Orbit
 // app's venue sheet: as tall as what's in them, with a grabber.
@@ -27,15 +27,16 @@ const SHEET = {
 export default function Layout() {
   const [loaded, error] = useFonts({ Sacramento_400Regular, DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, 'Inverter-Bold': require('@orbit/tokens/fonts/Inverter-Bold.otf') });
   // Every host app signs in: signed out it shows Sign in. Signed in, Event Partner shows its tabs on a host the account is
-  // an Admin of (else a lead's event, Crew's Door, or welcome with no seat), Station its tabs, Crew its name (index)
-  // until its own screens come.
+  // an Admin of (else a lead's event, Crew's Door, or welcome with no seat), Station its tabs, Crew its Door (or its name
+  // screen, index, with no event yet).
   const session = useSession();
   const signedIn = !!session;
   const admin = isLaunch && !!session && adminHosts(session.me).length > 0;
   // EVENT13: an Event lead reaches their event, its Edit, Messages, Door and Money; Crew the Door alone. The API checks
-  // each event (anyone else gets its 404); these only keep the rest of Event Partner out of reach.
-  const held = isLaunch && session ? eventSeats(session.me) : [];
-  const lead = held.some((x) => x.role === 'lead');
+  // each event (anyone else gets its 404); these only keep the rest of Event Partner out of reach. The Crew app (EVENT14)
+  // reads the seats too, for its Door, but never opens a lead's screens: those are Event Partner's.
+  const held = (isLaunch || isCrew) && session ? eventSeats(session.me) : [];
+  const lead = isLaunch && held.some((x) => x.role === 'lead');
   const crew = held.some((x) => x.role === 'crew');
   const onStation = isStation && !!session && seats(session.me).length > 0;
   const stationAdmin = isStation && !!session && seats(session.me).some((s) => s.role === 'admin'); // Desk has no money
@@ -43,7 +44,8 @@ export default function Layout() {
     if (signedIn) void refreshMe(); // once a launch: the account as the API has it now
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, at launch or sign-in
   }, [signedIn]);
-  // And on each return to the front, so a phone left running drops a seat that ended and moves on to the next door.
+  // And on each return to the front, so a phone left running drops a seat that ended: the Door moves on to the
+  // next Crew door (scan.tsx), or index with none.
   useEffect(() => {
     if (!signedIn) return;
     const sub = AppState.addEventListener('change', (s) => s === 'active' && void refreshMe());
