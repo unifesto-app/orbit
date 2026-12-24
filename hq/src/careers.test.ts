@@ -198,6 +198,25 @@ test('a delete with pages still to read steps back a page, so More reads the row
   const more = withPage({ ...h, apps: again }, 'o1', { items: rows(101, 19), total: 119, page: 3, pageSize: 50 });
   assert.equal(more.items.length, 119);
   assert.equal(new Set(more.items.map((x) => x.id)).size, 119);
+  // Two deletes: still page 1 (98 rows left), not 0, so More adds page 2 to the list rather than replacing it.
+  let two: Held = { list: null, opening: opening({ applications: 120 }), apps: p2 };
+  two = { ...two, ...afterDelete(two, 'a3') };
+  two = { ...two, ...afterDelete(two, 'a4') };
+  assert.equal(nextPage(two.apps), 2);
+  const two2 = withPage(two, 'o1', { items: rows(52, 50), total: 118, page: 2, pageSize: 50 }); // a52..a101 now
+  assert.deepEqual(two2.items.slice(-2).map((x) => x.id), ['a100', 'a101']);
+  assert.equal(two2.items.length, 100);
+  const two3 = withPage({ ...two, apps: two2 }, 'o1', { items: rows(102, 18), total: 118, page: 3, pageSize: 50 });
+  assert.equal(new Set(two3.items.map((x) => x.id)).size, 118);
+  // Three pages read (150 of 170), two deletes: More reads page 3 again, now a102..a151.
+  const p3 = withPage({ list: null, opening: null, apps: p2 }, 'o1', { items: rows(100, 50), total: 170, page: 3, pageSize: 50 });
+  let three: Held = { list: null, opening: null, apps: { ...p3, total: 170 } };
+  three = { ...three, ...afterDelete(three, 'a3') };
+  three = { ...three, ...afterDelete(three, 'a60') };
+  assert.equal(nextPage(three.apps), 3);
+  const three3 = withPage(three, 'o1', { items: rows(102, 50), total: 168, page: 3, pageSize: 50 });
+  assert.equal(three3.items.length, 150);
+  assert.deepEqual(three3.items.slice(-2).map((x) => x.id), ['a150', 'a151']);
   // Every row read: the page stays.
   const all = withPage({ list: null, opening: null, apps: null }, 'o1', { items: rows(0, 3), total: 3, page: 1, pageSize: 50 });
   assert.equal(afterDelete({ list: null, opening: null, apps: all }, 'a1').apps!.page, 1);

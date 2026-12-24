@@ -213,15 +213,19 @@ export function afterStatus(h: Held, id: string, status: ApplicationStatus): Par
   };
 }
 
+const APPS_PAGE = 50; // the API's page size (api/src/http.ts PAGE_SIZE)
+
 /** After an application is deleted: gone from the list, and from the opening's counts. */
 export function afterDelete(h: Held, id: string): Partial<Held> {
   const was = h.apps?.items.find((x) => x.id === id);
   if (!h.apps || !was) return {};
   const opening = h.opening && { ...h.opening, applications: Math.max(0, h.opening.applications - 1), fresh: Math.max(0, h.opening.fresh - (was.status === 'new' ? 1 : 0)) };
+  const items = h.apps.items.filter((x) => x.id !== id);
   return {
-    // With pages still to read, the next page's first row has moved up into the pages read: step back one so More reads
-    // it (mergePage drops the repeats; from page 1, More reads page 1 afresh).
-    apps: { ...h.apps, items: h.apps.items.filter((x) => x.id !== id), page: h.apps.next ? Math.max(0, h.apps.page - 1) : h.apps.page, total: h.apps.total === undefined ? undefined : Math.max(0, h.apps.total - 1) },
+    // With pages still to read, rows have moved up into the pages read: More must read the page holding the first row
+    // not shown (row `items.length`, page floor(n / 50) + 1), so `page` is the one before it. mergePage drops the
+    // repeats; under 50 rows left it's page 1 again, which holds every row shown.
+    apps: { ...h.apps, items, page: h.apps.next ? Math.floor(items.length / APPS_PAGE) : h.apps.page, total: h.apps.total === undefined ? undefined : Math.max(0, h.apps.total - 1) },
     opening,
     list: h.list && opening ? h.list.map((o) => (o.id === opening.id ? opening : o)) : h.list,
   };
