@@ -139,7 +139,8 @@ const SECTIONS = [
         </p>
         <p>
           This site asks for your location too. If you allow it, your browser finds the nearest city on Orbit’s list, and
-          only that city’s name is kept, in your browser. Your position isn’t kept or sent to us.
+          only that city’s name is kept, in your browser. Your position isn’t kept or sent to us. When you open what’s on in
+          that city, its name is in the page’s address, as with any city you pick.
         </p>
       </>
     ),

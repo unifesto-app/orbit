@@ -10,7 +10,7 @@ export const DESCRIPTION =
 // One address with Orbit's emails (their reply-to).
 export { CONTACT } from "@orbit/contract";
 export const LEGAL_UPDATED = "10 December 2026";
-// Both changed on 4 Dec 2026 (the waitlist removed); privacy again on 6 Dec 2026 (accounts, with sign-in on the site); terms again on 10 Dec 2026 (the apps, and no tolerance for abuse, for Apple 1.2).
+// Both changed on 4 Dec 2026 (the waitlist removed); privacy again on 6 Dec 2026 (accounts, with sign-in on the site) and 24 Dec 2026 (the site asks for location); terms again on 10 Dec 2026 (the apps, and no tolerance for abuse, for Apple 1.2).
 export const PRIVACY_UPDATED = "24 December 2026";
 
 // Orbit's accounts, for the footers and the structured data (owner, 18 Nov 2026: "add X account to web"); the X handle

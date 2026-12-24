@@ -176,11 +176,40 @@ export const POINTS: Record<string, [lat: number, lng: number]> = {
   Warangal: [18, 79.58],
 };
 
+// Big cities beside other listed ones need more than a centre, or Saket reads as Noida and Borivali as Thane.
+const MORE: [name: string, lat: number, lng: number][] = [
+  ["Delhi", 28.52, 77.21], // Saket
+  ["Delhi", 28.55, 77.25], // Nehru Place
+  ["Delhi", 28.5, 77.3], // Badarpur
+  ["Delhi", 28.53, 77.15], // Vasant Kunj
+  ["Delhi", 28.59, 77.05], // Dwarka
+  ["Delhi", 28.61, 76.98], // Najafgarh
+  ["Delhi", 28.61, 77.3], // Mayur Vihar
+  ["Delhi", 28.74, 77.11], // Rohini
+  ["Delhi", 28.84, 77.09], // Narela
+  ["Gurugram", 28.49, 77.09], // Cyber City
+  ["Ghaziabad", 28.64, 77.37], // Indirapuram
+  ["Noida", 28.62, 77.36], // Sector 62
+  ["Mumbai", 19.12, 72.85], // Andheri
+  ["Mumbai", 19.19, 72.85], // Malad
+  ["Mumbai", 19.23, 72.86], // Borivali
+  ["Mumbai", 19.25, 72.86], // Dahisar
+  ["Mumbai", 19.17, 72.95], // Mulund
+  ["Mumbai", 19.12, 72.91], // Powai
+  ["Thane", 19.26, 72.97], // Ghodbunder Road
+  ["Kolkata", 22.5, 88.31], // Behala
+];
+
 const FAR = 100; // km: past this no city on the list is "yours"
 
 export function nearestCity(lat: number, lng: number): string | undefined {
   // Flat-earth km: plenty for "which is nearest" within 100 km
-  const km = ([a, b]: [number, number]) => Math.hypot(a - lat, (b - lng) * Math.cos((lat * Math.PI) / 180)) * 111.2;
-  const [name, d] = Object.entries(POINTS).reduce<[string, number]>((best, [n, p]) => (km(p) < best[1] ? [n, km(p)] : best), ["", FAR]);
-  return d < FAR ? name : undefined;
+  const km = (a: number, b: number) => Math.hypot(a - lat, (b - lng) * Math.cos((lat * Math.PI) / 180)) * 111.2;
+  let name: string | undefined;
+  let best = FAR;
+  for (const [n, a, b] of [...Object.entries(POINTS).map(([n, p]) => [n, ...p] as const), ...MORE]) {
+    const d = km(a, b);
+    if (d < best) [name, best] = [n, d];
+  }
+  return name;
 }

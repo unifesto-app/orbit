@@ -86,3 +86,8 @@
   font-size: 15px;
   color: var(--orbit-text-2);
 }
+
+/* Empty, it stays in the page for screen readers but gives its flex gap back */
+.status:empty {
+  margin-bottom: -20px;
+}

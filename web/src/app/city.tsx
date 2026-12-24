@@ -29,12 +29,17 @@ const readKept = () => {
     return null; // storage off
   }
 };
+const answer = () => {
+  try {
+    localStorage.setItem(ASKED, "1");
+  } catch {}
+};
 const keep = (city: string | undefined) => {
   try {
     if (city) localStorage.setItem(KEY, city);
     else localStorage.removeItem(KEY);
-    localStorage.setItem(ASKED, "1");
   } catch {}
+  answer();
   dispatchEvent(new Event(CHANGED));
 };
 
@@ -82,7 +87,7 @@ export function useAskCity() {
     locate().then((r) => {
       if (answered()) return;
       if ("city" in r) keep(r.city);
-      else if (r.no !== "failed") keep(undefined); // a failed lookup may work next time
+      else if (r.no !== "failed") answer(); // a failed lookup may work next time
     });
   }, []);
 }
@@ -95,14 +100,22 @@ export function CityPicker({ city, onPick, shutOn, className, children }: { city
   const [q, setQ] = useState("");
   const [finding, setFinding] = useState(false);
   const [no, setNo] = useState<keyof typeof NO>();
+  const look = useRef(0); // the current lookup; shutting the sheet drops it, so a late answer never beats a pick
   const title = useId(); // Home has two pickers (the hero, the week)
   const pressed = useRef(false); // the press began on the backdrop, not in the sheet (a text selection can end outside it)
 
   useEffect(() => dialog.current?.close(), [shutOn]);
 
+  // Run by close() itself, so a pick drops a lookup at once, and by the dialog's own close (Esc, shutOn)
+  const reset = () => {
+    look.current++;
+    setFinding(false); // some browsers never answer a dismissed prompt
+    setNo(undefined);
+    setQ("");
+  };
   const close = () => {
     dialog.current?.close();
-    setQ("");
+    reset();
   };
   const pick = (name: string | undefined) => {
     keep(name);
@@ -110,13 +123,16 @@ export function CityPicker({ city, onPick, shutOn, className, children }: { city
     onPick(name);
   };
   const find = async () => {
+    if (finding) return;
+    const mine = ++look.current;
     setFinding(true);
     setNo(undefined);
     const r = await locate();
+    if (mine !== look.current) return; // the sheet shut, or a city was picked, while it looked
     setFinding(false);
-    if (!dialog.current?.open) return; // shut, or a city picked, while it looked
-    if ("city" in r) pick(r.city);
-    else setNo(r.no);
+    if ("city" in r) return pick(r.city);
+    if (r.no === "off") answer();
+    setNo(r.no);
   };
   const list = q.trim() ? searchCities(q).slice(0, 24) : popularCities; // ponytail: the first 24 matches; a longer list scrolls
 
@@ -142,10 +158,7 @@ export function CityPicker({ city, onPick, shutOn, className, children }: { city
         aria-labelledby={title}
         onPointerDown={(e) => (pressed.current = e.target === e.currentTarget)}
         onClick={(e) => pressed.current && e.target === e.currentTarget && close()}
-        onClose={() => {
-          setQ("");
-          setNo(undefined);
-        }}
+        onClose={() => !dialog.current?.open && reset()} // the event can land after a quick reopen
       >
         <div className={s.inner}>
           <div className={s.head}>
@@ -158,13 +171,14 @@ export function CityPicker({ city, onPick, shutOn, className, children }: { city
             <Icon name="search" size={20} />
             <input ref={field} type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} aria-label="Search cities" placeholder="Search cities" />
           </div>
-          <p role="status" className={s.none} hidden={!no}>
+          {/* always there, so screen readers hear it fill */}
+          <p role="status" className={`${s.none} ${s.status}`}>
             {no && NO[no]}
           </p>
           <div className={s.cities}>
             {!q.trim() && (
               <>
-                <button type="button" className="button" disabled={finding} onClick={find}>
+                <button type="button" className="button" aria-disabled={finding} onClick={find}>
                   {finding ? "Finding you…" : "Use my location"}
                 </button>
                 <button type="button" className="button" aria-pressed={!city} onClick={() => pick(undefined)}>
