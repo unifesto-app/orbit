@@ -1,18 +1,21 @@
 // An event (Event3; Galaxy's /events/[id]): seats sold and their worth, the event's lines, its tickets, the parts of its
-// page (their editors are on the web until HQ38b), Unpublish and Cancel in the bar and Promote or Unpromote as the
-// header pill (SupportThread3's pattern, so the bar never holds three), each as Galaxy shows it (events.ts eventActs).
-// GET /galaxy/events/:id on opening and on a pull; GET /galaxy/app-content too, for holders of App content only, to
-// know whether it's promoted. A write patches the page from the API's answer.
-import { type ApiError, type ContentAdmin, type StaffEvent, type TeamEvent } from '@orbit/contract';
+// page (each opens its editor, events/[id]/, with the lineup's counts), Unpublish and Cancel in the bar and Promote or
+// Unpromote as the header pill (SupportThread3's pattern, so the bar never holds three), each as Galaxy shows it (events.ts eventActs).
+// GET /galaxy/events/:id and GET /galaxy/events/:id/lineup (neither audited) on opening and on a pull; GET
+// /galaxy/app-content too, for holders of App content only, to know whether it's promoted. A write patches the page
+// from the API's answer. The event and the lineup are shared (eventEdit.ts) with the editors, which open on them and
+// put back what they saved.
+import { type ApiError, type ContentAdmin, type StaffEvent, type StaffLineup, type TeamEvent } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, layout, Pill, Stat, styles as ui } from '@orbit/mobile/parts';
 import { color, font, space } from '@orbit/mobile/theme';
 import { functional } from '@orbit/tokens';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { RefreshControl, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { hold, lineupPath, lineupValues, share, shared, subscribe, update, version } from '../../../../eventEdit';
 import { actSheet, afterAct, type EventAct, eventActs, eventFile, eventWrite, PROMOTE_PATH, promoteBody, promotedOf, readsPromoted, rereadAfter } from '../../../../events';
 import { ActionBar, BAR_SPACE, Button, Group, Line, Tag, Tags } from '../../../../lines';
 import { openPage, Page } from '../../../../page';
@@ -39,7 +42,8 @@ function EventPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const ok = isId(id);
   const holder = readsPromoted(staff);
-  const [patched, setPatched] = useState<StaffEvent | null>(null); // the page after a write, from its answer
+  const sh = useSyncExternalStore(subscribe, () => (ok ? shared(id) : undefined)); // the page after a write, from its answer
+  useEffect(() => hold(id), [id]); // the shared entry, while this screen is open (a late read then shares nothing)
   const [promotedNow, setPromotedNow] = useState<boolean | null>(null); // after a Promote or Unpromote
   const [pulled, setPulled] = useState(false);
   const [asking, setAsking] = useState<EventAct | null>(null);
@@ -51,9 +55,18 @@ function EventPage() {
   const writes = useRef(0);
   const load = useLoad<StaffEvent>(ok ? `event|${id}` : null, () => {
     const started = writes.current;
+    const from = version(id, 'event');
     return api.authed<StaffEvent>('GET', `/galaxy/events/${id}`).then((r) => {
       setPulled(false);
-      if (r.ok && started === writes.current) setPatched(null);
+      if (r.ok && started === writes.current) share(id, 'event', r.data, from);
+      return r;
+    });
+  });
+  // People, Acts and Inside the fest: their counts here, and the lists their editors open on.
+  const lineup = useLoad<StaffLineup>(ok ? `lineup|${id}` : null, () => {
+    const from = version(id, 'lineup');
+    return api.authed<StaffLineup>('GET', lineupPath(id)).then((r) => {
+      if (r.ok) share(id, 'lineup', r.data, from);
       return r;
     });
   });
@@ -65,12 +78,13 @@ function EventPage() {
       return r;
     });
   });
-  const s = patched?.event.id === id ? patched : load.data;
+  const s = sh?.event ?? load.data;
 
   const pull = () => {
     setPulled(true);
     setPromo({ busy: false, error: null });
     load.reload();
+    lineup.reload();
     content.reload();
   };
 
@@ -87,8 +101,8 @@ function EventPage() {
   const d = f.details;
   const acts = eventActs(s, promoted, Date.now());
   const shown: EventAct[] = [...(acts.unpublish ? (['unpublish'] as const) : []), ...(acts.cancel ? (['cancel'] as const) : [])];
-  // Their editors are on the web's event page until HQ38b builds them here.
-  const onWeb = () => openPage(`/events/${encodeURIComponent(s.event.id)}`, true);
+  const edit = (part: 'details' | 'people' | 'acts' | 'fest') => () => router.push({ pathname: `/events/[id]/${part}`, params: { id: s.event.id } } as Href);
+  const counts = lineupValues(sh?.lineup);
 
   // Promote, as Galaxy's: the list read again now, then saved whole with that read's `at`. One at a time.
   const promote = async () => {
@@ -172,10 +186,10 @@ function EventPage() {
           </Group>
         )}
         <Group title="On the page">
-          <Line label="Details" value={f.onPage || undefined} onPress={onWeb} />
-          <Line label="People" onPress={onWeb} />
-          <Line label="Acts" onPress={onWeb} />
-          {f.fest && <Line label="Inside the fest" onPress={onWeb} />}
+          <Line label="Details" value={f.onPage || undefined} onPress={edit('details')} />
+          <Line label="People" value={counts.people} onPress={edit('people')} />
+          <Line label="Acts" value={counts.acts} onPress={edit('acts')} />
+          {f.fest && <Line label="Inside the fest" value={counts.fest} onPress={edit('fest')} />}
         </Group>
       </ScrollView>
       {shown.length > 0 && (
@@ -206,7 +220,7 @@ function EventPage() {
                 return r.error;
               }
               writes.current++;
-              setPatched(afterAct(s, a, r.data));
+              update(s.event.id, { event: afterAct(s, a, r.data) });
               return null;
             }}
           />
