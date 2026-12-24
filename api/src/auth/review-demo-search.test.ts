@@ -9,7 +9,7 @@ import { reviewFrom } from "./review.ts";
 import { seedReview } from "./review-seed.ts";
 import { startSession } from "./sessions.ts";
 import { maskContact } from "../roles/access.ts";
-import { bookingsSample, eventsSample, hostsSample, paymentsSample, peopleSample, SAMPLES, supportSample } from "./review-demo.ts";
+import { bookingsSample, deliveriesSample, eventsSample, feesSample, hostsSample, paymentsSample, peopleSample, personsSample, SAMPLES, supportSample } from "./review-demo.ts";
 
 // hq's Search screen on the HQ App Review account (auth/review-demo.ts): each of its six reads answers the sample for
 // what was typed, filtered as the real route filters, in the real route's shape.
@@ -131,6 +131,26 @@ test("the samples filter as the real routes do", () => {
     assert.equal(p.bookingId, b.id);
     assert.ok(p.createdAt < b.createdAt && (!b.cancelledAt || (b.createdAt < b.cancelledAt && b.cancelledAt < p.updatedAt)), b.id);
   }
+});
+
+test("the delivery log, fees and people-picker samples find what was typed", () => {
+  const at = t.now();
+  const log = (q: string) => deliveriesSample(at, { q });
+  const kabir = log("kabir.monsoon@example.com");
+  assert.deepEqual(kabir.person, { id: "00000000-0000-4000-8000-000000000102", name: "Kabir Monsoon" });
+  assert.ok(kabir.deliveries.length > 0);
+  assert.deepEqual(log("00000000-0000-4000-8000-000000000102"), kabir); // by account id
+  assert.deepEqual(log("+91 00000 00102"), kabir); // by phone
+  // Ira has no phone: an email or id that isn't anyone's finds nobody, never her.
+  for (const miss of ["nobody@example.com", "00000000-0000-4000-8000-000000009999", "+91 00000 09999"]) assert.deepEqual(log(miss), { person: null, deliveries: [] }, miss);
+  assert.equal(log("").person, null);
+  assert.ok(log("").deliveries.length > kabir.deliveries.length);
+  assert.deepEqual(feesSample(at, { q: "MARIGOLD" }).hosts.map((h) => h.name), ["Marigold Comedy House"]);
+  assert.deepEqual(feesSample(at, { q: "nope" }), { hosts: [], total: 0, page: 1, pageSize: 50 });
+  assert.deepEqual(feesSample(at).hosts.map((h) => h.name), ["Lantern Jam Club", "Marigold Comedy House", "Monsoon Courts", "Pebble Run Crew"]);
+  assert.deepEqual(personsSample(at, { q: "rhea" }).persons.map((x) => x.name), ["Rhea Lark"]);
+  assert.deepEqual(personsSample(at, { q: "nope" }).persons, []);
+  assert.deepEqual(personsSample(at).persons.map((x) => x.name), ["Omar Quill", "Rhea Lark", "Zoya Strum"]);
 });
 
 // Same keys all the way down and the same type in each, where neither is null (one row's null is another's value).

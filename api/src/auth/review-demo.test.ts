@@ -8,11 +8,11 @@ import { testApp } from "../testkit.ts";
 import { type AskModel, staffPrompt } from "../ask.ts";
 import { askLog, auditLog, bookings, documents, events, payments, refunds, reports, staffGrants, staffInvites, supportThreads, ticketTypes, users } from "../db/schema.ts";
 import { razorpay } from "../payments/razorpay.ts";
-import { actorOf, DEMO, holdersOf, rolesOf } from "../roles/access.ts";
+import { actorOf, DEMO, DEMO_FILE, holdersOf, rolesOf } from "../roles/access.ts";
 import { reviewFrom } from "./review.ts";
 import { seedReview } from "./review-seed.ts";
 import { startSession } from "./sessions.ts";
-import { analyticsSample, dashboardSample, SAMPLES } from "./review-demo.ts";
+import { analyticsSample, dashboardSample, FILES, SAMPLES } from "./review-demo.ts";
 
 // The HQ App Review account is demo-safe (auth/review-demo.ts; build plan "Review account: demo-safe by default"): real
 // people's data never reaches it, and no staff route lets it through: a read answers its sample, anything else 403
@@ -165,7 +165,7 @@ async function galaxyWalk(userId: string, samples: boolean) {
       assert.deepEqual(JSON.parse(text), JSON.parse(JSON.stringify(sample(t.now(), { app: "orbit" }, paramsOf(path, v)))), `${method} ${url}`);
     } else if (samples) {
       assert.equal(status, 403, `${method} ${url}: ${status} ${text.slice(0, 300)}`);
-      assert.deepEqual(JSON.parse(text), DEMO, `${method} ${url}`);
+      assert.deepEqual(JSON.parse(text), FILES.has(`${method} ${path}`) ? DEMO_FILE : DEMO, `${method} ${url}`);
     } else {
       assert.equal(status, 404, `${method} ${url}: ${status} ${text.slice(0, 300)}`);
       assert.deepEqual(JSON.parse(text), NOT_FOUND, `${method} ${url}`);
@@ -176,7 +176,7 @@ async function galaxyWalk(userId: string, samples: boolean) {
   return count;
 }
 
-// The staff reads HQ's account is refused like a write: no hq screen reads the first two, and the last two are files.
+// The staff reads HQ's account is refused like a write: no hq screen reads two, and two are files (FILES).
 const GETS_REFUSED = ["GET /galaxy/activity", "GET /galaxy/applications/:id/resume", "GET /galaxy/pm/tokens", "GET /galaxy/signatures/:id/pdf"];
 
 test("every staff read has a sample but GETS_REFUSED, and every sample is a registered read", () => {
@@ -184,6 +184,7 @@ test("every staff read has a sample but GETS_REFUSED, and every sample is a regi
   assert.deepEqual(gets.filter((k) => !SAMPLES.has(k)).sort(), GETS_REFUSED);
   assert.deepEqual([...SAMPLES.keys()].filter((k) => !gets.includes(k)), []);
   assert.equal(SAMPLES.size, 52);
+  assert.deepEqual([...FILES].filter((k) => !GETS_REFUSED.includes(k)), []);
 });
 
 test("the walk: no canary anywhere, and every /galaxy route answers exactly its sample or demo", async () => {
@@ -377,6 +378,25 @@ test("HQ's samples parse with the contract's schemas, and each list's ids open t
     const d = await get(`/galaxy/money/payments/${p.id}`);
     if (p.status === "paid") assert.equal(d.refundablePaise + d.refunds.reduce((n: number, r: { amountPaise: number }) => n + r.amountPaise, 0), p.amountPaise);
   }
+  // Every money row adds up: sales less commission, any fee included and refunds is earnings, and earnings less paid
+  // out, asked for and still waiting is what's available.
+  const money = await get("/galaxy/money/payouts");
+  for (const e of [...money.earnings, ...money.venues]) {
+    assert.equal(e.salesPaise - e.commissionPaise - e.includedPaise - e.refundedPaise, e.earningsPaise, e.eventId ?? e.hostId);
+    assert.equal(e.earningsPaise - e.paidOutPaise - e.requestedPaise - (e.waitingPaise ?? 0), e.availablePaise, e.eventId ?? e.hostId);
+  }
+  for (const p of money.payouts.filter((x: { status: string; eventId: string | null }) => x.status === "requested" && x.eventId))
+    assert.equal(money.earnings.find((e: { eventId: string }) => e.eventId === p.eventId).requestedPaise, p.amountPaise);
+  // Home's waiting counts are what the lists show.
+  const w = dashboardSample(t.now()).waiting!;
+  assert.equal(w.requests, (await get("/galaxy/event-requests?status=open")).total);
+  assert.equal(w.support, (await get("/galaxy/support?status=open")).threads.length);
+  assert.equal(w.reports, (await get("/galaxy/reports?status=open")).reports.length);
+  assert.equal(w.refunds, (await get("/galaxy/money/refunds")).failed.length);
+  assert.equal(w.payouts, money.payouts.filter((x: { status: string }) => x.status === "requested").length);
+  assert.equal(w.payoutAccounts, (await get("/galaxy/money/payout-accounts")).filter((a: { state: string }) => a.state === "checking").length);
+  assert.equal(w.papers, (await get("/galaxy/documents")).documents.reduce((n: number, d: { waiting: number }) => n + d.waiting, 0));
+  assert.equal(dashboardSample(t.now()).tickets!.open, (await get("/galaxy/pm/board")).tasks.filter((x: { status: string }) => !["DONE", "PARKED", "DROPPED"].includes(x.status)).length);
   // The Website page's last 7 days are the Dashboard's website block.
   const site = await get("/galaxy/website/stats");
   const week = site.days.slice(23);

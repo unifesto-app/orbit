@@ -41,6 +41,7 @@ import {
   type PaymentRow,
   type Payouts,
   PLATFORMS,
+  PM_CLOSED,
   type PmActivity,
   type PmBoard,
   type PmTask,
@@ -81,6 +82,7 @@ import {
 import { istDay } from "../activity.ts";
 import { addDays, last30, weeksOf } from "../analytics.ts";
 import { isUuid, pageOf } from "../http.ts";
+import { saleMoney } from "../payments/galaxy.ts";
 import { branches, fill, inboxFor, pushFor, samplesOf, SUBJECT_OFF, varsOf, words } from "../notification-emails.ts";
 
 // What the HQ app's App Review account sees (auth/review.ts; build plan "Review account: demo-safe by default"). It holds
@@ -156,9 +158,19 @@ export function dashboardSample(at: number): DashboardStats {
     bookings: { ...weeksOf(bookings), checkInRate: 0.82, days: bookings },
     revenue: { ...paid, orbitWeek: Math.round(paid.week * 0.05), days: revenue },
     sends: { ...weeksOf(sends), days: sends, delivered: { week: weeksOf(delivered).week, days: delivered } },
-    tickets: { open: 9, opened: series(at, OPENED), closed: series(at, CLOSED) },
+    tickets: { open: TASKS.filter((t) => !PM_CLOSED.includes(t.status)).length, opened: series(at, OPENED), closed: series(at, CLOSED) },
     staff: { active: 7, invites: 2 },
-    waiting: { requests: 3, support: 5, reports: 2, refunds: 1, payouts: 4, payoutAccounts: 2, tickets: 6, papers: 1 },
+    // As each list counts it (dashboard.ts): Tickets' is the viewer's own, and the reviewer is on no ticket.
+    waiting: {
+      requests: REQUESTS.filter((r) => r.status === "open").length,
+      support: SUPPORT.filter((t) => t.status === "open").length,
+      reports: REPORTS.filter((r) => r.status === "open").length,
+      refunds: REFUNDS.filter((r) => r.status === "failed").length,
+      payouts: 1, // payoutsSample's one asked
+      payoutAccounts: ACCOUNTS.filter((a) => a.state === "checking").length,
+      tickets: 0,
+      papers: AGREEMENTS.filter((a) => a.hours === null).length,
+    },
   } satisfies Full<DashboardStats>;
 }
 
@@ -335,17 +347,33 @@ const HOSTS = [
   { id: uuid(203), slug: "demo-lantern-jam-club", name: "Lantern Jam Club", city: "Hyderabad", status: "live", verified: true, plan: "5+0", kind: "jam-circle", owner: uuid(107), created: 1_900 },
   { id: uuid(204), slug: "demo-monsoon-courts", name: "Monsoon Courts", city: "Pune", status: "live", verified: true, plan: "5+0", kind: "venue", owner: uuid(108), created: 2_300 },
 ] as const;
-// Each with its one ticket type. `created` hours ago, starting `starts` hours from now (a draft has no start yet) and
-// lasting `long` hours. The draft has no bookings, so the status filter has one of each to show. 305 is on now (its
-// door and room open), 306 ended yesterday: Check-in and Rooms show them.
-const EVENTS = [
-  { id: uuid(301), hostId: uuid(203), slug: "demo-lantern-jam-night", title: "Lantern Jam Night", category: "jams", status: "published", created: 300, starts: 52, long: 3, ticketTypeId: uuid(401), ticketTypeName: "General", pricePaise: 49_900 },
-  { id: uuid(302), hostId: uuid(202), slug: "demo-marigold-open-mic", title: "Marigold Open Mic", category: "comedy", status: "published", created: 400, starts: 100, long: 2, ticketTypeId: uuid(402), ticketTypeName: "Front rows", pricePaise: 29_900 },
-  { id: uuid(303), hostId: uuid(201), slug: "demo-pebble-sunrise-5k", title: "Pebble Sunrise 5K", category: "run-clubs", status: "published", created: 500, starts: 170, long: 2, ticketTypeId: uuid(403), ticketTypeName: "Runner", pricePaise: 19_900 },
-  { id: uuid(304), hostId: uuid(204), slug: "demo-monsoon-doubles-ladder", title: "Monsoon Doubles Ladder", category: "sports", status: "draft", created: 20, starts: null, long: 4, ticketTypeId: uuid(404), ticketTypeName: "Pair", pricePaise: 39_900 },
-  { id: uuid(305), hostId: uuid(203), slug: "demo-lantern-makers-meetup", title: "Lantern Makers Meetup", category: "meetups", status: "published", created: 350, starts: -1, long: 3, ticketTypeId: uuid(405), ticketTypeName: "Entry", pricePaise: 9_900 },
-  { id: uuid(306), hostId: uuid(202), slug: "demo-marigold-late-show", title: "Marigold Late Show", category: "comedy", status: "published", created: 600, starts: -30, long: 3, ticketTypeId: uuid(406), ticketTypeName: "Standard", pricePaise: 24_900 },
-] as const;
+// Each with its one ticket type. `created` hours ago, starting on [days from today, at that hour] in India (a draft has
+// no start yet; "now": at the top of the hour before this one) and lasting `long` hours. The draft has no bookings, so
+// the status filter has one of each to show. 305 is on now (its door and room open), 306 ended yesterday: Check-in and
+// Rooms show them.
+const EVENTS: readonly {
+  id: string; hostId: string; slug: string; title: string; category: string; status: "draft" | "published"; created: number;
+  on: [day: number, hour: number] | "now" | null; long: number; ticketTypeId: string; ticketTypeName: string; pricePaise: number;
+}[] = [
+  { id: uuid(301), hostId: uuid(203), slug: "demo-lantern-jam-night", title: "Lantern Jam Night", category: "jams", status: "published", created: 300, on: [2, 19], long: 3, ticketTypeId: uuid(401), ticketTypeName: "General", pricePaise: 49_900 },
+  { id: uuid(302), hostId: uuid(202), slug: "demo-marigold-open-mic", title: "Marigold Open Mic", category: "comedy", status: "published", created: 400, on: [4, 20], long: 2, ticketTypeId: uuid(402), ticketTypeName: "Front rows", pricePaise: 29_900 },
+  { id: uuid(303), hostId: uuid(201), slug: "demo-pebble-sunrise-5k", title: "Pebble Sunrise 5K", category: "run-clubs", status: "published", created: 500, on: [7, 6], long: 2, ticketTypeId: uuid(403), ticketTypeName: "Runner", pricePaise: 19_900 },
+  { id: uuid(304), hostId: uuid(204), slug: "demo-monsoon-doubles-ladder", title: "Monsoon Doubles Ladder", category: "sports", status: "draft", created: 20, on: null, long: 4, ticketTypeId: uuid(404), ticketTypeName: "Pair", pricePaise: 39_900 },
+  { id: uuid(305), hostId: uuid(203), slug: "demo-lantern-makers-meetup", title: "Lantern Makers Meetup", category: "meetups", status: "published", created: 350, on: "now", long: 4, ticketTypeId: uuid(405), ticketTypeName: "Entry", pricePaise: 9_900 },
+  { id: uuid(306), hostId: uuid(202), slug: "demo-marigold-late-show", title: "Marigold Late Show", category: "comedy", status: "published", created: 600, on: [-1, 20], long: 3, ticketTypeId: uuid(406), ticketTypeName: "Standard", pricePaise: 24_900 },
+];
+// When an event starts, in hours from `at` (null: a draft's).
+const startsIn = (at: number, e: Pick<(typeof EVENTS)[number], "on">) => {
+  if (e.on === null) return null;
+  if (e.on === "now") return -1 - ((at + IST) % HOUR) / HOUR; // the top of India's hour before this one
+  const today = Math.floor((at + IST) / (24 * HOUR)) * 24 * HOUR - IST; // India's midnight
+  return (today + (e.on[0] * 24 + e.on[1]) * HOUR - at) / HOUR;
+};
+const startOf = (at: number, e: Pick<(typeof EVENTS)[number], "on">, plus = 0) => {
+  const h = startsIn(at, e);
+  return h === null ? null : new Date(at + (h + plus) * HOUR).toISOString();
+};
+
 // Newest first, each after its person signed up. Each paid or refunded one made a booking (a refunded one's is
 // cancelled 2 hours later, and the refund settled an hour after that); a failed one none. `in`: how many on the
 // booking were let in at the door.
@@ -465,7 +493,7 @@ export function eventsSample(at: number, query: Query = {}) {
           .map((e) => {
             const h = HOSTS.find((x) => x.id === e.hostId)!;
             return {
-              id: e.id, slug: e.slug, title: e.title, status: e.status, startsAt: e.starts === null ? null : ago(at, -e.starts), city: h.city,
+              id: e.id, slug: e.slug, title: e.title, status: e.status, startsAt: startOf(at, e), city: h.city,
               createdAt: ago(at, e.created), host: { id: h.id, name: h.name },
               sold: PAYMENTS.filter((p) => p.eventId === e.id && p.status === "paid").reduce((n, p) => n + p.quantity, 0),
             };
@@ -475,7 +503,7 @@ export function eventsSample(at: number, query: Query = {}) {
 
 // Help threads, newest first by their last message, each after its person signed up. Made-up words about tickets,
 // refunds and hosting. A message is [hours ago, the staff member who wrote it or null for the person, its words]: an
-// answered thread's last is staff's. 704 is Tara's, after her refund
+// answered thread's last is staff's. 703 is Rohan's, before his suspension; 704 is Tara's, after her refund
 // (payment 3) settled.
 const SUPPORT: { id: string; userId: string; app: SupportApp; status: StaffSupportRow["status"]; messages: [hours: number, staff: string | null, body: string][] }[] = [
   { id: uuid(701), userId: uuid(101), app: "orbit", status: "open", messages: [[2, null, "The QR on my ticket won't open in the app. Can you send it again?"]] },
@@ -483,8 +511,8 @@ const SUPPORT: { id: string; userId: string; app: SupportApp; status: StaffSuppo
   {
     id: uuid(703), userId: uuid(104), app: "launch", status: "answered",
     messages: [
-      [12, null, "How do I add a second ticket type before I publish my event?"],
-      [9, uuid(111), "Open the event, then Tickets, then Add a type. Both show on the page once you publish."],
+      [40, null, "How do I add a second ticket type before I publish my event?"],
+      [37, uuid(111), "Open the event, then Tickets, then Add a type. Both show on the page once you publish."],
     ],
   },
   {
@@ -630,12 +658,12 @@ export function supportThreadSample(at: number, _q: Query = {}, p: Query = {}): 
 const ROOM = eventOf(uuid(305));
 // Room 305's cards: both guests let in at its door.
 const MEMBERS = [
-  { id: uuid(2201), userId: uuid(102), line: "Building a tiny synth from scrap", reach: [{ label: "Instagram", value: "@kabir.demo" }], hours: 0.8 },
-  { id: uuid(2202), userId: uuid(103), line: "Here for the lantern workshop", reach: [{ label: "Phone", value: "+91 00000 00103" }], hours: 0.6 },
+  { id: uuid(2201), userId: uuid(102), line: "Building a tiny synth from scrap", reach: [{ label: "Instagram", value: "https://example.com/kabir-monsoon" }], hours: 0.5 },
+  { id: uuid(2202), userId: uuid(103), line: "Here for the lantern workshop", reach: [{ label: "Phone", value: "+91 00000 00103" }], hours: 0.4 },
 ];
 // Newest first. 902 is about a person in room 305.
 const REPORTS = [
-  { id: uuid(902), userId: uuid(103), status: "open", reason: "spam", note: "Keeps asking everyone to join a paid group.", hours: 0.5, on: { person: MEMBERS[0]! } },
+  { id: uuid(902), userId: uuid(103), status: "open", reason: "spam", note: "Keeps asking everyone to join a paid group.", hours: 0.3, on: { person: MEMBERS[0]! } },
   { id: uuid(901), userId: uuid(105), status: "open", reason: "misleading", note: "The line-up on the page doesn't match the poster.", hours: 10, on: { event: uuid(302) } },
   { id: uuid(903), userId: uuid(106), status: "resolved", reason: "other", note: null, hours: 120, on: { host: uuid(201) } },
 ] as const;
@@ -672,7 +700,7 @@ export function reportSample(at: number, _q: Query = {}, p: Query = {}): StaffRe
 
 const roomRow = (at: number): StaffRoomRow => ({
   eventId: ROOM.id, slug: ROOM.slug, title: ROOM.title, hostName: hostOf(ROOM.hostId).name, status: ROOM.status,
-  startsAt: fromNow(at, ROOM.starts!), closesAt: fromNow(at, ROOM.starts! + ROOM.long + ROOM_OPEN_DAYS * 24), members: MEMBERS.length, removed: 0,
+  startsAt: startOf(at, ROOM), closesAt: startOf(at, ROOM, ROOM.long + ROOM_OPEN_DAYS * 24), members: MEMBERS.length, removed: 0,
 });
 // GET /galaxy/rooms (rooms.ts), GET /galaxy/rooms/:eventId: the one meetup with its room on.
 export const roomsSample = (at: number): StaffRooms => ({ rooms: [roomRow(at)] });
@@ -692,24 +720,27 @@ const REQUESTS: (Omit<EventRequest, "createdAt" | "updatedAt" | "decidedAt"> & {
   {
     id: uuid(1001), status: "open", note: null, userId: uuid(105), hostId: null, eventId: null, hours: 30, decided: null, by: null,
     host: { name: "Clay Table Studio", kind: "workshop-studio", city: "Hyderabad", about: "Small pottery classes, eight at a table." },
-    event: { title: "Clay and Chai", category: "workshops", startsAt: "2027-01-09T17:00:00+05:30", venue: "Road No. 10, Banjara Hills", paid: true, expectedSize: 16 },
+    event: { title: "Clay and Chai", category: "workshops", startsAt: "", venue: "Road No. 10, Banjara Hills", paid: true, expectedSize: 16 },
   },
   {
     id: uuid(1002), status: "changes", note: "Add the café's name, so people can find it.", userId: uuid(106), hostId: null, eventId: null, hours: 70, decided: 50, by: uuid(113),
     host: { name: "Saffron Quiz Nights", kind: "cafe-meetup", city: "Pune", about: null },
-    event: { title: "Thursday Quiz", category: "events", startsAt: "2027-01-07T19:30:00+05:30", venue: null, paid: false, expectedSize: 40 },
+    event: { title: "Thursday Quiz", category: "events", startsAt: "", venue: null, paid: false, expectedSize: 40 },
   },
   {
     id: uuid(1003), status: "approved", note: null, userId: uuid(107), hostId: uuid(203), eventId: uuid(301), hours: 1_950, decided: 1_920, by: uuid(111),
     host: { name: "Lantern Jam Club", kind: "jam-circle", city: "Hyderabad", about: "Open jams for anyone with an instrument." },
-    event: { title: "Lantern Jam Night", category: "jams", startsAt: "2027-01-02T19:00:00+05:30", venue: "Lantern Studio", paid: true, expectedSize: 60 },
+    event: { title: "Lantern Jam Night", category: "jams", startsAt: "", venue: "Lantern Studio", paid: true, expectedSize: 60 },
   },
 ];
+// Each request's event: a fortnight or so out, at 5 PM and 7:30 PM; the approved one as its event now stands.
+const asked = (at: number, r: (typeof REQUESTS)[number]) =>
+  r.eventId ? startOf(at, eventOf(r.eventId))! : startOf(at, { on: r.id === uuid(1001) ? [16, 17] : [14, 19.5] })!;
 const requestOf = (at: number, r: (typeof REQUESTS)[number]): StaffEventRequest => {
   const { userId, hours, decided, by, ...rest } = r;
   const u = personOf(userId);
   return {
-    ...rest, createdAt: ago(at, hours), updatedAt: ago(at, decided ?? hours), decidedAt: decided === null ? null : ago(at, decided),
+    ...rest, event: rest.event && { ...rest.event, startsAt: asked(at, r) }, createdAt: ago(at, hours), updatedAt: ago(at, decided ?? hours), decidedAt: decided === null ? null : ago(at, decided),
     user: { id: u.id, name: u.name, phone: u.phone && mask(u.phone), email: u.email && mask(u.email) }, decidedBy: by,
   };
 };
@@ -787,7 +818,7 @@ export function eventSample(at: number, _q: Query = {}, p: Query = {}): StaffEve
   return {
     event: {
       id: e.id, hostId: h.id, slug: e.slug, status: e.status, visibility: "public", title: e.title, category: e.category,
-      startsAt: e.starts === null ? null : fromNow(at, e.starts), endsAt: e.starts === null ? null : fromNow(at, e.starts + e.long), timezone: "Asia/Kolkata",
+      startsAt: startOf(at, e), endsAt: startOf(at, e, e.long), timezone: "Asia/Kolkata",
       place: { ...PLACES[h.id]!, lat: null, lng: null, placeId: null }, online: false,
       about: `${e.title}, by ${h.name}. ${ABOUT[h.id]}`, agenda: [], faq: [{ q: "Is there parking?", a: "A little, on the street. Come early." }], terms: ["No refunds after the doors open."], vibes: [],
       details: DETAILS[e.category] ?? {}, inRoom: e.category === "meetups", minAge: e.category === "comedy" ? 18 : null,
@@ -829,25 +860,26 @@ export function lineupSample(at: number, _q: Query = {}, p: Query = {}): StaffLi
 // ---------- Check-in and slots ----------
 
 // Events whose door is open or that ended in the last 7 days, latest start first: 305 (on now) and 306.
-const DOORS = EVENTS.filter((e) => e.starts !== null && e.starts <= 24 && e.starts + e.long >= -7 * 24).sort((a, b) => b.starts! - a.starts!);
-const doorOf = (at: number, e: (typeof DOORS)[number]): CheckInEvent => {
+const doors = (at: number) =>
+  EVENTS.filter((e) => e.on !== null && startsIn(at, e)! <= 24 && startsIn(at, e)! + e.long >= -7 * 24).sort((a, b) => startsIn(at, b)! - startsIn(at, a)!);
+const doorOf = (at: number, e: (typeof EVENTS)[number]): CheckInEvent => {
   const paid = PAYMENTS.filter((p) => p.eventId === e.id && p.status === "paid");
   return {
-    id: e.id, title: e.title, hostId: e.hostId, hostName: hostOf(e.hostId).name, startsAt: fromNow(at, e.starts!), endsAt: fromNow(at, e.starts! + e.long),
+    id: e.id, title: e.title, hostId: e.hostId, hostName: hostOf(e.hostId).name, startsAt: startOf(at, e)!, endsAt: startOf(at, e, e.long)!,
     booked: paid.reduce((n, p) => n + p.quantity, 0), in: paid.reduce((n, p) => n + p.in, 0),
   };
 };
 // GET /galaxy/check-in?page= (checkin.ts).
 export function checkInSample(at: number, query: Query = {}): CheckInEvents {
-  const { rows, ...page } = paged([...DOORS], query);
+  const { rows, ...page } = paged(doors(at), query);
   return { events: rows.map((e) => doorOf(at, e)), ...page };
 }
 // GET /galaxy/check-in/:eventId: who's in, latest first, let in by the host's owner at its door.
 export function checkInEventSample(at: number, _q: Query = {}, p: Query = {}): CheckInEventPage {
-  const e = pick(DOORS, p.eventId);
+  const e = pick(doors(at), p.eventId);
   const by = personOf(hostOf(e.hostId).owner).name;
   const guests = PAYMENTS.filter((x) => x.eventId === e.id && x.status === "paid" && x.in > 0).map((x, i) => ({
-    id: uuid(500 + x.n), name: personOf(x.userId).name, quantity: x.quantity, admitted: x.in, checkedInAt: fromNow(at, e.starts! + 0.2 + 0.2 * i), by,
+    id: uuid(500 + x.n), name: personOf(x.userId).name, quantity: x.quantity, admitted: x.in, checkedInAt: startOf(at, e, 0.2 + 0.2 * i)!, by,
   }));
   return { event: doorOf(at, e), guests: guests.reverse() };
 }
@@ -883,17 +915,18 @@ export function venuesSample(at: number): StaffVenues {
 
 // ---------- Money: refunds, refund asks, payouts, accounts, fees, webhooks ----------
 
-// Refunds, newest first: Tara's in full (payment 3, her ask approved), one seat of Dev's that keeps failing, and part
-// of Meera's for a late start, on its way.
+// Refunds, newest first: Tara's ticket (payment 3, her ask approved: what she paid less the buyer fee, as
+// refund-requests.ts's backOf, so `amountPaise` null), one seat of Dev's that keeps failing, and part of Meera's for a
+// late start, on its way.
 const REFUNDS = [
-  { id: uuid(803), n: 10, amountPaise: 10_000, reason: "The show started 40 minutes late", kind: "staff", status: "sent", attempts: 1, by: uuid(112), hours: 20, updated: 20 },
+  { id: uuid(803), n: 10, amountPaise: 10_000, reason: "The show started 40 minutes late", kind: "staff", status: "sent", attempts: 1, by: uuid(112), hours: 12, updated: 12 },
   { id: uuid(801), n: 3, amountPaise: null, reason: "Can't make it any more", kind: "request", status: "processed", attempts: 1, by: null, hours: 48, updated: 47 },
   { id: uuid(802), n: 5, amountPaise: 29_900, reason: "One friend can't come", kind: "staff", status: "failed", attempts: 3, by: uuid(112), hours: 100, updated: 97 },
 ] as const;
 const refundOf = (at: number, r: (typeof REFUNDS)[number]): RefundRow => {
   const p = paymentOf(at, PAYMENTS.find((x) => x.n === r.n)!);
   return {
-    id: r.id, paymentId: p.id, razorpayPaymentId: p.razorpayPaymentId, amountPaise: r.amountPaise ?? p.amountPaise, reason: r.reason, kind: r.kind, status: r.status,
+    id: r.id, paymentId: p.id, razorpayPaymentId: p.razorpayPaymentId, amountPaise: r.amountPaise ?? p.amountPaise - p.buyerFeePaise, reason: r.reason, kind: r.kind, status: r.status,
     razorpayRefundId: r.status === "failed" ? null : `rfnd_Demo${String(r.n).padStart(8, "0")}`, attempts: r.attempts,
     nextAttemptAt: null, byName: r.by && personOf(r.by).name, createdAt: ago(at, r.hours), updatedAt: ago(at, r.updated),
   };
@@ -913,35 +946,41 @@ export function refundsSample(at: number): RefundQueue {
   return { open: rows.filter((r) => r.status === "requested" || r.status === "sent"), failed: rows.filter((r) => r.status === "failed") };
 }
 
-// GET /galaxy/money/refund-requests (payments/refund-requests.ts): Orbit's to answer. Meera asked a day after paying
-// (payment 4); the host's 3 days ran out 2 hours ago.
+// GET /galaxy/money/refund-requests (payments/refund-requests.ts): Orbit's to answer. Meera asked an hour after paying
+// (payment 4); the host's 3 days ran out 2 hours ago, well before the run's day-before cut-off.
 export function refundAsksSample(at: number): RefundAsk[] {
   const x = PAYMENTS.find((p) => p.n === 4)!;
   const p = paymentOf(at, x);
   const e = eventOf(x.eventId);
   const price = p.unitPricePaise * p.quantity;
   return [{
-    id: uuid(851), bookingId: p.bookingId!, eventId: e.id, eventTitle: e.title, startsAt: fromNow(at, e.starts!), hostId: p.hostId, hostName: p.hostName,
+    id: uuid(851), bookingId: p.bookingId!, eventId: e.id, eventTitle: e.title, startsAt: startOf(at, e)!, hostId: p.hostId, hostName: p.hostName,
     buyerName: p.userName, ticketTypeName: e.ticketTypeName, quantity: p.quantity, paidPaise: p.amountPaise, amountPaise: price, earningsPaise: price - p.commissionPaise,
     buyerFeePaise: p.buyerFeePaise, refundedBeforePaise: 0, reason: "I hurt my ankle and can't run.", status: "open", decides: "orbit", hostUntil: ago(at, 2),
     answer: null, decidedAs: null, decidedAt: null, createdAt: ago(at, 74),
   }];
 }
 
-// Each event's money from its paid payments, less refunds sent; the Late Show's host asked for all of it.
+// Each event's money, sale by sale with payments/galaxy.ts's saleMoney over every refund of the sale (refundsOf counts
+// a failed one too); the Late Show's host asked for all of it.
 const earningsOf = (at: number) =>
   EVENTS.flatMap((e) => {
-    const paid = payments(at).filter((p) => p.eventId === e.id && (p.status === "paid" || p.status === "refunded"));
-    if (!paid.length) return [];
+    const sold = payments(at).filter((p) => p.eventId === e.id && p.bookingId);
+    if (!sold.length) return [];
     const h = hostOf(e.hostId);
-    const salesPaise = paid.reduce((n, p) => n + p.unitPricePaise * p.quantity, 0);
-    const commissionPaise = paid.filter((p) => p.status === "paid").reduce((n, p) => n + p.commissionPaise, 0);
-    const refundedPaise =
-      paid.filter((p) => p.status === "refunded").reduce((n, p) => n + p.unitPricePaise * p.quantity, 0) +
-      REFUNDS.filter((r) => r.status !== "failed" && r.amountPaise !== null && paid.some((p) => p.id === uuid(600 + r.n))).reduce((n, r) => n + r.amountPaise!, 0);
-    const earningsPaise = salesPaise - commissionPaise - refundedPaise;
-    const requestedPaise = e.id === uuid(306) ? earningsPaise : 0;
-    return [{ eventId: e.id, eventTitle: e.title, hostId: h.id, hostName: h.name, salesPaise, commissionPaise, includedPaise: 0, refundedPaise, earningsPaise, paidOutPaise: 0, requestedPaise, availablePaise: earningsPaise - requestedPaise }];
+    const row = { eventId: e.id, eventTitle: e.title, hostId: h.id, hostName: h.name, salesPaise: 0, commissionPaise: 0, includedPaise: 0, refundedPaise: 0, earningsPaise: 0, paidOutPaise: 0, requestedPaise: 0, availablePaise: 0 };
+    for (const p of sold) {
+      const mine = REFUNDS.filter((r) => uuid(600 + r.n) === p.id).map((r) => refundOf(at, r));
+      const m = saleMoney(p, mine.length ? { n: total(mine.map((r) => r.amountPaise)), cancel: mine.some((r) => r.kind === "request") } : undefined);
+      row.salesPaise += m.price;
+      row.commissionPaise += m.commission;
+      row.includedPaise += m.included;
+      row.refundedPaise += m.undone;
+      row.earningsPaise += m.earnings;
+    }
+    row.requestedPaise = e.id === uuid(306) ? row.earningsPaise : 0;
+    row.availablePaise = row.earningsPaise - row.paidOutPaise - row.requestedPaise;
+    return [row];
   });
 
 // GET /galaxy/money/payouts: the Late Show's ask, waiting, and Monsoon Courts' slot money paid last week.
@@ -966,10 +1005,10 @@ export function payoutsSample(at: number): Payouts {
 
 // Where each host is paid, those still to check first.
 const ACCOUNTS = [
-  { hostId: uuid(202), kind: "bank", holder: "Marigold Comedy House", accountNumber: "000000004821", ifsc: "HDFC0DEMO01", upi: null, state: "checking", reason: null, by: null, hours: 12 },
+  { hostId: uuid(202), kind: "bank", holder: "Marigold Comedy House", accountNumber: "000000004821", ifsc: "DEMO0000001", upi: null, state: "checking", reason: null, by: null, hours: 12 },
   { hostId: uuid(201), kind: "upi", holder: "Anika Rain", accountNumber: null, ifsc: null, upi: "pebblerun@okdemo", state: "checking", reason: null, by: null, hours: 30 },
   { hostId: uuid(203), kind: "upi", holder: "Lantern Jam Club", accountNumber: null, ifsc: null, upi: "lanternjam@okdemo", state: "verified", reason: null, by: uuid(112), hours: 1_800 },
-  { hostId: uuid(204), kind: "bank", holder: "Monsoon Courts", accountNumber: "000000007310", ifsc: "ICIC0DEMO02", upi: null, state: "verified", reason: null, by: uuid(112), hours: 2_200 },
+  { hostId: uuid(204), kind: "bank", holder: "Monsoon Courts", accountNumber: "000000007310", ifsc: "DEMO0000002", upi: null, state: "verified", reason: null, by: uuid(112), hours: 2_200 },
 ] as const;
 // GET /galaxy/money/payout-accounts: every detail, as Money holders check them.
 export function payoutAccountsSample(at: number): StaffPayoutAccount[] {
@@ -1127,17 +1166,18 @@ export function appContentSample(at: number): ContentAdmin {
 
 // GET /galaxy/ask (ask.ts): the switch, cost a day for 30 days, newest first, and the latest asks.
 const ASKS: [hours: number, who: string, question: string, reply: string][] = [
-  [1, uuid(101), "Comedy this weekend", "Marigold Open Mic is on Saturday at Marigold Hall, from ₹299."],
+  [1, uuid(101), "Comedy this week", "Marigold Open Mic is on {day} at Marigold Hall, from ₹299."],
   [4, uuid(102), "Turf slots tonight", "Monsoon Courts has Court 2 free from 8 PM."],
   [9, uuid(105), "Free events near me", "Nothing free this week yet. Lantern Makers Meetup is ₹99."],
   [26, uuid(106), "How do refunds work?", "Ask from the ticket. The host decides until their cut-off, then Orbit does."],
 ];
 export function askSample(at: number): AskAdmin {
+  const day = new Date(startOf(at, eventOf(uuid(302)))!).toLocaleDateString("en-IN", { weekday: "long", timeZone: "Asia/Kolkata" });
   const counts = [12, 9, 15, 11, 8, 14, 17, 10, 7, 13, 16, 12, 9, 11, 18, 14, 10, 8, 12, 15, 13, 11, 9, 16, 14, 12, 10, 13, 15, 4];
   return {
     on: true, keySet: true,
     days: last30(at).map((day, i) => ({ day, asks: counts[i]!, costUsd: Math.round(counts[i]! * 0.0029 * 1e6) / 1e6 })).reverse(),
-    log: ASKS.map(([hours, who, question, reply]) => ({ at: ago(at, hours), who: personOf(who).name, question, reply, status: "ok", tokens: 4_700, costUsd: 0.0029 })),
+    log: ASKS.map(([hours, who, question, reply]) => ({ at: ago(at, hours), who: personOf(who).name, question, reply: reply.replace("{day}", day), status: "ok", tokens: 4_700, costUsd: 0.0029 })),
   };
 }
 
@@ -1168,7 +1208,7 @@ const SENDS_LOG: [who: string, kind: NoticeKind, channel: Channel, status: strin
 export function deliveriesSample(at: number, query: Query = {}): DeliveryLog {
   const q = (query.q ?? "").trim();
   const phone = phoneOf(q);
-  const u = q ? PEOPLE.find((x) => x.id === q || x.phone === phone || x.email === q.toLowerCase()) : undefined;
+  const u = q ? PEOPLE.find((x) => x.id === q || (phone !== null && x.phone === phone) || x.email === q.toLowerCase()) : undefined;
   if (q && !u) return { person: null, deliveries: [] };
   return {
     person: u ? { id: u.id, name: u.name } : null,
@@ -1236,8 +1276,9 @@ export function websiteSample(at: number): SiteStats {
 // request's query and path params. A Map, so no key reaches Object's own properties. Every staff read a screen of the
 // hq app makes (HQ34 to HQ44), route → screen; a detail route answers whatever id it's given.
 // Not here, so they answer HQ's account "demo" as writes do: GET /galaxy/activity and /galaxy/pm/tokens (no hq screen),
-// and the two files, /galaxy/signatures/:id/pdf (a host's agreement, a document's signature) and
-// /galaxy/applications/:id/resume (an applicant).
+// and the two files in FILES, with their own words.
+// The files a screen opens (a host's agreement or a document's signature, an applicant's résumé): no made-up PDF.
+export const FILES: ReadonlySet<string> = new Set(["GET /galaxy/signatures/:id/pdf", "GET /galaxy/applications/:id/resume"]);
 type Sample = (at: number, query?: Query, params?: Query) => unknown;
 export const SAMPLES: ReadonlyMap<string, Sample> = new Map<string, Sample>([
   ["GET /galaxy/dashboard", dashboardSample], // Home, each Section
