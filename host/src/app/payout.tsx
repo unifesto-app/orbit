@@ -83,8 +83,9 @@ export default function Payout() {
     const before = m.payouts.map((p) => p.id);
     const r = await api.authed<PayoutAsked>('POST', `/hosts/${hostId}/payouts`, { ...(eventId && { eventId }), amountPaise: v.ask.amount });
     // No answer, a 5xx, or an answer that didn't read: it may have landed. Read the money again and look for it; never ask again by itself.
-    let made: HostMoney['payouts'] = r.ok ? r.data.payouts : [];
-    if (!r.ok && mayHaveLanded(r.status)) {
+    const read = r.ok && Array.isArray(r.data?.payouts); // a 2xx without its payouts is an answer that didn't read
+    let made: HostMoney['payouts'] = read ? r.data.payouts : [];
+    if (r.ok ? !read : mayHaveLanded(r.status)) {
       const again = await api.authed<HostMoney>('GET', `/hosts/${hostId}/money`);
       made = newAsks(before, again.ok ? again.data.payouts : null, eventId, v.across);
     }

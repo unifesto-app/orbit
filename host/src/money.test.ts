@@ -218,7 +218,7 @@ test('an ask with no answer: sent if the money read again has it for this pot, e
   assert.equal(landed(before, null), null); // the read failed too
   assert.equal(landed(before, [po('p1', null, 1)]), null);
   const v = view({ said: UNSURE });
-  assert.deepEqual([v.says, v.disabled], [{ text: 'Can’t tell if it went. Check Payouts before asking again.', amber: true }, false]); // never "Try again"; asking again is the Admin's call
+  assert.deepEqual([v.says, v.disabled], [{ text: 'Close this and check Payouts before asking again.', amber: true }, false]); // never "Try again"; asking again is the Admin's call
 });
 
 test('Sign: a name, 6 digits, and never the code the API just refused until it changes or a new one comes', () => {
@@ -274,6 +274,7 @@ test('across events a part ask shows no "Stays ready": what stays ready is the s
   const v = view({ m: money({ venue: null, readyPaise: 5145800 }), typed: '10000' });
   assert.deepEqual([v.ask.amount, v.label, v.rows], [1000000, 'Request ₹10,000', [{ label: 'To', value: 'ICICI Bank ••5678' }]]);
   assert.ok(view({ typed: '10000' }).rows.some((r) => r.label === 'Stays ready')); // a venue's, as before
+  assert.ok(!view({ m: money({ events: [gig()] }), eventId: 'e1', typed: '5000' }).rows.some((r) => r.label === 'Stays ready')); // an event takes no second ask while one is open
 });
 
 test('the fee plan sheet’s ₹1,200 ticket, off feeTerms: buyers pay ₹1,236 or ₹1,260, you get ₹1,176 or ₹1,200', () => {

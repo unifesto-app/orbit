@@ -55,8 +55,9 @@ export function whereItIs(m: HostMoney, now: number): Part[] {
   const laterN = ev.filter((e) => e.availablePaise > 0).length - readyN;
   const held = ev.some((e) => e.requestedPaise > 0 && e.availablePaise > 0);
   const one = m.readyPaise === null; // a Venue host: no ask across events
-  const paidN = m.payouts.filter((p) => p.status === 'paid').length;
-  const asked = m.payouts.find((p) => p.status === 'requested'); // the newest: the API lists them newest first
+  const outs = eventPayouts(m.payouts); // a Venue host's slot payouts are Play Partner's
+  const paidN = outs.filter((p) => p.status === 'paid').length;
+  const asked = outs.find((p) => p.status === 'requested'); // the newest: the API lists them newest first
   const parts: Part[] = [
     { part: 'paid', label: 'In your bank', note: m.payouts.length < PAYOUTS_MAX ? `Paid out in ${paidN} ${paidN === 1 ? 'payout' : 'payouts'}` : null, paise: total(ev, (e) => e.paidOutPaise) },
     { part: 'asked', label: 'Asked, on its way', note: asked ? `Asked ${shortDay(asked.askedAt, now)}, by bank transfer` : 'By bank transfer', paise: total(ev, (e) => e.requestedPaise) },
@@ -117,7 +118,7 @@ export function askOf(m: HostMoney, now: number) {
     .filter((e) => e.availablePaise > 0 && e.opensAt && Date.parse(e.opensAt) > now)
     .reduce<number | null>((n, e) => Math.min(n ?? Infinity, Date.parse(e.opensAt!)), null);
   const line =
-    ready > 0 && a
+    ready > 0 && a && a.state !== 'rejected'
       ? `Ready to ask · to ${a.bankName} ••${a.last4}`
       : next !== null
         ? `Ready to ask · next opens ${dayLabel(istDate(next))}`
@@ -143,6 +144,9 @@ export function askOf(m: HostMoney, now: number) {
   return { ready, line, ...button, byEvent };
 }
 
+/** A host's event payouts, less a Venue host's slot payouts (those are Play Partner's: its slotPayouts). */
+export const eventPayouts = (payouts: readonly HostPayout[]) => payouts.filter((p) => p.eventId);
+
 export type PayoutLine = { key: string; status: HostPayout['status']; title: string; line: string; paise: number };
 /**
  * Payouts as their rows say them: "Paid 30 Nov" with the event and its UTR, "Cancelled" with why, and one ask across
@@ -151,7 +155,8 @@ export type PayoutLine = { key: string; status: HostPayout['status']; title: str
 export function payoutRows(payouts: readonly HostPayout[], a: PayoutAccount | null, now: number): PayoutLine[] {
   const to = a ? `to ${a.bankName} ••${a.last4}` : 'by bank transfer';
   const out: PayoutLine[] = [];
-  for (const p of payouts) {
+  const mine = eventPayouts(payouts);
+  for (const p of mine) {
     const what = p.eventTitle ?? 'Slots';
     if (p.status !== 'requested') {
       const line = p.status === 'paid' ? `${what} · UTR ${p.utr ?? ''}` : `${what}${p.reason ? ` · ${p.reason}` : ''}`;
@@ -159,7 +164,7 @@ export function payoutRows(payouts: readonly HostPayout[], a: PayoutAccount | nu
       continue;
     }
     const key = `ask|${p.askedAt}`;
-    const all = payouts.filter((o) => o.status === 'requested' && o.askedAt === p.askedAt);
+    const all = mine.filter((o) => o.status === 'requested' && o.askedAt === p.askedAt);
     if (out.some((o) => o.key === key)) continue;
     out.push({ key, status: p.status, title: `Asked ${shortDay(p.askedAt, now)}`, line: `${all.length > 1 ? events(all.length) : what} · ${to}`, paise: total(all, (o) => o.amountPaise) });
   }

@@ -140,7 +140,7 @@ const WEEK = 7 * 24 * HOUR; // a venue's next ask: from the start of the day a w
 export type Says = { text: string; amber: boolean };
 /** A row: its label, and its value at the right with any note under it; `words` keeps a title out of the figures' font. */
 export type PayoutLine = { label: string; value: string | null; note?: string; words?: boolean; sign?: 'Sign' | 'Read' };
-export const UNSURE: Says = { text: 'Can’t tell if it went. Check Payouts before asking again.', amber: true };
+export const UNSURE: Says = { text: 'Close this and check Payouts before asking again.', amber: true };
 
 /**
  * The payout sheet (NewPayout, NewPayoutWait, NewPayoutFailed; PLAY9b), from GET /hosts/:id/money as the API sent it:
@@ -210,8 +210,9 @@ export function payoutView(o: {
         : [
             ...(event ? [{ label: 'Event', value: event.eventTitle, words: true }] : []),
             { label: 'To', value: to },
-            // Across events what stays ready is the server's to say (an event with an ask open leaves ready), so no row.
-            ...(!across && changing && ask.ok && ask.left > 0 ? [{ label: 'Stays ready', value: rupees(ask.left) }] : []),
+            // A venue's only: across events what stays ready is the server's to say (an event with an ask open leaves
+            // ready), and an event takes no second ask while one is open (askOpen).
+            ...(venue && changing && ask.ok && ask.left > 0 ? [{ label: 'Stays ready', value: rupees(ask.left) }] : []),
             ...(next ? [{ label: 'Next ask', value: next }] : []),
           ];
   const who = d?.owner ? 'you sign' : d ? 'the owner signs' : 'the agreement is signed';

@@ -157,3 +157,21 @@ test('how it adds up shows the rate when it gives the API’s commission exactly
   const perTicket = money([ev({ salesPaise: 59_800, commissionPaise: 1_198, earningsPaise: 58_602, availablePaise: 58_602 })]);
   assert.equal(addsUp(perTicket).rows[2]!.note, 'On each ticket, after refunds');
 });
+
+test('a Venue host’s slot payouts stay out of Event Partner’s split notes and Payouts', () => {
+  const p = (over: Partial<HostPayout>): HostPayout => ({ id: 'x', eventId: null, eventTitle: null, amountPaise: 100, status: 'paid', utr: 'SLOT000001', reason: null, askedAt: '2026-12-01T10:00:00+05:30', at: '2026-12-02T10:00:00+05:30', ...over });
+  const payouts = [
+    p({ id: 's2', status: 'requested', utr: null, askedAt: '2026-12-09T10:00:00+05:30' }), // slot money, asked
+    p({ id: 'e1', eventId: 'a', eventTitle: 'Quiz night', amountPaise: 500_000, utr: '433104512876', askedAt: '2026-12-05T10:00:00+05:30', at: '2026-12-06T10:00:00+05:30' }),
+    p({ id: 's1' }), // slot money, paid
+  ];
+  const m = money([sold(500_000, 0, '5+0', false, 500_000, 0, { eventId: 'a' })], { readyPaise: null, payouts });
+  const parts = whereItIs(m, NOW);
+  assert.deepEqual(parts.map((x) => [x.label, x.note]), [['In your bank', 'Paid out in 1 payout']]); // no slot ask, no slot payout
+  assert.deepEqual(payoutRows(payouts, m.account, NOW).map((r) => r.key), ['e1']);
+});
+
+test('a rejected account’s line doesn’t name it', () => {
+  const rejected = { kind: 'bank' as const, bankName: 'ICICI Bank', last4: '0193', holder: 'Laugh Lab', state: 'rejected' as const, reason: 'Name differs', until: null };
+  assert.equal(askOf(money([], { readyPaise: 538_200, account: rejected }), NOW).line, 'Ready to ask');
+});
