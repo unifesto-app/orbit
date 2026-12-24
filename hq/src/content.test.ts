@@ -1,9 +1,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type ContentAdmin, DEFAULT_CONTENT, fromBox, hasPage, PHOTO_MAX_BYTES, type Staff } from '@orbit/contract';
+import { type AskAdmin, categories, type ContentAdmin, DEFAULT_CONTENT, fromBox, hasPage, PHOTO_MAX_BYTES, type Staff } from '@orbit/contract';
 
 import {
+  ASK_PATH,
+  ASK_SWITCH_PATH,
+  askDetail,
+  askLines,
+  askNow,
+  askRow,
+  askVersionNow,
+  BLANK,
+  chipRows,
+  dayLabel,
+  dollars,
+  dropAsk,
+  flipInterest,
+  interestRow,
+  interestRows,
+  interestsStop,
+  MAX,
+  maySwitchAsk,
+  putAsk,
+  putAskOn,
   adRow,
   atOf,
   changed,
@@ -28,7 +48,7 @@ import {
   VALUE,
 } from './content.ts';
 import { PROMOTE_PATH, promoteBody } from './events.ts';
-import { momentBox } from './lists.ts';
+import { momentBox, move } from './lists.ts';
 import { allowed } from './routes.ts';
 
 const never = Object.fromEntries(Object.keys(DEFAULT_CONTENT).map((k) => [k, null])) as ContentAdmin['saved'];
@@ -108,7 +128,7 @@ test('the page: counts, live strips, and when each was saved in India', () => {
   const now = Date.parse('2026-11-30T12:00:00Z');
   const lines = contentLines(admin({ promoted: [{ href: '/event/a' }] }), now);
   assert.deepEqual(
-    lines.map((l) => [l.label, l.value, l.route]),
+    lines.slice(0, 3).map((l) => [l.label, l.value, l.route]),
     [
       ['Featured slides', '0', '/app-content/featured'],
       ['Promoted', '1 event', '/app-content/promoted'],
@@ -162,4 +182,90 @@ test('App content and its editors open only with the app-content page', () => {
   assert.ok(allowed(staff(['app-content']), '/app-content'));
   assert.ok(!allowed(staff(['events']), '/app-content'));
   assert.ok(!hasPage(staff(['events']), 'app-content'));
+});
+
+test('the page lists HQ43b lines after Ad strips, in AppContent3 order', () => {
+  const lines = contentLines(admin({ help: [{ q: 'Q', a: 'A' }], asks: ['a', 'b'], knowledge: [], interests: ['comedy'] }), NOW);
+  assert.deepEqual(
+    lines.slice(3).map((l) => [l.label, l.value, l.route]),
+    [
+      ['Help answers', '1', '/app-content/help'],
+      ['Ask Orbit chips', '2', '/app-content/asks'],
+      ['Knowledge', '0', '/app-content/knowledge'],
+      ['Interests', '1', '/app-content/interests'],
+    ],
+  );
+});
+
+test('help, chips and knowledge save whole with at; a refusal keeps what was typed', () => {
+  const chips = rowsOf(chipRows(['Comedy this weekend', 'Turf slots tonight']));
+  const typed = patchRow(chips, 1, { text: 'Jams tonight' });
+  assert.deepEqual(saveBody(VALUE.asks, typed, AT), { value: ['Comedy this weekend', 'Jams tonight'], at: AT });
+  assert.ok(!changed(VALUE.asks, chips, chipRows(['Comedy this weekend', 'Turf slots tonight'])));
+  assert.ok(changed(VALUE.asks, typed, chipRows(['Comedy this weekend', 'Turf slots tonight'])));
+  // after a refusal, the next save carries the same rows and the same at
+  assert.deepEqual(saveBody(VALUE.asks, typed, AT), saveBody(VALUE.asks, typed, AT));
+  assert.deepEqual(saveBody(VALUE.help, rowsOf([{ q: 'Q', a: 'A' }]), null), { value: [{ q: 'Q', a: 'A' }], at: null });
+  assert.deepEqual(saveBody(VALUE.knowledge, rowsOf([BLANK.knowledge()]), AT).value, [{ title: '', body: '' }]);
+  assert.deepEqual([MAX.help, MAX.asks, MAX.knowledge], [20, 6, 50]);
+});
+
+test('interests list every category, shown first, and keep their order through a save', () => {
+  const rows = rowsOf(interestRows(['jams', 'comedy']));
+  assert.deepEqual(rows.slice(0, 2).map((r) => r.v), [
+    { slug: 'jams', shown: true },
+    { slug: 'comedy', shown: true },
+  ]);
+  assert.equal(rows.length, categories.length);
+  assert.ok(rows.slice(2).every((r) => !r.v.shown));
+  assert.deepEqual(interestRow(rows[0]!.v), { title: 'Jams', sub: 'Shown' });
+  // move a hidden one to the top and show it, then hide comedy: the save keeps that order, shown only
+  const hidden = rows[2]!;
+  const moved = patchRow(patchRow(move(rows, 2, 0), hidden.id, flipInterest(hidden.v)), rows[1]!.id, { shown: false });
+  const body = saveBody(VALUE.interests, moved, AT);
+  assert.deepEqual(body, { value: [hidden.v.slug, 'jams'], at: AT });
+  // what was saved reads back in the same order
+  assert.deepEqual(VALUE.interests(interestRows(body.value)), body.value);
+  assert.equal(interestsStop(moved.map((r) => r.v)), null);
+  assert.equal(interestsStop(rows.map((r) => ({ ...r.v, shown: false }))), 'Show at least one.');
+  assert.ok(!changed(VALUE.interests, rows, interestRows(['jams', 'comedy'])));
+});
+
+const ASK: AskAdmin = {
+  on: true,
+  keySet: true,
+  days: [
+    { day: '2026-12-24', asks: 3, costUsd: 0.0123 },
+    { day: '2026-12-23', asks: 1, costUsd: 2.5 },
+  ],
+  log: [{ at: '2026-12-24T06:30:00Z', who: null, question: 'Comedy tonight?', reply: null, status: 'refused', tokens: 12345, costUsd: 0.0021 }],
+};
+
+test('Ask Orbit: today in India, a flip beats a read that started before it, and only app-content may switch', () => {
+  assert.deepEqual(askLines(ASK, NOW), { key: 'Set', today: '$0.0123', latest: '1' });
+  assert.equal(askLines(ASK, Date.parse('2026-12-24T19:00:00Z')).today, '$0.0000'); // 25 Dec in India
+  assert.equal(askLines({ ...ASK, keySet: false }, NOW).key, 'Not set');
+  assert.equal(dollars(2.5), '$2.50');
+  assert.equal(dayLabel('2026-12-03'), '3 Dec');
+  assert.deepEqual(askRow(ASK.log[0]!), { title: 'Comedy tonight?', sub: 'No name yet · Thu 24 Dec · 12:00 PM', tag: { text: 'Refused', tone: 'act' } });
+  assert.deepEqual(askDetail(ASK.log[0]!).lines.map(([, v]) => v), ['No name yet', 'Thu 24 Dec · 12:00 PM', 'Refused', '12,345', '$0.0021']);
+  assert.equal(askDetail(ASK.log[0]!).reply, '–');
+
+  const from = askVersionNow();
+  putAsk(ASK, from);
+  assert.equal(askNow()?.on, true);
+  const late = askVersionNow();
+  putAskOn(false);
+  putAsk(ASK, late); // started before the flip
+  assert.equal(askNow()?.on, false);
+  dropAsk();
+  assert.equal(askNow(), null);
+  assert.equal(ASK_PATH, '/galaxy/ask');
+  assert.equal(ASK_SWITCH_PATH, '/galaxy/ask/switch');
+
+  const staff = (pages: string[], owner = false): Staff => ({ owner, pages, features: [], confirmed: true });
+  assert.ok(maySwitchAsk(staff(['app-content'])));
+  assert.ok(maySwitchAsk(staff([], true)));
+  assert.ok(!maySwitchAsk(staff(['events'])));
+  assert.ok(!maySwitchAsk(null));
 });
