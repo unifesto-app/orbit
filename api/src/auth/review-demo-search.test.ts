@@ -101,7 +101,7 @@ test("the samples filter as the real routes do", () => {
   // With no query, what the walk in review-demo.test.ts compares with.
   for (const f of [peopleSample, hostsSample, bookingsSample, paymentsSample]) assert.deepEqual(f(at, { app: "orbit" }), f(at));
   const page = peopleSample(at) as { people: unknown[]; total: number; page: number };
-  assert.deepEqual([page.people.length, page.total, page.page], [6, 6, 1]);
+  assert.deepEqual([page.people.length, page.total, page.page], [11, 11, 1]);
   assert.deepEqual(names(peopleSample(at, { q: "meera" }) as never), ["Meera Lantern"]);
   assert.deepEqual(names(peopleSample(at, { q: "+91 00000 00103" }) as never), ["Tara Pebble"]);
   assert.deepEqual(names(peopleSample(at, { q: "KABIR.monsoon@example.com" }) as never), ["Kabir Monsoon"]);
@@ -111,17 +111,17 @@ test("the samples filter as the real routes do", () => {
   assert.deepEqual(names(hostsSample(at, { q: "JAM" })), ["Lantern Jam Club"]);
   assert.deepEqual(names(hostsSample(at, { q: "demo-monsoon-courts" })), ["Monsoon Courts"]);
   assert.equal(hostsSample(at).length, 4);
-  assert.deepEqual(names(bookingsSample(at, { person: "meera" })), ["Meera Lantern", "Meera Lantern"]);
-  assert.deepEqual(names(bookingsSample(at, { person: "+910000000102" })), ["Kabir Monsoon"]);
-  assert.deepEqual(names(bookingsSample(at, { person: "dev.saffron@example.com" })), ["Dev Saffron"]);
+  assert.deepEqual(names(bookingsSample(at, { person: "meera" })), ["Meera Lantern", "Meera Lantern", "Meera Lantern"]);
+  assert.deepEqual(names(bookingsSample(at, { person: "+910000000102" })), ["Kabir Monsoon", "Kabir Monsoon"]);
+  assert.deepEqual(names(bookingsSample(at, { person: "dev.saffron@example.com" })), ["Dev Saffron", "Dev Saffron"]);
   assert.deepEqual(bookingsSample(at, { event: "open mic" }).map((b) => b.eventTitle), ["Marigold Open Mic", "Marigold Open Mic"]);
   assert.deepEqual(bookingsSample(at, { person: "meera", event: "sunrise" }).map((b) => b.eventTitle), ["Pebble Sunrise 5K"]);
   assert.deepEqual(bookingsSample(at, { person: "nobody" }), []);
-  assert.equal(bookingsSample(at).length, 5); // the failed payment made none
+  assert.equal(bookingsSample(at).length, 9); // the failed payment made none
   assert.deepEqual(paymentsSample(at, { q: "pay_Demo0000000003" }).payments.map((p) => p.status), ["refunded"]);
   assert.deepEqual(paymentsSample(at, { q: "order_Demo0000000005" }).payments.map((p) => p.userName), ["Dev Saffron"]);
   assert.deepEqual(paymentsSample(at, { q: "pay_Nope" }), { payments: [], total: 0, page: 1, pageSize: 50 });
-  assert.equal(paymentsSample(at).total, 6);
+  assert.equal(paymentsSample(at).total, 10);
   // Every row points at the others.
   const ps = paymentsSample(at).payments;
   const since = new Map((peopleSample(at) as { people: { id: string; since: string }[] }).people.map((p) => [p.id, p.since]));
@@ -167,11 +167,11 @@ test("events and support samples answer the reviewer for what was typed", async 
     assert.deepEqual(await get(hq, path, query), JSON.parse(JSON.stringify(SAMPLES.get(`GET ${path}`)!(t.now(), query))), `${path} ${JSON.stringify(query)}`);
   const at = t.now();
   const titles = (x: unknown) => (x as { events: { title: string }[] }).events.map((e) => e.title);
-  assert.deepEqual(titles(eventsSample(at, { q: "LANTERN" })), ["Lantern Jam Night"]);
+  assert.deepEqual(titles(eventsSample(at, { q: "LANTERN" })), ["Lantern Jam Night", "Lantern Makers Meetup"]);
   assert.deepEqual(titles(eventsSample(at, { q: "demo-pebble-sunrise-5k" })), ["Pebble Sunrise 5K"]);
   assert.deepEqual(eventsSample(at, { q: "l" }), { events: [], total: 0, page: 1, pageSize: 50 });
   assert.deepEqual(titles(eventsSample(at, { status: "draft" })), ["Monsoon Doubles Ladder"]);
-  assert.equal(eventsSample(at).total, 4);
+  assert.equal(eventsSample(at).total, 6);
   // The real one's 400s: an unknown status or a host that isn't an id.
   for (const bad of [{ status: "bogus" }, { host: "x" }] as Record<string, string>[]) assert.deepEqual(eventsSample(at, bad), { events: [], total: 0, page: 1, pageSize: 50 });
   const who = (x: unknown) => (x as { threads: { person: { name: string } }[] }).threads.map((r) => r.person.name);

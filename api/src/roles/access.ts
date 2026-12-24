@@ -91,14 +91,17 @@ export type StaffEnv = { Variables: Env["Variables"] & { actor: Actor } };
 // The phone's passcode on entering Galaxy (Roles decision 11) is the app's to ask; the API sees only the session.
 // An App Review account (auth/review.ts) never gets past here, whatever it holds: no staff access is read for it and no
 // staff handler runs, so no audit row (signedIn before this has read its session and marked it active, as for anyone).
-// HQ's gets the route's sample answer if it has one (auth/review-demo.ts); every review account gets the same 404 otherwise.
+// HQ's gets the route's sample answer if it has one (auth/review-demo.ts), and on any other staff route, a write or a
+// file, 403 "demo"; every other review account gets the same 404.
 // POST /galaxy/assistant answers HQ's review account before this, from the Dashboard's sample (ask.ts).
+export const DEMO = { error: "demo", message: "Demo account: changes are off." } as const;
 export const requirePage = (db: Db, now: () => number, ...ps: readonly StaffPage[]) =>
   createMiddleware<StaffEnv>(async (c, next) => {
     const nothing = () => fail(c, 404, "notFound", "There's nothing here.");
     if (c.var.user.review) {
-      const sample = c.var.user.review === "hq" ? SAMPLES.get(`${c.req.method} ${routePath(c)}`) : undefined;
-      return sample ? c.json(sample(now(), c.req.query())) : nothing();
+      if (c.var.user.review !== "hq") return nothing();
+      const sample = SAMPLES.get(`${c.req.method} ${routePath(c)}`);
+      return sample ? c.json(sample(now(), c.req.query(), c.req.param())) : fail(c, 403, DEMO.error, DEMO.message);
     }
     const actor = await actorOf(db, c.var.user, now());
     if (!ps.some((p) => holds(actor, p))) return nothing();
