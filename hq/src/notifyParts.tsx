@@ -1,10 +1,10 @@
 // What Notifications' pages (app/(in)/(staff)/notify/) share: the Kinds · Delivery log · Broadcasts chips and the sheet
 // a switch opens (Galaxy's Act: a reason, 3 to 500, which everyone with Notifications is emailed). Rules in notify.ts.
-import { type ApiError, type Channel, CHANNEL_WORDS, kindName } from '@orbit/contract';
+import type { ApiError, Channel } from '@orbit/contract';
 import { router } from 'expo-router';
 
 import { Chips } from './edit';
-import { switchBody, switchPath, notifyTabs } from './notify';
+import { notifyTabs, switchBody, switchLine, switchPath } from './notify';
 import { openPage } from './page';
 import { target } from './routes';
 import { api, useSession } from './session';
@@ -30,14 +30,13 @@ export type Flip = { kind: string; channel: Channel; off: boolean };
 
 /** Switch off or on with a reason (PUT …/switches/:kind/:channel {off, reason}); `onDone` reads the kinds again. */
 export function SwitchSheet({ flip, onClose, onDone }: { flip: Flip; onClose: () => void; onDone: () => void }) {
-  const all = flip.kind === '*';
   const confirm = flip.off ? 'Switch off' : 'Switch on';
   return (
     <ReasonSheet
       open
       onClose={onClose}
       title={confirm}
-      line={all ? `${CHANNEL_WORDS[flip.channel]} · whole channel. Stops every kind on it, Must kinds too, but never HQ staff emails.` : `${kindName(flip.kind)} · ${CHANNEL_WORDS[flip.channel]}`}
+      line={switchLine(flip)}
       placeholder="Reason · everyone with Notifications sees this"
       confirm={confirm}
       bad={flip.off}

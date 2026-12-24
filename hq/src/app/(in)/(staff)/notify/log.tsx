@@ -34,7 +34,7 @@ function Log() {
         const r = await api.authed<DeliveryLog>('GET', logPath(q));
         return r.ok ? { ok: true, data: { items: r.data.deliveries } } : r;
       }}
-      row={(d) => <ListRow {...logRow(d)} />}
+      row={(d) => <ListRow {...logRow(d)} wrap />}
       empty={logEmpty}
       failed="Couldn’t load the delivery log."
     />

@@ -6,7 +6,7 @@ import type { DeliveryRow, GalaxyKind, Staff, WordingChannel } from '@orbit/cont
 import { allowed, target } from './routes.ts';
 import { keepsRecent } from './search.ts';
 import {
-  editorOf, emptyDraft, insertVar, kindCaption, kindOk, logPath, logRow, notifyAll, notifyTabs, offLine, preview, saveBody, stale, switchBody, switchOf, switchPath,
+  afterReset, afterSave, editorOf, emptyDraft, insertVar, kindCaption, kindOk, logPath, logRow, notifyAll, notifyTabs, offLine, preview, reloaded, saveBody, stale, switchBody, switchLine, switchOf, switchPath,
   templatePath, testNote, unknownLine, unknownOf,
 } from './notify.ts';
 
@@ -50,8 +50,11 @@ test('a channel is off for the whole channel, always on, or its own switch, as G
   assert.equal(kindCaption(kind(), {}), 'Push · Email · Inbox');
   assert.equal(kindCaption(kind({ off: { email: sw } }), {}), 'Push · Email · Inbox · email off');
   assert.equal(kindCaption(kind({ channels: ['inbox', 'push'] }), { push: sw }), 'Push · Inbox · push off');
-  assert.equal(offLine(sw), 'Karthik M. · Sat 21 Nov · 6:00 PM');
-  assert.equal(offLine({ ...sw, by: null }), 'Staff · Sat 21 Nov · 6:00 PM');
+  assert.equal(offLine(sw), 'Karthik M. · Sat 21 Nov · 6:00 PM · SES down');
+  assert.equal(offLine({ ...sw, by: null }), 'Staff · Sat 21 Nov · 6:00 PM · SES down');
+  assert.equal(switchLine({ kind: '*', channel: 'push', off: true }), 'Push · whole channel. Stops every kind on it, Must kinds too, but never HQ staff emails.');
+  assert.equal(switchLine({ kind: '*', channel: 'push', off: false }), 'Push · whole channel');
+  assert.equal(switchLine({ kind: 'eventReminder', channel: 'email', off: true }), 'Event reminder · Email');
   assert.equal(switchPath('*', 'email'), '/galaxy/notifications/switches/*/email');
   assert.deepEqual(switchBody(true, 'SES down'), { off: true, reason: 'SES down' });
   assert.equal(kindOk('bookingConfirmed'), true);
@@ -69,6 +72,11 @@ test('a wording save sends the fields of its channel and readAt, the time the wo
   assert.deepEqual(fresh, { draft: { subject: '', title: '', body: '' }, readAt: null });
   assert.deepEqual(saveBody('email', { subject: 'S', title: 'ignored', body: 'L' }, null), { subject: 'S', body: 'L', readAt: null });
   assert.deepEqual(saveBody('inbox', { subject: 'a', title: 'b', body: 'T' }, null), { body: 'T', readAt: null });
+  // readAt moves to the saved time after a save, and clears after Use default; Reload takes that channel as saved now.
+  assert.deepEqual(afterSave(ed.draft, '2026-12-02T09:00:00.000Z'), { draft: ed.draft, readAt: '2026-12-02T09:00:00.000Z' });
+  assert.deepEqual(afterReset(), { draft: { subject: '', title: '', body: '' }, readAt: null });
+  assert.deepEqual(reloaded([saved], 'push'), ed);
+  assert.equal(reloaded([saved], 'email'), null);
   assert.equal(emptyDraft('push', { subject: '', title: 'T', body: '  ' }), true);
   assert.equal(emptyDraft('inbox', { subject: '', title: '', body: 'x' }), false);
   assert.equal(stale({ error: 'changed', message: 'Someone saved this wording since you opened the page.' }), true);
