@@ -31,7 +31,7 @@ export const fullDay = (iso: string) => {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 };
 /** "Mar 2025". */
-const monthYear = (iso: string) => fullDay(iso).replace(/^\d+ /, '');
+export const monthYear = (iso: string) => fullDay(iso).replace(/^\d+ /, '');
 /** "14 Aug 2001" from a date of birth ("2001-08-14"), no zone. */
 const dob = (d: string) => {
   const [y, m, day] = d.split('-').map(Number);
