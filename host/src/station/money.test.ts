@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { type Claim, HOUR, MIN, type StationType } from './day.ts';
-import type { HostPayout } from '@orbit/contract';
+import type { HostMoney, HostPayout } from '@orbit/contract';
 
 import { addsUp, askOf, balance, earnedDays, numbers, type Payout, payoutRow, planLine, priceOf, sampleHour, shortDay, signed, slotPayouts, split, type Terms, type VenueMoney, whereItIs } from './money.ts';
 
@@ -211,4 +211,14 @@ test("the Fee plan row: the venue's first priced kind, an hour of it, on the pla
   assert.equal(planLine('3+2', false, null).note, null);
   // The fee inside the venue's prices: it comes out of them, not from players on top.
   assert.deepEqual(planLine('3+2', true, pc), { label: '3% out of your prices, 2% from you', note: 'On a ₹162 hour you keep ₹154.13' });
+});
+
+test('B50: slot money a cancel’s charge holds back is “Held back”, not refunds; without heldPaise as before', () => {
+  const v = board({ earningsPaise: 1824000, paidOutPaise: 0, waitingPaise: 0, availablePaise: 1824000 - 190570 });
+  const late = { eventId: 'late', eventTitle: 'The Late Show', hostId: 'h', hostName: 'Respawn Zone', endsAt: null, opensAt: null, salesPaise: 3811400, commissionPaise: 0, includedPaise: 0, refundedPaise: 3811400, earningsPaise: -190570, paidOutPaise: 0, requestedPaise: 0, availablePaise: 0, chargePaise: 190570 };
+  const m: HostMoney = { plan: '3+2', feeIncluded: false, account: null, events: [late], readyPaise: null, venue: v, payouts: [], heldPaise: 190570, owesPaise: 0 };
+  const parts = whereItIs(v, [], tue, m);
+  assert.deepEqual(parts.map((p) => [p.label, p.note, p.paise]), [['Ready to ask', 'Slots that ended 3+ days ago', 1633430], ['Held back', 'For The Late Show’s cancel charge', 190570]]);
+  assert.equal(total(parts), 1824000);
+  assert.deepEqual(whereItIs(board(), paid, tue, { ...m, heldPaise: undefined }), whereItIs(board(), paid, tue));
 });

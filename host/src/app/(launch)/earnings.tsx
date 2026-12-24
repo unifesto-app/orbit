@@ -154,7 +154,7 @@ function MoneyTab({ host }: { host: Host }) {
               <>
                 <View style={s.ready}>
                   {ask.owes ? (
-                    <Text style={[s.big, s.amber]} accessibilityLabel={`You owe Orbit: ${rupees(ask.owes)}`}>
+                    <Text style={s.big} accessibilityLabel={`You owe Orbit: ${rupees(ask.owes)}`}>
                       {signed(-ask.owes)}
                     </Text>
                   ) : (
@@ -162,7 +162,7 @@ function MoneyTab({ host }: { host: Host }) {
                       {rupees(ask.ready)}
                     </Text>
                   )}
-                  <Text style={s.readyLine}>
+                  <Text style={[s.readyLine, !!ask.owes && s.amber]}>
                     <Figures>{ask.line}</Figures>
                   </Text>
                 </View>
@@ -191,7 +191,7 @@ function MoneyTab({ host }: { host: Host }) {
                       <View key={p.part} style={s.part}>
                         {p.paise > 0 ? <Swatch part={p.part} id={`key-${p.part}`} style={s.key} /> : <View style={[s.key, p.part === 'owes' && s.owesKey]} />}
                         <View style={s.grow}>
-                          <Text style={[s.partLabel, p.part === 'owes' && s.amber]}>{p.label}</Text>
+                          <Text style={s.partLabel}>{p.label}</Text>
                           {p.note && (
                             <Text style={s.note}>
                               <Figures>{p.note}</Figures>

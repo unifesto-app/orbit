@@ -209,7 +209,7 @@ test('B50 netted (MoneyNetted): ready covers it, ₹51,458 − ₹1,905.70 = ₹
   const m = money(punchline(false), { plan: '5+0', readyPaise: 4_955_230, heldPaise: 190_570, owesPaise: 0 });
   const parts = whereItIs(m, NOW);
   assert.deepEqual(parts.map((p) => [p.part, p.paise]), [['paid', 2_230_000], ['ready', 4_955_230], ['waiting', 13_148_000]]);
-  assert.equal(parts[1]!.note, '2 events, less ₹1,905.70 for The Late Show');
+  assert.equal(parts[1]!.note, 'Less ₹1,905.70 for The Late Show');
   assert.equal(sumParts(m), 20_333_230);
   const ask = askOf(m, NOW);
   assert.deepEqual([ask.owes, ask.line, ask.label], [undefined, 'Ready to ask · to HDFC Bank ••4821', 'Request ₹49,552.30']);
@@ -235,13 +235,11 @@ test('B50 a charged event below 0 after a payout: owed, the refunds past the pay
     ['owes', 'You owe Orbit', -5_000],
   ]);
   assert.equal(sumParts(m), earned(m));
-  // A Venue host: the charge came off its slot money (heldPaise), which isn't in these events.
+  // A Venue host, as API2 sends it: the hold took the due event's ₹1,000 first (its available 0, not in heldPaise), then
+  // ₹905.70 of slot money (heldPaise), which isn't in these events.
   const late = ev({ eventId: 'late', eventTitle: 'The Late Show', salesPaise: 3_811_400, refundedPaise: 3_811_400, earningsPaise: -190_570, chargePaise: 190_570 });
-  const v = money([late, sold(100_000, 0, '5+0', false, 0, 0, { eventId: 'y' })], { readyPaise: null, heldPaise: 190_570, owesPaise: 0 });
-  assert.deepEqual(whereItIs(v, NOW).map((p) => [p.part, p.paise, p.note]), [
-    ['waiting', 100_000, 'Each event’s, from 3 days after it ends'],
-    ['slot', -190_570, 'The Late Show’s cancel charge'],
-  ]);
+  const v = money([late, sold(100_000, 0, '5+0', false, 0, 0, { eventId: 'y', availablePaise: 0 })], { readyPaise: null, heldPaise: 90_570, owesPaise: 0 });
+  assert.deepEqual(whereItIs(v, NOW).map((p) => [p.part, p.paise, p.note]), [['slot', -90_570, 'The Late Show’s cancel charge']]);
   assert.equal(sumParts(v), earned(v));
 });
 
@@ -253,4 +251,35 @@ test('B50 fields absent or 0: Money reads exactly as before', () => {
   assert.deepEqual(addsUp(after), addsUp(before));
   assert.deepEqual(askOf(after, NOW), askOf(before, NOW));
   assert.equal(addsUp(before).rows.length, 4);
+});
+
+test('B50 two charged events: the notes name them as two, never “events’s”', () => {
+  const a = ev({ eventId: 'l1', eventTitle: 'The Late Show', salesPaise: 100_000, refundedPaise: 100_000, earningsPaise: -5_000, chargePaise: 5_000, cancelledAs: 'host' });
+  const b = ev({ eventId: 'l2', eventTitle: 'Open Mic', salesPaise: 60_000, refundedPaise: 60_000, earningsPaise: -3_000, chargePaise: 3_000, cancelledAs: 'orbit' });
+  const m = money([a, b], { readyPaise: 0, heldPaise: 0, owesPaise: 8_000 });
+  assert.deepEqual(whereItIs(m, NOW).map((p) => [p.part, p.paise, p.note]), [['owes', -8_000, '2 cancelled events’ charges']]);
+  assert.equal(sumParts(m), earned(m));
+  assert.deepEqual(addsUp(m).rows[4], { label: 'Cancel charge', note: '2 events cancelled, 1 by Orbit', paise: -8_000 });
+});
+
+test('B50 partly covered: ₹500 ready held, ₹200 still owed; Ready shows nothing, Request off, everything adds up', () => {
+  // Ready event ₹500, then a ₹700 charge: the API holds all ₹500 (its available 0, heldPaise 500) and the host owes ₹200.
+  const c = sold(50_000, 0, '5+0', false, 0, 0, { eventId: 'c', availablePaise: 0 });
+  const late = ev({ eventId: 'late', eventTitle: 'The Late Show', opensAt: OPENS_LATER, salesPaise: 1_400_000, refundedPaise: 1_400_000, earningsPaise: -70_000, chargePaise: 70_000, cancelledAs: 'host' });
+  const m = money([c, late], { plan: '5+0', readyPaise: 0, heldPaise: 50_000, owesPaise: 20_000 });
+  assert.deepEqual(whereItIs(m, NOW).map((p) => [p.part, p.paise]), [['owes', -20_000]]);
+  assert.equal(sumParts(m), -20_000);
+  assert.equal(earned(m), -20_000);
+  const sum = addsUp(m);
+  assert.equal(sum.rows.reduce((n, r) => n + r.paise, 0), sum.total);
+  const ask = askOf(m, NOW);
+  assert.deepEqual([ask.owes, ask.line, ask.label, ask.go], [20_000, 'You owe Orbit · comes off what opens next', 'Nothing to ask for yet', null]);
+});
+
+test('B50 the ready note has no count with a hold: one can swallow a whole ready event', () => {
+  // A ₹500 and B ₹10,000 ready, ₹700 charged: the API holds ₹500 of A and ₹200 of B; ₹9,800 to ask.
+  const late = ev({ eventId: 'late', eventTitle: 'The Late Show', salesPaise: 1_400_000, refundedPaise: 1_400_000, earningsPaise: -70_000, chargePaise: 70_000 });
+  const m = money([sold(50_000, 0, '5+0', false, 0, 0, { eventId: 'a', availablePaise: 0 }), sold(1_000_000, 0, '5+0', false, 0, 0, { eventId: 'b', availablePaise: 980_000 }), late], { readyPaise: 980_000, heldPaise: 70_000, owesPaise: 0 });
+  assert.deepEqual(whereItIs(m, NOW).map((p) => [p.part, p.paise, p.note]), [['ready', 980_000, 'Less ₹700 for The Late Show']]);
+  assert.equal(sumParts(m), earned(m));
 });

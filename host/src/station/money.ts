@@ -8,7 +8,7 @@
 // The rules both host apps share (rupees, the fee plans, the two-part split, the bank form) are in src/money.ts.
 import { feeTerms, type HostMoney, type HostPayout, type PayoutAccount } from '@orbit/contract';
 
-import { onPrice, type Plan, planName, rates, rupees, twoPart } from '../money.ts';
+import { chargeOf, onPrice, type Plan, planName, rates, rupees, twoPart } from '../money.ts';
 import { type Claim, dayLabel, HOUR, indiaMidnight, MIN, shortDay, type StationType } from './day.ts';
 
 const IST = 330 * MIN;
@@ -24,14 +24,17 @@ export { shortDay }; // in day.ts, so src/money.ts's payout sheet uses it withou
 export const slotPayouts = (payouts: readonly HostPayout[]) => payouts.filter((p) => !p.eventId);
 const PAYOUTS_MAX = 100; // GET /hosts/:id/money sends the last 100 payouts, so a full list may not be all of them
 
-export type Part = { part: 'paid' | 'asked' | 'ready' | 'waiting' | 'back'; label: string; note: string | null; paise: number };
+export type Part = { part: 'paid' | 'asked' | 'ready' | 'waiting' | 'back' | 'slot'; label: string; note: string | null; paise: number };
 /**
  * Where the venue's earnings are, the split card's parts in its order: in the bank (paid out), asked for and on its way,
  * ready to ask, and not open yet (slots not 3 days past their end, played or not; all open by `opensAt`). When refunds
  * came after an ask the API shows available as no less than 0, so what they took back is a part of its own. Parts at 0
  * are left out; the rest add up to the earnings. Only slot payouts count; with the API's last 100 the count is left out.
+ * B50: `m` (GET /hosts/:id/money): what a cancel's charge holds back from the slot money (heldPaise, already off its
+ * available) is still the slot money's earnings, so a part of its own, "Held back", not refunds; with none, as before.
+ * (An event's charge is in its event's earnings, Event Partner's; the slot earnings here never carry it.)
  */
-export function whereItIs(v: VenueMoney, payouts: readonly HostPayout[], now: number): Part[] {
+export function whereItIs(v: VenueMoney, payouts: readonly HostPayout[], now: number, m?: HostMoney): Part[] {
   const slots = slotPayouts(payouts);
   const paid = slots.filter((p) => p.status === 'paid').length;
   const asked = slots.find((p) => p.status === 'requested'); // the newest: the API lists them newest first
@@ -41,8 +44,13 @@ export function whereItIs(v: VenueMoney, payouts: readonly HostPayout[], now: nu
     { part: 'ready', label: 'Ready to ask', note: 'Slots that ended 3+ days ago', paise: v.availablePaise },
     { part: 'waiting', label: v.opensAt ? `Opens by ${dayLabel(Date.parse(v.opensAt))}` : 'Not open yet', note: 'Slots not yet 3 days past their end', paise: v.waitingPaise },
   ];
+  const held = m?.heldPaise ?? 0;
   const over = parts.reduce((s, p) => s + p.paise, 0) - v.earningsPaise;
-  return [...parts, { part: 'back' as const, label: 'Refunded since you asked', note: null, paise: -over }].filter((p) => p.paise !== 0);
+  return [
+    ...parts,
+    { part: 'slot' as const, label: 'Held back', note: m && held ? `For ${chargeOf(m)}` : null, paise: held },
+    { part: 'back' as const, label: 'Refunded since you asked', note: null, paise: -(over + held) },
+  ].filter((p) => p.paise !== 0);
 }
 
 /**

@@ -2,7 +2,7 @@
 // in whole paise. The rules both host apps share (rupees, the fee plans, the payout sheet) are in src/money.ts.
 import { feeTerms, type HostMoney, type HostPayout, type PayoutAccount } from '@orbit/contract';
 
-import { chargedFor, onPrice, type Plan, rates, rupees } from '../money.ts';
+import { chargedFor, chargeOf, onPrice, type Plan, rates, rupees } from '../money.ts';
 import { shortDay } from '../station/day.ts';
 
 const IST = 19_800_000; // +05:30, all year
@@ -74,7 +74,7 @@ export function whereItIs(m: HostMoney, now: number): Part[] {
       label: 'Ready to ask',
       note:
         !one && hold > 0
-          ? `${readyN ? `${events(readyN)}, ` : ''}less ${rupees(hold)} for ${chargedFor(m)}`
+          ? `Less ${rupees(hold)} for ${chargedFor(m)}` // no count: a hold can swallow a whole ready event
           : readyN
             ? `${events(readyN)} that ended 3+ days ago`
             : 'Events that ended 3+ days ago',
@@ -91,7 +91,7 @@ export function whereItIs(m: HostMoney, now: number): Part[] {
   const paid = floored.some((e) => e.paidOutPaise > 0);
   const open = floored.some((e) => e.requestedPaise > 0);
   const back = `Refunded after ${paid && open ? 'a payout or ask' : paid ? 'a payout' : 'an ask'}`;
-  const charge = `${chargedFor(m)}’s cancel charge`;
+  const charge = chargeOf(m);
   return [
     ...parts,
     { part: 'back' as const, label: back, note: null, paise: -(over - owes - slot) },

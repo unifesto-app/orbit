@@ -265,6 +265,11 @@ export function chargedFor(m: HostMoney) {
   const all = m.events.filter((e) => (e.chargePaise ?? 0) > 0 && e.earningsPaise < e.paidOutPaise + e.requestedPaise);
   return all.length > 1 ? `${all.length} cancelled events` : (all[0]?.eventTitle ?? 'a cancelled event');
 }
+/** chargedFor's charge, as a split part's note: "The Late Show’s cancel charge", or "2 cancelled events’ charges". */
+export const chargeOf = (m: HostMoney) => {
+  const name = chargedFor(m);
+  return /^\d+ cancelled events$/.test(name) ? `${name}’ charges` : `${name}’s cancel charge`;
+};
 
 /**
  * An ask that got no answer (status 0) may still have landed. `payouts`: GET /hosts/:id/money's, read again (null if that
