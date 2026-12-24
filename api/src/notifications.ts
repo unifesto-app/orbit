@@ -30,6 +30,20 @@ export const quietUntil = (t: number) => {
   return h >= 7 && h < 22 ? null : new Date(istDay(t) + 7 * HOUR + (h >= 22 ? DAY : 0));
 };
 
+// What a row and its push open in `app`. A host kind's Event Partner target names its host (data.hostId) and, for refund
+// and event, the event (data.eventId): host/src/notices.ts pushHref opens it only on a host the person is an Admin on.
+// In Play Partner or Crew a host kind opens nothing, bar Today (opensFor's). A missing id: nothing, never half a target.
+const LAUNCH: readonly unknown[] = ["refund", "event", "money", "host"];
+export function opensIn(app: InboxApp | null, kind: NoticeKind, data: Record<string, unknown> | null | undefined, opens: unknown) {
+  const def = KINDS[kind];
+  if (def.group !== "host" || !LAUNCH.includes(def.opens)) return opens;
+  const id = (v: unknown) => (typeof v === "string" && v ? v : null);
+  const host = id(data?.hostId), event = id(data?.eventId);
+  if (app !== "launch" || !host) return null;
+  if (def.opens === "refund" || def.opens === "event") return event ? { to: def.opens, host, event } : null;
+  return { to: def.opens, host };
+}
+
 // A switch's default: on, but new events near you only with a city set.
 const switchDefault = (key: SwitchKey, city: string | null) => (key === "push.near" ? !!city : true);
 // The person's settings with every key filled in from the defaults.
@@ -191,6 +205,12 @@ export function createNotifier({ db, now }: { db: Db; now: () => number }): Noti
     const dedupeKey = n.key ? `${n.kind}:${contact ?? userId}:${n.key}` : crypto.randomUUID(); // no key: no dedupe (D3)
     // A host's notice carries its host's kind, so a Venue's lands in Play Partner (inboxApp) in the item and the push.
     let data = n.data;
+    // An Event Partner target on an event names the event's host when the caller didn't (venueAccepted, venueDeclined).
+    const eventId = data?.eventId;
+    if ((def.opens === "event" || def.opens === "refund") && def.group === "host" && data?.hostId === undefined && typeof eventId === "string" && isUuid(eventId)) {
+      const [e] = await q.select({ hostId: events.hostId }).from(events).where(eq(events.id, eventId));
+      if (e) data = { ...data, hostId: e.hostId };
+    }
     const hostId = data?.hostId;
     if ((def.app === "launch" || def.app === "role") && typeof hostId === "string" && isUuid(hostId) && data?.hostKind === undefined) {
       const [h] = await q.select({ kind: hosts.kind }).from(hosts).where(eq(hosts.id, hostId));
@@ -220,7 +240,7 @@ export function createNotifier({ db, now }: { db: Db; now: () => number }): Noti
       const words = inboxFor(n.kind, payload, await wordingFor(q, n.kind, "inbox"));
       const [made] = await q
         .insert(inboxItems)
-        .values({ userId: person.id, app, kind: n.kind, type: def.type, fromName: words.fromName, text: words.text, opens: words.opens, dedupeKey, createdAt: at })
+        .values({ userId: person.id, app, kind: n.kind, type: def.type, fromName: words.fromName, text: words.text, opens: opensIn(app, n.kind, payload, words.opens), dedupeKey, createdAt: at })
         .onConflictDoNothing({ target: [inboxItems.userId, inboxItems.dedupeKey] })
         .returning({ id: inboxItems.id });
       inboxItemId = made?.id ?? null;
@@ -380,7 +400,8 @@ export async function runDeliveries({
       // The device behind the row's session, while that sign-in is live: sign-out, security sweeps and deletion keep
       // the device row, so this is what keeps a push off an ended session.
       const kind = d.kind as NoticeKind;
-      const [device] = KINDS[kind] && d.userId ? await liveDevices(db, d.userId, inboxApp(kind, d.payload) ?? "orbit", at, d.target) : [];
+      const app = KINDS[kind] ? inboxApp(kind, d.payload) : null;
+      const [device] = KINDS[kind] && d.userId ? await liveDevices(db, d.userId, app ?? "orbit", at, d.target) : [];
       const send = device && push?.[device.platform];
       let ended: boolean;
       if (!device) ended = await done({ status: "dropped", reason: "noDevice" });
@@ -389,7 +410,7 @@ export async function runDeliveries({
         try {
           const words = pushFor(kind, d.payload, await wordingFor(db, kind, "push", d));
           const badge = device.platform === "ios" ? await unread(db, d.userId!, device.app) : undefined;
-          const message = { title: words.title, body: words.body, data: { id: d.inboxItemId, opens: words.opens }, badge, collapseId: d.id };
+          const message = { title: words.title, body: words.body, data: { id: d.inboxItemId, opens: opensIn(app, kind, d.payload, words.opens) }, badge, collapseId: d.id };
           const providerId = await send(device, message);
           await done({ status: "sent", reason: null, sentAt: new Date(now()), providerId: providerId ?? null });
           ended = false;

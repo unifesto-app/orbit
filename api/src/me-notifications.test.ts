@@ -461,6 +461,25 @@ test("inbox: each row's picture is read from what it opens, and only while that 
   assert.deepEqual((await pictures()).slice(0, 3), [null, null, null]);
 });
 
+test("inbox: Event Partner's rows show the event or the host, but Money's keeps Orbit's orb", async () => {
+  const a = await join();
+  const { hostId, eventId } = await hostAndEvent(a);
+  await t.db.update(hosts).set({ status: "live", visibility: "public", logo: "https://x.test/logo.jpg" }).where(eq(hosts.id, hostId));
+  await t.db.update(events).set({ poster: "https://x.test/poster.jpg" }).where(eq(events.id, eventId));
+  const opens = [{ to: "refund", host: hostId, event: eventId }, { to: "host", host: hostId }, { to: "money", host: hostId }];
+  await t.db.insert(inboxItems).values(opens.map((o, i) => ({
+    userId: a.me.id, app: "launch" as const, kind: "payoutPaid", type: "account", fromName: "Orbit", text: `m${i}`, opens: o, dedupeKey: `ep-${i}`,
+    createdAt: new Date(t.now() - i * MIN),
+  })));
+  const r = await as(a)("GET", "/me/inbox?app=launch");
+  const name = (await t.db.select().from(hosts).where(eq(hosts.id, hostId)))[0]!.name;
+  assert.deepEqual(r.body.items.map((i: { opens: unknown; picture: unknown }) => [i.opens, i.picture]), [
+    [opens[0], { event: { id: eventId, title: "Open Mic", poster: "https://x.test/poster.jpg" } }],
+    [opens[1], { host: { id: hostId, name, logo: "https://x.test/logo.jpg" } }],
+    [opens[2], null],
+  ]);
+});
+
 const png = () => sharp({ create: { width: 900, height: 1200, channels: 3, background: "#1D372A" } }).png().toBuffer();
 const upload = async (a: A, path: string) => {
   const form = new FormData();
