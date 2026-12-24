@@ -10,8 +10,9 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { Facts } from '../../../../board';
 import { openPage } from '../../../../page';
-import { type Block, BUILT, type Fact, type Graph, type Hero, keyOf, type Page, pagesFor, TITLES } from '../../../../sections/model';
+import { type Block, BUILT, type Graph, type Hero, keyOf, type Page, pagesFor, TITLES } from '../../../../sections/model';
 import { api, useSession } from '../../../../session';
 
 
@@ -169,14 +170,7 @@ function BlockView({ block }: { block: Block }) {
       return (
         <>
           <Section title={block.heading} />
-          <View style={s.facts}>
-            {pairs(block.facts).map(([a, b]) => (
-              <View key={a.key} style={s.factRow}>
-                <FactView fact={a} />
-                {b ? <FactView fact={b} /> : <View style={s.fact} />}
-              </View>
-            ))}
-          </View>
+          <Facts facts={block.facts} />
         </>
       );
     case 'gauge':
@@ -247,20 +241,6 @@ function BlockView({ block }: { block: Block }) {
 // The platform split's colours, in the tally's order: Lilac (the accent), Iris, Indigo, then Stone.
 const SPLIT = [BANDS[2], BANDS[1], BANDS[0], stoneAt(0.24)];
 
-// Two to a row, so an odd one out keeps its column.
-const pairs = (facts: Fact[]) => facts.flatMap((f, i) => (i % 2 ? [] : [[f, facts[i + 1]] as const]));
-
-function FactView({ fact }: { fact: Fact }) {
-  return (
-    <View style={s.fact} accessible>
-      <Text style={s.factValue}>{fact.value}</Text>
-      <Text style={s.factWords}>
-        <Text style={s.factKey}>{fact.key}</Text> · <Figures>{fact.words}</Figures>
-      </Text>
-    </View>
-  );
-}
-
 /** A page: its name, its number when there is one, and a ›. It opens here once built, else on the web (routes.ts). */
 function PageLink({ page }: { page: Page }) {
   return (
@@ -299,12 +279,6 @@ const s = StyleSheet.create({
   graphTitle: { fontFamily: MEDIUM, fontSize: 16, lineHeight: 22, color: color.text },
   graphRight: { flexDirection: 'row', alignItems: 'center', gap: space.small },
   graphValue: { ...figures, fontSize: 16, lineHeight: 22, color: color.text },
-  facts: { marginHorizontal: layout.side, gap: layout.block },
-  factRow: { flexDirection: 'row', gap: 16 },
-  fact: { flex: 1, minWidth: 0 },
-  factValue: { ...figures, fontSize: 22, lineHeight: 28, color: color.text },
-  factWords: { marginTop: 4, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
-  factKey: { fontFamily: MEDIUM, color: color.text },
   gaugeNote: { marginTop: 16, marginHorizontal: layout.side },
   toggle: { padding: 3, borderWidth: 1, borderColor: color.border, borderRadius: 999, flexDirection: 'row' },
   range: { paddingVertical: 4, paddingHorizontal: 14, borderRadius: 999 },

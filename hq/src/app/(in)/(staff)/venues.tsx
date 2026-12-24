@@ -1,5 +1,5 @@
 // Venues (Venues3; Galaxy's /venues, GET /galaxy/venues, not logged): every Venue host, A to Z, with its state, area and
-// stations. The chips filter what's read, never read again; a tap opens the host. Rows are readonly.ts's.
+// stations. The chips filter what's read, never read again; a tap opens the host for holders of Hosts. Rows are readonly.ts's.
 import type { StaffVenue, StaffVenues } from '@orbit/contract';
 import { layout } from '@orbit/mobile/parts';
 import { useState } from 'react';
@@ -9,7 +9,8 @@ import { ReadPage } from '../../../board';
 import { Chips } from '../../../edit';
 import { Face, ListRow } from '../../../lines';
 import { openPage, Page } from '../../../page';
-import { ALL, venueChips, venueRow, venuesIn } from '../../../readonly';
+import { ALL, venueChips, venueOpens, venueRow, venuesIn } from '../../../readonly';
+import { useSession } from '../../../session';
 import { Empty } from '../../../states';
 
 export default function Venues() {
@@ -23,6 +24,7 @@ export default function Venues() {
 }
 
 function VenueList({ venues }: { venues: StaffVenue[] }) {
+  const staff = useSession()?.me.staff ?? null;
   const [picked, setPicked] = useState(ALL);
   const chips = venueChips(venues);
   const chip = chips.some((c) => c.key === picked) ? picked : ALL; // a state gone after a pull
@@ -36,7 +38,8 @@ function VenueList({ venues }: { venues: StaffVenue[] }) {
         <View style={s.list}>
           {shown.map((v) => {
             const r = venueRow(v);
-            return <ListRow key={v.host.id} lead={<Face initials={r.face} shape="host" />} title={r.title} sub={r.sub} tag={r.tag} onPress={() => openPage(`/hosts/${v.host.id}`)} />;
+            const href = venueOpens(v, staff);
+            return <ListRow key={v.host.id} lead={<Face initials={r.face} shape="host" />} title={r.title} sub={r.sub} tag={r.tag} onPress={href ? () => openPage(href) : undefined} />;
           })}
         </View>
       )}

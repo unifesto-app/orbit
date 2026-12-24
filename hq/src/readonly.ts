@@ -75,6 +75,9 @@ export function venueRow(v: StaffVenue) {
   };
 }
 
+/** A tap opens the host's page, for holders of Hosts. */
+export const venueOpens = (v: StaffVenue, staff: Staff | null) => (hasPage(staff, 'hosts') ? `/hosts/${v.host.id}` : null);
+
 export const ALL = 'all';
 
 /** All, then each state other than Live that some venue is in, with its count, in the badge's order. */
@@ -213,7 +216,7 @@ export function websitePage(t: SiteStats) {
       facts: [
         { key: 'Loads', ...rate(t.vitals.lcp, 2500, 4000, (ms) => `${(ms / 1000).toFixed(1)} s`) },
         { key: 'Responds', ...rate(t.vitals.inp, 200, 500, (ms) => `${Math.round(ms)} ms`) },
-        { key: 'Shifts', ...rate(t.vitals.cls, 0.1, 0.25, (v) => v.toFixed(2)) },
+        { key: 'Shifts', ...rate(t.vitals.cls, 0.1, 0.25, String) },
         ...(t.visitors ? [{ value: pct(phones, t.visitors), key: 'On phones', words: 'of visitors' }] : []),
       ],
     },

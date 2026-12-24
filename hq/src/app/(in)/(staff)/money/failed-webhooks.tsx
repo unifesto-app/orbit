@@ -25,7 +25,7 @@ export default function FailedWebhooks() {
                   <View key={w.id} style={s.it} accessible>
                     <View style={s.tx}>
                       <Text style={s.t}>{r.title}</Text>
-                      <Text style={s.mono} numberOfLines={1}>
+                      <Text style={s.mono} numberOfLines={4}>
                         {r.excerpt}
                       </Text>
                     </View>

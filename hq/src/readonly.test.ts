@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+process.env.TZ = 'America/Los_Angeles'; // India's time whatever the phone's zone
+
 import type { AnalyticsStats, GalaxySeat, SiteStats, Staff, StaffVenue } from '@orbit/contract';
 
-import { analyticsPage, cameBack, meters, minSec, pct, shortWhen, teamOpens, teamRow, venueChips, venueRow, venuesIn, venueState, websitePage, weekChange } from './readonly.ts';
+import { analyticsPage, cameBack, meters, minSec, pct, shortWhen, teamOpens, teamRow, venueChips, venueOpens, venueRow, venuesIn, venueState, websitePage, weekChange } from './readonly.ts';
 
 const NOW = Date.parse('2026-12-24T06:30:00Z'); // noon in India, Thu 24 Dec
 
@@ -28,6 +30,8 @@ test('team rows: Owner over the role, the event, the host’s state, since when'
   assert.equal(teamRow(seat({ status: 'suspended' }), NOW).sub, 'The Daily Grind · host suspended');
   assert.equal(teamRow(seat({ since: '2025-10-01T10:00:00Z' }), NOW).sub, 'The Daily Grind · since Oct 2025');
   assert.equal(teamRow(seat({ name: null }), NOW).title, 'No name yet');
+  // 00:30 on 1 Jan 2027 in India, still 31 Dec in UTC and on a phone in California.
+  assert.equal(teamRow(seat({ since: '2026-12-31T19:00:00Z' }), NOW).sub, 'The Daily Grind · since Jan 2027');
 });
 
 test('a team row opens the person for Users, else the host for Hosts, else nothing', () => {
@@ -36,6 +40,7 @@ test('a team row opens the person for Users, else the host for Hosts, else nothi
   assert.equal(teamOpens(seat(), staff(['teams', 'hosts'])), '/hosts/h1');
   assert.equal(teamOpens(seat(), staff(['teams'])), null);
 });
+
 
 const venue = (over: Partial<StaffVenue> = {}): StaffVenue => ({
   host: { id: 'h1', name: 'Smash Arena', city: 'Hyderabad', status: 'live', createdAt: '2026-11-01T00:00:00Z' },
@@ -183,12 +188,15 @@ test('website: median time, p75 vitals rated as Galaxy does, the share on phones
   const p = websitePage(site())!;
   assert.deepEqual(p.top.map((f) => f.value), ['18,240', '41,870', '642', '0:48']);
   assert.deepEqual(p.graphs.map((g) => [g.days.length, g.value]), [[14, '642']]);
+  assert.deepEqual(p.graphs[0]!.change, { now: 4200, last: 4200 });
+  const rising = websitePage(site({ days: Array.from({ length: 30 }, (_, i) => ({ day: day(i), visitors: i < 23 ? 100 : 110, views: 1 })) }))!;
+  assert.deepEqual(rising.graphs[0]!.change, { now: 770, last: 700 });
   const speed = p.blocks.find((b) => b.heading === 'Page speed')!;
   assert.ok('facts' in speed);
   assert.deepEqual(speed.facts, [
     { key: 'Loads', value: '1.9 s', words: 'good' },
     { key: 'Responds', value: '600 ms', words: 'poor' },
-    { key: 'Shifts', value: '0.20', words: 'needs work' },
+    { key: 'Shifts', value: '0.2', words: 'needs work' },
     { key: 'On phones', value: '78%', words: 'of visitors' },
   ]);
   const pages = p.blocks.find((b) => b.heading === 'Pages')!;
@@ -198,4 +206,13 @@ test('website: median time, p75 vitals rated as Galaxy does, the share on phones
   const noVitals = websitePage(site({ vitals: { lcp: null, inp: null, cls: null, ttfb: null, samples: 0 } }))!.blocks.find((b) => b.heading === 'Page speed')!;
   assert.ok('facts' in noVitals);
   assert.deepEqual(noVitals.facts[0], { key: 'Loads', value: '–', words: '' });
+  const cls = websitePage(site({ vitals: { lcp: null, inp: null, cls: 0.104, ttfb: null, samples: 1 } }))!.blocks.find((b) => b.heading === 'Page speed')!;
+  assert.ok('facts' in cls);
+  assert.deepEqual(cls.facts[2], { key: 'Shifts', value: '0.104', words: 'needs work' });
+});
+
+test('a venue row opens the host for holders of Hosts only', () => {
+  const staff = (pages: string[]) => ({ owner: false, pages }) as unknown as Staff;
+  assert.equal(venueOpens(venue(), staff(['venues', 'hosts'])), '/hosts/h1');
+  assert.equal(venueOpens(venue(), staff(['venues'])), null);
 });
