@@ -41,8 +41,9 @@ export const saveSettings = (db: Db, u: { id: string; city: string | null }, b: 
 
 // Each row's picture, from what it opens (rows don't store one): an event that still opens (as GET /public/events/:slug)
 // shows its poster, or its host without one; a host or venue (a venue's id is its host's) shows while public and live.
-// Anything else, or gone, is null: the orb.
-async function picturesOf(db: Db, opens: unknown[]): Promise<InboxPicture[]> {
+// Anything else, or gone, is null: the orb. Money (payouts, bank, fees) is from Orbit: the orb, never the host's logo.
+async function picturesOf(db: Db, all: unknown[]): Promise<InboxPicture[]> {
+  const opens = all.map((o) => ((o as Record<string, unknown> | null)?.to === "money" ? null : o));
   const ids = (key: "event" | "host" | "venue") =>
     opens.flatMap((o) => {
       const id = (o as Record<string, unknown> | null)?.[key];
@@ -64,6 +65,7 @@ async function picturesOf(db: Db, opens: unknown[]): Promise<InboxPicture[]> {
     const r = (o ?? {}) as Record<string, unknown>;
     const e = evs.find((x) => x.id === r.event);
     if (e) return e.poster ? { event: { id: e.id, title: e.title, poster: e.poster } } : e.hvis === "public" ? { host: { id: e.hid, name: e.hname, logo: e.hlogo } } : null;
+    if (r.event !== undefined) return null; // an event that no longer opens: the orb, not its host (Event Partner's carry both)
     const h = hs.find((x) => x.id === (r.host ?? r.venue));
     return h ? { host: h } : null;
   });

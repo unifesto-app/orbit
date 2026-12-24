@@ -5,10 +5,10 @@ import { and, eq, sql } from "drizzle-orm";
 import { KINDS, type NoticeKind } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { NotSent } from "./auth/senders.ts";
-import { deliveries, hosts, inboxItems, pushDevices, sessions, staffGrants, users } from "./db/schema.ts";
+import { deliveries, events, hosts, inboxItems, pushDevices, sessions, staffGrants, users } from "./db/schema.ts";
 import type { Notice } from "./http.ts";
 import { emailFor, inboxFor, opensFor, pushFor } from "./notification-emails.ts";
-import { checkProviders, pruneNotifications } from "./notifications.ts";
+import { checkProviders, opensIn, pruneNotifications } from "./notifications.ts";
 import type { Device, Push, PushMessage } from "./push.ts";
 import { holdersOf, tell, tellQueue } from "./roles/access.ts";
 import { testApp } from "./testkit.ts";
@@ -599,12 +599,50 @@ test("inbox rows open the app's screen with the id from the data, or nothing wit
   // Every target names one the app knows. Another app's inbox only gets the account targets (security, help, refunds,
   // request), never a people-app screen (an email-only kind has no inbox at all).
   const account = ["security", "help", "refunds", "request"];
-  const known = [...account, "ticket", "refund", "event", "room", "slot", "host", "today"];
+  // Event Partner's host kinds name its screens (opensIn fills them).
+  const known = [...account, "ticket", "refund", "event", "room", "slot", "host", "today", "money"];
+  const launch = ["refund", "event", "money", "host"];
   for (const [kind, def] of Object.entries(KINDS))
     if (def.opens)
-      assert.ok(known.includes(def.opens) && (def.app === "orbit" || !def.inbox || account.includes(def.opens) || (def.app === "station" && def.opens === "today")), kind);
+      assert.ok(
+        known.includes(def.opens) &&
+          (def.app === "orbit" || !def.inbox || account.includes(def.opens) || (def.app === "station" && def.opens === "today") ||
+            (def.group === "host" && (def.app === "launch" || def.app === "role") && launch.includes(def.opens))),
+        kind,
+      );
   assert.deepEqual(opensFor("slotBooked", { hostId: "h" }), { to: "today", host: "h" }); // Play Partner opens Today, on that venue
   assert.deepEqual(opensFor("slotCancelled"), { to: "today" });
+});
+
+// Event Partner's targets (host/src/notices.ts pushHref): each host kind's shape, and nothing without its ids.
+const EP: Record<string, string> = {
+  refundRequested: "refund",
+  eventSummary: "event", eventTakenDown: "event", seriesDateKept: "event", seriesDatesAdded: "event", loveSummary: "event", loveRemoved: "event",
+  venueAccepted: "event", venueDeclined: "event",
+  payoutPaid: "money", payoutCancelled: "money", bankChecked: "money", bankChanged: "money", disputeHold: "money", feeChange: "money",
+  teamAccepted: "host", teamRoleStarted: "host", teamLeft: "host", hostStatus: "host", hostVerified: "host", hostUnverified: "host",
+  hostSuspended: "host", hostLifted: "host", hostParentSet: "host", ownerChange: "host",
+};
+
+test("Event Partner: host kinds open the refund sheet, the event, Money or Host, on their host; nothing without the ids", () => {
+  const h = "h1", e = "e1";
+  for (const [kind, to] of Object.entries(EP)) {
+    assert.equal(KINDS[kind as NoticeKind].opens, to, kind);
+    const want = to === "refund" || to === "event" ? { to, host: h, event: e } : { to, host: h };
+    assert.deepEqual(opensIn("launch", kind as NoticeKind, { hostId: h, eventId: e }, "x"), want, kind);
+    assert.equal(opensIn("launch", kind as NoticeKind, { eventId: e }, "x"), null, kind); // no host
+    assert.equal(opensIn("launch", kind as NoticeKind, { hostId: 7, eventId: e }, "x"), null, kind);
+    if (to === "refund" || to === "event") assert.equal(opensIn("launch", kind as NoticeKind, { hostId: h }, "x"), null, kind); // no event
+    // Play Partner and Crew keep what they had: nothing.
+    for (const app of ["station", "crew"] as const) assert.equal(opensIn(app, kind as NoticeKind, { hostId: h, eventId: e }, "x"), null, kind);
+  }
+  // The rest of the host kinds still open nothing anywhere; no other kind's target changes.
+  for (const kind of ["teamRemoved", "linkAsked", "linkAnswered", "linkRemoved", "venueAsked", "judgeReady", "judgeDue"] as const) assert.equal(KINDS[kind].opens, null, kind);
+  assert.deepEqual(opensIn("station", "slotBooked", { hostId: h }, opensFor("slotBooked", { hostId: h })), { to: "today", host: h });
+  assert.deepEqual(opensIn("orbit", "teamInvite", { hostId: h }, opensFor("teamInvite", { hostId: h })), { to: "host", host: h }); // people app
+  assert.deepEqual(opensIn("orbit", "refundSent", { eventId: e }, opensFor("refundSent", { eventId: e })), { to: "refund", event: e });
+  assert.deepEqual(opensIn("launch", "eventRequestAnswered", {}, opensFor("eventRequestAnswered", {})), { to: "request" });
+  assert.equal(opensIn("hq", "staffRiskyAction", { hostId: h }, null), null);
 });
 
 // ---- Push (PR 4): the worker with a fake sender, the email fallback and the provider check.
@@ -641,6 +679,57 @@ test("push: a live device gets title, body and {id, opens}, and the row keeps th
   const after = await row(r0!.id);
   assert.deepEqual([after.status, after.providerId], ["sent", "pid-1"]);
   assert.ok(after.sentAt);
+});
+
+test("Event Partner: the inbox row and the push carry the same target; Play Partner and Crew get nothing", async () => {
+  // One person per app, each with a live device there; quiet hours off so the Normal kinds push now.
+  const person = async (app: "launch" | "station" | "crew") => {
+    const a = await join();
+    assert.equal((await t.call("PUT", "/me/notification-settings", { quiet: false }, a.access)).status, 200);
+    const [s] = await t.db.select().from(sessions).where(eq(sessions.userId, a.me.id));
+    await t.db.insert(pushDevices).values({ userId: a.me.id, sessionId: s!.id, app, platform: "ios", env: "sandbox", token: `${app}-${++n}`, seenAt: new Date(t.now()) });
+    return a;
+  };
+  const a = await person("launch"), b = await person("station"), c = await person("crew");
+  const hostOf = async (kind: "venue" | "comedy-group") =>
+    (await t.db.insert(hosts).values({ name: "H", slug: `h-${randomBytes(6).toString("hex")}`, kind, city: "Hyderabad", ownerId: a.me.id, createdBy: a.me.id }).returning({ id: hosts.id }))[0]!.id;
+  const hostId = await hostOf("comedy-group"), venueId = await hostOf("venue");
+  const [ev] = await t.db
+    .insert(events)
+    .values({ hostId, slug: `e-${randomBytes(6).toString("hex")}`, title: "Open Mic", status: "published", startsAt: new Date(t.now() + DAY), endsAt: new Date(t.now() + DAY + 3_600_000), createdBy: a.me.id })
+    .returning();
+  const eventId = ev!.id;
+  const to = (u: A) => ({ userId: u.me.id });
+  await t.notify({ to: to(a), kind: "refundRequested", data: { hostId, eventId, title: "Open Mic", amountPaise: 500, until: null } });
+  await t.notify({ to: to(a), kind: "payoutPaid", data: { hostId, amountPaise: 100, utr: "U1" } });
+  await t.notify({ to: to(a), kind: "teamLeft", data: { hostId, hostName: "H", name: "Asha" } });
+  // No hostId from the caller: the event's host.
+  await t.notify({ to: to(a), kind: "venueAccepted", data: { eventId, venueName: "Arena", title: "Open Mic", start: "s", end: "e" } });
+  // An event kind without its event: nothing, never half a target.
+  await t.notify({ to: to(a), kind: "eventSummary", data: { hostId } });
+  // A Venue's money lands in Play Partner, a Crew role in Crew: both open nothing, as before; Today is unchanged.
+  await t.notify({ to: to(b), kind: "payoutPaid", data: { hostId: venueId, amountPaise: 100, utr: "U2" } });
+  await t.notify({ to: to(b), kind: "slotBooked", data: { hostId: venueId, hostName: "H", station: "Court", start: "s", count: 1 } });
+  await t.notify({ to: to(c), kind: "teamRoleStarted", data: { hostId, hostName: "H", eventId, role: "crew" } });
+  const { push, got } = fakePush();
+  await t.deliver(push);
+  const want: [A, NoticeKind, string, unknown][] = [
+    [a, "refundRequested", "launch", { to: "refund", host: hostId, event: eventId }],
+    [a, "payoutPaid", "launch", { to: "money", host: hostId }],
+    [a, "teamLeft", "launch", { to: "host", host: hostId }],
+    [a, "venueAccepted", "launch", { to: "event", host: hostId, event: eventId }],
+    [a, "eventSummary", "launch", null],
+    [b, "payoutPaid", "station", null],
+    [b, "slotBooked", "station", { to: "today", host: venueId }],
+    [c, "teamRoleStarted", "crew", null],
+  ];
+  for (const [u, kind, app, opens] of want) {
+    const item = (await inbox(u.me.id)).find((i) => i.kind === kind)!;
+    assert.deepEqual([item.app, item.opens], [app, opens], `${kind} row`);
+    const sent = got.filter((g) => g.m.data.id === item.id);
+    assert.equal(sent.length, 1, `${kind} push`);
+    assert.deepEqual([sent[0]!.d.app, sent[0]!.m.data.opens], [app, opens], `${kind} push`);
+  }
 });
 
 test("push: a signed-out session is dropped as noDevice and nothing is sent", async () => {

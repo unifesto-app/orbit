@@ -44,14 +44,15 @@ export type KindDef = {
   app: InboxApp | "role" | null;
   type: InboxType;
   // The screen it opens in the people app (app/src/inbox.ts Opens); the API fills the id from the data (eventId,
-  // venueId, hostId) and leaves it null when that id is missing. Host-app kinds open nothing yet: those apps' inboxes
-  // have their own screens, which come with them.
+  // venueId, hostId) and leaves it null when that id is missing. Host-app kinds name Event Partner's screens (refund,
+  // event, money, host: host/src/notices.ts pushHref), filled with the host and the event (api/src/notifications.ts
+  // opensIn) in Event Partner only; in Play Partner or Crew they open nothing, bar Play Partner's Today.
   opens: Target | null;
   vars: readonly string[]; // the data keys the wording may use
   switch: PushSwitch | null; // the person's switch that governs it; null for Must kinds
 };
 
-export type Target = "security" | "help" | "refunds" | "request" | "ticket" | "refund" | "event" | "room" | "slot" | "host" | "today"; // today: Play Partner's Today
+export type Target = "security" | "help" | "refunds" | "request" | "ticket" | "refund" | "event" | "room" | "slot" | "host" | "today" | "money"; // today: Play Partner's Today; money: Event Partner's Money
 
 // Where a kind opens when the catalog doesn't say: a booking its ticket (a refund its refund), an event you hold a
 // ticket for the ticket (inRoom its room, Thanks the event page, for Loved it), a followed host's or nearby event its
@@ -185,40 +186,40 @@ export const KINDS = {
   orbitNotice: k("following", "must", "PIE", "orbit", "announcement"),
 
   // Host apps
-  teamAccepted: host("must", "PIE", "launch", ["name", "role"]),
-  teamRoleStarted: host("normal", "PIE", "role", ["hostName", "role"]),
+  teamAccepted: host("must", "PIE", "launch", ["name", "role"], "host"),
+  teamRoleStarted: host("normal", "PIE", "role", ["hostName", "role"], "host"),
   teamRemoved: host("normal", "PIE", "role", HOST),
-  teamLeft: host("normal", "PIE", "launch", ["hostName", "name"]),
-  hostStatus: host("must", "PIE", "launch", ["hostName", "status"]),
+  teamLeft: host("normal", "PIE", "launch", ["hostName", "name"], "host"),
+  hostStatus: host("must", "PIE", "launch", ["hostName", "status"], "host"),
   // Not in the plan's tables, which fold them into hostStatus; the code calls them (default D1).
-  hostVerified: host("must", "PIE", "launch", HOST),
-  hostUnverified: host("must", "PIE", "launch", ["hostName", "reason"]),
-  hostSuspended: host("must", "PIE", "launch", ["hostName", "reason"]),
-  hostLifted: host("must", "PIE", "launch", HOST),
-  hostParentSet: host("must", "PIE", "launch", ["hostName", "parentName"]),
-  refundRequested: host("normal", "PIE"),
-  payoutPaid: host("must", "PIE"),
-  payoutCancelled: host("must", "PIE"),
-  bankChecked: host("must", "PIE"),
-  bankChanged: host("must", "PIE"),
-  disputeHold: host("must", "PIE"),
-  feeChange: host("must", "PIE"),
-  eventTakenDown: host("must", "PIE"),
-  ownerChange: host("must", "PIE"),
-  seriesDateKept: host("normal", "PIE"),
-  seriesDatesAdded: host("normal", "PIE"),
-  eventSummary: host("normal", "PIE"),
+  hostVerified: host("must", "PIE", "launch", HOST, "host"),
+  hostUnverified: host("must", "PIE", "launch", ["hostName", "reason"], "host"),
+  hostSuspended: host("must", "PIE", "launch", ["hostName", "reason"], "host"),
+  hostLifted: host("must", "PIE", "launch", HOST, "host"),
+  hostParentSet: host("must", "PIE", "launch", ["hostName", "parentName"], "host"),
+  refundRequested: host("normal", "PIE", "launch", [], "refund"),
+  payoutPaid: host("must", "PIE", "launch", [], "money"),
+  payoutCancelled: host("must", "PIE", "launch", [], "money"),
+  bankChecked: host("must", "PIE", "launch", [], "money"),
+  bankChanged: host("must", "PIE", "launch", [], "money"),
+  disputeHold: host("must", "PIE", "launch", [], "money"),
+  feeChange: host("must", "PIE", "launch", [], "money"),
+  eventTakenDown: host("must", "PIE", "launch", [], "event"),
+  ownerChange: host("must", "PIE", "launch", [], "host"),
+  seriesDateKept: host("normal", "PIE", "launch", [], "event"),
+  seriesDatesAdded: host("normal", "PIE", "launch", [], "event"),
+  eventSummary: host("normal", "PIE", "launch", [], "event"),
   linkAsked: host("normal", "PIE"),
   linkAnswered: host("normal", "PIE"),
   linkRemoved: host("normal", "PIE"),
-  loveSummary: host("normal", "PIE"),
-  loveRemoved: host("normal", "PIE"),
+  loveSummary: host("normal", "PIE", "launch", [], "event"),
+  loveRemoved: host("normal", "PIE", "launch", [], "event"),
   slotBooked: host("normal", "PI", "station", ["hostName", "station", "start", "count"], "today"),
   slotCancelled: host("normal", "PI", "station", ["hostName", "station", "start", "count"], "today"),
   // An event at an Orbit venue (B51): the ask to the venue's Admins in Play Partner; the answer to the event host's Admins.
   venueAsked: host("normal", "PIE", "station", ["hostName", "venueName", "title", "start", "end"]),
-  venueAccepted: host("normal", "PIE", "launch", ["venueName", "eventId", "title", "start", "end"]),
-  venueDeclined: host("normal", "PIE", "launch", ["venueName", "eventId", "title", "start", "end", "reason"]),
+  venueAccepted: host("normal", "PIE", "launch", ["venueName", "eventId", "title", "start", "end"], "event"),
+  venueDeclined: host("normal", "PIE", "launch", ["venueName", "eventId", "title", "start", "end", "reason"], "event"),
   judgeReady: host("normal", "E", null),
   judgeDue: host("normal", "E", null),
 
