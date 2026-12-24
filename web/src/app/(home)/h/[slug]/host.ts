@@ -16,11 +16,18 @@ const get = async (path: string) => {
   return fetch(`${API_URL}${path}`, { signal: AbortSignal.timeout(3000) }).catch(() => null);
 };
 
+/** The host by any slug it has had, "missing" for a private or unknown link, or null when the API can't be read. Also
+ * the share image's (share/[...path]/route.ts), which answers those its own way. */
+export async function readHost(slug: string): Promise<PublicHost | "missing" | null> {
+  if (!HostSlug.safeParse(slug).success) return "missing";
+  const res = await get(`/public/hosts/${slug}`);
+  if (res?.status === 404) return "missing";
+  return res?.ok ? await res.json().catch(() => null) : null;
+}
+
 export const host = cache(async (slug: string): Promise<Host | null> => {
-  if (!HostSlug.safeParse(slug).success) notFound();
-  const [res, evRes] = await Promise.all([get(`/public/hosts/${slug}`), get(`/public/hosts/${slug}/events`)]);
-  if (res?.status === 404) notFound();
-  const h: PublicHost | null = res?.ok ? await res.json().catch(() => null) : null;
+  const [h, evRes] = await Promise.all([readHost(slug), HostSlug.safeParse(slug).success ? get(`/public/hosts/${slug}/events`) : null]);
+  if (h === "missing") notFound();
   if (!h) return null;
   // ponytail: inside the page's Suspense this streams as a client-side redirect, not a 308; a 308 needs proxy.ts.
   if (h.slug !== slug) permanentRedirect(`/h/${h.slug}`);

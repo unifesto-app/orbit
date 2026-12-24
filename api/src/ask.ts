@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { and, asc, desc, eq, gt, gte, lt, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { type AskAdmin, type AskReply, AskRequest, AskSwitch, type AskStatus, AssistantRequest, type AssistantReply, type DashboardStats, featuresOf, navFor, readContent, type Staff, STAFF_FEATURES, STAFF_PAGES } from "@orbit/contract";
+import { type AskAdmin, type AskReply, AskRequest, AskSwitch, type AskStatus, AssistantRequest, type AssistantReply, type DashboardStats, featuresOf, navFor, readContent, ROLE_PAGES, type Staff, STAFF_FEATURES, STAFF_PAGES } from "@orbit/contract";
 import { dashboardSample } from "./auth/review-demo.ts";
 import type { Deps } from "./auth/routes.ts";
 import { dashboardOf } from "./dashboard.ts";
@@ -291,7 +291,7 @@ export function askRoutes({ db, secret, ask, now = Date.now, store }: Deps) {
     signedIn(db, secret, now),
     async (c, next) => {
       if (c.var.user.review !== "hq") return next();
-      return assistant(c, async (at) => dashboardSample(at), { owner: false, pages: [...STAFF_PAGES], features: [...STAFF_FEATURES], confirmed: true, demo: true });
+      return assistant(c, async (at) => dashboardSample(at), { owner: false, pages: [...ROLE_PAGES], features: [...STAFF_FEATURES], confirmed: true, demo: true });
     },
     requirePage(db, now, ...STAFF_PAGES),
     async (c) => {

@@ -213,6 +213,13 @@ test('fewer stations or shorter hours are refused while bookings stand in the wa
   assert.deepEqual(outside(late, day, [11, 25], now).map((c) => c.id), ['n']);
 });
 
+test('a hold that ended at 5 PM doesn’t stop closing at 6 PM', () => {
+  const held: Claim[] = [{ id: 'h', type: 'pc', kind: 'booking', count: 12, start: at(19), end: at(20), held: true, holdEnds: at(17) }];
+  assert.deepEqual(outside(held, day, [11, 18], at(16, 59)).map((c) => c.id), ['h']); // still held: in the way
+  assert.deepEqual(outside(held, day, [11, 18], at(17)), []); // the API ignores a lapsed hold
+  assert.deepEqual(stranded(held, pc, 1, at(17)), []);
+});
+
 test('Today’s numbers: free now per kind, then open till', () => {
   const now = at(18, 40);
   const claims: Claim[] = [
