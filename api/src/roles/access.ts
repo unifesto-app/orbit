@@ -57,9 +57,17 @@ export async function rolesOf(db: Db, u: User, now: number): Promise<Roles> {
         or(sql`not ${ownerOnlySql}`, eq(hosts.ownerId, u.id)),
       ),
     )
-    // Event seats soonest first (by end, so one on now leads; no date yet after dated ones), cancelled events after live
-    // ones; the id settles a tie. The app lands a lead or Crew on the first. Seats on a host (no event) come after.
-    .orderBy(sql`${events.status} = 'cancelled'`, sql`${events.endsAt} nulls last`, events.id);
+    // Seats on a host (Admin, Desk) first, as they were taken. Then event seats, soonest first: events not yet over by their
+    // start, so the one on now leads (a festival before the gig inside it, the late show before the early one whose door is
+    // still open); then those over, door still open; then those with no date yet; cancelled last. The app (EVENT13) lands a
+    // lead or Crew on the first.
+    .orderBy(
+      sql`case when ${teamRoles.eventId} is null then 0 when ${events.status} = 'cancelled' then 4 when ${events.endsAt} is null then 3 when ${events.endsAt} < ${new Date(now).toISOString()}::timestamptz then 2 else 1 end`,
+      sql`${events.startsAt} nulls last`,
+      events.endsAt,
+      events.id,
+      teamRoles.startedAt,
+    );
   // One team per host: its seat on the host (Admin, Desk) and its seats on the host's events, so each app knows where to
   // send the person (a lead to their event, Crew to its door). Both keep the seats' order: eventRoles' keys are uuids, which
   // objects, JSON and the contract's record keep in insertion order.
