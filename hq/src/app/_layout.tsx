@@ -7,9 +7,11 @@ import { Stack, router, useFocusEffect, useNavigationContainerRef } from 'expo-r
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, BackHandler, Keyboard, StyleSheet, Text, View } from 'react-native';
+import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import { AccessibilityInfo, AppState, BackHandler, Keyboard, Platform, StyleSheet, Text, View } from 'react-native';
 
-import { mustUnlock } from '../lock';
+import { mustUnlock, shut } from '../lock';
+import { SheetsHidden } from '../sheet';
 import { PushHost } from '../push';
 import { refreshMe, signOut, useSession } from '../session';
 import { Cover, Splash } from '../splash';
@@ -55,10 +57,14 @@ export default function Layout() {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       setCovered(state !== 'active');
+      shut.away = state !== 'active'; // now, not at the next render: a download can land in between
       if (state === 'background') away.current = { wall: Date.now(), mono: performance.now() };
       else if (state === 'active' && away.current !== null) {
         if (relocks()) {
           Keyboard.dismiss(); // a field left focused under the lock takes no typing
+          shut.locked = true;
+          // Android's date and time dialogs are native windows above the lock. Here, once active: dismiss throws when stopped.
+          if (Platform.OS === 'android') for (const m of ['date', 'time'] as const) void DateTimePickerAndroid.dismiss(m).catch(() => {});
           setLocked(true);
           // Delete account sits above the lock, so a relock leaves it: the lock is what comes back, and a request it left
           // mid-way never goes on (delete.tsx's `live`). The focused route, all the way down (the root state starts with
@@ -74,13 +80,17 @@ export default function Layout() {
     });
     return () => sub.remove();
   }, [nav, relocks]);
+  useEffect(() => {
+    shut.locked = locked;
+  }, [locked]);
   const ready = loaded || !!error;
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});
   }, [ready]);
   if (!ready) return null;
   return (
-    <>
+    // Sheets are Modals, native windows above everything here: locked or out of front, they hide (sheet.tsx).
+    <SheetsHidden.Provider value={locked || covered}>
       <StatusBar style="light" />
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.ground } }}
@@ -121,7 +131,7 @@ export default function Layout() {
       <PushHost ready={signedIn && !locked} relocks={relocks} />
       <Splash />
       {covered && <Cover />}
-    </>
+    </SheetsHidden.Provider>
   );
 }
 

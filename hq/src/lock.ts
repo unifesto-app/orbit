@@ -8,4 +8,9 @@ export const LOCK_AFTER_MS = 60_000;
 // stand still while the phone sleeps (and then the phone's own lock has covered it). So the longer of the two counts,
 // and a wall clock that went backwards locks.
 export type Away = { wall: number; mono: number } | null;
+/** Locked or out of front, set by _layout.tsx: nothing new goes up over the lock while it's true (files.ts's share).
+ * Two fields, each written both ways by its own source, so a quick away-and-back can't leave it stuck. */
+export const shut = { locked: true, away: false };
+export const isShut = () => shut.locked || shut.away;
+
 export const mustUnlock = (away: Away) => away === null || away.wall < 0 || Math.max(away.wall, away.mono) >= LOCK_AFTER_MS;
