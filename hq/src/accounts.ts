@@ -79,6 +79,10 @@ export function checkAfter(r: { ok: true } | { ok: false; error: ApiError }): 'd
   return r.error.error === 'changed' || r.error.error === 'notFound' ? 'reread' : 'stay';
 }
 
+/** The open sheet's account was replaced since it was opened (a read swapped its details): it says so, as the next
+ * Verify or Reject acts on the new details. */
+export const swapped = (firstSeen: string, a: Pick<StaffPayoutAccount, 'updatedAt'>) => a.updatedAt !== firstSeen;
+
 /** The row once checked here, as the API leaves it (updatedAt untouched; the reason kept only on a reject). */
 export const checked = (a: StaffPayoutAccount, verdict: Verdict, reason: string, by: string | null, at: string): StaffPayoutAccount => ({
   ...a,
@@ -122,5 +126,18 @@ export function feesWrite(hostId: string, f: Fees, reason: string) {
   return { method: 'PUT' as const, path: `/galaxy/money/fees/${hostId}`, body: { plan: f.plan, feeIncluded: f.feeIncluded, reason } };
 }
 
-/** A row as shown: the plan set here since the list was read wins, until a pull reads the truth. */
-export const withSet = <H extends { id: string } & Fees>(h: H, set: Readonly<Record<string, Fees>>): H => (set[h.id] ? { ...h, ...set[h.id] } : h);
+/** A plan set here: `from`, the host's row as the list read it then; `to`, what was set. */
+export type FeesSet = { from: Fees; to: Fees };
+
+/** The FeesSet a save leaves, `from` taken from the raw row (never the shown one). */
+export const feesSet = (raw: Fees, to: Fees): FeesSet => ({ from: { plan: raw.plan, feeIncluded: raw.feeIncluded }, to });
+
+/** A row as shown: the plan set here wins only while the row read still equals what it was set from, so a read that
+ * has the change (or anyone's newer one) ends it by itself, and a list shown again without a read keeps it. */
+export function withSet<H extends { id: string } & Fees>(h: H, set: Readonly<Record<string, FeesSet>>): H {
+  const x = set[h.id];
+  return x && x.from.plan === h.plan && x.from.feeIncluded === h.feeIncluded ? { ...h, ...x.to } : h;
+}
+
+/** Change plan is ready only once the plan or where the buyer fee sits differs from the host's (shown) values. */
+export const planChanged = (shown: Fees, f: Fees) => f.plan !== shown.plan || f.feeIncluded !== shown.feeIncluded;

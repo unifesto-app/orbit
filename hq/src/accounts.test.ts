@@ -13,11 +13,14 @@ import {
   checkWrite,
   feesPath,
   feesRow,
+  feesSet,
   feesWrite,
   masked,
+  planChanged,
   planMeaning,
   PLANS,
   planTag,
+  swapped,
   verdicts,
   withSet,
 } from './accounts.ts';
@@ -33,6 +36,7 @@ const err = (error: string) => ({ ok: false as const, error: { error, message: '
 
 test('the full number shows only in the sheet: the row masks it, the sheet has it whole', () => {
   assert.equal(masked(NUMBER), '••••5678');
+  assert.equal(masked(null), '••••');
   const row = accountRow(bank, Date.parse('2026-12-23T08:00:00Z'));
   assert.ok(!JSON.stringify(row).includes(NUMBER));
   assert.ok(!JSON.stringify(row).includes('HDFC0001234'));
@@ -99,6 +103,7 @@ test('fees: only the contract plans, each with its real rates', () => {
   assert.equal(planMeaning('3+2', false), '3% on top, 2% from the host');
   assert.equal(planMeaning('3+2', true), '3% in the price, 2% from the host');
   assert.equal(planMeaning('5+0', false), '5% on top, nothing from the host');
+  assert.equal(planMeaning('5+0', true), '5% in the price, nothing from the host');
 });
 
 test('fees: the path, the row and the body exactly as Galaxy', () => {
@@ -113,6 +118,32 @@ test('fees: the path, the row and the body exactly as Galaxy', () => {
     body: { plan: '5+0', feeIncluded: true, reason: 'Asked by host' },
   });
   assert.equal(feesWrite('nope', { plan: '5+0', feeIncluded: true }, 'abc'), null);
-  assert.deepEqual(withSet(h, { [ID]: { plan: '5+0', feeIncluded: true } }), { ...h, plan: '5+0', feeIncluded: true });
   assert.equal(withSet(h, {}), h);
+});
+
+test('fees: a plan set here holds while the row read is what it was set from, and ends by itself', () => {
+  const raw = { id: ID, name: 'The Daily Grind', plan: '3+2' as const, feeIncluded: false };
+  const set = { [ID]: feesSet(raw, { plan: '5+0', feeIncluded: false }) };
+  const shown = withSet(raw, set);
+  assert.deepEqual(shown, { ...raw, plan: '5+0' });
+  // Search, then clear: PagedList shows the unsearched list again with no read, the same raw row. The change holds, so
+  // flipping only the buyer fee sends 5+0, never the old 3+2.
+  assert.deepEqual(withSet(raw, set), shown);
+  // A read that has the change, or anyone's newer one, is the truth: the set ends.
+  assert.deepEqual(withSet({ ...raw, plan: '5+0' as const }, set), { ...raw, plan: '5+0' });
+  assert.deepEqual(withSet({ ...raw, feeIncluded: true }, set), { ...raw, feeIncluded: true });
+  // A second save from the same raw row (the sheet opened on the shown one) still keys on the raw row.
+  const again = { [ID]: feesSet(raw, { plan: '5+0', feeIncluded: true }) };
+  assert.deepEqual(again[ID]!.from, { plan: '3+2', feeIncluded: false });
+  assert.deepEqual(withSet(raw, again), { ...raw, plan: '5+0', feeIncluded: true });
+  // Change plan is ready only once something differs from what's shown.
+  assert.equal(planChanged(shown, { plan: '5+0', feeIncluded: false }), false);
+  assert.equal(planChanged(shown, { plan: '3+2', feeIncluded: false }), true);
+  assert.equal(planChanged(shown, { plan: '5+0', feeIncluded: true }), true);
+});
+
+test('the open sheet says so once a read swapped the account under it', () => {
+  assert.equal(swapped(bank.updatedAt, bank), false);
+  assert.equal(swapped(bank.updatedAt, checked(bank, 'verify', 'ok', 'Asha', '2026-12-23T09:00:00.000Z')), false);
+  assert.equal(swapped(bank.updatedAt, { ...bank, accountNumber: '99990000', updatedAt: '2026-12-23T06:00:00.000Z' }), true);
 });

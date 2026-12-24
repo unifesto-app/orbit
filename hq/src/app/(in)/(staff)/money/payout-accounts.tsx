@@ -11,11 +11,11 @@ import { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { accountChips, accountLines, accountRow, accountsIn, checkAfter, checked, checkWrite, verdicts } from '../../../../accounts';
+import { accountChips, accountLines, accountRow, accountsIn, checkAfter, checked, checkWrite, swapped, verdicts } from '../../../../accounts';
 import { Chips } from '../../../../edit';
 import { Face, Group, Line, ListRow } from '../../../../lines';
 import { Page } from '../../../../page';
-import { api, useSession } from '../../../../session';
+import { api, refreshMe, useSession } from '../../../../session';
 import { ReasonSheet } from '../../../../sheet';
 import { Empty, Failed, Loading } from '../../../../states';
 
@@ -40,6 +40,7 @@ function PayoutAccounts() {
     api.authed<StaffPayoutAccount[]>('GET', '/galaxy/money/payout-accounts').then((r) => {
       setPulled(false);
       if (r.ok) setMine({});
+      else if (r.status === 404) void refreshMe(); // access ended: No access shows
       return r;
     }),
   );
@@ -54,6 +55,7 @@ function PayoutAccounts() {
     const w = checkWrite(a, verdict, reason);
     if (!w) return { error: 'notFound', message: 'There’s nothing here.' };
     const r = await api.authed(w.method, w.path, w.body);
+    if (!r.ok && r.status === 404) void refreshMe(); // access ended shows No access; an account gone reads the same
     const next = checkAfter(r);
     if (next === 'done') setMine((m) => ({ ...m, [a.hostId]: checked(a, verdict, reason, me?.name ?? null, new Date().toISOString()) }));
     if (next === 'already' || next === 'reread') read.reload();
@@ -97,6 +99,7 @@ function PayoutAccounts() {
 
 /** PayoutAccount3: the account in full, a reason, then Reject and Verify (each only where Galaxy offers it). */
 function AccountSheet({ account: a, onClose, check }: { account: StaffPayoutAccount; onClose: () => void; check: (a: StaffPayoutAccount, v: 'verify' | 'reject') => (reason: string) => Promise<ApiError | null> }) {
+  const [first] = useState(a.updatedAt); // the details as opened; a read can swap them under the sheet
   const acts = verdicts(a);
   const label = (v: 'verify' | 'reject') => (v === 'verify' ? 'Verify' : 'Reject');
   const main = acts[acts.length - 1]!;
@@ -106,17 +109,21 @@ function AccountSheet({ account: a, onClose, check }: { account: StaffPayoutAcco
       open
       onClose={onClose}
       title={a.hostName}
+      line={swapped(first, a) ? 'Changed since you opened it. Check it again.' : undefined}
       placeholder="Reason"
       confirm={label(main)}
       bad={main === 'reject'}
       onConfirm={check(a, main)}
       other={other ? { label: label(other), bad: other === 'reject', onConfirm: check(a, other) } : undefined}
+      shrink
     >
-      <Group style={s.flush}>
-        {accountLines(a).map((l) => (
-          <Line key={l.label} label={l.label} value={l.value} figure={l.figure} />
-        ))}
-      </Group>
+      <ScrollView keyboardShouldPersistTaps="handled">
+        <Group style={s.flush}>
+          {accountLines(a).map((l) => (
+            <Line key={l.label} label={l.label} value={l.value} figure={l.figure} />
+          ))}
+        </Group>
+      </ScrollView>
     </ReasonSheet>
   );
 }
