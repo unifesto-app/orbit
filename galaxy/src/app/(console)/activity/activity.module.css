@@ -1,0 +1,104 @@
+/* Activity (pattern 52): rows open on the page, no card; a thin thread down each day joins the monograms. */
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border: var(--border-divider-section-width) solid var(--orbit-border);
+  border-radius: var(--orbit-radius-pill);
+  color: var(--orbit-text);
+  font-family: var(--font-family-heading);
+  font-weight: var(--font-weight-button);
+  text-decoration: none;
+}
+
+.back:hover {
+  background: rgb(var(--orbit-stone-rgb) / 0.06);
+}
+
+.days {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+}
+
+.dayTitle {
+  color: var(--color-text-heading-default);
+  font-family: var(--font-family-heading);
+  font-size: var(--font-size-heading-s);
+  line-height: var(--line-height-heading-s);
+  font-weight: var(--font-weight-heading);
+}
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  align-items: center;
+  gap: var(--space-s);
+}
+
+/* The thread: from under this monogram to the next one's top. */
+.row:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 32px;
+  bottom: calc(-1 * var(--space-m));
+  left: 15.5px;
+  width: 1px;
+  background: var(--orbit-border);
+}
+
+.face {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--orbit-fill);
+  color: var(--orbit-text);
+  font-family: var(--font-family-heading);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.said {
+  margin: 0;
+  min-width: 0;
+  color: var(--orbit-text);
+}
+
+.who {
+  font-family: var(--font-family-heading);
+  font-weight: var(--font-weight-heading);
+}
+
+.time {
+  color: var(--color-text-body-secondary);
+  white-space: nowrap;
+}
+
+.more {
+  align-self: flex-start;
+}
