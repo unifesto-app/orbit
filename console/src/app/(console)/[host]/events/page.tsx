@@ -31,7 +31,7 @@ async function Gate({ params }: Pick<PageProps<"/[host]/events">, "params">) {
   if (!r.ok) return <List host={host} view={null} />;
   if (!(team && eventAdmin(team))) notFound();
   return (
-    <Suspense fallback={<Loading />}>
+    <Suspense fallback={<Loading host={host} />}>
       <Body host={host} />
     </Suspense>
   );
@@ -51,10 +51,10 @@ async function Body({ host }: { host: string }) {
 // The tabs' outline and five rows, pulsing as Home's skeleton.
 const sk = (width: number | string, height: number) => <span className={home.sk} style={{ width, height }} />;
 
-function Loading() {
+function Loading({ host }: { host: string }) {
   return (
     <>
-      <Header />
+      <Header host={host} />
       <div aria-busy="true" className={styles.body}>
         <span className={`${home.sk} ${styles.skTabs}`} />
         <div>

@@ -63,7 +63,7 @@ export async function Home({ host }: { host: string }) {
           <section className={styles.list}>
             <ComingHead host={host} />
             {coming.map((c) => (
-              <Link key={c.id} href={`/${host}/events/${c.id}`} className={styles.coming}>
+              <Link key={c.id} href={`/${host}/events/${c.id}${c.draft ? "/edit" : ""}`} className={styles.coming}>
                 <span className={styles.rowTitle}>{c.title}</span>
                 <span className={styles.small}>
                   <Figs text={c.line} />

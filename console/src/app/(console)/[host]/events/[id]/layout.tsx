@@ -1,24 +1,29 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { me } from "../../../../../api";
 import { statusWord, TABS, tabHref } from "../../../../../event";
+import { eventAdmin } from "../../../../../nav";
 import ui from "../../../../ui.module.css";
 import home from "../../home.module.css";
 import t from "../../today.module.css";
 import styles from "./event.module.css";
 import { Figs } from "../../figs";
+import { NotOnEdit } from "./chrome";
 import { eventOf, withNow } from "./load";
 import { Tabs } from "./tabs";
 
 // An event's page (WEB17, docs/context/web17-console-event.md; Event.dc.html): Back, the title, its status word and
-// Event page, then the tabs; each tab is its own route under this. Without an Admin seat (a host-level seat reading Sent), the
-// tab's page alone.
+// Event page and Edit event (WEB19), then the tabs; each tab is its own route under this. Without an Admin seat (a
+// host-level seat reading Sent), the tab's page alone. Edit (WEB19) draws its own header, with no tabs.
 export default function EventLayout({ children, params }: LayoutProps<"/[host]/events/[id]">) {
   return (
     <div className={ui.page}>
       <div className={styles.frame}>
-        <Suspense fallback={null}>
-          <Head params={params} />
-        </Suspense>
+        <NotOnEdit>
+          <Suspense fallback={null}>
+            <Head params={params} />
+          </Suspense>
+        </NotOnEdit>
         {children}
       </div>
     </div>
@@ -27,7 +32,7 @@ export default function EventLayout({ children, params }: LayoutProps<"/[host]/e
 
 async function Head({ params }: Pick<LayoutProps<"/[host]/events/[id]">, "params">) {
   const { host, id } = await params;
-  const { got: r, now } = await withNow(eventOf(host, id));
+  const [{ got: r, now }, m] = await Promise.all([withNow(eventOf(host, id)), me()]);
   if (!r) return null;
   const back = (
     <Link href={`/${host}/events`} aria-label="Back to Events" className={`${home.btn} ${t.round}`}>
@@ -46,6 +51,9 @@ async function Head({ params }: Pick<LayoutProps<"/[host]/events/[id]">, "params
       </>
     );
   const e = r.data;
+  // Edit is its host's Admins' (an Event lead reads the event too since API1, but doesn't edit it here).
+  const team = m.ok ? m.data.teams.find((x) => x.hostId === host) : undefined;
+  const admin = !!team && eventAdmin(team);
   const word = statusWord(e, now);
   return (
     <>
@@ -67,6 +75,11 @@ async function Head({ params }: Pick<LayoutProps<"/[host]/events/[id]">, "params
               <path d="M5 11 11 5M6 5h5v5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </a>
+        )}
+        {e.status !== "cancelled" && admin && (
+          <Link href={`/${host}/events/${id}/edit`} className={`${home.btn} ${home.glass} ${t.go}`}>
+            Edit event
+          </Link>
         )}
       </header>
       <Tabs tabs={TABS.map((x) => ({ label: x.label, href: tabHref(host, id, x.slug) }))} />

@@ -9,6 +9,7 @@ import ui from "../../../ui.module.css";
 import { askPayout } from "../actions";
 import { Figs } from "../figs";
 import home from "../home.module.css";
+import t from "../today.module.css";
 import styles from "./events.module.css";
 
 // Events' header, tabs and table (Events.dc.html). The tab, the search and Show older live here; the rows come shaped
@@ -22,8 +23,8 @@ const HEADS: Record<Tab, [string, string, string]> = {
 };
 const FAILED = "Couldn't request. Try again."; // home.ts's FAILED.request
 
-// The header alone is also the loading state's: the search field is plain until the list is in.
-export function Header({ q, onSearch }: { q?: string; onSearch?: (q: string) => void }) {
+// The header alone is also the loading state's: the search field is plain until the list is in. New event (WEB19).
+export function Header({ host, q, onSearch }: { host: string; q?: string; onSearch?: (q: string) => void }) {
   return (
     <header className={styles.header}>
       <h1 className={`${ui.h1} ${styles.grow}`}>Events</h1>
@@ -34,6 +35,9 @@ export function Header({ q, onSearch }: { q?: string; onSearch?: (q: string) => 
         </svg>
         <input type="search" aria-label="Search your events" placeholder="Search your events" value={q} onChange={onSearch && ((e) => onSearch(e.target.value))} />
       </label>
+      <Link href={`/${host}/events/new`} className={`${home.btn} ${home.glass} ${t.go}`}>
+        New event
+      </Link>
     </header>
   );
 }
@@ -45,7 +49,7 @@ export function List({ host, view }: { host: string; view: EventsView | null }) 
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   return (
     <>
-      <Header q={q} onSearch={setQ} />
+      <Header host={host} q={q} onSearch={setQ} />
       {view ? (
         <Tabs host={host} view={view} tab={tab} setTab={setTab} q={q} open={open} setOpen={setOpen} answers={answers} onAnswer={(id, a) => setAnswers((x) => settle(x, id, a))} />
       ) : (
@@ -126,9 +130,12 @@ function EventLine({ host, row, tab, answer, onAnswer }: { host: string; row: Ro
       if (a.state !== "failed") said.current?.focus();
     });
   };
+  // A draft opens its Edit (WEB19), with Continue in the last cell.
+  const draft = tab === "drafts";
+  const href = `/${host}/events/${row.id}${draft ? "/edit" : ""}`;
   return (
     <>
-      <Link href={`/${host}/events/${row.id}`} className={`${styles.cell} ${styles.event}`}>
+      <Link href={href} className={`${styles.cell} ${styles.event}`}>
         {row.picture ? (
           // eslint-disable-next-line @next/next/no-img-element -- the API's /media link, already sized; no image loader here
           <img src={row.picture} alt="" className={styles.pic} />
@@ -171,6 +178,11 @@ function EventLine({ host, row, tab, answer, onAnswer }: { host: string; row: Ro
           <button type="button" className={`${home.btn} ${home.glass}`} disabled={busy} onClick={request}>
             Request
           </button>
+        )}
+        {draft && (
+          <Link href={href} aria-label={`Continue ${row.title}`} className={`${home.btn} ${home.glass} ${t.go}`}>
+            Continue
+          </Link>
         )}
       </span>
       {answer && answer.state !== "done" && (
