@@ -126,17 +126,15 @@ export function feesWrite(hostId: string, f: Fees, reason: string) {
   return { method: 'PUT' as const, path: `/galaxy/money/fees/${hostId}`, body: { plan: f.plan, feeIncluded: f.feeIncluded, reason } };
 }
 
-/** A plan set here: `from`, the host's row as the list read it then; `to`, what was set. */
-export type FeesSet = { from: Fees; to: Fees };
+/** A plan set here: `at`, the stamp of its save on the screen's one counter (reads take theirs as they begin); `to`,
+ * what was set. */
+export type FeesSet = { at: number; to: Fees };
 
-/** The FeesSet a save leaves, `from` taken from the raw row (never the shown one). */
-export const feesSet = (raw: Fees, to: Fees): FeesSet => ({ from: { plan: raw.plan, feeIncluded: raw.feeIncluded }, to });
-
-/** A row as shown: the plan set here wins only while the row read still equals what it was set from, so a read that
- * has the change (or anyone's newer one) ends it by itself, and a list shown again without a read keeps it. */
-export function withSet<H extends { id: string } & Fees>(h: H, set: Readonly<Record<string, FeesSet>>): H {
+/** A row as shown. A row from a read that began after the save is the truth; one read before it (the list kept and
+ * shown again when a search is cleared, a read in flight, a read dropped) takes the save. */
+export function withSet<H extends { id: string; readAt: number } & Fees>(h: H, set: Readonly<Record<string, FeesSet>>): H {
   const x = set[h.id];
-  return x && x.from.plan === h.plan && x.from.feeIncluded === h.feeIncluded ? { ...h, ...x.to } : h;
+  return x && h.readAt < x.at ? { ...h, ...x.to } : h;
 }
 
 /** Change plan is ready only once the plan or where the buyer fee sits differs from the host's (shown) values. */

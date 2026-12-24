@@ -34,7 +34,7 @@ function PayoutAccounts() {
   const me = useSession()?.me;
   const [pulled, setPulled] = useState(false);
   const [chip, setChip] = useState('checking');
-  const [picked, setPicked] = useState<string | null>(null); // the host whose account is open
+  const [picked, setPicked] = useState<{ hostId: string; first: string } | null>(null); // the open account, and its updatedAt as opened
   const [mine, setMine] = useState<Record<string, StaffPayoutAccount>>({}); // rows checked here since the last read
   const read = useLoad<StaffPayoutAccount[]>(me ? `accounts|${me.id}` : null, () =>
     api.authed<StaffPayoutAccount[]>('GET', '/galaxy/money/payout-accounts').then((r) => {
@@ -49,7 +49,7 @@ function PayoutAccounts() {
     read.reload();
   };
   const all = (read.data ?? []).map((a) => mine[a.hostId] ?? a);
-  const open = all.find((a) => a.hostId === picked) ?? null;
+  const open = all.find((a) => a.hostId === picked?.hostId) ?? null;
 
   const check = (a: StaffPayoutAccount, verdict: 'verify' | 'reject') => async (reason: string): Promise<ApiError | null> => {
     const w = checkWrite(a, verdict, reason);
@@ -85,21 +85,39 @@ function PayoutAccounts() {
               <View style={s.list}>
                 {shown.map((a) => {
                   const x = accountRow(a);
-                  return <ListRow key={a.hostId} lead={<Face initials={x.face} shape="host" />} title={x.title} sub={x.sub} tag={x.tag} onPress={() => setPicked(a.hostId)} />;
+                  return <ListRow key={a.hostId} lead={<Face initials={x.face} shape="host" />} title={x.title} sub={x.sub} tag={x.tag} onPress={() => setPicked({ hostId: a.hostId, first: a.updatedAt })} />;
                 })}
               </View>
             )}
           </>
         )}
       </ScrollView>
-      {open && <AccountSheet key={open.hostId} account={open} onClose={() => setPicked(null)} check={check} />}
+      {/* Keyed by the details too: a read that swaps them clears the reason typed for the old ones, and the sheet says so. */}
+      {open && picked && (
+        <AccountSheet
+          key={`${open.hostId}|${open.updatedAt}`}
+          account={open}
+          line={swapped(picked.first, open) ? 'Changed since you opened it. Check it again.' : undefined}
+          onClose={() => setPicked(null)}
+          check={check}
+        />
+      )}
     </View>
   );
 }
 
 /** PayoutAccount3: the account in full, a reason, then Reject and Verify (each only where Galaxy offers it). */
-function AccountSheet({ account: a, onClose, check }: { account: StaffPayoutAccount; onClose: () => void; check: (a: StaffPayoutAccount, v: 'verify' | 'reject') => (reason: string) => Promise<ApiError | null> }) {
-  const [first] = useState(a.updatedAt); // the details as opened; a read can swap them under the sheet
+function AccountSheet({
+  account: a,
+  line,
+  onClose,
+  check,
+}: {
+  account: StaffPayoutAccount;
+  line?: string;
+  onClose: () => void;
+  check: (a: StaffPayoutAccount, v: 'verify' | 'reject') => (reason: string) => Promise<ApiError | null>;
+}) {
   const acts = verdicts(a);
   const label = (v: 'verify' | 'reject') => (v === 'verify' ? 'Verify' : 'Reject');
   const main = acts[acts.length - 1]!;
@@ -109,7 +127,7 @@ function AccountSheet({ account: a, onClose, check }: { account: StaffPayoutAcco
       open
       onClose={onClose}
       title={a.hostName}
-      line={swapped(first, a) ? 'Changed since you opened it. Check it again.' : undefined}
+      line={line}
       placeholder="Reason"
       confirm={label(main)}
       bad={main === 'reject'}

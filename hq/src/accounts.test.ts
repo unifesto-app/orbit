@@ -13,7 +13,6 @@ import {
   checkWrite,
   feesPath,
   feesRow,
-  feesSet,
   feesWrite,
   masked,
   planChanged,
@@ -121,21 +120,24 @@ test('fees: the path, the row and the body exactly as Galaxy', () => {
   assert.equal(withSet(h, {}), h);
 });
 
-test('fees: a plan set here holds while the row read is what it was set from, and ends by itself', () => {
-  const raw = { id: ID, name: 'The Daily Grind', plan: '3+2' as const, feeIncluded: false };
-  const set = { [ID]: feesSet(raw, { plan: '5+0', feeIncluded: false }) };
-  const shown = withSet(raw, set);
-  assert.deepEqual(shown, { ...raw, plan: '5+0' });
-  // Search, then clear: PagedList shows the unsearched list again with no read, the same raw row. The change holds, so
-  // flipping only the buyer fee sends 5+0, never the old 3+2.
-  assert.deepEqual(withSet(raw, set), shown);
-  // A read that has the change, or anyone's newer one, is the truth: the set ends.
-  assert.deepEqual(withSet({ ...raw, plan: '5+0' as const }, set), { ...raw, plan: '5+0' });
-  assert.deepEqual(withSet({ ...raw, feeIncluded: true }, set), { ...raw, feeIncluded: true });
-  // A second save from the same raw row (the sheet opened on the shown one) still keys on the raw row.
-  const again = { [ID]: feesSet(raw, { plan: '5+0', feeIncluded: true }) };
-  assert.deepEqual(again[ID]!.from, { plan: '3+2', feeIncluded: false });
-  assert.deepEqual(withSet(raw, again), { ...raw, plan: '5+0', feeIncluded: true });
+test('fees: a plan set here holds over rows read before it, and a row read after it is the truth', () => {
+  const row = (plan: '3+2' | '5+0', feeIncluded: boolean, readAt: number) => ({ id: ID, name: 'The Daily Grind', plan, feeIncluded, readAt });
+  // Search, then clear: PagedList shows the kept list again with no read. The save holds, so flipping only the buyer
+  // fee sends 5+0, never the old 3+2.
+  const kept = row('3+2', false, 1);
+  const set = { [ID]: { at: 2, to: { plan: '5+0' as const, feeIncluded: false } } };
+  const shown = withSet(kept, set);
+  assert.deepEqual(shown, { ...kept, plan: '5+0' });
+  assert.deepEqual(withSet(kept, set), shown);
+  assert.deepEqual(withSet(kept, {}), kept);
+  // Path A: save 5+0 (at 2), a search reads 5+0 (3), save "in the price" from it (4), clear the box: the kept row (1)
+  // shows the API's 5+0 in the price.
+  const found = row('5+0', false, 3);
+  assert.deepEqual(withSet(found, set), found);
+  const set2 = { [ID]: { at: 4, to: { plan: '5+0' as const, feeIncluded: true } } };
+  assert.deepEqual(withSet(kept, set2), { ...kept, plan: '5+0', feeIncluded: true });
+  // Path B: I save 5+0 (2), a colleague puts 3+2 back, a pull (5) reads 3+2: the truth, though it equals the old row.
+  assert.deepEqual(withSet(row('3+2', false, 5), set), row('3+2', false, 5));
   // Change plan is ready only once something differs from what's shown.
   assert.equal(planChanged(shown, { plan: '5+0', feeIncluded: false }), false);
   assert.equal(planChanged(shown, { plan: '3+2', feeIncluded: false }), true);
