@@ -284,3 +284,13 @@ test('the fee plan sheet’s ₹1,200 ticket, off feeTerms: buyers pay ₹1,236 
   assert.deepEqual([a.pays, a.gets, b.pays, b.gets].map(rupees), ['₹1,236', '₹1,176', '₹1,260', '₹1,200']);
   assert.deepEqual([a.paysSum, a.getsSum, b.getsSum], ['₹1,200 + ₹36 buyer fee, 3%', '₹1,200 − ₹24 commission, 2%', 'No commission']);
 });
+
+test('B50: the payout sheet says what a cancel’s charge holds back, on the slot money and across ready events; nothing without heldPaise', () => {
+  const late = gig({ eventId: 'late', eventTitle: 'The Late Show', salesPaise: 3811400, refundedPaise: 3811400, earningsPaise: -190570, availablePaise: 0, chargePaise: 190570, cancelledAs: 'host' });
+  const venue = view({ m: money({ events: [late], venue: slots({ availablePaise: 1824000 - 190570 }), heldPaise: 190570 }) });
+  assert.deepEqual([venue.big, venue.under], ['₹16,334.30', 'All that’s ready, less ₹1,905.70 for The Late Show']);
+  const across = view({ m: money({ venue: null, readyPaise: 4955230, heldPaise: 190570, events: [late, gig()] }) });
+  assert.deepEqual([across.across, across.big, across.under], [true, '₹49,552.30', 'All that’s ready, less ₹1,905.70 for The Late Show']);
+  assert.equal(view({ eventId: 'e1', m: money({ events: [late, gig()], heldPaise: 190570 }) }).under, 'All that’s ready'); // one event's ask
+  assert.equal(view({ m: money({ heldPaise: 0 }) }).under, 'All that’s ready');
+});

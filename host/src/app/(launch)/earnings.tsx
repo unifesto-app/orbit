@@ -9,7 +9,8 @@
 // - Earned a week, 12 bars, a tap reads one; Payouts with the UTR; Where you get paid (the bank sheet); Fee plan with
 //   Change (the fee plan sheet).
 // A Venue host (readyPaise null) asks event by event, each open event's own Request (the sheet's per-event case).
-// Waiting on API2 (not on main): "You owe Orbit" and Ready less the fee (MoneyOwes, MoneyNetted).
+// After a cancel (API2, B50; MoneyOwes, MoneyNetted): Ready less what its charge holds back, "You owe Orbit" in amber
+// for what ready money doesn't cover, and the charge in How it adds up. Hidden while the API sends none of it.
 import type { HostAgreement, HostPage, HostStats } from '@orbit/contract';
 import { dayLabel as axisDay } from '@orbit/mobile/format';
 import { useLoad } from '@orbit/mobile/load';
@@ -18,6 +19,7 @@ import { Figures, GraphCard, layout, PagePill, styles as ui, Wide } from '@orbit
 import { Failed, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
+import { functional } from '@orbit/tokens';
 import { type Href, router } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, type StyleProp, StyleSheet, Text, View, type ViewStyle } from 'react-native';
@@ -151,10 +153,16 @@ function MoneyTab({ host }: { host: Host }) {
             ) : (
               <>
                 <View style={s.ready}>
-                  <Text style={s.big} accessibilityLabel={`Ready to ask: ${rupees(ask.ready)}`}>
-                    {rupees(ask.ready)}
-                  </Text>
-                  <Text style={s.readyLine}>
+                  {ask.owes ? (
+                    <Text style={s.big} accessibilityLabel={`You owe Orbit: ${rupees(ask.owes)}`}>
+                      {signed(-ask.owes)}
+                    </Text>
+                  ) : (
+                    <Text style={s.big} accessibilityLabel={`Ready to ask: ${rupees(ask.ready)}`}>
+                      {rupees(ask.ready)}
+                    </Text>
+                  )}
+                  <Text style={[s.readyLine, !!ask.owes && s.amber]}>
                     <Figures>{ask.line}</Figures>
                   </Text>
                 </View>
@@ -181,7 +189,7 @@ function MoneyTab({ host }: { host: Host }) {
                   <View style={s.parts}>
                     {parts.map((p) => (
                       <View key={p.part} style={s.part}>
-                        {p.paise > 0 ? <Swatch part={p.part} id={`key-${p.part}`} style={s.key} /> : <View style={s.key} />}
+                        {p.paise > 0 ? <Swatch part={p.part} id={`key-${p.part}`} style={s.key} /> : <View style={[s.key, p.part === 'owes' && s.owesKey]} />}
                         <View style={s.grow}>
                           <Text style={s.partLabel}>{p.label}</Text>
                           {p.note && (
@@ -190,7 +198,7 @@ function MoneyTab({ host }: { host: Host }) {
                             </Text>
                           )}
                         </View>
-                        <Text style={s.partValue}>{signed(p.paise)}</Text>
+                        <Text style={[s.partValue, p.part === 'owes' && s.amber]}>{signed(p.paise)}</Text>
                       </View>
                     ))}
                   </View>
@@ -388,6 +396,8 @@ const s = StyleSheet.create({
   loading: { marginTop: 32, marginHorizontal: layout.side, gap: 12 },
   ready: { marginTop: 32, marginHorizontal: layout.side, gap: space.small },
   big: { ...figures, fontSize: 52, lineHeight: 56, letterSpacing: -1.5, color: color.text },
+  amber: { color: functional.amber },
+  owesKey: { borderWidth: 1.5, borderColor: functional.amber },
   readyLine: { fontFamily: font.text, fontSize: 15, lineHeight: 20, color: color.secondary },
   ask: { marginTop: 20, marginHorizontal: layout.side },
   byEvent: { marginTop: 32 },
