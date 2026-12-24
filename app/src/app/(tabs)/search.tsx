@@ -21,7 +21,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { DARK_TINT, Glass } from '../../glass';
 import { useAds, useContent, usePromoted } from '../../content';
@@ -37,7 +36,7 @@ import { EventRow, Failed, HostRow, isPromoted, labelOf, SEARCH_BOX, SearchBox, 
 import { countLine, firstUnseen, MAX_QUERY, search, WHEN, type When } from '../../search';
 import { api } from '../../session';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
-import { color, figures, font, space, stoneAt } from '../../theme';
+import { color, figures, font, groundAt, space, stoneAt } from '../../theme';
 
 const CHIP = 40; // the When capsule's and Free's height
 export default function Search() {
@@ -331,16 +330,7 @@ function OrbGlow() {
   return (
     <View style={styles.glow}>
       <Image source={require('../../../assets/orb-field.png')} style={[styles.orbField, { width: size, height: size, left: (width - size) / 2, top: -size / 2 }]} />
-      <Svg width="100%" height={GLOW} style={StyleSheet.absoluteFill}>
-        <Defs>
-          <LinearGradient id="orbFade" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset={0} stopColor={color.ground} stopOpacity={0} />
-            <Stop offset={0.45} stopColor={color.ground} stopOpacity={0.6} />
-            <Stop offset={1} stopColor={color.ground} stopOpacity={1} />
-          </LinearGradient>
-        </Defs>
-        <Rect width="100%" height={GLOW} fill="url(#orbFade)" />
-      </Svg>
+      <View style={[StyleSheet.absoluteFill, styles.orbFade]} />
     </View>
   );
 }
@@ -459,6 +449,7 @@ const styles = StyleSheet.create({
   on: { backgroundColor: stoneAt(0.14), borderColor: stoneAt(0.24) },
   glow: { position: 'absolute', top: 0, left: 0, right: 0, height: GLOW, overflow: 'hidden', pointerEvents: 'none' },
   orbField: { position: 'absolute', opacity: 0.45 },
+  orbFade: { backgroundImage: `linear-gradient(180deg, ${groundAt(0)} 0%, ${groundAt(0.6)} 45%, ${groundAt(1)} 100%)` },
   // The small button's size, so the four fit on one line on a 390pt phone.
   chip: { height: 32, paddingHorizontal: 12, borderCurve: 'continuous', borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
   chipText: { fontFamily: font.label, fontSize: 13, color: color.text }, // font.label (words), as the tab bar's labels

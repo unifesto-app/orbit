@@ -88,7 +88,7 @@ function CategoryCard({
         size={size}
         tint={CATEGORY_COLOR[slug]}
         dome={false}
-        seat={<Image source={CATEGORY_ART[slug]} style={{ width: size, height: size, transform: [{ scale: ART_SCALE[slug] ?? 1 }] }} />}>
+        seat={<Image source={CATEGORY_ART[slug]} fadeDuration={0} style={{ width: size, height: size, transform: [{ scale: ART_SCALE[slug] ?? 1 }] }} />}>
         <View style={styles.text}>
           {picked && <View style={styles.dot} />}
           <Text style={styles.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
