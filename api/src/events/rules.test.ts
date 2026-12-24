@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { EditEvent } from "@orbit/contract";
-import { editRule, effectiveVisibility, placeColumns, stageOf, timesRule, visibilityRule } from "./rules.ts";
+import { changeOf, editRule, effectiveVisibility, placeColumns, stageOf, timesRule, visibilityRule } from "./rules.ts";
 
 // The Hosts and Discover flows' event rules, row by row.
 const NOW = Date.parse("2026-12-01T12:00:00Z");
@@ -110,4 +110,21 @@ test("a place is written or cleared whole", () => {
   const p = { venue: "Hall", address: "Road 1", area: "Jubilee Hills", city: "Hyderabad", lat: 17.4, lng: 78.4 };
   assert.deepEqual(placeColumns(p as any), { ...p, placeId: null });
   assert.deepEqual(placeColumns({ ...p, placeId: "ChIJ" } as any), { ...p, placeId: "ChIJ" });
+});
+
+test("changeOf: who hears of a change, and when it opens a refund", () => {
+  const H = 3600_000;
+  const at = new Date("2027-01-10T13:30:00Z");
+  const cur = { status: "published" as const, startsAt: at, endsAt: new Date(at.getTime() + 3 * H), venue: "Hall", address: "1 Road", lat: 1, lng: 2, placeId: "p" };
+  const by = (ms: number) => new Date(at.getTime() + ms);
+  assert.deepEqual(changeOf(cur, { startsAt: by(2 * H) }), { told: true, refund: false }); // exactly 2 hours: no
+  assert.deepEqual(changeOf(cur, { startsAt: by(2 * H + 60_000) }), { told: true, refund: true });
+  assert.deepEqual(changeOf(cur, { startsAt: by(-2 * H - 60_000) }), { told: true, refund: true }); // earlier too
+  assert.deepEqual(changeOf(cur, { startsAt: at }), { told: false, refund: false }); // sent unchanged
+  assert.deepEqual(changeOf(cur, { endsAt: by(6 * H) }), { told: true, refund: false }); // end only
+  assert.deepEqual(changeOf(cur, { venue: "Hall", address: "2 Road" }), { told: true, refund: true });
+  assert.deepEqual(changeOf(cur, { venue: "Hall", address: "1 Road", lat: 3, lng: 4, placeId: "q" } as never), { told: false, refund: false });
+  assert.deepEqual(changeOf(cur, { venue: null, address: null }), { told: true, refund: true }); // place removed
+  assert.deepEqual(changeOf({ ...cur, venue: null, address: null }, { venue: "Hall", address: null }), { told: true, refund: true }); // added
+  assert.deepEqual(changeOf({ ...cur, status: "draft" }, { startsAt: by(5 * H), venue: "Elsewhere" }), { told: false, refund: false });
 });

@@ -138,6 +138,11 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     subject: `${str(d.title)} is cancelled`,
     line: `${str(d.title)} is cancelled. ${because(d)}${Number(d.refundPaise) > 0 ? ` ${formatPrice(Number(d.refundPaise))} comes back to you.` : ""}`,
   }),
+  // EVENT17 (events/routes.ts tellChanged): the new day and place; refundUntil only when the change opened a refund.
+  eventChanged: (d) => ({
+    subject: `${str(d.title)} has changed`,
+    line: `Now ${dayTime(d.startsAt)}${d.venue ? ` at ${str(d.venue)}` : ""}.${d.refundUntil ? ` Can’t make it? Get a full refund in the app until ${day(d.refundUntil)}.` : ""}`,
+  }),
   refundSent: (d) => ({
     subject: "Your refund is on its way",
     line: `${formatPrice(Number(d.amountPaise) || 0)} is on its way back to you. It takes 5 to 7 working days to reach your account.`,
@@ -259,6 +264,7 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   soldOutWhilePaying: { reason: ["fewLeft", (v) => UNCONFIRMED[str(v)] ?? str(v)] },
   paidTwice: {},
   eventCancelled: { ...T, ...R, refundPaise: [49900, rupees] },
+  eventChanged: { ...T, ...H, startsAt: [SOON, dayTime], was: ["2026-12-04T13:30:00.000Z", dayTime], venue: ["The Courtyard"], refundUntil: [SOON, day] },
   refundSent: { amountPaise: [49900, rupees] },
   refundRequested: { ...T, amountPaise: [120000, rupees], until: [SOON, dayTime] },
   refundApproved: { ...T, amountPaise: [120000, rupees] },
@@ -328,6 +334,7 @@ const BRANCHES: Partial<Record<NoticeKind, readonly Channel[]>> = {
   staffPayoutAsked: ALL, // for an event or not
   staffRefundFailed: ALL, // with a title or not
   eventCancelled: ALL, // money coming back or not
+  eventChanged: ALL, // a place or none, a refund or none
   refundRequested: ALL, // the host's to answer, or Orbit's
 };
 export const branches = (kind: string, channel: Channel) => BRANCHES[kind as NoticeKind]?.includes(channel) ?? false;

@@ -15,6 +15,21 @@ type Stored = Timed & {
 export const MOVE = 2 * 3600_000;
 export const CHANGE_REFUND_FOR = 7 * 24 * 3600_000;
 
+type When = { status: EventStatus; startsAt: Date | null; endsAt: Date | null; venue: string | null; address: string | null };
+// What an edit's columns (`set`, only what it writes) do to a published event's holders: `told` when its start, end or
+// place changes, `refund` when the start moves by more than MOVE or the place is another (its venue or address text, or
+// a place added or removed). Coordinates or a placeId alone are the same place, found better.
+export function changeOf(cur: When, set: Partial<Omit<When, "status">>): { told: boolean; refund: boolean } {
+  if (cur.status !== "published") return { told: false, refund: false };
+  const ms = (d: Date | null | undefined) => d?.getTime() ?? null;
+  const changed = (k: "venue" | "address") => k in set && set[k] !== cur[k];
+  const start = "startsAt" in set && ms(set.startsAt) !== ms(cur.startsAt);
+  const end = "endsAt" in set && ms(set.endsAt) !== ms(cur.endsAt);
+  const place = changed("venue") || changed("address");
+  const far = start && (!cur.startsAt || !set.startsAt || Math.abs(set.startsAt.getTime() - cur.startsAt.getTime()) > MOVE);
+  return { told: start || end || place, refund: far || place };
+}
+
 const PLACE = ["venue", "address", "area", "city", "lat", "lng", "placeId"] as const;
 const instant = (s: string | null | undefined) => (s ? new Date(s).getTime() : null);
 

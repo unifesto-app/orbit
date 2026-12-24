@@ -23,7 +23,7 @@ import { savedCount } from "../saves.ts";
 import { HOUR } from "../slots/rules.ts";
 import { ASKS_PER_HOUR, askOut, asksOf, endAsk, fullOf, type LatestAsk, latestAsk, LIVE, takenLine, tellAdmins, unitsOn } from "../slots/asks.ts";
 import { slugFor } from "../slugs.ts";
-import { editRule, effectiveVisibility, kindColumns, placeColumns, stageOf, timesRule, visibilityRule } from "./rules.ts";
+import { CHANGE_REFUND_FOR, changeOf, editRule, effectiveVisibility, kindColumns, placeColumns, stageOf, timesRule, visibilityRule } from "./rules.ts";
 
 // Events a host's team makes and edits: drafts, the host's list, and the team's read (Orbit flows: Hosts and Discover).
 // Publishing, cancelling (H5.3), ticket types (H5.4) and the poster come with Discover slice 1.
@@ -191,6 +191,24 @@ export function tellHolders(db: Db, notify: Notify, holders: string[], back: str
   })().catch((err) => {
     const x = err as { code?: string; cause?: { code?: string } };
     console.error(`[cancel] holders not told (${x.cause?.code ?? x.code ?? "error"})`);
+  });
+}
+
+// EVENT17: a published event's new day, hours or place, to each holder of a confirmed booking, after the edit commits and
+// in the background, as tellHolders. Keyed by the edit, so every change goes once. `refundUntil` only when this change
+// opened the refund window (movedAt): the earlier of 7 days on and the new start.
+export function tellChanged(db: Db, notify: Notify, e: Event, was: Date | null, hostName: string, opened: boolean) {
+  void (async () => {
+    const holders = await db.selectDistinct({ userId: bookings.userId }).from(bookings).where(and(eq(bookings.eventId, e.id), eq(bookings.status, "confirmed")));
+    const until = opened && e.movedAt && e.startsAt ? new Date(Math.min(e.movedAt.getTime() + CHANGE_REFUND_FOR, e.startsAt.getTime())) : null;
+    const data = {
+      eventId: e.id, title: e.title, hostName, startsAt: e.startsAt?.toISOString() ?? null, was: was?.toISOString() ?? null, venue: e.venue,
+      ...(until ? { refundUntil: until.toISOString() } : {}),
+    };
+    for (const { userId } of holders) await notify({ to: { userId }, kind: "eventChanged", key: `changed:${e.id}:${e.updatedAt.getTime()}`, data });
+  })().catch((err) => {
+    const x = err as { code?: string; cause?: { code?: string } };
+    console.error(`[edit] holders not told of the change (${x.cause?.code ?? x.code ?? "error"})`);
   });
 }
 
@@ -506,10 +524,16 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         Object.assign(set, kindColumns(cur!, b));
         if (b.minAge !== undefined) set.minAge = b.minAge;
         if (ask) await endAsk(tx, cur!.id, "ended", at());
+        // EVENT17: a far move or a new place opens holders' 7 days to take everything back.
+        const change = changeOf(cur!, set);
+        if (change.refund) set.movedAt = at();
         const [row] = await tx.update(events).set(set).where(eq(events.id, cur!.id)).returning();
-        return { row: row!, host: host!.visibility };
+        return { row: row!, host: host!.visibility, change, was: cur!.startsAt, hostName: host!.name };
       });
-      if ("row" in done) return c.json(toTeamEvent(done.row!, done.host!, null, await latestAsk(db, done.row!.id)));
+      if ("row" in done) {
+        if (done.change!.told) tellChanged(db, notify, done.row!, done.was!, done.hostName!, done.change!.refund);
+        return c.json(toTeamEvent(done.row!, done.host!, null, await latestAsk(db, done.row!.id)));
+      }
       if (done.error === "venueHeld") return fail(c, 409, "venueHeld", `${done.name} is holding these hours for your guests, so the day, hours and place can't change.`);
       if (done.error === "leadDates") return fail(c, 403, "adminOnly", "This event is on sale, so an Admin changes its day and hours.");
       if (done.error === "leadAsk") return fail(c, 403, "adminOnly", `An Admin asked ${done.name} to hold this event's hours, so an Admin changes its day, hours and place.`);

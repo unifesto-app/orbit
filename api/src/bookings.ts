@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from "node:crypto";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { CODE_ALPHABET, CODE_LENGTH, type LinkedTicket, type MyTickets, NewBooking, type Ticket, TicketLink } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
@@ -8,6 +8,8 @@ import { cards, openable } from "./events/public.ts";
 import { fail, invalid, isUuid, parse, signedIn, taken, type Env } from "./http.ts";
 import { mine } from "./saves.ts";
 import { ticketAsk } from "./payments/refund-requests.ts";
+import { refundsOf } from "./payments/galaxy.ts";
+import { CHANGE_REFUND_FOR } from "./events/rules.ts";
 
 // Free registration and the ticket it gives (Orbit flows: Booking and tickets; P10.1, P12.1, P12.2). Signed in, and a
 // person only ever reads or cancels their own (anyone else's is a 404); the one read without sign-in is by the ticket's
@@ -83,12 +85,36 @@ export async function seatCheck(
 export const tokens = () => ({ qr: token(), code: code(), link: token() });
 
 // The holder's view of bookings: each with its event card (cancelled and off-the-air events too: it's their ticket),
-// only while confirmed the tokens and the event's online link, and their refund ask if they made one.
-async function tickets(db: Db, rows: Row[]): Promise<Ticket[]> {
+// only while confirmed the tokens and the event's online link, and their refund ask if they made one. `changeRefund`:
+// what POST /me/tickets/:id/change-refund would send back now, when it would take it (EVENT17; keep the two alike).
+async function tickets(db: Db, rows: Row[], now: number): Promise<Ticket[]> {
   if (!rows.length) return [];
   const ids = [...new Set(rows.map((r) => r.eventId))];
   const byId = new Map((await cards(db, { where: inArray(events.id, ids), order: [] })).map((e) => [e.id, e]));
-  const links = new Map((await db.select({ id: events.id, link: events.onlineLink }).from(events).where(inArray(events.id, ids))).map((e) => [e.id, e.link]));
+  const evs = new Map(
+    (await db.select({ id: events.id, link: events.onlineLink, status: events.status, startsAt: events.startsAt, movedAt: events.movedAt }).from(events).where(inArray(events.id, ids))).map((e) => [e.id, e]),
+  );
+  const links = new Map([...evs].map(([id, e]) => [id, e.link]));
+  // The window's own checks first, so only tickets it could be open on read their payments.
+  const untilOf = (r: Row) => {
+    const e = evs.get(r.eventId)!;
+    if (r.status !== "confirmed" || r.admitted > 0 || e.status !== "published" || !e.movedAt || !e.startsAt) return null;
+    const until = Math.min(e.movedAt.getTime() + CHANGE_REFUND_FOR, e.startsAt.getTime());
+    return now < until ? { until, movedAt: e.movedAt.getTime() } : null;
+  };
+  const open = rows.filter((r) => untilOf(r));
+  const paid = open.length
+    ? await db.select().from(payments).where(and(inArray(payments.bookingId, open.map((r) => r.id)), eq(payments.status, "paid"), isNotNull(payments.razorpayPaymentId)))
+    : [];
+  const back = await refundsOf(db, paid.map((p) => p.id));
+  const payOf = new Map(paid.map((p) => [p.bookingId, p]));
+  const changeRefund = (r: Row): Ticket["changeRefund"] => {
+    const w = untilOf(r);
+    const p = payOf.get(r.id);
+    if (!w || !p || p.createdAt.getTime() >= w.movedAt) return null;
+    const amountPaise = p.amountPaise - (back.get(p.id)?.n ?? 0);
+    return amountPaise > 0 ? { until: new Date(w.until).toISOString(), amountPaise } : null;
+  };
   const tiers = new Map(
     (await db.select({ id: ticketTypes.id, name: ticketTypes.name, pricePaise: ticketTypes.pricePaise }).from(ticketTypes).where(inArray(ticketTypes.id, rows.map((r) => r.ticketTypeId)))).map((t) => [t.id, t]),
   );
@@ -101,6 +127,7 @@ async function tickets(db: Db, rows: Row[]): Promise<Ticket[]> {
       createdAt: r.createdAt.toISOString(), cancelledAt: r.cancelledAt?.toISOString() ?? null,
       ticketType: tiers.get(r.ticketTypeId)!, event: byId.get(r.eventId)!, onlineLink: live ? (links.get(r.eventId) ?? null) : null,
       refundAsk: asks.has(r.id) ? ticketAsk(asks.get(r.id)!, r.status) : null,
+      changeRefund: changeRefund(r),
     };
   });
 }
@@ -133,7 +160,7 @@ export function bookingsRoutes({ db, secret, now = Date.now }: Deps) {
           return row!;
         });
         if (done instanceof Response) return done;
-        return c.json((await tickets(db, [done]))[0]!, 201);
+        return c.json((await tickets(db, [done], now()))[0]!, 201);
       } catch (e) {
         // A random token met another booking's: again with fresh ones. (The one-live-per-type index can't be what
         // fired: the person's row is locked and checked above.)
@@ -154,7 +181,7 @@ export function bookingsRoutes({ db, secret, now = Date.now }: Deps) {
       .orderBy(asc(events.startsAt), asc(bookings.createdAt));
     const upcoming = rows.filter((r) => r.b.status === "confirmed" && r.endsAt!.getTime() > now());
     const past = rows.filter((r) => !upcoming.includes(r)).reverse();
-    const out: MyTickets = { upcoming: await tickets(db, upcoming.map((r) => r.b)), past: await tickets(db, past.map((r) => r.b)) };
+    const out: MyTickets = { upcoming: await tickets(db, upcoming.map((r) => r.b), now()), past: await tickets(db, past.map((r) => r.b), now()) };
     return c.json(out);
   });
 
@@ -168,7 +195,7 @@ export function bookingsRoutes({ db, secret, now = Date.now }: Deps) {
   // GET /me/tickets/:id: one of yours.
   app.get("/me/tickets/:id", auth, async (c) => {
     const row = await own(c);
-    return row ? c.json((await tickets(db, [row]))[0]!) : nothing(c);
+    return row ? c.json((await tickets(db, [row], now()))[0]!) : nothing(c);
   });
 
   // POST /me/tickets/:id/cancel: a free booking, by its holder, before the event starts. The seats free at once and they
@@ -192,7 +219,7 @@ export function bookingsRoutes({ db, secret, now = Date.now }: Deps) {
       return out!;
     });
     if (done instanceof Response) return done;
-    return c.json((await tickets(db, [done]))[0]!);
+    return c.json((await tickets(db, [done], now()))[0]!);
   });
 
   // POST /public/ticket {link}: a confirmed ticket by its link, for the heyorbit.in/t/<link> page (contract
@@ -205,7 +232,7 @@ export function bookingsRoutes({ db, secret, now = Date.now }: Deps) {
     if (!b) return nothing(c);
     const [row] = await db.select().from(bookings).where(and(eq(bookings.link, b.link), eq(bookings.status, "confirmed")));
     if (!row) return nothing(c);
-    const [tk] = await tickets(db, [row]);
+    const [tk] = await tickets(db, [row], now());
     const [paid] = await db.select({ n: payments.amountPaise }).from(payments).where(eq(payments.bookingId, row.id)).limit(1);
     const [says] = await db
       .select({ text: announcements.text, at: announcements.createdAt })

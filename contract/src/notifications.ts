@@ -163,7 +163,7 @@ export const KINDS = {
   // Events you hold a ticket for
   eventTomorrow: ev("normal", "PIe", "reminder", ["eventId", "title", "hostName", "startsAt"]),
   eventStartingSoon: ev("low", "PI", "reminder", ["eventId", "title", "hostName", "startsAt"]),
-  eventChanged: ev("must", "PIE", "announcement"),
+  eventChanged: ev("must", "PIE", "announcement", ["eventId", "title", "hostName", "startsAt", "was", "venue", "refundUntil"]),
   eventCancelled: ev("must", "PIE", "announcement"),
   hostAnnouncement: ev("normal", "PIE", "announcement", ["eventId", "title", "hostName", "text"]),
   thanksForComing: ev("normal", "PIe", "thanks", ["eventId", "title", "hostName", "startsAt"]),

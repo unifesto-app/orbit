@@ -183,6 +183,22 @@ test("reminders: Tomorrow, Starting soon and Thanks each once, however many tick
   assert.equal((await t.db.select().from(deliveries).where(like(deliveries.dedupeKey, `%:${e.id}`))).length >= 3, true);
 });
 
+test("an event moved more than 2 hours gets Tomorrow again for its new start (EVENT17)", async () => {
+  const host = await join(), a = await join();
+  const e = await publish(host, 22 * HOUR, 23 * HOUR);
+  await book(a, e);
+  await tick();
+  assert.equal((await inbox(a, "eventTomorrow")).length, 1);
+  const [cur] = await t.db.select().from(events).where(eq(events.id, e.id));
+  const by = 2 * DAY;
+  const moved = { startsAt: new Date(cur!.startsAt!.getTime() + by).toISOString(), endsAt: new Date(cur!.endsAt!.getTime() + by).toISOString() };
+  assert.equal((await as(host)("PATCH", `/events/${e.id}`, moved)).status, 200);
+  t.tick(by);
+  await tick();
+  await tick();
+  assert.equal((await inbox(a, "eventTomorrow")).length, 2);
+});
+
 test("a switched-off reminder sends nothing; the others still go", async () => {
   const host = await join(), a = await join();
   const e = await publish(host, 22 * HOUR, 23 * HOUR);

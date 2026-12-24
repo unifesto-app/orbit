@@ -174,8 +174,9 @@ export type PayoutRow = {
 // One event's money (or a venue's slot money: `eventId` null), worked out once on the server: sales, minus commission
 // (less what refunds handed back), minus any fee the host included, minus refunded, minus what a cancel charged; then
 // paid out and what's left.
-// `chargePaise` (B50): what the event's cancel charged its host, Orbit's buyer fee and commission on every sale it
-// refunded, so earnings go below 0 by it; 0 for one never cancelled, or cancelled before B50. `cancelledAs`: who
+// `chargePaise`: Orbit's buyer fee and commission on every refund the host caused, its cancel (B50) and the change
+// refunds after it moved the date or place (EVENT17), so earnings go below 0 by it; 0 for one with neither, or cancelled
+// before B50. `cancelledAs`: who
 // cancelled it, its host or Orbit ("cancelled by Orbit"); null if it wasn't, or before B50. Both optional: APIs before
 // B50 send neither.
 export type EventEarnings = {
@@ -251,7 +252,7 @@ export type CounterCash = { from: string; walkIns: number; totalPaise: number };
 // GET /hosts/:id/money. `venue`: Venue hosts only; `days`: the last 30, oldest first, today last. `readyPaise`: what one
 // ask with no event can take now, on an event host (null on a Venue: its ask is its slot money), less what the host
 // owes for its cancels (B50).
-// B50: a cancel's charge (each event's chargePaise) comes off the host's ready money, its events 3 days past their end,
+// B50: a cancel's charge, and EVENT17's change refunds' (each event's chargePaise), comes off the host's ready money, its events 3 days past their end,
 // and a Venue's slot money. The events' and the venue's availablePaise are shown less what's held for it. `heldPaise`:
 // what's held back from money the host could ask for now ("less ₹… for The Late Show"), so readyPaise + heldPaise is
 // what was ready to ask (on a Venue, its slot money); `owesPaise`: what the ready money doesn't cover, "You owe Orbit",

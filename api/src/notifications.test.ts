@@ -446,6 +446,13 @@ test("wording: every called kind builds a subject, text and html; data is escape
   assert.equal(emailFor("slotCancelled", SAMPLES.slotCancelled).subject, "Booking cancelled at Turf 9");
 });
 
+test("wording: eventChanged gives the new day and place, and the refund's end only when one opened", () => {
+  const d = { eventId: "e", title: "Open Mic Night", hostName: "Jam Circle", startsAt: "2026-12-05T13:30:00.000Z", was: "2026-12-04T13:30:00.000Z", venue: "The Courtyard" };
+  assert.equal(emailFor("eventChanged", d).subject, "Open Mic Night has changed");
+  assert.equal(inboxFor("eventChanged", d).text, "Now 5 Dec, 7:00 pm at The Courtyard.");
+  assert.equal(inboxFor("eventChanged", { ...d, venue: null, refundUntil: "2026-12-12T13:30:00.000Z" }).text, "Now 5 Dec, 7:00 pm. Can’t make it? Get a full refund in the app until 12 Dec.");
+});
+
 test("wording: eventCancelled names the reason with one stop, and the money only when some comes back", () => {
   const base = { eventId: "e", title: "Open Mic Night", hostName: "Jam Circle" };
   const free = { ...base, reason: "Venue flooded" };
