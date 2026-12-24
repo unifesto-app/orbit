@@ -2,7 +2,7 @@ import type { DoorGuest, DoorGuests, HostEventMoney, RefundAsk, TeamEvent, Ticke
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  admitBody, afterAdmit, afterFail, afterUndo, alreadyIn, capped, merged, pruneMine, countLine, csvCell, csvOf, doorState, lastIn, peopleRows, stillToCome, TABS, undoBody,
+  admitBody, afterAdmit, afterFail, afterUndo, alreadyIn, capped, merged, pruneMine, countLine, csvCell, csvOf, doorState, lastIn, peopleRows, stillToCome, TABS, tabsFor, undoBody,
   announceOff, barsLabel, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, sendError, soldBars, statusWord, tabHref, ticketBody, ticketDraft,
   ticketsLocked, tiles,
 } from "./event.ts";
@@ -164,8 +164,13 @@ test("moneyRows add up to Earned, with a cancel charge and an included fee", () 
 const guest = (o: Partial<DoorGuest>): DoorGuest => ({ id: "g", name: "Meera Iyer", quantity: 1, admitted: 0, checkedInAt: null, ...o });
 const AT = iso("2026-12-11T20:35");
 
-test("TABS: Attendees and Door between Tickets and Messages", () => {
-  assert.deepEqual(TABS.map((t) => t.label), ["Overview", "Tickets", "Attendees", "Door", "Messages"]);
+test("tabsFor: Team for the host's Admins only", () => {
+  assert.equal(tabsFor(true).at(-1)?.label, "Team");
+  assert.deepEqual(tabsFor(false).map((t) => t.label), ["Overview", "Tickets", "Attendees", "Door", "Messages"]);
+});
+
+test("TABS: Attendees and Door between Tickets and Messages, Team last", () => {
+  assert.deepEqual(TABS.map((t) => t.label), ["Overview", "Tickets", "Attendees", "Door", "Messages", "Team"]);
 });
 
 test("peopleRows: one seat, a part-admitted group, all in, no name", () => {

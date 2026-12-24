@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { me } from "../../../../../api";
-import { statusWord, TABS, tabHref } from "../../../../../event";
+import { statusWord, tabHref, tabsFor } from "../../../../../event";
 import { eventAdmin } from "../../../../../nav";
 import ui from "../../../../ui.module.css";
 import home from "../../home.module.css";
@@ -82,7 +82,7 @@ async function Head({ params }: Pick<LayoutProps<"/[host]/events/[id]">, "params
           </Link>
         )}
       </header>
-      <Tabs tabs={TABS.map((x) => ({ label: x.label, href: tabHref(host, id, x.slug) }))} />
+      <Tabs tabs={tabsFor(admin).map((x) => ({ label: x.label, href: tabHref(host, id, x.slug) }))} />
     </>
   );
 }
