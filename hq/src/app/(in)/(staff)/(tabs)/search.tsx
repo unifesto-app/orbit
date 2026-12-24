@@ -1,4 +1,4 @@
-import { hasPage, navFor } from '@orbit/contract';
+import { hasPage } from '@orbit/contract';
 import { DARK_TINT, Glass } from '@orbit/mobile/glass';
 import { Figures, Header, MEDIUM, Section, layout, styles as ui } from '@orbit/mobile/parts';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
@@ -13,7 +13,7 @@ import Svg, { Path } from 'react-native-svg';
 import {
   countsOf,
   groupsOf,
-  JUMP,
+  jumpTo,
   KIND_TITLE,
   type Group,
   type Kind,
@@ -35,7 +35,7 @@ type Found = { q: string; groups: Group[] } | { q: string; failed: true } | { q:
 
 // Search (Take 1, hq-canvas/Search.dc.html and SearchResults.dc.html): one line, run on Return only, never per keystroke,
 // since every people, bookings and support search writes an audit row. It reads only what this person's pages open
-// (search.ts), and each row opens its page (routes.ts: here once built, else on the web).
+// (search.ts), and each row opens its page (routes.ts).
 export default function Search() {
   const insets = useSafeAreaInsets();
   const me = useSession()?.me;
@@ -89,10 +89,7 @@ export default function Search() {
   const groups = found && 'groups' in found ? found.groups : null;
   const counts = groups && countsOf(groups);
   const shown = groups?.filter((g) => at === 'all' || g.kind === at);
-  const pages = navFor(staff)
-    .flatMap((s) => s.items)
-    .filter((i) => JUMP.includes(i.href))
-    .sort((a, b) => JUMP.indexOf(a.href) - JUMP.indexOf(b.href));
+  const pages = jumpTo(staff);
 
   return (
     <ScrollView

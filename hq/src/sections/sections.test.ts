@@ -7,7 +7,7 @@ import { community } from './community.ts';
 import { company, pairDays } from './company.ts';
 import { content } from './content.ts';
 import { hosts } from './hosts.ts';
-import { BUILT, builtKey, pagesFor } from './model.ts';
+import { BUILT, builtKey, homeSections, pagesFor } from './model.ts';
 import { money } from './money.ts';
 
 // 30 days, oldest first, ending today; counts 1..30 so the last 14 are 17..30.
@@ -185,7 +185,13 @@ test('pages follow navFor: only what the person opens, in order, with values', (
   assert.ok(before.every((p) => p.value === undefined));
 });
 
-test('Home opens built sections in the app, the rest on the web', () => {
+test('Home lists each section open to them that has a page here; a section lists no page that opens nothing', () => {
+  assert.deepEqual(homeSections(owner).map((h) => h.key), ['insights', 'community', 'hosts', 'money', 'content', 'company']);
+  assert.ok(!pagesFor('company', owner, null)!.some((p) => p.href === '/activity')); // HQ46: left out of the app
+  assert.deepEqual(homeSections(null).map((h) => h.key), ['company']); // My papers, every account's
+});
+
+test('every section opens in the app', () => {
   assert.equal(builtKey('Community'), 'community');
   assert.equal(builtKey('Hosts and events'), 'hosts');
   assert.equal(builtKey('Money'), 'money');

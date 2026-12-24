@@ -5,13 +5,12 @@ import { router } from 'expo-router';
 
 import { Chips } from './edit';
 import { notifyTabs, switchBody, switchLine, switchPath } from './notify';
-import { openPage } from './page';
 import { target } from './routes';
 import { api, useSession } from './session';
 import { ReasonSheet } from './sheet';
 
-/** The tabs across Notifications' pages, for holders of Notifications; nothing for a holder of the log alone. A built
- * tab replaces this page; one not built opens where openPage sends it. */
+/** The tabs across Notifications' pages, for holders of Notifications; nothing for a holder of the log alone. A tab
+ * replaces this page. */
 export function NotifyTabs({ current }: { current: 'kinds' | 'log' | 'broadcasts' }) {
   const tabs = notifyTabs(useSession()?.me.staff ?? null);
   if (!tabs.length) return null;
@@ -19,8 +18,7 @@ export function NotifyTabs({ current }: { current: 'kinds' | 'log' | 'broadcasts
     const href = tabs.find((t) => t.key === key)?.href;
     if (!href || key === current) return;
     const to = target(href);
-    if ('native' in to) router.replace(to.native);
-    else openPage(href);
+    if (to) router.replace(to.native);
   };
   return <Chips options={tabs} value={current} onChange={go} spoken="Notifications" />;
 }

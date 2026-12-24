@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { FEATURE_PAGES, type StaffFeature } from '@orbit/contract';
 
-import { countsOf, groupsOf, kindsFor, readRecents, readsFor, RECENT_CAP, recentKind, shapeOf, splitHit, withRecent } from './search.ts';
+import { countsOf, groupsOf, JUMP, jumpTo, kindsFor, readRecents, readsFor, RECENT_CAP, recentKind, shapeOf, splitHit, withRecent } from './search.ts';
 
 // By the old features, each as the pages it opened (FEATURE_PAGES), so every case reads as it did before pages.
 const staff = (features: string[], owner = false) =>
@@ -213,4 +213,9 @@ test('events and support in groups: KINDS order; an odd shape is no rows; recent
   }
   assert.equal(recentKind('Riya', [{ kind: 'events', rows: [{} as never] }]), 'Event');
   assert.equal(recentKind('Riya', [{ kind: 'support', rows: [{} as never] }]), 'Support');
+});
+
+test('Jump to: the daily pages they open, in order, each opening here', () => {
+  assert.deepEqual(jumpTo(staff([], true)).map((i) => i.href), JUMP);
+  assert.deepEqual(jumpTo(staff(['support'])).map((i) => i.href), ['/support', '/tickets']); // Tickets is every staff member's
 });

@@ -192,7 +192,7 @@ test('a new track needs a key like P or WEB and a name; a saved task replaces it
 test('Account’s My tickets (openPage(\'/tickets\')) and Activity open here, not on the web', () => {
   assert.deepEqual(target('/tickets'), { native: { pathname: '/tickets', params: {} } });
   assert.deepEqual(target('/tickets/activity'), { native: { pathname: '/tickets/activity', params: {} } });
-  assert.deepEqual(target('/tickets/connect'), { web: 'https://hq.heyorbit.in/tickets/connect' }); // the owner's, on the web
+  assert.equal(target('/tickets/connect'), null); // the owner's, left out of the app
 });
 
 test('a status move sends {key, status}; a read task becomes its board row; New track names a rename', () => {
