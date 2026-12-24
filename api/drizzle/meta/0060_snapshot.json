@@ -2209,6 +2209,25 @@
           "primaryKey": false,
           "notNull": false
         },
+        "anchor": {
+          "name": "anchor",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "shift_ms": {
+          "name": "shift_ms",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "length_ms": {
+          "name": "length_ms",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
         "created_by": {
           "name": "created_by",
           "type": "uuid",

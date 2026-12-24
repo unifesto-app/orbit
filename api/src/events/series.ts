@@ -21,14 +21,21 @@ export async function seriesOf(q: Db | Tx, es: Pick<Event, "id" | "seriesId" | "
   const by = new Map(rows.map((s) => [s.id, s]));
   return new Map(es.flatMap((e) => (e.seriesId && by.has(e.seriesId) ? [[e.id, toSeries(by.get(e.seriesId)!, e.seriesIndex!)] as const] : [])));
 }
+// What "Add dates" counts from (eventSeries.anchor): date 0's start and length, set at PUT and again at publish.
+export const anchorOf = (e: Pick<Event, "startsAt" | "endsAt">) => ({ anchor: e.startsAt!, lengthMs: e.endsAt!.getTime() - e.startsAt!.getTime() });
 export const seriesOne = async (q: Db | Tx, e: Pick<Event, "id" | "seriesId" | "seriesIndex">) => (await seriesOf(q, [e])).get(e.id) ?? null;
 
 // "The rest" of e's series: this date and every later one, by (startsAt, id), that hasn't ended and isn't cancelled,
 // booked or not, each locked FOR UPDATE in that order after the host's shared lock (taken here; a no-op when the caller
-// holds it). e itself is locked first and read again, so the order is from where it is now; it is in the answer only
-// when it hasn't ended and isn't cancelled. A lone event's rest is itself.
+// holds it) and the series' row (no key update: "Add dates" takes it too, so the two queue there, and a new date's key
+// share isn't blocked). e itself is locked first and read again, so the order is from where it is now; it is in the
+// answer only when it hasn't ended and isn't cancelled. A lone event's rest is itself.
 export async function restOf(tx: Tx, e: Pick<Event, "id" | "hostId">, now: number): Promise<Event[]> {
   await tx.select({ id: hosts.id }).from(hosts).where(eq(hosts.id, e.hostId)).for("share");
+  const [peek] = await tx.select({ seriesId: events.seriesId }).from(events).where(eq(events.id, e.id));
+  if (peek?.seriesId) await tx.select({ id: eventSeries.id }).from(eventSeries).where(eq(eventSeries.id, peek.seriesId)).for("no key update");
+  // A published date's series never changes; a draft's can (PUT or DELETE repeat) before its lock, but a draft is its
+  // series' only date, so its rest is itself either way.
   const [cur] = await tx.select().from(events).where(eq(events.id, e.id)).for("update");
   if (!cur) return [];
   return tx.select().from(events).where(restWhere(cur, now)).orderBy(asc(events.startsAt), asc(events.id)).for("update");
@@ -135,26 +142,25 @@ export async function addDates(tx: Tx, src: Event, dates: NewDate[], pics: Map<s
 export async function publishPlan(q: Db | Tx, e: Event): Promise<NewDate[]> {
   if (!e.seriesId || !e.startsAt || !e.endsAt) return [];
   const [s] = await q.select().from(eventSeries).where(eq(eventSeries.id, e.seriesId));
-  return datesOf(e.startsAt, e.endsAt, s!, 1, SERIES_AHEAD - 1).map((d) => ({ ...d, id: crypto.randomUUID() }));
+  if (!s) return []; // its repeat was removed since e was read: publish's check under the locks tries again
+  return datesOf(e.startsAt, e.endsAt, s, 1, SERIES_AHEAD - 1).map((d) => ({ ...d, id: crypto.randomUUID() }));
 }
 
 // "Add dates": the next dates after the series' last one, so at most SERIES_AHEAD are upcoming (not ended, not
-// cancelled), within the rule's end, never one that has started. Times follow the rule from date 0, moved as the last
-// date was moved from where the rule puts it (an edit of the rest carries on); its length is the last date's. Copied
-// from the last date. Each new date gets a new id.
+// cancelled), within the rule's end, never one that has started. Date k is the rule's date k from the series' anchor,
+// moved by its shift and its length long (an edit of the rest carries on; one date moved alone doesn't), the end and
+// "started" tested on that moved start. Copied from the last date. Each new date gets a new id.
 // ponytail: scans at most 600 rule dates past the last one for future ones; a series left that long adds none.
 export async function morePlan(q: Db | Tx, s: SeriesRow, now: number): Promise<{ error: "notNow" | "noMore" } | { src: Event; dates: NewDate[] }> {
   const all = await q.select().from(events).where(eq(events.seriesId, s.id)).orderBy(asc(events.seriesIndex));
   if (!all.length || all.some((e) => e.status === "draft")) return { error: "notNow" };
-  const first = all[0]!, last = all.at(-1)!;
+  const last = all.at(-1)!;
   const room = SERIES_AHEAD - all.filter((e) => e.status === "published" && e.endsAt!.getTime() > now).length;
   if (room <= 0) return { error: "noMore" };
-  const at = datesOf(first.startsAt!, first.endsAt!, { every: s.every }, last.seriesIndex!, 1)[0]!;
-  const moved = last.startsAt!.getTime() - at.startsAt.getTime();
-  const length = last.endsAt!.getTime() - last.startsAt!.getTime();
-  const dates = datesOf(first.startsAt!, first.endsAt!, s, last.seriesIndex! + 1, 600)
-    .map((d) => ({ id: crypto.randomUUID(), index: d.index, startsAt: new Date(d.startsAt.getTime() + moved), endsAt: new Date(d.startsAt.getTime() + moved + length) }))
-    .filter((d) => d.startsAt.getTime() > now)
+  const until = s.until?.getTime() ?? Infinity;
+  const dates = datesOf(s.anchor, s.anchor, { every: s.every, count: s.count }, last.seriesIndex! + 1, 600)
+    .map((d) => ({ id: crypto.randomUUID(), index: d.index, startsAt: new Date(d.startsAt.getTime() + s.shiftMs), endsAt: new Date(d.startsAt.getTime() + s.shiftMs + s.lengthMs) }))
+    .filter((d) => d.startsAt.getTime() <= until && d.startsAt.getTime() > now)
     .slice(0, room);
   return dates.length ? { src: last, dates } : { error: "noMore" };
 }

@@ -189,7 +189,8 @@ export const EditRest = EditEvent.refine((b) => b.slug === undefined, { message:
 
 // ---------- Series (EVENT16, plan F42 B14): a draft repeats weekly or monthly; each date is its own event ----------
 
-// PUT /events/:id/repeat: until a date (a date starting on it counts), or for 2 to 52 dates; exactly one of them.
+// PUT /events/:id/repeat: until a date, or for 2 to 52 dates; exactly one of them. `until` is kept as the end of its
+// India day (23:59:59.999 IST), so any instant on the chosen day, midnight included, keeps a date starting that day.
 export const Repeat = z
   .object({ every: z.enum(["week", "month"]), until: When.optional(), count: z.number().int().min(2).max(52).optional() })
   .refine((r) => (r.until === undefined) !== (r.count === undefined), "Pick an end date or a number of dates");

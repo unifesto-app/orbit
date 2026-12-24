@@ -1,6 +1,6 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import sharp from "sharp";
 import { EventRow, TeamEvent } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
@@ -28,6 +28,8 @@ type P = Awaited<ReturnType<typeof join>>;
 const as = (u: P) => (m: string, path: string, body?: unknown) => t.call(m, path, body, u.access);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const place = { venue: "Hall", address: "Road 1", area: "Jubilee Hills", city: "Hyderabad", lat: 17.4, lng: 78.4 };
+const IST = 5.5 * HOUR;
+const dayEnd = (ms: number) => Math.floor((ms + IST) / DAY) * DAY + DAY - 1 - IST; // the end of ms's India day
 const iso = (ms: number) => new Date(t.now() + ms).toISOString();
 let hn = 0;
 const start = async (u: P, name = `Series Club ${++hn}`) => (await as(u)("POST", "/hosts", { name, kind: "comedy-group", city: "Hyderabad" })).body as { id: string; slug: string };
@@ -78,13 +80,13 @@ test("repeat: a draft with a day and hours takes one, a second date needed; refu
     assert.equal((await repeat(a, d.id, bad)).status, 400, JSON.stringify(bad));
   assert.equal((await repeat(out, d.id, { every: "week", count: 3 })).status, 404);
   // An end before the second date gives one date.
-  const one = await repeat(a, d.id, { every: "week", until: new Date(d.start + WEEK - 1).toISOString() });
+  const one = await repeat(a, d.id, { every: "week", until: new Date(d.start + WEEK - DAY).toISOString() });
   assert.deepEqual([one.status, one.body.error], [409, "oneDate"]);
 
   const r = await repeat(a, d.id, { every: "week", until: new Date(d.start + WEEK).toISOString() });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const e = TeamEvent.parse(r.body);
-  assert.deepEqual({ ...e.series, id: undefined }, { id: undefined, every: "week", until: new Date(d.start + WEEK).toISOString(), count: null, index: 0 });
+  assert.deepEqual({ ...e.series, id: undefined }, { id: undefined, every: "week", until: new Date(dayEnd(d.start + WEEK)).toISOString(), count: null, index: 0 });
   // Changed in place: the same series.
   const again = TeamEvent.parse((await repeat(a, d.id, { every: "month", count: 4 })).body);
   assert.deepEqual([again.series!.id, again.series!.every, again.series!.until, again.series!.count], [e.series!.id, "month", null, 4]);
@@ -260,13 +262,20 @@ test("add dates carries an edit of the rest on", async () => {
   assert.equal((await publish(a, d.id)).status, 200);
   const sid = (await eventOf(d.id)).seriesId!;
   const dates = await datesOf(sid);
-  // Date 3 onward an hour later.
-  const r = await as(a)("PATCH", `/events/${dates[3]!.id}/rest`, { startsAt: new Date(dates[3]!.startsAt!.getTime() + HOUR).toISOString() });
+  // Date 3 onward an hour later and an hour longer; then the last date alone a day later: that one doesn't carry.
+  const r = await as(a)("PATCH", `/events/${dates[3]!.id}/rest`, { startsAt: new Date(dates[3]!.startsAt!.getTime() + HOUR).toISOString(), endsAt: new Date(dates[3]!.endsAt!.getTime() + 2 * HOUR).toISOString() });
   assert.equal(r.status, 200, JSON.stringify(r.body));
+  const last = (await datesOf(sid))[11]!;
+  const alone = await as(a)("PATCH", `/events/${last.id}`, { startsAt: new Date(last.startsAt!.getTime() + DAY).toISOString(), endsAt: new Date(last.endsAt!.getTime() + DAY + 5 * HOUR).toISOString() });
+  assert.equal(alone.status, 200, JSON.stringify(alone.body));
   t.tick(WEEK + 3 * DAY);
   assert.equal((await as(a)("POST", `/series/${sid}/more`)).status, 201);
   const now = await datesOf(sid);
-  for (const e of now.slice(12)) assert.equal(e.startsAt!.getTime(), dates[0]!.startsAt!.getTime() + e.seriesIndex! * WEEK + HOUR);
+  assert.equal(now.length, 14);
+  for (const e of now.slice(12)) {
+    assert.equal(e.startsAt!.getTime(), dates[0]!.startsAt!.getTime() + e.seriesIndex! * WEEK + HOUR);
+    assert.equal(e.endsAt!.getTime() - e.startsAt!.getTime(), 3 * HOUR);
+  }
 });
 
 test("edit the rest moves this date and every later one by as much, tells their holders, and leaves earlier and ended dates", async () => {
@@ -355,4 +364,107 @@ test("Discover, search and the host page show a series' next date only; each dat
   assert.equal((await publish(a, lone.id)).status, 200);
   const found = (await t.call("GET", "/public/search?q=lone")).body.events.filter((e: any) => e.id === lone.id);
   assert.equal(found[0].series, null);
+});
+
+test("add dates follows the series, not a last date moved alone or made long, and a monthly one from the 31st across February", async () => {
+  const a = await join();
+  const s = await series(a, 14);
+  const dates = await datesOf(s.seriesId);
+  const last = dates[11]!;
+  // The last date alone: two days later and a long finale.
+  const alone = await as(a)("PATCH", `/events/${last.id}`, { startsAt: new Date(last.startsAt!.getTime() + 2 * DAY).toISOString(), endsAt: new Date(last.startsAt!.getTime() + 2 * DAY + 6 * HOUR).toISOString() });
+  assert.equal(alone.status, 200, JSON.stringify(alone.body));
+  await t.db.update(events).set({ status: "cancelled", cancelledAt: new Date(t.now()) }).where(inArray(events.id, [dates[1]!.id, dates[2]!.id]));
+  assert.equal((await as(a)("POST", `/series/${s.seriesId}/more`)).status, 201);
+  for (const e of (await datesOf(s.seriesId)).slice(12)) {
+    assert.equal(e.startsAt!.getTime(), dates[0]!.startsAt!.getTime() + e.seriesIndex! * WEEK);
+    assert.equal(e.endsAt!.getTime() - e.startsAt!.getTime(), 2 * HOUR);
+  }
+
+  // Monthly from 31 January, 7 pm India: date 13 is the next February's last day. Date 0 moved alone to the 29th
+  // changes nothing.
+  const y = new Date(t.now() + 3 * DAY).getUTCFullYear() + 1;
+  const jan31 = Date.UTC(y, 0, 31, 19) - IST;
+  const m = await ready(a, { startIn: jan31 - t.now() });
+  assert.equal((await repeat(a, m.id, { every: "month", count: 14 })).status, 200);
+  assert.equal((await publish(a, m.id)).status, 200);
+  const sid = (await eventOf(m.id)).seriesId!;
+  const ms = await datesOf(sid);
+  await t.db.update(events).set({ status: "cancelled", cancelledAt: new Date(t.now()) }).where(inArray(events.id, [ms[3]!.id, ms[4]!.id]));
+  const moved = await as(a)("PATCH", `/events/${ms[11]!.id}`, { startsAt: new Date(ms[11]!.startsAt!.getTime() - 2 * DAY).toISOString(), endsAt: new Date(ms[11]!.endsAt!.getTime() - 2 * DAY).toISOString() });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assert.equal((await as(a)("POST", `/series/${sid}/more`)).status, 201);
+  const got = (await datesOf(sid)).slice(12).map((e) => new Date(e.startsAt!.getTime() + IST).toISOString().slice(0, 16));
+  const feb = new Date(Date.UTC(y + 1, 2, 0)).getUTCDate();
+  assert.deepEqual(got, [`${y + 1}-01-31T19:00`, `${y + 1}-02-${feb}T19:00`]);
+});
+
+test("a lead's edit of the rest that moves a date on sale is refused adminOnly, naming the day", async () => {
+  const a = await join(), lead = await join();
+  const d = await ready(a);
+  await t.db.insert(teamRoles).values({ hostId: d.hostId, role: "lead", eventId: d.id, contact: "lead2@example.com", userId: lead.me.id, addedBy: a.me.id, addedAt: new Date(t.now()), acceptedAt: new Date(t.now()), startedAt: new Date(t.now()) });
+  assert.equal((await repeat(a, d.id, { every: "week", count: 4 })).status, 200);
+  assert.equal((await publish(a, d.id)).status, 200);
+  const dates = await datesOf((await eventOf(d.id)).seriesId!);
+  const r = await as(lead)("PATCH", `/events/${dates[2]!.id}/rest`, { startsAt: new Date(dates[2]!.startsAt!.getTime() + HOUR).toISOString() });
+  assert.deepEqual([r.status, r.body.error, r.body.eventId], [403, "adminOnly", dates[2]!.id]);
+  const day = dates[2]!.startsAt!.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+  assert.ok(r.body.message.startsWith(`${day}: `), r.body.message);
+  // Words only: the lead may.
+  assert.equal((await as(lead)("PATCH", `/events/${dates[2]!.id}/rest`, { about: "From the lead" })).status, 200);
+});
+
+test("until is kept as the end of its India day; publish refuses a repeat the draft's start has moved past", async () => {
+  const a = await join();
+  const d = await ready(a);
+  // Midnight India of date 1's day: date 1 still counts.
+  const midnight = dayEnd(d.start + WEEK) + 1 - DAY;
+  const r = await repeat(a, d.id, { every: "week", until: new Date(midnight).toISOString() });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(TeamEvent.parse(r.body).series!.until, new Date(dayEnd(d.start + WEEK)).toISOString());
+  // Two days later: only one date before the end.
+  const ev = await eventOf(d.id);
+  const later = await as(a)("PATCH", `/events/${d.id}`, { startsAt: new Date(ev.startsAt!.getTime() + 2 * DAY).toISOString(), endsAt: new Date(ev.endsAt!.getTime() + 2 * DAY).toISOString() });
+  assert.equal(later.status, 200, JSON.stringify(later.body));
+  const files = t.media.files.keys().length;
+  const no = await publish(a, d.id);
+  assert.deepEqual([no.status, no.body.error], [409, "oneDate"]);
+  assert.equal((await eventOf(d.id)).status, "draft");
+  assert.equal(t.media.files.keys().length, files);
+  // Back: two dates.
+  assert.equal((await as(a)("PATCH", `/events/${d.id}`, { startsAt: ev.startsAt!.toISOString(), endsAt: ev.endsAt!.toISOString() })).status, 200);
+  assert.equal((await publish(a, d.id)).status, 200);
+  assert.equal((await datesOf(ev.seriesId!)).length, 2);
+});
+
+test("search with a when filter and Big show a series' date in their window, though an earlier date is outside it", async () => {
+  const a = await join(), b = await join();
+  // A Monday: date 0 on Thursday, date 1 moved alone to this Saturday.
+  const wd = new Date(t.now() + IST).getUTCDay();
+  t.tick(((8 - wd) % 7) * DAY);
+  const s = await series(a, 12, { title: "Weekend Laughs", startIn: 3 * DAY });
+  const dates = await datesOf(s.seriesId);
+  const sat = await as(a)("PATCH", `/events/${dates[1]!.id}`, { startsAt: iso(5 * DAY), endsAt: iso(5 * DAY + 2 * HOUR) });
+  assert.equal(sat.status, 200, JSON.stringify(sat.body));
+  const mine = (cards: { title: string; id: string }[]) => cards.filter((e) => e.title === "Weekend Laughs").map((e) => e.id);
+  assert.deepEqual(mine((await t.call("GET", "/public/search?q=weekend")).body.events), [dates[0]!.id]);
+  assert.deepEqual(mine((await t.call("GET", "/public/search?q=weekend&when=weekend")).body.events), [dates[1]!.id]);
+  // Big (India days 8 to 90): date 2, its first there, with 50 seats taken, though dates 0 and 1 come first.
+  const [tier] = await tiersOf(dates[2]!.id);
+  for (let i = 0; i < 5; i++)
+    await t.db.insert(bookings).values({ userId: (i ? await join() : b).me.id, eventId: dates[2]!.id, ticketTypeId: tier!.id, quantity: 10, qr: `qr-s${++code}`, code: `S${String(code).padStart(7, "0")}` });
+  assert.deepEqual(mine((await t.call("GET", "/public/big")).body.events), [dates[2]!.id]);
+});
+
+test("two adds at once make one batch", async () => {
+  const a = await join();
+  const s = await series(a, 20);
+  const dates = await datesOf(s.seriesId);
+  await t.db.update(events).set({ status: "cancelled", cancelledAt: new Date(t.now()) }).where(eq(events.id, dates[5]!.id));
+  const files = t.media.files.keys().length;
+  const rs = await Promise.all([1, 2].map(() => as(a)("POST", `/series/${s.seriesId}/more`)));
+  assert.deepEqual(rs.map((r) => r.status).sort(), [201, 409]);
+  assert.equal(rs.find((r) => r.status === 409)!.body.error, "noMore");
+  assert.deepEqual((await datesOf(s.seriesId)).map((e) => e.seriesIndex), [...Array(13).keys()]);
+  assert.equal(t.media.files.keys().length, files + 1);
 });

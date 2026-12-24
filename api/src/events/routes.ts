@@ -23,7 +23,7 @@ import { savedCount } from "../saves.ts";
 import { HOUR } from "../slots/rules.ts";
 import { ASKS_PER_HOUR, askOut, asksOf, endAsk, fullOf, type LatestAsk, latestAsk, LIVE, takenLine, tellAdmins, unitsOn } from "../slots/asks.ts";
 import { slugFor } from "../slugs.ts";
-import { addDates, copyInto, copyPictures, morePlan, pageOf, pictureColumns, publishPlan, restOf, restWhere, samePlan, seriesOf, seriesOne, Stale, toSeries } from "./series.ts";
+import { addDates, anchorOf, copyInto, copyPictures, morePlan, pageOf, pictureColumns, publishPlan, restOf, restWhere, samePlan, seriesOf, seriesOne, Stale, toSeries } from "./series.ts";
 import { CHANGE_REFUND_FOR, changeOf, editRule, effectiveVisibility, kindColumns, placeColumns, stageOf, timesRule, visibilityRule } from "./rules.ts";
 
 // Events a host's team makes and edits: drafts, the host's list, and the team's read (Orbit flows: Hosts and Discover).
@@ -627,19 +627,23 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   };
 
   // Moves an event from one status to the next, for its host's Admins: publishing and cancelling are never its lead's.
-  // `step` reads the locked event and answers the columns to write, or a refusal.
-  const move = async (c: Context<Env>, step: (cur: Event, tx: Tx, host: typeof hosts.$inferSelect) => Promise<Response | Partial<typeof events.$inferInsert>>) => {
+  // `step` reads the locked event and answers the columns to write, or a refusal. moveRow answers the committed row;
+  // move answers it as a TeamEvent.
+  type Step = (cur: Event, tx: Tx, host: typeof hosts.$inferSelect) => Promise<Response | Partial<typeof events.$inferInsert>>;
+  const moveRow = async (c: Context<Env>, step: Step) => {
     const got = await seatOn(c.req.param("id") ?? "", c.var.user.id, ADMIN_ONLY);
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
-    const done = await locked(c, got, ADMIN_ONLY, async (tx, host, cur) => {
+    return locked(c, got, ADMIN_ONLY, async (tx, host, cur) => {
       const set = await step(cur, tx, host);
       if (set instanceof Response) return set;
       const [row] = await tx.update(events).set({ ...set, updatedAt: at() }).where(eq(events.id, cur.id)).returning();
       return { row: row!, host: host.visibility };
     });
-    return done instanceof Response ? done : c.json(toTeamEvent(done.row, done.host, null, await latestAsk(db, done.row.id), await seriesOne(db, done.row)));
   };
+  const answerMove = async (c: Context<Env>, done: Response | { row: Event; host: HostVisibility }) =>
+    done instanceof Response ? done : c.json(toTeamEvent(done.row, done.host, null, await latestAsk(db, done.row.id), await seriesOne(db, done.row)));
+  const move = async (c: Context<Env>, step: Step) => answerMove(c, await moveRow(c, step));
 
   // POST /events/:id/publish: a draft only. Needs a poster, a time that hasn't ended, a place or an online link, a category
   // and a ticket type; a 409 lists what's missing so Console can show a fix button for each. Outside registration links
@@ -657,28 +661,39 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     for (let tries = 0; ; tries++) {
       const plan = got.event.status === "draft" ? await publishPlan(db, got.event) : [];
       const { pics, undo } = await copyPictures(media, got.event, plan.map((d) => d.id));
+      let done;
       try {
-        const res = await move(c, async (cur, tx) => {
+        done = await moveRow(c, async (cur, tx) => {
           if (cur.status !== "draft") return fail(c, 409, "notNow", `You can't publish an event that is ${cur.status}.`);
           const [tiers] = await tx.select({ n: count() }).from(ticketTypes).where(eq(ticketTypes.eventId, cur.id));
           const missing = missingOf(cur, tiers!.n, now(), (await asksOf(tx, [cur.id])).get(cur.id));
           if (missing.length) return fail(c, 409, "notReady", "This event isn't ready to publish yet.", { missing });
+          // The repeat is checked again here: the draft's start may have moved past its end since PUT.
+          const [ser] = cur.seriesId ? await tx.select().from(eventSeries).where(eq(eventSeries.id, cur.seriesId)) : [];
+          if (ser && datesOf(cur.startsAt!, cur.endsAt!, ser, 0, 2).length < 2) return oneDate(c);
           if (!samePlan({ src: got.event, dates: plan }, { src: cur, dates: await publishPlan(tx, cur) })) throw new Stale();
           await addDates(tx, cur, plan, pics, c.var.user.id, at());
+          // "Add dates" counts from date 0 as published.
+          if (ser) await tx.update(eventSeries).set({ ...anchorOf(cur), shiftMs: 0, updatedAt: at() }).where(eq(eventSeries.id, ser.id));
           return { status: "published", publishedAt: cur.publishedAt ?? at() };
         });
-        if (res.status !== 200) await undo();
-        // After the publish committed, and off the response path: followers are told in the background.
-        else void tellFollowers(got.event.id);
-        return res;
       } catch (e) {
+        // Only a throw before the commit gets here: the dates' pictures go.
         await undo();
         if ((taken(e) || e instanceof Stale) && tries < 2) {
           if (e instanceof Stale) got.event = (await db.select().from(events).where(eq(events.id, got.event.id)))[0]!;
           continue;
         }
+        if (e instanceof Stale) return busy(c);
         throw e;
       }
+      if (done instanceof Response) {
+        await undo();
+        return done;
+      }
+      // After the publish committed, and off the response path: followers are told in the background.
+      void tellFollowers(got.event.id);
+      return answerMove(c, done);
     }
   });
 
@@ -809,8 +824,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       if (!cur.startsAt || !cur.endsAt) return fail(c, 409, "needsDate", "Pick the first date's day and hours first: the repeat counts from them.");
       const [ask] = await tx.select({ id: venueAsks.id }).from(venueAsks).where(and(eq(venueAsks.eventId, cur.id), inArray(venueAsks.status, LIVE)));
       if (ask) return fail(c, 409, "venueRepeat", "This draft asked a venue, which holds one date's hours, so it can't repeat. Withdraw the ask first.");
-      const rule = { every: b.every, until: b.until ? new Date(b.until) : null, count: b.count ?? null };
-      if (datesOf(cur.startsAt, cur.endsAt, rule, 0, 2).length < 2) return fail(c, 409, "oneDate", "That repeat ends before a second date. Pick a later end or more dates.");
+      const rule = { every: b.every, until: b.until ? indiaDayEnd(b.until) : null, count: b.count ?? null, ...anchorOf(cur) };
+      if (datesOf(cur.startsAt, cur.endsAt, rule, 0, 2).length < 2) return oneDate(c);
       const [ser] = cur.seriesId
         ? await tx.update(eventSeries).set({ ...rule, updatedAt: at() }).where(eq(eventSeries.id, cur.seriesId)).returning()
         : await tx.insert(eventSeries).values({ ...rule, hostId: cur.hostId, createdBy: c.var.user.id, createdAt: at(), updatedAt: at() }).returning();
@@ -857,7 +872,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
           const [host] = await tx.select().from(hosts).where(eq(hosts.id, ser.hostId)).for("share");
           if (!(await adminSeat(tx, ser.hostId, userId))) return "gone" as const;
           if (!changeable(host!)) return "closed" as const;
-          const [cur] = await tx.select().from(eventSeries).where(eq(eventSeries.id, ser.id)).for("update");
+          const [cur] = await tx.select().from(eventSeries).where(eq(eventSeries.id, ser.id)).for("no key update"); // as restOf
           const again = await morePlan(tx, cur!, now());
           if ("error" in again) return again.error;
           if (!samePlan(plan, again) || plan.src.id !== again.src.id) throw new Stale();
@@ -875,10 +890,15 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       } catch (e) {
         await undo();
         if ((taken(e) || e instanceof Stale) && tries < 2) continue;
+        if (e instanceof Stale) return busy(c);
         throw e;
       }
     }
   });
+  // A repeat's end is the end of its India day (23:59:59.999 IST): a date starting that day counts.
+  const indiaDayEnd = (until: string) => new Date(indiaMidnight(Date.parse(until)) + DAY - 1);
+  const oneDate = (c: Context) => fail(c, 409, "oneDate", "That repeat ends before a second date. Pick a later end or more dates.");
+  const busy = (c: Context) => fail(c, 409, "busy", "Something changed while this was saving. Try again.");
   const moreRefused = (c: Context, error: "notNow" | "noMore") =>
     error === "notNow"
       ? fail(c, 409, "notNow", "Publish the first date before adding more.")
@@ -923,6 +943,9 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
           if (!("row" in r)) throw new Refused(r, cur);
           done.push(r);
         }
+        // "Add dates" carries the move on: the start's change, and the length's.
+        if (head.seriesId && (ds !== null || de !== null))
+          await tx.update(eventSeries).set({ shiftMs: sql`${eventSeries.shiftMs} + ${ds ?? 0}`, lengthMs: sql`${eventSeries.lengthMs} + ${(de ?? 0) - (ds ?? 0)}`, updatedAt: at() }).where(eq(eventSeries.id, head.seriesId));
         return { done, host: host! };
       });
       const series = await seriesOne(db, got.event);

@@ -322,6 +322,11 @@ export const eventSeries = pgTable(
     every: text("every", { enum: ["week", "month"] }).notNull(),
     until: at("until"),
     count: integer("count"),
+    // Where "Add dates" puts date k: the rule's date k from `anchor` (date 0's start at publish), moved by shift_ms,
+    // length_ms long. An edit of the rest adds to both; a one-date edit leaves them.
+    anchor: at("anchor").notNull(),
+    shiftMs: bigint("shift_ms", { mode: "number" }).notNull().default(0),
+    lengthMs: bigint("length_ms", { mode: "number" }).notNull(),
     createdBy: uuid("created_by")
       .notNull()
       .references(() => users.id),
