@@ -14,7 +14,7 @@ const NOW = ist("2026-12-23T12:00");
 
 const ev = (o: Partial<TeamEvent> = {}): TeamEvent => ({
   id: "e1", hostId: "h1", slug: "sunday-jam", status: "draft", visibility: "public", title: "Sunday Jam", category: "jams",
-  startsAt: iso("2026-12-27T18:00"), endsAt: iso("2026-12-27T21:00"), timezone: "Asia/Kolkata",
+  startsAt: iso("2026-12-27T18:00"), endsAt: iso("2026-12-27T21:00"), movedFrom: null, timezone: "Asia/Kolkata",
   place: { venue: "Blue Door Café", address: "Road 36", area: "Jubilee Hills", city: "Hyderabad", lat: null, lng: null, placeId: null },
   online: false, onlineLink: null, about: null, agenda: [], faq: [], terms: [], vibes: [], details: {}, inRoom: false, minAge: null,
   poster: "/media/p.webp", wide: null, wideEdge: null, tone: null, publishedAt: null, cancelledAt: null, cancelReason: null, saved: null,
@@ -236,6 +236,14 @@ test("changeOf: the API's rule (EVENT17) over the event and Save's body", () => 
   assert.deepEqual(changeOf(cur, place({ venue: "Other Hall", placeId: undefined })), { told: true, refund: true });
   assert.deepEqual(changeOf(cur, { place: null }), { told: true, refund: true });
   assert.deepEqual(changeOf(ev({ place: spot }), place({ city: "Bengaluru" })), { told: false, refund: false }); // a draft
+  // Small moves add up from movedFrom, the start before them, as the API counts them.
+  const nudged = ev({ status: "published", place: spot, movedFrom: by(-1.5 * H) });
+  assert.deepEqual(changeOf(nudged, { startsAt: by(1.5 * H) }), { told: true, refund: true }); // 3 hours from movedFrom
+  assert.deepEqual(changeOf(nudged, { startsAt: by(-H) }), { told: true, refund: false }); // back toward it, within 2 hours
+  assert.deepEqual(changeOf(nudged, { startsAt: by(-2.5 * H) }), { told: true, refund: true }); // 1 hour from movedFrom, 2.5 from the start now
+  assert.deepEqual(changeOf(nudged, { startsAt: by(0.5 * H) }), { told: true, refund: false }); // exactly 2 hours from movedFrom: no
+  assert.deepEqual(changeOf(nudged, { startsAt: by(0.5 * H + 60_000) }), { told: true, refund: true });
+  assert.deepEqual(changeOf(cur, { startsAt: by(1.5 * H) }), { told: true, refund: false }); // movedFrom null: from the start only
 });
 
 test("moveStep: the step's words, with or without the count", () => {
@@ -312,6 +320,9 @@ test("leadProblem: a published event's day and hours, or a new place, are an Adm
   assert.equal(leadProblem(pub, { place: { ...pub.place!, address: "Road 36, near the park" } }), null); // a fuller address
   assert.equal(leadProblem(pub, { about: "Bring a friend." }), null);
   assert.equal(leadProblem(pub, {}), null);
+  // A cleared start: the API answers 400 needed before the lead's 403, so these aren't the API's words; Save is off either way.
+  assert.equal(leadProblem(pub, { startsAt: null }), DAYS);
+  assert.equal(leadProblem(pub, { startsAt: "2026-12-27T18:00:00+05:30", endsAt: "2026-12-27T21:00:00+05:30" }), null); // the same instants
 });
 
 test("leadProblem: a live ask to an Orbit venue keeps the day, hours and place an Admin's", () => {
@@ -326,4 +337,9 @@ test("leadProblem: a live ask to an Orbit venue keeps the day, hours and place a
   assert.equal(leadProblem(ev({ venueAsk: { ...ask, status: "declined" } }), later), null);
   assert.equal(leadProblem(ev({ venueAsk: { ...ask, status: "withdrawn" } }), later), null);
   assert.equal(leadProblem(ev({ venueAsk: null }), later), null);
+  // lat, lng and placeId are the place too: dropping them is a move.
+  const pinned = { venue: "Blue Door Café", address: "Road 36", area: "Jubilee Hills", city: "Hyderabad", lat: 17.43, lng: 78.41, placeId: "p1" };
+  assert.equal(leadProblem(ev({ venueAsk: ask, place: pinned }), { place: { venue: pinned.venue, address: pinned.address, area: pinned.area, city: pinned.city } }), ASK);
+  // On sale with a live ask, a new day is refused for being on sale first (the API's leadDates before leadAsk).
+  assert.equal(leadProblem(ev({ status: "published", venueAsk: ask }), later), "This event is on sale, so an Admin changes its day and hours.");
 });
