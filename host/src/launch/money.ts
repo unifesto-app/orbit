@@ -1,14 +1,13 @@
-// A host's money as Launch shows it (Money flow: Sales, The buyer fee and the commission, Bank account and payouts),
-// worked out on the server once the money API lands; these stand in until then. Amounts in whole paise, days in India
-// time. Events' rules came from the Orbit app's Console (git 58351ce^1: app/src/console/money.ts); the commission is
-// the Money flow's two-part model, on the fee plans of 25 Nov 2026 (src/money.ts).
+// Event Partner's money (Money tab, plan NB31 EVENT7), and the days and moments its pages read in India time. Amounts
+// in whole paise. The rules both host apps share (rupees, the fee plans, the payout sheet) are in src/money.ts.
+import { feeTerms, type HostMoney, type HostPayout, type PayoutAccount } from '@orbit/contract';
 
-// Rupees and the fee plans are the host apps' shared rules (src/money.ts).
-export { rupees } from '../money.ts';
+import { onPrice, type Plan, rates, rupees } from '../money.ts';
+import { shortDay } from '../station/day.ts';
 
 const IST = 19_800_000; // +05:30, all year
-const DAY = 86_400_000;
 
+// A host's events' sales as Team's leave check reads them (launch/team.ts).
 export type Sales = {
   eventId: string;
   endsAt: string; // the scheduled end; payouts open 3 days after it (Money decision 10)
@@ -26,26 +25,160 @@ export type Sales = {
   refundsWaiting: number;
 };
 
-// Your earnings: ticket sales, minus commission, minus any buyer fee the host included, minus refunded.
-export const earnings = (s: Sales) => s.salesPaise - s.commissionPaise - (s.feeBy === 'host' ? s.feesPaise : 0) - s.refundedPaise;
-// Available: your earnings, minus paid out, minus refunds still open.
-// ponytail: leaves out disputes, what the host owes and a shortfall on its other events, which the server takes off too.
-export const available = (s: Sales) => earnings(s) - s.paidOutPaise - s.openRefundsPaise;
-// Payouts open 3 days after the scheduled end, so ending early doesn't bring it forward.
-export const payoutOpens = (s: Sales) => Date.parse(s.endsAt) + 3 * DAY;
-export const total = (all: readonly Sales[], f: (s: Sales) => number) => all.reduce((n, s) => n + f(s), 0);
-// What a host can ask for now: Available on the events whose payout is open, never more than its Available across all
-// events (a shortfall on one event comes off the others) and never below nothing.
-export const readyNow = (all: readonly Sales[], now: number) =>
-  Math.max(0, Math.min(total(all, (s) => (payoutOpens(s) <= now ? Math.max(0, available(s)) : 0)), total(all, available)));
-// One event's Request: its Available, within what the host can ask for now.
-export const requestable = (s: Sales, all: readonly Sales[], now: number) => (payoutOpens(s) <= now ? Math.max(0, Math.min(available(s), readyNow(all, now))) : 0);
+// ---------- Money in the new look (plan NB31 EVENT7; event-partner-canvas Money, MoneySign) ----------
+// GET /hosts/:id/money as the API worked it, sale by sale with the plan each ticket was sold on: these only sum its
+// per-event fields and arrange them. What's ready is the API's readyPaise, never worked out here.
 
-// The host decides refund requests until 24 hours before the start (Money flow); after that a request is Orbit's, and
-// the card says "With Orbit".
-// ponytail: every event takes the default, and a request unanswered for 3 days (also Orbit's) isn't counted; both come
-// with the refund endpoints.
-export const hostDecidesRefunds = (startsAt: string, now: number, hoursBefore = 24) => now < Date.parse(startsAt) - hoursBefore * 3_600_000;
+type EventMoney = HostMoney['events'][number];
+const total = <T>(all: readonly T[], f: (e: T) => number) => all.reduce((n, e) => n + f(e), 0);
+const events = (n: number) => `${n} ${n === 1 ? 'event' : 'events'}`;
+const PAYOUTS_MAX = 100; // the API sends the last 100 payouts, so a full list may not be all of them
+/** A ticket the Fee plan reads its plans on (Money board: "On ₹1,200 … you keep ₹1,200"). */
+export const TICKET = 120_000;
+
+export type Part = { part: 'paid' | 'asked' | 'ready' | 'waiting' | 'back'; label: string; note: string | null; paise: number };
+/**
+ * Your earnings split (Money board), in its order: in your bank (paid out), asked and on its way, ready to ask (the API's
+ * readyPaise), and opens later (what's left of each event's available: not 3 days past its end, or held while an ask
+ * for it is open). A Venue host's (readyPaise null: its events are asked for one by one) has no ready part: what's left
+ * is "Not asked for yet". The API floors an event's available at 0 when refunds came after a payout or an ask, so then
+ * the parts come to more than the earnings; that much is a part of its own, below 0, named for what went before it, and
+ * the bar draws the rest. Parts at 0 are left out; the rest add up exactly to the earnings. Counts in the notes read the
+ * phone's clock.
+ */
+export function whereItIs(m: HostMoney, now: number): Part[] {
+  const ev = m.events;
+  const ready = m.readyPaise ?? 0;
+  const later = total(ev, (e) => e.availablePaise) - ready;
+  const isOpen = (e: EventMoney) => !!e.opensAt && Date.parse(e.opensAt) <= now;
+  const readyN = ev.filter((e) => isOpen(e) && !e.requestedPaise && e.availablePaise > 0).length;
+  const laterN = ev.filter((e) => e.availablePaise > 0).length - readyN;
+  const held = ev.some((e) => e.requestedPaise > 0 && e.availablePaise > 0);
+  const one = m.readyPaise === null; // a Venue host: no ask across events
+  const outs = eventPayouts(m.payouts); // a Venue host's slot payouts are Play Partner's
+  const paidN = outs.filter((p) => p.status === 'paid').length;
+  const asked = outs.find((p) => p.status === 'requested'); // the newest: the API lists them newest first
+  const parts: Part[] = [
+    { part: 'paid', label: 'In your bank', note: m.payouts.length < PAYOUTS_MAX ? `Paid out in ${paidN} ${paidN === 1 ? 'payout' : 'payouts'}` : null, paise: total(ev, (e) => e.paidOutPaise) },
+    { part: 'asked', label: 'Asked, on its way', note: asked ? `Asked ${shortDay(asked.askedAt, now)}, by bank transfer` : 'By bank transfer', paise: total(ev, (e) => e.requestedPaise) },
+    { part: 'ready', label: 'Ready to ask', note: readyN ? `${events(readyN)} that ended 3+ days ago` : 'Events that ended 3+ days ago', paise: ready },
+    one
+      ? { part: 'waiting', label: 'Not asked for yet', note: 'Each event’s, from 3 days after it ends', paise: later }
+      : { part: 'waiting', label: 'Opens later', note: `${laterN > 0 ? `${events(laterN)}, ` : ''}3 days after each ends${held ? ', or once its ask is paid' : ''}`, paise: later },
+  ];
+  const over = parts.reduce((n, p) => n + p.paise, 0) - total(ev, (e) => e.earningsPaise);
+  // Which went before the refunds on the events floored at 0: money paid out, an ask still open, or both.
+  const floored = ev.filter((e) => e.paidOutPaise + e.requestedPaise + e.availablePaise > e.earningsPaise);
+  const paid = floored.some((e) => e.paidOutPaise > 0);
+  const open = floored.some((e) => e.requestedPaise > 0);
+  const back = `Refunded after ${paid && open ? 'a payout or ask' : paid ? 'a payout' : 'an ask'}`;
+  return [...parts, { part: 'back' as const, label: back, note: null, paise: -over }].filter((p) => p.paise !== 0);
+}
+
+/**
+ * How it adds up, all time: ticket sales, less refunds, Orbit's commission and any buyer fee the host included, to its
+ * earnings, each as the API summed it. The commission and an included fee show their rates only when those give exactly
+ * the API's figures (one plan, prices to the rupee); else they say they're worked per ticket.
+ */
+export function addsUp(m: HostMoney) {
+  const ev = m.events;
+  const { buyer, host } = rates(m.plan);
+  const sales = total(ev, (e) => e.salesPaise);
+  const refunded = total(ev, (e) => e.refundedPaise);
+  const commission = total(ev, (e) => e.commissionPaise);
+  const included = total(ev, (e) => e.includedPaise);
+  const base = sales - refunded - included;
+  const exact = feeTerms(base, 1, m.plan, false).commissionPaise === commission;
+  const feeExact = feeTerms(sales - refunded, 1, m.plan, true).buyerFeePaise === included;
+  const after = included ? 'after refunds and the fee' : 'after refunds';
+  const sold = ev.filter((e) => e.salesPaise > 0).length;
+  return {
+    rows: [
+      { label: 'Ticket sales', note: events(sold), paise: sales },
+      { label: 'Refunded', note: null, paise: -refunded },
+      { label: 'Orbit commission', note: !exact ? `On each ticket, ${after}` : host ? `${host}% of ${rupees(base)}, ${after}` : `${host}% on your plan`, paise: -commission },
+      { label: 'Buyer fee', note: m.feeIncluded ? (feeExact ? `${buyer}%, out of your prices` : 'Out of your prices, per ticket') : included ? 'Out of your prices on earlier tickets' : `${buyer}%, paid by buyers on top`, paise: -included },
+    ],
+    total: total(ev, (e) => e.earningsPaise),
+  };
+}
+
+/**
+ * The line under Ready to ask and the wide button (Money, MoneySign): Add where you get paid with no account, Replace a
+ * rejected one, else Request the API's readyPaise with any account, checking or verified (MoneySign: the payout sheet
+ * says what waits). After an ask, Request is off until something more is ready (owner, Q2). `go`: the sheet it opens.
+ * The line names the account once something is ready, or says when the next event opens.
+ * A Venue host (readyPaise null) asks event by event, as before EVENT7: `byEvent`, each event with money left, its
+ * Request on once its payout is open with no ask on it (the API checks again), else why not yet; null for event hosts.
+ */
+export function askOf(m: HostMoney, now: number) {
+  const a = m.account;
+  const ready = m.readyPaise ?? 0;
+  const next = m.events
+    .filter((e) => e.availablePaise > 0 && e.opensAt && Date.parse(e.opensAt) > now)
+    .reduce<number | null>((n, e) => Math.min(n ?? Infinity, Date.parse(e.opensAt!)), null);
+  const line =
+    ready > 0 && a && a.state !== 'rejected'
+      ? `Ready to ask · to ${a.bankName} ••${a.last4}`
+      : next !== null
+        ? `Ready to ask · next opens ${dayLabel(istDate(next))}`
+        : 'Ready to ask';
+  const button: { label: string; go: 'bank' | 'payout' | null } = !a
+    ? { label: 'Add where you get paid', go: 'bank' }
+    : a.state === 'rejected'
+      ? { label: 'Replace your bank account', go: 'bank' }
+      : ready > 0
+          ? { label: `Request ${rupees(ready)}`, go: 'payout' }
+          : { label: 'Nothing to ask for yet', go: null };
+  const can = !!a && a.state !== 'rejected';
+  const byEvent =
+    m.readyPaise !== null
+      ? null
+      : m.events
+          .filter((e) => e.availablePaise > 0)
+          .map((e) => {
+            const open = !!e.opensAt && Date.parse(e.opensAt) <= now;
+            const note = e.requestedPaise > 0 ? 'Once its ask is paid' : open ? 'Ready to ask' : e.opensAt ? `Opens ${dayLabel(istDate(Date.parse(e.opensAt)))}` : 'Opens 3 days after it ends';
+            return { eventId: e.eventId, title: e.eventTitle, note, paise: e.availablePaise, go: can && open && !e.requestedPaise };
+          });
+  return { ready, line, ...button, byEvent };
+}
+
+/** A host's event payouts, less a Venue host's slot payouts (those are Play Partner's: its slotPayouts). */
+export const eventPayouts = (payouts: readonly HostPayout[]) => payouts.filter((p) => p.eventId);
+
+export type PayoutLine = { key: string; status: HostPayout['status']; title: string; line: string; paise: number };
+/**
+ * Payouts as their rows say them: "Paid 30 Nov" with the event and its UTR, "Cancelled" with why, and one ask across
+ * events (its payouts share the moment it was asked) as one row, "Asked today · 2 events · to HDFC Bank ••4821".
+ */
+export function payoutRows(payouts: readonly HostPayout[], a: PayoutAccount | null, now: number): PayoutLine[] {
+  const to = a ? `to ${a.bankName} ••${a.last4}` : 'by bank transfer';
+  const out: PayoutLine[] = [];
+  const mine = eventPayouts(payouts);
+  for (const p of mine) {
+    const what = p.eventTitle ?? 'Slots';
+    if (p.status !== 'requested') {
+      const line = p.status === 'paid' ? `${what} · UTR ${p.utr ?? ''}` : `${what}${p.reason ? ` · ${p.reason}` : ''}`;
+      out.push({ key: p.id, status: p.status, title: `${p.status === 'paid' ? 'Paid' : 'Cancelled'} ${shortDay(p.at, now)}`, line, paise: p.amountPaise });
+      continue;
+    }
+    const key = `ask|${p.askedAt}`;
+    const all = mine.filter((o) => o.status === 'requested' && o.askedAt === p.askedAt);
+    if (out.some((o) => o.key === key)) continue;
+    out.push({ key, status: p.status, title: `Asked ${shortDay(p.askedAt, now)}`, line: `${all.length > 1 ? events(all.length) : what} · ${to}`, paise: total(all, (o) => o.amountPaise) });
+  }
+  return out;
+}
+
+/** The Fee plan row: "5% from buyers, 0% from you" ("… out of your prices" with the fee included), and what a ₹1,200 ticket keeps. */
+export function planLine(plan: Plan, feeIncluded: boolean) {
+  const { buyer, host } = rates(plan);
+  return {
+    label: `${buyer}% ${feeIncluded ? 'out of your prices' : 'from buyers'}, ${host}% from you`,
+    note: `On ${rupees(TICKET)} you keep ${rupees(onPrice(TICKET, plan, feeIncluded).gets)}`,
+  };
+}
 
 // A day, YYYY-MM-DD in India time, as "Mon 18 Jan".
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

@@ -48,8 +48,6 @@ export default function Layout() {
           <Stack.Screen name="you" options={SHEET} />
           {/* Venue's edits, Admins only (take 4). */}
           <Stack.Screen name="setup" options={SHEET} />
-          {/* Money's Fee plan, Admins only (PLAY9a). */}
-          <Stack.Screen name="feeplan" options={SHEET} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="signin" />
@@ -83,6 +81,8 @@ export default function Layout() {
         <Stack.Protected guard={stationAdmin || admin}>
           <Stack.Screen name="payout" options={SHEET} />
           <Stack.Screen name="bank" options={SHEET} />
+          {/* Money's Fee plan (PLAY9a, EVENT7). */}
+          <Stack.Screen name="feeplan" options={SHEET} />
           <Stack.Screen name="agreement" />
         </Stack.Protected>
         {/* Pushed over the tabs (welcome, Crew's screen), with its own back circle: anyone signed in, on every app, so a

@@ -1,95 +1,103 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import {
-  type Sales,
-  available,
-  dayLabel,
-  earnings,
-  hostDecidesRefunds,
-  istDate,
-  momentLabel,
-  payoutOpens,
-  readyNow,
-  requestable,
-  rupees,
-} from './money.ts';
+import type { HostEventMoney, HostMoney, HostPayout } from '@orbit/contract';
+import { feeTerms } from '@orbit/contract';
 
-test('the host decides refunds until 24 hours before the start, then Orbit does', () => {
-  const start = '2026-11-20T20:00:00+05:30';
-  assert.equal(hostDecidesRefunds(start, Date.parse('2026-11-19T19:59:00+05:30')), true);
-  assert.equal(hostDecidesRefunds(start, Date.parse('2026-11-19T20:00:00+05:30')), false);
-  assert.equal(hostDecidesRefunds(start, Date.parse('2026-11-20T09:00:00+05:30')), false);
-});
+import { addsUp, askOf, dayLabel, istDate, momentLabel, payoutRows, planLine, whereItIs } from './money.ts';
 
-const s = (over: Partial<Sales> = {}): Sales => ({
-  eventId: 'e',
-  endsAt: '2026-11-13T23:00:00+05:30',
-  booked: 10,
-  seats: 10,
-  checkedIn: 0,
-  salesPaise: 299000,
-  commissionPaise: 0,
-  feesPaise: 8970, // 3% on top of ten ₹299 tickets (3% + 2%)
-  feeBy: 'buyers',
-  refundedPaise: 0,
-  paidOutPaise: 0,
-  openRefundsPaise: 0,
-  refundsWaiting: 0,
+const NOW = Date.parse('2026-12-10T12:00:00+05:30');
+const ev = (over: Partial<HostEventMoney> = {}): HostEventMoney => ({
+  eventId: 'e1', eventTitle: 'Comedy Potluck', hostId: 'h', hostName: 'Punchline', endsAt: '2026-12-01T23:00:00+05:30', opensAt: '2026-12-04T23:00:00+05:30',
+  salesPaise: 0, commissionPaise: 0, includedPaise: 0, refundedPaise: 0, earningsPaise: 0, paidOutPaise: 0, requestedPaise: 0, availablePaise: 0,
   ...over,
 });
+// As the API sends an event: earnings from its sales, available = earnings − paid out − asked, floored at 0.
+const sold = (sales: number, refunded: number, plan: '3+2' | '5+0', included: boolean, paid: number, asked: number, over: Partial<HostEventMoney> = {}) => {
+  const t = feeTerms(sales, 1, plan, included);
+  const inc = included ? t.buyerFeePaise : 0;
+  const commission = refunded ? 0 : t.commissionPaise;
+  const earnings = sales - commission - inc - refunded;
+  return ev({ salesPaise: sales, refundedPaise: refunded, commissionPaise: commission, includedPaise: inc, earningsPaise: earnings, paidOutPaise: paid, requestedPaise: asked, availablePaise: Math.max(0, earnings - paid - asked), ...over });
+};
+const money = (events: HostEventMoney[], over: Partial<HostMoney> = {}): HostMoney => ({
+  plan: '3+2', feeIncluded: false, events, readyPaise: 0, venue: null, payouts: [],
+  account: { kind: 'bank', bankName: 'HDFC Bank', last4: '4821', holder: 'Punchline Comedy LLP', state: 'verified', reason: null, until: null },
+  ...over,
+});
+const sumParts = (m: HostMoney) => whereItIs(m, NOW).reduce((n, p) => n + p.paise, 0);
+const earned = (m: HostMoney) => m.events.reduce((n, e) => n + e.earningsPaise, 0);
 
-test('earnings: a fee the buyers paid stays out; commission, a fee the host included and refunds come off', () => {
-  assert.equal(earnings(s()), 299000);
-  assert.equal(earnings(s({ commissionPaise: 5980 })), 299000 - 5980);
-  assert.equal(earnings(s({ feeBy: 'host', feesPaise: 8710 })), 299000 - 8710);
-  assert.equal(earnings(s({ refundedPaise: 29900 })), 299000 - 29900);
+test('the split adds up to the earnings: in the bank, asked, ready, opens later', () => {
+  const paid = sold(1_000_000, 0, '3+2', false, 980_000, 0, { eventId: 'a' }); // paid out in full
+  const ready = sold(500_000, 0, '3+2', false, 0, 0, { eventId: 'b' }); // open, nothing asked: ready
+  const later = sold(800_000, 29_900, '3+2', true, 0, 0, { eventId: 'c', opensAt: '2026-12-14T23:00:00+05:30' });
+  const asked = sold(300_000, 0, '5+0', false, 0, 300_000, { eventId: 'd' });
+  const m = money([paid, ready, later, asked], { readyPaise: ready.availablePaise });
+  const parts = whereItIs(m, NOW);
+  assert.deepEqual(parts.map((p) => p.part), ['paid', 'asked', 'ready', 'waiting']);
+  assert.equal(sumParts(m), earned(m));
+  assert.equal(parts.find((p) => p.part === 'ready')!.paise, 490_000);
+  assert.equal(parts.find((p) => p.part === 'waiting')!.note, '1 event, 3 days after each ends');
 });
 
-test('ready now counts only events whose payout is open, and never below nothing', () => {
-  const now = Date.parse('2026-11-20T18:40:00+05:30');
-  const open = s(); // ended 13 Nov, open since 16 Nov
-  const tonight = s({ endsAt: '2026-11-20T23:00:00+05:30' });
-  const owing = s({ openRefundsPaise: 400000 }); // refunds bigger than its earnings
-  assert.equal(readyNow([open, tonight, owing], now), 299000);
+test('an event floored at 0 after refunds came past a payout: the gap is its own part, below 0, and the parts still add up', () => {
+  // ₹10,000 paid out, then ₹2,000 refunded: earnings ₹8,000 − ₹10,000 paid = −₹2,000, which the API sends as available 0.
+  const short = ev({ eventId: 'a', salesPaise: 1_000_000, refundedPaise: 200_000, earningsPaise: 800_000, paidOutPaise: 1_000_000, availablePaise: 0 });
+  const ready = sold(500_000, 0, '5+0', false, 0, 0, { eventId: 'b' });
+  const m = money([short, ready], { readyPaise: 500_000 });
+  const parts = whereItIs(m, NOW);
+  assert.deepEqual(parts.map((p) => [p.part, p.paise]), [['paid', 1_000_000], ['ready', 500_000], ['back', -200_000]]);
+  assert.equal(sumParts(m), earned(m));
 });
 
-test('available holds back what is paid out and refunds still open', () => {
-  assert.equal(available(s({ paidOutPaise: 100000, openRefundsPaise: 29900 })), 299000 - 100000 - 29900);
+test('what is ready is the API’s readyPaise; the rest of available opens later, so a phone clock never moves money', () => {
+  const open = sold(500_000, 0, '5+0', false, 0, 0, { eventId: 'b' });
+  const m = money([open], { readyPaise: 0 }); // the server's clock says not yet
+  const parts = whereItIs(m, NOW);
+  assert.deepEqual(parts.map((p) => [p.part, p.paise]), [['waiting', 500_000]]);
+  assert.equal(sumParts(m), earned(m));
 });
 
-test('payouts open exactly 3 days after the scheduled end', () => {
-  assert.equal(payoutOpens(s()), Date.parse('2026-11-16T23:00:00+05:30'));
+test('how it adds up: sales − refunded − commission − included fee = your earnings', () => {
+  const m = money([sold(1_200_000, 0, '3+2', true, 0, 0, { eventId: 'a' }), sold(299_000, 29_900, '3+2', true, 0, 0, { eventId: 'b' })], { feeIncluded: true });
+  const s = addsUp(m);
+  assert.equal(s.rows.reduce((n, r) => n + r.paise, 0), s.total);
+  assert.equal(s.total, earned(m));
+  assert.equal(s.rows[0]!.note, '2 events');
+  const plain = money([sold(1_200_000, 0, '5+0', false, 0, 0)], { plan: '5+0' });
+  assert.deepEqual(addsUp(plain).rows.map((r) => r.note), ['1 event', null, '0% on your plan', '5%, paid by buyers on top']);
 });
 
-test('a money figure of nothing reads ₹0, never Free', () => {
-  assert.equal(rupees(0), '₹0');
-  assert.equal(rupees(1106300), '₹11,063');
+test('Request asks for the API’s readyPaise, and is off once nothing more is ready (Q2)', () => {
+  const ready = sold(500_000, 0, '5+0', false, 0, 0);
+  assert.deepEqual(askOf(money([ready], { readyPaise: 500_000 }), NOW), { ready: 500_000, line: 'Ready to ask · to HDFC Bank ••4821', label: 'Request ₹5,000', go: 'payout', byEvent: null });
+  const after = askOf(money([sold(500_000, 0, '5+0', false, 0, 500_000), sold(100_000, 0, '5+0', false, 0, 0, { eventId: 'n', opensAt: '2026-12-11T23:00:00+05:30' })], { readyPaise: 0 }), NOW);
+  assert.deepEqual(after, { ready: 0, line: 'Ready to ask · next opens Fri 11 Dec', label: 'Nothing to ask for yet', go: null, byEvent: null });
+  assert.equal(askOf(money([], { account: null }), NOW).go, 'bank');
 });
 
-test('paise show only when there are some', () => {
-  assert.equal(rupees(4950), '₹49.50');
+test('one ask across events reads as one payout row; paid ones keep the event and the UTR', () => {
+  const p = (over: Partial<HostPayout>): HostPayout => ({ id: 'x', eventId: 'a', eventTitle: 'Comedy Potluck', amountPaise: 100, status: 'requested', utr: null, reason: null, askedAt: '2026-12-10T10:00:00+05:30', at: '2026-12-10T10:00:00+05:30', ...over });
+  const rows = payoutRows(
+    [p({ id: '1', amountPaise: 300_000 }), p({ id: '2', eventId: 'b', eventTitle: 'Stand-up Saturday', amountPaise: 200_000 }), p({ id: '3', status: 'paid', utr: '433104512876', amountPaise: 980_000, at: '2026-11-30T10:00:00+05:30' })],
+    money([]).account,
+    NOW,
+  );
+  assert.deepEqual(rows.map((r) => [r.title, r.line, r.paise]), [
+    ['Asked today', '2 events · to HDFC Bank ••4821', 500_000],
+    ['Paid 30 Nov', 'Comedy Potluck · UTR 433104512876', 980_000],
+  ]);
+});
+
+test('the fee plan row reads a ₹1,200 ticket off feeTerms', () => {
+  assert.deepEqual(planLine('5+0', false), { label: '5% from buyers, 0% from you', note: 'On ₹1,200 you keep ₹1,200' });
+  assert.deepEqual(planLine('3+2', false), { label: '3% from buyers, 2% from you', note: 'On ₹1,200 you keep ₹1,176' });
 });
 
 test('days read as "Mon 18 Jan"', () => {
   assert.equal(dayLabel('2027-01-18'), 'Mon 18 Jan');
   assert.equal(dayLabel('2026-11-23'), 'Mon 23 Nov');
-});
-
-// Ten ₹299 tickets on 3% + 2% with the fee included: ₹8.71 fee and ₹5.81 commission each, one refunded (its commission back).
-test('earnings take off commission and an included fee together', () => {
-  assert.equal(earnings(s({ commissionPaise: 5229, feeBy: 'host', feesPaise: 8710, refundedPaise: 29900 })), 299000 - 5229 - 8710 - 29900);
-});
-
-test('what can be asked for never passes the host’s Available, and a payout opens on the dot', () => {
-  const opens = Date.parse('2026-11-16T23:00:00+05:30');
-  const ready = s({ salesPaise: 299000 });
-  const short = s({ salesPaise: 0, openRefundsPaise: 101000 }); // a refund bigger than its earnings
-  assert.equal(readyNow([ready, short], opens), 198000);
-  assert.equal(requestable(ready, [ready, short], opens), 198000);
-  assert.equal(requestable(short, [ready, short], opens), 0);
-  assert.equal(readyNow([ready], opens - 1), 0);
-  assert.equal(readyNow([s({ salesPaise: 0, openRefundsPaise: 5000 })], opens), 0); // never below nothing
 });
 
 test('days turn at midnight India time, and moments read with their hour', () => {
@@ -99,3 +107,71 @@ test('days turn at midnight India time, and moments read with their hour', () =>
   assert.equal(momentLabel(Date.parse('2026-11-24T00:30:00+05:30')), 'Tue 24 Nov, 12:30 AM');
 });
 
+test('a refund after an ask still open (nothing paid out) is named for the ask', () => {
+  const short = ev({ salesPaise: 1_000_000, refundedPaise: 200_000, earningsPaise: 800_000, requestedPaise: 1_000_000, availablePaise: 0 });
+  const m = money([short], { readyPaise: 0 });
+  assert.deepEqual(whereItIs(m, NOW).map((p) => [p.label, p.paise]), [['Asked, on its way', 1_000_000], ['Refunded after an ask', -200_000]]);
+  assert.equal(sumParts(m), earned(m));
+});
+
+test('money left on an event whose ask is open, and an event with no end yet, open later', () => {
+  const held = sold(500_000, 0, '5+0', false, 0, 300_000, { eventId: 'a' }); // ₹2,000 left after a part ask
+  const noEnd = sold(100_000, 0, '5+0', false, 0, 0, { eventId: 'b', endsAt: null, opensAt: null });
+  const m = money([held, noEnd], { readyPaise: 0 });
+  const later = whereItIs(m, NOW).find((p) => p.part === 'waiting')!;
+  assert.deepEqual([later.paise, later.note], [300_000, '2 events, 3 days after each ends, or once its ask is paid']);
+  assert.equal(sumParts(m), earned(m));
+});
+
+test('a Venue host (readyPaise null) asks event by event; its split has no ready part and still adds up', () => {
+  const open = sold(500_000, 0, '5+0', false, 0, 0, { eventId: 'a', eventTitle: 'Quiz night' });
+  const asked = sold(400_000, 0, '5+0', false, 0, 100_000, { eventId: 'b', eventTitle: 'Open mic' });
+  const soon = sold(200_000, 0, '5+0', false, 0, 0, { eventId: 'c', eventTitle: 'Retro night', opensAt: '2026-12-11T23:00:00+05:30' });
+  const noEnd = sold(100_000, 0, '5+0', false, 0, 0, { eventId: 'd', eventTitle: 'Draft', endsAt: null, opensAt: null });
+  const m = money([open, asked, soon, noEnd], { readyPaise: null });
+  const parts = whereItIs(m, NOW);
+  assert.deepEqual(parts.map((p) => [p.label, p.paise]), [['Asked, on its way', 100_000], ['Not asked for yet', 1_100_000]]);
+  assert.equal(sumParts(m), earned(m));
+  const ask = askOf(m, NOW);
+  assert.deepEqual(ask.byEvent, [
+    { eventId: 'a', title: 'Quiz night', note: 'Ready to ask', paise: 500_000, go: true },
+    { eventId: 'b', title: 'Open mic', note: 'Once its ask is paid', paise: 300_000, go: false },
+    { eventId: 'c', title: 'Retro night', note: 'Opens Fri 11 Dec', paise: 200_000, go: false },
+    { eventId: 'd', title: 'Draft', note: 'Opens 3 days after it ends', paise: 100_000, go: false },
+  ]);
+  assert.equal(askOf(money([open], { readyPaise: null, account: null }), NOW).byEvent![0]!.go, false); // Add where you get paid first
+  assert.equal(askOf(money([open]), NOW).byEvent, null); // an event host asks once, across events
+});
+
+test('Request is live with an account still being checked: the payout sheet says what waits (MoneySign)', () => {
+  const checking = { kind: 'bank' as const, bankName: 'ICICI Bank', last4: '0193', holder: 'Laugh Lab', state: 'checking' as const, reason: null, until: '2026-12-11T12:00:00+05:30' };
+  const a = askOf(money([sold(538_200, 0, '5+0', false, 0, 0)], { readyPaise: 538_200, account: checking }), NOW);
+  assert.deepEqual([a.line, a.label, a.go], ['Ready to ask · to ICICI Bank ••0193', 'Request ₹5,382', 'payout']);
+  assert.equal(askOf(money([], { readyPaise: 538_200, account: { ...checking, state: 'rejected' } }), NOW).go, 'bank');
+});
+
+test('how it adds up shows the rate when it gives the API’s commission exactly, else says it’s per ticket', () => {
+  const exact = money([sold(1_200_000, 0, '3+2', false, 0, 0)]);
+  assert.equal(addsUp(exact).rows[2]!.note, '2% of ₹12,000, after refunds');
+  // ₹598 of sales whose commission, summed per ticket, is ₹11.98: 2% of ₹598 in one go (₹11.96) isn't the API's figure.
+  const perTicket = money([ev({ salesPaise: 59_800, commissionPaise: 1_198, earningsPaise: 58_602, availablePaise: 58_602 })]);
+  assert.equal(addsUp(perTicket).rows[2]!.note, 'On each ticket, after refunds');
+});
+
+test('a Venue host’s slot payouts stay out of Event Partner’s split notes and Payouts', () => {
+  const p = (over: Partial<HostPayout>): HostPayout => ({ id: 'x', eventId: null, eventTitle: null, amountPaise: 100, status: 'paid', utr: 'SLOT000001', reason: null, askedAt: '2026-12-01T10:00:00+05:30', at: '2026-12-02T10:00:00+05:30', ...over });
+  const payouts = [
+    p({ id: 's2', status: 'requested', utr: null, askedAt: '2026-12-09T10:00:00+05:30' }), // slot money, asked
+    p({ id: 'e1', eventId: 'a', eventTitle: 'Quiz night', amountPaise: 500_000, utr: '433104512876', askedAt: '2026-12-05T10:00:00+05:30', at: '2026-12-06T10:00:00+05:30' }),
+    p({ id: 's1' }), // slot money, paid
+  ];
+  const m = money([sold(500_000, 0, '5+0', false, 500_000, 0, { eventId: 'a' })], { readyPaise: null, payouts });
+  const parts = whereItIs(m, NOW);
+  assert.deepEqual(parts.map((x) => [x.label, x.note]), [['In your bank', 'Paid out in 1 payout']]); // no slot ask, no slot payout
+  assert.deepEqual(payoutRows(payouts, m.account, NOW).map((r) => r.key), ['e1']);
+});
+
+test('a rejected account’s line doesn’t name it', () => {
+  const rejected = { kind: 'bank' as const, bankName: 'ICICI Bank', last4: '0193', holder: 'Laugh Lab', state: 'rejected' as const, reason: 'Name differs', until: null };
+  assert.equal(askOf(money([], { readyPaise: 538_200, account: rejected }), NOW).line, 'Ready to ask');
+});

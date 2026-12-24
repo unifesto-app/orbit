@@ -1,32 +1,40 @@
-// Money, Event Partner's second tab (route `earnings`: Station has `/money`). Money take 1 (approved 22 Nov 2026,
-// https://claude.ai/artifact/BwnBQDW2N2hpihmrSSTnsg), fed by GET /hosts/:id/money (X4), for the host's Admins:
-// - Ready to ask: each event's Available once its payout opens, 3 days after the event ends;
-// - the fee plan, 3% + 2% or 5% + 0%, picked here (PATCH /hosts/:id feePlan; each sale keeps the plan it was made on);
-// - the seven numbers across the host's events, in the Money doc's order;
-// - each event's money with Ask (the payout sheet), the payouts, and the bank account (the bank sheet), paid to only
-//   once Orbit has verified it.
+// Money, Event Partner's second tab (route `earnings`: Station has `/money`), in the new look (plan NB31 EVENT7; Event
+// Partner canvas Money and MoneySign, approved 8 Dec, on Play Partner's Money). For the host's Admins, from GET
+// /hosts/:id/money (X4, B8) and /stats (weeks), every figure the API's, arranged by launch/money.ts:
+// - Orbit's nudge while the host agreement isn't signed: payouts wait for it.
+// - Ready to ask (the API's readyPaise) with one Request across the ready events (the payout sheet), or Add where you
+//   get paid; after an ask, Request is off till something more is ready (no "Next ask" row: owner, Q2).
+// - Your earnings split: in your bank, asked, ready, opens later; the parts add up to the earnings.
+// - How it adds up, all time: ticket sales less refunds, commission and any included fee, to your earnings.
+// - Earned a week, 12 bars, a tap reads one; Payouts with the UTR; Where you get paid (the bank sheet); Fee plan with
+//   Change (the fee plan sheet).
+// A Venue host (readyPaise null) asks event by event, each open event's own Request (the sheet's per-event case).
+// Waiting on API2 (not on main): "You owe Orbit" and Ready less the fee (MoneyOwes, MoneyNetted).
+import type { HostAgreement, HostPage, HostStats } from '@orbit/contract';
+import { dayLabel as axisDay } from '@orbit/mobile/format';
+import { useLoad } from '@orbit/mobile/load';
+import { OrbitSays } from '@orbit/mobile/orbitSays';
+import { Figures, GraphCard, layout, PagePill, styles as ui, Wide } from '@orbit/mobile/parts';
+import { Failed, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
-import { color, figures, font, space } from '@orbit/mobile/theme';
-import type { HostEventMoney } from '@orbit/contract';
+import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { type Href, router } from 'expo-router';
-import { useRef, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Image, Pressable, RefreshControl, ScrollView, type StyleProp, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, Pattern, Rect } from 'react-native-svg';
 
-import { useHostMoney } from '../../hostMoney';
-import { type Host, useHost } from '../../launch/host';
-import { dayLabel, istDate } from '../../launch/money';
-import { type Plan, rupees } from '../../money';
-import { api } from '../../session';
-import { Card, Glow, HostHead, Note, nums, Pill, Row, Section } from '../../launch/ui';
-import { AgreementBanner } from '../agreement';
+import { useFresh, useHostMoney } from '../../hostMoney';
+import { adminHosts, type Host, useHost } from '../../launch/host';
+import { addsUp, askOf, dayLabel, istDate, type Part, payoutRows, planLine, whereItIs } from '../../launch/money';
+import { Glow, Verified } from '../../launch/ui';
+import { rupees } from '../../money';
+import { api, useSession } from '../../session';
+import { signed } from '../../station/money';
+import { Section } from '../../station/ui';
 
-const PLAN_ROWS: { plan: Plan; label: string; note: string }[] = [
-  { plan: '3+2', label: '3% from buyers, 2% from you', note: 'On ₹1,200: buyers pay ₹1,236, you keep ₹1,176' },
-  { plan: '5+0', label: '5% from buyers, nothing from you', note: 'On ₹1,200: buyers pay ₹1,260, you keep ₹1,200' },
-];
-const day = (iso: string) => dayLabel(istDate(Date.parse(iso)));
-const sum = (all: readonly HostEventMoney[], f: (e: HostEventMoney) => number) => all.reduce((n, e) => n + f(e), 0);
+const CARET = require('../../../assets/tabs/caret.png');
+const BAR_H = 120;
 
 export default function Money() {
   const host = useHost();
@@ -37,9 +45,16 @@ export default function Money() {
 function MoneyTab({ host }: { host: Host }) {
   const insets = useSafeAreaInsets();
   const onScroll = useTabBarScroll();
-  const money = useHostMoney(host.id);
-  const [said, setSaid] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const me = useSession()?.me;
+  const several = !!me && adminHosts(me).length > 1;
+  const id = host.id;
+  const money = useHostMoney(id);
+  const stats = useFresh<HostStats>(`stats|${id}`, () => api.authed<HostStats>('GET', `/hosts/${id}/stats`));
+  const page = useLoad<HostPage>(`host|${id}`, () => api.authed<HostPage>('GET', `/hosts/${id}`));
+  const [week, setWeek] = useState<number | null>(null); // the bar tapped; none: this week
+  // Pull to refresh: the spinner shows till the reload's answer (good or not) comes.
+  const [refreshing, setRefreshing] = useState(false);
+  useEffect(() => setRefreshing(false), [money.asOf, money.error]);
   // One sheet per tap: a quick second tap doesn't push another.
   const last = useRef(0);
   const open = (href: Href) => {
@@ -47,159 +62,231 @@ function MoneyTab({ host }: { host: Host }) {
     last.current = Date.now();
     router.push(href);
   };
-  const m = money.data;
   const now = Date.now();
-  const events = (m?.events ?? []).filter((e) => e.salesPaise > 0 || e.paidOutPaise > 0 || e.requestedPaise > 0);
-  const isOpen = (e: HostEventMoney) => !!e.opensAt && Date.parse(e.opensAt) <= now;
-  const ready = sum(events, (e) => (isOpen(e) ? e.availablePaise : 0));
-  const later = sum(events, (e) => (isOpen(e) ? 0 : e.availablePaise));
-  const asked = sum(events, (e) => e.requestedPaise);
-  const verified = m?.account?.state === 'verified';
-  const minus = (p: number) => (p ? `−${rupees(p)}` : rupees(0));
-  const bankSheet = (replace: boolean): Href => ({ pathname: '/bank', params: { hostId: host.id, name: host.name, ...(replace && { replace: '1' }) } });
-
-  const pick = (plan: Plan) =>
-    Alert.alert('Change your fee plan?', 'It counts for sales from now on; each sale so far keeps the plan it was made on.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Change',
-        onPress: async () => {
-          setBusy(true);
-          setSaid(null);
-          const r = await api.authed('PATCH', `/hosts/${host.id}`, { feePlan: plan });
-          setBusy(false);
-          if (!r.ok) setSaid(r.error.message);
-          money.reload();
-        },
-      },
-    ]);
+  const m = money.data;
+  const a = m?.account ?? null;
+  const bankSheet = (replace: boolean): Href => ({ pathname: '/bank', params: { hostId: id, name: host.name, ...(replace && { replace: '1' }) } });
+  const ask = m && askOf(m, now);
+  const parts = m ? whereItIs(m, now) : [];
+  const earned = parts.reduce((n, p) => n + p.paise, 0);
+  const sum = m && addsUp(m);
+  const plan = m && planLine(m.plan, m.feeIncluded);
+  const outs = m ? payoutRows(m.payouts, a, now) : [];
+  const weeks = stats.data?.weeks ?? [];
+  const picked = week ?? weeks.length - 1;
 
   return (
-    <View style={styles.page}>
+    <View style={ui.page}>
       <Glow tint={host.bg} />
       <ScrollView
         contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + space.big }}
         onScroll={onScroll}
         scrollEventThrottle={16}
-        refreshControl={<RefreshControl refreshing={money.loading && !!m} onRefresh={money.reload} tintColor={color.secondary} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              money.reload();
+              stats.reload();
+            }}
+            tintColor={color.secondary}
+          />
+        }
       >
-        <HostHead host={host} />
-        <AgreementBanner hostId={host.id} />
-        {money.error && <Note>{money.error.message}</Note>}
-        {m && (
+        <Pressable
+          style={s.switcher}
+          onPress={several ? () => router.push('/pick') : undefined}
+          accessibilityRole={several ? 'button' : 'header'}
+          accessibilityLabel={`${host.name}${page.data?.verified ? ', verified' : ''}${several ? '. Switch host' : ''}`}
+        >
+          <View style={[s.avatar, { backgroundColor: host.bg }]}>
+            <Text style={[s.avatarText, { color: host.fg }]}>{host.initials}</Text>
+          </View>
+          <Text style={s.hostName} numberOfLines={1}>
+            {host.name}
+          </Text>
+          {page.data?.verified && <Verified />}
+          {several && <Image source={CARET} style={s.caret} />}
+        </Pressable>
+        <AgreementSays hostId={id} open={open} />
+
+        {!m || !ask ? (
+          money.error ? (
+            <Failed title="Couldn’t load money" onRetry={money.reload} />
+          ) : (
+            <Loading label="Loading money" style={s.loading}>
+              <Skeleton width={180} height={52} />
+              <Skeleton width={220} height={16} />
+              <Skeleton width="100%" height={layout.button} round />
+              <Skeleton width="100%" height={200} />
+            </Loading>
+          )
+        ) : (
           <>
-            <View style={styles.bal}>
-              <Text style={styles.kick}>Ready to ask</Text>
-              <Text style={styles.big} accessibilityLabel={`Ready to ask: ${rupees(ready)}`}>
-                {rupees(ready)}
-              </Text>
-              {later > 0 && <Text style={styles.kick}><Text style={figures}>{rupees(later)}</Text> more opens <Text style={figures}>3</Text> days after each event ends</Text>}
-              {asked > 0 && <Text style={styles.kick}>Asked for <Text style={figures}>{rupees(asked)}</Text>, waiting to be paid by bank transfer</Text>}
-            </View>
+            {money.error && (money.status === 0 ? <NoSignal asOf={money.asOf} /> : <Failed title="Couldn’t load money" onRetry={money.reload} />)}
 
-            <Section title="Fee plan" />
-            <Card>
-              {PLAN_ROWS.map((p) =>
-                p.plan === m.plan ? (
-                  <Row key={p.plan} label={nums(p.label)} note={nums(p.note)} value="Yours" dot />
-                ) : (
-                  <Row key={p.plan} label={nums(p.label)} note={nums(p.note)} onPress={busy ? undefined : () => pick(p.plan)} />
-                ),
-              )}
-            </Card>
-            {m.feeIncluded && <Note>Orbit set your buyer fee to come out of your prices, so buyers pay the price shown.</Note>}
-            {said && <Note live>{said}</Note>}
-
-            <Section title="The numbers" />
-            <Card>
-              <Row label="Ticket sales" num value={rupees(sum(events, (e) => e.salesPaise))} />
-              <Row label="Commission" num value={minus(sum(events, (e) => e.commissionPaise))} />
-              <Row label="Buyer fee you included" num value={minus(sum(events, (e) => e.includedPaise))} />
-              <Row label="Refunded" num value={minus(sum(events, (e) => e.refundedPaise))} />
-              <Row label="Your earnings" num value={rupees(sum(events, (e) => e.earningsPaise))} strong />
-              <Row label="Paid out" num value={rupees(sum(events, (e) => e.paidOutPaise))} />
-              <Row label="Available" num value={rupees(sum(events, (e) => e.availablePaise))} strong />
-            </Card>
-
-            <Section title="By event" />
-            {events.length === 0 ? (
-              <Note>No paid sales yet.</Note>
+            {ask.byEvent ? (
+              // A Venue host: its events are asked for one by one (the payout sheet's per-event case).
+              <>
+                {ask.byEvent.length > 0 && (
+                  <View style={[s.lines, s.byEvent]}>
+                    {ask.byEvent.map((e) => (
+                      <Line
+                        key={e.eventId}
+                        label={e.title}
+                        note={e.note}
+                        value={rupees(e.paise)}
+                        right={e.go ? <PagePill label="Request" onPress={() => open({ pathname: '/payout', params: { hostId: id, eventId: e.eventId, name: host.name } })} /> : undefined}
+                      />
+                    ))}
+                  </View>
+                )}
+                {ask.go === 'bank' && (
+                  <View style={s.ask}>
+                    <Wide label={ask.label} onPress={() => open(bankSheet(!!a))} />
+                  </View>
+                )}
+              </>
             ) : (
-              <Card>
-                {events.map((e) => {
-                  const can = isOpen(e) && e.availablePaise > 0 && verified;
-                  const note = !e.opensAt
-                    ? nums('Opens 3 days after it ends')
-                    : !isOpen(e)
-                      ? <>Opens <Text style={figures}>{day(e.opensAt)}</Text></>
-                      : e.requestedPaise
-                        ? <><Text style={figures}>{rupees(e.requestedPaise)}</Text> asked for</>
-                        : e.availablePaise > 0
-                          ? 'Open'
-                          : 'All paid out';
-                  return (
-                    <Row
-                      key={e.eventId}
-                      label={e.eventTitle}
-                      note={<>{note} · earned <Text style={figures}>{rupees(e.earningsPaise)}</Text></>}
-                      num
-                      value={rupees(e.availablePaise)}
-                      right={can ? <Pill label="Ask" onPress={() => open({ pathname: '/payout', params: { hostId: host.id, eventId: e.eventId, name: host.name } })} /> : undefined}
-                    />
-                  );
-                })}
-              </Card>
+              <>
+                <View style={s.ready}>
+                  <Text style={s.big} accessibilityLabel={`Ready to ask: ${rupees(ask.ready)}`}>
+                    {rupees(ask.ready)}
+                  </Text>
+                  <Text style={s.readyLine}>
+                    <Figures>{ask.line}</Figures>
+                  </Text>
+                </View>
+                <View style={s.ask}>
+                  <Wide
+                    label={ask.label}
+                    disabled={!ask.go}
+                    onPress={() => open(ask.go === 'bank' ? bankSheet(!!a) : { pathname: '/payout', params: { hostId: id, name: host.name } })}
+                  />
+                </View>
+              </>
+            )}
+
+            {parts.length > 0 && (
+              <View style={s.card}>
+                <GraphCard>
+                  <View style={s.cardHead}>
+                    <Text style={s.cardTitle}>Your earnings</Text>
+                    <Text style={s.cardTotal}>{signed(earned)}</Text>
+                  </View>
+                  <View style={s.bar} accessible accessibilityRole="image" accessibilityLabel={parts.map((p) => `${p.label} ${signed(p.paise)}`).join(', ')}>
+                    {parts.map((p) => p.paise > 0 && <Swatch key={p.part} part={p.part} id={`bar-${p.part}`} style={[s.segment, { flex: p.paise }]} />)}
+                  </View>
+                  <View style={s.parts}>
+                    {parts.map((p) => (
+                      <View key={p.part} style={s.part}>
+                        {p.paise > 0 ? <Swatch part={p.part} id={`key-${p.part}`} style={s.key} /> : <View style={s.key} />}
+                        <View style={s.grow}>
+                          <Text style={s.partLabel}>{p.label}</Text>
+                          {p.note && (
+                            <Text style={s.note}>
+                              <Figures>{p.note}</Figures>
+                            </Text>
+                          )}
+                        </View>
+                        <Text style={s.partValue}>{signed(p.paise)}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </GraphCard>
+              </View>
+            )}
+
+            {sum && sum.rows[0]!.paise > 0 && (
+              <>
+                <Section title="How it adds up" aside="All time" />
+                <View style={s.lines}>
+                  {sum.rows.map((r, i) => (
+                    <Line key={r.label} label={r.label} note={r.note ?? undefined} value={signed(r.paise)} muted={i > 0} />
+                  ))}
+                  <View style={s.total}>
+                    <Text style={s.totalLabel}>Your earnings</Text>
+                    <Text style={s.totalValue}>{signed(sum.total)}</Text>
+                  </View>
+                </View>
+              </>
+            )}
+
+            {weeks.some((w) => w.earningsPaise !== 0) && (
+              <View style={[s.card, s.graph]}>
+                <GraphCard>
+                  <View style={s.cardHead}>
+                    <Text style={s.cardTitle}>Earned a week</Text>
+                    <Text style={s.aside}>
+                      <Figures>{`${signed(weeks[picked]!.earningsPaise)} ${picked === weeks.length - 1 ? 'this week' : `week of ${axisDay(weeks[picked]!.from)}`}`}</Figures>
+                    </Text>
+                  </View>
+                  <WeekBars weeks={weeks} picked={picked} onPick={setWeek} />
+                </GraphCard>
+              </View>
             )}
 
             <Section title="Payouts" />
-            {m.payouts.length === 0 ? (
-              <Note>No payouts yet.</Note>
+            {outs.length === 0 ? (
+              <Text style={s.empty}>No payouts yet.</Text>
             ) : (
-              <Card>
-                {m.payouts.map((p) => (
-                  <Row
-                    key={p.id}
-                    label={p.eventTitle ?? 'Slots'}
-                    note={
-                      p.status === 'paid'
-                        ? <>Paid <Text style={figures}>{day(p.at)}</Text> · UTR <Text style={figures}>{p.utr}</Text></>
-                        : p.status === 'requested'
-                          ? <>Asked <Text style={figures}>{day(p.askedAt)}</Text> · Orbit pays it by bank transfer</>
-                          : `Cancelled${p.reason ? ` · ${p.reason}` : ''}`
-                    }
-                    num
-                    value={rupees(p.amountPaise)}
-                  />
+              <View style={s.lines}>
+                {outs.map((p) => (
+                  <View key={p.key} style={s.line}>
+                    <View style={s.grow}>
+                      <View style={s.titleRow}>
+                        <View style={[s.dot, p.status === 'paid' ? s.dotPaid : p.status === 'requested' ? s.dotAsked : s.dotOff]} />
+                        <Text style={s.label}>
+                          <Figures>{p.title}</Figures>
+                        </Text>
+                      </View>
+                      {!!p.line && (
+                        <Text style={[s.note, s.indent]}>
+                          <Figures>{p.line}</Figures>
+                        </Text>
+                      )}
+                    </View>
+                    <Text style={s.value}>{rupees(p.paise)}</Text>
+                  </View>
                 ))}
-              </Card>
+              </View>
             )}
 
-            <Section title="Bank account" />
-            <Card>
-              {m.account ? (
-                <Row
-                  label={<>{m.account.bankName} <Text style={figures}>••{m.account.last4}</Text></>}
-                  note={<>{m.account.holder} · {
-                    m.account.state === 'verified'
-                      ? 'Verified'
-                      : m.account.state === 'rejected'
-                        ? `Not verified${m.account.reason ? `: ${m.account.reason}` : ''}`
-                        : m.account.until
-                          ? <>Checking till <Text style={figures}>{day(m.account.until)}</Text></>
-                          : 'Checking'
-                  }</>}
-                  dot={verified}
-                  right={<Pill label="Replace" onPress={() => open(bankSheet(true))} />}
+            <Section title="Where you get paid" />
+            <View style={s.lines}>
+              {a ? (
+                <Line
+                  label={`${a.bankName} ••${a.last4}`}
+                  note={
+                    <>
+                      <Figures>
+                        {a.state === 'verified'
+                          ? 'Verified'
+                          : a.state === 'rejected'
+                            ? `Not verified${a.reason ? `: ${a.reason}` : ''}`
+                            : a.until
+                              ? `Checking till ${dayLabel(istDate(Date.parse(a.until)))}`
+                              : 'Checking'}
+                      </Figures>
+                      {` · ${a.holder}`}
+                    </>
+                  }
+                  right={<PagePill label="Replace" onPress={() => open(bankSheet(true))} />}
                 />
               ) : (
-                <Row label="No bank account yet" note="Add one to be paid" right={<Pill label="Add" onPress={() => open(bankSheet(false))} />} />
+                <Line label="No bank account yet" note="Orbit checks it within 72 hours." right={<PagePill label="Add" onPress={() => open(bankSheet(false))} />} />
               )}
-            </Card>
-            <Note>
-              {verified
-                ? 'Orbit pays by bank transfer and sends you the UTR.'
-                : 'Orbit checks your account by hand within 72 hours; you can ask for payouts once it’s verified.'}
-            </Note>
+            </View>
+
+            {plan && (
+              <>
+                <Section title="Fee plan" />
+                <View style={s.lines}>
+                  <Line label={plan.label} note={plan.note} right={<PagePill label="Change" onPress={() => open({ pathname: '/feeplan', params: { hostId: id } })} />} />
+                </View>
+              </>
+            )}
           </>
         )}
       </ScrollView>
@@ -207,9 +294,141 @@ function MoneyTab({ host }: { host: Host }) {
   );
 }
 
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: color.ground },
-  bal: { marginTop: space.big, marginHorizontal: 20, gap: 4 },
-  kick: { fontFamily: font.medium, fontSize: 13, lineHeight: 18, color: color.secondary },
-  big: { ...figures, fontSize: 40, lineHeight: 46, color: color.text },
+/** Orbit's nudge while the host agreement isn't signed (MoneySign): payouts wait for it. Read again on each view. */
+function AgreementSays({ hostId, open }: { hostId: string; open: (href: Href) => void }) {
+  const got = useFresh<HostAgreement>(`agreement|${hostId}`, () => api.authed<HostAgreement>('GET', `/hosts/${hostId}/agreement`));
+  const d = got.data;
+  if (!d || d.current) return null;
+  return (
+    <OrbitSays
+      title={d.owner ? 'Sign Orbit’s host agreement' : 'Orbit’s host agreement'}
+      text={d.owner ? 'Payouts wait till you do.' : 'Payouts wait till the owner signs it.'}
+      answers={[{ label: d.owner ? 'Read and sign' : 'Read it', onPress: () => open({ pathname: '/agreement', params: { hostId } }) }]}
+    />
+  );
+}
+
+/** Earned a week: 12 bars scaled to the highest, the one tapped in Stone (this week's, till one is), the rest Lilac. */
+function WeekBars({ weeks, picked, onPick }: { weeks: HostStats['weeks']; picked: number; onPick: (i: number) => void }) {
+  const hi = Math.max(1, ...weeks.map((w) => w.earningsPaise));
+  const mid = weeks[Math.floor((weeks.length - 1) / 2)];
+  return (
+    <>
+      <View style={s.weeks}>
+        {weeks.map((w, i) => (
+          <Pressable
+            key={w.from}
+            style={s.weekTap}
+            onPress={() => onPick(i)}
+            accessibilityRole="button"
+            accessibilityLabel={`Week of ${axisDay(w.from)}: ${signed(w.earningsPaise)}`}
+            accessibilityState={{ selected: i === picked }}
+          >
+            <View style={[s.weekBar, { height: Math.max(4, Math.round((Math.max(0, w.earningsPaise) / hi) * (BAR_H - 8))) }, i === picked && s.weekOn]} />
+          </Pressable>
+        ))}
+      </View>
+      <View style={s.axis}>
+        <Text style={s.axisText}>
+          <Figures>{axisDay(weeks[0]!.from)}</Figures>
+        </Text>
+        {mid && (
+          <Text style={s.axisText}>
+            <Figures>{axisDay(mid.from)}</Figures>
+          </Text>
+        )}
+        <Text style={s.axisText}>This week</Text>
+      </View>
+    </>
+  );
+}
+
+/** A label and its grey line, with an amount or a button at the right. */
+function Line({ label, note, value, muted = false, right }: { label: string; note?: ReactNode; value?: string; muted?: boolean; right?: ReactNode }) {
+  return (
+    <View style={[s.line, !!right && s.lineCentered]}>
+      <View style={s.grow}>
+        <Text style={s.label}>
+          <Figures>{label}</Figures>
+        </Text>
+        {!!note && <Text style={s.note}>{typeof note === 'string' ? <Figures>{note}</Figures> : note}</Text>}
+      </View>
+      {value !== undefined && <Text style={[s.value, muted && s.muted]}>{value}</Text>}
+      {right}
+    </View>
+  );
+}
+
+/** A part's colour in the split (Money): in your bank Lilac, ready Stone, asked a Lilac ring, opens later hatched. */
+function Swatch({ part, id, style }: { part: Part['part']; id: string; style: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[style, part === 'paid' ? s.paid : part === 'ready' ? s.readyFill : part === 'asked' ? s.asked : s.waiting]}>
+      {part === 'waiting' && (
+        <Svg style={StyleSheet.absoluteFill}>
+          <Defs>
+            <Pattern id={id} width={4} height={4} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <Rect width={1.5} height={4} fill={stoneAt(0.5)} />
+            </Pattern>
+          </Defs>
+          <Rect width="100%" height="100%" fill={`url(#${id})`} />
+        </Svg>
+      )}
+    </View>
+  );
+}
+
+const AVATAR = 40;
+const s = StyleSheet.create({
+  switcher: { marginHorizontal: layout.side, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, justifyContent: 'center', alignItems: 'center' },
+  avatarText: { fontFamily: font.title, fontSize: 17 },
+  hostName: { flexShrink: 1, fontFamily: font.title, fontSize: 24, lineHeight: 30, color: color.text },
+  caret: { width: 12, height: 12, tintColor: color.secondary },
+  grow: { flex: 1, minWidth: 0, gap: 2 },
+  loading: { marginTop: 32, marginHorizontal: layout.side, gap: 12 },
+  ready: { marginTop: 32, marginHorizontal: layout.side, gap: space.small },
+  big: { ...figures, fontSize: 52, lineHeight: 56, letterSpacing: -1.5, color: color.text },
+  readyLine: { fontFamily: font.text, fontSize: 15, lineHeight: 20, color: color.secondary },
+  ask: { marginTop: 20, marginHorizontal: layout.side },
+  byEvent: { marginTop: 32 },
+  card: { marginTop: 32, marginHorizontal: layout.side },
+  graph: { marginTop: layout.section },
+  cardHead: { marginBottom: 20, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
+  cardTitle: { fontFamily: font.title, fontSize: 16, lineHeight: 22, color: color.text },
+  cardTotal: { ...figures, fontSize: 16, lineHeight: 22, color: color.text },
+  aside: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  bar: { height: 14, flexDirection: 'row', gap: 3 },
+  segment: { minWidth: 6, borderRadius: 4, overflow: 'hidden' },
+  parts: { marginTop: 20, gap: 16 },
+  part: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  key: { width: 12, height: 12, marginTop: 5, borderRadius: 3, overflow: 'hidden' },
+  paid: { backgroundColor: color.accent },
+  readyFill: { backgroundColor: color.text },
+  asked: { borderWidth: 1.5, borderColor: color.accent },
+  waiting: { backgroundColor: stoneAt(0.1) },
+  partLabel: { fontFamily: font.medium, fontSize: 15, lineHeight: 22, color: color.text },
+  partValue: { ...figures, fontSize: 15, lineHeight: 22, color: color.text },
+  weeks: { height: BAR_H, flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  weekTap: { flex: 1, minWidth: 0, height: BAR_H, justifyContent: 'flex-end' },
+  weekBar: { width: '100%', borderRadius: 3, backgroundColor: color.accent },
+  weekOn: { backgroundColor: color.text },
+  axis: { marginTop: 8, flexDirection: 'row', justifyContent: 'space-between' },
+  axisText: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.secondary },
+  lines: { marginHorizontal: layout.side, gap: 20 },
+  line: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+  lineCentered: { alignItems: 'center' },
+  label: { fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.text },
+  note: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  value: { ...figures, fontSize: 16, lineHeight: 22, color: color.text },
+  muted: { color: color.secondary },
+  total: { paddingTop: 20, borderTopWidth: 1, borderTopColor: stoneAt(0.24), flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 16 },
+  totalLabel: { fontFamily: font.title, fontSize: 18, lineHeight: 24, color: color.text },
+  totalValue: { ...figures, fontSize: 20, lineHeight: 24, color: color.text },
+  empty: { marginHorizontal: layout.side, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.small },
+  indent: { paddingLeft: 16 },
+  dot: { width: 8, height: 8, borderRadius: 4, borderWidth: 1.5 },
+  dotPaid: { backgroundColor: color.accent, borderColor: color.accent },
+  dotAsked: { borderColor: color.accent },
+  dotOff: { borderColor: stoneAt(0.4) },
 });

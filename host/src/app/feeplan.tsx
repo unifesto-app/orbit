@@ -3,26 +3,65 @@
 // picked (what players pay and what the venue gets, each with its sum: src/money.ts onPrice, on the contract's feeTerms
 // as the API charges a slot), and Switch, then Tap again, which sends PATCH /hosts/:id { feePlan } (Admins only,
 // audited). A switch counts for new bookings; each booking keeps the plan it was made on.
+// Event Partner's Money opens it too (EVENT7; no board of its own, so Play Partner's with a ticket for the hour): the host
+// from the `hostId` param, and a ₹1,200 ticket on the plan picked, as the Money board's Fee plan row reads it. Play Partner's
+// venue comes from Station's state, which only Play Partner has, so each app mounts its own half.
 import { FEE_PLANS } from '@orbit/contract';
 import { Figures, Wide } from '@orbit/mobile/parts';
 import { Failed, Loading, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, stoneAt } from '@orbit/mobile/theme';
-import { useEffect, useRef, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useHostMoney } from '../hostMoney';
 import { ARM_FOR, tapCancel } from '../launch/cancel';
+import { TICKET } from '../launch/money';
 import { onPrice, type Plan, planName, rupees } from '../money';
 import { api } from '../session';
 import { sampleHour } from '../station/money';
 import { useVenue } from '../station/state';
 import { Chip, close, Sheet, SheetSays } from '../station/ui';
+import { isStation } from '../variant';
 
 const PLANS = Object.keys(FEE_PLANS) as Plan[];
 
+type Example = { label: ReactNode; price: number } | null;
+type Words = { pay: string; done: string; picked: string };
+const VENUE: Words = {
+  pay: 'Players pay',
+  done: 'New bookings pay this. Ones already made keep the plan they were made on.',
+  picked: 'For new bookings, on every kind. Ones already made keep their plan.',
+};
+const EVENTS: Words = {
+  pay: 'Buyers pay',
+  done: 'New tickets pay this. Ones already sold keep the plan they were sold on.',
+  picked: 'For new tickets, on every event. Ones already sold keep their plan.',
+};
+
 export default function FeePlan() {
+  return isStation ? <VenueFeePlan /> : <HostFeePlan />;
+}
+
+/** Event Partner's: the host from the route, a ₹1,200 ticket. */
+function HostFeePlan() {
+  const { hostId } = useLocalSearchParams<{ hostId?: string }>();
+  return hostId ? <FeePlanSheet hostId={hostId} example={{ label: <Figures>{`A ${rupees(TICKET)} ticket`}</Figures>, price: TICKET }} words={EVENTS} /> : null;
+}
+
+/** Play Partner's: the venue's Admins, an hour of its first priced kind. */
+function VenueFeePlan() {
   const { role, seat, venue } = useVenue();
+  useEffect(() => {
+    if (role !== 'admin') close(); // a Desk seat has no Money, nor a deep link here
+  }, [role]);
   const hostId = role === 'admin' ? seat?.hostId : null;
+  if (!hostId) return null;
+  const hour = sampleHour(venue.types);
+  return <FeePlanSheet hostId={hostId} example={hour && { label: `An hour of ${hour.name}`, price: hour.price }} words={VENUE} />;
+}
+
+function FeePlanSheet({ hostId, example, words }: { hostId: string; example: Example; words: Words }) {
   const money = useHostMoney(hostId);
   const [pick, setPick] = useState<Plan | null>(null);
   // Switch's first tap arms; the rest of a double tap does nothing, a second tap after it and within ARM_FOR switches.
@@ -36,10 +75,6 @@ export default function FeePlan() {
     const t = setTimeout(() => setArmedAt(null), ARM_FOR);
     return () => clearTimeout(t);
   }, [armedAt]);
-  useEffect(() => {
-    if (role !== 'admin') close(); // a Desk seat has no Money, nor a deep link here
-  }, [role]);
-  if (!hostId) return null;
   const m = money.data;
   if (!m)
     return (
@@ -62,8 +97,7 @@ export default function FeePlan() {
     );
   const now = m.plan;
   const shown = done ?? pick ?? now;
-  const hour = sampleHour(venue.types);
-  const on = hour && onPrice(hour.price, shown, m.feeIncluded);
+  const on = example && onPrice(example.price, shown, m.feeIncluded);
   const send = async () => {
     if (sending.current) return;
     const t = tapCancel(armedAt, Date.now());
@@ -78,7 +112,7 @@ export default function FeePlan() {
     if (r.ok) setDone(shown);
     else setSaid(r.status === 0 ? 'Can’t reach Orbit. Try again.' : r.error.message);
   };
-  const says = said ?? (done ? 'New bookings pay this. Ones already made keep the plan they were made on.' : shown !== now ? 'For new bookings, on every kind. Ones already made keep their plan.' : null);
+  const says = said ?? (done ? words.done : shown !== now ? words.picked : null);
 
   return (
     <Sheet title={done ? 'Fee plan switched' : 'Fee plan'}>
@@ -98,10 +132,10 @@ export default function FeePlan() {
           ))}
         </View>
       )}
-      {hour && on && (
+      {example && on && (
         <View>
-          <Row label={`An hour of ${hour.name}`} value={rupees(hour.price)} />
-          <Row label="Players pay" sum={on.paysSum} value={rupees(on.pays)} />
+          <Row label={example.label} value={rupees(example.price)} />
+          <Row label={words.pay} sum={on.paysSum} value={rupees(on.pays)} />
           <Row label="You get" sum={on.getsSum} value={rupees(on.gets)} />
         </View>
       )}
@@ -115,7 +149,7 @@ export default function FeePlan() {
   );
 }
 
-function Row({ label, sum, value }: { label: string; sum?: string; value: string }) {
+function Row({ label, sum, value }: { label: ReactNode; sum?: string; value: string }) {
   return (
     <View style={st.row}>
       <View style={st.grow}>
