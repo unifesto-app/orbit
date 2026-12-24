@@ -1,0 +1,102 @@
+"use client";
+
+import { unstable_rethrow } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { ACCEPTED, type Invite, inviteLine, STARTED } from "../../../inbox";
+import { Figs } from "../[host]/figs";
+import home from "../[host]/home.module.css";
+import { acceptInvite } from "./actions";
+import styles from "./inbox.module.css";
+
+const FAILED = "Couldn't accept. Try again.";
+const letter = (s: string) => [...s.trim()][0]?.toUpperCase() ?? "";
+
+// The invites waiting for this account (Inbox.dc.html). Accept puts its line in place of the pill and focus on it. A
+// started seat drops out of GET /me/invites once the layout reads again, so an answered row is kept here till the next
+// visit: re-synced in render, not by keying, which would drop the line and its focus.
+export function Invites({ invites }: { invites: Invite[] }) {
+  const [rows, setRows] = useState(invites);
+  const [done, setDone] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const seenKey = JSON.stringify(invites);
+  const [seen, setSeen] = useState(seenKey);
+  if (seen !== seenKey) {
+    setSeen(seenKey);
+    const fresh = invites.filter((i) => !rows.some((r) => r.id === i.id));
+    setRows([...rows.flatMap((r) => invites.find((i) => i.id === r.id) ?? (done[r.id] ? [r] : [])), ...fresh]);
+  }
+  const [busy, start] = useTransition();
+  const lines = useRef<Record<string, HTMLSpanElement | null>>({});
+  const answered = useRef<string | null>(null);
+  useEffect(() => {
+    if (!answered.current) return;
+    lines.current[answered.current]?.focus();
+    answered.current = null;
+  }, [done]);
+
+  const accept = (id: string) => {
+    setErrors((e) => ({ ...e, [id]: "" }));
+    start(async () => {
+      let r;
+      try {
+        r = await acceptInvite(id);
+      } catch (x) {
+        unstable_rethrow(x);
+        r = { ok: false as const, message: FAILED };
+      }
+      if (!r.ok) {
+        const message = r.message;
+        setErrors((e) => ({ ...e, [id]: message }));
+        return;
+      }
+      const line = r.status === "started" ? STARTED : ACCEPTED;
+      answered.current = id;
+      setDone((d) => ({ ...d, [id]: line }));
+    });
+  };
+
+  if (!rows.length) return null;
+  return (
+    <section className={styles.section}>
+      <h2 className={`${home.h2} ${styles.h2}`}>Invites</h2>
+      {rows.map((i) => {
+        const line = done[i.id] ?? (i.accepted ? ACCEPTED : null);
+        return (
+          <div key={i.id} className={styles.invite}>
+            <span aria-hidden="true" className={styles.mark}>
+              {letter(i.hostName)}
+            </span>
+            <span className={styles.text}>
+              <span className={styles.name}>{i.hostName}</span>
+              <span className={home.small}>
+                <Figs text={inviteLine(i)} />
+              </span>
+              {line && (
+                <span
+                  ref={(el) => {
+                    lines.current[i.id] = el;
+                  }}
+                  tabIndex={-1}
+                  role="status"
+                  className={home.small}
+                >
+                  {line}
+                </span>
+              )}
+              {errors[i.id] && (
+                <span role="alert" className={styles.warn}>
+                  {errors[i.id]}
+                </span>
+              )}
+            </span>
+            {!line && (
+              <button type="button" className={`${home.btn} ${home.glass}`} disabled={busy} onClick={() => accept(i.id)}>
+                Accept
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}

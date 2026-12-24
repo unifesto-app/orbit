@@ -1,62 +1,252 @@
-/* The Inbox: AWS-style rows in one container, a divider between, the accent's dot before an unread one. */
-.head {
+/* The Inbox (WEB23), from Inbox.dc.html (Take 9). Colours are --orbit-* only; the glass pills, the columns and the h2 are
+   Home's (home.module.css). */
+
+/* ── Header, Mark all read, the app pills ── */
+.top {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-s);
-  padding-right: var(--space-container-horizontal);
+  flex-direction: column;
+  gap: 16px;
 }
 
-.list {
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.app {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 20px;
+  border: 1px solid var(--orbit-glass-border);
+  background: rgb(var(--orbit-charcoal-rgb) / 0.6);
+  box-shadow: var(--orbit-glass-highlight);
+  color: var(--orbit-text);
+  font-family: var(--font-family-heading);
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.app:hover {
+  color: var(--orbit-text);
+  border-color: var(--orbit-text-2);
+}
+
+.app[aria-current="page"] {
+  border-color: var(--orbit-text);
+  background: var(--orbit-border);
+}
+
+/* ── Sections ── */
+.section {
+  display: flex;
+  flex-direction: column;
+}
+
+.h2 {
+  margin-bottom: 8px;
+}
+
+.text {
+  flex-grow: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.warn {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--orbit-warn);
+}
+
+/* ── Invites ── */
+.invite {
+  padding: 10px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mark {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: var(--orbit-indigo);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 17px;
+}
+
+.name {
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+/* ── Messages, by day ── */
+.group + .group {
+  margin-top: 32px;
+}
+
+.day {
+  margin-bottom: 4px;
+}
+
+.rows {
   list-style: none;
 }
 
 .row {
+  padding: 12px 0;
+  border-top: 1px solid var(--orbit-hairline);
   display: flex;
-  gap: var(--space-s);
-  padding: var(--space-s) 0;
-}
-
-.row + .row {
-  border-top: var(--border-divider-section-width) solid var(--color-border-divider-default);
+  align-items: flex-start;
+  gap: 14px;
 }
 
 /* Always there, so read and unread rows line up; only an unread one fills it. */
 .dot {
-  flex: none;
+  margin-top: 20px;
   width: 8px;
   height: 8px;
-  margin-top: 7px;
-  border-radius: 50%;
+  flex-shrink: 0;
+  border-radius: 4px;
 }
 
 .dot[data-unread] {
-  background: var(--color-background-button-primary-default);
+  background: var(--orbit-accent);
 }
 
-.body {
+/* The picture's column: 48 wide whatever it holds, so every row's text starts at one line. */
+.pic {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  margin-right: 2px;
+}
+
+.poster,
+.logo,
+.letter,
+.orb {
+  display: block;
+  box-sizing: border-box;
+  border: 1px solid var(--orbit-hairline);
+  border-radius: 6px;
+}
+
+.poster {
+  width: 36px;
+  height: 48px;
+  object-fit: cover;
+  background: var(--orbit-fill);
+}
+
+.logo,
+.letter {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+}
+
+.letter {
+  background: var(--orbit-accent);
+  color: var(--orbit-on-accent);
   display: flex;
-  flex-direction: column;
-  gap: var(--space-xxs);
-  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 17px;
+}
+
+.orb {
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  background: radial-gradient(circle at 35% 30%, var(--orbit-stone), var(--orbit-accent) 45%, var(--orbit-fill));
 }
 
 .line {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-xs);
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
 }
 
-.from {
-  color: var(--color-text-heading-default);
-  font-weight: var(--font-weight-bold);
-}
-
-.time {
-  font-size: var(--font-size-body-s);
+.line[data-unread] {
+  font-weight: 600;
 }
 
 .pages {
+  margin-top: 16px;
   display: flex;
-  gap: var(--space-m);
+  gap: 8px;
+}
+
+/* ── The aside ── */
+.switchRow {
+  padding: 10px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.switch {
+  width: 44px;
+  height: 26px;
+  flex-shrink: 0;
+  padding: 2px;
+  box-sizing: border-box;
+  border-radius: 13px;
+  border: 1px solid var(--orbit-glass-border);
+  background: var(--orbit-track);
+  display: flex;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+
+.switch[aria-checked="true"] {
+  background: var(--orbit-accent);
+  justify-content: flex-end;
+}
+
+.switch[aria-disabled="true"] {
+  cursor: default;
+}
+
+.knob {
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--orbit-stone);
+}
+
+.here {
+  margin-top: 4px;
+}
+
+.always {
+  list-style: none;
+}
+
+.always li {
+  padding: 6px 0;
 }
