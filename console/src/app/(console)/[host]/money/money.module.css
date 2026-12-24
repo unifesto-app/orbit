@@ -124,7 +124,7 @@ button.huge {
   line-height: 22px;
 }
 
-/* The four swatches (the partner apps' too): in the bank Lilac, asked a Lilac ring, ready Stone, the rest hatched. */
+/* The swatches (the partner apps' too): in the bank Lilac, asked a Lilac ring, ready Stone, the rest hatched. */
 .sw,
 .swNone {
   width: 10px;
@@ -144,6 +144,15 @@ button.huge {
 
 .ready {
   background: var(--orbit-text);
+}
+
+/* What the host owes Orbit (Take 20): an amber ring, and the hero's amount in amber. */
+.owe {
+  border: 2px solid var(--orbit-warn);
+}
+
+.oweAmount {
+  color: var(--orbit-warn);
 }
 
 .later {

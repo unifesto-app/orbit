@@ -53,7 +53,7 @@ export function Ask({ host, hero }: { host: string; hero: Hero }) {
     <>
       <div className={styles.hero}>
         <div className={styles.figure}>
-          <span className={`num ${home.big}`}>{hero.amount}</span>
+          <span className={`num ${home.big}${hero.owe ? ` ${styles.oweAmount}` : ""}`}>{hero.amount}</span>
           <span ref={line} tabIndex={-1} className={styles.heroLine}>
             <Figs text={hero.line} />
           </span>
