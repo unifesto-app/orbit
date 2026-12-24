@@ -18,6 +18,9 @@ test('the chat orb sits at the far right of the bar, where the chat spreads from
   // iPhone 16: 402 x 874, a 34pt home indicator, so the bar is 22pt up; Android with 48pt of navigation, 60pt up.
   assert.deepEqual(orbCentre(402, 874, 34, true), { x: 360, y: 826 });
   assert.deepEqual(orbCentre(412, 915, 48, false), { x: 370, y: 829 });
+  // Tablets: the end of the centred bar in portrait, the bottom left under the rail in landscape.
+  assert.deepEqual(orbCentre(834, 1194, 20, true, 'portrait'), { x: 570, y: 1140 });
+  assert.deepEqual(orbCentre(1194, 834, 20, true, 'landscape'), { x: 54, y: 772 });
 });
 
 test('the tab bar shrinks scrolling down, opens scrolling up or at the top, and ignores jitter', () => {

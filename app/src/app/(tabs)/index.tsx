@@ -1,5 +1,6 @@
-import { type CategorySlug, categories, formatPrice } from '@orbit/contract';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type CategorySlug, categories, formatPrice, type Ticket } from '@orbit/contract';
+import { palette } from '@orbit/tokens';
+import { Children, type ReactNode, useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Reanimated, {
   Easing,
@@ -11,7 +12,6 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Carousel, type CarouselSlide } from '../../home/Carousel';
 import { DARK_TINT, Glass } from '../../glass';
@@ -22,22 +22,31 @@ import { type Event, eventsApi, type Host, hostsOf, toEvent, toPlace, whereOf } 
 import { useLoad } from '../../load';
 import { hosts as mockHosts } from '../../mock';
 import { useUnread } from '../../inboxStore';
-import { OrbitAdStrip } from '../../orbitAd';
+import { OrbitAdStrip, STRIP } from '../../orbitAd';
 import { OrbitSays } from '../../orbitSays';
 import { refreshPlace, usePlace } from '../../place';
 import { hasRoom } from '../../rooms';
 import { promoteOne } from '../../labels';
-import { EventRow, Failed, Figures, HostRow, isPromoted, loveIt, Monogram, Poster, SEAT, SeatCard, Section, StatusLine, Waiting } from '../../rows';
+import { QrCode } from '../../qrCode';
+import { EventRow, Failed, Figures, HostRow, isPromoted, loveIt, Monogram, Poster, StatusLine, Waiting } from '../../rows';
 import { bookAction, eventStatus } from '../../status';
 import { api, needsAccount, setFollowing, setInterests, skipInterests, useLoved, useTickets, useTicketsOnFocus, useViewer } from '../../session';
 import { thanksOf } from '../../tickets';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
-import { around, color, figures, font, radius, rim, space, stoneAt } from '../../theme';
+import { around, color, figures, font, groundAt, radius, space, stoneAt } from '../../theme';
+import { useLayout } from '../../useLayout';
 
 const HEADER = 44;
-const FRAME = rim; // the thin frosted rim around cards
-const TICKET_POSTER = 72; // 3:4, so 96 tall
-const TICKET_FACE = 2 * space.small + (TICKET_POSTER * 4) / 3; // ticket face: padding, the poster, padding
+// The Pearl ticket (owner, 24 Dec 2026): its poster (3:4) at 10 from the edges, then the facts, a dashed tear with a
+// notch at each end, and the stub. It grows with the phone's text size, up to TICKET_TEXT.
+const TICKET_POSTER = 69;
+const TICKET_PAD = 10;
+const TICKET_WORDS = 92; // the words' height, the poster's too
+const TICKET_TEXT = 1.6;
+const STUB = 84;
+const NOTCH = 18;
+const TICKET = 16; // its corner
+const CARD = 22; // a text card's and the promoted poster's
 // The stack opening and closing (owner: "also animate the flow", "it is very fast and rapid", "opening is good, closing
 // is not good, little speed needed", then "contents in card are moving fix it"): the cards glide apart over 650ms and
 // back over 450ms, easing in and out. One Reanimated value drives transforms only, so a card's contents never re-lay
@@ -45,22 +54,14 @@ const TICKET_FACE = 2 * space.small + (TICKET_POSTER * 4) / 3; // ticket face: p
 const STACK_OPEN_MS = 650;
 const STACK_CLOSE_MS = 450;
 const STACK_GAP = 12; // between cards when open
-const STACK_DIM = 0.55; // the veil over a card behind the front one
-const STACK_INSET = 8; // each step back in a stack is this much narrower on each side
-const STACK_PEEK = 6; // how much of each stacked card behind shows: a sliver of its top edge, its 2px rim and 4px
-// of empty face, never text (owner: "no title should visible", then "reduce the peek of stacked cards" again: 10 to 6)
-const CARD_INSET = space.small; // padding inside every card, around its contents
-// Every card's corners nest outward from its contents' corner (owner, 15 Nov 2026: "Inner Radius = Outer Radius -
-// Padding", then "apply to all cards"): with a 6px corner and 8px padding the face is 14, the frosted rim 16.
-const FACE = around(radius.sm, CARD_INSET);
-const RIM = around(FACE, FRAME);
-// A text card's 16 in from its edges (owner, 19 Nov 2026: "remember for cards add proper padding"), for the words over
-// the promoted card's poster. Home's other text cards are Orbit's bubbles now (OrbitSays). Ticket and All events cards
-// keep CARD_INSET, their posters' 8.
-const TEXT_PAD = 16;
+const STACK_DIM = [0, 0.58, 0.78]; // the veil over each card behind the front one, by its step back
+const STACK_INSET = 9; // each step back in a stack is this much narrower on each side
+const STACK_PEEK = 6; // how much of each stacked card behind shows: a Pearl sliver of its empty top edge, never text
+// (owner: "no title should visible", then "reduce the peek of stacked cards" again: 10 to 6)
 // Between sections (owner, 19 Nov 2026: "feels like everything was clumpsed. add proper gaps b/w sections"): 40, as
 // Search's sections, Orbit's strips and the promoted card already had; a heading is 16 above what it heads.
 const SECTION = 40;
+const COLUMN = 32; // between a tablet's columns
 
 // Home B ("Orbit"), picked by the owner on 15 Nov 2026: the boards are on the Orbit canvas. Which blocks show
 // comes from planHome (src/home/layout.ts); the state to look at is `viewer` in src/mock.ts.
@@ -68,10 +69,14 @@ const SECTION = 40;
 // (src/app/event/[slug].tsx) and hosts theirs (src/app/host/[slug].tsx), and the profile opens Account
 // (src/app/account). Signed out (src/session.ts), Home has no tickets or orbit and the profile shows a person outline;
 // Follow asks to sign in first, then follows.
+// The new look and the tablets are the owner's of 24 Dec 2026 (src/useLayout.ts has the widths). Portrait: the carousel's
+// posters whole with their neighbours peeking, your tickets beside Next from your orbit, rows in two columns. Landscape:
+// the poster at the left with those two beside it, rows in three.
 export default function Home() {
   const insets = useSafeAreaInsets();
   const onTabScroll = useTabBarScroll(); // shrinks the tab bar on the way down
-  const { width } = useWindowDimensions();
+  const { layout, margin, content } = useLayout();
+  const phone = layout === 'phone';
   const signed = useViewer();
   const v: Viewer = { ...signed, place: usePlace() }; // the place chosen on the location screen, if any
   useEffect(() => {
@@ -110,11 +115,17 @@ export default function Home() {
   const ads = useAds('home');
   const boosted = (e: Event) => isPromoted(e, hostOf(e.hostId), promoted, now);
   const plan = planHome(v, events, hosts, now, boosted, featured);
-  const ticketOf = (id: string) => v.tickets?.find((t) => t.eventId === id);
+  // The line each ticket says when it is ("Tonight, 8:00 PM"), and the ticket itself, for its QR and how many it admits.
+  const ticketOf = (id: string) => {
+    const t = v.tickets?.find((x) => x.eventId === id);
+    return { label: t?.label ?? '', ticket: mine?.upcoming.find((x) => x.id === t?.id) };
+  };
 
-  const headerTop = insets.top + 4;
-  const posterTop = headerTop + HEADER + 4;
-  const card = (width - 40 - space.big) / 2; // All events and host cards: two columns on the 20px margins, a big gap apart
+  const headerTop = insets.top + (phone ? 4 : 8);
+  const posterTop = headerTop + HEADER + { phone: 4, portrait: 36, landscape: 28 }[layout];
+  const left = insets.left + margin; // under the tabs the left safe area is the rail's room (@orbit/mobile/tabs)
+  const inner = content - 2 * margin; // what the sections have between the margins
+  const rowsAcross = { phone: 1, portrait: 2, landscape: 3 }[layout];
   const slides: CarouselSlide[] = plan.slides.map((s, i) =>
     s.kind === 'event'
       ? { key: `e:${s.event.id}`, image: s.event.wide!.source, edge: s.event.wide!.edge, label: `${s.event === plan.lead ? 'Promoted. ' : ''}Poster for ${s.event.title}`, action: slideAction(s.event, now), href: `/event/${s.event.slug}`, mark: s.event === plan.lead ? 'Promoted' : undefined }
@@ -125,6 +136,17 @@ export default function Home() {
           { key: `c:${i}:${s.custom.image}`, image: { uri: s.custom.image }, edge: s.custom.edge!, label: s.custom.label!, action: s.custom.href ? (s.custom.action ?? 'Open') : undefined, href: s.custom.href },
   );
 
+  // In landscape your tickets and orbit sit beside the poster, 600 wide on the board's 1194 window and less on a narrower
+  // one. With neither, or in portrait, the poster is in the middle with its neighbours either side.
+  const hasTickets = plan.tickets.length > 0;
+  const hasOrbit = !!page.data && plan.orbit.length > 0;
+  const beside = layout === 'landscape' && slides.length > 0 && (hasTickets || hasOrbit);
+  const poster = Math.round(layout === 'landscape' ? Math.min(600, inner * 0.576) : Math.min(560, inner));
+  const half = (inner - COLUMN) / 2;
+  // Tickets are half the row next to your orbit (not in a window too narrow for half a ticket), or on their own as wide
+  // as the poster.
+  const paired = !phone && !beside && hasTickets && hasOrbit && half >= 300;
+  const ticketWidth = beside ? inner - poster - COLUMN : phone ? inner : paired ? half : Math.min(560, inner);
 
   // The ticket stack opens to show every ticket (owner, 15 Nov 2026: "need option to see the other tickets").
   const [ticketsOpen, setTicketsOpen] = useState(false);
@@ -133,35 +155,52 @@ export default function Home() {
     plan.tickets.length > 1 ? { label: ticketsOpen ? 'Show less' : `See all ${plan.tickets.length}`, onPress: toggleTickets } : undefined;
 
   // Your tickets, drawn with discover's events, or alone before its first answer (offline, from the phone's copies).
-  const ticketStack = plan.tickets.length > 0 && (
-    <>
-      <Section top={SECTION} title="Your tickets" />
+  const first = plan.tickets[0];
+  const ticketStack = first && (
+    <View style={{ width: ticketWidth, alignSelf: paired ? 'flex-start' : 'center' }}>
+      <Heading title="Your tickets" aside={ticketOf(first.id)?.label.startsWith('Tonight') ? 'see you tonight' : 'see you soon'} />
       <Stack
         items={plan.tickets}
-        height={TICKET_FACE + 2 * FRAME}
+        width={ticketWidth}
         open={ticketsOpen}
         onOpen={ticketsAction && !ticketsOpen ? toggleTickets : undefined}
-        openLabel={`Show all ${plan.tickets.length} tickets`}
-        render={(e) => <TicketCard event={e} host={hostOf(e.hostId)} label={ticketOf(e.id)?.label ?? ''} ticketId={ticketOf(e.id)?.id} />}
+        render={(e, height) => (
+          <TicketCard event={e} host={hostOf(e.hostId)} {...ticketOf(e.id)} height={height} alone={!ticketsAction || ticketsOpen} />
+        )}
       />
       {/* Under the stack (owner: "move see all to the bottom of stack"). */}
       {ticketsAction && (
-        <Pressable onPress={ticketsAction.onPress} accessibilityRole="button" hitSlop={10} style={styles.stackToggle}>
+        <Pressable onPress={ticketsAction.onPress} accessibilityRole="button" hitSlop={8} style={styles.stackToggle}>
           <Glass style={styles.stackToggleGlass} tint={DARK_TINT}>
             <Text style={styles.stackToggleText}><Figures text={ticketsAction.label} /></Text>
           </Glass>
         </Pressable>
       )}
-    </>
+    </View>
+  );
+  const orbit = hasOrbit && (
+    <View style={paired && { width: half }}>
+      <Heading title="Next from your orbit" />
+      <Columns width={inner} across={beside || paired ? 1 : rowsAcross} row={20}>
+        {plan.orbit.map((e) => (
+          <FeedRow key={e.id} event={e} host={hostOf(e.hostId)} now={now} />
+        ))}
+      </Columns>
+    </View>
   );
 
   const hostCards = (
-    <View style={styles.grid}>
+    <Columns width={inner} across={phone ? 2 : 4} gap={phone ? 8 : 16} row={phone ? 8 : 16}>
       {plan.hosts.map((h) => (
-        <HostCard key={h.id} host={h} width={card} following={v.follows.includes(h.id)} />
+        <HostCard key={h.id} host={h} following={v.follows.includes(h.id)} />
       ))}
-    </View>
+    </Columns>
   );
+  // Orbit's bubbles keep the phone's 20 margins themselves, and stop at a line's length on a tablet.
+  const says = (children: ReactNode) => <View style={styles.says}>{children}</View>;
+  const strip = (i: number) => ads[i] && <OrbitAdStrip ad={ads[i]} width={Math.min(inner, STRIP)} style={styles.strip} />;
+  const list = promoteOne(plan.list.events.filter((e) => e !== plan.ad), boosted);
+  const gridAcross = { phone: 2, portrait: 4, landscape: 5 }[layout];
 
   return (
     <View style={styles.screen}>
@@ -171,102 +210,141 @@ export default function Home() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
         scrollEventThrottle={16}
         onScroll={onTabScroll}>
-        {/* The header is pinned over the page (below); the carousel still starts at the top, under it. */}
-        {slides.length ? <Carousel slides={slides} top={posterTop} dark /> : <View style={{ height: headerTop + HEADER }} />}
-
-        {/* Until the first answer: the header and the featured slides above, then an empty ground, or the failure with a
-            way to retry. */}
-        {/* A failed read for a new place, with the last place's events still up: the failure over them. */}
-        {page.error && page.data && <Failed message={page.error.message} retry={page.reload} />}
-        {!page.data && ticketStack}
-        {!page.data && <View style={{ marginTop: SECTION }}>{page.loading || !page.error ? <Waiting /> : <Failed message={page.error.message} retry={page.reload} />}</View>}
-        {page.data && (
-          <>
-
-        {ticketStack}
-
-        {/* Thanks for coming, for each event you were let in at in the last week, newest first (two at most). */}
-        {v.signedIn &&
-          // Two in a row read as one thread: the second sits a big gap under the first.
-          went.map((c, i) => <Thanks key={c.id} event={toEvent(c, false)} host={hostOf(c.host.id)} top={i ? space.big : SECTION} />)}
-
-        {plan.orbit.length > 0 && (
-          <>
-            <Section top={SECTION} title="Next from your orbit" />
-            <View style={styles.feed}>
-              {plan.orbit.map((e) => (
-                <FeedRow key={e.id} event={e} host={hostOf(e.hostId)} now={now} />
-              ))}
+        {/* The header is pinned over the page (below); the carousel still starts at the top, under it. It keeps its place
+            in the tree in every layout, so a rotate never starts it over. */}
+        <View style={beside && [styles.beside, { paddingLeft: left }]}>
+          {slides.length ? (
+            <Carousel slides={slides} top={posterTop} tablet={phone ? undefined : { poster, left: beside ? left : insets.left + (content - poster) / 2, peek: !beside }} />
+          ) : (
+            <View style={{ height: headerTop + HEADER }} />
+          )}
+          {beside && (
+            <View style={[styles.side, { width: ticketWidth, paddingTop: posterTop }]}>
+              {ticketStack}
+              {orbit}
             </View>
-          </>
-        )}
+          )}
+        </View>
 
-        {plan.hostsFirst && plan.hosts.length > 0 && (
-          <>
-            <Section top={SECTION} title="Start your orbit" />
-            {hostCards}
-          </>
-        )}
+        <View style={[styles.sections, { marginTop: phone && slides.length ? 28 : SECTION, marginLeft: left, marginRight: margin }]}>
+          {/* A failed read for a new place, with the last place's events still up: the failure over them. */}
+          {page.error && page.data && <Failed message={page.error.message} retry={page.reload} />}
+          {!beside && (paired ? <View style={styles.pair}>{ticketStack}{orbit}</View> : ticketStack)}
+          {/* Until the first answer: the header, the featured slides and your tickets above, then an empty ground, or the
+              failure with a way to retry. */}
+          {!page.data && (page.loading || !page.error ? <Waiting /> : <Failed message={page.error.message} retry={page.reload} />)}
+          {page.data && (
+            <>
+              {/* Thanks for coming, for each event you were let in at in the last week, newest first (two at most). */}
+              {v.signedIn &&
+                went.length > 0 &&
+                // Two in a row read as one thread: the second sits a big gap under the first.
+                says(went.map((c, i) => <Thanks key={c.id} event={toEvent(c, false)} host={hostOf(c.host.id)} top={i ? space.big : 0} />))}
 
-        {plan.askInterests && <AskInterests />}
+              {!beside && !paired && orbit}
 
-        {plan.notice && <Notice kind={plan.notice} area={v.place?.area} />}
+              {plan.hostsFirst && plan.hosts.length > 0 && (
+                <View>
+                  <Heading title="Start your orbit" />
+                  {hostCards}
+                </View>
+              )}
 
-        {plan.list.events.length > 0 && (
-          <>
-            <Section top={SECTION} title={plan.list.title} />
-            {/* One promoted event leads the list (Boost); it's still one of the list's own events, never an extra. The
-                banner's event is the banner just below, so it isn't a row too. */}
-            {promoteOne(plan.list.events.filter((e) => e !== plan.ad), boosted).map((e) => (
-              <EventRow key={e.id} event={e} host={hostOf(e.hostId)} now={now} found />
-            ))}
-          </>
-        )}
+              {plan.askInterests && says(<AskInterests />)}
 
-        {plan.ad && <AdBanner event={plan.ad} host={hostOf(plan.ad.hostId)} width={width - 40} />}
+              {plan.notice && says(<Notice kind={plan.notice} area={v.place?.area} />)}
 
-        {plan.places.length > 0 && (
-          <>
-            <Section top={SECTION} title={plan.near ? 'Places to play near you' : 'Places to play'} />
-            <View style={styles.feed}>
-              {plan.places.map((h) => (
-                <HostRow key={h.id} host={h} />
-              ))}
-            </View>
-          </>
-        )}
+              {plan.list.events.length > 0 && (
+                <View>
+                  <Heading title={plan.list.title} />
+                  {/* One promoted event leads the list (Boost); it's still one of the list's own events, never an extra.
+                      The banner's event is the banner just below, so it isn't a row too. On the phone a hairline parts
+                      the rows. */}
+                  <Columns width={inner} across={rowsAcross} row={phone ? 20 : space.big}>
+                    {list.map((e, i) => (
+                      <View key={e.id} style={phone && i > 0 && styles.ruled}>
+                        <EventRow event={e} host={hostOf(e.hostId)} now={now} found bare />
+                      </View>
+                    ))}
+                  </Columns>
+                </View>
+              )}
 
-        {/* Orbit's own ads, as strips at two breaks in the middle, apart from the promoted card above. */}
-        {ads[0] && <OrbitAdStrip ad={ads[0]} width={width - 40} />}
+              {plan.ad && <AdBanner event={plan.ad} host={hostOf(plan.ad.hostId)} width={phone ? inner : Math.min(half, 480)} wide={!phone} />}
 
-        {!plan.hostsFirst && plan.hosts.length > 0 && (
-          <>
-            <Section top={SECTION} title="Hosts near you" />
-            {hostCards}
-          </>
-        )}
+              {plan.places.length > 0 && (
+                <View>
+                  <Heading title={plan.near ? 'Places to play near you' : 'Places to play'} />
+                  <Columns width={inner} across={rowsAcross} row={20}>
+                    {plan.places.map((h) => (
+                      <HostRow key={h.id} host={h} />
+                    ))}
+                  </Columns>
+                </View>
+              )}
 
-        {/* Only with All events under it, so the two strips never sit back to back at the end of Home. */}
-        {plan.all.length > 0 && ads[1] && <OrbitAdStrip ad={ads[1]} width={width - 40} />}
+              {/* Orbit's own ads, as strips at two breaks in the middle, apart from the promoted card above. */}
+              {strip(0)}
 
-        {plan.all.length > 0 && (
-          <>
-            <Section top={SECTION} title="All events" />
-            <View style={styles.grid}>
-              {plan.all.map((e) => <GridCard key={e.id} event={e} width={card} />)}
-            </View>
-          </>
-        )}
-          </>
-        )}
+              {!plan.hostsFirst && plan.hosts.length > 0 && (
+                <View>
+                  <Heading title="Hosts near you" />
+                  {hostCards}
+                </View>
+              )}
+
+              {/* Only with All events under it, so the two strips never sit back to back at the end of Home. */}
+              {plan.all.length > 0 && strip(1)}
+
+              {plan.all.length > 0 && (
+                <View>
+                  <Heading title="All events" />
+                  <Columns width={inner} across={gridAcross} gap={phone ? 8 : 16} row={space.big}>
+                    {plan.all.map((e) => (
+                      <GridCard key={e.id} event={e} width={columnOf(inner, gridAcross, phone ? 8 : 16)} />
+                    ))}
+                  </Columns>
+                </View>
+              )}
+            </>
+          )}
+        </View>
       </ScrollView>
 
       {/* Pinned over the page, with nothing behind it: the location and profile are on their own dark glass (owner, 19
           Nov 2026: "as cards are added, remove the header bg in both home and search"; it had glass fading in once the
           page scrolled). The gaps let taps through. */}
-      <View style={[styles.bar, { paddingTop: headerTop }]}>
+      <View style={[styles.bar, { paddingTop: headerTop, paddingLeft: left, paddingRight: margin }]}>
         <Header viewer={v} />
       </View>
+    </View>
+  );
+}
+
+// A section's title, 16 above what it heads, with a word in Sacramento at its end (your tickets' "see you tonight").
+function Heading({ title, aside }: { title: string; aside?: string }) {
+  return (
+    <View style={styles.heading}>
+      <Text style={[styles.h2, styles.shrink]} accessibilityRole="header">{title}</Text>
+      {aside && (
+        <View style={styles.asideRoom}>
+          <Text style={styles.aside} numberOfLines={1} maxFontSizeMultiplier={1.3}>{aside}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const columnOf = (width: number, across: number, gap: number) => Math.floor((width - (across - 1) * gap) / across);
+// Rows or cards `across` a `width`, `gap` apart, those in one line as tall as each other. One across is a plain column.
+function Columns({ width, across, gap = COLUMN, row, children }: { width: number; across: number; gap?: number; row: number; children: ReactNode }) {
+  if (across === 1) return <View style={{ gap: row }}>{children}</View>;
+  const column = columnOf(width, across, gap);
+  return (
+    <View style={[styles.columns, { columnGap: gap, rowGap: row }]}>
+      {Children.map(children, (child) => (
+        <View style={{ width: column }}>{child}</View>
+      ))}
     </View>
   );
 }
@@ -329,27 +407,26 @@ function City({ text }: { text: string }) {
 // front and whole, each later one behind it showing only its top row. Cards behind are dimmed and inset STACK_INSET a
 // side per step back, so none sticks out past the card in front ("dim back ones should not be out of main one").
 // Drawn back to front, so the front comes last; `back` is 0 for the front card, 1 behind it, and so on.
-// `open` lays every card out in full, one under another; `onOpen` makes the closed stack tappable to open it.
+// `open` lays every card out in full, one under another; `onOpen` makes the closed stack tappable to open it (See all,
+// under it, is the same for a screen reader, which reads only the front ticket till then).
 // Closed, cards behind sit STACK_PEEK above the one in front, each step back scaled from its top edge to be
 // STACK_INSET narrower a side, and veiled. Open, they stand STACK_GAP apart at full size. Every card keeps its full
 // width in both states, so only transforms move.
 function Stack<T extends { id: string }>({
   items,
-  height,
+  width: cardWidth,
   render,
   open = false,
   onOpen,
-  openLabel,
 }: {
   items: readonly T[];
-  height: number;
-  render: (item: T) => ReactNode;
+  width: number;
+  render: (item: T, height: number) => ReactNode;
   open?: boolean;
   onOpen?: () => void;
-  openLabel?: string;
 }) {
-  const { width } = useWindowDimensions();
-  const cardWidth = width - 40;
+  const { fontScale } = useWindowDimensions();
+  const height = 2 * TICKET_PAD + TICKET_WORDS * Math.min(Math.max(fontScale, 1), TICKET_TEXT);
   const progress = useSharedValue(open ? 1 : 0);
   useEffect(() => {
     progress.value = withTiming(open ? 1 : 0, { duration: open ? STACK_OPEN_MS : STACK_CLOSE_MS, easing: Easing.inOut(Easing.ease) });
@@ -359,20 +436,14 @@ function Stack<T extends { id: string }>({
   const closedHeight = (n - 1) * STACK_PEEK + height;
   const openHeight = n * height + (n - 1) * STACK_GAP;
   const box = useAnimatedStyle(() => ({ height: interpolate(progress.value, [0, 1], [closedHeight, openHeight]) }));
-  const tappable = !!onOpen && !open;
 
   return (
-    <Pressable
-      disabled={!tappable}
-      onPress={onOpen}
-      accessibilityRole={tappable ? 'button' : undefined}
-      accessibilityLabel={tappable ? openLabel : undefined}
-      style={styles.stack}>
+    <Pressable disabled={!onOpen} onPress={onOpen} accessible={false}>
       <Reanimated.View style={box}>
         {/* Back to front, so the front card draws last and sits on top. */}
         {[...items].reverse().map((item, r) => (
-          <StackCard key={item.id} depth={n - 1 - r} count={n} height={height} cardWidth={cardWidth} progress={progress}>
-            {render(item)}
+          <StackCard key={item.id} depth={n - 1 - r} count={n} height={height} cardWidth={cardWidth} progress={progress} hidden={!open && r < n - 1}>
+            {render(item, height)}
           </StackCard>
         ))}
       </Reanimated.View>
@@ -380,13 +451,15 @@ function Stack<T extends { id: string }>({
   );
 }
 
-// One card in a Stack. `depth` is 0 for the front card, 1 behind it, and so on.
+// One card in a Stack. `depth` is 0 for the front card, 1 behind it, and so on. The tear's notches are drawn here, over
+// the veil, since only the front card's show while the stack is closed: a bite out of a sliver would read as a fault.
 function StackCard({
   depth,
   count,
   height,
   cardWidth,
   progress,
+  hidden,
   children,
 }: {
   depth: number;
@@ -394,6 +467,7 @@ function StackCard({
   height: number;
   cardWidth: number;
   progress: SharedValue<number>;
+  hidden: boolean;
   children: ReactNode;
 }) {
   const move = useAnimatedStyle(() => {
@@ -407,46 +481,58 @@ function StackCard({
       ],
     };
   });
-  const veil = useAnimatedStyle(() => ({ opacity: depth === 0 ? 0 : interpolate(progress.value, [0, 1], [STACK_DIM, 0]) }));
+  const dim = STACK_DIM[depth] ?? 0.88;
+  const veil = useAnimatedStyle(() => ({ opacity: interpolate(progress.value, [0, 1], [dim, 0]) }));
+  const notches = useAnimatedStyle(() => ({ opacity: depth === 0 ? 1 : progress.value }));
   return (
-    <Reanimated.View style={[styles.stackCard, move]}>
+    // Hidden, a tap on its sliver goes through to the stack, which opens.
+    <Reanimated.View aria-hidden={hidden} pointerEvents={hidden ? 'none' : 'auto'} style={[styles.stackCard, { height }, move]}>
       {children}
       <Reanimated.View style={[styles.stackVeil, veil]} />
+      <Reanimated.View style={[styles.notches, notches]}>
+        <View style={styles.notch} />
+        <View style={styles.notch} />
+      </Reanimated.View>
     </Reanimated.View>
   );
 }
 
-// One booking, as a normal card like the others: the card face in the thin frosted rim (owner, 15 Nov 2026: the
-// notched ticket shapes were tried, then "make it normal like others"). A card, so no icons.
-// Hierarchy (owner: "fix the hierarchy and placements in ticket"): the poster anchors the left at the face's full
-// height; the title leads (two lines when it needs them), the booked time follows in white, and host and area sit grey
-// on their own lines beside a small View ticket at the bottom (owner: "small the view ticket", "instead of clipping
-// the text use two lines as space is there").
-// The face's top 10px (rim and padding) stays empty, so a stacked card's peek never shows text.
-function TicketCard({ event: e, host, label, ticketId }: { event: Event; host: Host; label: string; ticketId?: string }) {
+// One booking: the Pearl ticket (owner, 24 Dec 2026; it was a dark card like the others from 15 Nov). Pearl with
+// Charcoal words: the title leads (two lines when it needs them), the booked time follows, the host and area at the foot,
+// each on its own line. Past the tear, the stub: the ticket's own QR, when it's there to draw, and how many it admits.
+// The stub opens the ticket (src/app/ticket/[id].tsx); so does the rest once the ticket stands `alone`, not in a closed
+// stack, which a tap opens. The face's top 10 stays empty, so a stacked card's peek never shows text.
+function TicketCard({ event: e, host, label, ticket, height, alone }: { event: Event; host: Host; label: string; ticket?: Ticket; height: number; alone: boolean }) {
+  const show = () => ticket && router.push(`/ticket/${ticket.id}`);
+  const max = { maxFontSizeMultiplier: TICKET_TEXT };
   return (
-    <Glass style={styles.cardRim}>
-      <View style={styles.ticketCard}>
+    <View style={[styles.ticket, { height }]}>
+      <Pressable onPress={show} disabled={!alone || !ticket} accessible={false} style={styles.ticketFace}>
         <Poster media={e.poster} width={TICKET_POSTER} label={e.title} />
         <View style={[styles.grow, styles.ticketText]}>
-          <View style={styles.lines}>
-            <Text style={styles.ticketTitle} numberOfLines={2}>{e.title}</Text>
-            <Text style={styles.ticketWhen} numberOfLines={1}>{label}</Text>
+          <View style={styles.ticketHead}>
+            <Text style={styles.ticketTitle} numberOfLines={2} {...max}>{e.title}</Text>
+            <Text style={styles.ticketWhen} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} {...max}>{label}</Text>
           </View>
-          <View style={styles.ticketFoot}>
-            <Text style={[styles.ticketMeta, styles.grow]} numberOfLines={2}>{host.name}{'\n'}{e.area}</Text>
-            {/* Opens the ticket, its QR for the gate (src/app/ticket/[id].tsx). */}
-            <Pressable
-              onPress={() => ticketId && router.push(`/ticket/${ticketId}`)}
-              disabled={!ticketId}
-              accessibilityRole="button"
-              hitSlop={6}>
-              <Button label="View ticket" small />
-            </Pressable>
+          <View>
+            <Text style={styles.ticketMeta} numberOfLines={1} {...max}>{host.name}</Text>
+            <Text style={styles.ticketMeta} numberOfLines={1} {...max}>{e.area}</Text>
           </View>
         </View>
+      </Pressable>
+      {/* A dashed box clipped to its left edge: a dashed line on one side alone isn't drawn on both platforms. */}
+      <View style={styles.tear}>
+        <View style={styles.dashes} />
       </View>
-    </Glass>
+      <Pressable onPress={show} disabled={!ticket} accessibilityRole="button" accessibilityLabel={`Open ${e.title} ticket, ${label}`} style={styles.stub}>
+        {ticket?.qr && <QrCode value={ticket.qr} size={48} ink={color.ground} />}
+        {ticket && (
+          <Text style={styles.admits} numberOfLines={1} adjustsFontSizeToFit {...max}>
+            Admits <Text style={styles.num}>{ticket.quantity}</Text>
+          </Text>
+        )}
+      </Pressable>
+    </View>
   );
 }
 
@@ -477,22 +563,21 @@ function FeedRow({ event: e, host, now }: { event: Event; host: Host; now: numbe
   );
 }
 
-// Hosts as two columns of 4:3 cards, the host's 1:1 logo sitting on the card's top rim (owner, 15 Nov 2026).
-// Logos are 1:1 and shown round (Discover decision 13); the monogram stands in until real logos exist. A card, so no
-// icons. Same face and frosted rim as All events.
-function HostCard({ host, width, following }: { host: Host; width: number; following: boolean }) {
+// Hosts as outlined text cards (owner, 24 Dec 2026): the logo round and on its own at the top, the name, its line and
+// Follow. A card, so no icons.
+function HostCard({ host, following }: { host: Host; following: boolean }) {
   return (
-    <Pressable onPress={() => router.push(`/host/${host.slug}`)} accessibilityRole="button" accessibilityLabel={host.name}>
-      <SeatCard width={width} seat={<Monogram mark={host} size={SEAT} />}>
-        <Text style={styles.hostCardName} numberOfLines={1}>{host.name}</Text>
-        <Text style={styles.hostCardAbout} numberOfLines={1}>{host.about}</Text>
-        {/* Hosts you already follow show it here (owner, 15 Nov 2026). Signed out, it asks to sign in first. */}
-        <Pressable onPress={() => needsAccount(() => setFollowing(host.id, !following))} accessibilityRole="button" hitSlop={6} style={styles.followTap}>
-          <Glass style={styles.followSmall}>
-            <Text style={[styles.followSmallText, following && styles.followingText]}>{following ? 'Following' : 'Follow'}</Text>
-          </Glass>
-        </Pressable>
-      </SeatCard>
+    <Pressable onPress={() => router.push(`/host/${host.slug}`)} accessibilityRole="button" accessibilityLabel={host.name} style={styles.hostCard}>
+      <Monogram mark={host} size={56} round />
+      <Text style={styles.hostCardName} numberOfLines={1}>{host.name}</Text>
+      <Text style={styles.hostCardAbout} numberOfLines={1}>{host.about}</Text>
+      {/* Hosts you already follow show it here (owner, 15 Nov 2026), on the lighter glass. Signed out, it asks to sign in
+          first. */}
+      <Pressable onPress={() => needsAccount(() => setFollowing(host.id, !following))} accessibilityRole="button" hitSlop={6} style={styles.followTap}>
+        <Glass style={styles.followSmall} tint={following ? undefined : DARK_TINT}>
+          <Text style={styles.followSmallText}>{following ? 'Following' : 'Follow'}</Text>
+        </Glass>
+      </Pressable>
     </Pressable>
   );
 }
@@ -513,6 +598,7 @@ function Thanks({ event: e, host, top }: { event: Event; host: Host; top: number
   if (hasRoom(e)) {
     return (
       <OrbitSays
+        ink
         top={top}
         title={title}
         text="See who was there, and connect. The room’s open for a week after."
@@ -522,6 +608,7 @@ function Thanks({ event: e, host, top }: { event: Event; host: Host; top: number
   }
   return (
     <OrbitSays
+      ink
       top={top}
       title={title}
       text={`Loved it? Let ${host.name} know.`}
@@ -541,7 +628,8 @@ function AskInterests() {
   const toggle = (slug: CategorySlug) => setPicks((all) => (all.includes(slug) ? all.filter((s) => s !== slug) : [...all, slug]));
   return (
     <OrbitSays
-      top={SECTION}
+      ink
+      top={0}
       title="What do you like?"
       text="Pick a few kinds of event and Home puts them first."
       answers={[
@@ -558,7 +646,8 @@ function Notice({ kind, area }: { kind: 'noLocation' | 'nothingNear'; area?: str
   const noLocation = kind === 'noLocation';
   return (
     <OrbitSays
-      top={SECTION}
+      ink
+      top={0}
       title={noLocation ? 'See what’s near you' : `Nothing near ${area} yet`}
       text={
         noLocation
@@ -570,79 +659,38 @@ function Notice({ kind, area }: { kind: 'noLocation' | 'nothingNear'; area?: str
   );
 }
 
-// "All events": two columns of cards with a thin frosted glass rim around each card, the poster on top and
-// date, title and price under it (owner, 15 Nov 2026: two columns, smaller, page margins with a 24px gap, a thin
-// frosted rim, a card, "apply the rim to card", then "remove padding for poster"). The poster runs edge to edge across
-// the top of the card face, which rounds its top corners; only the text is padded. A card, so no icons and no heart.
-// The card face and rim use FACE and RIM, like every card.
-// A promoted event in the middle of Home (owner, 19 Nov 2026: "even that promoted is good"): one wide card, its 4:3
-// poster with Promoted, the date, title, host and price over it ("hover content on poster") on a fade to the ground at
-// the bottom. The whole card opens the event. planHome picks it: the second promoted event, the first leading the
-// carousel.
-function AdBanner({ event: e, host, width }: { event: Event; host: Host; width: number }) {
-  const inner = width - 2 * FRAME;
-  const tall = (inner * 3) / 4;
+// A promoted event in the middle of Home (owner, 19 Nov 2026: "even that promoted is good"; its new look, 24 Dec): its
+// 4:3 poster whole, with nothing over it, and under it the title, when and host, with Promoted at the right. On a tablet
+// the words are beside the poster (`wide`), which is never more than half the page. It all opens the event. planHome
+// picks it: the second promoted event, the first leading the carousel.
+function AdBanner({ event: e, host, width, wide }: { event: Event; host: Host; width: number; wide: boolean }) {
   return (
     <Pressable
       onPress={() => router.push(`/event/${e.slug}`)}
       accessibilityRole="button"
       accessibilityLabel={`Promoted. ${e.title}, ${e.when}, by ${host.name}`}
-      style={({ pressed }) => [styles.ad, pressed && styles.pressed]}>
-      <Glass style={[styles.gridRim, { width }]}>
-        <View style={styles.gridCard}>
-          <Image source={e.wide!.source} style={{ width: inner, height: tall }} />
-          <Svg style={StyleSheet.absoluteFill} width={inner} height={tall} pointerEvents="none">
-            <Defs>
-              <LinearGradient id="adFade" x1="0" y1="0" x2="0" y2="1">
-                {/* Dark by halfway, where the words start on a two-line title, so they read on a light poster too. */}
-                <Stop offset={0.25} stopColor={color.ground} stopOpacity={0} />
-                <Stop offset={0.5} stopColor={color.ground} stopOpacity={0.72} />
-                <Stop offset={1} stopColor={color.ground} stopOpacity={0.94} />
-              </LinearGradient>
-            </Defs>
-            <Rect width={inner} height={tall} fill="url(#adFade)" />
-          </Svg>
-          <View style={styles.adOver}>
-            <View style={styles.adHead}>
-              <Glass style={styles.adMark}>
-                <Text style={styles.adMarkText}>Promoted</Text>
-              </Glass>
-              <Text style={styles.adWhen} numberOfLines={1}>{e.when}</Text>
-            </View>
-            <Text style={styles.adTitle} numberOfLines={2}>{e.title}</Text>
-            <Text style={styles.adMeta} numberOfLines={1}>
-              {host.name} · <Text style={styles.num}>{formatPrice(e.pricePaise)}</Text>
-            </Text>
-          </View>
+      style={({ pressed }) => [wide && styles.adWide, pressed && styles.pressed]}>
+      <Image source={e.wide!.source} style={[styles.adPoster, { width, height: (width * 3) / 4 }]} />
+      <View style={[styles.adFoot, wide && styles.adBeside]}>
+        <View style={[styles.grow, styles.adWords]}>
+          <Text style={styles.adTitle} numberOfLines={2}>{e.title}</Text>
+          <Text style={styles.adMeta} numberOfLines={1}><Text style={styles.num}>{e.when}</Text> · {host.name}</Text>
         </View>
-      </Glass>
+        <Text style={styles.adMark}>Promoted</Text>
+      </View>
     </Pressable>
   );
 }
 
+// "All events" (owner, 24 Dec 2026): bare 3:4 posters, the date, title and price under each, no card or rim.
 function GridCard({ event: e, width }: { event: Event; width: number }) {
   return (
-    <Pressable onPress={() => router.push(`/event/${e.slug}`)} accessibilityRole="button">
-      <Glass style={[styles.gridRim, { width }]}>
-        <View style={styles.gridCard}>
-          <Poster media={e.poster} width={width - 2 * FRAME} label={e.title} corner={0} />
-          <View style={styles.gridBody}>
-            <Text style={styles.gridMeta} numberOfLines={1}>{e.when}</Text>
-            <Text style={styles.gridTitle} numberOfLines={2}>{e.title}</Text>
-            <Text style={styles.gridPrice}>{formatPrice(e.pricePaise)}</Text>
-          </View>
-        </View>
-      </Glass>
+    <Pressable onPress={() => router.push(`/event/${e.slug}`)} accessibilityRole="button" style={({ pressed }) => [styles.gridCard, pressed && styles.pressed]}>
+      <Poster media={e.poster} width={width} label={e.title} />
+      <Text style={styles.gridMeta} numberOfLines={1}>{e.when}</Text>
+      <Text style={styles.gridTitle} numberOfLines={2}>{e.title}</Text>
+      <Text style={styles.gridPrice}>{formatPrice(e.pricePaise)}</Text>
     </Pressable>
-  );
-}
-
-// Every button is frosted glass with a white label (owner, 15 Nov 2026).
-function Button({ label, small }: { label: string; small?: boolean }) {
-  return (
-    <Glass style={small ? styles.buttonSmall : styles.button}>
-      <Text style={small ? styles.buttonSmallText : styles.buttonText}>{label}</Text>
-    </Glass>
   );
 }
 
@@ -650,9 +698,22 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.ground },
   bar: { position: 'absolute', top: 0, left: 0, right: 0, pointerEvents: 'box-none' },
   grow: { flex: 1, minWidth: 0 },
-  lines: { gap: 3 },
 
-  header: { height: HEADER, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.small },
+  beside: { flexDirection: 'row', gap: COLUMN },
+  side: { gap: 32 },
+  sections: { gap: SECTION },
+  pair: { flexDirection: 'row', gap: COLUMN },
+  says: { marginHorizontal: -20, maxWidth: 680 },
+  strip: { marginTop: 0, marginHorizontal: 0, alignSelf: 'center' },
+  columns: { flexDirection: 'row', flexWrap: 'wrap' },
+  ruled: { paddingTop: 20, borderTopWidth: 1, borderColor: stoneAt(0.08) },
+  heading: { marginBottom: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.small },
+  h2: { fontFamily: font.headline, fontSize: 20, lineHeight: 26, color: color.text },
+  // No lineHeight: anything under Sacramento's own clips its tall letters, so it stands out of a room the title's height.
+  asideRoom: { height: 26, justifyContent: 'center' },
+  aside: { fontFamily: font.script, fontSize: 26, color: color.secondary },
+
+  header: { height: HEADER, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.small },
   // A capsule like the tab bar's, the bar's height (taller with big text); its words hug it, so it narrows when the city
   // folds away, and a long name ends in … before it reaches the profile.
   place: { minHeight: HEADER, paddingVertical: 4, borderCurve: 'continuous', borderRadius: HEADER / 2, paddingLeft: 10, paddingRight: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -668,22 +729,27 @@ const styles = StyleSheet.create({
   round: { flex: 1, borderCurve: 'continuous', borderRadius: HEADER / 2 - 4, backgroundColor: color.fill, alignItems: 'center', justifyContent: 'center' },
   initial: { fontFamily: font.headline, fontSize: 17, color: color.text },
 
-  stackToggle: { alignSelf: 'center', marginTop: 10 },
-  // Very small (owner, 15 Nov 2026); hitSlop keeps the tap target near 44px.
-  stackToggleGlass: { height: 24, paddingHorizontal: 10, borderCurve: 'continuous', borderRadius: 12, justifyContent: 'center' },
-  stackToggleText: { fontFamily: font.title, fontSize: 11, color: color.text },
+  stackToggle: { alignSelf: 'center', marginTop: 12 },
+  // Small (owner, 15 Nov 2026); hitSlop makes the tap target 44.
+  stackToggleGlass: { minHeight: 28, paddingHorizontal: 12, borderCurve: 'continuous', borderRadius: 14, justifyContent: 'center' },
+  stackToggleText: { fontFamily: font.title, fontSize: 12, color: color.text },
 
-  ticketTitle: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
-  ticketWhen: { ...figures, fontSize: 13, lineHeight: 17, color: color.text }, // the date slot: "Tonight, 7:30 pm", "On now"
-  ticketMeta: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.secondary },
-
-  stack: { marginHorizontal: 20 },
   stackCard: { position: 'absolute', top: 0, left: 0, right: 0, transformOrigin: 'top' },
-  stackVeil: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderCurve: 'continuous', borderRadius: RIM, backgroundColor: color.ground, pointerEvents: 'none' },
-  ticketCard: { height: TICKET_FACE, flexDirection: 'row', borderCurve: 'continuous', borderRadius: FACE, backgroundColor: color.card, padding: CARD_INSET, gap: space.small },
+  stackVeil: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderCurve: 'continuous', borderRadius: TICKET, backgroundColor: color.ground, pointerEvents: 'none' },
+  // Half in and half out of the ticket at each end of its tear.
+  notches: { position: 'absolute', top: -NOTCH / 2, bottom: -NOTCH / 2, right: STUB - NOTCH / 2, justifyContent: 'space-between', pointerEvents: 'none' },
+  notch: { width: NOTCH, height: NOTCH, borderRadius: NOTCH / 2, backgroundColor: color.ground },
+  ticket: { flexDirection: 'row', borderCurve: 'continuous', borderRadius: TICKET, backgroundColor: palette.pearl },
+  ticketFace: { flex: 1, minWidth: 0, flexDirection: 'row', gap: 12, padding: TICKET_PAD },
   ticketText: { justifyContent: 'space-between' },
-  ticketFoot: { flexDirection: 'row', alignItems: 'center', gap: space.small },
-  feed: { marginHorizontal: 20, gap: 20 },
+  ticketHead: { gap: 2 },
+  ticketTitle: { fontFamily: font.title, fontSize: 16, lineHeight: 20, color: color.ground },
+  ticketWhen: { ...figures, fontSize: 14, lineHeight: 17, color: color.ground }, // "Tonight, 7:30 PM", "On now"
+  ticketMeta: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: groundAt(0.66) },
+  tear: { width: 1.5, marginVertical: 12, overflow: 'hidden' },
+  dashes: { width: 10, flex: 1, borderWidth: 1.5, borderStyle: 'dashed', borderColor: groundAt(0.22) },
+  stub: { width: STUB, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  admits: { fontFamily: font.title, fontSize: 12, color: color.ground },
   pressed: { opacity: 0.7 },
   // 20 from the poster to the words: the logo overhangs the poster's corner by 6.
   feedRow: { flexDirection: 'row', alignItems: 'center', gap: 20 },
@@ -691,43 +757,29 @@ const styles = StyleSheet.create({
   // The logo's 6 corner plus a 2 ring of the page, 6 over the poster's bottom right.
   logoOnPoster: { position: 'absolute', right: -6, bottom: -6, padding: 2, borderCurve: 'continuous', borderRadius: around(radius.md, 2), backgroundColor: color.ground },
   feedHost: { fontFamily: font.medium, fontSize: 12, color: color.secondary },
-  feedTitle: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
+  feedTitle: { fontFamily: font.title, fontSize: 16, lineHeight: 21, color: color.text },
   feedWhen: { ...figures, fontSize: 13, color: color.secondary },
 
-
-  hostCardName: { fontFamily: font.title, fontSize: 14, color: color.text, textAlign: 'center' },
-  hostCardAbout: { fontFamily: font.text, fontSize: 11, color: color.secondary, textAlign: 'center' },
+  // A text card (owner, 24 Dec 2026): 16 inside, 20 over the logo, its corner 22. `flex` makes a line's cards one height.
+  hostCard: { flex: 1, alignItems: 'center', gap: 4, paddingTop: 20, paddingHorizontal: 16, paddingBottom: 16, borderWidth: 1, borderColor: color.border, borderCurve: 'continuous', borderRadius: CARD },
+  hostCardName: { marginTop: 8, fontFamily: font.title, fontSize: 15, color: color.text, textAlign: 'center' },
+  hostCardAbout: { fontFamily: font.text, fontSize: 12, color: color.secondary, textAlign: 'center' },
   // Fully round, like every action pill (owner: "even follow and following").
-  followTap: { marginTop: 'auto', marginBottom: space.small },
-  followSmall: { height: 32, paddingHorizontal: 16, borderCurve: 'continuous', borderRadius: 16, justifyContent: 'center' },
+  followTap: { marginTop: 10 },
+  followSmall: { minHeight: 32, paddingHorizontal: 12, borderCurve: 'continuous', borderRadius: 16, justifyContent: 'center' },
   followSmallText: { fontFamily: font.title, fontSize: 13, color: color.text },
-  followingText: { color: color.secondary },
 
-
-
-  grid: { marginHorizontal: 20, flexDirection: 'row', flexWrap: 'wrap', columnGap: space.big, rowGap: space.big },
-  cardRim: { padding: FRAME, borderCurve: 'continuous', borderRadius: RIM },
-  gridRim: { padding: FRAME, borderCurve: 'continuous', borderRadius: RIM },
-  gridCard: { borderCurve: 'continuous', borderRadius: FACE, backgroundColor: color.card, overflow: 'hidden' },
-  gridBody: { padding: CARD_INSET, gap: 2 }, // padded on its own; the 2px is line spacing within the text
-  // 40 above, as a section; the poster card's own padding (a poster card keeps 8, not the text cards' 16).
-  ad: { marginTop: 40, marginHorizontal: 20 },
-  // The words over the promoted poster, a text card's 16 in from its edges.
-  adOver: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: TEXT_PAD, gap: 4 },
-  adHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  adMark: { height: 22, paddingHorizontal: 8, borderCurve: 'continuous', borderRadius: 11, justifyContent: 'center' },
-  adMarkText: { fontFamily: font.medium, fontSize: 11, color: color.text },
-  adTitle: { fontFamily: font.title, fontSize: 18, lineHeight: 23, color: color.text },
-  adMeta: { flexShrink: 1, fontFamily: font.text, fontSize: 13, color: stoneAt(0.8) },
-  adWhen: { flexShrink: 1, ...figures, fontSize: 13, color: stoneAt(0.8) },
+  adWide: { flexDirection: 'row', gap: COLUMN },
+  adPoster: { borderCurve: 'continuous', borderRadius: CARD, backgroundColor: color.raised },
+  adFoot: { marginTop: 12, flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
+  adBeside: { flex: 1, marginTop: 0, alignSelf: 'center' },
+  adWords: { gap: 2 },
+  adTitle: { fontFamily: font.title, fontSize: 16, lineHeight: 21, color: color.text },
+  adMeta: { fontFamily: font.text, fontSize: 13, color: color.secondary },
+  adMark: { fontFamily: font.label, fontSize: 12, color: color.secondary },
   num: { ...figures }, // a number inside a line of words
-  gridMeta: { ...figures, fontSize: 11, color: color.secondary },
-  gridTitle: { fontFamily: font.title, fontSize: 13, lineHeight: 17, color: color.text },
-  gridPrice: { ...figures, fontSize: 13, color: color.text },
-  // Fully round (owner: "rounded view ticket and view events and book ticket"). Pills are the exception to nested
-  // corners: the card around them keeps its 14px face rather than growing to fit a pill.
-  button: { height: 44, paddingHorizontal: 18, borderCurve: 'continuous', borderRadius: 22, justifyContent: 'center' },
-  buttonText: { fontFamily: font.title, fontSize: 14, color: color.text },
-  buttonSmall: { height: 32, paddingHorizontal: 12, borderCurve: 'continuous', borderRadius: 16, justifyContent: 'center' },
-  buttonSmallText: { fontFamily: font.title, fontSize: 13, color: color.text },
+  gridCard: { gap: 4 },
+  gridMeta: { marginTop: 6, ...figures, fontSize: 12, color: color.secondary },
+  gridTitle: { fontFamily: font.title, fontSize: 15, lineHeight: 19, color: color.text },
+  gridPrice: { ...figures, fontSize: 14, color: color.text },
 });

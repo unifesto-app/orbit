@@ -14,12 +14,11 @@
 // and the event's online link while it's live. The last answer is kept on the phone (src/session.ts keepTicket), drawn
 // while it loads or with no signal. A cancelled one says so in plain words where the QR was. A free one can be
 // cancelled before the start. Mock ids keep the mock ticket.
-import { formatPrice, qr, type Ticket as LiveTicket } from '@orbit/contract';
+import { formatPrice, type Ticket as LiveTicket } from '@orbit/contract';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
 
 import { bookings, type Payment, payments, type Refund, refunds } from '../../account/data';
 import { EDGE, PAD, Page, Pill, RIM, SignInNote } from '../../account/kit';
@@ -32,6 +31,7 @@ import { openLink } from '../../openLink';
 import { type Event, type Host, toEvent, toHost } from '../../events';
 import { useLoad } from '../../load';
 import { events, hosts, now as mockNow } from '../../mock';
+import { QrCode } from '../../qrCode';
 import { BackBar, EventRow, Failed, Figures, HostSays, NotFound, TOP, Waiting } from '../../rows';
 import { api, keepTicket, keptTicket, real, ticketsChanged, useSession, useSignedIn } from '../../session';
 import { checkInLine, statusText, ticketsApi } from '../../tickets';
@@ -214,31 +214,6 @@ function TicketView({ t }: { t: Shown }) {
       </ScrollView>
       <BackBar dark />
     </View>
-  );
-}
-
-const QUIET = 2; // modules of margin round the QR; the plate's padding makes up the rest of the standard's four
-
-// The QR as one path, a rectangle per run of dark modules in a row.
-function QrCode({ value, size }: { value: string; size: number }) {
-  const { d, n } = useMemo(() => {
-    const m = qr(value);
-    let path = '';
-    m.forEach((row, y) => {
-      for (let x = 0; x < row.length; x++) {
-        if (!row[x]) continue;
-        let run = 1;
-        while (row[x + run]) run++;
-        path += `M${x} ${y}h${run}v1h${-run}z`;
-        x += run - 1;
-      }
-    });
-    return { d: path, n: m.length };
-  }, [value]);
-  return (
-    <Svg width={size} height={size} viewBox={`${-QUIET} ${-QUIET} ${n + 2 * QUIET} ${n + 2 * QUIET}`} accessibilityLabel="Ticket QR code">
-      <Path d={d} fill="#000" />
-    </Svg>
   );
 }
 

@@ -9,6 +9,7 @@ import { functional } from '@orbit/tokens';
 import type { ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { DARK_TINT, Glass } from './glass';
 import { color, font, groundAt, space, stoneAt } from './theme';
 
 /** Orbit's orb: the gradient disc with the splash's orbits (app/scripts/chat-orb.cjs), for every app's own use. */
@@ -18,6 +19,8 @@ export const ORB = require('../assets/orb.png');
 export type Answer = { label: string; onPress: () => void; picked?: boolean };
 
 // `then` is what was said since: your answer and Orbit's reply (Loved it). `top` is the gap above it.
+// `ink` is the people app's Home (owner, 24 Dec 2026): Ink bubbles with the orb at their head, the answers under them as
+// glass pills.
 export function OrbitSays({
   title,
   text,
@@ -25,17 +28,19 @@ export function OrbitSays({
   then,
   top = space.big,
   amber = false,
+  ink = false,
 }: {
   title?: string; // none for a single line, as the push ask (src/push.tsx)
   text: string;
   answers?: Answer[];
   then?: { mine: string; reply: string };
   top?: number;
+  ink?: boolean;
   amber?: boolean; // a try that didn’t go through ("Couldn’t send the request. Try again."): its words in amber
 }) {
   return (
     <View style={[styles.says, { marginTop: top }]}>
-      <Said>
+      <Said ink={ink}>
         {title && <Text style={styles.title}>{title}</Text>}
         <Text style={[styles.text, amber && styles.amber]} accessibilityRole={amber ? 'alert' : undefined} accessibilityLiveRegion={amber ? 'polite' : undefined}>
           {text}
@@ -44,13 +49,13 @@ export function OrbitSays({
       {then && (
         <>
           <Mine text={then.mine} />
-          <Said>
+          <Said ink={ink}>
             <Text style={styles.text}>{then.reply}</Text>
           </Said>
         </>
       )}
       {answers.length > 0 && (
-        <View style={styles.answers}>
+        <View style={[styles.answers, ink && styles.inkAnswers]}>
           {answers.map((a) => (
             <Pressable
               key={a.label}
@@ -58,9 +63,18 @@ export function OrbitSays({
               accessibilityRole="button"
               accessibilityState={a.picked === undefined ? undefined : { selected: a.picked }}
               hitSlop={4} // a 38pt bubble, 46 to the finger
-              style={({ pressed }) => [styles.bubble, styles.answer, pressed && styles.pressed]}>
-              {a.picked && <View style={styles.dot} />}
-              <Text style={styles.answerText}>{a.label}</Text>
+              style={({ pressed }) => [!ink && [styles.bubble, styles.answer], pressed && styles.pressed]}>
+              {ink ? (
+                <Glass tint={DARK_TINT} style={styles.pill}>
+                  {a.picked && <View style={styles.dot} />}
+                  <Text style={styles.pillText}>{a.label}</Text>
+                </Glass>
+              ) : (
+                <>
+                  {a.picked && <View style={styles.dot} />}
+                  <Text style={styles.answerText}>{a.label}</Text>
+                </>
+              )}
             </Pressable>
           ))}
         </View>
@@ -69,12 +83,12 @@ export function OrbitSays({
   );
 }
 
-// One of Orbit's bubbles, the orb at its foot.
-export function Said({ children }: { children: ReactNode }) {
+// One of Orbit's bubbles, the orb at its foot (at its head on Home's Ink).
+export function Said({ children, ink = false }: { children: ReactNode; ink?: boolean }) {
   return (
-    <View style={styles.row}>
-      <Image source={ORB} style={styles.orb} accessible accessibilityRole="image" accessibilityLabel="Orbit" />
-      <View style={[styles.bubble, styles.theirs]}>{children}</View>
+    <View style={[styles.row, ink && styles.inkRow]}>
+      <Image source={ORB} style={[styles.orb, ink && styles.inkOrb]} accessible accessibilityRole="image" accessibilityLabel="Orbit" />
+      <View style={[styles.bubble, styles.theirs, ink && styles.inkTheirs]}>{children}</View>
     </View>
   );
 }
@@ -103,6 +117,12 @@ const styles = StyleSheet.create({
   orb: { width: 28, height: 28, borderRadius: 14 },
   bubble: { maxWidth: '80%', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, gap: 6 },
   theirs: { borderBottomLeftRadius: 6, backgroundColor: groundAt(0.6), borderColor: stoneAt(0.12) },
+  inkRow: { alignItems: 'flex-start', gap: 10 },
+  inkOrb: { width: 32, height: 32, borderRadius: 16 },
+  inkTheirs: { maxWidth: undefined, flexShrink: 1, paddingVertical: 12, paddingHorizontal: 16, borderBottomLeftRadius: 20, borderTopLeftRadius: 4, borderWidth: 0, backgroundColor: color.fill },
+  inkAnswers: { marginLeft: 42, marginTop: 2, justifyContent: 'flex-start' },
+  pill: { minHeight: 36, paddingHorizontal: 16, paddingVertical: 6, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pillText: { fontFamily: font.title, fontSize: 14, color: color.text },
   mine: { alignSelf: 'flex-end', borderBottomRightRadius: 6, backgroundColor: stoneAt(0.14), borderColor: stoneAt(0.24) },
   answers: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: space.small },
   answer: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, borderBottomRightRadius: 6, borderColor: stoneAt(0.32) },

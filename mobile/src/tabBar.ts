@@ -13,15 +13,31 @@ export const useTabBarSmall = () => useContext(TabBarSmall);
 
 export const BAR = 52; // the capsule's and the orb's height (owner, 19 Nov 2026: "make them small", from 62)
 export const SIDE = 16; // the bar's distance from the screen's sides
+export const GAP = 10; // between the capsule and the orb
 
-/** How far up the bar sits: on iOS low over the home indicator, as the system's bar does; on Android above its own. */
-export function barBottom(insetBottom: number, ios: boolean): number {
-  return ios ? Math.max(insetBottom - 12, 12) : insetBottom + 12;
+// Tablets (owner, 24 Dec 2026), for an app that passes its layout; without one the bar is the phone's at every width.
+// Portrait keeps the capsule at its own size, centred with the orb; landscape is a rail on the left edge, the orb under it.
+export type Layout = 'phone' | 'portrait' | 'landscape';
+const CAPSULE = 296; // the capsule's width on a portrait tablet
+export const RAIL = 72; // the rail's room: a page's 40 margin after it starts what's on it at 112
+export const RAIL_ORB = { size: 60, left: 24 };
+
+/** The bar's distance from the screen's sides, the capsule at one end and the orb at the other. */
+export const barSide = (width: number, layout: Layout) => (layout === 'portrait' ? (width - CAPSULE - GAP - BAR) / 2 : SIDE);
+
+/** How far up the bar sits: on iOS low over the home indicator, as the system's bar does; on Android above its own. A
+ * tablet's sits higher. In landscape it's the orb's. */
+export function barBottom(insetBottom: number, ios: boolean, layout: Layout = 'phone'): number {
+  const low = ios ? Math.max(insetBottom - 12, 12) : insetBottom + 12;
+  return layout === 'phone' ? low : Math.max(low, layout === 'portrait' ? 28 : 32);
 }
 
-/** The chat orb's centre on a `width` x `height` screen: the far right of the bar. The chat's colours spread from it. */
-export function orbCentre(width: number, height: number, insetBottom: number, ios: boolean) {
-  return { x: width - SIDE - BAR / 2, y: height - barBottom(insetBottom, ios) - BAR / 2 };
+/** The chat orb's centre on a `width` x `height` screen: the far right of the bar, or the bottom left by a rail. The
+ * chat's colours spread from it. */
+export function orbCentre(width: number, height: number, insetBottom: number, ios: boolean, layout: Layout = 'phone') {
+  const bottom = barBottom(insetBottom, ios, layout);
+  if (layout === 'landscape') return { x: RAIL_ORB.left + RAIL_ORB.size / 2, y: height - bottom - RAIL_ORB.size / 2 };
+  return { x: width - barSide(width, layout) - BAR / 2, y: height - bottom - BAR / 2 };
 }
 
 /** After a scroll step of `dy` points ending at `y`: true to shrink, false to open out, null to stay as it is. */

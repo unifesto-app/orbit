@@ -55,6 +55,8 @@ const RIM = around(FACE, rim);
 // `kicker` false drops that top line (and so the label) on a host's own page, where every row is theirs (its Take 2,
 // owner, 19 Nov 2026); a string takes its place, with no label (a person's role there and the host, on their sheet:
 // Take 3). A `past` found row drops the price and star, keeping Loved it for one you `went` to.
+// `bare` is Home's found row (owner, 24 Dec 2026): words only, no poster, the star with no glass, Lilac when saved. No
+// margins: Home lays the rows out, in columns on a tablet.
 export function EventRow({
   event: e,
   host,
@@ -62,6 +64,7 @@ export function EventRow({
   past = false,
   went = false,
   found = false,
+  bare = false,
   kicker = true,
   menu,
   now = mockNow,
@@ -73,6 +76,7 @@ export function EventRow({
   past?: boolean;
   went?: boolean;
   found?: boolean;
+  bare?: boolean;
   kicker?: boolean | string;
   menu?: MenuAction[];
   now?: number; // the clock for status and labels: the mock's fixed one unless a screen on real events passes Date.now()
@@ -84,12 +88,12 @@ export function EventRow({
     const label = kicker === true ? eventLabel({ promoted: promoted.has(e.slug) || promoted.has(e.id) }, host, st, now) : undefined;
     const kick = typeof kicker === 'string' ? kicker : [host.name, label].filter(Boolean).join(' · ');
     return (
-      <View style={[styles.row, styles.foundRow]}>
+      <View style={[styles.row, styles.foundRow, bare && styles.bareRow]}>
         <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.grow, styles.rowLink, styles.foundLink, pressed && styles.pressed]}>
-          <Poster media={e.poster} width={64} label={e.title} />
+          {!bare && <Poster media={e.poster} width={64} label={e.title} />}
           <View style={[styles.grow, styles.foundLines]}>
             {kicker !== false && <Text style={styles.kick} numberOfLines={1}>{kick}</Text>}
-            <Text style={styles.rowTitle} numberOfLines={2}>{e.title}</Text>
+            <Text style={[styles.rowTitle, bare && styles.bareTitle]} numberOfLines={2}>{e.title}</Text>
             <Text style={styles.meta} numberOfLines={1}><Text style={styles.num}>{e.when}</Text> · {e.area}</Text>
             {/* A row that isn't for booking (past, or your ticket's) only ever says Cancelled (rowTag's rule). */}
             {(!past || st.kind === 'cancelled') && <StatusLine event={e} status={st} />}
@@ -97,7 +101,7 @@ export function EventRow({
         </Pressable>
         <View style={styles.side}>
           {!past && st.kind !== 'cancelled' && <Text style={styles.sidePrice}>{formatPrice(e.pricePaise)}</Text>}
-          {past ? went && <LoveButton event={e} dark /> : <SaveButton event={e} dark />}
+          {past ? went && <LoveButton event={e} dark /> : <SaveButton event={e} dark bare={bare} />}
         </View>
       </View>
     );
@@ -255,7 +259,7 @@ export function Monogram({ mark, size, round = false }: { mark: Pick<Host, 'init
   );
 }
 
-// A 4:3 card with a 1:1 square seated on its top rim: hosts on Home (owner, 15 Nov 2026: "hosts near you, 4:3 card with
+// A 4:3 card with a 1:1 square seated on its top rim: hosts on Home until 24 Dec 2026 (owner, 15 Nov 2026: "hosts near you, 4:3 card with
 // 1:1 logo on top rim") and categories on Search ("in boxes same as hosts in home"). Card face and thin frosted rim like
 // every card; the square sits half over the top edge. `seat` is a monogram, `size` across, in a frosted dome; or, with
 // `dome` off, a prop on its own (Search's categories). `tint` makes the face that colour glowing from the bottom centre
@@ -395,20 +399,25 @@ export function BackBar({ scrollY, dark = false, children }: { scrollY?: Animate
 // the modal, where Remove from saved unsaves (src/session.ts; owner, 16 Nov 2026: "instead of toast use modal, when
 // clicked on love"). Signed out, the sign-in sheet comes first. Filled Stone when saved, else the duotone outline. It
 // says what a tap will do, its state exposed to screen readers (Saved events and lists doc).
-export function SaveButton({ event: e, bar = false, dark = false }: { event: Pick<Event, 'id' | 'title'>; bar?: boolean; dark?: boolean }) {
+// `bare` has no glass: the outline star, filled Lilac once saved (Home's rows).
+export function SaveButton({ event: e, bar = false, dark = false, bare = false }: { event: Pick<Event, 'id' | 'title'>; bar?: boolean; dark?: boolean; bare?: boolean }) {
   const saved = useSaved(e.id);
   return (
     <Pressable
       onPress={() => tapSave(e.id, !saved)}
-      style={bar ? undefined : styles.rowCircle}
+      style={bar ? undefined : [styles.rowCircle, bare && styles.bareStar]}
       hitSlop={bar ? 4 : 0}
       accessibilityRole="button"
       accessibilityLabel={saved ? `Saved, ${e.title}` : `Save ${e.title}`}
       accessibilityHint={saved ? 'Opens its lists and Remove from saved' : 'Saves it and opens your lists'}
       accessibilityState={{ selected: saved }}>
-      <Glass style={bar ? styles.backGlass : styles.rowGlass} tint={dark ? DARK_TINT : undefined}>
-        <Icon name={saved ? 'starFill' : 'star'} size={20} color={color.text} />
-      </Glass>
+      {bare ? (
+        <Icon name={saved ? 'starFill' : 'star'} size={20} color={saved ? color.accent : color.text} />
+      ) : (
+        <Glass style={bar ? styles.backGlass : styles.rowGlass} tint={dark ? DARK_TINT : undefined}>
+          <Icon name={saved ? 'starFill' : 'star'} size={20} color={color.text} />
+        </Glass>
+      )}
     </Pressable>
   );
 }
@@ -778,6 +787,9 @@ const styles = StyleSheet.create({
   whenRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   rowTitle: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
   foundRow: { marginBottom: 20, alignItems: 'stretch' },
+  bareRow: { marginHorizontal: 0, marginBottom: 0, gap: 16 },
+  bareTitle: { fontSize: 16, lineHeight: 21 },
+  bareStar: { marginRight: -12, marginBottom: -12 }, // the star itself on the row's edges, its 44 round it
   foundLink: { alignItems: 'stretch' },
   foundLines: { justifyContent: 'center', gap: 4 },
   kick: { fontFamily: font.medium, fontSize: 12, color: color.secondary },

@@ -47,6 +47,7 @@ import { api, needsAccount, useSession } from '../session';
 import { RINGS } from '../splash/motion';
 import { BAR, orbCentre } from '../tabBar';
 import { color, font, groundAt, space, stoneAt } from '../theme';
+import { layoutOf } from '../window';
 
 const BAND = 240; // how far the chat's Charcoal follows behind the colours' front
 const SOLID = 0.8; // the discs are solid to this much of their radius, then fade out (SOLID in scripts/chat-orb.cjs)
@@ -105,9 +106,9 @@ export default function ChatScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const still = useAccessibility('reduceMotionChanged');
-  const { x, y } = orbCentre(width, height, insets.bottom, Platform.OS === 'ios');
+  const { x, y } = orbCentre(width, height, insets.bottom, Platform.OS === 'ios', layoutOf(width).layout);
   // The discs' radius at full size: the Charcoal, BAND inside the colours, still covers the far corner solidly.
-  const rim = Math.hypot(x, y) / SOLID + BAND;
+  const rim = Math.hypot(Math.max(x, width - x), y) / SOLID + BAND;
   const from = BAR / 2 / rim; // the colours start as big as the orb
   const front = (BAND - BAR / 2) / (rim - BAR / 2); // how far the front has gone when the Charcoal sets off
   const [go] = useState(() => new Animated.Value(0)); // the front, from the orb (0) to past the far corner (1)
