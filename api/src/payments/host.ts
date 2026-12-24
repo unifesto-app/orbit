@@ -7,7 +7,7 @@ import { auditLog, events, payoutAccounts, payouts, users, venues } from "../db/
 import { type Env, fail, invalid, parse, signedIn } from "../http.ts";
 import { adminsOf, changeable, holdersOf, onHost, teamOf, tell, tellQueue } from "../roles/access.ts";
 import { agreementOf } from "../sign/routes.ts";
-import { askable, askPayout, earningsOf, readyEvents, venueMoneyOf, WAIT } from "./galaxy.ts";
+import { askable, askPayout, booksOf, earningsOf, readyEvents, venueMoneyOf, WAIT } from "./galaxy.ts";
 
 // A host's own money (Money flow: Your earnings, Bank account and payouts; X4), for its Admins in Event Partner and Play
 // Partner: the numbers worked out on the server (earningsOf, venueMoneyOf), asking for a payout, and where Orbit
@@ -57,18 +57,25 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
       .where(eq(payouts.hostId, host.id))
       .orderBy(desc(payouts.createdAt))
       .limit(100);
+    const earned = (await earningsOf(db, { eventIds: mine.map((e) => e.id) }, new Date(now()))).map((e) => ({ ...e, endsAt: ends.get(e.eventId!) ?? null }));
+    // B50: what's ready less what its cancels' charges hold back (booksOf), and what that doesn't cover, owed.
+    const free = host.kind === "venue" ? 0 : askable(await readyEvents(db, host.id, now()));
+    const k = booksOf(earned, now()).get(host.id) ?? { owedPaise: 0, coverPaise: 0 };
+    const ready = Math.max(0, Math.min(free, k.coverPaise - k.owedPaise));
     const out: HostMoney = {
       plan: host.feePlan,
       feeIncluded: host.feeIncluded,
       account: a ? masked(a) : null,
-      events: (await earningsOf(db, { eventIds: mine.map((e) => e.id) }, new Date(now()))).map((e) => {
-        const end = ends.get(e.eventId!); // an eventIds scope gives events only, each with its title
-        // Below 0 when refunds came after an ask; the host sees nothing to ask for, not a debt.
-        return { ...e, eventId: e.eventId!, eventTitle: e.eventTitle!, availablePaise: Math.max(0, e.availablePaise), endsAt: end?.toISOString() ?? null, opensAt: end ? new Date(end.getTime() + WAIT).toISOString() : null };
-      }),
-      readyPaise: host.kind === "venue" ? null : askable(await readyEvents(db, host.id, now())),
+      events: earned.map(({ endsAt: end, ...e }) => ({
+        // An eventIds scope gives events only, each with its title. Below 0 when refunds came after an ask, or by a
+        // cancel's charge (owed, below): the host sees nothing to ask for on it.
+        ...e, eventId: e.eventId!, eventTitle: e.eventTitle!, availablePaise: Math.max(0, e.availablePaise), endsAt: end?.toISOString() ?? null, opensAt: end ? new Date(end.getTime() + WAIT).toISOString() : null,
+      })),
+      readyPaise: host.kind === "venue" ? null : ready,
       venue: venue ? await venueMoneyOf(db, host.id, now()).then((v) => ({ ...v, availablePaise: Math.max(0, v.availablePaise) })) : null,
       payouts: rows.map(({ o, eventTitle }) => hostPayout(o, eventTitle)),
+      heldPaise: free - ready,
+      owesPaise: Math.max(0, k.owedPaise - k.coverPaise),
     };
     return c.json(out);
   });

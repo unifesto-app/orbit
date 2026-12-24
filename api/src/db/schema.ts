@@ -266,6 +266,11 @@ export const events = pgTable(
     cancelledAt: at("cancelled_at"),
     cancelledBy: uuid("cancelled_by").references(() => users.id),
     cancelReason: text("cancel_reason"), // the host's reason, which every ticket holder gets
+    // B50, written by the cancel itself (`cancelling`): who cancelled it, its host or Orbit's staff, and what the cancel
+    // charged the host: Orbit's buyer fee and commission on every sale it refunded (cancelCharge). Events cancelled
+    // before B50 have neither, and no charge: their hosts were shown none.
+    cancelledAs: text("cancelled_as", { enum: ["host", "orbit"] }),
+    cancelChargePaise: integer("cancel_charge_paise").notNull().default(0),
     // The host's switches for the automatic reminders to ticket holders (notifications PR 10).
     autoMessages: jsonb("auto_messages").$type<AutoMessages>().notNull().default({ tomorrow: true, startingSoon: true, thanks: true }),
     // What the category's page shows beyond the basics (@orbit/contract's EventDetails, checked there only), the meetup
@@ -284,6 +289,8 @@ export const events = pgTable(
     check("events_point_needs_venue", sql`${t.lat} is null or ${t.venue} is not null`),
     check("events_min_age", sql`${t.minAge} in (18, 21)`),
     check("events_point_in_india", sql`${t.lat} is null or (${t.lat} between 6 and 37.5 and ${t.lng} between 68 and 97.5)`),
+    check("events_cancelled_as", sql`${t.cancelledAs} in ('host', 'orbit')`),
+    check("events_cancel_charge", sql`${t.cancelChargePaise} >= 0`),
     index().on(t.hostId, t.startsAt), // a host's events
     index().on(t.status, t.startsAt), // discover lists
     index().on(t.status, t.endsAt), // "upcoming" is until the end

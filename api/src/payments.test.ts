@@ -8,7 +8,7 @@ import { runDeletions } from "./auth/deletion.ts";
 import { testApp } from "./testkit.ts";
 import { auditLog, bookings, documents, events, failedWebhooks, hosts, inboxItems, payoutAccounts, payments, payouts, razorpayEvents, refunds, signatures, staffGrants, stationClaims, stations, teamRoles, users } from "./db/schema.ts";
 import { galaxyEventsRoutes } from "./events/galaxy.ts";
-import { askable, askPayout, earningsOf, moneyRoutes, spread, venueEarningsOf } from "./payments/galaxy.ts";
+import { askable, askPayout, cancelCharge, earningsOf, moneyRoutes, spread, venueEarningsOf } from "./payments/galaxy.ts";
 import { paymentsRoutes, pollPayments, sendRefund } from "./payments/routes.ts";
 import { razorpay, type RzPayment, type RzRefund } from "./payments/razorpay.ts";
 
@@ -423,7 +423,7 @@ test("a refund is sent once when two senders race for it", async () => {
   assert.equal((await as(boss)("POST", `/galaxy/money/refunds/${r!.id}/retry`, { reason: "Again please" })).status, 409);
 });
 
-test("cancelling an event refunds its paid tickets in full; earnings go to 0", async () => {
+test("cancelling an event refunds its paid tickets in full; the host bears Orbit's 5% (B50)", async () => {
   const a = await join(), b = await join();
   const e = await publish(a);
   const o = (await pay(b, e)).body;
@@ -440,8 +440,9 @@ test("cancelling an event refunds its paid tickets in full; earnings go to 0", a
   for (let i = 0; i < 40 && !told().length; i++) await new Promise((r) => setTimeout(r, 50));
   assert.equal(told().length, 1);
   assert.equal(told()[0]!.data?.refundPaise, r!.amountPaise);
+  // 3+2 on ₹1,200: the ₹36 buyer fee went back to the buyer and the ₹24 commission is kept, both from the host.
   const [earned] = await earningsOf(t.db, { eventIds: [e.id] }, new Date(t.now()));
-  assert.deepEqual([earned!.refundedPaise, earned!.commissionPaise, earned!.earningsPaise], [120000, 0, 0]);
+  assert.deepEqual([earned!.refundedPaise, earned!.commissionPaise, earned!.chargePaise, earned!.earningsPaise, earned!.cancelledAs], [120000, 0, 6000, -6000, "host"]);
 
   // Staff cancelling from Galaxy's Events refunds the same way.
   const s = await join();
@@ -455,6 +456,8 @@ test("cancelling an event refunds its paid tickets in full; earnings go to 0", a
   for (let i = 0; i < 100 && (await t.db.select().from(refunds).where(eq(refunds.paymentId, p2.id)))[0]?.status !== "sent"; i++) await new Promise((r) => setTimeout(r, 10));
   const [r2] = await t.db.select().from(refunds).where(eq(refunds.paymentId, p2.id));
   assert.deepEqual([r2!.amountPaise, r2!.kind, r2!.status], [o2.amountPaise, "auto", "sent"]);
+  const [x2] = await t.db.select({ as: events.cancelledAs, charge: events.cancelChargePaise }).from(events).where(eq(events.id, e2.id));
+  assert.deepEqual(x2, { as: "orbit", charge: 6000 }); // Orbit's staff cancel charges the host the same (owner, 9 Dec)
 });
 
 test("pay again for other seats: the old order expires and a new one is made", async () => {
@@ -1825,4 +1828,183 @@ test("a host's own ask reads its host again under the lock: archived since the r
     assert.deepEqual("no" in r ? r.no.slice(0, 2) : r, [409, "hostClosed"]);
   }
   assert.equal((await t.db.select().from(payouts).where(eq(payouts.hostId, e!.hostId))).length, 0);
+});
+
+// ---------- B50: a cancel's charge (plan NB31, API2) ----------
+
+test("B50 cancelCharge: The Late Show's 86 tickets charge ₹1,905.70 on either plan (CancelFeeKept); fee included, Orbit's fee and commission; whole paise", () => {
+  const lateShow = [[40, 29_900], [38, 49_900], [8, 89_900]] as const; // Early bird, General, Front row
+  const rows = (plan: "3+2" | "5+0", included: boolean, tiers: readonly (readonly [number, number])[] = lateShow) =>
+    tiers.map(([q, unit], i) => ({ id: `p${i}`, ...feeTerms(unit, q, plan, included) }));
+  const orbits = (r: ReturnType<typeof rows>) => r.reduce((n, p) => n + p.buyerFeePaise + p.commissionPaise, 0);
+  assert.equal(cancelCharge(rows("3+2", false), new Map()), 190_570); // ₹1,143.42 fee + ₹762.28 commission
+  assert.equal(cancelCharge(rows("5+0", false), new Map()), 190_570);
+  // The fee in the price: what Orbit took out of it, fee and commission, each rounded per seat as the sale was.
+  for (const plan of ["3+2", "5+0"] as const) {
+    const r = rows(plan, true);
+    assert.equal(cancelCharge(r, new Map()), orbits(r));
+  }
+  // Prices that round: ₹333.33 × 3, each seat half up, then summed.
+  for (const [plan, included] of [["3+2", false], ["3+2", true], ["5+0", false], ["5+0", true]] as const) {
+    const r = rows(plan, included, [[3, 33_333]]);
+    assert.ok(Number.isInteger(cancelCharge(r, new Map())));
+    assert.equal(cancelCharge(r, new Map()), orbits(r));
+  }
+  // Nothing left to send back, nothing charged.
+  const [p] = rows("3+2", false, [[1, 10_000]]);
+  assert.equal(cancelCharge([p!], new Map([[p!.id, { n: p!.amountPaise, cancel: false }]])), 0);
+});
+
+// A host Admin's event on `plan`, `quantity` tickets of ₹299 paid for by `b`.
+const sold = async (a: P, b: P, plan: "3+2" | "5+0", included: boolean, hostId?: string, quantity = 3) => {
+  const e = await publish(a, { pricePaise: 29_900 }, hostId);
+  await t.db.update(hosts).set({ feePlan: plan, feeIncluded: included }).where(eq(hosts.id, e.hostId));
+  const o = (await pay(b, e, quantity)).body;
+  assert.equal((await verify(b, o.orderId, capture(o.orderId, o.amountPaise).id)).body.status, "paid");
+  return e;
+};
+const cancelOf = async (id: string) => (await t.db.select({ as: events.cancelledAs, charge: events.cancelChargePaise }).from(events).where(eq(events.id, id)))[0]!;
+
+test("B50: a host's cancel charges Orbit's 5% on both plans, fee on top or included, as Stats showed it first; Money and Galaxy show it", async () => {
+  const a = await join(), b = await join(), boss = await join();
+  await give(boss, "money");
+  let h: string | undefined, charged = 0;
+  for (const [plan, included] of [["3+2", false], ["3+2", true], ["5+0", false], ["5+0", true]] as const) {
+    const e = await sold(a, b, plan, included, h);
+    h = e.hostId;
+    const terms = feeTerms(29_900, 3, plan, included);
+    const charge = terms.buyerFeePaise + terms.commissionPaise;
+    charged += charge;
+    const earned = terms.pricePaise - terms.commissionPaise - (included ? terms.buyerFeePaise : 0);
+    // The Cancel sheet's numbers, from the server: every ticket back in full, and what it costs the host.
+    const st = (await as(a)("GET", `/events/${e.id}/stats`)).body.paid;
+    assert.deepEqual(
+      [st.backPaise, st.earningsPaise, st.chargePaise, st.earningsAfterPaise],
+      [terms.amountPaise, earned, charge, -charge],
+      `${plan} ${included ? "included" : "on top"}`,
+    );
+    assert.equal((await as(a)("POST", `/events/${e.id}/cancel`, { reason: "Venue flooded" })).status, 200);
+    assert.deepEqual(await cancelOf(e.id), { as: "host", charge: st.chargePaise });
+    const [m] = await earningsOf(t.db, { eventIds: [e.id] }, new Date(t.now()));
+    assert.deepEqual([m!.refundedPaise, m!.commissionPaise, m!.includedPaise, m!.chargePaise, m!.earningsPaise], [terms.pricePaise, 0, 0, charge, st.earningsAfterPaise]);
+    // The statement adds up: sales − commission − included − refunded − the charge.
+    assert.equal(m!.salesPaise - m!.commissionPaise - m!.includedPaise - m!.refundedPaise - m!.chargePaise!, m!.earningsPaise);
+    // Cancelled now, so nothing more would go back.
+    assert.deepEqual(((await as(a)("GET", `/events/${e.id}/stats`)).body.paid), { tickets: 0, pricesPaise: 0, buyerFeesPaise: 0, backPaise: 0, earningsPaise: -charge, chargePaise: 0, earningsAfterPaise: -charge });
+  }
+  const money = await moneyOf(a, h!);
+  assert.ok(money.events.every((e: { chargePaise: number; cancelledAs: string; availablePaise: number }) => e.chargePaise > 0 && e.cancelledAs === "host" && e.availablePaise === 0));
+  // Owed at once, with nothing ready to cover it: "You owe Orbit" (MoneyOwes).
+  assert.deepEqual([money.readyPaise, money.heldPaise, money.owesPaise], [0, 0, charged]);
+  const galaxy = (await as(boss)("GET", "/galaxy/money/payouts")).body;
+  assert.equal(galaxy.earnings.filter((e: { hostId: string; chargePaise: number }) => e.hostId === h && e.chargePaise > 0).length, 4);
+});
+
+test("B50: Orbit's cancel charges the same and says so; an event cancelled before B50 stays at ₹0; a part refund before the cancel; two cancels at once charge once", async () => {
+  const a = await join(), b = await join(), staff = await join(), boss = await join();
+  await give(staff, "hosts");
+  await give(boss, "money");
+
+  // By Orbit's staff: the same charge, and Money says "cancelled by Orbit".
+  const byOrbit = await sold(a, b, "5+0", false);
+  const h = byOrbit.hostId;
+  assert.equal((await as(staff)("POST", `/galaxy/events/${byOrbit.id}/cancel`, { reason: "Unsafe venue" })).status, 200);
+  assert.deepEqual(await cancelOf(byOrbit.id), { as: "orbit", charge: 3 * 1_495 }); // 5% of ₹299, three times
+  const mine = (await moneyOf(a, h)).events.find((e: { eventId: string }) => e.eventId === byOrbit.id);
+  assert.deepEqual([mine.cancelledAs, mine.chargePaise, mine.earningsPaise], ["orbit", 4_485, -4_485]);
+
+  // Cancelled before B50: no charge was written, so none is taken now (its host was shown none).
+  const before = await sold(a, b, "3+2", false, h);
+  assert.equal((await as(a)("POST", `/events/${before.id}/cancel`, { reason: "Venue flooded" })).status, 200);
+  await t.db.update(events).set({ cancelledAs: null, cancelChargePaise: 0 }).where(eq(events.id, before.id));
+  const [old] = await earningsOf(t.db, { eventIds: [before.id] }, new Date(t.now()));
+  assert.deepEqual([old!.earningsPaise, old!.chargePaise, old!.cancelledAs], [0, 0, null]);
+
+  // A part refund first (₹300 of ₹1,200 + ₹36 fee): its share of the commission went back with it, so the host bears
+  // the fee and the ₹18 of commission left. The preview is what the cancel writes.
+  const part = await publish(a, {}, h);
+  await t.db.update(hosts).set({ feePlan: "3+2", feeIncluded: false }).where(eq(hosts.id, h));
+  const o = (await pay(b, part)).body;
+  await verify(b, o.orderId, capture(o.orderId, o.amountPaise).id);
+  const p = await paymentOf(o.orderId);
+  assert.equal((await as(boss)("POST", `/galaxy/money/payments/${p.id}/refund`, { amountPaise: 30_000, reason: "Seat was broken" })).status, 201);
+  const st = (await as(a)("GET", `/events/${part.id}/stats`)).body.paid;
+  assert.deepEqual([st.backPaise, st.earningsPaise, st.chargePaise, st.earningsAfterPaise], [93_600, 88_200, 5_400, -5_400]);
+  assert.equal((await as(a)("POST", `/events/${part.id}/cancel`, { reason: "Venue flooded" })).status, 200);
+  assert.deepEqual(await cancelOf(part.id), { as: "host", charge: 5_400 });
+  assert.equal((await earningsOf(t.db, { eventIds: [part.id] }, new Date(t.now())))[0]!.earningsPaise, -5_400);
+  assert.deepEqual((await t.db.select().from(refunds).where(eq(refunds.paymentId, p.id))).map((r) => r.amountPaise).sort(), [30_000, 93_600]);
+
+  // The host and Orbit cancelling at once: one wins, one refund, one charge.
+  const race = await sold(a, b, "3+2", false, h);
+  const res = await Promise.all([
+    as(a)("POST", `/events/${race.id}/cancel`, { reason: "Venue flooded" }),
+    as(staff)("POST", `/galaxy/events/${race.id}/cancel`, { reason: "Unsafe venue" }),
+  ]);
+  assert.deepEqual(res.map((r) => r.status).sort(), [200, 409]);
+  const won = res[0]!.status === 200 ? "host" : "orbit";
+  assert.deepEqual(await cancelOf(race.id), { as: won, charge: 3 * (897 + 598) });
+  const [rp] = await t.db.select().from(payments).where(eq(payments.eventId, race.id));
+  assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, rp!.id))).length, 1);
+});
+
+test("B50: owing comes off ready money and nets against a later event's; no ask, the host's or staff's, takes what's owed", async () => {
+  const a = await join(), b = await join(), boss = await join();
+  await give(boss, "money");
+  // Two events that ended 3 days ago, ₹1,176 ready on each (3+2 on ₹1,200), and one cancelled: ₹60 charged.
+  const [first, second] = await hostWithEvents(a, b, 2);
+  const h = first!.hostId;
+  await account(h);
+  t.tick(4 * DAY + 2 * HOUR + MIN);
+  const each = 117_600;
+  const late = await publish(a, {}, h);
+  const lo = (await pay(b, late)).body;
+  await verify(b, lo.orderId, capture(lo.orderId, lo.amountPaise).id);
+  assert.equal((await as(a)("POST", `/events/${late.id}/cancel`, { reason: "Venue flooded" })).status, 200);
+  const m = await moneyOf(a, h);
+  // MoneyNetted: Ready is less the charge, which is held for it.
+  assert.deepEqual([m.readyPaise, m.heldPaise, m.owesPaise], [2 * each - 6_000, 6_000, 0]);
+  assert.equal((await as(boss)("GET", "/galaxy/money/payouts")).body.owes[h], undefined);
+
+  // Nothing asks past it: across events, for one event, or staff for one.
+  const over = await as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: 2 * each });
+  assert.deepEqual([over.status, over.body.error, over.body.availablePaise], [400, "tooMuch", 2 * each - 6_000]);
+  // Two of the host's own event asks at once queue on its ready events: together never past what's left.
+  const both = await Promise.all([first!, second!].map((e) => as(a)("POST", `/hosts/${h}/payouts`, { eventId: e.id, amountPaise: each })));
+  assert.deepEqual(both.map((r) => r.status).sort(), [201, 400]);
+  const lost = both.find((r) => r.status === 400)!;
+  assert.deepEqual([lost.body.error, lost.body.availablePaise], ["tooMuch", each - 6_000]);
+  const staffOver = await as(boss)("POST", "/galaxy/money/payouts", { eventId: lost === both[0] ? first!.id : second!.id, amountPaise: each, reason: "Paid by Orbit" });
+  assert.deepEqual([staffOver.status, staffOver.body.availablePaise], [400, each - 6_000]);
+  // The rest: what's left after the charge. Asked, then paid, the held ₹60 stays on its event and keeps covering it.
+  const rest = await as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: each - 6_000 });
+  assert.equal(rest.status, 201, JSON.stringify(rest.body));
+  assert.deepEqual(await moneyOf(a, h).then((x) => [x.readyPaise, x.heldPaise, x.owesPaise]), [0, 0, 0]);
+  for (const o of [both.find((r) => r.status === 201)!.body, rest.body])
+    for (const p of o.payouts) assert.equal((await as(boss)("POST", `/galaxy/money/payouts/${p.id}/paid`, { utr: `UTR${p.id.slice(0, 8)}`.toUpperCase().replace(/-/g, "") })).status, 200);
+  assert.deepEqual(await moneyOf(a, h).then((x) => [x.readyPaise, x.heldPaise, x.owesPaise]), [0, 6_000, 0]);
+  assert.equal((await as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: 1 })).body.error, "nothingReady");
+
+  // MoneyOwes: a second cancel with nothing ready to cover it. The host owes Orbit, and Galaxy sees it.
+  const again = await publish(a, {}, h);
+  const ao = (await pay(b, again)).body;
+  await verify(b, ao.orderId, capture(ao.orderId, ao.amountPaise).id);
+  assert.equal((await as(a)("POST", `/events/${again.id}/cancel`, { reason: "Venue flooded" })).status, 200);
+  assert.deepEqual(await moneyOf(a, h).then((x) => [x.readyPaise, x.heldPaise, x.owesPaise]), [0, 6_000, 6_000]);
+  assert.equal((await as(boss)("GET", "/galaxy/money/payouts")).body.owes[h], 6_000);
+  const owing = await as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: 1 });
+  assert.deepEqual([owing.status, owing.body.error], [409, "nothingReady"]);
+  assert.match(owing.body.message, /owe Orbit/);
+
+  // It comes off what opens next: a later event's ₹1,176, once ready, less the ₹60 still owed.
+  const next = await publish(a, {}, h);
+  const no = (await pay(b, next)).body;
+  await verify(b, no.orderId, capture(no.orderId, no.amountPaise).id);
+  assert.equal((await moneyOf(a, h)).owesPaise, 6_000); // not ready yet: still owed
+  t.tick(4 * DAY + 2 * HOUR + MIN);
+  assert.deepEqual(await moneyOf(a, h).then((x) => [x.readyPaise, x.heldPaise, x.owesPaise]), [each - 6_000, 12_000, 0]);
+  assert.equal((await as(boss)("GET", "/galaxy/money/payouts")).body.owes[h], undefined);
+  const netted = await as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: each - 6_000 });
+  assert.equal(netted.status, 201, JSON.stringify(netted.body));
+  assert.equal((await as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: 1 })).body.error, "nothingReady");
 });

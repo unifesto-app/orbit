@@ -12,7 +12,7 @@ import { seatsTaken } from "../bookings.ts";
 import { fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Env, unlinked } from "../http.ts";
 import { contentImage, copyFile, drop, linkOf, type Media, newKey } from "../media.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
-import { DAY, IST, indiaMidnight } from "../payments/galaxy.ts";
+import { cancelCharge, DAY, IST, indiaMidnight, refundsOf } from "../payments/galaxy.ts";
 import { OPEN_ASK } from "../payments/refund-requests.ts";
 import { refundPaid, sendRefund } from "../payments/routes.ts";
 import { dayOf } from "./stats.ts";
@@ -117,7 +117,7 @@ export async function newDraft(
   tx: Tx,
   host: { id: string; visibility: HostVisibility },
   // Never a published or cancelled stamp: this makes drafts.
-  fields: { title: string } & Partial<Omit<typeof events.$inferInsert, "status" | "publishedAt" | "cancelledAt" | "cancelledBy" | "cancelReason">>,
+  fields: { title: string } & Partial<Omit<typeof events.$inferInsert, "status" | "publishedAt" | "cancelledAt" | "cancelledBy" | "cancelledAs" | "cancelChargePaise" | "cancelReason">>,
   userId: string,
   at: Date,
 ) {
@@ -135,8 +135,11 @@ export async function newDraft(
 // it commits (`sendBack`; the poller sends any that didn't go). Answers the columns to write and the refunds, or why not.
 // `holders` are the people whose confirmed bookings it cancelled, told once it commits (`tellHolders`); a refund also
 // tells its buyer once Razorpay has processed it.
+// B50: the host bears Orbit's buyer fee and commission on what goes back, whether its Admins (`as` "host") or Orbit's
+// staff ("orbit") cancel: cancelCharge over the paid payments as refundPaid then refunds them, read under the same
+// locks (the booking's, then the payment's, as a staff refund takes them), written on the event with who cancelled.
 export async function cancelling(
-  tx: Tx, cur: Event, by: string, reason: string, at: Date,
+  tx: Tx, cur: Event, by: string, as: "host" | "orbit", reason: string, at: Date,
 ): Promise<{ error: "notNow" | "ended" } | { set: Partial<typeof events.$inferInsert>; back: string[]; holders: string[] }> {
   if (cur.status !== "published") return { error: "notNow" } as const;
   if (stageOf(cur, at.getTime()) === "past") return { error: "ended" } as const;
@@ -146,8 +149,13 @@ export async function cancelling(
     .set({ status: "cancelledByHost", cancelledAt: at, link: null })
     .where(and(eq(bookings.eventId, cur.id), eq(bookings.status, "confirmed")))
     .returning({ userId: bookings.userId });
+  const paid = await tx.select().from(payments).where(and(eq(payments.eventId, cur.id), eq(payments.status, "paid"))).for("update");
+  const charge = cancelCharge(paid, await refundsOf(tx, paid.map((p) => p.id)));
   const back = await refundPaid(tx, eq(payments.eventId, cur.id), "The event was cancelled", at);
-  return { set: { status: "cancelled", cancelledAt: at, cancelledBy: by, cancelReason: reason }, back, holders: [...new Set(gone.map((g) => g.userId))] };
+  return {
+    set: { status: "cancelled", cancelledAt: at, cancelledBy: by, cancelledAs: as, cancelChargePaise: charge, cancelReason: reason },
+    back, holders: [...new Set(gone.map((g) => g.userId))],
+  };
 }
 export const cancelRefused = (c: Context, error: "notNow" | "ended", status: string) =>
   error === "notNow" ? fail(c, 409, "notNow", `You can't cancel an event that is ${status}.`) : fail(c, 409, "ended", "This event has ended, so it can't be cancelled.");
@@ -598,7 +606,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     let back: string[] = [];
     let tell = () => {};
     const res = await move(c, async (cur, tx, host) => {
-      const r = await cancelling(tx, cur, c.var.user.id, b.reason, at());
+      const r = await cancelling(tx, cur, c.var.user.id, "host", b.reason, at());
       if ("error" in r) return cancelRefused(c, r.error, cur.status);
       back = r.back;
       tell = () => tellHolders(db, notify, r.holders, r.back, { eventId: cur.id, title: cur.title, reason: b.reason, hostName: host.name });

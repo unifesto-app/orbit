@@ -120,14 +120,15 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
     });
   });
 
-  // POST /galaxy/events/:id/cancel: as the host's own cancel, with staff as who cancelled it.
+  // POST /galaxy/events/:id/cancel: as the host's own cancel, with staff as who cancelled it: the host is charged the
+  // same (B50, owner 9 Dec), and its Money says "cancelled by Orbit" (cancelledAs).
   app.post("/galaxy/events/:id/cancel", auth, eventsOnly, async (c) => {
     const b = await parse(c, CancelEvent);
     if (!b) return invalid(c);
     let back: string[] = [];
     let tell = () => {};
     const res = await act(c, "events.cancel", b.reason, async (tx, cur) => {
-      const r = await cancelling(tx, cur, c.var.actor.id, b.reason, at());
+      const r = await cancelling(tx, cur, c.var.actor.id, "orbit", b.reason, at());
       if ("error" in r) return cancelRefused(c, r.error, cur.status);
       back = r.back;
       // No hostName: staff cancelled it, so it comes from Orbit (the host's Admins hear by eventTakenDown).

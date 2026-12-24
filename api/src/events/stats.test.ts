@@ -156,7 +156,9 @@ test("a refund lowers the day it was sold on, in proportion, never the day refun
   // What a cancel would send back now: each payment less what's asked back on it, the refund off the price first.
   // 3+2: 15,600 back = 15,000 of price + the 600 fee; 5+0 included: 15,000 back, all price.
   const st = await eventStats(a, e.id);
-  assert.deepEqual(st.paid, { tickets: 4, pricesPaise: 30_000, buyerFeesPaise: 600, backPaise: 30_600 });
+  // B50: the host bears what Orbit still had on each: 3+2 the 600 fee and the 300 of commission the part refund left;
+  // 5+0 the 750 of the included fee it left. Its earnings fall by all that goes back: 28,950 - 30,600.
+  assert.deepEqual(st.paid, { tickets: 4, pricesPaise: 30_000, buyerFeesPaise: 600, backPaise: 30_600, earningsPaise: 28_950, chargePaise: 1_650, earningsAfterPaise: -1_650 });
   assert.deepEqual(st.types.map((x) => [x.id, x.sold]), [[t1, 2], [t2, 2]]);
   // A refund past the price eats into the fee on top: 20,300 of 20,600 leaves 300, all fee.
   const t3 = await type(e.id, null, 2), t4 = await type(e.id, null, 3), t5 = await type(e.id, null, 4);
@@ -169,7 +171,9 @@ test("a refund lowers the day it was sold on, in proportion, never the day refun
   const other = await event(a, h);
   await sale(other, await type(other.id), onDay(4));
   const st2 = await eventStats(a, e.id);
-  assert.deepEqual(st2.paid, { tickets: 6, pricesPaise: 30_000, buyerFeesPaise: 900, backPaise: 30_900 });
+  const { earningsPaise: was, earningsAfterPaise: after, ...paid2 } = st2.paid;
+  assert.deepEqual(paid2, { tickets: 6, pricesPaise: 30_000, buyerFeesPaise: 900, backPaise: 30_900, chargePaise: 1_950 }); // + the 300 of fee left
+  assert.equal(after, was! - 30_900);
 });
 
 test("the host's earnings leave out slot money and other hosts' sales", async () => {
@@ -236,7 +240,7 @@ test("nothing sold: zeros everywhere; a draft has no days; the list's capacity a
   const st = await eventStats(a, e.id);
   assert.deepEqual(st.days, [2, 1, 0].map((k) => ({ day: key(M() - k * DAY), tickets: 0 })));
   assert.deepEqual(st.types, [{ id: gen, name: "General", sold: 0, quantity: 50 }, { id: vip, name: "VIP", sold: 0, quantity: 30 }]);
-  assert.deepEqual(st.paid, { tickets: 0, pricesPaise: 0, buyerFeesPaise: 0, backPaise: 0 });
+  assert.deepEqual(st.paid, { tickets: 0, pricesPaise: 0, buyerFeesPaise: 0, backPaise: 0, earningsPaise: 0, chargePaise: 0, earningsAfterPaise: 0 });
   const d = await event(a, h, { status: "draft", publishedAt: null });
   assert.deepEqual((await eventStats(a, d.id)).days, []);
 
