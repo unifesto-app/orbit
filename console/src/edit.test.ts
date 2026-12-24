@@ -18,7 +18,7 @@ const ev = (o: Partial<TeamEvent> = {}): TeamEvent => ({
   place: { venue: "Blue Door Café", address: "Road 36", area: "Jubilee Hills", city: "Hyderabad", lat: null, lng: null, placeId: null },
   online: false, onlineLink: null, about: null, agenda: [], faq: [], terms: [], vibes: [], details: {}, inRoom: false, minAge: null,
   poster: "/media/p.webp", wide: null, wideEdge: null, tone: null, publishedAt: null, cancelledAt: null, cancelReason: null, saved: null,
-  venueAsk: null, createdAt: iso("2026-12-20T10:00"), updatedAt: iso("2026-12-20T10:00"), ...o,
+  venueAsk: null, series: null, createdAt: iso("2026-12-20T10:00"), updatedAt: iso("2026-12-20T10:00"), ...o,
 });
 const ask = (o: Partial<VenueAsk> = {}): VenueAsk => ({
   id: "a1", venueHostId: "v1", venueName: "Kickoff Arena", address: "Road 1", units: [{ id: "s1:1", name: "Pitch 1" }, { id: "s1:2", name: "Pitch 2" }],
