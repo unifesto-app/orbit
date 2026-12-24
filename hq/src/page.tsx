@@ -10,10 +10,9 @@ import { allowed, target } from './routes';
 import { useSession } from './session';
 import { NoAccess } from './states';
 
-/** Opens an HQ href (Galaxy's path, with any query): its screen here once built, else Orbit HQ on the web. `onWeb`:
- * the web whatever is built (a page's parts whose editors are only on the web yet). */
-export function openPage(href: string, onWeb = false) {
-  const to = target(href, onWeb ? new Set() : undefined);
+/** Opens an HQ href (Galaxy's path, with any query): its screen here once built, else Orbit HQ on the web. */
+export function openPage(href: string) {
+  const to = target(href);
   if ('native' in to) router.push(to.native);
   else Linking.openURL(to.web).catch(() => {});
 }

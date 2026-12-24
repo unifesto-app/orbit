@@ -1,4 +1,4 @@
-import type { StaffPage } from "@orbit/contract";
+import { OWNER_PAGES, type StaffPage } from "@orbit/contract";
 
 // Who may make roles, give, confirm and take them, act on people, and run a host's team (Orbit flows: Roles). Pure, so
 // each rule is tested as a table in rules.test.ts; the routes load the rows and apply the answer.
@@ -7,7 +7,9 @@ const DAY = 24 * 3600 * 1000;
 export const INVITE_DAYS = 14;
 
 export type Actor = { id: string; owner: boolean; pages: readonly StaffPage[] };
-export const holds = (a: Actor, p: StaffPage) => a.owner || a.pages.includes(p);
+// An owner page (OWNER_PAGES) is the platform owner's alone, whatever a role row says.
+const ownerPages: readonly StaffPage[] = OWNER_PAGES;
+export const holds = (a: Actor, p: StaffPage) => a.owner || (!ownerPages.includes(p) && a.pages.includes(p));
 
 type No<E extends string> = { ok: false; error: E };
 

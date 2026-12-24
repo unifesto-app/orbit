@@ -1,4 +1,4 @@
-import { describePages, FEATURE_PAGES, featuresOf, pageGroups, sections, STAFF_FEATURES, STAFF_PAGES, type Staff, type StaffPage } from "@orbit/contract";
+import { describePages, FEATURE_PAGES, featuresOf, pageGroups, ROLE_PAGES, sections, STAFF_FEATURES, STAFF_PAGES, type Staff, type StaffPage } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { canOpen, crumbFor, home, navFor, opens } from "./app/nav.ts";
@@ -13,9 +13,10 @@ const hrefs = (staff: Staff | null) => [
 test("every staff page is exactly one nav item, and the role editor lists them all", () => {
   const items = sections.flatMap((s) => s.items).flatMap((i) => (i.page ? [i.page] : []));
   assert.deepEqual([...items].sort(), [...STAFF_PAGES].sort());
-  assert.deepEqual(pageGroups.flatMap((g) => g.pages.map((p) => p.page)).sort(), [...STAFF_PAGES].sort());
+  // The owner's own pages (OWNER_PAGES: Activity) are in no role, so never ticked.
+  assert.deepEqual(pageGroups.flatMap((g) => g.pages.map((p) => p.page)).sort(), [...ROLE_PAGES].sort());
   // Every page opened by some old feature, once, so the migration left nobody out.
-  assert.deepEqual(STAFF_FEATURES.flatMap((f) => FEATURE_PAGES[f]).sort(), [...STAFF_PAGES].sort());
+  assert.deepEqual(STAFF_FEATURES.flatMap((f) => FEATURE_PAGES[f]).sort(), [...ROLE_PAGES].sort());
 });
 
 // A page opens its own item; Users opens the Notifications log, Staff the Users search and Documents, Hosts Documents.
@@ -34,7 +35,8 @@ test("navFor shows only the pages a staff member holds", () => {
 
 test("the platform owner sees every page", () => {
   const owner = hrefs(as([], true));
-  assert.equal(owner.length, 28);
+  assert.equal(owner.length, 29);
+  assert.ok(owner.includes("/activity"));
   assert.deepEqual(hrefs(as([...STAFF_PAGES])), owner);
 });
 
