@@ -1,4 +1,4 @@
-import { type DashboardStats, type DayCount, type InboxPage, navFor } from '@orbit/contract';
+import { type DashboardStats, type DayCount, type InboxPage } from '@orbit/contract';
 import { Charts, type Series, Sparkline } from '@orbit/mobile/charts';
 import { changeOf, plural, rupees, short } from '@orbit/mobile/format';
 import { DARK_TINT, Glass } from '@orbit/mobile/glass';
@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { initials } from '../../../../account';
 import { openPage } from '../../../../page';
-import { builtKey } from '../../../../sections/model';
+import { homeSections } from '../../../../sections/model';
 import { api, refreshMe, useSession } from '../../../../session';
 
 
@@ -151,14 +151,13 @@ export default function Home() {
 
       <Section title="Sections" />
       <View style={s.rows}>
-        {navFor(me.staff).map((section) => {
+        {homeSections(me.staff).map(({ section, key }) => {
           const facts = data && factsFor(section.title, data);
           const change = facts?.now !== undefined ? changeOf(facts.now, facts.last) : null;
-          const key = builtKey(section.title); // a section built here opens here, the rest on the web
           return (
             <Pressable
               key={section.title}
-              onPress={key ? () => router.push(`/section/${key}`) : () => openPage(section.items[0]!.href)}
+              onPress={() => router.push(`/section/${key}`)}
               accessibilityRole="button"
               accessibilityLabel={facts ? `${section.title}, ${facts.sub}, ${facts.value}${change ? `, ${change.text}` : ''}` : section.title}
               style={({ pressed }) => [s.row, pressed && ui.pressed]}

@@ -1,15 +1,14 @@
 // Where an Orbit HQ page opens from the app: Galaxy's web path (contract's hqNav hrefs and Galaxy's detail pages under
-// galaxy/src/app/(console)/) to its screen under src/app/(in)/(staff)/. Every page has its line, built or not; a page
-// opens here only once its slice adds it to BUILT, and on hq.heyorbit.in until then. Pure, so node:test runs it
-// (routes.test.ts); page.tsx does the opening and the No access state.
+// galaxy/src/app/(console)/) to its screen under src/app/(in)/(staff)/. Every page with a line opens here; a page without
+// one opens nothing, and the app never links to it (never the browser). Pure, so node:test runs it (routes.test.ts);
+// page.tsx does the opening and the No access state.
 import { hasPage, type NavItem, opens, sections, type Staff, type StaffPage } from '@orbit/contract';
-
-export const WEB = 'https://hq.heyorbit.in'; // Orbit HQ on the web, for every page not built here yet
 
 // Galaxy's path → the app's route. The same path, but for Galaxy's Notifications: the app's /notifications is the
 // person's inbox, so the kinds, broadcasts, log and wording go under /notify. My papers' paper is the invite's signing
-// screen, (in)/paper/[id], which every account reaches. Left out, so they stay on the web: / (Home is the app's own
-// tab), /onboarding (the staff gate's invite), /tickets/connect and /tokens (not in the app's plan).
+// screen, (in)/paper/[id], which every account reaches. Left out, so they open nothing: / (Home is the app's own tab),
+// /onboarding (the staff gate's invite), /tickets/connect and /tokens (not in the app's plan), and /activity (HQ46, the
+// owner's web page, with no app board).
 export const NATIVE: Record<string, string> = {
   '/analytics': '/analytics',
   '/website': '/website',
@@ -54,43 +53,11 @@ export const NATIVE: Record<string, string> = {
   '/careers': '/careers',
   '/careers/new': '/careers/new',
   '/careers/[id]': '/careers/[id]',
-  '/activity': '/activity', // HQ46: the web page only for now
   '/tickets': '/tickets',
   '/tickets/activity': '/tickets/activity',
   '/papers': '/papers',
   '/papers/[id]': '/paper/[id]',
 };
-
-// The pages that open here, by Galaxy path: each slice adds its pages' lines.
-export const BUILT: ReadonlySet<string> = new Set([
-  '/papers/[id]', // the invite's signing screen (HQ build plan PR 21)
-  '/staff', // HQ41b
-  '/papers', // HQ41b
-  '/check-in', // HQ39
-  '/check-in/[id]',
-  '/slot-holds',
-  '/users', // HQ36a
-  '/users/[id]', // HQ36a
-  '/support', // HQ36a
-  '/support/[id]', // HQ36a
-  '/requests', // HQ37
-  '/requests/[id]', // HQ37
-  '/hosts', // HQ37
-  '/hosts/[id]', // HQ37
-  '/reports', // HQ36b
-  '/reports/[id]',
-  '/rooms',
-  '/rooms/[id]',
-  '/events', // HQ38a
-  '/events/[id]', // HQ38a
-  '/money/payments', // HQ40a
-  '/money/payments/[id]',
-  '/money/bookings',
-  '/tickets', // HQ41a
-  '/tickets/activity', // HQ41a
-  '/money/payout-accounts', // HQ40c
-  '/money/fees',
-]);
 
 // Pages Galaxy (and the API under them) gates tighter than their nav item: holders of Users read Notifications' kinds
 // and delivery log, but its broadcasts and wording are for holders of Notifications; a holder of Staff alone searches
@@ -150,17 +117,17 @@ function query(q: string): Record<string, string> {
   return out;
 }
 
-/** Where an HQ href opens: a built page's route with its [params] and query, else the web. Unknown paths go to the web. */
-export function target(
-  href: string,
-  built: ReadonlySet<string> = BUILT,
-): { native: { pathname: string; params: Record<string, string> } } | { web: string } {
-  if (!href.startsWith('/')) return { web: WEB }; // never another host
+/** Where an HQ href opens: its page's route with its [params] and query, or null for another host, an unknown path or a
+ * page left out of the app. */
+export function target(href: string): { native: { pathname: string; params: Record<string, string> } } | null {
+  if (!href.startsWith('/')) return null; // never another host
   const [path = '', q = ''] = href.split('#')[0]!.split('?');
   const line = lineFor(path);
-  if (!line || !built.has(line.web)) return { web: `${WEB}${href}` };
-  return { native: { pathname: NATIVE[line.web]!, params: { ...query(q), ...line.params } } };
+  return line && { native: { pathname: NATIVE[line.web]!, params: { ...query(q), ...line.params } } };
 }
+
+/** The items that open somewhere here: what has nowhere to open is never shown as a link. */
+export const linked = <T extends { href: string }>(items: readonly T[]): T[] => items.filter((i) => target(i.href));
 
 const items = sections.flatMap((s) => s.items);
 

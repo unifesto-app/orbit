@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TextLine } from '../../../../../edit';
 import { ActionBar, BAR_SPACE, Button, Group, Line, Tag, Tags } from '../../../../../lines';
-import { canRefund, paymentFile, REFUND_MS, refundAmount, refundButton, refundHold, refundLeft, refundLine, refundLines, refundStart, refundWrite, rupees, statement, type StatementLine } from '../../../../../money';
+import { canRefund, paymentFile, REFUND_MS, refundAmount, refundButton, refundHold, refundLeft, refundLine, refundLines, refundStart, refundWrite, releases, rupees, statement, type StatementLine } from '../../../../../money';
 import { openPage, Page } from '../../../../../page';
 import { isId } from '../../../../../requests';
 import { api, useSession } from '../../../../../session';
@@ -47,7 +47,7 @@ function PaymentPage() {
       setPulled(false);
       // Only the newest read releases the hold: useLoad drops an older one's data, so it proves nothing. Releasing it
       // closes the sheet: a refund that did land then shows first in Refunds, not as the same amount offered again.
-      if (r.ok && n >= holdFrom.current && n === runs.current) {
+      if (releases(n, holdFrom.current, runs.current, r.ok)) {
         holdFrom.current = Infinity;
         setChecking(false);
         setRefunding(false);

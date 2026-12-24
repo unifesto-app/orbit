@@ -2,7 +2,7 @@
 // founds from galaxy"). Team and Venue come in as each page is built (plan F42).
 import type { Team } from "@orbit/contract";
 
-// `exact`: a host's Home or Today, and `/`, are current only at their own address, not on the pages under them.
+// `exact`: a host's Home or Today are current only at their own address, not on the pages under them.
 export type NavItem = { label: string; href: string; exact?: true };
 
 // One seat per host, the biggest: Admin (owner too), Desk at a venue, Event lead or Crew on some of its events.
@@ -40,7 +40,7 @@ export const anyAdmin = (t: Team) => seatOf(t) === "admin";
 const inbox: NavItem = { label: "Inbox", href: "/inbox" };
 
 export const navFor = (t: Team | null): NavItem[] => [
-  t ? { label: homeLabel(t), href: `/${t.hostId}`, exact: true } : { label: "Home", href: "/", exact: true },
+  t ? { label: homeLabel(t), href: `/${t.hostId}`, exact: true } : { label: "Home", href: "/start" },
   ...(t && eventAdmin(t)
     ? [
         { label: "Events", href: `/${t.hostId}/events` },

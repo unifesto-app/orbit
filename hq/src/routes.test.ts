@@ -11,7 +11,7 @@ test('the app root holds only the guards, Sign in, Delete account and the signed
 
 import { sections, type Staff } from '@orbit/contract';
 
-import { allowed, BUILT, itemFor, NATIVE, target } from './routes.ts';
+import { allowed, itemFor, linked, NATIVE, target } from './routes.ts';
 
 // A route's path from its file under a root: groups and index go, [x] stays a [param] of any name.
 const paths = (root: URL, file: (name: string) => boolean) =>
@@ -25,37 +25,43 @@ const shape = (path: string) => path.replace(/\[[^\]]+\]/g, '[]');
 
 const GALAXY = new URL('../../galaxy/src/app/(console)/', import.meta.url);
 // Galaxy pages with no line, on purpose: the console's Home (the app's own tab), its catch-all, onboarding (the staff
-// gate's invite), and Connect Claude and Design tokens, which stay on the web.
-const LEFT_OUT = ['/', '/[...missing]', '/onboarding', '/tickets/connect', '/tokens'];
+// gate's invite), Connect Claude and Design tokens (not in the app's plan), and Activity (HQ46, the owner's, no board).
+const LEFT_OUT = ['/', '/[...missing]', '/onboarding', '/tickets/connect', '/tokens', '/activity'];
 const HQ = paths(new URL('./app/', import.meta.url), (n) => n.endsWith('.tsx') && n !== '_layout.tsx' && !n.startsWith('+')).map(shape);
 
 test('every Galaxy page and every hqNav href has its line, and no line is stale', () => {
   const galaxy = paths(GALAXY, (n) => n === 'page.tsx').filter((p) => !LEFT_OUT.includes(p));
   assert.deepEqual(Object.keys(NATIVE).sort(), galaxy.sort());
-  for (const item of sections.flatMap((s) => s.items)) assert.ok(item.href in NATIVE, item.href);
+  for (const item of sections.flatMap((s) => s.items)) assert.ok(item.href in NATIVE || LEFT_OUT.includes(item.href), item.href);
 });
 
-test('a built page has its screen; one not built yet takes no route the app already has', () => {
-  for (const web of BUILT) assert.ok(HQ.includes(shape(NATIVE[web]!)), `${web}: no screen at ${NATIVE[web]}`);
+test('every line has its screen and opens it natively', () => {
   for (const [web, native] of Object.entries(NATIVE)) {
-    if (!BUILT.has(web)) assert.ok(!HQ.includes(shape(native)), `${web} → ${native} is taken`);
+    assert.ok(HQ.includes(shape(native)), `${web}: no screen at ${native}`);
+    assert.equal(target(web.replace(/\[\w+\]/g, 'x'))?.native.pathname, native, web);
   }
   const natives = Object.values(NATIVE).map(shape);
   assert.equal(new Set(natives).size, natives.length);
 });
 
-test('a built page opens here with its params and query; the rest go to the web', () => {
-  const built = new Set(['/users/[id]', '/careers/new']);
-  assert.deepEqual(target('/users/a%20b?tab=log&q=x+y', built), { native: { pathname: '/users/[id]', params: { id: 'a b', tab: 'log', q: 'x y' } } });
-  assert.deepEqual(target('/users/7?id=other', built), { native: { pathname: '/users/[id]', params: { id: '7' } } }); // the path's id wins
-  assert.deepEqual(target('/careers/new', built), { native: { pathname: '/careers/new', params: {} } }); // not /careers/[id]
-  assert.deepEqual(target('/notifications/log?to=x', new Set(['/notifications/log'])), { native: { pathname: '/notify/log', params: { to: 'x' } } });
-  assert.deepEqual(target('/hosts/9?tab=team', built), { web: 'https://hq.heyorbit.in/hosts/9?tab=team' });
-  assert.deepEqual(target('/nowhere/at/all', built), { web: 'https://hq.heyorbit.in/nowhere/at/all' });
-  assert.deepEqual(target('/tokens'), { web: 'https://hq.heyorbit.in/tokens' });
-  assert.deepEqual(target('/users/7', new Set()), { web: 'https://hq.heyorbit.in/users/7' }); // nothing built: the web
+test('a page opens here with its params and query; another host, an unknown path or a left-out page opens nothing', () => {
+  assert.deepEqual(target('/users/a%20b?tab=log&q=x+y'), { native: { pathname: '/users/[id]', params: { id: 'a b', tab: 'log', q: 'x y' } } });
+  assert.deepEqual(target('/users/7?id=other'), { native: { pathname: '/users/[id]', params: { id: '7' } } }); // the path's id wins
+  assert.deepEqual(target('/careers/new'), { native: { pathname: '/careers/new', params: {} } }); // not /careers/[id]
+  assert.deepEqual(target('/notifications/log?to=x'), { native: { pathname: '/notify/log', params: { to: 'x' } } });
+  assert.deepEqual(target('/hosts/9?tab=team'), { native: { pathname: '/hosts/[id]', params: { id: '9', tab: 'team' } } });
+  for (const href of ['/', ...LEFT_OUT.filter((p) => p.startsWith('/') && !p.includes('[')), '/activity?x=1', '/nowhere/at/all', '/users/%E0%A4'])
+    assert.equal(target(href), null, href);
   for (const href of ['@evil.example/x', 'https://evil.example/x', '.evil.example/x', ''])
-    assert.deepEqual(target(href, built), { web: 'https://hq.heyorbit.in' }, href); // never another host
+    assert.equal(target(href), null, href); // never another host
+});
+
+test('nothing that opens nothing is shown: linked drops it', () => {
+  const items = [{ href: '/users' }, { href: '/activity' }, { href: '/tokens' }, { href: 'https://x.example' }, { href: '/staff' }];
+  assert.deepEqual(linked(items), [{ href: '/users' }, { href: '/staff' }]);
+  const all = sections.flatMap((s) => s.items);
+  const kept = new Set(linked(all));
+  assert.deepEqual(all.filter((i) => !kept.has(i)).map((i) => i.href), ['/activity']); // the only nav item left out
 });
 
 const staff = (pages: string[], owner = false): Staff => ({ owner, pages, features: [], confirmed: true });

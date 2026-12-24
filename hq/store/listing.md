@@ -59,7 +59,7 @@ Sample data: everything this account shows is made-up sample data. It can't see 
 
 To try: Home (today's numbers, 30-day charts and Needs you), Search (type "Lantern" and tap Search), the bell for Notifications, and your initials at the top right for Account.
 
-Web links: the Sections rows and the Needs you items open Orbit HQ on the web (hq.heyorbit.in), which is for staff. The demo account can't sign in there; it says "The demo account works in the Orbit HQ app only."
+Every page opens in the app; nothing opens a web page.
 
 Delete account: tap your initials on Home > Account > Sign-in > Delete account. On this review account it asks as for anyone, and the account is put back for the next reviewer.
 ```
@@ -93,7 +93,7 @@ Delete account: tap your initials on Home > Account > Sign-in > Delete account. 
   code into their own fields):
 
 ```
-Review-only account: no email is sent to it. It takes the fixed 6-digit code given as the password. Type the email into "Phone number or email", tap Continue, enter the code, tap Continue. The app then asks for the phone's screen lock (fingerprint, face or PIN), so use a device that has one. All data shown is made-up sample data. Section rows open hq.heyorbit.in, which this account can't sign in to. Staff-only app; joining is by invite. Delete account: your initials on Home > Account > Sign-in.
+Review-only account: no email is sent to it. It takes the fixed 6-digit code given as the password. Type the email into "Phone number or email", tap Continue, enter the code, tap Continue. The app then asks for the phone's screen lock (fingerprint, face or PIN), so use a device that has one. All data shown is made-up sample data. Every page opens in the app. Staff-only app; joining is by invite. Delete account: your initials on Home > Account > Sign-in.
 ```
 
 ### Saved in Play Console (7 Dec 2026, owner's yes in chat)

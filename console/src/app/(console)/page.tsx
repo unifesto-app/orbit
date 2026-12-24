@@ -5,7 +5,8 @@ import { defaultHost } from "../../nav";
 import ui from "../ui.module.css";
 
 // Home, for everyone who runs or helps run something on Orbit (owner, 21 Nov 2026): someone with a host goes to their
-// default host's Home; someone with none sees this until B47 builds the no-host page.
+// default host's Home; someone with none to the no-host page (WEB24). When /me didn't answer, Home says so here, so a
+// Reload asks again instead of leaving a host's Admin on the no-host page.
 export default function Home() {
   return (
     <Suspense fallback={null}>
@@ -16,14 +17,18 @@ export default function Home() {
 
 async function HomeOrHost() {
   const r = await me();
-  const host = r.ok ? defaultHost(r.data.teams) : null;
-  if (host) redirect(`/${host.hostId}`);
+  if (r.ok) {
+    const host = defaultHost(r.data.teams);
+    redirect(host ? `/${host.hostId}` : "/start");
+  }
   return (
     <div className={ui.page}>
       <header className={ui.pageHeader}>
         <h1 className={ui.h1}>Home</h1>
-        <p className={ui.secondary}>Everything you run or help run on Orbit.</p>
       </header>
+      <p role="alert" className={ui.secondary}>
+        This didn&apos;t load. Reload to try again.
+      </p>
     </div>
   );
 }

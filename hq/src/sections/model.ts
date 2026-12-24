@@ -4,6 +4,7 @@
 import { type AnalyticsStats, type DashboardStats, type DayCount, navFor, type Staff } from '@orbit/contract';
 import type { HeatRow } from '@orbit/mobile/charts';
 
+import { linked } from '../routes.ts';
 import { community } from './community.ts';
 import { company } from './company.ts';
 import { content } from './content.ts';
@@ -44,7 +45,7 @@ export type Block =
   | { kind: 'platforms'; shares: Share[]; busiest?: string }
   | { kind: 'stat'; heading: string; value: string; sub: string };
 
-/** `pages`: a value for some of the section's web pages, by their label in hqNav. */
+/** `pages`: a value for some of the section's pages, by their label in hqNav. */
 export type SectionModel = { hero?: Hero; graph?: Graph; blocks: Block[]; pages: Partial<Record<string, string>> };
 
 // Each section's key in the app's route (/section/<key>) and its title in hqNav.
@@ -62,7 +63,7 @@ export type SectionKey = keyof typeof TITLES;
 /** A route's key as a section's, or null ("toString" isn't one). */
 export const keyOf = (key: string): SectionKey | null => (Object.hasOwn(TITLES, key) ? (key as SectionKey) : null);
 
-/** The sections built in the app; the rest still open the web. */
+/** Each section's model, by key: a section not here isn't shown. */
 export const BUILT: Partial<Record<SectionKey, (d: DashboardStats, a?: AnalyticsStats | null) => SectionModel>> = { insights, community, hosts, money, content, company };
 
 /** The built section's key for an hqNav title, or null. */
@@ -73,15 +74,22 @@ export const builtKey = (title: string): SectionKey | null => {
 
 export type Page = { label: string; href: string; value?: string };
 
-/** The section's web pages this person can open, in hqNav's order, each with its value when the model has one. Null when
- * the key isn't a built section or the section isn't open to them. */
+/** The section's pages this person can open here, in hqNav's order, each with its value when the model has one. Null when
+ * the key isn't a built section or the section isn't open to them. A page left out of the app (routes.ts) isn't listed. */
 export function pagesFor(key: string, staff: Staff | null, model?: SectionModel | null): Page[] | null {
   const k = keyOf(key);
   if (!k || !BUILT[k]) return null;
   const section = navFor(staff).find((s) => s.title === TITLES[k]);
   if (!section) return null;
-  return section.items.map((i) => {
+  return linked(section.items).map((i) => {
     const value = model?.pages[i.label];
     return { label: i.label, href: i.href, ...(value !== undefined && { value }) };
   });
 }
+
+/** Home's Sections rows: each section this person opens, with its key, when it has a page that opens here. */
+export const homeSections = (staff: Staff | null) =>
+  navFor(staff).flatMap((section) => {
+    const key = builtKey(section.title);
+    return key && pagesFor(key, staff)?.length ? [{ section, key }] : [];
+  });

@@ -6,7 +6,7 @@ import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 
-import { type Fees, feesPath, feesRow, type FeesSet, feesWrite, planChanged, planMeaning, PLANS, planTag, withSet } from '../../../../accounts';
+import { type Fees, feesPath, feesRow, type FeesSet, feesWrite, planChanged, planMeaning, PLANS, planTag, setFromRead, withSet } from '../../../../accounts';
 import { SwitchLine, Tick } from '../../../../edit';
 import { Face, Group, Line, ListRow } from '../../../../lines';
 import { PagedList } from '../../../../list';
@@ -29,7 +29,8 @@ export default function FeesScreen() {
       if (r.status === 404) void refreshMe(); // access ended shows No access; a host gone reads the same
       return r.error;
     }
-    setSet((m) => ({ ...m, [id]: { at: ++tick.current, to: f } }));
+    const at = ++tick.current; // stamped as the PUT answers, never inside an updater React may run late or twice
+    setSet((m) => ({ ...m, [id]: { at, to: f } }));
     return null;
   };
   return (
@@ -42,6 +43,7 @@ export default function FeesScreen() {
         read={async ({ page, q }) => {
           const at = ++tick.current;
           const r = await api.authed<HostFees>('GET', feesPath(q, page));
+          if (r.ok) setSet((m) => setFromRead(m, r.data.hosts, at)); // a newer read's values outrank my older saves
           return r.ok ? { ok: true, data: { items: r.data.hosts.map((h) => ({ ...h, readAt: at })), total: r.data.total, page: r.data.page, pageSize: r.data.pageSize } } : r;
         }}
         row={(raw) => {
