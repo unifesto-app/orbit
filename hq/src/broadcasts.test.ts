@@ -154,6 +154,8 @@ test('a Save with no answer or a server error may have landed: say so before a s
   assert.equal(saveFailed(0), MAYBE_SAVED);
   assert.equal(saveFailed(500), MAYBE_SAVED);
   assert.equal(saveFailed(502), MAYBE_SAVED);
+  assert.equal(saveFailed(201), MAYBE_SAVED); // a success whose body couldn't be read
+  assert.equal(saveFailed(200), MAYBE_SAVED);
   assert.equal(saveFailed(400), null);
   assert.equal(saveFailed(403), null);
 });

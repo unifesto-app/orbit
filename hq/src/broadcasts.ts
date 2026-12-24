@@ -68,10 +68,10 @@ export const saveBody = (d: Draft) => {
   };
 };
 
-/** A save with no answer (status 0) or a server error may have landed; the API has no idempotency key, so a second
+/** A save with no answer (status 0), a 2xx whose body couldn't be read, or a server error may have landed; the API has no idempotency key, so a second
  * Save could make two. Null for a plain refusal, whose own message shows. */
 export const MAYBE_SAVED = 'It may have been saved. Pull Broadcasts to check before saving again.';
-export const saveFailed = (status: number) => (status === 0 || status >= 500 ? MAYBE_SAVED : null);
+export const saveFailed = (status: number) => (status === 0 || (status >= 200 && status < 300) || status >= 500 ? MAYBE_SAVED : null);
 
 /** "1,880 people", "1 person". */
 export const people = (n: number) => `${whole(n)} ${n === 1 ? 'person' : 'people'}`;
