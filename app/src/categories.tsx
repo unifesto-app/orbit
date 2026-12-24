@@ -131,7 +131,7 @@ export function CategoryGrid({ onPress, picked, only }: { onPress: (slug: Catego
 // two of its posters tilted off the bottom right corner. No icon, arrow or tag: the whole card is the button.
 // A fill: its light, its base, its deep corner, and its text.
 const FILLS = {
-  iris: ['#b8acee', palette.iris, '#6658a3', palette.pearl, alpha(palette.pearl, 0.66)],
+  iris: ['#b8acee', palette.iris, '#6658a3', palette.charcoal, alpha(palette.charcoal, 0.75)], // dark: Pearl was too faint on it (owner, 24 Dec 2026)
   ink: ['#40366a', palette.ink, '#19152a', palette.pearl, alpha(palette.pearl, 0.6)],
   pearl: ['#fffbf3', palette.pearl, '#ddd2bd', palette.charcoal, alpha(palette.charcoal, 0.52)],
   indigo: ['#6f64a0', palette.indigo, '#332b51', palette.pearl, alpha(palette.pearl, 0.62)],
