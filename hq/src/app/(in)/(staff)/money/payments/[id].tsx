@@ -13,6 +13,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TextLine } from '../../../../../edit';
+import { uuid } from '../../../../../key';
 import { ActionBar, BAR_SPACE, Button, Group, Line, Tag, Tags } from '../../../../../lines';
 import { canRefund, paymentFile, REFUND_MS, refundAmount, refundButton, refundHold, refundLeft, refundLine, refundLines, refundStart, refundWrite, releases, rupees, statement, type StatementLine } from '../../../../../money';
 import { openPage, Page } from '../../../../../page';
@@ -135,10 +136,12 @@ function Statement({ title, lines }: { title: string; lines: readonly StatementL
 
 // PaymentRefund3: the amount (all that's left to start), the reason, and Refund ₹… once the amount reads. Keyed by the
 // payment and what's left, so a refund that landed starts afresh on the new amount left; an unchanged one keeps the
-// amount, the reason and the error. `onAnswer` gets every answer's status (0 for none), for the read after it.
+// amount, the reason, the error and its write key (API28: every press until a refund lands is one refund). `onAnswer`
+// gets every answer's status (0 for none), for the read after it.
 function RefundSheet({ d, open, checking, onClose, onAnswer }: { d: PaymentDetail; open: boolean; checking: boolean; onClose: () => void; onAnswer: (status: number) => void }) {
   const left = refundLeft(d);
   const [text, setText] = useState(refundStart(left));
+  const [idem] = useState(uuid);
   const amount = refundAmount(text, left);
   return (
     <ReasonSheet
@@ -151,7 +154,7 @@ function RefundSheet({ d, open, checking, onClose, onAnswer }: { d: PaymentDetai
       ready={amount !== null && !checking}
       onConfirm={async (reason) => {
         if (amount === null) return { error: 'invalid', message: `Type an amount up to ${rupees(left)}.` };
-        const w = refundWrite(d.payment.id, amount, reason);
+        const w = refundWrite(d.payment.id, amount, reason, idem);
         const r = await api.authed(w.method, w.path, w.body, REFUND_MS);
         onAnswer(r.ok ? 201 : r.status); // made, refused (a 400 tooMuch too) or lost: read what's left again
         return r.ok ? null : r.error;

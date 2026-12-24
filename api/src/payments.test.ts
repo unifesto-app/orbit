@@ -1,6 +1,6 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import sharp from "sharp";
 import { feeTerms, HOST_AGREEMENT } from "@orbit/contract";
@@ -681,6 +681,117 @@ test("a full staff refund cancels the booking; a part one keeps it", async () =>
   assert.equal((await as(boss)("POST", `/galaxy/money/payments/${p.id}/refund`, { amountPaise: o.amountPaise - 1000, reason: "The rest" })).status, 201);
   assert.equal((await t.db.select().from(bookings).where(eq(bookings.id, p.bookingId!)))[0]!.status, "cancelled");
   assert.equal((await paymentOf(o.orderId)).status, "refundPending");
+});
+
+// API28: one key per open form. A repeat answers the first as it is now, 200, with nothing done again.
+const auditsOf = async (action: string, key: string, id: string) =>
+  (await t.db.select().from(auditLog).where(eq(auditLog.action, action))).filter((x) => (x.data as Record<string, unknown>)[key] === id).length;
+const toldOf = (action: string) => t.notices.filter((x) => x.kind === "staffRiskyAction" && (x.data as { action?: string }).action === action).length;
+
+test("API28 staff refund: a repeat of the key answers the first, after all of it went back too; one refund, audit row, send and email; keyUsed; no key, two", async () => {
+  const a = await join(), b = await join(), boss = await join();
+  await give(boss, "money");
+  const { o, p: rp } = await bought(a, b);
+  const p = await paymentOf(o.orderId);
+  const key = randomUUID();
+  const refund = (body: object, id = p.id) => as(boss)("POST", `/galaxy/money/payments/${id}/refund`, { reason: "Event moved", ...body });
+  const sends = posts(rp.id), told = toldOf("money.refund");
+
+  // All of it: the payment is then refundPending, and a repeat still answers the refund, not notPaid.
+  const first = await refund({ amountPaise: o.amountPaise, key });
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  assert.equal((await paymentOf(o.orderId)).status, "refundPending");
+  const once = toldOf("money.refund") - told;
+  assert.ok(once > 0);
+  const again = await refund({ amountPaise: o.amountPaise, key });
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.deepEqual(again.body, first.body);
+  assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, p.id))).length, 1);
+  assert.equal(await auditsOf("money.refund", "refundId", first.body.id), 1);
+  assert.equal(posts(rp.id) - sends, 1);
+  assert.equal(toldOf("money.refund") - told, once);
+
+  // The key on another amount, or another payment: keyUsed, and nothing made.
+  const other = await bought(a, b);
+  const q = await paymentOf(other.o.orderId);
+  for (const [body, id] of [[{ amountPaise: 100, key }, p.id], [{ amountPaise: o.amountPaise, key }, q.id]] as const) {
+    const r = await refund(body, id);
+    assert.deepEqual([r.status, r.body.error, r.body.message], [409, "keyUsed", "This was already sent with other details. Close it and start again."]);
+  }
+  assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, q.id))).length, 0);
+
+  // Another staff member's own key is theirs alone: the same key is a new refund for them.
+  const boss2 = await join();
+  await give(boss2, "money");
+  assert.equal((await as(boss2)("POST", `/galaxy/money/payments/${q.id}/refund`, { amountPaise: 100, reason: "Event moved", key })).status, 201);
+
+  // No key: two presses, two refunds, as before.
+  const [x, y] = [await refund({ amountPaise: 100 }, q.id), await refund({ amountPaise: 100 }, q.id)];
+  assert.deepEqual([x.status, y.status], [201, 201]);
+  assert.notEqual(x.body.id, y.body.id);
+  assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, q.id))).length, 3);
+});
+
+test("API28 staff refund: two presses at once with one key make one refund, sent once; both answers name it", async () => {
+  const a = await join(), b = await join(), boss = await join();
+  await give(boss, "money");
+  const { o, p: rp } = await bought(a, b);
+  const p = await paymentOf(o.orderId);
+  const sends = posts(rp.id);
+  const body = { amountPaise: 500, reason: "Seat was broken", key: randomUUID() };
+  const [x, y] = await Promise.all([1, 2].map(() => as(boss)("POST", `/galaxy/money/payments/${p.id}/refund`, body)));
+  assert.deepEqual([x!.status, y!.status].sort(), [200, 201], JSON.stringify([x!.body, y!.body]));
+  assert.equal(x!.body.id, y!.body.id);
+  assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, p.id))).length, 1);
+  assert.equal(await auditsOf("money.refund", "refundId", x!.body.id), 1);
+  assert.equal(posts(rp.id) - sends, 1);
+
+  // One key on two payments at once: their locks don't meet, the key's index does. One refund; the other keyUsed.
+  const other = await bought(a, b);
+  const q = await paymentOf(other.o.orderId);
+  const key = randomUUID();
+  const both = await Promise.all([p.id, q.id].map((id) => as(boss)("POST", `/galaxy/money/payments/${id}/refund`, { amountPaise: 100, reason: "Seat was broken", key })));
+  assert.deepEqual(both.map((r) => r.status).sort(), [201, 409], JSON.stringify(both.map((r) => r.body)));
+  assert.equal(both.find((r) => r.status === 409)!.body.error, "keyUsed");
+  assert.equal((await t.db.select().from(refunds).where(eq(refunds.idemKey, key))).length, 1);
+});
+
+test("API28 staff payout: a repeat of the key answers the first's id; one payout, audit row and email; keyUsed on another event or amount; no key, two; two at once, one", async () => {
+  const a = await join(), b = await join(), boss = await join();
+  await give(boss, "money");
+  const [{ e }, { e: e2 }] = [await bought(a, b), await bought(a, b)];
+  const key = randomUUID();
+  const ask = (body: object) => as(boss)("POST", "/galaxy/money/payouts", { eventId: e.id, amountPaise: 1000, reason: "Paid by Orbit", ...body });
+  const told = toldOf("money.payout.create");
+
+  const first = await ask({ key });
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  const once = toldOf("money.payout.create") - told;
+  assert.ok(once > 0);
+  const again = await ask({ key });
+  assert.deepEqual([again.status, again.body], [200, { id: first.body.id }]);
+  assert.equal((await t.db.select().from(payouts).where(eq(payouts.eventId, e.id))).length, 1);
+  assert.equal(await auditsOf("money.payout.create", "payoutId", first.body.id), 1);
+  assert.equal(toldOf("money.payout.create") - told, once);
+
+  for (const body of [{ key, amountPaise: 999 }, { key, eventId: e2.id }, { key, eventId: undefined, hostId: e.hostId }]) {
+    const r = await ask(body);
+    assert.deepEqual([r.status, r.body.error], [409, "keyUsed"], JSON.stringify(body));
+  }
+  assert.equal((await t.db.select().from(payouts).where(eq(payouts.eventId, e2.id))).length, 0);
+
+  // No key: two presses, two payouts, as before.
+  const [x, y] = [await ask({}), await ask({})];
+  assert.deepEqual([x.status, y.status], [201, 201]);
+  assert.equal((await t.db.select().from(payouts).where(eq(payouts.eventId, e.id))).length, 3);
+
+  // Two at once with a new key: one payout, both answers name it.
+  const k2 = randomUUID();
+  const [u, v] = await Promise.all([1, 2].map(() => ask({ key: k2, eventId: e2.id })));
+  assert.deepEqual([u!.status, v!.status].sort(), [200, 201]);
+  assert.equal(u!.body.id, v!.body.id);
+  assert.equal((await t.db.select().from(payouts).where(eq(payouts.eventId, e2.id))).length, 1);
+  assert.equal(await auditsOf("money.payout.create", "payoutId", u!.body.id), 1);
 });
 
 test("/me/payments: a paid-twice refund isn't counted as this ticket's refund", async () => {
@@ -1815,6 +1926,63 @@ test("one ask across events: two at once take the money once; with Galaxy paying
   assert.deepEqual(one!.status === 201 ? [both!.status, both!.body.error] : [one!.status, one!.body.error], one!.status === 201 ? [400, "tooMuch"] : [409, "askOpen"]);
   assert.equal([one!.status, both!.status].filter((x) => x === 201).length, 1);
   for (const e of [first!, second!]) assert.ok((await earnedOn(boss, e.id)).availablePaise >= 0);
+});
+
+test("API28 (API26) a host's ask with a key: a repeat across two events answers both payouts as they are now; nothing asked, logged or told again; keyUsed; two at once, one ask", async () => {
+  const a = await join(), b = await join(), boss = await join();
+  await give(boss, "money");
+  const [first, second] = await hostWithEvents(a, b, 2);
+  const h = first!.hostId;
+  await account(h);
+  t.tick(4 * DAY + 2 * HOUR + MIN); // both ended 3 days ago
+  const each = (await moneyOf(a, h)).events.find((x: { eventId: string }) => x.eventId === first!.id).availablePaise as number;
+  const key = randomUUID();
+  const ask = (body: object) => as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: each + 100, ...body });
+  const told = () => t.notices.filter((x) => x.kind === "staffPayoutAsked").length;
+  const before = told();
+
+  // All of the oldest and 100 paise of the next: a lost answer pressed again would have taken the next event's.
+  const asked = await ask({ key });
+  assert.equal(asked.status, 201, JSON.stringify(asked.body));
+  assert.deepEqual(asked.body.payouts.map((p: { eventId: string; amountPaise: number }) => [p.eventId, p.amountPaise]), [[first!.id, each], [second!.id, 100]]);
+  const sent = told() - before;
+  assert.ok(sent > 0);
+  const again = await ask({ key });
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.deepEqual(again.body, asked.body);
+  assert.equal((await t.db.select().from(payouts).where(eq(payouts.hostId, h))).length, 2);
+  for (const p of asked.body.payouts) assert.equal(await auditsOf("payouts.request", "payoutId", p.id), 1);
+  assert.equal(told() - before, sent);
+
+  // No key: a second press is refused as before (both events have an ask open).
+  assert.equal((await ask({})).body.error, "nothingReady");
+  assert.equal((await t.db.select().from(payouts).where(eq(payouts.hostId, h))).length, 2);
+
+  // As it is now: the second paid since.
+  assert.equal((await as(boss)("POST", `/galaxy/money/payouts/${asked.body.payouts[1].id}/paid`, { utr: "HDFCN52026122500001" })).status, 200);
+  const now = await ask({ key });
+  assert.equal(now.status, 200);
+  assert.deepEqual(now.body.payouts.map((p: { id: string; status: string; utr: string | null }) => [p.id, p.status, p.utr]), [
+    [asked.body.payouts[0].id, "requested", null],
+    [asked.body.payouts[1].id, "paid", "HDFCN52026122500001"],
+  ]);
+
+  // The key on another amount, or for one event: keyUsed.
+  for (const body of [{ key, amountPaise: each }, { key, eventId: first!.id }]) {
+    const r = await ask(body);
+    assert.deepEqual([r.status, r.body.error], [409, "keyUsed"], JSON.stringify(body));
+  }
+  assert.equal((await t.db.select().from(payouts).where(eq(payouts.hostId, h))).length, 2);
+
+  // Two at once with a new key, once the first ask is cancelled: one ask (its two payouts), both answers the same.
+  assert.equal((await as(boss)("POST", `/galaxy/money/payouts/${asked.body.payouts[0].id}/cancel`, { reason: "Ask again" })).status, 200);
+  t.tick(MIN); // an ask's payouts are found by their created_at
+  const k2 = randomUUID();
+  const [x, y] = await Promise.all([1, 2].map(() => ask({ key: k2, amountPaise: each })));
+  assert.deepEqual([x!.status, y!.status].sort(), [200, 201], JSON.stringify([x!.body, y!.body]));
+  assert.deepEqual(x!.body, y!.body);
+  assert.equal(x!.body.payouts.length, 1);
+  assert.equal((await t.db.select().from(payouts).where(and(eq(payouts.hostId, h), eq(payouts.status, "requested")))).length, 1);
 });
 
 test("a host's own ask reads its host again under the lock: archived since the route looked, every kind of ask is refused", async () => {

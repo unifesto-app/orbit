@@ -112,10 +112,14 @@ export function refundWhy(reason?: string): string {
 
 // Galaxy's Money pages (staff with Money).
 export const REFUND_STATUSES = ["requested", "sent", "processed", "failed"] as const;
-export const StaffRefund = z.object({ amountPaise: z.number().int().min(1), reason: z.string().trim().min(3).max(500) });
+// `key` (API28): made once when the form opens and sent on every press of it, so a press after a lost answer is
+// answered with the first one, never done twice; the same key on other details is a 409 keyUsed. Optional: older
+// apps send none.
+const Key = z.uuid().optional();
+export const StaffRefund = z.object({ amountPaise: z.number().int().min(1), reason: z.string().trim().min(3).max(500), key: Key });
 // An event's payout (`eventId`), or a Venue's slot money (`hostId`), never both.
 export const NewPayout = z
-  .object({ eventId: z.uuid().optional(), hostId: z.uuid().optional(), amountPaise: z.number().int().min(1), reason: z.string().trim().min(3).max(500) })
+  .object({ eventId: z.uuid().optional(), hostId: z.uuid().optional(), amountPaise: z.number().int().min(1), reason: z.string().trim().min(3).max(500), key: Key })
   .refine((b) => !b.eventId !== !b.hostId);
 export const PayoutPaid = z.object({ utr: z.string().trim().regex(/^[A-Za-z0-9]{6,40}$/), reason: z.string().trim().max(500).optional() });
 export const MoneyReason = z.object({ reason: z.string().trim().min(3).max(500) });
@@ -226,8 +230,8 @@ export type AccountState = "checking" | "verified" | "rejected";
 // `reason`: why staff rejected it.
 export type PayoutAccount = { kind: "bank" | "upi"; bankName: string; last4: string; holder: string; state: AccountState; reason: string | null; until: string | null };
 // POST /hosts/:id/payouts: an event's money (`eventId`). With none, a Venue's slot money, or on an event host one ask
-// across its ready events, oldest first (B8). Answers PayoutAsked.
-export const AskPayout = z.object({ eventId: z.uuid().optional(), amountPaise: z.number().int().min(1) });
+// across its ready events, oldest first (B8). Answers PayoutAsked; a repeat of `key` (as StaffRefund's) the first ask's.
+export const AskPayout = z.object({ eventId: z.uuid().optional(), amountPaise: z.number().int().min(1), key: Key });
 // One event's money with its scheduled end; its payout opens 3 days after (`opensAt`, null with no end set).
 export type HostEventMoney = EventEarnings & { eventId: string; eventTitle: string; endsAt: string | null; opensAt: string | null };
 // GET /events/:id/money (B11): one event's statement, for its host's Admins and its Event lead: its sales, what came off

@@ -17,6 +17,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Chips, TextLine } from '../../../../edit';
+import { uuid } from '../../../../key';
 import { Face, Group, Line, ListRow } from '../../../../lines';
 import { releases, rupees } from '../../../../money';
 import { Page } from '../../../../page';
@@ -211,10 +212,12 @@ function Earnings({ e }: { e: Parameters<typeof earningLines>[0] }) {
 }
 
 // New payout (no board; PaymentRefund3's pattern): where it's from, the amount (all that's left to start), the reason.
-// Mounted only while open, so it starts on the pots as they are when it opens; it stays up if its pot goes, with the
-// API's message. `onAnswer` gets every answer's status (0 for none), for the read after it.
+// Mounted only while open, so it starts on the pots as they are when it opens, with a new write key (API28: every
+// press while it's open is one payout); it stays up if its pot goes, with the API's message. `onAnswer` gets every
+// answer's status (0 for none), for the read after it.
 function NewPayoutSheet({ pots, checking, onClose, onAnswer }: { pots: PayoutPot[]; checking: boolean; onClose: () => void; onAnswer: (status: number) => void }) {
   const [key, setKey] = useState(pots.length === 1 ? pots[0]!.key : undefined);
+  const [idem] = useState(uuid);
   const pot = pots.find((p) => p.key === key);
   const [text, setText] = useState(pot ? rupees(pot.left) : '');
   const amount = pot ? payoutAmount(text, pot.left) : null;
@@ -229,7 +232,7 @@ function NewPayoutSheet({ pots, checking, onClose, onAnswer }: { pots: PayoutPot
       ready={amount !== null && !checking}
       onConfirm={async (reason) => {
         if (!pot || amount === null) return { error: 'invalid', message: pot ? `Type an amount up to ${rupees(pot.left)}.` : 'Choose where it’s from.' };
-        const w = newPayoutWrite(pot.target, amount, reason);
+        const w = newPayoutWrite(pot.target, amount, reason, idem);
         const r = await api.authed(w.method, w.path, w.body);
         onAnswer(r.ok ? 201 : r.status); // made, refused (tooMuch too) or lost: read what's left again
         if (r.ok || made(r)) return null;

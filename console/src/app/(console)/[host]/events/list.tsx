@@ -111,6 +111,7 @@ const dotClass: Record<Dot, string> = { open: styles.open, soon: styles.soon, cl
 function EventLine({ host, row, tab, answer, onAnswer }: { host: string; row: Row; tab: Tab; answer?: Answer; onAnswer: (a: Answer | undefined) => void }) {
   const [busy, start] = useTransition();
   const said = useRef<HTMLSpanElement>(null);
+  const key = useRef<string>(undefined); // Request's write key (API28): one for every press of this row
   const done = answer?.state === "done";
   const [status, dot] = done ? ["Payout requested", "soon" as const] : [row.status, row.dot];
   const pill = row.ask !== null && answer?.state !== "done" && answer?.state !== "settled";
@@ -121,7 +122,7 @@ function EventLine({ host, row, tab, answer, onAnswer }: { host: string; row: Ro
     start(async () => {
       let a: Answer;
       try {
-        a = await askPayout(host, row.ask, row.id);
+        a = await askPayout(host, row.ask, row.id, (key.current ??= crypto.randomUUID()));
       } catch (e) {
         unstable_rethrow(e); // Next's redirect (signed out) and navigation errors pass through
         a = { state: "failed", line: FAILED };

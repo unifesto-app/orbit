@@ -29,6 +29,7 @@ export const NewBroadcast = z.object({
   title: Text(1, 80).refine((t) => !/[\r\n]/.test(t), "Keep the title on one line."),
   text: Text(1, 500),
   sendAt: z.iso.datetime({ offset: true }).optional(),
+  key: z.uuid().optional(), // made once when the form opens (API28): a repeat answers the first, never a second broadcast
 });
 export type NewBroadcast = z.input<typeof NewBroadcast>;
 export const CancelBroadcast = z.object({ reason: z.string().trim().min(3).max(500) });

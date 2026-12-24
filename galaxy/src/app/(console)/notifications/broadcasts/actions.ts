@@ -38,6 +38,7 @@ export async function compose(_: Composed, f: FormData): Promise<Composed> {
     title: text(f, "title"),
     text: text(f, "text"),
     ...(sendAt ? { sendAt: sendAt.toISOString() } : {}),
+    key: text(f, "key") || undefined, // the form's (API28): a repeat Save gets the first broadcast back
   });
   if (!r.ok) return { error: r.error.message };
   redirect(`/notifications/broadcasts/${r.data.id}`);

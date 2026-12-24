@@ -7,7 +7,9 @@ import styles from "./act.module.css";
 
 // One risky action: a button that opens its form, any fields of its own, the reason (which the other side sees) and
 // the action itself. It closes once the API has made the change; the API's message shows when it says no. `onDone`
-// is for results the page holds itself (People search), which the server's refresh doesn't reach.
+// is for results the page holds itself (People search), which the server's refresh doesn't reach. `keyed` (money
+// writes, API28) sends a `key` made on the first press and sent on every press till the API says done, so a press
+// after a lost answer gets the first one back instead of doing it twice.
 export function Act({
   label,
   action,
@@ -17,6 +19,7 @@ export function Act({
   onDone,
   optional,
   note,
+  keyed,
 }: {
   label: string;
   action: (prev: Done, form: FormData) => Promise<Done>;
@@ -26,20 +29,33 @@ export function Act({
   onDone?: () => void;
   optional?: boolean; // the reason may be left empty, and nobody is emailed (Reports)
   note?: string; // what happens with the reason, when it isn't the email to the feature's holders
+  keyed?: boolean;
 }) {
   const [state, submit, pending] = useActionState(action, {});
   const box = useRef<HTMLDetailsElement>(null);
+  const key = useRef<string>(undefined);
   const done = useEffectEvent(() => onDone?.());
   useEffect(() => {
     if (!state.ok) return;
     if (box.current) box.current.open = false;
+    key.current = undefined; // done: the next press is a new one
     done();
   }, [state.ok]);
 
   return (
     <details ref={box} className={styles.act}>
       <summary className={ui.btn}>{label}</summary>
-      <form action={submit} className={styles.form}>
+      <form
+        action={
+          keyed
+            ? (f) => {
+                f.set("key", (key.current ??= crypto.randomUUID()));
+                submit(f);
+              }
+            : submit
+        }
+        className={styles.form}
+      >
         {Object.entries(hidden).map(([k, v]) => (
           <input key={k} type="hidden" name={k} value={v} />
         ))}

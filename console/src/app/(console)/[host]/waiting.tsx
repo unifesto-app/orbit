@@ -39,6 +39,7 @@ export function Row({ host, row, done, onDone }: { host: string; row: WaitingRow
   const field = useRef<HTMLInputElement>(null);
   const decline = useRef<HTMLButtonElement>(null);
   const wasDeclining = useRef(false);
+  const key = useRef<string>(undefined); // Request's write key (API28): one for every press of this row
 
   // Focus follows the row: into the reason field when it opens, back to Decline when it closes, onto the row once
   // settled (in run).
@@ -96,7 +97,9 @@ export function Row({ host, row, done, onDone }: { host: string; row: WaitingRow
             className={`${styles.btn} ${styles.glass}`}
             disabled={busy}
             onClick={() =>
-              row.kind === "refund" ? run("approve", () => approveRefund(host, row.id)) : run("request", () => askPayout(host, row.amountPaise))
+              row.kind === "refund"
+                ? run("approve", () => approveRefund(host, row.id))
+                : run("request", () => askPayout(host, row.amountPaise, undefined, (key.current ??= crypto.randomUUID())))
             }
           >
             {row.kind === "refund" ? "Approve" : "Request"}

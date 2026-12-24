@@ -1,16 +1,18 @@
 "use client";
 
 import { allCities, BROADCAST_TYPE_WORDS } from "@orbit/contract";
-import { type ReactNode, startTransition, useActionState, useState, useTransition } from "react";
+import { type ReactNode, startTransition, useActionState, useRef, useState, useTransition } from "react";
 import { ui } from "../../../ui";
 import act from "../../act.module.css";
 import styles from "../../careers/careers.module.css";
 import { compose, confirmBroadcast } from "./actions";
 
 // The compose form. The audience is counted for the segment as it stands before Save is open; changing the segment asks
-// for a new count. Sent by hand (onSubmit), as Careers' form, so a refused save keeps everything typed.
+// for a new count. Sent by hand (onSubmit), as Careers' form, so a refused save keeps everything typed. Every press
+// sends one `key`, made on the first (API28), so a Save after a lost answer gets the first broadcast back.
 export function ComposeForm() {
   const [s, submit, pending] = useActionState(compose, {});
+  const key = useRef<string>(undefined);
   const [segment, setSegment] = useState("all");
   const [when, setWhen] = useState("now");
   const [counted, setCounted] = useState(false);
@@ -22,6 +24,7 @@ export function ComposeForm() {
       onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
+        f.set("key", (key.current ??= crypto.randomUUID()));
         if (f.get("intent") === "count") setCounted(true);
         startTransition(() => submit(f));
       }}
