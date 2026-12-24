@@ -56,9 +56,13 @@ export async function rolesOf(db: Db, u: User, now: number): Promise<Roles> {
         seatLive(now),
         or(sql`not ${ownerOnlySql}`, eq(hosts.ownerId, u.id)),
       ),
-    );
+    )
+    // Event seats soonest first (by end, so one on now leads; no date yet after dated ones), cancelled events after live
+    // ones; the id settles a tie. The app lands a lead or Crew on the first. Seats on a host (no event) come after.
+    .orderBy(sql`${events.status} = 'cancelled'`, sql`${events.endsAt} nulls last`, events.id);
   // One team per host: its seat on the host (Admin, Desk) and its seats on the host's events, so each app knows where to
-  // send the person (a lead to their event, Crew to its door).
+  // send the person (a lead to their event, Crew to its door). Both keep the seats' order: eventRoles' keys are uuids, which
+  // objects, JSON and the contract's record keep in insertion order.
   const teams = new Map<string, Team>();
   for (const s of seats) {
     const t = teams.get(s.hostId) ?? { hostId: s.hostId, kind: s.kind, name: s.name, owner: s.ownerId === u.id, admin: false, desk: false, events: {}, eventRoles: {}, status: teamStatus(s) };

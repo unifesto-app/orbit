@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import sharp from "sharp";
-import { feeTerms } from "@orbit/contract";
+import { feeTerms, Me } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
 import { auditLog, bookings, events, hosts, inboxItems, payments, refunds, staffGrants, staffRoles, teamRoles, ticketTypes, users, venueAsks, venues } from "../db/schema.ts";
 import { eventTeamOf, onHost } from "./access.ts";
@@ -1114,6 +1114,35 @@ test("one person crews several of a host's events in a day, and is asked to its 
   await seatOn(a, e2, b, "crew");
   assert.deepEqual((await me(b)).teams[0].eventRoles, { [e1]: "crew", [e2]: "crew" });
   assert.equal((await as(a)("POST", `/hosts/${h.id}/team`, { to: b.p })).status, 201);
+});
+
+test("a person's event seats in /me: soonest first, no date after dated ones, cancelled last, kept through JSON and the contract", async () => {
+  const a = await join(), b = await join(), c = await join();
+  const h = await startHost(a), h2 = await startHost(c);
+  const off = await newEvent(a, h.id, "Called Off"), undated = await newEvent(a, h.id, "Some Day");
+  const sat = await newEvent(a, h.id, "Saturday"), fri = await newEvent(a, h.id, "Friday"), on = await newEvent(a, h.id, "On Now");
+  const other = await newEvent(c, h2.id, "Elsewhere");
+  // Seated latest-first, so the order can't be the order the seats were made in.
+  for (const e of [off, undated, sat, fri, on]) await seatOn(a, e, b, "crew");
+  await seatOn(c, other, b, "lead");
+  await timed(off, HOUR);
+  await timed(sat, 2 * DAY);
+  await timed(fri, DAY);
+  await timed(on, -HOUR); // ended an hour ago: its door is still open
+  await timed(other, 3 * HOUR);
+  await t.db.update(events).set({ status: "cancelled", cancelledAt: new Date(t.now()) }).where(eq(events.id, off));
+  const body = await me(b); // already through JSON (t.call parses the response)
+  const want = [on, fri, sat, undated, off];
+  assert.deepEqual(Object.keys(body.teams.find((x: { hostId: string }) => x.hostId === h.id).eventRoles), want);
+  const parsed = Me.parse(body).teams.find((x) => x.hostId === h.id)!;
+  assert.deepEqual(Object.keys(parsed.eventRoles), want);
+  assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(parsed)).eventRoles), want); // and as the app keeps it
+  // Teams follow their first seat: this host's (On Now) comes before Elsewhere's, which ends in three hours.
+  assert.deepEqual(body.teams.map((x: { hostId: string }) => x.hostId), [h.id, h2.id]);
+  // Only the order moved: the same seats, and the door closing still takes one away.
+  assert.deepEqual(Object.values(parsed.eventRoles), ["crew", "crew", "crew", "crew", "crew"]);
+  t.tick(2 * HOUR + 1);
+  assert.deepEqual(Object.keys((await me(b)).teams.find((x: { hostId: string }) => x.hostId === h.id).eventRoles), [fri, sat, undated, off]);
 });
 
 test("ten event invites a day to one address, whichever hosts send them", async () => {
