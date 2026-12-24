@@ -3,6 +3,7 @@
    the event page's (event.module.css). No card: the ask block and the forms are ruled off, never boxed. */
 
 .top {
+  container-type: inline-size; /* the columns below wrap by the content's width, not the screen's */
   display: flex;
   flex-direction: column;
   gap: 32px;
@@ -150,7 +151,13 @@
 }
 
 .pill:disabled {
+  opacity: 0.4;
   cursor: default;
+}
+
+/* A cancelled event's fieldset is dimmed whole already. */
+.fieldset:disabled .pill:disabled {
+  opacity: 1;
 }
 
 .line {
@@ -451,9 +458,17 @@
   align-self: center;
 }
 
-/* Phones (shell.module.css): one column. The aside's parts join the columns' row, so the Save bar sticks to the bottom of
-   the screen the whole way down the form, not only beside the aside. */
-@media (max-width: 600px) {
+/* A text link alone on its line: 44 tall to tap. */
+.link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* One column, once the form (520) and the aside (300) with their gap (64) don't fit side by side: the aside's parts join
+   the columns' row, so the Save bar sticks to the bottom of the screen the whole way down the form, not only beside the
+   aside. */
+@container (width < 884px) {
   .aside {
     display: contents;
   }
@@ -463,10 +478,6 @@
     min-width: 0;
   }
 
-  .details {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .bar {
     position: sticky;
     bottom: 0;
@@ -474,5 +485,12 @@
     padding: 12px 0;
     background: var(--orbit-ground);
     border-top: 1px solid var(--orbit-hairline);
+  }
+}
+
+/* Phones (shell.module.css). */
+@media (max-width: 600px) {
+  .details {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

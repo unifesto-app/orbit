@@ -42,7 +42,9 @@ export type Form = {
   highlights: string; // one per line
   inRoom: boolean;
   minAge: 18 | 21 | null;
+  geo: Geo | null; // the stored place's coordinates and placeId, carried while its venue and address stay
 };
+type Geo = { lat: number | null; lng: number | null; placeId: string | null };
 
 export const LASTS = [1, 2, 3, 4, 6, 8].map((h) => h * 60); // How long's six pills, in minutes
 export const lastsLabel = (min: number) => (min % 60 ? `${Math.floor(min / 60)} hr ${min % 60} min` : `${min / 60} hr`);
@@ -77,14 +79,23 @@ export const formOf = (e: TeamEvent): Form => {
     highlights: (d.highlights ?? []).join("\n"),
     inRoom: !!e.inRoom,
     minAge: e.minAge ?? null,
+    geo: e.place ? { lat: e.place.lat, lng: e.place.lng, placeId: e.place.placeId } : null,
   };
 };
 
-/** The start the boxes say, India time; null unless both are filled. */
-export const startsOf = (f: Pick<Form, "day" | "time">) => (f.day && f.time ? `${f.day}T${f.time}:00+05:30` : null);
+/** The start the boxes say, India time; null unless both are filled and make a real instant in the contract's years,
+ * 2000 to 2100 (a five-digit year doesn't). */
+export const startsOf = (f: Pick<Form, "day" | "time">) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.day) || !/^\d{2}:\d{2}$/.test(f.time)) return null;
+  const s = `${f.day}T${f.time}:00+05:30`;
+  const y = Number(f.day.slice(0, 4));
+  return Number.isFinite(Date.parse(s)) && y >= 2000 && y <= 2100 ? s : null;
+};
+/** The Day box's last day: the contract's When takes years 2000 to 2100. */
+export const LAST_DAY = "2100-12-31";
 
 // Details, by category: Event Partner's labels and samples (host/src/app/edit.tsx TEXT).
-export type DetailField = { key: Exclude<keyof Form, "festType" | "inRoom" | "minAge" | "category" | "minutes">; label: string; placeholder: string; max: number; lines?: boolean; number?: boolean };
+export type DetailField = { key: Exclude<keyof Form, "festType" | "inRoom" | "minAge" | "category" | "minutes" | "geo">; label: string; placeholder: string; max: number; lines?: boolean; number?: boolean };
 const F: Record<string, DetailField> = {
   language: { key: "language", label: "Language", placeholder: "Hindi and English", max: 60 },
   seating: { key: "seating", label: "Seating", placeholder: "Floor cushions up front, chairs behind", max: 120 },
@@ -144,17 +155,21 @@ export const detailsProblem = (f: Form) => {
   return i.code === "custom" ? i.message : `Check ${NAMES[String(i.path[0])] ?? "the details"}.`;
 };
 
-// The place goes only whole (venue, address, area and city), or as null when none is typed.
-const placeOf = (f: Form) => {
+// The place goes only whole (venue, address, area and city), or as null when none is typed. While the venue and address
+// are the stored ones, the stored coordinates and placeId go with it; else it's typed by hand, with none.
+const PLACE_KEYS = ["venue", "address", "area", "city"] as const;
+const placeOf = (f: Form, was?: Form) => {
   const [venue, address, area, city] = [f.venue.trim(), f.address.trim(), f.area.trim(), f.city.trim()];
-  return venue && address && area && city ? { venue, address, area, city } : null;
+  if (!(venue && address && area && city)) return null;
+  const kept = was?.geo && venue === was.venue.trim() && address === was.address.trim();
+  return kept ? { venue, address, area, city, ...was.geo } : { venue, address, area, city };
 };
 export const placeHalf = (f: Form) => !placeOf(f) && !!(f.venue.trim() || f.address.trim() || f.area.trim() || f.city.trim());
 
 const instant = (s: string | null) => (s ? Date.parse(s) : null);
 
-/** PATCH /events/:id: only the keys changed from `was` (the form as the event loaded). A retyped place goes typed by hand,
- * with no coordinates: the event then matches by its city. */
+/** PATCH /events/:id: only the keys changed from `was` (the form as the event loaded), compared trimmed. A place with a
+ * new venue or address goes typed by hand, with no coordinates: the event then matches by its city. */
 export function bodyOf(f: Form, was: Form) {
   const b: Record<string, unknown> = {};
   if (f.title.trim() !== was.title) b.title = f.title.trim();
@@ -163,8 +178,9 @@ export function bodyOf(f: Form, was: Form) {
   // The same instant written another way (+05:30 against the API's Z) isn't a change.
   const moved = instant(start) !== instant(startsOf(was));
   if (moved) b.startsAt = start;
-  if (moved || f.minutes !== was.minutes) b.endsAt = start && f.minutes ? new Date(Date.parse(start) + f.minutes * MIN).toISOString() : null;
-  if (f.venue !== was.venue || f.address !== was.address || f.area !== was.area || f.city !== was.city) b.place = placeOf(f);
+  // How long alone, with no start, has nothing to end.
+  if (moved || (start && f.minutes !== was.minutes)) b.endsAt = start && f.minutes ? new Date(Date.parse(start) + f.minutes * MIN).toISOString() : null;
+  if (PLACE_KEYS.some((k) => f[k].trim() !== was[k].trim())) b.place = placeOf(f, was);
   if ((f.about.trim() || null) !== (was.about || null)) b.about = f.about.trim() || null;
   // Details replace the category's own keys, so they go whole, and only when what that category shows changed.
   const details = detailsOf(f);
@@ -180,6 +196,7 @@ export function saveProblem(f: Form, was: Form): string | null {
   if (!Object.keys(b).length) return null;
   if (!f.title.trim()) return "Add a name.";
   if (!f.day !== !f.time) return "Pick a day and a time.";
+  if (f.day && f.time && !startsOf(f)) return "Pick a date between 2000 and 2100.";
   if (startsOf(f) && !f.minutes) return "Pick how long it lasts.";
   if ("place" in b && placeHalf(f)) return "Add the venue, address, area and city, or none of them.";
   const i = EditEvent.safeParse(b).error?.issues[0];
@@ -198,12 +215,50 @@ export function editKeys(changes: unknown): Record<string, unknown> | null {
   return Object.fromEntries(EDIT_KEYS.filter((k) => k in c).map((k) => [k, c[k]]));
 }
 
-/** Save's extra step: tickets are sold and the day, time or place changed (nobody is told, EVENT17). */
-export const movedOnSold = (body: Record<string, unknown>, sold: number) => sold > 0 && ("startsAt" in body || "endsAt" in body || "place" in body);
+// EVENT17: the API's changeOf (api/src/events/rules.ts), over what the Console has: the event as read and the body Save
+// sends. Holders are `told` when the start, end or place text changes; a start moved more than 2 hours, or another place,
+// gives them 7 days to take a full refund. Another place: one added or removed, another area or city, another venue name
+// without the same placeId, or two placeIds and two addresses. Case and spaces aside.
+// ponytail: the Event read has no movedFrom, so small moves that add up past 2 hours look like no refund here (the API
+// still refunds them); read movedFrom into TeamEvent if the words must match then too.
+const MOVE = 2 * 3600_000;
+const norm = (s: string | null | undefined) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+type Spot = { venue: string; address: string; area: string; city: string; placeId?: string | null };
+export function changeOf(
+  e: Pick<TeamEvent, "status" | "startsAt" | "endsAt" | "place">,
+  b: { startsAt?: unknown; endsAt?: unknown; place?: unknown },
+): { told: boolean; refund: boolean } {
+  if (e.status !== "published") return { told: false, refund: false };
+  const ms = (s: unknown) => (typeof s === "string" ? Date.parse(s) : null);
+  const start = "startsAt" in b && ms(b.startsAt) !== ms(e.startsAt);
+  const end = "endsAt" in b && ms(b.endsAt) !== ms(e.endsAt);
+  const cur: Spot | null = e.place;
+  const to = "place" in b ? ((b.place as Spot | null) ?? null) : cur;
+  const text = PLACE_KEYS.some((k) => (to?.[k] ?? null) !== (cur?.[k] ?? null));
+  const sameId = !!to?.placeId && to.placeId === cur?.placeId;
+  const otherId = !!to?.placeId && !!cur?.placeId && to.placeId !== cur.placeId;
+  const same = (k: keyof Spot) => norm(to?.[k]) === norm(cur?.[k]);
+  const other = !to !== !cur || (!!to && (!same("area") || !same("city") || (!sameId && !same("venue")) || (otherId && !same("address"))));
+  const s0 = ms(e.startsAt);
+  const s1 = ms(b.startsAt);
+  const far = start && (s0 === null || s1 === null || Math.abs(s1 - s0) > MOVE);
+  return { told: start || end || text, refund: far || other };
+}
+
+/** "18 tickets are sold", "1 ticket is sold". */
+const soldWord = (n: number) => `${ticketCount(n)} ${n === 1 ? "is" : "are"} sold`;
+/** Save's extra step: a published event's day, time or place changes with tickets sold (EVENT17). `sold` null: the stats
+ * didn't load, so it's taken as sold and the words go without the count. Null: no step. */
+export function moveStep(e: Pick<TeamEvent, "status" | "startsAt" | "endsAt" | "place">, body: Record<string, unknown>, sold: number | null) {
+  const c = changeOf(e, body);
+  if (!c.told || sold === 0) return null;
+  const head = sold === null ? "Ticket holders are told" : `${soldWord(sold)}. Holders are told`;
+  return c.refund ? `${head}, and can take a full refund for 7 days; Orbit’s fee on those refunds comes from your earnings.` : `${head}.`;
+}
 
 // ---------- The checklist (the API's `missing`, never worked out here) ----------
 export type Check = { key: "category" | "when" | "where" | "poster" | "tickets"; label: string; done: boolean; note: string };
-const ticketCount = (n: number) => `${count(n)} ${n === 1 ? "ticket" : "tickets"}`;
+export const ticketCount = (n: number) => `${count(n)} ${n === 1 ? "ticket" : "tickets"}`;
 const priceWord = (p: number) => (p === 0 ? "Free" : rupees(p));
 export const datePassed = (e: Pick<TeamEvent, "startsAt" | "endsAt">, now: number) => !!e.startsAt && Date.parse(e.endsAt ?? e.startsAt) <= now;
 
@@ -299,10 +354,11 @@ export const actsBody = (loaded: readonly TeamAct[], next: readonly { hostId: st
 export const actName = (a: TeamAct) => (a.shown ? a.name : "Hidden");
 
 // ---------- An Orbit venue (B51) ----------
-/** The Orbit venue the typed Venue names, by name (case aside); null for none. */
+/** The Orbit venue the typed Venue names, by name (case aside); null for none, or when two venues share the name. */
 export function venueMatch(places: readonly PlaceCard[], venueName: string) {
   const n = venueName.trim().toLowerCase();
-  return n ? (places.find((p) => p.name.trim().toLowerCase() === n) ?? null) : null;
+  const hits = n ? places.filter((p) => p.name.trim().toLowerCase() === n) : [];
+  return hits.length === 1 ? hits[0] : null;
 }
 /** Which ask block shows: the form (no ask, or one withdrawn or ended), or the ask's state. */
 export const askView = (e: Pick<TeamEvent, "venueAsk">): "form" | "asked" | "held" | "declined" => {
@@ -368,7 +424,10 @@ export function cancelRows(paid: Paid, sold: number, plan: FeePlan | null) {
 
   const { earningsPaise: earned, chargePaise: charge, earningsAfterPaise: after } = paid;
   if (earned === undefined || charge === undefined || after === undefined) return { buyers, earnings: null, nothing: null };
-  const pct = plan ? `${feeTerms(120_000, 1, plan, false).buyerFeeBps / 100}% · from your earnings` : "From your earnings";
+  // The plan's percentage only when this sale's fee is that plan's (a ticket's rounding aside): the plan may have changed.
+  const bps = plan ? feeTerms(120_000, 1, plan, false).buyerFeeBps : null;
+  const pct =
+    bps !== null && Math.abs(paid.buyerFeesPaise - (paid.pricesPaise * bps) / 10_000) <= paid.tickets ? `${bps / 100}% · from your earnings` : "From your earnings";
   const earnings: Line[] =
     earned - paid.pricesPaise - paid.buyerFeesPaise === after
       ? [

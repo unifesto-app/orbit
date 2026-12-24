@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { PICTURE_TYPES, pictureProblem } from "../../../../../../hostpage";
 import { Figs } from "../../../figs";
 import home from "../../../home.module.css";
@@ -8,7 +8,7 @@ import t from "../../../today.module.css";
 import { useArm } from "../../../venue/arm";
 import { removeWide, uploadEventPicture } from "../../actions";
 import styles from "./edit.module.css";
-import { tryIt } from "./try";
+import { tryIt, useWrite } from "./try";
 
 // Pictures (EditEvent.dc.html): the 4:3 first, as drawn, then the 3:4 poster. The API needs the poster to publish and takes
 // the 4:3 as optional (routes.ts missingOf, plan call 1), so the notes say that. Each goes at once, no Save; refused, the
@@ -32,7 +32,9 @@ function Tile({ host, id, which, src, locked }: { host: string; id: string; whic
   const input = useRef<HTMLInputElement>(null);
   const add = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState("");
-  const [busy, start] = useTransition();
+  const up = useWrite();
+  const rm = useWrite();
+  const busy = up.busy || rm.busy;
   const arm = useArm();
   const wide = which === "wide";
   const name = wide ? "Picture" : "Poster";
@@ -46,7 +48,7 @@ function Tile({ host, id, which, src, locked }: { host: string; id: string; whic
     if (problem) return;
     const form = new FormData();
     form.set("image", file);
-    start(async () => {
+    up.run(async () => {
       const r = await tryIt(() => uploadEventPicture(host, id, which, form), "Couldn't upload. Try again.");
       if (!r.ok) setError(r.message);
     });
@@ -56,14 +58,14 @@ function Tile({ host, id, which, src, locked }: { host: string; id: string; whic
     if (busy) return;
     setError("");
     if (!arm.click()) return;
-    start(async () => {
+    rm.run(async () => {
       const r = await tryIt(() => removeWide(host, id));
       if (r.ok) add.current?.focus();
       else setError(r.message);
     });
   };
 
-  const word = busy ? "Uploading…" : src ? "Change" : wide ? "Add picture" : "Add poster";
+  const word = up.busy ? "Uploading…" : src ? "Change" : wide ? "Add picture" : "Add poster";
   return (
     <div className={styles.tile}>
       {src ? (
@@ -90,7 +92,7 @@ function Tile({ host, id, which, src, locked }: { host: string; id: string; whic
           </button>
           {wide && src && (
             <button type="button" aria-label={arm.armed ? undefined : "Remove picture"} aria-disabled={busy} className={`${home.btn} ${t.go} ${styles.off}`} onClick={remove}>
-              {arm.armed ? "Remove? Click again" : "Remove"}
+              {rm.busy ? "Removing…" : arm.armed ? "Remove? Click again" : "Remove"}
             </button>
           )}
         </span>

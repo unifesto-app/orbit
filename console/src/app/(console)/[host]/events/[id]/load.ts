@@ -5,7 +5,8 @@ import { call } from "../../../../../api";
 import { isUuid } from "../../../../../home";
 
 // The event, once a request: the layout and the tab's page share the call (WEB17). GET /events/:id answers its host's
-// Admins only, so it is the gate: a 404 is no Admin seat (null); an event under another host's id is Page not found.
+// Admins and, since API1, the event's lead, so it is the gate: a 404 is neither (null); an event under another host's id
+// is Page not found. Who may edit it is the caller's (eventAdmin on me()).
 // Any other failure comes back as is, for "This didn't load".
 export const eventOf = cache(async (host: string, id: string) => {
   if (!isUuid(host) || !isUuid(id)) notFound();

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { me } from "../../../../../api";
 import { statusWord, TABS, tabHref } from "../../../../../event";
+import { eventAdmin } from "../../../../../nav";
 import ui from "../../../../ui.module.css";
 import home from "../../home.module.css";
 import t from "../../today.module.css";
@@ -30,7 +32,7 @@ export default function EventLayout({ children, params }: LayoutProps<"/[host]/e
 
 async function Head({ params }: Pick<LayoutProps<"/[host]/events/[id]">, "params">) {
   const { host, id } = await params;
-  const { got: r, now } = await withNow(eventOf(host, id));
+  const [{ got: r, now }, m] = await Promise.all([withNow(eventOf(host, id)), me()]);
   if (!r) return null;
   const back = (
     <Link href={`/${host}/events`} aria-label="Back to Events" className={`${home.btn} ${t.round}`}>
@@ -49,6 +51,9 @@ async function Head({ params }: Pick<LayoutProps<"/[host]/events/[id]">, "params
       </>
     );
   const e = r.data;
+  // Edit is its host's Admins' (an Event lead reads the event too since API1, but doesn't edit it here).
+  const team = m.ok ? m.data.teams.find((x) => x.hostId === host) : undefined;
+  const admin = !!team && eventAdmin(team);
   const word = statusWord(e, now);
   return (
     <>
@@ -71,7 +76,7 @@ async function Head({ params }: Pick<LayoutProps<"/[host]/events/[id]">, "params
             </svg>
           </a>
         )}
-        {e.status !== "cancelled" && (
+        {e.status !== "cancelled" && admin && (
           <Link href={`/${host}/events/${id}/edit`} className={`${home.btn} ${home.glass} ${t.go}`}>
             Edit event
           </Link>

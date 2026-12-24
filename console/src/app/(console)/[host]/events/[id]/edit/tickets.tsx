@@ -1,7 +1,7 @@
 "use client";
 
 import type { TicketType } from "@orbit/contract";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { MAX_TICKETS, ticketRow } from "../../../../../../edit";
 import { ticketBody, type TicketDraft, ticketDraft } from "../../../../../../event";
 import { Figs } from "../../../figs";
@@ -11,7 +11,7 @@ import { useArm } from "../../../venue/arm";
 import { addTicket, removeTicket, saveTicket } from "../actions";
 import ev from "../event.module.css";
 import styles from "./edit.module.css";
-import { tryIt } from "./try";
+import { tryIt, useWrite } from "./try";
 
 // Tickets (EditEvent.dc.html): a row a type, "General · ₹199" over "60 tickets · up to 10 a booking", with Edit; Add a
 // ticket type opens the form under the rows. One form open at a time, each writing at once through WEB17's actions and
@@ -127,7 +127,7 @@ function TicketForm({
     setD(blank);
   }
   const [tried, setTried] = useState(false);
-  const [busy, start] = useTransition();
+  const { busy, run } = useWrite();
   const arm = useArm();
   const fid = useId();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -143,7 +143,7 @@ function TicketForm({
   const why = (changed || tried) && "why" in made ? made.why : null;
 
   const go = (act: () => ReturnType<typeof addTicket>, removed = false) =>
-    start(async () => {
+    run(async () => {
       const r = await tryIt(act);
       if (r.ok) onClose(removed);
       else onSaid(r.message);

@@ -2,8 +2,8 @@ import type { EventStats, HostCard, PublicSlots, TeamAct, TeamEvent, VenueAsk } 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  actsBody, askView, bodyOf, canCancel, cancelledEarnings, cancelledLine, cancelRows, checklist, copyWhen, detailsOf, editKeys, formOf, freeLine,
-  movedOnSold, pickable, placeHalf, publishedLine, reasonOk, saveProblem, ticketRow, unitsLine, venueMatch,
+  actsBody, askView, bodyOf, canCancel, cancelledEarnings, cancelledLine, cancelRows, changeOf, checklist, copyWhen, detailsOf, editKeys, formOf, freeLine,
+  moveStep, pickable, placeHalf, publishedLine, reasonOk, saveProblem, startsOf, ticketRow, unitsLine, venueMatch,
 } from "./edit.ts";
 import { paiseOf, ticketBody, ticketDraft } from "./event.ts";
 
@@ -82,6 +82,34 @@ test("bodyOf: only what changed", () => {
   assert.equal(ninety.minutes, 90);
   assert.deepEqual(bodyOf({ ...ninety, about: "Bring a guitar" }, ninety), { about: "Bring a guitar" });
   assert.deepEqual(bodyOf({ ...ninety, minutes: 120 }, ninety), { endsAt: iso("2026-12-27T20:00") });
+  // How long picked with no day: nothing to end, nothing sent.
+  const none = formOf(ev({ startsAt: null, endsAt: null }));
+  assert.deepEqual(bodyOf({ ...none, minutes: 120 }, none), {});
+});
+
+test("startsOf: a five-digit year or a broken box is no start, and Save says so", () => {
+  const was = formOf(ev());
+  assert.equal(startsOf({ day: "20261-12-27", time: "18:00" }), null);
+  assert.equal(startsOf({ day: "2026-12-27", time: "1800" }), null);
+  assert.equal(startsOf({ day: "2026-13-45", time: "18:00" }), null);
+  assert.equal(startsOf({ day: "2026-12-27", time: "18:00" }), "2026-12-27T18:00:00+05:30");
+  // bodyOf runs on every render: it mustn't throw.
+  assert.doesNotThrow(() => bodyOf({ ...was, day: "20261-12-27" }, was));
+  assert.equal(saveProblem({ ...was, day: "20261-12-27" }, was), "Pick a date between 2000 and 2100.");
+  assert.equal(saveProblem({ ...was, day: "2101-01-01" }, was), "Pick a date between 2000 and 2100.");
+});
+
+test("bodyOf: the place compared trimmed; the stored coordinates go while venue and address stay", () => {
+  const geo = { lat: 17.43, lng: 78.41, placeId: "ChIJ" };
+  const e = ev({ place: { ...ev().place!, ...geo } });
+  const was = formOf(e);
+  assert.deepEqual(bodyOf({ ...was, venue: "Blue Door Café ", city: " Hyderabad" }, was), {});
+  assert.deepEqual(bodyOf({ ...was, area: "Banjara Hills" }, was), {
+    place: { venue: "Blue Door Café", address: "Road 36", area: "Banjara Hills", city: "Hyderabad", ...geo },
+  });
+  // A new venue or address: typed by hand, no coordinates.
+  assert.deepEqual(bodyOf({ ...was, address: "Road 45" }, was), { place: { venue: "Blue Door Café", address: "Road 45", area: "Jubilee Hills", city: "Hyderabad" } });
+  assert.equal(saveProblem({ ...was, area: "Banjara Hills" }, was), null);
 });
 
 test("saveProblem: the form's own words", () => {
@@ -158,6 +186,15 @@ test("cancelRows: no fee row at fee 0, a free event, an older API, and figures t
   assert.deepEqual(odd.earnings!.map((l) => [l.label, l.value]), [["Your earnings from it", "−₹200"]]);
 });
 
+test("cancelRows: the fee's percentage only when the sale's fee is the plan's", () => {
+  // Sold on 5% + 0% (₹179.10 on ₹3,582), the plan now 3% + 2%: no percentage.
+  assert.equal(cancelRows(paid(), 18, "3+2").earnings![2].note, "From your earnings");
+  // A paise a ticket of rounding is still the plan's.
+  assert.equal(cancelRows(paid({ buyerFeesPaise: 17_928, backPaise: 376_128, earningsAfterPaise: -17_928 }), 18, "5+0").earnings![2].note, "5% · from your earnings");
+  assert.equal(cancelRows(paid({ buyerFeesPaise: 17_929, backPaise: 376_129, earningsAfterPaise: -17_929 }), 18, "5+0").earnings![2].note, "From your earnings");
+  assert.equal(cancelRows(paid(), 18, null).earnings![2].note, "From your earnings");
+});
+
 test("Cancel: a reason is needed; canCancel only on a published event not ended", () => {
   assert.equal(reasonOk(""), false);
   assert.equal(reasonOk("   "), false);
@@ -181,12 +218,37 @@ test("cancelledLine: with the figures kept from before; without them, the day an
   assert.equal(cancelledEarnings(undefined), null);
 });
 
-test("movedOnSold: day, time or place with tickets sold", () => {
-  assert.equal(movedOnSold({ startsAt: "x", endsAt: "y" }, 18), true);
-  assert.equal(movedOnSold({ endsAt: "y" }, 1), true);
-  assert.equal(movedOnSold({ place: null }, 3), true);
-  assert.equal(movedOnSold({ about: "New words" }, 18), false);
-  assert.equal(movedOnSold({ startsAt: "x" }, 0), false);
+test("changeOf: the API's rule (EVENT17) over the event and Save's body", () => {
+  const H = 3600_000;
+  const spot = { venue: "Hall", address: "1 Road", area: "Jubilee Hills", city: "Hyderabad", lat: null, lng: null, placeId: "p" };
+  const cur = ev({ status: "published", place: spot });
+  const by = (ms: number) => new Date(Date.parse(cur.startsAt!) + ms).toISOString();
+  assert.deepEqual(changeOf(cur, { startsAt: by(2 * H) }), { told: true, refund: false }); // exactly 2 hours: no
+  assert.deepEqual(changeOf(cur, { startsAt: by(-2 * H) }), { told: true, refund: false });
+  assert.deepEqual(changeOf(cur, { startsAt: by(2 * H + 60_000) }), { told: true, refund: true });
+  assert.deepEqual(changeOf(cur, { startsAt: by(-2 * H - 60_000) }), { told: true, refund: true });
+  assert.deepEqual(changeOf(cur, { startsAt: cur.startsAt!.replace("Z", "+00:00") }), { told: false, refund: false }); // the same instant
+  assert.deepEqual(changeOf(cur, { endsAt: by(6 * H) }), { told: true, refund: false }); // end only
+  const place = (o: object) => ({ place: { ...spot, ...o } });
+  assert.deepEqual(changeOf(cur, place({ city: "Bengaluru" })), { told: true, refund: true }); // same venue, another city
+  assert.deepEqual(changeOf(cur, place({ venue: "  hall ", placeId: undefined })), { told: true, refund: false }); // case and spaces
+  assert.deepEqual(changeOf(cur, place({ address: "1 Road, Jubilee Hills" })), { told: true, refund: false }); // address, same placeId
+  assert.deepEqual(changeOf(cur, place({ venue: "Other Hall", placeId: undefined })), { told: true, refund: true });
+  assert.deepEqual(changeOf(cur, { place: null }), { told: true, refund: true });
+  assert.deepEqual(changeOf(ev({ place: spot }), place({ city: "Bengaluru" })), { told: false, refund: false }); // a draft
+});
+
+test("moveStep: the step's words, with or without the count", () => {
+  const cur = ev({ status: "published" });
+  const far = { startsAt: iso("2026-12-28T18:00"), endsAt: iso("2026-12-28T21:00") };
+  const near = { startsAt: iso("2026-12-27T19:00"), endsAt: iso("2026-12-27T22:00") };
+  assert.equal(moveStep(cur, far, 18), "18 tickets are sold. Holders are told, and can take a full refund for 7 days; Orbit’s fee on those refunds comes from your earnings.");
+  assert.equal(moveStep(cur, near, 1), "1 ticket is sold. Holders are told.");
+  assert.equal(moveStep(cur, near, 0), null);
+  assert.equal(moveStep(cur, { about: "New words" }, 18), null);
+  // Stats that didn't load: taken as sold, the words without the count.
+  assert.equal(moveStep(cur, near, null), "Ticket holders are told.");
+  assert.equal(moveStep(ev(), far, null), null); // a draft has no holders
 });
 
 test("acts: shown is the loaded list, lowercase; pickable drops the own host and one already on", () => {
@@ -205,6 +267,7 @@ test("the venue: match, ask view, units and the free line", () => {
   const place = { id: "v1", slug: "k", name: "Kickoff Arena", kind: "venue", city: "Hyderabad", verified: true, logo: null, tile: "sports" as const, area: "Gachibowli", stations: "", banner: null, distanceKm: null };
   assert.equal(venueMatch([place], " kickoff arena ")?.id, "v1");
   assert.equal(venueMatch([place], ""), null);
+  assert.equal(venueMatch([place, { ...place, id: "v2" }], "Kickoff Arena"), null); // two of one name: neither
   assert.equal(askView(ev()), "form");
   for (const s of ["asked", "held", "declined"] as const) assert.equal(askView(ev({ venueAsk: ask({ status: s }) })), s);
   assert.equal(askView(ev({ venueAsk: ask({ status: "withdrawn" }) })), "form");

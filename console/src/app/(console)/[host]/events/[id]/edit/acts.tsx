@@ -2,7 +2,7 @@
 
 import { type HostCard, MAX_EVENT_ACTS, type TeamAct } from "@orbit/contract";
 import { unstable_rethrow } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { actName, actsBody, pickable } from "../../../../../../edit";
 import { Figs } from "../../../figs";
 import home from "../../../home.module.css";
@@ -10,16 +10,16 @@ import t from "../../../today.module.css";
 import { findHosts, setActs } from "../../actions";
 import ev from "../event.module.css";
 import styles from "./edit.module.css";
-import { tryIt } from "./try";
+import { tryIt, useWrite } from "./try";
 
 // With (EditEvent.dc.html; Event Partner's acts.ts): the acts in order, each with Remove; then Find a host on Orbit, its
-// results with Add. Each add or remove sends the whole list (PUT), `shown` the list as loaded. `locked`: started,
-// cancelled or ended: the rows alone. One write at a time.
+// results with Add. Each add or remove sends the whole list (PUT), `shown` the list as loaded. `locked`: started
+// (a draft too, as the API locks them), cancelled or ended: the rows alone. One write at a time.
 export function Acts({ host, id, ownHostId, acts, locked }: { host: string; id: string; ownHostId: string; acts: TeamAct[] | null; locked: boolean }) {
   const [q, setQ] = useState("");
   const [found, setFound] = useState<{ q: string; hosts: HostCard[] | null } | null>(null);
   const [said, setSaid] = useState<string | null>(null);
-  const [busy, start] = useTransition();
+  const { busy, run } = useWrite();
   const head = useRef<HTMLHeadingElement>(null);
   const added = useRef<string | null>(null); // the act just added: its row takes focus when it mounts
   const hid = useId();
@@ -50,9 +50,9 @@ export function Acts({ host, id, ownHostId, acts, locked }: { host: string; id: 
   const full = list.length >= MAX_EVENT_ACTS;
   const results = found && found.q === text && text.length >= 2 ? found.hosts : undefined;
   const send = (next: { hostId: string }[], after: () => void) => {
-    if (busy || !acts) return;
+    if (busy || !acts) return false;
     setSaid(null);
-    start(async () => {
+    return run(async () => {
       const r = await tryIt(() => setActs(host, id, actsBody(acts, next)));
       if (r.ok) after();
       else {
@@ -64,8 +64,9 @@ export function Acts({ host, id, ownHostId, acts, locked }: { host: string; id: 
   // The new row takes focus when it mounts with the re-read list; marked before the write, cleared if refused.
   const add = (h: HostCard) => {
     if (busy || !acts) return;
+    const was = added.current;
     added.current = h.id.toLowerCase();
-    send([...list, { hostId: h.id }], () => {});
+    if (!send([...list, { hostId: h.id }], () => {})) added.current = was;
   };
   const remove = (i: number) => send(list.filter((_, k) => k !== i), () => head.current?.focus({ preventScroll: true }));
   const mount = (hostId: string) => (el: HTMLSpanElement | null) => {

@@ -127,7 +127,8 @@ export type MoneyRow = { label: string; note: string; value: string; dim: boolea
 const minus = (p: number) => `−${rupees(p)}`;
 /** "₹50", or "−₹50" below nothing (a cancel charge can take earnings there). */
 const signed = (p: number) => (p < 0 ? minus(-p) : rupees(p));
-/** This event's money: Ticket sales, Refunded, Orbit commission, Buyer fee you included and Cancel charge (each above ₹0
+/** This event's money: Ticket sales, Refunded, Orbit commission, Buyer fee you included and the fee on cancel or
+ * date-change refunds (EVENT17: a moved date or place charges it on a live event too) (each above ₹0
  * only), then Earned, which they add up to. The ticket count goes once anything was refunded: the sales still hold those. */
 export function moneyRows(m: HostEventMoney | undefined, plan: FeePlan, tickets: number) {
   const x = m ?? { salesPaise: 0, refundedPaise: 0, commissionPaise: 0, includedPaise: 0, earningsPaise: 0, chargePaise: 0 };
@@ -138,7 +139,7 @@ export function moneyRows(m: HostEventMoney | undefined, plan: FeePlan, tickets:
     { label: "Orbit commission", note: planLabel(plan), value: minus(x.commissionPaise), dim: !x.commissionPaise },
   ];
   if (x.includedPaise > 0) rows.push({ label: "Buyer fee you included", note: "", value: minus(x.includedPaise), dim: false });
-  if (charge > 0) rows.push({ label: "Cancel charge", note: "", value: minus(charge), dim: false });
+  if (charge > 0) rows.push({ label: "Fee on cancel or date-change refunds", note: "", value: minus(charge), dim: false });
   return { rows, earned: signed(x.earningsPaise) };
 }
 

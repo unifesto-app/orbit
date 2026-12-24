@@ -2,7 +2,7 @@
 
 import { type EventStats, type FeePlan, type HostEventMoney, indiaDay, type TeamEvent } from "@orbit/contract";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { type Before, cancelledEarnings, cancelledLine, cancelRows, type Line, reasonOk } from "../../../../../../edit";
 import { Figs } from "../../../figs";
 import home from "../../../home.module.css";
@@ -10,28 +10,38 @@ import t from "../../../today.module.css";
 import { cancelEvent } from "../../actions";
 import ev from "../event.module.css";
 import styles from "./edit.module.css";
-import { tryIt } from "./try";
+import { tryIt, useWrite } from "./try";
 
 const TOLD = "Every ticket holder is told, with your reason. This can’t be undone.";
 
 // Cancel event (EditEvent.dc.html at cancel, EditCancelFee, EditCancelledFee): a reason, then a confirm with the statement
 // from the stats read before it (buyers, then the host's earnings, B50), then the cancelled state. Its money line shows
 // only in the visit that cancelled (after it, the stats read 0); the earnings after it come from the Money read. One write
-// at a time: Keep does nothing while it goes.
+// at a time: Keep does nothing while it goes. The cancel sends the amounts the confirm showed (API27): 409 changed brings
+// the stats as they are now, the confirm redraws with them and the API's line, and the host confirms again. A refusal is
+// held by EditForm (`said`), so one that ends the Cancel section (ended, notNow) still shows.
 export function Cancel({
-  host, e, stats, plan, money, now, onDone,
-}: { host: string; e: TeamEvent; stats: EventStats | null; plan: FeePlan | null; money: HostEventMoney | undefined; now: number; onDone: (b: Before) => void }) {
+  host, e, stats, plan, money, now, onDone, said, setSaid,
+}: {
+  host: string; e: TeamEvent; stats: EventStats | null; plan: FeePlan | null; money: HostEventMoney | undefined; now: number; onDone: (b: Before) => void;
+  said: string | null; setSaid: (s: string | null) => void;
+}) {
   const [step, setStep] = useState<"start" | "confirm">("start");
   const [reason, setReason] = useState("");
   const [before, setBefore] = useState<Before | null>(null);
-  const [said, setSaid] = useState<string | null>(null);
-  const [busy, start] = useTransition();
+  const [fresh, setFresh] = useState<EventStats | null>(null); // the stats a 409 changed brought: shown and sent from then on
+  const { busy, run } = useWrite();
   const hid = useId();
   const fid = useId();
   const ask = useRef<HTMLParagraphElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const done = useRef<HTMLDivElement>(null);
   const back = useRef(false);
+  const saidRef = useRef<HTMLParagraphElement>(null);
+  const [changed, setChanged] = useState(0); // a 409 changed: focus goes to the API's line
+  useEffect(() => {
+    if (changed) saidRef.current?.focus();
+  }, [changed]);
   useEffect(() => {
     if (step === "confirm") ask.current?.focus();
     else if (back.current) opener.current?.focus();
@@ -42,7 +52,8 @@ export function Cancel({
     if (cancelled && before) done.current?.focus();
   }, [cancelled, before]);
 
-  const sold = stats ? stats.types.reduce((n, x) => n + x.sold, 0) : 0;
+  const shown = fresh ?? stats;
+  const sold = shown ? shown.types.reduce((n, x) => n + x.sold, 0) : 0;
   const head = (
     <h2 id={hid} className={home.h2}>
       Cancel event
@@ -79,7 +90,7 @@ export function Cancel({
               <span className={styles.rowText}>
                 <span>Your earnings from it</span>
                 {earned.owes && (
-                  <Link href={`/${host}/money`} className={home.small}>
+                  <Link href={`/${host}/money`} className={`${home.small} ${styles.link}`}>
                     Taken from your next payouts · see Money
                   </Link>
                 )}
@@ -90,7 +101,7 @@ export function Cancel({
             </div>
           )}
         </div>
-        {said && (
+        {said && !before && (
           <p role="alert" className={styles.warn}>
             <Figs text={said} />
           </p>
@@ -99,7 +110,7 @@ export function Cancel({
     );
   }
 
-  if (!stats)
+  if (!shown)
     return (
       <section className={`${styles.section} ${styles.tight}`} aria-labelledby={hid}>
         {head}
@@ -109,18 +120,28 @@ export function Cancel({
       </section>
     );
 
-  const rows = cancelRows(stats.paid, sold, plan);
+  const { paid } = shown;
+  const rows = cancelRows(paid, sold, plan);
   const ok = reasonOk(reason) && !busy;
   const go = () => {
     if (busy) return;
-    const b = { sold, tickets: stats.paid.tickets, backPaise: stats.paid.backPaise };
-    start(async () => {
+    const b = { sold, tickets: paid.tickets, backPaise: paid.backPaise };
+    run(async () => {
       setSaid(null);
-      const r = await tryIt(() => cancelEvent(host, e.id, reason));
+      const r = await tryIt(
+        () => cancelEvent(host, e.id, reason, { backPaise: paid.backPaise, chargePaise: paid.chargePaise }),
+        "Couldn't reach Orbit. Reload to see if it went through.",
+      );
       if (r.ok) {
         setBefore(b);
         onDone(b);
-      } else setSaid(r.message);
+        return;
+      }
+      setSaid(r.message);
+      if ("stats" in r && r.stats) {
+        setFresh(r.stats);
+        setChanged((n) => n + 1);
+      }
     });
   };
   const row = (l: Line, key: string, gap = false) => (
@@ -129,7 +150,7 @@ export function Cancel({
         <span>{l.label}</span>
         {l.note &&
           (l.owes ? (
-            <Link href={`/${host}/money`} className={home.small}>
+            <Link href={`/${host}/money`} className={`${home.small} ${styles.link}`}>
               {l.note}
             </Link>
           ) : (
@@ -203,7 +224,7 @@ export function Cancel({
         </>
       )}
       {said && (
-        <p role="alert" className={styles.warn}>
+        <p ref={saidRef} tabIndex={-1} role="alert" className={`${styles.warn} ${styles.focus}`}>
           <Figs text={said} />
         </p>
       )}

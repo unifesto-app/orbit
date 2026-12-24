@@ -2,7 +2,7 @@
 
 import { type PlaceCard, type PublicSlots, type TeamEvent, toBox } from "@orbit/contract";
 import { unstable_rethrow } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { askView, atLine, freeLine, unitsLine, unitsOf, venueMatch } from "../../../../../../edit";
 import { whenLine } from "../../../../../../event";
 import { initials } from "../../../../../../nav";
@@ -12,7 +12,7 @@ import t from "../../../today.module.css";
 import { askVenue, venueUnits, withdrawAsk } from "../../actions";
 import ev from "../event.module.css";
 import styles from "./edit.module.css";
-import { tryIt } from "./try";
+import { tryIt, useWrite } from "./try";
 
 const NO_TIME = "Pick the day and hours first: they're what the venue holds."; // the API's 409 noTime
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -59,10 +59,12 @@ export function Venue({ host, e, typed, dirty, places, now }: { host: string; e:
   const [again, setAgain] = useState(false); // Ask again, after a no
   const [sure, setSure] = useState(false); // Withdraw's confirm
   const [said, setSaid] = useState<string | null>(null);
-  const [busy, start] = useTransition();
+  const { busy, run } = useWrite();
   const stateRef = useRef<HTMLDivElement>(null);
   const formHead = useRef<HTMLSpanElement>(null);
   const sureRef = useRef<HTMLSpanElement>(null);
+  const withdrawRef = useRef<HTMLButtonElement>(null);
+  const kept = useRef(false); // Keep it: focus goes back to Withdraw
   const moved = useRef<"asked" | "withdrawn" | null>(null);
   // After an ask the form gives way to Waiting; after a withdraw Waiting gives way to the form: focus follows.
   useEffect(() => {
@@ -72,6 +74,8 @@ export function Venue({ host, e, typed, dirty, places, now }: { host: string; e:
   }, [view]);
   useEffect(() => {
     if (sure) sureRef.current?.focus();
+    else if (kept.current) withdrawRef.current?.focus();
+    kept.current = false;
   }, [sure]);
 
   if (!match || (!draft && view !== "held")) return null;
@@ -113,7 +117,16 @@ export function Venue({ host, e, typed, dirty, places, now }: { host: string; e:
               <span ref={sureRef} tabIndex={-1} className={styles.focus}>
                 Withdraw the ask?
               </span>
-              <button type="button" aria-disabled={busy} className={`${home.btn} ${t.go} ${styles.off}`} onClick={() => !busy && setSure(false)}>
+              <button
+                type="button"
+                aria-disabled={busy}
+                className={`${home.btn} ${t.go} ${styles.off}`}
+                onClick={() => {
+                  if (busy) return;
+                  kept.current = true;
+                  setSure(false);
+                }}
+              >
                 Keep it
               </button>
               <button
@@ -122,7 +135,7 @@ export function Venue({ host, e, typed, dirty, places, now }: { host: string; e:
                 className={`${home.btn} ${t.go} ${styles.off}`}
                 onClick={() =>
                   !busy &&
-                  start(async () => {
+                  run(async () => {
                     setSaid(null);
                     const r = await tryIt(() => withdrawAsk(host, e.id));
                     setSure(false);
@@ -135,7 +148,7 @@ export function Venue({ host, e, typed, dirty, places, now }: { host: string; e:
               </button>
             </span>
           ) : (
-            <button type="button" className={`${home.btn} ${t.go} ${t.start}`} onClick={() => setSure(true)}>
+            <button ref={withdrawRef} type="button" className={`${home.btn} ${t.go} ${t.start}`} onClick={() => setSure(true)}>
               Withdraw
             </button>
           )}
@@ -153,7 +166,7 @@ export function Venue({ host, e, typed, dirty, places, now }: { host: string; e:
             <span aria-hidden="true" className={styles.dot} data-s="published" />
             <span className={styles.rowText}>
               <span className={styles.askHead}>
-                {ask.venueName} is holding {unitsLine(ask.units, all)}
+                <Figs text={`${ask.venueName} is holding ${unitsLine(ask.units, all)}`} />
               </span>
               <span className={styles.line}>
                 <Figs text={`${whenLine(ask)}${ask.answeredAt ? ` · yes ${atLine(ask.answeredAt, now)}` : ""}`} />
@@ -195,6 +208,7 @@ export function Venue({ host, e, typed, dirty, places, now }: { host: string; e:
       {head}
       {alert}
       <AskForm
+        key={match.id}
         host={host}
         e={e}
         venue={match}
@@ -220,7 +234,7 @@ function AskForm({
   const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [said, setSaid] = useState<string | null>(null);
-  const [busy, start] = useTransition();
+  const { busy, run } = useWrite();
   const fid = useId();
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -238,7 +252,7 @@ function AskForm({
   };
   const go = () => {
     if (!ok) return;
-    start(async () => {
+    run(async () => {
       setSaid(null);
       const r = await tryIt(() => askVenue(host, e.id, { venueHostId: venue.id, unitIds: picked, ...(note.trim() ? { note: note.trim() } : {}) }));
       if (r.ok) onAsked();

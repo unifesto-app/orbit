@@ -1,6 +1,6 @@
 "use server";
 
-import { AskVenue, CancelEvent, EditEvent, type HostCard, NewEvent, type PublicSlots, SetEventActs, type TeamAct, type TeamEvent } from "@orbit/contract";
+import { AskVenue, CancelEvent, EditEvent, type EventStats, type HostCard, NewEvent, type PublicSlots, SetEventActs, type TeamAct, type TeamEvent } from "@orbit/contract";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { call } from "../../../../api";
@@ -121,10 +121,16 @@ export async function publishEvent(host: unknown, id: unknown): Promise<Said & {
   return Array.isArray(missing) ? { ...said, missing: missing.filter((m): m is string => typeof m === "string") } : said;
 }
 
-// Every booking cancelled, every paid ticket back in full, every holder told the reason.
-export async function cancelEvent(host: unknown, id: unknown, reason: unknown): Promise<Said> {
-  const b = CancelEvent.safeParse({ reason: typeof reason === "string" ? reason.trim() : reason });
+// Every booking cancelled, every paid ticket back in full, every holder told the reason. `saw`: the amounts the confirm
+// showed (stats paid.backPaise, chargePaise; API27). 409 changed: a sale or refund landed since, nothing was cancelled;
+// the stats as they are now come back, for the confirm to redraw.
+export async function cancelEvent(host: unknown, id: unknown, reason: unknown, saw: unknown): Promise<Said & { stats?: EventStats }> {
+  const s = saw && typeof saw === "object" ? (saw as Record<string, unknown>) : {};
+  const b = CancelEvent.safeParse({ reason: typeof reason === "string" ? reason.trim() : reason, backPaise: s.backPaise, chargePaise: s.chargePaise });
   if (!isUuid(host) || !isUuid(id)) return { ok: false, message: FAIL };
   if (!b.success) return { ok: false, message: "Say why, in 500 characters at most." };
-  return answer(host, id, await call("POST", `/events/${id}/cancel`, b.data));
+  const said = answer(host, id, await call("POST", `/events/${id}/cancel`, b.data));
+  if (said.ok || said.error !== "changed") return said;
+  const now = await call<EventStats>("GET", `/events/${id}/stats`);
+  return now.ok ? { ...said, stats: now.data } : said;
 }

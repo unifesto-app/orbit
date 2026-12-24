@@ -152,7 +152,7 @@ test("moneyRows add up to Earned, with a cancel charge and an included fee", () 
     salesPaise: 100_000, refundedPaise: 20_000, commissionPaise: 5_000, includedPaise: 2_000, chargePaise: 80_000, earningsPaise: -7_000,
   } as HostEventMoney;
   const { rows, earned } = moneyRows(m, "5+0", 4);
-  assert.deepEqual(rows.map((r) => r.label), ["Ticket sales", "Refunded", "Orbit commission", "Buyer fee you included", "Cancel charge"]);
+  assert.deepEqual(rows.map((r) => r.label), ["Ticket sales", "Refunded", "Orbit commission", "Buyer fee you included", "Fee on cancel or date-change refunds"]);
   const paise = (v: string) => (v.startsWith("−") ? -1 : 1) * Math.round(Number(v.replace(/[−₹,]/g, "")) * 100);
   assert.equal(rows.reduce((n, r) => n + paise(r.value), 0), m.earningsPaise);
   assert.equal(earned, "−₹70");
