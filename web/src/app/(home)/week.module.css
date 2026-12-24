@@ -381,7 +381,12 @@
   }
 
   .kinds {
-    padding-top: 80px;
+    padding-top: 56px;
+  }
+
+  /* the ⏸ row sits inside the next section's top space, not on top of it */
+  .kinds .pause {
+    margin-block: 8px -36px;
   }
 
   .line {

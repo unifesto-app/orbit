@@ -1,5 +1,6 @@
 /* The live hero (canvas F3dQbseEkRHVtvG9snqNuW, board at 1440 × 860, 17 Dec 2026), at rest. Tokens where they exist;
-   the board's own shades (the bezel, the frost) are raw. One breakpoint, 768. */
+   the board's own shades (the bezel, the frost) are raw. One breakpoint, 768, and
+   one turn: an upright window lays the hero out as phones do. */
 
 /* The hero fills the window, so it ends at the window's bottom edge in every browser (860 is the board's height and
    the fallback); never under 560 */
@@ -156,11 +157,6 @@
   pointer-events: auto;
 }
 
-/* The device: the body (bezel and screen) and, on phones, the hinge */
-.device {
-  position: relative;
-}
-
 /* An open iPhone Duo: thin bezel, a phone's round corners */
 .body {
   position: relative;
@@ -171,21 +167,6 @@
     inset 0 0 0 1px rgb(var(--orbit-stone-rgb) / 0.22),
     inset 0 0 0 3px #1b1730,
     0 40px 80px rgba(9, 8, 17, 0.6);
-}
-
-/* The hinge: phones only (the shut Duo's spine) */
-.hinge {
-  display: none;
-}
-
-/* a metal spine as thick as the fold (--t, set where it shows), behind the body */
-.hinge {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: var(--t);
-  border-radius: var(--r);
-  background: linear-gradient(90deg, #15131d, #3b3652 40%, #2a2639 60%, #121018);
 }
 
 .duo h1 {
@@ -343,12 +324,45 @@
   color: var(--orbit-text-2);
 }
 
-/* Phones: the same hero, scaled down; the links go into the menu */
-@media (width < 768px) {
-  .hero {
-    height: 560px;
+/* Upright windows and every phone (owner, 24 Dec 2026): the line sits under the header and the device takes all the
+   height left, so no empty sky opens above them; its foot hangs 56 below the hero's edge, cut off there */
+@media (width < 768px), (orientation: portrait) {
+  .duo {
+    top: calc(84px + clamp(12px, 5svh, 64px));
+    bottom: -56px;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(24px, 4svh, 44px);
+    width: min(900px, calc(100% - 40px));
+    transform: translateX(-50%);
   }
 
+  .duo h1 {
+    position: static;
+    font-size: clamp(36px, 11vw, 64px);
+    text-wrap: balance;
+  }
+
+  .body {
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* the search near the foot of what shows, clear of the faces */
+  .screen {
+    align-items: flex-end;
+    height: 100%;
+    aspect-ratio: auto;
+    padding-bottom: 104px;
+  }
+
+  .search {
+    top: 0;
+  }
+}
+
+/* Phones: the same hero, scaled down; the links go into the menu */
+@media (width < 768px) {
   .head {
     gap: 16px;
     padding: 14px 20px;
@@ -393,40 +407,14 @@
     display: contents;
   }
 
-  /* The Duo folded shut (owner, 23 Dec 2026): a phone on the phone, the hinge down its
-     left side and its frame a little wider there; still hanging 30% below the hero's foot, cut off there */
-  .duo {
-    width: min(66%, 264px);
-  }
-
-  /* the fold's thickness, 0.056 of a shut Duo's width */
-  .device {
-    --t: calc(min(66vw, 264px) * 0.056);
-    --r: calc(var(--t) / 2);
-  }
-
-  .hinge {
-    display: block;
-    left: calc(-1 * var(--r));
-  }
-
   .body {
-    padding: 6px 6px 6px 10px;
-    border-radius: var(--r) 34px 34px var(--r);
-  }
-
-  /* the line keeps the window's width, not the shut Duo's */
-  .duo h1 {
-    left: calc(50% - 50vw);
-    right: calc(50% - 50vw);
-    bottom: calc(100% + 24px);
-    padding: 0 20px;
-    text-wrap: balance;
+    padding: 6px;
+    border-radius: 36px;
   }
 
   .screen {
-    aspect-ratio: 2 / 3;
-    border-radius: 28px;
+    padding-bottom: 88px;
+    border-radius: 30px;
   }
 
   .label {
@@ -449,7 +437,6 @@
   }
 
   .search {
-    top: 24px;
     gap: 10px;
     width: 88%;
     height: 52px;

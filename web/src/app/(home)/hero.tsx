@@ -13,8 +13,9 @@ import { Menu } from "./menu";
 
 // The live hero (canvas F3dQbseEkRHVtvG9snqNuW, 17 Dec 2026), at rest: the HITEC sky, Home's own header (the shared one
 // steps aside on /, layout.tsx), the line, and an open iPhone Duo whose screen shows Orbit's categories one by one
-// under a search; on phones the Duo folded shut (owner, 23 Dec 2026). The sky is a static import (hashed, long cache),
-// not next/image, with a centred crop for phones; likely the LCP, so eager and high priority.
+// under a search; upright windows and phones give it all the height under the line (owner, 24 Dec 2026). The sky is a
+// static import (hashed, long cache), not next/image, with a centred crop for phones; likely the LCP, so eager and high
+// priority.
 export function Hero() {
   return (
     <div className={s.hero}>
@@ -59,23 +60,20 @@ export function Hero() {
       <div className={s.stage}>
         <div className={s.duo}>
           <h1>there’s more to life beyond the usual</h1>
-          <div className={s.device}>
-            <div className={s.hinge} />
-            <div className={s.body}>
-              <Screen>
-                <form action="/explore" role="search" className={s.search}>
-                  {/* The icon is part of the label, so a tap on it focuses the field too. */}
-                  <label htmlFor="hero-q">
-                    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                      <circle cx="11" cy="11" r="7" />
-                      <path d="m20 20-3.5-3.5" />
-                    </svg>
-                    <span className="sr-only">Search Orbit</span>
-                  </label>
-                  <input id="hero-q" type="search" name="q" maxLength={MAX_QUERY} placeholder="Search what’s on" />
-                </form>
-              </Screen>
-            </div>
+          <div className={s.body}>
+            <Screen>
+              <form action="/explore" role="search" className={s.search}>
+                {/* The icon is part of the label, so a tap on it focuses the field too. */}
+                <label htmlFor="hero-q">
+                  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m20 20-3.5-3.5" />
+                  </svg>
+                  <span className="sr-only">Search Orbit</span>
+                </label>
+                <input id="hero-q" type="search" name="q" maxLength={MAX_QUERY} placeholder="Search what’s on" />
+              </form>
+            </Screen>
           </div>
         </div>
       </div>
