@@ -145,6 +145,11 @@ export async function refreshMe() {
   if (r.ok && current && current.me.id === r.data.id) set({ me: r.data });
 }
 
+// A host this account just left, gone from the kept account at once (a GET /me that fails after can't bring it back).
+export function dropHost(hostId: string) {
+  if (current) set({ me: { ...current.me, teams: current.me.teams.filter((t) => t.hostId !== hostId) } });
+}
+
 export function signOut() {
   if (current) api.signOut();
   set(null);
