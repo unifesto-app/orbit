@@ -104,6 +104,8 @@ export const BUILT: ReadonlySet<string> = new Set([
   '/money/payments', // HQ40a
   '/money/payments/[id]',
   '/money/bookings',
+  '/money/refunds', // HQ40b
+  '/money/payouts',
   '/tickets', // HQ41a
   '/tickets/activity', // HQ41a
   '/money/payout-accounts', // HQ40c

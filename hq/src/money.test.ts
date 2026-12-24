@@ -17,6 +17,7 @@ import {
   bookingTap,
   REFUND_MS,
   refundHold,
+  releases,
   refundLine,
   RECHECK_LINE,
   shownBooking,
@@ -199,6 +200,16 @@ test('after a refund answer: a lost one (no answer, a server error) holds Refund
   for (const status of [0, 500, 502, 504]) assert.equal(refundHold(status), true, String(status));
   for (const status of [201, 400, 401, 403, 404, 409, 429]) assert.equal(refundHold(status), false, String(status)); // read again, not held
   assert.equal(REFUND_MS, 45_000);
+});
+
+test('a hold after a lost answer ends only on a good read started after it, and only the newest', () => {
+  const holdFrom = 3; // reads started when the answer was lost: 2
+  assert.equal(releases(3, holdFrom, 3, true), true);
+  assert.equal(releases(4, holdFrom, 4, true), true);
+  assert.equal(releases(2, holdFrom, 2, true), false); // started before the answer
+  assert.equal(releases(3, holdFrom, 4, true), false); // a newer read is on its way
+  assert.equal(releases(3, holdFrom, 3, false), false); // failed
+  assert.equal(releases(5, Infinity, 5, true), false); // nothing held
 });
 
 test('the refund write is Galaxy’s body, the id escaped', () => {
