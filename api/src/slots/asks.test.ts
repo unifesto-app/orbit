@@ -404,7 +404,7 @@ test("a published event keeps its hold; a finished ask stays; no body is no reas
     const r = await release(a.id);
     assert.equal(r.status, 409);
     assert.equal(r.body.error, "published");
-    assert.equal(r.body.message, "This event is on sale with your yes, so the hold stays. Ask Orbit if it has to change.");
+    assert.equal(r.body.message, "This event is live, so the hold stays. Ask Orbit to change it.");
     assert.equal(await status(a.id), "held");
     assert.equal((await w.blocks(a.id)).length, 1);
     assert.equal(told(a.id), 0);
@@ -436,6 +436,55 @@ test("a published event keeps its hold; a finished ask stays; no body is no reas
     assert.equal(await status(d.id), "asked");
     assert.equal((await release(a.id)).body.error, "over");
     assert.equal(await status(a.id), "held");
+  } finally {
+    await t.close();
+  }
+});
+
+test("broken bodies and long reasons are refused; a draft's hold is over at its end, not a millisecond before", async () => {
+  const w = await world();
+  const { t } = w;
+  const raw = (askId: string, what: string, body: string) =>
+    t.app.request(`/venues/${w.V}/events/${askId}/${what}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.7", authorization: `Bearer ${w.venueAdmin.access}` },
+      body,
+    });
+  const go = (askId: string, what: string, body?: unknown) => w.as(w.venueAdmin)("POST", `/venues/${w.V}/events/${askId}/${what}`, body);
+  try {
+    const id = await w.event();
+    const a = (await w.ask(id, [`${w.football}:1`])).body.venueAsk;
+    const id2 = await w.event("Run Club 2");
+    const b = (await w.ask(id2, [`${w.football}:2`])).body.venueAsk;
+    for (const what of ["decline", "release"]) {
+      const r = await raw(a.id, what, "{reason:");
+      assert.equal(r.status, 400, what);
+      assert.equal(((await r.json()) as { error: string }).error, "invalid");
+      assert.equal((await go(a.id, what, { reason: "x".repeat(301) })).status, 400, what);
+    }
+    assert.equal((await w.answer(a.id, true)).status, 200);
+    assert.equal((await w.answer(b.id, true)).status, 200);
+
+    // A millisecond before the end both still answer; at the end a draft's hold is over.
+    t.tick(w.end - t.now() - 1);
+    assert.equal((await go(a.id, "release")).status, 200);
+    t.tick(1);
+    const late = await go(b.id, "release");
+    assert.deepEqual([late.status, late.body.error], [409, "over"]);
+    assert.equal((await w.blocks(b.id)).length, 1);
+  } finally {
+    await t.close();
+  }
+});
+
+test("an open ask can be declined a millisecond before its end", async () => {
+  const w = await world();
+  const { t } = w;
+  try {
+    const id = await w.event();
+    const a = (await w.ask(id)).body.venueAsk;
+    t.tick(w.end - t.now() - 1);
+    assert.equal((await w.answer(a.id, false)).status, 200);
   } finally {
     await t.close();
   }

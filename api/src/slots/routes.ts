@@ -828,7 +828,7 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       const a = await lockAsk(tx, host.id, askId, "held");
       if ("no" in a) return a;
       if (a.endsAt.getTime() <= now()) return OVER;
-      if (ev!.status === "published") return no(409, "published", "This event is on sale with your yes, so the hold stays. Ask Orbit if it has to change.");
+      if (ev!.status === "published") return no(409, "published", "This event is live, so the hold stays. Ask Orbit to change it.");
       await liftBlocks(tx, a.id, at());
       const e = await eventOf(tx, a.eventId);
       const [row] = await tx
