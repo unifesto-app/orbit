@@ -19,6 +19,7 @@ import {
   planMeaning,
   PLANS,
   planTag,
+  setFromRead,
   swapped,
   verdicts,
   withSet,
@@ -138,6 +139,13 @@ test('fees: a plan set here holds over rows read before it, and a row read after
   assert.deepEqual(withSet(kept, set2), { ...kept, plan: '5+0', feeIncluded: true });
   // Path B: I save 5+0 (2), a colleague puts 3+2 back, a pull (5) reads 3+2: the truth, though it equals the old row.
   assert.deepEqual(withSet(row('3+2', false, 5), set), row('3+2', false, 5));
+  // L2: save 5+0 (2), a search reads 3+2 put back by a colleague (6): the kept row (1) shows 3+2, not my old save.
+  const after = setFromRead(set, [row('3+2', false, 6)], 6);
+  assert.deepEqual(after[ID], { at: 6, to: { plan: '3+2', feeIncluded: false } });
+  assert.deepEqual(withSet(kept, after), kept);
+  // A read that began before the save, or has none of its rows, leaves the set as it is.
+  assert.equal(setFromRead(set, [row('3+2', false, 1)], 1), set);
+  assert.equal(setFromRead(set, [{ ...row('3+2', false, 6), id: 'other' }], 6), set);
   // Change plan is ready only once something differs from what's shown.
   assert.equal(planChanged(shown, { plan: '5+0', feeIncluded: false }), false);
   assert.equal(planChanged(shown, { plan: '3+2', feeIncluded: false }), true);
