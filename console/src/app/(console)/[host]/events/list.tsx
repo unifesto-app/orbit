@@ -128,7 +128,7 @@ function EventLine({ host, row, tab, answer, onAnswer }: { host: string; row: Ro
   };
   return (
     <>
-      <Link href={`/events/${row.id}`} className={`${styles.cell} ${styles.event}`}>
+      <Link href={`/${host}/events/${row.id}`} className={`${styles.cell} ${styles.event}`}>
         {row.picture ? (
           // eslint-disable-next-line @next/next/no-img-element -- the API's /media link, already sized; no image loader here
           <img src={row.picture} alt="" className={styles.pic} />

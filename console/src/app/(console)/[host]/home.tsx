@@ -50,7 +50,7 @@ export async function Home({ host }: { host: string }) {
             <h2 className={styles.h2}>{g.word}</h2>
             <div className={styles.cards}>
               {g.events.map((e) => (
-                <Tonight key={e.id} e={e} earningsPaise={earned.get(e.id) ?? 0} now={now} />
+                <Tonight key={e.id} host={host} e={e} earningsPaise={earned.get(e.id) ?? 0} now={now} />
               ))}
             </div>
           </section>
@@ -63,7 +63,7 @@ export async function Home({ host }: { host: string }) {
           <section className={styles.list}>
             <ComingHead host={host} />
             {coming.map((c) => (
-              <Link key={c.id} href={`/events/${c.id}`} className={styles.coming}>
+              <Link key={c.id} href={`/${host}/events/${c.id}`} className={styles.coming}>
                 <span className={styles.rowTitle}>{c.title}</span>
                 <span className={styles.small}>
                   <Figs text={c.line} />
@@ -97,7 +97,7 @@ export async function Home({ host }: { host: string }) {
 }
 
 // One event under Tonight: its picture, venue and crew come from its own reads, left out if those fail.
-async function Tonight({ e, earningsPaise, now }: { e: EventRow & { startsAt: string }; earningsPaise: number; now: number }) {
+async function Tonight({ host, e, earningsPaise, now }: { host: string; e: EventRow & { startsAt: string }; earningsPaise: number; now: number }) {
   const id = encodeURIComponent(e.id);
   const [full, team] = await Promise.all([call<TeamEvent>("GET", `/events/${id}`), call<EventTeam>("GET", `/events/${id}/team`)]);
   const pic = full.ok ? (full.data.wide ?? full.data.poster) : null;
@@ -138,7 +138,7 @@ async function Tonight({ e, earningsPaise, now }: { e: EventRow & { startsAt: st
         </p>
       </div>
       <div className={styles.acts}>
-        <Link href={`/events/${e.id}`} className={`${styles.glass} ${styles.tall}`}>
+        <Link href={`/${host}/events/${e.id}/messages`} className={`${styles.glass} ${styles.tall}`}>
           Announce
         </Link>
       </div>
