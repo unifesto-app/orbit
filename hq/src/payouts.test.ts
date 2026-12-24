@@ -18,6 +18,7 @@ import {
   earningsHead,
   lost,
   made,
+  mayHaveGone,
   newPayoutWrite,
   paidWrite,
   payLine,
@@ -191,10 +192,13 @@ test('Mark paid or Cancel refused as notOpen: done only when a fresh read shows 
     });
   // Paid by someone else (another UTR, or no lost try of this sheet's own): refused, with the UTR it has.
   assert.deepEqual(settleRefusal('paid', notOpen, true, paidMine, 'ICIC00001234'), { error: 'notOpen', message: 'This payout is already paid, UTR HDFC00008890. Your UTR wasn’t saved.' });
-  assert.equal(settleRefusal('paid', notOpen, false, paidMine, 'HDFC00008890')?.message, 'This payout is already paid, UTR HDFC00008890. Your UTR wasn’t saved.');
-  // The read failed or doesn't have it: the API's message.
-  assert.equal(settleRefusal('paid', notOpen, true, null, 'HDFC00008890')?.message, 'Only a requested payout can be marked paid. Your UTR wasn’t saved.');
-  assert.equal(settleRefusal('paid', notOpen, true, undefined, 'HDFC00008890')?.message, 'Only a requested payout can be marked paid. Your UTR wasn’t saved.');
+  // Paid with exactly the UTR typed is this transfer, whoever's try saved it (a UTR is on one payout only): done.
+  assert.equal(settleRefusal('paid', notOpen, false, paidMine, 'HDFC00008890'), null);
+  // The read failed or doesn't have it: after its own lost try it may be saved, so it says to check; else the API's message.
+  for (const now of [null, undefined])
+    assert.deepEqual(settleRefusal('paid', notOpen, true, now, 'HDFC00008890'), { error: 'notOpen', message: 'Couldn’t check this payout. Close this and pull down to see if it’s paid.' });
+  assert.equal(settleRefusal('paid', notOpen, false, null, 'HDFC00008890')?.message, 'Only a requested payout can be marked paid. Your UTR wasn’t saved.');
+  assert.equal(settleRefusal('cancel', { error: 'notOpen', message: 'Only a requested payout can be cancelled.' }, true, null, '')?.message, 'Only a requested payout can be cancelled.');
   // Cancel: done only after its own lost Cancel and a cancelled read; marked paid meanwhile is refused.
   const notOpenC = { error: 'notOpen', message: 'Only a requested payout can be cancelled.' };
   assert.equal(settleRefusal('cancel', notOpenC, true, payout({ status: 'cancelled' }), ''), null);
@@ -212,6 +216,13 @@ test('Approve or Decline refused as answered: done only after its own lost verdi
     assert.deepEqual(answerRefusal(answered, lostBefore, stillOpen), answered, `${lostBefore} ${stillOpen}`);
   const withHost = { error: 'withHost', message: 'The host answers this ask until 26 Dec, 7:00 pm.' };
   assert.equal(answerRefusal(withHost, true, false), withHost);
+});
+
+test('a lost answer may have gone through, unless it is paymentsOff, sent before anything is written', () => {
+  assert.equal(mayHaveGone({ status: 0, error: { error: 'offline' } }), true);
+  assert.equal(mayHaveGone({ status: 502, error: { error: 'server' } }), true);
+  assert.equal(mayHaveGone({ status: 503, error: { error: 'paymentsOff' } }), false);
+  assert.equal(mayHaveGone({ status: 409, error: { error: 'answered' } }), false);
 });
 
 test('Send again refused as notFailed: done only when its own lost try explains it, else the API’s message', () => {

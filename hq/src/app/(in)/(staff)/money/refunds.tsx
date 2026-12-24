@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Face, Group, Line, ListRow } from '../../../../lines';
 import { REFUND_MS, releases, rupees } from '../../../../money';
 import { openPage, Page } from '../../../../page';
-import { answerRefusal, askLines, askNote, askRow, askTitle, askWrite, CHECKING_LINE, lost, made, refundRow, retryRefusal, retryWrite } from '../../../../payouts';
+import { answerRefusal, askLines, askNote, askRow, askTitle, askWrite, CHECKING_LINE, lost, made, mayHaveGone, refundRow, retryRefusal, retryWrite } from '../../../../payouts';
 import { api, useSession } from '../../../../session';
 import { ReasonSheet } from '../../../../sheet';
 import { Empty, Failed, Loading } from '../../../../states';
@@ -54,6 +54,7 @@ function Refunds() {
         holdFrom.current = Infinity;
         setChecking(false);
         const id = held.current;
+        if (id) tried.current.delete(`retry|${id}`);
         setRetrying((x) => (x && x.id === id ? null : x));
       }
       return r;
@@ -75,8 +76,9 @@ function Refunds() {
     const w = askWrite(a.id, verdict, reason);
     const r = await api.authed(w.method, w.path, w.body, REFUND_MS); // an approve sends the refund to Razorpay first
     let e: ApiError | null = null;
-    if (!(r.ok || made(r))) {
-      if (lost(r.status)) tried.current.add(`${a.id}|${verdict}`);
+    if (r.ok || made(r)) tried.current.delete(`${a.id}|${verdict}`);
+    else {
+      if (mayHaveGone(r)) tried.current.add(`${a.id}|${verdict}`);
       e = r.error;
       if (e.error === 'answered') {
         const fresh = await api.authed<RefundAsk[]>('GET', '/galaxy/money/refund-requests');
@@ -129,11 +131,11 @@ function Refunds() {
           other={{ label: 'Decline', bad: true, onConfirm: (reason) => answer(ask, 'decline', reason) }}
         >
           <Group style={s.flush}>
-            {askLines(ask).map((l) => (
+            {askLines(d?.asks.find((x) => x.id === ask.id) ?? ask).map((l) => (
               <Line key={l.label} label={l.label} value={rupees(l.paise)} figure total={l.total} />
             ))}
           </Group>
-          <Text style={s.note}>{askNote(ask)}</Text>
+          <Text style={s.note}>{askNote(d?.asks.find((x) => x.id === ask.id) ?? ask)}</Text>
         </ReasonSheet>
       )}
       {retrying && (
@@ -150,7 +152,7 @@ function Refunds() {
             const w = retryWrite(retrying.id, reason);
             const r = await api.authed(w.method, w.path, w.body, REFUND_MS); // Razorpay asked, then sent
             if (!r.ok && lost(r.status)) {
-              tried.current.add(`retry|${retrying.id}`);
+              if (mayHaveGone(r)) tried.current.add(`retry|${retrying.id}`);
               hold(retrying.id);
             }
             load.reload();

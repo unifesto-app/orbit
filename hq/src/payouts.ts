@@ -32,17 +32,23 @@ export const made = (r: { ok: boolean; status?: number }) => r.ok || (r.status !
 // refusal doesn't say whose act it was, a fresh read shows exactly that act. Otherwise the refusal stays, worded for what
 // the row is now. The page reads again after every answer, so the truth shows.
 
-/** Mark paid or Cancel refused as notOpen (the payout is no longer requested, whoever moved it). Done only after this
- * sheet's own lost try of the same act, when the fresh read has it paid with the UTR typed now, or cancelled. `now`: the
- * payout in that read; undefined when it isn't there, null when the read failed. Mark paid's refusal says the UTR
- * wasn't saved. Any other refusal as the API sent it. */
+/** Mark paid or Cancel refused as notOpen (the payout is no longer requested, whoever moved it). Done when the fresh
+ * read has it paid with the UTR typed now (a UTR is on one payout only, galaxy.ts), or, after this sheet's own lost
+ * Cancel, cancelled. `now`: the payout in that read; undefined when it isn't there, null when the read failed. Mark
+ * paid's refusal says the UTR wasn't saved, unless its own lost try may have saved it and the read can't tell. Any
+ * other refusal as the API sent it. */
 export function settleRefusal(act: 'paid' | 'cancel', e: ApiError, lostBefore: boolean, now: PayoutRow | null | undefined, utr: string): ApiError | null {
   if (e.error !== 'notOpen') return e;
-  if (lostBefore && now && (act === 'paid' ? now.status === 'paid' && now.utr === utr.trim().toUpperCase() : now.status === 'cancelled')) return null;
+  if (act === 'paid' ? now?.status === 'paid' && now.utr === utr.trim().toUpperCase() : lostBefore && now?.status === 'cancelled') return null;
+  if (act === 'paid' && lostBefore && !now) return { ...e, message: 'Couldn’t check this payout. Close this and pull down to see if it’s paid.' };
   const is =
     now?.status === 'paid' ? `This payout is already paid${now.utr ? `, UTR ${now.utr}` : ''}.` : now?.status === 'cancelled' ? 'This payout was cancelled.' : e.message;
   return { ...e, message: act === 'paid' ? `${is} Your UTR wasn’t saved.` : is };
 }
+
+/** A lost answer that may have gone through, so a later refusal may be its own act: not paymentsOff, which the API
+ * sends before it writes anything. */
+export const mayHaveGone = (r: { status: number; error: Pick<ApiError, 'error'> }) => lost(r.status) && r.error.error !== 'paymentsOff';
 
 /** Approve or Decline refused as answered (by anyone, either way). Done only after this sheet's own lost try of the same
  * verdict, when the fresh read no longer has the ask open (`stillOpen` false; null when the read failed). */

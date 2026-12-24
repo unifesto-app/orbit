@@ -89,7 +89,8 @@ function PayoutsPage() {
   const settle = async (p: PayoutRow, act: 'paid' | 'cancel', w: Write, utr: string): Promise<ApiError | null> => {
     const r = await api.authed(w.method, w.path, w.body);
     let e: ApiError | null = null;
-    if (!(r.ok || made(r))) {
+    if (r.ok || made(r)) tried.current.delete(`${p.id}|${act}`);
+    else {
       if (lost(r.status)) tried.current.add(`${p.id}|${act}`);
       e = r.error;
       if (e.error === 'notOpen') {
