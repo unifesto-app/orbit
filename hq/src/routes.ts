@@ -54,6 +54,7 @@ export const NATIVE: Record<string, string> = {
   '/careers': '/careers',
   '/careers/new': '/careers/new',
   '/careers/[id]': '/careers/[id]',
+  '/activity': '/activity', // HQ46: the web page only for now
   '/tickets': '/tickets',
   '/tickets/activity': '/tickets/activity',
   '/papers': '/papers',

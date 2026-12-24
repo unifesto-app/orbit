@@ -2,14 +2,14 @@
 // one label and value a row, no notes. From the Play and Hosts flow docs:
 // - What you rent out: a row per kind ("12 PCs · ₹162/hr"), archived ones too, each opening the kind sheet (setup.tsx,
 //   where Archive and Restore are); Add a kind;
-// - Hours: each day of the week; how long before the start players can cancel; the free count on Orbit (walk-ins logged);
+// - Hours: days with the same hours in one row ("Mon to Thu"), each opening the Hours sheet on those days; how long
+//   before the start players can cancel; the free count on Orbit (walk-ins logged);
 // - Team: you, Admins and Desk, invites waiting (an invite ends by itself after 14 days); Invite;
-// - Venue page: name, logo and about (the web Console), Place, Desk phone, and Status, whose owner moves show on a tap
-//   and go on a second (as Event Partner's Host tab: POST /hosts/:id/<action>; archiving lets an owner delete their account);
+// - Venue page: name, logo and about (the venue page sheet), Place, Desk phone, and Status, which opens the status sheet
+//   (setup.tsx `status`: Pause, Archive, Resume, Restore) for the owner, or for anyone while Orbit has it suspended;
 // - You: Account, Help and support, then Sign out and the app's version.
 // Changes that would strand a booking are refused in the sheet, naming the bookings (Play). Desk never comes here.
 // It's the API's venue and team (state.tsx useLiveVenue); a venue not set up yet shows only how to start.
-// ponytail: one row per day, not "Mon to Thu": the day sheet edits one day.
 import type { HostPage } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
@@ -19,42 +19,32 @@ import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { color, font, space } from '@orbit/mobile/theme';
 import * as Application from 'expo-application';
 import { type Href, router, useFocusEffect } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
+import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AgreementBanner } from '../agreement';
-import { STATUS_WORD, moveWord, statusCall } from '../../launch/host';
-import { type StatusAction, statusMoves, statusNote } from '../../launch/team';
-import { api, refreshMe, signOut } from '../../session';
+import { STATUS_WORD } from '../../launch/host';
+import { api, signOut } from '../../session';
+import { ARCHIVED } from '../../station/seats';
 import { useVenue } from '../../station/state';
 import { Top } from '../../station/ui';
-import { daysLeft, kindRow, LOST_SEAT, span } from '../../station/venue';
+import { cutoffRow, daysLeft, daysName, hourGroups, kindRow, LOST_SEAT, span } from '../../station/venue';
 
 const CHEVRON = require('../../../assets/tabs/chevron.png');
-const WEEK = [1, 2, 3, 4, 5, 6, 0]; // Monday first
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const CONSOLE = 'https://console.heyorbit.in';
 
 export default function VenueTab() {
   const { venue: v, setup: s, load, said: told, tell, role, now, seat, changeSetup } = useVenue();
   const hostId = role === 'admin' ? seat?.hostId : undefined;
-  const page = useLoad<HostPage>(hostId ? `host|${hostId}` : null, () => api.authed<HostPage>('GET', `/hosts/${hostId}`));
+  // Again when /me says the venue's status moved (the status sheet reads /me again).
+  const page = useLoad<HostPage>(hostId ? `host|${hostId}|${seat?.status}` : null, () => api.authed<HostPage>('GET', `/hosts/${hostId}`));
+  // And each time the tab comes back, so a suspension by Orbit's staff (not in /me) shows.
+  const reloadPage = page.reload;
+  const focused = useRef(false); // the first focus is the first fetch
+  useFocusEffect(useCallback(() => void (focused.current ? reloadPage() : (focused.current = true)), [reloadPage]));
   const [said, setSaid] = useState<string | null>(null); // the walk-ins switch's refusal
   const [busy, setBusy] = useState(false);
   const [walkIns, setWalkIns] = useState<boolean | null>(null); // the switch's new value while it's sent
-  // Status's moves showing (by venue, so they never carry to another), a second tap to go; gone after 3 s or on leaving.
-  const [armedFor, setArmedFor] = useState<string | null>(null);
-  const armed = !!hostId && armedFor === hostId;
-  useEffect(() => {
-    if (!armedFor) return;
-    const t = setTimeout(() => setArmedFor(null), 3000);
-    return () => clearTimeout(t);
-  }, [armedFor]);
-  useFocusEffect(useCallback(() => () => setArmedFor(null), []));
-  const [statusSaid, setStatusSaid] = useState<{ hostId: string; line: string } | null>(null);
-  const statusError = statusSaid && statusSaid.hostId === hostId ? statusSaid.line : null;
-  const working = useRef(false); // a quick second tap doesn't post twice
   const insets = useSafeAreaInsets();
   const onScroll = useTabBarScroll();
   // One sheet per tap: a quick second tap doesn't push another.
@@ -65,7 +55,6 @@ export default function VenueTab() {
     router.push(href);
   };
   if (role !== 'admin' || !load) return null; // settings are an Admin's
-  const toConsole = () => Linking.openURL(CONSOLE).catch(() => {});
   const refresh = (
     <RefreshControl
       refreshing={false}
@@ -77,35 +66,13 @@ export default function VenueTab() {
     />
   );
   const p = page.data;
-  const moves = p ? statusMoves(p.status, p.owner, false) : []; // the API says why when bookings or payouts are open
-  const note = p ? statusNote(p.status, p.owner, false) : undefined;
-  const move = async (action: StatusAction) => {
-    if (working.current || !hostId) return;
-    working.current = true;
-    setBusy(true);
-    setStatusSaid(null);
-    const c = statusCall(hostId, action);
-    const r = await api.authed(c.method, c.path);
-    working.current = false;
-    setBusy(false);
-    if (!r.ok) setStatusSaid({ hostId, line: r.error.message });
-    else setArmedFor(null);
-    page.reload();
-    void refreshMe(); // an archived host leaves the switcher
-  };
+  // Only the owner moves it; anyone sees why while Orbit has it suspended.
   const status = p && (
     <Line
       label="Status"
       value={STATUS_WORD[p.status]}
-      onPress={moves.length > 0 && hostId ? () => (setStatusSaid(null), setArmedFor(armed ? null : hostId)) : undefined}
-      right={armed && moves.map((m) => <Pill key={m.action} label={moveWord(m.label)} onPress={busy ? undefined : () => void move(m.action)} spoken={m.label} />)}
+      onPress={p.owner || p.status === 'suspended' ? () => open({ pathname: '/setup', params: { what: 'status' } }) : undefined}
     />
-  );
-  const statusLines = (
-    <>
-      {statusError && <Under><FailedLine>{statusError}</FailedLine></Under>}
-      {note && (armed || p?.status === 'suspended' || !p?.owner) && <Text style={ui.note}>{note}</Text>}
-    </>
   );
   const head = <Top venue={v} caret />;
   const you = (
@@ -146,18 +113,17 @@ export default function VenueTab() {
           <>
             <Section title="Venue page" />
             <Card>{status}</Card>
-            {statusLines}
           </>
         )}
         {you}
       </ScrollView>
     );
   const kind = (id: string) => () => open({ pathname: '/setup', params: { what: 'kind', type: id } });
-  const cutoff = s.cutoff / 60;
   return (
     <ScrollView style={ui.page} contentContainerStyle={top} onScroll={onScroll} scrollEventThrottle={16} refreshControl={refresh}>
       {head}
       {hostId && <AgreementBanner hostId={hostId} />}
+      {seat?.status === 'archived' && <OrbitSays text={ARCHIVED} />}
       {trouble && <OrbitSays text={trouble} />}
       {told && <OrbitSays text={told} />}
 
@@ -176,10 +142,10 @@ export default function VenueTab() {
 
       <Section title="Hours" />
       <Card>
-        {WEEK.map((d) => (
-          <Line key={d} label={DAY_NAMES[d]!} value={span(s.week[d] ?? null)} onPress={() => open({ pathname: '/setup', params: { what: 'day', dow: String(d) } })} />
+        {hourGroups(s.week).map((g) => (
+          <Line key={g.days.join()} label={daysName(g.days)} value={span(g.open)} onPress={() => open({ pathname: '/setup', params: { what: 'day', days: g.days.join(',') } })} />
         ))}
-        <Line label="Players can cancel" value={`Up to ${cutoff} hr${cutoff === 1 ? '' : 's'} before`} onPress={() => open({ pathname: '/setup', params: { what: 'cutoff' } })} />
+        <Line label="Players can cancel" value={cutoffRow(s.cutoff)} onPress={() => open({ pathname: '/setup', params: { what: 'cutoff' } })} />
         <Line
           label="Show free count on Orbit"
           right={
@@ -221,7 +187,7 @@ export default function VenueTab() {
             <Line
               key={x.id}
               label={x.contact}
-              value={`${x.role ?? 'Invite'} · ${x.accepted ? `accepted by ${x.acceptedBy ?? 'them'}` : 'invited'}`}
+              value={`${x.role ?? 'Invite'} · ${x.accepted ? (x.acceptedBy ? `accepted by ${x.acceptedBy}` : 'accepted') : 'invited'}`}
               onPress={() => open({ pathname: '/setup', params: { what: 'invite', contact: x.id } })}
             />
           ))}
@@ -232,12 +198,11 @@ export default function VenueTab() {
 
       <Section title="Venue page" />
       <Card>
-        <Line label="Name, logo and about" onPress={toConsole} />
+        <Line label="Name, logo and about" onPress={() => open({ pathname: '/setup', params: { what: 'page' } })} />
         <Line label="Place" value={s.area || s.address} onPress={() => open({ pathname: '/setup', params: { what: 'field', key: 'address' } })} />
         <Line label="Desk phone" value={s.deskPhone} onPress={() => open({ pathname: '/setup', params: { what: 'field', key: 'deskPhone' } })} />
         {status}
       </Card>
-      {statusLines}
 
       {you}
     </ScrollView>
@@ -249,7 +214,7 @@ function Under({ children }: { children: ReactNode }) {
 }
 
 /** A row in a card: its label, a grey value, and a > when it opens something. `right` stands in for the value and the >
- * (the walk-ins switch, Status's pills), beside the row's own Pressable so a screen reader reaches each. As Event
+ * (the walk-ins switch), beside the row's own Pressable so a screen reader reaches each. As Event
  * Partner's Host tab. */
 function Line({ label, value, onPress, right }: { label: string; value?: string; onPress?: () => void; right?: ReactNode }) {
   return (
@@ -280,7 +245,7 @@ function Line({ label, value, onPress, right }: { label: string; value?: string;
 const st = StyleSheet.create({
   after: { marginTop: 12, marginHorizontal: layout.side, flexDirection: 'row' },
   line: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.small },
-  right: { flexDirection: 'row', gap: 12 }, // wider than the pills' hitSlop twice, so a tap can't land on its neighbour
+  right: { flexDirection: 'row' },
   under: { marginTop: space.small, marginHorizontal: layout.side },
   value: { flexShrink: 1, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
   end: { marginTop: layout.section, alignItems: 'center', gap: layout.heading },
