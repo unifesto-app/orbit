@@ -388,6 +388,84 @@ test("the venue lets a hold go: blocks freed, the host told, publish waits again
   }
 });
 
+test("a published event keeps its hold; a finished ask stays; no body is no reason", async () => {
+  const w = await world();
+  const { t } = w;
+  const release = (askId: string, body?: unknown) => w.as(w.venueAdmin)("POST", `/venues/${w.V}/events/${askId}/release`, body);
+  const decline = (askId: string, body?: unknown) => w.as(w.venueAdmin)("POST", `/venues/${w.V}/events/${askId}/decline`, body);
+  const status = async (askId: string) => (await t.db.select().from(venueAsks).where(eq(venueAsks.id, askId)))[0]!.status;
+  const told = (askId: string) => t.notices.filter((x) => x.kind === "venueDeclined" && x.data?.askId === askId).length;
+  try {
+    // Published with the venue's yes: release is refused, and nothing changes.
+    const id = await w.event();
+    const a = (await w.ask(id)).body.venueAsk;
+    assert.equal((await w.answer(a.id, true)).status, 200);
+    assert.equal((await w.publish(id)).status, 200);
+    const r = await release(a.id);
+    assert.equal(r.status, 409);
+    assert.equal(r.body.error, "published");
+    assert.equal(r.body.message, "This event is on sale with your yes, so the hold stays. Ask Orbit if it has to change.");
+    assert.equal(await status(a.id), "held");
+    assert.equal((await w.blocks(a.id)).length, 1);
+    assert.equal(told(a.id), 0);
+
+    // A malformed reason is still refused; no body at all is no reason, on a draft's release and on a decline.
+    const id2 = await w.event("Run Club 2");
+    const b = (await w.ask(id2, [`${w.box}:1`])).body.venueAsk;
+    assert.equal((await w.answer(b.id, true)).status, 200);
+    assert.equal((await release(b.id, { reason: 7 })).status, 400);
+    const off = await release(b.id);
+    assert.equal(off.status, 200, JSON.stringify(off.body));
+    assert.equal(off.body.status, "declined");
+    assert.equal((await w.blocks(b.id)).length, 0);
+    assert.ok(t.notices.some((x) => x.kind === "venueDeclined" && x.data?.askId === b.id && !("reason" in x.data!)));
+    t.tick(1000);
+    const c = (await w.ask(id2, [`${w.box}:1`])).body.venueAsk;
+    assert.equal((await decline(c.id, { reason: "" })).status, 400);
+    const no = await decline(c.id);
+    assert.equal(no.status, 200, JSON.stringify(no.body));
+    assert.equal(no.body.status, "declined");
+
+    // After the hours end, neither an open ask nor a held one changes.
+    const id3 = await w.event("Third");
+    t.tick(1000);
+    const d = (await w.ask(id3, [`${w.box}:1`])).body.venueAsk;
+    t.tick(w.end - t.now());
+    const late = await decline(d.id, { reason: "Late" });
+    assert.deepEqual([late.status, late.body.error, late.body.message], [409, "over", "Those hours are over, so there's nothing to change."]);
+    assert.equal(await status(d.id), "asked");
+    assert.equal((await release(a.id)).body.error, "over");
+    assert.equal(await status(a.id), "held");
+  } finally {
+    await t.close();
+  }
+});
+
+test("a release racing a publish: one of them wins, never a live event with nothing held", async () => {
+  const w = await world();
+  const { t } = w;
+  try {
+    for (const title of ["Race 1", "Race 2", "Race 3"]) {
+      const id = await w.event(title);
+      t.tick(1000);
+      const a = (await w.ask(id)).body.venueAsk;
+      assert.equal((await w.answer(a.id, true)).status, 200);
+      const [rel, pub] = await Promise.all([w.as(w.venueAdmin)("POST", `/venues/${w.V}/events/${a.id}/release`), w.publish(id)]);
+      assert.equal([rel.status === 200, pub.status === 200].filter(Boolean).length, 1, `${rel.status} ${pub.status}`);
+      if (pub.status === 200) {
+        assert.equal(rel.body.error, "published");
+        assert.equal((await w.blocks(a.id)).length, 1);
+        assert.equal((await w.as(w.runner)("POST", `/events/${id}/cancel`, { reason: "Next race" })).status, 200);
+      } else {
+        assert.deepEqual(pub.body.missing, ["venue"]);
+        assert.equal((await w.blocks(a.id)).length, 0);
+      }
+    }
+  } finally {
+    await t.close();
+  }
+});
+
 test("staff cancelling the event in Galaxy frees the hold", async () => {
   const w = await world();
   const { t } = w;

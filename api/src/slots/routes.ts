@@ -745,6 +745,19 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     if (a.status !== want) return no(409, want === "asked" ? "notAsked" : "notHeld", a.status === "asked" ? "You haven't said yes to this." : ASK_NOT_OPEN[a.status]);
     return a;
   };
+  // A finished ask stays as it ended.
+  const OVER = no(409, "over", "Those hours are over, so there's nothing to change.");
+  // Decline and release take a reason or no body at all; a body that isn't a reason is refused.
+  const reasonOf = async (c: Context) => {
+    const t = await c.req.text();
+    if (!t.trim()) return {};
+    try {
+      const r = DeclineAsk.safeParse(JSON.parse(t));
+      return r.success ? r.data : null;
+    } catch {
+      return null;
+    }
+  };
 
   // POST /venues/:hostId/events/:askId/accept: Admins say yes. In one transaction, under the locks a player's hold takes
   // (host, venue, then each station for update, in id order), the units are checked free again and blocked for the hours;
@@ -776,13 +789,14 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
 
   // POST /venues/:hostId/events/:askId/decline: Admins say no, with a reason the host hears if given.
   app.post("/venues/:hostId/events/:askId/decline", auth, async (c) => {
-    const b = await parse(c, DeclineAsk);
+    const b = await reasonOf(c);
     if (!b) return invalid(c);
     const askId = c.req.param("askId");
     if (!isUuid(askId)) return nothing(c);
     return write(c, c.req.param("hostId"), true, "share", async (tx, { host, userId }) => {
       const a = await lockAsk(tx, host.id, askId);
       if ("no" in a) return a;
+      if (a.endsAt.getTime() <= now()) return OVER;
       const e = await eventOf(tx, a.eventId);
       const [row] = await tx
         .update(venueAsks)
@@ -799,14 +813,22 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
 
   // POST /venues/:hostId/events/:askId/release: Admins let a hold go after all (a reason is optional). The ask reads as
   // declined, its blocks go (as endAsk lifts them, under the same locks), and the event's Admins hear it as a no.
+  // A published event keeps its hold (its guests booked for that place and time), and a finished ask stays as it ended.
   app.post("/venues/:hostId/events/:askId/release", auth, async (c) => {
-    const b = await parse(c, DeclineAsk);
+    const b = await reasonOf(c);
     if (!b) return invalid(c);
     const askId = c.req.param("askId");
     if (!isUuid(askId)) return nothing(c);
     return write(c, c.req.param("hostId"), true, "share", async (tx, { host, userId }) => {
+      // The event is locked before the ask, in the order Publish and the host's ask take them, so a release and a publish
+      // can't cross: whichever goes second sees the other.
+      const [of] = await tx.select({ eventId: venueAsks.eventId }).from(venueAsks).where(and(eq(venueAsks.id, askId), eq(venueAsks.venueHostId, host.id)));
+      if (!of) return GONE;
+      const [ev] = await tx.select({ status: events.status }).from(events).where(eq(events.id, of.eventId)).for("share");
       const a = await lockAsk(tx, host.id, askId, "held");
       if ("no" in a) return a;
+      if (a.endsAt.getTime() <= now()) return OVER;
+      if (ev!.status === "published") return no(409, "published", "This event is on sale with your yes, so the hold stays. Ask Orbit if it has to change.");
       await liftBlocks(tx, a.id, at());
       const e = await eventOf(tx, a.eventId);
       const [row] = await tx
