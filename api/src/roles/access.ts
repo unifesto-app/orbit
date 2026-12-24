@@ -149,6 +149,14 @@ export const eventTeamOf = async (db: Db | Tx, eventId: string, userId: string, 
   return mine ? { ...row, mine, role: mine.role as EventRole } : null;
 };
 
+// eventTeamOf for one route (B11): the answer when the person's role is one the route lets in (rules.ts: ADMIN_ONLY,
+// LEAD_TOO, CREW_TOO); anyone else is nobody, the same 404 as no such event. In a transaction, after the host's lock,
+// it's the re-read that lets a seat removed or ended since the first read stand.
+export const eventAs = async (db: Db | Tx, eventId: string, userId: string, now: number, who: readonly EventRole[]) => {
+  const t = await eventTeamOf(db, eventId, userId, now);
+  return t && who.includes(t.role) ? t : null;
+};
+
 // A seat that hasn't ended with its event's door (rules.ts, doorClosed), for a query that left-joins the seat's event.
 export const seatLive = (now: number) => or(isNull(teamRoles.eventId), isNull(events.endsAt), gte(events.endsAt, new Date(now - DOOR_CLOSES_AFTER)));
 

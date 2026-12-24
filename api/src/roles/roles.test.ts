@@ -1,8 +1,11 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
+import sharp from "sharp";
+import { feeTerms } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
-import { auditLog, events, hosts, inboxItems, staffGrants, staffRoles, teamRoles, users } from "../db/schema.ts";
+import { auditLog, bookings, events, hosts, inboxItems, payments, refunds, staffGrants, staffRoles, teamRoles, ticketTypes, users } from "../db/schema.ts";
 import { eventTeamOf, onHost } from "./access.ts";
 
 let t: Awaited<ReturnType<typeof testApp>>;
@@ -1182,4 +1185,190 @@ test("staff on an event's team can't act on its host until 30 days after its doo
   assert.deepEqual([await on(crew), await on(lead)], [true, false]);
   t.tick(30 * DAY);
   assert.equal(await on(crew), false);
+});
+
+// ---------- What an Event lead and Crew may do (B11) ----------
+
+// A published event on the host whose door is open (it starts in 2 hours and runs 3), with one ticket type at ₹299.
+const live = async (u: P, hostId: string, title?: string) => {
+  const id = await newEvent(u, hostId, title);
+  await t.db
+    .update(events)
+    .set({
+      status: "published", publishedAt: new Date(t.now()), startsAt: new Date(t.now() + 2 * HOUR), endsAt: new Date(t.now() + 5 * HOUR), category: "comedy",
+      venue: "Punchline Studio", address: "Road 1", area: "Jubilee Hills", city: "Hyderabad",
+    })
+    .where(eq(events.id, id));
+  const [tt] = await t.db.insert(ticketTypes).values({ eventId: id, name: "General", pricePaise: 29_900 }).returning({ id: ticketTypes.id });
+  return { id, tier: tt!.id };
+};
+const booked = async (e: { id: string; tier: string }, u: P, quantity = 2) =>
+  (await t.db.insert(bookings).values({ userId: u.me.id, eventId: e.id, ticketTypeId: e.tier, quantity, qr: randomUUID(), code: randomUUID(), createdAt: new Date(t.now()) }).returning())[0]!;
+// An image sent as the apps send one, in a form.
+const upload = async (u: P, path: string, width: number, height: number) => {
+  const form = new FormData();
+  const png = await sharp({ create: { width, height, channels: 3, background: "#1D372A" } }).png().toBuffer();
+  form.set("image", new File([png as BlobPart], "p.png", { type: "image/png" }));
+  const r = await t.app.request(path, { method: "PUT", headers: { authorization: `Bearer ${u.access}`, "x-forwarded-for": "203.0.113.7" }, body: form });
+  return { status: r.status, body: (await r.json()) as any };
+};
+// A host's Admin and, on one of its events, its lead, its Crew, and a lead who was removed; a lead of its other event;
+// and a stranger.
+const cast = async () => {
+  const a = await join(), lead = await join(), crew = await join(), leadOther = await join(), gone = await join(), stranger = await join();
+  const h = await startHost(a);
+  const e = await live(a, h.id), other = await live(a, h.id, "Other Night");
+  const was = await seatOn(a, e.id, gone, "lead");
+  assert.equal((await as(a)("DELETE", `/events/${e.id}/team/${was}`)).status, 204);
+  await seatOn(a, e.id, lead, "lead");
+  await seatOn(lead, e.id, crew, "crew");
+  await seatOn(a, other.id, leadOther, "lead");
+  return { a, lead, crew, leadOther, gone, stranger, h, e, other };
+};
+
+test("every event route asks who someone is on the event: Admin, lead, Crew, a removed seat, another event's lead, a stranger", async () => {
+  const { a, lead, crew, leadOther, gone, stranger, h, e } = await cast();
+  const bk = await booked(e, await join());
+  const extra = async () => (await as(a)("POST", `/events/${e.id}/tickets`, { name: "Spare", pricePaise: 0 })).body.id as string;
+  type Who = "admin" | "lead" | "crew";
+  const LEAD: Who[] = ["admin", "lead"], CREW: Who[] = ["admin", "lead", "crew"], ADMIN: Who[] = ["admin"];
+  // Each route, who it lets in and what they get; everyone else gets the usual 404. Each row asks the refused first,
+  // so a change lands only once they've been turned away; Cancel goes last.
+  const rows: { m: string; path: string | (() => Promise<string>); body?: unknown; form?: [number, number]; who: Who[]; ok: number }[] = [
+    { m: "GET", path: `/events/${e.id}`, who: LEAD, ok: 200 },
+    { m: "PATCH", path: `/events/${e.id}`, body: { about: "Bring a friend." }, who: LEAD, ok: 200 },
+    { m: "PUT", path: `/events/${e.id}/poster`, form: [900, 1200], who: LEAD, ok: 200 },
+    { m: "PUT", path: `/events/${e.id}/wide`, form: [1200, 900], who: LEAD, ok: 200 },
+    { m: "DELETE", path: `/events/${e.id}/wide`, who: LEAD, ok: 200 },
+    { m: "GET", path: `/events/${e.id}/tickets`, who: LEAD, ok: 200 },
+    { m: "POST", path: `/events/${e.id}/tickets`, body: { name: "Front row", pricePaise: 49_900 }, who: LEAD, ok: 201 },
+    { m: "PATCH", path: `/events/${e.id}/tickets/${e.tier}`, body: { note: "Doors at 7:30" }, who: LEAD, ok: 200 },
+    { m: "DELETE", path: async () => `/events/${e.id}/tickets/${await extra()}`, who: LEAD, ok: 204 },
+    { m: "GET", path: `/events/${e.id}/acts`, who: LEAD, ok: 200 },
+    { m: "PUT", path: `/events/${e.id}/acts`, body: { shown: [], hostIds: [] }, who: LEAD, ok: 200 },
+    { m: "GET", path: `/events/${e.id}/stats`, who: LEAD, ok: 200 },
+    { m: "GET", path: `/events/${e.id}/money`, who: LEAD, ok: 200 },
+    { m: "GET", path: `/events/${e.id}/announcements`, who: CREW, ok: 200 },
+    { m: "POST", path: `/events/${e.id}/announcements`, body: { text: "Doors open at 7:30." }, who: LEAD, ok: 201 },
+    { m: "PUT", path: `/events/${e.id}/auto-messages`, body: { thanks: false }, who: LEAD, ok: 200 },
+    { m: "GET", path: `/hosts/${h.id}/events/${e.id}/guests`, who: CREW, ok: 200 },
+    { m: "POST", path: `/hosts/${h.id}/check-in/scan`, body: { eventId: e.id, text: "ABCDEFGH" }, who: CREW, ok: 200 },
+    { m: "POST", path: `/hosts/${h.id}/check-in/${bk.id}/admit`, body: { from: 0, total: 1 }, who: CREW, ok: 200 },
+    { m: "POST", path: `/hosts/${h.id}/check-in/${bk.id}/undo`, body: { from: 1, total: 1 }, who: CREW, ok: 200 },
+    // Its host's Admins alone. On a published event Publish and a venue's ask are refused in words, past the gate.
+    { m: "POST", path: `/events/${e.id}/copy`, who: ADMIN, ok: 201 },
+    { m: "POST", path: `/events/${e.id}/publish`, who: ADMIN, ok: 409 },
+    { m: "PUT", path: `/events/${e.id}/venue-ask`, body: { venueHostId: randomUUID(), unitIds: [`${randomUUID()}:1`] }, who: ADMIN, ok: 409 },
+    { m: "DELETE", path: `/events/${e.id}/venue-ask`, who: ADMIN, ok: 409 },
+    { m: "POST", path: `/events/${e.id}/cancel`, body: { reason: "The venue flooded." }, who: ADMIN, ok: 200 },
+  ];
+  const people: [string, P, Who | null][] = [
+    ["a stranger", stranger, null], ["a removed lead", gone, null], ["another event's lead", leadOther, null], ["Crew", crew, "crew"], ["its lead", lead, "lead"], ["an Admin", a, "admin"],
+  ];
+  for (const r of rows)
+    for (const [name, u, role] of people) {
+      const path = typeof r.path === "string" ? r.path : await r.path();
+      const res = r.form ? await upload(u, path, ...r.form) : await as(u)(r.m, path, r.body);
+      assert.equal(res.status, role && r.who.includes(role) ? r.ok : 404, `${r.m} ${path}, ${name}: ${JSON.stringify(res.body)}`);
+    }
+  // What the lead's and Crew's writes did is theirs: the admit is Crew's, the message the lead's.
+  const [row] = await t.db.select().from(bookings).where(eq(bookings.id, bk.id));
+  assert.deepEqual([row!.admitted, row!.checkedInBy], [1, crew.me.id]);
+  assert.deepEqual((await as(a)("GET", `/events/${e.id}/announcements`)).body.items.length, 2);
+});
+
+test("a lead reads their event's statement, adding up as the host's does, and never the host's money; it ends with their seat", async () => {
+  const { a, lead, crew, h, e, other } = await cast();
+  // Three ₹299 sales on 3% + 2% with the fee on top; ₹100 of one refunded.
+  const sold = [];
+  for (let i = 0; i < 3; i++) {
+    const buyer = await join();
+    const bk = await booked(e, buyer, 1);
+    const terms = feeTerms(29_900, 1, "3+2", false);
+    const { pricePaise: _p, ...cols } = terms;
+    const [p] = await t.db
+      .insert(payments)
+      .values({ kind: "ticket", userId: buyer.me.id, hostId: h.id, eventId: e.id, ticketTypeId: e.tier, ...cols, razorpayOrderId: `order_${randomUUID()}`, razorpayPaymentId: `pay_${randomUUID()}`, status: "paid", bookingId: bk.id, createdAt: new Date(t.now()), updatedAt: new Date(t.now()) })
+      .returning();
+    sold.push(p!);
+  }
+  await t.db.insert(refunds).values({ paymentId: sold[0]!.id, razorpayPaymentId: sold[0]!.razorpayPaymentId!, amountPaise: 10_000, reason: "Came late", kind: "staff", status: "processed", createdAt: new Date(t.now()), updatedAt: new Date(t.now()) });
+
+  const mine = await as(lead)("GET", `/events/${e.id}/money`);
+  assert.equal(mine.status, 200);
+  const m = mine.body;
+  // The statement alone: no fee plan, account, payouts or what can be asked for.
+  assert.deepEqual(Object.keys(m).sort(), [
+    "cancelledAs", "chargePaise", "commissionPaise", "earningsPaise", "endsAt", "eventId", "eventTitle", "hostId", "hostName", "includedPaise", "opensAt", "refundedPaise", "salesPaise",
+  ]);
+  assert.equal(m.salesPaise, 3 * 29_900);
+  assert.equal(m.refundedPaise, 10_000);
+  assert.equal(m.salesPaise - m.commissionPaise - m.includedPaise - m.refundedPaise - m.chargePaise, m.earningsPaise);
+  assert.equal(m.opensAt, new Date(Date.parse(m.endsAt) + 3 * DAY).toISOString());
+  // The same numbers as the event's row in the host's money, and as an Admin reads it here.
+  const host = (await as(a)("GET", `/hosts/${h.id}/money`)).body;
+  const row = host.events.find((x: any) => x.eventId === e.id);
+  for (const k of Object.keys(m)) assert.deepEqual(m[k], row[k], k);
+  assert.deepEqual((await as(a)("GET", `/events/${e.id}/money`)).body, m);
+  // Before a sale, all 0.
+  const none = (await as(a)("GET", `/events/${other.id}/money`)).body;
+  assert.deepEqual([none.salesPaise, none.earningsPaise, none.chargePaise, none.cancelledAs], [0, 0, 0, null]);
+
+  // Crew read no money; the lead none of the host's: not its money, account, payouts or refund asks.
+  assert.equal((await as(crew)("GET", `/events/${e.id}/money`)).status, 404);
+  const hostOnly: [string, string, unknown?][] = [
+    ["GET", `/hosts/${h.id}/money`],
+    ["GET", `/hosts/${h.id}/payout-account`],
+    ["PUT", `/hosts/${h.id}/payout-account`, { holder: "Rahul Verma", account: "123456789012", ifsc: "HDFC0001234" }],
+    ["POST", `/hosts/${h.id}/payouts`, { eventId: e.id, amountPaise: 100 }],
+    ["GET", `/hosts/${h.id}/refund-requests`],
+  ];
+  for (const u of [lead, crew]) for (const [method, path, body] of hostOnly) assert.equal((await as(u)(method, path, body)).status, 404, `${method} ${path}`);
+
+  // Once the door closes the seat has ended, and with it the statement and the event.
+  t.tick(5 * HOUR + 3 * HOUR + 1);
+  for (const path of [`/events/${e.id}/money`, `/events/${e.id}`, `/events/${e.id}/stats`]) assert.equal((await as(lead)("GET", path)).status, 404, path);
+  assert.equal((await as(a)("GET", `/events/${e.id}/money`)).status, 200);
+});
+
+test("the door: a seat on one event works that event's door only, at its own host; Desk and Admins work every event", async () => {
+  const { a, lead, crew, h, e, other } = await cast();
+  const theirs = await booked(e, await join()), elsewhere = await booked(other, await join());
+  // Crew and the lead of one event, at the host's other event: not its guests, its scan or its tickets.
+  for (const u of [crew, lead]) {
+    assert.equal((await as(u)("GET", `/hosts/${h.id}/events/${other.id}/guests`)).status, 404);
+    assert.equal((await as(u)("POST", `/hosts/${h.id}/check-in/scan`, { eventId: other.id, text: elsewhere.code })).status, 404);
+    assert.equal((await as(u)("POST", `/hosts/${h.id}/check-in/${elsewhere.id}/admit`, { from: 0, total: 1 })).status, 404);
+  }
+  // Their own event under another host in the path is nobody's.
+  const h2 = (await as(a)("POST", "/hosts", { name: "Second Club", kind: "comedy-group", city: "Hyderabad" })).body;
+  assert.equal((await as(crew)("GET", `/hosts/${h2.id}/events/${e.id}/guests`)).status, 404);
+  assert.equal((await as(crew)("POST", `/hosts/${h2.id}/check-in/${theirs.id}/admit`, { from: 0, total: 1 })).status, 404);
+  assert.equal((await as(a)("GET", `/hosts/${h2.id}/events/${e.id}/guests`)).status, 404);
+  // The guest list carries the event's title, the one thing of it Crew read.
+  const g = (await as(crew)("GET", `/hosts/${h.id}/events/${e.id}/guests`)).body;
+  assert.deepEqual([g.title, g.booked, g.guests.length], ["Open Mic Night", 2, 1]);
+  // An Admin works every event's door, as before.
+  assert.equal((await as(a)("GET", `/hosts/${h.id}/events/${other.id}/guests`)).status, 200);
+
+  // Desk, a crew seat on a Venue itself, works every event of its Venue; a Venue event's Crew, theirs alone.
+  const v = (await as(a)("POST", "/hosts", { name: "Pixel Lounge", kind: "venue", city: "Hyderabad" })).body;
+  const desk = await join(), vcrew = await join();
+  const inv = await as(a)("POST", `/hosts/${v.id}/team`, { to: desk.p, role: "desk" });
+  assert.equal((await as(desk)("POST", `/invites/${inv.body.id}/accept`)).status, 200);
+  const v1 = await live(a, v.id, "Retro Night"), v2 = await live(a, v.id, "Arcade Night");
+  await seatOn(a, v1.id, vcrew, "crew");
+  for (const x of [v1, v2]) assert.equal((await as(desk)("GET", `/hosts/${v.id}/events/${x.id}/guests`)).status, 200);
+  assert.deepEqual(
+    [(await as(vcrew)("GET", `/hosts/${v.id}/events/${v1.id}/guests`)).status, (await as(vcrew)("GET", `/hosts/${v.id}/events/${v2.id}/guests`)).status],
+    [200, 404],
+  );
+  // Neither reads the event itself or its money.
+  for (const u of [desk, vcrew]) for (const path of [`/events/${v1.id}`, `/events/${v1.id}/money`]) assert.equal((await as(u)("GET", path)).status, 404, path);
+
+  // When the door closes, Crew's seat ends with it: the usual 404, where an Admin hears the door is shut.
+  t.tick(5 * HOUR + 3 * HOUR + 1);
+  assert.equal((await as(crew)("POST", `/hosts/${h.id}/check-in/${theirs.id}/admit`, { from: 0, total: 1 })).status, 404);
+  const shut = await as(a)("POST", `/hosts/${h.id}/check-in/${theirs.id}/admit`, { from: 0, total: 1 });
+  assert.deepEqual([shut.status, shut.body.error], [409, "ended"]);
 });

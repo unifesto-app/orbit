@@ -17,7 +17,8 @@ import { OPEN_ASK } from "../payments/refund-requests.ts";
 import { refundPaid, sendRefund } from "../payments/routes.ts";
 import { dayOf } from "./stats.ts";
 import { actsOf, setActs, toTeamAct } from "../people.ts";
-import { changeable, teamOf } from "../roles/access.ts";
+import { changeable, eventAs, teamOf } from "../roles/access.ts";
+import { ADMIN_ONLY, type EventRole, LEAD_TOO } from "../roles/rules.ts";
 import { savedCount } from "../saves.ts";
 import { HOUR } from "../slots/rules.ts";
 import { ASKS_PER_HOUR, askOut, asksOf, endAsk, fullOf, type LatestAsk, latestAsk, LIVE, takenLine, tellAdmins, unitsOn } from "../slots/asks.ts";
@@ -197,17 +198,12 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   const auth = signedIn(db, secret, now);
   const at = () => new Date(now());
 
-  // The one place that decides who may touch an event: an Admin of its host. H3.3 adds the event roles (Curator,
-  // Co-curator, Crew) here, and nowhere else. Anyone else gets the usual 404.
-  const adminOfEvent = async (eventId: string, userId: string) => {
-    if (!isUuid(eventId)) return null;
-    const [event] = await db.select().from(events).where(eq(events.id, eventId));
-    if (!event) return null;
-    const mine = await teamOf(db, event.hostId, userId);
-    return mine?.mine.role === "admin" ? { event, host: mine.host } : null;
-  };
+  // Who may touch an event (B11): who they are on it (eventAs), and the roles the route lets in (rules.ts). Its lead
+  // works the event itself; publishing, cancelling, copying and a venue's ask stay its host's Admins'. Anyone else gets
+  // the usual 404.
+  const seatOn = (eventId: string, userId: string, who: readonly EventRole[]) => eventAs(db, eventId, userId, now(), who);
 
-  // The person's started Admin seat, read inside a transaction after the host is locked.
+  // The person's started Admin seat, read inside a transaction after the host is locked: a new draft is the host's.
   const adminSeat = async (tx: Tx, hostId: string, userId: string) =>
     (
       await tx
@@ -262,7 +258,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   // refusal or a throw removes them again.
   app.post("/events/:id/copy", auth, async (c) => {
     const userId = c.var.user.id;
-    const got = await adminOfEvent(c.req.param("id"), userId);
+    const got = await seatOn(c.req.param("id"), userId, ADMIN_ONLY);
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
     const src = got.event;
@@ -417,19 +413,20 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     return c.json(out);
   });
 
-  // GET /events/:id: the host's Admins.
+  // GET /events/:id: the host's Admins and the event's lead.
   app.get("/events/:id", auth, async (c) => {
-    const got = await adminOfEvent(c.req.param("id"), c.var.user.id);
+    const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
     if (!got) return nothing(c);
     return c.json(toTeamEvent(got.event, got.host.visibility, await savedCount(db, got.event.id, new Date(now())), await latestAsk(db, got.event.id)));
   });
 
-  // PATCH /events/:id: Admins edit until it's cancelled; once an ended event has gone, its date and place lock (Hosts flow).
+  // PATCH /events/:id: Admins and its lead edit until it's cancelled; once an ended event has gone, its date and place
+  // lock (Hosts flow).
   app.patch("/events/:id", auth, async (c) => {
     const b = await parse(c, EditEvent);
     if (!b) return invalid(c);
     const userId = c.var.user.id;
-    const got = await adminOfEvent(c.req.param("id"), userId);
+    const got = await seatOn(c.req.param("id"), userId, LEAD_TOO);
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
     try {
@@ -437,7 +434,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         // The host, the person's seat and the event are read again under locks, the host first as everywhere else:
         // whatever landed since the first read stands. The host's lock is shared, as in POST.
         const [host] = await tx.select().from(hosts).where(eq(hosts.id, got.host.id)).for("share");
-        if (!(await adminSeat(tx, host!.id, userId))) return { error: "gone" } as const;
+        if (!(await eventAs(tx, got.event.id, userId, now(), LEAD_TOO))) return { error: "gone" } as const;
         if (!changeable(host!)) return { error: "closed" } as const;
         const [cur] = await tx.select().from(events).where(eq(events.id, got.event.id)).for("update");
         const edit = editRule(cur!, b, now());
@@ -530,13 +527,15 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   // ---------- Publish and cancel (H5.3) ----------
 
   // The locks every change to a published or ticketed event takes, the same as PATCH: the host (shared), the person's
-  // seat, then the event. `step` runs on what was read under them; a seat or host that changed since the first read
-  // answers like the first read would have.
-  const locked = async <T>(c: Context<Env>, got: { event: Event }, step: (tx: Tx, host: typeof hosts.$inferSelect, cur: Event) => Promise<T>): Promise<Response | T> => {
+  // seat (who they are on the event, one of `who`), then the event. `step` runs on what was read under them; a seat or
+  // host that changed since the first read answers like the first read would have.
+  const locked = async <T>(
+    c: Context<Env>, got: { event: Event }, who: readonly EventRole[], step: (tx: Tx, host: typeof hosts.$inferSelect, cur: Event) => Promise<T>,
+  ): Promise<Response | T> => {
     const hostId = got.event.hostId;
     const out = await db.transaction(async (tx) => {
       const [host] = await tx.select().from(hosts).where(eq(hosts.id, hostId)).for("share");
-      if (!(await adminSeat(tx, hostId, c.var.user.id))) return "gone" as const;
+      if (!(await eventAs(tx, got.event.id, c.var.user.id, now(), who))) return "gone" as const;
       if (!changeable(host!)) return "closed" as const;
       const [cur] = await tx.select().from(events).where(eq(events.id, got.event.id)).for("update");
       return step(tx, host!, cur!);
@@ -544,12 +543,13 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     return out === "gone" ? nothing(c) : out === "closed" ? closed(c) : (out as Response | T);
   };
 
-  // Moves an event from one status to the next. `step` reads the locked event and answers the columns to write, or a refusal.
+  // Moves an event from one status to the next, for its host's Admins: publishing and cancelling are never its lead's.
+  // `step` reads the locked event and answers the columns to write, or a refusal.
   const move = async (c: Context<Env>, step: (cur: Event, tx: Tx, host: typeof hosts.$inferSelect) => Promise<Response | Partial<typeof events.$inferInsert>>) => {
-    const got = await adminOfEvent(c.req.param("id") ?? "", c.var.user.id);
+    const got = await seatOn(c.req.param("id") ?? "", c.var.user.id, ADMIN_ONLY);
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
-    const done = await locked(c, got, async (tx, host, cur) => {
+    const done = await locked(c, got, ADMIN_ONLY, async (tx, host, cur) => {
       const set = await step(cur, tx, host);
       if (set instanceof Response) return set;
       const [row] = await tx.update(events).set({ ...set, updatedAt: at() }).where(eq(events.id, cur.id)).returning();
@@ -629,10 +629,10 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   app.put("/events/:id/venue-ask", auth, async (c) => {
     const b = await parse(c, AskVenue);
     if (!b) return invalid(c);
-    const got = await adminOfEvent(c.req.param("id"), c.var.user.id);
+    const got = await seatOn(c.req.param("id"), c.var.user.id, ADMIN_ONLY);
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
-    const done = await locked(c, got, async (tx, host, cur) => {
+    const done = await locked(c, got, ADMIN_ONLY, async (tx, host, cur) => {
       if (cur.status !== "draft") return notDraft(c);
       const [recent] = await tx
         .select({ n: count() })
@@ -676,10 +676,10 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
 
   // DELETE /events/:id/venue-ask: the host takes its live ask back; a hold's blocks go. The place stays as it was.
   app.delete("/events/:id/venue-ask", auth, async (c) => {
-    const got = await adminOfEvent(c.req.param("id"), c.var.user.id);
+    const got = await seatOn(c.req.param("id"), c.var.user.id, ADMIN_ONLY);
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
-    const done = await locked(c, got, async (tx, host, cur) => {
+    const done = await locked(c, got, ADMIN_ONLY, async (tx, host, cur) => {
       if (cur.status !== "draft") return notDraft(c);
       const a = await endAsk(tx, cur.id, "withdrawn", at());
       return a ? { row: cur, host: host.visibility } : nothing(c);
@@ -689,8 +689,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
 
   // ---------- Poster and 4:3 (Discover slice 1) ----------
 
-  // An event's image from the form's `image`, kept as a WebP in the shape it's for. Only an Admin of a host that can change,
-  // on an event that isn't cancelled. As setPhoto does for people: the new file goes in, then one transaction under the
+  // An event's image from the form's `image`, kept as a WebP in the shape it's for. Only an Admin or its lead, on a host
+  // that can change, on an event that isn't cancelled. As setPhoto does for people: the new file goes in, then one transaction under the
   // locks swaps the link and hands back the old one, which is deleted after the commit; a refusal or a throw removes the
   // new file again.
   const picture = async (
@@ -700,7 +700,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     was: (e: Event) => string | null,
     body: (row: Event, link: string, image: { edge: string; tone: string }) => object,
   ) => {
-    const got = await adminOfEvent(c.req.param("id") ?? "", c.var.user.id);
+    const got = await seatOn(c.req.param("id") ?? "", c.var.user.id, LEAD_TOO);
     if (!got) return nothing(c);
     if (!media) return fail(c, 503, "notSetUp", "Uploads aren't working right now. Try again later.");
     if (!changeable(got.host)) return closed(c);
@@ -719,7 +719,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     await media.files.put(key, image.bytes, "image/webp");
     const link = linkOf(media, key);
     const unused = () => media.files.remove(key).catch((e) => console.error(`[media] couldn't delete ${key}`, e));
-    const done = await locked(c, got, async (tx, _host, cur) => {
+    const done = await locked(c, got, LEAD_TOO, async (tx, _host, cur) => {
       if (cur.status === "cancelled") return fail(c, 409, "cancelled", "A cancelled event can't be edited.");
       const [row] = await tx.update(events).set({ ...write(link, image), updatedAt: at() }).where(eq(events.id, cur.id)).returning();
       return { row: row!, was: was(cur) };
@@ -748,10 +748,10 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
 
   // DELETE /events/:id/wide: the 4:3 is optional; the poster's tone is the one shown again.
   app.delete("/events/:id/wide", auth, async (c) => {
-    const got = await adminOfEvent(c.req.param("id"), c.var.user.id);
+    const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
-    const done = await locked(c, got, async (tx, _host, cur) => {
+    const done = await locked(c, got, LEAD_TOO, async (tx, _host, cur) => {
       if (cur.status === "cancelled") return fail(c, 409, "cancelled", "A cancelled event can't be edited.");
       await tx.update(events).set({ wide: null, wideEdge: null, wideTone: null, updatedAt: at() }).where(eq(events.id, cur.id));
       return { was: cur.wide, tone: cur.posterTone };
@@ -763,9 +763,9 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
 
   // ---------- Ticket types (H5.4) ----------
 
-  // GET /events/:id/tickets: the Admins' list, in the order shown.
+  // GET /events/:id/tickets: the Admins' and its lead's list, in the order shown.
   app.get("/events/:id/tickets", auth, async (c) => {
-    const got = await adminOfEvent(c.req.param("id"), c.var.user.id);
+    const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
     if (!got) return nothing(c);
     const list = await db.select().from(ticketTypes).where(eq(ticketTypes.eventId, got.event.id)).orderBy(asc(ticketTypes.sortOrder), asc(ticketTypes.createdAt));
     return c.json(list.map(toTicket));
@@ -786,10 +786,10 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   app.post("/events/:id/tickets", auth, async (c) => {
     const b = await parse(c, NewTicketType);
     if (!b) return invalid(c);
-    const got = await adminOfEvent(c.req.param("id"), c.var.user.id);
+    const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
-    const done = await locked(c, got, async (tx, _host, cur) => {
+    const done = await locked(c, got, LEAD_TOO, async (tx, _host, cur) => {
       const no = ticketsOpen(c, cur); // the event's lock means two adds can't both pass the cap
       if (no) return no;
       const [s] = await tx.select({ n: count(), last: max(ticketTypes.sortOrder) }).from(ticketTypes).where(eq(ticketTypes.eventId, cur.id));
@@ -811,11 +811,11 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   app.patch("/events/:id/tickets/:ticketId", auth, async (c) => {
     const b = await parse(c, EditTicketType);
     if (!b) return invalid(c);
-    const got = await adminOfEvent(c.req.param("id"), c.var.user.id);
+    const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
     const tid = c.req.param("ticketId");
     if (!got || !isUuid(tid)) return nothing(c);
     if (!changeable(got.host)) return closed(c);
-    const done = await locked(c, got, async (tx, _host, cur) => {
+    const done = await locked(c, got, LEAD_TOO, async (tx, _host, cur) => {
       const no = ticketsOpen(c, cur);
       if (no) return no;
       const [old] = await tx.select().from(ticketTypes).where(and(eq(ticketTypes.id, tid), eq(ticketTypes.eventId, cur.id)));
@@ -839,11 +839,11 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
 
   // DELETE /events/:id/tickets/:ticketId: a published event keeps at least one ticket type, as publishing needed one.
   app.delete("/events/:id/tickets/:ticketId", auth, async (c) => {
-    const got = await adminOfEvent(c.req.param("id"), c.var.user.id);
+    const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
     const tid = c.req.param("ticketId");
     if (!got || !isUuid(tid)) return nothing(c);
     if (!changeable(got.host)) return closed(c);
-    const done = await locked(c, got, async (tx, _host, cur) => {
+    const done = await locked(c, got, LEAD_TOO, async (tx, _host, cur) => {
       const no = ticketsOpen(c, cur);
       if (no) return no;
       // An unknown ticket is 404 before the last-one rule, which is only about one that exists.
@@ -863,7 +863,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
 
   // GET /events/:id/acts: in order, hidden ones marked (`shown` false: the page drops them).
   app.get("/events/:id/acts", auth, async (c) => {
-    const got = await adminOfEvent(c.req.param("id"), c.var.user.id);
+    const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
     return got ? c.json((await actsOf(db, got.event.id)).map(toTeamAct)) : nothing(c);
   });
 
@@ -872,13 +872,13 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   app.put("/events/:id/acts", auth, async (c) => {
     const b = await parse(c, SetEventActs);
     if (!b) return invalid(c);
-    const got = await adminOfEvent(c.req.param("id"), c.var.user.id);
+    const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
     try {
       // ponytail: PUT /galaxy/hosts/:id/parent locks hosts for update in id order; one racing this can rarely deadlock
       // (Postgres aborts one with 40P01, a 500; saving again works). Add a retry if it's ever seen.
-      const done = await locked(c, got, async (tx, _host, cur) => {
+      const done = await locked(c, got, LEAD_TOO, async (tx, _host, cur) => {
         if (cur.status === "cancelled") return fail(c, 409, "cancelled", "A cancelled event can't be edited.");
         if (cur.startsAt && cur.startsAt.getTime() <= now()) return fail(c, 409, "started", "This event has started, so its acts are locked.");
         const from = await setActs(tx, c, cur, b, c.var.user.id, at());

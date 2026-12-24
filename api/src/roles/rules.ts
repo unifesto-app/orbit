@@ -152,6 +152,13 @@ export function eventSeatOf<S extends { role: string; eventId: string | null }>(
   );
 }
 
+// Who each event route lets in (B11), as access.ts eventAs reads them. An Admin of its host: everything. Its lead: the
+// event, its tickets, acts and pictures, its messages, its door, its stats and its statement; never publish, cancel,
+// copy, a venue's ask, payouts, the bank or the fee plan. Its Crew, and Desk: the door, and reading its messages.
+export const ADMIN_ONLY: readonly EventRole[] = ["admin"];
+export const LEAD_TOO: readonly EventRole[] = ["admin", "lead"];
+export const CREW_TOO: readonly EventRole[] = ["admin", "lead", "crew"];
+
 // Adding to an event's team: an Admin adds its lead or Crew; its lead adds Crew. Never Crew, nor anyone off it.
 export function eventInviteRule(actor: EventRole | null, role: "lead" | "crew"): { ok: true } | No<"forbidden" | "adminOnly"> {
   if (actor === "admin") return { ok: true };

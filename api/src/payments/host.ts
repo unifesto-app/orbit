@@ -1,18 +1,20 @@
 import { desc, eq, inArray } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { AskPayout, bankName, type HostMoney, type HostPayout, type PayoutAccount, type PayoutAsked, SetPayoutAccount } from "@orbit/contract";
+import { AskPayout, bankName, type EventMoney, type HostMoney, type HostPayout, type PayoutAccount, type PayoutAsked, SetPayoutAccount } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
 import { auditLog, events, payoutAccounts, payouts, users, venues } from "../db/schema.ts";
 import { type Env, fail, invalid, parse, signedIn } from "../http.ts";
-import { adminsOf, changeable, holdersOf, onHost, teamOf, tell, tellQueue } from "../roles/access.ts";
+import { adminsOf, changeable, eventAs, holdersOf, onHost, teamOf, tell, tellQueue } from "../roles/access.ts";
+import { LEAD_TOO } from "../roles/rules.ts";
 import { agreementOf } from "../sign/routes.ts";
 import { askPayout, booksOf, earningsOf, venueMoneyOf, WAIT } from "./galaxy.ts";
 
 // A host's own money (Money flow: Your earnings, Bank account and payouts; X4), for its Admins in Event Partner and Play
 // Partner: the numbers worked out on the server (earningsOf, venueMoneyOf), asking for a payout, and where Orbit
 // pays. Anyone else gets the same 404 as PATCH /hosts/:id. A bank account goes back masked (the bank's name and the
-// last 4): the number and the UPI ID are for Galaxy's Money holders alone, and never logged.
+// last 4): the number and the UPI ID are for Galaxy's Money holders alone, and never logged. An Event lead reads their
+// event's statement alone (B11): never the fee plan, the account, payouts or an ask.
 
 const DAY = 24 * 3600_000;
 const CHECK = 72 * 3600_000; // how long a check takes, as the apps say it
@@ -94,6 +96,22 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
       payouts: rows.map(({ o, eventTitle }) => hostPayout(o, eventTitle)),
       heldPaise: held,
       owesPaise: Math.max(0, k.owedPaise - k.coverPaise),
+    };
+    return c.json(out);
+  });
+
+  // GET /events/:id/money (B11): one event's statement and when its payout opens, for its host's Admins and its lead:
+  // the fields of its row above that make the statement, picked one by one, so nothing of the host's rides along.
+  app.get("/events/:id/money", auth, async (c) => {
+    const t = await eventAs(db, c.req.param("id"), c.var.user.id, now(), LEAD_TOO);
+    if (!t) return nothing(c);
+    const { event: e, host } = t;
+    const [m] = await earningsOf(db, { eventIds: [e.id] }, at()); // none before a sale
+    const out: EventMoney = {
+      eventId: e.id, eventTitle: e.title, hostId: host.id, hostName: host.name,
+      salesPaise: m?.salesPaise ?? 0, commissionPaise: m?.commissionPaise ?? 0, includedPaise: m?.includedPaise ?? 0, refundedPaise: m?.refundedPaise ?? 0,
+      chargePaise: m?.chargePaise ?? 0, cancelledAs: m?.cancelledAs ?? e.cancelledAs ?? null, earningsPaise: m?.earningsPaise ?? 0,
+      endsAt: e.endsAt?.toISOString() ?? null, opensAt: e.endsAt ? new Date(e.endsAt.getTime() + WAIT).toISOString() : null,
     };
     return c.json(out);
   });

@@ -229,6 +229,13 @@ export type PayoutAccount = { kind: "bank" | "upi"; bankName: string; last4: str
 export const AskPayout = z.object({ eventId: z.uuid().optional(), amountPaise: z.number().int().min(1) });
 // One event's money with its scheduled end; its payout opens 3 days after (`opensAt`, null with no end set).
 export type HostEventMoney = EventEarnings & { eventId: string; eventTitle: string; endsAt: string | null; opensAt: string | null };
+// GET /events/:id/money (B11): one event's statement, for its host's Admins and its Event lead: its sales, what came off
+// them (commission, a fee the host included, refunds, its cancel's charge) and what it earned, with when its payout
+// opens. sales − commission − included − refunded − charge = earnings, the same numbers as its row in HostMoney, all 0
+// before a sale. Never the fee plan, the bank account, payouts or what can be asked for: an Admin asks.
+export type EventMoney = Omit<HostEventMoney, "paidOutPaise" | "requestedPaise" | "availablePaise" | "chargePaise" | "cancelledAs"> & {
+  chargePaise: number; cancelledAs: "host" | "orbit" | null;
+};
 export type HostPayout = {
   id: string; eventId: string | null; eventTitle: string | null; amountPaise: number; status: PayoutStatus;
   utr: string | null; reason: string | null; askedAt: string; at: string;

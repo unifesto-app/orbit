@@ -4,9 +4,10 @@ import type { EventStats, HostStats } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { bookings, events, follows, payments, saves, ticketTypes, users } from "../db/schema.ts";
-import { type Env, fail, isUuid, signedIn } from "../http.ts";
+import { type Env, fail, signedIn } from "../http.ts";
 import { cancelCharge, DAY, earningsOf, IST, indiaMidnight, refundsOf, saleMoney } from "../payments/galaxy.ts";
-import { teamOf } from "../roles/access.ts";
+import { eventAs, teamOf } from "../roles/access.ts";
+import { LEAD_TOO } from "../roles/rules.ts";
 import { counted } from "../saves.ts";
 
 // A host's and an event's numbers for its Admins (Console: Home and the event's page), worked out on the server.
@@ -117,14 +118,10 @@ export function statsRoutes({ db, secret, now = Date.now }: Deps) {
     return t?.mine.role === "admin" ? c.json(await hostStats(db, t.host.id, now())) : nothing(c);
   });
 
-  // GET /events/:id/stats: its host's Admins.
+  // GET /events/:id/stats: its host's Admins and its Event lead (B11), whose page draws its sales a day and tickets.
   app.get("/events/:id/stats", auth, async (c) => {
-    const id = c.req.param("id");
-    if (!isUuid(id)) return nothing(c);
-    const [event] = await db.select().from(events).where(eq(events.id, id));
-    if (!event) return nothing(c);
-    const t = await teamOf(db, event.hostId, c.var.user.id);
-    return t?.mine.role === "admin" ? c.json(await eventStats(db, event, now())) : nothing(c);
+    const t = await eventAs(db, c.req.param("id"), c.var.user.id, now(), LEAD_TOO);
+    return t ? c.json(await eventStats(db, t.event, now())) : nothing(c);
   });
 
   return app;
