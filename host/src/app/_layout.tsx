@@ -5,8 +5,10 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
+import { AppState } from 'react-native';
 
 import { adminHosts } from '../launch/host';
+import { eventSeats } from '../launch/hosts';
 import { PushHost } from '../push';
 import { refreshMe, useSession } from '../session';
 import { seats } from '../station/seats';
@@ -25,15 +27,27 @@ const SHEET = {
 export default function Layout() {
   const [loaded, error] = useFonts({ Sacramento_400Regular, DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, 'Inverter-Bold': require('@orbit/tokens/fonts/Inverter-Bold.otf') });
   // Every host app signs in: signed out it shows Sign in. Signed in, Event Partner shows its tabs on a host the account is
-  // an Admin of (welcome with none), Station its tabs, Crew its name (index) until its own screens come.
+  // an Admin of (else a lead's event, Crew's Door, or welcome with no seat), Station its tabs, Crew its name (index)
+  // until its own screens come.
   const session = useSession();
   const signedIn = !!session;
   const admin = isLaunch && !!session && adminHosts(session.me).length > 0;
+  // EVENT13: an Event lead reaches their event, its Edit, Messages, Door and Money; Crew the Door alone. The API checks
+  // each event (anyone else gets its 404); these only keep the rest of Event Partner out of reach.
+  const held = isLaunch && session ? eventSeats(session.me) : [];
+  const lead = held.some((x) => x.role === 'lead');
+  const crew = held.some((x) => x.role === 'crew');
   const onStation = isStation && !!session && seats(session.me).length > 0;
   const stationAdmin = isStation && !!session && seats(session.me).some((s) => s.role === 'admin'); // Desk has no money
   useEffect(() => {
     if (signedIn) void refreshMe(); // once a launch: the account as the API has it now
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, at launch or sign-in
+  }, [signedIn]);
+  // And on each return to the front, so a phone left running drops a seat that ended and moves on to the next door.
+  useEffect(() => {
+    if (!signedIn) return;
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && void refreshMe());
+    return () => sub.remove();
   }, [signedIn]);
   if (!loaded && !error) return null;
   const stack = (
@@ -66,15 +80,25 @@ export default function Layout() {
           <Stack.Screen name="pick" />
           {/* Edit host, from the Host tab. */}
           <Stack.Screen name="host" />
-          {/* An event's editor: New event, a draft's Continue, a card's Edit event. */}
-          <Stack.Screen name="edit" />
           <Stack.Screen name="new" options={SHEET} />
-          {/* The ticket scanner, full screen over Events, from an open event's Scan or Find someone (X6). */}
-          <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
-          {/* An event's page, from its row in Events, and its Cancel sheet, from the page's menu (EVENT5). */}
-          <Stack.Screen name="event/[id]" dangerouslySingular />
+          {/* An event's Cancel sheet, from its page's menu (EVENT5), and its refund asks. */}
           <Stack.Screen name="cancel" options={SHEET} />
           <Stack.Screen name="refund" options={SHEET} />
+        </Stack.Protected>
+        <Stack.Protected guard={admin || lead}>
+          {/* An event's editor: New event, a draft's Continue, a card's Edit event, a lead's Edit. */}
+          <Stack.Screen name="edit" />
+          {/* An event's page, from its row in Events; a lead lands on theirs. */}
+          <Stack.Screen name="event/[id]" dangerouslySingular />
+        </Stack.Protected>
+        <Stack.Protected guard={lead}>
+          {/* The lead's own Money: their event's statement. */}
+          <Stack.Screen name="lead-money" />
+        </Stack.Protected>
+        <Stack.Protected guard={admin || lead || crew}>
+          {/* The ticket scanner, full screen over Events, from an open event's Scan or Find someone (X6), a lead's Door;
+              where Crew land. */}
+          <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
         </Stack.Protected>
         {/* Money's sheets (X4), for a host's Admins in either app: ask for a payout, add or replace the bank account; and
             Orbit's host agreement, which payouts wait on. Not for Desk, even by a link. */}

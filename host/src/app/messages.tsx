@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AUDIENCE_CHIPS, canSend, flipBack, leftLine, reachOf, refusal, sendLabel, sentMeta } from '../launch/messages';
 import { api } from '../session';
 
-const back = () => (router.canGoBack() ? router.back() : router.replace('/events'));
+const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 const SWITCHES: { key: keyof AutoMessages; label: string; note: string }[] = [
   { key: 'tomorrow', label: 'A day before', note: 'When and where' },
   { key: 'startingSoon', label: 'An hour before', note: 'Starting soon' },
