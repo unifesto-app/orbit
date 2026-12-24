@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { MyTickets, Ticket } from '@orbit/contract';
 
-import { cacheKey, checkInLine, keptUpcoming, letInAt, packTicket, statusText, thanksOf, ticketLabel, unpackTicket, upcomingOf } from './tickets.ts';
+import { askLine, cacheKey, checkInLine, keptUpcoming, letInAt, packTicket, refundSum, statusText, thanksOf, ticketCan, ticketLabel, unpackTicket, upcomingOf, whoDecides } from './tickets.ts';
 
 const NOW = Date.parse('2026-11-24T09:00:00+05:30'); // a Tuesday morning in India
 
@@ -86,4 +86,33 @@ test('thanksOf: let in, ended within the week, newest first, two at most; letInA
   const odd: MyTickets = { upcoming: [], past: [cancelled, { ...noEnd, event: { ...noEnd.event, endsAt: null as unknown as string } }, { ...noEnd, id: 'b9', event: { ...noEnd.event, id: 'e9', endsAt: 'junk' } }] };
   assert.deepEqual(thanksOf(odd, NOW), []);
   assert.equal(letInAt(odd, 'e7'), false);
+});
+
+test('a paid ticket asks for a refund once, before the start and before anyone is in; a free one cancels', () => {
+  const paid = { amountPaise: 61594, feePaise: 1794, backPaise: 59800 };
+  const t = { status: 'confirmed' as const, admitted: 0, paid, refundAsk: null, ticketType: { id: 'g', name: 'General', pricePaise: 29900 }, event: { startsAt: '2026-11-24T20:00:00+05:30' } };
+  const ask = { status: 'open' as const, amountPaise: 59800, answer: null, createdAt: '', decidedAt: null };
+  const no = { refund: false, cancel: false };
+  assert.deepEqual(ticketCan(t, NOW), { refund: true, cancel: false });
+  assert.deepEqual(ticketCan({ ...t, paid: undefined }, NOW), { refund: true, cancel: false }); // an API before `paid`
+  assert.deepEqual(ticketCan({ ...t, refundAsk: ask }, NOW), no);
+  assert.deepEqual(ticketCan({ ...t, refundAsk: { ...ask, status: 'declined' } }, NOW), no);
+  assert.deepEqual(ticketCan({ ...t, admitted: 1 }, NOW), no);
+  assert.deepEqual(ticketCan({ ...t, status: 'cancelled' }, NOW), no);
+  assert.deepEqual(ticketCan({ ...t, paid: { ...paid, backPaise: 0 } }, NOW), no);
+  assert.deepEqual(ticketCan(t, Date.parse(t.event.startsAt)), no);
+  assert.deepEqual(ticketCan({ ...t, paid: null }, NOW), { refund: false, cancel: true }); // free, whatever its type costs now
+  assert.deepEqual(ticketCan({ ...t, paid: undefined, ticketType: { ...t.ticketType, pricePaise: 0 } }, NOW), { refund: false, cancel: true });
+});
+
+test('the refund sheet: a sum that adds up, who answers, and the ask on its ticket', () => {
+  assert.equal(refundSum({ paid: undefined }), null);
+  assert.deepEqual(refundSum({ paid: { amountPaise: 61594, feePaise: 1794, backPaise: 59800 } }), { paid: 61594, fee: 1794, before: 0, back: 59800 });
+  const part = refundSum({ paid: { amountPaise: 61594, feePaise: 1794, backPaise: 49800 } })!;
+  assert.equal(part.paid - part.fee - part.before, part.back);
+  assert.equal(part.before, 10000);
+  assert.match(whoDecides('Punchline', '2026-11-26T20:00:00+05:30', NOW), /^Punchline decides/);
+  assert.match(whoDecides('Punchline', '2026-11-24T20:00:00+05:30', NOW), /^Orbit decides/);
+  assert.equal(askLine({ status: 'open', amountPaise: 59800 }), 'Asked for ₹598');
+  assert.equal(askLine({ status: 'closed', amountPaise: 59800 }), undefined);
 });

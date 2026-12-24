@@ -115,6 +115,10 @@ test("asking: the holder's own paid ticket, once; the Admins hear without the bu
   const a = await join(), b = await join(), c = await join();
   const e = await publish(a);
   const { bookingId, p } = await buy(b, e);
+  // The ticket says what was paid and what an ask would send back, as the ask then does.
+  const paid = { amountPaise: p.amountPaise, feePaise: p.buyerFeePaise, backPaise: 120000 };
+  assert.deepEqual((await as(b)("GET", `/me/tickets/${bookingId}`)).body.paid, paid);
+  assert.deepEqual((await as(b)("GET", "/me/tickets")).body.upcoming[0].paid, paid);
   assert.equal((await ask(b, bookingId, "no")).status, 400);
   assert.equal((await ask(c, bookingId)).status, 404);
   const first = await ask(b, bookingId);
@@ -135,6 +139,7 @@ test("asking: the holder's own paid ticket, once; the Admins hear without the bu
   // A free ticket is cancelled, not refunded; a checked-in one can't be asked about.
   const free = await publish(a, { pricePaise: 0 });
   const booked = await as(b)("POST", `/events/${free.id}/book`, { ticketTypeId: free.tier, quantity: 1 });
+  assert.equal(booked.body.paid, null);
   assert.deepEqual([(await ask(b, booked.body.id)).status, (await ask(b, booked.body.id)).body.error], [409, "notPaid"]);
   const d = await join();
   const inside = await buy(d, e);
@@ -234,6 +239,7 @@ test("approve: the ticket cancelled and its seat free, the price back and the fe
   const heard = told("refundApproved", b.me.id);
   assert.deepEqual([heard.length, heard[0]!.data!.amountPaise], [1, 120000]);
   assert.equal((await as(b)("GET", `/me/tickets/${bookingId}`)).body.refundAsk.status, "approved");
+  assert.equal((await as(b)("GET", `/me/tickets/${bookingId}`)).body.paid.backPaise, 0); // it's all been asked back
 
   // Once Razorpay has it through, the payment is refunded though the fee stayed.
   const [r] = rs;

@@ -2,7 +2,7 @@
 // the short "Tonight, 8:00 PM" line Home's ticket cards show, the plain status a cancelled one shows, and the copy of a
 // ticket kept on the phone so its QR opens with no signal. Pure, so tickets.test.ts runs it on Node; the session
 // (src/session.ts) keeps the list and the cache.
-import type { BookingStatus, MyTickets, Ticket } from '@orbit/contract';
+import { type BookingStatus, formatPrice, type MyTickets, type Ticket, type TicketRefundAsk } from '@orbit/contract';
 
 import type { makeApi } from './api.ts';
 import { dayLabel, indiaMidnight, timeLabel } from './booking.ts';
@@ -15,6 +15,8 @@ export const ticketsApi = (api: Api) => ({
   book: (eventId: string, ticketTypeId: string, quantity: number) =>
     api.authed<Ticket>('POST', `/events/${eventId}/book`, { ticketTypeId, quantity }),
   cancel: (id: string) => api.authed<Ticket>('POST', `/me/tickets/${id}/cancel`),
+  // The price back, asked of the host (api/src/payments/refund-requests.ts). Asked again, an open ask answers itself.
+  askRefund: (id: string, reason: string) => api.authed<TicketRefundAsk>('POST', `/me/tickets/${id}/refund-request`, { reason }),
 });
 
 const DAY = 86_400_000;
@@ -83,3 +85,26 @@ export function thanksOf(m: MyTickets | null, now: number) {
 
 /** Whether you were let in at this event on any ticket: inRoom opens at the door. */
 export const letInAt = (m: MyTickets | null, eventId: string) => attended(m).some((t) => t.event.id === eventId);
+
+// What a ticket offers after booking (Booking doc, After booking), as the API takes it: a paid one asks for a refund,
+// once, before the start and before anyone on it is in; a free one is cancelled, until the start.
+/** Whether it was paid for: what the API says, else (an API before `paid`) by its type's price. */
+export const wasPaid = (t: Pick<Ticket, 'paid' | 'ticketType'>) => (t.paid === undefined ? t.ticketType.pricePaise > 0 : t.paid !== null);
+export function ticketCan(t: Pick<Ticket, 'status' | 'admitted' | 'paid' | 'ticketType' | 'refundAsk'> & { event: Pick<Ticket['event'], 'startsAt'> }, now: number) {
+  const ahead = t.status === 'confirmed' && Date.parse(t.event.startsAt) > now;
+  const paid = wasPaid(t);
+  return { refund: ahead && paid && t.admitted === 0 && !t.refundAsk && t.paid?.backPaise !== 0, cancel: ahead && !paid };
+}
+/** The refund sheet's sum, in paise: paid, less the booking fee, less what came back already, is what comes back. Null
+ * when the API didn't say what was paid. */
+export function refundSum(t: Pick<Ticket, 'paid'>) {
+  if (!t.paid) return null;
+  const { amountPaise, feePaise, backPaise } = t.paid;
+  return { paid: amountPaise, fee: feePaise, before: Math.max(0, amountPaise - feePaise - backPaise), back: backPaise };
+}
+/** An ask on its ticket: "Asked for ₹598", "Declined", "₹598 approved"; none once the ticket went another way. */
+export const askLine = (a: Pick<TicketRefundAsk, 'status' | 'amountPaise'>) =>
+  a.status === 'open' ? `Asked for ${formatPrice(a.amountPaise)}` : a.status === 'declined' ? 'Declined' : a.status === 'approved' ? `${formatPrice(a.amountPaise)} approved` : undefined;
+/** Who answers an ask made now (the API's `decides`): the host until a day before the start, then Orbit. */
+export const whoDecides = (host: string, startsAt: string, now: number) =>
+  Date.parse(startsAt) - now > DAY ? `${host} decides until their cut-off, then Orbit does.` : 'Orbit decides, as it’s less than a day away.';

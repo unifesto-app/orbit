@@ -7,7 +7,7 @@
 // ponytail: fixed lists until the API reads our Razorpay account's own (Unifesto's /v1/methods, cached). The UPI apps
 // show only when this phone has them (upiOnPhone, from Razorpay's Custom UI).
 
-import { type MyPayment, type MyRefund, type PayOrder, refundSays, type Verified } from '@orbit/contract';
+import { type FeePlan, feeTerms, formatPrice, type MyPayment, type MyRefund, type PayOrder, refundSays, type Verified } from '@orbit/contract';
 import type { makeApi, Result } from './api.ts';
 
 export { refundSays }; // the web's booking says the same (contract money.ts)
@@ -168,7 +168,7 @@ export const PAY_SAYS = {
   dismissed: 'Payment not completed. Nothing was charged.',
   failed: 'Payment failed. Try again, or pick another way to pay.',
   already: 'You’re already paying for this ticket. Finish there, or wait a few minutes.',
-  confirming: 'We’re confirming your payment. Your ticket appears here within a few minutes.',
+  confirming: 'We’re confirming your payment. Your tickets will be in Tickets within a few minutes.',
   refunded: 'That sold out while you were paying. We’ve refunded you in full.',
   off: 'Orbit isn’t taking payments yet, so nothing was charged.',
   pending: 'If you approved it, your ticket appears here shortly. Otherwise nothing was charged.',
@@ -308,4 +308,12 @@ export function directFinal(err: unknown, left: boolean, os: string): boolean {
   // Android: Custom UI's own screen backgrounds the app before any UPI app opens, so only its pre-submit errors retry.
   if (os !== 'ios') return !/^(Payment options not found|API key|Invalid payment options format|Failed to submit|Unable to start the payment)/.test(text);
   return left || /User Cancelled Payment|back button/i.test(text);
+}
+
+/** The fee line's math on Review: "3% of ₹598", from the event's fee plan, only when that plan gives the order's own fee
+ * (paise round per seat, and a host can change plan after the event was read). */
+export function feeMath(o: PayOrder['breakdown'], count: number, plan?: FeePlan): string | undefined {
+  if (!plan || o.feeIncluded || !o.feePaise) return undefined;
+  const t = feeTerms(o.pricePaise / count, count, plan, false);
+  return t.buyerFeePaise === o.feePaise ? `${t.buyerFeeBps / 100}% of ${formatPrice(o.pricePaise)}` : undefined;
 }
