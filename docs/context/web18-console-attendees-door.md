@@ -68,12 +68,13 @@ The table: Name, Tickets, In, Checked in; "Not in yet" in the dim colour and as 
 - **Last in**: the five latest by `checkedInAt`, name ("Aditya Rao × 2") over the time; **Undo** on this visit's.
 - At 390, as the board's own order: the count, Still to come, then Last in.
 
-After a Let in: the row leaves Still to come, joins Last in on top, the count rises by the seats, and focus moves to the next row's Let in. After an Undo: the reverse.
+After a Let in: the row leaves Still to come, joins Last in on top, the count rises by the seats, and focus goes to that row's line in Last in (never the next row's Let in, so a held Enter can't admit the next person), without scrolling. After an Undo: the reverse, to its line in Still to come.
 
 | The API answers | The row |
 | --- | --- |
 | 200 | moves; counts change |
-| 409 `changed` (another door moved it) | takes the fresh guest from the answer, with "Changed at another door." If all are in, it moves to Last in |
+| 409 `changed` (another door moved it) | takes the fresh guest from the answer, with "Changed at another door."; the whole list is read again |
+| 200 that did nothing: from 0, not a retry of a Let in that got no answer, and `checkedInAt` more than 5 s before the click (another door let them all in; the API's `stale` treats it as a no-op) | the action answers `already`: the row shows "In at 8:10 PM", no pill, no Undo; the whole list is read again |
 | 409 `cancelled`, `early`, `ended` | stays without its pill, with the API's message |
 | 409 `hostClosed` | stays, with the API's message |
 | 404 | "This ticket is gone. Reload." |

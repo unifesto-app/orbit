@@ -1,14 +1,16 @@
 "use client";
 
 import type { DoorGuest, DoorGuests } from "@orbit/contract";
-import { unstable_rethrow, useRouter } from "next/navigation";
+import { unstable_rethrow } from "next/navigation";
 import { useEffect, useEffectEvent, useId, useRef, useState, useTransition } from "react";
-import { admitBody, afterAdmit, afterFail, afterUndo, comingLine, countLine, lastIn, merged, type Mine, nameOf, stillToCome, undoBody } from "../../../../../../event";
+import {
+  admitBody, afterAdmit, afterFail, afterUndo, capped, comingLine, countLine, lastIn, merged, type Mine, nameOf, pruneMine, stillToCome, undoBody,
+} from "../../../../../../event";
 import { count } from "../../../../../../home";
 import { Figs } from "../../../figs";
 import home from "../../../home.module.css";
 import t from "../../../today.module.css";
-import { type DoorSaid, findGuests, letIn, undoIn } from "../actions";
+import { type DoorSaid, findGuests, letIn, readGuests, undoIn } from "../actions";
 import styles from "../event.module.css";
 
 type Found = { ok: true; data: DoorGuests } | { ok: false; status: number };
@@ -18,6 +20,8 @@ type Found = { ok: true; data: DoorGuests } | { ok: false; status: number };
 export function useFind(host: string, id: string, q: string, onAnswer?: (r: Found) => void) {
   const [got, setGot] = useState<{ q: string; rows: DoorGuest[] | null; failed: boolean } | null>(null);
   const text = q.trim();
+  // Under 2 characters the results go, so they never come back stale with the next search.
+  if (text.length < 2 && got) setGot(null);
   const done = useEffectEvent((asked: string, r: Found) => {
     setGot((was) => (r.ok ? { q: asked, rows: r.data.guests, failed: false } : { q: was?.q ?? asked, rows: was?.rows ?? null, failed: true }));
     onAnswer?.(r);
@@ -57,31 +61,22 @@ export function SearchBox({ label, placeholder, value, onChange, wide }: { label
 }
 
 type Line = { name: string; text: string };
+type Read = { ok: true; data: DoorGuests } | { ok: false; status: number };
 
-// The door (EventDoor.dc.html, PhoneDoor, PhoneDoorOffline): the count, Last in and Still to come with Find. Let in
-// admits everyone still out on a ticket; Undo, on this visit's rows, goes back to the count before. A row settles in
-// place from the API's answer (event.ts afterAdmit, afterFail); the read comes again when the window regains focus.
+// The door (EventDoor.dc.html, PhoneDoor, PhoneDoorOffline): the count, Still to come with Find, Last in. Let in admits
+// everyone still out on a ticket; Undo, on this visit's rows, goes back to the count before. A row settles in place
+// from the API's answer (event.ts afterAdmit, afterFail). The list is read again, in place, when the page comes back
+// into view and after an answer that shows it was stale; a read that fails keeps everything and says No connection.
 export function Door({ host, id, data, shut, now }: { host: string; id: string; data: DoorGuests; shut: string | null; now: number }) {
-  const router = useRouter();
-  useEffect(() => {
-    const back = () => router.refresh();
-    window.addEventListener("focus", back);
-    return () => window.removeEventListener("focus", back);
-  }, [router]);
-
-  // A fresh read starts the list again, done in render.
-  const key = JSON.stringify(data);
-  const [seen, setSeen] = useState(key);
   const [d, setD] = useState(data);
-  if (seen !== key) {
-    setSeen(key);
-    setD(data);
-  }
   const [mine, setMine] = useState<Mine[]>([]);
   const [said, setSaid] = useState<Record<string, Line>>({}); // "c:<id>" a Let in's, "l:<id>" an Undo's
   const [noPill, setNoPill] = useState<ReadonlySet<string>>(new Set());
   const [offline, setOffline] = useState(false);
-  const [pending, setPending] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ id: string; n: number } | null>(null);
+  const [late, setLate] = useState(0); // the write that has waited 10 seconds
+  const seq = useRef(0);
+  const unanswered = useRef(new Set<string>()); // Let ins sent that got no answer: the next is a retry
   const [, start] = useTransition();
   const [q, setQ] = useState("");
   const find = useFind(host, id, q, (r) => {
@@ -89,8 +84,47 @@ export function Door({ host, id, data, shut, now }: { host: string; id: string; 
     if (r.ok) setD((x) => merged(x, r.data));
   });
 
+  // A fresh read: the list and counts as the API has them; this visit's Undos, lines and dropped pills only for rows
+  // still there.
+  const reread = async () => {
+    let r: Read;
+    try {
+      r = await readGuests(host, id);
+    } catch (x) {
+      unstable_rethrow(x);
+      r = { ok: false, status: 0 };
+    }
+    if (!r.ok) return setOffline(true);
+    const fresh = r.data;
+    const ids = new Set(fresh.guests.map((g) => g.id));
+    setD(fresh);
+    setOffline(false);
+    setMine((ms) => pruneMine(ms, fresh.guests));
+    setSaid((s) => Object.fromEntries(Object.entries(s).filter(([k]) => ids.has(k.slice(2)))));
+    setNoPill((s) => new Set([...s].filter((k) => ids.has(k.slice(2)))));
+  };
+  const back = useEffectEvent(() => void reread());
+  useEffect(() => {
+    const onFocus = () => back();
+    const onShow = () => document.visibilityState === "visible" && back();
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onShow);
+    };
+  }, []);
+
+  // A write with no answer after 10 seconds: the head says No connection until it comes.
+  useEffect(() => {
+    if (!pending) return;
+    const t = setTimeout(() => setLate(pending.n), 10_000);
+    return () => clearTimeout(t);
+  }, [pending]);
+  const noLine = offline || (!!pending && late === pending.n);
+
   // A pill that went with its write leaves focus nowhere: it goes to the row's line where the row is now, else to
-  // Still to come's heading. A pill still there keeps it.
+  // Still to come's heading, without scrolling. A pill still there keeps it.
   const uid = useId();
   const focusTo = useRef<string[] | null>(null);
   useEffect(() => {
@@ -99,13 +133,13 @@ export function Door({ host, id, data, shut, now }: { host: string; id: string; 
     focusTo.current = null;
     if (document.activeElement && document.activeElement !== document.body) return;
     const el = ids.map((x) => document.getElementById(x)).find(Boolean) ?? document.getElementById(`${uid}-stc`);
-    el?.focus();
+    el?.focus({ preventScroll: true });
   });
 
   const write = (g: DoorGuest, action: "admit" | "undo", m?: Mine) => {
     if (pending) return;
     const mark = `${action === "admit" ? "c" : "l"}:${g.id}`;
-    setPending(g.id);
+    setPending({ id: g.id, n: ++seq.current });
     setSaid((s) => {
       const n = { ...s };
       delete n[`c:${g.id}`];
@@ -114,14 +148,24 @@ export function Door({ host, id, data, shut, now }: { host: string; id: string; 
     });
     start(async () => {
       let r: DoorSaid;
+      const retry = unanswered.current.has(g.id);
       try {
-        const b = action === "admit" ? admitBody(g) : undoBody(g, m!);
-        r = await (action === "admit" ? letIn : undoIn)(host, g.id, b.from, b.total);
+        if (action === "admit") {
+          const b = admitBody(g);
+          r = await letIn(host, g.id, b.from, b.total, retry);
+        } else {
+          const b = undoBody(g, m!);
+          r = await undoIn(host, g.id, b.from, b.total);
+        }
       } catch (x) {
         unstable_rethrow(x);
         r = { ok: false, status: 0, code: "offline", message: "" };
       }
       setPending(null);
+      if (action === "admit") {
+        if (!r.ok && (r.status === 0 || r.status >= 500)) unanswered.current.add(g.id);
+        else unanswered.current.delete(g.id);
+      }
       const lines = [`${uid}-l-${g.id}`, `${uid}-c-${g.id}`];
       focusTo.current = action === "admit" ? lines : lines.reverse();
       if (r.ok) {
@@ -131,11 +175,13 @@ export function Door({ host, id, data, shut, now }: { host: string; id: string; 
         setMine((ms) => [...(action === "admit" ? [{ id: g.id, before: g.admitted }] : []), ...ms.filter((x) => x.id !== g.id)]);
         return;
       }
-      const f = afterFail(r, action);
+      const f = afterFail(r, action, now);
       setOffline(f.offline);
       if (f.guest) setD((x) => afterAdmit(x, f.guest!));
       setSaid((s) => ({ ...s, [mark]: { name: nameOf(g), text: f.line } }));
       if (!f.pill) setNoPill((s) => new Set(s).add(mark));
+      // Another door moved this ticket: the rest of the list and the count may be stale too.
+      if (f.guest) void reread();
     });
   };
 
@@ -144,66 +190,26 @@ export function Door({ host, id, data, shut, now }: { host: string; id: string; 
   const last = lastIn(d.guests, mine, now);
   const inC = new Set(coming.map((g) => g.id));
   const inL = new Set(last.map((r) => r.id));
-  // A line for a row that's no longer shown (gone on a re-read, or moved by another door) is held above the list.
+  // A line for a row that's no longer shown (moved by another door, or past the list) is held above the list.
   const held = Object.entries(said).filter(([k]) => !(k.startsWith("c:") ? inC : inL).has(k.slice(2)));
   const empty = find.rows
     ? coming.length === 0 && `Nobody matches “${find.q}”.`
     : d.booked === 0 && d.guests.length === 0
       ? "Nobody has booked yet."
-      : coming.length === 0 && d.in >= d.booked && "Everyone’s in.";
+      : coming.length === 0 && (d.in >= d.booked ? "Everyone’s in." : "Everyone listed is in.");
 
   return (
     <div className={styles.door}>
-      <div className={styles.doorL}>
+      <div className={styles.doorCount}>
         <div aria-live="polite" aria-atomic="true" className={styles.countBox}>
           <span className={styles.huge}>
             <Figs text={count(d.in)} />
           </span>
           <span className={home.small}>
-            <Figs text={countLine(d, offline)} />
+            <Figs text={countLine(d, noLine)} />
           </span>
         </div>
         {shut && <p className={home.dim}>{shut}</p>}
-        {last.length > 0 && (
-          <section className={styles.lastIn} aria-labelledby={`${uid}-last`}>
-            <h2 id={`${uid}-last`} className={home.h2}>
-              Last in
-            </h2>
-            {last.map((r) => {
-              const g = byId.get(r.id)!;
-              const s = said[`l:${r.id}`];
-              const busy = pending === r.id;
-              return (
-                <div key={r.id} className={styles.drow}>
-                  <span className={styles.dtext}>
-                    <span className={styles.dname}>
-                      <Figs text={r.name} />
-                    </span>
-                    <span id={`${uid}-l-${r.id}`} tabIndex={-1} className={home.small}>
-                      <Figs text={r.what} />
-                    </span>
-                    {s && (
-                      <span role="alert" className={home.warn}>
-                        <Figs text={s.text} />
-                      </span>
-                    )}
-                  </span>
-                  {r.undo && !shut && !noPill.has(`l:${r.id}`) && (
-                    <button
-                      type="button"
-                      aria-label={`Undo ${nameOf(g)}`}
-                      aria-disabled={!!pending}
-                      className={`${home.btn} ${t.go} ${styles.pill}`}
-                      onClick={() => write(g, "undo", r.undo!)}
-                    >
-                      {busy ? "Undoing…" : "Undo"}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </section>
-        )}
       </div>
 
       <section className={styles.stc} aria-labelledby={`${uid}-stc`}>
@@ -225,7 +231,7 @@ export function Door({ host, id, data, shut, now }: { host: string; id: string; 
         <div className={styles.dlist}>
           {coming.map((g) => {
             const s = said[`c:${g.id}`];
-            const busy = pending === g.id;
+            const busy = pending?.id === g.id;
             const name = nameOf(g);
             return (
               <div key={g.id} className={styles.drow}>
@@ -255,7 +261,48 @@ export function Door({ host, id, data, shut, now }: { host: string; id: string; 
             );
           })}
         </div>
+        {!find.rows && capped(d.guests) && <p className={home.small}>First 500 bookings by name. Search finds anyone else.</p>}
       </section>
+
+      {last.length > 0 && (
+        <section className={styles.lastIn} aria-labelledby={`${uid}-last`}>
+          <h2 id={`${uid}-last`} className={home.h2}>
+            Last in
+          </h2>
+          {last.map((r) => {
+            const g = byId.get(r.id)!;
+            const s = said[`l:${r.id}`];
+            return (
+              <div key={r.id} className={styles.drow}>
+                <span className={styles.dtext}>
+                  <span className={styles.dname}>
+                    <Figs text={r.name} />
+                  </span>
+                  <span id={`${uid}-l-${r.id}`} tabIndex={-1} className={home.small}>
+                    <Figs text={r.what} />
+                  </span>
+                  {s && (
+                    <span role="alert" className={home.warn}>
+                      <Figs text={s.text} />
+                    </span>
+                  )}
+                </span>
+                {r.undo && !shut && !noPill.has(`l:${r.id}`) && (
+                  <button
+                    type="button"
+                    aria-label={`Undo ${nameOf(g)}`}
+                    aria-disabled={!!pending}
+                    className={`${home.btn} ${t.go} ${styles.pill}`}
+                    onClick={() => write(g, "undo", r.undo!)}
+                  >
+                    {pending?.id === r.id ? "Undoing…" : "Undo"}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      )}
     </div>
   );
 }

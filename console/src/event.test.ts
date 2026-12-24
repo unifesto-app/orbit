@@ -2,7 +2,7 @@ import type { DoorGuest, DoorGuests, HostEventMoney, RefundAsk, TeamEvent, Ticke
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  admitBody, afterAdmit, afterFail, afterUndo, capped, countLine, csvCell, csvOf, doorState, lastIn, peopleRows, stillToCome, TABS, undoBody,
+  admitBody, afterAdmit, afterFail, afterUndo, alreadyIn, capped, merged, pruneMine, countLine, csvCell, csvOf, doorState, lastIn, peopleRows, stillToCome, TABS, undoBody,
   announceOff, barsLabel, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, sendError, soldBars, statusWord, tabHref, ticketBody, ticketDraft,
   ticketsLocked, tiles,
 } from "./event.ts";
@@ -247,22 +247,22 @@ test("afterFail: a failed Let in leaves the row and its count; changed swaps the
   const g = guest({ id: "k" });
   const d: DoorGuests = { guests: [g], booked: 33, in: 24 };
   const apply = (f: ReturnType<typeof afterFail>) => (f.guest ? afterAdmit(d, f.guest) : d);
-  const down = afterFail({ status: 0, code: "offline", message: "Can't reach the Orbit API." }, "admit");
+  const down = afterFail({ status: 0, code: "offline", message: "Can't reach the Orbit API." }, "admit", NOW);
   assert.deepEqual(down, { line: "Couldn't let them in. Try again.", pill: true, offline: true });
   assert.deepEqual(apply(down), d);
-  const broken = afterFail({ status: 500, code: "server", message: "x" }, "undo");
+  const broken = afterFail({ status: 500, code: "server", message: "x" }, "undo", NOW);
   assert.deepEqual(broken, { line: "Couldn't undo. Try again.", pill: true, offline: false });
   const fresh = { ...g, admitted: 1, checkedInAt: AT };
-  const changed = afterFail({ status: 409, code: "changed", message: "Someone else…", guest: fresh }, "admit");
+  const changed = afterFail({ status: 409, code: "changed", message: "Someone else…", guest: fresh }, "admit", NOW);
   assert.equal(changed.line, "Changed at another door.");
   assert.equal(apply(changed).in, 25);
   assert.equal(apply(changed).guests[0], fresh);
-  assert.deepEqual(afterFail({ status: 409, code: "ended", message: "Check-in for this event has closed." }, "admit"), {
+  assert.deepEqual(afterFail({ status: 409, code: "ended", message: "Check-in for this event has closed." }, "admit", NOW), {
     line: "Check-in for this event has closed.", pill: false, offline: false,
   });
-  assert.equal(afterFail({ status: 409, code: "hostClosed", message: "This host can't change anything right now." }, "admit").pill, true);
-  assert.equal(afterFail({ status: 404, code: "notFound", message: "There's nothing here." }, "admit").line, "This ticket is gone. Reload.");
-  assert.equal(afterFail({ status: 400, code: "invalid", message: "Invalid input: expected number" }, "admit").line, "Couldn't let them in. Try again.");
+  assert.equal(afterFail({ status: 409, code: "hostClosed", message: "This host can't change anything right now." }, "admit", NOW).pill, true);
+  assert.equal(afterFail({ status: 404, code: "notFound", message: "There's nothing here." }, "admit", NOW).line, "This ticket is gone. Reload.");
+  assert.equal(afterFail({ status: 400, code: "invalid", message: "Invalid input: expected number" }, "admit", NOW).line, "Couldn't let them in. Try again.");
 });
 
 test("countLine: with and without No connection", () => {
@@ -282,4 +282,44 @@ test("doorState: 25 and 24 hours before, 3 hours after the end, a draft, cancell
   assert.equal(doorState(e, end + 3 * 60 * MIN + 1), "Check-in for this event has closed.");
   assert.equal(doorState(ev({ status: "draft" }), NOW), OPENS);
   assert.equal(doorState(ev({ status: "cancelled" }), NOW), "This event is cancelled.");
+});
+
+test("admitBody and undoBody: a part-admitted group, an undo back to one", () => {
+  assert.deepEqual(admitBody(guest({ quantity: 3, admitted: 1 })), { from: 1, total: 3 });
+  assert.deepEqual(undoBody(guest({ quantity: 3, admitted: 3 }), { id: "g", before: 1 }), { from: 3, total: 1 });
+});
+
+test("merged: the API's in, right when another door changed a row the Find didn't return", () => {
+  // Read: X and Y out, 0 of 2 in. Another door lets X in (the API's in is 1). Find returns Y only.
+  const x = guest({ id: "x", name: "Xavier" });
+  const y = guest({ id: "y", name: "Yamini" });
+  const d: DoorGuests = { guests: [x, y], booked: 2, in: 0 };
+  const m = merged(d, { guests: [y], booked: 2, in: 1 });
+  assert.equal(m.in, 1);
+  assert.deepEqual(m.guests, [x, y]);
+  const z = guest({ id: "z", name: "Zoya", admitted: 1, checkedInAt: AT });
+  assert.deepEqual(merged(m, { guests: [z], booked: 3, in: 2 }).guests.map((g) => g.id), ["x", "y", "z"]);
+});
+
+test("alreadyIn: in long before the click is another door's; a retry or a fresh one is ours", () => {
+  const sent = ist("2026-12-11T20:35");
+  const old = guest({ admitted: 1, checkedInAt: iso("2026-12-11T20:10") });
+  assert.equal(alreadyIn(old, 0, false, sent), true);
+  assert.equal(alreadyIn(old, 0, true, sent), false);
+  assert.equal(alreadyIn(old, 1, false, sent), false);
+  assert.equal(alreadyIn(guest({ admitted: 1, checkedInAt: new Date(sent + 200).toISOString() }), 0, false, sent), false);
+  assert.equal(alreadyIn(guest({ admitted: 1, checkedInAt: new Date(sent - 4_000).toISOString() }), 0, false, sent), false);
+  const f = afterFail({ status: 200, code: "already", message: "", guest: old }, "admit", NOW + 3 * 3_600_000);
+  assert.deepEqual(f, { line: "In at 8:10 PM", pill: false, guest: old, offline: false });
+});
+
+test("pruneMine: only rows still in past their count before", () => {
+  const gs = [guest({ id: "a", admitted: 1 }), guest({ id: "b", admitted: 0 }), guest({ id: "c", quantity: 3, admitted: 1 })];
+  const mine = [{ id: "a", before: 0 }, { id: "b", before: 0 }, { id: "c", before: 1 }, { id: "gone", before: 0 }];
+  assert.deepEqual(pruneMine(mine, gs), [{ id: "a", before: 0 }]);
+});
+
+test("csvCell: a leading tab or return is guarded too", () => {
+  assert.equal(csvCell("\t=1"), `"'\t=1"`);
+  assert.equal(csvCell("\r=1"), `"'\r=1"`);
 });

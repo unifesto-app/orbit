@@ -503,25 +503,28 @@
   display: none;
 }
 
-/* ── Door (WEB18): the count and Last in beside Still to come; on a phone the count, Still to come, Last in ── */
+/* ── Door (WEB18): in the page's order the count, Still to come, Last in (reading and Tab order at every width); wide,
+   Last in sits under the count, Still to come beside both ── */
 .door {
   margin-top: 16px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 48px 56px;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "count stc" "last stc";
+  gap: 32px 56px;
+  align-items: start;
 }
 
-.doorL {
-  flex: 1 1 380px;
+.doorCount {
+  grid-area: count;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 12px;
 }
 
 .stc {
-  flex: 1 1 380px;
+  grid-area: stc;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -542,6 +545,8 @@
 }
 
 .lastIn {
+  grid-area: last;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
@@ -594,22 +599,9 @@
 
 @media (max-width: 860px) {
   .door {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: stretch;
-    gap: 32px;
-  }
-
-  .doorL {
-    display: contents;
-  }
-
-  .lastIn {
-    order: 1;
-  }
-
-  .stc {
-    flex: none;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "count" "stc" "last";
   }
 }
 

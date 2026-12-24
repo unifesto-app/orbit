@@ -3,7 +3,7 @@
 import { AutoMessagesBody, CheckInTotal, type DoorGuest, type DoorGuests, EditTicketType, NewAnnouncement, NewTicketType } from "@orbit/contract";
 import { revalidatePath } from "next/cache";
 import { call } from "../../../../../api";
-import { type Failure, sendError } from "../../../../../event";
+import { alreadyIn, type Failure, sendError } from "../../../../../event";
 import { isUuid } from "../../../../../home";
 import type { Result } from "../../../../../session";
 
@@ -69,11 +69,22 @@ async function change(path: "admit" | "undo", host: unknown, bookingId: unknown,
   return { ok: false, status: r.status, code: r.error.error, message: r.error.message, ...(guest ? { guest } : {}) };
 }
 
-export async function letIn(host: unknown, bookingId: unknown, from: unknown, total: unknown) {
-  return change("admit", host, bookingId, from, total);
+// `retry`: this sends again a Let in that got no answer, so a ticket already in may be that first one's doing.
+export async function letIn(host: unknown, bookingId: unknown, from: unknown, total: unknown, retry: unknown = false): Promise<DoorSaid> {
+  const sentAt = Date.now();
+  const r = await change("admit", host, bookingId, from, total);
+  if (r.ok && alreadyIn(r.guest, from as number, retry === true, sentAt)) return { ok: false, status: 200, code: "already", message: "", guest: r.guest };
+  return r;
 }
 export async function undoIn(host: unknown, bookingId: unknown, from: unknown, total: unknown) {
   return change("undo", host, bookingId, from, total);
+}
+
+// The Door's re-read when the window comes back, and after an answer showing the list was stale: the guest read in full.
+export async function readGuests(host: unknown, id: unknown): Promise<{ ok: true; data: DoorGuests } | { ok: false; status: number }> {
+  if (!isUuid(host) || !isUuid(id)) return { ok: false, status: 400 };
+  const r = await call<DoorGuests>("GET", `/hosts/${host}/events/${id}/guests`);
+  return r.ok ? r : { ok: false, status: r.status };
 }
 
 // Find and Search: part of a name or a whole code, phone or email; 2 to 100 characters. At most 50 rows (the API's).

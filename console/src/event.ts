@@ -391,19 +391,39 @@ export function afterAdmit(d: DoorGuests, g: DoorGuest): DoorGuests {
   };
 }
 export const afterUndo = afterAdmit;
-/** A Find's rows into the list, with its counts (fresh from the API). */
+/** A Find's rows into the list, with its counts. The rows and `in` come from the same read of the API, so the count is the
+ * API's at that moment, whatever other doors did to rows the Find didn't return (moving `in` by the found rows alone
+ * would miss those). A listed row another door changed stays stale until a full re-read; acting on it answers `changed`
+ * or `already`, which re-reads. */
 export const merged = (d: DoorGuests, found: DoorGuests): DoorGuests => {
   const fresh = new Map(found.guests.map((g) => [g.id, g]));
   const known = new Set(d.guests.map((g) => g.id));
   return { guests: [...d.guests.map((g) => fresh.get(g.id) ?? g), ...found.guests.filter((g) => !known.has(g.id))], booked: found.booked, in: found.in };
 };
 
+/** This visit's Let ins still standing after a fresh read: the guest is there and has more in than before it. */
+export const pruneMine = (mine: readonly Mine[], guests: readonly DoorGuest[]) => {
+  const byId = new Map(guests.map((g) => [g.id, g]));
+  return mine.filter((m) => (byId.get(m.id)?.admitted ?? 0) > m.before);
+};
+
 /**
- * A Let in or Undo that failed, as the row shows it. Another door moved the count: the fresh guest. Cancelled or the door
+ * A Let in the API answered 200 without doing anything: the ticket was already all in (api/src/checkin.ts `stale`: a
+ * count already at `total` is a retry's no-op, and keeps the first `checkedInAt`). From 0, not a retry of one that got no
+ * answer, and checked in more than 5 seconds before it was sent: another door let them in, not this click.
+ * ponytail: a group part-in (from > 0) finished at another door can't be told apart; it reads as ours.
+ */
+export const alreadyIn = (g: DoorGuest, from: number, retry: boolean, sentAt: number) =>
+  from === 0 && !retry && !!g.checkedInAt && Date.parse(g.checkedInAt) < sentAt - 5_000;
+
+/**
+ * A Let in or Undo that failed, as the row shows it. Already in at another door (alreadyIn): "In at 8:10 PM", no pill.
+ * Another door moved the count: the fresh guest. Cancelled or the door
  * shut: the API's line, no pill. A closed host: its line, the pill kept. Gone: reload. Anything else (no answer, a
  * server error) keeps the row as it was for a safe retry; no answer at all is " · No connection".
  */
-export function afterFail(f: Failure, action: "admit" | "undo"): { line: string; pill: boolean; guest?: DoorGuest; offline: boolean } {
+export function afterFail(f: Failure, action: "admit" | "undo", now: number): { line: string; pill: boolean; guest?: DoorGuest; offline: boolean } {
+  if (f.code === "already" && f.guest) return { line: comingLine(f.guest, now), pill: false, guest: f.guest, offline: false };
   if (f.code === "changed" && f.guest) return { line: "Changed at another door.", pill: true, guest: f.guest, offline: false };
   if (f.code === "cancelled" || f.code === "early" || f.code === "ended") return { line: f.message, pill: false, offline: false };
   if (f.code === "hostClosed") return { line: f.message, pill: true, offline: false };
@@ -425,8 +445,8 @@ const csvTime = (at: string) => {
   const d = new Date(Date.parse(at) + 19_800_000);
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${clock(at)}`;
 };
-/** One quoted cell. Names are typed by buyers: one starting = + - @ gets a ' so a spreadsheet never runs it. */
-export const csvCell = (v: string) => `"${(/^[=+\-@]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
+/** One quoted cell. Names are typed by buyers: one starting = + - @, a tab or a return gets a ' so a spreadsheet never runs it. */
+export const csvCell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
 /** The attendee list as CSV, with a BOM for Excel: Name, Tickets, In, Checked in. */
 export function csvOf(guests: readonly DoorGuest[]) {
   const rows = [["Name", "Tickets", "In", "Checked in"], ...guests.map((g) => [nameOf(g), String(g.quantity), inWord(g), g.admitted && g.checkedInAt ? csvTime(g.checkedInAt) : ""])];
