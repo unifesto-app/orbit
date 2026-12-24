@@ -277,6 +277,23 @@ test("small moves add up: +1 h, +1 h, +1 h open the refund on the third (3 h fro
   assert.deepEqual(got.map((x) => !!(x.data as { refundUntil?: string }).refundUntil), [false, false, true, false, true]);
 });
 
+test("GET /events/:id sends movedFrom (WEB27): the start before a small move, then the new start once a refund opens", async () => {
+  const a = await join(), b = await join();
+  const e = await publish(a);
+  const start = (await eventOf(e.id)).startsAt!.toISOString();
+  await buy(b, e);
+  const read = async () => (await as(a)("GET", `/events/${e.id}`)).body as { startsAt: string; movedFrom: string | null };
+  assert.equal((await read()).movedFrom, null);
+  await move(a, e, 1.5 * HOUR);
+  assert.equal((await read()).movedFrom, start);
+  assert.equal((await eventOf(e.id)).movedAt, null);
+  await move(a, e, 1.5 * HOUR); // 3 h from movedFrom: the refund opens, and the window counts from here
+  const got = await read();
+  assert.equal((await eventOf(e.id)).movedAt!.getTime(), t.now());
+  assert.equal(got.movedFrom, got.startsAt);
+  assert.deepEqual((await waitFor(() => changed(b), 2)).map((x) => !!(x.data as { refundUntil?: string }).refundUntil), [false, true]);
+});
+
 test("an address made fuller tells holders but opens nothing", async () => {
   const a = await join(), b = await join();
   const e = await publish(a);

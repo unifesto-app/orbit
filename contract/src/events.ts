@@ -259,6 +259,7 @@ export const TeamEvent = z.object({
   category: z.string().nullable(),
   startsAt: Iso.nullable(),
   endsAt: Iso.nullable(),
+  movedFrom: Iso.nullable().default(null), // EVENT17: the start before a run of small moves; defaulted, as older APIs don't send it
   timezone: z.string(),
   place: z
     .object({

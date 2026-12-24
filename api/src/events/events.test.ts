@@ -463,7 +463,7 @@ test("a team event carries exactly its documented keys", async () => {
   const a = await join();
   const h = await start(a);
   const keys = [
-    "id", "hostId", "slug", "status", "visibility", "title", "category", "startsAt", "endsAt", "timezone", "place", "online", "onlineLink",
+    "id", "hostId", "slug", "status", "visibility", "title", "category", "startsAt", "endsAt", "movedFrom", "timezone", "place", "online", "onlineLink",
     "about", "agenda", "faq", "terms", "vibes", "details", "inRoom", "minAge", "poster", "wide", "wideEdge", "tone", "publishedAt", "cancelledAt", "cancelReason", "saved", "venueAsk", "series", "createdAt", "updatedAt",
   ].sort();
   const made = await as(a)("POST", `/hosts/${h.id}/events`, { title: "Keys" });

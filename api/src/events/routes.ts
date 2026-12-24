@@ -60,7 +60,7 @@ const TOO_BIG = "That image is over 5 MB.";
 // goes public again. Discover and the public read must check the host too (a later task): they never read this.
 export const toTeamEvent = (e: Event, host: HostVisibility, saved: number | null = null, venueAsk: VenueAsk | null = null, series: Series | null = null): TeamEvent => ({
   id: e.id, hostId: e.hostId, slug: e.slug, status: e.status, visibility: effectiveVisibility(host, e.visibility), title: e.title, category: e.category,
-  startsAt: iso(e.startsAt), endsAt: iso(e.endsAt), timezone: e.timezone,
+  startsAt: iso(e.startsAt), endsAt: iso(e.endsAt), movedFrom: iso(e.movedFrom), timezone: e.timezone,
   place: e.venue === null ? null : { venue: e.venue, address: e.address!, area: e.area!, city: e.city!, lat: e.lat, lng: e.lng, placeId: e.placeId },
   online: e.online, onlineLink: e.onlineLink, about: e.about, agenda: e.agenda, faq: e.faq, terms: e.terms, vibes: e.vibes,
   details: e.details, inRoom: e.inRoom, minAge: e.minAge,

@@ -218,14 +218,13 @@ export function editKeys(changes: unknown): Record<string, unknown> | null {
 // EVENT17: the API's changeOf (api/src/events/rules.ts), over what the Console has: the event as read and the body Save
 // sends. Holders are `told` when the start, end or place text changes; a start moved more than 2 hours, or another place,
 // gives them 7 days to take a full refund. Another place: one added or removed, another area or city, another venue name
-// without the same placeId, or two placeIds and two addresses. Case and spaces aside.
-// ponytail: the Event read has no movedFrom, so small moves that add up past 2 hours look like no refund here (the API
-// still refunds them); read movedFrom into TeamEvent if the words must match then too.
+// without the same placeId, or two placeIds and two addresses. Case and spaces aside. Small moves add up: the 2 hours
+// count from movedFrom, the start before them, as well as from the start now.
 const MOVE = 2 * 3600_000;
 const norm = (s: string | null | undefined) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 type Spot = { venue: string; address: string; area: string; city: string; placeId?: string | null };
 export function changeOf(
-  e: Pick<TeamEvent, "status" | "startsAt" | "endsAt" | "place">,
+  e: Pick<TeamEvent, "status" | "startsAt" | "endsAt" | "movedFrom" | "place">,
   b: { startsAt?: unknown; endsAt?: unknown; place?: unknown },
 ): { told: boolean; refund: boolean } {
   if (e.status !== "published") return { told: false, refund: false };
@@ -241,7 +240,8 @@ export function changeOf(
   const other = !to !== !cur || (!!to && (!same("area") || !same("city") || (!sameId && !same("venue")) || (otherId && !same("address"))));
   const s0 = ms(e.startsAt);
   const s1 = ms(b.startsAt);
-  const far = start && (s0 === null || s1 === null || Math.abs(s1 - s0) > MOVE);
+  const away = (from: number | null) => from === null || s1 === null || Math.abs(s1 - from) > MOVE;
+  const far = start && (away(s0) || away(ms(e.movedFrom) ?? s0));
   return { told: start || end || text, refund: far || other };
 }
 
@@ -249,7 +249,7 @@ export function changeOf(
  * published event's day or hours; any new day, hours or place while an Admin's ask to an Orbit venue is live (asked or
  * held, slots/asks.ts LIVE); a place that lets holders take a full refund. null: theirs to save. */
 const PLACE_COLUMNS = ["venue", "address", "area", "city", "lat", "lng", "placeId"] as const;
-export function leadProblem(e: Pick<TeamEvent, "status" | "startsAt" | "endsAt" | "place" | "venueAsk">, b: Record<string, unknown>) {
+export function leadProblem(e: Pick<TeamEvent, "status" | "startsAt" | "endsAt" | "movedFrom" | "place" | "venueAsk">, b: Record<string, unknown>) {
   const ms = (v: unknown) => (typeof v === "string" && v ? Date.parse(v) : null);
   const redated = (["startsAt", "endsAt"] as const).some((k) => k in b && ms(b[k]) !== ms(e[k]));
   const to = (b.place ?? null) as Record<string, unknown> | null;
@@ -267,7 +267,7 @@ export function leadProblem(e: Pick<TeamEvent, "status" | "startsAt" | "endsAt" 
 const soldWord = (n: number) => `${ticketCount(n)} ${n === 1 ? "is" : "are"} sold`;
 /** Save's extra step: a published event's day, time or place changes with tickets sold (EVENT17). `sold` null: the stats
  * didn't load, so it's taken as sold and the words go without the count. Null: no step. */
-export function moveStep(e: Pick<TeamEvent, "status" | "startsAt" | "endsAt" | "place">, body: Record<string, unknown>, sold: number | null) {
+export function moveStep(e: Pick<TeamEvent, "status" | "startsAt" | "endsAt" | "movedFrom" | "place">, body: Record<string, unknown>, sold: number | null) {
   const c = changeOf(e, body);
   if (!c.told || sold === 0) return null;
   const head = sold === null ? "Ticket holders are told" : `${soldWord(sold)}. Holders are told`;
