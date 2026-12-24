@@ -245,6 +245,24 @@ export function changeOf(
   return { told: start || end || text, refund: far || other };
 }
 
+/** What an Event lead can't save (the API's 403 adminOnly, routes.ts leadDates, leadAsk and leadPlace, in its order): a
+ * published event's day or hours; any new day, hours or place while an Admin's ask to an Orbit venue is live (asked or
+ * held, slots/asks.ts LIVE); a place that lets holders take a full refund. null: theirs to save. */
+const PLACE_COLUMNS = ["venue", "address", "area", "city", "lat", "lng", "placeId"] as const;
+export function leadProblem(e: Pick<TeamEvent, "status" | "startsAt" | "endsAt" | "place" | "venueAsk">, b: Record<string, unknown>) {
+  const ms = (v: unknown) => (typeof v === "string" && v ? Date.parse(v) : null);
+  const redated = (["startsAt", "endsAt"] as const).some((k) => k in b && ms(b[k]) !== ms(e[k]));
+  const to = (b.place ?? null) as Record<string, unknown> | null;
+  const cur = e.place as Record<string, unknown> | null;
+  const moved = redated || ("place" in b && PLACE_COLUMNS.some((k) => (to?.[k] ?? null) !== (cur?.[k] ?? null)));
+  if (redated && e.status !== "draft") return "This event is on sale, so an Admin changes its day and hours.";
+  const ask = e.venueAsk;
+  if (moved && (ask?.status === "asked" || ask?.status === "held"))
+    return `An Admin asked ${ask.venueName} to hold this event's hours, so an Admin changes its day, hours and place.`;
+  if ("place" in b && changeOf(e, { place: b.place }).refund) return "A new place lets holders take a full refund, so an Admin changes it.";
+  return null;
+}
+
 /** "18 tickets are sold", "1 ticket is sold". */
 const soldWord = (n: number) => `${ticketCount(n)} ${n === 1 ? "is" : "are"} sold`;
 /** Save's extra step: a published event's day, time or place changes with tickets sold (EVENT17). `sold` null: the stats

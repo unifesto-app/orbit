@@ -4,17 +4,19 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { call, me } from "../../../../../../api";
 import { eventAdmin } from "../../../../../../nav";
+import { PAGE_ROLES } from "../../../../../../event";
 import ui from "../../../../../ui.module.css";
 import home from "../../../home.module.css";
 import t from "../../../today.module.css";
 import ev from "../event.module.css";
-import { eventOf, withNow } from "../load";
+import { eventOf, gate, withNow } from "../load";
 import styles from "./edit.module.css";
 import { EditForm } from "./form";
 
-// Edit (WEB19, docs/context/web19-console-edit.md; EditEvent.dc.html): an event host's Admins only, the event under its
-// own host. The event first (the gate), then the rest at once; a draft also reads its `missing` and the Orbit venues. A
-// read that fails costs its own part.
+// Edit (WEB19, docs/context/web19-console-edit.md; EditEvent.dc.html): an event host's Admins, the event under its own
+// host, and (WEB21 part B) its lead, limited (EditForm `lead`): no venue ask, fee plan, Cancel or Publish. The event
+// first (the gate), then the rest at once; an Admin's draft also reads its `missing` and the Orbit venues. A lead reads
+// no money, host events or places. A read that fails costs its own part.
 export default function Edit({ params }: PageProps<"/[host]/events/[id]/edit">) {
   return (
     <Suspense fallback={null}>
@@ -27,13 +29,19 @@ const WORD = { draft: "Draft", published: "Published", cancelled: "Cancelled" } 
 
 async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/edit">, "params">) {
   const { host, id } = await params;
+  const role = await gate(host, id, PAGE_ROLES.edit);
   const m = await me();
   const team = m.ok ? m.data.teams.find((x) => x.hostId === host) : undefined;
-  if (m.ok && !(team && eventAdmin(team))) notFound();
+  const lead = role === "lead";
+  if (m.ok && !(lead || (team && eventAdmin(team)))) notFound();
   const r = await eventOf(host, id);
   if (!r) notFound();
   const back = (
-    <Link href={`/${host}/events`} aria-label="Back to Events" className={`${home.btn} ${t.round}`}>
+    <Link
+      href={lead ? `/${host}/events/${id}` : `/${host}/events`}
+      aria-label={lead ? "Back to the event" : "Back to Events"}
+      className={`${home.btn} ${t.round}`}
+    >
       <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true">
         <path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
@@ -61,9 +69,9 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/edit">, "par
       call<TicketType[]>("GET", `/events/${id}/tickets`),
       call<TeamAct[]>("GET", `/events/${id}/acts`),
       call<EventStats>("GET", `/events/${id}/stats`),
-      call<HostMoney>("GET", `/hosts/${host}/money`),
-      draft ? call<HostEvents>("GET", `/hosts/${host}/events`) : null,
-      draft ? call<{ places: PlaceCard[] }>("GET", "/public/places") : null,
+      lead ? null : call<HostMoney>("GET", `/hosts/${host}/money`),
+      draft && !lead ? call<HostEvents>("GET", `/hosts/${host}/events`) : null,
+      draft && !lead ? call<{ places: PlaceCard[] }>("GET", "/public/places") : null,
     ]),
   );
 
@@ -84,8 +92,9 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/edit">, "par
         tickets={tickets.ok ? tickets.data : null}
         acts={acts.ok ? acts.data : null}
         stats={stats.ok ? stats.data : null}
-        fees={money.ok ? { plan: money.data.plan, feeIncluded: money.data.feeIncluded } : null}
-        money={money.ok ? money.data.events.find((x) => x.eventId === id) : undefined}
+        lead={lead}
+        fees={money?.ok ? { plan: money.data.plan, feeIncluded: money.data.feeIncluded } : null}
+        money={money?.ok ? money.data.events.find((x) => x.eventId === id) : undefined}
         missing={events?.ok ? (events.data.drafts.find((x) => x.id === id)?.missing ?? null) : null}
         places={places?.ok ? places.data.places : []}
         now={now}

@@ -4,7 +4,7 @@ import { csvOf } from "../../../../../../../event";
 import { isUuid } from "../../../../../../../home";
 
 // Export CSV: the guest list read fresh, as a file (as Money's agreement PDF). GET /events/:id answers its host's
-// Admins only, so it is the gate: no Admin seat, another host's event or a bad id is 404; a read failing is 502 with
+// Admins and its lead (never Crew), so it is the gate: anyone else, another host's event or a bad id is 404; a read failing is 502 with
 // the API's line. At most 500 bookings, by name: the API has no page to ask for more (B12's export will).
 const text = (status: number, body: string) =>
   new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "private, no-store" } });

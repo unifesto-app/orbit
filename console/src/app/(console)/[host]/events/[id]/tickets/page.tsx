@@ -2,15 +2,16 @@ import type { EventStats, RefundAsk, TicketType } from "@orbit/contract";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { call } from "../../../../../../api";
-import { refundRows, ticketRows, ticketsLocked } from "../../../../../../event";
+import { PAGE_ROLES, refundRows, ticketRows, ticketsLocked } from "../../../../../../event";
 import ui from "../../../../../ui.module.css";
 import home from "../../../home.module.css";
 import styles from "../event.module.css";
-import { eventOf, withNow } from "../load";
+import { eventOf, gate, withNow } from "../load";
 import { Refunds, TicketTypes } from "./form";
 
 // Tickets (Event.dc.html, tab tickets): the ticket types with Edit and Add, then every refund ask on the event. The
-// reads at once; the types need both the list and the stats (sold per type).
+// reads at once; the types need both the list and the stats (sold per type). Its lead: the types alone (refund asks are
+// the Admins').
 export default function Tickets({ params }: PageProps<"/[host]/events/[id]/tickets">) {
   return (
     <Suspense fallback={null}>
@@ -27,6 +28,8 @@ const Failed = () => (
 
 async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/tickets">, "params">) {
   const { host, id } = await params;
+  const role = await gate(host, id, PAGE_ROLES.tickets);
+  if (!role) return null; // the layout says so
   const r = await eventOf(host, id);
   if (!r) notFound();
   if (!r.ok) return null; // the layout says so
@@ -38,10 +41,10 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/tickets">, "
     Promise.all([
     call<TicketType[]>("GET", `/events/${id}/tickets`),
     call<EventStats>("GET", `/events/${id}/stats`),
-      call<RefundAsk[]>("GET", `/hosts/${host}/refund-requests?event=${id}`),
+      role === "lead" ? null : call<RefundAsk[]>("GET", `/hosts/${host}/refund-requests?event=${id}`),
     ]),
   );
-  const refunds = asks.ok ? refundRows(asks.data, now) : [];
+  const refunds = asks?.ok ? refundRows(asks.data, now) : [];
 
   return (
     <div className={styles.stack}>
@@ -53,7 +56,7 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/tickets">, "
           <Failed />
         </section>
       )}
-      {!asks.ok ? (
+      {asks && !asks.ok ? (
         <section className={styles.section}>
           <h2 className={home.h2}>Refunds</h2>
           <Failed />

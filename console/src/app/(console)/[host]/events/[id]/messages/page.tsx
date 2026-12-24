@@ -2,18 +2,17 @@ import type { EventAnnouncements } from "@orbit/contract";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { call } from "../../../../../../api";
-import { announceOff, sentLine } from "../../../../../../event";
+import { announceOff, PAGE_ROLES, sentLine } from "../../../../../../event";
 import ui from "../../../../../ui.module.css";
 import { Figs } from "../../../figs";
 import home from "../../../home.module.css";
 import styles from "../event.module.css";
-import { eventOf, withNow } from "../load";
+import { eventOf, gate, withNow } from "../load";
 import { Announce, AutoSwitches } from "./forms";
 
-// Messages (Event.dc.html, tab messages): Announce, the messages sent on their own, and Sent. With no Admin seat, the
-// announcements read decides: a host-level seat (Desk, Crew on the host) reads Sent alone; a 404 is Page not found.
-// Event seats (Event lead, Crew on one event) get that 404 until API1. ponytail: the event's host isn't checked for a
-// non-Admin (public reads go by slug, not id); the API's read is the gate.
+// Messages (Event.dc.html, tab messages): Announce, the messages sent on their own, and Sent, for its host's Admins and
+// its lead. Crew and Desk read Sent alone, by address (nothing links there). ponytail: Crew can't read the event, so
+// its host isn't checked for them beyond /me's seat; the API's announcements read is the gate.
 export default function Messages({ params }: PageProps<"/[host]/events/[id]/messages">) {
   return (
     <Suspense fallback={null}>
@@ -30,7 +29,10 @@ const Failed = () => (
 
 async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/messages">, "params">) {
   const { host, id } = await params;
-  const r = await eventOf(host, id);
+  const role = await gate(host, id, PAGE_ROLES.messages);
+  if (!role) return null; // the layout says so
+  const r = role === "crew" ? null : await eventOf(host, id);
+  if (role !== "crew" && !r) notFound();
   if (r && !r.ok) return null; // the layout says so
   const { got, now } = await withNow(call<EventAnnouncements>("GET", `/events/${id}/announcements`));
   if (!got.ok && got.status === 404) notFound();

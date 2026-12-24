@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   actsBody, askView, bodyOf, canCancel, cancelledEarnings, cancelledLine, cancelRows, changeOf, checklist, copyWhen, detailsOf, editKeys, formOf, freeLine,
-  moveStep, pickable, placeHalf, publishedLine, reasonOk, saveProblem, startsOf, ticketRow, unitsLine, venueMatch,
+  leadProblem, moveStep, pickable, placeHalf, publishedLine, reasonOk, saveProblem, startsOf, ticketRow, unitsLine, venueMatch,
 } from "./edit.ts";
 import { paiseOf, ticketBody, ticketDraft } from "./event.ts";
 
@@ -298,4 +298,32 @@ test("published line and Or copy one's day", () => {
   assert.equal(copyWhen(iso("2026-12-23T19:00"), NOW), "Tonight");
   assert.equal(copyWhen(iso("2026-12-23T13:00"), NOW), "Today");
   assert.equal(copyWhen(null, NOW), "");
+});
+
+test("leadProblem: a published event's day and hours, or a new place, are an Admin's", () => {
+  const pub = ev({ status: "published" });
+  const DAYS = "This event is on sale, so an Admin changes its day and hours.";
+  const PLACE = "A new place lets holders take a full refund, so an Admin changes it.";
+  assert.equal(leadProblem(ev(), { startsAt: iso("2026-12-28T18:00"), endsAt: iso("2026-12-28T21:00") }), null); // a draft's new day
+  assert.equal(leadProblem(pub, { startsAt: iso("2026-12-27T18:30"), endsAt: iso("2026-12-27T21:30") }), DAYS);
+  assert.equal(leadProblem(pub, { endsAt: iso("2026-12-27T22:00") }), DAYS);
+  assert.equal(leadProblem(pub, { place: { ...pub.place!, area: "Banjara Hills" } }), PLACE);
+  assert.equal(leadProblem(pub, { place: { ...pub.place!, venue: "Red Door" } }), PLACE);
+  assert.equal(leadProblem(pub, { place: { ...pub.place!, address: "Road 36, near the park" } }), null); // a fuller address
+  assert.equal(leadProblem(pub, { about: "Bring a friend." }), null);
+  assert.equal(leadProblem(pub, {}), null);
+});
+
+test("leadProblem: a live ask to an Orbit venue keeps the day, hours and place an Admin's", () => {
+  const ask = { venueName: "Kickoff Arena", status: "asked" } as VenueAsk;
+  const ASK = "An Admin asked Kickoff Arena to hold this event's hours, so an Admin changes its day, hours and place.";
+  const draft = ev({ venueAsk: ask });
+  const later = { startsAt: iso("2026-12-28T18:00"), endsAt: iso("2026-12-28T21:00") };
+  assert.equal(leadProblem(draft, later), ASK);
+  assert.equal(leadProblem(ev({ venueAsk: { ...ask, status: "held" } }), { place: { ...draft.place!, address: "Road 36, near the park" } }), ASK);
+  assert.equal(leadProblem(draft, { about: "Bring a friend." }), null);
+  // A declined or withdrawn ask is over: the move is theirs.
+  assert.equal(leadProblem(ev({ venueAsk: { ...ask, status: "declined" } }), later), null);
+  assert.equal(leadProblem(ev({ venueAsk: { ...ask, status: "withdrawn" } }), later), null);
+  assert.equal(leadProblem(ev({ venueAsk: null }), later), null);
 });

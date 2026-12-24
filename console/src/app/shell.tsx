@@ -9,8 +9,9 @@ import { defaultHost, initials, isActive, navFor, roleLine } from "../nav";
 import { useUnread } from "./(console)/inbox/link";
 import styles from "./shell.module.css";
 
-// Who's signed in, from (console)/layout.tsx's one read of /me; null when it didn't answer.
-export type Account = { name: string | null; teams: Team[] } | null;
+// Who's signed in, from (console)/layout.tsx's one read of /me; null when it didn't answer. `titles`: an Event lead's or
+// Crew's events, by id, for the nav.
+export type Account = { name: string | null; teams: Team[]; titles: Record<string, string> } | null;
 
 // Take 1's frame (Console canvas, Main.dc.html): the side nav beside the page, and at phone width a bar on top (Take 15).
 // Charcoal only. The wordmark renders at once; what comes from /me and the address waits in Suspense.
@@ -50,7 +51,7 @@ function Nav({ account }: { account: Promise<Account> }) {
     <>
       {current && <HostSwitch teams={teams} current={current} />}
       <ul className={styles.navList}>
-        {navFor(current).map((item) => {
+        {navFor(current, a?.titles).map((item) => {
           const count = item.href === "/inbox" ? badge(unread) : null;
           return (
             <li key={item.href}>

@@ -83,11 +83,12 @@ test("teamLine: lead, Crew and invited counts; No team yet", () => {
 const lead = { id: "e1", userId: "u-rahul", name: "Rahul Verma", role: "lead" as const };
 const crew = { id: "e2", userId: "u-meera", name: "Meera Iyer", role: "crew" as const };
 const crewInvite = { id: "e3", contact: "+919876543210", role: "crew" as const, sentAt: new Date(now).toISOString(), accepted: false, acceptedBy: null, addedBy: ME };
+const AS_ADMIN = { id: ME, role: "admin" as const };
 const leadInvite = { id: "e4", contact: "r@example.com", role: "lead" as const, sentAt: sent, accepted: true, acceptedBy: "Rahul Verma", addedBy: ME };
 
 test("eventRows: the lead first, then Crew, then invites; Add Event lead only with no lead started or waiting", () => {
   const names = hostNames(host);
-  const full = eventRows({ members: [crew, lead], invites: [crewInvite] }, ME, now, names);
+  const full = eventRows({ members: [crew, lead], invites: [crewInvite] }, AS_ADMIN, now, names);
   assert.deepEqual(
     full.rows.map((r) => [r.name, r.line, r.acts]),
     [
@@ -97,21 +98,40 @@ test("eventRows: the lead first, then Crew, then invites; Add Event lead only wi
     ],
   );
   assert.equal(full.addLead, false);
-  const waiting = eventRows({ members: [crew], invites: [crewInvite, leadInvite] }, ME, now, names);
+  const waiting = eventRows({ members: [crew], invites: [crewInvite, leadInvite] }, AS_ADMIN, now, names);
   assert.equal(waiting.addLead, false);
   assert.equal(waiting.rows[1].line, "Event lead · Accepted by Rahul Verma · confirm it’s them");
   assert.deepEqual(waiting.rows[1].acts, ["confirm", "withdraw"]);
-  assert.equal(eventRows({ members: [crew], invites: [leadInvite] }, "u-dev", now, names).rows[1].line, "Event lead · Accepted by Rahul Verma · Sana Rao confirms");
-  assert.equal(eventRows({ members: [crew], invites: [crewInvite] }, ME, now, names).addLead, true);
-  assert.equal(eventRows({ members: [], invites: [] }, ME, now, names).addLead, true);
+  assert.equal(eventRows({ members: [crew], invites: [leadInvite] }, { id: "u-dev", role: "admin" }, now, names).rows[1].line, "Event lead · Accepted by Rahul Verma · Sana Rao confirms");
+  assert.equal(eventRows({ members: [crew], invites: [crewInvite] }, AS_ADMIN, now, names).addLead, true);
+  assert.equal(eventRows({ members: [], invites: [] }, AS_ADMIN, now, names).addLead, true);
 });
 
 test("eventRows on a cancelled event: the rows stay with Remove and Withdraw, never Confirm", () => {
-  const { rows } = eventRows({ members: [lead, crew], invites: [leadInvite, crewInvite] }, ME, now, hostNames(host), true);
+  const { rows } = eventRows({ members: [lead, crew], invites: [leadInvite, crewInvite] }, AS_ADMIN, now, hostNames(host), true);
   assert.deepEqual(
     rows.map((r) => r.acts),
     [["remove"], ["remove"], ["withdraw"], ["withdraw"]],
   );
+});
+
+test("eventRows as its lead: their own row with no pills; Crew Remove, a Crew invite Withdraw; never Confirm or Add Event lead", () => {
+  const asLead = { id: "u-rahul", role: "lead" as const };
+  const accepted = { ...crewInvite, id: "e5", accepted: true, acceptedBy: "Kiran", addedBy: "u-rahul" };
+  const out = eventRows({ members: [crew, lead], invites: [crewInvite, accepted] }, asLead, now, new Map());
+  assert.deepEqual(
+    out.rows.map((r) => [r.name, r.line, r.acts]),
+    [
+      ["Rahul Verma (you)", "Event lead", []],
+      ["Meera Iyer", "Crew", ["remove"]],
+      ["+91 98765 43210", "Crew · Invited today · 14 days left", ["withdraw"]],
+      ["+91 98765 43210", "Crew · Accepted by Kiran · confirm it’s them", ["withdraw"]],
+    ],
+  );
+  assert.equal(out.addLead, false);
+  assert.equal(eventRows({ members: [crew], invites: [] }, asLead, now, new Map()).addLead, false);
+  // A lead invite (the API sends a lead none) would get no pills.
+  assert.deepEqual(eventRows({ members: [], invites: [leadInvite] }, asLead, now, new Map()).rows[0].acts, []);
 });
 
 test("eventAdmins: Owner · you, Owner, Admin · you, Admin", () => {

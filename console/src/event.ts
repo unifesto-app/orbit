@@ -3,10 +3,11 @@
 // can be tested without a browser. Rules ported from Event Partner (host/src/launch/cancel.ts, messages.ts, refund.ts,
 // editor.ts): the Console can't import the app. Times are the API's ISO instants, said in India time; money is paise.
 import {
-  ANNOUNCEMENTS_A_DAY, type Announcement, type Audience, type DoorGuest, type DoorGuests, EditTicketType, type EventAnnouncements, type EventRow, type EventStats, type FeePlan,
+  ANNOUNCEMENTS_A_DAY, type Announcement, type Audience, type DoorGuest, type DoorGuests, EditTicketType, type EventAnnouncements, type EventMoney, type EventRow, type EventStats, type FeePlan,
   fromBox, type HostEventMoney, type HostMoney, indiaDay, NewTicketType, type RefundAsk, type TeamEvent, type TicketType, toBox,
 } from "@orbit/contract";
 import { payoutOf } from "./events.ts";
+import type { EventRole } from "./nav.ts";
 import { clock, count, istDay, rupees, type WaitingRow, when } from "./home.ts";
 import { planLabel } from "./money.ts";
 import { paiseFrom } from "./venue.ts";
@@ -14,7 +15,7 @@ import { paiseFrom } from "./venue.ts";
 const DAY = 86_400_000;
 
 // ---------- The tabs ----------
-// In board order. Team (WEB21) is the host's Admins' only (the layout leaves it out for anyone else).
+// In board order. Team (WEB21) is the host's Admins' and the event's lead's (the layout leaves it out for anyone else).
 export const TABS = [
   { slug: "", label: "Overview" },
   { slug: "tickets", label: "Tickets" },
@@ -23,9 +24,20 @@ export const TABS = [
   { slug: "messages", label: "Messages" },
   { slug: "team", label: "Team" },
 ] as const;
-// The tabs someone sees: Team is the host's Admins' only.
-export const tabsFor = (admin: boolean) => TABS.filter((x) => admin || x.slug !== "team");
+// The tabs someone sees: Team only for those who manage its team.
+export const tabsFor = (team: boolean) => TABS.filter((x) => team || x.slug !== "team");
 export type TabSlug = (typeof TABS)[number]["slug"];
+// Who reaches each page under an event (WEB21 part B, the plan's table), by role on it (nav.ts roleOn): Crew (Desk too)
+// the door and Sent alone; its lead all but the Admins' parts inside them. Anyone else is Page not found (load.ts gate).
+export const PAGE_ROLES = {
+  overview: ["admin", "lead"],
+  tickets: ["admin", "lead"],
+  attendees: ["admin", "lead"],
+  door: ["admin", "lead", "crew"],
+  messages: ["admin", "lead", "crew"],
+  team: ["admin", "lead"],
+  edit: ["admin", "lead"],
+} as const satisfies Record<string, readonly EventRole[]>;
 // Overview is the event's bare address.
 export const tabHref = (host: string, id: string, slug: TabSlug) => `/${host}/events/${id}${slug ? `/${slug}` : ""}`;
 
@@ -132,14 +144,16 @@ const minus = (p: number) => `−${rupees(p)}`;
 const signed = (p: number) => (p < 0 ? minus(-p) : rupees(p));
 /** This event's money: Ticket sales, Refunded, Orbit commission, Buyer fee you included and the fee on cancel or
  * date-change refunds (EVENT17: a moved date or place charges it on a live event too) (each above ₹0
- * only), then Earned, which they add up to. The ticket count goes once anything was refunded: the sales still hold those. */
-export function moneyRows(m: HostEventMoney | undefined, plan: FeePlan, tickets: number) {
+ * only), then Earned, which they add up to. The ticket count goes once anything was refunded: the sales still hold those.
+ * `m`: the host's row for it, or a lead's GET /events/:id/money; `plan` null (a lead's: no plan) leaves commission's note blank. */
+type Earned = Pick<HostEventMoney, "salesPaise" | "refundedPaise" | "commissionPaise" | "includedPaise" | "earningsPaise" | "chargePaise">;
+export function moneyRows(m: Earned | undefined, plan: FeePlan | null, tickets: number) {
   const x = m ?? { salesPaise: 0, refundedPaise: 0, commissionPaise: 0, includedPaise: 0, earningsPaise: 0, chargePaise: 0 };
   const charge = x.chargePaise ?? 0;
   const rows: MoneyRow[] = [
     { label: "Ticket sales", note: x.refundedPaise ? "" : `${count(tickets)} ticket${tickets === 1 ? "" : "s"}`, value: rupees(x.salesPaise), dim: false },
     { label: "Refunded", note: x.refundedPaise ? "" : "None yet", value: minus(x.refundedPaise), dim: !x.refundedPaise },
-    { label: "Orbit commission", note: planLabel(plan), value: minus(x.commissionPaise), dim: !x.commissionPaise },
+    { label: "Orbit commission", note: plan ? planLabel(plan) : "", value: minus(x.commissionPaise), dim: !x.commissionPaise },
   ];
   if (x.includedPaise > 0) rows.push({ label: "Buyer fee you included", note: "", value: minus(x.includedPaise), dim: false });
   if (charge > 0) rows.push({ label: "Fee on cancel or date-change refunds", note: "", value: minus(charge), dim: false });
@@ -149,6 +163,14 @@ export function moneyRows(m: HostEventMoney | undefined, plan: FeePlan, tickets:
 /** The payout line under Earned: Events' Payout status for this event ("Payout opens Mon 14 Dec"). */
 export const payoutLine = (e: Pick<TeamEvent, "id" | "status">, money: HostMoney, now: number) =>
   payoutOf({ id: e.id, status: e.status } as EventRow, money, now).status;
+
+/** A lead's line under Earned (GET /events/:id/money has no payouts): when it opens, and that an Admin asks for it. */
+export function leadPayout(m: Pick<EventMoney, "earningsPaise" | "opensAt"> | undefined, status: TeamEvent["status"], now: number) {
+  if (status === "cancelled") return "Cancelled";
+  if (!m || m.earningsPaise <= 0) return "Nothing to pay out";
+  if (m.opensAt && Date.parse(m.opensAt) > now) return `Payout opens ${indiaDay(m.opensAt)} · an Admin requests it`;
+  return "Payout ready · an Admin requests it";
+}
 
 // ---------- Tickets ----------
 /** Sales close: the set time, else when the event ends (booking runs till then, api/src/bookings.ts). */
