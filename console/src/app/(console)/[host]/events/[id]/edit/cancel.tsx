@@ -1,18 +1,21 @@
 "use client";
 
-import { type EventStats, type FeePlan, type HostEventMoney, indiaDay, type TeamEvent } from "@orbit/contract";
+import { type EventStats, type FeePlan, type HostEventMoney, indiaDay, type RestPreview, type TeamEvent } from "@orbit/contract";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { type Before, cancelledEarnings, cancelledLine, cancelRows, type Line, reasonOk } from "../../../../../../edit";
+import { type Before, cancelledEarnings, cancelledLine, cancelRows, type Line, reasonOk, restBefore, restRows, restSaw } from "../../../../../../edit";
+import { Choices } from "../../../counter";
 import { Figs } from "../../../figs";
 import home from "../../../home.module.css";
 import t from "../../../today.module.css";
-import { cancelEvent } from "../../actions";
+import { cancelEvent, cancelRest, restPreview } from "../../actions";
 import ev from "../event.module.css";
 import styles from "./edit.module.css";
 import { tryIt, useWrite } from "./try";
 
 const TOLD = "Every ticket holder is told, with your reason. This can’t be undone.";
+const TOLD_EACH = "Every ticket holder on each date is told, with your reason. This can’t be undone.";
+const NOT_SENT = "Couldn't reach Orbit. Reload to see if it went through.";
 
 // Cancel event (EditEvent.dc.html at cancel, EditCancelFee, EditCancelledFee): a reason, then a confirm with the statement
 // from the stats read before it (buyers, then the host's earnings, B50), then the cancelled state. Its money line shows
@@ -20,6 +23,9 @@ const TOLD = "Every ticket holder is told, with your reason. This can’t be und
 // at a time: Keep does nothing while it goes. The cancel sends the amounts the confirm showed (API27): 409 changed brings
 // the stats as they are now, the confirm redraws with them and the API's line, and the host confirms again. A refusal is
 // held by EditForm (`said`), so one that ends the Cancel section (ended, notNow) still shows.
+// A series date (WEB26) picks this date or the rest under the reason. The rest's confirm is GET /events/:id/rest's, read
+// when the pill is pressed: a row a date and the API's totals, which are what cancel-rest sends. Its 409 changed has
+// totals only, so the action reads the preview again and the confirm redraws from it.
 export function Cancel({
   host, e, stats, plan, money, now, onDone, said, setSaid,
 }: {
@@ -30,6 +36,8 @@ export function Cancel({
   const [reason, setReason] = useState("");
   const [before, setBefore] = useState<Before | null>(null);
   const [fresh, setFresh] = useState<EventStats | null>(null); // the stats a 409 changed brought: shown and sent from then on
+  const [scope, setScope] = useState<"one" | "rest">("one");
+  const [preview, setPreview] = useState<RestPreview | null>(null); // the rest's confirm, as last read
   const { busy, run } = useWrite();
   const hid = useId();
   const fid = useId();
@@ -123,15 +131,42 @@ export function Cancel({
   const { paid } = shown;
   const rows = cancelRows(paid, sold, plan);
   const ok = reasonOk(reason) && !busy;
+  const rest = step === "confirm" && scope === "rest" && preview ? restRows(preview) : null;
+  // The pill: this date's confirm, or the rest's once its preview has loaded.
+  const open = () => {
+    if (!reasonOk(reason) || busy) return;
+    if (scope === "one") return setStep("confirm");
+    run(async () => {
+      setSaid(null);
+      const r = await tryIt(() => restPreview(host, e.id), "Couldn't load what goes back.");
+      if (!r.ok) return setSaid(r.message);
+      setPreview(r.preview);
+      setStep("confirm");
+    });
+  };
+  const goRest = () => {
+    if (busy || !preview) return;
+    const p = preview;
+    run(async () => {
+      setSaid(null);
+      const r = await tryIt(() => cancelRest(host, e.id, reason, restSaw(p)), NOT_SENT);
+      if (r.ok) {
+        const b = restBefore(p, r.dates);
+        setBefore(b);
+        onDone(b);
+        return;
+      }
+      setSaid(r.message);
+      if ("preview" in r && r.preview) setPreview(r.preview);
+      if ("error" in r && r.error === "changed") setChanged((n) => n + 1);
+    });
+  };
   const go = () => {
     if (busy) return;
     const b = { sold, tickets: paid.tickets, backPaise: paid.backPaise };
     run(async () => {
       setSaid(null);
-      const r = await tryIt(
-        () => cancelEvent(host, e.id, reason, { backPaise: paid.backPaise, chargePaise: paid.chargePaise }),
-        "Couldn't reach Orbit. Reload to see if it went through.",
-      );
+      const r = await tryIt(() => cancelEvent(host, e.id, reason, { backPaise: paid.backPaise, chargePaise: paid.chargePaise }), NOT_SENT);
       if (r.ok) {
         setBefore(b);
         onDone(b);
@@ -159,9 +194,11 @@ export function Cancel({
             </span>
           ))}
       </span>
-      <span className={styles.sval} data-owes={l.owes ? "" : undefined}>
-        <Figs text={l.value} />
-      </span>
+      {l.value && (
+        <span className={styles.sval} data-owes={l.owes ? "" : undefined}>
+          <Figs text={l.value} />
+        </span>
+      )}
     </div>
   );
 
@@ -176,6 +213,20 @@ export function Cancel({
             </label>
             <input id={fid} className={ev.input} value={reason} onChange={(x) => setReason(x.target.value)} maxLength={500} placeholder="The venue closed for repairs" autoComplete="off" />
           </div>
+          {e.series && (
+            <Choices
+              label="Cancel"
+              value={scope}
+              options={[
+                ["one", "This date"],
+                ["rest", "This and every later date"],
+              ]}
+              onPick={(v) => {
+                setSaid(null);
+                setScope(v as "one" | "rest");
+              }}
+            />
+          )}
           <span className={styles.line}>Its bookings are cancelled. {TOLD}</span>
           {!reasonOk(reason) && (
             <span id={`${fid}-why`} className={t.hidden}>
@@ -188,10 +239,40 @@ export function Cancel({
             aria-disabled={!reasonOk(reason)}
             aria-describedby={reasonOk(reason) ? undefined : `${fid}-why`}
             className={`${home.btn} ${t.go} ${t.start} ${styles.off}`}
-            onClick={() => reasonOk(reason) && setStep("confirm")}
+            onClick={open}
           >
-            Cancel event
+            {busy ? "Loading…" : "Cancel event"}
           </button>
+        </>
+      ) : rest ? (
+        <>
+          <p ref={ask} tabIndex={-1} className={styles.question}>
+            <Figs text={rest.question(e.title)} />
+          </p>
+          <div className={styles.statement}>
+            {rest.dates.map((l, i) => row(l, `d${i}`))}
+            {rest.totals.map((l, i) => row(l, `t${i}`, i === 0))}
+          </div>
+          {rest.nothing && <span className={styles.line}>{rest.nothing}</span>}
+          <span className={styles.line}>{TOLD_EACH}</span>
+          <span className={home.btns}>
+            <button
+              type="button"
+              aria-disabled={busy}
+              className={`${home.btn} ${t.go} ${styles.off}`}
+              onClick={() => {
+                if (busy) return;
+                back.current = true;
+                setPreview(null);
+                setStep("start");
+              }}
+            >
+              Keep them
+            </button>
+            <button type="button" aria-disabled={!ok} className={`${home.btn} ${t.go} ${styles.off}`} onClick={goRest}>
+              {busy ? "Cancelling…" : rest.go}
+            </button>
+          </span>
         </>
       ) : (
         <>

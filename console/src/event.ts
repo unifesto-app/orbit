@@ -4,7 +4,7 @@
 // editor.ts): the Console can't import the app. Times are the API's ISO instants, said in India time; money is paise.
 import {
   ANNOUNCEMENTS_A_DAY, type Announcement, type Audience, type DoorGuest, type DoorGuests, EditTicketType, type EventAnnouncements, type EventMoney, type EventRow, type EventStats, type FeePlan,
-  fromBox, type HostEventMoney, type HostMoney, indiaDay, NewTicketType, type RefundAsk, type TeamEvent, type TicketType, toBox,
+  fromBox, type HostEventMoney, type HostMoney, indiaDay, NewTicketType, type RefundAsk, repeatLabel, type TeamEvent, type TicketType, toBox,
 } from "@orbit/contract";
 import { payoutOf } from "./events.ts";
 import type { EventRole } from "./nav.ts";
@@ -118,6 +118,14 @@ export function barsLabel(days: Days) {
 
 // ---------- Overview: the aside ----------
 const bare = (at: string) => clock(at).replace(/ [AP]M$/, "");
+/** The hours alone: "6 to 9 PM", "11 AM to 2 PM", "10 PM to 1 AM"; null without both ends. */
+export function hoursLine(e: Pick<TeamEvent, "startsAt" | "endsAt">) {
+  const s = e.startsAt;
+  const t = e.endsAt;
+  if (!s || !t) return null;
+  const sameHalf = clock(s).slice(-2) === clock(t).slice(-2);
+  return `${sameHalf ? bare(s) : clock(s)} to ${clock(t)}`;
+}
 /** "Fri 11 Dec, 8 to 10 PM"; across days "Fri 11 Dec, 8 PM to Sat 12 Dec, 1 AM"; "No date yet". */
 export function whenLine(e: Pick<TeamEvent, "startsAt" | "endsAt">) {
   const s = e.startsAt;
@@ -125,9 +133,10 @@ export function whenLine(e: Pick<TeamEvent, "startsAt" | "endsAt">) {
   if (!s) return "No date yet";
   if (!t) return when(s);
   if (istDay(Date.parse(s)) !== istDay(Date.parse(t))) return `${when(s)} to ${when(t)}`;
-  const sameHalf = clock(s).slice(-2) === clock(t).slice(-2);
-  return `${indiaDay(s)}, ${sameHalf ? bare(s) : clock(s)} to ${clock(t)}`;
+  return `${indiaDay(s)}, ${hoursLine(e)}`;
 }
+/** A series date's "Every Sunday", "Every month on the 5th" (WEB26); null on a lone event. */
+export const repeatsOf = (e: Pick<TeamEvent, "series" | "startsAt">) => (e.series && e.startsAt ? repeatLabel(e.series.every, e.startsAt) : null);
 
 /** Where, value first: the venue over "Where · <address or area>"; "Online"; null with neither. */
 export function whereLines(e: Pick<TeamEvent, "place" | "online">): Tile | null {

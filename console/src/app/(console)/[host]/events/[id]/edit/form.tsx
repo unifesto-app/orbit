@@ -1,27 +1,30 @@
 "use client";
 
 import {
-  categories, type EventStats, type FeePlan, FEST_TYPES, type HostEventMoney, type PlaceCard, PUBLISH_MISSING, type PublishMissing, type TeamAct, type TeamEvent,
-  type TicketType,
+  categories, type EventRow, type EventStats, type FeePlan, FEST_TYPES, type HostEventMoney, type PlaceCard, PUBLISH_MISSING, type PublishMissing, type TeamAct,
+  type TeamEvent, type TicketType,
 } from "@orbit/contract";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  type Before, bodyOf, canCancel, checklist, detailFields, type Form, formOf, LAST_DAY, LASTS, lastsLabel, leadProblem, moveStep, publishedLine, saveProblem,
-  ticketCount,
+  type Before, bodyOf, canCancel, checklist, detailFields, type Form, formOf, LAST_DAY, LASTS, lastsLabel, laterDates, leadProblem, moveStep, ONE_DATE, datesWord, restMoveStep,
+  publishedLine, repeatBody, repeatDirty, repeatOf, repeatPreview, saveProblem, seriesMade, ticketCount, VENUE_REPEAT,
 } from "../../../../../../edit";
-import { eventLink, ticketsLocked } from "../../../../../../event";
+import { eventLink, repeatsOf, ticketsLocked } from "../../../../../../event";
+import { count } from "../../../../../../home";
 import { CITY_NAMES } from "../../../../../../hostpage";
 import { planLabel } from "../../../../../../money";
+import { Choices } from "../../../counter";
 import { Figs } from "../../../figs";
 import home from "../../../home.module.css";
 import t from "../../../today.module.css";
-import { publishEvent, saveEvent } from "../../actions";
+import { publishEvent, type Said, saveEvent, saveRest, setRepeat } from "../../actions";
 import ev from "../event.module.css";
 import { Acts } from "./acts";
 import { Cancel } from "./cancel";
 import styles from "./edit.module.css";
 import { Pictures } from "./pictures";
+import { Repeat, SeriesBlock } from "./repeat";
 import { Tickets } from "./tickets";
 import { tryIt, useWrite } from "./try";
 import { Venue } from "./venue";
@@ -46,6 +49,9 @@ export type EditProps = {
   money: HostEventMoney | undefined;
   missing: PublishMissing[] | null;
   places: PlaceCard[];
+  // An Admin's series date (WEB26): the series' other dates from the host's events read; null for a lead, a lone event, or
+  // a read that failed.
+  seriesRows: EventRow[] | null;
   now: number;
 };
 
@@ -54,23 +60,37 @@ export type EditProps = {
 // Save sends only what changed. The draft re-syncs from a re-read event in render (WEB22's way). Cancelled: read-only,
 // no Save, no pills. Ended: only About, Details and Age change (the API locks the date, place and tickets). Each write
 // goes once (useWrite), however fast the clicks.
-export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, money, missing, places, now }: EditProps) {
+// A series (WEB26): a draft's Repeats save with Save draft, after its PATCH (the repeat counts from the saved start); a
+// published date saves for this date or the rest; the aside's Add dates.
+export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, money, missing, places, seriesRows, now }: EditProps) {
   const was = formOf(e);
   const key = JSON.stringify(was);
   const [seen, setSeen] = useState(key);
   const [f, setF] = useState<Form>(was);
   const [pubMissing, setPubMissing] = useState<PublishMissing[] | null>(null);
   const [step, setStep] = useState(false); // Save's extra step: a sold event's day, time or place
+  const [scope, setScope] = useState<"one" | "rest">("one"); // Save for this date or the rest
   if (seen !== key) {
     setSeen(key);
     setF(was);
     setPubMissing(null);
     setStep(false); // the body it asked about is gone with the old form
+    setScope("one");
   }
-  const [note, setNote] = useState<{ text: string; warn: boolean } | null>(null);
+  // The repeat under its own key: a PATCH's re-read mustn't wipe unsaved repeat picks.
+  const repWas = repeatOf(e.series);
+  const repKey = JSON.stringify(repWas);
+  const [repSeen, setRepSeen] = useState(repKey);
+  const [rep, setRep] = useState(repWas);
+  if (repSeen !== repKey) {
+    setRepSeen(repKey);
+    setRep(repWas);
+  }
+  // `link`: a rest refusal on another date, "Open that date".
+  const [note, setNote] = useState<{ text: string; warn: boolean; link?: string } | null>(null);
   const [message, setMessage] = useState(false); // after that step: the link to Messages
   const [pubSaid, setPubSaid] = useState<string | null>(null);
-  const [justPublished, setJustPublished] = useState(false);
+  const [justPublished, setJustPublished] = useState<number | null>(null); // how many dates went out
   const [cancelledNow, setCancelledNow] = useState<Before | null>(null);
   const [cancelSaid, setCancelSaid] = useState<string | null>(null); // held here: a refusal can end the Cancel section
   const saving = useWrite();
@@ -103,17 +123,29 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
   const heldLive = e.status === "published" && e.venueAsk?.status === "held";
   const fixed = ended || heldLive; // the day, hours and place can't change
   const body = bodyOf(f, was);
-  const dirty = Object.keys(body).length > 0;
-  const problem = saveProblem(f, was) ?? (lead ? leadProblem(e, body) : null);
+  const repeatable = draft && !lead;
+  const repDirty = repeatable && repeatDirty(rep, repWas);
+  const dirty = Object.keys(body).length > 0 || repDirty;
+  const preview = repeatable ? repeatPreview(f, rep) : null;
+  const repProblem = dirty && preview && "problem" in preview ? preview.problem : null;
+  const problem = saveProblem(f, was) ?? (lead ? leadProblem(e, body) : null) ?? repProblem;
   const canSave = dirty && !problem && !busy;
-  // Stats that didn't load on a published event: taken as sold, so a move never skips its step.
+  // Save for this date or the rest: a published series date not ended, with later dates (or none known: a lead's).
+  const later = laterDates(seriesRows, e, now);
+  const forRest = !!e.series && e.status === "published" && !ended && later !== 0;
+  const rest = forRest && scope === "rest";
+  // Stats that didn't load on a published event: taken as sold, so a move never skips its step. The rest's later dates
+  // have holders of their own, and are weighed each on its own (restMoveStep).
   const sold = stats ? stats.types.reduce((n, x) => n + x.sold, 0) : draft ? 0 : null;
-  const moveLine = moveStep(e, body, sold);
+  const moveLine = rest ? restMoveStep(e, body) : moveStep(e, body, sold);
   const list = missing ?? pubMissing; // the re-read `missing` once there; publish's 409 only when that read failed
   const checks = draft && list ? checklist(e, list, tickets ?? [], now) : null;
   const left = !!checks?.rows.some((r) => !r.done);
-  const pubWhy = dirty ? "Save your changes first." : null;
-  const canPublish = !left && !dirty && !busy;
+  const made = seriesMade(e);
+  const pubWhy = dirty ? "Save your changes first." : made !== null && made < 2 ? ONE_DATE : null;
+  const canPublish = !left && !pubWhy && !busy;
+  const venueLive = e.venueAsk?.status === "asked" || e.venueAsk?.status === "held";
+  const savedRule = draft && !repeatable ? repeatPreview(was, repWas) : null; // a lead's draft: the saved rule, read-only
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => {
     setNote(null);
@@ -123,15 +155,36 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
   };
   const text = (k: keyof Form) => (x: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => set(k, x.target.value as never);
 
+  const editRep = (r: typeof rep) => {
+    setNote(null);
+    setStep(false);
+    setMessage(false);
+    setRep(r);
+  };
+
+  // The body first (the repeat counts from the saved start), then the repeat; a refusal at either stops there, and what
+  // was saved stays saved.
   const commit = (fromStep: boolean) => {
     const moved = !!moveLine;
+    const sendBody = Object.keys(body).length > 0;
+    const rule = repDirty ? repeatBody(rep) : undefined;
+    const toRest = rest;
     saving.run(async () => {
-      const r = await tryIt(() => saveEvent(host, e.id, body));
+      let r: Said & { dates?: number; eventId?: string } = { ok: true };
+      if (sendBody) r = await tryIt(() => (toRest ? saveRest(host, e.id, body, lead) : saveEvent(host, e.id, body)));
+      const bodySaved = sendBody && r.ok;
+      if (r.ok && rule !== undefined) r = await tryIt(() => setRepeat(host, e.id, rule));
       setStep(false);
+      // One done line at a time: the latest write's.
+      setPubSaid(null);
+      setJustPublished(null);
       if (r.ok) {
-        setNote({ text: "Saved.", warn: false });
+        setScope("one"); // a refused rest save keeps the rest picked
+        setNote({ text: toRest && r.dates ? `Saved on ${count(r.dates)} ${r.dates === 1 ? "date" : "dates"}.` : "Saved.", warn: false });
         setMessage(moved);
-      } else setNote({ text: r.message, warn: true });
+      } else if ("eventId" in r && r.eventId)
+        setNote({ text: `${r.message} No date was changed.`, warn: true, link: r.eventId !== e.id ? `/${host}/events/${r.eventId}/edit` : undefined });
+      else setNote({ text: bodySaved ? `${r.message} Your other changes were saved.` : r.message, warn: true });
       after.current = fromStep || !r.ok ? "note" : null;
     });
   };
@@ -151,9 +204,11 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
     if (!canPublish) return;
     publishing.run(async () => {
       setPubSaid(null);
+      setNote(null); // one done line at a time: the latest write's
+      setMessage(false);
       const r = await tryIt(() => publishEvent(host, e.id));
       if (r.ok) {
-        setJustPublished(true);
+        setJustPublished(made ?? 1);
         after.current = "published";
         return;
       }
@@ -235,6 +290,15 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
               {input("time", "Starts at", { type: "time", off: fixed })}
             </div>
             {pills("How long", lasts, f.minutes ?? 0, (v) => set("minutes", v), fixed)}
+            {repeatable ? (
+              <Repeat value={rep} onChange={editRep} preview={preview} min={f.day || today} venueLine={venueLive ? VENUE_REPEAT : null} pills={pills} />
+            ) : (
+              e.series && (
+                <p className={styles.line}>
+                  <Figs text={`Repeats · ${repeatsOf(e)}${savedRule && "line" in savedRule ? ` · ${savedRule.total > 104 ? "over 104" : savedRule.total} dates` : ""}`} />
+                </p>
+              )
+            )}
           </section>
 
           <section className={styles.section} aria-labelledby={`${fid}-where`}>
@@ -389,7 +453,7 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
               className={`${home.btn} ${home.glass} ${styles.big} ${styles.off}`}
               onClick={publish}
             >
-              {publishing.busy ? "Publishing…" : "Publish"}
+              {publishing.busy ? "Publishing…" : made && made > 1 ? `Publish ${made} dates` : "Publish"}
             </button>
             <span className={home.small}>Publishing can’t be undone: after it you cancel.</span>
           </div>
@@ -401,10 +465,12 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
                 text={
                   cancelled
                     ? cancelledNow?.tickets
-                      ? `Cancelled · ${ticketCount(cancelledNow.tickets)} refunded`
+                      ? `Cancelled · ${ticketCount(cancelledNow.tickets)} refunded${cancelledNow.dates ? ` on ${datesWord(cancelledNow.dates)}` : ""}`
                       : "Cancelled"
                     : justPublished
-                      ? "Published. It’s on Orbit now."
+                      ? justPublished > 1
+                        ? `Published ${justPublished} dates. They’re on Orbit now.`
+                        : "Published. It’s on Orbit now."
                       : stats
                         ? publishedLine(stats.types)
                         : "Published"
@@ -414,6 +480,7 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
             {e.status === "published" && <span className={`${home.small} ${styles.wrap}`}>{eventLink(e.slug)}</span>}
           </div>
         )}
+        {e.series && e.status === "published" && !lead && <SeriesBlock host={host} e={e} rows={seriesRows} now={now} />}
         {pubSaid && (
           <p role="alert" className={styles.warn}>
             <Figs text={pubSaid} />
@@ -437,6 +504,24 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
               </>
             ) : (
               <>
+                {forRest && (
+                  <>
+                    <Choices
+                      label="Save for"
+                      value={scope}
+                      options={[
+                        ["one", "This date"],
+                        ["rest", later === null ? "This and every later date" : `This and ${count(later)} later ${later === 1 ? "date" : "dates"}`],
+                      ]}
+                      onPick={(v) => {
+                        setNote(null);
+                        setStep(false);
+                        setScope(v as "one" | "rest");
+                      }}
+                    />
+                    {rest && <span className={home.small}>What you change here goes to the later dates, the place and details whole. A new day or time moves each by as much.</span>}
+                  </>
+                )}
                 {problem && (
                   <p id={`${fid}-why`} className={styles.warn}>
                     <Figs text={problem} />
@@ -463,6 +548,11 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
               <p ref={noteRef} tabIndex={-1} role={note.warn ? "alert" : "status"} className={`${note.warn ? styles.warn : home.small} ${styles.focus}`}>
                 <Figs text={note.text} />
               </p>
+            )}
+            {note?.link && (
+              <Link href={note.link} className={`${home.small} ${styles.link}`}>
+                Open that date
+              </Link>
             )}
             {message && (
               <Link href={`/${host}/events/${e.id}/messages`} className={`${home.small} ${styles.link}`}>

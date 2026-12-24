@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { call } from "../../../../../api";
-import { eventLink, leadPayout, moneyRows, PAGE_ROLES, payoutLine, soldBars, tiles, whenLine, whereLines } from "../../../../../event";
+import { eventLink, leadPayout, moneyRows, PAGE_ROLES, payoutLine, repeatsOf, soldBars, tiles, whenLine, whereLines } from "../../../../../event";
 import { waiting } from "../../../../../home";
 import ui from "../../../../ui.module.css";
 import { Figs } from "../../figs";
@@ -61,6 +61,7 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]">, "params">
   const rows = asks?.ok ? waiting(asks.data, { readyPaise: null } as HostMoney, now) : [];
   const sold = stats.ok ? stats.data.types.reduce((n, t) => n + t.sold, 0) : 0;
   const where = whereLines(e);
+  const series = repeatsOf(e); // "When · every Friday" (WEB26)
   const picture = e.wide ?? e.poster;
   const published = e.status === "published";
 
@@ -124,7 +125,7 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]">, "params">
           <span className={styles.factV}>
             <Figs text={whenLine(e)} />
           </span>
-          <span className={home.small}>When</span>
+          <span className={home.small}>{series ? `When · ${series[0].toLowerCase()}${series.slice(1)}` : "When"}</span>
         </div>
         {where && (
           <div className={styles.fact}>

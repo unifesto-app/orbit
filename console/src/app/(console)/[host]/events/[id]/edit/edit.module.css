@@ -404,6 +404,27 @@
   gap: 4px;
 }
 
+/* ── Repeats (WEB26): Ends beside the count or the last date; the count's − and + are Home's round glass buttons. ── */
+.ends {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 24px;
+}
+
+.stepper {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.stepper > span {
+  min-width: 64px;
+  text-align: center;
+  font-weight: 600;
+}
+
 /* ── The aside ── */
 .checks {
   display: flex;
