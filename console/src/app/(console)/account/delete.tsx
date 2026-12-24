@@ -144,6 +144,7 @@ export function Deleting({
   const onKeep = () =>
     start(async () => {
       const r = await act(keepAccount);
+      moved.current = true; // refused as kept already (another tab): the page re-reads, closes, and Delete account takes focus
       if (r.ok) toggle(false);
       else setSaid(r.message);
     });
