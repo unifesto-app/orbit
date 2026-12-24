@@ -7,13 +7,14 @@ import {
 import type { Db } from "./db/index.ts";
 import { auditLog, bookings, events, hosts, users } from "./db/schema.ts";
 import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn, type Tx } from "./http.ts";
-import { changeable, holdersOf, onHost, requirePage, type StaffEnv, teamOf } from "./roles/access.ts";
-import { doorClosed } from "./roles/rules.ts";
+import { changeable, eventAs, holdersOf, onHost, requirePage, type StaffEnv } from "./roles/access.ts";
+import { CREW_TOO, doorClosed } from "./roles/rules.ts";
 
-// Check-in at the door (X5; Orbit flows: Event day). Any started seat on the event's host (Admin or Crew; Desk is a crew
-// seat on a Venue host, the same rule) scans a ticket, admits a group's count and undoes a mis-tap. Every write locks
-// the booking row for update, so two phones on one ticket never count anyone twice. Galaxy (holders of Hosts) sees
-// the doors and can undo, logged with a reason. Tokens (qr, code) are never logged.
+// Check-in at the door (X5; Orbit flows: Event day). Its host's Admins and Desk (a crew seat on the host itself), and the
+// event's own lead and Crew (B11), scan a ticket, admit a group's count and undo a mis-tap: a seat on one event works
+// that event's door only, until it closes. Every write locks the booking row for update, so two phones on one ticket
+// never count anyone twice. Galaxy (holders of Hosts) sees the doors and can undo, logged with a reason. Tokens (qr,
+// code) are never logged.
 
 type Deps = { db: Db; notify: Notify; secret: string; now?: () => number };
 type Row = typeof bookings.$inferSelect;
@@ -115,23 +116,23 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
   const auth = signedIn(db, secret, now);
   const at = () => new Date(now());
 
-  // The person's started seat on the host in the path; writes need a live or paused host.
+  // Who the person is on the event, if they work its door (eventAs), with the event and its host; the host in the path
+  // is the event's own, or it's the usual 404. Writes need a live or paused host.
   // ponytail: the seat is read before the transaction, not again under it; a removal landing mid-scan lets that one scan through.
-  const door = async (c: Context<StaffEnv>, write: boolean) => {
-    const t = await teamOf(db, c.req.param("hostId") ?? "", c.var.user.id);
-    if (!t) return nothing(c);
+  const door = async (c: Context<StaffEnv>, eventId: string, write: boolean) => {
+    const t = await eventAs(db, eventId, c.var.user.id, now(), CREW_TOO);
+    if (!t || t.host.id !== c.req.param("hostId")) return nothing(c);
     if (write && !changeable(t.host)) return fail(c, 409, "hostClosed", "This host can't change anything right now.");
-    return t.host;
+    return t;
   };
 
   // POST /hosts/:hostId/check-in/scan {eventId, text}: always 200 with a result; a refusal names nobody.
   app.post("/hosts/:hostId/check-in/scan", auth, async (c) => {
     const b = await parse(c, Scan);
     if (!b) return invalid(c);
-    const host = await door(c, true);
-    if (host instanceof Response) return host;
-    const [e] = await db.select({ id: events.id }).from(events).where(and(eq(events.id, b.eventId), eq(events.hostId, host.id)));
-    if (!e) return nothing(c);
+    const t = await door(c, b.eventId, true);
+    if (t instanceof Response) return t;
+    const { host, event: e } = t;
     const by = ticketBy(b.text);
     const no = (r: ScanRefusal): ScanResult => ({ result: r, message: REFUSED[r] });
     const userId = c.var.user.id;
@@ -151,17 +152,20 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
     return c.json(out);
   });
 
-  // Admit and undo: a booking of this host's, locked, refused as the scan would (cancelled, door shut).
+  // Admit and undo: a booking of an event whose door the person works, locked, refused as the scan would (cancelled,
+  // door shut).
   const change = (path: "admit" | "undo") =>
     app.post(`/hosts/:hostId/check-in/:bookingId/${path}`, auth, async (c) => {
       const b = await parse(c, CheckInTotal);
       if (!b) return invalid(c);
       const id = c.req.param("bookingId");
       if (!isUuid(id)) return nothing(c);
-      const host = await door(c, true);
-      if (host instanceof Response) return host;
+      const [bk] = await db.select({ eventId: bookings.eventId }).from(bookings).where(eq(bookings.id, id));
+      if (!bk) return nothing(c);
+      const t = await door(c, bk.eventId, true);
+      if (t instanceof Response) return t;
       const done = await db.transaction(async (tx) => {
-        const r = await locked(tx, and(eq(bookings.id, id), eq(events.hostId, host.id))!);
+        const r = await locked(tx, and(eq(bookings.id, id), eq(bookings.eventId, t.event.id), eq(events.hostId, t.host.id))!);
         if (!r) return null;
         const why = refusal(r.b, r, now());
         if (why) return why;
@@ -179,11 +183,9 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
   // GET /hosts/:hostId/events/:eventId/guests?q=: by part of a name, or by a whole phone number, email or code (2
 // characters at least), or everyone. Contacts match only in full, so the list can't be searched for them a digit at a time.
   app.get("/hosts/:hostId/events/:eventId/guests", auth, async (c) => {
-    const host = await door(c, false);
-    if (host instanceof Response) return host;
-    const eventId = c.req.param("eventId");
-    const [e] = isUuid(eventId) ? await db.select({ id: events.id }).from(events).where(and(eq(events.id, eventId), eq(events.hostId, host.id))) : [];
-    if (!e) return nothing(c);
+    const t = await door(c, c.req.param("eventId"), false);
+    if (t instanceof Response) return t;
+    const e = t.event;
     const q = (c.req.query("q") ?? "").trim();
     if (q.length === 1 || q.length > 100 || CONTROL.test(q)) return invalid(c);
     let match: SQL | undefined;
@@ -204,7 +206,7 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
       .orderBy(asc(users.name), asc(bookings.createdAt))
       .limit(q ? FOUND_CAP : GUESTS_CAP);
     const n = (await counts(db, [e.id])).get(e.id) ?? { booked: 0, in: 0 };
-    const out: DoorGuests = { guests: rows.map((r) => guestOf(r.b, r.name)), ...n };
+    const out: DoorGuests = { guests: rows.map((r) => guestOf(r.b, r.name)), ...n, title: e.title };
     return c.json(out);
   });
 

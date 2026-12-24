@@ -30,7 +30,8 @@ export type ScanResult =
   | { result: ScanRefusal; message: string };
 
 // GET /hosts/:hostId/events/:eventId/guests?q=: confirmed bookings, and the counts (booked seats, how many are in).
-export type DoorGuests = { guests: DoorGuest[]; booked: number; in: number };
+// `title`: the event's, for Crew, who read nothing else of it (B11). Optional: APIs before API1 don't send it.
+export type DoorGuests = { guests: DoorGuest[]; booked: number; in: number; title?: string };
 
 // ---------- Galaxy (holders of Hosts) ----------
 

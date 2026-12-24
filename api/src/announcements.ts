@@ -1,16 +1,16 @@
-import { and, count, desc, eq, gt, gte, isNotNull, isNull, lte, notExists, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, lte, notExists, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { ANNOUNCEMENTS_A_DAY, type Audience, type AutoMessages, AutoMessagesBody, type EventAnnouncements, NewAnnouncement, type NoticeKind } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
-import { announcements, bookings, events, hosts, inboxItems, teamRoles, users } from "./db/schema.ts";
-import { fail, invalid, isUuid, type Notify, parse, signedIn, type Tx, type Env } from "./http.ts";
-import { changeable, teamOf } from "./roles/access.ts";
+import { announcements, bookings, events, hosts, inboxItems, users } from "./db/schema.ts";
+import { fail, invalid, type Notify, parse, signedIn, type Tx, type Env } from "./http.ts";
+import { changeable, eventAs } from "./roles/access.ts";
+import { CREW_TOO, type EventRole, LEAD_TOO } from "./roles/rules.ts";
 
 // Host announcements and the automatic reminders (notifications build plan PR 10). A ticket holder is anyone with a
 // confirmed booking on the event; a holder is "not in" while nobody on any of their tickets for the event is admitted
-// (bookings.admitted, checkin.ts). The GET's notIn is exactly who a notCheckedIn send reaches. Admins send and switch;
-// any started seat on the host (Crew too) reads. Event roles (Event lead) come with H3.3 and join here. Anyone else gets
-// the usual 404.
+// (bookings.admitted, checkin.ts). The GET's notIn is exactly who a notCheckedIn send reaches. Its host's Admins and
+// its Event lead send and switch; its Crew, and Desk, read (B11). Anyone else gets the usual 404.
 // ponytail: Thanks goes to every holder, admitted or not.
 
 type Deps = { db: Db; notify: Notify; secret: string; now?: () => number };
@@ -36,13 +36,8 @@ export function announcementsRoutes({ db, notify, secret, now = Date.now }: Deps
   const app = new Hono<Env>();
   const auth = signedIn(db, secret, now);
 
-  // The event, its host and the person's seat on it; null for anyone off the team.
-  const seatOn = async (eventId: string, userId: string) => {
-    if (!isUuid(eventId)) return null;
-    const [event] = await db.select().from(events).where(eq(events.id, eventId));
-    const t = event && (await teamOf(db, event.hostId, userId));
-    return t ? { event, host: t.host, admin: t.mine.role === "admin" } : null;
-  };
+  // The event, its host and who the person is on it, when the route lets them in (rules.ts); else null.
+  const seatOn = (eventId: string, userId: string, who: readonly EventRole[]) => eventAs(db, eventId, userId, now(), who);
 
   // POST /events/:id/announcements {text, audience}: to every ticket holder (or those not checked in), by push and inbox
   // (email once optional emails are on). An advisory lock on the event, not its row (bookings lock the person and then
@@ -50,19 +45,15 @@ export function announcementsRoutes({ db, notify, secret, now = Date.now }: Deps
   // once can't make a fourth. The fan-out runs after the commit; notify keeps its own errors.
   // ponytail: one notify per holder, awaited in turn; a fan-out row for the worker when events run to thousands.
   app.post("/events/:id/announcements", auth, async (c) => {
-    const got = await seatOn(c.req.param("id"), c.var.user.id);
-    if (!got?.admin) return nothing(c);
+    const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
+    if (!got) return nothing(c);
     const b = await parse(c, NewAnnouncement);
     if (!b) return invalid(c);
     const userId = c.var.user.id;
     const out = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`announce:${got.event.id}`}))`);
       const [host] = await tx.select().from(hosts).where(eq(hosts.id, got.event.hostId));
-      const [seat] = await tx
-        .select({ id: teamRoles.id })
-        .from(teamRoles)
-        .where(and(eq(teamRoles.hostId, got.event.hostId), eq(teamRoles.userId, userId), eq(teamRoles.role, "admin"), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt)));
-      if (!seat) return nothing(c);
+      if (!(await eventAs(tx, got.event.id, userId, now(), LEAD_TOO))) return nothing(c);
       if (!changeable(host!)) return fail(c, 409, "hostClosed", "This host can't change anything right now.");
       const [cur] = await tx.select().from(events).where(eq(events.id, got.event.id));
       if (cur!.status !== "published") return fail(c, 409, "notNow", `You can't announce on an event that is ${cur!.status}.`);
@@ -84,7 +75,7 @@ export function announcementsRoutes({ db, notify, secret, now = Date.now }: Deps
 
   // GET /events/:id/announcements: what was sent, by whom and to how many ticket holders; today's left; the switches.
   app.get("/events/:id/announcements", auth, async (c) => {
-    const got = await seatOn(c.req.param("id"), c.var.user.id);
+    const got = await seatOn(c.req.param("id"), c.var.user.id, CREW_TOO);
     if (!got) return nothing(c);
     const rows = await db
       .select({ id: announcements.id, text: announcements.text, audience: announcements.audience, author: users.name, reached: announcements.reached, createdAt: announcements.createdAt })
@@ -105,8 +96,8 @@ export function announcementsRoutes({ db, notify, secret, now = Date.now }: Deps
 
   // PUT /events/:id/auto-messages {tomorrow?, startingSoon?, thanks?}: the switches as they now stand.
   app.put("/events/:id/auto-messages", auth, async (c) => {
-    const got = await seatOn(c.req.param("id"), c.var.user.id);
-    if (!got?.admin) return nothing(c);
+    const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
+    if (!got) return nothing(c);
     const b = await parse(c, AutoMessagesBody);
     if (!b) return invalid(c);
     if (!changeable(got.host)) return fail(c, 409, "hostClosed", "This host can't change anything right now.");
