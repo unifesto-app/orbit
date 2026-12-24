@@ -1,0 +1,478 @@
+/* New event and Edit (WEB19), from NewEvent.dc.html and EditEvent.dc.html: open sections, --orbit-* only. The glass pills,
+   h2 and small lines are Home's (home.module.css), the 44 pills Today's (today.module.css), the header, fields and labels
+   the event page's (event.module.css). No card: the ask block and the forms are ruled off, never boxed. */
+
+.top {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.narrow {
+  max-width: 560px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  border-radius: 4px;
+  border: 2px solid var(--orbit-accent);
+  background: transparent;
+}
+
+.dot[data-s="published"] {
+  background: var(--orbit-accent);
+}
+
+.dot[data-s="cancelled"] {
+  border-color: var(--orbit-text-2);
+  background: var(--orbit-text-2);
+}
+
+/* ── The two columns; at 390 the aside goes under the form ── */
+.cols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 48px 64px;
+  align-items: flex-start;
+}
+
+.main {
+  flex: 1 1 520px;
+  max-width: 680px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 56px;
+}
+
+.aside {
+  flex: 0 1 300px;
+  min-width: 260px;
+  position: sticky;
+  top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 56px;
+}
+
+.fieldset:disabled {
+  opacity: 0.64;
+}
+
+.section {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.tight {
+  gap: 16px;
+}
+
+.opt {
+  font-family: var(--font-family-base);
+  font-weight: 400;
+  color: var(--orbit-text-2);
+}
+
+.wrap {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Two fields side by side, stacking when there's no room. */
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.pair > * {
+  flex: 1 1 200px;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 16px;
+}
+
+.group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.group legend {
+  padding: 0;
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+
+/* Category, How long, Age and the venue's units: pressed pills, 44 tall. */
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pill {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  border: 1px solid var(--orbit-border);
+  background: transparent;
+  color: var(--orbit-text);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pill[aria-pressed="true"] {
+  background: var(--orbit-border);
+  font-weight: 600;
+}
+
+.pill:disabled {
+  cursor: default;
+}
+
+.line {
+  color: var(--orbit-text-2);
+}
+
+.warn {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--orbit-warn);
+}
+
+.off[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ── Pictures ── */
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-end;
+}
+
+.tile {
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.wide,
+.poster {
+  max-width: 100%;
+  height: 224px;
+  border-radius: 6px;
+  background: var(--orbit-fill);
+  object-fit: cover;
+  display: block;
+}
+
+.wide {
+  width: 299px;
+  height: auto;
+  aspect-ratio: 4 / 3;
+}
+
+.poster {
+  width: 168px;
+}
+
+.tileName {
+  font-weight: 600;
+}
+
+.tileNote {
+  margin-top: -8px;
+}
+
+/* ── Rows: tickets, acts, results ── */
+.list {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  min-height: 52px;
+  padding: 4px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.rowText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.rowTitle {
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.rowTitle:focus {
+  outline: none;
+}
+
+.ruled {
+  padding-top: 16px;
+  border-top: 1px solid var(--orbit-hairline);
+}
+
+/* ── The venue ── */
+.match {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.initials {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 20px;
+  background: var(--orbit-accent);
+  color: var(--orbit-on-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.ask {
+  padding-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.askHead {
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.askHead:focus {
+  outline: none;
+}
+
+.hours {
+  padding: 10px 0;
+  border-top: 1px solid var(--orbit-hairline);
+  border-bottom: 1px solid var(--orbit-hairline);
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.state {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.state .dot {
+  margin-top: 8px;
+}
+
+.sure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sure > span:first-child {
+  margin-right: 8px;
+}
+
+/* ── The fee line ── */
+.fee {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+/* ── Cancel: the statement ── */
+.question {
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.question:focus,
+.focus:focus {
+  outline: none;
+}
+
+.statement {
+  display: flex;
+  flex-direction: column;
+}
+
+.srow {
+  padding: 10px 0;
+  border-top: 1px solid var(--orbit-hairline);
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.srow:first-child,
+.srow[data-gap] {
+  border-top: 0;
+}
+
+.srow[data-gap] {
+  margin-top: 20px;
+}
+
+.srow[data-total] {
+  border-top: 1px solid var(--orbit-border);
+  font-weight: 600;
+}
+
+.sval {
+  flex-shrink: 0;
+  white-space: nowrap;
+  text-align: right;
+}
+
+/* A long title or reason wraps, in a pill too. */
+.long[class] {
+  min-width: 0;
+  height: auto;
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.sval.long[class] {
+  flex-shrink: 1;
+  min-height: 0;
+}
+
+.sval[data-owes] {
+  color: var(--orbit-warn);
+}
+
+.done {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* ── The aside ── */
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.check .dot {
+  margin-top: 6px;
+}
+
+.check[data-done] .dot {
+  background: var(--orbit-accent);
+}
+
+.checkLabel {
+  font-weight: 500;
+}
+
+.publish {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.checkHead:focus {
+  outline: none;
+}
+
+/* [class]: over Home's .btn, whichever sheet loads last. */
+.big[class] {
+  width: 100%;
+  height: 48px;
+  justify-content: center;
+  border-radius: 24px;
+  font-size: 15px;
+}
+
+.bar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.center {
+  align-self: center;
+}
+
+/* Phones (shell.module.css): one column. The aside's parts join the columns' row, so the Save bar sticks to the bottom of
+   the screen the whole way down the form, not only beside the aside. */
+@media (max-width: 600px) {
+  .aside {
+    display: contents;
+  }
+
+  .aside > * {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding: 12px 0;
+    background: var(--orbit-ground);
+    border-top: 1px solid var(--orbit-hairline);
+  }
+}

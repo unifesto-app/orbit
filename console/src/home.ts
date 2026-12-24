@@ -85,6 +85,7 @@ export function comingUp(drafts: readonly EventRow[], upcoming: readonly EventRo
     .map((e) => ({
       id: e.id,
       title: e.title,
+      draft: e.status === "draft",
       line: `${e.startsAt ? when(e.startsAt) : "No date yet"} · ${e.status === "draft" ? "Draft" : soldWords(e)}`,
       pct: e.status === "draft" ? 0 : (soldPct(e) ?? 0),
     }));

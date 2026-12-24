@@ -1,0 +1,130 @@
+"use server";
+
+import { AskVenue, CancelEvent, EditEvent, type HostCard, NewEvent, type PublicSlots, SetEventActs, type TeamAct, type TeamEvent } from "@orbit/contract";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { call } from "../../../../api";
+import { editKeys } from "../../../../edit";
+import { isUuid } from "../../../../home";
+import { pictureProblem } from "../../../../hostpage";
+import type { Result } from "../../../../session";
+
+// New event, Edit and Cancel's writes (WEB19). Ticket types are WEB17's ([id]/actions.ts). Public endpoints: every id
+// is checked as a UUID and every body against the contract's own schema before the API is called. A refusal is the
+// API's own line. Each answer re-reads the event's pages and Events (a refusal too: what's in the way may have changed).
+export type Said = { ok: true } | { ok: false; message: string; error?: string };
+const FAIL = "Couldn't save. Try again.";
+const TYPED = "Check what you typed and try again.";
+
+const again = (host: string, id: string) => {
+  revalidatePath(`/${host}/events/${id}`, "layout");
+  revalidatePath(`/${host}/events`);
+};
+const answer = (host: string, id: string, r: Result<unknown>): Said => {
+  again(host, id);
+  return r.ok ? { ok: true } : { ok: false, message: r.error.message, error: r.error.error };
+};
+
+// A new draft from its name alone, then its Edit. 409 tooManyDrafts and hostClosed come back in the API's words.
+export async function makeDraft(host: unknown, title: unknown): Promise<Said> {
+  const b = NewEvent.safeParse({ title: typeof title === "string" ? title.trim() : title });
+  if (!isUuid(host)) return { ok: false, message: FAIL };
+  if (!b.success) return { ok: false, message: "Give it a name." };
+  const r = await call<TeamEvent>("POST", `/hosts/${host}/events`, { title: b.data.title });
+  if (!r.ok) return { ok: false, message: r.error.message, error: r.error.error };
+  revalidatePath(`/${host}/events`);
+  redirect(`/${host}/events/${r.data.id}/edit`);
+}
+
+// A copy: the page, pictures, tickets and acts, no date. Then its Edit.
+export async function copyEvent(host: unknown, id: unknown): Promise<Said> {
+  if (!isUuid(host) || !isUuid(id)) return { ok: false, message: FAIL };
+  const r = await call<TeamEvent>("POST", `/events/${id}/copy`);
+  if (!r.ok) return { ok: false, message: r.error.message, error: r.error.error };
+  revalidatePath(`/${host}/events`);
+  redirect(`/${host}/events/${r.data.id}/edit`);
+}
+
+// Only what changed, and only this page's keys (edit.ts editKeys, bodyOf).
+export async function saveEvent(host: unknown, id: unknown, changes: unknown): Promise<Said> {
+  const keys = editKeys(changes);
+  const b = keys && EditEvent.safeParse(keys);
+  if (!isUuid(host) || !isUuid(id)) return { ok: false, message: FAIL };
+  if (!b?.success) return { ok: false, message: TYPED };
+  return answer(host, id, await call("PATCH", `/events/${id}`, b.data));
+}
+
+// The 3:4 poster or the 4:3, as multipart (field `image`). The API checks the bytes and the shape, never crops.
+export async function uploadEventPicture(host: unknown, id: unknown, which: unknown, form: unknown): Promise<Said> {
+  const file = form instanceof FormData ? form.get("image") : null;
+  if (!isUuid(host) || !isUuid(id) || (which !== "poster" && which !== "wide") || !(file instanceof File)) return { ok: false, message: "Couldn't upload. Try again." };
+  const problem = pictureProblem(file.size, file.type);
+  if (problem) return { ok: false, message: problem };
+  const body = new FormData();
+  body.set("image", file);
+  return answer(host, id, await call("PUT", `/events/${id}/${which}`, body));
+}
+
+export async function removeWide(host: unknown, id: unknown): Promise<Said> {
+  if (!isUuid(host) || !isUuid(id)) return { ok: false, message: FAIL };
+  return answer(host, id, await call("DELETE", `/events/${id}/wide`));
+}
+
+// The whole list each time; `shown` is the list as loaded (409 stale when it changed since).
+export async function setActs(host: unknown, id: unknown, body: unknown): Promise<Said> {
+  const b = SetEventActs.safeParse(body);
+  if (!isUuid(host) || !isUuid(id) || !b.success) return { ok: false, message: FAIL };
+  return answer(host, id, await call<TeamAct[]>("PUT", `/events/${id}/acts`, b.data));
+}
+
+// With's search: hosts whose name, city or about has every word; 2 to 100 letters.
+export async function findHosts(q: unknown): Promise<{ ok: true; hosts: HostCard[] } | { ok: false }> {
+  const text = typeof q === "string" ? q.trim() : "";
+  if (text.length < 2 || text.length > 100) return { ok: false };
+  const r = await call<{ hosts: HostCard[] }>("GET", `/public/search?q=${encodeURIComponent(text)}`);
+  return r.ok ? { ok: true, hosts: r.data.hosts } : { ok: false };
+}
+
+// A venue's stations and, for a day in its next 14, what's free at each step. Past that (400 badDay) or with no day, the
+// stations alone (`dated` false): no free line, the ask still checks.
+export async function venueUnits(venueHostId: unknown, day: unknown): Promise<{ ok: true; slots: PublicSlots; dated: boolean } | { ok: false }> {
+  if (!isUuid(venueHostId)) return { ok: false };
+  const path = `/public/venues/${venueHostId}/slots`;
+  if (typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    const r = await call<PublicSlots>("GET", `${path}?day=${day}`);
+    if (r.ok) return { ok: true, slots: r.data, dated: true };
+    if (r.status !== 400) return { ok: false };
+  }
+  const r = await call<PublicSlots>("GET", path);
+  return r.ok ? { ok: true, slots: r.data, dated: false } : { ok: false };
+}
+
+// Asks the venue to hold the event's saved hours; the API fills the place from it.
+export async function askVenue(host: unknown, id: unknown, body: unknown): Promise<Said> {
+  const b = AskVenue.safeParse(body);
+  if (!isUuid(host) || !isUuid(id)) return { ok: false, message: FAIL };
+  if (!b.success) return { ok: false, message: TYPED };
+  return answer(host, id, await call("PUT", `/events/${id}/venue-ask`, b.data));
+}
+
+export async function withdrawAsk(host: unknown, id: unknown): Promise<Said> {
+  if (!isUuid(host) || !isUuid(id)) return { ok: false, message: FAIL };
+  return answer(host, id, await call("DELETE", `/events/${id}/venue-ask`));
+}
+
+// 409 notReady carries what's missing, for the checklist to redraw.
+export async function publishEvent(host: unknown, id: unknown): Promise<Said & { missing?: string[] }> {
+  if (!isUuid(host) || !isUuid(id)) return { ok: false, message: FAIL };
+  const r = await call("POST", `/events/${id}/publish`, {});
+  const said = answer(host, id, r);
+  const missing = !r.ok ? (r.error as { missing?: unknown }).missing : undefined;
+  return Array.isArray(missing) ? { ...said, missing: missing.filter((m): m is string => typeof m === "string") } : said;
+}
+
+// Every booking cancelled, every paid ticket back in full, every holder told the reason.
+export async function cancelEvent(host: unknown, id: unknown, reason: unknown): Promise<Said> {
+  const b = CancelEvent.safeParse({ reason: typeof reason === "string" ? reason.trim() : reason });
+  if (!isUuid(host) || !isUuid(id)) return { ok: false, message: FAIL };
+  if (!b.success) return { ok: false, message: "Say why, in 500 characters at most." };
+  return answer(host, id, await call("POST", `/events/${id}/cancel`, b.data));
+}
