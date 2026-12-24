@@ -2,7 +2,7 @@
 // docs/context/artifacts/event-partner-canvas/Host.dc.html, approved 23 Dec 2026):
 // - Followers and Saves, each with what's new this week (GET /hosts/:id/stats);
 // - Finish your page while the editor (app/host.tsx) has something to add (hostTab.ts's `missing`);
-// - Host page: Name, logo and about and City open the editor, Kind shows (locked), Agreement opens app/agreement.tsx, and
+// - Host page: Name, logo and about and City open the editor, Kind too (EVENT8b), Agreement opens app/agreement.tsx, and
 //   Status opens the owner's moves (team.ts's statusMoves: POST /hosts/:id/<action>);
 // - Team: you, the other Admins and invites (hostTab.ts's teamRows), and Add an Admin (POST /hosts/:id/team). A tap on
 //   a row shows what it can do; a second tap on that does it (DELETE …/team/:seat, POST …/team/:seat/confirm);
@@ -189,7 +189,7 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
         <Section title="Host page" />
         <Card>
           <Line label="Name, logo and about" onPress={onOrbit ? () => router.push('/host') : undefined} />
-          <Line label="Kind" value={kindOf(p.kind)} />
+          <Line label="Kind" value={kindOf(p.kind)} onPress={onOrbit ? () => router.push('/host') : undefined} />
           <Line label="City" value={p.city} onPress={onOrbit ? () => router.push('/host') : undefined} />
           <Line
             label="Agreement"
