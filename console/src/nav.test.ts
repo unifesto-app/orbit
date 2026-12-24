@@ -35,7 +35,7 @@ test("navFor: built pages only, a host's first page under its id", () => {
   assert.deepEqual(nav(team({ kind: "venue", eventRoles: { e1: "lead" } })), ["Home /h1", "Inbox /inbox"]);
   assert.deepEqual(nav(team({ desk: true })), ["Today /h1", "Inbox /inbox"]);
   assert.deepEqual(nav(crew), ["Home /j1", "Inbox /inbox"]);
-  assert.deepEqual(nav(null), ["Home /", "Inbox /inbox"]);
+  assert.deepEqual(nav(null), ["Home /start", "Inbox /inbox"]);
 });
 
 test("isActive: Home only at its own address, Inbox under its own", () => {
@@ -53,8 +53,14 @@ test("isActive: Home only at its own address, Inbox under its own", () => {
   assert.equal(isActive(inbox, "/inbox/x"), true);
   assert.equal(isActive(inbox, "/h1"), false);
   assert.equal(isActive(inbox, "/inboxes"), false);
-  assert.equal(isActive(navFor(null)[0], "/"), true);
-  assert.equal(isActive(navFor(null)[0], "/inbox"), false);
+});
+
+test("navFor(null): Home at /start, current on the request too", () => {
+  const [home] = navFor(null);
+  assert.equal(isActive(home, "/start"), true);
+  assert.equal(isActive(home, "/start/request"), true);
+  assert.equal(isActive(home, "/inbox"), false);
+  assert.equal(isActive(home, "/starter"), false);
 });
 
 test("roleLine: one line per seat", () => {

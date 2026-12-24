@@ -81,6 +81,15 @@
   gap: 12px;
 }
 
+/* The no-host page's rows (WEB24): two pills, or Open <host>, go under the name on a phone. */
+.invite[data-wrap] {
+  flex-wrap: wrap;
+}
+
+.invite[data-wrap] .text {
+  flex-basis: 260px;
+}
+
 .mark {
   width: 40px;
   height: 40px;
@@ -98,6 +107,7 @@
   font-weight: 500;
   font-size: 15px;
   line-height: 22px;
+  overflow-wrap: anywhere;
 }
 
 /* ── Messages, by day ── */
@@ -249,4 +259,15 @@
 
 .always li {
   padding: 6px 0;
+}
+
+/* Open <host> on the no-host page: a host's name can run to 100 characters, so the pill wraps instead of widening. */
+.open {
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
+  padding-block: 8px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
 }

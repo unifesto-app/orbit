@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { ACCEPTED, type Invite, inviteLine, STARTED } from "../../../inbox";
@@ -13,11 +14,13 @@ const letter = (s: string) => [...s.trim()][0]?.toUpperCase() ?? "";
 
 // The invites waiting for this account (Inbox.dc.html). Accept puts its line in place of the pill and focus on it. A
 // started seat drops out of GET /me/invites once the layout reads again, so an answered row is kept here till the next
-// visit: re-synced in render, not by keying, which would drop the line and its focus.
-export function Invites({ invites }: { invites: Invite[] }) {
+// visit: re-synced in render, not by keying, which would drop the line and its focus. The no-host page (WEB24) adds its
+// own heading, Not now (hides a row for this visit: a team invite has no decline) and Open <host> once a seat started.
+export function Invites({ invites, title = "Invites", dismiss, open }: { invites: Invite[]; title?: string; dismiss?: true; open?: true }) {
   const [rows, setRows] = useState(invites);
   const [done, setDone] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const seenKey = JSON.stringify(invites);
   const [seen, setSeen] = useState(seenKey);
   if (seen !== seenKey) {
@@ -33,6 +36,17 @@ export function Invites({ invites }: { invites: Invite[] }) {
     lines.current[answered.current]?.focus();
     answered.current = null;
   }, [done]);
+  // Not now takes the focused pill away: focus goes to the heading, or to the page's h1 once the section has gone.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const dropped = useRef(false);
+  useEffect(() => {
+    if (!dropped.current) return;
+    dropped.current = false;
+    const to = heading.current ?? document.querySelector<HTMLElement>("main h1");
+    if (!to) return;
+    to.tabIndex = -1;
+    to.focus();
+  }, [hidden]);
 
   const accept = (id: string) => {
     setErrors((e) => ({ ...e, [id]: "" }));
@@ -55,14 +69,17 @@ export function Invites({ invites }: { invites: Invite[] }) {
     });
   };
 
-  if (!rows.length) return null;
+  const shown = rows.filter((i) => !hidden.has(i.id));
+  if (!shown.length) return null;
   return (
     <section className={styles.section}>
-      <h2 className={`${home.h2} ${styles.h2}`}>Invites</h2>
-      {rows.map((i) => {
+      <h2 ref={heading} tabIndex={-1} className={`${home.h2} ${styles.h2}`}>
+        {title}
+      </h2>
+      {shown.map((i) => {
         const line = done[i.id] ?? (i.accepted ? ACCEPTED : null);
         return (
-          <div key={i.id} className={styles.invite}>
+          <div key={i.id} className={styles.invite} data-wrap={dismiss || open || undefined}>
             <span aria-hidden="true" className={styles.mark}>
               {letter(i.hostName)}
             </span>
@@ -89,10 +106,24 @@ export function Invites({ invites }: { invites: Invite[] }) {
                 </span>
               )}
             </span>
+            {!line && dismiss && (
+              <button type="button" className={home.btn} disabled={busy} onClick={() => {
+                  dropped.current = true;
+                  setHidden((h) => new Set(h).add(i.id));
+                }}
+              >
+                Not now
+              </button>
+            )}
             {!line && (
               <button type="button" className={`${home.btn} ${home.glass}`} disabled={busy} onClick={() => accept(i.id)}>
                 Accept
               </button>
+            )}
+            {open && line === STARTED && (
+              <Link href={`/${i.hostId}`} className={`${home.glass} ${home.tall} ${styles.open}`}>
+                Open {i.hostName}
+              </Link>
             )}
           </div>
         );
