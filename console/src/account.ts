@@ -69,10 +69,11 @@ export const codeVia = (w: Ways, held = false): Via | null => (held ? (w.email ?
 export const sentTo = (via: Via, w: Ways) => (via === "phone" ? `On WhatsApp to ${showPhone(w.phone ?? "")}` : `Emailed to ${w.email ?? ""}`);
 
 // The step after Confirm it's you: a sign-in under 10 minutes old is fresh already, so the code is skipped, never the
-// question, which always comes last. `null`: no way to send a code.
+// question, which always comes last. Held, the API refuses the delete however fresh the sign-in is, until a way in from
+// before confirms: so the code to the email first. `null`: no way to send a code.
 export type Step = { at: "list" } | { at: "code"; via: Via } | { at: "ask" };
 export const afterConfirm = (fresh: boolean, w: Ways, held = false): Step | null => {
-  if (fresh) return { at: "ask" };
+  if (fresh && !held) return { at: "ask" };
   const via = codeVia(w, held);
   return via ? { at: "code", via } : null;
 };
@@ -81,11 +82,13 @@ export const noCodeLine = (held: boolean) =>
   held
     ? "You signed in with your number on a new phone. To delete your account this week, confirm it's you in the Orbit app."
     : "This account has no number or email for a code. Delete it from the Orbit app, under Account.";
-// A refused delete: the 10 minutes ran out (back to the code), held (the code to the email), or anything else (the page
-// reads again and shows what changed: blocked, already pending).
-export const afterRefused = (error: string | undefined, w: Ways): Step | "reload" | null => {
-  if (error === "needsFresh") return afterConfirm(false, w);
+// A refused delete: the 10 minutes ran out (back to the code, to the email when held), held (the code to the email), or
+// anything else (the page reads again and shows what changed: blocked, already pending). `emailed`: an email code was
+// confirmed already on this try, so held again means the email can't lift it (added after the hold): no loop.
+export const afterRefused = (error: string | undefined, w: Ways, held = false, emailed = false): Step | "reload" | null => {
+  if (error === "needsFresh") return afterConfirm(false, w, held);
   if (error === "held") {
+    if (emailed) return null;
     const via = codeVia(w, true);
     return via ? { at: "code", via } : null;
   }

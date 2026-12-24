@@ -308,7 +308,7 @@ export function Code({
           )}
         </button>
       </div>
-      <button type="button" className={styles.back} onClick={onChange}>
+      <button type="button" className={styles.back} onClick={onChange} disabled={busy}>
         {back ?? (phone ? "Change number" : "Use a different email")}
       </button>
     </form>

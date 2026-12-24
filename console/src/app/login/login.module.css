@@ -125,3 +125,8 @@
   font-size: var(--font-size-body-m);
   font-weight: 400;
 }
+
+.back:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

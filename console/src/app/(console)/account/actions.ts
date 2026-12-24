@@ -64,5 +64,5 @@ export async function deleteAccount(): Promise<Answer> {
 export async function keepAccount(): Promise<Answer> {
   const r = await call("POST", "/me/deletion/keep");
   revalidatePath("/account");
-  return r.ok ? { ok: true } : { ok: false, message: r.error.message };
+  return r.ok ? { ok: true } : { ok: false, message: r.error.message, code: r.error.error };
 }

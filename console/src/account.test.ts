@@ -84,7 +84,11 @@ test("steps: held sends the first code to the email; held with none, or no way a
   const phoneOnly = { phone: "+919876543210", email: null };
   assert.deepEqual(afterConfirm(false, both, true), { at: "code", via: "email" });
   assert.equal(afterConfirm(false, phoneOnly, true), null);
-  assert.deepEqual(afterConfirm(true, phoneOnly, true), { at: "ask" }); // fresh still skips only the code
+  // Held is refused however fresh: the email code comes first even then.
+  assert.deepEqual(afterConfirm(true, both, true), { at: "code", via: "email" });
+  assert.equal(afterConfirm(true, phoneOnly, true), null);
+  assert.deepEqual(afterRefused("needsFresh", both, true), { at: "code", via: "email" });
+  assert.equal(afterRefused("held", both, true, true), null); // the email didn't lift it: no second round
   assert.equal(codeVia({ phone: null, email: "sana@example.test" }, true), "email");
   assert.equal(afterRefused("needsFresh", { phone: null, email: null }), null);
   assert.equal(afterRefused(undefined, both), "reload");

@@ -247,3 +247,9 @@
   flex-direction: column;
   gap: 4px;
 }
+
+/* Delete account while a step's request is out. */
+.aside [aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}

@@ -54,6 +54,7 @@ export function Deleting({
   }, [shown]); // shown, not open: Keep closes a pending section by clearing the deletion, with open already false
   const toggle = (to: boolean) => {
     moved.current = true;
+    emailed.current = false;
     setStep({ at: "list" });
     setSaid(null);
     setOpen(to);
@@ -67,6 +68,7 @@ export function Deleting({
   const ask = useRef<HTMLHeadingElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const back = useRef(false); // set by Cancel, so the list's Confirm it's you takes focus again
+  const emailed = useRef(false); // an email code was confirmed on this try (held: see afterRefused)
   useEffect(() => {
     if (step.at === "ask") ask.current?.focus();
     else if (step.at === "list" && back.current) {
@@ -78,6 +80,7 @@ export function Deleting({
   // question, as the site's account/controls.tsx.
   useLayoutEffect(
     () => () => {
+      emailed.current = false;
       setStep({ at: "list" });
       setSaid(null);
       setOpen(false);
@@ -111,6 +114,7 @@ export function Deleting({
     start(async () => {
       if (step.at !== "code") return;
       const r = await act(() => confirmFresh(step.via, code));
+      if (r.ok && step.via === "email") emailed.current = true;
       if (r.ok) go({ at: "ask" });
       else setSaid(r.message);
     });
@@ -133,18 +137,19 @@ export function Deleting({
         location.replace("/login"); // a new page, as sign-out: nothing of the account stays in memory or Back
         return;
       }
-      const next = ways ? afterRefused(r.code, ways) : "reload";
+      const next = ways ? afterRefused(r.code, ways, held, emailed.current) : "reload";
       if (next === "reload") {
         setStep({ at: "list" });
         setSaid(r.message);
       } else if (next?.at === "code") {
         if (await toCode(next.via)) setSaid(r.message); // a failed send keeps its own reason
-      } else setSaid(r.message);
+      } else setSaid(r.code === "held" ? noCodeLine(true) : r.message);
     });
   const onKeep = () =>
     start(async () => {
       const r = await act(keepAccount);
-      moved.current = true; // refused as kept already (another tab): the page re-reads, closes, and Delete account takes focus
+      // Refused as kept already (another tab): the page re-reads and closes, and Delete account takes focus, as after a Keep.
+      if (!r.ok && r.code === "notPending") moved.current = true;
       if (r.ok) toggle(false);
       else setSaid(r.message);
     });
@@ -264,7 +269,14 @@ export function Deleting({
         <SignOut className={`${home.btn} ${home.glass} ${home.tall} ${styles.start}`} />
         <span className={home.small}>Signs out of the Console on this browser.</span>
         {!shown && (
-          <button ref={pill} type="button" className={`${home.btn} ${home.tall} ${styles.start} ${styles.danger}`} onClick={() => toggle(true)}>
+          // Off while a step's request is out (left and came back): its answer can't land on a section opened since.
+          <button
+            ref={pill}
+            type="button"
+            aria-disabled={busy}
+            className={`${home.btn} ${home.tall} ${styles.start} ${styles.danger}`}
+            onClick={() => !busy && toggle(true)}
+          >
             Delete account
           </button>
         )}
