@@ -7,12 +7,17 @@
 // - Sold a day (the last 14), Tickets per type, then Money (the Money tab) and Messages (src/app/messages.tsx).
 // From GET /events/:id, /events/:id/stats and /events/:id/tickets, /hosts/:id/money (this event's entry),
 // /hosts/:id/refund-requests?event= and /events/:id/announcements.
+// An Event lead's own event (EVENT13; board LeadEvent and EventMore role lead, approved 8 Dec) is where they land: their
+// account circle in place of Back, no tabs, a menu without Cancel event, a Door pill (the scanner), Money as the event's
+// own statement (src/app/lead-money.tsx, from GET /events/:id/money), no refund asks (the host's), and the Inbox circle.
+// Until API1 is deployed a lead's reads answer 404: the page's failed state.
 // ponytail: Bars always names its last day Today; an ended event's last day is its end (needs a label prop in mobile/).
-import { type EventAnnouncements, type EventStats, type HostEventMoney, indiaDay, type RefundAsk, type TeamEvent, type TicketType } from '@orbit/contract';
+import { type EventAnnouncements, type EventMoney, type EventStats, type HostEventMoney, indiaDay, type RefundAsk, type TeamEvent, type TicketType } from '@orbit/contract';
 import { Bars } from '@orbit/mobile/charts';
 import { clock, dayLabel, plural, rupeesWhole, whole } from '@orbit/mobile/format';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
+import { markOf } from '@orbit/mobile/mark';
 import { Figures, GraphCard, Header, layout, PagePill, Section, styles as ui } from '@orbit/mobile/parts';
 import { Failed, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
@@ -23,16 +28,22 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
 import { useHostMoney } from '../../hostMoney';
+import { InboxButton } from '../../inboxButton';
 import { canCancel, capacityOf, factsLine, hostRefunds, soldLine, soldOf, ticketRow, todayCount } from '../../launch/cancel';
-import { api } from '../../session';
+import { eventSeats } from '../../launch/hosts';
+import { api, useSession } from '../../session';
 
 const CHEVRON = require('../../../assets/tabs/chevron.png');
 const WEB = 'https://heyorbit.in';
 const back = () => (router.canGoBack() ? router.back() : router.replace('/events'));
+const SIDE = 16;
 
 export default function EventPage() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const me = useSession()?.me;
+  // Their lead seat on this event; null for an Admin of its host (eventSeats leaves those out): the page as before.
+  const lead = (me && eventSeats(me).find((x) => x.eventId === id && x.role === 'lead')) || null;
   const [retrying, setRetrying] = useState(false); // Try again, until the event and its stats answer: the skeleton shows
   const answered = <T,>(r: T) => (setRetrying(false), r);
   const event = useLoad<TeamEvent>(id ? `event|${id}` : null, () => api.authed<TeamEvent>('GET', `/events/${id}`).then(answered));
@@ -40,12 +51,14 @@ export default function EventPage() {
   const tickets = useLoad<TicketType[]>(id ? `tickets|${id}` : null, () => api.authed<TicketType[]>('GET', `/events/${id}/tickets`));
   const notes = useLoad<EventAnnouncements>(id ? `announcements|${id}` : null, () => api.authed<EventAnnouncements>('GET', `/events/${id}/announcements`));
   const e = event.data;
-  const hostId = e?.hostId;
+  // The host's own reads (refund asks, its money) are an Admin's; a lead reads the event's statement instead.
+  const hostId = lead ? null : e?.hostId;
   const asks = useLoad<RefundAsk[]>(hostId ? `asks|${hostId}|${id}` : null, () => api.authed<RefundAsk[]>('GET', `/hosts/${hostId}/refund-requests?event=${id}`));
   const money = useHostMoney(hostId); // read again on focus by itself
+  const own = useLoad<EventMoney>(lead && id ? `eventMoney|${id}` : null, () => api.authed<EventMoney>('GET', `/events/${id}/money`));
   const [menu, setMenu] = useState(false);
 
-  const all = [event, stats, tickets, notes, asks];
+  const all = [event, stats, tickets, notes, asks, own];
   const reloadAll = () => {
     for (const l of all) l.reload();
     money.reload();
@@ -71,36 +84,41 @@ export default function EventPage() {
     reloadAll();
   };
   const link = e ? `${WEB}/event/${e.slug}` : WEB;
+  const right = e && (
+    <>
+      {e.status !== 'cancelled' && (
+        <Pressable onPress={() => router.push({ pathname: '/edit', params: { id: e.id } })} accessibilityRole="button" style={({ pressed }) => pressed && ui.pressed}>
+          <Glass style={s.edit}>
+            <Text style={s.buttonText}>Edit</Text>
+          </Glass>
+        </Pressable>
+      )}
+      <Pressable onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel="More" style={({ pressed }) => pressed && ui.pressed}>
+        <Glass style={s.round}>
+          <Svg width={18} height={18} viewBox="0 0 18 18">
+            {[3.5, 9, 14.5].map((cx) => (
+              <Circle key={cx} cx={cx} cy={9} r={1.6} fill={color.text} />
+            ))}
+          </Svg>
+        </Glass>
+      </Pressable>
+    </>
+  );
 
   return (
     <View style={ui.page}>
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + space.big }}>
-        <Header
-          title={e?.title ?? ''}
-          onBack={back}
-          right={
-            e && (
-              <>
-                {e.status !== 'cancelled' && (
-                  <Pressable onPress={() => router.push({ pathname: '/edit', params: { id: e.id } })} accessibilityRole="button" style={({ pressed }) => pressed && ui.pressed}>
-                    <Glass style={s.edit}>
-                      <Text style={s.buttonText}>Edit</Text>
-                    </Glass>
-                  </Pressable>
-                )}
-                <Pressable onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel="More" style={({ pressed }) => pressed && ui.pressed}>
-                  <Glass style={s.round}>
-                    <Svg width={18} height={18} viewBox="0 0 18 18">
-                      {[3.5, 9, 14.5].map((cx) => (
-                        <Circle key={cx} cx={cx} cy={9} r={1.6} fill={color.text} />
-                      ))}
-                    </Svg>
-                  </Glass>
-                </Pressable>
-              </>
-            )
-          }
-        />
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + space.big + (lead ? 72 : 0) }}>
+        {lead && me ? (
+          <View style={ui.header}>
+            <You id={me.id} name={me.name} />
+            <Text style={[ui.title, ui.titleBack]} accessibilityRole="header" numberOfLines={1}>
+              {e?.title ?? ''}
+            </Text>
+            {right}
+          </View>
+        ) : (
+          <Header title={e?.title ?? ''} onBack={back} right={right} />
+        )}
 
         {!retrying && ((!e && event.error) || (!st && stats.error)) ? (
           <Failed title="Couldn’t load this event" onRetry={retry} />
@@ -109,10 +127,11 @@ export default function EventPage() {
         ) : (
           <>
             {broken.length > 0 && (offline ? <NoSignal asOf={oldest} /> : <Failed title="Couldn’t load this event" line={oldest ? `As of ${clock(oldest)}` : ''} onRetry={retry} />)}
-            <Body e={e} st={st} tickets={tickets.data ?? []} asks={asks.data} entry={money.data?.events.find((m) => m.eventId === e.id)} notes={notes.data} now={now} />
+            <Body e={e} st={st} tickets={tickets.data ?? []} asks={asks.data} entry={lead ? own.data : money.data?.events.find((m) => m.eventId === e.id)} notes={notes.data} now={now} lead={!!lead} />
           </>
         )}
       </ScrollView>
+      {lead && <InboxButton style={[s.inbox, { bottom: Math.max(insets.bottom, 22) }]} />}
 
       {e && (
         <Modal visible={menu} transparent animationType="fade" onRequestClose={() => setMenu(false)}>
@@ -121,7 +140,7 @@ export default function EventPage() {
             <View accessibilityRole="menu" accessibilityLabel={`More for ${e.title}`}>
               <Item label="View page" onPress={() => (setMenu(false), void Linking.openURL(link).catch(() => {}))} />
               <Item label="Share" onPress={() => (setMenu(false), void Share.share({ message: `${e.title} ${link}` }).catch(() => {}))} />
-              {canCancel(e, now) && (
+              {!lead && canCancel(e, now) && (
                 <>
                   <View style={s.menuLine} />
                   <Item label="Cancel event" onPress={() => (setMenu(false), router.push({ pathname: '/cancel', params: { id: e.id, title: e.title } }))} />
@@ -151,14 +170,16 @@ function Body({
   entry,
   notes,
   now,
+  lead,
 }: {
   e: TeamEvent;
   st: EventStats;
   tickets: TicketType[];
   asks: RefundAsk[] | null;
-  entry: HostEventMoney | undefined;
+  entry: Pick<HostEventMoney, 'earningsPaise' | 'opensAt'> | null | undefined;
   notes: EventAnnouncements | null;
   now: number;
+  lead: boolean;
 }) {
   const sold = soldOf(st.types);
   const cap = capacityOf(st.types);
@@ -196,6 +217,11 @@ function Body({
         <Text style={s.facts}>
           <Figures>{facts}</Figures>
         </Text>
+      )}
+      {lead && e.status !== 'cancelled' && (
+        <View style={s.pills}>
+          <PagePill label="Door" onPress={() => router.push({ pathname: '/scan', params: { hostId: e.hostId, eventId: e.id, title: e.title } })} />
+        </View>
       )}
       {refunds > 0 && (
         <View style={s.pills}>
@@ -245,10 +271,24 @@ function Body({
       )}
 
       <View style={[s.rows, s.more]}>
-        <Opens title="Money" sub={moneySub} onPress={() => router.dismissTo('/earnings')} />
+        <Opens title="Money" sub={moneySub} onPress={() => (lead ? router.push({ pathname: '/lead-money', params: { id: e.id } }) : router.dismissTo('/earnings'))} />
         <Opens title="Messages" sub={messagesSub} onPress={() => router.push({ pathname: '/messages', params: { id: e.id, title: e.title } })} />
       </View>
     </>
+  );
+}
+
+// The lead's account circle, where Back is for an Admin: their initials, opening Account (Sign out, Delete account).
+function You({ id, name }: { id: string; name: string | null }) {
+  const m = markOf({ id, name: name ?? '' });
+  return (
+    <Pressable onPress={() => router.push('/account')} accessibilityRole="button" accessibilityLabel={`${name ? `${name}, ` : ''}Event lead. Account`} style={({ pressed }) => pressed && ui.pressed}>
+      <View style={s.you}>
+        <View style={[s.youIn, { backgroundColor: m.bg }]}>
+          <Text style={[s.youText, { color: m.fg }]}>{m.initials}</Text>
+        </View>
+      </View>
+    </Pressable>
   );
 }
 
@@ -291,6 +331,10 @@ function Skeletons() {
 }
 
 const s = StyleSheet.create({
+  you: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: stoneAt(0.24), backgroundColor: stoneAt(0.14), alignItems: 'center', justifyContent: 'center' },
+  youIn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  youText: { ...figures, fontSize: 14 },
+  inbox: { position: 'absolute', right: SIDE },
   edit: { height: 44, paddingHorizontal: 18, borderRadius: 22, justifyContent: 'center', overflow: 'hidden' },
   round: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   buttonText: { fontFamily: font.label, fontSize: 14, color: color.text },

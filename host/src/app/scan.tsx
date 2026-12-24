@@ -16,12 +16,14 @@
 // - Find: name, or a whole phone number, email or the code, from 2 characters; a row lets them in (a group asks how
 //   many) or undoes one.
 // ponytail: no sound yet (the switch is kept; the sounds come with expo-audio), and no offline list (owner Q1): the
-// door needs the API. Add a walk-in (EVENT15) and guests in the count (EVENT22) come later. Admins only, as Event
-// Partner is; Crew scans in the Crew app.
+// door needs the API. Add a walk-in (EVENT15) and guests in the count (EVENT22) come later.
+// Admins open it from Events, an Event lead from their event's Door (EVENT13). Crew land here (board CrewDoor): the Door
+// alone, their initials (Account) in place of the X, the title from the door's own read (DoorGuests.title).
 import type { DoorGuest, DoorGuests, ScanResult } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { DARK_TINT as DARK, Glass, useAccessibility } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
+import { markOf } from '@orbit/mobile/mark';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
 import { color, figures, font, groundAt, stoneAt } from '@orbit/mobile/theme';
 import { alpha, functional } from '@orbit/tokens';
@@ -34,7 +36,8 @@ import { AccessibilityInfo, Animated, AppState, Image, Linking, Pressable, Scrol
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { admitBody, afterFail, bump, cardText, countLine, type Failure, fresh, fromScan, left, nameOf, offlineAfter, rowLine, scanFailed, type Shown, type Tone, toneOf, tooLong } from '../launch/door';
-import { api } from '../session';
+import { eventSeats } from '../launch/hosts';
+import { api, useSession } from '../session';
 import { seenRecently, timeLabel } from '../station/day';
 import { figs, Pill } from '../station/ui';
 
@@ -55,11 +58,14 @@ const feel = (s: Shown) => {
   const t = toneOf(s);
   void Haptics.notificationAsync(t === 'in' ? Haptics.NotificationFeedbackType.Success : t === 'amber' ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Error);
 };
-const close = () => (router.canGoBack() ? router.back() : router.replace('/events'));
+const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function Scanner() {
   const p = useLocalSearchParams<{ hostId: string; eventId: string; title?: string; find?: string }>();
   const base = `/hosts/${p.hostId}`;
+  const me = useSession()?.me;
+  // Crew on this event: the Door is their whole app, so no X.
+  const crew = !!me && eventSeats(me).some((x) => x.eventId === p.eventId && x.role === 'crew');
   const insets = useSafeAreaInsets();
   // Asked on the first open, so Scan goes straight to the camera; read again on coming back from Settings.
   const [perm, ask, get] = useCameraPermissions({ request: true });
@@ -193,12 +199,18 @@ export default function Scanner() {
       {camOn && <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={listening ? onCode : undefined} />}
       {glow && <View pointerEvents="none" style={[styles.glow, { backgroundImage: `radial-gradient(90% 75% at 50% 100%, ${glow} 0%, transparent 72%)` }]} />}
       <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-        <Circle label="Close" onPress={close}>
-          <Image source={ICON.close} style={styles.close} />
-        </Circle>
+        {crew && me ? (
+          <Circle label={`${me.name ? `${me.name}, ` : ''}Crew. Account`} onPress={() => router.push('/account')}>
+            <Text style={styles.initials}>{markOf({ id: me.id, name: me.name ?? '' }).initials}</Text>
+          </Circle>
+        ) : (
+          <Circle label="Close" onPress={close}>
+            <Image source={ICON.close} style={styles.close} />
+          </Circle>
+        )}
         <View style={styles.mid}>
           <Text style={styles.title} numberOfLines={1}>
-            {p.title || 'Scan a ticket'}
+            {p.title || load.data?.title || 'Scan a ticket'}
           </Text>
           {!!head && (
             <Text style={styles.sub} accessibilityLiveRegion="polite">
@@ -492,6 +504,7 @@ const styles = StyleSheet.create({
   sub: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   circle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   close: { width: 14, height: 14, tintColor: color.text },
+  initials: { ...figures, fontSize: 14, color: color.text },
   mark: { width: 20, height: 20, tintColor: color.text },
   glyph: { fontFamily: font.label, fontSize: 20, lineHeight: 24, color: color.text },
   ask: { position: 'absolute', left: 0, right: 0 },

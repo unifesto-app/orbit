@@ -4,6 +4,8 @@
 // and one line over Publish names what's left (the contract's PUBLISH_MISSING, src/launch/editor.ts). Once published and
 // not over, Cancel event opens the Cancel sheet (app/cancel.tsx), as the event page's menu does.
 // No `id` (New event from Events): the New event sheet (app/new.tsx) makes the draft.
+// An Event lead (EVENT13) edits their event without Publish or Cancel event, an Admin's; a change only an Admin may make
+// (an on-sale event's day or hours, or one that would end a Venue's ask) comes back 403 `adminOnly`, said in its sheet.
 // The pictures are picked from the library, cropped to shape, and sent to PUT /events/:id/poster and /wide, which refuse
 // a wrong shape in words; the event is read again after, so the line over Publish drops the poster.
 import { categories, FEST_TYPES, PHOTO_MAX_BYTES, type TeamAct, type TeamEvent, type TicketType } from '@orbit/contract';
@@ -23,10 +25,11 @@ import { useHostMoney } from '../hostMoney';
 import { actName } from '../launch/acts';
 import { ActsSheet, ChoiceSheet, Group, OpenRow, SwitchRow, TextSheet, TicketSheet, WhenSheet, WhereSheet } from '../launch/editSheets';
 import { bodyOf, categoryLabel, centreCrop, datePassed, type Form, formOf, leftLine, missingOf, saveProblem, ticketRow, whenRow, whereRow } from '../launch/editor';
-import { api } from '../session';
+import { eventSeats } from '../launch/hosts';
+import { api, useSession } from '../session';
 
 const MAX_TICKETS = 20; // the API's cap
-const back = () => (router.canGoBack() ? router.back() : router.replace('/events'));
+const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function Edit() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -67,6 +70,8 @@ const oneLine = (t: string) => t.split('\n').map((l) => l.trim()).filter(Boolean
 
 function Editor({ id }: { id: string }) {
   const insets = useSafeAreaInsets();
+  const me = useSession()?.me;
+  const lead = !!me && eventSeats(me).some((x) => x.eventId === id && x.role === 'lead');
   const load = useLoad<TeamEvent>(`event|${id}`, () => api.authed<TeamEvent>('GET', `/events/${id}`));
   const [answer, setAnswer] = useState<TeamEvent | null>(null); // the API's latest answer (a sheet's save, publish, cancel), over the load
   const e = answer ?? load.data;
@@ -162,7 +167,7 @@ function Editor({ id }: { id: string }) {
   const passed = datePassed(e, now);
   const line =
     say ??
-    (locked ? `Cancelled: ${e.cancelReason ?? ''}` : !draft ? (ended ? 'This event is over' : 'Live on Orbit') : tickets.data ? leftLine(missingOf(e, list.length, now), passed) : '');
+    (locked ? `Cancelled: ${e.cancelReason ?? ''}` : lead && draft ? 'An Admin publishes it' : !draft ? (ended ? 'This event is over' : 'Live on Orbit') : tickets.data ? leftLine(missingOf(e, list.length, now), passed) : '');
   const stuck = !draft || busy || !tickets.data || missingOf(e, list.length, now).length > 0;
   const details = DETAILS[e.category ?? ''] ?? [];
 
@@ -233,7 +238,7 @@ function Editor({ id }: { id: string }) {
           </Pills>
         )}
 
-        {e.status === 'published' && !ended && (
+        {!lead && e.status === 'published' && !ended && (
           <View style={s.cancel}>
             <PagePill label="Cancel event" onPress={() => router.push({ pathname: '/cancel', params: { id: e.id, title: e.title } })} />
           </View>
@@ -244,7 +249,7 @@ function Editor({ id }: { id: string }) {
         <Text style={s.line} accessibilityLiveRegion="polite">
           {line}
         </Text>
-        <Wide label={busy ? 'Publishing…' : draft ? 'Publish' : 'Published'} onPress={() => void publish()} disabled={stuck} />
+        {!lead && <Wide label={busy ? 'Publishing…' : draft ? 'Publish' : 'Published'} onPress={() => void publish()} disabled={stuck} />}
       </View>
 
       {open?.k === 'text' && (

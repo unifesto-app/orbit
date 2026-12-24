@@ -4,22 +4,23 @@ import { Redirect, router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { InboxButton } from '../inboxButton';
-import { adminHosts, mustPick } from '../launch/host';
+import { landing } from '../launch/hosts';
 import { PushAsk } from '../push';
-import { signOut, useSession } from '../session';
+import { kept, PICKED_HOST, signOut, useSession } from '../session';
 import { seats } from '../station/seats';
 import { Pill } from '../station/ui';
 import { isLaunch, isStation, variant as v } from '../variant';
 
 // Every host app opens on Sign in. Then Orbit Station opens on Today, Event Partner on Events (the picker first with
-// several hosts and none picked), and Crew shows its name until its own screens come, with the push ask, its Inbox and
+// several hosts and none picked; an Event lead on their event, Crew on its Scan, an ended seat on welcome: launch/hosts.ts
+// landing, EVENT13), and Crew shows its name until its own screens come, with the push ask, its Inbox and
 // Account (account.tsx: Delete account, App Store 5.1.1(v)). Signed in on no venue's team, or
 // as an Admin of no host, it shows the invites screen (welcome) instead.
 export default function Index() {
   const session = useSession();
   if (!session) return <Redirect href="/signin" />;
   if (isStation) return <Redirect href={!seats(session.me).length ? '/welcome' : '/today'} />;
-  if (isLaunch) return <Redirect href={!adminHosts(session.me).length ? '/welcome' : mustPick(session.me) ? '/pick' : '/events'} />;
+  if (isLaunch) return <Redirect href={landing(session.me, 'launch', kept.get(PICKED_HOST))!} />;
   return (
     <View style={s.root}>
       {v ? (
