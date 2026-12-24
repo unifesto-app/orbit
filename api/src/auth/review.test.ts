@@ -91,7 +91,7 @@ test("HQ's review account: its own phone and name, the terms, no host, and staff
   const [u] = await t.db.select().from(users).where(eq(users.id, h.me.id));
   assert.equal(u!.review, "hq");
   assert.equal(u!.platformOwner, false);
-  assert.equal((await t.call("GET", "/galaxy/activity", undefined, h.access)).status, 404); // the owner's page: no sample
+  assert.equal((await t.call("GET", "/galaxy/activity", undefined, h.access)).status, 403); // the owner's page: no sample, so "demo"
   assert.equal((await t.db.select().from(legalAcceptances).where(eq(legalAcceptances.userId, h.me.id))).filter((l) => l.document === "terms").length, 1);
   assert.deepEqual(await t.db.select().from(hosts).where(eq(hosts.ownerId, h.me.id)), []);
   assert.deepEqual(await t.db.select().from(staffGrants).where(eq(staffGrants.userId, h.me.id)), []);

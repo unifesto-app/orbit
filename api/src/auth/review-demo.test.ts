@@ -3,20 +3,21 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import { eq } from "drizzle-orm";
-import { ROLE_PAGES, STAFF_FEATURES, STAFF_PAGES } from "@orbit/contract";
+import { Apply, AppContent, BroadcastSegment, Opening, RequestEvent, RequestHost, ROLE_PAGES, STAFF_FEATURES, STAFF_PAGES, TeamEvent, TicketType } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
 import { type AskModel, staffPrompt } from "../ask.ts";
 import { askLog, auditLog, bookings, documents, events, payments, refunds, reports, staffGrants, staffInvites, supportThreads, ticketTypes, users } from "../db/schema.ts";
 import { razorpay } from "../payments/razorpay.ts";
-import { actorOf, holdersOf, rolesOf } from "../roles/access.ts";
+import { actorOf, DEMO, DEMO_FILE, holdersOf, rolesOf } from "../roles/access.ts";
 import { reviewFrom } from "./review.ts";
 import { seedReview } from "./review-seed.ts";
 import { startSession } from "./sessions.ts";
-import { analyticsSample, dashboardSample, SAMPLES } from "./review-demo.ts";
+import { analyticsSample, dashboardSample, FILES, SAMPLES } from "./review-demo.ts";
 
 // The HQ App Review account is demo-safe (auth/review-demo.ts; build plan "Review account: demo-safe by default"): real
-// people's data never reaches it, and no staff route lets it through. Every registered route is walked, read from the
-// app itself, so a route added later is covered without touching this file.
+// people's data never reaches it, and no staff route lets it through: a read answers its sample, anything else 403
+// "demo". Every registered route is walked, read from the app itself, so a route added later is covered without touching
+// this file.
 
 const CODE = "481203";
 const ORBIT = "orbit-review@example.com";
@@ -134,7 +135,7 @@ async function* walk(routes: Iterable<[method: string, path: string]>, userId: s
         headers: { authorization: `Bearer ${await fresh(userId)}`, "content-type": "application/json", "x-forwarded-for": "203.0.113.9" },
         body: method === "GET" ? undefined : "{}",
       });
-      yield { method, path, url, status: res.status, text: await res.text() };
+      yield { method, path, url, v, status: res.status, text: await res.text() };
     }
 }
 // Every registered route as [method, path], once each (ALL as GET), read from the app itself.
@@ -144,24 +145,30 @@ const isGalaxy = ([, path]: [string, string]) => path.startsWith("/galaxy");
 const noCanary = (method: string, url: string, text: string) => {
   for (const canary of CANARIES) assert.ok(!text.includes(canary), `${method} ${url} shows "${canary}": ${text.slice(0, 300)}`);
 };
-// Every /galaxy route answers a review account exactly the 404, or for HQ's exactly the route's sample; never one not GET
-// but Orbit AI's, whose "{}" is 400 for HQ's (it reached the Dashboard's sample, not the 404).
+// The path params `fill` gave a route's pattern.
+const paramsOf = (path: string, v: string) => Object.fromEntries([...path.matchAll(/:(\w+)/g)].map((m) => [m[1]!, v]));
+// Every /galaxy route answers HQ's review account exactly the route's sample, or 403 "demo" (every write, and the reads
+// in GETS_REFUSED); never one not GET but Orbit AI's, whose "{}" is 400 (it reached the Dashboard's sample). Every other
+// review account gets exactly the 404 on every one.
 async function galaxyWalk(userId: string, samples: boolean) {
   const audits = (await t.db.select().from(auditLog).where(eq(auditLog.actorId, userId))).length;
   let count = 0;
-  for await (const { method, path, url, status, text } of walk(registered().filter(isGalaxy), userId)) {
+  for await (const { method, path, url, v, status, text } of walk(registered().filter(isGalaxy), userId)) {
     count++;
     noCanary(method, url, text);
-    const sample = samples && method === "GET" ? SAMPLES.get(`${method} ${path}`) : undefined;
+    const sample = samples ? SAMPLES.get(`${method} ${path}`) : undefined;
     if (samples && method === "POST" && path === ASSISTANT) {
       assert.equal(status, 400, `${method} ${url}: ${status} ${text.slice(0, 300)}`);
       assert.equal(JSON.parse(text).error, "invalid");
-    } else if (!sample) {
+    } else if (sample) {
+      assert.equal(status, 200, `${method} ${url}: ${text.slice(0, 300)}`);
+      assert.deepEqual(JSON.parse(text), JSON.parse(JSON.stringify(sample(t.now(), { app: "orbit" }, paramsOf(path, v)))), `${method} ${url}`);
+    } else if (samples) {
+      assert.equal(status, 403, `${method} ${url}: ${status} ${text.slice(0, 300)}`);
+      assert.deepEqual(JSON.parse(text), FILES.has(`${method} ${path}`) ? DEMO_FILE : DEMO, `${method} ${url}`);
+    } else {
       assert.equal(status, 404, `${method} ${url}: ${status} ${text.slice(0, 300)}`);
       assert.deepEqual(JSON.parse(text), NOT_FOUND, `${method} ${url}`);
-    } else {
-      assert.equal(status, 200, `${method} ${url}: ${text.slice(0, 300)}`);
-      assert.deepEqual(JSON.parse(text), JSON.parse(JSON.stringify(sample(t.now()))), `${method} ${url}`);
     }
   }
   // No staff handler ran for it: each writes an audit row (the Dashboard's dashboard.view among them).
@@ -169,7 +176,18 @@ async function galaxyWalk(userId: string, samples: boolean) {
   return count;
 }
 
-test("the walk: no canary anywhere, and every /galaxy route answers 404 or exactly its sample", async () => {
+// The staff reads HQ's account is refused like a write: no hq screen reads two, and two are files (FILES).
+const GETS_REFUSED = ["GET /galaxy/activity", "GET /galaxy/applications/:id/resume", "GET /galaxy/pm/tokens", "GET /galaxy/signatures/:id/pdf"];
+
+test("every staff read has a sample but GETS_REFUSED, and every sample is a registered read", () => {
+  const gets = registered().filter((r) => isGalaxy(r) && r[0] === "GET").map(([m, p]) => `${m} ${p}`);
+  assert.deepEqual(gets.filter((k) => !SAMPLES.has(k)).sort(), GETS_REFUSED);
+  assert.deepEqual([...SAMPLES.keys()].filter((k) => !gets.includes(k)), []);
+  assert.equal(SAMPLES.size, 52);
+  assert.deepEqual([...FILES].filter((k) => !GETS_REFUSED.includes(k)), []);
+});
+
+test("the walk: no canary anywhere, and every /galaxy route answers exactly its sample or demo", async () => {
   const all = registered();
   const galaxy = all.filter(isGalaxy);
   const gets = all.filter((r) => r[0] === "GET" && !isGalaxy(r));
@@ -288,7 +306,7 @@ test("it holds nothing: no features, never a holder, and staff to the hq app onl
   assert.ok((await holdersOf(t.db, ["users"], new Date(t.now()))).includes(staffId)); // the check can see a holder
 });
 
-test("whatever it holds: HQ's with all six roles, and Orbit's as the platform owner, still get only 404 or the sample", async () => {
+test("whatever it holds: HQ's with all six roles, and Orbit's as the platform owner, still get only the sample, demo or 404", async () => {
   for (const f of STAFF_FEATURES)
     await t.db.insert(staffGrants).values({ userId: hqId, roleId: t.roles[f], addedBy: staffId, addedAt: new Date(t.now() - 2 * 86_400_000), startsAt: new Date(t.now() - 86_400_000) });
   const [hq] = await t.db.select().from(users).where(eq(users.id, hqId));
@@ -305,6 +323,104 @@ test("whatever it holds: HQ's with all six roles, and Orbit's as the platform ow
     await galaxyWalk(orbit!.id, false);
   } finally {
     await t.db.update(users).set({ platformOwner: false }).where(eq(users.id, orbit!.id));
+  }
+});
+
+test("HQ's samples parse with the contract's schemas, and each list's ids open their own detail", async () => {
+  const token = await fresh(hqId);
+  const get = async (path: string) => {
+    const r = await t.call("GET", path, undefined, token);
+    assert.equal(r.status, 200, `${path}: ${JSON.stringify(r.body).slice(0, 300)}`);
+    return r.body;
+  };
+  AppContent.parse((await get("/galaxy/app-content")).content);
+  for (const o of (await get("/galaxy/openings")).openings) {
+    Opening.parse(o);
+    assert.deepEqual(await get(`/galaxy/openings/${o.id}`), o);
+    for (const a of (await get(`/galaxy/openings/${o.id}/applications`)).applications) Apply.parse(a);
+  }
+  for (const b of (await get("/galaxy/notifications/broadcasts")).items) {
+    BroadcastSegment.parse(b.segment);
+    assert.deepEqual(await get(`/galaxy/notifications/broadcasts/${b.id}`), b);
+  }
+  for (const status of ["open", "changes", "approved"])
+    for (const r of (await get(`/galaxy/event-requests?status=${status}`)).requests) {
+      RequestHost.parse(r.host);
+      RequestEvent.parse(r.event);
+      assert.deepEqual(await get(`/galaxy/event-requests/${r.id}`), r);
+    }
+  for (const e of (await get("/galaxy/events")).events) {
+    const page = await get(`/galaxy/events/${e.id}`);
+    TeamEvent.omit({ onlineLink: true }).strict().parse(page.event);
+    for (const tt of page.tickets) TicketType.parse(tt);
+    assert.equal(page.event.id, e.id);
+    assert.equal(page.tickets.reduce((n: number, x: { sold: number }) => n + x.sold, 0), e.sold);
+    assert.ok(Array.isArray((await get(`/galaxy/events/${e.id}/lineup`)).people));
+  }
+  // A list's row, opened: the same thing, never another's.
+  const same = async (list: { id: string }[], detail: (id: string) => string, idOf: (b: any) => string) => {
+    assert.ok(list.length, detail("…"));
+    for (const x of list) assert.equal(idOf(await get(detail(x.id))), x.id, detail(x.id));
+  };
+  await same((await get("/galaxy/people")).people, (id) => `/galaxy/people/${id}`, (b) => b.id);
+  await same((await get("/galaxy/staff")).map((g: { userId: string }) => ({ id: g.userId })), (id) => `/galaxy/people/${id}`, (b) => b.id);
+  await same(await get("/galaxy/hosts"), (id) => `/galaxy/hosts/${id}`, (b) => b.id);
+  for (const status of ["open", "answered", "closed"]) await same((await get(`/galaxy/support?status=${status}`)).threads, (id) => `/galaxy/support/${id}`, (b) => b.id);
+  for (const status of ["open", "resolved"]) await same((await get(`/galaxy/reports?status=${status}`)).reports, (id) => `/galaxy/reports/${id}`, (b) => b.id);
+  await same((await get("/galaxy/rooms")).rooms.map((r: { eventId: string }) => ({ id: r.eventId })), (id) => `/galaxy/rooms/${id}`, (b) => b.room.eventId);
+  await same((await get("/galaxy/check-in")).events, (id) => `/galaxy/check-in/${id}`, (b) => b.event.id);
+  await same((await get("/galaxy/money/payments")).payments, (id) => `/galaxy/money/payments/${id}`, (b) => b.payment.id);
+  await same((await get("/galaxy/pm/board")).tasks.map((x: { key: string }) => ({ id: x.key })), (id) => `/galaxy/pm/tasks/${id}`, (b) => b.key);
+  await same((await get("/galaxy/documents")).documents.map((d: { slug: string }) => ({ id: d.slug })), (id) => `/galaxy/documents/${id}`, (b) => b.versions[0].slug);
+  await same((await get("/galaxy/notifications/kinds")).kinds.map((k: { kind: string }) => ({ id: k.kind })), (id) => `/galaxy/notifications/templates/${id}`, (b) => b.kind);
+  // A payment's refunds add up to what it can't give back any more.
+  for (const p of (await get("/galaxy/money/payments")).payments) {
+    const d = await get(`/galaxy/money/payments/${p.id}`);
+    if (p.status === "paid") assert.equal(d.refundablePaise + d.refunds.reduce((n: number, r: { amountPaise: number }) => n + r.amountPaise, 0), p.amountPaise);
+  }
+  // Every money row adds up: sales less commission, any fee included and refunds is earnings, and earnings less paid
+  // out, asked for and still waiting is what's available.
+  const money = await get("/galaxy/money/payouts");
+  for (const e of [...money.earnings, ...money.venues]) {
+    assert.equal(e.salesPaise - e.commissionPaise - e.includedPaise - e.refundedPaise, e.earningsPaise, e.eventId ?? e.hostId);
+    assert.equal(e.earningsPaise - e.paidOutPaise - e.requestedPaise - (e.waitingPaise ?? 0), e.availablePaise, e.eventId ?? e.hostId);
+  }
+  for (const p of money.payouts.filter((x: { status: string; eventId: string | null }) => x.status === "requested" && x.eventId))
+    assert.equal(money.earnings.find((e: { eventId: string }) => e.eventId === p.eventId).requestedPaise, p.amountPaise);
+  // Home's waiting counts are what the lists show.
+  const w = dashboardSample(t.now()).waiting!;
+  assert.equal(w.requests, (await get("/galaxy/event-requests?status=open")).total);
+  assert.equal(w.support, (await get("/galaxy/support?status=open")).threads.length);
+  assert.equal(w.reports, (await get("/galaxy/reports?status=open")).reports.length);
+  assert.equal(w.refunds, (await get("/galaxy/money/refunds")).failed.length);
+  assert.equal(w.payouts, money.payouts.filter((x: { status: string }) => x.status === "requested").length);
+  assert.equal(w.payoutAccounts, (await get("/galaxy/money/payout-accounts")).filter((a: { state: string }) => a.state === "checking").length);
+  assert.equal(w.papers, (await get("/galaxy/documents")).documents.reduce((n: number, d: { waiting: number }) => n + d.waiting, 0));
+  assert.equal(dashboardSample(t.now()).tickets!.open, (await get("/galaxy/pm/board")).tasks.filter((x: { status: string }) => !["DONE", "PARKED", "DROPPED"].includes(x.status)).length);
+  // The Website page's last 7 days are the Dashboard's website block.
+  const site = await get("/galaxy/website/stats");
+  const week = site.days.slice(23);
+  assert.deepEqual(
+    { visitors: week.reduce((n: number, d: { visitors: number }) => n + d.visitors, 0), views: week.reduce((n: number, d: { views: number }) => n + d.views, 0) },
+    dashboardSample(t.now()).website,
+  );
+});
+
+test("Event Partner's and Play Partner's review accounts get the 404 on every staff route", async () => {
+  for (const email of ["launch-review@example.com", "station-review@example.com"]) {
+    t.tick(30_000);
+    await t.call("POST", "/auth/code", { to: email });
+    const s = await t.call("POST", "/auth/code/verify", { to: email, code: CODE, device });
+    assert.equal(s.body.step, "signedIn", JSON.stringify(s.body));
+    for (const [method, path] of registered().filter(isGalaxy)) {
+      const res = await t.app.request(fill(path, ids[0]!), {
+        method,
+        headers: { authorization: `Bearer ${s.body.access}`, "content-type": "application/json", "x-forwarded-for": "203.0.113.9" },
+        body: method === "GET" ? undefined : "{}",
+      });
+      assert.equal(res.status, 404, `${email} ${method} ${path}`);
+      assert.deepEqual(await res.json(), NOT_FOUND);
+    }
   }
 });
 
