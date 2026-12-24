@@ -4,7 +4,7 @@ import { test } from "node:test";
 import {
   admitBody, afterAdmit, afterFail, afterUndo, alreadyIn, capped, merged, pruneMine, countLine, csvCell, csvOf, doorState, lastIn, peopleRows, stillToCome, TABS, tabsFor, undoBody,
   announceOff, barsLabel, leadPayout, PAGE_ROLES, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, sendError, soldBars, statusWord, tabHref, ticketBody, ticketDraft,
-  ticketsLocked, tiles,
+  ticketsLocked, tiles, hoursLine, repeatsOf, whenLine,
 } from "./event.ts";
 
 const MIN = 60_000;
@@ -349,4 +349,18 @@ test("PAGE_ROLES: Crew the door and Sent alone; a lead every page; Admins every 
   assert.deepEqual(by("crew"), ["door", "messages"]);
   assert.deepEqual(by("lead"), ["overview", "tickets", "attendees", "door", "messages", "team", "edit"]);
   assert.deepEqual(by("admin"), by("lead")); // no page is the Admins' alone; their parts inside are
+});
+
+test("repeatsOf: weekly, monthly, a lone event; hoursLine with whenLine unchanged", () => {
+  const series = { id: "s1", every: "week" as const, until: null, count: 12, index: 0 };
+  assert.equal(repeatsOf(ev({ series })), "Every Friday");
+  assert.equal(repeatsOf(ev({ series: { ...series, every: "month" } })), "Every month on the 11th");
+  assert.equal(repeatsOf(ev({ series: null })), null);
+  assert.equal(hoursLine(ev({})), "8 to 10 PM");
+  assert.equal(hoursLine(ev({ startsAt: iso("2026-12-11T11:00"), endsAt: iso("2026-12-11T14:00") })), "11 AM to 2 PM");
+  assert.equal(hoursLine(ev({ endsAt: null })), null);
+  assert.equal(whenLine(ev({})), "Fri 11 Dec, 8 to 10 PM");
+  assert.equal(whenLine(ev({ startsAt: iso("2026-12-11T11:00"), endsAt: iso("2026-12-11T14:00") })), "Fri 11 Dec, 11 AM to 2 PM");
+  assert.equal(whenLine(ev({ endsAt: iso("2026-12-12T01:00") })), "Fri 11 Dec, 8 PM to Sat 12 Dec, 1 AM");
+  assert.equal(whenLine(ev({ startsAt: null })), "No date yet");
 });

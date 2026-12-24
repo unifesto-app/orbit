@@ -15,8 +15,9 @@ import { EditForm } from "./form";
 
 // Edit (WEB19, docs/context/web19-console-edit.md; EditEvent.dc.html): an event host's Admins, the event under its own
 // host, and (WEB21 part B) its lead, limited (EditForm `lead`): no venue ask, fee plan, Cancel or Publish. The event
-// first (the gate), then the rest at once; an Admin's draft also reads its `missing` and the Orbit venues. A lead reads
-// no money, host events or places. A read that fails costs its own part.
+// first (the gate), then the rest at once; an Admin's draft also reads its `missing` and the Orbit venues, and an Admin's
+// series date (WEB26) its series' other dates. A lead reads no money, host events or places. A read that fails costs its
+// own part.
 export default function Edit({ params }: PageProps<"/[host]/events/[id]/edit">) {
   return (
     <Suspense fallback={null}>
@@ -70,7 +71,7 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/edit">, "par
       call<TeamAct[]>("GET", `/events/${id}/acts`),
       call<EventStats>("GET", `/events/${id}/stats`),
       lead ? null : call<HostMoney>("GET", `/hosts/${host}/money`),
-      draft && !lead ? call<HostEvents>("GET", `/hosts/${host}/events`) : null,
+      (draft || e.series) && !lead ? call<HostEvents>("GET", `/hosts/${host}/events`) : null,
       draft && !lead ? call<{ places: PlaceCard[] }>("GET", "/public/places") : null,
     ]),
   );
@@ -96,6 +97,7 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/edit">, "par
         fees={money?.ok ? { plan: money.data.plan, feeIncluded: money.data.feeIncluded } : null}
         money={money?.ok ? money.data.events.find((x) => x.eventId === id) : undefined}
         missing={events?.ok ? (events.data.drafts.find((x) => x.id === id)?.missing ?? null) : null}
+        seriesRows={e.series && events?.ok ? [...events.data.upcoming, ...events.data.past].filter((x) => x.series?.id === e.series!.id) : null}
         places={places?.ok ? places.data.places : []}
         now={now}
       />

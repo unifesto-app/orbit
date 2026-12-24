@@ -3,11 +3,11 @@
 // Event Partner (host/src/launch/editor.ts, acts.ts, cancel.ts): the Console can't import the app. Ticket types use
 // event.ts's ticketBody (WEB17), never a second copy. Times are India time; money is paise.
 import {
-  categories, DETAIL_KEYS, EditEvent, EventDetails, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard, indiaDay,
-  parseLines, type PlaceCard, type PublicSlots, type PublishMissing, type SetEventActs, type TeamAct, type TeamEvent, type TicketType, toBox,
-  venueUnits,
+  categories, datesOf, DETAIL_KEYS, EditEvent, EventDetails, type EventRow, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard,
+  indiaDay, parseLines, type PlaceCard, type PublicSlots, type PublishMissing, type Repeat, type RestPreview, type Series, SERIES_AHEAD, type SetEventActs,
+  type TeamAct, type TeamEvent, type TicketType, toBox, venueUnits,
 } from "@orbit/contract";
-import { capacityOf, whenLine } from "./event.ts";
+import { capacityOf, hoursLine, repeatsOf, whenLine } from "./event.ts";
 import { clock, count, istDay, rupees, when } from "./home.ts";
 
 const MIN = 60_000;
@@ -320,7 +320,7 @@ export function checklist(e: TeamEvent, missing: readonly PublishMissing[], tick
       key: "when",
       label: "When",
       done: !needs("when"),
-      note: needs("when") ? (datePassed(e, now) ? "The date has passed. Pick a new one." : "Pick a day and time.") : whenLine(e),
+      note: needs("when") ? (datePassed(e, now) ? "The date has passed. Pick a new one." : "Pick a day and time.") : (seriesWhen(e) ?? whenLine(e)),
     },
     { key: "where", label: "Where", done: !needs("where") && !needs("venue"), note: whereNeeded || whereDone },
     { key: "poster", label: "Poster", done: !needs("poster"), note: needs("poster") ? "Add a 3:4 poster." : "Added" },
@@ -458,13 +458,16 @@ export function cancelRows(paid: Paid, sold: number, plan: FeePlan | null) {
   return { buyers, earnings, nothing: null };
 }
 
-export type Before = { sold: number; tickets: number; backPaise: number };
+// `dates`: a cancel of the rest (WEB26), how many dates it cancelled.
+export type Before = { sold: number; tickets: number; backPaise: number; dates?: number };
 /** The cancelled state: "Cancelled today, 4:20 PM", then what goes back, from the stats read before the cancel (this
- * visit only: after it, `paid` and `sold` read 0). */
+ * visit only: after it, `paid` and `sold` read 0). The rest's says on how many dates. */
 export function cancelledLine(cancelledAt: string, before: Before | null, now: number) {
   const head = `Cancelled ${atLine(cancelledAt, now)}`;
   if (!before) return { head, money: null };
-  if (before.backPaise > 0) return { head, money: `${rupees(before.backPaise)} is going back to the buyers of ${ticketCount(before.tickets)}.` };
+  const on = before.dates ? `, on ${datesWord(before.dates)}` : "";
+  if (before.backPaise > 0) return { head, money: `${rupees(before.backPaise)} is going back to the buyers of ${ticketCount(before.tickets)}${on}.` };
+  if (before.dates) return { head, money: `${datesWord(before.dates)} cancelled.` };
   return { head, money: before.sold > 0 ? `${ticketCount(before.sold)} cancelled.` : null };
 }
 /** A cancelled event's earnings on a later open (the money read): "−₹179.10", with the payouts note below 0; null when the
@@ -472,4 +475,129 @@ export function cancelledLine(cancelledAt: string, before: Before | null, now: n
 export function cancelledEarnings(m: { earningsPaise: number; chargePaise?: number } | undefined) {
   if (!m?.chargePaise) return null;
   return { value: signed(m.earningsPaise), owes: m.earningsPaise < 0 };
+}
+
+// ---------- A series (WEB26, EVENT16; docs/context/web26-console-repeat.md) ----------
+// The API's own words for its refusals (api/src/events/routes.ts), shown before any call is made.
+export const NEEDS_DATE = "Pick the first date's day and hours first: the repeat counts from them.";
+export const ONE_DATE = "That repeat ends before a second date. Pick a later end or more dates.";
+export const VENUE_REPEAT = "This draft asked a venue, which holds one date's hours, so it can't repeat. Withdraw the ask first."; // PUT repeat's
+export const ASK_REPEAT = "This draft repeats, and a venue holds one date's hours. Remove the repeat to ask a venue."; // PUT venue-ask's
+export const NO_MORE = "No more dates fit: 12 are coming up already, or the repeat has ended.";
+const NO_END = "Pick an end date or a number of dates."; // the contract's Repeat refine
+
+const datesWord = (n: number) => `${count(n)} ${n === 1 ? "date" : "dates"}`;
+const short = (at: string) => indiaDay(at).slice(4); // "13 Dec"
+const CAP = 104;
+
+// The chips as picked: `until` is an India day, "YYYY-MM-DD".
+export type RepeatForm = { every: "none" | "week" | "month"; ends: "count" | "date"; n: number; until: string };
+export const repeatOf = (s: Series | null): RepeatForm =>
+  !s
+    ? { every: "none", ends: "count", n: 12, until: "" }
+    : s.count != null
+      ? { every: s.every, ends: "count", n: s.count, until: "" }
+      : { every: s.every, ends: "date", n: 12, until: toBox(s.until ?? undefined).slice(0, 10) };
+/** PUT /events/:id/repeat's body: the last date's end of its India day, as the API keeps it. null: none (DELETE), or no last date picked yet. */
+export function repeatBody(r: RepeatForm): Repeat | null {
+  if (r.every === "none") return null;
+  if (r.ends === "count") return { every: r.every, count: r.n };
+  return /^\d{4}-\d{2}-\d{2}$/.test(r.until) ? { every: r.every, until: `${r.until}T23:59:59.999+05:30` } : null;
+}
+export const repeatDirty = (r: RepeatForm, was: RepeatForm) => JSON.stringify(repeatBody(r)) !== JSON.stringify(repeatBody(was));
+
+/** The preview under the chips, over the form's Day, Starts at and How long, saved or not: its line, the first 12 days
+ * and a note; or the API's line for why it can't repeat (`problem`); null when it doesn't. */
+export type RepeatPreview = { problem: string } | { line: string; dates: string; note: string; total: number };
+export function repeatPreview(f: Pick<Form, "day" | "time" | "minutes">, r: RepeatForm): RepeatPreview | null {
+  if (r.every === "none") return null;
+  const start = startsOf(f);
+  if (!start || !f.minutes) return { problem: NEEDS_DATE };
+  const body = repeatBody(r);
+  if (!body) return { problem: NO_END };
+  const s = new Date(start);
+  // ponytail: counts to 104, then "Over 104 dates, from Sun 13 Dec"; the API has no cap short of 2100.
+  const all = datesOf(s, new Date(s.getTime() + f.minutes * MIN), body, 0, CAP + 1).map((d) => d.startsAt.toISOString());
+  if (all.length < 2) return { problem: ONE_DATE };
+  const line = all.length > CAP ? `Over ${CAP} dates, from ${indiaDay(all[0])}` : `${all.length} dates, ${indiaDay(all[0])} to ${indiaDay(all.at(-1)!)}`;
+  const more = all.length > SERIES_AHEAD;
+  return {
+    line,
+    dates: all.slice(0, SERIES_AHEAD).map(short).join(", ") + (more ? ", …" : ""),
+    note: more ? "The first 12 go out when you publish. Add more as they pass: 12 are coming up at a time." : "Each date is its own event, with its own tickets.",
+    total: all.length,
+  };
+}
+
+/** How many dates Publish makes: the rule's first 12. null with no series or no dates. */
+export function seriesMade(e: Pick<TeamEvent, "series" | "startsAt" | "endsAt">) {
+  if (!e.series || !e.startsAt || !e.endsAt) return null;
+  return datesOf(new Date(e.startsAt), new Date(e.endsAt), e.series, 0, SERIES_AHEAD).length;
+}
+/** The checklist's When with a saved series: "Every Sunday, 6 to 9 PM · 12 dates". */
+function seriesWhen(e: TeamEvent) {
+  const label = repeatsOf(e);
+  if (!label || !e.series || !e.endsAt) return null;
+  const n = datesOf(new Date(e.startsAt!), new Date(e.endsAt), e.series, 0, CAP + 1).length;
+  return `${label}, ${hoursLine(e)} · ${n > CAP ? `over ${CAP}` : count(n)} dates`;
+}
+
+const upcoming = (r: EventRow, now: number) => r.status === "published" && !!r.endsAt && Date.parse(r.endsAt) > now;
+const after = (a: { startsAt: string | null; id: string }, b: { startsAt: string | null; id: string }) => {
+  const d = Date.parse(a.startsAt ?? "") - Date.parse(b.startsAt ?? "");
+  return d > 0 || (d === 0 && a.id > b.id);
+};
+/** Save for "This and N later dates": the series' published dates after this one by (startsAt, id), not ended. null: unknown (no rows). */
+export function laterDates(rows: readonly EventRow[] | null, e: Pick<TeamEvent, "id" | "startsAt" | "series">, now: number) {
+  if (!rows) return null;
+  if (!e.series) return 0;
+  return rows.filter((r) => r.series?.id === e.series!.id && upcoming(r, now) && after(r, e)).length;
+}
+/** The series' upcoming published dates, this one included ("9 dates coming up"). */
+export const datesAhead = (series: Series, rows: readonly EventRow[], now: number) => rows.filter((r) => r.series?.id === series.id && upcoming(r, now)).length;
+/** Add dates can add one: under 12 coming up, and the rule has a date after the last. */
+export function canAddDates(series: Series, rows: readonly EventRow[], now: number) {
+  if (datesAhead(series, rows, now) >= SERIES_AHEAD) return false;
+  const last = rows.filter((r) => r.series?.id === series.id).reduce<EventRow | null>((a, r) => (!a || r.series!.index > a.series!.index ? r : a), null);
+  if (!last?.startsAt || !last.endsAt) return false;
+  if (series.count != null) return last.series!.index + 1 < series.count;
+  // ponytail: the next date is counted from the last row, not the series' anchor and shift (not on Series); a month-end
+  // or moved date can be a few days out at the boundary, and the API's noMore then says so.
+  if (series.until) return datesOf(new Date(last.startsAt), new Date(last.endsAt), { every: series.every, until: series.until }, 1, 1).length === 1;
+  return true;
+}
+
+const paidWord = (n: number) => `${count(n)} paid ${n === 1 ? "ticket" : "tickets"}`;
+/** Cancel the rest's confirm, from GET /events/:id/rest: a row a date, then the API's totals. A date row carries its amount
+ * only while the rows add up to the total (cancelRows' rule: no row ever makes the sum wrong). */
+export function restRows(p: RestPreview) {
+  const adds = p.backPaise > 0 && p.dates.reduce((n, d) => n + d.backPaise, 0) === p.backPaise;
+  const dates: Line[] = p.dates.map((d) => ({
+    label: d.startsAt ? indiaDay(d.startsAt) : "No date",
+    note: d.tickets ? paidWord(d.tickets) : "Nothing paid",
+    value: adds ? rupees(d.backPaise) : "",
+  }));
+  const totals: Line[] = [];
+  if (p.backPaise > 0) {
+    totals.push({ label: "Buyers get back", note: `${paidWord(p.tickets)} on ${datesWord(p.dates.length)}`, value: rupees(p.backPaise), total: true });
+    if (p.chargePaise > 0) totals.push({ label: "Fee on these refunds", note: "From your earnings", value: minus(p.chargePaise) });
+  }
+  const first = p.dates[0]?.startsAt;
+  return {
+    dates,
+    totals,
+    nothing: p.backPaise > 0 ? null : "Nothing was paid, so nothing goes back.",
+    question: (title: string) => `Cancel ${title} on ${datesWord(p.dates.length)}${first ? `, from ${indiaDay(first)}` : ""}?`,
+    go: `Cancel ${datesWord(p.dates.length)}`,
+  };
+}
+/** What cancel-rest sends: exactly the two totals the confirm shows. */
+export const restSaw = (p: RestPreview) => ({ backPaise: p.backPaise, chargePaise: p.chargePaise });
+export const restBefore = (p: RestPreview): Before => ({ sold: p.tickets, tickets: p.tickets, backPaise: p.backPaise, dates: p.dates.length });
+
+/** Add dates' answer: "Added 3 dates, Sun 7 Mar to Sun 21 Mar." */
+export function addedLine(rows: readonly { startsAt: string | null }[]) {
+  const days = rows.flatMap((r) => (r.startsAt ? [indiaDay(r.startsAt)] : []));
+  if (!days.length) return `Added ${datesWord(rows.length)}.`;
+  return `Added ${datesWord(rows.length)}, ${days.length === 1 ? days[0] : `${days[0]} to ${days.at(-1)}`}.`;
 }

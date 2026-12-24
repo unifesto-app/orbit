@@ -142,3 +142,21 @@ test("settle: a done ask stays done; undefined clears the line before a retry", 
   assert.deepEqual(settle({ e1: done }, "e1", settled), { e1: done });
   assert.deepEqual(settle({ e1: done }, "e2", failed), { e1: done, e2: failed });
 });
+
+test("a series row's place says how it repeats, on every tab; a lone row and a dateless draft don't", () => {
+  const series = { id: "s1", every: "week" as const, until: null, count: 12, index: 0 };
+  const v = eventsView(
+    {
+      upcoming: [ev({ id: "u1", series }), ev({ id: "u2" })],
+      drafts: [ev({ id: "d1", status: "draft", series }), ev({ id: "d2", status: "draft", startsAt: null, endsAt: null, venue: null })],
+      past: [ev({ id: "p1", series, startsAt: iso("2026-12-18T20:00"), endsAt: iso("2026-12-18T23:00") })],
+    },
+    money({ events: [] }),
+    NOW,
+  );
+  assert.deepEqual(v.rows.upcoming.map((r) => r.sub), ["Blue Door Café · Every Saturday", "Blue Door Café"]);
+  assert.deepEqual(v.rows.drafts.map((r) => r.sub), ["Blue Door Café · Every Saturday", "No place yet"]);
+  assert.deepEqual(v.rows.past.map((r) => r.sub), ["Blue Door Café · Every Friday"]);
+  // Search stays by title.
+  assert.equal(shown(v.rows.upcoming, "upcoming", "saturday", false).rows.length, 0);
+});

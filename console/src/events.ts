@@ -1,6 +1,6 @@
 // Console Events' words and numbers (WEB16, plan F42 B39; boards Events.dc.html, Takes 2, 18 and 19): each tab's rows
 // shaped on the server, searched and paged in the browser. The page reads; these only shape.
-import { eventStatus, type EventRow, type HostEvents, type HostMoney, indiaDay, type PublishMissing } from "@orbit/contract";
+import { eventStatus, type EventRow, type HostEvents, type HostMoney, indiaDay, type PublishMissing, repeatLabel } from "@orbit/contract";
 import { type Answer, count, istDay, rupees, soldPct, tonightWhen } from "./home.ts";
 
 export type Tab = "upcoming" | "drafts" | "past";
@@ -21,6 +21,8 @@ export const PAGE = 20; // past rows before Show older
 
 const whenOf = (e: EventRow, now: number) => (e.startsAt ? tonightWhen(e.startsAt, now) : "No date yet");
 const placeOf = (e: EventRow) => e.venue ?? (e.online ? "Online" : (e.area ?? e.city ?? ""));
+// A series date's row says so after its place: "Blue Door Café · Every Friday" (WEB26).
+const subOf = (e: EventRow, place: string) => (e.series && e.startsAt ? [place, repeatLabel(e.series.every, e.startsAt)].filter(Boolean).join(" · ") : place);
 
 // Upcoming's Status: the contract's one status, "Booking opens Fri 18 Dec" without its time.
 export function statusOf(e: EventRow, now: number): { status: string; dot: Dot | null } {
@@ -87,16 +89,16 @@ export function eventsView(events: HostEvents, money: HostMoney, now: number): E
   return {
     rows: {
       upcoming: events.upcoming.map((e) => ({
-        ...base(e), sub: placeOf(e),
+        ...base(e), sub: subOf(e, placeOf(e)),
         c3: e.capacity === null ? `${count(e.sold)} sold` : `${count(e.sold)} of ${count(e.capacity)}`,
         pct: soldPct(e), c4: sales(e), ...statusOf(e, now), ask: null,
       })),
       drafts: events.drafts.map((e) => ({
-        ...base(e), sub: e.venue ?? (e.online ? "Online" : "No place yet"),
+        ...base(e), sub: subOf(e, e.venue ?? (e.online ? "Online" : "No place yet")),
         c3: stillNeeds(e.missing), pct: null, c4: edited(e.updatedAt, now), status: "", dot: null, ask: null,
       })),
       past: events.past.map((e) => ({
-        ...base(e), sub: placeOf(e),
+        ...base(e), sub: subOf(e, placeOf(e)),
         c3: e.sold ? `${count(e.checkedIn)} of ${count(e.sold)} came` : "None sold",
         pct: e.sold ? Math.min(100, (e.checkedIn / e.sold) * 100) : null, c4: sales(e), ...payoutOf(e, money, now),
       })),

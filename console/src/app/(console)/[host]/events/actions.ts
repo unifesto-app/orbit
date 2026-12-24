@@ -1,6 +1,9 @@
 "use server";
 
-import { AskVenue, CancelEvent, EditEvent, type EventStats, type HostCard, NewEvent, type PublicSlots, SetEventActs, type TeamAct, type TeamEvent } from "@orbit/contract";
+import {
+  AskVenue, CancelEvent, EditEvent, EditRest, type EventRow, type EventStats, type HostCard, NewEvent, type PublicSlots, Repeat, type RestPreview, SetEventActs,
+  type TeamAct, type TeamEvent,
+} from "@orbit/contract";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { call } from "../../../../api";
@@ -133,4 +136,65 @@ export async function cancelEvent(host: unknown, id: unknown, reason: unknown, s
   if (said.ok || said.error !== "changed") return said;
   const now = await call<EventStats>("GET", `/events/${id}/stats`);
   return now.ok ? { ...said, stats: now.data } : said;
+}
+
+// ---------- A series (WEB26, EVENT16) ----------
+// The rest, cancel-rest and Add dates write other dates too: every event page under the host is re-read.
+const all = (host: string) => revalidatePath(`/${host}/events`, "layout");
+
+// A draft's repeat, with Save draft: a rule (PUT), or null to remove it (DELETE).
+export async function setRepeat(host: unknown, id: unknown, rule: unknown): Promise<Said> {
+  if (!isUuid(host) || !isUuid(id)) return { ok: false, message: FAIL };
+  if (rule === null) return answer(host, id, await call("DELETE", `/events/${id}/repeat`));
+  const b = Repeat.safeParse(rule);
+  if (!b.success) return { ok: false, message: TYPED };
+  return answer(host, id, await call("PUT", `/events/${id}/repeat`, b.data));
+}
+
+// This date and every later one take the edit (EditRest: no slug). All or nothing: a date that refuses names its day, and
+// its id comes back for "Open that date". A lead with no seat on a later date gets the API's 404: said in words here.
+export async function saveRest(host: unknown, id: unknown, changes: unknown, lead: unknown): Promise<Said & { dates?: number; eventId?: string }> {
+  const keys = editKeys(changes);
+  const b = keys && EditRest.safeParse(keys);
+  if (!isUuid(host) || !isUuid(id)) return { ok: false, message: FAIL };
+  if (!b?.success) return { ok: false, message: TYPED };
+  const r = await call<TeamEvent[]>("PATCH", `/events/${id}/rest`, b.data);
+  all(host);
+  if (r.ok) return { ok: true, dates: r.data.length };
+  if (r.status === 404 && lead === true) return { ok: false, message: "You lead this date only. Save this date.", error: r.error.error };
+  const on = (r.error as { eventId?: unknown }).eventId;
+  return { ok: false, message: r.error.message, error: r.error.error, ...(isUuid(on) ? { eventId: on } : {}) };
+}
+
+// Cancel the rest's preview: the dates it would cancel, each with what goes back, and the totals it checks.
+export async function restPreview(host: unknown, id: unknown): Promise<{ ok: true; preview: RestPreview } | { ok: false; message: string }> {
+  const failed = { ok: false, message: "Couldn't load what goes back." } as const;
+  if (!isUuid(host) || !isUuid(id)) return failed;
+  const r = await call<RestPreview>("GET", `/events/${id}/rest`);
+  if (r.ok) return { ok: true, preview: r.data };
+  return r.status === 409 ? { ok: false, message: r.error.message } : failed;
+}
+
+// As cancelEvent, for this date and every later one. 409 changed carries totals only, and nothing was cancelled: the
+// preview is read again for the confirm to redraw.
+export async function cancelRest(host: unknown, id: unknown, reason: unknown, saw: unknown): Promise<Said & { dates?: number; preview?: RestPreview }> {
+  const s = saw && typeof saw === "object" ? (saw as Record<string, unknown>) : {};
+  const b = CancelEvent.safeParse({ reason: typeof reason === "string" ? reason.trim() : reason, backPaise: s.backPaise, chargePaise: s.chargePaise });
+  if (!isUuid(host) || !isUuid(id)) return { ok: false, message: FAIL };
+  if (!b.success) return { ok: false, message: "Say why, in 500 characters at most." };
+  const r = await call<TeamEvent[]>("POST", `/events/${id}/cancel-rest`, b.data);
+  all(host);
+  if (r.ok) return { ok: true, dates: r.data.length };
+  const said = { ok: false as const, message: r.error.message, error: r.error.error };
+  if (said.error !== "changed") return said;
+  const now = await call<RestPreview>("GET", `/events/${id}/rest`);
+  return now.ok ? { ...said, preview: now.data } : said;
+}
+
+// Add dates: the series' next ones, up to 12 coming up.
+export async function addDates(host: unknown, seriesId: unknown): Promise<Said & { added?: { startsAt: string | null }[] }> {
+  if (!isUuid(host) || !isUuid(seriesId)) return { ok: false, message: FAIL };
+  const r = await call<EventRow[]>("POST", `/series/${seriesId}/more`);
+  all(host);
+  return r.ok ? { ok: true, added: r.data.map((e) => ({ startsAt: e.startsAt })) } : { ok: false, message: r.error.message, error: r.error.error };
 }

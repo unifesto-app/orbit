@@ -3,7 +3,7 @@
 import { type PlaceCard, type PublicSlots, type TeamEvent, toBox } from "@orbit/contract";
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { askView, atLine, freeLine, unitsLine, unitsOf, venueMatch } from "../../../../../../edit";
+import { ASK_REPEAT, askView, atLine, freeLine, unitsLine, unitsOf, venueMatch } from "../../../../../../edit";
 import { whenLine } from "../../../../../../event";
 import { initials } from "../../../../../../nav";
 import { Figs } from "../../../figs";
@@ -19,7 +19,8 @@ const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 // Where's Orbit venue (EditVenue.dc.html, B51): when the typed Venue names an Orbit venue, its row, then by the event's
 // latest ask the form, Waiting, Holding or Said no. Only a draft asks or withdraws; a published event the venue holds
-// shows the hold and the API's line. The ask goes for the saved hours, so unsaved changes keep it off.
+// shows the hold and the API's line. The ask goes for the saved hours, so unsaved changes keep it off. A draft that
+// repeats (WEB26) can't ask: the API's line takes the form's place.
 export function Venue({ host, e, typed, dirty, places, now }: { host: string; e: TeamEvent; typed: string; dirty: boolean; places: PlaceCard[]; now: number }) {
   const ask = e.venueAsk;
   const view = askView(e);
@@ -200,6 +201,14 @@ export function Venue({ host, e, typed, dirty, places, now }: { host: string; e:
           </button>
           {alert}
         </div>
+      </>
+    );
+
+  if (e.series)
+    return (
+      <>
+        {head}
+        <p className={styles.line}>{ASK_REPEAT}</p>
       </>
     );
 

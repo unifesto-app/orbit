@@ -296,3 +296,13 @@ Production build, local API on port 4023 (`ORBIT_API_URL=http://localhost:4023`)
 - /Users/abhinavtej/Startups/orbit/.claude/worktrees/console-web23-27-48d1b1/console/src/app/(console)/[host]/events/actions.ts
 - /Users/abhinavtej/Startups/orbit/.claude/worktrees/console-web23-27-48d1b1/api/src/events/routes.ts (read only: lines 462-562 for `editOne` / `editRefused`, 662-720 for publish, 818-1062 for the series routes; with `api/src/events/series.ts` and `contract/src/series.ts`)
 - /Users/abhinavtej/Startups/orbit/docs/context/artifacts/console-canvas/indigo/project/EditEvent.dc.html (lines 84-122, 349-393)
+## As built (WEB26)
+
+Every route above matched `api/src/events/routes.ts` and `api/src/roles/rules.ts` (repeat, GET rest, cancel-rest: Admin; PATCH rest: Admin and lead; more: the host's Admin). Where the build differs from the plan:
+- `addDates(host, seriesId)`: the event id was unused, so it's not sent.
+- `saveRest(host, id, changes, lead)`: the action can't know the role, so the form says whether it's a lead's, for the 404's words.
+- "On a date" with no last date picked: the preview and Save say the contract's `Repeat` line, "Pick an end date or a number of dates." (else `repeatBody` is null and Save would send DELETE).
+- A lead's draft reads "Repeats · Every Sunday · 12 dates" with the rule's total, as the checklist's When.
+- `restRows` also gives the confirm pill's words (`go`: "Cancel 4 dates").
+- "No date was changed." follows a rest refusal only when it names a date (`eventId`).
+- `Repeat` gets form.tsx's `pills` as a prop; Save for and Cancel's scope use `Choices` (counter.tsx).
