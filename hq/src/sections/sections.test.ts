@@ -188,7 +188,7 @@ test('pages follow navFor: only what the person opens, in order, with values', (
 test('Home lists each section open to them that has a page here; a section lists no page that opens nothing', () => {
   assert.deepEqual(homeSections(owner).map((h) => h.key), ['insights', 'community', 'hosts', 'money', 'content', 'company']);
   assert.ok(!pagesFor('company', owner, null)!.some((p) => p.href === '/activity')); // HQ46: left out of the app
-  assert.deepEqual(homeSections(null).map((h) => h.key), ['company']); // My papers and tickets, every staff member's
+  assert.deepEqual(homeSections(null).map((h) => h.key), ['company']); // My papers, every account's
 });
 
 test('every section opens in the app', () => {

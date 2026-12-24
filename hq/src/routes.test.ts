@@ -59,7 +59,9 @@ test('a page opens here with its params and query; another host, an unknown path
 test('nothing that opens nothing is shown: linked drops it', () => {
   const items = [{ href: '/users' }, { href: '/activity' }, { href: '/tokens' }, { href: 'https://x.example' }, { href: '/staff' }];
   assert.deepEqual(linked(items), [{ href: '/users' }, { href: '/staff' }]);
-  for (const s of sections) for (const i of linked(s.items)) assert.ok(target(i.href), i.href);
+  const all = sections.flatMap((s) => s.items);
+  const kept = new Set(linked(all));
+  assert.deepEqual(all.filter((i) => !kept.has(i)).map((i) => i.href), ['/activity']); // the only nav item left out
 });
 
 const staff = (pages: string[], owner = false): Staff => ({ owner, pages, features: [], confirmed: true });

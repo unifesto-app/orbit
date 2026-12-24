@@ -43,7 +43,7 @@ test('Event, Host and Room lines open their pages, paths built from the ids and 
   const v = reportView(person, all, NOW);
   assert.equal(v.title, 'Vikram in Gig');
   assert.deepEqual(hrefs(v), { by: '/users/u9', person: '/users/u1', room: '/rooms/e1?member=m%231', event: '/events/e1' });
-  // Built here, the room opens with its id and the member to show; on the web, Galaxy's anchor.
+  // The room opens with its id and the member to show.
   assert.deepEqual(target(v.about.find((l) => l.key === 'room')!.href!), { native: { pathname: '/rooms/[id]', params: { id: 'e1', member: 'm#1' } } });
   assert.deepEqual(target('/events/e%201%2Fx'), { native: { pathname: '/events/[id]', params: { id: 'e 1/x' } } });
   // Reports alone: names, no links, no Room line.

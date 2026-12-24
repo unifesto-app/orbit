@@ -45,7 +45,7 @@ export type Block =
   | { kind: 'platforms'; shares: Share[]; busiest?: string }
   | { kind: 'stat'; heading: string; value: string; sub: string };
 
-/** `pages`: a value for some of the section's web pages, by their label in hqNav. */
+/** `pages`: a value for some of the section's pages, by their label in hqNav. */
 export type SectionModel = { hero?: Hero; graph?: Graph; blocks: Block[]; pages: Partial<Record<string, string>> };
 
 // Each section's key in the app's route (/section/<key>) and its title in hqNav.
