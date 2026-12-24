@@ -3,7 +3,7 @@
 import { allCities, type CategorySlug, categories } from "@orbit/contract";
 import type { StaticImageData } from "next/image";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { CityPicker, useKeptCity } from "../city";
+import { CityPicker, useAskCity, useKeptCity } from "../city";
 import comedy from "./_hero/comedy.webp";
 import events from "./_hero/events.webp";
 import fests from "./_hero/fests.webp";
@@ -19,8 +19,9 @@ import w from "./week.module.css";
 
 // The live hero's moving parts (hero.tsx): the city button in its header, and the Duo's screen.
 
-/** The kept city and its state; picking one only keeps it (the web picks a city, it never knows where you are). */
+/** The kept city and its state; picking one only keeps it. With none, Home asks once where you are. */
 export function City() {
+  useAskCity();
   const city = useKeptCity() ?? undefined;
   const state = city && allCities.find((c) => c.name === city)?.state;
   return (

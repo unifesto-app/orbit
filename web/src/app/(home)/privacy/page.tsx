@@ -137,6 +137,11 @@ const SECTIONS = [
           100 metres, with each look at what’s near you. We use it to sort by distance and don’t keep it, apart from the
           access log above. Your phone’s own map service turns it into a place name, which stays on your phone.
         </p>
+        <p>
+          This site asks for your location too. If you allow it, your browser finds the nearest city on Orbit’s list, and
+          only that city’s name is kept, in your browser. Your position isn’t kept or sent to us. When you open what’s on in
+          that city, its name is in the page’s address, as with any city you pick.
+        </p>
       </>
     ),
   },
@@ -331,7 +336,8 @@ const SECTIONS = [
       <>
         <p>
           We keep your account because you agree to it when you create it, and you can withdraw that by deleting it. The apps
-          use your location, photos, camera and notifications only once you allow them, and stop when you turn them off. We keep
+          use your location, photos, camera and notifications, and this site your location, only once you allow them, and stop
+          when you turn them off. We keep
           a job application because you agree to it when you send it. You can withdraw that at any time by writing to {mail};
           we then delete it.
         </p>

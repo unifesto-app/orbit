@@ -6,10 +6,12 @@ import { cityNamed } from "./(home)/explore/params";
 import s from "./city.module.css";
 import { Icon } from "./icons";
 
-// The city picker (owner, 7 Dec 2026: nothing on the web knows where you are, so it picks a city, not "Near you"),
-// shared by the tab bar and the new Home. The pick is kept in this browser.
+// The city picker, shared by Home and Explore. The city is picked, or found from the browser's location (owner, 24 Dec
+// 2026): Home asks once, the sheet's "Use my location" any time. Only the city's name is kept, in this browser; the
+// position is never kept or sent (the privacy page says so).
 
 const KEY = "orbit.city";
+const ASKED = "orbit.asked"; // answered once, or picked a city: Home doesn't ask again
 const CHANGED = "orbit-city"; // this tab's own writes; "storage" only tells the other tabs
 
 const subscribe = (on: () => void) => {
@@ -27,16 +29,68 @@ const readKept = () => {
     return null; // storage off
   }
 };
+const answer = () => {
+  try {
+    localStorage.setItem(ASKED, "1");
+  } catch {}
+};
 const keep = (city: string | undefined) => {
   try {
     if (city) localStorage.setItem(KEY, city);
     else localStorage.removeItem(KEY);
   } catch {}
+  answer();
   dispatchEvent(new Event(CHANGED));
 };
 
 /** The kept city. The server and the first render have none (no storage there), so the page hydrates as drawn. */
 export const useKeptCity = () => useSyncExternalStore(subscribe, readKept, () => null);
+
+/** The nearest city on the list, or why there's none. The browser asks the first time. */
+const locate = () =>
+  new Promise<{ city: string } | { no: "off" | "far" | "failed" }>((done) => {
+    if (!navigator.geolocation) return done({ no: "failed" });
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) =>
+        import("./near").then(
+          ({ nearestCity }) => {
+            const city = nearestCity(coords.latitude, coords.longitude);
+            done(city ? { city } : { no: "far" });
+          },
+          () => done({ no: "failed" }),
+        ),
+      (e) => done({ no: e.code === e.PERMISSION_DENIED ? "off" : "failed" }),
+      { timeout: 10_000, maximumAge: 3_600_000 },
+    );
+  });
+
+const NO = {
+  off: "Location is off for this site. Turn it on in your browser’s settings, or pick a city.",
+  far: "No city on our list is near you yet. Pick one instead.",
+  failed: "We couldn’t find where you are. Try again, or pick a city.",
+};
+
+let asking = false; // one ask a page load, however often Home mounts
+
+/** Home's one ask: only with no kept city and no earlier answer. A city picked while the browser asks wins. */
+export function useAskCity() {
+  useEffect(() => {
+    const answered = () => {
+      try {
+        return !!localStorage.getItem(KEY) || !!localStorage.getItem(ASKED);
+      } catch {
+        return true; // storage off: nothing could be kept, so it would ask on every visit
+      }
+    };
+    if (asking || answered()) return;
+    asking = true;
+    locate().then((r) => {
+      if (answered()) return;
+      if ("city" in r) keep(r.city);
+      else if (r.no !== "failed") answer(); // a failed lookup may work next time
+    });
+  }, []);
+}
 
 /** The button (its look and contents are the caller's) and the sheet it opens. A pick is kept, the sheet closes, then
  * onPick runs. A new shutOn (the address) shuts the sheet. */
@@ -44,19 +98,41 @@ export function CityPicker({ city, onPick, shutOn, className, children }: { city
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
+  const [finding, setFinding] = useState(false);
+  const [no, setNo] = useState<keyof typeof NO>();
+  const look = useRef(0); // the current lookup; shutting the sheet drops it, so a late answer never beats a pick
   const title = useId(); // Home has two pickers (the hero, the week)
   const pressed = useRef(false); // the press began on the backdrop, not in the sheet (a text selection can end outside it)
 
   useEffect(() => dialog.current?.close(), [shutOn]);
 
+  // Run by close() itself, so a pick drops a lookup at once, and by the dialog's own close (Esc, shutOn)
+  const reset = () => {
+    look.current++;
+    setFinding(false); // some browsers never answer a dismissed prompt
+    setNo(undefined);
+    setQ("");
+  };
   const close = () => {
     dialog.current?.close();
-    setQ("");
+    reset();
   };
   const pick = (name: string | undefined) => {
     keep(name);
     close();
     onPick(name);
+  };
+  const find = async () => {
+    if (finding) return;
+    const mine = ++look.current;
+    setFinding(true);
+    setNo(undefined);
+    const r = await locate();
+    if (mine !== look.current) return; // the sheet shut, or a city was picked, while it looked
+    setFinding(false);
+    if ("city" in r) return pick(r.city);
+    if (r.no === "off") answer();
+    setNo(r.no);
   };
   const list = q.trim() ? searchCities(q).slice(0, 24) : popularCities; // ponytail: the first 24 matches; a longer list scrolls
 
@@ -82,7 +158,7 @@ export function CityPicker({ city, onPick, shutOn, className, children }: { city
         aria-labelledby={title}
         onPointerDown={(e) => (pressed.current = e.target === e.currentTarget)}
         onClick={(e) => pressed.current && e.target === e.currentTarget && close()}
-        onClose={() => setQ("")}
+        onClose={() => !dialog.current?.open && reset()} // the event can land after a quick reopen
       >
         <div className={s.inner}>
           <div className={s.head}>
@@ -95,11 +171,20 @@ export function CityPicker({ city, onPick, shutOn, className, children }: { city
             <Icon name="search" size={20} />
             <input ref={field} type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} aria-label="Search cities" placeholder="Search cities" />
           </div>
+          {/* always there, so screen readers hear it fill */}
+          <p role="status" className={`${s.none} ${s.status}`}>
+            {no && NO[no]}
+          </p>
           <div className={s.cities}>
             {!q.trim() && (
-              <button type="button" className="button" aria-pressed={!city} onClick={() => pick(undefined)}>
-                Any city
-              </button>
+              <>
+                <button type="button" className="button" aria-disabled={finding} onClick={find}>
+                  {finding ? "Finding you…" : "Use my location"}
+                </button>
+                <button type="button" className="button" aria-pressed={!city} onClick={() => pick(undefined)}>
+                  Any city
+                </button>
+              </>
             )}
             {list.map((c) => (
               <button key={c.name} type="button" className="button" aria-pressed={c.name === city} onClick={() => pick(c.name)}>
