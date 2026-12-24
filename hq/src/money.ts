@@ -222,6 +222,10 @@ export const RECHECK_LINE = 'Couldn’t confirm the refund. Check Refunds below 
  * until that read has answered. */
 export const refundHold = (status: number) => status === 0 || status >= 500;
 
+/** Whether read `n` ends a hold set after a lost answer (holdFrom = reads started then + 1; Infinity when none): only a
+ * good read started after that answer, and only the newest (useLoad drops an older one's data, so it proves nothing). */
+export const releases = (n: number, holdFrom: number, newest: number, ok: boolean) => ok && n >= holdFrom && n === newest;
+
 /** Refund's wait: the API commits, then calls Razorpay (two calls, up to 15 seconds each) before it answers. */
 export const REFUND_MS = 45_000;
 

@@ -27,11 +27,33 @@ export const lost = refundHold;
 /** A 2xx is made even when its body didn't read (the client's BROKEN keeps the status). */
 export const made = (r: { ok: boolean; status?: number }) => r.ok || (r.status !== undefined && r.status >= 200 && r.status < 300);
 
-/** A refusal that means a repeat of a write that already went through (its first answer was lost), so it's done:
- * approve or decline answered twice is `answered`; Send again on a refund already sent is `notFailed`; Mark paid or
- * Cancel on a payout no longer requested is `notOpen`. The page reads again after it, so the truth shows. */
-export const DONE_ANYWAY = { answer: 'answered', retry: 'notFailed', settle: 'notOpen' } as const;
-export const doneAnyway = (kind: keyof typeof DONE_ANYWAY, e: Pick<ApiError, 'error'>) => e.error === DONE_ANYWAY[kind];
+// A refusal a repeat of a write that already went through would also get (its first answer was lost) counts as done only
+// when it's provably this sheet's own act: an earlier try of the same act was lost (`lostBefore`) and, where the API's
+// refusal doesn't say whose act it was, a fresh read shows exactly that act. Otherwise the refusal stays, worded for what
+// the row is now. The page reads again after every answer, so the truth shows.
+
+/** Mark paid or Cancel refused as notOpen (the payout is no longer requested, whoever moved it). Done only after this
+ * sheet's own lost try of the same act, when the fresh read has it paid with the UTR typed now, or cancelled. `now`: the
+ * payout in that read; undefined when it isn't there, null when the read failed. Mark paid's refusal says the UTR
+ * wasn't saved. Any other refusal as the API sent it. */
+export function settleRefusal(act: 'paid' | 'cancel', e: ApiError, lostBefore: boolean, now: PayoutRow | null | undefined, utr: string): ApiError | null {
+  if (e.error !== 'notOpen') return e;
+  if (lostBefore && now && (act === 'paid' ? now.status === 'paid' && now.utr === utr.trim().toUpperCase() : now.status === 'cancelled')) return null;
+  const is =
+    now?.status === 'paid' ? `This payout is already paid${now.utr ? `, UTR ${now.utr}` : ''}.` : now?.status === 'cancelled' ? 'This payout was cancelled.' : e.message;
+  return { ...e, message: act === 'paid' ? `${is} Your UTR wasn’t saved.` : is };
+}
+
+/** Approve or Decline refused as answered (by anyone, either way). Done only after this sheet's own lost try of the same
+ * verdict, when the fresh read no longer has the ask open (`stillOpen` false; null when the read failed). */
+export function answerRefusal(e: ApiError, lostBefore: boolean, stillOpen: boolean | null): ApiError | null {
+  if (e.error !== 'answered') return e;
+  return lostBefore && stillOpen === false ? null : { ...e, message: 'This ask has already been answered.' };
+}
+
+/** Send again refused as notFailed: already sent, or the hourly retry is due within minutes. Done only when this refund's
+ * own lost Send again explains it; otherwise the API's message. */
+export const retryRefusal = (e: ApiError, lostBefore: boolean): ApiError | null => (e.error === 'notFailed' && lostBefore ? null : e);
 
 /** The line a sheet shows while a lost answer is being read again: look first, then try. */
 export const CHECKING_LINE = 'Couldn’t confirm that. Checking before you try again.';
@@ -53,20 +75,17 @@ export const askTitle = (a: RefundAsk) => `${a.buyerName ?? 'No name yet'} · ${
  * RefundAsk3's statement, ending in Back to buyer (the API's amountPaise: paid less the buyer fee less what came back
  * before, refund-requests.ts backOf). What it's made of: what this ticket earns the host now (earningsPaise, the API's
  * saleMoney, which an approve takes to ₹0), and the rest, which Orbit hands back (its commission, and with the fee in
- * the price that fee less the buyer fee it keeps). Both from the API's own fields.
+ * the price that fee less the buyer fee it keeps). Both from the API's own fields. With the fee in the price and an
+ * earlier refund, the fee Orbit keeps can outweigh its commission: then that line is "Orbit keeps", taken off.
  */
 export function askLines(a: Pick<RefundAsk, 'amountPaise' | 'earningsPaise'>): StatementLine[] {
+  const orbit = a.amountPaise - a.earningsPaise;
   return [
     { label: 'Off host earnings', paise: a.earningsPaise },
-    { label: 'Orbit’s share back', paise: a.amountPaise - a.earningsPaise },
+    { label: orbit < 0 ? 'Orbit keeps' : 'Orbit’s share back', paise: orbit },
     { label: 'Back to buyer', paise: a.amountPaise, total: true },
   ];
 }
-
-/** The API's own sum for an open ask: paid − buyer fee − refunded before = back to buyer. Unknown (null) from an API
- * before 23 Dec, which sends neither the fee nor what came back before. */
-export const askAddsUp = (a: Pick<RefundAsk, 'paidPaise' | 'amountPaise' | 'buyerFeePaise' | 'refundedBeforePaise'>) =>
-  a.buyerFeePaise === undefined || a.refundedBeforePaise === undefined ? null : Math.max(0, a.paidPaise - a.buyerFeePaise - a.refundedBeforePaise) === a.amountPaise;
 
 /** The line under RefundAsk3's statement: "They paid ₹1,224.00; the ₹24.00 buyer fee stays." and what came back before. */
 export function askNote(a: Pick<RefundAsk, 'paidPaise' | 'buyerFeePaise' | 'refundedBeforePaise'>) {

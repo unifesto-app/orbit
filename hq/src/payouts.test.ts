@@ -6,7 +6,7 @@ import { type EventEarnings, feeTerms, type PayoutRow, type Payouts, type Refund
 import { saleMoney, sumLines } from './money.ts';
 import {
   accountWords,
-  askAddsUp,
+  answerRefusal,
   askLines,
   askNote,
   askRow,
@@ -14,7 +14,6 @@ import {
   askWrite,
   canSettle,
   cancelPayoutWrite,
-  doneAnyway,
   earningLines,
   earningsHead,
   lost,
@@ -30,7 +29,9 @@ import {
   payoutRow,
   payTitle,
   refundRow,
+  retryRefusal,
   retryWrite,
+  settleRefusal,
   utrOk,
 } from './payouts.ts';
 
@@ -53,36 +54,51 @@ function apiAsk(s: Sale, before = 0): RefundAsk {
   };
 }
 
-const SALES: [string, Sale][] = [
-  ['3+2 on top', sale(120000, 1, '3+2', false)],
-  ['3+2 in the price', sale(120000, 1, '3+2', true)],
-  ['5+0 on top', sale(34900, 3, '5+0', false)],
-  ['5+0 in the price', sale(29900, 2, '5+0', true)],
-  ['odd paise', sale(33333, 7, '3+2', false)],
-];
-
-test('a refund ask: its lines add up to Back to buyer, by the API’s own maths, refunded before or not', () => {
-  for (const [name, s] of SALES)
-    for (const before of [0, 1, 5000, 33333]) {
-      const a = apiAsk(s, before);
-      const lines = askLines(a);
-      assert.deepEqual(lines.at(-1), { label: 'Back to buyer', paise: a.amountPaise, total: true }, name);
-      assert.equal(sumLines(lines), a.amountPaise, `${name}, ${before} before`);
-      assert.equal(askAddsUp(a), true, `${name}: paid − fee − before = back`);
-      for (const l of lines) assert.ok(Number.isSafeInteger(l.paise), `${name}: ${l.label} whole paise`);
-    }
-});
-
-test('a refund ask with nothing refunded: Orbit’s share is the commission it holds (with the fee on top)', () => {
-  const s = sale(120000, 1, '3+2', false); // ₹1,200, fee 3% on top ₹36, commission 2% ₹24
-  const a = apiAsk(s);
-  const m = saleMoney(s, { n: 0, cancel: false });
-  assert.deepEqual(askLines(a), [
-    { label: 'Off host earnings', paise: m.earnings },
-    { label: 'Orbit’s share back', paise: m.commission },
+// Each worked by hand from the API's formulas (contract feeTerms, refund-requests.ts backOf, galaxy.ts saleMoney):
+// back = paid − buyer fee − before; earnings = price − (commission − ⌊commission × before ÷ price⌉) − (included fee −
+// ⌊fee × before ÷ price⌉) − before. The middle line is what's left: Orbit's share back, or what it keeps.
+test('a refund ask, 3+2 with the fee on top: Orbit gives back its commission', () => {
+  // ₹1,200: fee 3% on top ₹36 (paid ₹1,236), commission 2% ₹24. Back 123600 − 3600 = 120000; earnings 120000 − 2400.
+  assert.deepEqual(askLines(apiAsk(sale(120000, 1, '3+2', false))), [
+    { label: 'Off host earnings', paise: 117600 },
+    { label: 'Orbit’s share back', paise: 2400 },
     { label: 'Back to buyer', paise: 120000, total: true },
   ]);
-  assert.equal(askNote(a), `They paid ₹1,236.00; the ₹36.00 buyer fee stays.`);
+  // ₹50 refunded before: commission 2400 − 100 (2400 × 5000 ÷ 120000) = 2300.
+  assert.deepEqual(askLines(apiAsk(sale(120000, 1, '3+2', false), 5000)), [
+    { label: 'Off host earnings', paise: 112700 }, // 120000 − (2400 − 100) − 5000
+    { label: 'Orbit’s share back', paise: 2300 },
+    { label: 'Back to buyer', paise: 115000, total: true }, // 123600 − 3600 − 5000
+  ]);
+});
+
+test('a refund ask, 3+2 with the fee in the price: Orbit gives back its commission', () => {
+  // ₹1,000: fee 100000 × 300 ÷ 10300 = 2912.6 → 2913 inside it; commission 2% of 97087 = 1941.7 → 1942.
+  assert.deepEqual(askLines(apiAsk(sale(100000, 1, '3+2', true))), [
+    { label: 'Off host earnings', paise: 95145 }, // 100000 − 1942 − 2913
+    { label: 'Orbit’s share back', paise: 1942 },
+    { label: 'Back to buyer', paise: 97087, total: true }, // 100000 − 2913
+  ]);
+});
+
+test('a refund ask, fee in the price with an earlier refund: the fee Orbit keeps outweighs its commission', () => {
+  // The same ₹1,000 sale, ₹500 back before: commission 1942 − 971 = 971; fee 2913 − 1457 (1456.5 up) = 1456.
+  assert.deepEqual(askLines(apiAsk(sale(100000, 1, '3+2', true), 50000)), [
+    { label: 'Off host earnings', paise: 47573 }, // 100000 − 971 − 1456 − 50000
+    { label: 'Orbit keeps', paise: -486 }, // taken off, never a negative "share back"
+    { label: 'Back to buyer', paise: 47087, total: true }, // 100000 − 2913 − 50000
+  ]);
+  // 5+0, 2 × ₹299 in the price: fee 29900 × 500 ÷ 10500 = 1423.8 → 1424 a seat, 2848; no commission. ₹100 back before:
+  // fee kept 2848 − 476 (⌊2848 × 10000 ÷ 59800⌉ = 476.25 → 476) = 2372.
+  assert.deepEqual(askLines(apiAsk(sale(29900, 2, '5+0', true), 10000)), [
+    { label: 'Off host earnings', paise: 47428 }, // 59800 − 0 − 2372 − 10000
+    { label: 'Orbit keeps', paise: -476 },
+    { label: 'Back to buyer', paise: 46952, total: true }, // 59800 − 2848 − 10000
+  ]);
+});
+
+test('a refund ask: the note says what was paid and that the buyer fee stays', () => {
+  assert.equal(askNote(apiAsk(sale(120000, 1, '3+2', false))), 'They paid ₹1,236.00; the ₹36.00 buyer fee stays.');
 });
 
 test('a refund ask: the note says what came back before; an old API’s ask says only what was paid', () => {
@@ -90,8 +106,6 @@ test('a refund ask: the note says what came back before; an old API’s ask says
   assert.equal(askNote(a), 'They paid ₹1,236.00; the ₹36.00 buyer fee stays; ₹50.00 came back before.');
   const { buyerFeePaise: _f, refundedBeforePaise: _r, ...old } = a;
   assert.equal(askNote(old), 'They paid ₹1,236.00.');
-  assert.equal(askAddsUp(old), null);
-  assert.equal(askAddsUp({ ...a, amountPaise: a.amountPaise + 1 }), false);
 });
 
 test('a refund ask row and title', () => {
@@ -110,17 +124,12 @@ test('writes: bodies and paths as Galaxy sends them, ids encoded', () => {
   assert.deepEqual(newPayoutWrite({ hostId: 'h1' }, 100, 'slots'), { method: 'POST', path: '/galaxy/money/payouts', body: { hostId: 'h1', amountPaise: 100, reason: 'slots' } });
 });
 
-test('lost answers: none or a server error may have gone through; a repeat refused by status is done', () => {
+test('lost answers: none or a server error may have gone through; a 2xx is made', () => {
   for (const s of [0, 500, 502, 504]) assert.equal(lost(s), true, String(s));
   for (const s of [200, 201, 400, 403, 404, 409]) assert.equal(lost(s), false, String(s));
   assert.equal(made({ ok: true }), true);
   assert.equal(made({ ok: false, status: 201 }), true); // made, its body unread
   assert.equal(made({ ok: false, status: 409 }), false);
-  assert.equal(doneAnyway('answer', { error: 'answered' }), true);
-  assert.equal(doneAnyway('answer', { error: 'withHost' }), false);
-  assert.equal(doneAnyway('retry', { error: 'notFailed' }), true);
-  assert.equal(doneAnyway('settle', { error: 'notOpen' }), true);
-  assert.equal(doneAnyway('settle', { error: 'utrUsed' }), false);
 });
 
 test('a refund row: reason, kind and who, tries, and its status', () => {
@@ -167,6 +176,50 @@ test('payouts: Asked, Paid, Cancelled groups, empty ones dropped; rows as Payout
   assert.equal(canSettle(payout()), true);
   assert.equal(canSettle(payout({ status: 'paid' })), false);
   assert.equal(canSettle(payout({ status: 'cancelled' })), false);
+});
+
+test('Mark paid or Cancel refused as notOpen: done only when a fresh read shows this sheet’s own lost act', () => {
+  const notOpen = { error: 'notOpen', message: 'Only a requested payout can be marked paid.' };
+  const paidMine = payout({ status: 'paid', utr: 'HDFC00008890' });
+  // Its own lost Mark paid, and the read has it paid with the UTR typed (any case, spaces round it): done.
+  assert.equal(settleRefusal('paid', notOpen, true, paidMine, ' hdfc00008890 '), null);
+  // A colleague cancelled it while this one was at the bank: refused, whatever was tried before.
+  for (const lostBefore of [true, false])
+    assert.deepEqual(settleRefusal('paid', notOpen, lostBefore, payout({ status: 'cancelled' }), 'HDFC00008890'), {
+      error: 'notOpen',
+      message: 'This payout was cancelled. Your UTR wasn’t saved.',
+    });
+  // Paid by someone else (another UTR, or no lost try of this sheet's own): refused, with the UTR it has.
+  assert.deepEqual(settleRefusal('paid', notOpen, true, paidMine, 'ICIC00001234'), { error: 'notOpen', message: 'This payout is already paid, UTR HDFC00008890. Your UTR wasn’t saved.' });
+  assert.equal(settleRefusal('paid', notOpen, false, paidMine, 'HDFC00008890')?.message, 'This payout is already paid, UTR HDFC00008890. Your UTR wasn’t saved.');
+  // The read failed or doesn't have it: the API's message.
+  assert.equal(settleRefusal('paid', notOpen, true, null, 'HDFC00008890')?.message, 'Only a requested payout can be marked paid. Your UTR wasn’t saved.');
+  assert.equal(settleRefusal('paid', notOpen, true, undefined, 'HDFC00008890')?.message, 'Only a requested payout can be marked paid. Your UTR wasn’t saved.');
+  // Cancel: done only after its own lost Cancel and a cancelled read; marked paid meanwhile is refused.
+  const notOpenC = { error: 'notOpen', message: 'Only a requested payout can be cancelled.' };
+  assert.equal(settleRefusal('cancel', notOpenC, true, payout({ status: 'cancelled' }), ''), null);
+  assert.deepEqual(settleRefusal('cancel', notOpenC, false, payout({ status: 'cancelled' }), ''), { error: 'notOpen', message: 'This payout was cancelled.' });
+  assert.deepEqual(settleRefusal('cancel', notOpenC, true, paidMine, ''), { error: 'notOpen', message: 'This payout is already paid, UTR HDFC00008890.' });
+  // Any other refusal as the API sent it.
+  const utrUsed = { error: 'utrUsed', message: 'That UTR is already on another payout.' };
+  assert.equal(settleRefusal('paid', utrUsed, true, paidMine, 'HDFC00008890'), utrUsed);
+});
+
+test('Approve or Decline refused as answered: done only after its own lost verdict and a read without the ask', () => {
+  const answered = { error: 'answered', message: 'This ask has already been answered.' };
+  assert.equal(answerRefusal(answered, true, false), null);
+  for (const [lostBefore, stillOpen] of [[false, false], [true, true], [true, null], [false, null]] as const)
+    assert.deepEqual(answerRefusal(answered, lostBefore, stillOpen), answered, `${lostBefore} ${stillOpen}`);
+  const withHost = { error: 'withHost', message: 'The host answers this ask until 26 Dec, 7:00 pm.' };
+  assert.equal(answerRefusal(withHost, true, false), withHost);
+});
+
+test('Send again refused as notFailed: done only when its own lost try explains it, else the API’s message', () => {
+  const notFailed = { error: 'notFailed', message: 'This refund is not waiting to be sent again.' };
+  assert.equal(retryRefusal(notFailed, true), null);
+  assert.equal(retryRefusal(notFailed, false), notFailed);
+  const off = { error: 'paymentsOff', message: 'Refunds aren’t working right now.' };
+  assert.equal(retryRefusal(off, true), off);
 });
 
 test('Mark paid: the sheet’s words and the account state', () => {
@@ -248,7 +301,7 @@ test('New payout: pots with money left, events by eventId, slot money by hostId'
       ['v:v1', t.availablePaise, { hostId: 'v1' }],
     ],
   );
-  assert.equal(payoutLine(pots[0]), `Up to ₹${(t.availablePaise / 100).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')} left.`);
+  assert.equal(payoutLine(pots[0]), 'Up to ₹586.04 left.'); // 59800 − 2 × 598 commission
   assert.equal(payoutLine(undefined), 'Choose where it’s from.');
 });
 
