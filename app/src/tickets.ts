@@ -87,13 +87,14 @@ export function thanksOf(m: MyTickets | null, now: number) {
 export const letInAt = (m: MyTickets | null, eventId: string) => attended(m).some((t) => t.event.id === eventId);
 
 // What a ticket offers after booking (Booking doc, After booking), as the API takes it: a paid one asks for a refund,
-// once, before the start and before anyone on it is in; a free one is cancelled, until the start.
+// once, before the start and before anyone on it is in; a free one is cancelled, before both too.
 /** Whether it was paid for: what the API says, else (an API before `paid`) by its type's price. */
 export const wasPaid = (t: Pick<Ticket, 'paid' | 'ticketType'>) => (t.paid === undefined ? t.ticketType.pricePaise > 0 : t.paid !== null);
 export function ticketCan(t: Pick<Ticket, 'status' | 'admitted' | 'paid' | 'ticketType' | 'refundAsk'> & { event: Pick<Ticket['event'], 'startsAt'> }, now: number) {
   const ahead = t.status === 'confirmed' && Date.parse(t.event.startsAt) > now;
+  const open = ahead && t.admitted === 0;
   const paid = wasPaid(t);
-  return { refund: ahead && paid && t.admitted === 0 && !t.refundAsk && t.paid?.backPaise !== 0, cancel: ahead && !paid };
+  return { refund: open && paid && !t.refundAsk && t.paid?.backPaise !== 0, cancel: open && !paid };
 }
 /** The refund sheet's sum, in paise: paid, less the booking fee, less what came back already, is what comes back. Null
  * when the API didn't say what was paid. */

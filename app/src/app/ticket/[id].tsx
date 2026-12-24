@@ -93,8 +93,10 @@ function Live({ id }: { id: string }) {
   const page = useLoad(`ticket|${me}|${id}`, () => ticketsApi(api).one(id));
   const [cancelled, setCancelled] = useState<LiveTicket>();
   useEffect(() => {
-    if (page.data && !cancelled) keepTicket(page.data); // never the confirmed answer over a cancel made here
-  }, [page.data, cancelled]);
+    if (!page.data || cancelled) return; // never the confirmed answer over a cancel made here
+    const ask = page.data.refundAsk ?? keptTicket(id)?.refundAsk ?? null; // nor a slow one from before an ask over the ask
+    keepTicket({ ...page.data, refundAsk: ask });
+  }, [id, page.data, cancelled]);
   // An ask made on the sheet over this page, from the phone's copy as it comes back; one never goes away, so it only adds.
   const [asked, setAsked] = useState<LiveTicket['refundAsk']>(null);
   useFocusEffect(useCallback(() => setAsked(keptTicket(id)?.refundAsk ?? null), [id]));
@@ -179,7 +181,7 @@ function PearlTicket({ t, w }: { t: Shown; w: number }) {
           <Text style={styles.when}>{live ? when : e.when}</Text>
           <View style={styles.foot}>
             <Text style={[styles.area, styles.grow]} numberOfLines={1}>{e.area}</Text>
-            {live && Date.parse(e.startsAt) > now && (
+            {live && !t.checkIn && Date.parse(e.startsAt) > now && (
               <Text style={styles.script} maxFontSizeMultiplier={1.2} accessible={false} importantForAccessibility="no">see you soon</Text>
             )}
           </View>
@@ -223,7 +225,7 @@ function TicketView({ t }: { t: Shown }) {
         {t.ask && (
           <View style={styles.asked}>
             <Detail label="Refund" value={t.ask.line} />
-            {!!t.ask.answer && <Text style={styles.answer}>{t.ask.answer}</Text>}
+            {!!t.ask.answer && <Text style={styles.answer} accessibilityLabel={`Their answer: ${t.ask.answer}`}>{t.ask.answer}</Text>}
           </View>
         )}
       </FactCard>

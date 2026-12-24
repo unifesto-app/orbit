@@ -101,6 +101,7 @@ test('a paid ticket asks for a refund once, before the start and before anyone i
   assert.deepEqual(ticketCan({ ...t, status: 'cancelled' }, NOW), no);
   assert.deepEqual(ticketCan({ ...t, paid: { ...paid, backPaise: 0 } }, NOW), no);
   assert.deepEqual(ticketCan(t, Date.parse(t.event.startsAt)), no);
+  assert.deepEqual(ticketCan({ ...t, paid: null, admitted: 1 }, NOW), no);
   assert.deepEqual(ticketCan({ ...t, paid: null }, NOW), { refund: false, cancel: true }); // free, whatever its type costs now
   assert.deepEqual(ticketCan({ ...t, paid: undefined, ticketType: { ...t.ticketType, pricePaise: 0 } }, NOW), { refund: false, cancel: true });
 });

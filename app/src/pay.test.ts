@@ -221,5 +221,6 @@ test('the fee line shows its math only when the plan gives the order’s fee', (
   assert.equal(feeMath(o, 2, '3+2'), '3% of ₹598');
   assert.equal(feeMath(o, 2, '5+0'), undefined); // the host changed plan since
   assert.equal(feeMath(o, 2), undefined);
+  assert.equal(feeMath({ ...o, pricePaise: 59900, feePaise: 1798 }, 2, '3+2'), undefined); // rounded per seat: a paisa off 3% of ₹599
   assert.equal(feeMath({ ...o, feePaise: 0, feeIncluded: true }, 2, '3+2'), undefined);
 });

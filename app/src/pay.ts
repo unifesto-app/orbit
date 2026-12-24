@@ -315,5 +315,6 @@ export function directFinal(err: unknown, left: boolean, os: string): boolean {
 export function feeMath(o: PayOrder['breakdown'], count: number, plan?: FeePlan): string | undefined {
   if (!plan || o.feeIncluded || !o.feePaise) return undefined;
   const t = feeTerms(o.pricePaise / count, count, plan, false);
-  return t.buyerFeePaise === o.feePaise ? `${t.buyerFeeBps / 100}% of ${formatPrice(o.pricePaise)}` : undefined;
+  const exact = Math.round((o.pricePaise * t.buyerFeeBps) / 10_000) === o.feePaise; // the line must add up as read
+  return exact && t.buyerFeePaise === o.feePaise ? `${t.buyerFeeBps / 100}% of ${formatPrice(o.pricePaise)}` : undefined;
 }

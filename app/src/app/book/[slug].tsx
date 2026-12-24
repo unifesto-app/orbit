@@ -461,7 +461,7 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
                 <MoneyLine
                   key={l.name}
                   label={hack && seats > 1 ? `${l.name} · ${seats} seats` : oneTap ? `${tiers[0]!.name} for ${l.count}` : l.name}
-                  sub={`${l.count} × ${formatPrice(l.pricePaise)}`}
+                  sub={`${l.count} × ${formatPrice(ready ? ready.breakdown.pricePaise / l.count : l.pricePaise)}`}
                   amount={formatPrice(ready ? ready.breakdown.pricePaise : l.count * l.pricePaise)}
                 />
               ))}

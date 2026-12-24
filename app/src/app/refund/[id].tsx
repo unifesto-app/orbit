@@ -7,7 +7,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Field, Pill } from '../../account/kit';
+import { Field, Pill, SignInNote } from '../../account/kit';
 import { FactCard, MoneyLine } from '../../fact';
 import { useLoad } from '../../load';
 import { showNote } from '../../note';
@@ -21,8 +21,14 @@ export default function Refund() {
   const me = useSession()?.me.id;
   // Read fresh, never the phone's copy: what comes back may have changed since.
   const page = useLoad(me ? `refund|${me}|${id}` : null, () => ticketsApi(api).one(id));
+  if (!me)
+    return (
+      <Sheet title="Ask for a refund?" full>
+        <SignInNote>Sign in to ask for a refund.</SignInNote>
+      </Sheet>
+    );
   if (page.data) return <Ask t={page.data} />;
-  return page.status === 404 || !me ? <NotFound what="ticket" /> : page.error ? <Failed message={page.error.message} retry={page.reload} /> : <Waiting />;
+  return page.status === 404 ? <NotFound what="ticket" /> : page.error ? <Failed message={page.error.message} retry={page.reload} /> : <Waiting />;
 }
 
 function Ask({ t }: { t: Ticket }) {
@@ -35,8 +41,13 @@ function Ask({ t }: { t: Ticket }) {
   const ok = AskRefund.safeParse({ reason }).success;
   const can = ticketCan(t, now).refund;
 
+  const say = (text: string) => {
+    setSaid(text);
+    AccessibilityInfo.announceForAccessibility(text);
+  };
   const send = async () => {
-    if (!ok || sent.current) return;
+    if (sent.current) return;
+    if (!ok) return say('Say why first, in a few words.');
     sent.current = true;
     setBusy(true);
     setSaid(undefined);
@@ -49,8 +60,7 @@ function Ask({ t }: { t: Ticket }) {
       return;
     }
     sent.current = false;
-    setSaid(r.error.message);
-    AccessibilityInfo.announceForAccessibility(r.error.message);
+    say(r.error.message);
   };
 
   return (
@@ -68,7 +78,7 @@ function Ask({ t }: { t: Ticket }) {
                 <MoneyLine label="Comes back to you" sub="To how you paid" amount={formatPrice(sum.back)} big />
               </FactCard>
             ) : (
-              <Text style={styles.text}>The ticket price comes back to how you paid. The booking fee doesn’t.</Text>
+              <Text style={styles.text}>The ticket price comes back to how you paid, less any booking fee in it.</Text>
             )}
             <Text style={styles.text}>
               <Figures text={whoDecides(t.event.host.name, t.event.startsAt, now)} />
@@ -83,7 +93,7 @@ function Ask({ t }: { t: Ticket }) {
           </View>
           {can && (
             <View style={styles.half}>
-              <Pill label={busy ? 'Asking…' : 'Ask for a refund'} size="wide" disabled={!ok || busy} onPress={() => void send()} />
+              <Pill label={busy ? 'Asking…' : 'Ask for a refund'} size="wide" disabled={busy} onPress={() => void send()} />
             </View>
           )}
         </View>

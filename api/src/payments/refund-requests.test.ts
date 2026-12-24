@@ -287,6 +287,7 @@ test("a checked-in ticket isn't approved; the event cancelled first closes the a
   const closed = (await listOf(a, e.hostId)).find((x) => x.bookingId === two.bookingId)!;
   assert.deepEqual([closed.status, closed.decides], ["closed", null]);
   assert.equal((await as(c)("GET", `/me/tickets/${two.bookingId}`)).body.refundAsk.status, "closed");
+  assert.equal((await as(c)("GET", `/me/tickets/${two.bookingId}`)).body.paid.backPaise, 0);
   assert.equal((await as(a)("POST", `/hosts/${e.hostId}/refund-requests/${closed.id}/approve`, {})).body.error, "closed");
   const back = await refundsOn(two.p.id);
   assert.deepEqual(back.map((r) => [r.amountPaise, r.kind]), [[two.p.amountPaise, "auto"]]);
@@ -317,6 +318,7 @@ test("the fee in the price: the price less the fee in it comes back; an unanswer
   await t.db.update(hosts).set({ feeIncluded: true }).where(eq(hosts.id, e.hostId));
   const { bookingId, p } = await buy(b, e);
   assert.equal(p.amountPaise, 120000);
+  assert.equal((await as(b)("GET", `/me/tickets/${bookingId}`)).body.paid.backPaise, 120000 - p.buyerFeePaise); // as the ask says
   const asked = await ask(b, bookingId);
   assert.equal(asked.body.amountPaise, 120000 - p.buyerFeePaise);
 
@@ -353,6 +355,7 @@ test("a ticket partly refunded before the ask: what goes back is paid − the bu
   const { bookingId, p } = await buy(b, e);
   const part = await as(s)("POST", `/galaxy/money/payments/${p.id}/refund`, { amountPaise: 10000, reason: "Seat moved" });
   assert.equal(part.status, 201);
+  assert.deepEqual((await as(b)("GET", `/me/tickets/${bookingId}`)).body.paid, { amountPaise: 123600, feePaise: 3600, backPaise: 110000 });
   assert.equal((await ask(b, bookingId)).body.amountPaise, 123600 - 3600 - 10000);
   const [it] = await listOf(a, e.hostId);
   assert.deepEqual([it!.paidPaise, it!.buyerFeePaise, it!.refundedBeforePaise, it!.amountPaise], [123600, 3600, 10000, 110000]);
