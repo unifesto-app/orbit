@@ -319,10 +319,17 @@ export type EventRow = z.infer<typeof EventRow>;
 // send back now, over the payments still paid: the tickets, and the money back (backPaise) split into the prices and the
 // fees paid on top, each net of any partial refund (which comes off the price first), so pricesPaise + buyerFeesPaise =
 // backPaise.
+// B50, what the cancel would do to the host's money, as the cancel then records it: `earningsPaise` the event's earnings
+// now; `chargePaise` Orbit's buyer fee and commission on what goes back, which the host bears; `earningsAfterPaise`
+// its earnings after: earningsPaise − backPaise, as every paise sent back comes off them. Optional: APIs before B50
+// send none of them.
 export type EventStats = {
   days: { day: string; tickets: number }[];
   types: { id: string; name: string; sold: number; quantity: number | null }[];
-  paid: { tickets: number; pricesPaise: number; buyerFeesPaise: number; backPaise: number };
+  paid: {
+    tickets: number; pricesPaise: number; buyerFeesPaise: number; backPaise: number;
+    earningsPaise?: number; chargePaise?: number; earningsAfterPaise?: number;
+  };
 };
 
 // GET /hosts/:id/events: drafts, upcoming and past.

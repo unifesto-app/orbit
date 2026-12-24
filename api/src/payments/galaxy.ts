@@ -76,19 +76,41 @@ export function saleMoney(p: SaleTerms, r: { n: number; cancel: boolean } | unde
   return { price, undone, commission, included, earnings: price - commission - included - undone };
 }
 
+// B50 (owner, 9 Dec; host agreement v1 5(b)): what a cancel charges the host over the sales it sends the rest of back
+// (`paid`, each with what came back on it so far, refundsOf). Every paise it sends back comes off the host's earnings:
+// beyond the earnings each refund undoes (saleMoney's rule), the host bears what Orbit still had on the sale, its buyer
+// fee and commission, on either plan, with the fee on top or included. Whole paise, as saleMoney's are. The cancel
+// writes it on the event (`cancelling`) and the stats preview shows the same sum, so nothing is charged on read.
+export function cancelCharge(paid: (SaleTerms & Pick<Pay, "id" | "amountPaise">)[], back: Map<string, { n: number; cancel: boolean }>) {
+  let charge = 0;
+  for (const p of paid) {
+    const r = back.get(p.id) ?? { n: 0, cancel: false };
+    const left = p.amountPaise - r.n;
+    // Never more than Orbit's fee and commission on the sale (a still-paid sale has no buyer's own refund, so it never is).
+    if (left > 0) charge += Math.min(p.buyerFeePaise + p.commissionPaise, left - (saleMoney(p, r).earnings - saleMoney(p, { ...r, n: r.n + left }).earnings));
+  }
+  return charge;
+}
+
 // Each event's numbers, and each venue's slot money (one pot per venue, `eventId` null), worked out here once (Money
 // flow, "Your earnings"), sale by sale with saleMoney. Paid out and requested payouts come off what's available, and
 // so does a slot's money until 3 days after the slot ends (WAIT; `waitingPaise`, the last of it ready by `opensBy`): its
 // player can cancel it until it starts, and the venue's money is paid after the slot is played.
 // ponytail: reads every sale asked for; per-event totals kept as rows when there are tens of thousands.
 export type Only = { eventIds: string[] } | { venue: string };
-// `days`: a venue's earnings by the India midnight its slot starts on (Play Partner's Money chart).
-type Tally = EventEarnings & { bookings: number; waitingPaise: number; opensBy: number; days: Map<number, number> };
+// `days`: a venue's earnings by the India midnight its slot starts on (Play Partner's Money chart). An event's cancel
+// charge (B50) is the one its cancel wrote, taken once off the event's earnings: events cancelled before B50 have none.
+type Tally = EventEarnings & {
+  bookings: number; waitingPaise: number; opensBy: number; days: Map<number, number>; chargePaise: number; cancelledAs: "host" | "orbit" | null;
+};
 async function tally(db: Db | Tx, only: Only | undefined, at: Date): Promise<Tally[]> {
   if (only && "eventIds" in only && !only.eventIds.length) return [];
   const scope = !only ? undefined : "eventIds" in only ? inArray(payments.eventId, only.eventIds) : and(eq(payments.kind, "slot"), eq(payments.hostId, only.venue));
   const sold = await db
-    .select({ p: payments, title: events.title, hostName: hosts.name, endsAt: stationClaims.endsAt, startsAt: stationClaims.startsAt })
+    .select({
+      p: payments, title: events.title, charge: events.cancelChargePaise, cancelledAs: events.cancelledAs, hostName: hosts.name,
+      endsAt: stationClaims.endsAt, startsAt: stationClaims.startsAt,
+    })
     .from(payments)
     .leftJoin(events, eq(events.id, payments.eventId))
     .leftJoin(stationClaims, eq(stationClaims.id, payments.claimId))
@@ -102,11 +124,12 @@ async function tally(db: Db | Tx, only: Only | undefined, at: Date): Promise<Tal
     .groupBy(payouts.eventId, payouts.hostId, payouts.status);
   const keyOf = (eventId: string | null, hostId: string) => eventId ?? `venue:${hostId}`;
   const by = new Map<string, Tally>();
-  for (const { p, title, hostName, endsAt, startsAt } of sold) {
+  for (const { p, title, charge, cancelledAs, hostName, endsAt, startsAt } of sold) {
     const key = keyOf(p.eventId, p.hostId);
     const e = by.get(key) ?? {
       eventId: p.eventId, eventTitle: title, hostId: p.hostId, hostName, bookings: 0, waitingPaise: 0, opensBy: 0, days: new Map(),
       salesPaise: 0, commissionPaise: 0, includedPaise: 0, refundedPaise: 0, earningsPaise: 0, paidOutPaise: 0, requestedPaise: 0, availablePaise: 0,
+      chargePaise: charge ?? 0, cancelledAs: cancelledAs ?? null,
     };
     const { price, undone, commission, included, earnings } = saleMoney(p, back.get(p.id));
     e.bookings += 1;
@@ -130,7 +153,10 @@ async function tally(db: Db | Tx, only: Only | undefined, at: Date): Promise<Tal
     if (o.status === "paid") e.paidOutPaise += o.n;
     if (o.status === "requested") e.requestedPaise += o.n;
   }
-  for (const e of by.values()) e.availablePaise = e.earningsPaise - e.paidOutPaise - e.requestedPaise - e.waitingPaise;
+  for (const e of by.values()) {
+    e.earningsPaise -= e.chargePaise;
+    e.availablePaise = e.earningsPaise - e.paidOutPaise - e.requestedPaise - e.waitingPaise;
+  }
   return [...by.values()];
 }
 export const earningsOf = async (db: Db | Tx, only: Only | undefined, at: Date): Promise<EventEarnings[]> =>
@@ -185,13 +211,22 @@ async function venuePot(db: Db | Tx, hostId: string, now: number): Promise<{ ear
 // What an ask can take from: an event's money, a Venue's slot money (`eventId` null), or an event host's ready events.
 type Pot = { eventId: string | null; availablePaise: number };
 
+// A host's events 3 days past their end (WAIT), and `also` (an event asked for) whenever it ends, in id order; `lock`:
+// their rows, so every ask queues on them in one order (askPayout).
+const endedOf = (db: Db | Tx, hostId: string, now: number, lock: boolean, also?: string) => {
+  const q = db
+    .select({ id: events.id, endsAt: events.endsAt })
+    .from(events)
+    .where(and(eq(events.hostId, hostId), or(lte(events.endsAt, new Date(now - WAIT)), also ? eq(events.id, also) : undefined)))
+    .orderBy(events.id);
+  return lock ? q.for("update") : q;
+};
+
 // An event host's events one ask can take from (B8): ended 3 days ago (WAIT) and with no ask open, oldest end first,
-// each with what's available (none: no sales). `lock`: their rows, in id order, as an event's own ask locks its one, so
-// two asks never take the same money; the caller holds the host shared first, as the host's event routes do.
+// each with what's available (none: no sales). askPayout holds their rows first, so two asks never take the same money.
 // ponytail: tallies every sale of the host's ready events on each read; per-event totals as rows when hosts have hundreds.
-export async function readyEvents(db: Db | Tx, hostId: string, now: number, lock = false): Promise<(Pot & { eventId: string })[]> {
-  const q = db.select({ id: events.id, endsAt: events.endsAt }).from(events).where(and(eq(events.hostId, hostId), lte(events.endsAt, new Date(now - WAIT)))).orderBy(events.id);
-  const ended = lock ? await q.for("update") : await q;
+export async function readyEvents(db: Db | Tx, hostId: string, now: number): Promise<(Pot & { eventId: string })[]> {
+  const ended = await endedOf(db, hostId, now, false);
   if (!ended.length) return [];
   const open = await db.selectDistinct({ id: payouts.eventId }).from(payouts).where(and(inArray(payouts.eventId, ended.map((e) => e.id)), eq(payouts.status, "requested")));
   const free = ended.filter((e) => !open.some((o) => o.id === e.id));
@@ -203,9 +238,36 @@ export async function readyEvents(db: Db | Tx, hostId: string, now: number, lock
 }
 
 // What one ask can take from these pots. Each counts from 0: an event below 0 is refunds after it was paid, which the
-// host sees as nothing to ask for, not a debt.
-// B50 nets a host's cancel here: an event its cancel took below 0 comes off the others' total, so the ask is what's left.
+// host sees as nothing to ask for, not a debt. A cancel's charge is the one debt (B50): booksOf, and askPayout's room.
 export const askable = (pots: Pot[]) => pots.reduce((s, p) => s + Math.max(0, p.availablePaise), 0);
+
+// B50: what each host owes Orbit for its cancels, and the money that covers it, from its events' numbers (earningsOf,
+// with their ends) and any Venue slot money (`eventId` null, venueEarningsOf). `owedPaise`: what charges took its events
+// below 0 (an event's own refunds after it was paid stay no debt, as askable counts them); `coverPaise`: the money that
+// could be asked for, each pot from 0: events 3 days past the end (WAIT), asked for or not, slot money's ready part,
+// and `also` (the event staff are paying early). Owing nets against later earnings by staying there: no ask takes the
+// cover below what's owed (askPayout), so the money held back stays available, never paid out, and keeps covering it.
+type Book = { owedPaise: number; coverPaise: number };
+type BookRow = { hostId: string; eventId: string | null; availablePaise: number; chargePaise?: number; endsAt: Date | null };
+export function booksOf(rows: BookRow[], now: number, also?: string) {
+  const books = new Map<string, Book>();
+  for (const e of rows) {
+    const b = books.get(e.hostId) ?? { owedPaise: 0, coverPaise: 0 };
+    if (e.availablePaise < 0) b.owedPaise += Math.min(e.chargePaise ?? 0, -e.availablePaise);
+    else if (e.eventId === null || e.eventId === also || (e.endsAt && e.endsAt.getTime() + WAIT <= now)) b.coverPaise += e.availablePaise;
+    books.set(e.hostId, b);
+  }
+  return books;
+}
+// One host's book, read now (askPayout's room). A cancel landing while an ask is made isn't waited for: its charge is
+// then owed, and comes off what's ready next.
+async function bookOf(db: Db | Tx, hostId: string, now: number, also?: string): Promise<Book> {
+  const mine = await db.select({ id: events.id, endsAt: events.endsAt }).from(events).where(eq(events.hostId, hostId));
+  const ends = new Map(mine.map((e) => [e.id, e.endsAt]));
+  const rows: BookRow[] = (await earningsOf(db, { eventIds: mine.map((e) => e.id) }, new Date(now))).map((e) => ({ ...e, endsAt: ends.get(e.eventId!) ?? null }));
+  rows.push({ ...(await venueEarningsOf(db, hostId, now)), eventId: null, endsAt: null });
+  return booksOf(rows, now, also).get(hostId) ?? { owedPaise: 0, coverPaise: 0 };
+}
 
 // The amount over the pots in their order, each giving up to what it has: one payout per pot it takes from, adding up
 // to the amount in whole paise. None when the amount is more than askable.
@@ -228,52 +290,61 @@ type No = { no: [400 | 404 | 409, string, string, object?] };
 // by each ready event's. Staff (Galaxy) may ask any time for up to what's available. A host's Admin (`fromHost`, with the host's id) asks only for its
 // own, while the host is live or paused, once the account is verified: for an event 3 days after its scheduled end and
 // while no other ask for it is open, across events for those (Q2: no weekly limit), and for slot money at most once a
-// week. Answers the payouts made, in the pots' order.
+// week. Either way, never past what leaves the host's cancel charges covered (B50, booksOf). Answers the payouts made,
+// in the pots' order.
 export async function askPayout(
   tx: Tx, b: { eventId?: string; hostId?: string; amountPaise: number; reason?: string }, who: { id: string; fromHost: boolean }, now: number,
 ): Promise<(typeof payouts.$inferSelect)[] | No> {
   const at = new Date(now);
-  // Slot money (staff's ask with no event, or a Venue Admin's): its pot is the host's, so the host's lock, no key update,
-  // queues its asks. A host's other asks take their host shared, as its event routes and a booking's seat check do; the
-  // seat check takes the event first, so anything stronger here would deadlock with it. Either way, read again under the
-  // lock: archiving, which waits on open asks, may have landed since the route looked.
-  const slots = !b.eventId && (!who.fromHost || (await tx.select({ kind: hosts.kind }).from(hosts).where(eq(hosts.id, b.hostId!)))[0]?.kind === "venue");
-  if (slots || who.fromHost) {
-    const [h] = await tx.select().from(hosts).where(eq(hosts.id, b.hostId!)).for(slots ? "no key update" : "share");
-    if (!h) return { no: [404, "notFound", "There's nothing here."] };
-    if (who.fromHost && !changeable(h)) return { no: [409, "hostClosed", "This host can't ask for payouts right now."] };
-  }
-  let hostId: string, pots: Pot[];
+  // Every ask takes its host's row first (an event's host never changes, so it's read before). Slot money (staff's ask
+  // with no event, or a Venue Admin's): its pot is the host's, so the host's lock, no key update, queues it behind every
+  // other ask on the host, and it locks no event. Every other ask takes the host shared, as its event routes and a
+  // booking's seat check do (the seat check takes the event first, so anything stronger here, or a slot ask then taking
+  // events, would deadlock with it), then the host's ready events and the event asked for in one pass, in id order
+  // (endedOf), so no two asks both take money held for a cancel's charge (B50). Read again under the lock: archiving,
+  // which waits on open asks, may have landed since the route looked.
+  const [seen] = b.eventId ? await tx.select({ hostId: events.hostId }).from(events).where(eq(events.id, b.eventId)) : [{ hostId: b.hostId! }];
+  if (!seen || (b.hostId && seen.hostId !== b.hostId)) return { no: [404, "notFound", "There's nothing here."] };
+  const hostId = seen.hostId;
+  const slots = !b.eventId && (!who.fromHost || (await tx.select({ kind: hosts.kind }).from(hosts).where(eq(hosts.id, hostId)))[0]?.kind === "venue");
+  const [h] = await tx.select().from(hosts).where(eq(hosts.id, hostId)).for(slots ? "no key update" : "share");
+  if (!h) return { no: [404, "notFound", "There's nothing here."] };
+  if (who.fromHost && !changeable(h)) return { no: [409, "hostClosed", "This host can't ask for payouts right now."] };
+  if (!slots) await endedOf(tx, hostId, now, true, b.eventId);
+  let pots: Pot[];
   if (b.eventId) {
-    const [e] = await tx.select({ id: events.id, hostId: events.hostId, endsAt: events.endsAt }).from(events).where(eq(events.id, b.eventId)).for("update");
-    if (!e || (b.hostId && e.hostId !== b.hostId)) return { no: [404, "notFound", "There's nothing here."] };
+    const [e] = await tx.select({ id: events.id, hostId: events.hostId, endsAt: events.endsAt }).from(events).where(eq(events.id, b.eventId)); // held above
+    if (!e) return { no: [404, "notFound", "There's nothing here."] };
     if (who.fromHost && (!e.endsAt || e.endsAt.getTime() + WAIT > now))
       return { no: [409, "notYet", e.endsAt ? `Payouts for this event open on ${indiaDay(e.endsAt.getTime() + WAIT)}.` : "Payouts open 3 days after the event ends."] };
     if (who.fromHost) {
       const [open] = await tx.select({ id: payouts.id }).from(payouts).where(and(eq(payouts.eventId, e.id), eq(payouts.status, "requested"))).limit(1);
       if (open) return { no: [409, "askOpen", "You've already asked for this event's money. Orbit pays that first."] };
     }
-    hostId = e.hostId;
     pots = [{ eventId: e.id, availablePaise: (await earningsOf(tx, { eventIds: [e.id] }, at))[0]?.availablePaise ?? 0 }];
   } else if (slots) {
-    hostId = b.hostId!;
     const v = await venueEarningsOf(tx, hostId, now);
     if (who.fromHost && v.nextAskAt) return { no: [409, "weekly", `You can ask once a week. Your next ask is from ${indiaDay(Date.parse(v.nextAskAt))}.`] };
     pots = [{ eventId: null, availablePaise: v.availablePaise }];
   } else {
-    hostId = b.hostId!;
-    pots = await readyEvents(tx, hostId, now, true);
+    pots = await readyEvents(tx, hostId, now);
   }
   if (who.fromHost) {
     const [a] = await tx.select({ state: payoutAccounts.state }).from(payoutAccounts).where(eq(payoutAccounts.hostId, hostId));
     if (a?.state !== "verified") return { no: [409, "accountNotVerified", a ? "Orbit pays once your bank account is verified." : "Add where you get paid first."] };
   }
-  if (!b.eventId && !slots && !askable(pots)) return { no: [409, "nothingReady", "Nothing is ready to ask for. An event's money is ready 3 days after it ends; one already asked for is paid first."] };
-  const parts = spread(pots, b.amountPaise);
-  if (!parts) {
-    const left = askable(pots);
-    return { no: [400, "tooMuch", `At most ₹${(left / 100).toFixed(2)} is available${b.eventId ? " for this event" : ""}.`, { availablePaise: left }] };
-  }
+  // B50: no ask leaves less than the host owes for its cancels (booksOf): what covers it is its ready money and slot
+  // money, and the event asked for (staff may pay one early; a host's own is ready).
+  const k = await bookOf(tx, hostId, now, b.eventId);
+  const most = Math.max(0, Math.min(askable(pots), k.coverPaise - k.owedPaise));
+  if (!b.eventId && !slots && !most)
+    return {
+      no: [409, "nothingReady", askable(pots)
+        ? "What's ready goes to what you owe Orbit for a cancelled event, so there's nothing to ask for yet."
+        : "Nothing is ready to ask for. An event's money is ready 3 days after it ends; one already asked for is paid first."],
+    };
+  if (b.amountPaise > most) return { no: [400, "tooMuch", `At most ₹${(most / 100).toFixed(2)} is available${b.eventId ? " for this event" : ""}.`, { availablePaise: most }] };
+  const parts = spread(pots, b.amountPaise)!; // up to askable(pots), which `most` is at most
   return tx
     .insert(payouts)
     .values(parts.map((p) => ({ hostId, eventId: p.eventId, amountPaise: p.availablePaise, reason: b.reason ?? null, askedBy: who.id, fromHost: who.fromHost, by: who.id, at, createdAt: at })))
@@ -437,14 +508,20 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     const venueIds = await db.selectDistinct({ id: payments.hostId }).from(payments).where(eq(payments.slotBooked, true));
     const venues: VenueEarnings[] = [];
     for (const v of venueIds) venues.push(await venueEarningsOf(db, v.id, now()));
+    const earnings = (await earningsOf(db, undefined, at())).filter((e) => e.eventId); // venues: below
+    // What each host owes for its cancels past its ready money (B50), as its own Money shows it.
+    const ids = earnings.map((e) => e.eventId!);
+    const ends = new Map((ids.length ? await db.select({ id: events.id, endsAt: events.endsAt }).from(events).where(inArray(events.id, ids)) : []).map((e) => [e.id, e.endsAt]));
+    const books = booksOf([...earnings.map((e) => ({ ...e, endsAt: ends.get(e.eventId!) ?? null })), ...venues.map((v) => ({ ...v, eventId: null, endsAt: null }))], now());
     const out: Payouts = {
       payouts: rows.map(({ o, hostName, eventTitle, byName, askedByName }) => ({
         id: o.id, hostId: o.hostId, hostName, eventId: o.eventId, eventTitle, amountPaise: o.amountPaise, status: o.status, utr: o.utr, reason: o.reason,
         fromHost: o.fromHost, askedByName, byName, createdAt: o.createdAt.toISOString(), at: o.at.toISOString(),
       })),
-      earnings: (await earningsOf(db, undefined, at())).filter((e) => e.eventId), // venues: below
+      earnings,
       venues: venues.filter((v) => v.bookings > 0),
       accounts: Object.fromEntries((await db.select({ hostId: payoutAccounts.hostId, state: payoutAccounts.state }).from(payoutAccounts)).map((a) => [a.hostId, a.state])),
+      owes: Object.fromEntries([...books].filter(([, k]) => k.owedPaise > k.coverPaise).map(([hostId, k]) => [hostId, k.owedPaise - k.coverPaise])),
     };
     return c.json(out);
   });
@@ -472,7 +549,8 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
 
   // A requested payout moved on by `set`, under its event's lock, or its host's for slot money, as askPayout takes, then
   // its own. Paid only to a verified account, and only while what it's from still covers it: refunds since the ask can
-  // take available below 0.
+  // take available below 0. A cancel since the ask doesn't stop it (B50, MoneyOwes "asked this morning"): that money is
+  // on its way, and the charge is owed, shown in `owes`, off what opens next.
   const settlePayout = (id: string, actorId: string, action: string, reason: string, set: Partial<typeof payouts.$inferInsert>) =>
     db.transaction(async (tx) => {
       const [from] = await tx.select({ eventId: payouts.eventId, hostId: payouts.hostId }).from(payouts).where(eq(payouts.id, id));

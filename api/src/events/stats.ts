@@ -5,7 +5,7 @@ import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { bookings, events, follows, payments, saves, ticketTypes, users } from "../db/schema.ts";
 import { type Env, fail, isUuid, signedIn } from "../http.ts";
-import { DAY, IST, indiaMidnight, refundsOf, saleMoney } from "../payments/galaxy.ts";
+import { cancelCharge, DAY, earningsOf, IST, indiaMidnight, refundsOf, saleMoney } from "../payments/galaxy.ts";
 import { teamOf } from "../roles/access.ts";
 import { counted } from "../saves.ts";
 
@@ -101,7 +101,10 @@ export async function eventStats(db: Db, event: Ev, now: number): Promise<EventS
     paid.buyerFeesPaise += back - prices;
     paid.backPaise += back;
   }
-  return { days, types, paid };
+  // B50: what the cancel would charge the host and leave it, worked out as the cancel then writes it (cancelCharge).
+  const earningsPaise = (await earningsOf(db, { eventIds: [event.id] }, new Date(now)))[0]?.earningsPaise ?? 0;
+  const money = { earningsPaise, chargePaise: cancelCharge(paidRows, asked), earningsAfterPaise: earningsPaise - paid.backPaise };
+  return { days, types, paid: { ...paid, ...money } };
 }
 
 export function statsRoutes({ db, secret, now = Date.now }: Deps) {
