@@ -43,6 +43,7 @@
   font-weight: 600;
   font-size: 16px;
   line-height: 24px;
+  overflow-wrap: anywhere;
 }
 
 .state {
@@ -165,7 +166,6 @@
 }
 
 .field {
-  flex: 1 1 200px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -186,6 +186,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
+}
+
+/* Side by side only in a row: in the section's column a 200px basis would be the field's height. */
+.row > .field {
+  flex: 1 1 200px;
 }
 
 .input,

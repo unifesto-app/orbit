@@ -91,7 +91,7 @@ async function Body() {
           </div>
         </div>
       )}
-      <RequestForm initial={draftOf(edit)} />
+      <RequestForm initial={draftOf(edit)} editing={!!edit} />
     </>
   );
 }

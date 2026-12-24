@@ -36,6 +36,17 @@ export function Invites({ invites, title = "Invites", dismiss, open }: { invites
     lines.current[answered.current]?.focus();
     answered.current = null;
   }, [done]);
+  // Not now takes the focused pill away: focus goes to the heading, or to the page's h1 once the section has gone.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const dropped = useRef(false);
+  useEffect(() => {
+    if (!dropped.current) return;
+    dropped.current = false;
+    const to = heading.current ?? document.querySelector<HTMLElement>("main h1");
+    if (!to) return;
+    to.tabIndex = -1;
+    to.focus();
+  }, [hidden]);
 
   const accept = (id: string) => {
     setErrors((e) => ({ ...e, [id]: "" }));
@@ -62,7 +73,9 @@ export function Invites({ invites, title = "Invites", dismiss, open }: { invites
   if (!shown.length) return null;
   return (
     <section className={styles.section}>
-      <h2 className={`${home.h2} ${styles.h2}`}>{title}</h2>
+      <h2 ref={heading} tabIndex={-1} className={`${home.h2} ${styles.h2}`}>
+        {title}
+      </h2>
       {shown.map((i) => {
         const line = done[i.id] ?? (i.accepted ? ACCEPTED : null);
         return (
@@ -94,7 +107,11 @@ export function Invites({ invites, title = "Invites", dismiss, open }: { invites
               )}
             </span>
             {!line && dismiss && (
-              <button type="button" className={home.btn} disabled={busy} onClick={() => setHidden((h) => new Set(h).add(i.id))}>
+              <button type="button" className={home.btn} disabled={busy} onClick={() => {
+                  dropped.current = true;
+                  setHidden((h) => new Set(h).add(i.id));
+                }}
+              >
                 Not now
               </button>
             )}
@@ -104,7 +121,7 @@ export function Invites({ invites, title = "Invites", dismiss, open }: { invites
               </button>
             )}
             {open && line === STARTED && (
-              <Link href={`/${i.hostId}`} className={`${home.glass} ${home.tall}`}>
+              <Link href={`/${i.hostId}`} className={`${home.glass} ${home.tall} ${styles.open}`}>
                 Open {i.hostName}
               </Link>
             )}

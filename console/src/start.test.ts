@@ -72,6 +72,13 @@ test("sentLabel and noteTime: today against an earlier day, across the India mid
   assert.equal(noteTime("2026-12-24T14:40:00+05:30", NOW), "Orbit, today, 2:40 PM");
 });
 
+test("requestBody: every field the form has reaches the body", () => {
+  assert.deepEqual(requestBody(draft({ about: "Open mics every month", venue: "Main hall", paid: true, size: "150" })), {
+    host: { name: "Footlights", kind: "college-club", city: "Hyderabad", about: "Open mics every month" },
+    event: { title: "Freshers Open Mic", category: "comedy", startsAt: "2027-01-16T18:00:00+05:30", venue: "Main hall", paid: true, expectedSize: 150 },
+  });
+});
+
 test("requestBody: trimmed, blanks as none, India time, the contract's checks", () => {
   const b = requestBody(draft({ name: "  Footlights ", about: "  ", venue: " ", size: "" }))!;
   assert.equal(b.host.name, "Footlights");

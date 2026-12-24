@@ -14,7 +14,7 @@ const FAILED = "Couldn't send. Try again.";
 // The form (HostRequest.dc.html): Your host, Your first event, and the aside with Send request. The draft starts from
 // the page's (blank, or the request Orbit asked changes on) and is started again when that is read anew, in render as
 // WEB22, so a refused send keeps what's typed. `now` moves with each edit, so a start that has just gone by says so.
-export function RequestForm({ initial }: { initial: Draft }) {
+export function RequestForm({ initial, editing }: { initial: Draft; editing: boolean }) {
   const [d, setD] = useState(initial);
   const initialKey = JSON.stringify(initial);
   const [seen, setSeen] = useState(initialKey);
@@ -47,7 +47,7 @@ export function RequestForm({ initial }: { initial: Draft }) {
     start(async () => {
       let r;
       try {
-        r = await sendRequest(d);
+        r = await sendRequest(d, editing);
       } catch (x) {
         unstable_rethrow(x);
         r = { ok: false as const, message: FAILED };
@@ -157,11 +157,11 @@ export function RequestForm({ initial }: { initial: Draft }) {
                   <span className={styles.label}>
                     People expected <span className={styles.optional}>optional</span>
                   </span>
-                  <input className={styles.input} inputMode="numeric" value={d.size} onChange={(e) => set("size", e.target.value)} aria-invalid={why === SIZE} />
+                  <input className={styles.input} inputMode="numeric" value={d.size} onChange={(e) => set("size", e.target.value)} aria-invalid={why === SIZE} aria-describedby={why === SIZE ? `${id}-why` : undefined} />
                 </label>
               </div>
               {why && (
-                <p role="alert" className={styles.warn}>
+                <p id={`${id}-why`} role="alert" className={styles.warn}>
                   <Figs text={why} />
                 </p>
               )}

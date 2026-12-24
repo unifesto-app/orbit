@@ -10,13 +10,18 @@ import { errorText, requestBody } from "../../../start";
 // whether it's a new request or an edit is read from the API, never taken from the browser. Accept is the Inbox's.
 export type Said = { ok: true } | { ok: false; message: string; code?: string };
 
-// PATCH when Orbit asked for changes, else POST. Sent → /start, which shows Checking.
-export async function sendRequest(input: unknown): Promise<Said> {
+// PATCH when Orbit asked for changes, else POST. Sent → /start, which shows Checking. `editing` (the form was opened
+// on changes) only ever stops a send: if Orbit answered meanwhile, a POST would start a new request over its answer.
+export async function sendRequest(input: unknown, editing = false): Promise<Said> {
   const b = requestBody(input);
   if (!b) return { ok: false, message: "Check what you typed and try again.", code: "invalid" };
   const latest = await call<EventRequest | null>("GET", "/me/event-request");
   if (!latest.ok) return { ok: false, message: latest.error.message, code: latest.error.error };
   const edit = latest.data?.status === "changes";
+  if (editing && !edit) {
+    revalidatePath("/start", "layout");
+    return { ok: false, message: "Orbit has answered your request. Go back to Home to see it.", code: "answered" };
+  }
   const r = await call<EventRequest>(edit ? "PATCH" : "POST", edit ? "/me/event-request" : "/event-requests", b);
   if (!r.ok) return { ok: false, message: errorText(r.error), code: r.error.error };
   revalidatePath("/start", "layout");
