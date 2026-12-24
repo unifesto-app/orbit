@@ -19,10 +19,12 @@ type Spot = { venue: string | null; address: string | null; area: string | null;
 type When = Spot & { status: EventStatus; startsAt: Date | null; endsAt: Date | null; movedFrom: Date | null };
 const same = (x: string | null, y: string | null) => (x ?? "").trim().replace(/\s+/g, " ").toLowerCase() === (y ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 // What an edit's columns (`set`, only what it writes) do to a published event's holders: `told` when its start, end or
-// place text changes, `refund` when the start ends up more than MOVE from where the window counts from (movedFrom, else
-// the start: small moves add up), or the place is another. A place added or removed is another; else it's the same one
-// when both carry the same placeId, or the venue's name, area and city match but for case and spaces: a typo fixed or
-// an address made fuller is told, not refunded. Coordinates alone are the same place, found better.
+// place text changes, `refund` when the start moves more than MOVE from where it was or from where the window counts
+// from (movedFrom: small moves add up), or the place is another. A place added or removed is another; else it's another
+// when its area or city differs, when its venue's name differs without the same placeId, or when both placeIds are set
+// and differ and so does the address (two branches of one name). Case and spaces aside: an address made fuller, or a
+// venue renamed under its own placeId, is told, not refunded. Coordinates alone are the same place, found better.
+// ponytail: a buyer between two small moves can drift up to 2 × MOVE with no refund; a per-order start would close it.
 export function changeOf(cur: When, set: Partial<Omit<When, "status" | "movedFrom">>): { told: boolean; refund: boolean } {
   if (cur.status !== "published") return { told: false, refund: false };
   const ms = (d: Date | null | undefined) => d?.getTime() ?? null;
@@ -30,11 +32,14 @@ export function changeOf(cur: When, set: Partial<Omit<When, "status" | "movedFro
   const end = "endsAt" in set && ms(set.endsAt) !== ms(cur.endsAt);
   const to: Spot = "venue" in set ? (set as Spot) : cur;
   const text = (["venue", "address", "area", "city"] as const).some((k) => to[k] !== cur[k]);
+  const sameId = !!to.placeId && to.placeId === cur.placeId;
+  const otherId = !!to.placeId && !!cur.placeId && to.placeId !== cur.placeId;
   const other =
     (to.venue === null) !== (cur.venue === null) ||
-    (to.venue !== null && !(to.placeId && to.placeId === cur.placeId) && !(same(to.venue, cur.venue) && same(to.area, cur.area) && same(to.city, cur.city)));
-  const from = cur.movedFrom ?? cur.startsAt;
-  const far = start && (!from || !set.startsAt || Math.abs(set.startsAt.getTime() - from.getTime()) > MOVE);
+    (to.venue !== null &&
+      (!same(to.area, cur.area) || !same(to.city, cur.city) || (!sameId && !same(to.venue, cur.venue)) || (otherId && !same(to.address, cur.address))));
+  const away = (from: Date | null) => !from || !set.startsAt || Math.abs(set.startsAt.getTime() - from.getTime()) > MOVE;
+  const far = start && (away(cur.startsAt) || away(cur.movedFrom ?? cur.startsAt));
   return { told: start || end || text, refund: far || other };
 }
 

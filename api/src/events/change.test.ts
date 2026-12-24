@@ -303,8 +303,8 @@ test("a lead can't move a published event to another place; on a draft it can", 
   assert.equal((await patch(l, d, { place: { ...place, venue: "Another Hall" } })).status, 200);
 });
 
-test("refundUntil: not once the event has started, and only to holders who paid in Orbit before the change", async () => {
-  const a = await join(), b = await join(), c = await join();
+test("refundUntil: not once the event has started, and only to holders who paid in Orbit before the change and aren't in", async () => {
+  const a = await join(), b = await join(), c = await join(), d = await join();
   const e = await publish(a, { startIn: HOUR });
   await buy(b, e);
   t.tick(2 * HOUR); // running
@@ -317,11 +317,15 @@ test("refundUntil: not once the event has started, and only to holders who paid 
   await buy(b, f);
   const free = await as(a)("POST", `/events/${f.id}/tickets`, { name: "Guest list", pricePaise: 0 });
   assert.equal((await as(c)("POST", `/events/${f.id}/book`, { ticketTypeId: free.body.id, quantity: 1 })).status, 201);
+  const inside = await buy(d, f); // paid, but let in early at the door
+  await t.db.update(bookings).set({ admitted: 1 }).where(eq(bookings.id, inside.bookingId));
   await move(a, f, 3 * HOUR);
   await waitFor(() => changed(b), 2);
   await waitFor(() => changed(c), 1);
+  await waitFor(() => changed(d), 1);
   assert.ok(lastChange(b).refundUntil);
   assert.equal(lastChange(c).refundUntil, undefined);
+  assert.equal(lastChange(d).refundUntil, undefined);
 });
 
 test("a second far move restarts the 7 days, for orders before it; until is the start when that's sooner", async () => {

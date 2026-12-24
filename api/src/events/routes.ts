@@ -197,18 +197,21 @@ export function tellHolders(db: Db, notify: Notify, holders: string[], back: str
 // EVENT17: a published event's new day, hours or place, to each holder of a confirmed booking, after the edit commits and
 // in the background, as tellHolders. Keyed by the edit, so every change goes once. `refundUntil` only when this change
 // opened the refund window (movedAt), it hasn't closed (the earlier of 7 days on and the new start), and only to holders
-// who could take it: paid in Orbit, the order made before the change.
+// who could take it: paid in Orbit, the order made before the change, nobody on it in yet.
 export function tellChanged(db: Db, notify: Notify, e: Event, was: Date | null, hostName: string, opened: boolean, now: number) {
   void (async () => {
-    const holders = await db.select({ userId: bookings.userId, id: bookings.id }).from(bookings).where(and(eq(bookings.eventId, e.id), eq(bookings.status, "confirmed")));
+    const holders = await db
+      .select({ userId: bookings.userId, id: bookings.id, admitted: bookings.admitted })
+      .from(bookings)
+      .where(and(eq(bookings.eventId, e.id), eq(bookings.status, "confirmed")));
     const until = opened && e.movedAt && e.startsAt ? Math.min(e.movedAt.getTime() + CHANGE_REFUND_FOR, e.startsAt.getTime()) : 0;
     const can = new Set(
-      until > now && holders.length
+      until > now && holders.some((h) => !h.admitted)
         ? (
             await db
               .select({ userId: payments.userId })
               .from(payments)
-              .where(and(inArray(payments.bookingId, holders.map((h) => h.id)), eq(payments.status, "paid"), isNotNull(payments.razorpayPaymentId), lt(payments.createdAt, e.movedAt!)))
+              .where(and(inArray(payments.bookingId, holders.filter((h) => !h.admitted).map((h) => h.id)), eq(payments.status, "paid"), isNotNull(payments.razorpayPaymentId), lt(payments.createdAt, e.movedAt!)))
           ).map((p) => p.userId)
         : [],
     );
