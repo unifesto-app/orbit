@@ -23,6 +23,7 @@ import {
 import { whole } from '@orbit/mobile/format';
 
 import { initials } from './account.ts';
+import { atOf, contentPath } from './content.ts';
 import { inr } from './format.ts';
 import { isId } from './requests.ts';
 import { EVENT_TONES, type Tone } from './status.ts';
@@ -89,9 +90,9 @@ export function promoteBody(c: ContentAdmin, slug: string, on: boolean): { value
   const href = `/event/${slug}`;
   const list = c.content.promoted.filter((p) => p.href !== href);
   if (on && list.length >= 10) return { error: 'Promoted holds 10 events. Take one out in App content first.' };
-  return { value: on ? [...list, { href }] : list, at: c.saved.promoted?.at ?? null };
+  return { value: on ? [...list, { href }] : list, at: atOf(c, 'promoted') };
 }
-export const PROMOTE_PATH = '/galaxy/app-content/promoted';
+export const PROMOTE_PATH = contentPath('promoted');
 
 export type EventAct = 'unpublish' | 'cancel';
 
