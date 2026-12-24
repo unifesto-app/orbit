@@ -5,7 +5,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import sharp from "sharp";
 import { feeTerms } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
-import { auditLog, bookings, events, hosts, inboxItems, payments, refunds, staffGrants, staffRoles, teamRoles, ticketTypes, users } from "../db/schema.ts";
+import { auditLog, bookings, events, hosts, inboxItems, payments, refunds, staffGrants, staffRoles, teamRoles, ticketTypes, users, venueAsks, venues } from "../db/schema.ts";
 import { eventTeamOf, onHost } from "./access.ts";
 
 let t: Awaited<ReturnType<typeof testApp>>;
@@ -1325,10 +1325,65 @@ test("a lead reads their event's statement, adding up as the host's does, and ne
   ];
   for (const u of [lead, crew]) for (const [method, path, body] of hostOnly) assert.equal((await as(u)(method, path, body)).status, 404, `${method} ${path}`);
 
-  // Once the door closes the seat has ended, and with it the statement and the event.
+  // Cancelled by its Admin: the charge and who cancelled are in the lead's statement, still adding up as the host's.
+  assert.equal((await as(a)("POST", `/events/${e.id}/cancel`, { reason: "The venue flooded." })).status, 200);
+  const after = (await as(lead)("GET", `/events/${e.id}/money`)).body;
+  assert.ok(after.chargePaise > 0);
+  assert.equal(after.cancelledAs, "host");
+  assert.equal(after.salesPaise - after.commissionPaise - after.includedPaise - after.refundedPaise - after.chargePaise, after.earningsPaise);
+  const again = (await as(a)("GET", `/hosts/${h.id}/money`)).body.events.find((x: any) => x.eventId === e.id);
+  for (const k of Object.keys(after)) assert.deepEqual(after[k], again[k], k);
+
+  // Once the door closes the seat has ended: nothing to read, nothing to write.
   t.tick(5 * HOUR + 3 * HOUR + 1);
-  for (const path of [`/events/${e.id}/money`, `/events/${e.id}`, `/events/${e.id}/stats`]) assert.equal((await as(lead)("GET", path)).status, 404, path);
+  for (const path of [`/events/${e.id}/money`, `/events/${e.id}`, `/events/${e.id}/stats`, `/events/${e.id}/announcements`]) assert.equal((await as(lead)("GET", path)).status, 404, path);
+  const writes: [string, string, unknown][] = [
+    ["PATCH", `/events/${e.id}`, { about: "Thanks for coming." }],
+    ["POST", `/events/${e.id}/tickets`, { name: "Late", pricePaise: 0 }],
+    ["POST", `/events/${e.id}/announcements`, { text: "Thanks for coming." }],
+    ["PUT", `/events/${e.id}/auto-messages`, { thanks: true }],
+    ["POST", `/hosts/${h.id}/check-in/scan`, { eventId: e.id, text: "ABCDEFGH" }],
+  ];
+  for (const [method, path, body] of writes) assert.equal((await as(lead)(method, path, body)).status, 404, `${method} ${path}`);
   assert.equal((await as(a)("GET", `/events/${e.id}/money`)).status, 200);
+});
+
+test("a lead edits their event, but an on-sale event's day and hours, and any move that ends a venue's ask, are its Admins'", async () => {
+  const { a, lead, h, e } = await cast();
+  const later = (ms: number) => new Date(t.now() + ms).toISOString();
+  // On sale: the page is the lead's, the day and hours an Admin's (the end is when the payout opens and seats end).
+  assert.equal((await as(lead)("PATCH", `/events/${e.id}`, { title: "Open Mic Night: Holiday", about: "Bring a friend." })).status, 200);
+  for (const b of [{ endsAt: later(30 * DAY) }, { startsAt: later(HOUR), endsAt: later(5 * HOUR) }]) {
+    const r = await as(lead)("PATCH", `/events/${e.id}`, b);
+    assert.deepEqual([r.status, r.body.error], [403, "adminOnly"], JSON.stringify(b));
+  }
+  assert.equal((await as(a)("PATCH", `/events/${e.id}`, { endsAt: later(6 * HOUR) })).status, 200);
+  // A draft's day and hours are the lead's to set.
+  const d = await newEvent(a, h.id, "New Year Special"), leadD = await join();
+  await seatOn(a, d, leadD, "lead");
+  assert.equal((await as(leadD)("PATCH", `/events/${d}`, { startsAt: later(3 * DAY), endsAt: later(3 * DAY + 2 * HOUR) })).status, 200);
+  // Unless an Admin asked a venue to hold them: then no move that would end the ask, not even of the place.
+  const v = (await as(a)("POST", "/hosts", { name: "Pixel Lounge", kind: "venue", city: "Hyderabad" })).body;
+  await t.db.insert(venues).values({ hostId: v.id, address: "1 Road", area: "Madhapur", lat: 17.44, lng: 78.39, deskPhone: "+919999999999", week: Array(7).fill([9, 23]) }).onConflictDoNothing();
+  const [ask] = await t.db
+    .insert(venueAsks)
+    .values({ eventId: d, venueHostId: v.id, units: [], startsAt: new Date(t.now() + 3 * DAY), endsAt: new Date(t.now() + 3 * DAY + 2 * HOUR), askedBy: a.me.id, askedAt: new Date(t.now()) })
+    .returning();
+  const place = { venue: "Elsewhere", address: "Road 2", area: "Banjara Hills", city: "Hyderabad", lat: 17.4, lng: 78.4 };
+  for (const b of [{ startsAt: later(4 * DAY), endsAt: later(4 * DAY + 2 * HOUR) }, { place }]) {
+    const r = await as(leadD)("PATCH", `/events/${d}`, b);
+    assert.deepEqual([r.status, r.body.error], [403, "adminOnly"], JSON.stringify(b));
+    assert.match(r.body.message, /Pixel Lounge/);
+  }
+  assert.equal((await as(leadD)("PATCH", `/events/${d}`, { about: "Dress code: sparkle." })).status, 200);
+  const status = async () => (await t.db.select().from(venueAsks).where(eq(venueAsks.id, ask!.id)))[0]!.status;
+  assert.equal(await status(), "asked");
+  assert.equal((await as(a)("PATCH", `/events/${d}`, { startsAt: later(4 * DAY), endsAt: later(4 * DAY + 2 * HOUR) })).status, 200);
+  assert.equal(await status(), "ended");
+  // A suspended host: the lead still reads, and changes nothing.
+  await t.db.update(hosts).set({ status: "suspended" }).where(eq(hosts.id, h.id));
+  assert.equal((await as(lead)("GET", `/events/${e.id}`)).status, 200);
+  assert.deepEqual([(await as(lead)("PATCH", `/events/${e.id}`, { about: "x" })).status], [409]);
 });
 
 test("the door: a seat on one event works that event's door only, at its own host; Desk and Admins work every event", async () => {

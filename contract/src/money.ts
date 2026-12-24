@@ -232,7 +232,8 @@ export type HostEventMoney = EventEarnings & { eventId: string; eventTitle: stri
 // GET /events/:id/money (B11): one event's statement, for its host's Admins and its Event lead: its sales, what came off
 // them (commission, a fee the host included, refunds, its cancel's charge) and what it earned, with when its payout
 // opens. sales − commission − included − refunded − charge = earnings, the same numbers as its row in HostMoney, all 0
-// before a sale. Never the fee plan, the bank account, payouts or what can be asked for: an Admin asks.
+// before a sale. Commission and an included fee are amounts, as the LeadMoney board shows them (so their rate shows);
+// never the host's plan setting, the bank account, payouts or what can be asked for: an Admin asks.
 export type EventMoney = Omit<HostEventMoney, "paidOutPaise" | "requestedPaise" | "availablePaise" | "chargePaise" | "cancelledAs"> & {
   chargePaise: number; cancelledAs: "host" | "orbit" | null;
 };

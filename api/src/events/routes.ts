@@ -434,7 +434,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         // The host, the person's seat and the event are read again under locks, the host first as everywhere else:
         // whatever landed since the first read stands. The host's lock is shared, as in POST.
         const [host] = await tx.select().from(hosts).where(eq(hosts.id, got.host.id)).for("share");
-        if (!(await eventAs(tx, got.event.id, userId, now(), LEAD_TOO))) return { error: "gone" } as const;
+        const seat = await eventAs(tx, got.event.id, userId, now(), LEAD_TOO);
+        if (!seat) return { error: "gone" } as const;
         if (!changeable(host!)) return { error: "closed" } as const;
         const [cur] = await tx.select().from(events).where(eq(events.id, got.event.id)).for("update");
         const edit = editRule(cur!, b, now());
@@ -446,15 +447,20 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         // A new day, hours or place ends the event's ask to a venue (B51): the host asks again. A published event the
         // venue holds keeps them: its guests booked for that place and time, so the host withdraws the ask first.
         const ms = (d: Date | null) => d?.getTime() ?? null;
-        const moved =
+        const redated =
           ("startsAt" in b && (b.startsAt ? Date.parse(b.startsAt) : null) !== ms(cur!.startsAt)) ||
-          ("endsAt" in b && (b.endsAt ? Date.parse(b.endsAt) : null) !== ms(cur!.endsAt)) ||
-          (b.place !== undefined && Object.entries(placeColumns(b.place)).some(([k, v]) => v !== cur![k as keyof ReturnType<typeof placeColumns>]));
+          ("endsAt" in b && (b.endsAt ? Date.parse(b.endsAt) : null) !== ms(cur!.endsAt));
+        const moved = redated || (b.place !== undefined && Object.entries(placeColumns(b.place)).some(([k, v]) => v !== cur![k as keyof ReturnType<typeof placeColumns>]));
         const [ask] = moved
           ? await tx.select({ status: venueAsks.status, name: hosts.name }).from(venueAsks).innerJoin(hosts, eq(hosts.id, venueAsks.venueHostId))
               .where(and(eq(venueAsks.eventId, cur!.id), inArray(venueAsks.status, LIVE)))
           : [];
         if (ask?.status === "held" && cur!.status === "published") return { error: "venueHeld", name: ask.name } as const;
+        // B11: its lead edits the event, but two moves stay its Admins'. Its day and hours once it's on sale: the end is
+        // when its payout opens and every seat on it ends, and once anyone pays it can't come earlier again (endLocked).
+        // And any move that would end an Admin's ask to a venue (B51), which only an Admin makes or withdraws.
+        if (seat.role === "lead" && redated && cur!.status !== "draft") return { error: "leadDates" } as const;
+        if (seat.role === "lead" && ask) return { error: "leadAsk", name: ask.name } as const;
         // Payouts open 3 days after the end (X4), so once anyone has paid or is paying, the end can only move later: an
         // earlier end would open the window early. An open order counts too: seatCheck takes this event's lock to make
         // one and to settle it, so none lands between this read and the write.
@@ -504,6 +510,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       });
       if ("row" in done) return c.json(toTeamEvent(done.row!, done.host!, null, await latestAsk(db, done.row!.id)));
       if (done.error === "venueHeld") return fail(c, 409, "venueHeld", `${done.name} is holding these hours for your guests, so the day, hours and place can't change.`);
+      if (done.error === "leadDates") return fail(c, 403, "adminOnly", "This event is on sale, so an Admin changes its day and hours.");
+      if (done.error === "leadAsk") return fail(c, 403, "adminOnly", `An Admin asked ${done.name} to hold this event's hours, so an Admin changes its day, hours and place.`);
       if (done.error === "gone") return nothing(c);
       if (done.error === "closed") return closed(c);
       if (done.error === "taken") return fail(c, 409, "linkTaken", "That link is taken. Try another.");
