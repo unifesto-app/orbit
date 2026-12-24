@@ -64,7 +64,7 @@ export function SheetLine({ children }: { children: string }) {
  * shows as the API worded it and keeps what was typed (closing clears the refusal, not the reason). A screen keys each
  * ReasonSheet by its target (`key={person.id}`), so one person's reason never shows for the next. `other`: a second
  * act on the same reason, its dark button first (RoomCard3's Bar from rooms beside Remove card), with its own `ready` when its
- * fields differ (PayoutPaid3's Cancel payout needs no UTR).
+ * fields differ (PayoutPaid3's Cancel payout needs no UTR). `shrink`: as Sheet's, with `children` a ScrollView.
  */
 export function ReasonSheet({
   open,
@@ -79,6 +79,7 @@ export function ReasonSheet({
   children,
   onConfirm,
   other,
+  shrink = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -92,6 +93,7 @@ export function ReasonSheet({
   children?: ReactNode;
   onConfirm: (reason: string) => Promise<ApiError | null>;
   other?: { label: string; bad?: boolean; ready?: boolean; onConfirm: (reason: string) => Promise<ApiError | null> };
+  shrink?: boolean;
 }) {
   const [text, setText] = useState('');
   const [going, setGoing] = useState<'main' | 'other' | null>(null); // which act's write is on its way
@@ -116,11 +118,11 @@ export function ReasonSheet({
     onClose();
   };
   return (
-    <Sheet open={open} onClose={close} title={title} locked={busy}>
+    <Sheet open={open} onClose={close} title={title} locked={busy} shrink={shrink}>
       {!!line && <SheetLine>{line}</SheetLine>}
       {/* Locked with the reason while a write is on its way, so what's shown is what was sent. */}
       {children && (
-        <View style={s.fields} pointerEvents={busy ? 'none' : 'auto'}>
+        <View style={[s.fields, shrink && s.shrink]} pointerEvents={busy ? 'none' : 'auto'}>
           {children}
         </View>
       )}
@@ -263,6 +265,7 @@ const s = StyleSheet.create({
   title: { fontFamily: font.title, fontSize: 20, lineHeight: 26, color: color.text },
   line: { marginTop: 8, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   fields: { marginTop: 20, gap: 8 },
+  shrink: { flexShrink: 1 },
   error: { marginTop: 12, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: functional.amber },
   foot: { marginTop: layout.block, flexDirection: 'row', gap: 8 },
   list: { marginTop: 16 },
