@@ -43,3 +43,13 @@ export function pushHref(app: Variant, opens: unknown, hosts: readonly string[] 
   }
   return '/inbox';
 }
+
+// What a tap on a push or an inbox row does (push.tsx and app/inbox.tsx both): where it goes, and in Event Partner the
+// host to pick first (pickHost) so the tabs, Money and Host show the push's host, not the one last picked. `host` is
+// null when nothing is to be picked: Play Partner, Crew, the Inbox, or a target with no host.
+export function tapTarget(app: Variant, opens: unknown, hosts: readonly string[] = []): { href: string; host: string | null } {
+  const href = pushHref(app, opens, hosts);
+  const { to, host } = opensOf(opens);
+  const onHost = app === 'launch' && href !== '/inbox' && ['refund', 'event', 'money', 'host'].includes(to as string);
+  return { href, host: onHost && typeof host === 'string' && hosts.includes(host) ? host : null };
+}

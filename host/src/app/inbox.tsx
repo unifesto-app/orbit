@@ -21,7 +21,7 @@ import { adminHosts, pickHost } from '../launch/host';
 import { type Message, inboxDays, timeLabel } from '../launch/inbox';
 import { markRead, refreshInbox, useInbox } from '../launch/inboxStore';
 import { Monogram } from '../launch/ui';
-import { opensOf, pushHref } from '../notices';
+import { tapTarget } from '../notices';
 import { useSession } from '../session';
 import { isStation, thisApp } from '../variant';
 
@@ -91,11 +91,10 @@ function MessageRow({ m }: { m: Message }) {
     <Pressable
       onPress={() => {
         markRead([m.id]);
-        const to = pushHref(thisApp.word, m.opens, me ? adminHosts(me).map((h) => h.id) : []);
-        if (to === '/inbox') return;
-        const { host } = opensOf(m.opens);
-        if (thisApp.word === 'launch' && typeof host === 'string') pickHost(host); // the push's host, not the one last picked
-        router.push(to as Href);
+        const { href, host } = tapTarget(thisApp.word, m.opens, me ? adminHosts(me).map((h) => h.id) : []);
+        if (href === '/inbox') return;
+        if (host) pickHost(host); // the message's host, not the one last picked
+        router.push(href as Href);
       }}
       accessibilityRole="button"
       accessibilityLabel={`${m.read ? '' : 'New. '}${m.text}. ${who}. ${at}`}

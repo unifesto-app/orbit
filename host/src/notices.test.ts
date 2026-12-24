@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { inboxPath, opensOf, pushHref, readBody } from './notices.ts';
+import { inboxPath, opensOf, pushHref, readBody, tapTarget } from './notices.ts';
 
 test('a push opens the Event Request on Event Partner, else the Inbox', () => {
   assert.equal(pushHref('launch', { to: 'request' }), '/request');
@@ -59,6 +59,19 @@ test('Play Partner and Crew route as before', () => {
   assert.equal(pushHref('station', { to: 'today', host: 'h1' }, mine), '/today?host=h1');
   assert.equal(pushHref('crew', { to: 'today', host: 'h1' }, mine), '/inbox');
   assert.deepEqual(opensOf('nope'), {});
+});
+
+test('a tap picks the push’s host on Event Partner only, and only one of its own', () => {
+  const mine = ['h1', 'h2'];
+  assert.deepEqual(tapTarget('launch', { to: 'money', host: 'h2' }, mine), { href: '/earnings?host=h2', host: 'h2' });
+  assert.deepEqual(tapTarget('launch', '{"to":"refund","host":"h1","event":"e1"}', mine), { href: '/refund?host=h1&event=e1', host: 'h1' });
+  assert.deepEqual(tapTarget('launch', { to: 'event', host: 'h1', event: 'e1' }, mine), { href: '/event/e1', host: 'h1' });
+  assert.deepEqual(tapTarget('launch', { to: 'money', host: 'gone' }, mine), { href: '/inbox', host: null }); // no seat: no pick
+  assert.deepEqual(tapTarget('launch', { to: 'money', host: 'h1' }), { href: '/inbox', host: null }); // no seats known
+  assert.deepEqual(tapTarget('launch', { to: 'request', host: 'h1' }, mine), { href: '/request', host: null }); // not about a host
+  assert.deepEqual(tapTarget('launch', { to: 'request' }, mine), { href: '/request', host: null });
+  assert.deepEqual(tapTarget('station', { to: 'today', host: 'h1' }, mine), { href: '/today?host=h1', host: null }); // Today switches itself
+  assert.deepEqual(tapTarget('crew', { to: 'money', host: 'h1' }, mine), { href: '/inbox', host: null });
 });
 
 test('the inbox calls name the app', () => {
