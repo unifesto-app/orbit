@@ -64,16 +64,16 @@ heyorbit.in {
 	#   CDN re-reads this file about once a day, so a change here reaches phones up to a day later.
 	# - Android: handle_all_urls makes heyorbit.in/app a verified App Link for in.heyorbit.app (app.json's intent
 	#   filter), signed by Play's app signing key (SHA-256 from Play Console › App signing, 11 Dec 2026; it changes only
-	#   if the key is upgraded there). Passkeys need "delegate_permission/common.get_login_creds" added to the same
-	#   relation list, with the key's base64url form in the API's PASSKEY_ORIGINS as android:apk-key-hash:…; Android
-	#   passkeys don't work until then.
+	#   if the key is upgraded there). get_login_creds lets that app use heyorbit.in's passkeys; the API takes them from
+	#   the same key (ANDROID_ORIGIN, api/src/auth/ways.ts). A build signed by any other key (a debug or EAS build
+	#   installed by hand) can't use passkeys.
 	handle /.well-known/apple-app-site-association {
 		header Content-Type application/json
 		respond `{"applinks":{"details":[{"appIDs":["9AH3Z5C5DH.in.heyorbit.app"],"components":[{"/":"/app"}]}]},"webcredentials":{"apps":["9AH3Z5C5DH.in.heyorbit.app"]}}` 200
 	}
 	handle /.well-known/assetlinks.json {
 		header Content-Type application/json
-		respond `[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"in.heyorbit.app","sha256_cert_fingerprints":["53:F4:03:A6:AF:14:BF:06:E9:5A:43:8E:08:1D:AB:06:F5:61:F3:19:27:06:67:C5:64:4E:55:FF:A3:B9:2C:AF"]}}]` 200
+		respond `[{"relation":["delegate_permission/common.handle_all_urls","delegate_permission/common.get_login_creds"],"target":{"namespace":"android_app","package_name":"in.heyorbit.app","sha256_cert_fingerprints":["53:F4:03:A6:AF:14:BF:06:E9:5A:43:8E:08:1D:AB:06:F5:61:F3:19:27:06:67:C5:64:4E:55:FF:A3:B9:2C:AF"]}}]` 200
 	}
 	handle {
 		reverse_proxy orbit-web:3000 {
