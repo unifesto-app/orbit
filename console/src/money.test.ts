@@ -256,3 +256,111 @@ test("signedOf: this host's signed agreement, the newest first", () => {
   assert.equal(signedOf(papers, "h1")?.id, "v1");
   assert.equal(signedOf(papers, "h3"), null);
 });
+
+// ---------- Take 20: a cancel's (or a date change's) charge, B50 + EVENT17 ----------
+// Sunday Jam is cancelled: its buyers got ₹3,761.10 back, and Orbit's fee on those refunds, ₹179.10, is off its earnings.
+// "covered": it came off Late Night Laughs' ready money; "owes": that was asked already, so it comes off what opens next.
+const jam = ev({
+  eventId: "jam", eventTitle: "Sunday Jam", salesPaise: 376_110, refundedPaise: 376_110, chargePaise: 17_910, cancelledAs: "host",
+  earningsPaise: -17_910, availablePaise: 0, endsAt: iso("2026-12-20T23:00"), opensAt: iso("2026-12-23T23:00"),
+});
+const take20 = (c: "none" | "covered" | "owes") =>
+  money({
+    readyPaise: c === "none" ? 1_106_300 : c === "covered" ? 1_088_390 : 0,
+    ...(c === "none" ? {} : { heldPaise: c === "covered" ? 17_910 : 0, owesPaise: c === "owes" ? 17_910 : 0 }),
+    events: [
+      ...(c === "none" ? [] : [jam]),
+      ev({
+        salesPaise: 1_200_000, refundedPaise: 93_700, earningsPaise: 1_106_300, requestedPaise: c === "owes" ? 1_106_300 : 0,
+        availablePaise: c === "none" ? 1_106_300 : c === "covered" ? 1_088_390 : 0,
+      }),
+      ev({ eventId: "e2", eventTitle: "Open Mic Night", salesPaise: 946_900, commissionPaise: 20_000, earningsPaise: 926_900, availablePaise: 926_900, endsAt: iso("2026-12-23T23:00"), opensAt: iso("2026-12-26T23:00") }),
+      ev({ eventId: "e3", eventTitle: "Roast Battle", salesPaise: 4_391_200, earningsPaise: 4_391_200, paidOutPaise: 4_391_200, endsAt: iso("2026-11-14T23:00"), opensAt: iso("2026-11-17T23:00") }),
+    ],
+    payouts: c === "owes" ? [po({ status: "requested", amountPaise: 1_106_300, askedAt: iso("2026-12-23T09:00") })] : [],
+  });
+// "−₹179.10" → -17910.
+const paise = (v: string) => (v.startsWith("−") ? -1 : 1) * Math.round(Number(v.replace(/[^\d.]/g, "")) * 100);
+
+test("Take 20 statement: sales less the minus rows is the earnings, and earnings less paid out is Available, in all three", () => {
+  for (const c of ["none", "covered", "owes"] as const) {
+    const l = statement(take20(c));
+    const v = (label: string) => paise(l.find((x) => x.label === label)?.value ?? "₹0");
+    const minusRows = l.filter((x) => x.minus && x.label !== "Paid out").reduce((s, x) => s + paise(x.value), 0);
+    assert.equal(v("Ticket sales") + minusRows, v("Your earnings"), c);
+    assert.equal(v("Your earnings") + v("Paid out"), v("Available"), c);
+    // The split's parts (less what's owed) add up to Available too.
+    const s = split(take20(c));
+    assert.equal(s.parts.filter((p) => p.key !== "bank" && p.key !== "owe").reduce((t, p) => t + p.paise, 0) - s.owes, v("Available"), c);
+  }
+  const fee = (c: "none" | "covered" | "owes") => statement(take20(c)).find((x) => x.label === "Fee on cancel or date-change refunds");
+  assert.equal(fee("none"), undefined);
+  assert.deepEqual([fee("covered")!.value, fee("covered")!.note], ["−₹179.10", "Sunday Jam"]);
+  const labels = statement(take20("covered")).map((x) => x.label);
+  assert.equal(labels.indexOf("Fee on cancel or date-change refunds"), labels.indexOf("Refunded") + 1);
+  const avail = (c: "none" | "covered" | "owes") => statement(take20(c)).find((x) => x.label === "Available")!;
+  assert.deepEqual([avail("none").value, avail("none").note], ["₹20,332", "₹11,063 ready, ₹9,269 opens after each event"]);
+  assert.deepEqual([avail("covered").value, avail("covered").note], ["₹20,152.90", "₹10,883.90 ready, ₹9,269 opens after each event"]);
+  assert.deepEqual([avail("owes").value, avail("owes").note], ["₹20,152.90", "₹11,063 asked, ₹9,269 opens after each event, less ₹179.10 you owe"]);
+  // Three or more charged events are counted, not named.
+  const three = money({ events: [jam, { ...jam, eventId: "j2" }, { ...jam, eventId: "j3" }] });
+  assert.equal(statement(three).find((x) => x.label === "Fee on cancel or date-change refunds")!.note, "3 events");
+});
+
+test("Take 20 split: You owe Orbit is a part with the owe swatch, its amount below 0", () => {
+  assert.equal(split(take20("covered")).parts.some((p) => p.key === "owe"), false);
+  const s = split(take20("owes"));
+  assert.deepEqual(s.parts.at(-1), { key: "owe", paise: 17_910, amount: "−₹179.10", label: "You owe Orbit" });
+  assert.equal(s.label, "₹43,912 in your bank, ₹11,063 asked, on its way, ₹9,269 opens after each event, −₹179.10 you owe orbit");
+});
+
+test("Take 20 hero: owes, covered (its line and the confirm's from), and as before with no charge", () => {
+  const o = hero(take20("owes"), false, NOW);
+  assert.deepEqual(o, { amount: "−₹179.10", line: "You owe Orbit · comes off what opens Sat 26 Dec", owe: true, ask: null });
+  const nothingNext = money({ owesPaise: 17_910, events: [jam] });
+  assert.equal(hero(nothingNext, false, NOW).line, "You owe Orbit · comes off what you earn next");
+  const c = hero(take20("covered"), false, NOW);
+  assert.equal(c.amount, "₹10,883.90");
+  assert.equal(c.line, "Ready to ask, less ₹179.10 for Sunday Jam, to HDFC Bank ••4821");
+  assert.equal(c.ask!.from, "Late Night Laughs, Fri 18 Dec, less ₹179.10 for Sunday Jam. Orbit pays by bank transfer and sends you the UTR.");
+  assert.equal(c.owe, undefined);
+  // Two charged events: "for 2 events".
+  const two = take20("covered");
+  two.events.push({ ...jam, eventId: "j2", eventTitle: "Jam Two" });
+  assert.equal(hero(two, false, NOW).line, "Ready to ask, less ₹179.10 for 2 events, to HDFC Bank ••4821");
+  assert.equal(hero(take20("none"), false, NOW).line, "Ready to ask, to HDFC Bank ••4821");
+});
+
+test("Take 20 byEvent: the charged event first, the held part, less on the next to open", () => {
+  const rows = (c: "none" | "covered" | "owes") => byEvent(take20(c), NOW).map((r) => `${r.title} · ${r.earned} · ${r.state} · ${r.sw}`);
+  assert.deepEqual(rows("covered"), [
+    "Sunday Jam · −₹179.10 · Cancelled · Orbit’s fee · owe",
+    "Late Night Laughs · ₹11,063 · Ready, less ₹179.10 · ready",
+    "Open Mic Night · ₹9,269 · Opens Sat 26 Dec · later",
+    "Roast Battle · ₹43,912 · In your bank · bank",
+  ]);
+  assert.deepEqual(rows("owes").slice(0, 3), [
+    "Sunday Jam · −₹179.10 · Cancelled · Orbit’s fee · owe",
+    "Late Night Laughs · ₹11,063 · Asked today · asked",
+    "Open Mic Night · ₹9,269 · Opens Sat 26 Dec, less ₹179.10 · later",
+  ]);
+  // Cancelled by Orbit staff, and a date move's refunds on an event that wasn't cancelled.
+  const by = (o: Partial<HostEventMoney>) => byEvent(money({ events: [{ ...jam, ...o }] }), NOW)[0].state;
+  assert.equal(by({ cancelledAs: "orbit" }), "Cancelled by Orbit · Orbit’s fee");
+  assert.equal(by({ cancelledAs: null }), "Refunds after a date change · Orbit’s fee");
+  // A date move's charge on an event still above 0 is just its money, less the charge.
+  const moved = byEvent(money({ events: [ev({ chargePaise: 995, earningsPaise: 50_000, availablePaise: 50_000, opensAt: iso("2026-12-26T23:00") })] }), NOW);
+  assert.deepEqual(moved.map((r) => [r.earned, r.state]), [["₹500", "Opens Sat 26 Dec"]]);
+  assert.equal(statement(money({ events: [ev({ chargePaise: 995, earningsPaise: 50_000 })] })).find((x) => x.label === "Fee on cancel or date-change refunds")!.value, "−₹9.95");
+});
+
+test("Take 20 with an older API: no heldPaise or owesPaise is nothing held and nothing owed", () => {
+  const old = take20("none");
+  assert.equal("heldPaise" in old || "owesPaise" in old, false);
+  assert.equal(hero(old, false, NOW).line, "Ready to ask, to HDFC Bank ••4821");
+  assert.equal(split(old).parts.some((p) => p.key === "owe"), false);
+  // An event's own refunds after nothing was held still read as before.
+  const left = money({ events: [ev({ earningsPaise: 100, availablePaise: 0, opensAt: iso("2026-12-01T10:00") })] });
+  assert.equal(byEvent(left, NOW)[0].state, "Nothing to pay out");
+  assert.equal(statement(old).find((x) => x.label === "Available")!.note, "₹11,063 ready, ₹9,269 opens after each event");
+});

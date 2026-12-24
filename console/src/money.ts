@@ -16,6 +16,7 @@ const sum = <T>(xs: readonly T[], f: (x: T) => number) => xs.reduce((s, x) => s 
 // "Asked today" or "Asked Mon 7 Dec", India days.
 const asked = (at: string, now: number) => `Asked ${istDay(Date.parse(at)) === istDay(now) ? "today" : indiaDay(at)}`;
 const minus = (paise: number) => `−${rupees(paise)}`;
+const signed = (paise: number) => (paise < 0 ? minus(-paise) : rupees(paise));
 // "A", "A and B", "A, B and C".
 const and = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
@@ -49,19 +50,48 @@ export function blocks(m: HostMoney, ag: AgreementRead, host: string): Block[] {
   return out;
 }
 
+// ---------- Cancel and date-change charges (B50, EVENT17; Take 20) ----------
+// The API's numbers: an event's chargePaise is already off its earnings; heldPaise came off money ready now; owesPaise
+// is what that didn't cover, off what opens next. APIs before B50 send none of them: 0.
+const chargeOf = (e: HostEventMoney) => e.chargePaise ?? 0;
+// What came off money ready now is held "for" these: charged events below 0 (an event's own refunds after a payout
+// aren't owed, as booksOf has it).
+const owing = (m: HostMoney) => m.events.filter((e) => chargeOf(e) > 0 && e.earningsPaise - e.paidOutPaise - e.requestedPaise < 0);
+// "for Sunday Jam", "for 2 events".
+const forWhom = (m: HostMoney) => {
+  const o = owing(m);
+  return o.length === 1 ? ` for ${o[0].eventTitle}` : o.length > 1 ? ` for ${count(o.length)} events` : "";
+};
+// The soonest event still to open with money in it.
+const nextOpen = (m: HostMoney, now: number) =>
+  m.events
+    .filter((e) => e.availablePaise > 0 && e.opensAt && Date.parse(e.opensAt) > now)
+    .sort((a, b) => Date.parse(a.opensAt!) - Date.parse(b.opensAt!))[0];
+
 // ---------- The hero ----------
-export type Hero = { amount: string; line: string; ask: { amountPaise: number; title: string; from: string } | null };
+// `owe`: the amount is what the host owes Orbit, in the owe colour.
+export type Hero = { amount: string; line: string; owe?: true; ask: { amountPaise: number; title: string; from: string } | null };
 
 // `ask`: the confirm's words when Request payout can show (money ready, nothing blocking).
 export function hero(m: HostMoney, blocked: boolean, now: number): Hero {
   const ready = m.readyPaise ?? 0;
+  const owes = m.owesPaise ?? 0;
+  if (owes > 0) {
+    // Ready is 0 then: nothing to ask.
+    const n = nextOpen(m, now);
+    return { amount: minus(owes), line: `You owe Orbit · comes off what ${n ? `opens ${indiaDay(n.opensAt!)}` : "you earn next"}`, owe: true, ask: null };
+  }
   if (ready > 0) {
     const from = readyEvents(m, now);
-    const which =
-      from.length === 1 ? `All of ${from[0].eventTitle}${from[0].endsAt ? `, ${indiaDay(from[0].endsAt)}` : ""}.` : from.length > 1 ? `From ${count(from.length)} events.` : "";
+    const held = m.heldPaise ?? 0;
+    const less = held > 0 ? `less ${rupees(held)}${forWhom(m)}` : "";
+    const one = from.length === 1 ? `${from[0].eventTitle}${from[0].endsAt ? `, ${indiaDay(from[0].endsAt)}` : ""}` : "";
+    const which = one
+      ? less ? `${one}, ${less}.` : `All of ${one}.`
+      : from.length > 1 ? `From ${count(from.length)} events${less ? `, ${less}` : ""}.` : "";
     return {
       amount: rupees(ready),
-      line: `Ready to ask${m.account ? `,${to(m.account)}` : ""}`,
+      line: `Ready to ask${less ? `, ${less}` : ""}${m.account ? `,${to(m.account)}` : ""}`,
       ask:
         blocked || !m.account
           ? null
@@ -73,17 +103,16 @@ export function hero(m: HostMoney, blocked: boolean, now: number): Hero {
     const latest = open.reduce((a, b) => (Date.parse(b.askedAt) > Date.parse(a.askedAt) ? b : a));
     return { amount: rupees(sum(open, (p) => p.amountPaise)), line: `${asked(latest.askedAt, now)}, ${onItsWay(m.account)}`, ask: null };
   }
-  const next = m.events
-    .filter((e) => e.availablePaise > 0 && e.opensAt && Date.parse(e.opensAt) > now)
-    .map((e) => e.opensAt!)
-    .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+  const next = nextOpen(m, now)?.opensAt;
   return { amount: rupees(0), line: `Nothing to ask yet${next ? ` · next opens ${indiaDay(next)}` : ""}`, ask: null };
 }
 
 // ---------- Where your money is ----------
 // From the API's clamped per-event numbers: an event's availablePaise is never below 0, so a refund after its payout
-// isn't a debt here (that's B50's) and the parts always add up to what's available.
-export type Swatch = "bank" | "asked" | "ready" | "later";
+// isn't a debt here and the parts always add up to what's available. A charge the ready money didn't cover (B50) is:
+// "You owe Orbit", a part with no bar (it's not money the host has), and the other parts add up to Available plus it.
+// So Available = earnings − paid out whenever no event's own refunds came after its payout.
+export type Swatch = "bank" | "asked" | "ready" | "later" | "owe";
 export type Part = { key: Swatch; paise: number; amount: string; label: string };
 
 export function split(m: HostMoney) {
@@ -92,17 +121,19 @@ export function split(m: HostMoney) {
   const askedP = sum(m.events, (e) => e.requestedPaise);
   const ready = m.readyPaise ?? 0;
   const later = Math.max(0, sum(m.events, (e) => e.availablePaise) - ready);
+  const owes = m.owesPaise ?? 0;
   const parts: Part[] = (
     [
       ["bank", bank, "In your bank"],
       ["asked", askedP, "Asked, on its way"],
       ["ready", ready, "Ready to ask"],
       ["later", later, "Opens after each event"],
+      ["owe", owes, "You owe Orbit"],
     ] as const
   )
     .filter(([, paise]) => paise > 0)
-    .map(([key, paise, label]) => ({ key, paise, amount: rupees(paise), label }));
-  return { earnings: rupees(earnings), available: askedP + ready + later, parts, label: parts.map((p) => `${p.amount} ${p.label.toLowerCase()}`).join(", ") };
+    .map(([key, paise, label]) => ({ key, paise, amount: key === "owe" ? minus(paise) : rupees(paise), label }));
+  return { earnings: signed(earnings), available: askedP + ready + later - owes, owes, parts, label: parts.map((p) => `${p.amount} ${p.label.toLowerCase()}`).join(", ") };
 }
 
 // ---------- By event ----------
@@ -113,8 +144,11 @@ const latestOf = (ps: HostPayout[], at: (p: HostPayout) => string) =>
   ps.reduce<HostPayout | null>((a, b) => (!a || Date.parse(at(b)) > Date.parse(at(a)) ? b : a), null);
 
 export function byEvent(m: HostMoney, now: number): EventLine[] {
+  const owes = m.owesPaise ?? 0;
+  const next = owes > 0 ? nextOpen(m, now) : undefined;
+  const holds = (m.heldPaise ?? 0) > 0;
   const rows = m.events
-    .filter((e) => e.earningsPaise > 0 || e.paidOutPaise > 0 || e.requestedPaise > 0)
+    .filter((e) => e.earningsPaise > 0 || e.paidOutPaise > 0 || e.requestedPaise > 0 || chargeOf(e) > 0)
     .map((e: HostEventMoney) => {
       const mine = m.payouts.filter((p) => p.eventId === e.eventId);
       const opens = e.opensAt ? Date.parse(e.opensAt) : null;
@@ -122,18 +156,31 @@ export function byEvent(m: HostMoney, now: number): EventLine[] {
       let sw: Swatch | null = null;
       let rank = 4;
       let key = -(e.endsAt ? Date.parse(e.endsAt) : 0);
-      if (e.requestedPaise > 0) {
+      // What the hold took off this event's ready money (the API shows its availablePaise less it).
+      const held = holds && e.requestedPaise === 0 && opens !== null && opens <= now ? e.earningsPaise - e.paidOutPaise - e.availablePaise : 0;
+      if (chargeOf(e) > 0 && e.earningsPaise <= 0)
+        [state, sw, rank] = [
+          `${e.cancelledAs === "orbit" ? "Cancelled by Orbit" : e.cancelledAs === "host" ? "Cancelled" : "Refunds after a date change"} · Orbit’s fee`,
+          "owe",
+          -1,
+        ];
+      else if (e.requestedPaise > 0) {
         const p = latestOf(mine.filter((p) => p.status === "requested"), (p) => p.askedAt);
         [state, sw, rank] = [p ? asked(p.askedAt, now) : "Asked", "asked", 1];
-      } else if (e.availablePaise > 0 && (opens === null || opens <= now)) [state, sw, rank] = ["Ready to ask", "ready", 0];
-      else if (opens !== null && opens > now) [state, sw, rank, key] = [`Opens ${indiaDay(e.opensAt!)}`, "later", 2, opens];
+      } else if (held > 0) [state, sw, rank] = [`Ready, less ${rupees(held)}`, "ready", 0];
+      else if (e.availablePaise > 0 && (opens === null || opens <= now)) [state, sw, rank] = ["Ready to ask", "ready", 0];
+      else if (opens !== null && opens > now) {
+        // What's owed comes off the next to open: as much of it as that event has.
+        const less = e === next ? `, less ${rupees(Math.min(owes, e.availablePaise))}` : "";
+        [state, sw, rank, key] = [`Opens ${indiaDay(e.opensAt!)}${less}`, "later", 2, opens];
+      }
       else if (e.paidOutPaise > 0) {
         const p = latestOf(mine.filter((p) => p.status === "paid"), (p) => p.at);
         [state, sw, rank, key] = [p ? `In your bank, ${indiaDay(p.at)}` : "In your bank", "bank", 3, p ? -Date.parse(p.at) : key];
       }
       const end = e.endsAt;
       const whenWord = end ? (istDay(Date.parse(end)) === istDay(now) ? "Tonight" : indiaDay(end)) : "";
-      return { row: { id: e.eventId, title: e.eventTitle, when: whenWord, earned: rupees(e.earningsPaise), state, sw }, rank, key };
+      return { row: { id: e.eventId, title: e.eventTitle, when: whenWord, earned: signed(e.earningsPaise), state, sw }, rank, key };
     });
   return rows.sort((a, b) => a.rank - b.rank || a.key - b.key).map((r) => r.row);
 }
@@ -204,26 +251,35 @@ export function statement(m: HostMoney): Line[] {
   const paidOut = sum(e, (x) => x.paidOutPaise);
   const included = sum(e, (x) => x.includedPaise);
   const paid = m.payouts.filter((p) => p.status === "paid").length;
-  const { parts, available } = split(m);
+  const { parts, available, owes } = split(m);
   const part = (k: Swatch) => parts.find((p) => p.key === k)?.amount;
   const left = [
     part("asked") && `${part("asked")} asked`,
     part("ready") && `${part("ready")} ready`,
     part("later") && `${part("later")} opens after each event`,
+    owes > 0 && `less ${rupees(owes)} you owe`,
   ].filter(Boolean);
+  const charged = e.filter((x) => chargeOf(x) > 0);
   const lines: (Line | false)[] = [
     { label: "Ticket sales", value: rupees(sum(e, (x) => x.salesPaise)) },
     { label: "Commission", value: minus(sum(e, (x) => x.commissionPaise)), note: `You’re on ${planLabel(m.plan)}`, minus: true },
     (included > 0 || m.feeIncluded) && { label: "Buyer fee you included", value: minus(included), minus: true },
     { label: "Refunded", value: minus(sum(e, (x) => x.refundedPaise)), minus: true },
-    { label: "Your earnings", value: rupees(earnings), total: true },
+    // WEB19's event Overview row's label. Its note names the events, or counts 3 or more.
+    charged.length > 0 && {
+      label: "Fee on cancel or date-change refunds",
+      value: minus(sum(charged, chargeOf)),
+      note: charged.length > 2 ? `${count(charged.length)} events` : and(charged.map((x) => x.eventTitle)),
+      minus: true,
+    },
+    { label: "Your earnings", value: signed(earnings), total: true },
     {
       label: "Paid out",
       value: minus(paidOut),
       minus: true,
       ...(paid > 0 ? { note: `${count(paid)} payout${paid === 1 ? "" : "s"}${to(m.account)}` } : {}),
     },
-    { label: "Available", value: rupees(available), total: true, ...(left.length > 0 ? { note: left.join(", ") } : {}) },
+    { label: "Available", value: signed(available), total: true, ...(left.length > 0 ? { note: left.join(", ") } : {}) },
   ];
   return lines.filter((l): l is Line => !!l);
 }

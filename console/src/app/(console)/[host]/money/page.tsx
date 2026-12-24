@@ -70,7 +70,7 @@ async function load(host: string, owner: boolean) {
   return { m: money.data, stats: stats.data, ag, now: Date.now() };
 }
 
-const swClass: Record<Swatch, string> = { bank: styles.bank, asked: styles.asked, ready: styles.ready, later: styles.later };
+const swClass: Record<Swatch, string> = { bank: styles.bank, asked: styles.asked, ready: styles.ready, later: styles.later, owe: styles.owe };
 const Sw = ({ sw, bar }: { sw: Swatch | null; bar?: number }) =>
   sw ? (
     <span aria-hidden="true" className={`${bar === undefined ? styles.sw : styles.part} ${swClass[sw]}`} style={bar === undefined ? undefined : { flexGrow: bar }} />
@@ -128,9 +128,11 @@ async function Body({ host, name, owner }: { host: string; name: string; owner: 
             {where.parts.length > 0 && (
               <>
                 <div role="img" aria-label={where.label} className={styles.bar}>
-                  {where.parts.map((p) => (
-                    <Sw key={p.key} sw={p.key} bar={p.paise} />
-                  ))}
+                  {where.parts
+                    .filter((p) => p.key !== "owe")
+                    .map((p) => (
+                      <Sw key={p.key} sw={p.key} bar={p.paise} />
+                    ))}
                 </div>
                 <div className={styles.legend}>
                   {where.parts.map((p) => (
