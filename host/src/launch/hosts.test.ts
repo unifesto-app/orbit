@@ -74,3 +74,15 @@ test('two seats of the same role: the first in /me (the API lists the soonest fi
   const crews = { teams: [team('a', 'A', false, { soon: 'crew' }), team('b', 'B', false, { later: 'crew' })] };
   assert.deepEqual(landing(crews, 'crew', null), { pathname: '/scan', params: { hostId: 'a', eventId: 'soon' } });
 });
+
+test("the Crew app opens a Crew seat's door, never an Admin's or a lead's; no Crew seat is its own screen (null)", () => {
+  const adminAndCrew = { teams: [team('a', 'A', true), team('b', 'B', false, { e: 'crew' })] };
+  assert.deepEqual(landing(adminAndCrew, 'crew', null), { pathname: '/scan', params: { hostId: 'b', eventId: 'e' } });
+  assert.deepEqual(landing(adminAndCrew, 'launch', null), { pathname: '/events' });
+  assert.equal(landing({ teams: [team('a', 'A', true, { e: 'crew' })] }, 'crew', null), null); // an Admin's seat doesn't count
+  const leadThenCrew = { teams: [team('h', 'H', false, { soon: 'lead', later: 'crew' })] };
+  assert.deepEqual(landing(leadThenCrew, 'crew', null), { pathname: '/scan', params: { hostId: 'h', eventId: 'later' } });
+  assert.deepEqual(landing(leadThenCrew, 'launch', null), { pathname: '/event/[id]', params: { id: 'soon' } });
+  assert.equal(landing({ teams: [] }, 'crew', null), null);
+  assert.equal(landing({ teams: [team('h', 'H', false)] }, 'crew', null), null); // the seat ended: gone from /me
+});
