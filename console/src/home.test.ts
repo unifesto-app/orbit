@@ -13,7 +13,7 @@ const ev = (o: Partial<EventRow>): EventRow => ({
   id: "e1", slug: "e", status: "published", visibility: "public", title: "Open Mic Night", category: null,
   startsAt: iso("2026-12-23T20:00"), endsAt: iso("2026-12-23T23:00"), timezone: "Asia/Kolkata", area: null, city: null,
   online: false, sold: 31, checkedIn: 0, capacity: 40, refundsOpen: 0, soldDays: [],
-  picture: null, venue: null, publishedAt: null, updatedAt: iso("2026-12-20T10:00"), pricePaise: null, salesStartAt: null, salesEndAt: null, missing: [], ...o,
+  picture: null, venue: null, publishedAt: null, updatedAt: iso("2026-12-20T10:00"), pricePaise: null, salesStartAt: null, salesEndAt: null, missing: [], series: null, ...o,
 });
 
 const ask = (o: Partial<RefundAsk>): RefundAsk => ({

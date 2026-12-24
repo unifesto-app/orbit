@@ -13,7 +13,7 @@ const ev = (o: Partial<EventRow>): EventRow => ({
   startsAt: iso("2026-12-26T20:00"), endsAt: iso("2026-12-26T23:00"), timezone: "Asia/Kolkata", area: "Indiranagar", city: "Bengaluru",
   online: false, sold: 4, checkedIn: 0, capacity: 40, refundsOpen: 0, soldDays: [],
   picture: "/media/p.webp", venue: "Blue Door Café", publishedAt: iso("2026-12-10T10:00"), updatedAt: iso("2026-12-10T10:00"),
-  pricePaise: 29_900, salesStartAt: null, salesEndAt: null, missing: [], ...o,
+  pricePaise: 29_900, salesStartAt: null, salesEndAt: null, missing: [], series: null, ...o,
 });
 
 const line = (o: Partial<HostMoney["events"][number]>): HostMoney["events"][number] => ({

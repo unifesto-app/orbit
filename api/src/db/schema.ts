@@ -285,10 +285,16 @@ export const events = pgTable(
     details: jsonb("details").$type<EventDetails>().notNull().default({}),
     inRoom: boolean("in_room").notNull().default(false),
     minAge: integer("min_age").$type<18 | 21>(),
+    // EVENT16: the series the event is a date of, and which date (0 is the draft it came from). Null on a lone event.
+    seriesId: uuid("series_id").references((): AnyPgColumn => eventSeries.id),
+    seriesIndex: integer("series_index"),
     createdAt: at("created_at").notNull().defaultNow(),
     updatedAt: at("updated_at").notNull().defaultNow(),
   },
   (t) => [
+    // Also the series' index: series_id leads it.
+    unique("events_series_index").on(t.seriesId, t.seriesIndex),
+    check("events_series_both", sql`(${t.seriesId} is null) = (${t.seriesIndex} is null)`),
     check("events_ends_after_starts", sql`${t.endsAt} is null or ${t.startsAt} is null or ${t.endsAt} > ${t.startsAt}`),
     // The place is all or nothing; the point comes with a venue and sits inside India, as the contract's Place does.
     check("events_place_all_or_nothing", sql`(${t.venue} is null) = (${t.address} is null) and (${t.venue} is null) = (${t.area} is null) and (${t.venue} is null) = (${t.city} is null)`),
@@ -301,6 +307,36 @@ export const events = pgTable(
     index().on(t.hostId, t.startsAt), // a host's events
     index().on(t.status, t.startsAt), // discover lists
     index().on(t.status, t.endsAt), // "upcoming" is until the end
+  ],
+);
+
+// EVENT16 (plan F42 B14): a repeat, weekly or monthly, until a date or for 2 to 52 dates. A draft carries it; publish
+// makes its first dates (each its own event, events.series_id), and "Add dates" the next.
+export const eventSeries = pgTable(
+  "event_series",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    hostId: uuid("host_id")
+      .notNull()
+      .references(() => hosts.id),
+    every: text("every", { enum: ["week", "month"] }).notNull(),
+    until: at("until"),
+    count: integer("count"),
+    // Where "Add dates" puts date k: the rule's date k from `anchor` (date 0's start at publish), moved by shift_ms,
+    // length_ms long. An edit of the rest adds to both; a one-date edit leaves them.
+    anchor: at("anchor").notNull(),
+    shiftMs: bigint("shift_ms", { mode: "number" }).notNull().default(0),
+    lengthMs: bigint("length_ms", { mode: "number" }).notNull(),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: at("created_at").notNull().defaultNow(),
+    updatedAt: at("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("event_series_every", sql`${t.every} in ('week', 'month')`),
+    check("event_series_one_end", sql`(${t.until} is null) <> (${t.count} is null)`),
+    check("event_series_count", sql`${t.count} is null or ${t.count} between 2 and 52`),
   ],
 );
 

@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import type { Ticket } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
-import { bookings, events, hosts, payments, refunds, staffGrants, teamRoles } from "../db/schema.ts";
+import { bookings, events, hosts, payments, refunds, staffGrants, teamRoles, ticketTypes } from "../db/schema.ts";
 import { razorpay, type RzPayment, type RzRefund } from "../payments/razorpay.ts";
 
 // EVENT17: a moved date or place tells every holder, and a far move or a new place gives holders whose order came
@@ -413,4 +413,52 @@ test("API27: a cancel with the numbers the host saw goes; a sale or a refund sin
   await buy(b, old);
   assert.equal((await as(a)("POST", `/events/${old.id}/cancel`, { reason: "Rain" })).status, 200);
   assert.equal((await eventOf(old.id)).cancelChargePaise, 5000);
+});
+
+// ---------- EVENT16: cancel the rest of a series ----------
+
+test("cancel the rest: the preview and the cancel add up per date; a sale since answers 409 changed with nothing written; past dates stay", async () => {
+  const a = await join(), b = await join(), c = await join();
+  const d0 = await publish(a, { publish: false, startIn: DAY });
+  assert.equal((await as(a)("PUT", `/events/${d0.id}/repeat`, { every: "week", count: 4 })).status, 200);
+  assert.equal((await as(a)("POST", `/events/${d0.id}/publish`)).status, 200);
+  const rows = (await t.db.select().from(events).where(eq(events.seriesId, (await eventOf(d0.id)).seriesId!))).sort((x, y) => x.seriesIndex! - y.seriesIndex!);
+  assert.equal(rows.length, 4);
+  const date = async (i: number): Promise<E> => {
+    const [tier] = await t.db.select().from(ticketTypes).where(eq(ticketTypes.eventId, rows[i]!.id));
+    return { id: rows[i]!.id, hostId: d0.hostId, tier: tier!.id };
+  };
+  const [one, two, three] = [await date(1), await date(2), await date(3)];
+  await buy(b, await date(0));
+  const sold = [await buy(b, one), await buy(b, two), await buy(c, three)];
+  t.tick(DAY + 3 * HOUR); // date 0 is over
+
+  // From date 0: it has ended, so the rest isn't its to cancel; nor anyone's but an Admin.
+  assert.equal((await as(a)("GET", `/events/${d0.id}/rest`)).body.error, "ended");
+  assert.equal((await as(b)("GET", `/events/${one.id}/rest`)).status, 404);
+  const seen = (await as(a)("GET", `/events/${one.id}/rest`)).body;
+  assert.deepEqual(seen.dates.map((d: { id: string; tickets: number; backPaise: number; chargePaise: number }) => [d.id, d.tickets, d.backPaise, d.chargePaise]), [
+    [one.id, 1, 103000, 5000], [two.id, 1, 103000, 5000], [three.id, 1, 103000, 5000],
+  ]);
+  assert.deepEqual([seen.tickets, seen.backPaise, seen.chargePaise], [3, 309000, 15000]);
+
+  await buy(c, two); // a sale after the host looked
+  const no = await as(a)("POST", `/events/${one.id}/cancel-rest`, { reason: "Hall shut", backPaise: seen.backPaise, chargePaise: seen.chargePaise });
+  assert.deepEqual([no.status, no.body.error, no.body.backPaise, no.body.chargePaise], [409, "changed", 412000, 20000]);
+  for (const e of [one, two, three]) assert.equal((await eventOf(e.id)).status, "published");
+  assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, sold[0]!.p.id))).length, 0);
+
+  const ok = await as(a)("POST", `/events/${one.id}/cancel-rest`, { reason: "Hall shut", backPaise: 412000, chargePaise: 20000 });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.deepEqual(ok.body.map((e: { id: string; status: string }) => [e.id, e.status]), [[one.id, "cancelled"], [two.id, "cancelled"], [three.id, "cancelled"]]);
+  assert.deepEqual(
+    await Promise.all([one, two, three].map(async (e) => (await eventOf(e.id)).cancelChargePaise)),
+    [5000, 10000, 5000],
+  );
+  for (const s of sold) assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, s.p.id))).length, 1);
+  assert.equal((await t.db.select().from(bookings).where(eq(bookings.eventId, two.id))).every((x) => x.status === "cancelledByHost"), true);
+  const past = await eventOf(d0.id);
+  assert.deepEqual([past.status, past.cancelChargePaise], ["published", 0]); // past dates stay
+  // Again: nothing left to cancel from a cancelled date.
+  assert.equal((await as(a)("POST", `/events/${one.id}/cancel-rest`, { reason: "Hall shut" })).body.error, "notNow");
 });

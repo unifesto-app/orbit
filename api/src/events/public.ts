@@ -3,7 +3,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { type BigEvent, categoriesFor, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, type EventFees, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSlugs, hosts, hostSlugs, persons, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
+import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSeries, eventSlugs, hosts, hostSlugs, persons, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { fail, invalid } from "../http.ts";
 import { effectiveVisibility } from "./rules.ts";
@@ -34,7 +34,19 @@ const iso = (d: Date | null) => d?.toISOString() ?? "";
 // A host the public sees: public and live (as in hosts/routes.ts).
 const visible = and(eq(hosts.visibility, "public"), eq(hosts.status, "live"));
 // An event the lists show: published, public on a visible host, and not ended. One clock: until its end time (Discover D).
-export const listed = (now: Date) => and(eq(events.status, "published"), eq(events.visibility, "public"), visible, gt(events.endsAt, now));
+// Of a series (EVENT16), only its next such date, by (startsAt, id); each date's own link still opens it. With the
+// caller's own window on the dates (`starts`: starting in [from, to); else overlapping it), the next one in it: an
+// earlier date outside the window doesn't hide it. A sold-out or closed next date is still the one shown.
+export const listed = (now: Date, w?: { from: Date; to: Date; starts?: boolean }) =>
+  and(
+    eq(events.status, "published"), eq(events.visibility, "public"), visible, gt(events.endsAt, now),
+    sql`(${events.seriesId} is null or not exists (select 1 from events s where s.series_id = ${events.seriesId} and s.status = 'published'
+      and s.visibility = 'public' and s.ends_at > ${now.toISOString()}::timestamptz and (s.starts_at, s.id) < (${events.startsAt}, ${events.id})${
+        w ? (w.starts
+          ? sql` and s.starts_at >= ${w.from.toISOString()}::timestamptz and s.starts_at < ${w.to.toISOString()}::timestamptz`
+          : sql` and s.starts_at < ${w.to.toISOString()}::timestamptz and s.ends_at > ${w.from.toISOString()}::timestamptz`)
+        : sql``}))`,
+  );
 
 // An account that counts: not deleted, not suspended right now (a suspension with an end lapses by itself). `stamp`: ISO now.
 const counts = (stamp: string) => sql`(${users.deletedAt} is null and not (${users.suspendedAt} is not null and (${users.suspendedUntil} is null or ${users.suspendedUntil} > ${stamp}::timestamptz)))`;
@@ -62,9 +74,10 @@ const km = (d: unknown) => (d === null || d === undefined ? null : Math.round(Nu
 // The one builder behind all four reads: a card select with its host, then every event's tiers in one more query.
 export async function cards(db: Db, q: { where: SQL | undefined; order: SQL[]; limit?: number; at?: Point; full?: boolean }): Promise<EventCard[]> {
   const rows = await db
-    .select({ ...base, ...(q.full ? long : {}), ...hostColumns, dist: distance(q.at ?? null) })
+    .select({ ...base, ...(q.full ? long : {}), ...hostColumns, dist: distance(q.at ?? null), every: eventSeries.every })
     .from(events)
     .innerJoin(hosts, eq(hosts.id, events.hostId))
+    .leftJoin(eventSeries, eq(eventSeries.id, events.seriesId))
     .where(q.where)
     .orderBy(...q.order)
     .limit(q.limit ?? 2 ** 31 - 1);
@@ -85,6 +98,7 @@ export async function cards(db: Db, q: { where: SQL | undefined; order: SQL[]; l
       online: r.online, poster: r.poster, wide: r.wide, wideEdge: r.wideEdge, tone: r.wideTone ?? r.posterTone,
       pricePaise: mine.length ? Math.min(...mine.map((t) => t.pricePaise)) : null, tiers: mine, host,
       distanceKm: km(r.dist), inRoom: r.category === "meetups" && r.inRoom, // a stored switch shows on meetups only
+      series: r.every ? { every: r.every } : null,
       ...(q.full
         ? { about: r.about ?? null, agenda: r.agenda ?? [], faq: r.faq ?? [], terms: r.terms ?? [], vibes: r.vibes ?? [], details: detailsFor(r.category, r.details ?? {}), minAge: r.minAge ?? null }
         : {}),
@@ -195,7 +209,7 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
     const t = ticketTypes;
     const window = when && span(when as (typeof WHEN)[number]["id"], now());
     const where = and(
-      listed(at()),
+      listed(at(), window ? { from: new Date(window[0]), to: new Date(window[1]) } : undefined),
       ...needs,
       // [startsAt, endsAt) overlaps the window.
       window ? and(lt(events.startsAt, new Date(window[1])), gt(events.endsAt, new Date(window[0]))) : undefined,
@@ -251,19 +265,20 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
   // ponytail: sums every confirmed booking in the window per call; memo it or keep a counter if it shows in slow logs.
   app.get("/public/big", async (c) => {
     const today = span("today", now())[1] - DAY;
+    const big = { from: new Date(today + BIG_FROM * DAY), to: new Date(today + BIG_TO * DAY), starts: true };
     const taken = sql<number>`sum(${bookings.quantity})::int`;
     const top = await db
       .select({ id: events.id, taken })
       .from(events)
       .innerJoin(hosts, eq(hosts.id, events.hostId))
       .innerJoin(bookings, and(eq(bookings.eventId, events.id), eq(bookings.status, "confirmed")))
-      .where(and(listed(at()), gte(events.startsAt, new Date(today + BIG_FROM * DAY)), lt(events.startsAt, new Date(today + BIG_TO * DAY))))
+      .where(and(listed(at(), big), gte(events.startsAt, big.from), lt(events.startsAt, big.to)))
       .groupBy(events.id)
       .having(sql`sum(${bookings.quantity}) >= ${BIG_FLOOR}`)
       .orderBy(desc(taken), asc(events.startsAt), asc(events.id))
       .limit(BIG_SHOWN);
     // Listed again: one cancelled or hidden between the two reads drops out.
-    const found = top.length ? await cards(db, { where: and(listed(at()), inArray(events.id, top.map((r) => r.id))), order: [] }) : [];
+    const found = top.length ? await cards(db, { where: and(listed(at(), big), inArray(events.id, top.map((r) => r.id))), order: [] }) : [];
     c.header("cache-control", "public, max-age=60");
     return c.json({ events: top.flatMap((r): BigEvent[] => found.filter((e) => e.id === r.id).map((e) => ({ ...e, taken: r.taken }))) });
   });

@@ -823,7 +823,7 @@ export function eventSample(at: number, _q: Query = {}, p: Query = {}): StaffEve
       place: { ...PLACES[h.id]!, lat: null, lng: null, placeId: null }, online: false,
       about: `${e.title}, by ${h.name}. ${ABOUT[h.id]}`, agenda: [], faq: [{ q: "Is there parking?", a: "A little, on the street. Come early." }], terms: ["No refunds after the doors open."], vibes: [],
       details: DETAILS[e.category] ?? {}, inRoom: e.category === "meetups", minAge: e.category === "comedy" ? 18 : null,
-      poster: null, wide: null, wideEdge: null, tone: null, publishedAt: published, cancelledAt: null, cancelReason: null, saved: null, venueAsk: null,
+      poster: null, wide: null, wideEdge: null, tone: null, publishedAt: published, cancelledAt: null, cancelReason: null, saved: null, venueAsk: null, series: null,
       createdAt: ago(at, e.created), updatedAt: published ?? ago(at, e.created),
     },
     host: { id: h.id, name: h.name, slug: h.slug },

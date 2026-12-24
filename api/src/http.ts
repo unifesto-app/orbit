@@ -71,7 +71,7 @@ export const signedIn = (db: Db, secret: string, now: () => number) =>
   });
 
 // Postgres's error code, on the error or (through Drizzle) on its cause.
-const pgCode = (e: unknown) => {
+export const pgCode = (e: unknown) => {
   const err = e as { code?: string; cause?: { code?: string } };
   return err.code ?? err.cause?.code;
 };

@@ -207,7 +207,7 @@ export const KINDS = {
   eventTakenDown: host("must", "PIE", "launch", [], "event"),
   ownerChange: host("must", "PIE", "launch", [], "host"),
   seriesDateKept: host("normal", "PIE", "launch", [], "event"),
-  seriesDatesAdded: host("normal", "PIE", "launch", [], "event"),
+  seriesDatesAdded: host("normal", "PIE", "launch", ["eventId", "title", "hostName"], "event"), // to each act host's Admins (EVENT16)
   eventSummary: host("normal", "PIE", "launch", [], "event"),
   linkAsked: host("normal", "PIE"),
   linkAnswered: host("normal", "PIE"),
