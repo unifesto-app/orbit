@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { inboxPath, pushHref, readBody } from './notices.ts';
+import { inboxPath, opensOf, pushHref, readBody } from './notices.ts';
 
 test('a push opens the Event Request on Event Partner, else the Inbox', () => {
   assert.equal(pushHref('launch', { to: 'request' }), '/request');
@@ -18,6 +18,47 @@ test('a push opens the Event Request on Event Partner, else the Inbox', () => {
   assert.equal(pushHref('launch', { to: 'help' }), '/help'); // supportReply
   assert.equal(pushHref('station', '{"to":"help"}'), '/help');
   assert.equal(pushHref('crew', { to: 'help' }), '/inbox'); // crew has no Help
+});
+
+test('Event Partner opens the refund sheet, the event, Money and Host on one of its own hosts', () => {
+  const mine = ['h1', 'h2'];
+  assert.equal(pushHref('launch', { to: 'refund', host: 'h2', event: 'e1' }, mine), '/refund?host=h2&event=e1');
+  assert.equal(pushHref('launch', '{"to":"refund","host":"h1","event":"e1"}', mine), '/refund?host=h1&event=e1'); // Android: JSON text
+  assert.equal(pushHref('launch', { to: 'event', host: 'h1', event: 'e1' }, mine), '/event/e1');
+  assert.equal(pushHref('launch', { to: 'money', host: 'h2' }, mine), '/earnings?host=h2');
+  assert.equal(pushHref('launch', { to: 'host', host: 'h1' }, mine), '/team?host=h1');
+  assert.equal(pushHref('launch', { to: 'refund', host: 'a b', event: 'e/1' }, ['a b']), '/refund?host=a%20b&event=e%2F1');
+});
+
+test('a host the person no longer sits on, a missing id, or an unknown shape opens the Inbox', () => {
+  const mine = ['h1'];
+  for (const opens of [
+    { to: 'money', host: 'gone' }, // seat ended
+    { to: 'host', host: 'gone' },
+    { to: 'refund', host: 'gone', event: 'e1' },
+    { to: 'event', host: 'gone', event: 'e1' },
+    { to: 'event', event: 'e1' }, // no host: can't tell it's theirs
+    { to: 'refund', host: 'h1' }, // no event
+    { to: 'event', host: 'h1' },
+    { to: 'money' },
+    { to: 'payout', host: 'h1' },
+    { to: 'money', host: 1 },
+    [],
+    42,
+  ])
+    assert.equal(pushHref('launch', opens, mine), '/inbox');
+  assert.equal(pushHref('launch', { to: 'money', host: 'h1' }), '/inbox'); // no seats given
+});
+
+test('Play Partner and Crew route as before', () => {
+  const mine = ['h1'];
+  for (const to of ['refund', 'event', 'money', 'host']) {
+    assert.equal(pushHref('station', { to, host: 'h1', event: 'e1' }, mine), '/inbox');
+    assert.equal(pushHref('crew', { to, host: 'h1', event: 'e1' }, mine), '/inbox');
+  }
+  assert.equal(pushHref('station', { to: 'today', host: 'h1' }, mine), '/today?host=h1');
+  assert.equal(pushHref('crew', { to: 'today', host: 'h1' }, mine), '/inbox');
+  assert.deepEqual(opensOf('nope'), {});
 });
 
 test('the inbox calls name the app', () => {

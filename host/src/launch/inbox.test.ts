@@ -90,7 +90,13 @@ test('a row: the API’s words, who and what in the board’s words, the venue�
   assert.equal(m.read, false);
   assert.equal(pushHref('station', m.opens), `/today?host=${VENUE}`); // the row opens what it's about
   assert.equal(toMessage(row('o', 'payoutPaid', '2026-11-20T10:00:00')).picture, null); // from Orbit: the orb
-  assert.equal(toMessage(row('e', 'eventSummary', '2026-11-20T10:00:00', { picture: { event: { id: 'e1', title: 'T', poster: 'p' } } })).picture, null); // no event pictures yet: the orb
+  assert.deepEqual(toMessage(row('e', 'eventSummary', '2026-11-20T10:00:00', { picture: { event: { id: 'e1', title: 'T', poster: 'https://x/p.webp' } } })).picture, { poster: 'https://x/p.webp', title: 'T' }); // the event's poster
+  assert.equal(toMessage(row('e', 'eventSummary', '2026-11-20T10:00:00', { picture: { event: { id: 'e1', title: 'T', poster: '' } } as unknown as InboxRow['picture'] })).picture, null); // no poster: the orb
+  const logo = toMessage(row('h', 'teamAccepted', '2026-11-20T10:00:00', { picture: { host: { id: VENUE, name: 'Punchline', logo: 'https://x/l.webp' } } })).picture;
+  assert.ok(logo && 'host' in logo && logo.host.logo === 'https://x/l.webp' && logo.host.initials === 'P');
+  assert.equal(`${toMessage(row('r', 'refundRequested', '2026-11-20T10:00:00', { from: 'The Late Show' })).from} · ${kindWord('refundRequested')}`, 'The Late Show · Refund request');
+  assert.equal(kindWord('eventSummary'), 'After the event');
+  assert.equal(kindWord('bankChecked'), 'Bank account');
   assert.equal(kindWord('teamInvite'), 'Team invite');
 });
 

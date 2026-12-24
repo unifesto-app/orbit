@@ -107,8 +107,9 @@ test('a kept draft is read only for its account, its shape, and its round of cha
 test('step 2 says why Continue is off', () => {
   assert.equal(stepWhy(full, NOW), null);
   assert.equal(stepWhy({ ...full, size: '' }, NOW), null);
-  assert.match(stepWhy({ ...full, size: '0' }, NOW)!, /whole number, 1 or more/);
-  assert.match(stepWhy({ ...full, size: '8.5' }, NOW)!, /whole number/);
+  assert.equal(stepWhy({ ...full, size: '0' }, NOW), 'People expected is a number, like 150.');
+  assert.equal(stepWhy({ ...full, size: '8.5' }, NOW), 'People expected is a number, like 150.');
+  assert.equal(stepWhy({ ...full, size: 'lots' }, NOW), 'People expected is a number, like 150.');
   assert.match(stepWhy({ ...full, startsAt: '2026-11-26T11:30:00+05:30' }, NOW)!, /still ahead/);
   assert.equal(stepWhy({ ...full, title: '' }, NOW), null); // missing, not wrong: nothing to say
 });
@@ -179,4 +180,24 @@ test('the first setup: Save goes once nothing is missing, and the bubble says wh
   assert.equal(setupWhy({ ...f, phone: 'desk@kickoff.in' }), 'A desk phone number, please.'); // a phone, not an email
   assert.equal(setupOk({ ...f, phone: '' }), false);
   assert.deepEqual([0, 6, 12, 22, 24, 26].map(hourLabel), ['12 AM', '6 AM', '12 PM', '10 PM', '12 AM', '2 AM']);
+});
+
+// Event Partner's boards (HostRequest, FirstEvent, Send): Kind is needed on Your host; Where and People expected may stay
+// empty; Send carries both steps as typed, trimmed, with no size when none was typed.
+test('Event Partner: the three steps and what Send carries', () => {
+  const club = { ...emptyDraft('u1', 'Hyderabad'), name: 'Footlights', kind: 'college-club', about: ' Student theatre and comedy club. ' };
+  assert.equal(stepOk({ ...club, kind: null }, 1, NOW), false); // Kind picked from the list first
+  assert.equal(stepOk(club, 1, NOW), true);
+  const first = { ...club, title: 'Freshers Open Mic', category: 'comedy', startsAt: '2027-01-16T18:00:00+05:30', paid: false };
+  assert.equal(stepOk({ ...first, category: null }, 2, NOW), false);
+  assert.equal(stepOk(first, 2, NOW), true); // Where and People expected left empty
+  assert.equal(stepWhy(first, NOW), null);
+  assert.equal(canSkip(first), false); // a club brings its first event
+  assert.deepEqual(bodyOf({ ...first, venue: ' Main auditorium ', size: '150' }), {
+    host: { name: 'Footlights', kind: 'college-club', city: 'Hyderabad', about: 'Student theatre and comedy club.' },
+    event: { title: 'Freshers Open Mic', category: 'comedy', startsAt: '2027-01-16T18:00:00+05:30', venue: 'Main auditorium', paid: false, expectedSize: 150 },
+  });
+  assert.equal(bodyOf(first).event?.expectedSize, null);
+  assert.equal(bodyOf(first).event?.venue, null);
+  assert.equal(stepOk(first, 3, NOW), true);
 });

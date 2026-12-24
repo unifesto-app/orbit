@@ -10,7 +10,8 @@ const IST = 19_800_000; // +05:30, all year
 const DAY = 86_400_000;
 const KEEP_DAYS = 180; // the inbox shows the last 180 days (Notifications flow), counted to the moment, as the app's
 
-export type Picture = { host: { initials: string; bg: string; fg: string } } | null; // null: from Orbit
+// A host's or venue's mark (its logo when it has one), an event's 3:4 poster, or null: Orbit's orb.
+export type Picture = { host: { initials: string; bg: string; fg: string; logo: string | null } } | { poster: string; title: string } | null;
 
 // One message: who it's from and what it is ("Respawn Zone · New booking"), the API's words, when, and its picture.
 // `at` carries its offset (or Z); one without would read in the phone's own zone.
@@ -24,6 +25,10 @@ const WORD: Record<string, string> = {
   slotCancelled: 'Booking cancelled',
   payoutPaid: 'Payout',
   payoutCancelled: 'Payout',
+  refundRequested: 'Refund request',
+  eventSummary: 'After the event',
+  bankChecked: 'Bank account',
+  bankChanged: 'Bank account',
   teamAccepted: 'Team',
   teamRoleStarted: 'Team',
   teamRemoved: 'Team',
@@ -35,10 +40,12 @@ export const kindWord = (k: string) => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-// The API's picture: a host's or venue's square (its monogram until logos draw), else Orbit's orb. No host-app kind
-// carries an event yet, so an event's picture is the orb too.
+// The API's picture: an event's poster, a host's or venue's mark (its monogram, and its logo when it has one), else
+// Orbit's orb.
+const link = (v: unknown) => (typeof v === 'string' && v ? v : null);
 export const pictureOf = (p: InboxRow['picture']): Picture => {
-  if (p && 'host' in p && typeof p.host?.id === 'string') return { host: markOf({ id: p.host.id, name: p.host.name ?? '' }) };
+  if (p && 'event' in p && link(p.event?.poster)) return { poster: p.event.poster, title: typeof p.event.title === 'string' ? p.event.title : '' };
+  if (p && 'host' in p && typeof p.host?.id === 'string') return { host: { ...markOf({ id: p.host.id, name: p.host.name ?? '' }), logo: link(p.host.logo) } };
   return null;
 };
 // A row as the API sends it, drawn as it is: the Inbox filters nothing (who hears what is the API's, by role).
