@@ -25,10 +25,10 @@ const crew = team({ hostId: "j1", eventRoles: { e1: "crew" } });
 const nav = (t: Team | null) => navFor(t).map((i) => `${i.label} ${i.href}`);
 
 test("navFor: built pages only, a host's first page under its id", () => {
-  const full = ["Home /h1", "Events /h1/events", "Money /h1/money", "Host page /h1/page-settings", "Inbox /inbox"];
+  const full = ["Home /h1", "Events /h1/events", "Money /h1/money", "Team /h1/team", "Host page /h1/page-settings", "Inbox /inbox"];
   assert.deepEqual(nav(admin), full);
   assert.deepEqual(nav(team({ owner: true })), full);
-  assert.deepEqual(nav(venue), ["Today /v1", "Venue /v1/venue", "Host page /v1/page-settings", "Inbox /inbox"]);
+  assert.deepEqual(nav(venue), ["Today /v1", "Venue /v1/venue", "Team /v1/team", "Host page /v1/page-settings", "Inbox /inbox"]);
   assert.deepEqual(nav(desk), ["Today /v1", "Inbox /inbox"]);
   assert.deepEqual(nav(lead), ["Home /j1", "Inbox /inbox"]);
   assert.deepEqual(nav(team({ kind: "venue", eventRoles: { e1: "crew" } })), ["Home /h1", "Inbox /inbox"]);
@@ -39,7 +39,10 @@ test("navFor: built pages only, a host's first page under its id", () => {
 });
 
 test("isActive: Home only at its own address, Inbox under its own", () => {
-  const [home, events, money, page, inbox] = navFor(admin);
+  const [home, events, money, teamPage, page, inbox] = navFor(admin);
+  assert.equal(isActive(teamPage, "/h1/team"), true);
+  assert.equal(isActive(teamPage, "/h1/teams"), false);
+  assert.equal(isActive(events, "/h1/team"), false);
   assert.equal(isActive(page, "/h1/page-settings"), true);
   assert.equal(isActive(money, "/h1/page-settings"), false);
   assert.equal(isActive(events, "/h1/events"), true);
@@ -90,7 +93,7 @@ test("initials: first and last words", () => {
 });
 
 test("navFor: a venue's Admin gets Venue after Today; Desk stays Today and Inbox", () => {
-  assert.deepEqual(nav(team({ kind: "venue", owner: true })), ["Today /h1", "Venue /h1/venue", "Host page /h1/page-settings", "Inbox /inbox"]);
+  assert.deepEqual(nav(team({ kind: "venue", owner: true })), ["Today /h1", "Venue /h1/venue", "Team /h1/team", "Host page /h1/page-settings", "Inbox /inbox"]);
   assert.deepEqual(nav(desk), ["Today /v1", "Inbox /inbox"]);
   const [today, venuePage] = navFor(venue);
   assert.equal(isActive(today, "/v1/venue"), false);

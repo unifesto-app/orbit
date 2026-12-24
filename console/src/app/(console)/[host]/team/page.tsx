@@ -1,0 +1,116 @@
+import type { EventTeam, HostEvents } from "@orbit/contract";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { call, me } from "../../../../api";
+import { anyAdmin, eventAdmin } from "../../../../nav";
+import { adminRows, deskRows, eventTeams, type HostTeam, teamEvents, who } from "../../../../team";
+import ui from "../../../ui.module.css";
+import { withNow } from "../events/[id]/load";
+import { Figs } from "../figs";
+import home from "../home.module.css";
+import t from "../today.module.css";
+import { Add, People } from "./people";
+import styles from "./team.module.css";
+
+// A host's Team (WEB21 part A, docs/context/web21-console-team.md and its 25 Dec amendments; Team.dc.html,
+// VenueTeam.dc.html): its Admins, a venue's Desk, an event host's Event teams, and Who does what. Any Admin; anyone else
+// finds Page not found.
+export default function TeamPage({ params }: PageProps<"/[host]/team">) {
+  return (
+    <div className={ui.page}>
+      <Suspense fallback={null}>
+        <Gate params={params} />
+      </Suspense>
+    </div>
+  );
+}
+
+const Failed = () => (
+  <p role="alert" className={ui.secondary}>
+    This didn&apos;t load. Reload to try again.
+  </p>
+);
+
+async function Gate({ params }: Pick<PageProps<"/[host]/team">, "params">) {
+  const { host } = await params;
+  const m = await me();
+  const team = m.ok ? m.data.teams.find((x) => x.hostId === host) : undefined;
+  if (m.ok && !(team && anyAdmin(team))) notFound();
+  if (!m.ok || !team) {
+    return (
+      <>
+        <h1 className={ui.h1}>Team</h1>
+        <Failed />
+      </>
+    );
+  }
+  const venue = team.kind === "venue";
+  const eventHost = eventAdmin(team);
+  const {
+    got: [list, evs],
+    now,
+  } = await withNow(Promise.all([call<HostTeam>("GET", `/hosts/${host}/team`), eventHost ? call<HostEvents>("GET", `/hosts/${host}/events`) : null]));
+  const shown = evs?.ok ? teamEvents(evs.data.upcoming) : [];
+  const reads = await Promise.all(shown.map((e) => call<EventTeam>("GET", `/events/${encodeURIComponent(e.id)}/team`)));
+  const events = eventTeams(shown, reads);
+  const uid = m.data.id;
+
+  return (
+    <>
+      <Add host={host} h1="Team" pills={[venue ? { label: "Add someone", roles: ["admin", "desk"] } : { label: "Add an Admin", roles: ["admin"] }]} />
+      <div className={home.body}>
+        <div className={home.main}>
+          {list.ok ? (
+            <>
+              <People host={host} list="admin" title="Admins" rows={adminRows(list.data, uid, now)} />
+              {venue && <People host={host} list="desk" title="Desk" rows={deskRows(list.data, uid, now)} empty="Nobody on the Desk yet." />}
+            </>
+          ) : (
+            <Failed />
+          )}
+          {eventHost && (evs?.ok === false || events.length > 0) && (
+            <section aria-labelledby="team-events" className={styles.section}>
+              <h2 id="team-events" className={home.h2}>
+                Event teams
+              </h2>
+              {!evs?.ok && <Failed />}
+              {events.map((e) => {
+                const href = `/${host}/events/${e.id}/team`;
+                return (
+                  <div key={e.id} className={styles.event}>
+                    <span className={styles.text}>
+                      <Link href={href} className={styles.title}>
+                        <Figs text={e.title} />
+                      </Link>
+                      {e.when && (
+                        <span className={home.small}>
+                          <Figs text={e.when} />
+                        </span>
+                      )}
+                    </span>
+                    <span className={e.line === "No team yet" ? home.dim : undefined}>{e.line && <Figs text={e.line} />}</span>
+                    <Link href={href} aria-label={`${e.act}, ${e.title}`} className={`${home.btn} ${t.go}`}>
+                      {e.act}
+                    </Link>
+                  </div>
+                );
+              })}
+            </section>
+          )}
+        </div>
+        <aside aria-labelledby="team-who" className={styles.aside}>
+          <h2 id="team-who" className={home.h2}>
+            Who does what
+          </h2>
+          {who(team.kind).map((w) => (
+            <div key={w.role} className={styles.who}>
+              <span className={styles.name}>{w.role}</span>
+              <span className={home.small}>{w.can}</span>
+            </div>
+          ))}
+        </aside>
+      </div>
+    </>
+  );
+}

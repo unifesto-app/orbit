@@ -164,8 +164,8 @@ test("moneyRows add up to Earned, with a cancel charge and an included fee", () 
 const guest = (o: Partial<DoorGuest>): DoorGuest => ({ id: "g", name: "Meera Iyer", quantity: 1, admitted: 0, checkedInAt: null, ...o });
 const AT = iso("2026-12-11T20:35");
 
-test("TABS: Attendees and Door between Tickets and Messages", () => {
-  assert.deepEqual(TABS.map((t) => t.label), ["Overview", "Tickets", "Attendees", "Door", "Messages"]);
+test("TABS: Attendees and Door between Tickets and Messages, Team last", () => {
+  assert.deepEqual(TABS.map((t) => t.label), ["Overview", "Tickets", "Attendees", "Door", "Messages", "Team"]);
 });
 
 test("peopleRows: one seat, a part-admitted group, all in, no name", () => {

@@ -14,13 +14,14 @@ import { paiseFrom } from "./venue.ts";
 const DAY = 86_400_000;
 
 // ---------- The tabs ----------
-// In board order. WEB21 adds Team at the end: one entry and one folder.
+// In board order. Team (WEB21) is the host's Admins' only (the layout leaves it out for anyone else).
 export const TABS = [
   { slug: "", label: "Overview" },
   { slug: "tickets", label: "Tickets" },
   { slug: "attendees", label: "Attendees" },
   { slug: "door", label: "Door" },
   { slug: "messages", label: "Messages" },
+  { slug: "team", label: "Team" },
 ] as const;
 export type TabSlug = (typeof TABS)[number]["slug"];
 // Overview is the event's bare address.

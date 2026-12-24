@@ -82,7 +82,7 @@ async function Head({ params }: Pick<LayoutProps<"/[host]/events/[id]">, "params
           </Link>
         )}
       </header>
-      <Tabs tabs={TABS.map((x) => ({ label: x.label, href: tabHref(host, id, x.slug) }))} />
+      <Tabs tabs={TABS.filter((x) => admin || x.slug !== "team").map((x) => ({ label: x.label, href: tabHref(host, id, x.slug) }))} />
     </>
   );
 }

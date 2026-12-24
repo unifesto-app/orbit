@@ -1,0 +1,89 @@
+import type { EventTeam } from "@orbit/contract";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { call, me } from "../../../../../../api";
+import { eventAdmin } from "../../../../../../nav";
+import { eventAdmins, eventRows, eventShut, type HostTeam, hostNames } from "../../../../../../team";
+import ui from "../../../../../ui.module.css";
+import home from "../../../home.module.css";
+import { Add, People } from "../../../team/people";
+import teamStyles from "../../../team/team.module.css";
+import styles from "../event.module.css";
+import { eventOf, withNow } from "../load";
+
+// An event's Team tab (WEB21 part A; EventTeam.dc.html): who's on this event, Add Crew and Add Event lead, and the host's
+// Admins. Its host's Admins only in part A; anyone else finds Page not found (part B opens it to the lead).
+export default function EventTeamTab({ params }: PageProps<"/[host]/events/[id]/team">) {
+  return (
+    <Suspense fallback={null}>
+      <Body params={params} />
+    </Suspense>
+  );
+}
+
+const Failed = () => (
+  <p role="alert" className={ui.secondary}>
+    This didn&apos;t load. Reload to try again.
+  </p>
+);
+
+async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/team">, "params">) {
+  const { host, id } = await params;
+  const [r, m] = await Promise.all([eventOf(host, id), me()]);
+  const team = m.ok ? m.data.teams.find((x) => x.hostId === host) : undefined;
+  if (!r || (m.ok && !(team && eventAdmin(team)))) notFound();
+  if (!r.ok) return null; // the layout says so
+  if (!m.ok || !team) return <Failed />;
+  const uid = m.data.id;
+  const {
+    got: [on, admins],
+    now,
+  } = await withNow(Promise.all([call<EventTeam>("GET", `/events/${id}/team`), call<HostTeam>("GET", `/hosts/${host}/team`)]));
+  if (!on.ok && on.status === 404) notFound();
+  const shut = eventShut(r.data, now);
+  const names = admins.ok ? hostNames(admins.data) : new Map<string, string | null>();
+  const here = on.ok ? eventRows(on.data, uid, now, names) : null;
+
+  return (
+    <div className={styles.cols}>
+      <div className={styles.half}>
+        {shut ? (
+          <section className={teamStyles.section}>
+            <h2 className={home.h2}>On this event</h2>
+            <p className={home.dim}>{shut}</p>
+          </section>
+        ) : here ? (
+          <div>
+            <People host={host} event={id} list="event" title="On this event" rows={here.rows} empty="No team yet." />
+            <Add
+              host={host}
+              event={id}
+              pills={[{ label: "Add Crew", roles: ["crew"] }, ...(here.addLead ? [{ label: "Add Event lead", roles: ["lead" as const] }] : [])]}
+            />
+          </div>
+        ) : (
+          <section className={teamStyles.section}>
+            <h2 className={home.h2}>On this event</h2>
+            <Failed />
+          </section>
+        )}
+      </div>
+      <div className={styles.half}>
+        {admins.ok ? (
+          <div>
+            <People host={host} list="admin" title={`Admins of ${team.name}`} rows={eventAdmins(admins.data, uid)} />
+            <p className={`${home.small} ${teamStyles.note}`}>
+              Admins can do everything on every event. Change them on <Link href={`/${host}/team`}>Team</Link>.
+            </p>
+          </div>
+        ) : (
+          <section className={teamStyles.section}>
+            <h2 className={home.h2}>Admins of {team.name}</h2>
+            <Failed />
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

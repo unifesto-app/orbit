@@ -1,0 +1,179 @@
+/* Team (WEB21), from Team.dc.html, VenueTeam.dc.html and EventTeam.dc.html: open sections, --orbit-* only. The glass
+   pills, h2, small lines and the main/aside columns are Home's (home.module.css), the 44 pills and the As choices
+   Today's (today.module.css). */
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.section {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.aside {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.section > h2,
+.aside > h2 {
+  margin-bottom: 8px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.field {
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.label {
+  font-weight: 500;
+}
+
+.input {
+  height: 48px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border-radius: 24px;
+  border: 1px solid var(--orbit-glass-border);
+  background: var(--orbit-fill);
+  color: var(--orbit-text);
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+
+.input:focus {
+  border-color: var(--orbit-accent);
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.under {
+  margin-top: 16px;
+}
+
+/* ── A person: the circle, the name and line, the pills ── */
+.row {
+  min-height: 60px;
+  padding: 10px 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.av {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  border-radius: 20px;
+  border: 1px solid transparent;
+  background: var(--orbit-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.av[data-invite] {
+  background: none;
+  border: 1px dashed var(--orbit-text-2);
+}
+
+.text {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.acts {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.acts button[aria-disabled="true"] {
+  opacity: 0.64;
+  cursor: default;
+}
+
+/* ── Event teams: the event, its team, the pill ── */
+.event {
+  padding: 10px 0;
+  border-top: 1px solid var(--orbit-hairline);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.event a.title {
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--orbit-text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.event a.title:hover {
+  text-decoration: underline;
+}
+
+.who {
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.note {
+  margin-top: 12px;
+}
+
+.note a {
+  color: var(--orbit-text);
+}
+
+@media (max-width: 600px) {
+  .event {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .event > :last-child {
+    justify-self: start;
+  }
+}
