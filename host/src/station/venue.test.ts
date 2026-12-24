@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { type Claim, HOUR, type StationType } from './day.ts';
-import { type Authed, contactOk, countWhy, daysLeft, fieldWhy, fromStation, hoursOk, inTheWay, inviteBody, hourMath, kindBody, kindChanged, kindForm, kindFrom, type KindForm, kindRow, mostBooked, pinFrom, plural, notSetUp, repriced, slotsLine, putFor, readVenue, refusal, span, type StationRowish, teamFrom, toStation, venueApi, weekSpan } from './venue.ts';
+import { type Authed, cancelMath, clockWord, contactOk, cutoffRow, cutoffTill, cutoffWord, CUTOFFS, daysName, hourGroups, hoursChanged, hoursOthers, hoursWhy, weekWith, countWhy, daysLeft, fieldWhy, fromStation, hoursOk, inTheWay, inviteBody, hourMath, kindBody, kindChanged, kindForm, kindFrom, type KindForm, kindRow, mostBooked, pinFrom, plural, notSetUp, repriced, slotsLine, putFor, readVenue, refusal, span, type StationRowish, teamFrom, toStation, venueApi, weekSpan } from './venue.ts';
 
 const pc: StationType = { id: 'pc', name: 'Gaming PC', count: 12, unit: ['PC', 'PCs'], step: 30, whole: false, price: 16200, offPeak: { from: 11, to: 16, weekdays: true, price: 12000 }, coop: 35000, games: 'Valorant, CS2' };
 
@@ -197,7 +197,7 @@ test('the PUT is made on the fresh venue: each edit keeps the pin, place, cutoff
   assert.deepEqual(pick(putFor(fresh, (x) => ({ ...x, deskPhone: '+91 90000 22222' }))), kept);
   assert.deepEqual(pick(putFor(fresh, (x) => ({ ...x, week: x.week.map((w, i) => (i === 0 ? null : w)) }))), kept);
   assert.deepEqual(pick(putFor(fresh, (x) => ({ ...x, address: 'Ground floor', area: 'Kondapur' }))), kept); // the pin unmoved keeps its place
-  assert.deepEqual(putFor(fresh, (x) => ({ ...x, cutoff: 240 })).cutoffMinutes, 240);
+  assert.equal(putFor(fresh, (x) => ({ ...x, cutoff: 240 })).cutoffMinutes, 240); // a cut-off change reaches the PUT
   assert.deepEqual(pick(putFor(fresh, (x) => ({ ...x, logWalkIns: false }))), { ...kept, logsWalkIns: false });
   const moved = putFor(fresh, (x) => ({ ...x, pin: { lat: 17.45, lng: 78.35, placeId: x.pin?.placeId ?? null } }));
   assert.deepEqual([moved.lat, moved.placeId, moved.cutoffMinutes, moved.logsWalkIns], [17.45, null, 90, true]); // a moved pin drops its place
@@ -225,4 +225,65 @@ test('an edit leaves out what one is called; a new kind says its tile; Desk invi
   assert.ok('add' in add && add.add.unit === 'PC' && add.add.tile === 'sports');
   assert.deepEqual(inviteBody(' ravi@example.com ', 'Desk'), { to: 'ravi@example.com', role: 'desk' });
   assert.deepEqual(inviteBody('+91 90000 22010', 'Admin'), { to: '+91 90000 22010', role: 'admin' });
+});
+
+const W = (open: [number, number] | null, n = 7) => Array.from({ length: n }, () => open);
+
+test('Hours: days with the same hours group, Monday first, named as the board names them', () => {
+  const week: ([number, number] | null)[] = [[10, 27], [11, 26], [11, 26], [11, 26], [11, 26], [10, 27], [10, 27]]; // Sunday first
+  assert.deepEqual(hourGroups(week), [
+    { days: [1, 2, 3, 4], open: [11, 26] },
+    { days: [5, 6, 0], open: [10, 27] },
+  ]);
+  assert.deepEqual(hourGroups([null, [11, 26], null, [11, 26], null, null, null]).map((g) => g.days), [[1, 3], [2, 4, 5, 6, 0]]); // apart, still one row
+  assert.deepEqual([daysName([1, 2, 3, 4]), daysName([5, 6, 0]), daysName([2]), daysName([6, 0]), daysName([1, 3]), daysName([0, 1, 2, 3, 4, 5, 6]), daysName([])], [
+    'Mon to Thu', 'Fri to Sun', 'Tuesday', 'Sat, Sun', 'Mon, Wed', 'Every day', 'Hours',
+  ]);
+  assert.deepEqual([clockWord(11), clockWord(12), clockWord(24), clockWord(26), clockWord(26, false)], ['11 AM', '12 PM', '12 AM next day', '2 AM next day', '2 AM']);
+});
+
+test('Hours: Save only when a picked day changes, naming days that had other hours; it sends the whole week', () => {
+  const week: ([number, number] | null)[] = [[10, 27], [11, 26], [11, 26], [11, 26], [11, 26], [10, 27], [10, 27]];
+  assert.equal(hoursChanged(week, [1, 2], [11, 26]), false);
+  assert.equal(hoursChanged(week, [1, 2], [11, 25]), true);
+  assert.equal(hoursChanged(week, [1], null), true);
+  assert.equal(hoursOthers(week, [1, 2, 3]), null);
+  assert.equal(hoursOthers(week, [1, 5, 6]), 'Fri, Sat had other hours. Save gives them these too.');
+  const next = weekWith(week, [5, 6, 0], null);
+  assert.deepEqual(next, [null, [11, 26], [11, 26], [11, 26], [11, 26], null, null]);
+  const b = putFor(fresh, (x) => ({ ...x, week: weekWith(x.week, [1, 2], [12, 24]) }));
+  assert.equal(b.week.length, 7);
+  assert.deepEqual(b.week[1], [12, 24]);
+  assert.equal(b.cutoffMinutes, 90); // every PUT carries the venue's own cut-off (a missing one would be 120)
+});
+
+test('Hours: a close that strands tonight’s booking is named, and so is closing today', () => {
+  const at = (h: number, m = 0) => Date.UTC(2026, 11, 22, h - 5, m - 30); // Tue 22 Dec, h:m in India (h past 24 is Wednesday)
+  const day = at(0);
+  const now = at(18);
+  const b = (id: string, start: number, end: number): Claim => ({ id, type: 'pc', kind: 'booking', count: 1, start, end });
+  const claims = [b('a', at(23), at(25, 30)), b('c', at(14), at(16))]; // till 1:30 AM; one played already
+  assert.equal(hoursWhy(claims, day, [2], [11, 25], now), 'Tonight has a booking till 1:30 AM. Close at 2 AM or later.');
+  assert.equal(hoursWhy(claims, day, [2], [11, 26], now), null);
+  assert.equal(hoursWhy(claims, day, [2], null, now), 'Tonight has a booking till 1:30 AM. Keep Tuesday open.');
+  assert.equal(hoursWhy(claims, day, [1, 3], null, now), null); // today not picked
+  assert.equal(hoursWhy([b('e', at(18), at(20))], day, [2], [19, 26], now), 'Today has a booking at 6:00 PM. Open at 6 PM or earlier.');
+});
+
+test('the cut-off: its choices, the row, and the last time to cancel an 8 PM slot', () => {
+  assert.deepEqual(CUTOFFS.map(cutoffWord), ['1 hr', '2 hrs', '4 hrs', '12 hrs', '1 day']);
+  assert.deepEqual([cutoffRow(120), cutoffRow(90), cutoffRow(0)], ['Up to 2 hrs before', 'Up to 90 min before', 'Till it starts']);
+  assert.deepEqual(CUTOFFS.map((m) => cutoffTill(m)), ['Till 7 PM', 'Till 6 PM', 'Till 4 PM', 'Till 8 AM', 'Till 8 PM the day before']);
+  assert.equal(cutoffTill(0), 'Till 8 PM'); // till the start
+  assert.equal(cutoffTill(90), 'Till 6:30 PM');
+  assert.equal(cutoffTill(1260), 'Till 11 PM the day before'); // across midnight
+  assert.equal(cutoffTill(120, 60), 'Till 11 PM the day before'); // a 1 AM slot
+  assert.equal(cutoffTill(60, 60), 'Till 12 AM');
+});
+
+test('a slot cancelled in time: the price back, the buyer fee kept, as the API refunds it', () => {
+  assert.deepEqual(cancelMath(16200, '3+2', false), { back: '₹162', fee: '₹4.86' });
+  assert.deepEqual(cancelMath(16200, '5+0', false), { back: '₹162', fee: '₹8.10' });
+  // Fee inside the price: 16200 × 300 ÷ 10300 = 471.84, half up 472; they get the price less it.
+  assert.deepEqual(cancelMath(16200, '3+2', true), { back: '₹157.28', fee: '₹4.72' });
 });
