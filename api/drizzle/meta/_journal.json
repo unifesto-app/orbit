@@ -407,6 +407,13 @@
       "when": 1798103212049,
       "tag": "0058_cancel_charge",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798123170256,
+      "tag": "0059_event_moved",
+      "breakpoints": true
     }
   ]
 }

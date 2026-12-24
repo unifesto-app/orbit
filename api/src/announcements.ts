@@ -114,8 +114,9 @@ export function announcementsRoutes({ db, notify, secret, now = Date.now }: Deps
 
 // The minute tick: Tomorrow (20 to 24 hours before the start), Starting soon (within the hour before it) and Thanks
 // (after the end, 09:00 to 21:00 India time, up to a day on) to each published event's ticket holders, where the host
-// is live and left that switch on. Keyed by the event alone, so a second tick (or box), or a start moved inside the
-// window, sends nothing again; holders who already have the item are left out by the query. Quiet hours, caps and the
+// is live and left that switch on. Keyed by the event, so a second tick (or box), or a start nudged inside the window,
+// sends nothing again; Tomorrow and Starting soon also by its movedAt once it has one, so a far move or a new place
+// (EVENT17) gets them again for the new start. Holders who already have the item are left out by the query. Quiet hours, caps and the
 // person's switches are notify's.
 // ponytail: Tomorrow goes on the first tick inside 20 to 24 hours, so in practice at exactly 24 hours before; a
 // different moment needs only the window moved.
@@ -123,14 +124,14 @@ export function announcementsRoutes({ db, notify, secret, now = Date.now }: Deps
 export async function sendReminders({ db, notify, now }: { db: Db; notify: Notify; now: () => number }) {
   const t = now();
   const h = (t - istDay(t)) / HOUR;
-  const runs: { kind: NoticeKind; on: keyof AutoMessages; where: ReturnType<typeof and> }[] = [
-    { kind: "eventTomorrow", on: "tomorrow", where: and(gt(events.startsAt, new Date(t + 20 * HOUR)), lte(events.startsAt, new Date(t + 24 * HOUR))) },
-    { kind: "eventStartingSoon", on: "startingSoon", where: and(gt(events.startsAt, new Date(t)), lte(events.startsAt, new Date(t + HOUR))) },
+  const runs: { kind: NoticeKind; on: keyof AutoMessages; where: ReturnType<typeof and>; byMove?: true }[] = [
+    { kind: "eventTomorrow", on: "tomorrow", where: and(gt(events.startsAt, new Date(t + 20 * HOUR)), lte(events.startsAt, new Date(t + 24 * HOUR))), byMove: true },
+    { kind: "eventStartingSoon", on: "startingSoon", where: and(gt(events.startsAt, new Date(t)), lte(events.startsAt, new Date(t + HOUR))), byMove: true },
   ];
   if (h >= 9 && h < 21) runs.push({ kind: "thanksForComing", on: "thanks", where: and(lte(events.endsAt, new Date(t)), gt(events.endsAt, new Date(t - DAY))) });
   for (const r of runs) {
     const due = await db
-      .selectDistinct({ userId: bookings.userId, id: events.id, title: events.title, startsAt: events.startsAt, hostName: hosts.name })
+      .selectDistinct({ userId: bookings.userId, id: events.id, title: events.title, startsAt: events.startsAt, movedAt: events.movedAt, hostName: hosts.name })
       .from(events)
       .innerJoin(hosts, eq(hosts.id, events.hostId))
       .innerJoin(bookings, and(eq(bookings.eventId, events.id), eq(bookings.status, "confirmed")))
@@ -144,13 +145,13 @@ export async function sendReminders({ db, notify, now }: { db: Db; notify: Notif
             db
               .select({ one: sql`1` })
               .from(inboxItems)
-              .where(and(eq(inboxItems.userId, bookings.userId), sql`${inboxItems.dedupeKey} = ${r.kind} || ':' || ${bookings.userId} || ':' || ${events.id}`)),
+              .where(and(eq(inboxItems.userId, bookings.userId), sql`${inboxItems.dedupeKey} = ${r.kind} || ':' || ${bookings.userId} || ':' || ${events.id}${r.byMove ? sql` || coalesce(':' || (extract(epoch from ${events.movedAt}) * 1000)::bigint, '')` : sql``}`)),
           ),
         ),
       );
     for (const e of due) {
       const data = { eventId: e.id, title: e.title, hostName: e.hostName, startsAt: e.startsAt?.toISOString() };
-      await notify({ to: { userId: e.userId }, kind: r.kind, data, key: e.id });
+      await notify({ to: { userId: e.userId }, kind: r.kind, data, key: r.byMove && e.movedAt ? `${e.id}:${e.movedAt.getTime()}` : e.id });
     }
   }
 }

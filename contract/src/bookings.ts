@@ -39,7 +39,10 @@ export type Ticket = {
   event: EventCard;
   onlineLink: string | null;
   refundAsk: TicketRefundAsk | null; // the holder's ask for a refund on it, if they made one
+  changeRefund: { until: string; amountPaise: number } | null; // EVENT17: open after a move; POST /me/tickets/:id/change-refund
 };
+// POST /me/tickets/:id/change-refund (EVENT17): what comes back; the app reads the ticket again.
+export type ChangeRefunded = { amountPaise: number };
 // The holder's ask (POST /me/tickets/:id/refund-request answers it too): one per ticket. `amountPaise` is what comes back
 // if it's approved (the price, never the buyer fee); `answer` is the host's or Orbit's reason. Closed: the ticket went
 // another way before anyone answered (the event was cancelled, say), so the ask is moot.

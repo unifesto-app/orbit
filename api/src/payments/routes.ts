@@ -322,13 +322,20 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
     const userId = c.var.user.id;
     const openOf = async (q: Db | Tx, tierId: string) =>
       (await q.select().from(payments).where(and(eq(payments.userId, userId), eq(payments.ticketTypeId, tierId), eq(payments.status, "created"))))[0];
+    // The order's time (EVENT17's "ordered before the move") is read under seatCheck's lock on the event, which a move
+    // waits for: a move committed before it was seen by the check, one after it comes later than this.
+    let at = new Date(now());
     const checked = await mine(db, c, userId, async (tx) => {
       const ok = await seatCheck(tx, { userId, eventId: id, ticketTypeId: b.ticketTypeId, quantity: b.quantity, paid: true }, now());
       if ("error" in ok) return fail(c, ok.status, ok.error, ok.message, ok.extra);
+      at = new Date(now());
       const [h] = await tx.select({ plan: hosts.feePlan, included: hosts.feeIncluded }).from(hosts).where(eq(hosts.id, ok.e.hostId));
       const terms = feeTerms(ok.tier.pricePaise, b.quantity, h!.plan, h!.included);
       const open = await openOf(tx, ok.tier.id);
-      if (open && open.quantity === terms.quantity && open.amountPaise === terms.amountPaise && open.plan === terms.plan && open.feeIncluded === terms.feeIncluded)
+      // An order made before the event moved (EVENT17) was for the old date, and would carry its change refund: a new one.
+      const [ev] = await tx.select({ movedAt: events.movedAt }).from(events).where(eq(events.id, ok.e.id));
+      const fresh = !ev?.movedAt || (open && open.createdAt.getTime() >= ev.movedAt.getTime());
+      if (open && fresh && open.quantity === terms.quantity && open.amountPaise === terms.amountPaise && open.plan === terms.plan && open.feeIncluded === terms.feeIncluded)
         return { open };
       return { hostId: ok.e.hostId, tierId: ok.tier.id, terms, stale: open?.id };
     });
@@ -348,7 +355,6 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       console.error("[payments] order", (e as Error).message);
       return fail(c, 502, "paymentsDown", "Paying isn't working right now. Try again in a minute.");
     }
-    const at = new Date(now());
     try {
       const [row] = await db
         .insert(payments)

@@ -116,7 +116,7 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
       if (cur.status !== "published") return fail(c, 409, "notNow", `You can't unpublish an event that is ${cur.status}.`);
       const [booked] = await tx.select({ id: bookings.id }).from(bookings).where(eq(bookings.eventId, cur.id)).limit(1);
       if (booked) return fail(c, 409, "hasBookings", "People have booked this event, so it can't go back to draft. Cancel it instead.");
-      return { status: "draft" };
+      return { status: "draft", movedAt: null, movedFrom: null }; // nobody booked: a later publish starts afresh (EVENT17)
     });
   });
 
