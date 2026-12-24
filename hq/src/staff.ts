@@ -6,7 +6,7 @@
 import { type DocList, describePages, hasPage, type InviteState, type MyPapers, type Staff, type StaffGrant, type StaffInvite, type StaffPage, type StaffRole } from '@orbit/contract';
 
 import { reasonOk } from './lists.ts';
-import { fullDay, showPhone } from './people.ts';
+import { fullDay, monthYear, showPhone } from './people.ts';
 import type { Tone } from './status.ts';
 
 // ─── Who may ───
@@ -19,8 +19,6 @@ export const canWithdraw = (staff: Staff | null, self: string, i: StaffInvite) =
 export const canRetire = (staff: Staff | null, role: StaffRole) => canEditRoles(staff) && role.holders === 0;
 
 // ─── People ───
-const monthYear = (iso: string) => fullDay(iso).replace(/^\d+ /, '');
-
 export type GrantRow = { grant: StaffGrant; title: string; sub: string; tag?: { text: string; tone: Tone } };
 
 /** People: those waiting (to be confirmed, or starting later), then each role's people in the roles' order, a role
@@ -50,13 +48,23 @@ export function people(grants: StaffGrant[], roles: StaffRole[], staff: Staff | 
   return { waiting, byRole };
 }
 
-/** What a tap on a person's row offers: Confirm (and Cancel beside it) on a waiting grant, Take away on a started one. */
+/** What a tap on a person's row offers: Confirm (and Cancel access beside it) on a waiting grant, Take away on a
+ * started one; and who the reason reaches, as the API tells them (roles/routes.ts): a confirm everyone with Staff, an end
+ * the person too. Confirm and Cancel access share one reason. */
 export function grantActs(staff: Staff | null, self: string, g: StaffGrant) {
-  const end = canEnd(staff, self, g);
-  return { confirm: canConfirm(staff, self, g), end: end ? (g.status === 'active' ? 'Take away' : 'Cancel') : null };
+  const confirm = canConfirm(staff, self, g);
+  const end = canEnd(staff, self, g) ? (g.status === 'active' ? 'Take away' : 'Cancel access') : null;
+  const told = confirm
+    ? end
+      ? 'Reason · everyone with Staff sees this; they do too if you cancel'
+      : 'Reason · everyone with Staff sees this'
+    : 'Reason · they and everyone with Staff see this';
+  return { confirm, end, told };
 }
 
 // ─── Roles ───
+/** Who a role save's reason reaches: everyone with Staff, and an edit the role's holders too. */
+export const roleTold = (editing: boolean) => (editing ? 'Everyone with Staff and with this role sees this' : 'Everyone with Staff sees this');
 export const roleRow = (r: StaffRole) => ({ title: r.name, sub: describePages(r.permissions), side: `${r.holders} ${r.holders === 1 ? 'person' : 'people'}` });
 
 // ─── Invites ───
@@ -79,14 +87,13 @@ export function inviteRow(i: StaffInvite, self: string) {
   const open = i.state === 'invited' || i.state === 'accepted';
   return {
     title: i.user ? `${to} · ${i.user.name ?? 'No name yet'}` : to,
-    sub: [
-      i.roles.length ? i.roles.map((r) => r.name).join(', ') : 'None',
-      i.papers ? `${i.signed} of ${i.papers} signed` : 'No papers',
+    // Two lines, so the inviter and the expiry show: what it gives, then who sent it and until when.
+    sub: `${i.roles.length ? i.roles.map((r) => r.name).join(', ') : 'None'} · ${i.papers ? `${i.signed} of ${i.papers} signed` : 'No papers'}\n${[
       `by ${i.invitedBy.id === self ? 'You' : (i.invitedBy.name ?? 'Someone')}`,
       open ? `until ${fullDay(i.expiresAt)}` : null,
     ]
       .filter(Boolean)
-      .join(' · '),
+      .join(' · ')}`,
     tag: { text: INVITE_WORDS[i.state], tone: INVITE_TONES[i.state] ?? ('plain' as Tone) },
   };
 }
@@ -97,15 +104,48 @@ export const afterConfirm = (l: StaffLists, id: string, now: number): StaffLists
   ...l,
   grants: l.grants.map((g) => (g.id === id ? { ...g, status: 'active', startsAt: new Date(now).toISOString() } : g)),
 });
+// An end, as the API's DELETE with its dropAddsOf: once the person holds no started grant giving Staff, their adds
+// still waiting end with it. Each ended grant lowers its role's holders.
 export const afterEnd = (l: StaffLists, id: string): StaffLists => {
   const g = l.grants.find((x) => x.id === id);
+  if (!g) return l;
+  const left = l.grants.filter((x) => x.id !== id);
+  const keepsStaff = left.some((x) => x.userId === g.userId && x.status === 'active' && x.role.permissions.includes('staff'));
+  const ended = [g, ...(keepsStaff ? [] : left.filter((x) => x.addedBy === g.userId && x.status !== 'active'))];
+  const gone = new Set(ended.map((x) => x.id));
   return {
     ...l,
-    grants: l.grants.filter((x) => x.id !== id),
-    roles: l.roles.map((r) => (g && r.id === g.role.id ? { ...r, holders: Math.max(0, r.holders - 1) } : r)),
+    grants: l.grants.filter((x) => !gone.has(x.id)),
+    roles: l.roles.map((r) => {
+      const n = ended.filter((x) => x.role.id === r.id).length;
+      return n ? { ...r, holders: Math.max(0, r.holders - n) } : r;
+    }),
   };
 };
 export const afterWithdraw = (l: StaffLists, id: string): StaffLists => ({ ...l, invites: l.invites.map((i) => (i.id === id ? { ...i, state: 'withdrawn' } : i)) });
+
+/** A sent invite as GET /galaxy/staff/invites would list it, built from what the Invite screen held, so the Staff page
+ * shows it without reading its logged lists again. Open INVITE_DAYS (14) from now, as the API's expiresAt. */
+export const INVITE_DAYS = 14;
+export const newInvite = (
+  sent: { id: string; contact: string },
+  roles: { id: string; name: string }[],
+  papers: number,
+  me: { id: string; name: string | null },
+  now: number,
+): StaffInvite => ({
+  id: sent.id,
+  contact: sent.contact,
+  state: 'invited',
+  roles: [...roles].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)), // the API's order, by name
+  papers,
+  signed: 0,
+  invitedBy: { id: me.id, name: me.name },
+  invitedAt: new Date(now).toISOString(),
+  expiresAt: new Date(now + INVITE_DAYS * 86_400_000).toISOString(),
+  user: null,
+});
+export const afterInvite = (l: StaffLists, i: StaffInvite): StaffLists => ({ ...l, invites: [i, ...l.invites.filter((x) => x.id !== i.id)] });
 
 // ─── Invite ───
 /** The staff papers an invite can ask for: published, each its latest version. */
@@ -136,8 +176,15 @@ export function roleBody(f: { name: string; pages: readonly StaffPage[]; reason:
   if (!f.pages.length) return { error: 'Tick at least one page.' };
   return { body: { name: f.name.trim(), permissions: [...f.pages], reason: f.reason.trim() } };
 }
-export const roleReady = (f: { name: string; pages: readonly StaffPage[]; reason: string }) =>
-  !!f.name.trim() && f.name.trim().length <= ROLE_NAME_MAX && f.pages.length > 0 && reasonOk(f.reason);
+/** What Save still needs, said when it's tapped, or null when it can go. */
+export function roleMissing(f: { name: string; pages: readonly StaffPage[]; reason: string }) {
+  if (!f.name.trim()) return 'Give the role a name.';
+  if (f.name.trim().length > ROLE_NAME_MAX) return `Keep the name to ${ROLE_NAME_MAX} characters.`;
+  if (!f.pages.length) return 'Tick at least one page.';
+  if (!reasonOk(f.reason)) return 'Give a reason, 3 to 500 characters.';
+  return null;
+}
+export const roleReady = (f: { name: string; pages: readonly StaffPage[]; reason: string }) => roleMissing(f) === null;
 export const toggle = <T>(list: readonly T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
 
 // ─── My papers ───
@@ -153,11 +200,12 @@ export const paperPdf = (id: string) => `/me/papers/${encodeURIComponent(id)}/pd
 export const PAPER_FILE = 'paper.pdf';
 
 // ─── Saved elsewhere ───
-// The invite and role editors are their own screens: a save there tells the Staff page to read its lists again, as
-// Galaxy's page does after a write. Never on focus: only after a write this person made.
-const listeners = new Set<() => void>();
-export const onStaffSaved = (fn: () => void) => {
+// The invite and role editors are their own screens. A role saved there tells the Staff page (and an open Invite) to
+// read the roles again, as Galaxy's page does after a write; a sent invite hands its row over (newInvite), so the
+// logged staff and invite lists aren't read again. Never on focus: only after a write this person made.
+const listeners = new Set<(invite?: StaffInvite) => void>();
+export const onStaffSaved = (fn: (invite?: StaffInvite) => void) => {
   listeners.add(fn);
   return () => void listeners.delete(fn);
 };
-export const staffSaved = () => listeners.forEach((fn) => fn());
+export const staffSaved = (invite?: StaffInvite) => listeners.forEach((fn) => fn(invite));

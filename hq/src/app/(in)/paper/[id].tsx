@@ -59,6 +59,7 @@ export default function PaperScreen() {
       live.current = false;
     };
   }, []);
+  const [pdf, setPdf] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   // Another paper starts afresh, with its own code if one went. Set while rendering, as @orbit/mobile/load does for its key.
   const [shown, setShown] = useState(id);
   if (shown !== id) {
@@ -68,6 +69,7 @@ export default function PaperScreen() {
     setCode('');
     setSaid(null);
     setDone(false);
+    setPdf({ busy: false, error: null });
   }
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -75,7 +77,6 @@ export default function PaperScreen() {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [sent]);
-  const [pdf, setPdf] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const opening = useRef(false);
   const download = async () => {
     if (opening.current) return;

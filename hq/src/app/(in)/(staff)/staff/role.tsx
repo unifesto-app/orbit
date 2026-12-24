@@ -20,7 +20,7 @@ import { Page } from '../../../../page';
 import { isUuid } from '../../../../reports';
 import { api, useSession } from '../../../../session';
 import { ReasonSheet } from '../../../../sheet';
-import { canEditRoles, canRetire, ROLE_NAME_MAX, roleBody, roleReady, staffSaved, toggle } from '../../../../staff';
+import { canEditRoles, canRetire, ROLE_NAME_MAX, roleBody, roleMissing, roleTold, staffSaved, toggle } from '../../../../staff';
 import { Empty, Failed, Loading, NoAccess } from '../../../../states';
 
 const back = () => (router.canGoBack() ? router.back() : router.replace('/staff'));
@@ -86,7 +86,9 @@ function Editor({ role }: { role?: StaffRole }) {
   const path = role ? `/galaxy/staff/roles/${encodeURIComponent(role.id)}` : '/galaxy/staff/roles';
   const form = { name, pages, reason };
 
+  const missing = roleMissing(form);
   const save = async () => {
+    if (missing) return setError({ error: 'invalid', message: missing });
     const b = roleBody(form);
     if (!b.body) return setError({ error: 'invalid', message: b.error });
     if (flying.current) return;
@@ -103,6 +105,7 @@ function Editor({ role }: { role?: StaffRole }) {
   const retire = async (why: string): Promise<ApiError | null> => {
     const r = await api.authed('PATCH', path, { retire: true, reason: why });
     if (!r.ok) return r.error;
+    setRetiring(false);
     staffSaved();
     back();
     return null;
@@ -111,7 +114,7 @@ function Editor({ role }: { role?: StaffRole }) {
   return (
     <KeyboardAvoidingView style={ui.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + space.big, paddingBottom: insets.bottom + layout.block }} keyboardShouldPersistTaps="handled">
-        <Header title={role?.name ?? 'New role'} onBack={back} backDisabled={busy} right={<Pill label="Save" onPress={!busy && roleReady(form) ? () => void save() : undefined} />} />
+        <Header title={role?.name ?? 'New role'} onBack={back} backDisabled={busy} right={<Pill label="Save" muted={!!missing} onPress={busy ? undefined : () => void save()} />} />
         {error && (
           <Text style={s.error} accessibilityRole="alert">
             {error.message}
@@ -132,7 +135,7 @@ function Editor({ role }: { role?: StaffRole }) {
           ))}
           <Section title="Reason" />
           <Stack>
-            <TextArea value={reason} onChangeText={setReason} placeholder="Kept in the history" maxLength={REASON_MAX} editable={!busy} />
+            <TextArea value={reason} onChangeText={setReason} placeholder={roleTold(!!role)} maxLength={REASON_MAX} editable={!busy} />
           </Stack>
         </View>
         {role && canRetire(staff, role) && (

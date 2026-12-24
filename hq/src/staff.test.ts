@@ -6,6 +6,7 @@ import type { Staff, StaffGrant, StaffInvite, StaffRole } from '@orbit/contract'
 import {
   afterConfirm,
   afterEnd,
+  afterInvite,
   afterWithdraw,
   canConfirm,
   canEditRoles,
@@ -17,10 +18,13 @@ import {
   inviteReady,
   inviteRow,
   myPapers,
+  newInvite,
   paperPdf,
   people,
   roleBody,
+  roleMissing,
   roleReady,
+  roleTold,
   staffPapers,
   toggle,
 } from './staff.ts';
@@ -75,9 +79,15 @@ test('Confirm: a second holder of Staff, never the one who added it nor its pers
   // Cancel or Take away: anyone with Staff but its person (endRule).
   assert.equal(canEnd(holder, ME, grant({ addedBy: ME })), true);
   assert.equal(canEnd(holder, ME, grant({ userId: ME })), false);
-  assert.deepEqual(grantActs(holder, ME, grant({ addedBy: ME })), { confirm: false, end: 'Cancel' });
-  assert.deepEqual(grantActs(holder, ME, grant({ status: 'active', startsAt: '2026-01-01T00:00:00Z' })), { confirm: false, end: 'Take away' });
-  assert.deepEqual(grantActs(holder, ME, grant({ userId: ME })), { confirm: false, end: null });
+  const they = 'Reason · they and everyone with Staff see this';
+  assert.deepEqual(grantActs(holder, ME, grant({ addedBy: ME })), { confirm: false, end: 'Cancel access', told: they });
+  assert.deepEqual(grantActs(holder, ME, grant({ status: 'active', startsAt: '2026-01-01T00:00:00Z' })), { confirm: false, end: 'Take away', told: they });
+  assert.deepEqual(grantActs(holder, ME, grant({ userId: ME })), { confirm: false, end: null, told: they });
+  assert.deepEqual(grantActs(holder, ME, grant()), { confirm: true, end: 'Cancel access', told: 'Reason · everyone with Staff sees this; they do too if you cancel' });
+  // The owner confirms another holder's add, as anyone with Staff who neither added it nor is its person.
+  assert.deepEqual(grantActs(staff([], true), ME, grant({ addedBy: 'u2' })), grantActs(holder, ME, grant()));
+  assert.equal(roleTold(false), 'Everyone with Staff sees this');
+  assert.equal(roleTold(true), 'Everyone with Staff and with this role sees this');
 });
 
 test('Withdraw: an open invite, not the one to you (withdrawRule)', () => {
@@ -114,10 +124,10 @@ test('People: waiting first with Confirm where it’s yours to give, then each r
 });
 
 test('an invite row in Galaxy’s words, its expiry only while open', () => {
-  assert.deepEqual(inviteRow(invite(), ME), { title: '+91 98765 43210', sub: 'Support · 1 of 2 signed · by Karthik M. · until 3 Jan 2027', tag: { text: 'Invited', tone: 'act' } });
+  assert.deepEqual(inviteRow(invite(), ME), { title: '+91 98765 43210', sub: 'Support · 1 of 2 signed\nby Karthik M. · until 3 Jan 2027', tag: { text: 'Invited', tone: 'act' } });
   assert.deepEqual(inviteRow(invite({ contact: 'k•••@x.in', state: 'lapsed', roles: [], papers: 0, invitedBy: { id: ME, name: 'Me' }, user: { id: 'u', name: null } }), ME), {
     title: 'k•••@x.in · No name yet',
-    sub: 'None · No papers · by You',
+    sub: 'None · No papers\nby You',
     tag: { text: 'Lapsed', tone: 'plain' },
   });
 });
@@ -131,6 +141,49 @@ test('a write changes the lists in place', () => {
   assert.deepEqual(e.grants.map((g) => g.id), ['g2']);
   assert.equal(e.roles[0]!.holders, 1);
   assert.equal(afterWithdraw(l, 'i1').invites[0]!.state, 'withdrawn');
+  assert.equal(afterEnd(l, 'nope'), l); // not there: nothing changes
+});
+
+test('an end drops the person’s waiting adds once nothing they hold gives Staff, as the API’s dropAddsOf', () => {
+  const staffRole = { id: 'rs', name: 'Staff', permissions: ['staff' as const] };
+  const l = {
+    grants: [
+      grant({ id: 'theirs', userId: 'u2', role: staffRole, status: 'active', startsAt: '2026-01-01T00:00:00Z', addedBy: 'x' }),
+      grant({ id: 'add1', userId: 'u5', addedBy: 'u2' }), // waiting for a confirm
+      grant({ id: 'add2', userId: 'u6', addedBy: 'u2', status: 'startsLater', startsAt: '2027-01-01T00:00:00Z' }),
+      grant({ id: 'done', userId: 'u7', addedBy: 'u2', status: 'active', startsAt: '2026-02-01T00:00:00Z' }), // started: stays
+    ],
+    roles: [role('rs', 'Staff', 1), role('r1', 'Support', 3)],
+    invites: [],
+  };
+  const e = afterEnd(l, 'theirs');
+  assert.deepEqual(e.grants.map((g) => g.id), ['done']);
+  assert.deepEqual(e.roles.map((r) => r.holders), [0, 1]);
+  // Another started grant giving Staff keeps their adds.
+  const kept = afterEnd({ ...l, grants: [...l.grants, grant({ id: 'more', userId: 'u2', role: { ...staffRole, id: 'rs2' }, status: 'active', startsAt: '2026-01-01T00:00:00Z' })] }, 'theirs');
+  assert.deepEqual(kept.grants.map((g) => g.id), ['add1', 'add2', 'done', 'more']);
+  // A waiting grant giving Staff doesn't count.
+  const waits = afterEnd({ ...l, grants: [...l.grants, grant({ id: 'w', userId: 'u2', role: { ...staffRole, id: 'rs2' }, addedBy: 'y' })] }, 'theirs');
+  assert.deepEqual(waits.grants.map((g) => g.id), ['done', 'w']);
+});
+
+test('a sent invite’s row, as the API would list it', () => {
+  const NOW = Date.parse('2026-12-23T10:00:00Z');
+  const i = newInvite({ id: 'n1', contact: '+919876543210' }, [{ id: 'b', name: 'Support' }, { id: 'a', name: 'Money' }], 2, { id: ME, name: 'Me' }, NOW);
+  assert.deepEqual(i, {
+    id: 'n1',
+    contact: '+919876543210',
+    state: 'invited',
+    roles: [{ id: 'a', name: 'Money' }, { id: 'b', name: 'Support' }],
+    papers: 2,
+    signed: 0,
+    invitedBy: { id: ME, name: 'Me' },
+    invitedAt: '2026-12-23T10:00:00.000Z',
+    expiresAt: '2027-01-06T10:00:00.000Z',
+    user: null,
+  });
+  const l = afterInvite({ grants: [], roles: [], invites: [invite()] }, i);
+  assert.deepEqual(l.invites.map((x) => x.id), ['n1', 'i1']);
 });
 
 test('the invite’s body and refusals as Galaxy’s inviteStaff', () => {
@@ -164,6 +217,9 @@ test('a role’s body as Galaxy’s saveRole; Save stays off without a name, a p
   assert.equal(roleReady({ name: ' ', pages: ['support'], reason: 'abc' }), false);
   assert.equal(roleReady({ name: 'x'.repeat(61), pages: ['support'], reason: 'abc' }), false);
   assert.equal(roleReady({ name: 'S', pages: [], reason: 'abc' }), false);
+  assert.equal(roleMissing({ name: '', pages: [], reason: '' }), 'Give the role a name.');
+  assert.equal(roleMissing({ name: 'S', pages: [], reason: '' }), 'Tick at least one page.');
+  assert.equal(roleMissing({ name: 'S', pages: ['support'], reason: 'ab' }), 'Give a reason, 3 to 500 characters.');
   assert.deepEqual(toggle(['a', 'b'], 'a'), ['b']);
   assert.deepEqual(toggle(['a'], 'b'), ['a', 'b']);
 });
