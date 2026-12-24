@@ -31,16 +31,17 @@ export async function restOf(tx: Tx, e: Pick<Event, "id" | "hostId">, now: numbe
   await tx.select({ id: hosts.id }).from(hosts).where(eq(hosts.id, e.hostId)).for("share");
   const [cur] = await tx.select().from(events).where(eq(events.id, e.id)).for("update");
   if (!cur) return [];
-  const later = cur.seriesId && cur.startsAt
-    ? and(eq(events.seriesId, cur.seriesId), sql`(${events.startsAt}, ${events.id}) >= (${cur.startsAt.toISOString()}::timestamptz, ${cur.id}::uuid)`)
-    : eq(events.id, cur.id);
-  return tx
-    .select()
-    .from(events)
-    .where(and(later, ne(events.status, "cancelled"), or(isNull(events.endsAt), gt(events.endsAt, new Date(now)))))
-    .orderBy(asc(events.startsAt), asc(events.id))
-    .for("update");
+  return tx.select().from(events).where(restWhere(cur, now)).orderBy(asc(events.startsAt), asc(events.id)).for("update");
 }
+// restOf's dates as a condition, for a read that takes no locks (Cancel the rest's preview).
+export const restWhere = (cur: Pick<Event, "id" | "seriesId" | "startsAt">, now: number) =>
+  and(
+    cur.seriesId && cur.startsAt
+      ? and(eq(events.seriesId, cur.seriesId), sql`(${events.startsAt}, ${events.id}) >= (${cur.startsAt.toISOString()}::timestamptz, ${cur.id}::uuid)`)
+      : eq(events.id, cur.id),
+    ne(events.status, "cancelled"),
+    or(isNull(events.endsAt), gt(events.endsAt, new Date(now))),
+  );
 
 // The page a copy takes from `src`: everything but the dates, pictures and status. `shift` moves the agenda's instants
 // with a series date; a plain copy (null) keeps them.

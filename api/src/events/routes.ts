@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
-  AskVenue, CancelEvent, datesOf, EditEvent, EditRest, EditTicketType, type EventRow, type HostEvents, NewEvent, NewTicketType, PHOTO_MAX_BYTES, type PosterSaved, type PublishMissing,
+  AskVenue, CancelEvent, datesOf, EditEvent, EditRest, EditTicketType, type EventRow, type HostEvents, NewEvent, NewTicketType, PHOTO_MAX_BYTES, type PosterSaved, type PublishMissing, type RestPreview,
   Repeat, type Series, SetEventActs, type TeamEvent, type TicketType, type VenueAsk, type WideSaved,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
@@ -23,7 +23,7 @@ import { savedCount } from "../saves.ts";
 import { HOUR } from "../slots/rules.ts";
 import { ASKS_PER_HOUR, askOut, asksOf, endAsk, fullOf, type LatestAsk, latestAsk, LIVE, takenLine, tellAdmins, unitsOn } from "../slots/asks.ts";
 import { slugFor } from "../slugs.ts";
-import { addDates, copyInto, copyPictures, morePlan, pageOf, pictureColumns, publishPlan, restOf, samePlan, seriesOf, seriesOne, Stale, toSeries } from "./series.ts";
+import { addDates, copyInto, copyPictures, morePlan, pageOf, pictureColumns, publishPlan, restOf, restWhere, samePlan, seriesOf, seriesOne, Stale, toSeries } from "./series.ts";
 import { CHANGE_REFUND_FOR, changeOf, editRule, effectiveVisibility, kindColumns, placeColumns, stageOf, timesRule, visibilityRule } from "./rules.ts";
 
 // Events a host's team makes and edits: drafts, the host's list, and the team's read (Orbit flows: Hosts and Discover).
@@ -161,10 +161,7 @@ export async function cancelling(
     .where(and(eq(bookings.eventId, cur.id), eq(bookings.status, "confirmed")))
     .returning({ userId: bookings.userId });
   const paid = await tx.select().from(payments).where(and(eq(payments.eventId, cur.id), eq(payments.status, "paid"))).for("update");
-  const asked = await refundsOf(tx, paid.map((p) => p.id));
-  const charge = cancelCharge(paid, asked);
-  // What refundPaid sends next: each paid sale less what's been asked back on it, as the stats preview adds it up.
-  const backPaise = paid.reduce((n, p) => n + Math.max(0, p.amountPaise - (asked.get(p.id)?.n ?? 0)), 0);
+  const { backPaise, chargePaise: charge } = cancelMoney(paid, await refundsOf(tx, paid.map((p) => p.id)));
   if (differs(saw, backPaise, charge)) throw new SawOther(backPaise, charge);
   const back = await refundPaid(tx, eq(payments.eventId, cur.id), "The event was cancelled", at);
   return {
@@ -174,6 +171,15 @@ export async function cancelling(
     back, holders: [...new Set(gone.map((g) => g.userId))],
   };
 }
+// What a cancel sends back on these paid payments (refundPaid: each less what's been asked back on it, `asked` being
+// refundsOf over them) and what it charges the host (B50), as GET /events/:id/stats paid adds them up.
+export const cancelMoney = (paid: (typeof payments.$inferSelect)[], asked: Awaited<ReturnType<typeof refundsOf>>) => ({
+  backPaise: paid.reduce((n, p) => n + Math.max(0, p.amountPaise - (asked.get(p.id)?.n ?? 0)), 0),
+  chargePaise: cancelCharge(paid, asked),
+});
+// Cancel the rest from this date: refused, as a cancel of it alone is, unless it is published and first of the rest.
+const restRefused = (c: Context, dates: Event[], cur: Event) =>
+  dates[0]?.id === cur.id && cur.status === "published" ? null : cancelRefused(c, cur.status === "published" ? "ended" : "notNow", cur.status);
 type Saw = { backPaise?: number; chargePaise?: number };
 const differs = (saw: Saw, backPaise: number, chargePaise: number) =>
   (saw.backPaise !== undefined && saw.backPaise !== backPaise) || (saw.chargePaise !== undefined && saw.chargePaise !== chargePaise);
@@ -930,6 +936,77 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       if (checkFailed(e)) return invalid(c);
       throw e;
     }
+  });
+
+  // GET /events/:id/rest: Cancel the rest's preview (RestPreview), for Admins: the dates POST /events/:id/cancel-rest would
+  // cancel now, each with what goes back and the charge on it (cancelMoney, as the cancel works them out), and the totals
+  // that cancel checks (API27). Refused as that cancel would be.
+  app.get("/events/:id/rest", auth, async (c) => {
+    const got = await seatOn(c.req.param("id"), c.var.user.id, ADMIN_ONLY);
+    if (!got) return nothing(c);
+    const dates = await db.select().from(events).where(restWhere(got.event, now())).orderBy(asc(events.startsAt), asc(events.id));
+    const no = restRefused(c, dates, got.event);
+    if (no) return no;
+    const paid = await db.select().from(payments).where(and(inArray(payments.eventId, dates.map((d) => d.id)), eq(payments.status, "paid")));
+    const asked = await refundsOf(db, paid.map((p) => p.id));
+    const out: RestPreview = { dates: [], tickets: 0, backPaise: 0, chargePaise: 0 };
+    for (const d of dates) {
+      const mine = paid.filter((p) => p.eventId === d.id);
+      const m = cancelMoney(mine, asked), tickets = mine.reduce((n, p) => n + p.quantity, 0);
+      out.dates.push({ id: d.id, startsAt: iso(d.startsAt), tickets, ...m });
+      out.tickets += tickets;
+      out.backPaise += m.backPaise;
+      out.chargePaise += m.chargePaise;
+    }
+    return c.json(out);
+  });
+
+  // POST /events/:id/cancel-rest {CancelEvent}: Admins cancel this date and every later one of its series that hasn't
+  // ended (restOf: locked in order after the host), each as POST /events/:id/cancel does (cancelling: full refunds, the
+  // B50 charge on that date, its venue hold ended). All or nothing; API27's check is on the totals, as GET
+  // /events/:id/rest shows them. Each date's holders are told, and the refunds sent, after the commit. Answers the
+  // cancelled dates, in order.
+  app.post("/events/:id/cancel-rest", auth, async (c) => {
+    const b = await parse(c, CancelEvent);
+    if (!b) return invalid(c);
+    const userId = c.var.user.id;
+    const got = await seatOn(c.req.param("id"), userId, ADMIN_ONLY);
+    if (!got) return nothing(c);
+    if (!changeable(got.host)) return closed(c);
+    const out = await db
+      .transaction(async (tx) => {
+        const dates = await restOf(tx, got.event, now());
+        const [host] = await tx.select().from(hosts).where(eq(hosts.id, got.event.hostId)); // share-locked by restOf
+        if (!changeable(host!)) return closed(c);
+        if (!(await adminSeat(tx, host!.id, userId))) return nothing(c);
+        const [cur] = await tx.select().from(events).where(eq(events.id, got.event.id)); // locked by restOf
+        const no = restRefused(c, dates, cur!);
+        if (no) return no;
+        const when = at();
+        const done = { rows: [] as Event[], back: [] as string[], tell: [] as (() => void)[], backPaise: 0, chargePaise: 0 };
+        for (const d of dates) {
+          const r = await cancelling(tx, d, userId, "host", b.reason, when);
+          // restOf gives dates that haven't ended or been cancelled, and a series' only draft is its first: can't happen.
+          if ("error" in r) throw new Error(`cancel-rest: ${d.id} ${r.error}`);
+          const [row] = await tx.update(events).set({ ...r.set, updatedAt: when }).where(eq(events.id, d.id)).returning();
+          done.rows.push(row!);
+          done.back.push(...r.back);
+          done.tell.push(() => tellHolders(db, notify, r.holders, r.back, { eventId: d.id, title: d.title, reason: b.reason, hostName: host!.name }));
+          done.backPaise += r.backPaise;
+          done.chargePaise += r.chargePaise;
+        }
+        if (differs(b, done.backPaise, done.chargePaise)) throw new SawOther(done.backPaise, done.chargePaise);
+        return { ...done, host: host! };
+      })
+      .catch(sawOther(c));
+    if (out instanceof Response) return out;
+    sendBack(db, rz, notify, out.back, now);
+    for (const tell of out.tell) tell();
+    const series = await seriesOne(db, got.event);
+    const answer: TeamEvent[] = [];
+    for (const row of out.rows)
+      answer.push(toTeamEvent(row, out.host.visibility, null, await latestAsk(db, row.id), series && { ...series, index: row.seriesIndex! }));
+    return c.json(answer);
   });
 
   // ---------- Poster and 4:3 (Discover slice 1) ----------

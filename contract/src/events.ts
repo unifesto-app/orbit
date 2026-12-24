@@ -412,6 +412,11 @@ export type TicketType = z.infer<typeof TicketType>;
 // with both as they are now when either differs; left out, it cancels as before (apps from before API27).
 export const CancelEvent = z.object({ reason: Text(1, 500), backPaise: z.number().int().min(0).optional(), chargePaise: z.number().int().min(0).optional() });
 export type CancelEvent = z.infer<typeof CancelEvent>;
+// EVENT16: Cancel the rest's preview, GET /events/:id/rest: this date and every later one POST /events/:id/cancel-rest
+// would cancel (its body is CancelEvent), each with what goes back and the charge as EventStats paid shows them, and the
+// totals that cancel checks (API27).
+export type RestDate = { id: string; startsAt: string | null; tickets: number; backPaise: number; chargePaise: number };
+export type RestPreview = { dates: RestDate[]; tickets: number; backPaise: number; chargePaise: number };
 
 // ---------- Galaxy: every host's events (staff with Hosts) ----------
 
