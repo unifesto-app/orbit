@@ -2,8 +2,9 @@
 // earnings and each venue's slot money as statements that end in Left to pay, Mark paid with the bank's UTR, Cancel,
 // and New payout up to what's left (no board: PaymentRefund3's reason sheet with an amount, and a picker line for where
 // it's from). GET /galaxy/money/payouts, not logged, on opening, on a pull and after every answer. The money and rules
-// are payouts.ts's. Lost answers (payouts.ts): Mark paid and Cancel asked twice are refused as notOpen, which is done
-// only when a fresh read shows this sheet's own lost act (settleRefusal); New payout has no key and would make a second
+// are payouts.ts's. Lost answers (payouts.ts): Mark paid and Cancel asked twice are refused as notOpen, which a fresh
+// read settles (settleRefusal): done when it's paid with the UTR typed, or cancelled after this sheet's own lost Cancel;
+// New payout has no key and would make a second
 // payout, so after a lost answer it's held off until the newest read lands (as payments/[id].tsx), which closes it. Each
 // sheet draws from what it opened on (a snapshot), so a refusal's message and the typed text stay after the read.
 import type { ApiError, PayoutRow, Payouts } from '@orbit/contract';
@@ -85,7 +86,7 @@ function PayoutsPage() {
   };
 
   const pots = d ? payoutPots(d) : [];
-  // Mark paid or Cancel. notOpen is read again before it's shown: done only if it was this sheet's own lost act.
+  // Mark paid or Cancel. notOpen is read again before it's shown: done if it's paid with this UTR, or this sheet's lost Cancel.
   const settle = async (p: PayoutRow, act: 'paid' | 'cancel', w: Write, utr: string): Promise<ApiError | null> => {
     const r = await api.authed(w.method, w.path, w.body);
     let e: ApiError | null = null;
