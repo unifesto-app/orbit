@@ -306,3 +306,4 @@ Every route above matched `api/src/events/routes.ts` and `api/src/roles/rules.ts
 - `restRows` also gives the confirm pill's words (`go`: "Cancel 4 dates").
 - "No date was changed." follows a rest refusal only when it names a date (`eventId`).
 - `Repeat` gets form.tsx's `pills` as a prop; Save for and Cancel's scope use `Choices` (counter.tsx).
+- Review round: `canAddDates` no longer weighs an `until` (the pill shows under 12 coming up; the API's noMore answers); a rest save's move step is `restMoveStep`'s conditional words (each date is weighed on its own movedFrom and place); the rest cancel's done line uses the dates the API cancelled and says when they differ from those listed; Edit shows one done line at a time.

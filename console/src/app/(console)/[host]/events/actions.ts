@@ -181,6 +181,8 @@ export async function cancelRest(host: unknown, id: unknown, reason: unknown, sa
   const s = saw && typeof saw === "object" ? (saw as Record<string, unknown>) : {};
   const b = CancelEvent.safeParse({ reason: typeof reason === "string" ? reason.trim() : reason, backPaise: s.backPaise, chargePaise: s.chargePaise });
   if (!isUuid(host) || !isUuid(id)) return { ok: false, message: FAIL };
+  // Always with the totals the confirm showed: without them the API cancels unchecked.
+  if (!Number.isInteger(s.backPaise) || !Number.isInteger(s.chargePaise)) return { ok: false, message: FAIL };
   if (!b.success) return { ok: false, message: "Say why, in 500 characters at most." };
   const r = await call<TeamEvent[]>("POST", `/events/${id}/cancel-rest`, b.data);
   all(host);

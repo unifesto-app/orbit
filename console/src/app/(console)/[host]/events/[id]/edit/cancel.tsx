@@ -151,7 +151,7 @@ export function Cancel({
       setSaid(null);
       const r = await tryIt(() => cancelRest(host, e.id, reason, restSaw(p)), NOT_SENT);
       if (r.ok) {
-        const b = restBefore(p);
+        const b = restBefore(p, r.dates);
         setBefore(b);
         onDone(b);
         return;

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import {
   actsBody, addedLine, askView, bodyOf, canAddDates, canCancel, cancelledEarnings, cancelledLine, cancelRows, changeOf, checklist, copyWhen, detailsOf, editKeys,
   formOf, freeLine, laterDates, leadProblem, moveStep, NEEDS_DATE, ONE_DATE, pickable, placeHalf, publishedLine, reasonOk, repeatBody, repeatDirty, repeatOf,
-  repeatPreview, restBefore, restRows, restSaw, saveProblem, seriesMade, startsOf, ticketRow, unitsLine, venueMatch,
+  repeatPreview, restBefore, restMoveStep, restRows, restSaw, saveProblem, seriesMade, startsOf, ticketRow, unitsLine, venueMatch,
 } from "./edit.ts";
 import { paiseOf, ticketBody, ticketDraft } from "./event.ts";
 
@@ -392,6 +392,10 @@ test("repeatPreview: the line, the first 12 days and the note; the API's lines w
   assert.ok(last && "line" in last);
   assert.equal(last.line, "3 dates, Sun 13 Dec to Sun 27 Dec");
   assert.deepEqual(repeatPreview({ ...sun, day: "" }, { every: "week", ends: "count", n: 12, until: "" }), { problem: NEEDS_DATE });
+  // "On a date" with no last date: a problem, so Save never sends a DELETE that wipes a saved series.
+  assert.deepEqual(repeatPreview(sun, { every: "week", ends: "date", n: 12, until: "" }), { problem: "Pick an end date or a number of dates." });
+  // A last date past the contract's years: refused before the PATCH goes.
+  assert.deepEqual(repeatPreview(sun, { every: "week", ends: "date", n: 12, until: "2101-01-05" }), { problem: "Pick a date between 2000 and 2100." });
   assert.deepEqual(repeatPreview({ ...sun, minutes: null }, { every: "week", ends: "count", n: 12, until: "" }), { problem: NEEDS_DATE });
   assert.equal(repeatPreview(sun, repeatOf(null)), null);
   // Past 104 dates the line stops counting.
@@ -407,6 +411,10 @@ test("seriesMade: the rule's first 12; checklist's When with a series", () => {
   assert.equal(seriesMade({ ...at, series: null }), null);
   const e = ev({ series: ser() });
   assert.equal(checklist(e, [], tickets, NOW).rows[1].note, "Every Sunday, 6 to 9 PM · 12 dates");
+  // Under 2 dates (the start moved past the until): no "· 1 dates", the plain When.
+  const one = ev({ series: ser({ count: null, until: iso("2026-12-28T23:59") }) });
+  assert.equal(seriesMade(one), 1);
+  assert.equal(checklist(one, [], tickets, NOW).rows[1].note, "Sun 27 Dec, 6 to 9 PM");
   const needed = checklist(e, ["when"], tickets, NOW).rows[1];
   assert.deepEqual([needed.done, needed.note], [false, "Pick a day and time."]);
 });
@@ -434,6 +442,7 @@ test("laterDates: later published dates of the series, not ended", () => {
   assert.equal(laterDates(rows, me, NOW), 2);
   assert.equal(laterDates(rows, { ...me, id: "e4", startsAt: iso("2027-01-17T18:00") }, NOW), 0);
   assert.equal(laterDates(null, me, NOW), null);
+  assert.equal(laterDates(rows, { ...me, series: null }, NOW), 0); // a lone event
   // Same start: the id decides, as the API's (startsAt, id).
   assert.equal(laterDates([row({ at: "2026-12-27", index: 9, id: "e9" })], me, NOW), 1);
   assert.equal(laterDates([row({ at: "2026-12-27", index: 0, id: "e0" })], me, NOW), 0);
@@ -444,9 +453,11 @@ test("canAddDates: under 12 coming up, and the rule has a date after the last", 
   assert.equal(canAddDates(ser({ count: 52 }), weeks(12), NOW), false);
   assert.equal(canAddDates(ser({ count: 52 }), weeks(11), NOW), true);
   assert.equal(canAddDates(ser({ count: 4 }), weeks(4), NOW), false);
-  // The until: 11 from Sun 27 Dec end on Sun 7 Mar, so the next is Sun 14 Mar.
-  assert.equal(canAddDates(ser({ count: null, until: iso("2027-03-13T23:59") }), weeks(11), NOW), false);
-  assert.equal(canAddDates(ser({ count: null, until: iso("2027-03-14T23:59") }), weeks(11), NOW), true);
+  // An until isn't weighed here: under 12 coming up shows the pill, and the API's noMore answers.
+  assert.equal(canAddDates(ser({ count: null, until: iso("2027-03-13T23:59") }), weeks(11), NOW), true);
+  assert.equal(canAddDates(ser({ count: null, until: iso("2027-03-13T23:59") }), weeks(12), NOW), false);
+  // No rows: the pill shows.
+  assert.equal(canAddDates(ser({ count: 4 }), [], NOW), true);
   // A cancelled tail still counts its index: 4 of count 4 are made, one cancelled.
   const tail = weeks(4);
   tail[3] = { ...tail[3], status: "cancelled" };
@@ -504,6 +515,29 @@ test("restBefore and cancelledLine: on how many dates", () => {
   const free = { id: "e", startsAt: iso("2027-01-03T18:00"), tickets: 0, backPaise: 0, chargePaise: 0 };
   const none = preview({ dates: [free, free, free, free], tickets: 0, backPaise: 0, chargePaise: 0 });
   assert.equal(cancelledLine(at, restBefore(none), NOW).money, "4 dates cancelled.");
+});
+
+test("restBefore: the dates the API cancelled, against those listed", () => {
+  const at = iso("2026-12-23T16:20");
+  assert.equal(
+    cancelledLine(at, restBefore(preview(), 5), NOW).money,
+    "₹4,179 is going back to the buyers of 20 tickets, on 5 dates, 2 more than listed: dates were added meanwhile.",
+  );
+  assert.equal(cancelledLine(at, restBefore(preview(), 3), NOW).money, "₹4,179 is going back to the buyers of 20 tickets, on 3 dates.");
+  const free = preview({ backPaise: 0, chargePaise: 0, tickets: 0 });
+  assert.equal(cancelledLine(at, restBefore(free, 6), NOW).money, "6 dates cancelled, 3 more than listed: dates were added meanwhile.");
+});
+
+test("restMoveStep: each date weighed on its own, so a told-only move here may refund elsewhere", () => {
+  const cur = ev({ status: "published" });
+  const near = { startsAt: iso("2026-12-27T19:00"), endsAt: iso("2026-12-27T22:00") };
+  const far = { startsAt: iso("2026-12-28T18:00"), endsAt: iso("2026-12-28T21:00") };
+  assert.equal(
+    restMoveStep(cur, near),
+    "Ticket holders on each date are told. Where a date ends up more than 2 hours from where it was, or at another place, they can take a full refund for 7 days; Orbit’s fee on those refunds comes from your earnings.",
+  );
+  assert.equal(restMoveStep(cur, far), "Ticket holders on each date are told, and can take a full refund for 7 days; Orbit’s fee on those refunds comes from your earnings.");
+  assert.equal(restMoveStep(cur, { about: "New words" }), null);
 });
 
 test("addedLine: one date, several", () => {

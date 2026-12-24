@@ -7,7 +7,7 @@ import {
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  type Before, bodyOf, canCancel, checklist, detailFields, type Form, formOf, LAST_DAY, LASTS, lastsLabel, laterDates, leadProblem, moveStep, ONE_DATE,
+  type Before, bodyOf, canCancel, checklist, detailFields, type Form, formOf, LAST_DAY, LASTS, lastsLabel, laterDates, leadProblem, moveStep, ONE_DATE, datesWord, restMoveStep,
   publishedLine, repeatBody, repeatDirty, repeatOf, repeatPreview, saveProblem, seriesMade, ticketCount, VENUE_REPEAT,
 } from "../../../../../../edit";
 import { eventLink, repeatsOf, ticketsLocked } from "../../../../../../event";
@@ -135,9 +135,9 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
   const forRest = !!e.series && e.status === "published" && !ended && later !== 0;
   const rest = forRest && scope === "rest";
   // Stats that didn't load on a published event: taken as sold, so a move never skips its step. The rest's later dates
-  // have holders of their own, so it goes without this date's count.
-  const sold = rest ? null : stats ? stats.types.reduce((n, x) => n + x.sold, 0) : draft ? 0 : null;
-  const moveLine = moveStep(e, body, sold);
+  // have holders of their own, and are weighed each on its own (restMoveStep).
+  const sold = stats ? stats.types.reduce((n, x) => n + x.sold, 0) : draft ? 0 : null;
+  const moveLine = rest ? restMoveStep(e, body) : moveStep(e, body, sold);
   const list = missing ?? pubMissing; // the re-read `missing` once there; publish's 409 only when that read failed
   const checks = draft && list ? checklist(e, list, tickets ?? [], now) : null;
   const left = !!checks?.rows.some((r) => !r.done);
@@ -172,15 +172,19 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
     saving.run(async () => {
       let r: Said & { dates?: number; eventId?: string } = { ok: true };
       if (sendBody) r = await tryIt(() => (toRest ? saveRest(host, e.id, body, lead) : saveEvent(host, e.id, body)));
+      const bodySaved = sendBody && r.ok;
       if (r.ok && rule !== undefined) r = await tryIt(() => setRepeat(host, e.id, rule));
       setStep(false);
-      setScope("one");
+      // One done line at a time: the latest write's.
+      setPubSaid(null);
+      setJustPublished(null);
       if (r.ok) {
+        setScope("one"); // a refused rest save keeps the rest picked
         setNote({ text: toRest && r.dates ? `Saved on ${count(r.dates)} ${r.dates === 1 ? "date" : "dates"}.` : "Saved.", warn: false });
         setMessage(moved);
       } else if ("eventId" in r && r.eventId)
         setNote({ text: `${r.message} No date was changed.`, warn: true, link: r.eventId !== e.id ? `/${host}/events/${r.eventId}/edit` : undefined });
-      else setNote({ text: r.message, warn: true });
+      else setNote({ text: bodySaved ? `${r.message} Your other changes were saved.` : r.message, warn: true });
       after.current = fromStep || !r.ok ? "note" : null;
     });
   };
@@ -200,6 +204,8 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
     if (!canPublish) return;
     publishing.run(async () => {
       setPubSaid(null);
+      setNote(null); // one done line at a time: the latest write's
+      setMessage(false);
       const r = await tryIt(() => publishEvent(host, e.id));
       if (r.ok) {
         setJustPublished(made ?? 1);
@@ -459,7 +465,7 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
                 text={
                   cancelled
                     ? cancelledNow?.tickets
-                      ? `Cancelled · ${ticketCount(cancelledNow.tickets)} refunded`
+                      ? `Cancelled · ${ticketCount(cancelledNow.tickets)} refunded${cancelledNow.dates ? ` on ${datesWord(cancelledNow.dates)}` : ""}`
                       : "Cancelled"
                     : justPublished
                       ? justPublished > 1
@@ -513,7 +519,7 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
                         setScope(v as "one" | "rest");
                       }}
                     />
-                    {rest && <span className={home.small}>Only what you change here changes on the later dates. A new day or time moves each by as much.</span>}
+                    {rest && <span className={home.small}>What you change here goes to the later dates, the place and details whole. A new day or time moves each by as much.</span>}
                   </>
                 )}
                 {problem && (
