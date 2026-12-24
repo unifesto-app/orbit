@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, TextArea, TextLine, Tick, TickLine } from '../../../../edit';
 import { ActionBar, BAR_SPACE, Button, Group, Line } from '../../../../lines';
 import { REASON_MAX } from '../../../../lists';
+import { isShut } from '../../../../lock';
 import { Page } from '../../../../page';
 import { api, useSession } from '../../../../session';
 import { PickerSheet } from '../../../../sheet';
@@ -87,7 +88,7 @@ function Invite() {
     }
     const picked = roles.filter((x) => form.roleIds.includes(x.id)).map((x) => ({ id: x.id, name: x.name }));
     staffSaved(newInvite(r.data, picked, form.paperIds.length, { id: me!.id, name: me!.name ?? null }, Date.now()));
-    if (r.data.contact.startsWith('+')) await Share.share({ message: ONBOARDING_LINK }).catch(() => {});
+    if (r.data.contact.startsWith('+') && !isShut()) await Share.share({ message: ONBOARDING_LINK }).catch(() => {});
     back();
   };
 
@@ -105,7 +106,7 @@ function Invite() {
             {/* Each role's pages under its name, as Galaxy shows them. */}
             {roles.map((r) => {
               const on = shownRoles.includes(r.id);
-              return <Line key={r.id} label={r.name} sub={describePages(r.permissions)} lead={<Tick on={on} />} checked={on} onPress={() => setRoleIds(toggle(shownRoles, r.id))} />;
+              return <Line key={r.id} label={r.name} sub={describePages(r.permissions)} lead={<Tick on={on} />} checked={on} chevron={false} onPress={() => setRoleIds(toggle(shownRoles, r.id))} />;
             })}
             {owner && <Line key="edit" label="Edit roles" muted onPress={() => setEditing(true)} />}
           </Group>

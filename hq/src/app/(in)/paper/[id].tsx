@@ -78,13 +78,16 @@ export default function PaperScreen() {
     return () => clearInterval(t);
   }, [sent]);
   const opening = useRef(false);
+  const idNow = useRef(id);
+  idNow.current = id;
   const download = async () => {
     if (opening.current) return;
     opening.current = true;
+    const at = id; // another paper by the time it opens: its state was reset, leave it
     setPdf({ busy: true, error: null });
-    const r = await openFile(paperPdf(id), PAPER_FILE);
+    const r = await openFile(paperPdf(at), PAPER_FILE);
     opening.current = false;
-    setPdf({ busy: false, error: r.ok ? null : r.error.message });
+    if (idNow.current === at) setPdf({ busy: false, error: r.ok ? null : r.error.message });
   };
   const say = (text: string) => {
     setSaid(text);

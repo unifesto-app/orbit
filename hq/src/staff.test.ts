@@ -23,7 +23,6 @@ import {
   people,
   roleBody,
   roleMissing,
-  roleReady,
   roleTold,
   staffPapers,
   toggle,
@@ -210,13 +209,9 @@ test('the invite’s body and refusals as Galaxy’s inviteStaff', () => {
   assert.deepEqual(staffPapers(null), []); // Galaxy: no documents read, no papers
 });
 
-test('a role’s body as Galaxy’s saveRole; Save stays off without a name, a page or a reason', () => {
+test('a role’s body as Galaxy’s saveRole; Save says what’s missing: a name, a page or a reason', () => {
   assert.deepEqual(roleBody({ name: ' Support ', pages: ['support', 'users'], reason: 'Split by segment' }), { body: { name: 'Support', permissions: ['support', 'users'], reason: 'Split by segment' } });
   assert.deepEqual(roleBody({ name: 'S', pages: [], reason: 'xyz' }), { error: 'Tick at least one page.' });
-  assert.equal(roleReady({ name: 'Support', pages: ['support'], reason: 'abc' }), true);
-  assert.equal(roleReady({ name: ' ', pages: ['support'], reason: 'abc' }), false);
-  assert.equal(roleReady({ name: 'x'.repeat(61), pages: ['support'], reason: 'abc' }), false);
-  assert.equal(roleReady({ name: 'S', pages: [], reason: 'abc' }), false);
   assert.equal(roleMissing({ name: '', pages: [], reason: '' }), 'Give the role a name.');
   assert.equal(roleMissing({ name: 'S', pages: [], reason: '' }), 'Tick at least one page.');
   assert.equal(roleMissing({ name: 'S', pages: ['support'], reason: 'ab' }), 'Give a reason, 3 to 500 characters.');

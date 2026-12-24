@@ -103,12 +103,7 @@ function Staff() {
       if (r.ok || (!!already && r.error.error === already)) change(done);
       return r.ok ? null : r.error;
     };
-  const [sharing, setSharing] = useState(false);
-  const share = async () => {
-    setSharing(true);
-    await Share.share({ message: ONBOARDING_LINK }).catch(() => {});
-    setSharing(false);
-  };
+  const share = () => void Share.share({ message: ONBOARDING_LINK }).catch(() => {});
 
   const grant = picked?.kind === 'grant' ? picked.grant : undefined;
   const invite = picked?.kind === 'invite' ? picked.invite : undefined;
@@ -198,7 +193,7 @@ function Staff() {
           onConfirm={write('POST', `/galaxy/staff/invites/${encodeURIComponent(invite.id)}/withdraw`, (l) => afterWithdraw(l, invite.id))}
         >
           {/* A phone isn't sent HQ's link by the API: send it again from here. */}
-          {invite.contact.startsWith('+') && <Button label="Share link" dark busy={sharing} onPress={() => void share()} />}
+          {invite.contact.startsWith('+') && <Button label="Share link" dark onPress={share} />}
         </ReasonSheet>
       )}
     </View>

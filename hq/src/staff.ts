@@ -54,11 +54,8 @@ export function people(grants: StaffGrant[], roles: StaffRole[], staff: Staff | 
 export function grantActs(staff: Staff | null, self: string, g: StaffGrant) {
   const confirm = canConfirm(staff, self, g);
   const end = canEnd(staff, self, g) ? (g.status === 'active' ? 'Take away' : 'Cancel access') : null;
-  const told = confirm
-    ? end
-      ? 'Reason · everyone with Staff sees this; they do too if you cancel'
-      : 'Reason · everyone with Staff sees this'
-    : 'Reason · they and everyone with Staff see this';
+  // A confirm always comes with Cancel access beside it (both need Staff and someone else's grant).
+  const told = confirm ? 'Reason · everyone with Staff sees this; they do too if you cancel' : 'Reason · they and everyone with Staff see this';
   return { confirm, end, told };
 }
 
@@ -184,7 +181,6 @@ export function roleMissing(f: { name: string; pages: readonly StaffPage[]; reas
   if (!reasonOk(f.reason)) return 'Give a reason, 3 to 500 characters.';
   return null;
 }
-export const roleReady = (f: { name: string; pages: readonly StaffPage[]; reason: string }) => roleMissing(f) === null;
 export const toggle = <T>(list: readonly T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
 
 // ─── My papers ───
