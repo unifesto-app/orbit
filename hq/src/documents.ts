@@ -21,6 +21,7 @@ import {
 } from '@orbit/contract';
 
 import { dayOf } from './hosts.ts';
+import { timeLabel } from './inbox.ts';
 import type { Tone } from './status.ts';
 
 export { DOC_BODY_MAX, DOC_TITLE_MAX } from '@orbit/contract';
@@ -126,8 +127,9 @@ export type SigAct = 'pdf' | 'void' | null;
 /** One person asked to sign: name, version, host and when; Signed (its PDF on a tap), Voided, or Waiting (Void on a
  * tap). */
 export function sigRow(s: DocSignature, now: number) {
-  const when = s.signedAt ? `signed ${dayOf(s.signedAt, now)} as ${s.typedName ?? ''}`.trim() : s.voidedAt ? `voided ${dayOf(s.voidedAt, now)}` : `asked ${dayOf(s.requestedAt, now)}`;
-  const sub = [`v${s.version}`, s.host?.name, when].filter(Boolean).join(' · ');
+  // Signed with its time, as Galaxy's time(); the asked day stays on every row.
+  const done = s.signedAt ? `signed ${dayOf(s.signedAt, now)}, ${timeLabel(s.signedAt)} as ${s.typedName ?? ''}`.trim() : s.voidedAt ? `voided ${dayOf(s.voidedAt, now)}` : null;
+  const sub = [`v${s.version}`, s.host?.name, `asked ${dayOf(s.requestedAt, now)}`, done].filter(Boolean).join(' · ');
   const tag: { text: string; tone: Tone } = s.signedAt ? { text: 'Signed', tone: 'plain' } : s.voidedAt ? { text: 'Voided', tone: 'plain' } : { text: 'Waiting', tone: 'act' };
   const act: SigAct = s.signedAt ? 'pdf' : s.voidedAt ? null : 'void';
   return { title: s.user.name ?? 'No name yet', sub, tag, act };

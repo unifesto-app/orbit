@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { DocSignature, DocSummary, DocVersion, Staff } from '@orbit/contract';
 
-import { askBody, askOk, canPublish, docAudiences, docChips, docPage, docRow, docsIn, draftLine, edited, newBody, newOk, nextTyped, pdfPath, publishBody, saveBody, saveOk, sigRow, slugOk, typedOf, versionLines } from './documents.ts';
+import { askBody, askOk, canPublish, detailPath, docAudiences, docChips, docPage, docRow, docsIn, docTabs, draftLine, edited, newBody, newOk, nextTyped, pdfPath, publishBody, saveBody, saveOk, sigRow, slugOk, typedOf, versionLines } from './documents.ts';
 
 const staff = (pages: string[], owner = false): Staff => ({ owner, pages, features: [], confirmed: true });
 const NOW = Date.parse('2026-12-23T10:00:00Z');
@@ -117,12 +117,13 @@ test('who was asked: rows, acts and the PDF path', () => {
   assert.deepEqual(sigRow(s(), NOW), { title: 'Ravi', sub: 'v3 · asked Tue 1 Dec', tag: { text: 'Waiting', tone: 'act' }, act: 'void' });
   assert.deepEqual(sigRow(s({ signedAt: '2026-12-02T10:00:00Z', typedName: 'Ravi K', host: { id: H, name: 'Club' } }), NOW), {
     title: 'Ravi',
-    sub: 'v3 · Club · signed Wed 2 Dec as Ravi K',
+    sub: 'v3 · Club · asked Tue 1 Dec · signed Wed 2 Dec, 15:30 as Ravi K',
     tag: { text: 'Signed', tone: 'plain' },
     act: 'pdf',
   });
   const v = sigRow(s({ voidedAt: '2026-12-03T10:00:00Z', user: { id: U, name: null } }), NOW);
   assert.equal(v.title, 'No name yet');
+  assert.equal(v.sub, 'v3 · asked Tue 1 Dec · voided Thu 3 Dec');
   assert.equal(v.act, null);
   assert.equal(pdfPath('a/b'), '/galaxy/signatures/a%2Fb/pdf');
 });
@@ -134,4 +135,14 @@ test('ask to sign: Galaxy’s required ids and its body, empty fields left out',
   assert.ok(!askOk({ ...f, userId: ' ' }, false));
   assert.deepEqual(askBody('d', f), { documentId: 'd', userId: U, fields: { role: 'Intern' } });
   assert.deepEqual(askBody('d', { ...f, hostId: H, name: 'R', host: 'Club' }), { documentId: 'd', userId: U, hostId: H, fields: { name: 'R', role: 'Intern', host: 'Club' } });
+});
+
+test('the page read and its chips', () => {
+  assert.equal(detailPath('nda'), '/galaxy/documents/nda?page=1');
+  assert.equal(detailPath('a/b', 3), '/galaxy/documents/a%2Fb?page=3');
+  assert.deepEqual(docTabs(16, 3), [
+    { key: 'draft', label: 'Draft' },
+    { key: 'signatures', label: 'Signatures', count: 16 },
+    { key: 'versions', label: 'Versions', count: 3 },
+  ]);
 });

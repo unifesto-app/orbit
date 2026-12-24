@@ -50,6 +50,7 @@ import { Page } from '../../../../page';
 import { api } from '../../../../session';
 import { ReasonSheet, Sheet, SheetLine } from '../../../../sheet';
 import { Empty, Failed, Loading } from '../../../../states';
+import { SheetBody, SheetError } from '../../../../eventEditors';
 
 const back = () => (router.canGoBack() ? router.back() : router.replace('/documents'));
 const SIGS = 'signatures';
@@ -140,6 +141,8 @@ function Body() {
     flying.current = false;
     setBusy(false);
     if (!r.ok) return setSaveError(r.error); // what was typed stays
+    turn.current++; // a read started before this save lands after it: dropped, so it can't put the old text back
+    setMore('idle');
     const v = r.data;
     base.current = v;
     setTyped(typedOf(v));
@@ -186,17 +189,17 @@ function Body() {
 
           {tab === 'draft' && (
             <>
-              {saveError && (
-                <Text style={s.error} accessibilityRole="alert">
-                  {saveError.message}
-                </Text>
-              )}
               <View style={s.top} pointerEvents={busy ? 'none' : 'auto'}>
                 <Stack>
                   <TextLine label="Title" value={typed.title} onChangeText={(t) => setTyped({ ...typed, title: t })} maxLength={DOC_TITLE_MAX} editable={!busy} />
                   <TextArea value={typed.body} onChangeText={(b) => setTyped({ ...typed, body: b })} placeholder="Text" maxLength={DOC_BODY_MAX} minHeight={420} maxHeight={560} editable={!busy} />
                 </Stack>
               </View>
+              {saveError && (
+                <Text style={s.error} accessibilityRole="alert">
+                  {saveError.message}
+                </Text>
+              )}
               <Text style={s.line}>{draftLine(top)}</Text>
             </>
           )}
@@ -216,7 +219,7 @@ function Body() {
                   return (
                     <View key={x.id} style={s.sig}>
                       <View style={s.grow}>
-                        <ListRow title={r.title} sub={r.sub} tag={r.tag} onPress={tap} />
+                        <ListRow title={r.title} sub={r.sub} tag={r.tag} onPress={tap} wrap />
                       </View>
                       {pdf.id === x.id && <ActivityIndicator color={color.secondary} />}
                     </View>
@@ -262,7 +265,10 @@ function Body() {
           </ActionBar>
         )}
       </KeyboardAvoidingView>
-      <PublishSheet key={top.id} open={publishing} onClose={() => setPublishing(false)} slug={top.slug} version={p.next} first={first} onDone={changed} />
+      <PublishSheet key={top.id} open={publishing} onClose={() => setPublishing(false)} slug={top.slug} version={p.next} first={first} onDone={(v) => {
+          setD((x) => (x && x.versions[0]?.id === v.id ? { ...x, versions: [v, ...x.versions.slice(1)] } : x));
+          changed();
+        }} />
       {latest && <AskSheet key={latest.id} open={asking} onClose={() => setAsking(false)} version={latest} onDone={changed} />}
       {voiding && (
         <ReasonSheet
@@ -282,7 +288,7 @@ function Body() {
 }
 
 /** DocPublish3: Publish version N, with the sign-again choice for any version after the first (Galaxy's Publish form). */
-function PublishSheet({ open, onClose, slug, version, first, onDone }: { open: boolean; onClose: () => void; slug: string; version: number; first: boolean; onDone: () => void }) {
+function PublishSheet({ open, onClose, slug, version, first, onDone }: { open: boolean; onClose: () => void; slug: string; version: number; first: boolean; onDone: (v: DocVersion) => void }) {
   const [choice, setChoice] = useState<Resign | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -298,7 +304,7 @@ function PublishSheet({ open, onClose, slug, version, first, onDone }: { open: b
     setBusy(false);
     if (!r.ok) return setError(r.error);
     onClose();
-    onDone();
+    onDone(r.data);
   };
   const close = () => {
     setError(null);
@@ -354,20 +360,16 @@ function AskSheet({ open, onClose, version, onDone }: { open: boolean; onClose: 
   };
   const id = { autoCapitalize: 'none', autoCorrect: false, editable: !busy } as const;
   return (
-    <Sheet open={open} onClose={close} title={`Ask to sign version ${version.version}`} locked={busy}>
+    <Sheet open={open} onClose={close} title={`Ask to sign version ${version.version}`} locked={busy} shrink>
       <SheetLine>Logged. They find it in My papers.</SheetLine>
-      <View style={s.fields}>
+      <SheetBody>
         <TextLine label="Their user id" value={f.userId} onChangeText={(userId) => set({ userId })} placeholder="From their page in Users" {...id} />
         {host && <TextLine label="Host id" value={f.hostId} onChangeText={(hostId) => set({ hostId })} placeholder="From the host's page" {...id} />}
         <TextLine label="Name on the paper" value={f.name} onChangeText={(name) => set({ name })} placeholder="The name on their account" maxLength={FIELD_MAX} editable={!busy} />
         <TextLine label="Role" value={f.role} onChangeText={(role) => set({ role })} placeholder="Fills {{role}}" maxLength={FIELD_MAX} editable={!busy} />
         {host && <TextLine label="Host's name on the paper" value={f.host} onChangeText={(h) => set({ host: h })} placeholder="The host's name, or one in Latin letters" maxLength={FIELD_MAX} editable={!busy} />}
-      </View>
-      {error && (
-        <Text style={s.sheetError} accessibilityRole="alert">
-          {error.message}
-        </Text>
-      )}
+        <SheetError error={error} />
+      </SheetBody>
       <View style={s.foot}>
         <Button label="Ask to sign" onPress={() => void go()} disabled={!askOk(f, host)} busy={busy} />
       </View>

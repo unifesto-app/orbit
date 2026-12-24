@@ -7,7 +7,7 @@ import { Header, layout, styles as ui } from '@orbit/mobile/parts';
 import { font, space } from '@orbit/mobile/theme';
 import { functional } from '@orbit/tokens';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -37,6 +37,13 @@ function Editor() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const flying = useRef(false);
+  const live = useRef(true); // left by a swipe or Android Back while the save was on its way: no replace then
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
   const set = (patch: Partial<NewForm>) => setF((x) => ({ ...x, ...patch }));
   const ready = newOk(f, staff);
 
@@ -50,7 +57,7 @@ function Editor() {
     setBusy(false);
     if (!r.ok) return setError(r.error);
     docEdits.bump();
-    router.replace({ pathname: '/documents/[slug]', params: { slug: r.data.slug } });
+    if (live.current) router.replace({ pathname: '/documents/[slug]', params: { slug: r.data.slug } });
   };
 
   return (
@@ -63,11 +70,6 @@ function Editor() {
       >
         <Header title="New document" onBack={back} backDisabled={busy} />
         {chips.length > 1 && <Chips options={chips} value={f.audience} onChange={(a) => set({ audience: a as DocAudience })} spoken="Signed by" />}
-        {error && (
-          <Text style={s.error} accessibilityRole="alert">
-            {error.message}
-          </Text>
-        )}
         <View style={s.top} pointerEvents={busy ? 'none' : 'auto'}>
           <Stack>
             <TextLine label="Short name" value={f.slug} onChangeText={(slug) => set({ slug })} placeholder="host-agreement" maxLength={SLUG_MAX} autoCapitalize="none" autoCorrect={false} editable={!busy} />
@@ -75,6 +77,11 @@ function Editor() {
             <TextArea value={f.body} onChangeText={(body) => set({ body })} placeholder="Text" maxLength={DOC_BODY_MAX} minHeight={420} maxHeight={560} editable={!busy} />
           </Stack>
         </View>
+        {error && (
+          <Text style={s.error} accessibilityRole="alert">
+            {error.message}
+          </Text>
+        )}
         <Text style={ui.note}>Lowercase letters, digits and hyphens. It never changes.</Text>
       </ScrollView>
       <ActionBar>
