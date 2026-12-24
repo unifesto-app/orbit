@@ -169,7 +169,7 @@ export async function cancelling(
   };
 }
 type Saw = { backPaise?: number; chargePaise?: number };
-export const differs = (saw: Saw, backPaise: number, chargePaise: number) =>
+const differs = (saw: Saw, backPaise: number, chargePaise: number) =>
   (saw.backPaise !== undefined && saw.backPaise !== backPaise) || (saw.chargePaise !== undefined && saw.chargePaise !== chargePaise);
 export class SawOther extends Error {
   backPaise: number;
