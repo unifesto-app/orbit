@@ -1,5 +1,6 @@
 import { and, asc, eq, gt, ne } from "drizzle-orm";
 import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { LoveBody, type MyLoves } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
 import { bookings, eventLoves, events } from "./db/schema.ts";
@@ -35,7 +36,7 @@ export function lovesRoutes({ db, secret, now = Date.now }: Deps) {
   // PUT /me/loves/:eventId: idempotent, the first tap's time kept. Over (endsAt passed, the events/rules.ts clock) and
   // you were in (your own confirmed booking with someone admitted). {tags} replaces the tags; without it, or with no body
   // as an older app sends, they stay as they were.
-  app.put("/me/loves/:eventId", auth, async (c) => {
+  app.put("/me/loves/:eventId", bodyLimit({ maxSize: 1024, onError: (c) => invalid(c) }), auth, async (c) => {
     const id = c.req.param("eventId");
     if (!isUuid(id)) return nothing(c);
     const b = (await c.req.text()).trim() ? await parse(c, LoveBody) : {};

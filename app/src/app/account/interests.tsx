@@ -69,7 +69,7 @@ function Tile({ label, n, on, width, onPress }: { label: string; n?: number; on:
       style={({ pressed }) => [styles.tile, { width }, on && styles.on, pressed && styles.pressed]}>
       {on && <View style={styles.dot} />}
       {n !== undefined && <Text style={[styles.n, n === 0 && styles.none]}>{n}</Text>}
-      <Text style={styles.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+      <Text style={styles.name} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>
         {label}
       </Text>
     </Pressable>

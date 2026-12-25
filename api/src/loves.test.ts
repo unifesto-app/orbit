@@ -149,6 +149,7 @@ test("tags: kept once each, replaced by a later list, left alone without one, go
   assert.deepEqual(await tags(), { [e.id]: ["again"] });
   assert.equal((await rows(a.me.id))[0]!.createdAt.getTime(), first!.createdAt.getTime());
   for (const bad of [{ tags: ["rubbish"] }, { tags: "crowd" }, { tags: Array(7).fill("crowd") }, [], { tags: null }]) assert.equal((await put(bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await put({ tags: ["crowd"], pad: "x".repeat(2000) })).status, 400); // too big a body
   assert.deepEqual(await tags(), { [e.id]: ["again"] });
   assert.equal((await put({ tags: [] })).status, 204);
   assert.deepEqual((await as(a)("GET", "/me/loves")).body, { events: [e.id], tags: {} });

@@ -14,7 +14,7 @@ import { toEvent } from '../../events';
 import { Icon } from '../../icons';
 import { events as mockEvents } from '../../mock';
 import { CloseButton, FILL, GlassFill, goBack, NotFound, offerFollow, Poster } from '../../rows';
-import { lovedNow, loveTagsNow, setLoved, useTickets } from '../../session';
+import { lovedNow, loveTagsNow, setLoved, useLoved, useTickets } from '../../session';
 import { color, font, space } from '../../theme';
 
 const LABELS = LOVE_TAGS.map((t) => t.label);
@@ -22,10 +22,12 @@ const LABELS = LOVE_TAGS.map((t) => t.label);
 export default function Loved() {
   const { event, first } = useLocalSearchParams<{ event: string; first?: string }>();
   const insets = useSafeAreaInsets();
-  const past = useTickets().data?.past;
-  // From a page read, else its ticket's own copy (Home's thanks and History); a mock event's from the mock.
-  const card = cardOf(event) ?? past?.find((t) => t.event.id === event)?.event;
+  const mine = useTickets().data;
+  // From a page read, else its ticket's own copy (Home's thanks and History), which stays under upcoming until the
+  // tickets are read again after it ends; a mock event's from the mock.
+  const card = cardOf(event) ?? [...(mine?.past ?? []), ...(mine?.upcoming ?? [])].find((t) => t.event.id === event)?.event;
   const e = card ? toEvent(card) : mockEvents.find((x) => x.id === event);
+  const still = useLoved(event);
   // As it opened: a link to an event you haven't loved says nothing about it.
   const [loved] = useState(() => lovedNow().includes(event));
   const [sent] = useState(() => loveTagsNow(event));
@@ -40,6 +42,11 @@ export default function Loved() {
       if (after) void offerFollow(after);
     };
   }, []);
+
+  // The love was taken back, or refused: there's nothing left to say why about.
+  useEffect(() => {
+    if (loved && !still && !done.current) goBack();
+  }, [loved, still]);
 
   if (!e || !loved) return <NotFound what="event" />;
 

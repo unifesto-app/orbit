@@ -595,8 +595,8 @@ function Thanks({ event: e, host, top }: { event: Event; host: Host; top: number
       ink
       top={top}
       title={title}
-      text={`Loved it? Let ${host.name} know.`}
-      then={loved ? { mine: 'Loved it', reply: `${host.name} will hear.` } : undefined}
+      text={`Loved it? Say so, and it counts for ${host.name}.`}
+      then={loved ? { mine: 'Loved it', reply: `Counted for ${host.name}.` } : undefined}
       answers={loved ? [{ label: 'What was good?', onPress: () => sayWhy(e.id) }, { label: 'Take it back', onPress: () => loveIt(e, false) }] : [{ label: 'Loved it', onPress: () => loveIt(e, true) }]}
     />
   );
