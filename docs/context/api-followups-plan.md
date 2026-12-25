@@ -93,8 +93,9 @@ standing ask.
   is the contact, and any seat it holds on the host (or event), counts as `onTeam`/`invited`.
 - Gap 7. DELETE /hosts/:id/team/:seat and DELETE /events/:id/team/:seat take `?withdraw=1` from a Withdraw press. With
   it, a seat that has started (they accepted meanwhile) is refused 409 `accepted` ("They accepted while you were
-  looking. They're on the team now.") and the end's update only touches a seat that hasn't started. Without it, as
-  before. Console and the host app's Team send it on Withdraw.
+  looking. They're on the team now.") and the end's update only touches a seat that hasn't started. Without it, a
+  withdraw whose seat started meanwhile ends nothing (409 `notOpen`); a started seat is removed as before. Console and
+  the host app's Team send it on Withdraw.
 - Tests: each staff route refuses a staff member on the host; an Admin added by phone isn't invited by their email;
   withdraw after Accept is refused and leaves them on.
 

@@ -1171,6 +1171,7 @@ test("Withdraw (?withdraw=1) is refused once they accepted and started, and neve
 // Accept and a Withdraw sent at once, 20 rounds: Desk on a Venue and Crew on its event by turns, either sent first.
 // Each round ends withdrawn, or started and open (or, a plain DELETE that read it started, removed); never a started
 // seat ended as withdrawn.
+// 20 rounds is exactly INVITES_PER_DAY for one inviter: more rounds answer tooMany.
 const raceWithdraw = async (flag: boolean) => {
   const a = await join();
   const h = (await as(a)("POST", "/hosts", { name: "Pixel Lounge", kind: "venue", city: "Hyderabad" })).body;
@@ -1198,11 +1199,16 @@ const raceWithdraw = async (flag: boolean) => {
 test("Withdraw (?withdraw=1) raced with Accept: withdrawn, or started and still on", () => raceWithdraw(true));
 test("a plain DELETE raced with Accept never ends a started seat as withdrawn", () => raceWithdraw(false));
 
-test("a plain DELETE that read the invite waiting and meets it started ends nothing: notOpen", async () => {
+// A DELETE that read the invite waiting and meets it started (the seat's row held on a connection of its own; once the
+// DELETE waits on it, it starts): ends nothing, and answers `accepted` with ?withdraw=1, `notOpen` without.
+const meetsStarted = async (onEvent: boolean, flag: boolean) => {
   const a = await join(), b = await join();
-  const h = await startHost(a);
-  const inv = await as(a)("POST", `/hosts/${h.id}/team`, { to: b.p });
-  // The seat's row held on a connection of its own; once the DELETE waits on it (having read it waiting), it starts.
+  const h = (await as(a)("POST", "/hosts", { name: "Pixel Lounge", kind: "venue", city: "Hyderabad" })).body;
+  const e = await newEvent(a, h.id, "Retro Night");
+  await timed(e, 10 * DAY);
+  const team = onEvent ? `/events/${e}/team` : `/hosts/${h.id}/team`;
+  const inv = await as(a)("POST", team, { to: b.p, ...(onEvent ? { role: "crew" } : {}) });
+  assert.equal(inv.status, 201);
   let release!: () => void, held!: () => void;
   const gate = new Promise<void>((r) => (release = r)), ready = new Promise<void>((r) => (held = r));
   const holder = t.db.transaction(async (tx) => {
@@ -1211,8 +1217,8 @@ test("a plain DELETE that read the invite waiting and meets it started ends noth
     await gate;
     await tx.update(teamRoles).set({ userId: b.me.id, startedAt: new Date(t.now()) }).where(eq(teamRoles.id, inv.body.id));
   });
-  await ready;
-  const out = as(a)("DELETE", `/hosts/${h.id}/team/${inv.body.id}`);
+  await Promise.race([ready, holder]); // a holder that failed fails here, not by hanging
+  const out = as(a)("DELETE", `${team}/${inv.body.id}${flag ? "?withdraw=1" : ""}`);
   const waiting = async () => (await t.db.execute(sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query ilike 'update "team_roles"%'`)).length;
   for (let i = 0; i < 500 && !(await waiting()); i++) await new Promise((r) => setTimeout(r, 10));
   const blocked = await waiting();
@@ -1220,10 +1226,14 @@ test("a plain DELETE that read the invite waiting and meets it started ends noth
   await holder;
   assert.equal(blocked, 1);
   const res = await out;
-  assert.deepEqual([res.status, res.body.error], [409, "notOpen"]);
+  assert.deepEqual([res.status, res.body.error], [409, flag ? "accepted" : "notOpen"]);
   const [s] = await t.db.select().from(teamRoles).where(eq(teamRoles.id, inv.body.id));
   assert.deepEqual([!!s!.startedAt, s!.endedAt], [true, null]);
-});
+};
+
+for (const onEvent of [false, true])
+  for (const flag of [false, true])
+    test(`a DELETE${flag ? " ?withdraw=1" : ""} on the ${onEvent ? "event" : "host"} that read the invite waiting and meets it started ends nothing: ${flag ? "accepted" : "notOpen"}`, () => meetsStarted(onEvent, flag));
 
 test("an invite to a verified email on Orbit answers as one to an address nobody has", async () => {
   const a = await join(), b = await join();

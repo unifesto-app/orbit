@@ -250,7 +250,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     let seat;
     try {
       seat = await db.transaction(async (tx) => {
-        if (seats.length) await tx.update(teamRoles).set({ endedAt: at(), endReason: "expired" }).where(inArray(teamRoles.id, seats.map((s) => s.id))); // all lapsed
+        if (seats.length) await tx.update(teamRoles).set({ endedAt: at(), endReason: "expired" }).where(and(inArray(teamRoles.id, seats.map((s) => s.id)), isNull(teamRoles.startedAt), isNull(teamRoles.endedAt))); // all lapsed (one confirmed meanwhile stays)
         const [s] = await tx.insert(teamRoles).values({ hostId: host.id, role: desk ? "crew" : "admin", contact, addedBy: c.var.user.id, addedAt: at() }).returning();
         return s!;
       });
@@ -501,7 +501,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     try {
       seat = await db.transaction(async (tx) => {
         const gone = [...opens, lead].filter(lapsed).map((s) => s!.id);
-        if (gone.length) await tx.update(teamRoles).set({ endedAt: at(), endReason: "expired" }).where(inArray(teamRoles.id, gone));
+        if (gone.length) await tx.update(teamRoles).set({ endedAt: at(), endReason: "expired" }).where(and(inArray(teamRoles.id, gone), isNull(teamRoles.startedAt), isNull(teamRoles.endedAt)));
         const [s] = await tx.insert(teamRoles).values({ hostId: t.host.id, eventId: t.event.id, role: b.role, contact, addedBy: c.var.user.id, addedAt: at() }).returning();
         return s!;
       });
