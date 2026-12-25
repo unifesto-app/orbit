@@ -82,6 +82,49 @@ test("one Platform holder: the author confirms their own; nothing goes by itself
   await retireStaff();
 });
 
+test("API28: a repeat of the form's key answers the first broadcast, 200: no second row, audit row or email; keyUsed on another body; no key, two; two at once, one", async () => {
+  goTo(12);
+  await retireStaff();
+  const st = await staff(), other = await staff();
+  const key = randomUUID();
+  const body = draft("Siddipet", { key, sendAt: new Date(t.now() + DAY).toISOString() });
+  const mine = () => t.db.select().from(broadcasts).where(eq(broadcasts.createdBy, st.me.id));
+  const audits = async (id: string) => (await t.db.select().from(auditLog).where(eq(auditLog.action, "notifications.broadcast"))).filter((a) => (a.data as { id: string }).id === id).length;
+  const told = () => t.notices.filter((x) => x.kind === "broadcastWaiting" && (x.to as { userId: string }).userId === other.me.id).length;
+
+  const r = await as(st)("POST", B, body);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(told(), 1);
+  t.tick(10 * 60_000); // a press after a timeout: looked for before the send time is checked again
+  const again = await as(st)("POST", B, body);
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.deepEqual(again.body, r.body);
+  assert.equal((await mine()).length, 1);
+  assert.equal(await audits(r.body.id), 1);
+  assert.equal(told(), 1);
+
+  // The key on any other body: keyUsed. Another holder's own key is theirs alone.
+  for (const more of [{ title: "Orbit is here" }, { segment: { city: "Warangal" } }, { channels: ["push"] }, { type: "notice" }, { sendAt: undefined }]) {
+    const x = await as(st)("POST", B, { ...body, ...more });
+    assert.deepEqual([x.status, x.body.error], [409, "keyUsed"], JSON.stringify(more));
+  }
+  assert.equal((await as(other)("POST", B, body)).status, 201);
+
+  // No key: two presses, two broadcasts, as before.
+  const plain = draft("Siddipet");
+  assert.deepEqual([(await as(st)("POST", B, plain)).status, (await as(st)("POST", B, plain)).status], [201, 201]);
+  assert.equal((await mine()).length, 3);
+
+  // Two at once with a new key: no lock to wait on, so the second's insert meets the key's index and finds the first.
+  const twice = { ...plain, key: randomUUID() };
+  const [x, y] = await Promise.all([1, 2].map(() => as(st)("POST", B, twice)));
+  assert.deepEqual([x!.status, y!.status].sort(), [200, 201], JSON.stringify([x!.body, y!.body]));
+  assert.equal(x!.body.id, y!.body.id);
+  assert.equal((await mine()).length, 4);
+  assert.equal(await audits(x!.body.id), 1);
+  await retireStaff();
+});
+
 test("written alone, then a new Platform holder: they're told it's waiting, once, and can confirm it", async () => {
   goTo(12);
   await retireStaff();

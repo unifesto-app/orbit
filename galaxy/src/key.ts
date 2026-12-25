@@ -1,0 +1,38 @@
+// A money write's idempotency key (API28), kept by what it's for till the API spends it (made, or keyUsed), so a press
+// after a lost answer, even after leaving the page and coming back, gets the first answer back instead of doing it
+// twice. In sessionStorage: the tab's, never another tab's. In memory too, for when that throws (private mode, quota).
+const PREFIX = "orbit.key.";
+const mem = new Map<string, string>();
+
+/** The target's waiting key, or a new one kept for it. */
+export function keyFor(target: string): string {
+  const id = PREFIX + target;
+  let k = mem.get(id);
+  try {
+    k = sessionStorage.getItem(id) ?? k;
+  } catch {}
+  k ??= crypto.randomUUID();
+  mem.set(id, k);
+  try {
+    sessionStorage.setItem(id, k);
+  } catch {}
+  return k;
+}
+
+/** The target's key is spent: its next press makes a new one. */
+export function dropKey(target: string) {
+  mem.delete(PREFIX + target);
+  try {
+    sessionStorage.removeItem(PREFIX + target);
+  } catch {}
+}
+
+/** Which money form a keyed Act is. */
+export type Keyed = "refund" | "payout";
+const field = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+/** The form's target, read at press time: `refund:<payment>` (by payment alone: another amount after a lost one is
+ * keyUsed), or `payout:<event or host>:<paise>` (the same amount again is a repeat, another is a new payout). */
+export const keyTarget = (keyed: Keyed, f: FormData) =>
+  keyed === "refund"
+    ? `refund:${field(f, "id")}`
+    : `payout:${field(f, "eventId") || field(f, "hostId")}:${Math.round(Number(field(f, "rupees")) * 100) || 0}`;

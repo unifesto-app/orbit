@@ -213,8 +213,8 @@ test('a hold after a lost answer ends only on a good read started after it, and 
 });
 
 test('the refund write is Galaxy’s body, the id escaped', () => {
-  assert.deepEqual(refundWrite('p1', 61000, 'Event moved'), { method: 'POST', path: '/galaxy/money/payments/p1/refund', body: { amountPaise: 61000, reason: 'Event moved' } });
-  assert.equal(refundWrite('a/b', 1, 'xyz').path, '/galaxy/money/payments/a%2Fb/refund');
+  assert.deepEqual(refundWrite('p1', 61000, 'Event moved', 'k1'), { method: 'POST', path: '/galaxy/money/payments/p1/refund', body: { amountPaise: 61000, reason: 'Event moved', key: 'k1' } });
+  assert.equal(refundWrite('a/b', 1, 'xyz', 'k1').path, '/galaxy/money/payments/a%2Fb/refund');
 });
 
 test('money shows as paise in integers: rupees, percents and the plan', () => {

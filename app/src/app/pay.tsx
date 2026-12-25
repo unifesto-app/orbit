@@ -14,7 +14,7 @@ export default function HowToPay() {
   return (
     <Sheet title="How to pay" full>
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.list}>
-        {/* Account's cards bring the page's margins, which the sheet already has. */}
+        {/* The groups bring the page's margins, which the sheet already has. */}
         <View style={styles.flush}>
           <PayChoices onPicked={() => router.back()} />
         </View>

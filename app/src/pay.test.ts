@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { readdirSync } from 'node:fs';
 
-import { checkoutCancelled, cleanVpa, directFinal, directOf, upiOnPhone, handleHints, vpaApp, isVpa, orderNext, PAY_SAYS, paidNext, payKey, payLabel, payName, payReady, prefillOf, refundSays, refundWord, UPI_APPS, verifyUpiId, WALLETS } from './pay.ts';
+import { checkoutCancelled, cleanVpa, directFinal, directOf, feeMath, upiOnPhone, handleHints, vpaApp, isVpa, orderNext, PAY_SAYS, paidNext, payKey, payLabel, payName, payReady, prefillOf, refundSays, refundWord, UPI_APPS, verifyUpiId, WALLETS } from './pay.ts';
 
 test('every UPI app and wallet has its logo file in assets/pay', () => {
   const have = new Set(readdirSync(new URL('../assets/pay', import.meta.url)).map((f) => f.replace(/\.\w+$/, '')));
@@ -214,4 +214,13 @@ test('once the UPI app may have opened, the sheet never opens too', () => {
   assert.equal(directFinal({ description: 'Payment failed' }, false, 'android'), true);
   assert.equal(directFinal(undefined, false, 'android'), true);
   assert.equal(checkoutCancelled({ code: 5, description: 'User pressed back button' }, 'android'), true);
+});
+
+test('the fee line shows its math only when the plan gives the order’s fee', () => {
+  const o = { pricePaise: 59800, feePaise: 1794, feeIncluded: false, amountPaise: 61594 };
+  assert.equal(feeMath(o, 2, '3+2'), '3% of ₹598');
+  assert.equal(feeMath(o, 2, '5+0'), undefined); // the host changed plan since
+  assert.equal(feeMath(o, 2), undefined);
+  assert.equal(feeMath({ ...o, pricePaise: 59900, feePaise: 1798 }, 2, '3+2'), undefined); // rounded per seat: a paisa off 3% of ₹599
+  assert.equal(feeMath({ ...o, feePaise: 0, feeIncluded: true }, 2, '3+2'), undefined);
 });

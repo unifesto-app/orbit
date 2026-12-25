@@ -1,0 +1,38 @@
+import type { Answer } from "./home.ts";
+
+// A payout ask's idempotency key (API28), kept by what it's for till the API spends it (asked, or keyUsed), so a press
+// after a lost answer, even after leaving the page and coming back, gets the first ask back instead of a second. In
+// sessionStorage: the tab's, never another tab's. In memory too, for when that throws (private mode, quota).
+const PREFIX = "orbit.key.";
+const mem = new Map<string, string>();
+
+/** The target's waiting key, or a new one kept for it. */
+export function keyFor(target: string): string {
+  const id = PREFIX + target;
+  let k = mem.get(id);
+  try {
+    k = sessionStorage.getItem(id) ?? k;
+  } catch {}
+  k ??= crypto.randomUUID();
+  mem.set(id, k);
+  try {
+    sessionStorage.setItem(id, k);
+  } catch {}
+  return k;
+}
+
+/** The target's key is spent: its next press makes a new one. */
+export function dropKey(target: string) {
+  mem.delete(PREFIX + target);
+  try {
+    sessionStorage.removeItem(PREFIX + target);
+  } catch {}
+}
+
+/** A Request's target: the host, the event (or "all", Home's row) and the amount, so the same ask again is a repeat and
+ * another amount is a new ask. */
+export const askTarget = (host: string, eventId: string | undefined, amountPaise: number | null) => `ask:${host}:${eventId ?? "all"}:${amountPaise}`;
+
+/** Whether an answer spends the key: asked, or keyUsed (it went on another amount). A refusal, a failure or no answer
+ * keeps it, so the next press is answered by the first. */
+export const dropsKey = (a: Answer) => a.state === "done" || a.spent === true;

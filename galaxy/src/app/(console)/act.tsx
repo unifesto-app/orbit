@@ -1,13 +1,19 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, useActionState, useEffect, useEffectEvent, useRef } from "react";
+import { dropKey, type Keyed, keyFor, keyTarget } from "../../key";
 import { ui } from "../ui";
 import type { Done } from "./actions";
 import styles from "./act.module.css";
 
 // One risky action: a button that opens its form, any fields of its own, the reason (which the other side sees) and
 // the action itself. It closes once the API has made the change; the API's message shows when it says no. `onDone`
-// is for results the page holds itself (People search), which the server's refresh doesn't reach.
+// is for results the page holds itself (People search), which the server's refresh doesn't reach. `keyed` (money
+// writes, API28) sends the waiting `key` of what the press is for (key.ts: the payment, or the payout's event or host and
+// amount, read from the form at press time), kept in the tab till the API says done (or keyUsed: it went on other
+// details), so a press after a lost answer, even after leaving the page and coming back, gets the first one back
+// instead of doing it twice. A thrown action (the network dropped, a deploy) is an error like the API's: the key stays.
 export function Act({
   label,
   action,
@@ -17,6 +23,7 @@ export function Act({
   onDone,
   optional,
   note,
+  keyed,
 }: {
   label: string;
   action: (prev: Done, form: FormData) => Promise<Done>;
@@ -26,9 +33,19 @@ export function Act({
   onDone?: () => void;
   optional?: boolean; // the reason may be left empty, and nobody is emailed (Reports)
   note?: string; // what happens with the reason, when it isn't the email to the feature's holders
+  keyed?: Keyed;
 }) {
-  const [state, submit, pending] = useActionState(action, {});
   const box = useRef<HTMLDetailsElement>(null);
+  const [state, submit, pending] = useActionState(async (prev: Done, f: FormData): Promise<Done> => {
+    try {
+      const d = await action(prev, f);
+      if (keyed && (d.ok || d.code === "keyUsed")) dropKey(keyTarget(keyed, f)); // spent: the next press is a new one
+      return d;
+    } catch (e) {
+      unstable_rethrow(e); // Next's redirect (signed out) and navigation errors pass through
+      return { error: "Couldn't reach Orbit. Try again." };
+    }
+  }, {});
   const done = useEffectEvent(() => onDone?.());
   useEffect(() => {
     if (!state.ok) return;
@@ -39,7 +56,17 @@ export function Act({
   return (
     <details ref={box} className={styles.act}>
       <summary className={ui.btn}>{label}</summary>
-      <form action={submit} className={styles.form}>
+      <form
+        action={
+          keyed
+            ? (f) => {
+                f.set("key", keyFor(keyTarget(keyed, f)));
+                submit(f);
+              }
+            : submit
+        }
+        className={styles.form}
+      >
         {Object.entries(hidden).map(([k, v]) => (
           <input key={k} type="hidden" name={k} value={v} />
         ))}

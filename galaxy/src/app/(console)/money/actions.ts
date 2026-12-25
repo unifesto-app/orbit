@@ -14,13 +14,16 @@ const paise = (f: FormData) => Math.round(Number(text(f, "rupees")) * 100) || 0;
 
 async function run(method: "POST" | "PUT", url: string, body: unknown): Promise<Done> {
   const r = await galaxy(method, url, body);
-  if (!r.ok) return { error: r.error.message };
+  if (!r.ok) return { error: r.error.message, code: r.error.error };
   refresh();
   return { ok: Date.now() };
 }
 
+// `key`: the form's (Act's `keyed`), so a repeat press gets the first refund or payout back (API28).
+const key = (f: FormData) => text(f, "key") || undefined;
+
 export const refund = async (_: Done, f: FormData) =>
-  run("POST", `/galaxy/money/payments/${id(f)}/refund`, { amountPaise: paise(f), reason: text(f, "reason") });
+  run("POST", `/galaxy/money/payments/${id(f)}/refund`, { amountPaise: paise(f), reason: text(f, "reason"), key: key(f) });
 export const retryRefund = async (_: Done, f: FormData) => run("POST", `/galaxy/money/refunds/${id(f)}/retry`, { reason: text(f, "reason") });
 // A buyer's refund ask that is Orbit's to answer: approve (the ticket cancelled, the price back) or decline.
 export const answerAsk = async (_: Done, f: FormData) =>
@@ -31,6 +34,7 @@ export const newPayout = async (_: Done, f: FormData) =>
     ...(text(f, "eventId") ? { eventId: text(f, "eventId") } : { hostId: text(f, "hostId") }),
     amountPaise: paise(f),
     reason: text(f, "reason"),
+    key: key(f),
   });
 // `seen`: the account's updatedAt as the page showed it; the API refuses if it was replaced since.
 export const checkAccount = async (_: Done, f: FormData) =>
