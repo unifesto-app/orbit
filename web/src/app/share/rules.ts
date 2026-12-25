@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { formatPrice, HOST_KINDS, type PublicEvent, type PublicHost } from "@orbit/contract";
+import { formatPrice, HOST_KINDS, type PublicEvent, type PublicHost, type PublicPerson } from "@orbit/contract";
 import { priceRange, when } from "../format.ts";
 
-// What an event's or a host's link-preview image says and where its parts go (plan NB25 WZ2, WZ4; Take W-Z, 17 Dec 2026, drawn by
+// What an event's, a host's or a performer's link-preview image says and where its parts go (plan NB25 WZ2, WZ4, WZ5; Take W-Z, 17 Dec 2026, drawn by
 // docs/context/artifacts/orbit-share-wz/wz.py). No drawing, so share.test.ts runs it on Node; only font() reads files (each font once). draw.ts draws it.
 
 export const W = 1200, H = 630, PAD = 56, GAP = 48;
@@ -235,4 +235,73 @@ export function hostShare(h: PublicHost): HostShare {
   };
   const version = createHash("sha256").update(JSON.stringify([DESIGN, words, h.logo, h.banner])).digest("hex").slice(0, 10);
   return { words, logo: h.logo, banner: h.banner, path: `/share/host/${h.slug}/${version}.jpg`, alt: h.name };
+}
+
+// A performer's image (plan NB25 WZ5; the WZPerson boards): the name and headline on the left, the page's round monogram,
+// 518 across, on the right.
+
+const graphemes = new Intl.Segmenter();
+
+/** `text` broken into at most `max` lines that each pass `fits`, a word wider than a line broken inside; past `max`, the
+ * last line is cut at a whole word and "…" (inside a word only when it's alone on the line). `whole`: nothing was cut or
+ * broken. */
+export async function wrap(text: string, max: number, fits: (line: string) => boolean | Promise<boolean>): Promise<{ lines: string[]; whole: boolean }> {
+  const dots = (s: string) => `${s.replace(/[\s,;:&(/+\u2013\u2014-]+$/u, "")}\u2026`;
+  // The most of a word that fits, with `end` after it; at least one character, so the loop always moves on.
+  const head = async (word: string, end: (s: string) => string) => {
+    const g = [...graphemes.segment(word)].map((x) => x.segment);
+    while (g.length > 1 && !(await fits(end(g.join(""))))) g.pop();
+    return g.join("");
+  };
+  const lines: string[] = [];
+  const words = text.split(" ");
+  let line: string[] = [];
+  let whole = true;
+  while (words.length) {
+    if (await fits([...line, words[0]].join(" "))) line.push(words.shift()!);
+    else if (lines.length === max - 1) {
+      while (line.length && !(await fits(dots(line.join(" "))))) line.pop();
+      return { lines: [...lines, dots(line.length ? line.join(" ") : await head(words[0]!, dots))], whole: false };
+    } else if (line.length) {
+      lines.push(line.join(" "));
+      line = [];
+    } else {
+      const part = await head(words[0]!, (s) => s);
+      lines.push(part);
+      whole = false;
+      if (part === words[0]) words.shift();
+      else words[0] = words[0]!.slice(part.length);
+    }
+  }
+  return { lines: line.length ? [...lines, line.join(" ")] : lines, whole };
+}
+
+/** A performer's name's size by its length: 72, 56 or 44 px for up to 30, up to 60 and more characters. */
+export const personSize = (name: string) => [72, 56, 44][[...name].length <= 30 ? 0 : [...name].length <= 60 ? 1 : 2]!;
+
+/** Whether a line fits `width` at `size` px, in the title's font or DM Sans. */
+export const fitsIn = (width: number, size: number, family: "Inverter" | "DM Sans") => (line: string) =>
+  font(family === "Inverter" ? "Inverter-Bold.otf" : "DMSans-Medium.ttf").em(line) * size <= width;
+
+/** The name in 2 lines: the largest of 72, 56 and 44 px, no bigger than its step, that keeps it whole; else cut at 44. */
+export async function fitPerson(name: string): Promise<{ lines: string[]; size: number }> {
+  for (const size of [72, 56, 44].filter((s) => s <= personSize(name))) {
+    const r = await wrap(name, 2, fitsIn(hostLayout(false).column, size, titleFont(name)));
+    if (r.whole || size === 44) return { lines: r.lines, size };
+  }
+  throw new Error("unreachable");
+}
+
+export type PersonShare = {
+  /** name: null when it can't be drawn, so the image is the site's own. */
+  words: { name: string | null; line: string | null; initials: string };
+  path: string;
+  alt: string;
+};
+
+export function personShare(p: Pick<PublicPerson, "id" | "name" | "headline">): PersonShare {
+  const name = drawable(p.name);
+  const words = { name, line: drawable(p.headline ?? ""), initials: name ? monogram(name) : "" };
+  const version = createHash("sha256").update(JSON.stringify([DESIGN, words])).digest("hex").slice(0, 10);
+  return { words, path: `/share/person/${p.id}/${version}.jpg`, alt: p.name };
 }

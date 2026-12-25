@@ -4,9 +4,9 @@ import path from "node:path";
 import { ImageResponse } from "next/og.js";
 import { createElement as h, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import sharp from "sharp";
-import { BG, column, type EventShare, H, hostLayout, type HostShare, INK, MUTE, PAD, PH, pictureWidth, titleFont, titleLines, titleSize, venueLines, W } from "./rules.ts";
+import { BG, column, type EventShare, fitPerson, fitsIn, H, hostLayout, type HostShare, INK, MUTE, PAD, type PersonShare, PH, pictureWidth, titleFont, titleLines, titleSize, venueLines, W, wrap } from "./rules.ts";
 
-// Draws an event's or a host's link-preview image, 1200 × 630 JPEG, as the W-Z boards (wz.py). Satori lays it out:
+// Draws an event's, a host's or a performer's link-preview image, 1200 × 630 JPEG, as the W-Z boards (wz.py). Satori lays it out:
 // every element with more than one child is display flex. next/og.js, not next/og: plain Node (the tests) can't
 // resolve the latter.
 
@@ -98,11 +98,11 @@ async function toJpeg(frame: ReactElement, a: Awaited<ReturnType<typeof load>>, 
 // The board's tick: Lilac's disc with a check, 34 px, after the name's last word.
 const TICK = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#BEB6E8"/><path d="m7.5 12.5 3 3 6-6.5" fill="none" stroke="#121215" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>').toString("base64")}`;
 
-/** The page's monogram: the initials in Resolution on Pearl, a 6 px corner, `side` px across. */
+/** The page's monogram: the initials in Resolution on Pearl, a 6 px corner, `side` px across; `style` may recolour it. */
 const mono = (initials: string, side: number, style: CSSProperties) =>
   h(
     "div",
-    { style: { ...style, display: "flex", alignItems: "center", justifyContent: "center", width: side, height: side, borderRadius: 6, background: "#F5EEE0", color: BG } },
+    { style: { display: "flex", alignItems: "center", justifyContent: "center", width: side, height: side, borderRadius: 6, background: "#F5EEE0", color: BG, ...style } },
     h("span", { style: { fontFamily: "Resolution", fontWeight: 400, fontSize: side * 0.3, lineHeight: 1 } }, initials),
   );
 
@@ -159,4 +159,29 @@ export async function drawHost(share: HostShare, logo: Buffer | null, banner: Bu
     words,
   );
   return { jpeg: await toJpeg(frame, a, true), whole };
+}
+
+/** A performer's image as JPEG. The share's name must be drawable. */
+export async function drawPerson(share: PersonShare): Promise<Buffer> {
+  const a = await (assets ??= load().catch((err) => ((assets = undefined), Promise.reject(err))));
+  const { name, line, initials } = share.words;
+  const { column } = hostLayout(false);
+  const at = (s: CSSProperties): CSSProperties => ({ position: "absolute", ...s });
+  const title = await fitPerson(name!);
+  const under = line && (await wrap(line, 3, fitsIn(column, 26, "DM Sans"))).lines;
+  const rows = (lines: string[], style: CSSProperties) =>
+    h("div", { style: { ...style, display: "flex", flexDirection: "column", whiteSpace: "nowrap" } }, ...lines.map((l, i) => h("span", { key: i }, l)));
+  const frame = h(
+    "div",
+    { style: { display: "flex", width: W, height: H, background: BG, color: INK, fontFamily: "DM Sans" } },
+    mono(initials, PH, at({ right: PAD, top: PAD, borderRadius: PH / 2, background: "#2A2342", color: INK })),
+    h("img", { src: a.mark, width: MARK.width, height: MARK.height, style: at({ left: MARK.left, top: MARK.top }) }),
+    h(
+      "div",
+      { style: at({ left: PAD, top: PAD, bottom: PAD, width: column, display: "flex", flexDirection: "column", justifyContent: "flex-end" }) },
+      rows(title.lines, { ...(titleFont(name!) === "Inverter" ? inv(title.size) : { ...dm, fontSize: title.size }), lineHeight: 1.04 }),
+      under && rows(under, { ...dm, fontSize: 26, lineHeight: 1.3, color: MUTE, marginTop: 18 }),
+    ),
+  );
+  return toJpeg(frame, a, true);
 }

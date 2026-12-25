@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import type { PublicEvent, PublicHost } from "@orbit/contract";
+import type { PublicEvent, PublicHost, PublicPerson } from "@orbit/contract";
 import sharp from "sharp";
-import { drawEvent, drawHost } from "./app/share/draw.ts";
-import { BG, cacheControl, column, cutName, mediaKey, DRAWABLE, drawable, eventShare, fitName, font, hostLayout, hostShare, INVERTER, monogram, nameBudget, nameSize, pictureWidth, titleFont, titleLines, titleSize, venueLines } from "./app/share/rules.ts";
+import { drawEvent, drawHost, drawPerson } from "./app/share/draw.ts";
+import { BG, cacheControl, column, cutName, mediaKey, DRAWABLE, drawable, eventShare, fitName, fitPerson, fitsIn, font, hostLayout, hostShare, INVERTER, monogram, nameBudget, nameSize, personShare, personSize, pictureWidth, titleFont, titleLines, titleSize, venueLines, wrap } from "./app/share/rules.ts";
 
 // An event's link-preview image (plan NB25 WZ2): what it says, and that it draws without calling out.
 // SHARE_OUT=<dir> writes each drawn image there, to set beside the W-Z boards.
@@ -196,6 +196,50 @@ test("the host's version changes with the tick, the banner or the logo, never wi
   assert.equal(hostShare(hs({})).alt, "The Attic Collective");
 });
 
+// A performer's image (plan NB25 WZ5).
+const ps = (o: Partial<Record<keyof PublicPerson, unknown>>) =>
+  ({ id: "0b6f1c2e-6a4d-4c43-9a51-2f0d3c9e8a11", name: "Kabir Sen", headline: "Improviser and stand-up comic", bio: null, links: [], ...o }) as PublicPerson;
+// The boards' longest, and the contract's (people.ts: a name of 80, a headline of 120).
+const LONG_PERSON = ps({
+  name: "Venkata Lakshmi Narasimha Subrahmanya Sastry Bhamidipati Ramachandra",
+  headline: "Carnatic violinist, composer and teacher, playing temple festivals, sabhas and the odd rock gig across South India",
+});
+const NAME_80 = "Venkata Lakshmi Narasimha Subrahmanya Sastry Bhamidipati Ramachandra Murthy Raoo";
+const LINE_120 = "Carnatic violinist, composer and teacher, playing temple festivals, sabhas and the odd rock gig across South India, live";
+
+test("a performer's name: its size steps, and 2 lines at the longest", async () => {
+  assert.deepEqual([30, 31, 60, 61].map((n) => personSize("x".repeat(n))), [72, 56, 56, 44]);
+  assert.deepEqual(await fitPerson("Kabir Sen"), { lines: ["Kabir Sen"], size: 72 });
+  assert.equal(NAME_80.length, 80);
+  for (const name of [NAME_80, LONG_PERSON.name, "x".repeat(80), "W".repeat(30), "Lakshmi Narasimha Subrahmanyam", "Łódź ".repeat(16).trim()]) {
+    const { lines, size } = await fitPerson(name);
+    assert.ok(lines.length <= 2 && lines.every(fitsIn(522, size, titleFont(name))), `${size} ${lines.join(" / ")}`);
+    if (size > 44) assert.equal(lines.join(" "), name); // smaller before cut
+    else if (lines.join("") !== name) assert.ok(lines[1]!.endsWith("…")); // 30 Ws: broken, not cut
+  }
+});
+
+test("a performer's headline: 3 lines, or left out", async () => {
+  assert.equal(LINE_120.length, 120);
+  const fits = fitsIn(522, 26, "DM Sans");
+  for (const line of [LINE_120, "W".repeat(120), `Singer ${"w".repeat(113)}`]) {
+    const { lines } = await wrap(line, 3, fits);
+    assert.ok(lines.length <= 3 && lines.every(fits), lines.join(" / "));
+  }
+  assert.deepEqual(await wrap("one two three four", 2, (l) => l.length <= 8), { lines: ["one two", "three…"], whole: false });
+  assert.deepEqual(await wrap("abcdefghij", 3, (l) => l.length <= 4), { lines: ["abcd", "efgh", "ij"], whole: false });
+  for (const headline of [null, undefined, "", "🎭", "Пицца"]) assert.equal(personShare(ps({ headline })).words.line, null);
+});
+
+test("a performer's path, initials and version", () => {
+  const base = personShare(ps({}));
+  assert.match(base.path, /^\/share\/person\/0b6f1c2e-6a4d-4c43-9a51-2f0d3c9e8a11\/[0-9a-f]{10}\.jpg$/);
+  assert.deepEqual([base.words.initials, base.alt], ["KS", "Kabir Sen"]);
+  for (const o of [{ name: "Kabir S" }, { headline: "Comic" }]) assert.notEqual(personShare(ps(o)).path, base.path);
+  assert.equal(personShare(ps({ bio: "New.", links: [{ label: "x", url: "https://x.com" }] })).path, base.path);
+  assert.equal(personShare(ps({ name: "Пицца" })).words.name, null);
+});
+
 // Every character drawable() keeps, in runs short enough to stay on the image.
 test("the character lists match the fonts", () => {
   const [inverter, dm] = [font("Inverter-Bold.otf"), font("DMSans-Medium.ttf")];
@@ -284,6 +328,20 @@ test("draws every board sample as a JPEG, without calling out", async () => {
         const want = [0x12, 0x12, 0x15];
         assert.ok([...data].every((v, i) => Math.abs(v - want[i]!) <= 4), `${[...data]} isn't ${BG}`);
       }
+    }
+    const people: [string, PublicPerson][] = [
+      ["person", ps({})],
+      ["person-long", LONG_PERSON],
+      ["person-80", ps({ name: NAME_80, headline: LINE_120 })],
+      ["person-no-line", ps({ headline: null })],
+      ["person-unbroken", ps({ name: "W".repeat(80), headline: "w".repeat(120) })],
+      ["person-56", ps({ name: "Lakshmi Narasimha Subrahmanyam" })],
+    ];
+    for (const [name, p] of people) {
+      const jpg = await drawPerson(personShare(p));
+      const m = await sharp(jpg).metadata();
+      assert.deepEqual([m.format, m.width, m.height], ["jpeg", 1200, 630], name);
+      if (out) writeFileSync(path.join(out, `${name}.jpg`), jpg);
     }
     assert.deepEqual(calls, []);
     await assert.rejects(drawEvent(eventShare(ev({ wide: "w.webp" })), Buffer.from("not a picture")));
