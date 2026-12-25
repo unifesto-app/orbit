@@ -223,8 +223,8 @@ export function sendBack(db: Db, rz: Razorpay | undefined, notify: Notify, back:
 }
 // A cancel's notice to each holder, as a notice job written in the cancel's transaction (API30): it commits with the
 // cancel or not at all, and takes no holder's row under the event's lock (a booking takes the person's, then the
-// event's). The route starts it after the commit (startNoticeJobs) and the deliveries worker runs it until each holder is
-// told. No hostName (Galaxy's cancel) makes it come from Orbit; each holder's refundPaise is read from `back`, this
+// event's). The route starts it after the commit (startNoticeJobs) and the notice-jobs worker runs it until each holder
+// is told. No hostName (Galaxy's cancel) makes it come from Orbit; each holder's refundPaise is read from `back`, this
 // cancel's refunds. Answers the job's id.
 export async function tellHolders(tx: Tx, eventId: string, holders: string[], back: string[], words: { title: string; reason: string; hostName?: string }, at: Date) {
   const [job] = await tx.insert(noticeJobs).values({ kind: "eventCancelled", eventId, data: { holders, back, ...words }, runAt: at, createdAt: at }).returning({ id: noticeJobs.id });

@@ -1,13 +1,15 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { setTimeout as wait } from "node:timers/promises";
+import { eq, sql } from "drizzle-orm";
 import sharp from "sharp";
 import type { RestPreview, Ticket } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
 import { bookings, deliveries, events, hosts, inboxItems, noticeJobs, payments, refunds, staffGrants, teamRoles, ticketTypes } from "../db/schema.ts";
 import type { Notify } from "../http.ts";
 import { razorpay, type RzPayment, type RzRefund } from "../payments/razorpay.ts";
+import { runNoticeJobs } from "../notifications.ts";
 import { eventsRoutes } from "./routes.ts";
 
 // EVENT17: a moved date or place tells every holder, and a far move or a new place gives holders whose order came
@@ -550,17 +552,19 @@ test("API30: cancel-rest takes the preview's dates; a date added since answers 4
   assert.deepEqual(await toldOf(b, lone.id), [1, 1, true]);
 });
 
-test("API30: a holder's notice that fails to write leaves the cancel standing and its job not done; the next claim tells the rest, nobody twice", async () => {
-  const a = await join(), b = await join(), c = await join();
+test("API30: a holder's notice that fails to write leaves the cancel standing and its job not done; the rest are told, and the next claim tells the one left, nobody twice", async () => {
+  const a = await join(), b = await join(), c = await join(), d = await join();
   const e = await publish(a);
-  await buy(b, e);
-  await buy(c, e);
-  // The cancel's own run, on an app with this notify: the first holder is written for real, the second's write throws.
+  for (const u of [b, c, d]) await buy(u, e);
+  // The cancel's own run, on an app with this notify: the second holder's write fails, the others are written for real.
+  // As the real notifier, it throws only inside a transaction; on its own it logs and returns, so a run that told each
+  // holder without one would mark the job done with the second untold.
   const tried: string[] = [];
   const flaky: Notify = async (x, tx) => {
     tried.push("userId" in x.to ? x.to.userId! : "");
-    if (tried.length === 2) throw new Error("no write");
-    await t.notify(x, tx);
+    if (tried.length !== 2) return t.notify(x, tx);
+    if (tx) throw new Error("no write");
+    console.error(`[notify] ${x.kind} not written (error)`);
   };
   const res = await eventsRoutes({ db: t.db, secret: t.secret, notify: flaky, now: t.now }).request(`/events/${e.id}/cancel`, {
     method: "POST",
@@ -575,19 +579,22 @@ test("API30: a holder's notice that fails to write leaves the cancel standing an
     return [(await t.db.select().from(inboxItems).where(eq(inboxItems.dedupeKey, key))).length, (await t.db.select().from(deliveries).where(eq(deliveries.dedupeKey, key))).length];
   };
   await t.deliver(); // waits for that run; the job is still claimed, so this pass leaves it
-  const [first, second] = tried;
-  assert.deepEqual([...tried].sort(), [b.me.id, c.me.id].sort());
+  const [first, second, third] = tried;
+  assert.deepEqual([...tried].sort(), [b.me.id, c.me.id, d.me.id].sort());
   assert.deepEqual([(await job()).doneAt, (await job()).attempts], [null, 1]);
-  const once = await told(first!);
-  assert.equal(once[0], 1);
-  assert.ok(once[1]! > 0);
+  // The one after the failure is still told.
+  const once = [await told(first!), await told(third!)];
+  for (const [inbox, rows] of once) {
+    assert.equal(inbox, 1);
+    assert.ok(rows! > 0);
+  }
   assert.deepEqual(await told(second!), [0, 0]);
-  // Once the claim lapses, a worker pass (the real notify) tells the second; the first's rows are the same ones.
+  // Once the claim lapses, a worker pass (the real notify) tells the second; the others' rows are the same ones.
   t.tick(5 * 60_000);
   await t.deliver();
   assert.notEqual((await job()).doneAt, null);
   assert.equal((await job()).attempts, 2);
-  assert.deepEqual(await told(first!), once);
+  assert.deepEqual([await told(first!), await told(third!)], once);
   assert.equal((await told(second!))[0], 1);
   const paid = t.notices.filter((x) => x.kind === "eventCancelled" && x.key === e.id && "userId" in x.to && x.to.userId === second);
   assert.deepEqual(paid.at(-1)!.data, { eventId: e.id, title: "Open Mic Night", reason: "Rain", hostName: (await t.db.select().from(hosts).where(eq(hosts.id, e.hostId)))[0]!.name, refundPaise: 103000 });
@@ -595,4 +602,51 @@ test("API30: a holder's notice that fails to write leaves the cancel standing an
   t.tick(5 * 60_000);
   await t.deliver();
   assert.equal((await job()).attempts, 2);
+});
+
+test("API30: the cancel takes no holder's row: it answers while one is locked elsewhere, and that holder is told once it's let go", async () => {
+  const a = await join(), b = await join();
+  const e = await publish(a);
+  await buy(b, e);
+  // b's row held for update on another connection until `release`.
+  let release!: () => void, held!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const ready = new Promise<void>((r) => (held = r));
+  const lock = t.db.transaction(async (tx) => {
+    await tx.execute(sql`select 1 from users where id = ${b.me.id} for update`);
+    held();
+    await gate;
+  });
+  await Promise.race([ready, lock]); // a lock that failed fails here, not by hanging
+  try {
+    const hung = wait(10_000, "hung", { ref: false });
+    const res = await Promise.race([as(a)("POST", `/events/${e.id}/cancel`, { reason: "Rain" }), hung]);
+    assert.notEqual(res, "hung", "the cancel waited on a holder's row");
+    assert.equal((res as { status: number }).status, 200);
+    assert.equal((await eventOf(e.id)).status, "cancelled");
+    const key = `eventCancelled:${b.me.id}:${e.id}`;
+    assert.equal((await t.db.select().from(inboxItems).where(eq(inboxItems.dedupeKey, key))).length, 0); // its notice waits on the row
+  } finally {
+    release();
+    await lock;
+  }
+  assert.deepEqual(await toldOf(b, e.id), [1, 1, true]);
+});
+
+test("API30: a notice-job claim that fails is logged and claims nothing; a job tried 20 times is left alone, one tried 19 runs once more", async () => {
+  await runNoticeJobs({ db: t.db, notify: t.notify, now: t.now, id: "not-a-uuid" }); // the claim fails (22P02): resolves
+  const a = await join(), b = await join();
+  const e = await publish(a);
+  const at = new Date(t.now());
+  const [j] = await t.db
+    .insert(noticeJobs)
+    .values({ kind: "eventCancelled", eventId: e.id, data: { holders: [b.me.id], back: [], title: "Open Mic Night", reason: "Rain" }, runAt: at, createdAt: at, attempts: 20 })
+    .returning();
+  const job = async () => (await t.db.select().from(noticeJobs).where(eq(noticeJobs.id, j!.id)))[0]!;
+  assert.deepEqual(await toldOf(b, e.id), [1, 0, false]);
+  assert.deepEqual([(await job()).attempts, (await job()).doneAt], [20, null]);
+  await t.db.update(noticeJobs).set({ attempts: 19 }).where(eq(noticeJobs.id, j!.id));
+  assert.deepEqual(await toldOf(b, e.id), [1, 1, true]);
+  assert.equal((await job()).attempts, 20);
+  assert.notEqual((await job()).doneAt, null);
 });

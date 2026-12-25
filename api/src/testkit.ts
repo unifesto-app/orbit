@@ -13,7 +13,7 @@ import type { Mail } from "./auth/senders.ts";
 import type { Push } from "./push.ts";
 import type { Notice, Notify } from "./http.ts";
 import { memoryFiles } from "./media.ts";
-import { createNotifier, runDeliveries } from "./notifications.ts";
+import { createNotifier, noticeRuns, runDeliveries, runNoticeJobs } from "./notifications.ts";
 import type { Razorpay } from "./payments/razorpay.ts";
 import type { AskModel } from "./ask.ts";
 
@@ -98,7 +98,12 @@ export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: 
   // The code last sent to a phone or email.
   const lastCode = (to: string) => sent.filter((s) => (s.to.kind === "phone" ? s.to.e164 : s.to.email) === to).at(-1)?.code;
 
-  const deliver = (push?: Push) => runDeliveries({ db, mail, push, notify, now: () => clock, unsubscribe: { secret, url: "https://api.test" } });
+  // Notice jobs first (the server runs them in a loop of their own): the runs routes started, then any due.
+  const deliver = async (push?: Push) => {
+    await noticeRuns();
+    await runNoticeJobs({ db, notify, now: () => clock });
+    return runDeliveries({ db, mail, push, now: () => clock, unsubscribe: { secret, url: "https://api.test" } });
+  };
 
   // The six starter roles the migrations make, one per old feature and holding its pages (FEATURE_PAGES), by that
   // feature: tests give staff access with `roleId: t.roles.people`. One object for every app, as a second testApp in a

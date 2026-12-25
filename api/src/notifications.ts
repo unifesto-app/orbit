@@ -334,12 +334,15 @@ const stale = async (db: Db, eventId: unknown, at: Date) => {
 
 // Notice jobs (schema noticeJobs, API30), claimed in one statement as the refund poller claims, so two runners never
 // both hold one: `id` that job if it's due, else up to `limit` due ones. Each person is told in a transaction of their
-// own, so a write that fails throws (notify with a transaction) and leaves the job for its next claim; those told stay
-// told (the notice's key makes them no-ops then). Done once everyone is.
+// own, so a write that fails throws (notify with a transaction); it's logged and the rest are still told, and the job
+// stays for its next claim, which tells everyone again: those told stay told (the notice's key makes them no-ops). Done
+// once a run tells everyone. Run by the server's notice-jobs worker, apart from the deliveries one.
 const JOB_CLAIM = 5 * MIN; // a run holds its job this long; one not done goes again after it
+// ponytail: a run longer than the claim (10k+ holders, or a holder's row held) is claimed again while it runs; the second
+// run's notices are no-ops and it spends a try. A claim renewed as the run goes if a cancel ever gets that big.
 // ponytail: given up after 20 runs (about 100 minutes), logged; a staff queue if one ever stays stuck.
 const JOB_TRIES = 20;
-async function claimJobs({ db, notify, now, id, limit = 10 }: { db: Db; notify: Notify; now: () => number; id?: string; limit?: number }) {
+export async function runNoticeJobs({ db, notify, now, id, limit = 10 }: { db: Db; notify: Notify; now: () => number; id?: string; limit?: number }) {
   const at = new Date(now());
   const due = db
     .select({ id: noticeJobs.id })
@@ -348,12 +351,18 @@ async function claimJobs({ db, notify, now, id, limit = 10 }: { db: Db; notify: 
     .orderBy(noticeJobs.runAt)
     .limit(limit)
     .for("update", { skipLocked: true });
+  // A claim that fails is logged and claims nothing: the next pass tries again.
   const claimed = await db
     .update(noticeJobs)
     .set({ runAt: new Date(at.getTime() + JOB_CLAIM), attempts: sql`${noticeJobs.attempts} + 1` })
     .where(inArray(noticeJobs.id, due))
-    .returning();
+    .returning()
+    .catch((e) => {
+      console.error(`[notice-jobs] not claimed (${pgCode(e) ?? "error"})`);
+      return [];
+    });
   for (const j of claimed) {
+    const end = j.attempts >= JOB_TRIES ? ", given up" : "";
     try {
       // eventCancelled: refundPaise is what the cancel's refunds send each holder; no hostName comes from Orbit.
       const { holders, back, ...words } = j.data;
@@ -366,43 +375,44 @@ async function claimJobs({ db, notify, now, id, limit = 10 }: { db: Db; notify: 
             .groupBy(payments.userId)
         : [];
       const money = new Map(paid.map((p) => [p.userId, p.paise]));
+      let failed = 0;
       for (const userId of holders) {
         const refundPaise = money.get(userId) ?? 0;
         const data = { eventId: j.eventId, ...words, ...(refundPaise > 0 ? { refundPaise } : {}) };
-        await db.transaction((q) => notify({ to: { userId }, kind: j.kind, key: j.eventId, data }, q));
+        await db.transaction((q) => notify({ to: { userId }, kind: j.kind, key: j.eventId, data }, q)).catch((e) => {
+          failed++;
+          // A warning, not an error (Sentry takes errors): the job's one error is the summary below.
+          console.warn(`[notice-jobs] ${j.id} ${j.kind} to ${userId} not written (${pgCode(e) ?? "error"})`);
+        });
       }
-      await db.update(noticeJobs).set({ doneAt: new Date(now()) }).where(eq(noticeJobs.id, j.id));
+      if (failed) console.error(`[notice-jobs] ${j.id} ${j.kind} not done (${failed} of ${holders.length} not told)${end}`);
+      else await db.update(noticeJobs).set({ doneAt: new Date(now()) }).where(eq(noticeJobs.id, j.id));
     } catch (e) {
-      console.error(`[notice-jobs] ${j.id} ${j.kind} not done (${pgCode(e) ?? "error"})${j.attempts >= JOB_TRIES ? ", given up" : ""}`);
+      console.error(`[notice-jobs] ${j.id} ${j.kind} not done (${pgCode(e) ?? "error"})${end}`);
     }
   }
 }
-// Jobs started after their transaction commits, in this process: a worker pass waits for them first, so it never meets
-// one claimed and still running here (and a test's deliver() finds them run).
+// Jobs started after their transaction commits, in this process. The worker needn't wait for them (a claimed job's run_at
+// is 5 minutes ahead, so its claim skips one still running); the test kit's deliver() does (noticeRuns), to find them run.
 const started = new Set<Promise<void>>();
 export function startNoticeJobs(db: Db, notify: Notify, ids: string[], now: () => number) {
   if (!ids.length) return;
   const run: Promise<void> = (async () => {
-    for (const id of ids) await claimJobs({ db, notify, now, id });
+    for (const id of ids) await runNoticeJobs({ db, notify, now, id });
   })()
     .catch((e) => console.error(`[notice-jobs] not started (${pgCode(e) ?? "error"})`)) // the worker runs them
     .finally(() => started.delete(run));
   started.add(run);
 }
-export async function runNoticeJobs(o: { db: Db; notify: Notify; now: () => number }) {
-  await Promise.all(started);
-  await claimJobs(o);
-}
+export const noticeRuns = () => Promise.all(started);
 
-// One pass of the worker: runs due notice jobs (their rows go in this pass), releases due held pushes, then claims due
-// rows (queued, or stuck in sending past their lock) in one statement, so the claim commits before any send, then sends
-// each. Retries after 1, 5 and 30 minutes, then failed. Returns rows handled. `unsubscribe`: AUTH_SECRET and the API's
-// public URL, for optional emails' links.
+// One pass of the worker: releases due held pushes, then claims due rows (queued, or stuck in sending past their lock) in
+// one statement, so the claim commits before any send, then sends each. Retries after 1, 5 and 30 minutes, then failed.
+// Returns rows handled. `unsubscribe`: AUTH_SECRET and the API's public URL, for optional emails' links.
 export async function runDeliveries({
   db,
   mail,
   push,
-  notify,
   now,
   limit = 20,
   unsubscribe,
@@ -410,12 +420,10 @@ export async function runDeliveries({
   db: Db;
   mail: Mail | undefined;
   push?: Push;
-  notify: Notify;
   now: () => number;
   limit?: number;
   unsubscribe?: { secret: string; url: string };
 }) {
-  await runNoticeJobs({ db, notify, now });
   await releaseHeld({ db, now });
   const at = new Date(now());
   const due = db

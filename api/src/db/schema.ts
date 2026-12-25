@@ -1148,8 +1148,8 @@ export const deliveries = pgTable(
 
 // Notices a transaction decides on but mustn't write itself (API30): a cancel holds its event's lock, and a notice's
 // rows name their person (inbox_items, deliveries), so writing one takes that person's row, which a booking locks before
-// the event. Written with the cancel, with no key to users; run after the commit and by the deliveries worker until each
-// person is told (notifications.ts runNoticeJobs). `data`: who to tell, the cancel's refunds and the words.
+// the event. Written with the cancel, with no key to users; run after the commit and by the notice-jobs worker until
+// each person is told (notifications.ts runNoticeJobs). `data`: who to tell, the cancel's refunds and the words.
 export const noticeJobs = pgTable(
   "notice_jobs",
   {
