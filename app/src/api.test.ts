@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { PHONE_HEADER } from '@orbit/contract';
+
 import { makeApi, OFFLINE } from './api.ts';
 
 type Req = { method: string; path: string; headers: Record<string, string>; body: any };
@@ -13,7 +15,7 @@ const tokens = (n: number, expiresIn = 900) => json(200, { access: `a${n}`, refr
 const settle = () => new Promise((r) => setTimeout(r, 5));
 
 // `script` answers each request; every request is recorded in `reqs`.
-function setup(script: (req: Req, n: number) => Answer, stored: string | null = null) {
+function setup(script: (req: Req, n: number) => Answer, stored: string | null = null, phone?: () => Promise<string | null>) {
   const reqs: Req[] = [];
   let t = 0;
   let refreshToken = stored;
@@ -37,6 +39,7 @@ function setup(script: (req: Req, n: number) => Answer, stored: string | null = 
     refreshToken: { get: () => refreshToken, set: (v) => { sets.push(v); refreshToken = v; } },
     onEnded: (why) => whys.push(why),
     now: () => t,
+    phone,
   });
   return { api, reqs, sets, whys, ended: () => whys.length, stored: () => refreshToken, tick: (s: number) => (t += s * 1000) };
 }
@@ -65,6 +68,24 @@ test('call: content-type only with a body, authorization only with a token', asy
   await api.call('GET', '/b', undefined, 'tok');
   assert.deepEqual(reqs[0]!.headers, { 'content-type': 'application/json' });
   assert.deepEqual(reqs[1]!.headers, { authorization: 'Bearer tok' });
+});
+
+test('call: the phone id goes on /auth/ calls only; a failed, throwing or stuck read sends none', async () => {
+  const { api, reqs } = setup(() => json(204), null, async () => 'ID-1');
+  await api.call('POST', '/auth/refresh', {});
+  await api.call('GET', '/events');
+  assert.equal(reqs[0]!.headers[PHONE_HEADER], 'ID-1');
+  assert.equal(reqs[1]!.headers[PHONE_HEADER], undefined);
+  const reads: (() => Promise<string | null>)[] = [
+    () => Promise.reject(new Error('locked')),
+    () => { throw new Error('no module'); },
+    () => new Promise(() => {}), // never answers: given up after a second
+  ];
+  for (const read of reads) {
+    const bad = setup(() => json(204), null, read);
+    assert.deepEqual(await bad.api.call('POST', '/auth/code/verify', {}), { ok: true, data: null });
+    assert.equal(bad.reqs[0]!.headers[PHONE_HEADER], undefined);
+  }
 });
 
 test('call: a FormData upload goes as it is, with no content-type of ours', async () => {

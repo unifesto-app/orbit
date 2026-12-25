@@ -23,6 +23,10 @@ import { ACCESS_SECONDS, issue, randomToken, sha256 } from "./tokens.ts";
 const DAY = 24 * 3600 * 1000;
 const GRACE_MS = 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// A phone's vendor id (PHONE_HEADER): a UUID on iOS, up to 16 hex digits on Android. Anything not shaped like one (hex
+// and dashes), or all zeros, is no id. Lowercased first, so a change of case in a later build is the same phone.
+const PHONE = /^(?=.*[1-9a-f])[0-9a-f-]{8,64}$/i;
+const phoneHash = (id: string | undefined) => (id && PHONE.test(id) ? sha256(id.toLowerCase()) : null);
 
 const mac = (secret: string, s: string) => createHmac("sha256", secret).update(s).digest("base64url");
 // The part after the session id. The tag shows this API made it for that session, so a spent token can be told from a
@@ -55,14 +59,17 @@ export async function deviceKnown(db: Db, userId: string, deviceId: string | und
 // device gets a new one.
 // `via`: the way in just proved here; null when none was (a browser let in from the app, qr.ts), so the device isn't
 // fresh. `since`: when the Google, Apple or passkey it signed in with was added to the account (for the 7-day hold).
-export async function startSession(db: Db, secret: string, userId: string, device: Device, now: number, via: Way | null, since: Date | null = null) {
+// `phone`: the PHONE_HEADER sent, if any; without one the device keeps the phone it had.
+export async function startSession(db: Db, secret: string, userId: string, device: Device, now: number, via: Way | null, since: Date | null = null, phone?: string) {
   const issued =
     device.id && (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.deviceHash, sha256(device.id))).limit(1)).length > 0;
   const deviceId = issued ? device.id! : randomToken();
   const id = randomUUID();
   const refreshPart = tagged(secret, id, randomToken());
   const at = new Date(now);
+  const ph = phoneHash(phone);
   const fields = {
+    ...(ph ? { phoneHash: ph } : {}),
     id,
     client: device.client,
     name: device.name,
@@ -96,7 +103,8 @@ export async function startSession(db: Db, secret: string, userId: string, devic
 
 export type Refreshed = { ok: true; access: string; refresh: string } | { ok: false; suspended?: User };
 
-export async function refresh(db: Db, secret: string, token: string, now: number): Promise<Refreshed> {
+// `phone`: the PHONE_HEADER sent, if any, kept with the rotation it came with.
+export async function refresh(db: Db, secret: string, token: string, now: number, phone?: string): Promise<Refreshed> {
   const dot = token.indexOf(".");
   const sid = token.slice(0, dot);
   const presented = token.slice(dot + 1);
@@ -124,9 +132,11 @@ export async function refresh(db: Db, secret: string, token: string, now: number
 
   let s: Session | undefined = found.s;
   if (h === s.refreshHash) {
+    const ph = phoneHash(phone);
     const [rotated] = await db
       .update(sessions)
       .set({
+        ...(ph ? { phoneHash: ph } : {}),
         prevRefreshHash: h,
         refreshHash: sha256(next),
         rotatedAt: at,

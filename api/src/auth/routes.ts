@@ -16,6 +16,7 @@ import {
   maskName,
   type Me,
   PasskeySignIn,
+  PHONE_HEADER,
   PHOTO_MAX_BYTES,
   type Proof,
   proofOf,
@@ -135,7 +136,7 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
     if (next === "phone") return c.json({ step: "phone", signup: await issue(secret, "phoneStep", carry) });
     if (next === "aboutYou") return c.json({ step: "aboutYou", signup: await issue(secret, "aboutYou", carry), name: user.name });
     user = await clearLapsedSuspension(db, user, now());
-    const tokens = await startSession(db, secret, user.id, device, now(), via, since);
+    const tokens = await startSession(db, secret, user.id, device, now(), via, since, c.req.header(PHONE_HEADER));
     const emailOffer = addEmail && !user.email ? { email: addEmail, token: await issue(secret, "addEmail", { sub: user.id, email: addEmail }) } : undefined;
     const id = offer.identity;
     const hasOne = id && (await db.select({ id: identities.id }).from(identities).where(and(eq(identities.userId, user.id), eq(identities.provider, id.provider)))).length > 0;
@@ -459,7 +460,7 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
   app.post("/auth/refresh", async (c) => {
     const b = await parse(c, Refresh);
     if (!b) return invalid(c);
-    const r = await refresh(db, secret, b.refresh, now());
+    const r = await refresh(db, secret, b.refresh, now(), c.req.header(PHONE_HEADER));
     if (r.ok) return c.json({ access: r.access, refresh: r.refresh, expiresIn: ACCESS_SECONDS });
     return r.suspended ? suspended(c, r.suspended) : fail(c, 401, "signedOut", "You're signed out. Sign in again.");
   });

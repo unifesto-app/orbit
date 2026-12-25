@@ -219,17 +219,22 @@ export const onHost = async (db: Db | Tx, hostId: string, u: User, now: number) 
 export const ownHost = (c: Context) =>
   fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
 // Nor on their own booking, payment, refund ask or slot hold: `userId` is its person (payer, holder and player are one),
-// their account or another of theirs: one signed in on a device they have signed in on too (a sessions row each with
-// the same device_hash, ended or not). `ownBy` is that as a condition on a column. The platform owner, as above, is
-// never locked out: nothing is theirs.
-// ponytail: a device is one app install or one site in one browser (each has its own device id: the Orbit app, HQ, the
-// host apps, Galaxy, the Console, the web), so a second account only ever signed in on another phone, browser, app or
-// site isn't seen; a device match is all the API knows of who holds an account, as onHost knows a seat by verified phone
-// or email. And a shared office browser or test phone makes every account signed in there one person's, for good.
+// their account or another of theirs: one signed in where they have signed in too, ended or not: on the same device (a
+// sessions row each with the same device_hash) or in Orbit's phone apps on the same phone (the same phone_hash, from
+// the vendor id the apps send). `ownBy` is that as a condition on a column. The platform owner, as above, is never
+// locked out: nothing is theirs.
+// ponytail: a device is one app install or one site in one browser. The phone id joins the apps on one phone, only so
+// far: on Android, only apps signed with the same key (ANDROID_ID is per signing key since Android 8); on iOS it changes
+// once every Orbit app is removed; and each session keeps only the last one it sent. The web is matched only by site
+// (Galaxy, the Console and heyorbit.in each their own). So a second account only ever signed in on another phone,
+// browser or site, or in an app build from before the phone id, isn't seen; a match is all the API knows of who holds
+// an account, as onHost knows a seat by verified phone or email. And a shared office browser or test phone makes every
+// account signed in there one person's, for good.
 export const ownBy = (u: User, userId: SQLWrapper) =>
   u.platformOwner
     ? sql`false`
-    : sql`(${userId} = ${u.id} or exists (select 1 from sessions mine join sessions theirs on theirs.device_hash = mine.device_hash
+    : sql`(${userId} = ${u.id} or exists (select 1 from sessions mine join sessions theirs
+         on (theirs.device_hash = mine.device_hash or theirs.phone_hash = mine.phone_hash)
        where mine.user_id = ${u.id} and theirs.user_id = ${userId}))`;
 export const isOwn = async (db: Db | Tx, u: User, userId: string | null) => {
   if (u.platformOwner || !userId) return false;

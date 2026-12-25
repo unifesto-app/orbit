@@ -89,10 +89,10 @@ export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: 
     domains: opts.domains,
   });
 
-  const call = async (method: string, path: string, body?: unknown, access?: string) => {
+  const call = async (method: string, path: string, body?: unknown, access?: string, headers: Record<string, string> = {}) => {
     const res = await app.request(path, {
       method,
-      headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.7", ...(access ? { authorization: `Bearer ${access}` } : {}) },
+      headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.7", ...(access ? { authorization: `Bearer ${access}` } : {}), ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: res.status, body: res.status === 204 ? null : ((await res.json()) as any) };

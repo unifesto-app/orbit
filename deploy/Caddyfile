@@ -36,7 +36,8 @@
 	# in the path and in the headers that repeat it (Referer, Next-Url, a redirect's Location), and Next's router tree,
 	# which holds it as a route segment, dropped. A /galaxy/ query string and the door's guest search are masked too:
 	# staff type whole phones and emails into them (HQ app, Event Partner). One regexp does both, as a second
-	# request>uri filter would replace the first. Still JSON, as before.
+	# request>uri filter would replace the first. The phone apps' vendor id (X-Orbit-Phone) is dropped: the API keeps
+	# only its hash, and the privacy page says so. Still JSON, as before.
 	log {
 		output file /data/logs/access.log {
 			roll_size 100MiB
@@ -49,6 +50,7 @@
 			request>headers>Referer regexp /t/[^/?#]+ /t/[masked]
 			request>headers>Next-Url regexp /t/[^/?#]+ /t/[masked]
 			request>headers>Next-Router-State-Tree delete
+			request>headers>X-Orbit-Phone delete
 			resp_headers>Location regexp /t/[^/?#]+ /t/[masked]
 		}
 	}

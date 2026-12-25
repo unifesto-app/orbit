@@ -12,6 +12,7 @@
 // - No demo: Event Partner reads the API since plan F31 (L1), so the dev-only Punchline demo went with its mock.
 import { type ApiError, type Device, Me } from '@orbit/contract';
 import { API_URL, makeApi } from '@orbit/mobile/api';
+import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 import { useSyncExternalStore } from 'react';
 import { Alert, Platform, Settings } from 'react-native';
@@ -94,6 +95,7 @@ export const api = makeApi({
   refreshToken: { get: () => kept.get(REFRESH), set: (t) => kept.set(REFRESH, t) },
   // "launch-ios/1.0.0": a host app, kept out of the people's counts in Galaxy's Analytics.
   client: `${app}-${Platform.OS}/${Constants.expoConfig?.version ?? '0.0.0'}`,
+  phone: async () => (Platform.OS === 'android' ? Application.getAndroidId() : Application.getIosIdForVendorAsync()), // ownBy across the Orbit apps
   onEnded: (why: ApiError) => {
     set(null);
     if (why.error === 'suspended') Alert.alert('Signed out', why.message);

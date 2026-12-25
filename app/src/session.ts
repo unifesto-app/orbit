@@ -9,6 +9,7 @@
 // tells the API, and puts it back if the API says no; the server's copy wins. Loved it too (GET /me/loves), since plan
 // F48 W11; loves made on the phone before then go up once.
 import { type ApiError, type AuthStep, type CategorySlug, type LoveTag, type Me as Account, movedCategory, type MyInterested, type MyInterests, type MyLoves, type MyTickets, type Ticket } from '@orbit/contract';
+import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
 import Storage from 'expo-sqlite/kv-store';
@@ -519,6 +520,7 @@ export const api = makeApi({
   fetch,
   refreshToken,
   client: `${Platform.OS}/${Constants.expoConfig?.version ?? ''}`, // "ios/1.0.0", for Galaxy's Analytics
+  phone: async () => (Platform.OS === 'android' ? Application.getAndroidId() : Application.getIosIdForVendorAsync()), // ownBy across the Orbit apps
 
   onEnded: (why) => {
     set(null);
