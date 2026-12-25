@@ -11,8 +11,8 @@ export const BLOOM_END = 2000;
 export const BLOOM_R = 200;
 export const BLOOM_RATIO = 1.35;
 
-// Still used by the sign-in scene (src/sheet.tsx), the wordmark at Account's foot (src/wordmark.tsx) and the chat's
-// voice orb (src/app/chat.tsx), until each gets its new look.
+// Still used by the wordmark at Account's foot (src/wordmark.tsx) and the chat's voice orb (src/app/chat.tsx), until
+// each gets its new look.
 /** The 3D mark's own units: letters' x extents, all from y -682 to 0. */
 export const MARK = { x: 36, w: 5371, h: 682 };
 export const LETTERS = [
@@ -30,10 +30,6 @@ export const RINGS = [
   { r: 0.5, tilt: 58, turn: 24, opacity: 0.55 },
   { r: 0.78, tilt: 76, turn: -28, opacity: 0.35 },
 ] as const;
-/** Round the back a symbol is BACK_SCALE / BACK_OPACITY of its near self. */
-export const BACK_SCALE = 0.76;
-export const BACK_OPACITY = 0.55;
-
 /** On a width x height window: the logo's width (its halo's margins included, capped for tablets), and how many times
  * the board's the bloom is, so the light takes as long to reach the corners of any window. */
 export function fit(width: number, height: number) {
