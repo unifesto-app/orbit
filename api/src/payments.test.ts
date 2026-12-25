@@ -1327,7 +1327,7 @@ test("staff never refund, send a refund again, cancel a booking or a payout, or 
   assert.equal((await as(other)("PUT", `/galaxy/money/fees/${e.hostId}`, { plan: "5+0", feeIncluded: false, reason: "Host asked" })).status, 200);
 });
 
-test("staff never refund, send a refund again on, or cancel their own payment or booking; the platform owner can", async () => {
+test("staff never refund, send a refund again on, or cancel their own payment or booking, or an event they paid for; the platform owner can", async () => {
   const a = await join(), boss = await join(), other = await join();
   await give(boss, "money");
   await give(other, "money");
@@ -1350,6 +1350,10 @@ test("staff never refund, send a refund again on, or cancel their own payment or
   await t.db.update(refunds).set({ status: "failed", nextAttemptAt: null }).where(eq(refunds.id, made.body.id));
   await refused(`/galaxy/money/refunds/${made.body.id}/retry`, { reason: "Mine" });
   assert.equal((await t.db.select().from(refunds).where(eq(refunds.id, made.body.id)))[0]!.nextAttemptAt, null);
+  // Nor cancel an event they hold a paid ticket to: it would send all of theirs back, fee included.
+  await give(boss, "hosts");
+  await refused(`/galaxy/events/${pay.eventId}/cancel`, { reason: "Mine" });
+  assert.equal((await t.db.select({ s: events.status }).from(events).where(eq(events.id, pay.eventId!)))[0]!.s, "published");
   assert.deepEqual(await actedBy(), []);
   // Staff it isn't theirs still act.
   assert.equal((await as(other)("POST", `/galaxy/money/refunds/${made.body.id}/retry`, { reason: "Again" })).status, 200);

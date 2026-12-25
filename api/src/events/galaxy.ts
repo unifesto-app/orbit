@@ -2,10 +2,10 @@ import { and, asc, count, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm
 import { Hono, type Context } from "hono";
 import { CancelEvent, EditEventDetails, EventStatus, StaffReason, type StaffEvent, type StaffEvents } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { auditLog, bookings, events, hosts, ticketTypes } from "../db/schema.ts";
+import { auditLog, bookings, events, hosts, payments, ticketTypes } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn } from "../http.ts";
-import { onHost, requirePage, type StaffEnv } from "../roles/access.ts";
+import { isOwn, onHost, ownBooking, requirePage, type StaffEnv } from "../roles/access.ts";
 import { sayStaff } from "../hosts/routes.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
 import { startNoticeJobs } from "../notifications.ts";
@@ -122,10 +122,16 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
   });
 
   // POST /galaxy/events/:id/cancel: as the host's own cancel, with staff as who cancelled it: the host is charged the
-  // same (B50, owner 9 Dec), and its Money says "cancelled by Orbit" (cancelledAs).
+  // same (B50, owner 9 Dec), and its Money says "cancelled by Orbit" (cancelledAs). Never by staff with a paid ticket to
+  // it: the cancel sends theirs back in full, fee included, past any refund window.
   app.post("/galaxy/events/:id/cancel", auth, eventsOnly, async (c) => {
     const b = await parse(c, CancelEvent);
     if (!b) return invalid(c);
+    const id = c.req.param("id");
+    const [mine] = isUuid(id)
+      ? await db.select({ userId: payments.userId }).from(payments).where(and(eq(payments.eventId, id), eq(payments.userId, c.var.user.id), eq(payments.status, "paid"))).limit(1)
+      : [];
+    if (mine && isOwn(c.var.user, mine.userId)) return ownBooking(c);
     let back: string[] = [];
     let job = "";
     const res = await act(c, "events.cancel", b.reason, async (tx, cur) => {

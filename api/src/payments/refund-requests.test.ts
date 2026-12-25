@@ -197,8 +197,10 @@ test("who decides: the host's Admins in the window, Orbit after 3 days of silenc
   assert.equal((await as(a)("POST", `/galaxy/money/refund-requests/${three!.id}/approve`, { reason: "Mine" })).body.error, "ownHost");
   // Nor staff whose own ask it is: the ask stays open, the ticket stands.
   await give(b);
-  const self = await as(b)("POST", `/galaxy/money/refund-requests/${three!.id}/approve`, { reason: "Mine" });
-  assert.deepEqual([self.status, self.body.error], [403, "ownBooking"]);
+  for (const v of ["approve", "decline"]) {
+    const self = await as(b)("POST", `/galaxy/money/refund-requests/${three!.id}/${v}`, { reason: "Mine" });
+    assert.deepEqual([self.status, self.body.error], [403, "ownBooking"], v);
+  }
   assert.deepEqual((await t.db.select({ s: refundRequests.status, r: refundRequests.refundId }).from(refundRequests).where(eq(refundRequests.id, three!.id)))[0], { s: "open", r: null });
   const done = await as(s)("POST", `/galaxy/money/refund-requests/${three!.id}/approve`, { reason: "Couldn't make it" });
   assert.deepEqual([done.status, done.body.status, done.body.decidedAs, done.body.answer], [200, "approved", "orbit", "Couldn't make it"]);
