@@ -1,6 +1,6 @@
 "use server";
 
-import type { AuthStep } from "@orbit/contract";
+import type { AuthStep, QrStarted, QrWait } from "@orbit/contract";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { userAgent } from "next/server";
@@ -67,6 +67,28 @@ export async function confirm(ticket: string, me: boolean, next: string): Promis
 export async function signUp(signup: string, name: string, dob: string, next: string): Promise<Outcome> {
   const r = await apiFetch<AuthStep>("POST", "/auth/signup", { body: { signup, name, dob, device: await device() }, xff: await xff() });
   return r.ok ? finish(r.data, next) : no(r);
+}
+
+// Signing in by scanning (WEB9, api/src/auth/qr.ts). The page gets what the code shows; `poll`, which fetches the
+// sign-in, goes into a cookie its scripts can't read, so what's on the screen is never enough to take it.
+const POLL = "ob_q";
+
+export async function startQr(): Promise<{ scan: string; endsIn: number } | null> {
+  const r = await apiFetch<QrStarted>("POST", "/auth/qr", { body: { name: (await device()).name }, xff: await xff() });
+  if (!r.ok) return null;
+  (await cookies()).set(POLL, r.data.poll, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/login", maxAge: r.data.endsIn });
+  return { scan: r.data.scan, endsIn: r.data.endsIn };
+}
+
+// Where the scan stands, or on to signed in. `lost`: no answer this time, so ask again.
+export async function claimQr(next: string): Promise<Outcome & { qr?: QrWait["step"] | "lost" }> {
+  const poll = (await cookies()).get(POLL)?.value;
+  if (!poll) return { qr: "over" };
+  const r = await apiFetch<AuthStep | QrWait>("POST", "/auth/qr/claim", { body: { poll, device: await device() }, xff: await xff() });
+  if (!r.ok) return r.status === 0 || r.status >= 500 ? { qr: "lost" } : { ...no(r), qr: "no" };
+  const s = r.data;
+  if (s.step === "waiting" || s.step === "scanned" || s.step === "no" || s.step === "over") return { qr: s.step };
+  return finish(s, next);
 }
 
 // Where the API says to go next. Signed in keeps the tokens at once, so leaving at a question after it stays signed in.

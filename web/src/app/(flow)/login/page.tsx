@@ -21,8 +21,9 @@ export default function Login() {
   );
 }
 
-// TURNSTILE_SITE_KEY (web.env) is read when the page is asked for, so one build serves any key.
+// TURNSTILE_SITE_KEY (web.env) is read when the page is asked for, so one build serves any key. QR_SIGN_IN=1 shows the
+// code to scan: off until the stores have an Orbit app with its scanner (WEB9).
 async function Form() {
   await connection();
-  return <LoginForm turnstile={process.env.TURNSTILE_SITE_KEY} />;
+  return <LoginForm turnstile={process.env.TURNSTILE_SITE_KEY} scan={process.env.QR_SIGN_IN === "1"} />;
 }

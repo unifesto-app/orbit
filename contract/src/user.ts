@@ -209,6 +209,24 @@ export const Security = z.object({
 });
 export type Security = z.infer<typeof Security>;
 
+// Signing a browser in by QR (WEB9, api/src/auth/qr.ts). The page shows QR_PREFIX + `scan`, plain text that only the
+// app's own scanner reads; `poll` stays with the browser and asks for the answer.
+export const QR_PREFIX = "orbit-signin:";
+const QrToken = z.string().regex(/^[\w-]{43}$/);
+/** The token in a scanned code, or null when it isn't Orbit's sign-in code. */
+export const readQrSignIn = (text: string) => (text.startsWith(QR_PREFIX) && QrToken.safeParse(text.slice(QR_PREFIX.length)).success ? text.slice(QR_PREFIX.length) : null);
+// POST /auth/qr {name}: a new code.
+export const QrStart = z.object({ name: z.string().trim().min(1).max(100) });
+export type QrStarted = { scan: string; poll: string; endsIn: number };
+// POST /auth/qr/claim {poll, device}: an AuthStep once the app says yes, else a QrWait.
+export const QrClaim = z.object({ poll: QrToken, device: Device });
+export type QrWait = { step: "waiting" } | { step: "scanned" } | { step: "no" } | { step: "over" };
+// POST /me/qr/look {scan}, from the app: which browser is asking.
+export const QrLook = z.object({ scan: QrToken });
+export type QrAsking = { name: string };
+// POST /me/qr/answer {scan, yes}
+export const QrAnswer = QrLook.extend({ yes: z.boolean() });
+
 // Where a sign-in goes next.
 export const AuthStep = z.discriminatedUnion("step", [
   z.object({
