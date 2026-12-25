@@ -11,7 +11,7 @@ import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, failedWebhooks, hosts, payments, payoutAccounts, payouts, refunds, stationClaims, stations, ticketTypes, users } from "../db/schema.ts";
 import { fail, invalid, isUuid, KEY_USED, keyed, listPage, PAGE_SIZE, parse, signedIn, taken, type Tx } from "../http.ts";
-import { adminsOf, changeable, holdersOf, onHost, ownHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
+import { adminsOf, changeable, holdersOf, isOwn, onHost, ownBooking, ownHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
 import { holds } from "../roles/rules.ts";
 import { lockHold } from "../slots/hold.ts";
 import { askedBack, CLAIM, refundPaid, sendRefund } from "./routes.ts";
@@ -470,14 +470,15 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   // its slot (the claim refunded, so it stops counting and the scanner refuses it); the hold's locks (person first) come
   // before the paid payment's, as account deletion takes them. One already checked in stays as it is. A repeat of the
   // form's key (API28) is looked for under those locks, before the payment's status (all of it back has made it
-  // refundPending): the first refund as it is now, 200, with nothing sent or told again.
+  // refundPending): the first refund as it is now, 200, with nothing sent or told again. Never their own payment (isOwn).
   app.post("/galaxy/money/payments/:id/refund", cap, ...staff("payments"), async (c) => {
     if (!rz) return fail(c, 503, "paymentsOff", "Razorpay isn't set up on this server.");
     const id = c.req.param("id");
     if (!isUuid(id)) return fail(c, 404, "notFound", "There's nothing here.");
     const b = await parse(c, StaffRefund);
     if (!b) return invalid(c);
-    const [mine] = await db.select({ hostId: payments.hostId }).from(payments).where(eq(payments.id, id));
+    const [mine] = await db.select({ hostId: payments.hostId, userId: payments.userId }).from(payments).where(eq(payments.id, id));
+    if (mine && isOwn(c.var.user, mine.userId)) return ownBooking(c);
     if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     const actorId = c.var.actor.id;
     const made = await keyed(b.key, () => db.transaction(async (tx) => {
@@ -528,14 +529,16 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     return c.json(out);
   });
 
-  // POST /galaxy/money/refunds/:id/retry {reason}: a failed refund, sent again now (found again if Razorpay has it).
+  // POST /galaxy/money/refunds/:id/retry {reason}: a failed refund, sent again now (found again if Razorpay has it). Never
+  // one of their own payment's.
   app.post("/galaxy/money/refunds/:id/retry", cap, ...staff("refunds"), async (c) => {
     if (!rz) return fail(c, 503, "paymentsOff", "Razorpay isn't set up on this server.");
     const id = c.req.param("id");
     if (!isUuid(id)) return fail(c, 404, "notFound", "There's nothing here.");
     const b = await parse(c, MoneyReason);
     if (!b) return invalid(c);
-    const [mine] = await db.select({ hostId: payments.hostId }).from(refunds).innerJoin(payments, eq(payments.id, refunds.paymentId)).where(eq(refunds.id, id));
+    const [mine] = await db.select({ hostId: payments.hostId, userId: payments.userId }).from(refunds).innerJoin(payments, eq(payments.id, refunds.paymentId)).where(eq(refunds.id, id));
+    if (mine && isOwn(c.var.user, mine.userId)) return ownBooking(c);
     if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     // Still failed, only due now: sendRefund's claim takes it, and seeing Razorpay's failed one sends anew. Not while a
     // send holds it (its claim puts the next try at most CLAIM ahead), so a second press is a 409, not a second refund;
@@ -822,6 +825,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   // full, fee included, through refundPaid in the same transaction, sent once it commits (the poller sends any that
   // didn't go). Locks: the holder, then the booking, then its payment (refundPaid), as mine() and account deletion take
   // them (a booking's holder never changes, so reading it unlocked first is safe). Razorpay off: a free one still goes.
+  // Never their own booking.
   // ponytail: no notice to the holder yet (bookingCancelled has no wording); they hear of the refund when it lands.
   // ponytail: a second payment landing on this booking's order at the same moment (paid twice: settle locks the payment,
   // then nothing else) can deadlock with this, as with a holder's cancel or account deletion; Postgres aborts one with
@@ -831,7 +835,8 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     if (!isUuid(id)) return fail(c, 404, "notFound", "There's nothing here.");
     const b = await parse(c, MoneyReason);
     if (!b) return invalid(c);
-    const [mine] = await db.select({ hostId: events.hostId }).from(bookings).innerJoin(events, eq(events.id, bookings.eventId)).where(eq(bookings.id, id));
+    const [mine] = await db.select({ hostId: events.hostId, userId: bookings.userId }).from(bookings).innerJoin(events, eq(events.id, bookings.eventId)).where(eq(bookings.id, id));
+    if (mine && isOwn(c.var.user, mine.userId)) return ownBooking(c);
     if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     const actorId = c.var.actor.id;
     const done = await db.transaction(async (tx) => {

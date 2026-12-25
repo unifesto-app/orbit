@@ -6,7 +6,7 @@ import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, hosts, payments, refundRequests, teamRoles, ticketTypes, users } from "../db/schema.ts";
 import { fail, invalid, isUuid, type Notify, parse, signedIn, type Tx } from "../http.ts";
-import { adminsOf, holdersOf, onHost, requirePage, type StaffEnv, teamOf, tell } from "../roles/access.ts";
+import { adminsOf, holdersOf, isOwn, onHost, ownBooking, requirePage, type StaffEnv, teamOf, tell } from "../roles/access.ts";
 import { CHANGE_REFUND_FOR, stageOf } from "../events/rules.ts";
 import { mine } from "../saves.ts";
 import { cancelCharge, refundsOf, saleMoney } from "./galaxy.ts";
@@ -318,15 +318,21 @@ export function refundRequestsRoutes({ db, secret, notify, razorpay: rz, now = D
     });
 
     // POST /galaxy/money/refund-requests/:rid/approve | decline {reason}: holders of Refunds, once the ask is Orbit's,
-    // never on a host they're on. The buyer reads the reason; it's logged and emailed to every holder of Refunds.
+    // never on a host they're on or their own ask. The buyer reads the reason; it's logged and emailed to every holder of Refunds.
     app.post(`/galaxy/money/refund-requests/:rid/${verdict}`, cap, ...staff, async (c) => {
       const rid = c.req.param("rid");
       if (!isUuid(rid)) return nothing(c);
       const b = await parse(c, MoneyReason);
       if (!b) return invalid(c);
       if (verdict === "approve" && !rz) return fail(c, 503, "paymentsOff", "Razorpay isn't set up on this server.");
-      const [h] = await db.select({ hostId: events.hostId }).from(refundRequests).innerJoin(events, eq(events.id, refundRequests.eventId)).where(eq(refundRequests.id, rid));
+      const [h] = await db
+        .select({ hostId: events.hostId, userId: bookings.userId })
+        .from(refundRequests)
+        .innerJoin(events, eq(events.id, refundRequests.eventId))
+        .innerJoin(bookings, eq(bookings.id, refundRequests.bookingId))
+        .where(eq(refundRequests.id, rid));
       if (!h) return nothing(c);
+      if (isOwn(c.var.user, h.userId)) return ownBooking(c);
       if (await onHost(db, h.hostId, c.var.user, now())) return ownHost(c);
       const actorId = c.var.actor.id;
       const action = `money.refundAsk.${verdict}`;
