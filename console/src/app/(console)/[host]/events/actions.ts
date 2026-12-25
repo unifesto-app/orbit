@@ -1,7 +1,7 @@
 "use server";
 
 import {
-  AskVenue, CancelEvent, EditEvent, EditRest, type EventRow, type EventStats, type HostCard, NewEvent, type PublicSlots, Repeat, type RestPreview, SetEventActs,
+  AskVenue, CancelEvent, CancelRest, EditEvent, EditRest, type EventRow, type EventStats, type HostCard, NewEvent, type PublicSlots, Repeat, type RestPreview, SetEventActs,
   type TeamAct, type TeamEvent,
 } from "@orbit/contract";
 import { revalidatePath } from "next/cache";
@@ -175,15 +175,15 @@ export async function restPreview(host: unknown, id: unknown): Promise<{ ok: tru
   return r.status === 409 ? { ok: false, message: r.error.message } : failed;
 }
 
-// As cancelEvent, for this date and every later one. 409 changed carries totals only, and nothing was cancelled: the
-// preview is read again for the confirm to redraw.
+// As cancelEvent, for this date and every later one. 409 changed carries the totals and dates but not each date's
+// numbers, and nothing was cancelled: the preview is read again for the confirm to redraw.
 export async function cancelRest(host: unknown, id: unknown, reason: unknown, saw: unknown): Promise<Said & { dates?: number; preview?: RestPreview }> {
   const s = saw && typeof saw === "object" ? (saw as Record<string, unknown>) : {};
-  const b = CancelEvent.safeParse({ reason: typeof reason === "string" ? reason.trim() : reason, backPaise: s.backPaise, chargePaise: s.chargePaise });
+  const b = CancelRest.safeParse({ reason: typeof reason === "string" ? reason.trim() : reason, backPaise: s.backPaise, chargePaise: s.chargePaise, dateIds: s.dateIds });
   if (!isUuid(host) || !isUuid(id)) return { ok: false, message: FAIL };
-  // Always with the totals the confirm showed: without them the API cancels unchecked.
-  if (!Number.isInteger(s.backPaise) || !Number.isInteger(s.chargePaise)) return { ok: false, message: FAIL };
-  if (!b.success) return { ok: false, message: "Say why, in 500 characters at most." };
+  // Always with the totals and dates the confirm showed: without them the API cancels unchecked.
+  if (!Number.isInteger(s.backPaise) || !Number.isInteger(s.chargePaise) || !Array.isArray(s.dateIds)) return { ok: false, message: FAIL };
+  if (!b.success) return { ok: false, message: b.error.issues[0]?.path[0] === "reason" ? "Say why, in 500 characters at most." : FAIL };
   const r = await call<TeamEvent[]>("POST", `/events/${id}/cancel-rest`, b.data);
   all(host);
   if (r.ok) return { ok: true, dates: r.data.length };

@@ -1,5 +1,5 @@
 {
-  "id": "72ceadb9-45da-43e2-816c-13eedbd07d5f",
+  "id": "2213e0d5-ab33-41c7-9249-bb507bf0531b",
   "prevId": "ef9e8952-5b17-4b69-bd26-1de0c28caffb",
   "version": "7",
   "dialect": "postgresql",
@@ -3900,6 +3900,100 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.notice_jobs": {
+      "name": "notice_jobs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "data": {
+          "name": "data",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "run_at": {
+          "name": "run_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "done_at": {
+          "name": "done_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "notice_jobs_due_idx": {
+          "name": "notice_jobs_due_idx",
+          "columns": [
+            {
+              "expression": "run_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"notice_jobs\".\"done_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "notice_jobs_event_id_events_id_fk": {
+          "name": "notice_jobs_event_id_events_id_fk",
+          "tableFrom": "notice_jobs",
+          "tableTo": "events",
+          "columnsFrom": [
+            "event_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.notification_prefs": {
       "name": "notification_prefs",
       "schema": "",
@@ -4944,26 +5038,6 @@
         "idem_key": {
           "name": "idem_key",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "held_paise": {
-          "name": "held_paise",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "held_for": {
-          "name": "held_for",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::uuid[]"
-        },
-        "hold": {
-          "name": "hold",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         }

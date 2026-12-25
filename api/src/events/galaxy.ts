@@ -8,6 +8,7 @@ import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn } from ".
 import { onHost, requirePage, type StaffEnv } from "../roles/access.ts";
 import { sayStaff } from "../hosts/routes.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
+import { startNoticeJobs } from "../notifications.ts";
 import { latestAsk } from "../slots/asks.ts";
 import { cancelling, cancelRefused, sawOther, sendBack, tellHolders, toTeamEvent, toTicket } from "./routes.ts";
 import { kindColumns } from "./rules.ts";
@@ -126,18 +127,19 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
     const b = await parse(c, CancelEvent);
     if (!b) return invalid(c);
     let back: string[] = [];
-    let tell = () => {};
+    let job = "";
     const res = await act(c, "events.cancel", b.reason, async (tx, cur) => {
-      const r = await cancelling(tx, cur, c.var.actor.id, "orbit", b.reason, at(), b);
+      const when = at();
+      const r = await cancelling(tx, cur, c.var.actor.id, "orbit", b.reason, when, b);
       if ("error" in r) return cancelRefused(c, r.error, cur.status);
       back = r.back;
       // No hostName: staff cancelled it, so it comes from Orbit (the host's Admins hear by eventTakenDown).
-      tell = () => tellHolders(db, notify, r.holders, r.back, { eventId: cur.id, title: cur.title, reason: b.reason });
+      job = await tellHolders(tx, cur.id, r.holders, r.back, { title: cur.title, reason: b.reason }, when);
       return r.set;
     }).catch(sawOther(c));
     if (res.status === 200) {
       sendBack(db, rz, notify, back, now);
-      tell();
+      startNoticeJobs(db, notify, [job], now);
     }
     return res;
   });

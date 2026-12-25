@@ -1121,6 +1121,25 @@ export const deliveries = pgTable(
   ],
 );
 
+// Notices a transaction decides on but mustn't write itself (API30): a cancel holds its event's lock, and a notice's
+// rows name their person (inbox_items, deliveries), so writing one takes that person's row, which a booking locks before
+// the event. Written with the cancel, with no key to users; run after the commit and by the deliveries worker until each
+// person is told (notifications.ts runNoticeJobs). `data`: who to tell, the cancel's refunds and the words.
+export const noticeJobs = pgTable(
+  "notice_jobs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind", { enum: ["eventCancelled"] }).notNull(),
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+    data: jsonb("data").$type<{ holders: string[]; back: string[]; title: string; reason: string; hostName?: string }>().notNull(),
+    runAt: at("run_at").notNull(), // due, or claimed until
+    attempts: integer("attempts").notNull().default(0),
+    doneAt: at("done_at"),
+    createdAt: at("created_at").notNull(),
+  },
+  (t) => [index("notice_jobs_due_idx").on(t.runAt).where(sql`${t.doneAt} is null`)],
+);
+
 // Addresses SES told us bounced for good or complained (ses-hook.ts), stored lower-case. Notification emails to them are
 // skipped (notifications.ts); sign-in codes still go.
 export const emailSuppressions = pgTable("email_suppressions", {
