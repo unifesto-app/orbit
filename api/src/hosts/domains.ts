@@ -103,7 +103,7 @@ async function step(db: Db, cf: Domains, secret: string, row: Row, now: number):
     if (holder) return (await release(db, cf, secret, holder, now, true)) ? waiting : { live: false, problem: "That domain is on another Orbit host. Remove its other orbit-host record, or take it off there." };
     const { h, made } = await cf.create(row.domain);
     try {
-      const kept = await db.update(hostDomains).set({ cloudflareId: h.id }).where(asRead(row)).returning({ id: hostDomains.hostId });
+      const kept = await db.update(hostDomains).set({ cloudflareId: h.id, missedAt: null }).where(asRead(row)).returning({ id: hostDomains.hostId });
       if (!kept.length && made) await cf.remove(h.id); // changed or taken off meanwhile; never one this didn't make
     } catch (e) {
       if (!taken(e)) throw e; // another host's step got there first: the hostname is theirs
@@ -114,7 +114,7 @@ async function step(db: Db, cf: Domains, secret: string, row: Row, now: number):
   const h = await cf.read(row.cloudflareId);
   const live = h !== "missing" && isLive(h);
   // Gone at Cloudflare: made again next time, on the same proof.
-  await db.update(hostDomains).set(h === "missing" ? { cloudflareId: null, liveAt: null } : { liveAt: live ? (row.liveAt ?? new Date(now)) : null }).where(asRead(row));
+  await db.update(hostDomains).set(h === "missing" ? { cloudflareId: null, liveAt: null, missedAt: null } : { liveAt: live ? (row.liveAt ?? new Date(now)) : null }).where(asRead(row));
   const bad = h !== "missing" && !live && !!(h.ssl?.validation_errors?.length || h.verification_errors?.length);
   return { live, problem: bad ? "We can't see the CNAME yet. Check it, then give it up to an hour." : null };
 }
