@@ -525,7 +525,7 @@ function Waitlist({ e, live, now, free, reload, said, setSaid, say, scroll }: {
   const line = (s: Spot) => (s.reach ? `We’ll tell you when a seat frees. First to ${free ? 'book' : 'pay'} gets it.` : 'We can’t reach you yet. Turn on notifications or add an email in Account, and we’ll tell you when a seat frees.');
   useEffect(() => {
     if (spot === 'failed') AccessibilityInfo.announceForAccessibility(UNREAD);
-  }, [spot]);
+  }, [spot, read.error]); // each failure, a retry's too
 
   // `to` how many, 0 to leave. Signed out, the sign-in sheet first, keeping how many; whoever signs in may be on it
   // already, so it's read before joining and their spot shown as it is.
