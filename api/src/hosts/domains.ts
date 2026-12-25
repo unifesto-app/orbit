@@ -196,8 +196,9 @@ export function domainRoutes({ db, secret, now = Date.now, domains: cf }: Deps) 
         const had = await lock(tx, host.id);
         if (had?.domain === b.domain) return had;
         if (had?.cloudflareId) await cf.remove(had.cloudflareId);
-        // The last look's time stays, so changing the name isn't a way round the wait between looks.
-        const fresh = { domain: b.domain, cloudflareId: null, liveAt: null, missedAt: null, checkedAt: had?.checkedAt ?? null, createdAt: new Date(now()) };
+        // The last look's time stays, and a new one counts as looked at now, so neither changing the name nor taking it off
+        // and adding it again is a way round the wait between looks.
+        const fresh = { domain: b.domain, cloudflareId: null, liveAt: null, missedAt: null, checkedAt: had?.checkedAt ?? new Date(now()), createdAt: new Date(now()) };
         return (await tx.insert(hostDomains).values({ hostId: host.id, ...fresh }).onConflictDoUpdate({ target: hostDomains.hostId, set: fresh }).returning())[0]!;
       });
       return c.json(show(row));
@@ -241,11 +242,12 @@ export function domainRoutes({ db, secret, now = Date.now, domains: cf }: Deps) 
 }
 
 /** Run every 10 minutes (server.ts): a domain whose DNS has caught up goes live with nobody on the page, and a live one's
- * proof is looked at once a day. Waiting ones for 30 days, the longest unchecked first, several at a time. ponytail: a host
- * deleted outright leaves its hostname at Cloudflare; hosts are archived, not deleted. */
+ * proof is looked at once a day. Waiting ones for 30 days, several at a time: every owner's longest unchecked first, then
+ * everyone's second, so one with many holds up nobody. ponytail: a host deleted outright leaves its hostname at
+ * Cloudflare; hosts are archived, not deleted. */
 export async function sweepDomains(db: Db, cf: Domains, secret: string, now: number) {
   const due = or(and(isNull(hostDomains.liveAt), gt(hostDomains.createdAt, new Date(now - 30 * 86_400_000))), and(isNotNull(hostDomains.liveAt), lte(hostDomains.checkedAt, new Date(now - RECHECK_SWEEP))));
-  const rows = await db.select({ hostId: hostDomains.hostId }).from(hostDomains).where(due).orderBy(sql`${hostDomains.checkedAt} asc nulls first`).limit(50);
+  const rows = await db.select({ hostId: hostDomains.hostId }).from(hostDomains).innerJoin(hosts, eq(hosts.id, hostDomains.hostId)).where(due).orderBy(sql`row_number() over (partition by ${hosts.ownerId} order by ${hostDomains.checkedAt} nulls first)`, sql`${hostDomains.checkedAt} asc nulls first`).limit(50);
   for (let i = 0; i < rows.length; i += 5)
     await Promise.all(
       rows.slice(i, i + 5).map(async ({ hostId }) => {

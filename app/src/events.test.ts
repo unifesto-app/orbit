@@ -7,7 +7,7 @@ import type { EventCard, TierCard } from '@orbit/contract';
 import { isKnown } from './account/seen.ts';
 import { eventsApi, hostsOf, toEvent, toHost, toPlace, whereOf } from './events.ts';
 import { search } from './search.ts';
-import { eventStatus } from './status.ts';
+import { bookAction, eventStatus } from './status.ts';
 
 const host = { id: '3f2b8c1e-9a4d-4e2f-8b6a-1c2d3e4f5a6b', slug: 'punchline', name: 'Punchline Collective', kind: 'comedy-group', city: 'Hyderabad', verified: true, logo: null };
 const tier = (o: Partial<TierCard> = {}): TierCard => ({ id: 't', name: 'General', pricePaise: 29900, quantity: null, left: null, salesStartAt: null, salesEndAt: null, note: null, perPersonLimit: 10, ...o });
@@ -54,6 +54,22 @@ test('two tiers with one sold out; seats are summed when every tier has a quanti
 test('every tier sold out is sold out', () => {
   const e = toEvent(card({ tiers: [tier({ quantity: 10, left: 0 })] }));
   assert.equal(eventStatus(e, Date.parse('2026-11-25T00:00:00Z')).kind, 'soldOut');
+});
+
+test('sold out with a waitlist: Join waitlist, only when the API says so', () => {
+  const at = Date.parse('2026-11-25T00:00:00Z');
+  const act = (o: Partial<EventCard>, now = at) => bookAction(eventStatus(toEvent(card(o)), now), false).label;
+  const gone = tier({ quantity: 10, left: 0 });
+  assert.equal(act({ tiers: [gone] }), 'Sold out'); // an API without waitlists: as before
+  assert.equal(act({ tiers: [gone], waitlist: true }), 'Join waitlist');
+  assert.equal(toEvent(card()).waitlist, undefined);
+  // A type that stopped selling with seats left never brings Book back, counted or not.
+  const closed = { salesEndAt: '2026-11-24T00:00:00.000Z' };
+  assert.equal(act({ tiers: [tier({ ...closed, quantity: 10, left: 6 }), gone], waitlist: true }), 'Join waitlist');
+  assert.equal(act({ tiers: [tier(closed), gone], waitlist: true }), 'Join waitlist');
+  // None once it's cancelled or closed, whatever the API last said.
+  assert.equal(act({ tiers: [gone], waitlist: true, status: 'cancelled' }), 'Closed');
+  assert.equal(act({ tiers: [tier({ ...closed, left: 0 })], waitlist: true }), 'Closed');
 });
 
 test('one tier with no quantity among others means no cap', () => {

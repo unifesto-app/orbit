@@ -120,6 +120,9 @@ export function toEvent(c: EventCard | PublicEvent, near?: boolean): Event {
   const t = c.tiers;
   const full = c as Partial<PublicEvent>;
   const { capacity, left, salesOpen, salesClose } = statusEvent(c); // the same sums the website's page uses
+  // Sold out with a waitlist is the API's word, over these sums: they count a type whose sales ended with seats unsold as
+  // seats left, and would offer Book.
+  const waitlist = c.waitlist === true;
   return {
     id: c.id,
     slug: c.slug,
@@ -136,10 +139,11 @@ export function toEvent(c: EventCard | PublicEvent, near?: boolean): Event {
     // ponytail: null (a published event with no tickets) reads as free; the API can't publish one, so it's only a guard.
     pricePaise: c.pricePaise ?? 0,
     ...(capacity !== undefined && { capacity, left }),
+    ...(waitlist && { waitlist, left: 0 }),
     ...(salesOpen && { salesOpen }),
     ...(salesClose && { salesClose }),
     // Not `seats`: that's places one ticket takes (a team ticket), which the API has no field for yet.
-    ...(t.length > 1 && { tiers: t.map((x) => ({ name: x.name, pricePaise: x.pricePaise, soldOut: x.left !== null && x.left <= 0 })) }),
+    ...(t.length > 1 && { tiers: t.map((x) => ({ name: x.name, pricePaise: x.pricePaise, soldOut: waitlist || (x.left !== null && x.left <= 0) })) }),
     poster: { source: { uri: c.poster ?? '' }, ratio: '3:4' },
     ...(c.wide && { wide: { source: { uri: c.wide }, edge: c.wideEdge ?? c.tone ?? markOf(c.host).bg } }),
     tone: c.tone ?? markOf(c.host).bg,
