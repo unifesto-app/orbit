@@ -39,7 +39,9 @@ export default function Welcome() {
   const signedIn = useSignedIn();
   // Signed in, once the sheet and any question it asked after have closed.
   useEffect(() => {
-    if (signedIn && focused) toHome();
+    if (!signedIn || !focused) return;
+    const t = setTimeout(toHome, 400); // once iOS has slid the sheet away, as freshDone waits (src/ways.ts)
+    return () => clearTimeout(t);
   }, [signedIn, focused]);
 
   // The room the words and buttons leave, whatever the window or the text size: the art fits itself in it.

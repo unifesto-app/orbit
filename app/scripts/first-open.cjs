@@ -3,7 +3,8 @@
 // - star, heart, spark, pearl: the four lit symbols, the board's own shapes and light.
 // - mic, jam: the two posters. Their words are Resolution, which never ships as an app font, so here they are only shapes.
 // - home.png: Home itself, for the phone in the middle. To remake it, run Home on react-native-web with src/mock.ts's
-//   sample data and screenshot it at 390 x 844 at 3x (1170 x 2532, no status bar), then pass that file.
+//   sample data and screenshot it at 390 x 844 at 3x (1170 x 2532, no status bar), with the first slide's "Promoted"
+//   hidden (it lands on the sample poster's own words), then pass that file.
 // Run: node app/scripts/first-open.cjs [home-screenshot.png] (from the repo root). Writes app/assets/welcome/.
 /* global __dirname, Buffer */
 const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require('fs');

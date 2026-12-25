@@ -15,12 +15,12 @@ export function markWelcomed() {
   }
 }
 
-export function welcomeNow(url: string, pushed: boolean) {
+export function welcomeNow(url: string) {
   let keys: string[] | null = null;
   try {
     keys = Storage.getAllKeysSync();
   } catch {
     // Unreadable: straight to Home.
   }
-  return showsWelcome({ url, pushed, keys, left });
+  return showsWelcome({ url, keys, left });
 }

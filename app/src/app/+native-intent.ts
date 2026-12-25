@@ -3,12 +3,11 @@
 // moves while the splash fades. Every other open, and every link while the app runs, goes where it was going.
 import { unwrapDevLaunchURL } from 'expo-linking';
 
-import { launchedByPush } from '../push';
 import { welcomeNow } from '../welcomed';
 
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }) {
   try {
-    return initial && welcomeNow(unwrapDevLaunchURL(path), launchedByPush()) ? '/welcome' : path;
+    return initial && welcomeNow(unwrapDevLaunchURL(path)) ? '/welcome' : path;
   } catch {
     return path; // the app opens whatever happens here
   }
