@@ -35,6 +35,7 @@ export function Stage({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!CSS.supports("animation-timeline: scroll()")) return;
     const stage = ref.current!;
+    const week = stage.querySelector("[data-face=week]");
     const wide = matchMedia(SCENE);
     let last = scrollY;
     let down = true;
@@ -52,12 +53,12 @@ export function Stage({ children }: { children: React.ReactNode }) {
       last = scrollY;
       // the week takes taps from halfway into its section until it has mostly gone, a quarter way to the next
       const h = stage.offsetHeight;
-      const heroOff = wide.matches && scrollY > h / 2;
+      const heroOff = wide.matches && !!week && scrollY > h / 2; // with nothing on, the pictures and their ⏸ stay
       const weekOn = heroOff && scrollY < h + innerHeight / 4;
       if (faces !== `${heroOff}${weekOn}`) {
         faces = `${heroOff}${weekOn}`;
         stage.querySelectorAll("[data-face=hero]").forEach((e) => e.toggleAttribute("data-off", heroOff));
-        stage.querySelector("[data-face=week]")?.toggleAttribute("data-off", !weekOn);
+        week?.toggleAttribute("data-off", !weekOn);
       }
       if (ENDS()) return;
       clearTimeout(timer);
@@ -65,19 +66,33 @@ export function Stage({ children }: { children: React.ReactNode }) {
     };
     // a tab, or a screen reader's cursor, going into the face off show: on to its section (not a click, which a glide
     // starting under the pointer could make miss)
+    let left: Element | null = null; // what had focus when the window lost it: it gets it back on return, which is no move
+    const onLeave = () => (left = document.activeElement);
     const onFocus = (e: FocusEvent) => {
       const at = e.target as Element;
+      const back = at === left;
+      left = null;
+      if (back) return;
       if (!at.matches(":focus-visible")) return;
       const face = at.closest("[data-face]")?.getAttribute("data-face");
       const to = face === "hero" ? 0 : face === "week" ? stops()[1] : null;
       if (wide.matches && to !== null && Math.abs(scrollY - to) > 2) go(to);
     };
+    // #app lands on the page's own ticket section, which is unseen here: the keyboard goes on from the words beside the Duo
+    const onHash = () => {
+      if (wide.matches && location.hash === "#app") document.querySelector<HTMLElement>("[data-beside]")?.focus({ preventScroll: true });
+    };
     onScroll();
+    onHash();
+    addEventListener("hashchange", onHash);
+    addEventListener("blur", onLeave);
     addEventListener("scroll", onScroll, { passive: true });
     addEventListener("scrollend", settle);
     wide.addEventListener("change", onScroll);
     stage.addEventListener("focusin", onFocus);
     return () => {
+      removeEventListener("hashchange", onHash);
+      removeEventListener("blur", onLeave);
       removeEventListener("scroll", onScroll);
       removeEventListener("scrollend", settle);
       wide.removeEventListener("change", onScroll);

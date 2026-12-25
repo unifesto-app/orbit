@@ -109,7 +109,7 @@ export function Blank({ backdrop, children }: { backdrop?: boolean; children?: R
   return (
     <section className={s.blank}>
       {backdrop && <Liquid className={s.glassWeek} later />}
-      {children && <div className={s.beside}>{children}</div>}
+      {children && <div className={s.beside} data-beside tabIndex={-1}>{children}</div>}
     </section>
   );
 }

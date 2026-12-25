@@ -23,6 +23,27 @@
   padding: clamp(16px, 8.1cqw - 32px, 56px) clamp(20px, 4.4cqw, 48px) 0;
 }
 
+/* one line, however long the city: its name is cut, not the kinds line under the cards pushed off the screen */
+.duo .top {
+  flex-wrap: nowrap;
+}
+
+.duo .top h2,
+.duo .all {
+  flex: none;
+}
+
+.duo .links,
+.duo .city {
+  min-width: 0;
+}
+
+.duo .cityName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .duo .top h2 {
   font-size: clamp(24px, 3.7cqw, 40px);
 }

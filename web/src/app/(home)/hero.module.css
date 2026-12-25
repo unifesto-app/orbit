@@ -141,7 +141,14 @@
    board's 1100). The scroll scene measures by it too. */
 .hero,
 .blank {
-  --duo-w: min(1100px, 100vw - 48px, (max(560px, 100svh) - 282px) * 1.905);
+  --duo-w: min(1100px, 100vw - 48px, (max(560px, 100vh) - 282px) * 1.905);
+}
+
+@supports (height: 100svh) {
+  .hero,
+  .blank {
+    --duo-w: min(1100px, 100vw - 48px, (max(560px, 100svh) - 282px) * 1.905);
+  }
 }
 
 .stage {
@@ -508,6 +515,11 @@
       height: 720px;
       margin: 0;
       scale: min(1, tan(atan2(100cqw, 480px)), tan(atan2(100cqh, 720px)));
+    }
+
+    /* takes focus for an #app link (Stage), with no ring round half the window */
+    .beside:focus {
+      outline: none;
     }
 
     /* the left half of the Duo's column (.duo’s width), the shut Duo in the right */
