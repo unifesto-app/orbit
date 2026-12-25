@@ -338,6 +338,8 @@ const stale = async (db: Db, eventId: unknown, at: Date) => {
 // stays for its next claim, which tells everyone again: those told stay told (the notice's key makes them no-ops). Done
 // once a run tells everyone. Run by the server's notice-jobs worker, apart from the deliveries one.
 const JOB_CLAIM = 5 * MIN; // a run holds its job this long; one not done goes again after it
+// ponytail: a run longer than the claim (10k+ holders, or a holder's row held) is claimed again while it runs; the second
+// run's notices are no-ops and it spends a try. A claim renewed as the run goes if a cancel ever gets that big.
 // ponytail: given up after 20 runs (about 100 minutes), logged; a staff queue if one ever stays stuck.
 const JOB_TRIES = 20;
 export async function runNoticeJobs({ db, notify, now, id, limit = 10 }: { db: Db; notify: Notify; now: () => number; id?: string; limit?: number }) {
@@ -379,7 +381,8 @@ export async function runNoticeJobs({ db, notify, now, id, limit = 10 }: { db: D
         const data = { eventId: j.eventId, ...words, ...(refundPaise > 0 ? { refundPaise } : {}) };
         await db.transaction((q) => notify({ to: { userId }, kind: j.kind, key: j.eventId, data }, q)).catch((e) => {
           failed++;
-          console.error(`[notice-jobs] ${j.id} ${j.kind} to ${userId} not written (${pgCode(e) ?? "error"})`);
+          // A warning, not an error (Sentry takes errors): the job's one error is the summary below.
+          console.warn(`[notice-jobs] ${j.id} ${j.kind} to ${userId} not written (${pgCode(e) ?? "error"})`);
         });
       }
       if (failed) console.error(`[notice-jobs] ${j.id} ${j.kind} not done (${failed} of ${holders.length} not told)${end}`);

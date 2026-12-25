@@ -9,6 +9,7 @@ import { testApp } from "../testkit.ts";
 import { bookings, deliveries, events, hosts, inboxItems, noticeJobs, payments, refunds, staffGrants, teamRoles, ticketTypes } from "../db/schema.ts";
 import type { Notify } from "../http.ts";
 import { razorpay, type RzPayment, type RzRefund } from "../payments/razorpay.ts";
+import { runNoticeJobs } from "../notifications.ts";
 import { eventsRoutes } from "./routes.ts";
 
 // EVENT17: a moved date or place tells every holder, and a far move or a new place gives holders whose order came
@@ -616,7 +617,7 @@ test("API30: the cancel takes no holder's row: it answers while one is locked el
     held();
     await gate;
   });
-  await ready;
+  await Promise.race([ready, lock]); // a lock that failed fails here, not by hanging
   try {
     const hung = wait(10_000, "hung", { ref: false });
     const res = await Promise.race([as(a)("POST", `/events/${e.id}/cancel`, { reason: "Rain" }), hung]);
@@ -630,4 +631,22 @@ test("API30: the cancel takes no holder's row: it answers while one is locked el
     await lock;
   }
   assert.deepEqual(await toldOf(b, e.id), [1, 1, true]);
+});
+
+test("API30: a notice-job claim that fails is logged and claims nothing; a job tried 20 times is left alone, one tried 19 runs once more", async () => {
+  await runNoticeJobs({ db: t.db, notify: t.notify, now: t.now, id: "not-a-uuid" }); // the claim fails (22P02): resolves
+  const a = await join(), b = await join();
+  const e = await publish(a);
+  const at = new Date(t.now());
+  const [j] = await t.db
+    .insert(noticeJobs)
+    .values({ kind: "eventCancelled", eventId: e.id, data: { holders: [b.me.id], back: [], title: "Open Mic Night", reason: "Rain" }, runAt: at, createdAt: at, attempts: 20 })
+    .returning();
+  const job = async () => (await t.db.select().from(noticeJobs).where(eq(noticeJobs.id, j!.id)))[0]!;
+  assert.deepEqual(await toldOf(b, e.id), [1, 0, false]);
+  assert.deepEqual([(await job()).attempts, (await job()).doneAt], [20, null]);
+  await t.db.update(noticeJobs).set({ attempts: 19 }).where(eq(noticeJobs.id, j!.id));
+  assert.deepEqual(await toldOf(b, e.id), [1, 1, true]);
+  assert.equal((await job()).attempts, 20);
+  assert.notEqual((await job()).doneAt, null);
 });

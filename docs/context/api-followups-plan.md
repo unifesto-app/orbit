@@ -75,7 +75,7 @@ standing ask.
   inside the cancel's transaction was tried and refused in review: notify's inserts key-share each holder's user row
   after the event, the reverse of booking, settle and a holder's own cancel, so a normal cancel can deadlock. Instead
   the cancel writes one `notice_jobs` row per cancelled date (no user foreign key) in its transaction. The route runs
-  it right after the commit, and the deliveries worker runs any not done (claimed as the refund poller claims, each
+  it right after the commit, and the notice-jobs worker (its own 5 s loop, apart from deliveries) runs any not done (claimed as the refund poller claims, each
   holder in its own short transaction, the `key: eventId` dedupe making a re-run safe). Covers POST /events/:id/cancel,
   cancel-rest and Galaxy's cancel. Adds a migration.
 - Gap 9. The rule stays as built: the date-move refund window closes at the earlier of 7 days after the change and the
