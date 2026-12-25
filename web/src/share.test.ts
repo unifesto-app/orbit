@@ -5,8 +5,8 @@ import { test } from "node:test";
 import { allCities, type EventCard, type PublicEvent, type PublicHost, type PublicPerson } from "@orbit/contract";
 import sharp from "sharp";
 import { readParams } from "./app/(home)/explore/params.ts";
-import { drawEvent, drawExplore, drawHost, drawPerson } from "./app/share/draw.ts";
-import { BG, cacheControl, column, cutName, mediaKey, DRAWABLE, drawable, eventShare, exploreAt, exploreShare, fitName, fitPerson, fitsIn, font, hostLayout, hostShare, INVERTER, monogram, nameBudget, nameSize, personShare, personSize, pictureWidth, SLOT, titleFont, titleLines, titleSize, venueLines, wrap } from "./app/share/rules.ts";
+import { drawEvent, drawExplore, drawHost, drawPerson, fitShaped, shaped } from "./app/share/draw.ts";
+import { BG, cacheControl, column, cutName, mediaKey, DRAWABLE, drawable, eventShare, exploreAt, exploreShare, fitName, fitPerson, fitsIn, font, hostLayout, hostShare, INVERTER, monogram, nameBudget, nameSize, personShare, personSize, pictureWidth, scriptOf, SLOT, titleFont, titleLines, titleSize, venueLines, wrap } from "./app/share/rules.ts";
 
 // An event's link-preview image (plan NB25 WZ2): what it says, and that it draws without calling out.
 // SHARE_OUT=<dir> writes each drawn image there, to set beside the W-Z boards.
@@ -97,9 +97,13 @@ test("lines from people: only what the fonts draw", () => {
   assert.equal(drawable("Café Fiesta: noite de fado à beira-mar"), "Café Fiesta: noite de fado à beira-mar");
   assert.equal(drawable("Café"), "Café"); // composed
   assert.equal(drawable("Żubrówka – “Łódź” night…"), "Żubrówka – “Łódź” night…");
-  assert.equal(drawable("హైదరాబాద్ కామెడీ నైట్"), null);
-  assert.equal(drawable("Comedy night హైదరాబాద్"), null);
-  assert.equal(drawable("कॉमेडी नाइट"), null);
+  assert.equal(drawable("హైదరాబాద్ కామెడీ నైట్ 🎭"), "హైదరాబాద్ కామెడీ నైట్");
+  assert.equal(drawable("Café night, 2026: హైదరాబాద్"), "Café night, 2026: హైదరాబాద్");
+  assert.equal(drawable("कॉमेडी नाइट"), "कॉमेडी नाइट");
+  assert.equal(drawable("क्\u200Dष \u200D<b>&"), "क्\u200Dष <b>&"); // a joiner only inside a cluster
+  assert.equal(drawable("हिंदी తెలుగు"), null); // no one font has both
+  assert.equal(drawable("కామెడీ Пицца"), null);
+  assert.equal(drawable("தமிழ்"), null);
   assert.equal(drawable("Пицца"), null);
   assert.equal(drawable("🎭🎉"), null);
   assert.equal(drawable("Improv🎭night"), "Improv night");
@@ -108,8 +112,8 @@ test("lines from people: only what the fonts draw", () => {
   assert.equal(drawable("a\u200Bb\u2060c\uFEFF"), "abc");
   assert.equal(drawable("Tickets €5"), null);
   assert.equal(drawable("Jam © 2026 ®"), "Jam © 2026 ®");
-  assert.equal(eventShare(ev({ title: "కామెడీ" })).words.title, null);
-  assert.equal(eventShare(ev({ place: { venue: "ది అటిక్", city: "Hyderabad" } })).words.where, null);
+  assert.equal(eventShare(ev({ title: "கலை" })).words.title, null);
+  assert.equal(eventShare(ev({ place: { venue: "ది అటిక్", city: "Hyderabad" } })).words.where, "ది అటిక్, Hyderabad");
 });
 
 // The host's image (plan NB25 WZ4).
@@ -147,7 +151,8 @@ test("a long name is cut at a word, and the tick still follows it", () => {
   assert.equal(cutName(LONG_HOST, 58), "The Hyderabad Collective of Independent Musicians, Poets…");
   assert.equal(cutName("x".repeat(70), 58), `${"x".repeat(58)}…`);
   assert.equal(hostShare(hs({ name: "The Attic Collective" })).words.name, "The Attic Collective");
-  assert.equal(hostShare(hs({ name: "హైదరాబాద్ కామెడీ" })).words.name, null);
+  assert.equal(hostShare(hs({ name: "தமிழ் சங்கம்" })).words.name, null);
+  assert.deepEqual([hostShare(hs({ name: "హైదరాబాద్ (కామెడీ)" })).words.name, monogram("హైదరాబాద్ (కామెడీ)")], ["హైదరాబాద్ (కామెడీ)", "హక"]);
   assert.equal(hostShare(hs({ city: "Hyderabad", kind: "jam-circle" })).words.kind, "Jam circle · Hyderabad");
 });
 
@@ -283,6 +288,34 @@ test("Explore: the first three with a picture, a poster on its tone, and the ver
   assert.equal(3 * SLOT.width + 2 * SLOT.gap, 1088);
 });
 
+// Hindi and Telugu (plan NB25 WZ7).
+const TE_120 = "స్వాతంత్ర్య దినోత్సవ సాంస్కృతిక కార్యక్రమాలు మరియు శాస్త్రీయ సంగీత నృత్య ప్రదర్శనలు హైదరాబాద్ రవీంద్ర భారతి వేదికపై నేడు";
+const HI = "विद्यार्थियों की प्रस्तुति: हिन्दी हास्य कवि सम्मेलन और शास्त्रीय संगीत संध्या";
+
+test("which script a line is in", () => {
+  assert.deepEqual(["Improv night ₹299", "కామెడీ", "Comedy కామెడీ 2026", "हास्य Night", "தமிழ்", ""].map(scriptOf), [null, "Telugu", "Telugu", "Devanagari", null, null]);
+});
+
+test("a long Telugu or Hindi title: 3 lines that fit, cut between clusters", async () => {
+  assert.ok(TE_120.length <= 120, `${TE_120.length}`);
+  for (const [text, script] of [[TE_120, "Telugu"], [HI, "Devanagari"], ["శ్రీ".repeat(24), "Telugu"]] as const) {
+    const { lines, size } = await fitShaped(text, script, [36], 3, 349);
+    assert.ok(lines.length <= 3, lines.join(" / "));
+    for (const l of lines) assert.ok((await shaped(l, script, size, "#DFDAD7")).width <= 349, l);
+    // What's kept is whole clusters of the text, in order.
+    const clusters = (s: string) => [...new Intl.Segmenter().segment(s.replaceAll(" ", ""))].map((x) => x.segment);
+    const kept = clusters(lines.join("").replace("…", ""));
+    assert.deepEqual(kept, clusters(text).slice(0, kept.length));
+  }
+  assert.match((await fitShaped(TE_120, "Telugu", [36], 3, 349)).lines[2]!, /…$/);
+});
+
+test("markup in people's words is drawn as typed", async () => {
+  const width = async (s: string) => (await shaped(s, "Telugu", 36, "#DFDAD7")).width;
+  assert.ok((await width("<b>కామెడీ</b> & <")) > (await width("కామెడీ")) + 100);
+  assert.ok((await width("&lt;కా")) > (await width("<కా")) + 20);
+});
+
 // Every character drawable() keeps, in runs short enough to stay on the image.
 test("the character lists match the fonts", () => {
   const [inverter, dm] = [font("Inverter-Bold.otf"), font("DMSans-Medium.ttf")];
@@ -327,6 +360,11 @@ test("draws every board sample as a JPEG, without calling out", async () => {
       ["emoji", ev({ title: "Improv night 🎭🎉", wide: "w.webp" }), wide],
       ["dollar", ev({ title: "Tickets $5 at Łódź", wide: "w.webp" }), wide],
       ["telugu", ev({ title: "హైదరాబాద్ కామెడీ నైట్", place: null, tiers: [] }), null],
+      ["telugu-long", ev({ title: TE_120, place: { venue: "రవీంద్ర భారతి, సైఫాబాద్, లక్డీకాపూల్ మెట్రో స్టేషన్ దగ్గర", city: "Hyderabad" }, wide: "w.webp" }), wide],
+      ["telugu-tall", ev({ title: "స్త్రీ శక్తి సంగీతోత్సవం", poster: "p.webp" }), tall],
+      ["hindi", ev({ title: "हिन्दी हास्य कवि सम्मेलन", place: { venue: "रवीन्द्र भारती", city: "Hyderabad" }, wide: "w.webp" }), wide],
+      ["hindi-long", ev({ title: HI, poster: "p.webp" }), tall],
+      ["markup", ev({ title: "<b>కామెడీ</b> & Café <i>", wide: "w.webp" }), wide],
       ...runs.map((r, i): [string, PublicEvent, null] => [`every-${i}`, ev({ title: r, place: { venue: r, city: "x" } }), null]),
     ];
     const out = process.env.SHARE_OUT;
@@ -357,6 +395,9 @@ test("draws every board sample as a JPEG, without calling out", async () => {
       ["host-mid-word", hs({ name: "The Entrepreneurshipandsustainabilityinnovationcellofhyderabadsecunderabad", banner: "b.webp" }), null, wide, true],
       ["host-micro", hs({ name: "µTech ƒorum" }), null, null, true],
       ["host-no-letters", hs({ name: "µ ƒ", banner: "b.webp" }), null, wide, true],
+      ["host-telugu", hs({ name: "హైదరాబాద్ కామెడీ సంఘం", banner: "b.webp" }), null, wide, true],
+      ["host-telugu-long", hs({ name: TE_120.slice(0, 100).trim() }), null, null, true],
+      ["host-hindi", hs({ name: "हिन्दी साहित्य समिति", logo: "l.webp", banner: "b.webp" }), logo, wide, true],
       ["host-clear-logo", hs({ logo: "l.webp" }), clear, null, true],
     ];
     for (const [name, host, l, b, whole] of hosts) {
@@ -378,6 +419,9 @@ test("draws every board sample as a JPEG, without calling out", async () => {
       ["person-80", ps({ name: NAME_80, headline: LINE_120 })],
       ["person-no-line", ps({ headline: null })],
       ["person-unbroken", ps({ name: "W".repeat(80), headline: "w".repeat(120) })],
+      ["person-telugu", ps({ name: "శ్రీ రవి శంకర్", headline: "హాస్య నటుడు మరియు రచయిత" })],
+      ["person-hindi", ps({ name: "वेङ्कट लक्ष्मी नरसिंह सुब्रह्मण्य शास्त्री भमिडिपाटि", headline: HI })],
+      ["person-mixed", ps({ headline: "Stand-up, తెలుగు and English" })],
       ["person-56", ps({ name: "Lakshmi Narasimha Subrahmanyam" })],
     ];
     for (const [name, p] of people) {

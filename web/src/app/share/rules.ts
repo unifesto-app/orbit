@@ -5,8 +5,9 @@ import { allCities, categories, type EventCard, formatPrice, HOST_KINDS, type Pu
 import { type Params, seo } from "../(home)/explore/params.ts";
 import { priceRange, when } from "../format.ts";
 
-// What a page's link-preview image says and where its parts go: an event's, a host's, a performer's and Explore's (plan NB25 WZ2, WZ4–WZ6; Take W-Z, 17 Dec 2026, drawn by
-// docs/context/artifacts/orbit-share-wz/wz.py). No drawing, so share.test.ts runs it on Node; only font() reads files (each font once). draw.ts draws it.
+// What a page's link-preview image says and where its parts go: an event's, a host's, a performer's and Explore's (plan
+// NB25 WZ2, WZ4–WZ7; Take W-Z, 17 Dec 2026, drawn by docs/context/artifacts/orbit-share-wz/wz.py). No drawing, so
+// share.test.ts runs it on Node; only font() reads files (each font once). draw.ts draws it.
 
 export const W = 1200, H = 630, PAD = 56, GAP = 48;
 export const PH = H - 2 * PAD; // the picture's height: 518
@@ -43,13 +44,27 @@ export const INVERTER =
   /^[\x20-\x23\x25-\x29\x2B-\x3B\x3D\x3F-\x5D\x61-\x7A\xA0\xB7\xC0-\xC2\xC4\xC7-\xCA\xCD\xD1\xD3\xD6\xD7\xDA\xDC\xE0-\xE2\xE4\xE7-\xEA\xED\xF1\xF3\xF6\xFA\xFC\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026\u20B9]$/u;
 const PICTURE = /[\p{Extended_Pictographic}\uFE00-\uFE0F\u200D\u20E3\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
 
-/** A line from people, as the image can draw it: emoji and other symbols become spaces, format characters go; null if
- * a letter of another script (Hindi, Telugu…), a number or a currency sign the fonts lack is left, as half a line
- * would mislead ("€5" without the €), or if nothing is. */
+/** The scripts next/og breaks (it joins no conjuncts), so sharp draws them (plan NB25 WZ7; draw.ts), each in one font that
+ * has Latin too. */
+export const SCRIPTS = {
+  Devanagari: { file: "NotoSansDevanagari-Bold.ttf", family: "Noto Sans Devanagari", has: /\p{Script=Devanagari}/u },
+  Telugu: { file: "NotoSansTelugu-Bold.ttf", family: "Noto Sans Telugu", has: /\p{Script=Telugu}/u },
+};
+export type Script = keyof typeof SCRIPTS;
+
+/** The script a line is in: any Devanagari or Telugu in it, Latin and digits beside it or not; null for neither. (Both in
+ * one line is the first, whose font lacks the other's letters, so drawable() leaves it out.) */
+export const scriptOf = (s: string): Script | null => (Object.keys(SCRIPTS) as Script[]).find((k) => SCRIPTS[k].has.test(s)) ?? null;
+
+/** A line from people, as the image can draw it: emoji and other symbols become spaces, format characters go (but the
+ * joiners that shape a Hindi or Telugu cluster); null if a letter of another script, a number or a currency sign its
+ * font lacks is left, as half a line would mislead ("€5" without the €), or if nothing is. */
 export function drawable(s: string): string | null {
+  const script = scriptOf(s);
+  const has = script ? (ch: string) => /[^\p{C}\p{Z}]| /u.test(ch) && font(SCRIPTS[script].file).has(ch) : (ch: string) => DRAWABLE.test(ch);
   let out = "";
   for (const ch of s.normalize("NFC").replace(/[0-9#*]\uFE0F?\u20E3/gu, " ")) {
-    if (DRAWABLE.test(ch)) out += ch;
+    if (has(ch) || (script && /[\u200C\u200D]/.test(ch) && /\p{M}$/u.test(out))) out += ch;
     else if (PICTURE.test(ch)) out += " ";
     else if (/[\p{L}\p{M}\p{N}\p{Sc}]/u.test(ch)) return null;
     else if (!/\p{Cf}/u.test(ch)) out += " ";
@@ -182,7 +197,7 @@ export function cutName(name: string, budget: number): string {
 }
 
 /** The tick's room after the last word: 0.2em and 34 px. */
-const TICK_ROOM = (size: number) => 0.2 * size + 34;
+export const TICK_ROOM = (size: number) => 0.2 * size + 34;
 
 /** The name as drawn and its size: the largest of 52, 44 and 36 px, no bigger than its step, at which every word fits
  * the column and the last one the tick too, the name cut to that size's budget. A word too wide even at 36 px is cut
@@ -207,14 +222,18 @@ export function fitName(name: string, banner: boolean, verified: boolean): { nam
 
 /** The monogram's letters, as the page's initials: each word's first character in capitals, for the first two words,
  * but only characters DRAWABLE and Resolution both have, so it never sends next/og for a font. A word whose first isn't
- * gives its first that is ("µTech ƒorum": "TO"); none at all, "" and a plain Pearl square. */
-export const monogram = (name: string) =>
-  name
+ * gives its first that is ("µTech ƒorum": "TO"); none at all, "" and a plain Pearl square. A Hindi or Telugu name's are the
+ * letters its own font has. */
+export function monogram(name: string): string {
+  const script = scriptOf(name);
+  const has = (c: string) => (script ? /[\p{L}\p{N}]/u.test(c) && font(SCRIPTS[script].file).has(c) : DRAWABLE.test(c) && font("Resolution.otf").has(c));
+  return name
     .split(/\s+/)
-    .map((w) => [...w].map((c) => c.toUpperCase()).find((c) => [...c].length === 1 && DRAWABLE.test(c) && font("Resolution.otf").has(c)))
+    .map((w) => [...w].map((c) => c.toUpperCase()).find((c) => [...c].length === 1 && has(c)))
     .filter(Boolean)
     .slice(0, 2)
     .join("");
+}
 
 export type HostShare = {
   /** name: null when it can't be drawn, so the image is the site's own. */
@@ -227,7 +246,8 @@ export type HostShare = {
 
 export function hostShare(h: PublicHost): HostShare {
   const name = drawable(h.name);
-  const fit = name ? fitName(name, !!h.banner, h.verified) : { name: null, size: 52 };
+  // A Hindi or Telugu name is measured as it's drawn (draw.ts), from its size step down.
+  const fit = !name ? { name: null, size: 52 } : scriptOf(name) ? { name, size: nameSize(name) } : fitName(name, !!h.banner, h.verified);
   const words = {
     ...fit,
     verified: h.verified,
@@ -248,11 +268,16 @@ const graphemes = new Intl.Segmenter();
  * broken. */
 export async function wrap(text: string, max: number, fits: (line: string) => boolean | Promise<boolean>): Promise<{ lines: string[]; whole: boolean }> {
   const dots = (s: string) => `${s.replace(/[\s,;:&(/+\u2013\u2014-]+$/u, "")}\u2026`;
-  // The most of a word that fits, with `end` after it; at least one character, so the loop always moves on.
+  // The most of a word that fits, with `end` after it, by halves; at least one character, so the loop always moves on.
   const head = async (word: string, end: (s: string) => string) => {
     const g = [...graphemes.segment(word)].map((x) => x.segment);
-    while (g.length > 1 && !(await fits(end(g.join(""))))) g.pop();
-    return g.join("");
+    let [lo, hi] = [1, g.length];
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (await fits(end(g.slice(0, mid).join("")))) lo = mid;
+      else hi = mid - 1;
+    }
+    return g.slice(0, lo).join("");
   };
   const lines: string[] = [];
   const words = text.split(" ");
@@ -284,14 +309,16 @@ export const personSize = (name: string) => [72, 56, 44][[...name].length <= 30 
 export const fitsIn = (width: number, size: number, family: "Inverter" | "DM Sans") => (line: string) =>
   font(family === "Inverter" ? "Inverter-Bold.otf" : "DMSans-Medium.ttf").em(line) * size <= width;
 
-/** The name in 2 lines: the largest of 72, 56 and 44 px, no bigger than its step, that keeps it whole; else cut at 44. */
-export async function fitPerson(name: string): Promise<{ lines: string[]; size: number }> {
-  for (const size of [72, 56, 44].filter((s) => s <= personSize(name))) {
-    const r = await wrap(name, 2, fitsIn(hostLayout(false).column, size, titleFont(name)));
-    if (r.whole || size === 44) return { lines: r.lines, size };
-  }
-  throw new Error("unreachable");
+/** `text` in `max` lines at the first of `sizes` (largest first) that keeps it whole; else cut at the last. */
+export async function fit(text: string, sizes: number[], max: number, fits: (size: number) => Parameters<typeof wrap>[2]): Promise<{ lines: string[]; size: number }> {
+  const [size, ...smaller] = sizes;
+  const r = await wrap(text, max, fits(size!));
+  return r.whole || !smaller.length ? { lines: r.lines, size: size! } : fit(text, smaller, max, fits);
 }
+
+/** The name in 2 lines, at 72, 56 or 44 px, no bigger than its step. */
+export const personSizes = (name: string) => [72, 56, 44].filter((s) => s <= personSize(name));
+export const fitPerson = (name: string) => fit(name, personSizes(name), 2, (size) => fitsIn(hostLayout(false).column, size, titleFont(name)));
 
 export type PersonShare = {
   /** name: null when it can't be drawn, so the image is the site's own. */
