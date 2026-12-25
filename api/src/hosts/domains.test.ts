@@ -194,6 +194,26 @@ test("asked many times at once, or with the name changed back and forth, it look
   }
   assert.equal(looks, 0);
   assert.equal((await row())[0]!.domain, "www.punch-twelve.com");
+  for (let i = 0; i < 3; i++) {
+    await h.off();
+    await h.set("www.punch-twelve.com");
+    await read();
+  }
+  assert.equal(looks, 0);
+});
+
+test("one owner's many waiting domains don't hold up another's", async () => {
+  const [many, one] = [await host(), await host()];
+  const owner = (await t.db.select().from(hosts).where(eq(hosts.id, many.id)))[0]!;
+  const { id: _, slug: __, ...like } = owner;
+  const more = await t.db.insert(hosts).values(Array.from({ length: 60 }, (_, i) => ({ ...like, slug: `many-${i}` }))).returning({ id: hosts.id });
+  const old = new Date(t.now() - 86_400_000);
+  await t.db.insert(hostDomains).values(more.map((m, i) => ({ hostId: m.id, domain: `www.many-${i}.com`, checkedAt: old, createdAt: old })));
+  await one.set("www.punch-one-only.com");
+  t.tick(16_000);
+  await sweepDomains(t.db, cf, SECRET, t.now());
+  const [r] = await t.db.select().from(hostDomains).where(eq(hostDomains.hostId, one.id));
+  assert.equal(r!.checkedAt!.getTime(), t.now());
 });
 
 test("refused: bare, Orbit's own and odd names; Cloudflare down says so and loses nothing; not another's Admin", async () => {
