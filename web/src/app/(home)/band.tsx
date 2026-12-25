@@ -1,4 +1,4 @@
-import { Liquid } from "./hero";
+import { Liquid } from "./liquid";
 import b from "./band.module.css";
 
 // The page top Explore and the five pages share (plan F48 W19, boards Take 1, 11 Dec 2026): the hero's glass as a short

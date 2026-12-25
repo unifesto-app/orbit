@@ -15,6 +15,108 @@
   padding: 64px clamp(20px, 5vw, 64px) 0;
 }
 
+/* In the Duo’s 4:3 screen (hero.module.css’s .weekFace, a container): three across, and sized to the screen, so a short
+   window’s small Duo still holds the week and the kinds line under it (owner, 17 Dec 2026). Each size is the biggest
+   Duo’s (1084 wide, where 1cqw is 10.84px) at most, and a readable floor at least. */
+.duo {
+  width: 100%;
+  padding: clamp(16px, 8.1cqw - 32px, 56px) clamp(20px, 4.4cqw, 48px) 0;
+}
+
+/* one line, however long the city: its name is cut, not the kinds line under the cards pushed off the screen */
+.duo .top {
+  flex-wrap: nowrap;
+}
+
+.duo .top h2,
+.duo .all {
+  flex: none;
+}
+
+.duo .links,
+.duo .city {
+  min-width: 0;
+}
+
+.duo .cityName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.duo .top h2 {
+  font-size: clamp(24px, 3.7cqw, 40px);
+}
+
+.duo .days {
+  margin-top: clamp(8px, 2.2cqw, 24px);
+}
+
+/* all seven across, however narrow */
+.duo .day {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.duo .day > span {
+  padding-bottom: clamp(6px, 1.3cqw, 14px);
+}
+
+.duo .n {
+  font-size: clamp(24px, 4.06cqw, 44px);
+}
+
+.duo .label {
+  margin-top: clamp(4px, 0.92cqw, 10px);
+  font-size: clamp(12px, 1.38cqw, 15px);
+}
+
+.duo .cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(12px, 2.2cqw, 24px);
+  margin-top: clamp(12px, 2.6cqw, 28px);
+}
+
+.duo .row {
+  gap: 8px;
+  margin-top: clamp(8px, 1.85cqw, 20px);
+}
+
+.duo .time {
+  font-size: clamp(20px, 4.4cqw, 48px);
+}
+
+.duo .price {
+  font-size: clamp(12px, 1.57cqw, 17px);
+}
+
+/* two lines at most, so a long title can't push the kinds line off the screen */
+.duo .title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: clamp(4px, 1.1cqw, 12px);
+  font-size: clamp(14px, 1.85cqw, 20px);
+}
+
+.duo .place {
+  font-size: clamp(12px, 1.38cqw, 15px);
+}
+
+.duo .none {
+  margin-top: clamp(16px, 3.7cqw, 40px);
+}
+
+/* the page's own copies step aside while the scroll scene runs (hero.module.css) */
+@supports (animation-timeline: scroll()) {
+  @media (width >= 768px) and (height >= 560px) and (orientation: landscape) and (prefers-reduced-motion: no-preference) {
+    .page {
+      display: none;
+    }
+  }
+}
+
 .top {
   display: flex;
   flex-wrap: wrap;
@@ -178,6 +280,32 @@
   padding-top: clamp(96px, 10vw, 128px);
 }
 
+/* In the Duo's week screen, along its foot (kinds.tsx `duo`; hero.module.css's .weekFace pins it there): the line edge
+   to edge, smaller, sized to the screen as the week is. Its ⏸ is the one by the week's location (week.tsx); its own
+   shows, at the line's right end, only when there's no week above it. */
+.kinds.kindsDuo {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 1.5cqw, 16px);
+  margin-top: auto;
+  padding: 0 0 clamp(8px, 4.1cqw - 16px, 28px);
+}
+
+.duo ~ .kinds > .pause {
+  display: none;
+}
+
+.kindsDuo .line {
+  flex: 1;
+  min-width: 0;
+  font-size: clamp(24px, 4.8cqw, 52px);
+  padding: 6px 0 8px clamp(20px, 4.4cqw, 48px);
+}
+
+.kinds.kindsDuo .pause {
+  margin: 0 clamp(20px, 4.4cqw, 48px) 0 0;
+}
+
 .line {
   display: flex;
   align-items: baseline;
@@ -208,8 +336,8 @@
   display: none;
 }
 
-/* Nothing moves, so no ⏸ circle. Under .kinds to outrank the global .button, whichever sheet loads last */
-.kinds .pause {
+/* Nothing moves, so no ⏸ circle. Doubled to outrank the global .button, whichever sheet loads last */
+.pause.pause {
   display: none;
 }
 
@@ -234,14 +362,17 @@
     animation: kinds var(--loop) linear infinite;
   }
 
-  .line[data-paused] .track,
+  /* ⏸ pressed (KindsPause): the line's own, or the Duo's up by the week's location */
+  .kinds:has(> .pause[data-paused]) .track,
+  .duo:has(.pause[data-paused]) ~ .kinds .track,
   .line:focus-within .track {
     animation-play-state: paused;
   }
 
   /* The glass ⏸ / ▶ circle (the menu's size) under the line's right end, on the 1152 column, drawn in Resolution */
-  .kinds .pause {
+  .pause.pause {
     display: flex;
+    flex: none;
     width: 44px;
     height: 44px;
     padding: 0;
@@ -249,6 +380,10 @@
     font-family: var(--font-res);
     font-weight: 400;
     font-size: 20px;
+  }
+
+  /* on the page, under the line's right end, on the 1152 column */
+  .kinds .pause {
     margin: 16px max(clamp(20px, 5vw, 64px), calc((100% - 1152px) / 2)) 0 auto;
   }
 

@@ -39,7 +39,7 @@ export function AnyCity() {
   const go = (name: string | undefined) => router.push(`/explore?${name ? `in=${encodeURIComponent(name)}&` : ""}when=week`);
   return (
     <CityPicker city={city} onPick={go} className={`button ${s.city}`}>
-      {city ?? "Any city"}
+      <span className={s.cityName}>{city ?? "Any city"}</span>
       <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
         <path d="m6 9 6 6 6-6" />
       </svg>

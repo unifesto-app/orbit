@@ -1,6 +1,6 @@
 /* The live hero (canvas F3dQbseEkRHVtvG9snqNuW, board at 1440 × 860, 17 Dec 2026), at rest. Tokens where they exist;
    the board's own shades (the bezel, the frost) are raw. One breakpoint, 768, and
-   one turn: an upright window lays the hero out as phones do. */
+   one turn: an upright window lays the hero out as phones do. A wide, landscape window also runs the scroll scene. */
 
 /* The hero fills the window, so it ends at the window's bottom edge in every browser (860 is the board's height and
    the fallback); never under 560 */
@@ -136,6 +136,21 @@
 
 /* The Duo, hanging 30% below the hero’s edge and cut off there */
 
+/* The Duo's width: the hero's less 24 a side, 1100 at most, and no wider than the hero's height leaves room for: what shows
+   of it is 0.525 × its width + 4, and the header, the gap, the line and its 36 above it take 282 (at 860 tall it is the
+   board's 1100). The scroll scene measures by it too. */
+.hero,
+.blank {
+  --duo-w: min(1100px, 100vw - 48px, (max(560px, 100vh) - 282px) * 1.905);
+}
+
+@supports (height: 100svh) {
+  .hero,
+  .blank {
+    --duo-w: min(1100px, 100vw - 48px, (max(560px, 100svh) - 282px) * 1.905);
+  }
+}
+
 .stage {
   position: absolute;
   inset: 0;
@@ -144,17 +159,18 @@
   pointer-events: none;
 }
 
-/* The Duo’s box: where it sits, and the line above it */
+/* The Duo’s box: where it sits, and the line above it. The device in it is what the scroll scene moves. */
 .duo {
   position: absolute;
   left: 50%;
   bottom: 0;
   transform: translate(-50%, 30%);
-  width: min(1100px, calc(100% - 48px));
-  /* …and no wider than the hero's height leaves room for: what shows of it is 0.525 × its width + 4, and the
-     header, the gap, the line and its 36 above it take 282 (at 860 tall it is the board's 1100) */
-  width: min(1100px, calc(100% - 48px), calc((max(560px, 100svh) - 282px) * 1.905));
+  width: var(--duo-w);
   pointer-events: auto;
+}
+
+.device {
+  position: relative;
 }
 
 /* An open iPhone Duo: thin bezel, a phone's round corners */
@@ -167,6 +183,34 @@
     inset 0 0 0 1px rgb(var(--orbit-stone-rgb) / 0.22),
     inset 0 0 0 3px #1b1730,
     0 40px 80px rgba(9, 8, 17, 0.6);
+}
+
+/* The lifted shadow, drawn once; only its opacity changes as it lifts */
+.body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: 0 90px 160px rgba(9, 8, 17, 0.85);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The fold's left half and the hinge it turns on: only the scroll scene shows them */
+.flap,
+.hinge {
+  display: none;
+}
+
+/* The hinge: a metal spine as thick as the fold (--t, set where it shows), behind the body */
+.hinge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--t);
+  border-radius: var(--r);
+  background: linear-gradient(90deg, #15131d, #3b3652 40%, #2a2639 60%, #121018);
 }
 
 .duo h1 {
@@ -194,6 +238,514 @@
   inset: 0;
   overflow: hidden;
   isolation: isolate;
+}
+
+/* The shut Duo's cover content (the scroll scene), and what sits beside it in its section: there only */
+.cover,
+.beside {
+  display: none;
+}
+
+/* The week from the top, so picking a day moves nothing (week.tsx), and the kinds line pinned to the foot (kinds.tsx);
+   a container, so both size to the screen (week.module.css) */
+.weekFace {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: none; /* the scroll scene shows it */
+  flex-direction: column;
+  container-type: inline-size;
+  opacity: 0;
+}
+
+/* A face off show takes no taps, so the one on show under or over it does (Stage, live.tsx) */
+.screen [data-off] {
+  pointer-events: none;
+}
+
+/* The section after the hero fills the window too */
+.blank {
+  display: none; /* the scroll scene shows it */
+  position: relative;
+  height: 100vh;
+  height: 100svh;
+}
+
+/* The live site's hero glass (Liquid) behind the week. It reaches up into the hero's last 30vh and fades in there,
+   over the hero's own sky, so the two run into each other with no seam; it fades out at its own foot. */
+.glassWeek {
+  position: absolute;
+  top: -30vh;
+  left: 0;
+  display: block;
+  width: 100%;
+  height: calc(100% + 30vh);
+  object-fit: cover;
+  -webkit-mask-image: linear-gradient(transparent, #000 30vh, #000 80%, transparent);
+  mask-image: linear-gradient(transparent, #000 30vh, #000 80%, transparent);
+  pointer-events: none;
+}
+
+/* The scroll scene (owner, 17 Dec 2026), over two windows of scroll, run by the browser's own scroll so it keeps step
+   with the page. Keyframe 50% is the first window: the Duo landed in the week's section.
+   Hero → week (0–50%): the box keeps still on screen (follow) and the line goes on with the hero (stay); the device
+   eases from where it rests to the middle of the next section (carry), lifting a touch on the way (lift, deepen); the
+   search goes first, the pictures ride down with it and dissolve into the week on the way, both at once, so the screen
+   is never empty (owner, 17 Dec 2026). No fold here.
+   Week → the next section (50–100%): it holds still on screen, the week on it until the fold starts, then its left half
+   folds over onto the right (fold; the body shows only its right half meanwhile, halve), leaving it shut on the right
+   of the section; the ticket on its cover lights up as soon as the cover turns to you (cover-in), so it is never blank
+   for long (owner, 17 Dec 2026). Stage (live.tsx) lets no scroll stop between sections.
+   Everything it needs is switched on here, under one condition (SCENE, live.tsx, is the same): a wide, landscape window at least the hero's 560 tall, a
+   browser with scroll timelines, and no Reduce Motion (owner, 25 Dec 2026). Without it the hero is at rest and the week,
+   the kinds and the ticket are the page's own sections. */
+@supports (animation-timeline: scroll()) {
+  @media (width >= 768px) and (height >= 560px) and (orientation: landscape) and (prefers-reduced-motion: no-preference) {
+    /* the shut half and the folding one still count as width; clip sideways only, so it can still go down the page */
+    .stage {
+      overflow: visible;
+      overflow-x: clip;
+    }
+
+    .weekFace {
+      display: flex;
+    }
+
+    .blank {
+      display: block;
+    }
+
+    .duo,
+    .duo h1,
+    .device,
+    .body,
+    .body::after,
+    .flap,
+    .inner::after,
+    .outer::after,
+    .show,
+    .search,
+    .weekFace,
+    .cover {
+      animation-duration: 1ms; /* stretched over the range; Firefox plays nothing with auto */
+      animation-fill-mode: both;
+      animation-timing-function: linear;
+      animation-timeline: scroll(root);
+      animation-range: 0 200vh;
+    }
+
+    /* only the Duo and the line take clicks: once shut, the box still spans the column, over the words beside it */
+    .duo {
+      animation-name: follow;
+      pointer-events: none;
+    }
+
+    .duo h1 {
+      animation-name: stay;
+      pointer-events: auto;
+    }
+
+    .device {
+      /* the fold's thickness, a Duo half's to its width: the box’s width × 0.028 (31px at 1100); the halves' corners at
+         the hinge are rounded to half of it, the hinge's own round */
+      --t: calc(var(--duo-w) * 0.028);
+      --r: calc(var(--t) / 2);
+      perspective: 2400px;
+      /* it grows and shrinks about the right half's middle, so the shut Duo stays where it shut */
+      transform-origin: 75% 50%;
+      animation-name: carry, lift;
+      animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1), ease-in-out;
+    }
+
+    /* halve's clip clips its clicks too, so once shut only the right half takes them */
+    .body {
+      animation-name: halve;
+      pointer-events: auto;
+    }
+
+    .body::after {
+      animation-name: deepen;
+      animation-timing-function: ease-in-out;
+    }
+
+    /* The hinge: a metal spine down the middle, as thick as the fold, behind both halves. Open, they cover it; folding,
+       it fills the middle where they part, and shut it is the Duo's side at the hinge (owner, 17 Dec 2026: the middle
+       looked cut, with a gap) */
+    .hinge {
+      display: block;
+      left: calc(50% - var(--r));
+    }
+
+    /* Until it folds it waits behind the open body, never see-through or hidden: WebKit stops painting inside a slab that
+       is, and doesn't catch up, so the ticket stayed dark on the shut cover, or the slab over half the pictures (Safari
+       27's engine, 25 Dec 2026). For the same reason each of these has its first keyframe in its own CSS: the first paint
+       comes before the timeline starts */
+    .flap {
+      display: block;
+      z-index: -1;
+      position: absolute;
+      inset: 0 50% 0 0;
+      transform-origin: right center;
+      transform-style: preserve-3d;
+      pointer-events: none;
+      animation-name: fold;
+      animation-timing-function: ease-in-out;
+    }
+
+    .inner,
+    .outer {
+      position: absolute;
+      inset: 0;
+      background: #0c0b10;
+      box-shadow:
+        inset 0 0 0 1px rgb(var(--orbit-stone-rgb) / 0.22),
+        inset 0 0 0 3px #1b1730;
+      -webkit-backface-visibility: hidden;
+      backface-visibility: hidden;
+    }
+
+    /* the inside: the left half of the empty screen, its frame on the three outer sides only and two pixels over the hinge,
+       so no line (nor the hinge through the halves' seam) shows down the middle as it starts to fold */
+    .inner {
+      right: -2px;
+      border-radius: 56px var(--r) var(--r) 56px;
+      box-shadow:
+        inset 1px 0 rgb(var(--orbit-stone-rgb) / 0.22),
+        inset 0 1px rgb(var(--orbit-stone-rgb) / 0.22),
+        inset 0 -1px rgb(var(--orbit-stone-rgb) / 0.22),
+        inset 3px 0 #1b1730,
+        inset 0 3px #1b1730,
+        inset 0 -3px #1b1730;
+    }
+
+    .inner::before {
+      content: "";
+      position: absolute;
+      inset: 8px 0 8px 8px;
+      border-radius: 48px calc(var(--r) - 8px) calc(var(--r) - 8px) 48px;
+      background: var(--orbit-charcoal);
+    }
+
+    /* the back of the slab, once shut: the cover, its own screen, the frame a little wider at the hinge (its left) */
+    .outer {
+      border-radius: var(--r) 56px 56px var(--r);
+      transform: translateZ(calc(-1 * var(--t))) rotateY(180deg);
+    }
+
+    /* the slab's outer side, from the screen back to the cover: the frame's metal band, seen edge-on mid-fold */
+    .edge {
+      position: absolute;
+      top: 18px;
+      bottom: 18px;
+      left: 0;
+      width: var(--t);
+      border-radius: calc(var(--t) / 2);
+      background: linear-gradient(90deg, #15131d, #3b3652 40%, #2a2639 60%, #121018);
+      transform-origin: left center;
+      transform: translateZ(calc(-1 * var(--t))) rotateY(-90deg);
+      -webkit-backface-visibility: hidden;
+      backface-visibility: hidden;
+    }
+
+    /* each face darkens as it turns from you */
+    .inner::after,
+    .outer::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: #050408;
+      opacity: 0;
+    }
+
+    /* eased in, as the angle is, so it doesn't run ahead of the fold and mark the middle with a step in tone */
+    .inner::after {
+      animation-name: turn-away;
+      animation-timing-function: ease-in;
+    }
+
+    .outer::after {
+      opacity: 0.6;
+      animation-name: turn-to;
+    }
+
+    .outer::before {
+      content: "";
+      position: absolute;
+      inset: 8px 8px 8px 14px;
+      border-radius: 48px;
+      background: radial-gradient(120% 90% at 70% 20%, #1c1830, var(--orbit-charcoal) 70%);
+    }
+
+    .show {
+      animation-name: show-out;
+    }
+
+    .screen:not(:has(.weekFace)) .show {
+      animation-name: show-hold;
+    }
+
+    .search {
+      animation-name: search-out;
+    }
+
+    .weekFace {
+      animation-name: week-in-out;
+    }
+
+    /* on the cover's glass (its frame wider at the hinge, the left once shut), under the shade that darkens it while it
+       still faces away */
+    .cover {
+      position: absolute;
+      inset: 8px 8px 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      container-type: size;
+      opacity: 0;
+      animation-name: cover-in;
+    }
+
+    /* the ticket art at its size on the biggest Duo (1100 wide), shrunk whole to fit a smaller cover; tan(atan2(a, b))
+       is a / b as a plain number */
+    .cover > div {
+      flex: none;
+      width: 480px;
+      height: 720px;
+      margin: 0;
+      scale: min(1, tan(atan2(100cqw, 480px)), tan(atan2(100cqh, 720px)));
+    }
+
+    /* takes focus for an #app link (Stage), with no ring round half the window */
+    .beside:focus {
+      outline: none;
+    }
+
+    /* the left half of the Duo's column (.duo’s width), the shut Duo in the right */
+    .beside {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: calc(50% - var(--duo-w) / 2);
+      display: flex;
+      align-items: center;
+      width: calc(var(--duo-w) / 2);
+    }
+  }
+}
+
+/* still on screen for both windows, then on with the page */
+@keyframes follow {
+  to {
+    transform: translate(-50%, calc(30% + 200vh));
+  }
+}
+
+@keyframes stay {
+  to {
+    translate: 0 -200vh;
+  }
+}
+
+/* from resting (30% of it below the hero) to its middle at the window's middle, then held there */
+@keyframes carry {
+  50%,
+  100% {
+    translate: 0 calc(20% - 50vh);
+  }
+}
+
+/* a touch up on the way down; then, as it folds, down to a shut phone's size */
+@keyframes lift {
+  25% {
+    scale: 1.02;
+  }
+
+  50%,
+  65% {
+    scale: 1;
+  }
+
+  90%,
+  100% {
+    scale: 0.8;
+  }
+}
+
+@keyframes deepen {
+  25% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0;
+  }
+
+  80% {
+    opacity: 0.6;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+/* held through most of the way down, then crossed into the week (week-in-out, the same 22–44%) */
+@keyframes show-out {
+  0%,
+  22% {
+    opacity: 1;
+    scale: 1;
+    filter: blur(0);
+  }
+
+  44%,
+  100% {
+    opacity: 0;
+    scale: 0.96;
+    filter: blur(12px);
+  }
+}
+
+@keyframes search-out {
+  2% {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  9%,
+  100% {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+
+/* nothing on this week: the pictures stay till the fold */
+@keyframes show-hold {
+  0%,
+  57% {
+    opacity: 1;
+    scale: 1;
+    filter: blur(0);
+  }
+
+  65%,
+  100% {
+    opacity: 0;
+    scale: 0.97;
+    filter: blur(12px);
+  }
+}
+
+/* in out of a blur over the pictures on the way down (show-out); held until the fold, out into a blur by its start */
+@keyframes week-in-out {
+  0%,
+  22% {
+    opacity: 0;
+    scale: 1.03;
+    filter: blur(12px);
+  }
+
+  44%,
+  57% {
+    opacity: 1;
+    scale: 1;
+    filter: blur(0);
+  }
+
+  65%,
+  100% {
+    opacity: 0;
+    scale: 0.97;
+    filter: blur(12px);
+  }
+}
+
+/* the ticket comes out of a blur on the cover as soon as the cover turns to you (fold's 90°, 77.5%), lit before it shuts */
+@keyframes cover-in {
+  0%,
+  77.5% {
+    opacity: 0;
+    scale: 1.03;
+    filter: blur(12px);
+  }
+
+  88%,
+  100% {
+    opacity: 1;
+    scale: 1;
+    filter: blur(0);
+  }
+}
+
+/* while the left half folds, the body is its right half only, its corners at the hinge rounded (--r, in three steps
+   each), the shadow kept round the other sides */
+@keyframes halve {
+  0%,
+  64.99% {
+    clip-path: inset(-400px);
+  }
+
+  65%,
+  100% {
+    clip-path: polygon(
+      calc(50% + var(--r)) -400px,
+      calc(100% + 400px) -400px,
+      calc(100% + 400px) calc(100% + 400px),
+      calc(50% + var(--r)) calc(100% + 400px),
+      calc(50% + var(--r)) 100%,
+      calc(50% + var(--r) * 0.29) calc(100% - var(--r) * 0.29),
+      50% calc(100% - var(--r)),
+      50% var(--r),
+      calc(50% + var(--r) * 0.29) calc(var(--r) * 0.29),
+      calc(50% + var(--r)) 0
+    );
+  }
+}
+
+@keyframes turn-away {
+  0%,
+  67% {
+    opacity: 0;
+  }
+
+  77.5%,
+  100% {
+    opacity: 0.6;
+  }
+}
+
+@keyframes turn-to {
+  0%,
+  77.5% {
+    opacity: 0.6;
+  }
+
+  90%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* the left half closes toward you over the right, and stays shut. Behind the body till then */
+@keyframes fold {
+  0%,
+  64.99% {
+    z-index: -1;
+    rotate: y 0deg;
+  }
+
+  65% {
+    z-index: 1;
+    rotate: y 0deg;
+  }
+
+  90%,
+  100% {
+    z-index: 1;
+    rotate: y 180deg;
+  }
 }
 
 /* Current z 2, last z 1 (both shown), next z 0 at nothing: the next fades in over the last, never through black. */
@@ -335,6 +887,11 @@
     gap: clamp(24px, 4svh, 44px);
     width: min(900px, calc(100% - 40px));
     transform: translateX(-50%);
+  }
+
+  /* the scene's wrapper steps aside, so the body fills the column */
+  .device {
+    display: contents;
   }
 
   .duo h1 {
