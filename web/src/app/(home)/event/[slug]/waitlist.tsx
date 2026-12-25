@@ -29,7 +29,7 @@ export function Waits({ eventId, open, most, children }: { eventId: string; open
     let live = true;
     waitingNow(eventId).then(
       (w) => live && setState(w),
-      () => live && setState({ out: false, n: 0 }),
+      () => live && setState({ out: false, n: 0, error: OFFLINE, unread: true }),
     );
     return () => {
       live = false;
@@ -45,7 +45,8 @@ export function Waits({ eventId, open, most, children }: { eventId: string; open
     const was = state.n;
     start(async () => {
       const r = await setWaiting(eventId, n, was).catch((): Waiting => ({ out: false, n: was, error: OFFLINE }));
-      setState(r);
+      // A refusal says nothing of how to reach them: what was known stays.
+      setState(!r.out && r.error ? { ...r, reach: state.reach } : r);
       if (r.out && shown.current) signIn();
       if (!r.out && r.stale) router.refresh(); // a seat freed, or it closed: the page says which
     });
@@ -58,17 +59,16 @@ export function Join({ bar }: { bar?: boolean }) {
   const { state, busy, set } = use(Wait)!;
   const on = state?.out === false && state.n > 0;
   return (
-    <button type="button" className={`button ${bar ? barGo : s.book}`} disabled={!state || busy} onClick={() => set(on ? 0 : 1)}>
+    <button type="button" className={`button ${bar ? barGo : s.book}`} disabled={!state || busy || (!state.out && state.unread)} onClick={() => set(on ? 0 : 1)}>
       {on ? "Leave waitlist" : "Join waitlist"}
     </button>
   );
 }
 
 /** What being on it means, and how many for; nothing before joining but the API's word why it couldn't. */
-export function Waited({ className }: { className?: string }) {
+export function Waited({ free, className }: { free: boolean; className?: string }) {
   const { state, busy, most, set } = use(Wait)!;
-  if (state?.out !== false) return null;
-  const { n, reach, error } = state;
+  const { n, reach, error } = state?.out === false ? state : { n: 0, reach: undefined, error: undefined };
   return (
     <div role="status" className={`${s.wait} ${className ?? ""}`}>
       {n > 0 && (
@@ -80,12 +80,12 @@ export function Waited({ className }: { className?: string }) {
                 We can’t reach you yet. <Link href="/app">Get the app</Link>, and it’ll tell you when a seat frees.
               </>
             ) : (
-              "We’ll tell you when a seat frees. First to pay gets it."
+              `We’ll tell you when a seat frees. First to ${free ? "book" : "pay"} gets it.`
             )}
           </p>
-          {most > 1 && (
+          {(most > 1 || n > 1) && (
             <div className={s.count} role="group" aria-label="How many tickets">
-              <button type="button" className="button" aria-label="One fewer" disabled={busy || n <= 1} onClick={() => set(n - 1)}>
+              <button type="button" className="button" aria-label="One fewer" disabled={busy || n <= 1} onClick={() => set(Math.min(n - 1, most))}>
                 −
               </button>
               <span>

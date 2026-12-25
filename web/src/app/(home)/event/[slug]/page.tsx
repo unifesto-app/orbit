@@ -17,6 +17,7 @@ import { event, now, weekend } from "./event";
 import s from "./event.module.css";
 import { Save, Saves } from "./save";
 import { Share } from "./share";
+import { statusOf } from "./status";
 import { Join, Waited, Waits } from "./waitlist";
 
 // An event's page (plan F51 W24; the Event boards, Take 1, 16 Dec 2026): Home's band with the title, host and status,
@@ -64,7 +65,7 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
   const e = await event(slug);
   // Couldn't read it (W25, EventDown): the message is the page's h1, and Try again opens the same address.
   if (!e) return <Down title="This event can’t load right now" lead="Try again in a minute." href={`/event/${slug}`} label="Try again" />;
-  const status = eventStatus({ ...statusEvent(e), waitlist: e.waitlist }, now());
+  const { status, waitlist } = statusOf(e, now());
   // Cancelled or ended (W25): no Save, price or Book, and the sections about going there are left out.
   const over = status.kind === "cancelled" || status.kind === "ended";
   const more = await weekend(e);
@@ -72,7 +73,6 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
   // Book while it's open, or Join waitlist once it's sold out (waitlist.tsx): beside Save and Share, and along the bottom
   // on a phone. How many one person can wait for, as the API has it: 1 on an 18+ or 21+ event, else the largest limit.
   const book = bookAction(status, !paid);
-  const waitlist = status.kind === "waitlist";
   const canBook = book.can && !waitlist && e.tiers.length > 0;
   const selling = e.tiers.filter((t) => !t.salesEndAt || Date.parse(t.salesEndAt) > now());
   const most = e.minAge ? 1 : Math.max(1, ...selling.map((t) => t.perPersonLimit));
@@ -167,7 +167,7 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
             {waitlist && <Join />}
             {rounds}
           </div>
-          {waitlist && <Waited />}
+          {waitlist && <Waited free={!paid} />}
         </div>
       </section>
 

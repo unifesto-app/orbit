@@ -28,14 +28,16 @@ export async function setSaved(eventId: string, on: boolean): Promise<Toggle> {
 }
 
 // The waitlist of a sold-out event (WEB6, plan NB26): how many they're waiting for, 0 when they aren't on it. `reach`:
-// how the alert would get to them, null when nothing would.
-export type Waiting = { out: true } | { out: false; n: number; reach?: WaitlistJoined["reach"]; error?: string; stale?: boolean };
+// how the alert would get to them, null when nothing would. `unread`: it couldn't be read, so nothing can be tapped: a join
+// would make someone's 3 tickets 1.
+export type Waiting = { out: true } | { out: false; n: number; reach?: WaitlistJoined["reach"]; error?: string; stale?: boolean; unread?: boolean };
+const UNREAD = "Couldn’t check whether you’re on the waitlist. Reload to try again.";
 
 export async function waitingNow(eventId: string): Promise<Waiting> {
   if (!isId(eventId)) return { out: false, n: 0 };
   const r = await ask<MyWaitlist>("GET", "/me/waitlist");
   if (!r || isOut(r)) return { out: true };
-  return r.ok ? { out: false, n: r.data.waitlist.find((w) => w.eventId === eventId)?.quantity ?? 0, reach: r.data.reach } : { out: false, n: 0 };
+  return r.ok ? { out: false, n: r.data.waitlist.find((w) => w.eventId === eventId)?.quantity ?? 0, reach: r.data.reach } : { out: false, n: 0, error: UNREAD, unread: true };
 }
 
 // On it for `n`, or off it with 0. An error keeps `was`; `stale`: the event isn't as the page shows it any more.

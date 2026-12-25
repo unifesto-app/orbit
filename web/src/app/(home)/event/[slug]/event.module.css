@@ -130,7 +130,7 @@
 }
 
 .wait:empty {
-  display: none;
+  margin: 0; /* still there for a screen reader to hear it fill */
 }
 
 .waitTop {
