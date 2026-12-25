@@ -137,9 +137,10 @@ export function waiting(asks: readonly RefundAsk[], money: HostMoney, now: numbe
 
 // What a row does with the API's answer to Approve, Decline or Request. Done: its line in place of the second. Settled:
 // the API's reason, when the ask or the money has already gone another way (answered elsewhere, now Orbit's, nothing
-// left): the row is over, nothing to retry. Failed: the amber line, the buttons stay.
+// left): the row is over, nothing to retry. Failed: the amber line, the buttons stay. `spent`: the row's Request key
+// went on another amount (keyUsed, API28), so the next press makes a new one.
 export type Verb = "approve" | "decline" | "request";
-export type Answer = { state: "done" | "settled" | "failed"; line: string };
+export type Answer = { state: "done" | "settled" | "failed"; line: string; spent?: true };
 export const FAILED: Record<Verb, string> = {
   approve: "Couldn't approve. Try again.",
   decline: "Couldn't decline. Try again.",
@@ -159,6 +160,8 @@ export function answerOf(verb: Verb, r: Result<unknown>): Answer {
   const { error, message } = r.error;
   if ((r.status === 409 || r.status === 400) && ENDS.has(error)) return { state: "settled", line: message };
   if (error === "agreementNeeded") return { state: "failed", line: "Sign the payout agreement first." };
+  // An earlier press of this row asked for another amount (the row read again since): that ask stands.
+  if (error === "keyUsed") return { state: "failed", line: "Already requested for another amount. Reload to see it.", spent: true };
   // weekly is a Venue's rule (an event host has none), and its body carries no date of its own: its message as is.
   if (error === "weekly") return { state: "failed", line: message };
   // Nothing to give back: Decline is still the answer, so the buttons stay (the API says "Decline it.").

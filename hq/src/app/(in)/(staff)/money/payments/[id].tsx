@@ -13,6 +13,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TextLine } from '../../../../../edit';
+import { done, keyFor, spent } from '../../../../../key';
 import { ActionBar, BAR_SPACE, Button, Group, Line, Tag, Tags } from '../../../../../lines';
 import { canRefund, paymentFile, REFUND_MS, refundAmount, refundButton, refundHold, refundLeft, refundLine, refundLines, refundStart, refundWrite, releases, rupees, statement, type StatementLine } from '../../../../../money';
 import { openPage, Page } from '../../../../../page';
@@ -135,7 +136,9 @@ function Statement({ title, lines }: { title: string; lines: readonly StatementL
 
 // PaymentRefund3: the amount (all that's left to start), the reason, and Refund ₹… once the amount reads. Keyed by the
 // payment and what's left, so a refund that landed starts afresh on the new amount left; an unchanged one keeps the
-// amount, the reason and the error. `onAnswer` gets every answer's status (0 for none), for the read after it.
+// amount, the reason and the error. Its write key (API28) is the payment's (key.ts keyFor), the same on every press, even
+// after leaving and coming back, till a refund is made or keyUsed. `onAnswer` gets every answer's status (0 for none),
+// for the read after it.
 function RefundSheet({ d, open, checking, onClose, onAnswer }: { d: PaymentDetail; open: boolean; checking: boolean; onClose: () => void; onAnswer: (status: number) => void }) {
   const left = refundLeft(d);
   const [text, setText] = useState(refundStart(left));
@@ -151,8 +154,10 @@ function RefundSheet({ d, open, checking, onClose, onAnswer }: { d: PaymentDetai
       ready={amount !== null && !checking}
       onConfirm={async (reason) => {
         if (amount === null) return { error: 'invalid', message: `Type an amount up to ${rupees(left)}.` };
-        const w = refundWrite(d.payment.id, amount, reason);
+        const target = `refund:${d.payment.id}`; // by payment alone: another amount after a lost one is keyUsed
+        const w = refundWrite(d.payment.id, amount, reason, keyFor(target));
         const r = await api.authed(w.method, w.path, w.body, REFUND_MS);
+        if (spent(r)) done(target);
         onAnswer(r.ok ? 201 : r.status); // made, refused (a 400 tooMuch too) or lost: read what's left again
         return r.ok ? null : r.error;
       }}

@@ -120,8 +120,8 @@ test('writes: bodies and paths as Galaxy sends them, ids encoded', () => {
   assert.deepEqual(retryWrite('r1', 'again'), { method: 'POST', path: '/galaxy/money/refunds/r1/retry', body: { reason: 'again' } });
   assert.deepEqual(paidWrite('o1', '  hdfc1234 ', 'paid'), { method: 'POST', path: '/galaxy/money/payouts/o1/paid', body: { utr: 'hdfc1234', reason: 'paid' } });
   assert.deepEqual(cancelPayoutWrite('o1', 'wrong'), { method: 'POST', path: '/galaxy/money/payouts/o1/cancel', body: { reason: 'wrong' } });
-  assert.deepEqual(newPayoutWrite({ eventId: 'e1' }, 2494258, 'week'), { method: 'POST', path: '/galaxy/money/payouts', body: { eventId: 'e1', amountPaise: 2494258, reason: 'week' } });
-  assert.deepEqual(newPayoutWrite({ hostId: 'h1' }, 100, 'slots'), { method: 'POST', path: '/galaxy/money/payouts', body: { hostId: 'h1', amountPaise: 100, reason: 'slots' } });
+  assert.deepEqual(newPayoutWrite({ eventId: 'e1' }, 2494258, 'week', 'k1'), { method: 'POST', path: '/galaxy/money/payouts', body: { eventId: 'e1', amountPaise: 2494258, reason: 'week', key: 'k1' } });
+  assert.deepEqual(newPayoutWrite({ hostId: 'h1' }, 100, 'slots', 'k2'), { method: 'POST', path: '/galaxy/money/payouts', body: { hostId: 'h1', amountPaise: 100, reason: 'slots', key: 'k2' } });
 });
 
 test('lost answers: none or a server error may have gone through; a 2xx is made', () => {

@@ -11,7 +11,7 @@ import type { Done } from "../../actions";
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
-export type Composed = { error?: string; count?: number };
+export type Composed = { error?: string; count?: number; code?: string }; // `code`: the API's, for the form's keyUsed
 
 // The segment the form picked: everyone, a city, a host's followers or an event's guests.
 const segmentOf = (f: FormData) => {
@@ -38,8 +38,9 @@ export async function compose(_: Composed, f: FormData): Promise<Composed> {
     title: text(f, "title"),
     text: text(f, "text"),
     ...(sendAt ? { sendAt: sendAt.toISOString() } : {}),
+    key: text(f, "key") || undefined, // the form's (API28): a repeat Save gets the first broadcast back
   });
-  if (!r.ok) return { error: r.error.message };
+  if (!r.ok) return { error: r.error.message, code: r.error.error };
   redirect(`/notifications/broadcasts/${r.data.id}`);
 }
 
