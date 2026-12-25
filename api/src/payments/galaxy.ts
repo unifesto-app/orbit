@@ -322,7 +322,9 @@ type Payout = typeof payouts.$inferSelect;
 // while no other ask for it is open, across events for those (Q2: no weekly limit), and for slot money at most once a
 // week. Either way, never past what leaves the host's cancel charges covered (B50, booksOf). Answers the payouts made,
 // in the pots' order. A repeat of the form's key (API28), found under the locks before the pots are read, answers the
-// first ask's payouts as they are now (`again`), or keyUsed when it was for another event, host or amount.
+// first ask's payouts as they are now (`again`), or keyUsed when it was for another event, host or amount. Once staff
+// have cancelled every payout it made, the key is let go and this is a new ask (API33): what it took is back, so the
+// client's target is the same as before, and a repeat would answer a dead ask with nothing asked.
 export async function askPayout(
   tx: Tx, b: { eventId?: string; hostId?: string; amountPaise: number; reason?: string; key?: string }, who: { id: string; fromHost: boolean }, now: number,
 ): Promise<Payout[] | No | { again: Payout[] }> {
@@ -347,8 +349,8 @@ export async function askPayout(
     if (o) {
       // The key is on the ask's first payout; its others were made with it, so share its asker, host and created_at.
       // ponytail: another ask by the same person on the host in the same millisecond lends its keyless rows too (one with
-      // no key, or the rows after the first of another keyed ask across events): the total then differs, so keyUsed,
-      // never a second payout; an ask id on every row if that ever matters.
+      // no key, the rows after the first of another keyed ask across events, or a cancelled ask's rows whose key was let
+      // go, below): the total then differs, so keyUsed, never a second payout; an ask id on every row if that ever matters.
       const rest = await tx
         .select({ o: payouts })
         .from(payouts)
@@ -360,7 +362,9 @@ export async function askPayout(
       const all = [o, ...rest.map((r) => r.o)];
       const scope = b.eventId ? all.length === 1 && o.eventId === b.eventId : o.hostId === hostId && (o.eventId === null) === slots;
       const same = scope && all.reduce((n, x) => n + x.amountPaise, 0) === b.amountPaise;
-      return same ? { again: all } : { no: KEY_USED };
+      if (!same) return { no: KEY_USED };
+      if (all.some((x) => x.status !== "cancelled")) return { again: all };
+      await tx.update(payouts).set({ idemKey: null }).where(eq(payouts.id, o.id)); // a cancel never comes back
     }
   }
   let pots: Pot[];
@@ -470,7 +474,8 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   // its slot (the claim refunded, so it stops counting and the scanner refuses it); the hold's locks (person first) come
   // before the paid payment's, as account deletion takes them. One already checked in stays as it is. A repeat of the
   // form's key (API28) is looked for under those locks, before the payment's status (all of it back has made it
-  // refundPending): the first refund as it is now, 200, with nothing sent or told again. Never their own payment (isOwn).
+  // refundPending): the first refund as it is now with `repeat: true`, 200, with nothing sent or told again. Never their
+  // own payment (isOwn).
   app.post("/galaxy/money/payments/:id/refund", cap, ...staff("payments"), async (c) => {
     if (!rz) return fail(c, 503, "paymentsOff", "Razorpay isn't set up on this server.");
     const id = c.req.param("id");
@@ -478,7 +483,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     const b = await parse(c, StaffRefund);
     if (!b) return invalid(c);
     const [mine] = await db.select({ hostId: payments.hostId, userId: payments.userId }).from(payments).where(eq(payments.id, id));
-    if (mine && isOwn(c.var.user, mine.userId)) return ownBooking(c);
+    if (mine && (await isOwn(db, c.var.user, mine.userId))) return ownBooking(c);
     if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     const actorId = c.var.actor.id;
     const made = await keyed(b.key, () => db.transaction(async (tx) => {
@@ -513,7 +518,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       return r!.id;
     }));
     if (made instanceof Response) return made;
-    if (typeof made !== "string") return c.json((await refundsWhere(db, eq(refunds.id, made.again)))[0]);
+    if (typeof made !== "string") return c.json({ ...(await refundsWhere(db, eq(refunds.id, made.again)))[0]!, repeat: true });
     await sendRefund(db, rz, notify, made, now(), true);
     await tellMoney("payments", "money.refund", b.reason, actorId);
     const [r] = await refundsWhere(db, eq(refunds.id, made));
@@ -538,7 +543,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     const b = await parse(c, MoneyReason);
     if (!b) return invalid(c);
     const [mine] = await db.select({ hostId: payments.hostId, userId: payments.userId }).from(refunds).innerJoin(payments, eq(payments.id, refunds.paymentId)).where(eq(refunds.id, id));
-    if (mine && isOwn(c.var.user, mine.userId)) return ownBooking(c);
+    if (mine && (await isOwn(db, c.var.user, mine.userId))) return ownBooking(c);
     if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     // Still failed, only due now: sendRefund's claim takes it, and seeing Razorpay's failed one sends anew. Not while a
     // send holds it (its claim puts the next try at most CLAIM ahead), so a second press is a 409, not a second refund;
@@ -603,7 +608,8 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   });
 
   // POST /galaxy/money/payouts {eventId | hostId, amountPaise, reason, key?}: up to what the event, or the Venue's slot
-  // money, has available (askPayout). A repeat of the key answers the first's id, 200, with no audit row or email.
+  // money, has available (askPayout). A repeat of the key answers the first's id with `repeat: true`, 200, with no audit
+  // row or email.
   app.post("/galaxy/money/payouts", cap, ...staff("payouts"), async (c) => {
     const b = await parse(c, NewPayout);
     if (!b) return invalid(c);
@@ -620,7 +626,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       return o;
     }));
     if (done instanceof Response) return done;
-    if ("again" in done) return c.json({ id: done.again[0]!.id });
+    if ("again" in done) return c.json({ id: done.again[0]!.id, repeat: true });
     await tellMoney("payouts", "money.payout.create", b.reason, actorId);
     return c.json({ id: done.id }, 201);
   });
@@ -836,7 +842,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     const b = await parse(c, MoneyReason);
     if (!b) return invalid(c);
     const [mine] = await db.select({ hostId: events.hostId, userId: bookings.userId }).from(bookings).innerJoin(events, eq(events.id, bookings.eventId)).where(eq(bookings.id, id));
-    if (mine && isOwn(c.var.user, mine.userId)) return ownBooking(c);
+    if (mine && (await isOwn(db, c.var.user, mine.userId))) return ownBooking(c);
     if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     const actorId = c.var.actor.id;
     const done = await db.transaction(async (tx) => {

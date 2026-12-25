@@ -290,7 +290,8 @@ export const events = pgTable(
     // EVENT17 widens it: change refunds (movedAt) add their charge here too, so it is every refund the host caused.
     cancelChargePaise: integer("cancel_charge_paise").notNull().default(0),
     // EVENT17: when the start last moved by more than 2 hours or the place changed (changeOf). Holders whose order came
-    // before it may take everything back for 7 days after (POST /me/tickets/:id/change-refund).
+    // before it may take everything back until the earlier of 7 days after it and the new start (POST
+    // /me/tickets/:id/change-refund).
     movedAt: at("moved_at"),
     // EVENT17: the start a refund-opening move is measured from, so small moves add up: the start before the first told
     // change since the last refund-opening one, or that one's new start. Null until a published event's date or place changes.

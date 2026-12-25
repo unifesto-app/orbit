@@ -7,7 +7,7 @@ import {
 import type { Db } from "./db/index.ts";
 import { auditLog, eventActs, eventPeople, events, festItems, hosts, persons, users } from "./db/schema.ts";
 import { fail, invalid, isUuid, parse, signedIn, type Tx, unlinked } from "./http.ts";
-import { onHost, requirePage, type StaffEnv } from "./roles/access.ts";
+import { onHost, ownHost, requirePage, type StaffEnv } from "./roles/access.ts";
 import { cards } from "./events/public.ts";
 
 // People on events and what's inside a fest (orbit-pm X14). Staff with Hosts keep them in Galaxy; anyone reads them
@@ -15,8 +15,6 @@ import { cards } from "./events/public.ts";
 
 type Deps = { db: Db; secret: string; now?: () => number };
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
-const ownHost = (c: Context) =>
-  fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
 const PAST_SHOWN = 12;
 
 type Person = typeof persons.$inferSelect;

@@ -8,7 +8,7 @@
 // press after a lost answer, even from the sheet opened again or the page come back to, gets the first payout back (staff asks have no askOpen rule to stop a second); it's
 // still held off after a lost answer until the newest read lands (as payments/[id].tsx), which closes it. Each sheet
 // draws from what it opened on (a snapshot), so a refusal's message and the typed text stay after the read.
-import type { ApiError, PayoutRow, Payouts } from '@orbit/contract';
+import { type ApiError, isRepeat, type PayoutRow, type Payouts, REPEAT } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, layout, Pill, Section, styles as ui } from '@orbit/mobile/parts';
 import { color, font, space } from '@orbit/mobile/theme';
@@ -18,7 +18,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Chips, TextLine } from '../../../../edit';
-import { done, keyFor, spent } from '../../../../key';
+import { done, keyFor, payoutTarget, spent } from '../../../../key';
 import { Face, Group, Line, ListRow } from '../../../../lines';
 import { releases, rupees } from '../../../../money';
 import { Page } from '../../../../page';
@@ -66,6 +66,7 @@ function PayoutsPage() {
   const [paying, setPaying] = useState<PayoutRow | null>(null); // the payout as tapped: its sheet outlives the read
   const [adding, setAdding] = useState(false); // New payout's sheet: mounted on open, so it starts on the pots then
   const [checking, setChecking] = useState(false); // a New payout's answer was lost: held until the newest read lands
+  const [repeat, setRepeat] = useState(false); // the last New payout answer was a repeat (API33): REPEAT, not a new payout
   const runs = useRef(0);
   const holdFrom = useRef(Infinity);
   const tried = useRef(new Set<string>()); // `${payout id}|${act}` whose answer was lost: it may have gone through
@@ -84,12 +85,14 @@ function PayoutsPage() {
   const d = load.data;
   const pull = () => {
     setPulled(true);
+    setRepeat(false);
     load.reload();
   };
 
   const pots = d ? payoutPots(d) : [];
   // Mark paid or Cancel. notOpen is read again before it's shown: done if it's paid with this UTR, or this sheet's lost Cancel.
   const settle = async (p: PayoutRow, act: 'paid' | 'cancel', w: Write, utr: string): Promise<ApiError | null> => {
+    setRepeat(false);
     const r = await api.authed(w.method, w.path, w.body);
     let e: ApiError | null = null;
     if (r.ok || made(r)) tried.current.delete(`${p.id}|${act}`);
@@ -118,6 +121,7 @@ function PayoutsPage() {
         ) : (
           <>
             {load.error && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
+            {repeat && <Text style={ui.note}>{REPEAT}</Text>}
             {tab === 'payouts' && <PayoutList payouts={d.payouts} onPay={setPaying} />}
             {tab === 'earnings' && (d.earnings.length ? d.earnings.map((e) => <Earnings key={e.eventId} e={e} />) : <Empty text="No paid sales yet." />)}
             {tab === 'slots' && (d.venues.length ? d.venues.map((v) => <Earnings key={v.hostId} e={v} />) : <Empty text="No paid slots yet." />)}
@@ -129,7 +133,8 @@ function PayoutsPage() {
     </View>
   );
 
-  function afterNew(status: number) {
+  function afterNew(status: number, again: boolean) {
+    setRepeat(again);
     if (lost(status)) {
       holdFrom.current = runs.current + 1;
       setChecking(true);
@@ -214,9 +219,10 @@ function Earnings({ e }: { e: Parameters<typeof earningLines>[0] }) {
 
 // New payout (no board; PaymentRefund3's pattern): where it's from, the amount (all that's left to start), the reason.
 // Mounted only while open, so it starts on the pots as they are when it opens; it stays up if its pot goes, with the
-// API's message. Its write key is the pot and amount's (key.ts keyFor): the same amount again is a repeat, another is a
-// new payout. `onAnswer` gets every answer's status (0 for none), for the read after it.
-function NewPayoutSheet({ pots, checking, onClose, onAnswer }: { pots: PayoutPot[]; checking: boolean; onClose: () => void; onAnswer: (status: number) => void }) {
+// API's message. Its write key is the pot, amount and what's left as read (key.ts keyFor): the same amount again is a
+// repeat, another is a new payout, and so is the same after a read shows less left (one that landed unseen). `onAnswer`
+// gets every answer's status (0 for none), for the read after it, and whether it was a repeat.
+function NewPayoutSheet({ pots, checking, onClose, onAnswer }: { pots: PayoutPot[]; checking: boolean; onClose: () => void; onAnswer: (status: number, repeat: boolean) => void }) {
   const [key, setKey] = useState(pots.length === 1 ? pots[0]!.key : undefined);
   const pot = pots.find((p) => p.key === key);
   const [text, setText] = useState(pot ? rupees(pot.left) : '');
@@ -232,11 +238,11 @@ function NewPayoutSheet({ pots, checking, onClose, onAnswer }: { pots: PayoutPot
       ready={amount !== null && !checking}
       onConfirm={async (reason) => {
         if (!pot || amount === null) return { error: 'invalid', message: pot ? `Type an amount up to ${rupees(pot.left)}.` : 'Choose where it’s from.' };
-        const target = `payout:${'eventId' in pot.target ? pot.target.eventId : pot.target.hostId}:${amount}`;
+        const target = payoutTarget('eventId' in pot.target ? pot.target.eventId : pot.target.hostId, amount, pot.left);
         const w = newPayoutWrite(pot.target, amount, reason, keyFor(target));
         const r = await api.authed(w.method, w.path, w.body);
         if (spent(r) || made(r)) done(target);
-        onAnswer(r.ok ? 201 : r.status); // made, refused (tooMuch too) or lost: read what's left again
+        onAnswer(r.ok ? 201 : r.status, r.ok && isRepeat(r.data)); // made, refused (tooMuch too) or lost: read what's left again
         if (r.ok || made(r)) return null;
         return r.error;
       }}

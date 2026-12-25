@@ -1,4 +1,4 @@
-import { type Broadcast, BROADCAST_STATUS_WORDS, BROADCAST_TYPE_WORDS } from "@orbit/contract";
+import { type Broadcast, BROADCAST_STATUS_WORDS, BROADCAST_TYPE_WORDS, REPEAT } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../../api";
@@ -16,28 +16,34 @@ const preview = (b: Broadcast) =>
 
 // One broadcast: its wording and audience, Confirm for a second Platform holder (the author only while no one else holds
 // Platform: the API says so in canConfirm), Cancel while it is waiting, scheduled or part sent, and how far it has got
-// (API: GET /galaxy/notifications/broadcasts/:id).
+// (API: GET /galaxy/notifications/broadcasts/:id). `?repeat=1`: New broadcast's Save was a repeat (API33).
 export const metadata: Metadata = { title: "Broadcast" };
 
-export default function BroadcastPage({ params }: PageProps<"/notifications/broadcasts/[id]">) {
+export default function BroadcastPage({ params, searchParams }: PageProps<"/notifications/broadcasts/[id]">) {
   return (
     <div className={ui.page}>
       <NotificationsHeader current="broadcasts" />
       <Suspense fallback={null}>
-        <Body params={params} />
+        <Body params={params} searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function Body({ params }: { params: Promise<{ id: string }> }) {
+async function Body({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { id } = await params;
+  const repeat = (await searchParams).repeat === "1"; // shown only while it waits: once confirmed, it was sent
   const r = await read<Broadcast>(`/galaxy/notifications/broadcasts/${encodeURIComponent(id)}`);
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   const b = r.data;
   const open = b.status === "waiting" || b.status === "scheduled" || b.status === "sending";
   return (
     <>
+      {repeat && b.status === "waiting" && (
+        <p role="status" className={ui.secondary}>
+          {REPEAT}
+        </p>
+      )}
       <Container title={b.title}>
         <p>{b.text}</p>
         <Pairs

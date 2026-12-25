@@ -20,7 +20,7 @@ import { auditLog, bookings, events, hosts, roomAsks, roomMembers, userBlocks, u
 import type { Db } from "./db/index.ts";
 import { fail, invalid, isUuid, parse, signedIn, type Tx } from "./http.ts";
 import { BLOCKED_NOTE, fileReport } from "./reports.ts";
-import { holdersOf, onHost, requirePage, type StaffEnv } from "./roles/access.ts";
+import { holdersOf, onHost, ownHost, requirePage, type StaffEnv } from "./roles/access.ts";
 import { notAllowed, objectionable } from "./words.ts";
 
 // inRoom (mock-leftovers plan, Feature 3; contract/src/rooms.ts). A room is a published meetup with inRoom on, on a live
@@ -34,8 +34,6 @@ const DAY = 24 * 3600_000;
 const LIST_MAX = 200;
 const OPEN_MS = ROOM_OPEN_DAYS * DAY;
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
-const ownHost = (c: Context) =>
-  fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
 
 const REFUSED: Record<Exclude<RoomState, "door" | "in">, string> = {
   out: "The room opens once you're checked in.",

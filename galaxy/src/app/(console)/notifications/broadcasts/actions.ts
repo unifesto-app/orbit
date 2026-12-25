@@ -1,6 +1,6 @@
 "use server";
 
-import type { Broadcast } from "@orbit/contract";
+import { type Broadcast, isRepeat } from "@orbit/contract";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { galaxy } from "../../../../api";
@@ -19,7 +19,8 @@ const segmentOf = (f: FormData) => {
   return by === "city" ? { city: text(f, "city") } : by === "host" ? { hostId: text(f, "hostId") } : by === "event" ? { eventId: text(f, "eventId") } : { all: true };
 };
 
-// "count": the audience for the segment, shown before Save. "save": written as waiting, then its own page.
+// "count": the audience for the segment, shown before Save. "save": written as waiting, then its own page (saying so
+// when the Save was a repeat, API33).
 // The send time is typed in India's time.
 export async function compose(_: Composed, f: FormData): Promise<Composed> {
   const segment = segmentOf(f);
@@ -41,7 +42,7 @@ export async function compose(_: Composed, f: FormData): Promise<Composed> {
     key: text(f, "key") || undefined, // the form's (API28): a repeat Save gets the first broadcast back
   });
   if (!r.ok) return { error: r.error.message, code: r.error.error };
-  redirect(`/notifications/broadcasts/${r.data.id}`);
+  redirect(`/notifications/broadcasts/${r.data.id}${isRepeat(r.data) ? "?repeat=1" : ""}`);
 }
 
 export async function confirmBroadcast(id: string): Promise<Done> {

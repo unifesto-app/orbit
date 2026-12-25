@@ -8,7 +8,7 @@ import type { Db } from "./db/index.ts";
 import { auditLog, events, hosts, reports, roomMembers, users } from "./db/schema.ts";
 import { openable } from "./events/public.ts";
 import { fail, invalid, isUuid, parse, signedIn } from "./http.ts";
-import { hostsOn, masked, onHost, requirePage, type StaffEnv, tellQueue } from "./roles/access.ts";
+import { hostsOn, masked, onHost, ownHost, requirePage, type StaffEnv, tellQueue } from "./roles/access.ts";
 import { roomOf, standing } from "./rooms.ts";
 
 // Reports (orbit-pm X15, contract/src/reports.ts): a person flags an event or a host from its page in the app; holders of
@@ -22,8 +22,6 @@ import { roomOf, standing } from "./rooms.ts";
 const DAY = 24 * 3600_000;
 const LIST_MAX = 200;
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
-const ownHost = (c: Context) =>
-  fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
 type Row = typeof reports.$inferSelect;
 
 // Open reports on the same subject as this row, itself included while it's open: the same person, in any room; or the

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { NewBroadcast, StaffRefund } from '@orbit/contract';
 
-import { done, keyFor, spent, uuid } from './key.ts';
+import { done, keyFor, payoutTarget, refundTarget, spent, uuid } from './key.ts';
 
 test('uuid: a v4 the contract takes as a key, version 4 and variant 10xx, a new one each time', () => {
   const keys = Array.from({ length: 2000 }, uuid);
@@ -33,4 +33,14 @@ test('keyFor: the same key for a target till done, one per target; a new one aft
   assert.notEqual(c, a);
   assert.equal(keyFor('payout:e1:50000'), b); // done is the target's alone
   done('nothing:here'); // a target with no key: nothing to do
+});
+
+test('targets carry what the page read as left (API33): the same read keeps the key, a read after one landed makes a new one', () => {
+  assert.equal(refundTarget('p1', 90_000), 'refund:p1:90000');
+  assert.equal(payoutTarget('e1', 50_000, 90_000), 'payout:e1:50000:90000');
+  const a = keyFor(refundTarget('p9', 90_000));
+  assert.equal(keyFor(refundTarget('p9', 90_000)), a); // a press after a lost answer, no read since
+  assert.notEqual(keyFor(refundTarget('p9', 40_000)), a); // read again: 500 of it went back unseen
+  const b = keyFor(payoutTarget('e9', 50_000, 90_000));
+  assert.notEqual(keyFor(payoutTarget('e9', 50_000, 40_000)), b);
 });

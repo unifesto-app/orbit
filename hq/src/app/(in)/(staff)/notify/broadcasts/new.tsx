@@ -3,8 +3,8 @@
 // stays off until the audience as it stands is counted, and goes off again when it changes; a later time is India's,
 // sent with +05:30. Saved, it waits for a second person on its own page. A refusal keeps what was typed. Every Save on
 // one visit sends the same write key (API28) till it's spent (saved, or keyUsed: key.ts), so a Save after a lost answer
-// gets the first broadcast back. Rules are broadcasts.ts's.
-import { allCities, type ApiError, type Broadcast, BROADCAST_TYPE_WORDS, BROADCAST_TYPES } from '@orbit/contract';
+// gets the first broadcast back, its page saying so (API33). Rules are broadcasts.ts's.
+import { allCities, type ApiError, type Broadcast, BROADCAST_TYPE_WORDS, BROADCAST_TYPES, isRepeat } from '@orbit/contract';
 import { Header, layout, Section, styles as ui } from '@orbit/mobile/parts';
 import { space } from '@orbit/mobile/theme';
 import { router } from 'expo-router';
@@ -70,7 +70,10 @@ function Form() {
     const key = segmentKey(d);
     void send<{ audienceCount: number }>('count', `${BASE}/count`, countBody(d), (r) => setCounted({ key, n: r.audienceCount }));
   };
-  const save = () => void send<Broadcast>('save', BASE, { ...saveBody(d), key: idem }, (b) => router.replace({ pathname: '/notify/broadcasts/[id]', params: { id: b.id } }));
+  const save = () =>
+    void send<Broadcast>('save', BASE, { ...saveBody(d), key: idem }, (b) =>
+      router.replace({ pathname: '/notify/broadcasts/[id]', params: { id: b.id, ...(isRepeat(b) && { repeat: '1' }) } }),
+    );
   const pickAudience = (by: By) => {
     if (by === 'city' && d.by === 'city') return setCities(true);
     set({ by });

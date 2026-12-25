@@ -31,7 +31,8 @@ export function dropKey(target: string) {
 }
 
 /** A Request's target: the host, the event (or "all", Home's row) and the amount, so the same ask again is a repeat and
- * another amount is a new ask. */
+ * another amount is a new ask. A Request asks all that's ready, so the amount is also what the page read as left (API33):
+ * a read after an ask that landed unseen shows less, and makes a new key. */
 export const askTarget = (host: string, eventId: string | undefined, amountPaise: number | null) => `ask:${host}:${eventId ?? "all"}:${amountPaise}`;
 
 /** Whether an answer spends the key: asked, or keyUsed (it went on another amount). A refusal, a failure or no answer
