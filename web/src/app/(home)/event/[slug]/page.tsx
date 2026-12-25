@@ -17,6 +17,7 @@ import { event, now, weekend } from "./event";
 import s from "./event.module.css";
 import { Save, Saves } from "./save";
 import { Share } from "./share";
+import { Join, Waited, Waits } from "./waitlist";
 
 // An event's page (plan F51 W24; the Event boards, Take 1, 16 Dec 2026): Home's band with the title, host and status,
 // the picture beside its facts (when, price, where) and Book, Save and Share, then what the event has to say, and more
@@ -63,14 +64,18 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
   const e = await event(slug);
   // Couldn't read it (W25, EventDown): the message is the page's h1, and Try again opens the same address.
   if (!e) return <Down title="This event can’t load right now" lead="Try again in a minute." href={`/event/${slug}`} label="Try again" />;
-  const status = eventStatus(statusEvent(e), now());
+  const status = eventStatus({ ...statusEvent(e), waitlist: e.waitlist }, now());
   // Cancelled or ended (W25): no Save, price or Book, and the sections about going there are left out.
   const over = status.kind === "cancelled" || status.kind === "ended";
   const more = await weekend(e);
   const paid = e.tiers.some((t) => t.pricePaise > 0);
-  // Book while it's open (no waitlist on the web yet): beside Save and Share, and along the bottom on a phone.
+  // Book while it's open, or Join waitlist once it's sold out (waitlist.tsx): beside Save and Share, and along the bottom
+  // on a phone. How many one person can wait for, as the API has it: 1 on an 18+ or 21+ event, else the largest limit.
   const book = bookAction(status, !paid);
-  const canBook = book.can && status.kind !== "waitlist" && e.tiers.length > 0;
+  const waitlist = status.kind === "waitlist";
+  const canBook = book.can && !waitlist && e.tiers.length > 0;
+  const selling = e.tiers.filter((t) => !t.salesEndAt || Date.parse(t.salesEndAt) > now());
+  const most = e.minAge ? 1 : Math.max(1, ...selling.map((t) => t.perPersonLimit));
   const prices = e.tiers.map((t) => t.pricePaise);
   const [lo, hi] = prices.length ? [Math.min(...prices), Math.max(...prices)] : [0, 0];
   const rounds = (
@@ -81,6 +86,7 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
   );
   return (
     <Saves eventId={e.id}>
+    <Waits eventId={e.id} open={waitlist} most={most}>
       {e.visibility === "public" && <JsonLd e={e} open={bookAction(status, false).can} />}
       <Band title={e.title} className={s.band}>
         <p className={s.by}>
@@ -158,8 +164,10 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
                 {book.label}
               </Link>
             )}
+            {waitlist && <Join />}
             {rounds}
           </div>
+          {waitlist && <Waited />}
         </div>
       </section>
 
@@ -189,6 +197,8 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
       {canBook && (
         <BuyBar price={formatPrice(lo)} when={<span className="num">{`${day(e.startsAt)} · ${timeUp(e.startsAt)}`}</span>} label={paid ? "Book" : book.label} href={`/event/${e.slug}/book`} />
       )}
+      {waitlist && <BuyBar price={formatPrice(lo)} when={<span className="num">{`${day(e.startsAt)} · ${timeUp(e.startsAt)}`}</span>} act={<Join bar />} region="Waitlist" />}
+    </Waits>
     </Saves>
   );
 }

@@ -1,6 +1,6 @@
 "use server";
 
-import type { MySaves } from "@orbit/contract";
+import type { MySaves, MyWaitlist, WaitlistJoined } from "@orbit/contract";
 import type { Toggle } from "../../../toggle";
 import { ask, isOut } from "../../../../account";
 import { isId } from "../../../../session";
@@ -25,4 +25,24 @@ export async function setSaved(eventId: string, on: boolean): Promise<Toggle> {
   const r = on ? await ask<null>("PUT", `/me/saves/${eventId}`) : await ask<null>("POST", "/me/saves/remove", { eventIds: [eventId] });
   if (!r || isOut(r)) return { out: true };
   return r.ok ? { out: false, on } : { out: false, on: !on, error: r.error.message };
+}
+
+// The waitlist of a sold-out event (WEB6, plan NB26): how many they're waiting for, 0 when they aren't on it. `reach`:
+// how the alert would get to them, null when nothing would.
+export type Waiting = { out: true } | { out: false; n: number; reach?: WaitlistJoined["reach"]; error?: string; stale?: boolean };
+
+export async function waitingNow(eventId: string): Promise<Waiting> {
+  if (!isId(eventId)) return { out: false, n: 0 };
+  const r = await ask<MyWaitlist>("GET", "/me/waitlist");
+  if (!r || isOut(r)) return { out: true };
+  return r.ok ? { out: false, n: r.data.waitlist.find((w) => w.eventId === eventId)?.quantity ?? 0, reach: r.data.reach } : { out: false, n: 0 };
+}
+
+// On it for `n`, or off it with 0. An error keeps `was`; `stale`: the event isn't as the page shows it any more.
+export async function setWaiting(eventId: string, n: number, was: number): Promise<Waiting> {
+  if (!isId(eventId) || !Number.isInteger(n) || n < 0) return { out: false, n: 0 };
+  const r = n ? await ask<WaitlistJoined>("PUT", `/me/waitlist/${eventId}`, { quantity: n }) : await ask<null>("DELETE", `/me/waitlist/${eventId}`);
+  if (!r || isOut(r)) return { out: true };
+  if (r.ok) return { out: false, n: r.data?.quantity ?? 0, reach: r.data?.reach };
+  return { out: false, n: was, error: r.error.message, stale: ["notFull", "closed", "ended", "cancelled"].includes(r.error.error) };
 }
