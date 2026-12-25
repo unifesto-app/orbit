@@ -218,6 +218,12 @@ export const onHost = async (db: Db | Tx, hostId: string, u: User, now: number) 
 };
 export const ownHost = (c: Context) =>
   fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
+// Nor on their own booking, payment, refund ask or slot hold: `userId` is its person (payer, holder and player are one).
+// The platform owner, as above, is never locked out.
+// ponytail: the account only; a second account of their own isn't seen, as onHost sees a seat by verified phone or email.
+export const isOwn = (u: User, userId: string | null) => !u.platformOwner && userId === u.id;
+export const ownBooking = (c: Context) =>
+  fail(c, 403, "ownBooking", "Staff never act on their own booking, payment or slot hold. Ask another staff member with this access.");
 // Every host onHost is true of, in one read: for lists that would otherwise ask onHost once per host.
 export const hostsOn = async (db: Db | Tx, u: User, now: number) =>
   new Set(u.platformOwner ? [] : (await db.selectDistinct({ id: teamRoles.hostId }).from(teamRoles).where(seatsOf(u, now))).map((r) => r.id));

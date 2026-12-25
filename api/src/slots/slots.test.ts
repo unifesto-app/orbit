@@ -981,6 +981,11 @@ test("Galaxy lists live holds and alerts and releases a hold, for holders of Hos
     const own = await as(admin)("POST", `/galaxy/slot-holds/${h.id}/release`, R);
     assert.deepEqual([own.status, own.body.error], [403, "ownHost"]);
     assert.equal((await t.db.select().from(stationClaims).where(eq(stationClaims.id, h.id)))[0]!.releasedAt, null);
+    // Nor on their own hold.
+    await t.db.insert(staffGrants).values({ userId: booker.me.id, roleId: t.roles.hosts, addedBy: booker.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+    const self = await as(booker)("POST", `/galaxy/slot-holds/${h.id}/release`, R);
+    assert.deepEqual([self.status, self.body.error], [403, "ownBooking"]);
+    assert.equal((await t.db.select().from(stationClaims).where(eq(stationClaims.id, h.id)))[0]!.releasedAt, null);
     assert.equal((await as(stranger)("POST", `/galaxy/slot-holds/${h.id}/release`, R)).status, 204);
     assert.equal((await as(stranger)("POST", `/galaxy/slot-holds/${h.id}/release`, R)).status, 404);
     assert.deepEqual((await as(stranger)("GET", "/galaxy/slot-holds")).body.holds, []);

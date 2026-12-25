@@ -296,6 +296,11 @@ test("Galaxy: open doors with counts, who's in, and an undo that's logged; never
   await admit(a, e, tk.id, 0, 1);
   assert.equal((await as(st)("POST", `/galaxy/check-in/${tk.id}/undo`, { from: 1, total: 0, reason: "Scanned by mistake" })).status, 403);
   assert.equal((await row(tk.id)).admitted, 1);
+  // Nor on their own ticket.
+  await t.db.insert(staffGrants).values({ userId: g.me.id, roleId: t.roles.hosts, addedBy: g.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  const self = await as(g)("POST", `/galaxy/check-in/${tk.id}/undo`, { from: 1, total: 0, reason: "Let me back in" });
+  assert.deepEqual([self.status, self.body.error], [403, "ownBooking"]);
+  assert.equal((await row(tk.id)).admitted, 1);
 });
 
 test("a ticket that's checked in can't be cancelled", async () => {

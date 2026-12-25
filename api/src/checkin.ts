@@ -7,7 +7,7 @@ import {
 import type { Db } from "./db/index.ts";
 import { auditLog, bookings, events, hosts, users } from "./db/schema.ts";
 import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn, type Tx } from "./http.ts";
-import { changeable, eventAs, holdersOf, onHost, requirePage, type StaffEnv } from "./roles/access.ts";
+import { changeable, eventAs, holdersOf, isOwn, onHost, ownBooking, requirePage, type StaffEnv } from "./roles/access.ts";
 import { CREW_TOO, doorClosed } from "./roles/rules.ts";
 
 // Check-in at the door (X5; Orbit flows: Event day). Its host's Admins and Desk (a crew seat on the host itself), and the
@@ -251,13 +251,14 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
 
   // POST /galaxy/check-in/:bookingId/undo {from, total, reason}: any time, logged, and every holder of Hosts is told
   // (in the same transaction, so a failed notice can't follow a committed undo). A stale `from` is refused as at the door. Staff
-  // never act on a host they're on (Roles flow).
+  // never act on a host they're on (Roles flow), or their own booking.
   app.post("/galaxy/check-in/:bookingId/undo", auth, hostsOnly, async (c) => {
     const b = await parse(c, StaffUndo);
     if (!b) return invalid(c);
     const id = c.req.param("bookingId");
-    const [found] = isUuid(id) ? await db.select({ hostId: events.hostId }).from(bookings).innerJoin(events, eq(events.id, bookings.eventId)).where(eq(bookings.id, id)) : [];
+    const [found] = isUuid(id) ? await db.select({ hostId: events.hostId, userId: bookings.userId }).from(bookings).innerJoin(events, eq(events.id, bookings.eventId)).where(eq(bookings.id, id)) : [];
     if (!found) return nothing(c);
+    if (isOwn(c.var.user, found.userId)) return ownBooking(c);
     if (await onHost(db, found.hostId, c.var.user, now()))
       return fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
     const actor = c.var.actor.id;

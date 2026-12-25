@@ -1327,6 +1327,42 @@ test("staff never refund, send a refund again, cancel a booking or a payout, or 
   assert.equal((await as(other)("PUT", `/galaxy/money/fees/${e.hostId}`, { plan: "5+0", feeIncluded: false, reason: "Host asked" })).status, 200);
 });
 
+test("staff never refund, send a refund again on, or cancel their own payment or booking; the platform owner can", async () => {
+  const a = await join(), boss = await join(), other = await join();
+  await give(boss, "money");
+  await give(other, "money");
+  const { o } = await bought(a, boss); // boss's own ticket, on a host they're not on
+  const pay = await paymentOf(o.orderId);
+  const refused = async (path: string, body: object) => {
+    const r = await as(boss)("POST", path, body);
+    assert.deepEqual([r.status, r.body.error], [403, "ownBooking"], path);
+  };
+  const actedBy = async () => (await t.db.select().from(auditLog).where(eq(auditLog.actorId, boss.me.id))).filter((x) => x.action !== "bookings.search");
+  // A part refund would keep the seat and hand the money back.
+  await refused(`/galaxy/money/payments/${pay.id}/refund`, { amountPaise: 500, reason: "Mine" });
+  assert.deepEqual(await t.db.select().from(refunds).where(eq(refunds.paymentId, pay.id)), []);
+  assert.equal((await paymentOf(o.orderId)).status, "paid");
+  await refused(`/galaxy/bookings/${pay.bookingId}/cancel`, { reason: "Mine" });
+  assert.equal((await t.db.select().from(bookings).where(eq(bookings.id, pay.bookingId!)))[0]!.status, "confirmed");
+  // A refund someone else made on it, then failed.
+  const made = await as(other)("POST", `/galaxy/money/payments/${pay.id}/refund`, { amountPaise: 500, reason: "Seat was broken" });
+  assert.equal(made.status, 201);
+  await t.db.update(refunds).set({ status: "failed", nextAttemptAt: null }).where(eq(refunds.id, made.body.id));
+  await refused(`/galaxy/money/refunds/${made.body.id}/retry`, { reason: "Mine" });
+  assert.equal((await t.db.select().from(refunds).where(eq(refunds.id, made.body.id)))[0]!.nextAttemptAt, null);
+  assert.deepEqual(await actedBy(), []);
+  // Staff it isn't theirs still act.
+  assert.equal((await as(other)("POST", `/galaxy/money/refunds/${made.body.id}/retry`, { reason: "Again" })).status, 200);
+  // The platform owner is never locked out, as on a host they're on.
+  await t.db.update(users).set({ platformOwner: false }).where(eq(users.platformOwner, true));
+  await t.db.update(users).set({ platformOwner: true }).where(eq(users.id, boss.me.id));
+  try {
+    assert.equal((await as(boss)("POST", `/galaxy/bookings/${pay.bookingId}/cancel`, { reason: "Test ticket" })).status, 200);
+  } finally {
+    await t.db.update(users).set({ platformOwner: false }).where(eq(users.id, boss.me.id));
+  }
+});
+
 test("marking paid: refused once refunds leave less than the ask; staff never act on a host they're on; the account view is audited", async () => {
   const a = await join(), b = await join(), boss = await join();
   await give(boss, "money");
