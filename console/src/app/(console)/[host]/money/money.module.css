@@ -1,6 +1,20 @@
 /* Console Money (WEB20), from Money.dc.html (Takes 6, 12), Agreement.dc.html (Takes 17, 19) and Event Partner's
    Bank.dc.html. Colours are --orbit-* only; the glass pills, the columns, the card and the h2 are Home's (home.module.css). */
 
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+
+.hide {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 /* ── The hero and what stops an ask ── */
 .top {
   display: flex;

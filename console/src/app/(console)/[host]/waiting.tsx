@@ -2,6 +2,7 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { amountsHidden } from "../../../amounts";
 import type { Answer, Verb, WaitingRow } from "../../../home";
 import { askTarget, dropKey, dropsKey, keyFor } from "../../../key";
 import { approveRefund, askPayout, declineRefund } from "./actions";
@@ -35,6 +36,13 @@ export function Row({ host, row, done, onDone }: { host: string; row: WaitingRow
   const [busy, start] = useTransition();
   const [error, setError] = useState("");
   const [declining, setDeclining] = useState(false);
+  // With amounts hidden, the first press only shows this row's (and is read out): nobody answers money they can't see.
+  const [show, setShow] = useState(false);
+  const seen = () => {
+    if (show || !amountsHidden()) return true;
+    setShow(true);
+    return false;
+  };
   const [why, setWhy] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -76,22 +84,25 @@ export function Row({ host, row, done, onDone }: { host: string; row: WaitingRow
   return (
     <div ref={box} tabIndex={-1} className={styles.row}>
       <div className={styles.rowText}>
-        <p className={styles.rowTitle} data-done={done ? "" : undefined}>
-          <Figs text={row.text} />
+        <p className={styles.rowTitle} data-done={done ? "" : undefined} aria-live="polite">
+          <Figs text={row.text} show={show} />
         </p>
         <p className={styles.small} aria-live="polite">
-          <Figs text={done ?? row.detail} />
+          <Figs text={done ?? row.detail} show={show} />
         </p>
         {error && (
           <p role="alert" className={styles.warn}>
-            <Figs text={error} />
+            <Figs text={error} show={show} />
           </p>
         )}
       </div>
       {!done && !declining && (
         <div className={styles.btns}>
           {row.kind === "refund" && (
-            <button ref={decline} type="button" className={styles.btn} disabled={busy} onClick={() => toggle(true)}>
+            <button ref={decline} type="button" className={styles.btn} disabled={busy} onClick={() => {
+                seen();
+                toggle(true);
+              }}>
               Decline
             </button>
           )}
@@ -100,12 +111,13 @@ export function Row({ host, row, done, onDone }: { host: string; row: WaitingRow
             className={`${styles.btn} ${styles.glass}`}
             disabled={busy}
             onClick={() => {
+              if (!seen()) return;
               if (row.kind === "refund") return run("approve", () => approveRefund(host, row.id));
               const target = askTarget(host, undefined, row.amountPaise);
               run("request", () => askPayout(host, row.amountPaise, undefined, keyFor(target)), target);
             }}
           >
-            {row.kind === "refund" ? "Approve" : "Request"}
+            {show ? (row.kind === "refund" ? "Yes, approve" : "Yes, request") : row.kind === "refund" ? "Approve" : "Request"}
           </button>
         </div>
       )}

@@ -74,7 +74,7 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]">, "params">
             {figures.map((f) => (
               <div key={f.l} className={styles.tile}>
                 <span className={styles.big}>
-                  <Figs text={f.v} />
+                  <Figs text={f.v} big />
                 </span>
                 <span className={home.small}>
                   <Figs text={f.l} />
@@ -171,7 +171,7 @@ function Money({ host, m, line }: { host: string | null; m: ReturnType<typeof mo
       ))}
       <div className={styles.earned}>
         <span>Earned</span>
-        <span className={`num ${styles.earnedV}`}>{m.earned}</span>
+        <span className={`num ${styles.earnedV}`}><Figs text={m.earned} /></span>
       </div>
       <p className={home.small}>
         <Figs text={line} />

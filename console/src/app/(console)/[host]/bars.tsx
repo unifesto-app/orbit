@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { Lit } from "../../../home";
 import { Figs } from "./figs";
 import styles from "./home.module.css";
@@ -6,9 +7,13 @@ import styles from "./home.module.css";
 // drawn at its height in px and stretched to the card's width; `at`: the lit bar's middle, in percent from the right. The
 // tag is centred on it, or as near as keeps its (roughly guessed) width inside the chart.
 export function Bars({ box, label, rest, lit, at }: { box: string; label: string; rest: string; lit: Lit | null; at: number }) {
+  const id = useId();
   return (
-    <div className={styles.bars}>
-      <svg viewBox={box} height={box.split(" ")[3]} preserveAspectRatio="none" role="img" aria-label={label}>
+    <div role="img" aria-labelledby={id} className={styles.bars}>
+      <span id={id} className="said">
+        <Figs text={label} />
+      </span>
+      <svg viewBox={box} height={box.split(" ")[3]} preserveAspectRatio="none" aria-hidden="true">
         <path d={rest} className={styles.grey} />
         {lit && <path d={lit.d} className={styles.lit} />}
       </svg>
