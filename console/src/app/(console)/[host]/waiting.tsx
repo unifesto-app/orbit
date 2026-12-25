@@ -3,6 +3,7 @@
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { Answer, Verb, WaitingRow } from "../../../home";
+import { askTarget, dropKey, dropsKey, keyFor } from "../../../key";
 import { approveRefund, askPayout, declineRefund } from "./actions";
 import { Figs } from "./figs";
 import styles from "./home.module.css";
@@ -39,7 +40,6 @@ export function Row({ host, row, done, onDone }: { host: string; row: WaitingRow
   const field = useRef<HTMLInputElement>(null);
   const decline = useRef<HTMLButtonElement>(null);
   const wasDeclining = useRef(false);
-  const key = useRef<string>(undefined); // Request's write key (API28): one for every press of this row
 
   // Focus follows the row: into the reason field when it opens, back to Decline when it closes, onto the row once
   // settled (in run).
@@ -53,8 +53,10 @@ export function Row({ host, row, done, onDone }: { host: string; row: WaitingRow
     setError("");
     setDeclining(open);
   };
-  // A thrown action (the network dropped, a deploy changed the action's id) is a failure like any other.
-  const run = (verb: Verb, act: () => Promise<Answer>) => {
+  // A thrown action (the network dropped, a deploy changed the action's id) is a failure like any other. `target`:
+  // Request's (key.ts), whose key an ask or keyUsed spends; anything else keeps it for the next press, even after
+  // leaving the page and coming back.
+  const run = (verb: Verb, act: () => Promise<Answer>, target?: string) => {
     setError("");
     start(async () => {
       let a: Answer;
@@ -64,7 +66,7 @@ export function Row({ host, row, done, onDone }: { host: string; row: WaitingRow
         unstable_rethrow(e); // Next's redirect (signed out) and navigation errors pass through
         a = { state: "failed", line: FAILED[verb] };
       }
-      if (a.spent) key.current = undefined; // keyUsed: the next press is a new ask
+      if (target && dropsKey(a)) dropKey(target);
       if (a.state === "failed") return setError(a.line);
       onDone(a.line);
       box.current?.focus();
@@ -97,11 +99,11 @@ export function Row({ host, row, done, onDone }: { host: string; row: WaitingRow
             type="button"
             className={`${styles.btn} ${styles.glass}`}
             disabled={busy}
-            onClick={() =>
-              row.kind === "refund"
-                ? run("approve", () => approveRefund(host, row.id))
-                : run("request", () => askPayout(host, row.amountPaise, undefined, (key.current ??= crypto.randomUUID())))
-            }
+            onClick={() => {
+              if (row.kind === "refund") return run("approve", () => approveRefund(host, row.id));
+              const target = askTarget(host, undefined, row.amountPaise);
+              run("request", () => askPayout(host, row.amountPaise, undefined, keyFor(target)), target);
+            }}
           >
             {row.kind === "refund" ? "Approve" : "Request"}
           </button>
