@@ -39,12 +39,6 @@ Check each step before the next. None of this is done.
 
 Off again: remove the two keys and restart the API. Every domain then goes to heyorbit.in.
 
-## Known limits
-
-- Taking a domain off and adding one again skips the 15 seconds between looks, so a script could make extra lookups.
-- Every waiting domain is due at every sweep, 50 at a time. One account with many of them would slow the others going live
-  with nobody on the page. Fix both before domains are open to every host, not for a trial with a few.
-
 ## Files
 
 `api/src/hosts/domains.ts` (routes, Cloudflare, the 10-minute sweep), `contract/src/hosts.ts` (OwnDomain, HostDomain),
