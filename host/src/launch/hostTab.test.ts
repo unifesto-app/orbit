@@ -68,7 +68,7 @@ test('team rows for an Admin who isn\'t the owner, and for someone not on the te
 
 test('each act and move goes to its route', () => {
   assert.deepEqual(teamCall('h1', 'remove', 's2'), { method: 'DELETE', path: '/hosts/h1/team/s2' });
-  assert.deepEqual(teamCall('h1', 'withdraw', 'i1'), { method: 'DELETE', path: '/hosts/h1/team/i1' });
+  assert.deepEqual(teamCall('h1', 'withdraw', 'i1'), { method: 'DELETE', path: '/hosts/h1/team/i1?withdraw=1' });
   assert.deepEqual(teamCall('h1', 'confirm', 'i1'), { method: 'POST', path: '/hosts/h1/team/i1/confirm' });
   assert.deepEqual(teamCall('h1', 'add', '', ' a@b.in '), { method: 'POST', path: '/hosts/h1/team', body: { to: 'a@b.in' } });
   assert.deepEqual(statusCall('h1', 'archive'), { method: 'POST', path: '/hosts/h1/archive' });

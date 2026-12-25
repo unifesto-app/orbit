@@ -4,11 +4,11 @@ import { bodyLimit } from "hono/body-limit";
 import { AskPayout, bankName, type EventMoney, type HostMoney, type HostPayout, type PayoutAccount, type PayoutAsked, SetPayoutAccount } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
 import { auditLog, events, payoutAccounts, payouts, users, venues } from "../db/schema.ts";
-import { type Env, fail, invalid, parse, signedIn } from "../http.ts";
+import { type Env, fail, invalid, keyed, parse, signedIn } from "../http.ts";
 import { adminsOf, changeable, eventAs, holdersOf, onHost, teamOf, tell, tellQueue } from "../roles/access.ts";
 import { LEAD_TOO } from "../roles/rules.ts";
 import { agreementOf } from "../sign/routes.ts";
-import { askPayout, booksOf, earningsOf, venueMoneyOf, WAIT } from "./galaxy.ts";
+import { askPayout, booksOf, earningsOf, holdOf, lastHold, venueMoneyOf, WAIT } from "./galaxy.ts";
 
 // A host's own money (Money flow: Your earnings, Bank account and payouts; X4), for its Admins in Event Partner and Play
 // Partner: the numbers worked out on the server (earningsOf, venueMoneyOf), asking for a payout, and where Orbit
@@ -24,10 +24,10 @@ const masked = (a: typeof payoutAccounts.$inferSelect): PayoutAccount => ({
   kind: a.kind, bankName: a.bankName, last4: a.last4, holder: a.holder, state: a.state, reason: a.reason,
   until: a.state === "checking" ? new Date(a.updatedAt.getTime() + CHECK).toISOString() : null,
 });
-// A cancel's reason is written for the host; any other is staff's note.
+// A cancel's reason is written for the host; any other is staff's note. What the ask held back (API29) is on its last.
 const hostPayout = (o: typeof payouts.$inferSelect, eventTitle: string | null): HostPayout => ({
   id: o.id, eventId: o.eventId, eventTitle, amountPaise: o.amountPaise, status: o.status, utr: o.utr, reason: o.status === "cancelled" ? o.reason : null,
-  askedAt: o.createdAt.toISOString(), at: o.at.toISOString(),
+  askedAt: o.createdAt.toISOString(), at: o.at.toISOString(), heldPaise: o.heldPaise, heldFor: o.heldFor,
 });
 
 export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: Deps) {
@@ -65,8 +65,11 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
     // B50: what its cancels' charges hold back (booksOf, as askPayout caps an ask) comes off the Available shown where
     // the money stays: first a ready event with an ask open (or a Venue's events: its ask is its slot money), then the
     // free ready events newest first (one ask takes oldest first), then slot money. `held`: what came off money the host
-    // could ask for now; `owes`: what the cover doesn't reach.
-    const k = booksOf([...earned, ...(slot ? [{ ...slot, eventId: null, endsAt: null }] : [])], t).get(host.id) ?? { owedPaise: 0, coverPaise: 0 };
+    // could ask for now; `owes`: what the cover doesn't reach. API29: what an ask made now would newly hold, and for which
+    // events (holdOf, against the same last standing ask askPayout reads).
+    const book = [...earned, ...(slot ? [{ ...slot, eventId: null, endsAt: null }] : [])];
+    const k = booksOf(book, t).get(host.id) ?? { owedPaise: 0, coverPaise: 0 };
+    const newHold = holdOf(book, t, await lastHold(db, host.id));
     const free = (e: { requestedPaise: number }) => host.kind !== "venue" && e.requestedPaise === 0;
     let hold = Math.min(k.owedPaise, k.coverPaise), held = 0, ready = 0;
     const off = (paise: number, askable: boolean) => {
@@ -96,6 +99,8 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
       payouts: rows.map(({ o, eventTitle }) => hostPayout(o, eventTitle)),
       heldPaise: held,
       owesPaise: Math.max(0, k.owedPaise - k.coverPaise),
+      newHeldPaise: newHold.heldPaise,
+      heldFor: newHold.heldFor,
     };
     return c.json(out);
   });
@@ -116,9 +121,10 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
     return c.json(out);
   });
 
-  // POST /hosts/:id/payouts {eventId?, amountPaise}: an Admin asks; askPayout says when it can't. With no event on an
-  // event host, one ask spreads over its ready events (B8); the answer lists each event's payout. Orbit pays each by bank
-  // transfer and marks it paid with the UTR in Galaxy.
+  // POST /hosts/:id/payouts {eventId?, amountPaise, key?}: an Admin asks; askPayout says when it can't. With no event on
+  // an event host, one ask spreads over its ready events (B8); the answer lists each event's payout. Orbit pays each by
+  // bank transfer and marks it paid with the UTR in Galaxy. A repeat of the key (API26, API28: a lost answer would have
+  // taken the same amount again from the next event) answers the first ask as it is now, 200, with no audit row or notice.
   app.post("/hosts/:id/payouts", cap, auth, async (c) => {
     const b = await parse(c, AskPayout);
     if (!b) return invalid(c);
@@ -130,16 +136,20 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
     if (!(await agreementOf(db, host)).current)
       return fail(c, 409, "agreementNeeded", "Payouts wait until this host's owner signs Orbit's host agreement, from the Money tab in Event Partner or Play Partner. Don't see it there? Update the app.");
     const userId = c.var.user.id;
-    const done = await db.transaction(async (tx) => {
+    const asked = await keyed(b.key, () => db.transaction(async (tx) => {
       const made = await askPayout(tx, { ...b, hostId: host.id }, { id: userId, fromHost: true }, now());
       if ("no" in made) return fail(c, ...made.no);
+      if ("again" in made) return made;
       await tx.insert(auditLog).values(made.map((o) => ({ actorId: userId, action: "payouts.request", targetHost: host.id, data: { payoutId: o.id, eventId: o.eventId, amountPaise: o.amountPaise }, at: at() })));
       return made;
-    });
-    if (done instanceof Response) return done;
+    }));
+    if (asked instanceof Response) return asked;
+    const done = "again" in asked ? asked.again : asked;
     const ids = done.flatMap((o) => (o.eventId ? [o.eventId] : []));
     const titles = new Map(ids.length ? (await db.select({ id: events.id, title: events.title }).from(events).where(inArray(events.id, ids)).catch(() => [])).map((e) => [e.id, e.title]) : []);
     const titleOf = (o: (typeof done)[number]) => (o.eventId && titles.get(o.eventId)) ?? null;
+    const out: PayoutAsked = { id: done[0]!.id, payouts: done.map((o) => hostPayout(o, titleOf(o))) };
+    if ("again" in asked) return c.json(out);
     // Holders of Money hear once, with the total (HQ PR 17), the asker and anyone on the host aside: Galaxy refuses them
     // its payout actions.
     const skip = async (id: string) => {
@@ -150,7 +160,6 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
     const total = done.reduce((s, o) => s + o.amountPaise, 0);
     const title = done.length > 1 ? `${done.length} events` : titleOf(done[0]!);
     await tellQueue(db, notify, ["payouts"], "staffPayoutAsked", { name: host.name, title, amountPaise: total }, `payout:${done[0]!.id}`, at(), skip);
-    const out: PayoutAsked = { id: done[0]!.id, payouts: done.map((o) => hostPayout(o, titleOf(o))) };
     return c.json(out, 201);
   });
 

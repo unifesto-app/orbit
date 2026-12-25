@@ -18,6 +18,14 @@ export const NewBooking = z.object({
 });
 export type NewBooking = z.infer<typeof NewBooking>;
 
+// PUT /me/waitlist/:eventId (NB26): join a sold-out event's waitlist, or change how many. Everyone on it hears once when a
+// seat frees; nothing is held. `reach`: how that alert would get to them now, null when nothing would.
+export const JoinWaitlist = z.object({ quantity: z.number().int().min(1).max(MAX_PER_BOOKING) });
+export type JoinWaitlist = z.infer<typeof JoinWaitlist>;
+export type WaitlistJoined = { quantity: number; reach: "push" | "email" | null };
+// GET /me/waitlist: the ones still waiting, latest joined first, and how an alert would reach the person now.
+export type MyWaitlist = { waitlist: { eventId: string; quantity: number }[]; reach: WaitlistJoined["reach"] };
+
 // The 8-character code's alphabet: Crockford's, less 0 and 1, so nothing reads as O, I or L (no U either).
 export const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const CODE_LENGTH = 8;
@@ -40,7 +48,11 @@ export type Ticket = {
   onlineLink: string | null;
   refundAsk: TicketRefundAsk | null; // the holder's ask for a refund on it, if they made one
   changeRefund: { until: string; amountPaise: number } | null; // EVENT17: open after a move; POST /me/tickets/:id/change-refund
+  paid?: TicketPaid | null; // null when it was free; optional: APIs before APP35 don't send it
 };
+// What was paid for a ticket: `amountPaise` in all, `feePaise` the booking fee in it (on top or included; Orbit's, never
+// back on an ask), `backPaise` what asking for a refund would send back now. The rest was refunded already.
+export type TicketPaid = { amountPaise: number; feePaise: number; backPaise: number };
 // POST /me/tickets/:id/change-refund (EVENT17): what comes back; the app reads the ticket again.
 export type ChangeRefunded = { amountPaise: number };
 // The holder's ask (POST /me/tickets/:id/refund-request answers it too): one per ticket. `amountPaise` is what comes back

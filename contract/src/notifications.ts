@@ -52,7 +52,7 @@ export type KindDef = {
   switch: PushSwitch | null; // the person's switch that governs it; null for Must kinds
 };
 
-export type Target = "security" | "help" | "refunds" | "request" | "ticket" | "refund" | "event" | "room" | "slot" | "host" | "today" | "money"; // today: Play Partner's Today; money: Event Partner's Money
+export type Target = "security" | "help" | "refunds" | "request" | "ticket" | "refund" | "event" | "book" | "room" | "slot" | "host" | "today" | "money"; // book: the event's booking, by its slug; today: Play Partner's Today; money: Event Partner's Money
 
 // Where a kind opens when the catalog doesn't say: a booking its ticket (a refund its refund), an event you hold a
 // ticket for the ticket (inRoom its room, Thanks the event page, for Loved it), a followed host's or nearby event its
@@ -154,7 +154,7 @@ export const KINDS = {
   leadHandover: book("normal", "PIe"),
   ticketPassed: book("must", "PIE"),
   ticketMoveConfirm: book("must", "PIE"),
-  waitlistSeatsFree: book("normal", "PIe"),
+  waitlistSeatsFree: k("booking", "normal", "PIe", "orbit", "ticket", ["eventId", "slug", "title", "hostName"], "book"), // NB26
   slotFreedAgain: slot("normal", "PI", ["hostName", "station", "start"]),
   slotCancelledByVenue: slot("must", "PIE"),
   slotReleased: slot("must", "PIE", ["hostName", "start"]),

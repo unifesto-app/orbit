@@ -481,6 +481,31 @@ export const bookings = pgTable(
   ],
 );
 
+// A sold-out event's waitlist (NB26): who wants how many. The sweep (waitlist.ts) tells an armed row once when a seat
+// frees, at most once an India day (alerted_at), and arms it again only after the event has been full again. Rows go when
+// the person gets a ticket, and when the event starts or is cancelled.
+export const eventWaitlist = pgTable(
+  "event_waitlist",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id),
+    quantity: integer("quantity").notNull(),
+    createdAt: at("created_at").notNull().defaultNow(),
+    alertedAt: at("alerted_at"),
+    armed: boolean("armed").notNull().default(true),
+  },
+  (t) => [
+    check("event_waitlist_quantity_range", sql`${t.quantity} between 1 and 10`),
+    unique("event_waitlist_once").on(t.userId, t.eventId),
+    index().on(t.eventId),
+  ],
+);
+
 // ---------- Play (Orbit flows: Play): a Venue's stations and every claim on them ----------
 
 // One row per Venue host that takes bookings by the hour.
@@ -1288,6 +1313,7 @@ export const refunds = pgTable(
     attempts: integer("attempts").notNull().default(0),
     nextAttemptAt: at("next_attempt_at"), // null: not retried on its own (sent, done, or out of retries)
     by: uuid("by").references(() => users.id), // the staff member, for kind staff
+    idemKey: uuid("idem_key"), // a staff refund's form key (API28): the same key again answers this one
     createdAt: at("created_at").notNull(),
     updatedAt: at("updated_at").notNull(),
   },
@@ -1297,6 +1323,7 @@ export const refunds = pgTable(
     check("refunds_kind", sql`${t.kind} in ('auto', 'staff', 'request')`),
     index().on(t.paymentId),
     index().on(t.status, t.nextAttemptAt),
+    uniqueIndex("refunds_one_per_key").on(t.by, t.idemKey).where(sql`${t.idemKey} is not null`),
   ],
 );
 
@@ -1351,6 +1378,15 @@ export const payouts = pgTable(
     by: uuid("by").notNull().references(() => users.id), // who last changed it
     at: at("at").notNull(),
     createdAt: at("created_at").notNull(),
+    // The ask's form key (API28), on its first payout only: the ask's others share its asked_by, host and created_at.
+    idemKey: uuid("idem_key"),
+    // API29, on the ask's last payout, the one `spread` left short (holdOf):
+    // `hold`, how much of the hold for the host's cancel charges (B50's min(owed, cover)) asks have accounted for, and
+    // each charged event's owed; `heldPaise`, the part of its rise since the last ask still standing that this ask left
+    // behind on what it asked from, for `heldFor` (event ids). The ask's other payouts: 0, none and null.
+    heldPaise: integer("held_paise").notNull().default(0),
+    heldFor: uuid("held_for").array().notNull().default(sql`'{}'::uuid[]`),
+    hold: jsonb("hold").$type<{ paise: number; owed: Record<string, number> }>(),
   },
   (t) => [
     check("payouts_amount_positive", sql`${t.amountPaise} > 0`),
@@ -1359,6 +1395,7 @@ export const payouts = pgTable(
     index().on(t.eventId),
     index().on(t.hostId),
     index().on(t.hostId, t.createdAt),
+    uniqueIndex("payouts_one_per_key").on(t.askedBy, t.idemKey).where(sql`${t.idemKey} is not null`),
   ],
 );
 
@@ -1433,9 +1470,10 @@ export const broadcasts = pgTable(
     cursor: uuid("cursor"),
     reason: text("reason"), // why it was cancelled
     autoAt: at("auto_at"), // history: the old 24 h self-send for a sole Platform holder; no longer set (27 Nov 2026)
+    idemKey: uuid("idem_key"), // the form's key (API28): the same key again answers this one
     createdAt: at("created_at").notNull().defaultNow(),
   },
-  (t) => [index().on(t.status), index().on(t.createdAt)],
+  (t) => [index().on(t.status), index().on(t.createdAt), uniqueIndex("broadcasts_one_per_key").on(t.createdBy, t.idemKey).where(sql`${t.idemKey} is not null`)],
 );
 
 // Every Ask Orbit question and its reply, and every Orbit AI one in the HQ app (ask.ts), for Galaxy's log and cost per

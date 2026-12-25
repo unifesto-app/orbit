@@ -356,6 +356,34 @@ th {
   font-variant-numeric: tabular-nums;
 }
 
+/* A ₹ amount's two forms (figs.tsx), and which shows (amounts.ts). */
+.paise {
+  font-size: 0.5em;
+  line-height: 0; /* the figure's own line, no taller */
+  color: var(--orbit-text-2);
+}
+
+.amountOff,
+html[data-hide-amounts] .amount {
+  display: none;
+}
+
+.amount,
+html[data-hide-amounts] .amountOff {
+  display: inline;
+  white-space: nowrap;
+}
+
+/* Read out, not seen. */
+.said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 a {
   color: var(--color-text-link-default);
   text-decoration: underline;

@@ -3,10 +3,11 @@
 // and New payout up to what's left (no board: PaymentRefund3's reason sheet with an amount, and a picker line for where
 // it's from). GET /galaxy/money/payouts, not logged, on opening, on a pull and after every answer. The money and rules
 // are payouts.ts's. Lost answers (payouts.ts): Mark paid and Cancel asked twice are refused as notOpen, which a fresh
-// read settles (settleRefusal): done when it's paid with the UTR typed, or cancelled after this sheet's own lost Cancel;
-// New payout has no key and would make a second
-// payout, so after a lost answer it's held off until the newest read lands (as payments/[id].tsx), which closes it. Each
-// sheet draws from what it opened on (a snapshot), so a refusal's message and the typed text stay after the read.
+// read settles (settleRefusal): done when it's paid with the UTR typed, or cancelled after this sheet's own lost Cancel.
+// New payout sends its pot and amount's write key (API28, key.ts keyFor), kept till a payout is made or keyUsed, so a
+// press after a lost answer, even from the sheet opened again or the page come back to, gets the first payout back (staff asks have no askOpen rule to stop a second); it's
+// still held off after a lost answer until the newest read lands (as payments/[id].tsx), which closes it. Each sheet
+// draws from what it opened on (a snapshot), so a refusal's message and the typed text stay after the read.
 import type { ApiError, PayoutRow, Payouts } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, layout, Pill, Section, styles as ui } from '@orbit/mobile/parts';
@@ -17,6 +18,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Chips, TextLine } from '../../../../edit';
+import { done, keyFor, spent } from '../../../../key';
 import { Face, Group, Line, ListRow } from '../../../../lines';
 import { releases, rupees } from '../../../../money';
 import { Page } from '../../../../page';
@@ -212,7 +214,8 @@ function Earnings({ e }: { e: Parameters<typeof earningLines>[0] }) {
 
 // New payout (no board; PaymentRefund3's pattern): where it's from, the amount (all that's left to start), the reason.
 // Mounted only while open, so it starts on the pots as they are when it opens; it stays up if its pot goes, with the
-// API's message. `onAnswer` gets every answer's status (0 for none), for the read after it.
+// API's message. Its write key is the pot and amount's (key.ts keyFor): the same amount again is a repeat, another is a
+// new payout. `onAnswer` gets every answer's status (0 for none), for the read after it.
 function NewPayoutSheet({ pots, checking, onClose, onAnswer }: { pots: PayoutPot[]; checking: boolean; onClose: () => void; onAnswer: (status: number) => void }) {
   const [key, setKey] = useState(pots.length === 1 ? pots[0]!.key : undefined);
   const pot = pots.find((p) => p.key === key);
@@ -229,8 +232,10 @@ function NewPayoutSheet({ pots, checking, onClose, onAnswer }: { pots: PayoutPot
       ready={amount !== null && !checking}
       onConfirm={async (reason) => {
         if (!pot || amount === null) return { error: 'invalid', message: pot ? `Type an amount up to ${rupees(pot.left)}.` : 'Choose where it’s from.' };
-        const w = newPayoutWrite(pot.target, amount, reason);
+        const target = `payout:${'eventId' in pot.target ? pot.target.eventId : pot.target.hostId}:${amount}`;
+        const w = newPayoutWrite(pot.target, amount, reason, keyFor(target));
         const r = await api.authed(w.method, w.path, w.body);
+        if (spent(r)) done(target);
         onAnswer(r.ok ? 201 : r.status); // made, refused (tooMuch too) or lost: read what's left again
         if (r.ok || made(r)) return null;
         return r.error;

@@ -168,11 +168,18 @@
 
 /* ── Nav ───────────────────────────────────────────────── */
 
+/* Fills the side, so Help sits at its foot, 4px over Account (the side's gap, taken back). */
 .navList {
+  flex-grow: 1;
+  margin-bottom: -20px;
   list-style: none;
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.help {
+  margin-top: auto;
 }
 
 .pill {
@@ -211,11 +218,8 @@
   background: var(--orbit-hairline);
 }
 
-.grow {
-  flex-grow: 1;
-}
-
 .account {
+  flex-shrink: 0;
   height: 52px;
   padding: 0 12px 0 6px;
   border-radius: 26px;
@@ -258,8 +262,7 @@
     border-right: 0;
   }
 
-  .mark,
-  .grow {
+  .mark {
     display: none;
   }
 
@@ -311,6 +314,7 @@
 
   .navList li {
     flex: none;
+    margin-top: 0;
   }
 
   .pill {

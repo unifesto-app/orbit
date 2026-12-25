@@ -122,7 +122,7 @@ export function peopleRoutes({ db, secret, now = Date.now }: Deps) {
     const shown = on.length
       ? and(inArray(events.id, [...role.keys()]), eq(events.status, "published"), eq(events.visibility, "public"), eq(hosts.visibility, "public"), eq(hosts.status, "live"))
       : sql`false`;
-    const upcoming = await cards(db, { where: and(shown, gt(events.endsAt, at())), order: [asc(events.startsAt), asc(events.id)], limit: 100 });
+    const upcoming = await cards(db, { where: and(shown, gt(events.endsAt, at())), order: [asc(events.startsAt), asc(events.id)], limit: 100, now: now() });
     const past = await cards(db, { where: and(shown, lte(events.endsAt, at())), order: [desc(events.startsAt), asc(events.id)], limit: PAST_SHOWN });
     const out: PublicPerson = {
       id: p.id, name: p.name, headline: p.headline, bio: p.bio, links: p.links,

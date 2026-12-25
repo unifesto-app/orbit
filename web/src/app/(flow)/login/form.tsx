@@ -8,6 +8,7 @@ import { Disc } from "../../(home)/detail";
 import { useTurnstile } from "../../turnstile";
 import { addEmail, confirm, keepAccount, type Next, type Outcome, type Question, resendCode, sendCode, signUp, verifyCode } from "./actions";
 import styles from "./login.module.css";
+import { Scan } from "./scan";
 import { DELETED, longDay, said, sentTo, showPhone } from "./words";
 
 // The app's sign-in steps (app/src/app/login.tsx), as the Console runs them (console/src/app/login/form.tsx), drawn in
@@ -23,17 +24,17 @@ type Step = { at: "start" } | Next | Question;
 const none = () => () => {};
 const today = (now: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(now); // "2026-12-06", in India
 
-export function LoginForm({ turnstile }: { turnstile?: string }) {
+export function LoginForm({ turnstile, scan }: { turnstile?: string; scan: boolean }) {
   const check = useTurnstile(turnstile);
   return (
     <>
-      <Steps take={check.take} />
+      <Steps take={check.take} scan={scan} />
       {check.widget}
     </>
   );
 }
 
-function Steps({ take }: { take: () => Promise<string | undefined> }) {
+function Steps({ take, scan }: { take: () => Promise<string | undefined>; scan: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
   const next = params.get("next") ?? "/account";
@@ -110,7 +111,11 @@ function Steps({ take }: { take: () => Promise<string | undefined> }) {
             )
           }
         >
-          <Start busy={busy} alert={alert} onContact={(to) => send(to)} />
+          <div className={scan ? styles.ways : undefined}>
+            <Start busy={busy} alert={alert} onContact={(to) => send(to)} />
+            {/* Held while a code is being sent; gone once there's another step */}
+            {scan && <Scan next={next} paused={busy} onOutcome={(o) => run(async () => o)} />}
+          </div>
         </Screen>
       );
     case "code":

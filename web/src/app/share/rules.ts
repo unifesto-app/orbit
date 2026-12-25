@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { formatPrice, HOST_KINDS, type PublicEvent, type PublicHost } from "@orbit/contract";
+import { allCities, categories, type EventCard, formatPrice, HOST_KINDS, type PublicEvent, type PublicHost, type PublicPerson } from "@orbit/contract";
+import { type Params, seo } from "../(home)/explore/params.ts";
 import { priceRange, when } from "../format.ts";
 
-// What an event's or a host's link-preview image says and where its parts go (plan NB25 WZ2, WZ4; Take W-Z, 17 Dec 2026, drawn by
-// docs/context/artifacts/orbit-share-wz/wz.py). No drawing, so share.test.ts runs it on Node; only font() reads files (each font once). draw.ts draws it.
+// What a page's link-preview image says and where its parts go: an event's, a host's, a performer's and Explore's (plan
+// NB25 WZ2, WZ4–WZ7; Take W-Z, 17 Dec 2026, drawn by docs/context/artifacts/orbit-share-wz/wz.py). No drawing, so
+// share.test.ts runs it on Node; only font() reads files (each font once). draw.ts draws it.
 
 export const W = 1200, H = 630, PAD = 56, GAP = 48;
 export const PH = H - 2 * PAD; // the picture's height: 518
@@ -42,13 +44,27 @@ export const INVERTER =
   /^[\x20-\x23\x25-\x29\x2B-\x3B\x3D\x3F-\x5D\x61-\x7A\xA0\xB7\xC0-\xC2\xC4\xC7-\xCA\xCD\xD1\xD3\xD6\xD7\xDA\xDC\xE0-\xE2\xE4\xE7-\xEA\xED\xF1\xF3\xF6\xFA\xFC\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026\u20B9]$/u;
 const PICTURE = /[\p{Extended_Pictographic}\uFE00-\uFE0F\u200D\u20E3\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
 
-/** A line from people, as the image can draw it: emoji and other symbols become spaces, format characters go; null if
- * a letter of another script (Hindi, Telugu…), a number or a currency sign the fonts lack is left, as half a line
- * would mislead ("€5" without the €), or if nothing is. */
+/** The scripts next/og breaks (it joins no conjuncts), so sharp draws them (plan NB25 WZ7; draw.ts), each in one font that
+ * has Latin too. */
+export const SCRIPTS = {
+  Devanagari: { file: "NotoSansDevanagari-Bold.ttf", family: "Noto Sans Devanagari", has: /\p{Script=Devanagari}/u },
+  Telugu: { file: "NotoSansTelugu-Bold.ttf", family: "Noto Sans Telugu", has: /\p{Script=Telugu}/u },
+};
+export type Script = keyof typeof SCRIPTS;
+
+/** The script a line is in: any Devanagari or Telugu in it, Latin and digits beside it or not; null for neither. (Both in
+ * one line is the first, whose font lacks the other's letters, so drawable() leaves it out.) */
+export const scriptOf = (s: string): Script | null => (Object.keys(SCRIPTS) as Script[]).find((k) => SCRIPTS[k].has.test(s)) ?? null;
+
+/** A line from people, as the image can draw it: emoji and other symbols become spaces, format characters go (but the
+ * joiners that shape a Hindi or Telugu cluster); null if a letter of another script, a number or a currency sign its
+ * font lacks is left, as half a line would mislead ("€5" without the €), or if nothing is. */
 export function drawable(s: string): string | null {
+  const script = scriptOf(s);
+  const has = script ? (ch: string) => /[^\p{C}\p{Z}]| /u.test(ch) && font(SCRIPTS[script].file).has(ch) : (ch: string) => DRAWABLE.test(ch);
   let out = "";
   for (const ch of s.normalize("NFC").replace(/[0-9#*]\uFE0F?\u20E3/gu, " ")) {
-    if (DRAWABLE.test(ch)) out += ch;
+    if (has(ch) || (script && /[\u200C\u200D]/.test(ch) && /\p{M}$/u.test(out))) out += ch;
     else if (PICTURE.test(ch)) out += " ";
     else if (/[\p{L}\p{M}\p{N}\p{Sc}]/u.test(ch)) return null;
     else if (!/\p{Cf}/u.test(ch)) out += " ";
@@ -181,7 +197,7 @@ export function cutName(name: string, budget: number): string {
 }
 
 /** The tick's room after the last word: 0.2em and 34 px. */
-const TICK_ROOM = (size: number) => 0.2 * size + 34;
+export const TICK_ROOM = (size: number) => 0.2 * size + 34;
 
 /** The name as drawn and its size: the largest of 52, 44 and 36 px, no bigger than its step, at which every word fits
  * the column and the last one the tick too, the name cut to that size's budget. A word too wide even at 36 px is cut
@@ -206,14 +222,18 @@ export function fitName(name: string, banner: boolean, verified: boolean): { nam
 
 /** The monogram's letters, as the page's initials: each word's first character in capitals, for the first two words,
  * but only characters DRAWABLE and Resolution both have, so it never sends next/og for a font. A word whose first isn't
- * gives its first that is ("µTech ƒorum": "TO"); none at all, "" and a plain Pearl square. */
-export const monogram = (name: string) =>
-  name
+ * gives its first that is ("µTech ƒorum": "TO"); none at all, "" and a plain Pearl square. A Hindi or Telugu name's are the
+ * letters its own font has, and a Latin one Resolution too, as two Latin ones are drawn in it. */
+export function monogram(name: string): string {
+  const script = scriptOf(name);
+  const has = (c: string) => (script ? /[\p{L}\p{N}]/u.test(c) && font(SCRIPTS[script].file).has(c) && (scriptOf(c) !== null || font("Resolution.otf").has(c)) : DRAWABLE.test(c) && font("Resolution.otf").has(c));
+  return name
     .split(/\s+/)
-    .map((w) => [...w].map((c) => c.toUpperCase()).find((c) => [...c].length === 1 && DRAWABLE.test(c) && font("Resolution.otf").has(c)))
+    .map((w) => [...w].map((c) => c.toUpperCase()).find((c) => [...c].length === 1 && has(c)))
     .filter(Boolean)
     .slice(0, 2)
     .join("");
+}
 
 export type HostShare = {
   /** name: null when it can't be drawn, so the image is the site's own. */
@@ -226,7 +246,8 @@ export type HostShare = {
 
 export function hostShare(h: PublicHost): HostShare {
   const name = drawable(h.name);
-  const fit = name ? fitName(name, !!h.banner, h.verified) : { name: null, size: 52 };
+  // A Hindi or Telugu name is measured as it's drawn (draw.ts), from its size step down.
+  const fit = !name ? { name: null, size: 52 } : scriptOf(name) ? { name, size: nameSize(name) } : fitName(name, !!h.banner, h.verified);
   const words = {
     ...fit,
     verified: h.verified,
@@ -235,4 +256,116 @@ export function hostShare(h: PublicHost): HostShare {
   };
   const version = createHash("sha256").update(JSON.stringify([DESIGN, words, h.logo, h.banner])).digest("hex").slice(0, 10);
   return { words, logo: h.logo, banner: h.banner, path: `/share/host/${h.slug}/${version}.jpg`, alt: h.name };
+}
+
+// A performer's image (plan NB25 WZ5; the WZPerson boards): the name and headline on the left, the page's round monogram,
+// 518 across, on the right.
+
+const graphemes = new Intl.Segmenter();
+
+/** `text` broken into at most `max` lines that each pass `fits`, a word wider than a line broken inside; past `max`, the
+ * last line is cut at a whole word and "…" (inside a word only when it's alone on the line). `whole`: nothing was cut or
+ * broken. */
+export async function wrap(text: string, max: number, fits: (line: string) => boolean | Promise<boolean>): Promise<{ lines: string[]; whole: boolean }> {
+  const dots = (s: string) => `${s.replace(/[\s,;:&(/+\u2013\u2014-]+$/u, "")}\u2026`;
+  // The most of a word that fits, with `end` after it, by halves; at least one character, so the loop always moves on.
+  const head = async (word: string, end: (s: string) => string) => {
+    const g = [...graphemes.segment(word)].map((x) => x.segment);
+    let [lo, hi] = [1, g.length];
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (await fits(end(g.slice(0, mid).join("")))) lo = mid;
+      else hi = mid - 1;
+    }
+    return g.slice(0, lo).join("");
+  };
+  const lines: string[] = [];
+  const words = text.split(" ");
+  let line: string[] = [];
+  let whole = true;
+  while (words.length) {
+    if (await fits([...line, words[0]].join(" "))) line.push(words.shift()!);
+    else if (lines.length === max - 1) {
+      while (line.length && !(await fits(dots(line.join(" "))))) line.pop();
+      return { lines: [...lines, dots(line.length ? line.join(" ") : await head(words[0]!, dots))], whole: false };
+    } else if (line.length) {
+      lines.push(line.join(" "));
+      line = [];
+    } else {
+      const part = await head(words[0]!, (s) => s);
+      lines.push(part);
+      whole = false;
+      if (part === words[0]) words.shift();
+      else words[0] = words[0]!.slice(part.length);
+    }
+  }
+  return { lines: line.length ? [...lines, line.join(" ")] : lines, whole };
+}
+
+/** A performer's name's size by its length: 72, 56 or 44 px for up to 30, up to 60 and more characters. */
+export const personSize = (name: string) => [72, 56, 44][[...name].length <= 30 ? 0 : [...name].length <= 60 ? 1 : 2]!;
+
+/** Whether a line fits `width` at `size` px, in the title's font or DM Sans. */
+export const fitsIn = (width: number, size: number, family: "Inverter" | "DM Sans") => (line: string) =>
+  font(family === "Inverter" ? "Inverter-Bold.otf" : "DMSans-Medium.ttf").em(line) * size <= width;
+
+/** `text` in `max` lines at the first of `sizes` (largest first) that keeps it whole; else cut at the last. */
+export async function fit(text: string, sizes: number[], max: number, fits: (size: number) => Parameters<typeof wrap>[2]): Promise<{ lines: string[]; size: number }> {
+  const [size, ...smaller] = sizes;
+  const r = await wrap(text, max, fits(size!));
+  return r.whole || !smaller.length ? { lines: r.lines, size: size! } : fit(text, smaller, max, fits);
+}
+
+/** The name in 2 lines, at 72, 56 or 44 px, no bigger than its step. */
+export const personSizes = (name: string) => [72, 56, 44].filter((s) => s <= personSize(name));
+export const fitPerson = (name: string) => fit(name, personSizes(name), 2, (size) => fitsIn(hostLayout(false).column, size, titleFont(name)));
+
+export type PersonShare = {
+  /** name: null when it can't be drawn, so the image is the site's own. */
+  words: { name: string | null; line: string | null; initials: string };
+  path: string;
+  alt: string;
+};
+
+export function personShare(p: Pick<PublicPerson, "id" | "name" | "headline">): PersonShare {
+  const name = drawable(p.name);
+  const words = { name, line: drawable(p.headline ?? ""), initials: name ? monogram(name) : "" };
+  const version = createHash("sha256").update(JSON.stringify([DESIGN, words])).digest("hex").slice(0, 10);
+  return { words, path: `/share/person/${p.id}/${version}.jpg`, alt: p.name };
+}
+
+// Explore's image for a kind, a city or both (plan NB25 WZ6; the WZExplore boards): the view's title, over the first
+// three of its events that have a picture. Fewer sit left at the same size.
+
+/** A slot: 4:3, three across the frame with 24 between. */
+export const SLOT = { width: 346, height: 260, gap: 25 };
+
+/** The view an image is of: the kind and the city only, as its canonical (params.ts seo()): the words, the day and Free
+ * share it. */
+export const exploreView = (p: Params): Params => ({ ...(p.category && { category: p.category }), ...(p.in && { in: p.in }) });
+
+const slugOf = (city: string) => city.toLowerCase().replaceAll(" ", "-");
+
+/** The view an image's address names ("comedy", "navi-mumbai"; "all" for none), or null when it isn't one of ours. */
+export function exploreAt(kind: string, city: string): Params | null {
+  const category = categories.find((c) => c.slug === kind)?.slug;
+  const name = allCities.find((c) => slugOf(c.name) === city)?.name;
+  if ((!category && kind !== "all") || (!name && city !== "all") || (!category && !name)) return null;
+  return exploreView({ category, in: name });
+}
+
+/** `tone`: behind a poster, which is whole in its slot, as Art (cards.tsx) draws it; null for a 4:3 picture, which fills it. */
+export type Slot = { url: string; tone: string | null };
+export type ExploreShare = { title: string; pictures: Slot[]; path: string; alt: string };
+
+/** Null for plain Explore, or when none of its events has a picture: the image is the site's own. */
+export function exploreShare(p: Params, events: Pick<EventCard, "wide" | "poster" | "tone">[]): ExploreShare | null {
+  const view = exploreView(p);
+  const pictures = events
+    .flatMap((e): Slot[] => (e.wide ? [{ url: e.wide, tone: null }] : e.poster ? [{ url: e.poster, tone: /^#[0-9a-f]{6}$/i.test(e.tone ?? "") ? e.tone! : "#2A2342" }] : []))
+    .slice(0, 3);
+  if ((!view.category && !view.in) || !pictures.length) return null;
+  const { title } = seo(view);
+  const version = createHash("sha256").update(JSON.stringify([DESIGN, title, pictures])).digest("hex").slice(0, 10);
+  return { title, pictures, path: `/share/explore/${view.category ?? "all"}/${view.in ? slugOf(view.in) : "all"}/${version}.jpg`, alt: title };
 }

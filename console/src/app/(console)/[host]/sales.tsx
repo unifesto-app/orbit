@@ -15,7 +15,7 @@ export function Sales({ week, month }: { week: SalesView; month: SalesView }) {
       <h2 className={styles.h2}>Sales</h2>
       <div className={styles.figure}>
         <div className={styles.figureTop}>
-          <span className={`num ${styles.big}`}>{v.amount}</span>
+          <span className={`num ${styles.big}`}><Figs text={v.amount} big /></span>
           {v.change && <span className={`num ${styles.pill}`}>{v.change}</span>}
         </div>
         <span className={styles.small}>

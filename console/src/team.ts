@@ -35,7 +35,7 @@ export function teamLine(team: { lead?: string; crew: number } | undefined, invi
 }
 
 // ---------- The rows ----------
-// What a row's pill does: DELETE …/team/:seat (remove a seat, withdraw an invite) or POST …/team/:seat/confirm.
+// What a row's pill does: DELETE …/team/:seat (remove a seat, withdraw an invite: ?withdraw=1) or POST …/team/:seat/confirm.
 export type Act = "confirm" | "remove" | "withdraw";
 // `name`: the person, or the contact an invite went to; `who`: how the done line names them.
 export type Row = { id: string; name: string; who: string; initials: string; invite: boolean; line: string; acts: Act[] };

@@ -14,6 +14,7 @@ import { eventLink, repeatsOf, ticketsLocked } from "../../../../../../event";
 import { count } from "../../../../../../home";
 import { CITY_NAMES } from "../../../../../../hostpage";
 import { planLabel } from "../../../../../../money";
+import { previewOf } from "../../../../../../preview";
 import { Choices } from "../../../counter";
 import { Figs } from "../../../figs";
 import home from "../../../home.module.css";
@@ -24,6 +25,7 @@ import { Acts } from "./acts";
 import { Cancel } from "./cancel";
 import styles from "./edit.module.css";
 import { Pictures } from "./pictures";
+import { Preview } from "./preview";
 import { Repeat, SeriesBlock } from "./repeat";
 import { Tickets } from "./tickets";
 import { tryIt, useWrite } from "./try";
@@ -56,7 +58,8 @@ export type EditProps = {
 };
 
 // Edit (EditEvent.dc.html): Basics, Where (with an Orbit venue's ask), Details, then the parts that write at once
-// (Pictures, Tickets, With, Cancel), and the aside: the draft's checklist and Publish, or the published line, then Save.
+// (Pictures, Tickets, With, Cancel), and the aside: the draft's checklist and Publish, or the published line, then Save,
+// then the app's card as it's typed (WEB48).
 // Save sends only what changed. The draft re-syncs from a re-read event in render (WEB22's way). Cancelled: read-only,
 // no Save, no pills. Ended: only About, Details and Age change (the API locks the date, place and tickets). Each write
 // goes once (useWrite), however fast the clicks.
@@ -566,6 +569,8 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
             See it as people will
           </a>
         )}
+        {/* Not cancelled or ended: neither shows in the app's lists. */}
+        {!cancelled && !ended && <Preview card={previewOf(f, e, tickets)} />}
       </aside>
     </div>
   );

@@ -188,6 +188,7 @@ function NewContact({ way, busy, onSend }: { way: Way; busy: boolean; onSend: (t
         {way === 'phone' ? (
           <Field
             label="New WhatsApp number"
+            num
             value={text}
             onChangeText={setText}
             placeholder="98765 43210"

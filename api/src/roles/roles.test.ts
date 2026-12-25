@@ -1094,6 +1094,78 @@ test("removing someone from an event: an Admin anyone, the lead Crew; off the ho
   assert.deepEqual((await me(c)).teams, []);
 });
 
+test("an invite finds the person behind a verified phone or email, not only the text typed", async () => {
+  const a = await join(), b = await join(), c = await join(), d = await join();
+  const h = await startHost(a);
+  const e = await newEvent(a, h.id);
+  await addAdmin(a, h.id, b); // by phone
+  const mailOf = (u: P) => `${u.p}@example.com`;
+  const mail = (u: P, verified: boolean) =>
+    t.db.update(users).set({ email: mailOf(u), emailVerifiedAt: verified ? new Date(t.now()) : null }).where(eq(users.id, u.me.id));
+  // An unverified email on their account isn't them: the invite goes out as to anyone.
+  await mail(b, false);
+  const fresh = await as(a)("POST", `/hosts/${h.id}/team`, { to: mailOf(b) });
+  assert.equal(fresh.status, 201);
+  assert.equal((await as(a)("DELETE", `/hosts/${h.id}/team/${fresh.body.id}`)).status, 204);
+  // Verified, it is: on the host, and so on its events.
+  await mail(b, true);
+  const host = await as(a)("POST", `/hosts/${h.id}/team`, { to: mailOf(b) });
+  assert.deepEqual([host.status, host.body.error], [409, "onTeam"]);
+  const event = await as(a)("POST", `/events/${e}/team`, { to: mailOf(b), role: "crew" });
+  assert.deepEqual([event.status, event.body.error], [409, "onTeam"]);
+  // An Admin invite accepted by phone and waiting for the confirm: invited.
+  const inv = await as(a)("POST", `/hosts/${h.id}/team`, { to: c.p });
+  assert.equal((await as(c)("POST", `/invites/${inv.body.id}/accept`)).body.status, "accepted");
+  await mail(c, true);
+  assert.equal((await as(a)("POST", `/hosts/${h.id}/team`, { to: mailOf(c) })).body.error, "invited");
+  // Crew on the event by phone: on its team by email too.
+  await seatOn(a, e, d, "crew");
+  await mail(d, true);
+  const crew = await as(a)("POST", `/events/${e}/team`, { to: mailOf(d), role: "crew" });
+  assert.deepEqual([crew.status, crew.body.error], [409, "onTeam"]);
+  assert.equal((await t.db.select().from(teamRoles).where(and(eq(teamRoles.hostId, h.id), isNull(teamRoles.endedAt)))).length, 4); // a, b, c, d: nothing new
+});
+
+test("Withdraw (?withdraw=1) is refused once they accepted and started, and never removes; without it, as before", async () => {
+  const a = await join(), b = await join(), c = await join(), d = await join();
+  const h = (await as(a)("POST", "/hosts", { name: "Pixel Lounge", kind: "venue", city: "Hyderabad" })).body;
+  const e = await newEvent(a, h.id, "Retro Night");
+  await timed(e, 10 * DAY);
+  const open = async (id: string) => (await t.db.select().from(teamRoles).where(eq(teamRoles.id, id)))[0]!.endedAt === null;
+  const reason = async (id: string) => (await t.db.select().from(teamRoles).where(eq(teamRoles.id, id)))[0]!.endReason;
+  // Desk starts on Accept: b accepts while a looks at the invite.
+  const crewSeat = await seatOn(a, e, b, "crew");
+  const desk = await as(a)("POST", `/hosts/${h.id}/team`, { to: b.p, role: "desk" });
+  assert.equal((await as(b)("POST", `/invites/${desk.body.id}/accept`)).body.status, "started");
+  const late = await as(a)("DELETE", `/hosts/${h.id}/team/${desk.body.id}?withdraw=1`);
+  assert.deepEqual([late.status, late.body.error, late.body.message], [409, "accepted", "They accepted while you were looking. They're on the team now."]);
+  assert.ok((await open(desk.body.id)) && (await open(crewSeat)));
+  assert.ok((await me(b)).teams[0].desk);
+  // Remove still removes, off its events too.
+  assert.equal((await as(a)("DELETE", `/hosts/${h.id}/team/${desk.body.id}`)).status, 204);
+  assert.equal(await reason(desk.body.id), "removed");
+  assert.ok(!(await open(crewSeat)));
+  // A waiting invite, and an Admin's accepted but not confirmed, are withdrawn.
+  const waiting = await as(a)("POST", `/hosts/${h.id}/team`, { to: phone(), role: "desk" });
+  assert.equal((await as(a)("DELETE", `/hosts/${h.id}/team/${waiting.body.id}?withdraw=1`)).status, 204);
+  assert.equal(await reason(waiting.body.id), "withdrawn");
+  const admin = await as(a)("POST", `/hosts/${h.id}/team`, { to: c.p });
+  assert.equal((await as(c)("POST", `/invites/${admin.body.id}/accept`)).body.status, "accepted");
+  assert.equal((await as(a)("DELETE", `/hosts/${h.id}/team/${admin.body.id}?withdraw=1`)).status, 204);
+  assert.equal(await reason(admin.body.id), "withdrawn");
+  // An event seat the same.
+  const crew = await as(a)("POST", `/events/${e}/team`, { to: d.p, role: "crew" });
+  assert.equal((await as(d)("POST", `/invites/${crew.body.id}/accept`)).body.status, "started");
+  const eventLate = await as(a)("DELETE", `/events/${e}/team/${crew.body.id}?withdraw=1`);
+  assert.deepEqual([eventLate.status, eventLate.body.error], [409, "accepted"]);
+  assert.equal(await roleOn(e, d), "crew");
+  assert.equal((await as(a)("DELETE", `/events/${e}/team/${crew.body.id}`)).status, 204);
+  assert.equal(await roleOn(e, d), null);
+  const eventWaiting = await as(a)("POST", `/events/${e}/team`, { to: phone(), role: "crew" });
+  assert.equal((await as(a)("DELETE", `/events/${e}/team/${eventWaiting.body.id}?withdraw=1`)).status, 204);
+  assert.equal(await reason(eventWaiting.body.id), "withdrawn");
+});
+
 test("a Crew invite from a lead who's gone starts nothing", async () => {
   const a = await join(), lead = await join(), b = await join();
   const h = await startHost(a);

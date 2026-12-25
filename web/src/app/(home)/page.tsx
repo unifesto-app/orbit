@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { CONTACT, DESCRIPTION, SITE, SOCIAL, STORES, STORES_LIVE } from "../site";
 import { Big } from "./big";
+import { Floor } from "./floor";
 import { Hero } from "./hero";
 import { Hosting } from "./hosting";
 import { Kinds } from "./kinds";
@@ -38,6 +39,8 @@ export default function Home() {
       <Ticket />
 
       <Hosting />
+
+      <Floor />
     </>
   );
 }
