@@ -69,7 +69,7 @@ test("Waiting on you: the payout row", () => {
   assert.equal(waiting([], money({ account: { ...money({}).account!, state: "checking" } }), NOW).length, 0);
   assert.equal(waiting([], money({ readyPaise: 0 }), NOW).length, 0);
   // An ask already open doesn't hide it: readyPaise leaves that event out already.
-  const asked = { id: "p", eventId: null, eventTitle: null, amountPaise: 100, status: "requested" as const, utr: null, reason: null, askedAt: "", at: "" };
+  const asked = { id: "p", eventId: null, eventTitle: null, amountPaise: 100, status: "requested" as const, utr: null, reason: null, askedAt: "", at: "", heldPaise: 0, heldFor: [] };
   assert.equal(waiting([], money({ payouts: [asked] }), NOW).length, 1);
   assert.equal(one.id, "payout:1106300");
   // "From …" counts only events with money available whose payout has opened.

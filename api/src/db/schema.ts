@@ -1336,6 +1336,12 @@ export const payouts = pgTable(
     createdAt: at("created_at").notNull(),
     // The ask's form key (API28), on its first payout only: the ask's others share its asked_by, host and created_at.
     idemKey: uuid("idem_key"),
+    // API29, on the ask's first payout too (holdOf): `hold`, what the host's cancel charges held back as it was asked
+    // (B50's min(owed, cover), and each charged event's owed); `heldPaise`, how much that rose since the last ask still
+    // standing, for `heldFor` (event ids). The ask's other payouts: 0, none and null.
+    heldPaise: integer("held_paise").notNull().default(0),
+    heldFor: uuid("held_for").array().notNull().default(sql`'{}'::uuid[]`),
+    hold: jsonb("hold").$type<{ paise: number; owed: Record<string, number> }>(),
   },
   (t) => [
     check("payouts_amount_positive", sql`${t.amountPaise} > 0`),

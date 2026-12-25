@@ -9,7 +9,7 @@ import { keyed } from "./http.ts";
 import { testApp } from "./testkit.ts";
 import { auditLog, bookings, documents, events, failedWebhooks, hosts, inboxItems, payoutAccounts, payments, payouts, razorpayEvents, refundRequests, refunds, signatures, staffGrants, stationClaims, stations, teamRoles, users } from "./db/schema.ts";
 import { galaxyEventsRoutes } from "./events/galaxy.ts";
-import { askable, askPayout, cancelCharge, earningsOf, moneyRoutes, spread, venueEarningsOf } from "./payments/galaxy.ts";
+import { askable, askPayout, cancelCharge, earningsOf, holdOf, moneyRoutes, spread, venueEarningsOf } from "./payments/galaxy.ts";
 import { paymentsRoutes, pollPayments, sendRefund } from "./payments/routes.ts";
 import { razorpay, type RzPayment, type RzRefund } from "./payments/razorpay.ts";
 
@@ -2319,4 +2319,95 @@ test("B50: before the cancel, a refund past the price leaves the host only the f
   assert.equal((await as(a)("POST", `/events/${two.id}/cancel`, { reason: "Venue flooded" })).status, 200);
   assert.deepEqual(await cancelOf(two.id), { as: "host", charge: 6_000 });
   assert.equal((await earningsOf(t.db, { eventIds: [two.id] }, new Date(t.now())))[0]!.earningsPaise, -6_000);
+});
+
+test("API29 holdOf: the hold is min(owed, cover) with no `also`; what rose since the last standing ask, for the events whose owed rose, the largest first", () => {
+  const T = Date.parse("2026-12-25T06:30:00Z");
+  const row = (eventId: string | null, availablePaise: number, chargePaise = 0, endsAt: Date | null = new Date(T - 4 * DAY)) => ({ hostId: "h", eventId, availablePaise, chargePaise, endsAt });
+  const ready = row("a", 100_000);
+  // The first ask after Sunday Jam's ₹60: all of it, for it. An upcoming event's money (`also` aside) isn't cover.
+  const first = holdOf([ready, row("jam", -6_000, 6_000), row("up", 50_000, 0, new Date(T + DAY))], T, null);
+  assert.deepEqual(first, { snapshot: { paise: 6_000, owed: { jam: 6_000 } }, heldPaise: 6_000, heldFor: ["jam"] });
+  // Nothing new since: 0, for none.
+  assert.deepEqual(holdOf([ready, row("jam", -6_000, 6_000)], T, first.snapshot), { snapshot: first.snapshot, heldPaise: 0, heldFor: [] });
+  // Two new charges: only they, the larger rise first. An event's own refunds after its payout (no charge) aren't owed.
+  const three = holdOf([ready, row("jam", -6_000, 6_000), row("small", -1_000, 1_000), row("big", -9_000, 9_000), row("late", -500)], T, first.snapshot);
+  assert.deepEqual(three, { snapshot: { paise: 16_000, owed: { jam: 6_000, small: 1_000, big: 9_000 } }, heldPaise: 10_000, heldFor: ["big", "small"] });
+  // Owed past the cover: the hold is the cover. Slot money (no event) covers. Then cover catches up with no new charge:
+  // the rise is for the events still owed, the largest first.
+  const short = holdOf([row("a", 3_000), row(null, 1_000), row("jam", -6_000, 6_000), row("big", -9_000, 9_000)], T, null);
+  assert.deepEqual([short.snapshot.paise, short.heldPaise, short.heldFor], [4_000, 4_000, ["big", "jam"]]);
+  const caught = holdOf([row("a", 300_000), row("jam", -6_000, 6_000), row("big", -9_000, 9_000)], T, short.snapshot);
+  assert.deepEqual([caught.snapshot.paise, caught.heldPaise, caught.heldFor], [15_000, 11_000, ["big", "jam"]]);
+  // A charge earned back: the hold falls, nothing newly held.
+  assert.deepEqual(holdOf([ready], T, first.snapshot), { snapshot: { paise: 0, owed: {} }, heldPaise: 0, heldFor: [] });
+  assert.deepEqual(holdOf([], T, null), { snapshot: { paise: 0, owed: {} }, heldPaise: 0, heldFor: [] });
+});
+
+test("API29: each ask records what it newly held back for a charge, as GET money previewed it; a repeat records nothing; a cancelled ask isn't the baseline; staff's asks count", async () => {
+  const a = await join(), b = await join(), boss = await join();
+  await give(boss, "money");
+  const each = 117_600;
+  // Three events ended 3 days ago, ₹1,176 ready on each.
+  const [first, second, third] = await hostWithEvents(a, b, 3);
+  const h = first!.hostId;
+  await account(h);
+  t.tick(4 * DAY + 2 * HOUR + MIN);
+  const cancelled = async () => {
+    const e = await publish(a, {}, h);
+    const o = (await pay(b, e)).body;
+    await verify(b, o.orderId, capture(o.orderId, o.amountPaise).id);
+    assert.equal((await as(a)("POST", `/events/${e.id}/cancel`, { reason: "Venue flooded" })).status, 200);
+    return e.id;
+  };
+  const preview = async () => moneyOf(a, h).then((m) => [m.newHeldPaise, m.heldFor]);
+  const recorded = async (id: string) => (await t.db.select().from(payouts).where(eq(payouts.id, id))).map((o) => [o.heldPaise, o.heldFor, o.hold])[0];
+
+  // Sunday Jam's ₹60: the preview says it, and the first ask records it, on its first payout, as the preview had it.
+  const jam = await cancelled();
+  assert.deepEqual(await preview(), [6_000, [jam]]);
+  const key = randomUUID();
+  const one = await as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: each + 100, key });
+  assert.equal(one.status, 201, JSON.stringify(one.body));
+  assert.deepEqual(one.body.payouts.map((p: { eventId: string; heldPaise: number; heldFor: string[] }) => [p.eventId, p.heldPaise, p.heldFor]), [[first!.id, 6_000, [jam]], [second!.id, 0, []]]);
+  assert.deepEqual(await recorded(one.body.id), [6_000, [jam], { paise: 6_000, owed: { [jam]: 6_000 } }]);
+  assert.deepEqual(await recorded(one.body.payouts[1].id), [0, [], null]);
+  // GET money's payouts say it too; the preview is now nothing new, though ₹60 stays held (on the second, whose ask is
+  // open, so none of it comes off what's ready: heldPaise 0).
+  const m = await moneyOf(a, h);
+  assert.deepEqual(m.payouts.find((p: { id: string }) => p.id === one.body.id).heldFor, [jam]);
+  assert.deepEqual([m.events.find((e: { eventId: string }) => e.eventId === second!.id).availablePaise, m.heldPaise, m.newHeldPaise, m.heldFor], [each - 100 - 6_000, 0, 0, []]);
+
+  // A repeat of the key: the first ask as it is, nothing recorded again.
+  t.tick(MIN);
+  const again = await as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: each + 100, key });
+  assert.deepEqual([again.status, again.body], [200, one.body]);
+  assert.equal((await t.db.select().from(payouts).where(and(eq(payouts.hostId, h), sql`${payouts.hold} is not null`))).length, 1);
+
+  // A second ask with no new charge: 0, for none (all of the third; the others have an ask open).
+  t.tick(MIN);
+  const two = await as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: each });
+  assert.equal(two.status, 201, JSON.stringify(two.body));
+  assert.deepEqual(two.body.payouts.map((p: { eventId: string }) => p.eventId), [third!.id]);
+  assert.deepEqual(await recorded(two.body.id), [0, [], { paise: 6_000, owed: { [jam]: 6_000 } }]);
+
+  // Jam Two between asks: only it. Staff's ask (Galaxy) on what's left of the second records it as the preview said.
+  const jam2 = await cancelled();
+  assert.deepEqual(await preview(), [6_000, [jam2]]);
+  const both = { paise: 12_000, owed: { [jam]: 6_000, [jam2]: 6_000 } };
+  const staffAsk = () => as(boss)("POST", "/galaxy/money/payouts", { eventId: second!.id, amountPaise: each - 100 - 12_000, reason: "Payout" });
+  t.tick(MIN);
+  const staff = await staffAsk();
+  assert.equal(staff.status, 201, JSON.stringify(staff.body));
+  assert.deepEqual(await recorded(staff.body.id), [6_000, [jam2], both]);
+  assert.deepEqual(await preview(), [0, []]);
+
+  // That ask cancelled: it isn't the baseline, so Jam Two's ₹60 is new again, and the next ask records it.
+  assert.equal((await as(boss)("POST", `/galaxy/money/payouts/${staff.body.id}/cancel`, { reason: "Ask again" })).status, 200);
+  assert.deepEqual(await preview(), [6_000, [jam2]]);
+  t.tick(MIN);
+  const next = await staffAsk();
+  assert.equal(next.status, 201, JSON.stringify(next.body));
+  assert.deepEqual(await recorded(next.body.id), [6_000, [jam2], both]);
+  assert.deepEqual(await preview(), [0, []]);
 });
