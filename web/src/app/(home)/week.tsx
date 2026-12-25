@@ -4,6 +4,7 @@ import { Art } from "../cards";
 import { dateParts, time } from "../format";
 import { homeData } from "./data";
 import { AnyCity, Days } from "./days";
+import { KindsPause } from "./kinds";
 import s from "./week.module.css";
 
 // What's on this week (Take 3 and Mobile boards, approved 10 Dec 2026; plan F48 W4): a day rail over each day's soonest
@@ -16,14 +17,18 @@ const spoken = (at: string, i: number) => {
   return `${i ? p.weekday : "Today"}, ${p.day} ${p.month}`;
 };
 
-export async function Week() {
+// `duo`: in the hero's Duo while the scroll scene runs (owner 17 Dec 2026), which hides the page's own copy.
+// ponytail: two copies of one cached list; one, once every window gets the scene.
+export async function Week({ duo }: { duo?: boolean }) {
   const { week } = await homeData();
   if (!week.some((d) => d.events.length)) return null;
+  const id = duo ? "week-duo" : "week";
   return (
-    <section aria-labelledby="week" className={s.week}>
+    <section aria-labelledby={id} className={`${s.week} ${duo ? s.duo : s.page}`}>
       <div className={s.top}>
-        <h2 id="week">What’s on this week</h2>
+        <h2 id={id}>What’s on this week</h2>
         <div className={s.links}>
+          {duo && <KindsPause />}
           <AnyCity />
           <Link href="/explore?when=week" className={s.all}>
             See all

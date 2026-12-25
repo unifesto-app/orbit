@@ -222,6 +222,24 @@
 /* The phone board: the line, the art, the badges in a row (wrapping on the narrowest phones); the words' box steps
    aside so the three order freely. The art keeps the board's width (390 less its sides), so the heart and the script
    stay by the ticket on a wider phone. */
+/* Home's copy on a computer with the scroll scene: the art and the words are in the shut Duo's section (hero.tsx), so
+   this leaves the page. It stays, unseen, on that section only so /#app links land there: the hero's height (as in
+   hero.module.css) plus the week's window, from the top of the page. */
+@supports (animation-timeline: scroll()) {
+  @media (width >= 768px) and (height >= 560px) and (orientation: landscape) and (prefers-reduced-motion: no-preference) {
+    .moved {
+      position: absolute;
+      top: calc(max(560px, 100svh) + 100svh);
+      left: 0;
+      width: 100%;
+      height: 100svh;
+      padding: 0;
+      overflow: hidden;
+      visibility: hidden;
+    }
+  }
+}
+
 @media (max-width: 767px) {
   .section {
     flex-direction: column;

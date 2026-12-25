@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import { CONTACT, DESCRIPTION, SITE, SOCIAL, STORES, STORES_LIVE } from "../site";
 import { Big } from "./big";
 import { Floor } from "./floor";
-import { Hero } from "./hero";
+import { homeData } from "./data";
+import { Blank, Hero } from "./hero";
 import { Hosting } from "./hosting";
 import { Kinds } from "./kinds";
 import { Loved } from "./loved";
 import { Play } from "./play";
-import { Ticket } from "./ticket";
+import { Ticket, Words } from "./ticket";
 import { Week } from "./week";
 
 // Orbit's Home at / (plan F48; built at /home-next, moved onto / on 10 Dec 2026). One slot per section, in page order.
@@ -19,24 +20,32 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 // page waits on the server for the minute-cached read. Next's instant-navigation check would flag that; it's meant.
 export const instant = false;
 
-export default function Home() {
+export default async function Home() {
+  // A week with nothing on isn't in the Duo, and nor are the kinds: they keep their place on the page.
+  const any = (await homeData()).week.some((d) => d.events.length);
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(LD) }} />
 
       <Hero />
 
+      <Blank backdrop />
+
+      <Blank>
+        <Words />
+      </Blank>
+
       <Week />
 
       <Big />
 
-      <Kinds />
+      <Kinds page={any} />
 
       <Loved />
 
       <Play />
 
-      <Ticket />
+      <Ticket moved />
 
       <Hosting />
 
