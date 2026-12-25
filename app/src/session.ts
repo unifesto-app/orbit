@@ -126,6 +126,7 @@ function set(next: Session | null) {
     model = fresh({ saved: [], lists: [] });
     tickets = NO_TICKETS;
     forgetTickets(); // the tickets kept for offline go with the account
+    changedTickets.clear();
     interests.reset();
     loves.reset();
   }
@@ -179,6 +180,7 @@ function keptTickets(): Tickets {
   }
 }
 let tickets = keptTickets();
+const changedTickets = new Map<string, Ticket>(); // this launch's, this account's
 let ticketEpoch = 0; // bumped by a booking or cancel here: a list read that started before it is dropped, never kept
 const emit = () => {
   for (const fn of listeners) fn();
@@ -221,10 +223,15 @@ export async function loadTickets() {
   }
   emit();
 }
+// A ticket as it was last changed here (an ask, a cancel, a refund), for its page under the sheet that changed it.
+export const useChangedTicket = (id: string) => useSyncExternalStore(subscribe, () => changedTickets.get(id));
 // A ticket booked or cancelled here: kept as it now is, and the list read again (any read already out is dropped).
 export function ticketsChanged(t: Ticket) {
+  if (!current) return; // signed out while it was on its way
   ticketEpoch++;
+  changedTickets.set(t.id, t);
   keepTicket(t);
+  emit();
   void loadTickets();
 }
 // The tickets for the account signed in now: `data` is null until the first answer (or the phone's copies).

@@ -2,9 +2,9 @@
 // the short "Tonight, 8:00 PM" line Home's ticket cards show, the plain status a cancelled one shows, and the copy of a
 // ticket kept on the phone so its QR opens with no signal. Pure, so tickets.test.ts runs it on Node; the session
 // (src/session.ts) keeps the list and the cache.
-import { type BookingStatus, formatPrice, type MyTickets, type Ticket, type TicketRefundAsk } from '@orbit/contract';
+import { type BookingStatus, type ChangeRefunded, formatPrice, type MyTickets, type Ticket, type TicketRefundAsk } from '@orbit/contract';
 
-import type { makeApi } from './api.ts';
+import type { makeApi, Result } from './api.ts';
 import { dayLabel, indiaMidnight, timeLabel } from './booking.ts';
 
 type Api = Pick<ReturnType<typeof makeApi>, 'authed'>;
@@ -17,6 +17,8 @@ export const ticketsApi = (api: Api) => ({
   cancel: (id: string) => api.authed<Ticket>('POST', `/me/tickets/${id}/cancel`),
   // The price back, asked of the host (api/src/payments/refund-requests.ts). Asked again, an open ask answers itself.
   askRefund: (id: string, reason: string) => api.authed<TicketRefundAsk>('POST', `/me/tickets/${id}/refund-request`, { reason }),
+  // Everything back, fee included, at once: after the host moved the date or place (EVENT17), while `changeRefund` is set.
+  changeRefund: (id: string) => api.authed<ChangeRefunded>('POST', `/me/tickets/${id}/change-refund`),
 });
 
 const DAY = 86_400_000;
@@ -90,11 +92,13 @@ export const letInAt = (m: MyTickets | null, eventId: string) => attended(m).som
 // once, before the start and before anyone on it is in; a free one is cancelled, before both too.
 /** Whether it was paid for: what the API says, else (an API before `paid`) by its type's price. */
 export const wasPaid = (t: Pick<Ticket, 'paid' | 'ticketType'>) => (t.paid === undefined ? t.ticketType.pricePaise > 0 : t.paid !== null);
-export function ticketCan(t: Pick<Ticket, 'status' | 'admitted' | 'paid' | 'ticketType' | 'refundAsk'> & { event: Pick<Ticket['event'], 'startsAt'> }, now: number) {
+/** `full`: its date or place moved, so everything comes back, whatever was asked before; it stands in for the ask. */
+export function ticketCan(t: Pick<Ticket, 'status' | 'admitted' | 'paid' | 'ticketType' | 'refundAsk'> & { changeRefund?: Ticket['changeRefund'] } & { event: Pick<Ticket['event'], 'startsAt'> }, now: number) {
   const ahead = t.status === 'confirmed' && Date.parse(t.event.startsAt) > now;
   const open = ahead && t.admitted === 0;
   const paid = wasPaid(t);
-  return { refund: open && paid && !t.refundAsk && t.paid?.backPaise !== 0, cancel: open && !paid };
+  const full = open && !!t.changeRefund && Date.parse(t.changeRefund.until) > now;
+  return { full, refund: open && !full && paid && !t.refundAsk && t.paid?.backPaise !== 0, cancel: open && !paid };
 }
 /** The refund sheet's sum, in paise: paid, less the booking fee, less what came back already, is what comes back. Null
  * when the API didn't say what was paid. */
@@ -109,3 +113,22 @@ export const askLine = (a: Pick<TicketRefundAsk, 'status' | 'amountPaise'>) =>
 /** Who answers an ask made now (the API's `decides`): the host until a day before the start, then Orbit. */
 export const whoDecides = (host: string, startsAt: string, now: number) =>
   Date.parse(startsAt) - now > DAY ? `${host} decides until their cut-off, then Orbit does.` : 'Orbit decides, as it’s less than a day away.';
+/** A ticket read from the API, with what was done to it here since (`changed`, src/session.ts): a slow read from before
+ * never brings back a cancelled ticket's QR or loses an ask, as neither is ever undone. */
+export function latest(read: Ticket | null, changed?: Ticket): Ticket | null {
+  if (!read || !changed) return read ?? changed ?? null;
+  if (changed.status !== 'confirmed' && read.status === 'confirmed') return changed;
+  return read.refundAsk || !changed.refundAsk ? read : { ...read, refundAsk: changed.refundAsk };
+}
+/** A ticket as its full refund leaves it, when it can't be read again. */
+export const givenBack = (t: Ticket, now: number): Ticket => ({
+  ...t, status: 'cancelled', cancelledAt: new Date(now).toISOString(), qr: null, code: null, link: null, onlineLink: null, changeRefund: null,
+  refundAsk: t.refundAsk?.status === 'open' ? { ...t.refundAsk, status: 'closed' } : t.refundAsk, // as the API's askStatus
+});
+/** What the full refund's sheet does once it has tried: `r` is the refund's answer, `read` the ticket read again after it,
+ * so a refund whose answer was lost still counts. Done, the ticket as it now is and a note; else what to say. */
+export function afterFullRefund(t: Ticket, r: Result<ChangeRefunded>, read: Result<Ticket>, now: number): { ticket: Ticket; note: string } | { say: string } {
+  const gone = read.ok && read.data.status !== 'confirmed' ? read.data : null;
+  if (r.ok) return { ticket: gone ?? givenBack(t, now), note: `${formatPrice(r.data.amountPaise)} is on its way back to you.` };
+  return gone ? { ticket: gone, note: 'This ticket is cancelled. Account › Refunds shows the refund.' } : { say: r.error.message };
+}

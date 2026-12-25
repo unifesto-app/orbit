@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { MyTickets, Ticket } from '@orbit/contract';
 
-import { askLine, cacheKey, checkInLine, keptUpcoming, letInAt, packTicket, refundSum, statusText, thanksOf, ticketCan, ticketLabel, unpackTicket, upcomingOf, whoDecides } from './tickets.ts';
+import { afterFullRefund, askLine, cacheKey, checkInLine, givenBack, keptUpcoming, latest, letInAt, packTicket, refundSum, statusText, thanksOf, ticketCan, ticketLabel, unpackTicket, upcomingOf, whoDecides } from './tickets.ts';
 
 const NOW = Date.parse('2026-11-24T09:00:00+05:30'); // a Tuesday morning in India
 
@@ -92,9 +92,9 @@ test('a paid ticket asks for a refund once, before the start and before anyone i
   const paid = { amountPaise: 61594, feePaise: 1794, backPaise: 59800 };
   const t = { status: 'confirmed' as const, admitted: 0, paid, refundAsk: null, ticketType: { id: 'g', name: 'General', pricePaise: 29900 }, event: { startsAt: '2026-11-24T20:00:00+05:30' } };
   const ask = { status: 'open' as const, amountPaise: 59800, answer: null, createdAt: '', decidedAt: null };
-  const no = { refund: false, cancel: false };
-  assert.deepEqual(ticketCan(t, NOW), { refund: true, cancel: false });
-  assert.deepEqual(ticketCan({ ...t, paid: undefined }, NOW), { refund: true, cancel: false }); // an API before `paid`
+  const no = { full: false, refund: false, cancel: false };
+  assert.deepEqual(ticketCan(t, NOW), { full: false, refund: true, cancel: false });
+  assert.deepEqual(ticketCan({ ...t, paid: undefined }, NOW), { full: false, refund: true, cancel: false }); // an API before `paid`
   assert.deepEqual(ticketCan({ ...t, refundAsk: ask }, NOW), no);
   assert.deepEqual(ticketCan({ ...t, refundAsk: { ...ask, status: 'declined' } }, NOW), no);
   assert.deepEqual(ticketCan({ ...t, admitted: 1 }, NOW), no);
@@ -102,8 +102,8 @@ test('a paid ticket asks for a refund once, before the start and before anyone i
   assert.deepEqual(ticketCan({ ...t, paid: { ...paid, backPaise: 0 } }, NOW), no);
   assert.deepEqual(ticketCan(t, Date.parse(t.event.startsAt)), no);
   assert.deepEqual(ticketCan({ ...t, paid: null, admitted: 1 }, NOW), no);
-  assert.deepEqual(ticketCan({ ...t, paid: null }, NOW), { refund: false, cancel: true }); // free, whatever its type costs now
-  assert.deepEqual(ticketCan({ ...t, paid: undefined, ticketType: { ...t.ticketType, pricePaise: 0 } }, NOW), { refund: false, cancel: true });
+  assert.deepEqual(ticketCan({ ...t, paid: null }, NOW), { full: false, refund: false, cancel: true }); // free, whatever its type costs now
+  assert.deepEqual(ticketCan({ ...t, paid: undefined, ticketType: { ...t.ticketType, pricePaise: 0 } }, NOW), { full: false, refund: false, cancel: true });
 });
 
 test('the refund sheet: a sum that adds up, who answers, and the ask on its ticket', () => {
@@ -116,4 +116,55 @@ test('the refund sheet: a sum that adds up, who answers, and the ask on its tick
   assert.match(whoDecides('Punchline', '2026-11-24T20:00:00+05:30', NOW), /^Orbit decides/);
   assert.equal(askLine({ status: 'open', amountPaise: 59800 }), 'Asked for ₹598');
   assert.equal(askLine({ status: 'closed', amountPaise: 59800 }), undefined);
+});
+
+test('a moved event gives everything back instead of the ask, until its window ends', () => {
+  const t = {
+    status: 'confirmed' as const, admitted: 0, paid: { amountPaise: 61594, feePaise: 1794, backPaise: 59800 }, refundAsk: null,
+    ticketType: { id: 'g', name: 'General', pricePaise: 29900 }, event: { startsAt: '2026-11-30T20:00:00+05:30' }, changeRefund: { until: '2026-11-28T09:00:00+05:30', amountPaise: 61594 },
+  };
+  const full = { full: true, refund: false, cancel: false };
+  const ask = { status: 'open' as const, amountPaise: 59800, answer: null, createdAt: '', decidedAt: null };
+  assert.deepEqual(ticketCan(t, NOW), full);
+  assert.deepEqual(ticketCan({ ...t, refundAsk: ask }, NOW), full); // asked for less before the move
+  assert.deepEqual(ticketCan({ ...t, refundAsk: { ...ask, status: 'declined' } }, NOW), full);
+  assert.deepEqual(ticketCan(t, Date.parse(t.changeRefund.until)), { full: false, refund: true, cancel: false });
+  assert.equal(ticketCan({ ...t, admitted: 1 }, NOW).full, false);
+  assert.equal(ticketCan({ ...t, status: 'cancelled' }, NOW).full, false);
+  assert.equal(ticketCan({ ...t, changeRefund: undefined }, NOW).full, false); // a copy kept from an older API
+});
+
+test('a slow read never undoes a refund or an ask made here', () => {
+  const read = { ...ticket('t1', 'e1', '2026-11-30T20:00:00+05:30'), qr: 'q', code: 'c', refundAsk: null } as Ticket;
+  const gone = givenBack(read, NOW);
+  assert.deepEqual([gone.status, gone.qr, gone.code, gone.onlineLink, gone.changeRefund], ['cancelled', null, null, null, null]);
+  assert.equal(latest(read, gone), gone);
+  assert.equal(latest(read), read);
+  assert.equal(latest(null, gone), gone);
+  const asked = { ...read, refundAsk: { status: 'open' as const, amountPaise: 1, answer: null, createdAt: '', decidedAt: null } };
+  assert.equal(latest(read, asked)!.refundAsk!.status, 'open');
+  const answered = { ...read, refundAsk: { ...asked.refundAsk, status: 'declined' as const } };
+  assert.equal(latest(answered, asked), answered); // a newer read wins
+  const fresh = { ...gone, cancelledAt: 'later' };
+  assert.equal(latest(fresh, gone), fresh);
+});
+
+test('after a full refund: done if either answer says so, else the ticket stays and why is said', () => {
+  const open = { status: 'open' as const, amountPaise: 59800, answer: null, createdAt: '', decidedAt: null };
+  const t = { ...ticket('t1', 'e1', '2026-11-30T20:00:00+05:30'), qr: 'q', refundAsk: open } as Ticket;
+  const gone = { ...t, status: 'cancelled', qr: null } as Ticket;
+  const ok = <T>(data: T) => ({ ok: true as const, status: 200, data });
+  const no = { ok: false as const, status: 0, error: { error: 'offline', message: 'Can’t reach Orbit.' } };
+  const paid = ok({ amountPaise: 61594 });
+  assert.deepEqual(afterFullRefund(t, paid, ok(gone), NOW), { ticket: gone, note: '₹615.94 is on its way back to you.' });
+  // The refund went, the read didn't (or came from before it): cancelled all the same, the older ask closed with it.
+  for (const read of [no, ok(t)]) {
+    const next = afterFullRefund(t, paid, read, NOW);
+    assert.ok('ticket' in next);
+    assert.deepEqual([next.ticket.status, next.ticket.qr, next.ticket.refundAsk!.status], ['cancelled', null, 'closed']);
+  }
+  const lost = afterFullRefund(t, no, ok(gone), NOW);
+  assert.ok('ticket' in lost && lost.ticket === gone);
+  assert.deepEqual(afterFullRefund(t, no, no, NOW), { say: 'Can’t reach Orbit.' });
+  assert.deepEqual(afterFullRefund(t, no, ok(t), NOW), { say: 'Can’t reach Orbit.' });
 });
