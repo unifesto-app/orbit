@@ -1,40 +1,29 @@
 // Notifications, the inbox (Notifications doc, "The inbox and where each message opens"), from the bell in Home's
 // header. The owner picked the Rows take on 19 Nov 2026 (https://claude.ai/artifact/4H6dp7ssrQbNXCJ4kSBj2b): Home's feed
-// rows, a heading per day, newest first, the last 180 days (the API keeps them). Each row is the event's poster, the
-// host's logo or Orbit's orb; an icon for what it is, then what it is (the sender's name only for screen readers; owner,
-// 25 Nov 2026: "in notifications, instead of name, use icon"); the message; the time; a Sage dot until it's opened. A
-// tap marks it read and opens its own screen (src/inbox.ts); one with no screen of its own shows the whole message in
-// place. Mark all read sits by the title, a gear for Settings (Account › Notifications) at the top right. It fills even
-// with push off.
+// rows, a heading per day, newest first, the last 180 days (the API keeps them). The new look is the owner's of 24 Dec
+// 2026: each row is the event's poster, the host's logo or Orbit's orb; the message; then what it is and the time (the
+// sender's name only for screen readers); a Lilac dot until it's opened. A tap marks it read and opens its own screen
+// (src/inbox.ts); one with no screen of its own shows the whole message in place. The title is in the bar beside Back,
+// with Mark all read and a gear for Settings (Account › Notifications) at its right; with nothing in it, the outline of
+// the rows that will be there. It fills even with push off.
 // The messages are the API's (src/inboxStore.ts): read again on opening and on a pull, the next 30 near the end.
 import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Note, Page, Pill, SignInNote, styles as kit } from '../account/kit';
-import { type IconName, Icon } from '../icons';
-import { inboxDays, type InboxItem, timeLabel } from '../inbox';
+import { Pill, SignInNote } from '../account/kit';
+import { DARK_TINT } from '../glass';
+import { inboxDays, timeLabel } from '../inbox';
 import { loadInbox, loadMore, markRead, type Message, useInbox, useUnread } from '../inboxStore';
 import { ORB } from '../orbitSays';
 import { markOf } from '../hosts';
+import { ColumnPage } from '../page';
 import { CircleButton, Monogram, Poster, Section } from '../rows';
 import { useSignedIn } from '../session';
 import { color, figures, font, space, stoneAt } from '../theme';
 
 const PICTURE = 44; // a logo or the orb; a poster is that wide at 3:4
 const DAYS_APART = 40; // between days, as Home's sections (owner, 19 Nov 2026: "add proper gaps b/w sections")
-// Account's icon where it has one: Tickets, Following, Location, Refunds, Sign-in and security.
-const ICON: Record<InboxItem['type'], IconName> = {
-  announcement: 'megaphone',
-  reminder: 'alarm',
-  follow: 'following',
-  near: 'pin',
-  ticket: 'ticket',
-  refund: 'refund',
-  inRoom: 'group',
-  thanks: 'heart', // Loved it
-  account: 'key',
-};
 
 export default function Inbox() {
   const signedIn = useSignedIn();
@@ -55,9 +44,9 @@ export default function Inbox() {
   };
   if (!signedIn)
     return (
-      <Page title="Notifications">
+      <ColumnPage title="Notifications">
         <SignInNote>Sign in to see your notifications.</SignInNote>
-      </Page>
+      </ColumnPage>
     );
 
   const days = inboxDays(messages, now);
@@ -68,18 +57,18 @@ export default function Inbox() {
   };
 
   return (
-    <Page
+    <ColumnPage
+      title="Notifications"
       refresh={{ refreshing, onRefresh: refresh }}
       onEnd={more ? () => void loadMore() : undefined}
-      bar={<CircleButton icon="gear" label="Notification settings" onPress={() => router.push('/account/notifications')} />}>
-      <View style={styles.head}>
-        <Text style={[kit.title, styles.title]} accessibilityRole="header">
-          Notifications
-        </Text>
-        {unread && <Pill label="Mark all read" size="small" onPress={() => markRead()} />}
-      </View>
+      bar={
+        <View style={styles.bar}>
+          {unread && <Pill label="Mark all read" size="small" onPress={() => markRead()} />}
+          <CircleButton icon="gear" label="Notification settings" tint={DARK_TINT} onPress={() => router.push('/account/notifications')} />
+        </View>
+      }>
       {days.length === 0 ? (
-        loaded && <Note>Nothing here yet.</Note>
+        loaded && <Empty />
       ) : (
         days.map((d, i) => (
           <View key={d.day}>
@@ -92,7 +81,7 @@ export default function Inbox() {
           </View>
         ))
       )}
-    </Page>
+    </ColumnPage>
   );
 }
 
@@ -107,21 +96,45 @@ function MessageRow({ m, whole, onPress }: { m: Message; whole: boolean; onPress
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
       <Picture of={m.picture} />
       <View style={styles.lines}>
-        <View style={styles.kickerRow}>
-          <Icon name={ICON[m.type]} size={16} color={color.secondary} />
-          <Text style={[styles.kicker, styles.shrink]} numberOfLines={1}>
-            {m.kind}
-          </Text>
-        </View>
         <Text style={[styles.text, !m.unread && styles.readText]} numberOfLines={whole ? undefined : 2}>
           {m.text}
         </Text>
-        <Text style={styles.time}>{at}</Text>
+        <Text style={styles.kind} numberOfLines={1}>
+          {m.kind} · <Text style={styles.time}>{at}</Text>
+        </Text>
       </View>
       <View style={styles.side}>{m.unread && <View style={styles.dot} />}</View>
     </Pressable>
   );
 }
+
+// Nothing yet, drawn as the outline of what will be there.
+function Empty() {
+  return (
+    <View style={styles.empty}>
+      <View style={styles.ghosts} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {GHOSTS.map(([width, opacity]) => (
+          <View key={width} style={[styles.row, { opacity }]}>
+            <View style={styles.ghostPicture} />
+            <View style={styles.ghostLines}>
+              <View style={[styles.ghostLine, { width }]} />
+              <View style={[styles.ghostLine, styles.ghostKind, { width: width - 56 }]} />
+            </View>
+          </View>
+        ))}
+      </View>
+      <Text style={styles.emptyTitle} accessibilityRole="header">
+        Nothing here yet
+      </Text>
+      <Text style={styles.aside}>all quiet</Text>
+    </View>
+  );
+}
+const GHOSTS = [
+  [168, 1],
+  [140, 0.6],
+  [156, 0.3],
+] as const; // each row's width and how faint it is
 
 // The API's picture (me-notifications.ts): the event's 3:4 poster, the host's 1:1 mark, or Orbit's orb for a message
 // from Orbit (or about something no longer public).
@@ -133,20 +146,24 @@ function Picture({ of }: { of: Message['picture'] }) {
 }
 
 const styles = StyleSheet.create({
-  head: { marginHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.small },
-  title: { marginHorizontal: 0, flexShrink: 1 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: space.small },
   rows: { marginHorizontal: 20, gap: 20 }, // Home's feed rows: no rules between them, 20 apart
   row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   pressed: { opacity: 0.7 },
   lines: { flex: 1, minWidth: 0, gap: 2 },
-  // As Home's feed rows: what it is in a small grey label, the message leads, the time under it.
-  kickerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  shrink: { flexShrink: 1 },
-  kicker: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: color.secondary },
   text: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
   readText: { color: stoneAt(0.82) },
-  time: { ...figures, fontSize: 12, lineHeight: 16, color: color.secondary },
+  kind: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: color.secondary },
+  time: { ...figures },
   side: { width: 12, alignItems: 'center' },
   dot: { width: 8, height: 8, borderCurve: 'continuous', borderRadius: 4, backgroundColor: color.accent }, // unread: a dot, never accent text
   orb: { width: PICTURE, height: PICTURE, borderCurve: 'continuous', borderRadius: PICTURE / 2 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 20, paddingHorizontal: 20, paddingBottom: space.big },
+  ghosts: { width: 230, gap: 20 },
+  ghostPicture: { width: PICTURE, height: PICTURE, borderRadius: PICTURE / 2, borderWidth: 1.5, borderStyle: 'dashed', borderColor: stoneAt(0.42) },
+  ghostLines: { gap: 10 },
+  ghostLine: { height: 8, borderRadius: 4, backgroundColor: stoneAt(0.14) },
+  ghostKind: { backgroundColor: stoneAt(0.1) },
+  emptyTitle: { marginTop: space.small, fontFamily: font.headline, fontSize: 24, lineHeight: 30, color: color.text, textAlign: 'center' },
+  aside: { marginTop: -14, fontFamily: font.script, fontSize: 34, color: color.secondary }, // no lineHeight: it would clip the script
 });

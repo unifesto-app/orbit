@@ -401,8 +401,8 @@ const barSide = (layout: ReturnType<typeof useLayout>['layout']) => (layout === 
 // love and menu").
 // `dark`: the circles on the tab bar's dark glass with nothing behind the bar, as Home's and Search's controls since
 // "Both" (owner, 19 Nov 2026: "remove the header bg in both home and search"); the event page since its Take 1. Without
-// `scrollY` no glass fades in behind it.
-export function BackBar({ scrollY, dark = false, children }: { scrollY?: Animated.Value; dark?: boolean; children?: ReactNode }) {
+// `scrollY` no glass fades in behind it. `title` is the page's, beside the back circle (owner, 24 Dec 2026).
+export function BackBar({ scrollY, dark = false, title, children }: { scrollY?: Animated.Value; dark?: boolean; title?: string; children?: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { layout } = useLayout();
   const side = barSide(layout);
@@ -410,6 +410,11 @@ export function BackBar({ scrollY, dark = false, children }: { scrollY?: Animate
     <View style={[styles.backBar, { paddingTop: insets.top + (layout === 'phone' ? 4 : 8), paddingHorizontal: side }]}>
       {scrollY && <BarGlass scrollY={scrollY} />}
       <CircleButton icon="back" label="Back" onPress={goBack} tint={dark ? DARK_TINT : undefined} />
+      {!!title && (
+        <Text style={styles.barTitle} numberOfLines={1} accessibilityRole="header">
+          {title}
+        </Text>
+      )}
       {children && <View style={styles.barRight}>{children}</View>}
     </View>
   );
@@ -557,30 +562,37 @@ export const reportIt = (kind: 'event' | 'host', id: string, name: string) =>
 // from the system header, and these pages draw their own.
 // `anchored`, on a row: a 36pt circle like the row's star, its menu opening under it, or over it near the bottom.
 export type MenuAction = { label: string; icon: IconName; onPress?: () => void };
-// `tint`: the bar's circle on the dark glass (DARK_TINT), as the event page's.
+// `tint`: the bar's circle on the dark glass (DARK_TINT), as the event page's. `bare`, on a row: the grey dots with no glass,
+// the menu's right edge under the button's (a person in inRoom; owner, 24 Dec 2026).
 export function MenuButton({
   actions,
   label = 'More',
   anchored = false,
+  bare = false,
+  disabled = false,
   tint,
 }: {
   actions: MenuAction[];
   label?: string;
   anchored?: boolean;
+  bare?: boolean;
+  disabled?: boolean; // of an anchored one, while a request is out
   tint?: string;
 }) {
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const { layout } = useLayout();
   const [open, setOpen] = useState(false);
   const [top, setTop] = useState(0);
+  const [right, setRight] = useState(20);
   const button = useRef<ComponentRef<typeof View>>(null);
   const show = () => {
     if (!anchored) return setOpen(true);
-    button.current?.measureInWindow((_x, y, _w, h) => {
+    button.current?.measureInWindow((x, y, w, h) => {
       const tall = actions.length * 44 + 2 * space.small;
       const below = y + h + space.small;
       setTop(below + tall > height - insets.bottom - space.big ? y - space.small - tall : below);
+      if (bare) setRight(Math.max(20, width - x - w));
       setOpen(true);
     });
   };
@@ -598,10 +610,21 @@ export function MenuButton({
   return (
     <>
       {anchored ? (
-        <Pressable ref={button} onPress={show} style={styles.rowCircle} accessibilityRole="button" accessibilityLabel={label}>
-          <Glass style={styles.rowGlass}>
-            <Icon name="more" size={20} color={color.text} />
-          </Glass>
+        <Pressable
+          ref={button}
+          onPress={show}
+          disabled={disabled}
+          style={[styles.rowCircle, disabled && styles.faded]}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={{ disabled }}>
+          {bare ? (
+            <Icon name="more" size={22} color={color.secondary} />
+          ) : (
+            <Glass style={styles.rowGlass}>
+              <Icon name="more" size={20} color={color.text} />
+            </Glass>
+          )}
         </Pressable>
       ) : (
         <CircleButton icon="more" label={label} onPress={show} tint={tint} />
@@ -615,9 +638,9 @@ export function MenuButton({
         onRequestClose={() => setOpen(false)}
         onDismiss={run}>
         <Pressable style={styles.menuScrim} onPress={() => setOpen(false)} accessibilityLabel="Close menu" />
-        <View style={[styles.menu, anchored ? { top } : { top: insets.top + TOP + (layout === 'phone' ? 0 : 4), right: barSide(layout) }]} accessibilityViewIsModal>
+        <View style={[styles.menu, anchored ? { top, right } : { top: insets.top + TOP + (layout === 'phone' ? 0 : 4), right: barSide(layout) }]} accessibilityViewIsModal>
           <Glass style={styles.menuFill} />
-          <View style={[styles.menuFill, styles.menuShade]} />
+          <View style={[styles.menuFill, styles.menuShade, bare && styles.menuDark]} />
           {actions.map((a) => (
             <Pressable
               key={a.label}
@@ -808,6 +831,7 @@ const styles = StyleSheet.create({
   row: { marginHorizontal: 20, marginBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowLink: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   pressed: { opacity: 0.7 },
+  faded: { opacity: 0.4 },
   whenRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   rowTitle: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
   foundRow: { marginBottom: 20, alignItems: 'stretch' },
@@ -878,6 +902,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     pointerEvents: 'box-none',
   },
+  barTitle: { flex: 1, alignSelf: 'center', marginHorizontal: 12, fontFamily: font.title, fontSize: 17, lineHeight: 22, color: color.text },
   barRight: { flexDirection: 'row', gap: space.small },
   sheet: { paddingHorizontal: 20, gap: space.big },
   // No hairline: the glass's fallback edge would draw one round the whole modal.
@@ -896,6 +921,7 @@ const styles = StyleSheet.create({
   menu: { position: 'absolute', right: 20, minWidth: 200, padding: space.small, borderCurve: 'continuous', borderRadius: FACE, overflow: 'hidden' },
   menuFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderCurve: 'continuous', borderRadius: FACE },
   menuShade: { backgroundColor: `${color.ground}80` },
+  menuDark: { backgroundColor: groundAt(0.9) }, // over rows of words, which show through where the glass has no blur
   menuItem: {
     height: 44,
     paddingHorizontal: 12,
