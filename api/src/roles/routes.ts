@@ -240,7 +240,8 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     if (desk && host.kind !== "venue") return fail(c, 400, "notVenue", "Desk is for a Venue's counter.");
 
     const seats = await db.select().from(teamRoles).where(and(eq(teamRoles.hostId, host.id), await heldBy(contact), isNull(teamRoles.endedAt), isNull(teamRoles.eventId)));
-    const open = seats.find((s) => !expired(s, now()));
+    // Started first: rows come in no set order, and a waiting invite to their other contact mustn't answer for them.
+    const open = seats.find((s) => s.startedAt && !s.endedAt) ?? seats.find((s) => !expired(s, now()));
     const invited = () => fail(c, 409, "invited", "They already have an invite waiting. Withdraw it to send a new one.");
     if (open) return open.startedAt ? fail(c, 409, "onTeam", "They're already on this team.") : invited();
     const tooMany = () => fail(c, 429, "tooMany", "Too many tries today. Try again tomorrow.");
@@ -379,7 +380,8 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
   });
 
   // DELETE /hosts/:id/team/:seat: withdraw an invite, or remove someone. Events they made stay. With ?withdraw=1 (a
-  // Withdraw press) it only withdraws: a seat that started meanwhile is refused (`accepted`), never removed.
+  // Withdraw press) it only withdraws: a seat that started meanwhile is refused (`accepted`), never removed. Without it,
+  // a withdraw whose seat started meanwhile ends nothing (`notOpen`).
   app.delete("/hosts/:id/team/:seat", auth, async (c) => {
     const withdraw = c.req.query("withdraw") === "1";
     const t = await teamOf(c.req.param("id"), c.var.user.id);
@@ -397,7 +399,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
       const [row] = await tx
         .update(teamRoles)
         .set({ endedAt: at(), endedBy: c.var.user.id, endReason: ok.reason })
-        .where(and(eq(teamRoles.id, seat.id), isNull(teamRoles.endedAt), withdraw ? isNull(teamRoles.startedAt) : undefined))
+        .where(and(eq(teamRoles.id, seat.id), isNull(teamRoles.endedAt), ok.reason === "withdrawn" ? isNull(teamRoles.startedAt) : undefined))
         .returning();
       if (row && ok.reason === "removed") await offEventsOf(tx, t.host.id, seat.userId!, c.var.user.id, "removed");
       return row;
@@ -485,7 +487,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     const onHost = await db.select().from(teamRoles).where(and(eq(teamRoles.hostId, t.host.id), them, isNull(teamRoles.eventId), isNull(teamRoles.endedAt)));
     if (onHost.some((s) => !lapsed(s))) return fail(c, 409, "onTeam", "They're on this host's team, or invited to it, so they'd have this event already.");
     const opens = await db.select().from(teamRoles).where(and(eq(teamRoles.eventId, t.event.id), them, isNull(teamRoles.endedAt)));
-    const open = opens.find((s) => !lapsed(s));
+    const open = opens.find((s) => s.startedAt && !s.endedAt) ?? opens.find((s) => !lapsed(s));
     const invited = () => fail(c, 409, "invited", "They already have an invite waiting. Withdraw it to send a new one.");
     if (open) return open.startedAt ? fail(c, 409, "onTeam", "They're already on this event's team.") : invited();
     // One lead per event, waiting or started: to change it, remove them first.
@@ -554,7 +556,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     const [ended] = await db
       .update(teamRoles)
       .set({ endedAt: at(), endedBy: c.var.user.id, endReason: ok.reason })
-      .where(and(eq(teamRoles.id, seat.id), isNull(teamRoles.endedAt), withdraw ? isNull(teamRoles.startedAt) : undefined))
+      .where(and(eq(teamRoles.id, seat.id), isNull(teamRoles.endedAt), ok.reason === "withdrawn" ? isNull(teamRoles.startedAt) : undefined))
       .returning();
     if (!ended) {
       const [again] = withdraw ? await db.select().from(teamRoles).where(eq(teamRoles.id, seat.id)) : [];
