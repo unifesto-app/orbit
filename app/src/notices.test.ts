@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { type InboxPage, type InboxRow, KINDS, type NoticeKind, type NotificationSettings } from '@orbit/contract';
 
+import { hrefFor } from './inbox.ts';
 import { announcementOf, mergeFirst, needsSend, opensOf, patchFor, toMessage, valueOf, withValue } from './notices.ts';
 
 const row = (over: Partial<InboxRow> = {}): InboxRow => ({
@@ -54,6 +55,12 @@ test('toMessage: where it opens, and a bad opens or picture is nothing', () => {
   for (const bad of [{ event: 'e1' }, { event: { id: 'e1', title: 'x', poster: null } }, { host: { id: 'h1' } }, 'x', 3])
     assert.equal(toMessage(row({ picture: bad as never }), none).picture, null, JSON.stringify(bad));
   assert.equal(toMessage(row({ read: true }), none).unread, false);
+});
+
+test('a freed waitlist seat opens the event’s booking, by its slug', () => {
+  const opens = { to: 'book', event: 'open-mic-night-abc123' };
+  assert.equal(toMessage(row({ kind: 'waitlistSeatsFree', opens }), none).href, '/book/open-mic-night-abc123');
+  assert.equal(hrefFor(opensOf(JSON.parse(JSON.stringify(opens))), none), '/book/open-mic-night-abc123'); // a push's (src/push.tsx)
 });
 
 test('mergeFirst: a refresh keeps the older pages already read in', () => {
