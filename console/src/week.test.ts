@@ -1,7 +1,7 @@
 import type { CounterStation, SlotClaim, VenueDay } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addDays, claimWords, column, dayKey, dayParam, hourWord, LANES, mondayOf, noonOf, nowAt, place, rangeWords, spanOf, type WeekDay } from "./week.ts";
+import { addDays, claimWords, column, dayKey, dayParam, hourWord, LANES, linesIn, mondayOf, noonOf, nowAt, place, rangeWords, spanOf, type WeekDay } from "./week.ts";
 
 const HOUR = 3_600_000;
 const ist = (s: string) => Date.parse(`${s}:00+05:30`);
@@ -79,9 +79,13 @@ test("column: refunded and archived are out; released goes under +N first; a sho
   const d = open(0, 11, 26, [gone, claim(12, 13, { status: "refunded" }), claim(12, 13, { stationId: "old" }), claim(12, 13), claim(12, 13), claim(12, 13)]);
   const { blocks, more } = column(d, live, 11);
   assert.ok(!blocks.some((b) => b.claim.id === gone.id));
-  assert.equal(more[0].n, 2);
+  assert.equal(more[0].n, 3);
   const [quick] = column(open(0, 11, 26, [claim(25.9, 26, { kind: "walkin", status: "freed" })]), live, 11).blocks;
   assert.deepEqual([quick.top, quick.height], [14.5, 0.5]);
+});
+
+test("linesIn: half an hour is one line, an hour gives the rest two, longer lets a name wrap", () => {
+  assert.deepEqual([0.5, 1, 1.5, 2].map(linesIn), [{ who: 1, rest: 0 }, { who: 1, rest: 2 }, { who: 2, rest: 2 }, { who: 2, rest: 4 }]);
 });
 
 test("nowAt: only in the open day, past midnight on the one that opened", () => {
@@ -97,7 +101,8 @@ test("claimWords: every kind says what it is, not by colour alone", () => {
   };
   assert.deepEqual(w(claim(20, 21, {}, 3)), ["booking", "Rohan Kumar", "", "Court", "Thu 24, 8 to 9 PM", "Check-in opens 7:45 PM"]);
   assert.deepEqual(w(claim(18, 19, { count: 2 }, 3)), ["booking", "Rohan Kumar", "Late", "Court × 2", "Thu 24, 6 to 7 PM", "Late, 20 minutes"]);
-  assert.deepEqual(w(claim(18, 19, { status: "checked_in", admitted: 1, checkedInAt: at(17.9, 3) }, 3)).slice(2, 3), ["In"]);
+  assert.deepEqual(w(claim(18, 19, { status: "checked_in", admitted: 1, checkedInAt: at(17.9, 3) }, 3)).slice(2, 3), ["Checked in"]);
+  assert.equal(w(claim(18, 19, { status: "checked_in", count: 4, admitted: 2, checkedInAt: at(17.9, 3) }, 3))[2], "2 of 4 in");
   assert.deepEqual(w(claim(10, 11)).slice(2), ["Never came", "Court", "Mon 21, 10 to 11 AM", "Never came"]);
   assert.deepEqual(w(claim(18, 19, { status: "released" }, 3)).slice(0, 3), ["released", "Rohan Kumar", "Released"]);
   const hold = claim(20, 21, { status: "held", holdEndsAt: new Date(NOW + 7 * 60_000).toISOString() }, 3);

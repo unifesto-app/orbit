@@ -5,7 +5,7 @@ import Link from "next/link";
 import { type CSSProperties, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { clock } from "../../../home";
 import { dayWords, releaseLine } from "../../../venue";
-import { addDays, type Block, claimWords, column, dayKey, hourWord, type More, nowAt, place, rangeWords, type Said, spanOf, type WeekDay } from "../../../week";
+import { addDays, type Block, claimWords, column, dayKey, HOUR_PX, hourWord, linesIn, type More, nowAt, place, rangeWords, type Said, spanOf, type WeekDay } from "../../../week";
 import ui from "../../ui.module.css";
 import { NoKinds, tryIt, useFresh } from "./counter";
 import { checkIn, release } from "./counter-actions";
@@ -115,7 +115,7 @@ function Grid({ host, days, live, now, picked, dayHref }: { host: string; days: 
   };
 
   return (
-    <div ref={grid} className={styles.grid} style={{ "--hours": last - first } as CSSProperties}>
+    <div ref={grid} className={styles.grid} style={{ "--hours": last - first, "--hour": `${HOUR_PX}px` } as CSSProperties}>
       {Array.from({ length: Math.ceil(last - first) }, (_, h) => (
         <span key={h} aria-hidden="true" className={styles.hour} style={{ "--top": h } as CSSProperties}>
           <span className="num">{hourWord(first + h)}</span>
@@ -144,6 +144,7 @@ function Grid({ host, days, live, now, picked, dayHref }: { host: string; days: 
 }
 
 function BlockButton({ b, said, id, open, onOpen }: { b: Block; said: Said; id: string; open: string | null; onOpen: (id: string | null) => void }) {
+  const lines = linesIn(b.height);
   return (
     <button
       type="button"
@@ -156,8 +157,14 @@ function BlockButton({ b, said, id, open, onOpen }: { b: Block; said: Said; id: 
       style={boxOf(b, b.lane)}
       onClick={() => onOpen(open === id ? null : id)}
     >
-      <span className={styles.who}>{said.who}</span>
-      <span className={styles.what}>{[said.flag, said.station].filter(Boolean).join(" · ")}</span>
+      <span className={styles.who} style={{ WebkitLineClamp: lines.who }}>
+        {lines.rest > 0 || !said.flag ? said.who : `${said.flag} · ${said.who}`}
+      </span>
+      {lines.rest > 0 && (
+        <span className={styles.what} style={{ WebkitLineClamp: lines.rest }}>
+          {[said.flag, said.station].filter(Boolean).join(" · ")}
+        </span>
+      )}
     </button>
   );
 }

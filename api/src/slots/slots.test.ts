@@ -1271,7 +1271,7 @@ test("the week: seven openings in India time, each with its own claims", async (
     // A claim reads as the day reads it, with no price anywhere.
     const day = (await as(desk)("GET", `/venues/${A}/day?at=${encodeURIComponent(iso(next + 12 * HOUR))}`)).body;
     assert.deepEqual(r.days[0].claims, day.claims);
-    assert.deepEqual(r.days[0].opening, day.opening);
+    assert.deepEqual(r.days[0].opening, { ...day.opening, state: "before" }); // the day's state is against `at`, the week's against now
     assert.deepEqual(r.stations, day.stations);
     assert.doesNotMatch(JSON.stringify(r), /price|coop|offpeak|cash/i);
     // The one before Monday opened is Sunday's, in the week before.

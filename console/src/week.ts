@@ -42,8 +42,8 @@ export function spanOf(days: readonly WeekDay[]): [number, number] | null {
 /** An hour line's words: "6 PM", "midnight", "1 AM". */
 export const hourWord = (h: number) => (h === 24 ? "midnight" : opensWord(h % 24));
 
-/** Lanes side by side in a day; more than this at once and the last one is "+N". */
-export const LANES = 3;
+/** Lanes side by side in a day; more than this at once and the last one is "+N". A third is too narrow for a name. */
+export const LANES = 2;
 const LEAST = 0.5; // the shortest a block is drawn, in hours: a walk-in freed after 5 minutes can still be read and tapped
 type Box = { top: number; height: number };
 export type Block = Box & { claim: SlotClaim; lane: number; lanes: number };
@@ -108,6 +108,15 @@ export function nowAt(d: WeekDay, first: number, now: number) {
   return ms(o.opens) <= now && now < ms(o.closes) ? (now - ms(o.day)) / HOUR - first : null;
 }
 
+/** An hour's height on the page, in px; the stylesheet's --hour is set from it. */
+export const HOUR_PX = 56;
+/** How many of a block's 16px lines go to who and to the rest: half an hour has one line, for both. */
+export function linesIn(height: number) {
+  const all = Math.floor((height * HOUR_PX - 8) / 16);
+  const who = all > 3 ? 2 : 1;
+  return { who, rest: all - who };
+}
+
 // ---------- Words ----------
 /** How a block is drawn; its words say the same. */
 export type Look = "booking" | "held" | "released" | "walkin" | "block" | "event";
@@ -133,7 +142,7 @@ export function claimWords(c: SlotClaim, s: CounterStation, now: number): Said {
   const flag =
     c.status === "held" ? (s.charges ? "Paying" : "Holding")
     : c.status === "released" ? "Released"
-    : state.dot === "in" ? "In"
+    : state.dot === "in" ? (c.admitted < c.count ? state.word : "Checked in")
     : state.dot === "late" ? "Late"
     : over ? "Never came"
     : "";
