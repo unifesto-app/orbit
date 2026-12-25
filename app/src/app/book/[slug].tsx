@@ -170,6 +170,7 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
     if (n.next === 'refunded') {
       setOrder(undefined);
       reload?.();
+      setStep('pick'); // what was picked may be gone, and Review with nothing picked has nothing to pay
     }
     if (n.next === 'reread') {
       reload?.();
@@ -194,7 +195,17 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `orderKey` says when
   }, [orderKey]);
 
-  if (eventStatus(e, now).kind === 'waitlist') return <Waitlist e={e} live={live} now={now} free={free} reload={reload} said={said} setSaid={setSaid} say={say} scroll={scroll} />;
+  // Over, cancelled or closed (a seat's alert tapped late, or a refusal that read it again): why, and no tickets to pick.
+  // Never in the middle of a payment.
+  const status = eventStatus(e, now);
+  if (live && step === 'pick' && !sending && !confirming && ['cancelled', 'ended', 'closed'].includes(status.kind)) {
+    return (
+      <Sheet title={status.label} note={<>{e.title} · <Text style={styles.num}>{e.when}</Text></>} full>
+        <SheetSays text={said ?? 'There’s nothing to book here any more.'} />
+      </Sheet>
+    );
+  }
+  if (status.kind === 'waitlist') return <Waitlist e={e} live={live} now={now} free={free} reload={reload} said={said} setSaid={setSaid} say={say} scroll={scroll} />;
 
   // The middle step, when there's one: a hackathon's team, or the host's questions.
   const middle: Step | undefined = hack ? 'team' : asks.length ? 'details' : undefined;
@@ -513,8 +524,8 @@ function Waitlist({ e, live, now, free, reload, said, setSaid, say, scroll }: {
   const n = on ? known.n : Math.min(wanted, most);
   const line = (s: Spot) => (s.reach ? `We’ll tell you when a seat frees. First to ${free ? 'book' : 'pay'} gets it.` : 'We can’t reach you yet. Turn on notifications or add an email in Account, and we’ll tell you when a seat frees.');
   useEffect(() => {
-    if (read.error) AccessibilityInfo.announceForAccessibility(UNREAD);
-  }, [read.error]);
+    if (spot === 'failed') AccessibilityInfo.announceForAccessibility(UNREAD);
+  }, [spot]);
 
   // `to` how many, 0 to leave. Signed out, the sign-in sheet first, keeping how many; whoever signs in may be on it
   // already, so it's read before joining and their spot shown as it is.
