@@ -5,14 +5,15 @@ import { connection } from "next/server";
 import { Fragment } from "react";
 import { now } from "../event/[slug]/event";
 import { dateParts } from "../../format";
-import { OPEN_GRAPH, X_HANDLE } from "../../site";
+import { exploreShare, exploreView } from "../../share/rules";
+import { OPEN_GRAPH, SITE, X_HANDLE } from "../../site";
 import { Band } from "../band";
 import { Tile } from "../play";
 import { Card } from "../week";
 import { City } from "./city";
 import { exploreData } from "./data";
 import { whenDates } from "./dates";
-import { search } from "./explore";
+import { onView, search } from "./explore";
 import { exploreHref, narrowed, type Params, readParams, seo } from "./params";
 import { Failed, Narrowed, NothingOn } from "./states";
 import { Typing } from "./typing";
@@ -28,14 +29,18 @@ import { Figures } from "../figures";
 export async function generateMetadata({ searchParams }: PageProps<"/explore">): Promise<Metadata> {
   const p = readParams(await searchParams);
   const { canonical, title, description } = seo(p);
-  const thin = !!p.q || (await empty(p));
+  const [none, events] = await Promise.all([p.q ? true : empty(p), onView(exploreView(p))]);
+  const thin = !!p.q || none;
+  // The view's share image (plan NB25 WZ6), or the site's for plain Explore and when no event has a picture.
+  const share = exploreShare(p, events ?? []);
+  const images = share ? [{ url: SITE + share.path, width: 1200, height: 630, alt: share.alt }] : OPEN_GRAPH.images;
   return {
     title,
     description,
     alternates: { canonical },
     ...(thin && { robots: { index: false, follow: true } }),
-    openGraph: { ...OPEN_GRAPH, url: canonical, title: `${title} · Orbit`, description },
-    twitter: { card: "summary_large_image", site: X_HANDLE, title: `${title} · Orbit`, description },
+    openGraph: { ...OPEN_GRAPH, url: canonical, title: `${title} · Orbit`, description, images },
+    twitter: { card: "summary_large_image", site: X_HANDLE, title: `${title} · Orbit`, description, images },
   };
 }
 

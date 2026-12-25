@@ -1,6 +1,7 @@
 import type { EventCard, PublicPerson } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { personShare } from "../../../share/rules";
 import { day, days, oneDay } from "../../../format";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import { Band } from "../../band";
@@ -27,12 +28,15 @@ export async function generateMetadata({ params }: PageProps<"/p/[id]">): Promis
   const { p } = r;
   const description = [p.headline, p.bio?.trim()].filter(Boolean).join(" · ").replace(/\s+/g, " ").trim().slice(0, 160);
   const url = `/p/${p.id}`;
+  // Their share image (plan NB25 WZ5), or the site's when the name can't be drawn.
+  const share = personShare(p);
+  const images = share.words.name ? [{ url: SITE + share.path, width: 1200, height: 630, alt: share.alt }] : OPEN_GRAPH.images;
   return {
     title: p.name,
     description,
     alternates: { canonical: url },
-    openGraph: { ...OPEN_GRAPH, url, title: `${p.name} · Orbit`, description },
-    twitter: { card: "summary_large_image", site: X_HANDLE, title: `${p.name} · Orbit`, description, images: OPEN_GRAPH.images },
+    openGraph: { ...OPEN_GRAPH, url, title: `${p.name} · Orbit`, description, images },
+    twitter: { card: "summary_large_image", site: X_HANDLE, title: `${p.name} · Orbit`, description, images },
   };
 }
 
