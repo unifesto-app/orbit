@@ -5,6 +5,8 @@
 // chat, dimmed and still (owner, 19 Nov 2026: "live movement in bg remove it"). Closing fades the Charcoal and the chat, then draws the colours back into the orb.
 // Both are soft discs drawn by scripts/chat-orb.cjs, centred on the orb and scaled up from it: a sweep round its own
 // centre looks the same at any scale, so only the soft edge moves, on the native driver. Reduce Motion skips it all.
+// The new look is the owner's of 24 Dec 2026: Orbit's bubbles in Ink, numbers in figures, and on a tablet the chat in a
+// column down the middle (COLUMN in src/page.tsx).
 // The chat: a header with Back on the left and Orbit's name by its orb ("bring header", "instead of cross use back button
 // and move left"), Home's glass behind it once the chat scrolls under. Everything in it is a chat bubble ("instead of
 // pills, use chat bubbles", "fix the ui of find something and bottom things"): Orbit's welcome on the left, things to ask
@@ -37,17 +39,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Ellipse, G } from 'react-native-svg';
 
 import { Photo as AccountPhoto } from '../account/profile';
-import { BarGlass, Glass, useAccessibility } from '../glass';
+import { BarGlass, DARK_TINT, Glass, useAccessibility } from '../glass';
 import { Icon } from '../icons';
 import { markChatUsed } from '../chatUsed';
 import { useContent } from '../content';
 import { ORB as ORB_ART } from '../orbitSays';
-import { CircleButton } from '../rows';
+import { COLUMN } from '../page';
+import { CircleButton, Figures } from '../rows';
 import { api, needsAccount, useSession } from '../session';
 import { RINGS } from '../splash/motion';
-import { BAR, orbCentre } from '../tabBar';
+import { BAR, type Layout, orbCentre } from '../tabBar';
 import { color, font, groundAt, space, stoneAt } from '../theme';
-import { layoutOf } from '../window';
+import { useLayout } from '../useLayout';
 
 const BAND = 240; // how far the chat's Charcoal follows behind the colours' front
 const SOLID = 0.8; // the discs are solid to this much of their radius, then fade out (SOLID in scripts/chat-orb.cjs)
@@ -56,8 +59,8 @@ const FADE_MS = 520;
 const DRAW_MS = 1300;
 const MAX = 500; // characters in a message
 const BUTTON = 44; // the back circle (CircleButton)
-const HEAD_TOP = 12; // the header's room above and below the back circle (owner, 19 Nov 2026: "add height to header")
-const HEAD_BOTTOM = 16;
+const HEAD_BOTTOM = 16; // the header's room under the back circle
+const sideOf = (layout: Layout) => (layout === 'phone' ? 16 : 40); // the circles in from the window's edges, as BackBar's
 
 const DOUBLE_MS = 300; // two taps within this are a double tap
 // Orbit's replies don't land whole (owner, 19 Nov 2026: "instead of direct send, add typing effect"): typing dots for
@@ -105,8 +108,10 @@ type Held = { id: number; mine: boolean; x: number; y: number; w: number; h: num
 export default function ChatScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  const { layout } = useLayout();
+  const headTop = insets.top + (layout === 'phone' ? 4 : 8); // the back circle where every page's is (BackBar)
   const still = useAccessibility('reduceMotionChanged');
-  const { x, y } = orbCentre(width, height, insets.bottom, Platform.OS === 'ios', layoutOf(width).layout);
+  const { x, y } = orbCentre(width, height, insets.bottom, Platform.OS === 'ios', layout);
   // The discs' radius at full size: the Charcoal, BAND inside the colours, still covers the far corner solidly.
   const rim = Math.hypot(Math.max(x, width - x), y) / SOLID + BAND;
   const from = BAR / 2 / rim; // the colours start as big as the orb
@@ -165,20 +170,20 @@ export default function ChatScreen() {
       <Animated.Image source={require('../../assets/orb-shade.png')} style={[styles.disc, disc, charcoal]} />
       <Animated.View style={[styles.screen, { opacity: chrome }]} pointerEvents={live && !closing ? 'auto' : 'none'}>
         <Chat
-          top={insets.top + HEAD_TOP + BUTTON + HEAD_BOTTOM + space.small}
+          top={headTop + BUTTON + HEAD_BOTTOM + space.small}
           bottom={Math.max(insets.bottom, space.small)}
           scrollY={scrollY}
           details={about && !closing}
           onDetailsClose={() => setAbout(false)}
         />
       </Animated.View>
-      <Animated.View style={[styles.head, { paddingTop: insets.top + HEAD_TOP, opacity: chrome }]} pointerEvents={live && !closing ? 'auto' : 'none'}>
+      <Animated.View style={[styles.head, { paddingTop: headTop, paddingHorizontal: sideOf(layout), opacity: chrome }]} pointerEvents={live && !closing ? 'auto' : 'none'}>
         <BarGlass scrollY={scrollY} />
-        <CircleButton icon="back" label="Back" onPress={close} />
+        <CircleButton icon="back" label="Back" tint={DARK_TINT} onPress={close} />
         <Image source={ORB_ART} style={styles.mark} />
         <Text style={styles.name}>Orbit</Text>
         <View style={styles.grow} />
-        <CircleButton icon="info" label={about ? 'Close chat info' : 'Chat info'} onPress={() => setAbout((on) => !on)} />
+        <CircleButton icon="info" label={about ? 'Close chat info' : 'Chat info'} tint={DARK_TINT} onPress={() => setAbout((on) => !on)} />
       </Animated.View>
     </View>
   );
@@ -327,7 +332,7 @@ function Chat({
           style={styles.screen}
           onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
           scrollEventThrottle={16}
-          contentContainerStyle={[styles.list, { paddingTop: top }]}
+          contentContainerStyle={[COLUMN, styles.list, { paddingTop: top }]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
@@ -338,7 +343,7 @@ function Chat({
             <Bubble key={m.id} message={m} reaction={reactions[m.id]} onHold={setHeld} onDouble={(id) => react(id, 'heart')} onTyped={typed} />
           ))}
         </Animated.ScrollView>
-        <View style={[styles.foot, { paddingBottom: bottom }]}>
+        <View style={[COLUMN, styles.foot, { paddingBottom: bottom }]}>
           {photos.length > 0 && (
             <View style={styles.tray}>
               {photos.map((p, i) => (
@@ -420,10 +425,10 @@ function Info({
   onNewChat: () => void;
   onDismiss: () => void;
 }) {
-  const { width } = useWindowDimensions();
+  const { width, layout } = useLayout();
   return (
     <Pressable style={styles.backdrop} onPress={onDismiss} accessibilityLabel="Close chat info">
-      <Glass tint={groundAt(0.8)} style={[styles.about, { top, width: Math.min(360, width - 32) }]} accessibilityViewIsModal>
+      <Glass tint={groundAt(0.8)} style={[styles.about, { top, right: sideOf(layout), width: Math.min(360, width - 32) }]} accessibilityViewIsModal>
         <View style={styles.who}>
           <Image source={ORB_ART} style={styles.whoMark} />
           <View style={styles.grow}>
@@ -434,21 +439,21 @@ function Info({
         <Text style={styles.aboutLine}>Orbit can get things wrong. Check the time and price on the event page before you book.</Text>
         {photos.length > 0 && (
           <View style={styles.shared}>
-            <Text style={styles.aboutLabel}>Photos in this chat</Text>
             <View style={styles.sharedPhotos}>
               {photos.map((p, i) => (
                 <Image key={p.uri} source={{ uri: p.uri }} style={styles.sharedPhoto} accessibilityLabel={`Photo ${i + 1}`} />
               ))}
             </View>
+            <Text style={styles.aboutLabel}>Photos in this chat</Text>
           </View>
         )}
-        <View style={styles.actions}>
+        <View>
           <Pressable
             onPress={onNewChat}
             disabled={empty}
             accessibilityRole="button"
             accessibilityState={{ disabled: empty }}
-            style={styles.action}
+            style={[styles.action, styles.actionLine]}
           >
             <Text style={[styles.actionText, empty && styles.actionOff]}>New chat</Text>
           </Pressable>
@@ -566,7 +571,7 @@ function Bubble({
             ))}
           </View>
         )}
-        {thinking || m.waiting || (m.fresh && shown === 0) ? <Dots /> : m.text !== '' && <Text style={styles.bubbleText}>{m.text.slice(0, shown)}</Text>}
+        {thinking || m.waiting || (m.fresh && shown === 0) ? <Dots /> : m.text !== '' && <Text style={styles.bubbleText}><Figures text={m.text.slice(0, shown)} /></Text>}
         {picked && (
           <Glass tint={groundAt(0.8)} style={[styles.badge, mine ? styles.badgeMine : styles.badgeTheirs]}>
             <Image source={picked.art} style={styles.badgeArt} accessibilityIgnoresInvertColors />
@@ -692,8 +697,10 @@ function Voice({ top, bottom, onEnd }: { top: number; bottom: number; onEnd: () 
         <Text style={styles.welcomeTitle}>Voice chat</Text>
         <Text style={[styles.bubbleText, styles.voiceLine]}>Talking with Orbit is coming soon. Type for now.</Text>
       </View>
-      <Pressable onPress={onEnd} accessibilityRole="button" style={styles.end}>
-        <Text style={styles.endText}>Back to typing</Text>
+      <Pressable onPress={onEnd} accessibilityRole="button">
+        <Glass tint={FIELD} style={styles.end}>
+          <Text style={styles.endText}>Back to typing</Text>
+        </Glass>
       </Pressable>
     </View>
   );
@@ -702,11 +709,11 @@ function Voice({ top, bottom, onEnd }: { top: number; bottom: number; onEnd: () 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   disc: { position: 'absolute' },
-  head: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 16, paddingBottom: HEAD_BOTTOM, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  head: { position: 'absolute', top: 0, left: 0, right: 0, paddingBottom: HEAD_BOTTOM, flexDirection: 'row', alignItems: 'center', gap: 10 },
   mark: { width: 28, height: 28, borderCurve: 'continuous', borderRadius: 14, marginLeft: 2 },
   name: { fontFamily: font.title, fontSize: 17, color: color.text },
   grow: { flex: 1 },
-  about: { position: 'absolute', right: 16, padding: 16, gap: space.small, borderCurve: 'continuous', borderRadius: 22 },
+  about: { position: 'absolute', padding: 16, gap: space.small, borderCurve: 'continuous', borderRadius: 22 },
   aboutLine: { fontFamily: font.text, fontSize: 15, lineHeight: 21, color: color.secondary },
   aboutLabel: { fontFamily: font.medium, fontSize: 13, color: color.secondary },
   who: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -714,13 +721,12 @@ const styles = StyleSheet.create({
   shared: { gap: space.small },
   sharedPhotos: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   sharedPhoto: { width: 52, height: 52, borderCurve: 'continuous', borderRadius: 10 },
-  actions: { borderCurve: 'continuous', borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.12), overflow: 'hidden' },
-  action: { minHeight: 44, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  action: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   actionLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: stoneAt(0.08) },
-  actionText: { fontFamily: font.medium, fontSize: 15, color: color.text },
+  actionText: { fontFamily: font.title, fontSize: 15, color: color.text },
   actionOff: { color: color.secondary },
   list: { paddingHorizontal: 16, paddingBottom: space.big, gap: 12, flexGrow: 1, justifyContent: 'flex-end' },
-  // Bubbles: 20 round with a 6 tail corner on the speaker's side (the app's corner), yours lighter, Orbit's Charcoal.
+  // Bubbles: 20 round with a 6 tail corner on the speaker's side (the app's corner), yours lighter, Orbit's Ink.
   bubble: {
     flexShrink: 1,
     paddingVertical: 10,
@@ -730,7 +736,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   mine: { borderBottomRightRadius: 6, backgroundColor: stoneAt(0.14), borderColor: stoneAt(0.24) },
-  theirs: { borderBottomLeftRadius: 6, backgroundColor: groundAt(0.6), borderColor: stoneAt(0.12) },
+  theirs: { borderBottomLeftRadius: 6, backgroundColor: color.fill, borderColor: stoneAt(0.12) },
   ask: { alignSelf: 'flex-end', maxWidth: '80%', borderBottomRightRadius: 6, borderColor: stoneAt(0.32) },
   asks: { gap: space.small, alignItems: 'flex-end', paddingRight: FACE + space.small }, // in line with your bubbles
   // A bubble and its speaker's face, the face at the bubble's foot.
@@ -790,9 +796,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     borderCurve: 'continuous', borderRadius: BAR / 2,
     justifyContent: 'center',
-    backgroundColor: groundAt(0.6),
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: stoneAt(0.24),
   },
-  endText: { fontFamily: font.medium, fontSize: 15, color: color.text },
+  endText: { fontFamily: font.title, fontSize: 15, color: color.text },
 });
