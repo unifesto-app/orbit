@@ -11,18 +11,19 @@
 //   rules. Teammates claim their seats by link after paying and answer the same questions then.
 // - Review: what you're getting and the total. Paying, the way you pay sits on the bar's left as in Unifesto's pay bar
 //   (owner: "move paywith to cta, check unifesto app for ref"): a tap changes it, and the button says Pay.
-// - Sold out with a waitlist: Join the waitlist, for how many, with no prices (Booking 17).
+// - Sold out with a waitlist: Join the waitlist, for how many, with no prices (Booking 17); on it, how many and Leave
+//   waitlist (Waitlist below, src/waitlist.ts; plan NB26).
 // The rules and notes are Orbit's bubbles, and what a tap can't do yet Orbit says in the sheet, not in an alert.
 // How many of a type fit is ticketMax (src/booking.ts): the booking's limit and the seats left, a team ticket taking its
 // team's seats. Free or paid is the event's prices, not what's picked.
 // A real event (the API's, P10.1) books for real: one type per booking, up to its per-person limit and the seats left,
 // then its ticket opens. A free type registers; a paid one (X3) gets its order from the API on Review, so the server's
 // price, fee and total show before Pay (a failed request is made again by Pay), Razorpay's checkout opens on it (the native SDK, so UPI apps open from
-// Orbit) on the way you picked, and the API confirms it; what each answer does is paidNext/orderNext (src/pay.ts). The mock's steps (questions, teams, Add people, waitlists) and the mock's
+// Orbit) on the way you picked, and the API confirms it; what each answer does is paidNext/orderNext (src/pay.ts). The mock's steps (questions, teams, Add people) and the mock's
 // paid events stay the mock's until their slices.
 import { formatPrice, type PayOrder, type PublicEvent } from '@orbit/contract';
-import { router, useLocalSearchParams } from 'expo-router';
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
+import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Field, Pill } from '../../account/kit';
@@ -40,17 +41,18 @@ import { openCheckout, razorpay } from '../../checkout';
 import { PayMark } from '../../payChoices';
 import { Chip, Stepper, Steps } from '../../pickers';
 import { Failed, NotFound, Sheet, SheetSays, Waiting } from '../../rows';
-import { api, loadTickets, needsAccount, ticketsChanged, usePayWith, useSession } from '../../session';
+import { api, loadTickets, meNow, needsAccount, ticketsChanged, usePayWith, useSession } from '../../session';
 import { eventStatus } from '../../status';
 import { ticketsApi } from '../../tickets';
 import { color, figures, font, space, stoneAt } from '../../theme';
+import { mostWanted, movedOn, type Spot, spotAfter, spotIn, spotOf, waitlistApi } from '../../waitlist';
 
 type Step = 'pick' | 'team' | 'details' | 'review';
 const NOT_ON = {
   pay: PAY_SAYS.off,
   register: 'Orbit isn’t taking bookings yet, so you’re not registered.',
-  waitlist: 'Waitlists aren’t on yet, so nothing was joined.',
 };
+const UNREAD = 'Couldn’t check whether you’re on the waitlist.';
 
 // The API's event first (an old slug too); only when it says 404 and the slug is a mock event's id does the mock's
 // booking draw, as useEvent does.
@@ -87,7 +89,6 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
   const [rules, setRules] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [guests, setGuests] = useState<string[]>([]);
-  const [wanted, setWanted] = useState(1); // on the waitlist
   const [step, setStep] = useState<Step>('pick');
   const [said, setSaid] = useState<string>();
   const pay = usePayWith(); // the way you usually pay (Account › Payment methods), changed from the bar
@@ -169,6 +170,7 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
     if (n.next === 'refunded') {
       setOrder(undefined);
       reload?.();
+      setStep('pick'); // what was picked may be gone, and Review with nothing picked has nothing to pay
     }
     if (n.next === 'reread') {
       reload?.();
@@ -193,30 +195,17 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `orderKey` says when
   }, [orderKey]);
 
-  if (eventStatus(e, now).kind === 'waitlist') {
+  // Over, cancelled or closed (a seat's alert tapped late, or a refusal that read it again): why, and no tickets to pick.
+  // Never in the middle of a payment.
+  const status = eventStatus(e, now);
+  if (live && step === 'pick' && !sending && !confirming && ['cancelled', 'ended', 'closed'].includes(status.kind)) {
     return (
-      <Sheet title="Join the waitlist" note={<>{e.title} · <Text style={styles.num}>{e.when}</Text></>} full>
-        <ScrollView ref={scroll} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.list, { paddingBottom: bar }]}>
-          <SheetSays text="It’s sold out. Join the waitlist and you’ll hear if tickets free up. Nothing is booked or charged by joining." />
-          <FactCard flush>
-            <View style={styles.line}>
-              <Text style={[styles.grow, styles.name]}>How many</Text>
-              <Stepper value={wanted} min={1} max={maxTickets(age)} label="Tickets wanted" onChange={setWanted} />
-            </View>
-          </FactCard>
-          {said && <SheetSays text={said} />}
-        </ScrollView>
-        <BookBar
-          price="Sold out"
-          from={false}
-          note={<><Text style={styles.num}>{wanted}</Text> {wanted === 1 ? 'ticket' : 'tickets'} wanted</>}
-          action="Join the waitlist"
-          onAction={() => say(NOT_ON.waitlist)}
-          onHeight={setBar}
-        />
+      <Sheet title={status.label} note={<>{e.title} · <Text style={styles.num}>{e.when}</Text></>} full>
+        <SheetSays text={said ?? 'There’s nothing to book here any more.'} />
       </Sheet>
     );
   }
+  if (status.kind === 'waitlist') return <Waitlist e={e} live={live} now={now} free={free} reload={reload} said={said} setSaid={setSaid} say={say} scroll={scroll} />;
 
   // The middle step, when there's one: a hackathon's team, or the host's questions.
   const middle: Step | undefined = hack ? 'team' : asks.length ? 'details' : undefined;
@@ -502,6 +491,121 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
         }
         // Paying, the way you pay on the bar's left; a tap opens How to pay (src/app/pay.tsx). Not once it's paid.
         pay={step === 'review' && !free && !confirming ? { mark: <PayMark pay={pay} />, label: payLabel(pay), onPress: () => router.push('/pay') } : undefined}
+        onHeight={setBar}
+      />
+    </Sheet>
+  );
+}
+
+// A sold-out event's waitlist (plan NB26): Join, or once on it how many and Leave. `said`, `say` and `scroll` are the
+// sheet's own, so a refusal that finds tickets on sale again is still there when Tickets takes this one's place.
+function Waitlist({ e, live, now, free, reload, said, setSaid, say, scroll }: {
+  e: Event;
+  live?: PublicEvent;
+  now: number;
+  free: boolean;
+  reload?: () => void;
+  said?: string;
+  setSaid: (text?: string) => void;
+  say: (text: string) => void;
+  scroll: RefObject<ComponentRef<typeof ScrollView> | null>;
+}) {
+  const me = useSession()?.me;
+  const read = useLoad(live && me ? `waitlist|${me.id}` : null, waitlistApi(api).mine);
+  const [kept, setKept] = useState<Spot & { who: string }>(); // as last sent from here
+  const [wanted, setWanted] = useState(1); // before joining
+  const [bar, setBar] = useState(140);
+  const [sending, setSending] = useState(false); // draws the controls as off
+  const sendingNow = useRef(false); // the guard itself: a second tap in the same frame sees it at once
+  const spot = live ? spotOf(me?.id, kept, read, live.id) : { n: 0, reach: null };
+  const known = typeof spot === 'object' ? spot : undefined;
+  const on = !!known && known.n > 0;
+  const most = live ? mostWanted(live.tiers, live.minAge, now) : maxTickets(shows[e.id]?.age);
+  const n = on ? known.n : Math.min(wanted, most);
+  const line = (s: Spot) => (s.reach ? `We’ll tell you when a seat frees. First to ${free ? 'book' : 'pay'} gets it.` : 'We can’t reach you yet. Turn on notifications or add an email in Account, and we’ll tell you when a seat frees.');
+  useEffect(() => {
+    if (spot === 'failed') AccessibilityInfo.announceForAccessibility(UNREAD);
+  }, [spot, read.error]); // each failure, a retry's too
+
+  // `to` how many, 0 to leave. Signed out, the sign-in sheet first, keeping how many; whoever signs in may be on it
+  // already, so it's read before joining and their spot shown as it is.
+  const send = (to: number) => {
+    if (!live) return say('Orbit isn’t taking bookings yet, so nothing was joined.');
+    if (sendingNow.current) return;
+    needsAccount(async () => {
+      const who = meNow();
+      if (sendingNow.current || !who) return;
+      sendingNow.current = true;
+      setSending(true);
+      setSaid(undefined);
+      try {
+        if (!known || who !== me?.id) {
+          const r = await waitlistApi(api).mine();
+          if (!r.ok) return say(r.error.message);
+          const had = spotIn(r.data, live.id);
+          if (had.n > 0) {
+            setKept({ who, ...had });
+            return AccessibilityInfo.announceForAccessibility(`You’re on the waitlist. ${line(had)}`);
+          }
+        }
+        const r = await waitlistApi(api).set(live.id, to);
+        if (!r.ok) {
+          if (movedOn(r.error.error)) reload?.();
+          return say(r.error.message);
+        }
+        const s = spotAfter(r.data);
+        setKept({ who, ...s });
+        if (!s.n) return say('You’re off the waitlist.');
+        AccessibilityInfo.announceForAccessibility(on ? `${s.n} ${s.n === 1 ? 'ticket' : 'tickets'}` : `You’re on the waitlist. ${line(s)}`);
+      } finally {
+        sendingNow.current = false;
+        setSending(false);
+      }
+    });
+  };
+  // Account's screens open under a sheet, so this one closes first, as for Your tickets.
+  const leaveFor = (href: Href) => {
+    router.dismiss();
+    router.push(href);
+  };
+
+  return (
+    <Sheet title={on ? 'You’re on the waitlist' : known ? 'Join the waitlist' : 'Waitlist'} note={<>{e.title} · <Text style={styles.num}>{e.when}</Text></>} full>
+      <ScrollView ref={scroll} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.list, { paddingBottom: bar }]}>
+        {on ? (
+          <SheetSays
+            text={line(known)}
+            answers={
+              known.reach
+                ? []
+                : [
+                    { label: 'Notifications', onPress: () => leaveFor('/account/notifications') },
+                    { label: me?.email ? 'Change email' : 'Add email', onPress: () => leaveFor({ pathname: '/account/contact', params: { way: 'email' } }) },
+                  ]
+            }
+          />
+        ) : known ? (
+          <SheetSays text="It’s sold out. Join the waitlist and you’ll hear if tickets free up. Nothing is booked or charged by joining." />
+        ) : (
+          spot === 'failed' && <SheetSays text={UNREAD} />
+        )}
+        {known && (most > 1 || n > 1) && (
+          <FactCard flush>
+            <View style={styles.line}>
+              <Text style={[styles.grow, styles.name]}>How many</Text>
+              {/* While one is sent, both buttons are off. Over the limit (it was lowered since), fewer goes to the limit. */}
+              <Stepper value={n} min={sending ? n : 1} max={sending ? n : most} label="Tickets wanted" onChange={(to) => (on ? send(Math.min(to, most)) : setWanted(to))} />
+            </View>
+          </FactCard>
+        )}
+        {said && <SheetSays text={said} />}
+      </ScrollView>
+      <BookBar
+        price="Sold out"
+        from={false}
+        note={known && <><Text style={styles.num}>{n}</Text> {n === 1 ? 'ticket' : 'tickets'} wanted</>}
+        action={on ? 'Leave waitlist' : spot === 'failed' ? 'Try again' : 'Join waitlist'}
+        onAction={spot === 'failed' ? read.reload : !known || sending ? undefined : () => send(on ? 0 : n)}
         onHeight={setBar}
       />
     </Sheet>
