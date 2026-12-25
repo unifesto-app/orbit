@@ -17,7 +17,7 @@ import { AccountPage } from '../../account/page';
 import { ProfileHead, useFollows } from '../../account/profile';
 import { markOf } from '../../hosts';
 import { Monogram, Section, Tag } from '../../rows';
-import { useSignedIn, useTickets, useViewer } from '../../session';
+import { useSignedIn, useTickets, useTicketsOnFocus, useViewer } from '../../session';
 import { beenTo } from '../../tickets';
 import { color, figures, font, space, stoneAt } from '../../theme';
 
@@ -28,6 +28,7 @@ export default function Profile() {
   const signedIn = useSignedIn();
   const viewer = useViewer();
   const tickets = useTickets();
+  useTicketsOnFocus();
   const [now] = useState(Date.now);
   const { real, data, count } = useFollows();
   const following = [

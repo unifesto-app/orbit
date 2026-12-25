@@ -366,7 +366,8 @@ test("HQ's samples parse with the contract's schemas, and each list's ids open t
     assert.equal(r.status, 200, `${path}: ${JSON.stringify(r.body).slice(0, 300)}`);
     return r.body;
   };
-  AppContent.parse((await get("/galaxy/app-content")).content);
+  const content = AppContent.parse((await get("/galaxy/app-content")).content);
+  assert.ok(content.ads.length && content.promoted.length, "App Review sees a filled App content page");
   for (const o of (await get("/galaxy/openings")).openings) {
     Opening.parse(o);
     assert.deepEqual(await get(`/galaxy/openings/${o.id}`), o);
