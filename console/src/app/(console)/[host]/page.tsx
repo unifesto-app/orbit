@@ -2,35 +2,43 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { me } from "../../../api";
 import { eventAdmin, eventSeats, homeLabel, seatHref, seatOf, seatOnly, venueSeat } from "../../../nav";
+import { dayParam } from "../../../week";
 import ui from "../../ui.module.css";
 import { Home, HomeLoading } from "./home";
 import { Today, TodayTitle } from "./today";
+import { Week, WeekTitle } from "./week";
 
-// A host's first page. An event host's Admin gets Home (WEB15); a venue's Admin and its Desk get Today (WEB25); an Event
+// A host's first page. An event host's Admin gets Home (WEB15); a venue's Admin and its Desk get Today (WEB25), or
+// its Week with ?view=week&from=, or another day with ?day= (WEB47; a day that isn't one is left out); an Event
 // lead or Crew (WEB21 part B) goes to their first seat, the soonest (no picker: each seat is in the nav). Home's skeleton
 // is here, not in a loading.tsx, so the event pages under [host] don't take it.
-export default function HostHome({ params }: PageProps<"/[host]">) {
+export default function HostHome({ params, searchParams }: PageProps<"/[host]">) {
   return (
     <div className={ui.page}>
       <Suspense fallback={null}>
-        <Page params={params} />
+        <Page params={params} searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function Page({ params }: Pick<PageProps<"/[host]">, "params">) {
-  const { host } = await params;
-  const r = await me();
+async function Page({ params, searchParams }: PageProps<"/[host]">) {
+  const [{ host }, sp, r] = await Promise.all([params, searchParams, me()]);
   const team = r.ok ? r.data.teams.find((t) => t.hostId === host) : undefined;
   const first = team && seatOnly(team) ? eventSeats(team)[0] : undefined;
   if (first) redirect(seatHref(host, first));
-  if (team && venueSeat(team))
-    return (
-      <Suspense fallback={<TodayTitle />}>
-        <Today host={host} admin={seatOf(team) === "admin"} />
+  if (team && venueSeat(team)) {
+    const admin = seatOf(team) === "admin";
+    return sp.view === "week" ? (
+      <Suspense key="week" fallback={<WeekTitle />}>
+        <Week host={host} admin={admin} from={dayParam(sp.from)} />
+      </Suspense>
+    ) : (
+      <Suspense key="day" fallback={<TodayTitle />}>
+        <Today host={host} admin={admin} day={dayParam(sp.day)} />
       </Suspense>
     );
+  }
   return (
     <>
       <header className={ui.pageHeader}>
