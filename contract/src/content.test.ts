@@ -1,19 +1,31 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { adsFor, CONTENT, DEFAULT_CONTENT, isAppLink, isContentKey, liveAt, nextChange, promotedAt, readContent } from "./content.ts";
+import { type Ad, adsFor, CONTENT, DEFAULT_CONTENT, isAppLink, isContentKey, liveAt, nextChange, promotedAt, readContent } from "./content.ts";
 import { isStrip } from "./media.ts";
 
 const BEFORE_END = Date.parse("2026-11-20T09:00:00+05:30");
 const AFTER_END = Date.parse("2026-12-01T00:00:00+05:30");
 
-test("the defaults read, and reproduce the app before the CMS", () => {
+// The card offer's own words say "till 30 Nov", so it ends then.
+const ADS: Ad[] = [
+  { kicker: "Card offer", title: "10% off with cards", line: "Up to ₹150, till 30 Nov", colour: "forest", href: "/account/payment", places: ["home", "account"], ends: "2026-12-01T00:00:00+05:30" },
+  { kicker: "Play", title: "First slot ₹200 off", line: "Any turf, court or café", colour: "moss", href: "/search", places: ["home", "search"] },
+];
+
+test("the defaults read, with no ads, slides or promotions of their own", () => {
   assert.deepEqual(readContent(DEFAULT_CONTENT), DEFAULT_CONTENT);
-  assert.deepEqual(adsFor(DEFAULT_CONTENT.ads, "home", BEFORE_END).map((a) => a.kicker), ["Card offer", "Play"]);
-  assert.deepEqual(adsFor(DEFAULT_CONTENT.ads, "search", BEFORE_END).map((a) => a.kicker), ["Play"]);
-  assert.deepEqual(adsFor(DEFAULT_CONTENT.ads, "account", BEFORE_END).map((a) => a.kicker), ["Card offer"]);
+  assert.deepEqual([DEFAULT_CONTENT.ads, DEFAULT_CONTENT.featured, DEFAULT_CONTENT.promoted], [[], [], []]);
+  assert.ok(DEFAULT_CONTENT.help.length && DEFAULT_CONTENT.asks.length && DEFAULT_CONTENT.interests.length);
+});
+
+test("each screen shows its own ads, until they end", () => {
+  assert.deepEqual(readContent({ ads: ADS }).ads, ADS);
+  assert.deepEqual(adsFor(ADS, "home", BEFORE_END).map((a) => a.kicker), ["Card offer", "Play"]);
+  assert.deepEqual(adsFor(ADS, "search", BEFORE_END).map((a) => a.kicker), ["Play"]);
+  assert.deepEqual(adsFor(ADS, "account", BEFORE_END).map((a) => a.kicker), ["Card offer"]);
   // The card offer says "till 30 Nov", and goes at midnight.
-  assert.deepEqual(adsFor(DEFAULT_CONTENT.ads, "home", AFTER_END).map((a) => a.kicker), ["Play"]);
-  assert.deepEqual(adsFor(DEFAULT_CONTENT.ads, "account", AFTER_END), []);
+  assert.deepEqual(adsFor(ADS, "home", AFTER_END).map((a) => a.kicker), ["Play"]);
+  assert.deepEqual(adsFor(ADS, "account", AFTER_END), []);
 });
 
 test("an ad shows from its start, up to (not at) its end", () => {
@@ -23,7 +35,7 @@ test("an ad shows from its start, up to (not at) its end", () => {
   assert.equal(liveAt(a, Date.parse("2026-11-25T20:59:59+05:30")), true);
   assert.equal(liveAt(a, Date.parse("2026-11-25T21:00:00+05:30")), false);
   assert.equal(liveAt({}, 0), true);
-  const base = DEFAULT_CONTENT.ads[1]!;
+  const base = ADS[1]!;
   assert.equal(CONTENT.ads.safeParse([{ ...base, ...a }]).success, true);
   assert.equal(CONTENT.ads.safeParse([{ ...base, starts: a.ends, ends: a.starts }]).success, false);
   assert.equal(CONTENT.ads.safeParse([{ ...base, ends: "tomorrow" }]).success, false);
@@ -40,20 +52,20 @@ test("the next start or end after now is when a screen redraws", () => {
 });
 
 test("Home shows two, the others one, in order", () => {
-  const ad = (kicker: string) => ({ ...DEFAULT_CONTENT.ads[1]!, kicker, places: ["home", "search", "account"] as const });
+  const ad = (kicker: string) => ({ ...ADS[1]!, kicker, places: ["home", "search", "account"] as const });
   const ads = [ad("a"), ad("b"), ad("c")].map((x) => ({ ...x, places: [...x.places] }));
   assert.deepEqual(adsFor(ads, "home", 0).map((a) => a.kicker), ["a", "b"]);
   assert.deepEqual(adsFor(ads, "search", 0).map((a) => a.kicker), ["a"]);
 });
 
 test("a list that isn't a list falls back; unreadable items are left out one by one", () => {
-  const got = readContent({ asks: ["Jams tonight"], help: "nope", ads: [{ kicker: "x" }, DEFAULT_CONTENT.ads[1]] });
+  const got = readContent({ asks: ["Jams tonight"], help: "nope", ads: [{ kicker: "x" }, ADS[1]] });
   assert.deepEqual(got.asks, ["Jams tonight"]);
   assert.deepEqual(got.help, DEFAULT_CONTENT.help);
-  assert.deepEqual(got.ads, [DEFAULT_CONTENT.ads[1]]);
+  assert.deepEqual(got.ads, [ADS[1]]);
   assert.deepEqual(readContent(null), DEFAULT_CONTENT);
   // Longer than this build allows (a later API raised the limit): the first ones, never the defaults.
-  const ad = (n: number) => ({ ...DEFAULT_CONTENT.ads[1]!, kicker: `Ad ${n}` });
+  const ad = (n: number) => ({ ...ADS[1]!, kicker: `Ad ${n}` });
   assert.deepEqual(readContent({ ads: Array.from({ length: 11 }, (_, n) => ad(n)) }).ads.map((a) => a.kicker), Array.from({ length: 10 }, (_, n) => `Ad ${n}`));
   assert.equal(readContent({ asks: ["a", "b", "c", "d", "e", "f", "g"] }).asks.length, 6);
 });
@@ -62,13 +74,13 @@ test("ads open only app screens", () => {
   for (const ok of ["/search", "/account/payment", "/event/open-mic-night", "/host/jam-circle"]) assert.ok(isAppLink(ok), ok);
   for (const bad of ["https://evil.test", "//evil.test", "/event/", "/event/a?x=1", "/account/delete", "/event/../login", "javascript:alert(1)", "constructor", "toString", "__proto__"])
     assert.ok(!isAppLink(bad), bad);
-  assert.equal(CONTENT.ads.safeParse([{ ...DEFAULT_CONTENT.ads[0]!, href: "https://evil.test" }]).success, false);
+  assert.equal(CONTENT.ads.safeParse([{ ...ADS[0]!, href: "https://evil.test" }]).success, false);
   assert.ok(isContentKey("ads"));
   assert.ok(!isContentKey("constructor"));
 });
 
 test("an ad needs a place and words that fit a strip; no repeated questions or chips", () => {
-  const base = DEFAULT_CONTENT.ads[0]!;
+  const base = ADS[0]!;
   assert.equal(CONTENT.ads.safeParse([{ ...base, places: [] }]).success, false);
   assert.equal(CONTENT.ads.safeParse([{ ...base, title: "x".repeat(25) }]).success, false);
   assert.equal(CONTENT.ads.safeParse([{ ...base, colour: "#ff0000" }]).success, false);
@@ -107,8 +119,7 @@ test("promoted events: by link, once each, live by their times", () => {
   const now = Date.parse("2026-11-25T12:00:00+05:30");
   const ids = promotedAt([{ href: "/event/a" }, { href: "/event/b", ends: "2026-11-25T11:00:00+05:30" }, { href: "/event/c", starts: "2026-11-26T00:00:00+05:30" }], now);
   assert.deepEqual([...ids], ["a"]);
-  assert.deepEqual([...promotedAt(DEFAULT_CONTENT.promoted, now)], ["build-anything-hackathon", "reel-society-screening"]);
-  assert.deepEqual(DEFAULT_CONTENT.featured, []);
+  assert.deepEqual([...promotedAt([{ href: "/event/build-anything-hackathon" }, { href: "/event/reel-society-screening" }], now)], ["build-anything-hackathon", "reel-society-screening"]);
 });
 
 test("an ad strip image is 4.5:1, nothing else", () => {

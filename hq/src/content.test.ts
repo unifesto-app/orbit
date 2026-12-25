@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type AskAdmin, CONTENT, categories, type ContentAdmin, DEFAULT_CONTENT, fromBox, hasPage, PHOTO_MAX_BYTES, type Staff } from '@orbit/contract';
+import { type Ad, type AskAdmin, CONTENT, categories, type ContentAdmin, DEFAULT_CONTENT, fromBox, hasPage, PHOTO_MAX_BYTES, type Staff } from '@orbit/contract';
 
 import {
   ASK_PATH,
@@ -53,6 +53,10 @@ import { promoteBody } from './events.ts';
 import { momentBox, move } from './lists.ts';
 import { allowed } from './routes.ts';
 
+const ADS: Ad[] = [
+  { kicker: 'Card offer', title: '10% off with cards', line: 'Up to ₹150, till 30 Nov', colour: 'forest', href: '/account/payment', places: ['home', 'account'], ends: '2026-12-01T00:00:00+05:30' },
+  { kicker: 'Play', title: 'First slot ₹200 off', line: 'Any turf, court or café', colour: 'moss', href: '/search', places: ['home', 'search'] },
+];
 const never = Object.fromEntries(Object.keys(DEFAULT_CONTENT).map((k) => [k, null])) as ContentAdmin['saved'];
 const admin = (over: Partial<ContentAdmin['content']> = {}, saved: Partial<ContentAdmin['saved']> = {}): ContentAdmin => ({
   content: { ...DEFAULT_CONTENT, ...over },
@@ -65,10 +69,11 @@ test('each list saves whole to its own path with the at it was read with; Promot
   assert.equal(contentPath('ads'), '/galaxy/app-content/ads');
   assert.equal(imagePath('strip'), '/galaxy/app-content/image?shape=strip');
   assert.equal(imagePath('wide'), '/galaxy/app-content/image?shape=wide');
-  const c = admin({}, { promoted: { at: AT, by: 'Karthik M.' } });
+  const promoted = [{ href: '/event/a' }, { href: '/event/b' }];
+  const c = admin({ promoted }, { promoted: { at: AT, by: 'Karthik M.' } });
   assert.equal(atOf(c, 'promoted'), AT);
   assert.equal(atOf(c, 'ads'), null); // never saved
-  assert.deepEqual(promoteBody(c, 'x', true), { value: [...DEFAULT_CONTENT.promoted, { href: '/event/x' }], at: AT });
+  assert.deepEqual(promoteBody(c, 'x', true), { value: [...promoted, { href: '/event/x' }], at: AT });
 
   const rows = rowsOf([{ href: 'https://heyorbit.in/event/a', ends: '' }, { href: '/event/b' }]);
   assert.deepEqual(saveBody(VALUE.promoted, rows, AT), { value: [{ href: '/event/a' }, { href: '/event/b' }], at: AT });
@@ -98,7 +103,7 @@ test('lists go as Galaxy sends them: picks keep their link and times, image stri
 });
 
 test('Save is off until something would change; a row keeps its id through moves', () => {
-  const read = DEFAULT_CONTENT.ads;
+  const read = ADS;
   const rows = rowsOf(read);
   assert.ok(!changed(VALUE.ads, rows, read));
   assert.ok(changed(VALUE.ads, [rows[1]!, rows[0]!], read)); // moved
@@ -113,13 +118,13 @@ test('Save is off until something would change; a row keeps its id through moves
 
 test('a read that started before a save is dropped; a save shows on the page', () => {
   const from = contentVersion();
-  putContent(admin(), from);
+  putContent(admin({ ads: ADS }), from);
   assert.equal(contentNow()?.content.ads.length, 2);
   const late = contentVersion();
   putList('ads', [], AT, 'Me');
   assert.deepEqual(contentNow()?.content.ads, []);
   assert.deepEqual(contentNow()?.saved.ads, { at: AT, by: 'Me' });
-  putContent(admin(), late); // started before the save
+  putContent(admin({ ads: ADS }), late); // started before the save
   assert.deepEqual(contentNow()?.content.ads, []);
   dropContent();
   assert.equal(contentNow(), null);
@@ -137,7 +142,7 @@ test('an empty required field is named by its row before the save', () => {
   assert.equal(PROBLEM.ads([{ title: ' ', colour: 'forest', places: ['home'] }]), 'Ad 1: add a title');
   assert.equal(PROBLEM.ads([{ title: 'T', kicker: 'K', line: '', colour: 'forest', places: ['home'] }]), 'Ad 1: add a line');
   assert.equal(PROBLEM.ads([{ title: 'T', image: 'i', colour: 'forest', places: [] }]), 'Ad 1: show it somewhere');
-  assert.equal(PROBLEM.ads(DEFAULT_CONTENT.ads), null);
+  assert.equal(PROBLEM.ads(ADS), null);
   assert.equal(PROBLEM.promoted([{ href: '/event/a' }, { href: '' }]), 'Event 2: add its link');
   assert.equal(PROBLEM.featured([{ kind: 'pick', href: '' }]), 'Slide 1: add its link');
   assert.equal(PROBLEM.featured([{ kind: 'image', label: 'x' }]), 'Slide 1: upload a 4:3 image');
@@ -159,7 +164,7 @@ test('what each editor sends is what the API takes', () => {
 
 test('the page: counts, live strips, and when each was saved in India', () => {
   const now = Date.parse('2026-11-30T12:00:00Z');
-  const lines = contentLines(admin({ promoted: [{ href: '/event/a' }] }), now);
+  const lines = contentLines(admin({ ads: ADS, promoted: [{ href: '/event/a' }] }), now);
   assert.deepEqual(
     lines.slice(0, 3).map((l) => [l.label, l.value, l.route]),
     [
@@ -168,7 +173,7 @@ test('the page: counts, live strips, and when each was saved in India', () => {
       ['Ad strips', '2 live', '/app-content/ads'],
     ],
   );
-  assert.equal(contentLines(admin(), Date.parse('2026-12-01T00:00:00+05:30'))[2]!.value, '1 live'); // the card offer ended
+  assert.equal(contentLines(admin({ ads: ADS }), Date.parse('2026-12-01T00:00:00+05:30'))[2]!.value, '1 live'); // the card offer ended
   assert.equal(savedLine(null), 'Never saved');
   assert.equal(savedLine({ at: '2026-12-01T19:00:00Z', by: 'Karthik M.' }), 'Saved 2 Dec by Karthik M.'); // 12:30 AM in India
   assert.equal(savedLine({ at: AT, by: null }), 'Saved 2 Dec');

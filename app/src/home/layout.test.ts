@@ -403,7 +403,7 @@ test('upcoming lasts until the end time when there is one', () => {
   assert.deepEqual(ids(p.all.length ? p.all : p.list.events), ['going']);
 });
 
-test('a mock venue host carries its own nearness', () => {
+test('a place to play carries its own nearness', () => {
   const venue = { ...host('v', 'Gachibowli', 1), tile: 'sports', near: true };
   const apiPlace = { area: 'Hyderabad', city: 'Telangana', nearAreas: [] };
   const p = planHome({ signedIn: false, follows: [], place: apiPlace }, [{ ...ev('a', 'h1', 'X', 16, 1), near: true }], [venue], NOW);

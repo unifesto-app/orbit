@@ -1,13 +1,11 @@
 // Booking a slot at a place to play (owner, 19 Nov 2026: "Booking screens"; Play doc), from its page's Book a slot.
 // Pick the kind of station, the day (today and the next 13), the start, how long, and for gaming how many or two on
 // one; then it's held for you for 10 minutes while you pay (Play 17). If the hold runs out you can ask to hear if that
-// time frees up, once (Play 18). The rules are in src/booking.ts. Days and free times follow the app's clock (the mock's
-// `now`); the hold counts down on the real one.
+// time frees up, once (Play 18). The rules are in src/booking.ts.
 // Since 19 Nov 2026 in the Tickets sheet's language (owner approved Take 5 of the detail pages mockup,
 // https://claude.ai/artifact/5dDmrmZ6soDjoe8kro1xAq): Slot and Pay as a capsule, the picks in outlined cards, the way
 // you pay on the dark bar's left, and Orbit saying what a hold means, that it ended, and what isn't on yet.
-// A real venue books on the API (LiveSlots below, X8). The mock's venues keep the mock: Pay says payments aren't on and
-// charges nothing, and free stations are a made-up pattern.
+// It books on the API (LiveSlots below, X8).
 // Since 23 Dec 2026 (APP29, owner-approved pattern 10, "Glass hold timer") a live hold shows as a slab: the venue's
 // picture with the countdown, a draining line and Let go on Orbit's glass (HoldSlab, below).
 import { formatPrice, type NewHold, type SlotHold } from '@orbit/contract';
@@ -16,12 +14,11 @@ import { type ComponentRef, type ReactNode, useEffect, useReducer, useRef, useSt
 import { AccessibilityInfo, Image, type ImageSourcePropType, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BookBar } from '../../bookBar';
-import { bookingDays, freeAt, HOLD_MS, holdLeft, MAX_HOURS, mmss, holdSaid, slotLine, slotPrice, slotWhat, slotWhen, startTimes, timeLabel } from '../../booking';
+import { HOLD_MS, MAX_HOURS, mmss, holdSaid, slotLine, slotPrice, slotWhat, slotWhen, timeLabel } from '../../booking';
 import { Fact, FactCard } from '../../fact';
 import { Glass } from '../../glass';
 import { markOf } from '../../hosts';
-import { perHour, startsLine, venues } from '../../kinds';
-import { hosts, now } from '../../mock';
+import { perHour, startsLine } from '../../kinds';
 import { checkoutCancelled, PAY_SAYS, payLabel, paymentsApi, payReady, prefillOf, RAZORPAY_KEY } from '../../pay';
 import { PayMark } from '../../payChoices';
 import { Chip, Stepper, Steps } from '../../pickers';
@@ -33,200 +30,14 @@ import { confirmed, holdLapsed, holdMsLeft, holdSheet, NO_HOLD, PAYS, payForHold
 import { useLoad } from '../../load';
 import { around, color, figures, font, radius, space } from '../../theme';
 
-
-const NOT_PAYING = 'Orbit isn’t taking payments yet, so nothing was charged.';
 const NOT_YET = 'Paying in the app is coming soon, so it can’t be held yet. Free slots book now.';
 
-// A real venue (a host's uuid, the "UUID = real, else mock" rule since #43) books on the API; a mock one's id draws the
-// mock's sheet below, as it was.
 export default function SlotSheet() {
   const { venue: id, name } = useLocalSearchParams<{ venue: string; name?: string }>();
-  return real(id) ? <LiveSlots id={id} name={name} /> : <MockSlots id={id} />;
+  return real(id) ? <LiveSlots id={id} name={name} /> : <NotFound what="place to play" />;
 }
 
-function MockSlots({ id }: { id: string }) {
-  const v = venues[id];
-  const host = hosts.find((h) => h.id === id);
-  const [si, setSi] = useState(0);
-  const [day, setDay] = useState(0);
-  const [hours, setHours] = useState(1);
-  const [start, setStart] = useState<number | null>(null);
-  const [count, setCount] = useState(1);
-  const [coop, setCoop] = useState(false);
-  const [heldAt, setHeldAt] = useState<number | null>(null);
-  const [clock, setClock] = useState(() => Date.now());
-  const [asked, setAsked] = useState(false);
-  const [said, setSaid] = useState(false); // Pay tapped: Orbit says payments aren't on yet
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const pay = usePayWith(); // the way you usually pay, changed from Pay with (src/app/pay.tsx)
-  const [bar, setBar] = useState(140);
-  // While held, the countdown ticks every second, and stops itself once the hold has run out.
-  useEffect(() => {
-    if (heldAt === null) return;
-    const t = setInterval(() => {
-      const at = Date.now();
-      setClock(at);
-      if (at - heldAt >= HOLD_MS) clearInterval(t);
-    }, 1000);
-    return () => clearInterval(t);
-  }, [heldAt]);
-  if (!v || !host) return <NotFound what="place to play" />;
-  const days = bookingDays(now); // the app's clock, read each time, so the days move with it
-
-  const s = v.stations[si]!;
-  const whole = v.kind !== 'gaming'; // a pitch or court is booked whole, for the group
-  const need = whole || coop ? 1 : count; // stations a time needs free
-  const times = startTimes(v, days[day]!.start, now, hours);
-  const chosen = start !== null && times.includes(start) && freeAt(s, start, hours) >= need ? start : null;
-  const free = chosen !== null ? freeAt(s, chosen, hours) : s.count;
-  const price = chosen !== null ? slotPrice(s, chosen, hours, need, coop) : 0;
-  const shown = chosen !== null ? <>{slotWhat(v, s, need)}, <Text style={styles.num}>{slotWhen(chosen, hours)}</Text></> : undefined; // slotLine, its when in figures
-  const left = heldAt === null ? 0 : holdLeft(heldAt, clock);
-  const lapsed = heldAt !== null && left === 0;
-  const unitHours = <><Text style={styles.num}>{hours}</Text> {hours === 1 ? 'hour' : 'hours'}</>;
-
-  const pick = (fn: () => void) => {
-    fn();
-    setHeldAt(null);
-    setSaid(false);
-  };
-  const hold = () => {
-    setHeldAt(Date.now());
-    setClock(Date.now());
-    setAsked(false);
-    setSaid(false);
-  };
-  const steps = [
-    { key: 'pick' as const, label: 'Slot', ready: true },
-    { key: 'pay' as const, label: 'Pay', ready: heldAt !== null && !lapsed },
-  ];
-
-  return (
-    <Sheet title={heldAt === null ? 'Book a slot' : lapsed ? 'Hold ended' : 'Held for you'} note={host.name} full>
-      <ScrollView ref={scroll} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.list, { paddingBottom: bar }]}>
-        {/* Tap Slot while a time is held to pick again (the hold lets go). */}
-        <Steps steps={steps} at={heldAt === null ? 'pick' : 'pay'} onPick={(k) => k === 'pick' && pick(() => undefined)} />
-        {heldAt === null ? (
-          <>
-            <FactCard flush>
-              <View style={styles.group}>
-                <Text style={styles.label}>What</Text>
-                <View style={styles.wrap}>
-                  {v.stations.map((x, i) => (
-                    <Chip key={x.name} label={x.name} tail={perHour(x.pricePaise)} tailNum picked={i === si} onPress={() => pick(() => { setSi(i); setCoop(false); setCount(1); })} />
-                  ))}
-                </View>
-              </View>
-            </FactCard>
-
-            <FactCard flush>
-              <View style={styles.group}>
-                <Text style={styles.label}>Day</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-                  {days.map((d, i) => (
-                    <Chip key={d.start} label={d.label} num={i > 1} picked={i === day} onPress={() => pick(() => setDay(i))} />
-                  ))}
-                </ScrollView>
-              </View>
-              <View style={styles.group}>
-                <Text style={styles.label}>Start</Text>
-                {times.length > 0 && (
-                  <View style={styles.wrap}>
-                    {times.map((t) => (
-                      <Chip key={t} label={timeLabel(t)} num picked={t === chosen} disabled={freeAt(s, t, hours) < need} onPress={() => pick(() => setStart(t))} />
-                    ))}
-                  </View>
-                )}
-                <Text style={styles.note}>{startsLine(v)}</Text>
-              </View>
-            </FactCard>
-            {times.length === 0 && <SheetSays text="Nothing’s left that day. Try another." />}
-
-            <FactCard flush>
-              <View style={styles.line}>
-                <Text style={[styles.grow, styles.value]}>For {unitHours}</Text>
-                <Stepper value={hours} min={1} max={MAX_HOURS} label="Hours" onChange={(n) => pick(() => setHours(n))} />
-              </View>
-              {!whole && (
-                <>
-                  <View style={styles.line}>
-                    <Text style={[styles.grow, styles.value]}>
-                      {coop ? <><Text style={styles.num}>1</Text> {s.unit[0]}, two playing</> : <><Text style={styles.num}>{count}</Text> {count === 1 ? s.unit[0] : s.unit[1]}</>}
-                    </Text>
-                    {!coop && <Stepper value={count} min={1} max={Math.max(Math.min(free, s.count), 1)} label={s.unit[1]} onChange={(n) => pick(() => setCount(n))} />}
-                  </View>
-                  {s.coopPaise && (
-                    <View style={styles.wrap}>
-                      <Chip label="Two on one" tail={perHour(s.coopPaise)} tailNum picked={coop} onPress={() => pick(() => setCoop(!coop))} />
-                    </View>
-                  )}
-                </>
-              )}
-            </FactCard>
-          </>
-        ) : lapsed ? (
-          <>
-            <FactCard flush>
-              <Fact label="Was held for you" value={shown ?? ''} note={<Text style={styles.num}>{formatPrice(price)}</Text>} />
-            </FactCard>
-            {/* Ask once to hear if it frees up (Play 18); the tap is the yes to the phone's push prompt (src/push.tsx). */}
-            <SheetSays
-              text="Your hold ended, so someone else can book this time now."
-              then={asked ? { mine: 'Hear if it frees up', reply: 'I’ll tell you once if it frees up.' } : undefined}
-              answers={
-                asked
-                  ? []
-                  : [
-                      {
-                        label: 'Hear if it frees up',
-                        onPress: () => {
-                          setAsked(true);
-                          void answerPush(true); // the tap says it already: the phone's push prompt, if never asked (src/push.tsx)
-                        },
-                      },
-                    ]
-              }
-            />
-          </>
-        ) : (
-          <>
-            <HoldSlab left={left} word="pay" shown={shown} line={chosen !== null ? slotLine(v, s, chosen, hours, need) : ''} picture={host.banner?.source} tint={host.bg} onLetGo={() => pick(() => undefined)} />
-            <SheetSays text="It’s yours if you pay before the time’s up. You can cancel up to 2 hours before the start." />
-            {said && <SheetSays text={NOT_PAYING} />}
-          </>
-        )}
-      </ScrollView>
-      <BookBar
-        // Before a start is picked, the station's cheapest hour (its off-peak where it has one), as the venue page's from.
-        price={chosen !== null ? formatPrice(price) : perHour(Math.min(s.pricePaise, s.offPeak?.pricePaise ?? Infinity))}
-        from={chosen === null}
-        note={shown ?? 'Pick a start time'}
-        action={heldAt === null ? 'Hold for 10 minutes' : lapsed ? 'Pick again' : 'Pay'}
-        onAction={
-          heldAt === null
-            ? chosen === null
-              ? undefined
-              : hold
-            : lapsed
-              ? () => setHeldAt(null)
-              : payReady(pay)
-                ? () => {
-                    setSaid(true);
-                    AccessibilityInfo.announceForAccessibility(NOT_PAYING); // focus stays on the bar
-                    requestAnimationFrame(() => scroll.current?.scrollToEnd());
-                  }
-                : () => router.push('/pay')
-        }
-        // Held, the way you pay on the bar's left, as on the Tickets sheet; a tap opens How to pay.
-        pay={heldAt !== null && !lapsed ? { mark: <PayMark pay={pay} />, label: payLabel(pay), onPress: () => router.push('/pay') } : undefined}
-        onHeight={setBar}
-      />
-    </Sheet>
-  );
-}
-
-// Booking a real venue's slot (X8, on X7's API through src/slots.ts), in the mock's look. The days and each station's
-// free starts are the API's; a hold is the server's, counted down for its 10 minutes from when it came back. A ₹0 slot
+// Booking a venue's slot (X8, on X7's API through src/slots.ts). The days and each station's free starts are the API's; a hold is the server's, counted down for its 10 minutes from when it came back. A ₹0 slot
 // is confirmed with a tap and shows its code; a priced one shows its price and can't be held until payments land
 // (PAYS and payForHold, src/slots.ts: the one seam). A full time can still be tried (the API lets the player's own other
 // hold here go first) or asked to hear if it frees up, as can a hold that ran out. Leaving the sheet lets a live hold go.

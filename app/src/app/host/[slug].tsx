@@ -8,38 +8,33 @@
 // https://claude.ai/artifact/5dDmrmZ6soDjoe8kro1xAq): the back and menu circles and the Book a slot pill on the tab
 // bar's dark glass with nothing behind the bar, a left-aligned head (the logo seated at the left), Home's rows
 // without their host line, Orbit's bubble when nothing's coming up, sections 40 apart.
-// Every host reads the API first: only a 404 on a mock host's id (a place to play, or one the mock's tickets and history
-// link to) draws the mock page, so a real host can never be taken for a mock one. It reads GET /public/hosts/:slug, with "Part of [college]" and its
-// clubs, and its events from GET /public/hosts/:slug/events (upcoming, then the latest past), in the same rows.
-// ponytail: real logos and banners wait for uploads, so a real host draws as its monogram over its colour's glow.
-// ponytail: the mock page goes with the mock (places to play: slots, P17).
-import { formatPrice, type PublicHost } from '@orbit/contract';
+// It reads GET /public/hosts/:slug, with "Part of [college]" and its clubs, and its events from GET
+// /public/hosts/:slug/events (upcoming, then the latest past), in the same rows.
+// ponytail: real logos and banners wait for uploads, so a host draws as its monogram over its colour's glow.
+import type { PublicHost } from '@orbit/contract';
 import { router, useLocalSearchParams } from 'expo-router';
 import { type ComponentProps, type ReactNode, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookBar } from '../../bookBar';
-import { followersLine, hostEvents } from '../../detail';
+import { followersLine } from '../../detail';
 import { Columns } from '../../columns';
-import { Fact, FactCard } from '../../fact';
 import { DARK_TINT, Glass } from '../../glass';
 import { eventsApi, type Host, toEvent, toHost } from '../../events';
 import { hostsApi, kindLabel, markOf } from '../../hosts';
 import { Icon } from '../../icons';
-import { countLine, fromPricePaise, perHour, startsLine, type Venue, venues } from '../../kinds';
+import { perHour } from '../../kinds';
 import { useLoad } from '../../load';
 import { timeLabel } from '../../booking';
 import { slotsApi, venueBar } from '../../slots';
-import { past as history } from '../../account/data';
-import { events, hosts, now } from '../../mock';
 import { Band, PAGE_TOP, PagePoster } from '../../page';
 import { showNote } from '../../note';
 import { offerPush, PushAsk } from '../../push';
 import { BackBar, Block, copyLink, EventRow, Failed, Figures, Glow, type MenuAction, MenuButton, Monogram, NotFound, reportIt, SECTION, shareLink, SheetSays, Tag, TOP, Verified, Waiting } from '../../rows';
-import { api, followedHere, needsAccount, setFollowing, setHostOff, useFollowing, useHostOff, useMe, useSignedIn } from '../../session';
+import { api, followedHere, needsAccount, setHostOff, useHostOff, useMe, useSignedIn } from '../../session';
 import { useLayout } from '../../useLayout';
-import { around, color, figures, font, radius, rim, space } from '../../theme';
+import { around, color, font, radius, rim, space } from '../../theme';
 
 const LOGO = 80;
 
@@ -48,7 +43,7 @@ export default function HostPage() {
   return <LiveHost slug={slug} />;
 }
 
-// The page both draw: the banner or the glow, the head with Follow, About, then its sections.
+// The page: the banner or the glow, the head with Follow, About, then its sections.
 function HostView({
   id,
   name,
@@ -172,102 +167,13 @@ function HostView({
 }
 
 // Its events, soonest first, or the past ones, latest first: rows of words without their host line, a hairline between
-// them on the phone, two across a portrait tablet and three across a landscape one. Cards go two across.
-function Rows({ cards = false, children }: { cards?: boolean; children: ReactNode }) {
+// them on the phone, two across a portrait tablet and three across a landscape one.
+function Rows({ children }: { children: ReactNode }) {
   const { layout, width, margin } = useLayout();
   return (
-    <Columns width={width - 2 * margin} across={layout === 'phone' ? 1 : cards || layout === 'portrait' ? 2 : 3} row={layout === 'phone' && !cards ? 20 : space.big} ruled={!cards}>
+    <Columns width={width - 2 * margin} across={{ phone: 1, portrait: 2, landscape: 3 }[layout]} row={layout === 'phone' ? 20 : space.big} ruled>
       {children}
     </Columns>
-  );
-}
-
-function MockHost({ host }: { host: Host }) {
-  const following = useFollowing(host.id); // signed out, nobody is followed (src/session.ts)
-  const signedIn = useSignedIn();
-  const { upcoming, past } = hostEvents(host.id, events, now);
-  const went = (id: string) => signedIn && history.some((h) => h.eventId === id && h.status === 'Went');
-  // A place to play (Play: a Venue host with stations) adds what you can book, its hours, and the Book a slot bar.
-  const venue = venues[host.id];
-
-  return (
-    <HostView
-      id={host.id}
-      name={host.name}
-      mark={host}
-      verified={host.verified}
-      where={[host.kind, host.area].filter(Boolean).join(' · ')}
-      followers={followersLine(host.followers)}
-      banner={host.banner}
-      following={following}
-      // Signed out, it asks to sign in first, then follows.
-      onFollow={() =>
-        needsAccount(() => {
-          setFollowing(host.id, !following);
-          if (!following) void offerPush(`follow:${host.id}`); // a first follow may ask for push (src/push.tsx)
-        })
-      }
-      about={host.bio}
-      book={venue && { price: perHour(fromPricePaise(venue)), onAction: () => needsAccount(() => router.push(`/slot/${host.id}`)) }}
-      // A mock host has no Report: the API doesn't know it (X15).
-      menu={[
-        { label: 'Share', icon: 'share', onPress: () => shareLink(`${host.name} on Orbit`, `/host/${host.slug}`) },
-        { label: 'Copy link', icon: 'link', onPress: () => void copyLink(`/host/${host.slug}`) },
-      ]}>
-      {venue && <VenueFacts venue={venue} />}
-      {/* Every upcoming event; an empty list says so, in Orbit's bubble (Discover doc). */}
-      <Block title="Coming up">
-        {upcoming.length > 0 ? (
-          <Rows>
-            {upcoming.map((e) => (
-              <EventRow key={e.id} event={e} host={host} found bare kicker={false} />
-            ))}
-          </Rows>
-        ) : (
-          <NothingYet name={host.name} following={following} />
-        )}
-      </Block>
-      {past.length > 0 && (
-        <Block title="Past events">
-          <Rows>
-            {past.map((e) => (
-              <EventRow key={e.id} event={e} host={host} found bare kicker={false} past went={went(e.id)} />
-            ))}
-          </Rows>
-        </Block>
-      )}
-    </HostView>
-  );
-}
-
-// What a place to play has (Play 7, 8, 19): each kind of station in its own card, how many, the hour's price, its one
-// off-peak window, a co-op price and the games where there are any; then how a booking starts, the hours and the address.
-// A card, so text only.
-function VenueFacts({ venue }: { venue: Venue }) {
-  return (
-    <>
-      <Block title="Book by the hour">
-        <Rows cards>
-          {venue.stations.map((s) => (
-            <FactCard key={s.name} flush>
-              <Fact label={<Text style={styles.num}>{countLine(s)}</Text>} value={s.name} note={s.note} />
-              <Fact label="An hour" value={formatPrice(s.pricePaise)} note={s.offPeak && `${formatPrice(s.offPeak.pricePaise)} ${s.offPeak.when}`} />
-              {s.coopPaise && <Fact label="Two playing" value={`${formatPrice(s.coopPaise)} an hour`} />}
-              {s.games && <Fact label="Games" value={s.games} />}
-            </FactCard>
-          ))}
-        </Rows>
-        <Text style={[styles.prose, styles.rule]}><Figures text={startsLine(venue)} /></Text>
-      </Block>
-      <Block title="Hours and place">
-        <Rows cards>
-          <FactCard flush>
-            <Fact label="Open" value={venue.hours} />
-            <Fact label="Where" value={venue.address} />
-          </FactCard>
-        </Rows>
-      </Block>
-    </>
   );
 }
 
@@ -281,15 +187,12 @@ function LiveHost({ slug }: { slug: string }) {
   const list = useLoad(`events|${slug}`, () => eventsApi(api).hostEvents(slug));
   // Your tap, shown until the next answer replaces the one it was made on.
   const [mine, setMine] = useState<{ of: PublicHost; on: boolean } | null>(null);
-  // A real place to play (a Venue host) gets the Book a slot bar from today's free slots (X8): the cheapest hour and the
+  // A place to play (a Venue host) gets the Book a slot bar from today's free slots (X8): the cheapest hour and the
   // next start with room. A venue not set up or not live answers 404: no bar.
   const venueId = page.data?.kind === 'venue' ? page.data.id : null;
   const slots = useLoad(venueId && `slots|${venueId}`, () => slotsApi(api).publicSlots(venueId!));
   if (page.loading) return <Waiting />;
-  if (page.status === 404) {
-    const mock = hosts.find((h) => h.id === slug);
-    return mock ? <MockHost host={mock} /> : <NotFound what="host" />;
-  }
+  if (page.status === 404) return <NotFound what="host" />;
   if (!page.data) {
     return (
       <View style={styles.screen}>
@@ -402,7 +305,6 @@ const styles = StyleSheet.create({
   name: { flexShrink: 1, fontFamily: font.headline, fontSize: 26, lineHeight: 32, color: color.text },
   nameWide: { fontSize: 30, lineHeight: 36 },
   meta: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
-  num: { ...figures }, // a station's count, words and all
   badges: { marginTop: space.small, flexDirection: 'row', alignItems: 'center', gap: space.small },
   // View ticket's size (owner: fully round, "even follow and following").
   follow: { minHeight: 44, paddingHorizontal: 18, borderCurve: 'continuous', borderRadius: 22, justifyContent: 'center' },
@@ -412,7 +314,6 @@ const styles = StyleSheet.create({
   newEvents: { width: 44, height: 44, borderCurve: 'continuous', borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   prose: { fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.secondary },
   proseWide: { maxWidth: 640, fontSize: 16, lineHeight: 24 },
-  rule: { marginTop: space.small, fontSize: 13, lineHeight: 18 },
 });
 
 // Nothing coming up, said by Orbit in its bubble as Home's and Search's empty states are, with what Follow does.

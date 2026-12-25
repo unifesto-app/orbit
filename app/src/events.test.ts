@@ -123,7 +123,6 @@ test('the page fields come with a full event', () => {
   assert.deepEqual(e.agenda, [{ time: '7:30 PM', item: 'Doors' }]); // a one-day event: the time alone
   assert.deepEqual(e.faq, [{ q: 'Food?', a: 'Snacks.' }]);
   assert.deepEqual(e.terms, ['No outside food.']);
-  assert.deepEqual(e.people, []);
   assert.equal(toEvent(card()).agenda, undefined); // a card carries none
 });
 

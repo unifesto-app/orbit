@@ -12,7 +12,6 @@ import { Chips, Pill } from '../../account/kit';
 import { cardOf } from '../../account/seen';
 import { toEvent } from '../../events';
 import { Icon } from '../../icons';
-import { events as mockEvents } from '../../mock';
 import { CloseButton, FILL, GlassFill, goBack, NotFound, offerFollow, Poster } from '../../rows';
 import { lovedNow, loveTagsNow, setLoved, useLoved, useTickets } from '../../session';
 import { color, font, space } from '../../theme';
@@ -24,9 +23,9 @@ export default function Loved() {
   const insets = useSafeAreaInsets();
   const mine = useTickets().data;
   // From a page read, else its ticket's own copy (Home's thanks and History), which stays under upcoming until the
-  // tickets are read again after it ends; a mock event's from the mock.
+  // tickets are read again after it ends.
   const card = cardOf(event) ?? [...(mine?.past ?? []), ...(mine?.upcoming ?? [])].find((t) => t.event.id === event)?.event;
-  const e = card ? toEvent(card) : mockEvents.find((x) => x.id === event);
+  const e = card && toEvent(card);
   const still = useLoved(event);
   // As it opened: a link to an event you haven't loved says nothing about it.
   const [loved] = useState(() => lovedNow().includes(event));

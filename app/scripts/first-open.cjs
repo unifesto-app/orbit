@@ -2,10 +2,11 @@
 // in the app.
 // - star, heart, spark, pearl: the four lit symbols, the board's own shapes and light.
 // - mic, jam: the two posters. Their words are Resolution, which never ships as an app font, so here they are only shapes.
-// - home.png: Home itself, for the phone in the middle. To remake it, run Home on react-native-web with src/mock.ts's
-//   sample data and screenshot it at 390 x 844 at 3x (1170 x 2532, no status bar), with the first slide's "Promoted"
-//   hidden (it lands on the sample poster's own words), then pass that file.
-// Run: node app/scripts/first-open.cjs [home-screenshot.png] (from the repo root). Writes app/assets/welcome/.
+// - search.png: Search itself, for the phone in the middle, as it is before any event: it names no event or host, so it
+//   never shows a made-up one. To remake it, run Search on react-native-web with an empty API and screenshot it at
+//   390 x 844 at 3x (1170 x 2532), with 47 of safe area at the top no status bar and the
+//   "Coming up" heading hidden (it lands under the tab bar), then pass that file.
+// Run: node app/scripts/first-open.cjs [search-screenshot.png] (from the repo root). Writes app/assets/welcome/.
 /* global __dirname, Buffer */
 const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require('fs');
 const { tmpdir } = require('os');
@@ -55,6 +56,6 @@ const POSTERS = {
       word,
     );
   }
-  if (process.argv[2]) await sharp(process.argv[2]).resize(504).removeAlpha().png({ palette: true, quality: 95, effort: 10, compressionLevel: 9 }).toFile(path.join(OUT, 'home.png'));
+  if (process.argv[2]) await sharp(process.argv[2]).resize(504).removeAlpha().png({ palette: true, quality: 95, effort: 10, compressionLevel: 9 }).toFile(path.join(OUT, 'search.png'));
   rmSync(tmp, { recursive: true });
 })();

@@ -255,8 +255,7 @@ test("11 featured takes picks and image slides, and refuses bad ones", async () 
 test("12 promoted takes events only, once each; fresh reads are the defaults", async () => {
   await clear();
   const fresh = (await t.call("GET", "/public/app-content")).body;
-  assert.deepEqual(fresh.promoted, DEFAULT_CONTENT.promoted);
-  assert.deepEqual(fresh.featured, []);
+  assert.deepEqual([fresh.ads, fresh.promoted, fresh.featured], [[], [], []]);
   const s = await staff();
   const host = await s("PUT", "/galaxy/app-content/promoted", { value: [{ href: "/host/x" }], at: null });
   assert.equal(host.status, 400);

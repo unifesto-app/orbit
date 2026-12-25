@@ -61,10 +61,9 @@ export function planHome<E extends PlanEvent, H extends PlanHost>(
   featured: readonly Featured[] = [],
 ) {
   // Compared as times, not strings, so mixed UTC offsets still sort right.
-  // Upcoming until it ends (the API's end time); a mock event, with none, until it starts.
+  // Upcoming until it ends (the API's end time, or its start with none).
   const upcoming = events.filter((e) => (e.endsAt ? Date.parse(e.endsAt) > now : Date.parse(e.startsAt) >= now)).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
-  // The API says which events are near (`near`); mock events and hosts still use the area list.
-  // ponytail: the area list goes with the mock.
+  // The API says which events are near (`near`); without its word, the place's area list.
   const areaNear = (area: string) => viewer.place?.nearAreas.includes(area) ?? false;
   const isNear = (e: PlanEvent) => e.near ?? areaNear(e.area);
   // A host is near with at least one near event.
@@ -168,7 +167,7 @@ function pickSlides<E extends PlanEvent, H extends PlanHost>(
   const picked = featured.flatMap((f): Slide<E, H>[] => {
     if (f.kind === 'image') return [{ kind: 'custom', custom: f }];
     const [, page, id] = (f.href ?? '').split('/');
-    // A pick's link carries the slug (the mock's is its id).
+    // A pick's link carries the slug (`id` only when it has none).
     const event = page === 'event' ? upcoming.find((e) => (e.slug ?? e.id) === id && e.wide) : undefined;
     const host = page === 'host' ? hosts.find((h) => (h.slug ?? h.id) === id && h.banner) : undefined;
     return event ? [{ kind: 'event', event }] : host ? [{ kind: 'host', host }] : [];

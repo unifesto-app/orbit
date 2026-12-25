@@ -1,10 +1,9 @@
 // Events and hosts as the screens draw them, and the public reads that fill them (Orbit API /public, Discover flow;
-// slice 1, 25 Nov 2026). The types moved here from src/mock.ts so the mock can go without touching a screen. Pure, so
-// events.test.ts runs it on Node; screens pass it `api` from session.ts.
+// slice 1, 25 Nov 2026). Pure, so events.test.ts runs it on Node; screens pass it `api` from session.ts.
 import type { CategorySlug, EventCard, EventDetails, EventPerson, HostCard, KindCounts, PlaceCard, PublicEvent, PublicFestItem, PublicPerson, WhenChip } from '@orbit/contract';
 import type { ImageSourcePropType } from 'react-native';
 
-import type { Credit, Tier } from './detail';
+import type { Tier } from './detail';
 import { remember } from './account/seen.ts';
 import { kindLabel, markOf } from './hosts.ts';
 import type { makeApi, Result } from './api.ts';
@@ -15,7 +14,7 @@ import type { StatusEvent } from './status';
 
 export type Wide = { source: ImageSourcePropType; edge: string };
 export type Host = PlanHost & {
-  slug: string; // the link: /host/<slug> (the mock's is its id)
+  slug: string; // the link: /host/<slug>
   name: string;
   initials: string;
   bg: string;
@@ -31,7 +30,7 @@ export type Host = PlanHost & {
 // Seats, sale dates, a waitlist or a cancellation give the event its status (src/status.ts).
 export type Event = PlanEvent &
   Omit<StatusEvent, 'startsAt' | 'announced' | 'pricePaise' | 'tiers'> & {
-  slug: string; // the link: /event/<slug> (the mock's is its id)
+  slug: string; // the link: /event/<slug>
   title: string;
   category: CategorySlug; // one per event (Discover decision 12)
   when: string; // pre-formatted in India time until real timestamps reach the UI
@@ -44,17 +43,16 @@ export type Event = PlanEvent &
   tone: string;
   venue: { name: string; address: string };
   about: string;
-  people?: Credit[]; // speakers, guests and the rest, in the order the host lists them
   tiers?: Tier[]; // ticket types, when there's more than one; pricePaise is then the card's price
   agenda?: { time: string; item: string }[]; // the event's slots, in order, shown when When is tapped
   faq?: { q: string; a: string }[];
   terms?: string[]; // the host's own terms for this event, shown above the usual ones (defaultTerms)
-  vibes?: string[]; // "What it's like" tags after the category (the API's, orbit-pm X13; the old mock's in mock.ts)
-  interested?: number; // how many tapped I'm interested, as the page was read (a real event's only)
-  lineup?: EventPerson[]; // a real event's people, in order, each with the role staff typed (orbit-pm X14)
-  festItems?: PublicFestItem[]; // a real fest's insides, in order (X14); a mock fest's are in src/kinds.ts
-  // A real event's kind details (its category's keys), age, hackathon team count and acts, from its full read only; a
-  // mock event's are in src/kinds.ts. `inRoom` comes on cards too.
+  vibes?: string[]; // "What it's like" tags after the category (orbit-pm X13)
+  interested?: number; // how many tapped I'm interested, as the page was read
+  lineup?: EventPerson[]; // its people, in order, each with the role staff typed (orbit-pm X14)
+  festItems?: PublicFestItem[]; // a fest's insides, in order (X14)
+  // Its kind's details (its category's keys), age, hackathon team count and acts, from its full read only. `inRoom` comes
+  // on cards too.
   details?: EventDetails;
   minAge?: 18 | 21 | null;
   teams?: number | null;
@@ -142,7 +140,6 @@ export function toEvent(c: EventCard | PublicEvent, near?: boolean): Event {
     ...(waitlist && { waitlist, left: 0 }),
     ...(salesOpen && { salesOpen }),
     ...(salesClose && { salesClose }),
-    // Not `seats`: that's places one ticket takes (a team ticket), which the API has no field for yet.
     ...(t.length > 1 && { tiers: t.map((x) => ({ name: x.name, pricePaise: x.pricePaise, soldOut: waitlist || (x.left !== null && x.left <= 0) })) }),
     poster: { source: { uri: c.poster ?? '' }, ratio: '3:4' },
     ...(c.wide && { wide: { source: { uri: c.wide }, edge: c.wideEdge ?? c.tone ?? markOf(c.host).bg } }),
@@ -153,7 +150,6 @@ export function toEvent(c: EventCard | PublicEvent, near?: boolean): Event {
     ...(full.terms?.length && { terms: full.terms }),
     ...(full.vibes?.length && { vibes: full.vibes }),
     ...(full.interested !== undefined && { interested: full.interested }),
-    people: [], // the mock's credits; a real event's people are `lineup`
     ...(full.people?.length && { lineup: full.people }),
     ...(full.festItems?.length && { festItems: full.festItems }),
     ...(full.details && { details: full.details, minAge: full.minAge ?? null, teams: full.teams ?? null }),

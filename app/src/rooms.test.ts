@@ -93,11 +93,10 @@ test('cardOf: the limits themselves pass; one over fails', () => {
   assert.ok('card' in cardOf('hi', [row('Phone'), { label: ' ', value: ' ' }, row('Email'), row('x')])); // the blank row drops
 });
 
-test('hasRoom: the API decides for real events, the mock only when the API says nothing', () => {
-  assert.equal(hasRoom({ id: 'any', inRoom: true }), true);
-  assert.equal(hasRoom({ id: 'design-critique-night', inRoom: false }), false);
-  assert.equal(hasRoom({ id: 'design-critique-night' }), true);
-  assert.equal(hasRoom({ id: 'not-a-meetup' }), false);
+test('hasRoom: the API decides; no room when it says nothing', () => {
+  assert.equal(hasRoom({ inRoom: true }), true);
+  assert.equal(hasRoom({ inRoom: false }), false);
+  assert.equal(hasRoom({}), false);
 });
 
 test('isNumber: a phone number is, an email, a handle or a link is not', () => {
