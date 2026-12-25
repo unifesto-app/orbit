@@ -7,7 +7,8 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Note, Page, Pill, SignInNote } from '../../account/kit';
+import { Note, Pill, Rows, SignInNote } from '../../account/kit';
+import { AccountPage } from '../../account/page';
 import { useFollows } from '../../account/profile';
 import { hostsApi, markOf } from '../../hosts';
 import { Monogram, Verified } from '../../rows';
@@ -45,7 +46,7 @@ export default function Following() {
     },
   }));
   return (
-    <Page title="Following">
+    <AccountPage at="/account/following" title="Following">
       {!viewer.signedIn && <SignInNote>Sign in to see the hosts you follow.</SignInNote>}
       {viewer.signedIn && !real.loading && !real.error && lines.length === 0 && <Note>Not following any hosts yet.</Note>}
       {real.error && (
@@ -56,11 +57,11 @@ export default function Following() {
           </View>
         </View>
       )}
-      <View style={styles.list}>
+      <Rows indent={LOGO + LOGO_GAP}>
         {lines.map((h) => (
           <View key={h.id} style={styles.row}>
             <Pressable onPress={() => router.push(h.to)} accessibilityRole="button" style={({ pressed }) => [styles.link, pressed && styles.pressed]}>
-              <Monogram mark={h.mark} size={48} />
+              <Monogram mark={h.mark} size={LOGO} />
               <View style={styles.grow}>
                 {/* The owner's tick beside a verified host's name, as on the event page's Hosted by. */}
                 <View style={styles.nameRow}>
@@ -77,17 +78,18 @@ export default function Following() {
             <Pill label={h.following ? 'Following' : 'Follow'} muted={h.following} size="small" onPress={h.toggle} />
           </View>
         ))}
-      </View>
-    </Page>
+      </Rows>
+    </AccountPage>
   );
 }
 
+const LOGO = 44;
+const LOGO_GAP = 14; // from the logo to the name
 const styles = StyleSheet.create({
-  list: { marginTop: space.big, marginHorizontal: 20, gap: 16 },
   failed: { gap: space.small },
   retry: { marginHorizontal: 20, flexDirection: 'row' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  link: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  row: { paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  link: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: LOGO_GAP },
   grow: { flex: 1, minWidth: 0 },
   pressed: { opacity: 0.7 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },

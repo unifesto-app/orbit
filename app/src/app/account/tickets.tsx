@@ -4,7 +4,9 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
-import { Note, Page, SignInNote } from '../../account/kit';
+import { Empty, GhostTicket } from '../../account/empty';
+import { SignInNote } from '../../account/kit';
+import { AccountPage } from '../../account/page';
 import { toEvent, toHost } from '../../events';
 import { EventRow, Failed, Waiting } from '../../rows';
 import { loadTickets, useTickets, useSignedIn, useTicketsOnFocus } from '../../session';
@@ -16,7 +18,7 @@ export default function Tickets() {
   useTicketsOnFocus();
   const list = mine.data?.upcoming ?? [];
   return (
-    <Page title="Tickets">
+    <AccountPage at="/account/tickets" title="Tickets">
       {!signedIn ? (
         <SignInNote>Sign in to see your tickets.</SignInNote>
       ) : !mine.data ? (
@@ -28,8 +30,8 @@ export default function Tickets() {
           ))}
         </View>
       ) : (
-        <Note>No upcoming tickets.</Note>
+        <Empty art={<GhostTicket />} title="No tickets yet" aside="see you soon" />
       )}
-    </Page>
+    </AccountPage>
   );
 }

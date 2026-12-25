@@ -12,7 +12,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 
-import { Group, Note, Page, Pill, Row } from '../../account/kit';
+import { Note, Pill, Row, Rows } from '../../account/kit';
+import { AccountPage } from '../../account/page';
 import { canRemove, day, maskEmail, maskPhone, type Way } from '../../account/rules';
 import type { Result } from '../../api';
 import { useLoad } from '../../load';
@@ -58,7 +59,7 @@ export default function Security() {
 
   if (!sec)
     return (
-      <Page title="Sign-in and security">
+      <AccountPage at="/account/security" title="Sign-in and security">
         {error && (
           <View style={styles.failed}>
             <Note>{error.message}</Note>
@@ -67,7 +68,7 @@ export default function Security() {
             </View>
           </View>
         )}
-      </Page>
+      </AccountPage>
     );
 
   const ways: Way[] = [
@@ -114,14 +115,14 @@ export default function Security() {
   const here = passkeysHere();
 
   return (
-    <Page title="Sign-in and security">
-      <Group title="Ways in">
+    <AccountPage at="/account/security" title="Sign-in and security">
+      <Rows title="Ways in">
         {shown.map((w) => (
           <Row key={w} label={NAMES[w]} note={detail(w)} right={action(w)} />
         ))}
-      </Group>
+      </Rows>
 
-      <Group title="Passkeys">
+      <Rows title="Passkeys">
         {sec.passkeys.map((p) => (
           <Row
             key={p.id}
@@ -142,14 +143,14 @@ export default function Security() {
           />
         ))}
         {sec.passkeys.length === 0 && <Row label="No passkeys" />}
-      </Group>
+      </Rows>
       {here !== 'no' && (
         <View style={styles.add}>
           <Pill label="Add a passkey" size="small" onPress={() => fresh(addPasskey)} />
         </View>
       )}
 
-      <Group title="Devices">
+      <Rows title="Devices">
         {sec.devices.map((d) => (
           <Row
             key={d.id}
@@ -166,7 +167,7 @@ export default function Security() {
             }
           />
         ))}
-      </Group>
+      </Rows>
       <View style={styles.add}>
         <Pill label="Sign in a browser" size="small" onPress={() => router.push('/account/browser')} />
       </View>
@@ -183,7 +184,7 @@ export default function Security() {
           />
         </View>
       )}
-    </Page>
+    </AccountPage>
   );
 }
 

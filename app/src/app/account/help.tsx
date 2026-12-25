@@ -6,12 +6,13 @@ import { SUPPORT_BODY_MAX, type MySupport, type SupportThread } from '@orbit/con
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { EDGE, Group, PAD, Page, Pill, Row } from '../../account/kit';
+import { PAD, Pill, RIM, Row, Rows } from '../../account/kit';
+import { AccountPage } from '../../account/page';
 import { useContent } from '../../content';
-import { Glass } from '../../glass';
+import { DARK_TINT, Glass } from '../../glass';
 import { Section } from '../../rows';
 import { api, needsAccount, useSession } from '../../session';
-import { around, color, font, radius, space } from '../../theme';
+import { color, font, space } from '../../theme';
 
 export default function Help() {
   const answers = useContent().help;
@@ -54,27 +55,27 @@ export default function Help() {
   // descriptions").
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <Page title="Help and support">
-      {/* Staff may clear every answer; then only Write to us shows, never an empty card. */}
+    <AccountPage at="/account/help" title="Help and support">
+      {/* Staff may clear every answer; then only Write to us shows, never an empty group. */}
       {answers.length > 0 && (
-        <Group>
+        <Rows>
           {answers.map(({ q, a }) => (
             <Row key={q} label={q} note={open === q ? a : undefined} onPress={() => setOpen(open === q ? null : q)} />
           ))}
-        </Group>
+        </Rows>
       )}
 
       {/* The conversation, oldest first: what you wrote and Orbit's replies, as plain text rows. */}
       {thread && thread.messages.length > 0 && (
-        <Group title="Your messages">
+        <Rows title="Your messages">
           {thread.messages.map((m) => (
             <Row key={m.id} label={m.body} note={m.from === 'person' ? 'You' : m.name && m.name !== 'Orbit' ? `${m.name} from Orbit` : 'Orbit'} />
           ))}
-        </Group>
+        </Rows>
       )}
 
       <Section title="Write to us" />
-      <Glass style={styles.rim}>
+      <Glass style={styles.field} tint={DARK_TINT}>
         <TextInput
           style={styles.box}
           value={message}
@@ -92,17 +93,14 @@ export default function Help() {
       <View style={styles.send}>
         <Pill label={busy ? 'Sending…' : 'Send'} size="wide" disabled={!message.trim() || busy} onPress={() => needsAccount(() => void send())} />
       </View>
-    </Page>
+    </AccountPage>
   );
 }
 
-const FACE = around(radius.sm, PAD); // the card padding every Account card has
 const styles = StyleSheet.create({
-  rim: { marginHorizontal: 20, padding: EDGE, borderCurve: 'continuous', borderRadius: around(FACE, EDGE) },
+  field: { marginHorizontal: 20, borderCurve: 'continuous', borderRadius: RIM },
   box: {
     minHeight: 120,
-    borderCurve: 'continuous', borderRadius: FACE,
-    backgroundColor: color.card,
     padding: PAD,
     fontFamily: font.text,
     fontSize: 15,

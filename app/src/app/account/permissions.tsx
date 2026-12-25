@@ -9,7 +9,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { AppState, Linking, StyleSheet, View } from 'react-native';
 
-import { Group, Page, Pill, Row } from '../../account/kit';
+import { Pill, Row, Rows } from '../../account/kit';
+import { AccountPage } from '../../account/page';
 import { locationStatus } from '../../place';
 import { askPushFromSettings, pushStatus, type PushStatus } from '../../push';
 import { color, space, stoneAt } from '../../theme';
@@ -56,20 +57,20 @@ export default function Permissions() {
     );
 
   return (
-    <Page title="Permissions">
-      <Group>
+    <AccountPage at="/account/permissions" title="Permissions">
+      <Rows indent={DOT + 20}>
         {row('Location', location, 'While using', () => allow(location === 'ask' ? 'location' : 'location-off'))}
         {row('Notifications', push, 'On', () => (push === 'ask' ? void askPushFromSettings().then(readPush) : allow('push-off')))}
         <Row lead={<Dot on />} label="Photos" value="Only what you pick" />
-      </Group>
+      </Rows>
       <View style={styles.open}>
         <Pill label="Open phone settings" size="wide" onPress={() => Linking.openSettings()} />
       </View>
-    </Page>
+    </AccountPage>
   );
 }
 
-// Allowed or not, at a glance: a dot, never an icon, in the cards (owner: no icons in cards).
+// Allowed or not, at a glance: a dot, never an icon.
 function Dot({ on }: { on: boolean }) {
   return <View style={[styles.dot, on ? styles.dotOn : styles.dotOff]} accessible={false} />;
 }

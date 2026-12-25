@@ -9,7 +9,8 @@ import { categories, popularCities } from '@orbit/contract';
 import { type ReactNode, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Chips, Field, Group, Page, Pill, Row, styles as kit } from '../../account/kit';
+import { Chips, Field, Pill, Row, Rows, styles as kit } from '../../account/kit';
+import { AccountPage } from '../../account/page';
 import { day } from '../../account/rules';
 import { offerPush, PushAsk } from '../../push';
 import { sendRequest, useMyRequest } from '../../requests';
@@ -43,16 +44,16 @@ export default function EventRequest() {
 
   if (signedIn && sent)
     return (
-      <Page title="Event Request">
-        <Group>
+      <AccountPage sub title="Event Request">
+        <Rows>
           <Row label="Status" value={sent.status} />
           <Row label="Event" value={sent.event.title} />
           <Row label="Host" value={sent.host.name} />
           <Row label="Sent" value={day(sent.sent)} />
-        </Group>
+        </Rows>
         {/* Sending one may ask for push (Notifications doc's line for it; src/push.tsx). */}
         <PushAsk moment="request" line="Get told when refunds and payouts need you?" />
-      </Page>
+      </AccountPage>
     );
 
   const ready = [host, kind, city, title, category, when, venue, tickets, size].every((x) => typeof x === 'string' && x.trim());
@@ -66,7 +67,7 @@ export default function EventRequest() {
   };
 
   return (
-    <Page title="Event Request">
+    <AccountPage sub title="Event Request">
       <Section title="Host details" />
       <View style={styles.part}>
         <Field label="Host name" value={host} onChangeText={setHost} placeholder="Jam Circle Hyderabad" autoCapitalize="words" maxLength={60} />
@@ -98,7 +99,7 @@ export default function EventRequest() {
       <View style={styles.send}>
         <Pill label="Send request" size="wide" disabled={!ready} onPress={send} />
       </View>
-    </Page>
+    </AccountPage>
   );
 }
 

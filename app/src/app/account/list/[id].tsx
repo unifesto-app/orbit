@@ -4,10 +4,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
 
-import { Note, Page, SignInNote } from '../../../account/kit';
+import { Note, SignInNote } from '../../../account/kit';
+import { AccountPage } from '../../../account/page';
 import { PastFold, SavedRows } from '../../../account/saved';
 import { split } from '../../../account/saves';
 import { drawn } from '../../../account/savesApi';
+import { DARK_TINT } from '../../../glass';
 import { Failed, MenuButton, NotFound, Waiting } from '../../../rows';
 import { deleteList, reloadSaves, useSavesOnFocus, useSavesStatus, useSession } from '../../../session';
 import { space } from '../../../theme';
@@ -22,18 +24,18 @@ export default function ListScreen() {
 
   if (!session) {
     return (
-      <Page title="Saved">
+      <AccountPage at="/account/saved" sub title="Saved">
         <SignInNote>Sign in to see the events you save.</SignInNote>
-      </Page>
+      </AccountPage>
     );
   }
-  if (deleted) return <Page title={deleted}>{null}</Page>;
+  if (deleted) return <AccountPage at="/account/saved" sub title={deleted}>{null}</AccountPage>;
   // Not read yet: a wait, never "Not found" or "Nothing saved yet".
   if (status !== 'ready')
     return (
-      <Page title="Saved">
+      <AccountPage at="/account/saved" sub title="Saved">
         {status === 'failed' ? <Failed message="Can’t load your saved events. Check your connection and try again." retry={reloadSaves} /> : <Waiting />}
-      </Page>
+      </AccountPage>
     );
   if (id !== 'all' && !list) return <NotFound what="list" />;
 
@@ -55,11 +57,12 @@ export default function ListScreen() {
     ]);
 
   return (
-    <Page
+    <AccountPage at="/account/saved" sub
       title={list ? list.name : 'All saved'}
       bar={
         list && (
           <MenuButton
+            tint={DARK_TINT}
             label={`More for ${list.name}`}
             actions={[
               { label: 'Rename list', icon: 'rename', onPress: () => router.push(`/list-name?list=${list.id}`) },
@@ -70,9 +73,9 @@ export default function ListScreen() {
       }>
       {upcoming.length + past.length === 0 && <Note>{list ? 'Nothing in this list yet.' : 'Nothing saved yet.'}</Note>}
       <View style={{ marginTop: space.big }}>
-        <SavedRows events={upcoming} list={list} />
+        <SavedRows events={upcoming} />
       </View>
       <PastFold events={past} list={list} />
-    </Page>
+    </AccountPage>
   );
 }

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { calendarLink, canRemove, changeStart, deletesOn, isOpen, maskEmail, maskPhone, profileChanges, spacedCode } from './rules.ts';
+import { accountDepth, calendarLink, canRemove, changeStart, columnWidth, deletesOn, foldersAcross, isOpen, maskEmail, maskPhone, profileChanges, spacedCode } from './rules.ts';
 
 test('masks the phone and email', () => {
   assert.equal(maskPhone('+919876543210'), '+91 98••• ••210');
@@ -57,4 +57,18 @@ test('a number or email change confirms it’s you first, by email while the hol
   assert.equal(changeStart('email', { ...s, phone: null, email: null }, false), null);
   // Adding an email is never held, though a hold stands for the account's Google, Apple or passkeys.
   assert.deepEqual(changeStart('email', { ...held, email: null, fresh: true }, false), { next: 'new' });
+});
+
+test('Back from a tablet’s Account closes every Account screen on top, and nothing under them', () => {
+  assert.equal(accountDepth(['(tabs)', 'account/index', 'account/tickets']), 2);
+  assert.equal(accountDepth(['(tabs)', 'account/index', 'ticket/[id]', 'account/list/[id]']), 1);
+  assert.equal(accountDepth(['account/help']), 1); // the whole stack: a link with nothing under it
+  assert.equal(accountDepth(['(tabs)']), 0);
+});
+
+test('a page’s width: the phone’s less its margins, on a tablet what the menu leaves, to a line’s length', () => {
+  assert.equal(columnWidth(390), 350);
+  assert.equal(columnWidth(834), 470);
+  assert.equal(columnWidth(1194), 576);
+  assert.deepEqual([320, 390, 834, 1194].map((w) => foldersAcross(columnWidth(w))), [2, 2, 2, 3]);
 });

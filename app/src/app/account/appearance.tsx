@@ -9,12 +9,13 @@ import { requireOptionalNativeModule } from 'expo';
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 
-import { Group, Page, Row, Toggle } from '../../account/kit';
+import { Row, Rows, Toggle } from '../../account/kit';
+import { AccountPage } from '../../account/page';
 import { setReduce, useForcedAccessibility, usePhoneAccessibility } from '../../glass';
 import { color } from '../../theme';
 
 // expo-alternate-app-icons' own import throws on a build made before it was added, so its native module is looked up
-// here instead: null on such a build, and the App icon card is left out, as it is where the phone can't change icons.
+// here instead: null on such a build, and the App icon group is left out, as it is where the phone can't change icons.
 type IconModule = {
   supportsAlternateIcons: boolean;
   getAppIconName(): string | null;
@@ -47,13 +48,13 @@ export default function Appearance() {
       .finally(() => setIcon(icons.getAppIconName()));
   };
   return (
-    <Page title="Appearance">
-      <Group title="Theme">
+    <AccountPage at="/account/appearance" title="Appearance">
+      <Rows title="Theme">
         <Row label="Dark" right={selected} />
-      </Group>
+      </Rows>
 
       {icons && (
-        <Group title="App icon">
+        <Rows title="App icon" indent={52}>
           {ICONS.map((i) => (
             <Row
               key={i.label}
@@ -63,10 +64,10 @@ export default function Appearance() {
               onPress={i.name === icon ? undefined : () => pick(i.name)}
             />
           ))}
-        </Group>
+        </Rows>
       )}
 
-      <Group title="Accessibility">
+      <Rows title="Accessibility">
         <Row
           label="Reduce transparency"
           value={phone.transparency ? 'On' : undefined}
@@ -77,14 +78,14 @@ export default function Appearance() {
           value={phone.motion ? 'On' : undefined}
           right={phone.motion ? undefined : <Toggle label="Reduce motion" value={own.motion} onChange={(on) => setReduce('reduceMotionChanged', on)} />}
         />
-      </Group>
-    </Page>
+      </Rows>
+    </AccountPage>
   );
 }
 
 const styles = StyleSheet.create({
   // The pick, as on Search's chips: the accent on a dot, never on text.
   dot: { width: 8, height: 8, borderCurve: 'continuous', borderRadius: 4, marginRight: 4, backgroundColor: color.accent },
-  // The icon as the home screen rounds it, with the card's outline so the Charcoal ones keep their edge.
+  // The icon as the home screen rounds it, with an outline so the Charcoal ones keep their edge.
   thumb: { width: 40, height: 40, borderRadius: 9, borderCurve: 'continuous', borderWidth: 1, borderColor: color.border, marginRight: 4 },
 });

@@ -4,13 +4,14 @@
 // in and keeps it (Keep my account, on the sign-in sheet and Account).
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
-import { Group, Note, Page, Pill, Row } from '../../account/kit';
+import { Note, Pill, Row, Rows } from '../../account/kit';
+import { AccountPage } from '../../account/page';
 import { day, deletesOn } from '../../account/rules';
 import { useLoad } from '../../load';
 import { api, signOut, useMe } from '../../session';
-import { space } from '../../theme';
+import { color, figures, space } from '../../theme';
 import { ensureFresh } from '../../ways';
 
 type Blocker = { kind: 'ownsHost'; hostId: string; name: string } | { kind: 'onlyStaffHolder' };
@@ -46,7 +47,7 @@ export default function DeleteAccount() {
 
   if (!data)
     return (
-      <Page title="Delete account">
+      <AccountPage at="/account/delete" title="Delete account">
         {error && (
           <View style={styles.failed}>
             <Note>{error.message}</Note>
@@ -55,45 +56,46 @@ export default function DeleteAccount() {
             </View>
           </View>
         )}
-      </Page>
+      </AccountPage>
     );
 
   const blocked = data.blockers.length > 0;
   return (
-    <Page title="Delete account">
+    <AccountPage at="/account/delete" title="Delete account">
       {/* The date only; the confirm says the rest (every device signs out, sign in before then to keep it). */}
-      <Group bare>
-        <Row label="Deleted on" value={data.dueAt ? day(data.dueAt) : on} />
-      </Group>
+      <Rows>
+        <Row label="Deleted on" right={<Text style={styles.on}>{data.dueAt ? day(data.dueAt) : on}</Text>} />
+      </Rows>
 
       {blocked && (
-        <Group title="Before it can go" bare>
+        <Rows title="Before it can go">
           {data.blockers.map((b) => (
             <Row key={b.kind === 'ownsHost' ? b.hostId : b.kind} label={say(b)} />
           ))}
-        </Group>
+        </Rows>
       )}
 
-      <Group title="What is deleted" bare>
+      <Rows title="What is deleted">
         {data.deleted.map((x) => (
           <Row key={x} label={x} />
         ))}
-      </Group>
-      <Group title="What is wiped from what stays" bare>
+      </Rows>
+      <Rows title="What is wiped from what stays">
         {data.scrubbed.map((x) => (
           <Row key={x} label={x} />
         ))}
-      </Group>
-      <Group title="What is kept" bare>
+      </Rows>
+      <Rows title="What is kept">
         {data.kept.map((x) => (
           <Row key={x} label={x} />
         ))}
-      </Group>
+      </Rows>
 
       <View style={styles.delete}>
         <Pill
           label="Delete account"
           size="wide"
+          dark
           disabled={blocked || !!data.dueAt}
           onPress={() =>
             Alert.alert('Delete your account?', `Every device signs out now. Your account is deleted on ${on}. Sign in before then to keep it.`, [
@@ -103,11 +105,12 @@ export default function DeleteAccount() {
           }
         />
       </View>
-    </Page>
+    </AccountPage>
   );
 }
 
 const styles = StyleSheet.create({
+  on: { ...figures, fontSize: 15, color: color.text },
   delete: { marginTop: space.big },
   failed: { gap: space.small },
   retry: { alignItems: 'center' },

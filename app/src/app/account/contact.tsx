@@ -8,7 +8,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { Code, Field, Note, Page, Pill, SignInNote } from '../../account/kit';
+import { Code, Field, Note, Pill, SignInNote } from '../../account/kit';
+import { AccountPage } from '../../account/page';
 import { changeStart, day, type Security } from '../../account/rules';
 import { BROKEN, type Result } from '../../api';
 import { requestCode } from '../../proof';
@@ -28,9 +29,9 @@ export default function ChangeContact() {
   const way: Way = useLocalSearchParams<{ way?: string }>().way === 'email' ? 'email' : 'phone';
   const me = useSession()?.me;
   return (
-    <Page title={way === 'phone' ? 'Change number' : me?.email ? 'Change email' : 'Add email'}>
+    <AccountPage at="/account/profile" sub title={way === 'phone' ? 'Change number' : me?.email ? 'Change email' : 'Add email'}>
       {me ? <Steps key={me.id} way={way} /> : <SignInNote>Sign in to change it.</SignInNote>}
-    </Page>
+    </AccountPage>
   );
 }
 

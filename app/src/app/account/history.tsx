@@ -1,9 +1,11 @@
 // History: bookings that are no longer tickets, latest first (GET /me/tickets' past): events that are over, and bookings
 // cancelled, by you or the host (Booking doc: "cancelled as plain status text"). The upcoming half is Tickets.
-// ponytail: Went and Missed, and Loved it's heart, need check-in (Event day); until then a past booking shows the event.
+// One you were let in at has Loved it's heart, red once tapped (the API takes a love from someone checked in only).
+import { useState } from 'react';
 import { View } from 'react-native';
 
-import { Note, Page, SignInNote } from '../../account/kit';
+import { Note, SignInNote } from '../../account/kit';
+import { AccountPage } from '../../account/page';
 import { toEvent, toHost } from '../../events';
 import { EventRow, Failed, Waiting } from '../../rows';
 import { loadTickets, useSignedIn, useTickets, useTicketsOnFocus } from '../../session';
@@ -14,9 +16,10 @@ export default function History() {
   const signedIn = useSignedIn();
   const mine = useTickets();
   useTicketsOnFocus();
+  const [now] = useState(Date.now);
   const list = mine.data?.past ?? [];
   return (
-    <Page title="History">
+    <AccountPage at="/account/history" title="History">
       {!signedIn ? (
         <SignInNote>Sign in to see your history.</SignInNote>
       ) : !mine.data || !mine.fresh ? (
@@ -29,7 +32,9 @@ export default function History() {
               event={toEvent(t.event)}
               host={toHost(t.event.host)}
               past
-              now={Date.now()}
+              bare
+              went={t.status === 'confirmed' && t.admitted > 0 && Date.parse(t.event.endsAt) <= now}
+              now={now}
               tag={statusText(t.status)}
             />
           ))}
@@ -37,6 +42,6 @@ export default function History() {
       ) : (
         <Note>No past events yet.</Note>
       )}
-    </Page>
+    </AccountPage>
   );
 }

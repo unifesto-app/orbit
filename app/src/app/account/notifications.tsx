@@ -11,15 +11,18 @@
 // switch is sent alone as it's flipped, and flips back with a note if the API says no.
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text } from 'react-native';
 
 import type { NotificationSettings } from '@orbit/contract';
 
-import { Group, Note, Page, Row, Toggle } from '../../account/kit';
+import { Note, Row, Rows, Toggle, styles as kit } from '../../account/kit';
+import { AccountPage } from '../../account/page';
+import { Icon } from '../../icons';
 import { showNote } from '../../note';
 import { noticesApi, patchFor, type SettingKey, valueOf, withValue } from '../../notices';
 import { askPushFromSettings, pushStatus, type PushStatus } from '../../push';
 import { api } from '../../session';
+import { color, space } from '../../theme';
 
 const PUSH = [
   ['tickets', 'Tickets'],
@@ -83,41 +86,55 @@ export default function Notifications() {
       : flip('push')(v);
 
   if (!settings)
-    return <Page title="Notifications">{failed && <Note>Couldn’t load your settings. Try again in a moment.</Note>}</Page>;
+    return <AccountPage at="/account/notifications" title="Notifications">{failed && <Note>Couldn’t load your settings. Try again in a moment.</Note>}</AccountPage>;
 
   return (
-    <Page title="Notifications">
-      <Group>
-        {phone === 'blocked' ? (
-          // Orbit's sheet first, saying only the phone can turn it back on (src/app/allow.tsx; owner, 27 Nov 2026).
-          <Row label="Push" value="Off in phone settings" chevron onPress={() => router.push({ pathname: '/allow', params: { kind: 'push-off' } })} />
-        ) : (
-          <Row label="Push" right={<Toggle label="Push" value={phone !== 'ask' && is('push')} onChange={push} />} />
-        )}
-      </Group>
-
-      <Group title="Push">
+    <AccountPage at="/account/notifications" title="Notifications">
+      {/* The heading's own switch is all of push. */}
+      <Rows
+        title="Push"
+        right={
+          phone === 'blocked' ? (
+            // Orbit's sheet first, saying only the phone can turn it back on (src/app/allow.tsx; owner, 27 Nov 2026).
+            <Pressable
+              onPress={() => router.push({ pathname: '/allow', params: { kind: 'push-off' } })}
+              accessibilityRole="button"
+              accessibilityLabel="Push, off in phone settings"
+              hitSlop={12}
+              style={styles.blocked}>
+              <Text style={[kit.value, styles.off]}>Off in phone settings</Text>
+              <Icon name="chevron" size={14} color={color.secondary} />
+            </Pressable>
+          ) : (
+            <Toggle label="Push" value={phone !== 'ask' && is('push')} onChange={push} />
+          )
+        }>
         {PUSH.map(([key, label]) => (
           <Row key={key} label={label} right={<Toggle label={`${label} pushes`} value={is(`push.${key}`)} onChange={flip(`push.${key}`)} />} />
         ))}
-      </Group>
+      </Rows>
 
-      <Group title="Email">
+      <Rows title="Email">
         {EMAIL.map(([key, label]) => (
           <Row key={key} label={label} right={<Toggle label={`${label} email`} value={is(`email.${key}`)} onChange={flip(`email.${key}`)} />} />
         ))}
-      </Group>
+      </Rows>
 
-      <Group title="Quiet hours">
+      <Rows title="Quiet hours">
         <Row label="10 PM to 7 AM" right={<Toggle label="Quiet hours" value={is('quiet')} onChange={flip('quiet')} />} />
-      </Group>
+      </Rows>
 
-      <Group title="Always sent">
+      <Rows title="Always sent">
         <Row label="Sign-in codes and account changes" />
         <Row label="Your tickets, receipts and refunds" />
         <Row label="Changes to an event you’re going to" />
         <Row label="Replies from support" />
-      </Group>
-    </Page>
+      </Rows>
+    </AccountPage>
   );
 }
+
+const styles = StyleSheet.create({
+  off: { maxWidth: '100%' },
+  blocked: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: space.small },
+});

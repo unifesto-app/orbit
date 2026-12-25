@@ -1,8 +1,8 @@
 // Your profile, its own screen (owner, 16 Nov 2026: "the profile should be a seperate screen"; User doc, decision 6:
 // kept). Only you see it. Take 1, "Account's card, grown" (owner, 19 Nov 2026: "Build Take 1"; mock
-// https://claude.ai/artifact/6ydYrdp36Qy2qcL6sXtnHV): its top is Account's glass panel, REVEAL taller with the photo
-// grown and Edit profile where Account has View profile, fading in over Account (src/app/_layout.tsx). Under it, three
-// cards: Going, Been and Following, each opening its screen; the hosts you follow; and your interests. The back circle
+// https://claude.ai/artifact/6ydYrdp36Qy2qcL6sXtnHV): its top is Account's glass panel, taller with the photo
+// grown and Edit profile where Account has View profile, fading in over Account (src/app/_layout.tsx). Under it a
+// card with Going, Been and Following, each opening its screen; the hosts you follow; and your interests. The back circle
 // returns to Account, as on every Account screen.
 // The account is the API's (/me, src/session.ts); the hosts you follow are the Following screen's (useFollows). Going
 // counts your upcoming tickets (GET /me/tickets); Been still counts the mock's past bookings until check-in says who
@@ -12,13 +12,13 @@ import { type Href, router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { past } from '../../account/data';
-import { Group, Note, Page, Panel, Pill, REVEAL, Row, SignInNote, styles as kit } from '../../account/kit';
+import { Note, PAD, Panel, Pill, Row, Rows, SignInNote, styles as kit } from '../../account/kit';
+import { AccountPage } from '../../account/page';
 import { ProfileHead, useFollows } from '../../account/profile';
-import { Glass } from '../../glass';
 import { markOf } from '../../hosts';
 import { Monogram, Section, Tag } from '../../rows';
 import { useSignedIn, useViewer } from '../../session';
-import { color, font, space, stoneAt } from '../../theme';
+import { color, figures, font, space, stoneAt } from '../../theme';
 
 const LOGO = 32; // a host's logo in its row
 const LOGO_GAP = 12; // from the logo to the name, as from an Account row's icon to its label
@@ -33,9 +33,9 @@ export default function Profile() {
   // Signed out while here (on another device, or the session ended): nothing of the account stays on screen.
   if (!signedIn)
     return (
-      <Page title="Profile">
+      <AccountPage at="/account/profile" title="Profile">
         <SignInNote>Sign in to see your profile.</SignInNote>
-      </Page>
+      </AccountPage>
     );
   const counts: { n: number; label: string; to: Href }[] = [
     { n: viewer.tickets?.length ?? 0, label: 'Going', to: '/account/tickets' },
@@ -45,14 +45,13 @@ export default function Profile() {
   const picked = viewer.interests ?? [];
   const liked = categories.filter((c) => picked.includes(c.slug)); // in Explore's order
   return (
-    <Page>
-      <Panel extra={REVEAL}>
+    <AccountPage at="/account/profile">
+      <Panel grown>
         {/* Edit profile moved here from Account's head (owner, 15 Nov 2026: "move edit to profile screen"). */}
         <ProfileHead grown pill="Edit profile" onPress={() => router.push('/account/edit')} />
       </Panel>
 
-      <Glass style={[kit.rim, kit.spaced]}>
-        <View style={[kit.face, styles.counts]}>
+      <View style={[styles.counts, kit.spaced]}>
           {counts.map((c, i) => (
             <Pressable
               key={c.label}
@@ -64,11 +63,10 @@ export default function Profile() {
               <Text style={styles.countLabel}>{c.label}</Text>
             </Pressable>
           ))}
-        </View>
-      </Glass>
+      </View>
 
       {following.length > 0 ? (
-        <Group title="Hosts you follow" indent={LOGO + LOGO_GAP}>
+        <Rows title="Hosts you follow" indent={LOGO + LOGO_GAP}>
           {following.map((h) => (
             <Row
               key={h.id}
@@ -83,7 +81,7 @@ export default function Profile() {
               onPress={() => router.push(h.to)}
             />
           ))}
-        </Group>
+        </Rows>
       ) : (
         real.error && <Section title="Hosts you follow" />
       )}
@@ -98,8 +96,7 @@ export default function Profile() {
 
       {/* The kinds of event you picked (Account › Interests, or Home's one ask), as tags; Change opens the picker. */}
       <Section title="Interests" />
-      <Glass style={kit.rim}>
-        <View style={kit.face}>
+        <View style={styles.interests}>
           {liked.length > 0 ? (
             <View style={styles.tags}>
               {liked.map((c) => (
@@ -113,22 +110,22 @@ export default function Profile() {
             <Pill label={liked.length > 0 ? 'Change' : 'Pick'} size="small" onPress={() => router.push('/account/interests')} />
           </View>
         </View>
-      </Glass>
-    </Page>
+    </AccountPage>
   );
 }
 
 const styles = StyleSheet.create({
-  // Three across, edge to edge in the face, split by hairlines like the rows'.
-  counts: { flexDirection: 'row', paddingHorizontal: 0 },
+  // A text card (22, with 16 inside), three across, split by hairlines like the rows'.
+  counts: { marginHorizontal: 20, paddingVertical: PAD, flexDirection: 'row', borderCurve: 'continuous', borderRadius: 22, borderWidth: 1, borderColor: color.border },
   count: { flex: 1, alignItems: 'center' },
   split: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: stoneAt(0.12) },
-  countN: { fontFamily: font.headline, fontSize: 20, lineHeight: 24, color: color.text },
+  countN: { ...figures, fontSize: 20, lineHeight: 24, color: color.text },
   countLabel: { marginTop: 2, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   logo: { marginRight: LOGO_GAP - space.small }, // the row's own gap makes up the rest
   failed: { gap: space.small },
-  afterCard: { marginTop: space.small }, // under the card; under the heading alone, the heading's 16 is enough
+  afterCard: { marginTop: space.small }, // under the rows; under the heading alone, the heading's 16 is enough
   retry: { marginHorizontal: 20, flexDirection: 'row' },
+  interests: { marginHorizontal: 20 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: space.small },
   ask: { marginTop: 16, flexDirection: 'row' }, // 16 from the words to the button (text cards)
 });
