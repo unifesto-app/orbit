@@ -1291,6 +1291,42 @@ test("host asks: two at once, one wins; Crew, ended seats and other hosts' Admin
   assert.equal(listed.find((p) => p.id === staff.body.id)!.reason, null);
 });
 
+test("staff never refund, send a refund again, cancel a booking or a payout, or change fees on a host they're on", async () => {
+  const boss = await join(), b = await join(), other = await join();
+  await give(boss, "money");
+  await give(other, "money");
+  const { e, o } = await bought(boss, b); // boss's own host
+  const pay = await paymentOf(o.orderId);
+  const refused = async (m: string, path: string, body: object) => {
+    const r = await as(boss)(m, path, body);
+    assert.deepEqual([r.status, r.body.error], [403, "ownHost"], path);
+  };
+  await refused("POST", `/galaxy/money/payments/${pay.id}/refund`, { amountPaise: 500, reason: "Mine" });
+  assert.deepEqual(await t.db.select().from(refunds).where(eq(refunds.paymentId, pay.id)), []);
+  await refused("POST", `/galaxy/bookings/${pay.bookingId}/cancel`, { reason: "Mine" });
+  assert.equal((await t.db.select().from(bookings).where(eq(bookings.id, pay.bookingId!)))[0]!.status, "confirmed");
+  const fees = () => t.db.select({ plan: hosts.feePlan, included: hosts.feeIncluded }).from(hosts).where(eq(hosts.id, e.hostId));
+  const had = await fees();
+  await refused("PUT", `/galaxy/money/fees/${e.hostId}`, { plan: had[0]!.plan === "3+2" ? "5+0" : "3+2", feeIncluded: !had[0]!.included, reason: "Mine" });
+  assert.deepEqual(await fees(), had);
+  // A refund staff off the host made, then failed.
+  const made = await as(other)("POST", `/galaxy/money/payments/${pay.id}/refund`, { amountPaise: 500, reason: "Seat was broken" });
+  assert.equal(made.status, 201);
+  await t.db.update(refunds).set({ status: "failed", nextAttemptAt: null }).where(eq(refunds.id, made.body.id));
+  await refused("POST", `/galaxy/money/refunds/${made.body.id}/retry`, { reason: "Mine" });
+  assert.equal((await t.db.select().from(refunds).where(eq(refunds.id, made.body.id)))[0]!.nextAttemptAt, null);
+  const [po] = await t.db
+    .insert(payouts)
+    .values({ hostId: e.hostId, eventId: e.id, amountPaise: 1, askedBy: other.me.id, fromHost: false, by: other.me.id, at: new Date(t.now()), createdAt: new Date(t.now()) })
+    .returning();
+  await refused("POST", `/galaxy/money/payouts/${po!.id}/cancel`, { reason: "Mine" });
+  assert.equal((await t.db.select().from(payouts).where(eq(payouts.id, po!.id)))[0]!.status, "requested");
+  // Staff off the host still act.
+  assert.equal((await as(other)("POST", `/galaxy/money/payouts/${po!.id}/cancel`, { reason: "Ask again" })).status, 200);
+  assert.equal((await as(other)("POST", `/galaxy/money/refunds/${made.body.id}/retry`, { reason: "Again" })).status, 200);
+  assert.equal((await as(other)("PUT", `/galaxy/money/fees/${e.hostId}`, { plan: "5+0", feeIncluded: false, reason: "Host asked" })).status, 200);
+});
+
 test("marking paid: refused once refunds leave less than the ask; staff never act on a host they're on; the account view is audited", async () => {
   const a = await join(), b = await join(), boss = await join();
   await give(boss, "money");

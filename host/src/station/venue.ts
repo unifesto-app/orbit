@@ -259,7 +259,7 @@ export function venueApi(hostId: string, authed: Authed) {
     team: () => authed<TeamList>('GET', team),
     invite: (b: { to: string; role: 'admin' | 'desk' }) => authed<unknown>('POST', team, b),
     confirm: (seatId: string) => authed<unknown>('POST', `${team}/${seatId}/confirm`),
-    remove: (seatId: string) => authed<unknown>('DELETE', `${team}/${seatId}`),
+    remove: (seatId: string, withdraw = false) => authed<unknown>('DELETE', `${team}/${seatId}${withdraw ? '?withdraw=1' : ''}`), // withdraw: never a removal
   };
 }
 

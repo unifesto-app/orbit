@@ -1,4 +1,5 @@
 import { and, arrayOverlaps, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { routePath } from "hono/route";
 import { featuresOf, type NoticeKind, ROLE_PAGES, type RolePage, type Roles, STAFF_FEATURES, STAFF_PAGES, type StaffPage, type Team } from "@orbit/contract";
@@ -215,6 +216,8 @@ export const onHost = async (db: Db | Tx, hostId: string, u: User, now: number) 
   const [seat] = await db.select({ id: teamRoles.id }).from(teamRoles).where(and(eq(teamRoles.hostId, hostId), seatsOf(u, now))).limit(1);
   return !!seat;
 };
+export const ownHost = (c: Context) =>
+  fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
 // Every host onHost is true of, in one read: for lists that would otherwise ask onHost once per host.
 export const hostsOn = async (db: Db | Tx, u: User, now: number) =>
   new Set(u.platformOwner ? [] : (await db.selectDistinct({ id: teamRoles.hostId }).from(teamRoles).where(seatsOf(u, now))).map((r) => r.id));

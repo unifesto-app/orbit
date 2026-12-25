@@ -115,8 +115,8 @@ function useStationState() {
     changeSetup: (f: (s: VenueSetup) => VenueSetup): Said => (real ? real.changeSetup(f) : nope()),
     firstSetup: (b: PutVenue): Said => (real ? real.first(b) : nope()),
     invite: (contact: string, role: 'Admin' | 'Desk'): Said => (real ? real.invite(contact, role) : nope()),
-    // Removing someone or withdrawing an invite, by its seat id.
-    endSeat: (id: string): Said => (real ? real.endSeat(id) : nope()),
+    // Removing someone or withdrawing an invite (`withdraw`), by its seat id.
+    endSeat: (id: string, withdraw = false): Said => (real ? real.endSeat(id, withdraw) : nope()),
     confirmSeat: (id: string): Said => (real ? real.confirmSeat(id) : nope()), // an accepted Admin invite, by its adder
   };
 }
@@ -217,7 +217,7 @@ function useLiveVenue(admin: { hostId: string; name: string } | undefined, meId:
       const ok = InviteAdmin.safeParse(inviteBody(contact, role));
       return ok.success ? teamSaid(await to.invite(inviteBody(contact, role))) : fieldWhy(ok.error);
     },
-    endSeat: async (id: string): Said => teamSaid(await to.remove(id)),
+    endSeat: async (id: string, withdraw: boolean): Said => teamSaid(await to.remove(id, withdraw)),
     confirmSeat: async (id: string): Said => teamSaid(await to.confirm(id)),
   };
 }

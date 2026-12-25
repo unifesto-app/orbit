@@ -34,10 +34,12 @@ export async function confirmSeat(host: unknown, seat: unknown): Promise<Said> {
   return answer(onHost(host), await call("POST", `/hosts/${host}/team/${seat}/confirm`));
 }
 
-// Remove a seat, or withdraw an invite.
-export async function endSeat(host: unknown, seat: unknown): Promise<Said> {
+// Remove a seat, or withdraw an invite. A Withdraw sends ?withdraw=1: one accepted meanwhile is refused (409 accepted),
+// never removed.
+const only = (withdraw: unknown) => (withdraw === true ? "?withdraw=1" : "");
+export async function endSeat(host: unknown, seat: unknown, withdraw?: unknown): Promise<Said> {
   if (!isUuid(host) || !isUuid(seat)) return { ok: false, message: FAIL };
-  return answer(onHost(host), await call("DELETE", `/hosts/${host}/team/${seat}`));
+  return answer(onHost(host), await call("DELETE", `/hosts/${host}/team/${seat}${only(withdraw)}`));
 }
 
 export async function inviteToEvent(host: unknown, id: unknown, to: unknown, role: unknown): Promise<Said> {
@@ -52,7 +54,7 @@ export async function confirmEventSeat(host: unknown, id: unknown, seat: unknown
   return answer(onEvent(host, id), await call("POST", `/events/${id}/team/${seat}/confirm`));
 }
 
-export async function endEventSeat(host: unknown, id: unknown, seat: unknown): Promise<Said> {
+export async function endEventSeat(host: unknown, id: unknown, seat: unknown, withdraw?: unknown): Promise<Said> {
   if (!isUuid(host) || !isUuid(id) || !isUuid(seat)) return { ok: false, message: FAIL };
-  return answer(onEvent(host, id), await call("DELETE", `/events/${id}/team/${seat}`));
+  return answer(onEvent(host, id), await call("DELETE", `/events/${id}/team/${seat}${only(withdraw)}`));
 }

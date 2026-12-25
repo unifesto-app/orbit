@@ -1,5 +1,5 @@
 import { and, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
-import { type Context, Hono } from "hono";
+import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
   CheckAccount, type EventEarnings, type FailedWebhook, type HostFees, NewPayout, PAYMENT_STATUSES, type PaymentDetail, type PaymentList, type PaymentRow,
@@ -11,7 +11,7 @@ import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, failedWebhooks, hosts, payments, payoutAccounts, payouts, refunds, stationClaims, stations, ticketTypes, users } from "../db/schema.ts";
 import { fail, invalid, isUuid, KEY_USED, keyed, listPage, PAGE_SIZE, parse, signedIn, taken, type Tx } from "../http.ts";
-import { adminsOf, changeable, holdersOf, onHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
+import { adminsOf, changeable, holdersOf, onHost, ownHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
 import { holds } from "../roles/rules.ts";
 import { lockHold } from "../slots/hold.ts";
 import { askedBack, CLAIM, refundPaid, sendRefund } from "./routes.ts";
@@ -23,9 +23,6 @@ import { saleMoney, type SaleTerms } from "./sale.ts";
 
 type Pay = typeof payments.$inferSelect;
 type Ref = typeof refunds.$inferSelect;
-
-const ownHost = (c: Context) =>
-  fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
 
 // The names only: callers pass their whole joined row, whose `p` would otherwise ride along as a second copy.
 const paymentRow = (p: Pay, { userName, hostName, eventTitle }: { userName: string | null; hostName: string; eventTitle: string | null }): PaymentRow => ({
@@ -466,6 +463,8 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     if (!isUuid(id)) return fail(c, 404, "notFound", "There's nothing here.");
     const b = await parse(c, StaffRefund);
     if (!b) return invalid(c);
+    const [mine] = await db.select({ hostId: payments.hostId }).from(payments).where(eq(payments.id, id));
+    if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     const actorId = c.var.actor.id;
     const made = await keyed(b.key, () => db.transaction(async (tx) => {
       const [seen] = await tx.select({ bookingId: payments.bookingId, claimId: payments.claimId, status: payments.status }).from(payments).where(eq(payments.id, id));
@@ -522,6 +521,8 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     if (!isUuid(id)) return fail(c, 404, "notFound", "There's nothing here.");
     const b = await parse(c, MoneyReason);
     if (!b) return invalid(c);
+    const [mine] = await db.select({ hostId: payments.hostId }).from(refunds).innerJoin(payments, eq(payments.id, refunds.paymentId)).where(eq(refunds.id, id));
+    if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     // Still failed, only due now: sendRefund's claim takes it, and seeing Razorpay's failed one sends anew. Not while a
     // send holds it (its claim puts the next try at most CLAIM ahead), so a second press is a 409, not a second refund;
     // an hourly retry further off is brought forward.
@@ -665,6 +666,8 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     if (!isUuid(id)) return fail(c, 404, "notFound", "There's nothing here.");
     const b = await parse(c, MoneyReason);
     if (!b) return invalid(c);
+    const [mine] = await db.select({ hostId: payouts.hostId }).from(payouts).where(eq(payouts.id, id));
+    if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     const o = await settlePayout(id, c.var.actor.id, "money.payout.cancel", b.reason, { status: "cancelled", reason: b.reason });
     if (o === "notFound") return fail(c, 404, "notFound", "There's nothing here.");
     if (o === "notOpen") return fail(c, 409, "notOpen", "Only a requested payout can be cancelled.");
@@ -741,6 +744,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     if (!isUuid(id)) return fail(c, 404, "notFound", "There's nothing here.");
     const b = await parse(c, SetFees);
     if (!b) return invalid(c);
+    if (await onHost(db, id, c.var.user, now())) return ownHost(c);
     const actorId = c.var.actor.id;
     const h = await db.transaction(async (tx) => {
       const [h] = await tx.update(hosts).set({ feePlan: b.plan, feeIncluded: b.feeIncluded, updatedAt: at() }).where(eq(hosts.id, id)).returning({ id: hosts.id, name: hosts.name });
@@ -813,6 +817,8 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     if (!isUuid(id)) return fail(c, 404, "notFound", "There's nothing here.");
     const b = await parse(c, MoneyReason);
     if (!b) return invalid(c);
+    const [mine] = await db.select({ hostId: events.hostId }).from(bookings).innerJoin(events, eq(events.id, bookings.eventId)).where(eq(bookings.id, id));
+    if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     const actorId = c.var.actor.id;
     const done = await db.transaction(async (tx) => {
       const [seen] = await tx.select({ userId: bookings.userId }).from(bookings).where(eq(bookings.id, id));
