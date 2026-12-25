@@ -322,7 +322,9 @@ type Payout = typeof payouts.$inferSelect;
 // while no other ask for it is open, across events for those (Q2: no weekly limit), and for slot money at most once a
 // week. Either way, never past what leaves the host's cancel charges covered (B50, booksOf). Answers the payouts made,
 // in the pots' order. A repeat of the form's key (API28), found under the locks before the pots are read, answers the
-// first ask's payouts as they are now (`again`), or keyUsed when it was for another event, host or amount.
+// first ask's payouts as they are now (`again`), or keyUsed when it was for another event, host or amount. Once staff
+// have cancelled every payout it made, the key is let go and this is a new ask (API33): what it took is back, so the
+// client's target is the same as before, and a repeat would answer a dead ask with nothing asked.
 export async function askPayout(
   tx: Tx, b: { eventId?: string; hostId?: string; amountPaise: number; reason?: string; key?: string }, who: { id: string; fromHost: boolean }, now: number,
 ): Promise<Payout[] | No | { again: Payout[] }> {
@@ -360,7 +362,9 @@ export async function askPayout(
       const all = [o, ...rest.map((r) => r.o)];
       const scope = b.eventId ? all.length === 1 && o.eventId === b.eventId : o.hostId === hostId && (o.eventId === null) === slots;
       const same = scope && all.reduce((n, x) => n + x.amountPaise, 0) === b.amountPaise;
-      return same ? { again: all } : { no: KEY_USED };
+      if (!same) return { no: KEY_USED };
+      if (all.some((x) => x.status !== "cancelled")) return { again: all };
+      await tx.update(payouts).set({ idemKey: null }).where(eq(payouts.id, o.id)); // a cancel never comes back
     }
   }
   let pots: Pot[];

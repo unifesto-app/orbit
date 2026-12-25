@@ -843,6 +843,16 @@ test("API28 staff payout: a repeat of the key answers the first's id; one payout
   assert.equal(u!.body.id, v!.body.id);
   assert.equal((await t.db.select().from(payouts).where(eq(payouts.eventId, e2.id))).length, 1);
   assert.equal(await auditsOf("money.payout.create", "payoutId", u!.body.id), 1);
+
+  // API33: once that payout is cancelled, its money is back and the same press (the same key, as the page read the same
+  // left again) is a new payout, not a repeat of a dead one; pressed again, that one's repeat.
+  assert.equal((await as(boss)("POST", `/galaxy/money/payouts/${u!.body.id}/cancel`, { reason: "Ask again" })).status, 200);
+  t.tick(MIN); // an ask's payouts are found by their created_at
+  const anew = await ask({ key: k2, eventId: e2.id });
+  assert.deepEqual([anew.status, anew.body.repeat], [201, undefined], JSON.stringify(anew.body));
+  assert.notEqual(anew.body.id, u!.body.id);
+  assert.deepEqual((await ask({ key: k2, eventId: e2.id })).body, { id: anew.body.id, repeat: true });
+  assert.deepEqual((await t.db.select().from(payouts).where(eq(payouts.eventId, e2.id))).map((o) => o.status).sort(), ["cancelled", "requested"]);
 });
 
 test("/me/payments: a paid-twice refund isn't counted as this ticket's refund", async () => {
@@ -1399,6 +1409,15 @@ test("staff never refund, cancel or cancel the event of a booking on another acc
   await t.db.delete(sessions).where(eq(sessions.id, shared!.id));
   const r = await as(boss)("POST", `/galaxy/money/payments/${pay.id}/refund`, { amountPaise: 500, reason: "Seat was broken" });
   assert.equal(r.status, 201, JSON.stringify(r.body));
+  // The platform owner is never locked out: their own paid ticket doesn't stop their event cancel (ownBy).
+  const own = await bought(a, boss);
+  await t.db.update(users).set({ platformOwner: false }).where(eq(users.platformOwner, true));
+  await t.db.update(users).set({ platformOwner: true }).where(eq(users.id, boss.me.id));
+  try {
+    assert.equal((await as(boss)("POST", `/galaxy/events/${own.e.id}/cancel`, { reason: "Test event" })).status, 200);
+  } finally {
+    await t.db.update(users).set({ platformOwner: false }).where(eq(users.id, boss.me.id));
+  }
 });
 
 test("marking paid: refused once refunds leave less than the ask; staff never act on a host they're on; the account view is audited", async () => {

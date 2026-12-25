@@ -13,7 +13,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TextLine } from '../../../../../edit';
-import { done, keyFor, spent } from '../../../../../key';
+import { done, keyFor, refundTarget, spent } from '../../../../../key';
 import { ActionBar, BAR_SPACE, Button, Group, Line, Tag, Tags } from '../../../../../lines';
 import { canRefund, paymentFile, REFUND_MS, refundAmount, refundButton, refundHold, refundLeft, refundLine, refundLines, refundStart, refundWrite, releases, rupees, statement, type StatementLine } from '../../../../../money';
 import { openPage, Page } from '../../../../../page';
@@ -60,6 +60,7 @@ function PaymentPage() {
   const d = load.data;
   const pull = () => {
     setPulled(true);
+    setRepeat(false);
     load.reload();
   };
 
@@ -158,7 +159,7 @@ function RefundSheet({ d, open, checking, onClose, onAnswer }: { d: PaymentDetai
       ready={amount !== null && !checking}
       onConfirm={async (reason) => {
         if (amount === null) return { error: 'invalid', message: `Type an amount up to ${rupees(left)}.` };
-        const target = `refund:${d.payment.id}:${left}`; // not by amount: another amount after a lost one is keyUsed
+        const target = refundTarget(d.payment.id, left);
         const w = refundWrite(d.payment.id, amount, reason, keyFor(target));
         const r = await api.authed(w.method, w.path, w.body, REFUND_MS);
         if (spent(r)) done(target);

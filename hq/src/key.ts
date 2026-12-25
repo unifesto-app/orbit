@@ -20,6 +20,11 @@ export const keyFor = (target: string) => {
   return k;
 };
 
+/** A refund's target: the payment and what the page read as left (not the amount: another after a lost one is keyUsed). */
+export const refundTarget = (paymentId: string, leftPaise: number) => `refund:${paymentId}:${leftPaise}`;
+/** A New payout's target: its event or host, the amount and what the page read as left. */
+export const payoutTarget = (potId: string, amountPaise: number, leftPaise: number) => `payout:${potId}:${amountPaise}:${leftPaise}`;
+
 /** The target's key is spent: its next press makes a new one. */
 export const done = (target: string) => void waiting.delete(target);
 

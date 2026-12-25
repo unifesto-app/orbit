@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { AccountState, HostAgreement, HostEventMoney, HostMoney, HostPayout, PayoutAccount, PayoutStatus } from '@orbit/contract';
 
 import { TICKET } from './launch/money.ts';
-import { askEnd, askKey, askTarget, bankBody, dropAskKey, bankCheck, canSign, landed, newAsks, onPrice, paiseFrom, payoutAsk, payoutView, planName, prefill, refusedAfter, rupees, twoPart, UNSURE } from './money.ts';
+import { askEnd, askKey, askSpent, askTarget, bankBody, dropAskKey, bankCheck, canSign, landed, newAsks, onPrice, paiseFrom, payoutAsk, payoutView, planName, prefill, refusedAfter, rupees, twoPart, UNSURE } from './money.ts';
 
 test("the owner's ₹1,200: 3% + 2% → buyer ₹1,236, host ₹1,176; 5% + 0% → buyer ₹1,260, host ₹1,200; Orbit ₹60 either way", () => {
   const a = twoPart(120000, '3+2', false);
@@ -307,4 +307,9 @@ test('API33: an ask\'s key is kept by its target (host, event or all, amount, wh
   assert.notEqual(askKey(t), k);
   assert.equal(view({ sent: 50_000 }).under.startsWith('On its way to'), true);
   assert.equal(view({ sent: 50_000, repeat: true }).under, 'Already done. Nothing new was sent.');
+  // Spent by an answer that read, an ask the money read again shows, or keyUsed; kept on anything else.
+  assert.equal(askSpent({ read: true, made: 1 }), true);
+  assert.equal(askSpent({ read: false, made: 1 }), true); // no answer, but the read again has it
+  assert.equal(askSpent({ read: false, made: 0, error: 'keyUsed' }), true);
+  for (const error of ['server', 'tooMuch', undefined]) assert.equal(askSpent({ read: false, made: 0, error }), false);
 });

@@ -127,10 +127,9 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
     const b = await parse(c, CancelEvent);
     if (!b) return invalid(c);
     const id = c.req.param("id");
-    const [mine] =
-      isUuid(id) && !c.var.user.platformOwner
-        ? await db.select({ id: payments.id }).from(payments).where(and(eq(payments.eventId, id), eq(payments.status, "paid"), ownBy(c.var.user, payments.userId))).limit(1)
-        : [];
+    const [mine] = isUuid(id)
+      ? await db.select({ id: payments.id }).from(payments).where(and(eq(payments.eventId, id), eq(payments.status, "paid"), ownBy(c.var.user, payments.userId))).limit(1)
+      : [];
     if (mine) return ownBooking(c);
     let back: string[] = [];
     let job = "";

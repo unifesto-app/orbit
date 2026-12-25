@@ -20,7 +20,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useFresh, useHostMoney } from '../hostMoney';
 import { ARM_FOR, tapCancel } from '../launch/cancel';
-import { askEnd, askKey, askTarget, dropAskKey, mayHaveLanded, newAsks, payoutView, prefill, rupees, type Says, UNSURE } from '../money';
+import { askEnd, askKey, askSpent, askTarget, dropAskKey, mayHaveLanded, newAsks, payoutView, prefill, rupees, type Says, UNSURE } from '../money';
 import { api } from '../session';
 import { close, Sheet, SheetSays } from '../station/ui';
 
@@ -88,12 +88,12 @@ export default function Payout() {
     const r = await api.authed<PayoutAsked>('POST', `/hosts/${hostId}/payouts`, { ...(eventId && { eventId }), amountPaise: v.ask.amount, key: askKey(target) });
     // No answer, a 5xx, or an answer that didn't read: it may have landed. Read the money again and look for it; never ask again by itself.
     const read = r.ok && Array.isArray(r.data?.payouts); // a 2xx without its payouts is an answer that didn't read
-    if (read || (!r.ok && r.error.error === 'keyUsed')) dropAskKey(target); // spent: anything else keeps it for the next press
     let made: HostMoney['payouts'] = read ? r.data.payouts : [];
     if (r.ok ? !read : mayHaveLanded(r.status)) {
       const again = await api.authed<HostMoney>('GET', `/hosts/${hostId}/money`);
       made = newAsks(before, again.ok ? again.data.payouts : null, eventId, v.across);
     }
+    if (askSpent({ read, made: made.length, error: r.ok ? undefined : r.error.error })) dropAskKey(target);
     setBusy(false);
     money.reload(); // the next ask's day, or what changed
     const end = askEnd(r.ok ? { status: 200, made, across: v.across } : { status: r.status, error: r.error.error, message: r.error.message, made, across: v.across });

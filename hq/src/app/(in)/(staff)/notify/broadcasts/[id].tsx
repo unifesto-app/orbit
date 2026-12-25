@@ -72,7 +72,7 @@ function Body() {
           <Tag text={BROADCAST_TYPE_WORDS[b.type]} />
         </Tags>
         {load.error && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
-        {repeat === '1' && <Text style={ui.note}>{REPEAT}</Text>}
+        {repeat === '1' && b.status === 'waiting' && <Text style={ui.note}>{REPEAT}</Text>}
         <Text style={s.body}>{b.text}</Text>
         <Group title="Sends to">
           {broadcastLines(b, staff).map((l) => (

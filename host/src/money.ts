@@ -306,6 +306,9 @@ export const askKey = (target: string) => {
 };
 /** The target's key is spent: its next press makes a new one. */
 export const dropAskKey = (target: string) => void keys.delete(target);
+/** Whether an ask spends its key: its answer read (`read`), the money read again shows what it made (`made`), or it went
+ * on other details (keyUsed). Anything else (no answer, a 5xx, a refusal) keeps it, so the next press is the first's. */
+export const askSpent = (o: { read: boolean; made: number; error?: string }) => o.read || o.made > 0 || o.error === 'keyUsed';
 
 /**
  * How an ask ended, from the POST's answer (`status`; `error` and `message`, the API's when it refused) and `made`: the

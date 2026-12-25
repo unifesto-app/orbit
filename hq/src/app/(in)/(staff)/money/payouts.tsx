@@ -18,7 +18,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Chips, TextLine } from '../../../../edit';
-import { done, keyFor, spent } from '../../../../key';
+import { done, keyFor, payoutTarget, spent } from '../../../../key';
 import { Face, Group, Line, ListRow } from '../../../../lines';
 import { releases, rupees } from '../../../../money';
 import { Page } from '../../../../page';
@@ -85,12 +85,14 @@ function PayoutsPage() {
   const d = load.data;
   const pull = () => {
     setPulled(true);
+    setRepeat(false);
     load.reload();
   };
 
   const pots = d ? payoutPots(d) : [];
   // Mark paid or Cancel. notOpen is read again before it's shown: done if it's paid with this UTR, or this sheet's lost Cancel.
   const settle = async (p: PayoutRow, act: 'paid' | 'cancel', w: Write, utr: string): Promise<ApiError | null> => {
+    setRepeat(false);
     const r = await api.authed(w.method, w.path, w.body);
     let e: ApiError | null = null;
     if (r.ok || made(r)) tried.current.delete(`${p.id}|${act}`);
@@ -236,7 +238,7 @@ function NewPayoutSheet({ pots, checking, onClose, onAnswer }: { pots: PayoutPot
       ready={amount !== null && !checking}
       onConfirm={async (reason) => {
         if (!pot || amount === null) return { error: 'invalid', message: pot ? `Type an amount up to ${rupees(pot.left)}.` : 'Choose where it’s from.' };
-        const target = `payout:${'eventId' in pot.target ? pot.target.eventId : pot.target.hostId}:${amount}:${pot.left}`;
+        const target = payoutTarget('eventId' in pot.target ? pot.target.eventId : pot.target.hostId, amount, pot.left);
         const w = newPayoutWrite(pot.target, amount, reason, keyFor(target));
         const r = await api.authed(w.method, w.path, w.body);
         if (spent(r) || made(r)) done(target);

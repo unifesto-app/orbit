@@ -10,8 +10,8 @@ type Stored = Timed & {
   venue: string | null; address: string | null; area: string | null; city: string | null; lat: number | null; lng: number | null; placeId: string | null;
 };
 
-// EVENT17 (Money flow, Refunds): a start moved by more than MOVE, or a new place, gives holders CHANGE_REFUND_FOR to
-// take everything back.
+// EVENT17 (Money flow, Refunds): a start moved by more than MOVE, or a new place, gives holders CHANGE_REFUND_FOR, or
+// until the new start if that comes first, to take everything back.
 export const MOVE = 2 * 3600_000;
 export const CHANGE_REFUND_FOR = 7 * 24 * 3600_000;
 

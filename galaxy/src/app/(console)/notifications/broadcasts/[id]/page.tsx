@@ -32,14 +32,14 @@ export default function BroadcastPage({ params, searchParams }: PageProps<"/noti
 
 async function Body({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { id } = await params;
-  const repeat = (await searchParams).repeat === "1";
+  const repeat = (await searchParams).repeat === "1"; // shown only while it waits: once confirmed, it was sent
   const r = await read<Broadcast>(`/galaxy/notifications/broadcasts/${encodeURIComponent(id)}`);
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   const b = r.data;
   const open = b.status === "waiting" || b.status === "scheduled" || b.status === "sending";
   return (
     <>
-      {repeat && (
+      {repeat && b.status === "waiting" && (
         <p role="status" className={ui.secondary}>
           {REPEAT}
         </p>
