@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { actionOf, cardOf, chipOf, hasRoom, keyboardOf, pickChip, roomSays, roomsApi, rowChip } from './rooms.ts';
+import { actionOf, cardOf, chipOf, hasRoom, isNumber, keyboardOf, pickChip, roomSays, roomsApi, rowChip } from './rooms.ts';
 
 test('roomsApi: the room routes, all signed in', async () => {
   const got: string[] = [];
@@ -98,4 +98,9 @@ test('hasRoom: the API decides for real events, the mock only when the API says 
   assert.equal(hasRoom({ id: 'design-critique-night', inRoom: false }), false);
   assert.equal(hasRoom({ id: 'design-critique-night' }), true);
   assert.equal(hasRoom({ id: 'not-a-meetup' }), false);
+});
+
+test('isNumber: a phone number is, an email, a handle or a link is not', () => {
+  for (const v of ['+91 98765 43210', '9876543210', '040-2345 6789', '(040) 2345 6789']) assert.equal(isNumber(v), true, v);
+  for (const v of ['aarav99@example.com', '@ananya.makes', '99club', 'x.com/9', '']) assert.equal(isNumber(v), false, v);
 });

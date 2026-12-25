@@ -5,7 +5,7 @@
 // ones, and a lighter one for the page's main action. A chip's pick is an accent dot, never accent text.
 import { Children, Fragment, type ReactNode, isValidElement, useEffect, useState } from 'react';
 import { alpha, palette } from '@orbit/tokens';
-import { Animated, Platform, Pressable, RefreshControl, StyleSheet, Switch, Text, TextInput, type TextInputProps, View } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, Switch, Text, TextInput, type TextInputProps, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DARK_TINT, Glass } from '../glass';
@@ -31,8 +31,6 @@ const ICON_GAP = 12; // from the icon to its label
 const PANE = 640; // the widest a tablet's page is drawn beside the menu
 const PANE_PAD = 12; // with a phone's 20 margins, 32 each side
 
-const END = 400; // how near the end a list reads its next page
-
 // Words as they are, their numbers in figures; an email keeps its own face.
 const words = (x: ReactNode) => (typeof x === 'string' && !x.includes('@') ? <Figures text={x} /> : x);
 
@@ -44,15 +42,11 @@ export function Page({
   title,
   bar,
   children,
-  refresh,
-  onEnd,
   pane = false,
 }: {
   title?: string;
   bar?: ReactNode; // at the back bar's right, as a saved list's ⋯ menu
   children: ReactNode;
-  refresh?: { refreshing: boolean; onRefresh: () => void }; // pull to refresh
-  onEnd?: () => void; // the page's end is near: a list reads its next page
   pane?: boolean;
 }) {
   const insets = useSafeAreaInsets();
@@ -67,12 +61,7 @@ export function Page({
         scrollEventThrottle={16}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
           useNativeDriver: true,
-          listener: onEnd
-            ? ({ nativeEvent: n }: { nativeEvent: { layoutMeasurement: { height: number }; contentOffset: { y: number }; contentSize: { height: number } } }) =>
-                n.layoutMeasurement.height + n.contentOffset.y >= n.contentSize.height - END && onEnd()
-            : undefined,
         })}
-        refreshControl={refresh && <RefreshControl {...refresh} tintColor={color.secondary} progressViewOffset={insets.top + TOP} />}
         contentContainerStyle={[styles.content, { paddingTop: top, paddingBottom: insets.bottom + space.big }, pane && styles.pane]}>
         {pane && (!!title || !!bar) && (
           <View style={styles.paneHead}>

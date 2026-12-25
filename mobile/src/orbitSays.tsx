@@ -1,8 +1,8 @@
 // Orbit talking on a page, as it does in the chat (owner, 19 Nov 2026: "Both" from the Home and Search mockup, its
 // Orbit speaks take): the orb beside Orbit's bubble on the left, then your answers as outlined bubbles on your side,
 // sent with a tap. Home's Thanks for coming, What do you like? and location notices, and Search's Ask Orbit and
-// Nothing here yet. The bubbles are the chat's (src/app/chat.tsx): 20 round with the 6 tail corner on the speaker's
-// side, Orbit's Charcoal, yours lighter, answers outlined. Shared with the host apps (Orbit Station's Today) since 22 Nov
+// Nothing here yet. The bubbles are shaped as the chat's (src/app/chat.tsx): 20 round with the 6 tail corner on the speaker's
+// side, Orbit's Charcoal (the chat's are Ink since 24 Dec 2026), yours lighter, answers outlined. Shared with the host apps (Orbit Station's Today) since 22 Nov
 // 2026; askOrbit, which opens the people app's chat, stays in app/src/orbitSays.tsx. Said and Mine, the two bubbles, are
 // exported so a chat can be built from them (Orbit HQ's Orbit AI, 7 Dec 2026).
 import { functional } from '@orbit/tokens';

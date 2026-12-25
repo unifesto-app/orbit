@@ -5,14 +5,13 @@
 // Since 27 Nov 2026 (R3) a real meetup's room is the API's (src/rooms.ts): its six states, the join card (a line and
 // one to three ways to reach you; name and photo are the account's), asks, the swap once accepted, Host marks and
 // Block. The old mock's meetups keep the phone-only room below.
-// Since 19 Nov 2026 a page like the event page (owner approved Take 7 of the detail pages mockup): the back circle on
-// the dark glass, inRoom at the title's size on the left, Orbit saying what the room is with Join the room as your
-// answer, and everyone in it as plain rows like the event page's people, each with Ask to connect.
+// The new look is the owner's of 24 Dec 2026: inRoom in the bar beside Back, the meetup and its date under it, Orbit saying
+// what the room is with Join the room as your answer, and everyone in it as plain rows, each with what you can do under
+// their line and Report and Block in the ⋯ at the right.
 import { type Me, ROOM_LINE_MAX, ROOM_REACH_MAX, type RoomCard, type RoomMember, type RoomView } from '@orbit/contract';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { past as history } from '../../account/data';
 import { Chips, Field, Pill } from '../../account/kit';
@@ -24,8 +23,9 @@ import type { Person } from '../../events';
 import { useLoad } from '../../load';
 import { events, now, people } from '../../mock';
 import { OrbitSays } from '../../orbitSays';
-import { actionOf, cardOf, keyboardOf, pickChip, REACH_CHIPS, rowChip, type ReachRow, roomSays, roomsApi } from '../../rooms';
-import { BackBar, Failed, Monogram, NotFound, SECTION, Section, Tag, TOP, Waiting } from '../../rows';
+import { ColumnPage } from '../../page';
+import { actionOf, cardOf, isNumber, keyboardOf, pickChip, REACH_CHIPS, rowChip, type ReachRow, roomSays, roomsApi } from '../../rooms';
+import { Failed, MenuButton, Monogram, NotFound, SECTION, Section, Tag, Waiting } from '../../rows';
 import { api, askToConnect, needsAccount, real, setInRoom, useAsked, useInRoom, useLetIn, useSession, useViewer } from '../../session';
 import { color, figures, font, space } from '../../theme';
 
@@ -40,7 +40,6 @@ export default function Room() {
 
 // The old mock's meetups, on this phone only (as before R3).
 function MockRoom({ slug }: { slug: string }) {
-  const insets = useSafeAreaInsets();
   const viewer = useViewer();
   const joined = useInRoom(slug);
   const atDoor = useLetIn(slug); // a real event: your ticket was checked in
@@ -52,50 +51,43 @@ function MockRoom({ slug }: { slug: string }) {
   const here = people.slice(0, 5);
 
   return (
-    <View style={styles.screen}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + TOP, paddingBottom: insets.bottom + space.big }}>
-        <View style={styles.head}>
-          <Text style={styles.title} accessibilityRole="header">
-            inRoom
-          </Text>
-          <Text style={styles.sub}>
-            {e.title} · <Text style={styles.num}>{e.when}</Text>
-          </Text>
-        </View>
-        {!letIn ? (
-          <OrbitSays top={SECTION} text="The room opens at the door: once your ticket is checked in, you can join." />
-        ) : !open ? (
-          <OrbitSays top={SECTION} text="This room has closed. Rooms stay open a week after the meetup." />
-        ) : !joined ? (
-          <OrbitSays
-            top={SECTION}
-            text="Join to see who else was here, and let them see you. Ask anyone to connect: if they say yes, you swap the ways to reach each other. There’s no chat."
-            answers={[{ label: 'Join the room', onPress: () => setInRoom(e.id, true) }]}
-          />
-        ) : (
-          <>
-            <Section top={SECTION} title={`Here · ${here.length + 1}`} />
-            <View style={styles.people}>
-              {/* You first, in your own circle (Forest, as the profile's). */}
-              <View style={styles.row}>
-                <Monogram mark={{ initials: viewer.initial ?? 'Y', bg: color.fill, fg: color.text }} size={PHOTO} round />
-                <View style={styles.grow}>
-                  <Text style={styles.name}>You</Text>
-                  <Text style={styles.meta}>Others in the room can see you now</Text>
-                </View>
+    <ColumnPage title="inRoom">
+      <Text style={styles.sub}>
+        {e.title} · <Text style={styles.num}>{e.when}</Text>
+      </Text>
+      {!letIn ? (
+        <OrbitSays ink top={SECTION} text="The room opens at the door: once your ticket is checked in, you can join." />
+      ) : !open ? (
+        <OrbitSays ink top={SECTION} text="This room has closed. Rooms stay open a week after the meetup." />
+      ) : !joined ? (
+        <OrbitSays
+          ink
+          top={SECTION}
+          text="Join to see who else was here, and let them see you. Ask anyone to connect: if they say yes, you swap the ways to reach each other. There’s no chat."
+          answers={[{ label: 'Join the room', onPress: () => setInRoom(e.id, true) }]}
+        />
+      ) : (
+        <>
+          <Section top={SECTION} title={`Here · ${here.length + 1}`} />
+          <View style={styles.people}>
+            {/* You first, in your own circle (Ink, as the profile's). */}
+            <View style={styles.row}>
+              <Monogram mark={{ initials: viewer.initial ?? 'Y', bg: color.fill, fg: color.text }} size={PHOTO} round />
+              <View style={styles.grow}>
+                <Text style={styles.name}>You</Text>
+                <Text style={styles.meta}>Others in the room can see you now</Text>
               </View>
-              {here.map((p) => (
-                <Member key={p.id} eventId={e.id} person={p} />
-              ))}
             </View>
-            <View style={styles.leave}>
-              <Pill label="Leave the room" size="wide" muted onPress={() => setInRoom(e.id, false)} />
-            </View>
-          </>
-        )}
-      </ScrollView>
-      <BackBar dark />
-    </View>
+            {here.map((p) => (
+              <Member key={p.id} eventId={e.id} person={p} />
+            ))}
+          </View>
+          <View style={styles.leave}>
+            <Pill label="Leave the room" size="wide" muted onPress={() => setInRoom(e.id, false)} />
+          </View>
+        </>
+      )}
+    </ColumnPage>
   );
 }
 
@@ -112,8 +104,16 @@ function Member({ eventId, person: p }: { eventId: string; person: Person }) {
         <Text style={styles.meta} numberOfLines={1}>
           {p.headline}
         </Text>
+        <View style={styles.pills}>
+          <Pill
+            label={asked ? 'Asked' : 'Ask to connect'}
+            size="small"
+            muted={asked}
+            onPress={asked ? undefined : () => askToConnect(eventId, p.id)}
+            accessibilityLabel={asked ? `Asked ${p.name}` : `Ask ${p.name} to connect`}
+          />
+        </View>
       </View>
-      <Pill label={asked ? 'Asked' : 'Ask to connect'} size="small" muted={asked} onPress={asked ? undefined : () => askToConnect(eventId, p.id)} />
     </View>
   );
 }
@@ -122,7 +122,6 @@ function Member({ eventId, person: p }: { eventId: string; person: Person }) {
 // Signed out, sign in first. A refusal (the 429 daily cap, a 409, a 403 with the room's new state) shows the API's own
 // words, then the room is read again.
 function LiveRoom({ eventId }: { eventId: string }) {
-  const insets = useSafeAreaInsets();
   const me = useSession()?.me;
   // A failure comes back as a fresh object each time (the API hands out shared OFFLINE / BROKEN ones), so every read that
   // lands changes `room` and `seen` below lets go of busy, even after two failures alike.
@@ -161,83 +160,71 @@ function LiveRoom({ eventId }: { eventId: string }) {
   const says = v && roomSays(v.state, v.members.length);
 
   return (
-    <View style={styles.screen}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
-        contentContainerStyle={{ paddingTop: insets.top + TOP, paddingBottom: insets.bottom + space.big }}>
-        <View style={styles.head}>
-          <Text style={styles.title} accessibilityRole="header">
-            inRoom
-          </Text>
-          {v && (
-            <Text style={styles.sub}>
-              {v.event.title} · <Text style={styles.num}>{dayLabel(Date.parse(v.event.startsAt))}</Text>
-            </Text>
+    <ColumnPage title="inRoom">
+      {v && (
+        <Text style={styles.sub}>
+          {v.event.title} · <Text style={styles.num}>{dayLabel(Date.parse(v.event.startsAt))}</Text>
+        </Text>
+      )}
+      {!me || !v ? (
+        <OrbitSays ink top={SECTION} text="Sign in to see the room." answers={[{ label: 'Sign in', onPress: () => needsAccount() }]} />
+      ) : (
+        <>
+          {/* A read after a tap failed: what's below may be out of date, so say so. */}
+          {room.error && (
+            <OrbitSays ink top={SECTION} text={`Couldn’t refresh the room, so this may be out of date. ${room.error.message}`} answers={[{ label: 'Try again', onPress: room.reload }]} />
           )}
-        </View>
-        {!me || !v ? (
-          <OrbitSays top={SECTION} text="Sign in to see the room." answers={[{ label: 'Sign in', onPress: () => needsAccount() }]} />
-        ) : (
-          <>
-            {/* A read after a tap failed: what's below may be out of date, so say so. */}
-            {room.error && (
-              <OrbitSays top={SECTION} text={`Couldn’t refresh the room, so this may be out of date. ${room.error.message}`} answers={[{ label: 'Try again', onPress: room.reload }]} />
-            )}
-            {says && <OrbitSays top={SECTION} text={says} />}
-            {v.state === 'door' && <CardForm me={me} card={v.me} submit="Join the room" busy={busy} onSubmit={putCard} />}
-            {v.state === 'in' && v.me && (
-              <>
-                <Section top={SECTION} title={`Here · ${v.members.length + 1}`} />
-                {editing ? (
-                  <CardForm me={me} card={v.me} submit="Save card" busy={busy} onSubmit={putCard} onCancel={() => setEditing(false)} />
-                ) : (
-                  <View style={styles.people}>
-                    <View style={styles.row}>
-                      <Photo me={me} size={PHOTO} />
-                      <View style={styles.grow}>
-                        <Text style={styles.name}>You</Text>
-                        <Text style={styles.meta}>{v.me.line}</Text>
-                        <Reach reach={v.me.reach} />
-                        <View style={styles.pills}>
-                          <Pill label="Edit card" size="small" disabled={busy} onPress={() => setEditing(true)} />
-                          <Pill label="Leave the room" size="small" muted disabled={busy} onPress={() => void act('Couldn’t leave the room', () => rooms.leave(eventId))} />
-                        </View>
+          {says && <OrbitSays ink top={SECTION} text={says} />}
+          {v.state === 'door' && <CardForm me={me} card={v.me} submit="Join the room" busy={busy} onSubmit={putCard} />}
+          {v.state === 'in' && v.me && (
+            <>
+              <Section top={SECTION} title={`Here · ${v.members.length + 1}`} />
+              {editing ? (
+                <CardForm me={me} card={v.me} submit="Save card" busy={busy} onSubmit={putCard} onCancel={() => setEditing(false)} />
+              ) : (
+                <View style={styles.people}>
+                  <View style={styles.row}>
+                    <Photo me={me} size={PHOTO} />
+                    <View style={styles.grow}>
+                      <Text style={styles.name}>You</Text>
+                      <Text style={styles.meta}>{v.me.line}</Text>
+                      <Reach reach={v.me.reach} />
+                      <View style={styles.pills}>
+                        <Pill label="Edit card" size="small" disabled={busy} onPress={() => setEditing(true)} />
+                        <Pill label="Leave the room" size="small" muted disabled={busy} onPress={() => void act('Couldn’t leave the room', () => rooms.leave(eventId))} />
                       </View>
                     </View>
                   </View>
-                )}
-                <View style={[styles.people, styles.others]}>
-                  {v.members.map((m) => (
-                    <LiveMember
-                      key={m.id}
-                      member={m}
-                      busy={busy}
-                      onAsk={() => void act('Couldn’t ask', () => rooms.ask(eventId, m.id))}
-                      onAnswer={(yes) => void act('Couldn’t answer', () => (yes ? rooms.accept : rooms.decline)(eventId, m.askId!))}
-                      onBlock={() => block(m)}
-                      onReport={() => report(m)}
-                    />
-                  ))}
                 </View>
-              </>
-            )}
-            {v.state === 'closed' && v.members.length > 0 && (
-              <>
-                <Section top={SECTION} title={`Connected · ${v.members.length}`} />
-                <View style={styles.people}>
-                  {v.members.map((m) => (
-                    <LiveMember key={m.id} member={m} busy={busy} onBlock={() => block(m)} onReport={() => report(m)} />
-                  ))}
-                </View>
-              </>
-            )}
-          </>
-        )}
-      </ScrollView>
-      <BackBar dark />
-    </View>
+              )}
+              <View style={[styles.people, styles.others]}>
+                {v.members.map((m) => (
+                  <LiveMember
+                    key={m.id}
+                    member={m}
+                    busy={busy}
+                    onAsk={() => void act('Couldn’t ask', () => rooms.ask(eventId, m.id))}
+                    onAnswer={(yes) => void act('Couldn’t answer', () => (yes ? rooms.accept : rooms.decline)(eventId, m.askId!))}
+                    onBlock={() => block(m)}
+                    onReport={() => report(m)}
+                  />
+                ))}
+              </View>
+            </>
+          )}
+          {v.state === 'closed' && v.members.length > 0 && (
+            <>
+              <Section top={SECTION} title={`Connected · ${v.members.length}`} />
+              <View style={styles.people}>
+                {v.members.map((m) => (
+                  <LiveMember key={m.id} member={m} busy={busy} onBlock={() => block(m)} onReport={() => report(m)} />
+                ))}
+              </View>
+            </>
+          )}
+        </>
+      )}
+    </ColumnPage>
   );
 }
 
@@ -287,29 +274,42 @@ function CardForm({
             label={r.label || 'How to reach you'}
             value={r.value}
             onChangeText={(value) => change(i, { value })}
+            num={r.label === 'Phone'}
             keyboardType={keyboardOf(r.label)}
             autoCapitalize="none"
             autoCorrect={false}
             maxLength={120}
           />
-          {rows.length > 1 && <Pill label="Remove" size="small" muted onPress={() => setRows(rows.filter((_, j) => j !== i))} />}
+          {rows.length > 1 && (
+            <View style={styles.start}>
+              <Pill label="Remove" size="small" muted onPress={() => setRows(rows.filter((_, j) => j !== i))} />
+            </View>
+          )}
         </View>
       ))}
-      {rows.length < ROOM_REACH_MAX && <Pill label="Add a way to reach you" size="small" onPress={() => setRows([...rows, { label: 'Phone', value: '' }])} />}
+      {rows.length < ROOM_REACH_MAX && (
+        <View style={styles.start}>
+          <Pill label="Add a way to reach you" size="small" onPress={() => setRows([...rows, { label: 'Phone', value: '' }])} />
+        </View>
+      )}
       <Text style={styles.meta}>Only people you connect with see how to reach you.</Text>
       {error && (
         <Text style={styles.error} accessibilityRole="alert">
           {error}
         </Text>
       )}
-      <Pill label={busy ? 'Saving…' : submit} size="wide" disabled={busy} onPress={send} />
-      {onCancel && <Pill label="Cancel" size="wide" muted disabled={busy} onPress={onCancel} />}
+      {/* Wide pills bring their own page margins; the form already has them. */}
+      <View style={styles.wide}>
+        <Pill label={busy ? 'Saving…' : submit} size="wide" disabled={busy} onPress={send} />
+        {onCancel && <Pill label="Cancel" size="wide" muted disabled={busy} onPress={onCancel} />}
+      </View>
     </View>
   );
 }
 
 // One person in a real room, a plain row like the event page's people: their action from the ask between you (none
-// once the room has closed), their reach once you're connected, Report and Block.
+// once the room has closed), their reach once you're connected, and Report and Block in the ⋯ (two taps at most: App Store
+// guideline 1.2).
 function LiveMember({
   member: m,
   busy,
@@ -338,18 +338,30 @@ function LiveMember({
         </View>
         <Text style={styles.meta}>{m.line}</Text>
         {action === 'reach' && <Reach reach={m.reach} />}
-        <View style={styles.pills}>
-          {onAsk && action === 'ask' && <Pill label="Ask to connect" size="small" disabled={busy} onPress={onAsk} />}
-          {onAsk && action === 'asked' && <Pill label="Asked" size="small" muted />}
-          {onAnswer && action === 'answer' && m.askId && (
-            <>
-              <Pill label="Accept" size="small" disabled={busy} onPress={() => onAnswer(true)} />
-              <Pill label="Decline" size="small" muted disabled={busy} onPress={() => onAnswer(false)} />
-            </>
-          )}
-          <Pill label="Report" size="small" muted disabled={busy} onPress={onReport} accessibilityLabel={`Report ${m.name}`} />
-          <Pill label="Block" size="small" muted disabled={busy} onPress={onBlock} accessibilityLabel={`Block ${m.name}`} />
-        </View>
+        {onAsk && action !== 'reach' && (
+          <View style={styles.pills}>
+            {action === 'ask' && <Pill label="Ask to connect" size="small" disabled={busy} onPress={onAsk} accessibilityLabel={`Ask ${m.name} to connect`} />}
+            {action === 'asked' && <Pill label="Asked" size="small" muted accessibilityLabel={`Asked ${m.name}`} />}
+            {onAnswer && action === 'answer' && m.askId && (
+              <>
+                <Pill label="Accept" size="small" disabled={busy} onPress={() => onAnswer(true)} accessibilityLabel={`Accept ${m.name}`} />
+                <Pill label="Decline" size="small" muted disabled={busy} onPress={() => onAnswer(false)} accessibilityLabel={`Decline ${m.name}`} />
+              </>
+            )}
+          </View>
+        )}
+      </View>
+      <View style={styles.more}>
+        <MenuButton
+          anchored
+          bare
+          disabled={busy}
+          label={`More for ${m.name}: Report, Block`}
+          actions={[
+            { label: 'Report', icon: 'report', onPress: onReport },
+            { label: 'Block', icon: 'takeOut', onPress: onBlock },
+          ]}
+        />
       </View>
     </View>
   );
@@ -358,19 +370,15 @@ function LiveMember({
 function Reach({ reach }: { reach?: readonly { label: string; value: string }[] }) {
   return reach?.map((r, i) => (
     <Text key={i} style={styles.reach} selectable>
-      {r.label} · {r.value}
+      {r.label} · {isNumber(r.value) ? <Text style={styles.num}>{r.value}</Text> : r.value}
     </Text>
   ));
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.ground },
   grow: { flex: 1, minWidth: 0 },
-  // Left, as the event page's head; the event title's size.
-  head: { marginHorizontal: 20 },
-  title: { fontFamily: font.headline, fontSize: 26, lineHeight: 32, color: color.text },
-  sub: { marginTop: 4, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
-  num: { ...figures }, // the date inside the sub line
+  sub: { marginHorizontal: 20, marginTop: -4, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  num: { ...figures }, // a date or a phone number inside a line
   people: { marginHorizontal: 20, gap: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   name: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
@@ -381,8 +389,11 @@ const styles = StyleSheet.create({
   named: { flexDirection: 'row', alignItems: 'center', gap: space.small },
   shrink: { flexShrink: 1 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.small, marginTop: space.small },
+  more: { alignSelf: 'flex-start', marginRight: -11 }, // the dots on the column's edge, their 44 round them
   reach: { marginTop: 2, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.text },
   form: { marginHorizontal: 20, marginTop: space.big, gap: 16 },
+  start: { alignItems: 'flex-start' }, // a small pill as wide as its words
+  wide: { marginHorizontal: -20, gap: space.small },
   reachRow: { gap: space.small },
   error: { fontFamily: font.title, fontSize: 13, lineHeight: 18, color: color.text },
 });
