@@ -6,7 +6,7 @@ import { unstable_rethrow, useRouter } from "next/navigation";
 import { type KeyboardEvent, useEffect, useId, useRef, useState, useTransition } from "react";
 import { clock, rupees } from "../../../home";
 import {
-  type Bar, barLabel, bars, booked, type CellKind, dayWords, find, freeNow, hoursLine, isToday, nextUp, noShow, nudge, openLine, spanWords, stateNow, stateOf, stepStart, tillClosing, units, what,
+  type Bar, barLabel, bars, booked, type CellKind, dayWords, find, freeNow, hoursLine, nextUp, noShow, nudge, openLine, spanWords, stateNow, stateOf, stepStart, tillClosing, units, what,
 } from "../../../venue";
 import { dayKey } from "../../../week";
 import ui from "../../ui.module.css";
@@ -50,10 +50,10 @@ export function useFresh(): [boolean, () => void] {
 // The counter (VenueToday.dc.html): the header with As of and Refresh, the nudge, the day's bars a kind with its walk-ins
 // and Block, and Next up (or the search's bookings). No polling: Refresh, a re-read on coming back to the tab, and the
 // re-read after each write (the actions revalidate the page). Desk's is the same page.
-// Another day (from Week, WEB47) is the same page under its own date: its bars and every booking, with nothing to add now.
-export function Counter({ host, admin, day, now }: { host: string; admin: boolean; day: VenueDay; now: number }) {
+// A day from Week (WEB47; `today` false, even for today's) is the same page under its date: its bars and every booking, with
+// nothing to add now.
+export function Counter({ host, admin, day, now, today }: { host: string; admin: boolean; day: VenueDay; now: number; today: boolean }) {
   const [refreshing, refresh] = useFresh();
-  const today = isToday(day.opening, now);
 
   const [text, setText] = useState("");
   const [waited, setWaited] = useState<ReadonlySet<string>>(new Set());

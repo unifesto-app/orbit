@@ -1290,6 +1290,14 @@ test("the week: seven openings in India time, each with its own claims", async (
     assert.equal(night.days[0].opening.day, iso(mon));
     assert.equal(night.days[6].opening.state, "open");
 
+    // Sunday closed: Saturday's late hours still run past Sunday's midnight, and still show.
+    week[0] = null;
+    await t.db.update(venues).set({ week: week as never }).where(eq(venues.hostId, A));
+    const sat = await w.claim(s.id, booker.me.id, next + 6 * DAY + 0.5 * HOUR, next + 6 * DAY + 1.5 * HOUR, 1);
+    const shut = await get(key(next));
+    assert.equal(shut.days[6].opening.opens, shut.days[6].opening.closes);
+    assert.deepEqual(shut.days[5].claims.map((c: any) => c.id), [sat.id]);
+
     // Another venue's Desk has no seat here; its Admin sees none of A's.
     assert.equal((await w.setup(B, w.everyDay([6, 24]))).status, 201);
     assert.equal((await as(desk)("GET", `/venues/${B}/week`)).status, 404);

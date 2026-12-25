@@ -101,6 +101,7 @@ type Live = Parameters<typeof column>[1];
 function Grid({ host, days, live, now, picked, dayHref }: { host: string; days: WeekDay[]; live: Live; now: number; picked: number; dayHref: (i: number) => string }) {
   // The open popover's block, as its day and claim: a fresh read redraws it, or closes it when the claim is gone.
   const [open, setOpen] = useState<string | null>(null);
+  const [was, setWas] = useState<Block | null>(null);
   const grid = useRef<HTMLDivElement>(null);
   const span = spanOf(days);
   if (!span)
@@ -108,14 +109,21 @@ function Grid({ host, days, live, now, picked, dayHref }: { host: string; days: 
   const [first, last] = span;
   const cols = days.map((d) => column(d, live, first));
   const said = (b: Block) => claimWords(b.claim, live.get(b.claim.stationId)!, now);
-  const on = cols.flatMap((c, i) => c.blocks.map((b) => ({ b, key: `${i}:${b.claim.id}` }))).find((x) => x.key === open);
+  const all = cols.flatMap((c, i) => c.blocks.map((b) => ({ b, key: `${i}:${b.claim.id}` })));
+  // Its block, else where it last was: Release can send it under "+N", and its popover stays to say so.
+  const gone = open && !all.some((x) => x.key === open) ? days.flatMap((d) => d.claims).find((c) => open.endsWith(`:${c.id}`) && c.status !== "refunded") : undefined;
+  const on = all.find((x) => x.key === open) ?? (open && gone && was ? { key: open, b: { ...was, claim: gone } } : undefined);
+  const pick = (id: string | null) => {
+    setOpen(id);
+    setWas(all.find((x) => x.key === id)?.b ?? null);
+  };
   const close = (focus: boolean) => {
-    if (focus && open) grid.current?.querySelector<HTMLElement>(`[data-block="${open}"]`)?.focus();
+    if (focus && open) (grid.current?.querySelector<HTMLElement>(`[data-block="${open}"]`) ?? grid.current)?.focus({ preventScroll: true });
     setOpen(null);
   };
 
   return (
-    <div ref={grid} className={styles.grid} style={{ "--hours": last - first, "--hour": `${HOUR_PX}px` } as CSSProperties}>
+    <div ref={grid} tabIndex={-1} className={styles.grid} style={{ "--hours": last - first, "--hour": `${HOUR_PX}px` } as CSSProperties}>
       {Array.from({ length: Math.ceil(last - first) }, (_, h) => (
         <span key={h} aria-hidden="true" className={styles.hour} style={{ "--top": h } as CSSProperties}>
           <span className="num">{hourWord(first + h)}</span>
@@ -128,7 +136,7 @@ function Grid({ host, days, live, now, picked, dayHref }: { host: string; days: 
             <div key={i} role="group" aria-label={dayWords(d.opening.day)} className={styles.col} data-picked={i === picked ? "" : undefined}>
               {d.opening.opens === d.opening.closes && <p className={styles.closed}>Closed</p>}
               {cols[i].blocks.map((b) => (
-                <BlockButton key={b.claim.id} b={b} said={said(b)} id={`${i}:${b.claim.id}`} open={open} onOpen={setOpen} />
+                <BlockButton key={b.claim.id} b={b} said={said(b)} id={`${i}:${b.claim.id}`} open={open} onOpen={pick} />
               ))}
               {cols[i].more.map((m) => (
                 <MoreLink key={`${m.top}`} m={m} href={dayHref(i)} day={dayWords(d.opening.day)} />
@@ -239,7 +247,7 @@ function Pop({
       aria-labelledby={title}
       tabIndex={-1}
       className={styles.pop}
-      onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && !e.relatedTarget.closest("[data-block]") && onClose(false)}
+      onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && !e.relatedTarget.closest(`[data-block="${id}"]`) && onClose(false)}
     >
       <p id={title} className={styles.popTitle}>
         {said.station} · {said.who}

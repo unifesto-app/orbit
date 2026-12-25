@@ -7,7 +7,6 @@ import { clock, rupees } from "./home.ts";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
-const DAY = 24 * HOUR;
 const IST = 330 * MIN;
 const EARLY = 15 * MIN; // check-in opens this long before the start
 const NO_SHOW = 15 * MIN; // and a booking nobody came for can be released this long after it
@@ -45,8 +44,6 @@ export const stateNow = (o: Opening, now: number): State =>
 
 /** Another day's hours, under its own title: "Open 6 AM to midnight", "Closed". */
 export const hoursLine = (o: Opening) => (o.opens === o.closes ? "Closed" : `Open ${hourAt(o.opens)} to ${hourAt(o.closes)}`);
-/** Whether an opening is the one now is in, or the India day now is on; any other is another day's (from Week). */
-export const isToday = (o: Opening, now: number) => stateNow(o, now) === "open" || Math.floor((ms(o.day) + IST) / DAY) === Math.floor((now + IST) / DAY);
 
 /** The header's grey line, before "· As of …": "Fri 11 Dec · open 6 AM to midnight". */
 export function openLine(o: Opening, now: number) {

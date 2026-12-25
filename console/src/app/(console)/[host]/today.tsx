@@ -22,7 +22,7 @@ async function load(host: string, day?: string) {
   return { r: await call<Day>("GET", `/venues/${encodeURIComponent(host)}/day${at}`), now: Date.now() };
 }
 
-// `day` (YYYY-MM-DD): another day, from Week.
+// `day` (YYYY-MM-DD): a day from Week, all of it.
 export async function Today({ host, admin, day: other }: { host: string; admin: boolean; day?: string }) {
   const { r, now } = await load(host, other);
   if (!r.ok && r.status === 404) {
@@ -44,5 +44,5 @@ export async function Today({ host, admin, day: other }: { host: string; admin: 
         </p>
       </>
     );
-  return <Counter key={day.data.opening.day} host={host} admin={admin} day={day.data} now={now} />;
+  return <Counter key={`${day.data.opening.day}${other ? " day" : ""}`} host={host} admin={admin} day={day.data} now={now} today={!other} />;
 }

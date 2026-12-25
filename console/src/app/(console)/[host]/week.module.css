@@ -70,6 +70,10 @@
 }
 
 /* ── The grid ── */
+.grid:focus {
+  outline: none; /* it only takes focus back from a popover whose block is gone */
+}
+
 .grid {
   position: relative;
   height: calc(var(--hours) * var(--hour));

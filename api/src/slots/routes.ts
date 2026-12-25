@@ -423,7 +423,7 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     if (from === null || from < Date.UTC(2000, 0, 1) || from > Date.UTC(2100, 0, 1)) return invalid(c);
     const open = Array.from({ length: 7 }, (_, i) => openingOf(venue.week, from + i * DAY, now()));
     const list = await stationsOf(seat.host.id);
-    const claims = await claimsIn(seat.host.id, open[0]!.opens, open[6]!.closes);
+    const claims = await claimsIn(seat.host.id, open[0]!.opens, Math.max(...open.map((h) => h.closes))) /* a closed last day closes before the night before does */;
     const who = await names(claims.flatMap((r) => [r.userId, r.checkedInBy]));
     const out: VenueWeek = {
       today: iso(today),
