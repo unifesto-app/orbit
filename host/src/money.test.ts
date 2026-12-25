@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { AccountState, HostAgreement, HostEventMoney, HostMoney, HostPayout, PayoutAccount, PayoutStatus } from '@orbit/contract';
 
 import { TICKET } from './launch/money.ts';
-import { askEnd, bankBody, bankCheck, canSign, landed, newAsks, onPrice, paiseFrom, payoutAsk, payoutView, planName, prefill, refusedAfter, rupees, twoPart, UNSURE } from './money.ts';
+import { askEnd, askKey, askSpent, askTarget, bankBody, dropAskKey, bankCheck, canSign, landed, newAsks, onPrice, paiseFrom, payoutAsk, payoutView, planName, prefill, refusedAfter, rupees, twoPart, UNSURE } from './money.ts';
 
 test("the owner's ₹1,200: 3% + 2% → buyer ₹1,236, host ₹1,176; 5% + 0% → buyer ₹1,260, host ₹1,200; Orbit ₹60 either way", () => {
   const a = twoPart(120000, '3+2', false);
@@ -293,4 +293,23 @@ test('B50: the payout sheet says what a cancel’s charge holds back, on the slo
   assert.deepEqual([across.across, across.big, across.under], [true, '₹49,552.30', 'All that’s ready, less ₹1,905.70 for The Late Show']);
   assert.equal(view({ eventId: 'e1', m: money({ events: [late, gig()], heldPaise: 190570 }) }).under, 'All that’s ready'); // one event's ask
   assert.equal(view({ m: money({ heldPaise: 0 }) }).under, 'All that’s ready');
+});
+
+test('API33: an ask\'s key is kept by its target (host, event or all, amount, what was ready) till spent; a repeat says so', () => {
+  const t = askTarget('h1', undefined, 50_000, 50_000);
+  assert.equal(t, 'ask:h1:all:50000:50000');
+  const k = askKey(t);
+  assert.match(k, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(askKey(t), k); // a press after a lost answer, or the sheet opened again
+  assert.notEqual(askKey(askTarget('h1', undefined, 50_000, 20_000)), k); // read again after it landed: less ready
+  assert.notEqual(askKey(askTarget('h1', 'e1', 50_000, 50_000)), k);
+  dropAskKey(t);
+  assert.notEqual(askKey(t), k);
+  assert.equal(view({ sent: 50_000 }).under.startsWith('On its way to'), true);
+  assert.equal(view({ sent: 50_000, repeat: true }).under, 'Already done. Nothing new was sent.');
+  // Spent by an answer that read, an ask the money read again shows, or keyUsed; kept on anything else.
+  assert.equal(askSpent({ read: true, made: 1 }), true);
+  assert.equal(askSpent({ read: false, made: 1 }), true); // no answer, but the read again has it
+  assert.equal(askSpent({ read: false, made: 0, error: 'keyUsed' }), true);
+  for (const error of ['server', 'tooMuch', undefined]) assert.equal(askSpent({ read: false, made: 0, error }), false);
 });

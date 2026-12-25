@@ -7,7 +7,7 @@ import { feeTerms, HOST_AGREEMENT } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { keyed } from "./http.ts";
 import { testApp } from "./testkit.ts";
-import { auditLog, bookings, documents, events, failedWebhooks, hosts, inboxItems, payoutAccounts, payments, payouts, razorpayEvents, refundRequests, refunds, signatures, staffGrants, stationClaims, stations, teamRoles, users } from "./db/schema.ts";
+import { auditLog, bookings, documents, events, failedWebhooks, hosts, inboxItems, payoutAccounts, payments, payouts, razorpayEvents, refundRequests, refunds, sessions, signatures, staffGrants, stationClaims, stations, teamRoles, users } from "./db/schema.ts";
 import { galaxyEventsRoutes } from "./events/galaxy.ts";
 import { askable, askPayout, cancelCharge, earningsOf, holdOf, moneyRoutes, spread, venueEarningsOf } from "./payments/galaxy.ts";
 import { paymentsRoutes, pollPayments, sendRefund } from "./payments/routes.ts";
@@ -706,7 +706,8 @@ test("API28 staff refund: a repeat of the key answers the first, after all of it
   assert.ok(once > 0);
   const again = await refund({ amountPaise: o.amountPaise, key });
   assert.equal(again.status, 200, JSON.stringify(again.body));
-  assert.deepEqual(again.body, first.body);
+  assert.deepEqual(again.body, { ...first.body, repeat: true });
+  assert.equal(first.body.repeat, undefined);
   assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, p.id))).length, 1);
   assert.equal(await auditsOf("money.refund", "refundId", first.body.id), 1);
   assert.equal(posts(rp.id) - sends, 1);
@@ -743,6 +744,7 @@ test("API28 staff refund: two presses at once with one key make one refund, sent
   const [x, y] = await Promise.all([1, 2].map(() => as(boss)("POST", `/galaxy/money/payments/${p.id}/refund`, body)));
   assert.deepEqual([x!.status, y!.status].sort(), [200, 201], JSON.stringify([x!.body, y!.body]));
   assert.equal(x!.body.id, y!.body.id);
+  assert.deepEqual([x, y].map((r) => [r!.status, r!.body.repeat ?? null]).sort(), [[200, true], [201, null]]); // the second says it's a repeat
   assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, p.id))).length, 1);
   assert.equal(await auditsOf("money.refund", "refundId", x!.body.id), 1);
   assert.equal(posts(rp.id) - sends, 1);
@@ -818,7 +820,7 @@ test("API28 staff payout: a repeat of the key answers the first's id; one payout
   const once = toldOf("money.payout.create") - told;
   assert.ok(once > 0);
   const again = await ask({ key });
-  assert.deepEqual([again.status, again.body], [200, { id: first.body.id }]);
+  assert.deepEqual([again.status, again.body], [200, { id: first.body.id, repeat: true }]);
   assert.equal((await t.db.select().from(payouts).where(eq(payouts.eventId, e.id))).length, 1);
   assert.equal(await auditsOf("money.payout.create", "payoutId", first.body.id), 1);
   assert.equal(toldOf("money.payout.create") - told, once);
@@ -837,10 +839,20 @@ test("API28 staff payout: a repeat of the key answers the first's id; one payout
   // Two at once with a new key: one payout, both answers name it.
   const k2 = randomUUID();
   const [u, v] = await Promise.all([1, 2].map(() => ask({ key: k2, eventId: e2.id })));
-  assert.deepEqual([u!.status, v!.status].sort(), [200, 201]);
+  assert.deepEqual([u, v].map((r) => [r!.status, r!.body.repeat ?? null]).sort(), [[200, true], [201, null]]);
   assert.equal(u!.body.id, v!.body.id);
   assert.equal((await t.db.select().from(payouts).where(eq(payouts.eventId, e2.id))).length, 1);
   assert.equal(await auditsOf("money.payout.create", "payoutId", u!.body.id), 1);
+
+  // API33: once that payout is cancelled, its money is back and the same press (the same key, as the page read the same
+  // left again) is a new payout, not a repeat of a dead one; pressed again, that one's repeat.
+  assert.equal((await as(boss)("POST", `/galaxy/money/payouts/${u!.body.id}/cancel`, { reason: "Ask again" })).status, 200);
+  t.tick(MIN); // an ask's payouts are found by their created_at
+  const anew = await ask({ key: k2, eventId: e2.id });
+  assert.deepEqual([anew.status, anew.body.repeat], [201, undefined], JSON.stringify(anew.body));
+  assert.notEqual(anew.body.id, u!.body.id);
+  assert.deepEqual((await ask({ key: k2, eventId: e2.id })).body, { id: anew.body.id, repeat: true });
+  assert.deepEqual((await t.db.select().from(payouts).where(eq(payouts.eventId, e2.id))).map((o) => o.status).sort(), ["cancelled", "requested"]);
 });
 
 test("/me/payments: a paid-twice refund isn't counted as this ticket's refund", async () => {
@@ -1371,6 +1383,43 @@ test("staff never refund, send a refund again on, or cancel their own payment or
   }
 });
 
+// API33: an account of theirs is one that has signed in on a device they have too, ended or not (isOwn, ownBy).
+test("staff never refund, cancel or cancel the event of a booking on another account of theirs, one signed in on their device; another device's account is theirs to act on", async () => {
+  const a = await join(), boss = await join(), alt = await join();
+  await give(boss, "money");
+  await give(boss, "hosts");
+  const { o } = await bought(a, alt); // alt's ticket
+  const pay = await paymentOf(o.orderId);
+  const refused = async (path: string, body: object) => {
+    const r = await as(boss)("POST", path, body);
+    assert.deepEqual([r.status, r.body.error], [403, "ownBooking"], path);
+  };
+  // alt signed in once on boss's phone, and has signed out there since.
+  const [phoneOf] = await t.db.select({ h: sessions.deviceHash }).from(sessions).where(eq(sessions.userId, boss.me.id));
+  const [shared] = await t.db
+    .insert(sessions)
+    .values({ userId: alt.me.id, deviceHash: phoneOf!.h, client: "app", name: "iPhone", refreshHash: "gone", expiresAt: new Date(t.now() + DAY), endedAt: new Date(t.now()) })
+    .returning({ id: sessions.id });
+  await refused(`/galaxy/money/payments/${pay.id}/refund`, { amountPaise: 500, reason: "Mine" });
+  await refused(`/galaxy/bookings/${pay.bookingId}/cancel`, { reason: "Mine" });
+  await refused(`/galaxy/events/${pay.eventId}/cancel`, { reason: "Mine" });
+  assert.deepEqual(await t.db.select().from(refunds).where(eq(refunds.paymentId, pay.id)), []);
+  assert.equal((await paymentOf(o.orderId)).status, "paid");
+  // Only ever on their own phones: another person's account to boss, who acts on it.
+  await t.db.delete(sessions).where(eq(sessions.id, shared!.id));
+  const r = await as(boss)("POST", `/galaxy/money/payments/${pay.id}/refund`, { amountPaise: 500, reason: "Seat was broken" });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  // The platform owner is never locked out: their own paid ticket doesn't stop their event cancel (ownBy).
+  const own = await bought(a, boss);
+  await t.db.update(users).set({ platformOwner: false }).where(eq(users.platformOwner, true));
+  await t.db.update(users).set({ platformOwner: true }).where(eq(users.id, boss.me.id));
+  try {
+    assert.equal((await as(boss)("POST", `/galaxy/events/${own.e.id}/cancel`, { reason: "Test event" })).status, 200);
+  } finally {
+    await t.db.update(users).set({ platformOwner: false }).where(eq(users.id, boss.me.id));
+  }
+});
+
 test("marking paid: refused once refunds leave less than the ask; staff never act on a host they're on; the account view is audited", async () => {
   const a = await join(), b = await join(), boss = await join();
   await give(boss, "money");
@@ -1474,7 +1523,7 @@ test("API28 a Venue's slot-money ask with a key: a repeat answers the first, not
   const first = await ask({ key });
   assert.equal(first.status, 201, JSON.stringify(first.body));
   const again = await ask({ key });
-  assert.deepEqual([again.status, again.body], [200, first.body]);
+  assert.deepEqual([again.status, again.body], [200, { ...first.body, repeat: true }]);
   assert.equal((await ask({})).body.error, "weekly"); // no key: the week's rule, as before
   const other = await ask({ key, amountPaise: 101 });
   assert.deepEqual([other.status, other.body.error], [409, "keyUsed"]);
@@ -2092,7 +2141,7 @@ test("API28 (API26) a host's ask with a key: a repeat across two events answers 
   assert.ok(sent > 0);
   const again = await ask({ key });
   assert.equal(again.status, 200, JSON.stringify(again.body));
-  assert.deepEqual(again.body, asked.body);
+  assert.deepEqual(again.body, { ...asked.body, repeat: true });
   assert.equal((await t.db.select().from(payouts).where(eq(payouts.hostId, h))).length, 2);
   for (const p of asked.body.payouts) assert.equal(await auditsOf("payouts.request", "payoutId", p.id), 1);
   assert.equal(told() - before, sent);
@@ -2117,13 +2166,15 @@ test("API28 (API26) a host's ask with a key: a repeat across two events answers 
   }
   assert.equal((await t.db.select().from(payouts).where(eq(payouts.hostId, h))).length, 2);
 
-  // Two at once with a new key, once the first ask is cancelled: one ask (its two payouts), both answers the same.
+  // Two at once with a new key, once the first ask is cancelled: one ask (its two payouts), both answers the same but
+  // the second's repeat.
   assert.equal((await as(boss)("POST", `/galaxy/money/payouts/${asked.body.payouts[0].id}/cancel`, { reason: "Ask again" })).status, 200);
   t.tick(MIN); // an ask's payouts are found by their created_at
   const k2 = randomUUID();
   const [x, y] = await Promise.all([1, 2].map(() => ask({ key: k2, amountPaise: each })));
   assert.deepEqual([x!.status, y!.status].sort(), [200, 201], JSON.stringify([x!.body, y!.body]));
-  assert.deepEqual(x!.body, y!.body);
+  const [made, repeat] = x!.status === 201 ? [x!.body, y!.body] : [y!.body, x!.body];
+  assert.deepEqual(repeat, { ...made, repeat: true });
   assert.equal(x!.body.payouts.length, 1);
   assert.equal((await t.db.select().from(payouts).where(and(eq(payouts.hostId, h), eq(payouts.status, "requested")))).length, 1);
 });
@@ -2482,7 +2533,7 @@ test("API29: each ask records what it newly held back for a charge, as GET money
   // A repeat of the key: the first ask as it is, nothing recorded again.
   t.tick(MIN);
   const again = await as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: each + 100, key });
-  assert.deepEqual([again.status, again.body], [200, one.body]);
+  assert.deepEqual([again.status, again.body], [200, { ...one.body, repeat: true }]);
   assert.equal((await t.db.select().from(payouts).where(and(eq(payouts.hostId, h), sql`${payouts.hold} is not null`))).length, 1);
 
   // A second ask with no new charge: 0, for none (all of the third; the others have an ask open).

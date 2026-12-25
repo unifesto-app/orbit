@@ -122,8 +122,8 @@ export function broadcastsRoutes({ db, secret, notify, now = Date.now }: Deps) {
 
   // POST …/broadcasts: written as waiting, with its audience counted now; the other Platform holders are emailed. With
   // none, the author confirms it themselves. A send time may be up to 5 minutes past (a slow form) and 90 days ahead.
-  // A repeat of the form's key (API28), looked for first, answers the broadcast it made as it is now, 200, with no audit
-  // row or email; the key on any other body is keyUsed.
+  // A repeat of the form's key (API28), looked for first, answers the broadcast it made as it is now with `repeat: true`,
+  // 200, with no audit row or email; the key on any other body is keyUsed.
   app.post(base, auth, platform, async (c) => {
     const b = await parse(c, NewBroadcast);
     if (!b) return invalid(c);
@@ -133,7 +133,7 @@ export function broadcastsRoutes({ db, secret, notify, now = Date.now }: Deps) {
       if (was) {
         const w = was.b;
         const same = isDeepStrictEqual([w.type, w.segment, w.channels, w.content.title, w.content.text, w.sendAt?.getTime() ?? null], [b.type, b.segment, b.channels, b.title, b.text, b.sendAt ? Date.parse(b.sendAt) : null]);
-        return same ? c.json(view(was, actor, await aloneOf(db, actor, now))) : fail(c, ...KEY_USED);
+        return same ? c.json({ ...view(was, actor, await aloneOf(db, actor, now)), repeat: true }) : fail(c, ...KEY_USED);
       }
       const at = new Date(now());
       const sendAt = b.sendAt ? new Date(b.sendAt) : null;

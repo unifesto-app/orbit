@@ -31,9 +31,11 @@ export function dropKey(target: string) {
 /** Which money form a keyed Act is. */
 export type Keyed = "refund" | "payout";
 const field = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
-/** The form's target, read at press time: `refund:<payment>` (by payment alone: another amount after a lost one is
- * keyUsed), or `payout:<event or host>:<paise>` (the same amount again is a repeat, another is a new payout). */
+/** The form's target, read at press time: `refund:<payment>:<left>` (not by amount: another amount after a lost one is
+ * keyUsed), or `payout:<event or host>:<paise>:<left>` (the same amount again is a repeat, another is a new payout).
+ * `left`: what the page read as left (its hidden field), so the page read again after one that landed unseen makes a
+ * new key (API33), and a press with no read since keeps it. */
 export const keyTarget = (keyed: Keyed, f: FormData) =>
   keyed === "refund"
-    ? `refund:${field(f, "id")}`
-    : `payout:${field(f, "eventId") || field(f, "hostId")}:${Math.round(Number(field(f, "rupees")) * 100) || 0}`;
+    ? `refund:${field(f, "id")}:${field(f, "left")}`
+    : `payout:${field(f, "eventId") || field(f, "hostId")}:${Math.round(Number(field(f, "rupees")) * 100) || 0}:${field(f, "left")}`;

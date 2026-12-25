@@ -66,7 +66,7 @@ export function galaxySlotsRoutes({ db, secret, notify, now = Date.now }: Deps) 
       .from(stationClaims)
       .innerJoin(stations, eq(stations.id, stationClaims.stationId))
       .where(eq(stationClaims.id, claimId));
-    if (mine && isOwn(c.var.user, mine.userId)) return ownBooking(c);
+    if (mine && (await isOwn(db, c.var.user, mine.userId))) return ownBooking(c);
     if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     const at = new Date(now());
     const actorId = c.var.actor.id;

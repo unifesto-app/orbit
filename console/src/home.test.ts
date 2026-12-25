@@ -1,6 +1,7 @@
 import type { EventRow, HostMoney, HostStats, RefundAsk } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { dropsKey } from "./key.ts";
 import { amountOf, answerOf, bookHours, clock, comingUp, dayWord, isUuid, reasonOf, rupees, sales, soldPct, tonight, tonightSold, tonightWhen, waiting } from "./home.ts";
 
 const H = 3_600_000;
@@ -203,6 +204,10 @@ test("answerOf: done, settled or failed", () => {
   assert.deepEqual(answerOf("approve", { ok: true, data: ask({ amountPaise: 45_000 }) }), { state: "done", line: "Approved. ₹450 goes back to Riya." });
   assert.deepEqual(answerOf("decline", { ok: true, data: ask({ buyerName: null }) }), { state: "done", line: "Declined. The buyer keeps the ticket." });
   assert.deepEqual(answerOf("request", { ok: true, data: {} }), { state: "done", line: "Requested. We'll tell you when it's sent." });
+  // A repeat of the key (API33): done earlier, nothing new; it still spends the key.
+  const again = answerOf("request", { ok: true, data: { id: "p1", payouts: [], repeat: true } });
+  assert.deepEqual(again, { state: "done", line: "Already done. Nothing new was sent.", repeat: true });
+  assert.equal(dropsKey(again), true);
   for (const code of ["answered", "withOrbit", "closed", "ended"]) assert.deepEqual(answerOf("approve", no(409, code)), { state: "settled", line: "From the API." });
   for (const code of ["nothingReady", "askOpen", "hostClosed", "accountNotVerified", "notYet"]) assert.equal(answerOf("request", no(409, code)).state, "settled");
   assert.equal(answerOf("request", no(400, "tooMuch")).state, "settled");

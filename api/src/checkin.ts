@@ -7,7 +7,7 @@ import {
 import type { Db } from "./db/index.ts";
 import { auditLog, bookings, events, hosts, users } from "./db/schema.ts";
 import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn, type Tx } from "./http.ts";
-import { changeable, eventAs, holdersOf, isOwn, onHost, ownBooking, requirePage, type StaffEnv } from "./roles/access.ts";
+import { changeable, eventAs, holdersOf, isOwn, onHost, ownBooking, ownHost, requirePage, type StaffEnv } from "./roles/access.ts";
 import { CREW_TOO, doorClosed } from "./roles/rules.ts";
 
 // Check-in at the door (X5; Orbit flows: Event day). Its host's Admins and Desk (a crew seat on the host itself), and the
@@ -258,9 +258,8 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
     const id = c.req.param("bookingId");
     const [found] = isUuid(id) ? await db.select({ hostId: events.hostId, userId: bookings.userId }).from(bookings).innerJoin(events, eq(events.id, bookings.eventId)).where(eq(bookings.id, id)) : [];
     if (!found) return nothing(c);
-    if (isOwn(c.var.user, found.userId)) return ownBooking(c);
-    if (await onHost(db, found.hostId, c.var.user, now()))
-      return fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
+    if (await isOwn(db, c.var.user, found.userId)) return ownBooking(c);
+    if (await onHost(db, found.hostId, c.var.user, now())) return ownHost(c);
     const actor = c.var.actor.id;
     const told = await holdersOf(db, ["check-in"], at());
     const done = await db.transaction(async (tx) => {

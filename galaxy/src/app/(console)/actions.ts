@@ -8,7 +8,7 @@ import { galaxy } from "../../api";
 // its audit row and the email to that feature's holders together. Each answers with the API's message when it says no.
 
 // `code`: the API's error code, where the form acts on it (a keyed form's keyUsed).
-export type Done = { error?: string; ok?: number; code?: string };
+export type Done = { error?: string; ok?: number; code?: string; repeat?: true }; // repeat: done earlier, nothing new (API33)
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const path = (f: FormData, k: string) => encodeURIComponent(text(f, k));

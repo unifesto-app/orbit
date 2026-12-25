@@ -98,7 +98,7 @@ test("API28: a repeat of the form's key answers the first broadcast, 200: no sec
   t.tick(10 * 60_000); // a press after a timeout: looked for before the send time is checked again
   const again = await as(st)("POST", B, body);
   assert.equal(again.status, 200, JSON.stringify(again.body));
-  assert.deepEqual(again.body, r.body);
+  assert.deepEqual(again.body, { ...r.body, repeat: true });
   assert.equal((await mine()).length, 1);
   assert.equal(await audits(r.body.id), 1);
   assert.equal(told(), 1);
