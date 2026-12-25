@@ -8,6 +8,7 @@ import { homeData } from "./data";
 import { Kinds } from "./kinds";
 import { Liquid } from "./liquid";
 import { City, Screen, Stage } from "./live";
+import { MeLink } from "./me-link";
 import { Menu } from "./menu";
 import { Art } from "./ticket";
 import { Week } from "./week";
@@ -53,9 +54,7 @@ export async function Hero() {
         <nav aria-label="Main" className={s.nav}>
           <Link href="/explore">Explore</Link>
           <Link href="/for-hosts">For hosts</Link>
-          <Link href="/account" prefetch={false}>
-            Sign in
-          </Link>
+          <MeLink />
         </nav>
         <span className={s.menu}>
           <Menu />

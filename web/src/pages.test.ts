@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PAGES } from "@orbit/contract";
 import { FOOTER_LINKS, pageOf } from "./app/site.ts";
@@ -44,4 +45,13 @@ test("visits name a page by its pattern, one the API counts, never its slug, id 
 
 test("every page in the footer is one the API counts", () => {
   for (const [, path] of FOOTER_LINKS) assert.ok((PAGES as readonly string[]).includes(path), `${path} is not in PAGES`);
+});
+
+// Signed in, the header said Sign in (owner, 25 Dec 2026): each header draws the link that asks, never the words.
+test("every header's sign-in link knows who is signed in", () => {
+  for (const f of ["(home)/header", "(home)/menu", "(home)/hero", "(flow)/corner"]) {
+    const src = readFileSync(new URL(`./app/${f}.tsx`, import.meta.url), "utf8");
+    assert.match(src, /<MeLink\b/, f);
+    assert.doesNotMatch(src, /href="\/account"/, f);
+  }
 });

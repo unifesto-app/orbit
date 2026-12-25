@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Logo } from "../logo";
+import { MeLink } from "./me-link";
 import { NavLink } from "./nav-link";
 import s from "./shell.module.css";
 
@@ -60,9 +61,7 @@ export function Menu() {
           <NavLink href="/for-hosts" onClick={close}>
             For hosts
           </NavLink>
-          <NavLink href="/account" prefetch={false} className={s.signIn} onClick={close}>
-            Sign in
-          </NavLink>
+          <MeLink className={s.signIn} onClick={close} />
         </nav>
         <div className={s.end}>
           <Link href="/#app" className={`button ${s.wide}`} onClick={close}>
