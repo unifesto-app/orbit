@@ -24,5 +24,6 @@ export const done = (target: string) => void waiting.delete(target);
 
 /** Whether an answer spends the key, so the next press makes a new one: a 2xx that read, or keyUsed (it went on other
  * details). A refusal, no answer, a server error or a 2xx whose body didn't read keeps it: the next press is then
- * answered by the first, never done twice. Never on closing, reopening or leaving: the key lives by its target. */
+ * answered by the first, never done twice (the payout sheet, which closes on that 2xx as made, drops it too). Never on
+ * closing, reopening or leaving: the key lives by its target. */
 export const spent = (r: { ok: true } | { ok: false; error: { error: string } }) => r.ok || r.error.error === 'keyUsed';

@@ -12,8 +12,8 @@ import { type Composed, compose, confirmBroadcast } from "./actions";
 // for a new count. Sent by hand (onSubmit), as Careers' form, so a refused save keeps everything typed. Every press
 // sends one `key`, made on the first (API28), so a Save after a lost answer gets the first broadcast back. As Act's: a
 // thrown action keeps the page and the key, even after leaving and coming back (cacheComponents keeps the hidden form's
-// state, so it's never dropped on hide); keyUsed makes a new one, and so does Saved: its redirect hides the form, state
-// and all, so it's dropped as the redirect passes through.
+// state, so it's never dropped on hide); keyUsed makes a new one, and so does Saved: Next rejects the action with its
+// redirect, so it's dropped as the redirect passes through (and the redirect boundary remounts the form).
 export function ComposeForm() {
   const key = useRef<string>(undefined);
   const [s, submit, pending] = useActionState(async (prev: Composed, f: FormData): Promise<Composed> => {
