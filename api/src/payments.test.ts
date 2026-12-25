@@ -68,7 +68,7 @@ const join = async (p = phone(), headers?: Record<string, string>) => {
   assert.equal((await t.call("POST", "/auth/code", { to: p })).status, 200);
   const v = await t.call("POST", "/auth/code/verify", { to: p, code: t.lastCode(`+91${p}`), device });
   const s = await t.call("POST", "/auth/signup", { signup: v.body.signup, name: "Riya Kapoor", dob: "2000-05-01", device }, undefined, headers);
-  return { p, ...s.body } as { p: string; access: string; refresh: string; me: { id: string } };
+  return { p, ...s.body } as { p: string; access: string; refresh: string; device: string; me: { id: string } };
 };
 type P = Awaited<ReturnType<typeof join>>;
 const as = (u: P) => (m: string, path: string, body?: unknown) => t.call(m, path, body, u.access);
@@ -1432,23 +1432,30 @@ test("staff never refund a booking on an account signed in from another Orbit ap
     const r = await as(boss)("POST", `/galaxy/money/payments/${pay.id}/refund`, { amountPaise: 500, reason: "Seat was broken" });
     return [r.status, r.body.error];
   };
-  const phones = async () => (await t.db.select({ h: sessions.phoneHash }).from(sessions).where(inArray(sessions.userId, [boss.me.id, alt.me.id]))).map((r) => r.h);
-  // No phone id on either side: as before, not a match.
+  const phones = async (...us: P[]) => (await t.db.select({ h: sessions.phoneHash }).from(sessions).where(inArray(sessions.userId, us.map((u) => u.me.id)))).map((r) => r.h);
+  // No phone id on either side: as before, not a match. Nor is alt yet: a device of their own each.
   assert.deepEqual(await refund(plain), [201, undefined]);
-  // boss's HQ refreshes on the phone alt signed up on: a device each, one phone.
+  assert.deepEqual(await refund(alt), [201, undefined]);
+  // boss's HQ refreshes on the phone alt signed up on: still a device each, now one phone.
   const r = await t.call("POST", "/auth/refresh", { refresh: boss.refresh }, undefined, { [PHONE_HEADER]: ios });
   assert.equal(r.status, 200);
   boss.access = r.body.access;
-  const [shared, again] = await phones();
+  const [shared, again] = await phones(boss, alt);
   assert.ok(shared && shared === again && shared !== ios); // one hash on both, never the id
+  const [android1] = await phones(other);
+  assert.ok(android1 && android1 !== shared); // an Android id is kept too
   assert.deepEqual(await refund(alt), [403, "ownBooking"]);
   // Another phone's account, and one with no phone id, are still theirs to act on.
   assert.deepEqual(await refund(other), [201, undefined]);
   assert.deepEqual(await refund(plain), [201, undefined]);
-  // An id that isn't one (all zeros) is ignored, and the phone kept.
+  // An id that isn't one (all zeros) is ignored, and the phone kept; so is a sign-in again on the device with no id.
   const z = await t.call("POST", "/auth/refresh", { refresh: r.body.refresh }, undefined, { [PHONE_HEADER]: "00000000-0000-0000-0000-000000000000" });
   assert.equal(z.status, 200);
-  assert.deepEqual(await phones(), [shared, shared]);
+  t.tick(30_000);
+  assert.equal((await t.call("POST", "/auth/code", { to: alt.p })).status, 200);
+  const back = await t.call("POST", "/auth/code/verify", { to: alt.p, code: t.lastCode(`+91${alt.p}`), device: { ...device, id: alt.device } });
+  assert.deepEqual([back.body.step, back.body.device], ["signedIn", alt.device]);
+  assert.deepEqual(await phones(boss, alt), [shared, shared]);
 });
 
 test("marking paid: refused once refunds leave less than the ask; staff never act on a host they're on; the account view is audited", async () => {

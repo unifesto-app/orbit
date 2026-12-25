@@ -70,15 +70,22 @@ test('call: content-type only with a body, authorization only with a token', asy
   assert.deepEqual(reqs[1]!.headers, { authorization: 'Bearer tok' });
 });
 
-test('call: the phone id goes on sign-in and refresh only; a failed read sends none', async () => {
+test('call: the phone id goes on /auth/ calls only; a failed, throwing or stuck read sends none', async () => {
   const { api, reqs } = setup(() => json(204), null, async () => 'ID-1');
   await api.call('POST', '/auth/refresh', {});
   await api.call('GET', '/events');
   assert.equal(reqs[0]!.headers[PHONE_HEADER], 'ID-1');
   assert.equal(reqs[1]!.headers[PHONE_HEADER], undefined);
-  const locked = setup(() => json(204), null, () => Promise.reject(new Error('locked')));
-  assert.deepEqual(await locked.api.call('POST', '/auth/code/verify', {}), { ok: true, data: null });
-  assert.equal(locked.reqs[0]!.headers[PHONE_HEADER], undefined);
+  const reads: (() => Promise<string | null>)[] = [
+    () => Promise.reject(new Error('locked')),
+    () => { throw new Error('no module'); },
+    () => new Promise(() => {}), // never answers: given up after a second
+  ];
+  for (const read of reads) {
+    const bad = setup(() => json(204), null, read);
+    assert.deepEqual(await bad.api.call('POST', '/auth/code/verify', {}), { ok: true, data: null });
+    assert.equal(bad.reqs[0]!.headers[PHONE_HEADER], undefined);
+  }
 });
 
 test('call: a FormData upload goes as it is, with no content-type of ours', async () => {

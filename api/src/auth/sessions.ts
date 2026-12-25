@@ -23,10 +23,10 @@ import { ACCESS_SECONDS, issue, randomToken, sha256 } from "./tokens.ts";
 const DAY = 24 * 3600 * 1000;
 const GRACE_MS = 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-// A phone's vendor id (PHONE_HEADER): a UUID on iOS, up to 16 hex digits on Android. Anything else, or all zeros, is no
-// id, so a broken build sending one value for every phone can't make all its accounts one person's.
+// A phone's vendor id (PHONE_HEADER): a UUID on iOS, up to 16 hex digits on Android. Anything not shaped like one (hex
+// and dashes), or all zeros, is no id. Lowercased first, so a change of case in a later build is the same phone.
 const PHONE = /^(?=.*[1-9a-f])[0-9a-f-]{8,64}$/i;
-const phoneHash = (id: string | undefined) => (id && PHONE.test(id) ? sha256(id) : null);
+const phoneHash = (id: string | undefined) => (id && PHONE.test(id) ? sha256(id.toLowerCase()) : null);
 
 const mac = (secret: string, s: string) => createHmac("sha256", secret).update(s).digest("base64url");
 // The part after the session id. The tag shows this API made it for that session, so a spent token can be told from a

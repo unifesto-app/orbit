@@ -35,18 +35,27 @@ export function makeApi(deps: {
   // What this is, "ios/1.0.0", sent on every request so Galaxy's Analytics can count people by platform and version
   // (contract/src/analytics.ts, CLIENT_HEADER).
   client?: string;
-  // This phone's vendor id, the same in every Orbit app on it (contract's PHONE_HEADER), sent on sign-in and refresh
-  // only, so the API can tell staff's own accounts across the apps (api/src/roles/access.ts, ownBy). Null when there is
-  // none yet.
+  // This phone's vendor id, the same in every Orbit app on it (contract's PHONE_HEADER), sent on /auth/ calls only (every
+  // sign-in step and refresh), so the API can tell staff's own accounts across the apps (api/src/roles/access.ts,
+  // ownBy). Null when there is none yet.
   phone?: () => Promise<string | null>;
 }) {
   const now = deps.now ?? Date.now;
+  // The phone id, or null if it can't be read within a second: a sign-in or refresh never waits on it, and never fails.
+  const phoneId = (read: () => Promise<string | null>) =>
+    new Promise<string | null>((done) => {
+      const timer = setTimeout(() => done(null), 1000);
+      Promise.resolve()
+        .then(read)
+        .then(done, () => done(null))
+        .finally(() => clearTimeout(timer));
+    });
 
   // A FormData body (an upload) goes as it is, and fetch sets its content-type; anything else goes as JSON.
   // `ms`: a longer wait for a slow route (Ask Orbit's model call), else TIMEOUT_MS or UPLOAD_MS.
   async function call<T>(method: Method, path: string, body?: unknown, access?: string, ms?: number): Promise<Result<T>> {
     const form = body instanceof FormData;
-    const phone = deps.phone && path.startsWith('/auth/') ? await deps.phone().catch(() => null) : null;
+    const phone = deps.phone && path.startsWith('/auth/') ? await phoneId(deps.phone) : null;
     // AbortController and a timer rather than AbortSignal.timeout, which Hermes may not have.
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), ms ?? (form ? UPLOAD_MS : TIMEOUT_MS));
