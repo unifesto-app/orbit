@@ -64,6 +64,7 @@ export function Row({ host, row, done, onDone }: { host: string; row: WaitingRow
         unstable_rethrow(e); // Next's redirect (signed out) and navigation errors pass through
         a = { state: "failed", line: FAILED[verb] };
       }
+      if (a.spent) key.current = undefined; // keyUsed: the next press is a new ask
       if (a.state === "failed") return setError(a.line);
       onDone(a.line);
       box.current?.focus();

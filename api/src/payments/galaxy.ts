@@ -306,8 +306,9 @@ export async function askPayout(
     const [o] = await tx.select().from(payouts).where(and(eq(payouts.askedBy, who.id), eq(payouts.idemKey, b.key)));
     if (o) {
       // The key is on the ask's first payout; its others were made with it, so share its asker, host and created_at.
-      // ponytail: another ask by the same person on the host in the same millisecond, with no key, would be counted in
-      // (its total then differs: keyUsed, never a second payout); an ask id on every row if that ever matters.
+      // ponytail: another ask by the same person on the host in the same millisecond lends its keyless rows too (one with
+      // no key, or the rows after the first of another keyed ask across events): the total then differs, so keyUsed,
+      // never a second payout; an ask id on every row if that ever matters.
       const rest = await tx
         .select({ o: payouts })
         .from(payouts)

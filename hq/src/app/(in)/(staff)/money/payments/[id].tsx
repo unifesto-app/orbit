@@ -13,7 +13,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TextLine } from '../../../../../edit';
-import { uuid } from '../../../../../key';
+import { spent, uuid } from '../../../../../key';
 import { ActionBar, BAR_SPACE, Button, Group, Line, Tag, Tags } from '../../../../../lines';
 import { canRefund, paymentFile, REFUND_MS, refundAmount, refundButton, refundHold, refundLeft, refundLine, refundLines, refundStart, refundWrite, releases, rupees, statement, type StatementLine } from '../../../../../money';
 import { openPage, Page } from '../../../../../page';
@@ -40,6 +40,7 @@ function PaymentPage() {
   const [pulled, setPulled] = useState(false);
   const [refunding, setRefunding] = useState(false);
   const [checking, setChecking] = useState(false); // a refund's answer was lost: Refund stays off until a read lands
+  const [idem, setIdem] = useState(uuid); // Refund's write key (API28): here, so closing or remaking the sheet keeps it
   const runs = useRef(0); // reads started
   const holdFrom = useRef(Infinity); // the first read that can end `checking`: one started after the lost answer
   const load = useLoad<PaymentDetail>(ok ? `payment|${id}` : null, () => {
@@ -62,8 +63,10 @@ function PaymentPage() {
     load.reload();
   };
 
-  // Every refund answer reads the page again; a lost one holds Refund off until that read is in.
-  const afterRefund = (status: number) => {
+  // Every refund answer reads the page again; a lost one holds Refund off until that read is in. A made refund, or
+  // keyUsed, spends the key (key.ts spent): the next refund is a new one.
+  const afterRefund = (status: number, renew: boolean) => {
+    if (renew) setIdem(uuid());
     if (refundHold(status)) {
       holdFrom.current = runs.current + 1;
       setChecking(true);
@@ -118,7 +121,7 @@ function PaymentPage() {
           <Button label="Refund" onPress={() => setRefunding(true)} disabled={checking} />
         </ActionBar>
       )}
-      {can && <RefundSheet key={`${d.payment.id}|${refundLeft(d)}`} d={d} open={refunding} checking={checking} onClose={() => setRefunding(false)} onAnswer={afterRefund} />}
+      {can && <RefundSheet key={`${d.payment.id}|${refundLeft(d)}`} d={d} idem={idem} open={refunding} checking={checking} onClose={() => setRefunding(false)} onAnswer={afterRefund} />}
     </View>
   );
 }
@@ -136,12 +139,11 @@ function Statement({ title, lines }: { title: string; lines: readonly StatementL
 
 // PaymentRefund3: the amount (all that's left to start), the reason, and Refund ₹… once the amount reads. Keyed by the
 // payment and what's left, so a refund that landed starts afresh on the new amount left; an unchanged one keeps the
-// amount, the reason, the error and its write key (API28: every press until a refund lands is one refund). `onAnswer`
-// gets every answer's status (0 for none), for the read after it.
-function RefundSheet({ d, open, checking, onClose, onAnswer }: { d: PaymentDetail; open: boolean; checking: boolean; onClose: () => void; onAnswer: (status: number) => void }) {
+// amount, the reason and the error. `idem`: the page's write key (API28), the same on every press till a refund is
+// made or keyUsed. `onAnswer` gets every answer's status (0 for none), for the read after it, and whether it spent the key.
+function RefundSheet({ d, idem, open, checking, onClose, onAnswer }: { d: PaymentDetail; idem: string; open: boolean; checking: boolean; onClose: () => void; onAnswer: (status: number, spent: boolean) => void }) {
   const left = refundLeft(d);
   const [text, setText] = useState(refundStart(left));
-  const [idem] = useState(uuid);
   const amount = refundAmount(text, left);
   return (
     <ReasonSheet
@@ -156,7 +158,7 @@ function RefundSheet({ d, open, checking, onClose, onAnswer }: { d: PaymentDetai
         if (amount === null) return { error: 'invalid', message: `Type an amount up to ${rupees(left)}.` };
         const w = refundWrite(d.payment.id, amount, reason, idem);
         const r = await api.authed(w.method, w.path, w.body, REFUND_MS);
-        onAnswer(r.ok ? 201 : r.status); // made, refused (a 400 tooMuch too) or lost: read what's left again
+        onAnswer(r.ok ? 201 : r.status, spent(r)); // made, refused (a 400 tooMuch too) or lost: read what's left again
         return r.ok ? null : r.error;
       }}
     >

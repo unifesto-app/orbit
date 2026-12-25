@@ -207,8 +207,8 @@ export function refundLine(p: Pick<PaymentRow, 'kind' | 'bookingId'>, left: numb
 /** The sheet's button: "Refund ₹610.00" once the amount reads, else "Refund". */
 export const refundButton = (amount: number | null) => (amount ? `Refund ${rupees(amount)}` : 'Refund');
 
-/** POST /galaxy/money/payments/:id/refund, its body as Galaxy sends it. `key`: the sheet's (key.ts), the same on every
- * press, so a press after a lost answer gets the first refund back, never a second. */
+/** POST /galaxy/money/payments/:id/refund, its body as Galaxy sends it. `key`: the page's (key.ts), the same on every
+ * press till it's spent, so a press after a lost answer gets the first refund back, never a second. */
 export const refundWrite = (id: string, amountPaise: number, reason: string, key: string) => ({
   method: 'POST' as const,
   path: `/galaxy/money/payments/${encodeURIComponent(id)}/refund`,
@@ -219,7 +219,7 @@ export const RECHECK_LINE = 'Couldn’t confirm the refund. Check Refunds below 
 
 /** After every refund answer the page reads the payment again (GET …/payments/:id writes no audit row), so what's left
  * is the truth and a refund that landed restarts the sheet on it. The API commits before it calls Razorpay, so with no
- * answer (status 0) or a server error (5xx) the refund may have gone (the sheet's key makes a second press answer it,
+ * answer (status 0) or a server error (5xx) the refund may have gone (the page's key makes a second press answer it,
  * not send another): true keeps Refund off until that read has answered. */
 export const refundHold = (status: number) => status === 0 || status >= 500;
 

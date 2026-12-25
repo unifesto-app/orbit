@@ -1,10 +1,11 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import sharp from "sharp";
 import { feeTerms, HOST_AGREEMENT } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
+import { keyed } from "./http.ts";
 import { testApp } from "./testkit.ts";
 import { auditLog, bookings, documents, events, failedWebhooks, hosts, inboxItems, payoutAccounts, payments, payouts, razorpayEvents, refundRequests, refunds, signatures, staffGrants, stationClaims, stations, teamRoles, users } from "./db/schema.ts";
 import { galaxyEventsRoutes } from "./events/galaxy.ts";
@@ -756,6 +757,50 @@ test("API28 staff refund: two presses at once with one key make one refund, sent
   assert.equal((await t.db.select().from(refunds).where(eq(refunds.idemKey, key))).length, 1);
 });
 
+test("API28 staff refund: a repeat during the first's transaction waits on the payment's locks, then answers it (all of it went back, not notPaid)", async () => {
+  const a = await join(), b = await join(), boss = await join();
+  await give(boss, "money");
+  const { o, p: rp } = await bought(a, b);
+  const p = await paymentOf(o.orderId);
+  const sends = posts(rp.id);
+  // The payment's row held on a connection of its own, so both presses are inside their transactions, waiting on
+  // locks (the booking's or the payment's), before either looks for the key.
+  let release!: () => void, held!: () => void;
+  const gate = new Promise<void>((r) => (release = r)), ready = new Promise<void>((r) => (held = r));
+  const holder = t.db.transaction(async (tx) => {
+    await tx.select({ id: payments.id }).from(payments).where(eq(payments.id, p.id)).for("update");
+    held();
+    await gate;
+  });
+  await ready;
+  const body = { amountPaise: o.amountPaise, reason: "Event moved", key: randomUUID() };
+  const presses = [1, 2].map(() => as(boss)("POST", `/galaxy/money/payments/${p.id}/refund`, body));
+  const waiting = async () => (await t.db.execute(sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)).length;
+  for (let i = 0; i < 500 && (await waiting()) < 2; i++) await new Promise((r) => setTimeout(r, 10));
+  const both = await waiting();
+  release(); // before any assert, so a failure never leaves the row held
+  await holder;
+  assert.equal(both, 2);
+  const [x, y] = await Promise.all(presses);
+  assert.deepEqual([x!.status, y!.status].sort(), [200, 201], JSON.stringify([x!.body, y!.body]));
+  assert.equal(x!.body.id, y!.body.id);
+  assert.equal((await paymentOf(o.orderId)).status, "refundPending");
+  assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, p.id))).length, 1);
+  assert.equal(await auditsOf("money.refund", "refundId", x!.body.id), 1);
+  assert.equal(posts(rp.id) - sends, 1);
+});
+
+test("API28 keyed: a key's insert taken runs the write once more; taken again, it throws; with no key, never again", async () => {
+  const taken = { code: "23505" };
+  let runs = 0;
+  assert.equal(await keyed("k", async () => (++runs === 1 ? Promise.reject(taken) : "the first's")), "the first's");
+  for (const key of ["k", undefined]) {
+    runs = 0;
+    await assert.rejects(keyed(key, async () => { runs++; throw taken; }), (e) => e === taken);
+    assert.equal(runs, key ? 2 : 1);
+  }
+});
+
 test("API28 staff payout: a repeat of the key answers the first's id; one payout, audit row and email; keyUsed on another event or amount; no key, two; two at once, one", async () => {
   const a = await join(), b = await join(), boss = await join();
   await give(boss, "money");
@@ -1336,6 +1381,24 @@ test("venue asks: two at once take one; a cancel frees the amount and the week; 
   const done = (await as(a)("GET", `/hosts/${h}/money`)).body.venue;
   assert.deepEqual([done.paidOutPaise, done.requestedPaise, done.availablePaise], [all, 0, 0]);
   assert.ok(done.nextAskAt);
+});
+
+test("API28 a Venue's slot-money ask with a key: a repeat answers the first, not weekly; keyUsed on another amount", async () => {
+  const { a, b, h, claimId, start } = await heldSlot();
+  const o = (await payHold(b, h, claimId)).body;
+  await verify(b, o.orderId, capture(o.orderId, o.amountPaise).id);
+  await account(h);
+  t.tick(start + HOUR + 3 * DAY + MIN - t.now());
+  const key = randomUUID();
+  const ask = (body: object) => as(a)("POST", `/hosts/${h}/payouts`, { amountPaise: 100, ...body });
+  const first = await ask({ key });
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  const again = await ask({ key });
+  assert.deepEqual([again.status, again.body], [200, first.body]);
+  assert.equal((await ask({})).body.error, "weekly"); // no key: the week's rule, as before
+  const other = await ask({ key, amountPaise: 101 });
+  assert.deepEqual([other.status, other.body.error], [409, "keyUsed"]);
+  assert.equal((await t.db.select().from(payouts).where(eq(payouts.hostId, h))).length, 1);
 });
 
 test("venueEarningsOf: a partly refunded slot and one with the fee in the price", async () => {
