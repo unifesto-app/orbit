@@ -53,8 +53,9 @@ export async function deviceKnown(db: Db, userId: string, deviceId: string | und
 // Signs the account in on this device, replacing the device's earlier session. The device id is the API's: one the
 // device sends is kept only if some account has signed in with it (two accounts can share a phone), otherwise the
 // device gets a new one.
-// `since`: when the Google, Apple or passkey it signed in with was added to the account (for the 7-day hold).
-export async function startSession(db: Db, secret: string, userId: string, device: Device, now: number, via: Way, since: Date | null = null) {
+// `via`: the way in just proved here; null when none was (a browser let in from the app, qr.ts), so the device isn't
+// fresh. `since`: when the Google, Apple or passkey it signed in with was added to the account (for the 7-day hold).
+export async function startSession(db: Db, secret: string, userId: string, device: Device, now: number, via: Way | null, since: Date | null = null) {
   const issued =
     device.id && (await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.deviceHash, sha256(device.id))).limit(1)).length > 0;
   const deviceId = issued ? device.id! : randomToken();
@@ -73,7 +74,7 @@ export async function startSession(db: Db, secret: string, userId: string, devic
     lastActiveAt: at,
     expiresAt: new Date(now + 180 * DAY),
     endedAt: null,
-    freshAt: at, // every sign-in proves a way in, so the device starts fresh
+    freshAt: via && at, // a sign-in that proves a way in starts the device fresh
     freshVia: via,
     freshSince: since,
   };
