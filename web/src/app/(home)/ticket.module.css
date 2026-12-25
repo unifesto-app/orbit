@@ -327,13 +327,14 @@
       visibility: hidden;
     }
 
-    /* the line keeps to one row and the badges stay close, clear of the Duo on the shortest phones */
-    .words :is(h1, h2) {
+    /* The scene's copy only (hero.tsx, Blank): the line keeps to one row and the badges stay close, clear of the Duo on the shortest phones */
+    [data-beside] .words h2 {
       font-size: clamp(30px, 8.6vw, 34px);
+      max-width: none;
       text-align: center;
     }
 
-    .stores {
+    [data-beside] .stores {
       margin-top: 28px;
     }
   }

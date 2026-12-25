@@ -1163,17 +1163,19 @@
   }
 }
 
-/* in as the Duo, which passes over them, has landed */
+/* in as the Duo, which passes over them, has landed; no taps on the badges before they show */
 @keyframes phone-words {
   0%,
   78% {
     opacity: 0;
+    pointer-events: none;
     translate: 0 12px;
   }
 
   96%,
   100% {
     opacity: 1;
+    pointer-events: auto;
     translate: 0 0;
   }
 }

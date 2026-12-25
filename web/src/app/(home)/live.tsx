@@ -80,7 +80,11 @@ export function Stage({ children }: { children: React.ReactNode }) {
       if (back) return;
       if (!at.matches(":focus-visible")) return;
       const face = at.closest("[data-face]")?.getAttribute("data-face");
-      const to = face === "hero" ? 0 : face === "week" ? stops()[1] : null;
+      // On a phone the search is tapped where it is: only once it's turned away does the page go back to it. The ticket's
+      // words there are unseen till the Duo has landed.
+      if (phone.matches && face === "hero" && scrollY <= stage.offsetHeight / 2) return;
+      const words = phone.matches && at.closest("[data-beside]");
+      const to = face === "hero" ? 0 : face === "week" || words ? stops()[1] : null;
       if (scene() && to !== null && Math.abs(scrollY - to) > 2) go(to);
     };
     // #app lands on the page's own ticket section, which is unseen here: the keyboard goes on from the words beside the Duo
@@ -95,7 +99,7 @@ export function Stage({ children }: { children: React.ReactNode }) {
     addEventListener("scrollend", settle);
     wide.addEventListener("change", onScroll);
     phone.addEventListener("change", onScroll);
-    stage.addEventListener("focusin", onFocus);
+    document.addEventListener("focusin", onFocus);
     return () => {
       removeEventListener("hashchange", onHash);
       removeEventListener("blur", onLeave);
@@ -103,7 +107,7 @@ export function Stage({ children }: { children: React.ReactNode }) {
       removeEventListener("scrollend", settle);
       wide.removeEventListener("change", onScroll);
       phone.removeEventListener("change", onScroll);
-      stage.removeEventListener("focusin", onFocus);
+      document.removeEventListener("focusin", onFocus);
       clearTimeout(timer);
     };
   }, []);
