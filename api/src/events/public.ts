@@ -1,7 +1,7 @@
 import { type AnyColumn, and, asc, count, desc, eq, gt, gte, inArray, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { type BigEvent, categoriesFor, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, type EventFees, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
+import { type BigEvent, categoriesFor, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, type EventFees, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type KindCounts, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSeries, eventSlugs, hosts, hostSlugs, persons, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
@@ -126,6 +126,23 @@ const Search = z.object({
   category: EventCategory.optional(),
 }).and(Where).and(In);
 
+// Near (Discover D6): within 25 km of the point, plus events with no coordinates in the city, plus online-only events
+// anywhere. Null with no place to be near.
+function nearTo(p: Point, city?: string): SQL | null {
+  if (!p && !city) return null;
+  const terms: SQL[] = [];
+  if (p) terms.push(sql`(${events.lat} is not null and ${distance(p)} <= ${NEAR_KM})`);
+  // With no point there's no distance to take, so the city matches whatever the event has.
+  if (city) terms.push(p ? and(sql`${events.lat} is null`, sameCity(events.city, city))! : sameCity(events.city, city));
+  terms.push(and(eq(events.online, true), sql`${events.venue} is null`)!);
+  return sql`coalesce(${or(...terms)}, false)`;
+}
+// Listed, and [startsAt, endsAt) overlaps a When chip's window.
+function listedIn(when: (typeof WHEN)[number]["id"], now: number) {
+  const [from, to] = span(when, now).map((ms) => new Date(ms)) as [Date, Date];
+  return and(listed(new Date(now), { from, to }), lt(events.startsAt, to), gt(events.endsAt, from));
+}
+
 export function publicEventsRoutes({ db, now = Date.now }: Deps) {
   const app = new Hono();
   const at = () => new Date(now());
@@ -177,23 +194,30 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
   });
 
   // GET /public/discover?lat&lng&city: what's listed and upcoming, soonest first, split into near (Discover D6) and the rest.
-  // Near is within 25 km, plus events with no coordinates in the city, plus online-only events anywhere.
   app.get("/public/discover", async (c) => {
     const w = Where.safeParse(c.req.query());
     if (!w.success) return invalid(c);
     const p = pointOf(w.data);
-    const city = w.data.city;
-    const terms: SQL[] = [];
-    if (p || city) {
-      if (p) terms.push(sql`(${events.lat} is not null and ${distance(p)} <= ${NEAR_KM})`);
-      // With no point there's no distance to take, so the city matches whatever the event has.
-      if (city) terms.push(p ? and(sql`${events.lat} is null`, sql`lower(${events.city}) = ${city.toLowerCase()}`)! : sql`lower(${events.city}) = ${city.toLowerCase()}`);
-      terms.push(and(eq(events.online, true), sql`${events.venue} is null`)!);
-    }
-    const near = terms.length ? sql`coalesce(${or(...terms)}, false)` : sql`false`;
+    const near = nearTo(p, w.data.city);
     // ponytail: capped at 100 each; page when the lists grow.
     const get = (where: SQL | undefined) => cards(db, { where: and(listed(at()), where), order: [asc(events.startsAt), asc(events.id)], limit: NEAR_CAP, at: p, now: now() });
-    return c.json({ near: terms.length ? await get(near) : [], elsewhere: await get(sql`not ${near}`) });
+    return c.json({ near: near ? await get(near) : [], elsewhere: await get(near ? sql`not ${near}` : undefined) });
+  });
+
+  // GET /public/kinds?lat&lng&city: how many events of each kind Search's Next 7 days lists, near the place as
+  // /public/discover's near is, or everywhere with none. A series counts once, as the lists show it. A minute old at most.
+  app.get("/public/kinds", async (c) => {
+    const w = Where.safeParse(c.req.query());
+    if (!w.success) return invalid(c);
+    const rows = await db
+      .select({ category: events.category, n: count() })
+      .from(events)
+      .innerJoin(hosts, eq(hosts.id, events.hostId))
+      .where(and(listedIn("week", now()), nearTo(pointOf(w.data), w.data.city) ?? undefined))
+      .groupBy(events.category);
+    const body: KindCounts = { counts: Object.fromEntries(rows.filter((r) => r.category).map((r) => [r.category, r.n])) };
+    c.header("cache-control", "public, max-age=60");
+    return c.json(body);
   });
 
   // GET /public/search?q&when&free&category&lat&lng&city&in: events soonest first, and hosts, by the app's word rule
@@ -209,12 +233,9 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
       return or(sql`concat_ws(' ', ${events.title}, ${hosts.name}, ${events.area}) ilike ${like(w)}`, labelled.length ? inArray(events.category, labelled) : undefined)!;
     });
     const t = ticketTypes;
-    const window = when && span(when as (typeof WHEN)[number]["id"], now());
     const where = and(
-      listed(at(), window ? { from: new Date(window[0]), to: new Date(window[1]) } : undefined),
+      when ? listedIn(when as (typeof WHEN)[number]["id"], now()) : listed(at()),
       ...needs,
-      // [startsAt, endsAt) overlaps the window.
-      window ? and(lt(events.startsAt, new Date(window[1])), gt(events.endsAt, new Date(window[0]))) : undefined,
       // Free: it has tiers and every one is price 0.
       free === "1" || free === "true"
         ? and(sql`exists (select 1 from ${t} where ${t.eventId} = ${events.id})`, sql`not exists (select 1 from ${t} where ${t.eventId} = ${events.id} and ${t.pricePaise} > 0)`)

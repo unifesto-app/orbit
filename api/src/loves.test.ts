@@ -105,7 +105,7 @@ test("love, again, take off: one row, first time kept; DELETE idempotent", async
   const { a, e } = await went();
   t.tick(4 * HOUR);
   assert.equal((await as(a)("PUT", `/me/loves/${e.id}`)).status, 204);
-  assert.deepEqual((await as(a)("GET", "/me/loves")).body, { events: [e.id] });
+  assert.deepEqual((await as(a)("GET", "/me/loves")).body, { events: [e.id], tags: {} });
   const [first] = await rows(a.me.id);
   t.tick(60_000);
   assert.equal((await as(a)("PUT", `/me/loves/${e.id}`)).status, 204);
@@ -113,7 +113,7 @@ test("love, again, take off: one row, first time kept; DELETE idempotent", async
   assert.equal(again.length, 1);
   assert.equal(again[0]!.createdAt.getTime(), first!.createdAt.getTime());
   assert.equal((await as(a)("DELETE", `/me/loves/${e.id}`)).status, 204);
-  assert.deepEqual((await as(a)("GET", "/me/loves")).body, { events: [] });
+  assert.deepEqual((await as(a)("GET", "/me/loves")).body, { events: [], tags: {} });
   assert.equal((await as(a)("DELETE", `/me/loves/${e.id}`)).status, 204);
   assert.equal((await as(a)("DELETE", "/me/loves/nope")).status, 204);
 });
@@ -128,8 +128,34 @@ test("GET lists only your own, oldest first", async () => {
   t.tick(1000);
   assert.equal((await as(a)("PUT", `/me/loves/${e1.id}`)).status, 204);
   assert.equal((await as(b)("PUT", `/me/loves/${e1.id}`)).status, 204);
-  assert.deepEqual((await as(a)("GET", "/me/loves")).body, { events: [e2.id, e1.id] });
-  assert.deepEqual((await as(b)("GET", "/me/loves")).body, { events: [e1.id] });
+  assert.deepEqual((await as(a)("GET", "/me/loves")).body, { events: [e2.id, e1.id], tags: {} });
+  assert.deepEqual((await as(b)("GET", "/me/loves")).body, { events: [e1.id], tags: {} });
+});
+
+test("tags: kept once each, replaced by a later list, left alone without one, gone with the love; only the fixed ones", async () => {
+  const { a, e } = await went();
+  const put = (body?: unknown) => as(a)("PUT", `/me/loves/${e.id}`, body);
+  const tags = async () => (await as(a)("GET", "/me/loves")).body.tags;
+  assert.equal((await put({ tags: ["crowd"] })).status, 409); // not over yet: the same checks
+  t.tick(4 * HOUR);
+  assert.equal((await put({ tags: ["crowd", "run", "crowd"] })).status, 204); // tags with the first love
+  const [first] = await rows(a.me.id);
+  assert.deepEqual(first!.tags, ["crowd", "run"]);
+  t.tick(60_000);
+  assert.equal((await put()).status, 204);
+  assert.equal((await put({})).status, 204);
+  assert.deepEqual(await tags(), { [e.id]: ["crowd", "run"] });
+  assert.equal((await put({ tags: ["again"] })).status, 204);
+  assert.deepEqual(await tags(), { [e.id]: ["again"] });
+  assert.equal((await rows(a.me.id))[0]!.createdAt.getTime(), first!.createdAt.getTime());
+  for (const bad of [{ tags: ["rubbish"] }, { tags: "crowd" }, { tags: Array(7).fill("crowd") }, [], { tags: null }]) assert.equal((await put(bad)).status, 400, JSON.stringify(bad));
+  assert.deepEqual(await tags(), { [e.id]: ["again"] });
+  assert.equal((await put({ tags: [] })).status, 204);
+  assert.deepEqual((await as(a)("GET", "/me/loves")).body, { events: [e.id], tags: {} });
+  await put({ tags: ["value"] });
+  await as(a)("DELETE", `/me/loves/${e.id}`);
+  assert.equal((await put()).status, 204);
+  assert.deepEqual(await tags(), {});
 });
 
 // Due straight in the table, as interests.test.ts does (asking needs a fresh sign-in), then the real sweep.
