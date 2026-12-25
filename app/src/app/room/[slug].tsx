@@ -2,9 +2,9 @@
 // Being let in doesn't put you in it: you tap Join, and nobody sees you till you do (inRoom 3). In the room, everyone
 // who joined, each with Ask to connect; a yes swaps the ways to reach each other, and there's never a chat. It stays
 // open a week after the meetup (inRoom 7). Opened from the meetup's page and Home's Thanks for coming.
-// Since 27 Nov 2026 (R3) a real meetup's room is the API's (src/rooms.ts): its six states, the join card (a line and
+// Since 27 Nov 2026 (R3) the room is the API's (src/rooms.ts): its six states, the join card (a line and
 // one to three ways to reach you; name and photo are the account's), asks, the swap once accepted, Host marks and
-// Block. The old mock's meetups keep the phone-only room below.
+// Block.
 // The new look is the owner's of 24 Dec 2026: inRoom in the bar beside Back, the meetup and its date under it, Orbit saying
 // what the room is with Join the room as your answer, and everyone in it as plain rows, each with what you can do under
 // their line and Report and Block in the ⋯ at the right.
@@ -13,112 +13,26 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
-import { past as history } from '../../account/data';
 import { Chips, Field, Pill } from '../../account/kit';
 import { Photo } from '../../account/profile';
 import type { Result } from '../../api';
 import { dayLabel } from '../../booking';
-import { meetups } from '../../kinds';
-import type { Person } from '../../events';
 import { useLoad } from '../../load';
-import { events, now, people } from '../../mock';
 import { OrbitSays } from '../../orbitSays';
 import { ColumnPage } from '../../page';
 import { actionOf, cardOf, isNumber, keyboardOf, pickChip, REACH_CHIPS, rowChip, type ReachRow, roomSays, roomsApi } from '../../rooms';
-import { Failed, MenuButton, Monogram, NotFound, SECTION, Section, Tag, Waiting } from '../../rows';
-import { api, askToConnect, needsAccount, real, setInRoom, useAsked, useInRoom, useLetIn, useSession, useViewer } from '../../session';
+import { Failed, MenuButton, NotFound, SECTION, Section, Tag, Waiting } from '../../rows';
+import { api, needsAccount, real, useSession } from '../../session';
 import { color, figures, font, space } from '../../theme';
 
 const PHOTO = 44; // as the event page's people
 
-const OPEN_FOR = 3 * 3_600_000 + 7 * 86_400_000; // the meetup (about three hours) and a week after
-
 export default function Room() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  return real(slug) ? <LiveRoom eventId={slug} /> : <MockRoom slug={slug} />;
+  return real(slug) ? <LiveRoom eventId={slug} /> : <NotFound what="room" />;
 }
 
-// The old mock's meetups, on this phone only (as before R3).
-function MockRoom({ slug }: { slug: string }) {
-  const viewer = useViewer();
-  const joined = useInRoom(slug);
-  const atDoor = useLetIn(slug); // a real event: your ticket was checked in
-  const e = events.find((x) => x.id === slug);
-  if (!e || !meetups[e.id]?.inRoom) return <NotFound what="room" />;
-  const letIn = viewer.signedIn && (real(e.id) ? atDoor : history.some((h) => h.eventId === e.id && h.status === 'Went'));
-  const open = now < Date.parse(e.startsAt) + OPEN_FOR;
-  // ponytail: the mock's people stand in for whoever joined.
-  const here = people.slice(0, 5);
-
-  return (
-    <ColumnPage title="inRoom">
-      <Text style={styles.sub}>
-        {e.title} · <Text style={styles.num}>{e.when}</Text>
-      </Text>
-      {!letIn ? (
-        <OrbitSays ink top={SECTION} text="The room opens at the door: once your ticket is checked in, you can join." />
-      ) : !open ? (
-        <OrbitSays ink top={SECTION} text="This room has closed. Rooms stay open a week after the meetup." />
-      ) : !joined ? (
-        <OrbitSays
-          ink
-          top={SECTION}
-          text="Join to see who else was here, and let them see you. Ask anyone to connect: if they say yes, you swap the ways to reach each other. There’s no chat."
-          answers={[{ label: 'Join the room', onPress: () => setInRoom(e.id, true) }]}
-        />
-      ) : (
-        <>
-          <Section top={SECTION} title={`Here · ${here.length + 1}`} />
-          <View style={styles.people}>
-            {/* You first, in your own circle (Ink, as the profile's). */}
-            <View style={styles.row}>
-              <Monogram mark={{ initials: viewer.initial ?? 'Y', bg: color.fill, fg: color.text }} size={PHOTO} round />
-              <View style={styles.grow}>
-                <Text style={styles.name}>You</Text>
-                <Text style={styles.meta}>Others in the room can see you now</Text>
-              </View>
-            </View>
-            {here.map((p) => (
-              <Member key={p.id} eventId={e.id} person={p} />
-            ))}
-          </View>
-          <View style={styles.leave}>
-            <Pill label="Leave the room" size="wide" muted onPress={() => setInRoom(e.id, false)} />
-          </View>
-        </>
-      )}
-    </ColumnPage>
-  );
-}
-
-// One person in the room, a plain row like the event page's people, with Ask to connect (Asked once sent).
-function Member({ eventId, person: p }: { eventId: string; person: Person }) {
-  const asked = useAsked(eventId, p.id);
-  return (
-    <View style={styles.row}>
-      <Monogram mark={p} size={PHOTO} round />
-      <View style={styles.grow}>
-        <Text style={styles.name} numberOfLines={1}>
-          {p.name}
-        </Text>
-        <Text style={styles.meta} numberOfLines={1}>
-          {p.headline}
-        </Text>
-        <View style={styles.pills}>
-          <Pill
-            label={asked ? 'Asked' : 'Ask to connect'}
-            size="small"
-            muted={asked}
-            onPress={asked ? undefined : () => askToConnect(eventId, p.id)}
-            accessibilityLabel={asked ? `Asked ${p.name}` : `Ask ${p.name} to connect`}
-          />
-        </View>
-      </View>
-    </View>
-  );
-}
-
-// A real meetup's room, read from the API each visit and again after every tap (the answer is the room as it is now).
+// A meetup's room, read from the API each visit and again after every tap (the answer is the room as it is now).
 // Signed out, sign in first. A refusal (the 429 daily cap, a 409, a 403 with the room's new state) shows the API's own
 // words, then the room is read again.
 function LiveRoom({ eventId }: { eventId: string }) {
@@ -383,8 +297,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   name: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
   meta: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
-  leave: { marginHorizontal: 20, marginTop: SECTION },
-  // The real room's (R3).
   others: { marginTop: 16 },
   named: { flexDirection: 'row', alignItems: 'center', gap: space.small },
   shrink: { flexShrink: 1 },

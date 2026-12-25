@@ -1,6 +1,6 @@
 // The one label an event can carry beside its status, on Home and Search rows (owner, 19 Nov 2026: "add promoted,
 // people's choice, etc kind of things"). The first that holds:
-//   Promoted: the host paid for reach (Boost; the plan has it after launch, here on mock). A paid slot always says so.
+//   Promoted: the host paid for reach (Boost; the plan has it after launch). A paid slot always says so.
 //   People’s choice: at least CHOICE people loved the host's events (Loved it counts people, never taps). Earned only,
 //     never set by hand, and the number isn't shown.
 //   New on Orbit: the host joined in the last NEW days.
@@ -10,7 +10,7 @@ import type { Status } from './status';
 
 export type Label = 'Promoted' | 'People’s choice' | 'New on Orbit';
 
-// ponytail: fixed numbers on mock love; People's choice moves to a share of the area's hosts once love is real.
+// ponytail: fixed numbers; People's choice moves to a share of the area's hosts once love is real.
 const CHOICE = 100;
 const NEW = 30 * 86_400_000;
 const LIVE: readonly Status['kind'][] = ['open', 'justAnnounced', 'fillingFast', 'almostFull', 'opensSoon'];

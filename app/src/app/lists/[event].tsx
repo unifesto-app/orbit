@@ -16,7 +16,6 @@ import { MAX_LISTS, TOO_MANY, byTouched } from '../../account/saves';
 import { cardOf } from '../../account/seen';
 import { toEvent } from '../../events';
 import { Icon } from '../../icons';
-import { events as mockEvents, now as mockNow } from '../../mock';
 import { OrbitSays } from '../../orbitSays';
 import { offerPush, PushAsk } from '../../push';
 import { CloseButton, FILL, GlassFill } from '../../rows';
@@ -37,13 +36,13 @@ export default function ListModal() {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  // The event from the cards the API sent (or a page read), else the old mock's: only events that can be opened are
-  // saved, so a made-up link adds nothing. A real event's card is always here once its page or the saves were read.
+  // The event from the cards the API sent (or a page read): only events that can be opened are saved, so a made-up link
+  // adds nothing. A real event's card is always here once its page or the saves were read.
   const card = cardOf(event);
-  const e = card ? toEvent(card) : real(event) ? undefined : mockEvents.find((x) => x.id === event);
-  const now = card ? Date.now() : mockNow;
-  const known = !!e || real(event); // a real event is never "not on Orbit"; the API says no when it can't be saved  // Saving an event whose booking hasn't opened yet may ask for push (Notifications doc; src/push.tsx).
-  const opensLater = !!e && eventStatus(e, now).kind === 'opensSoon';
+  const e = card && toEvent(card);
+  const known = !!e || real(event); // a real event is never "not on Orbit"; the API says no when it can't be saved
+  // Saving an event whose booking hasn't opened yet may ask for push (Notifications doc; src/push.tsx).
+  const opensLater = !!e && eventStatus(e, Date.now()).kind === 'opensSoon';
   useEffect(() => {
     if (saved && opensLater) void offerPush(`save:${event}`);
   }, [saved, opensLater, event]);

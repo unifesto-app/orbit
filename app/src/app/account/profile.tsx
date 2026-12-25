@@ -5,19 +5,20 @@
 // card with Going, Been and Following, each opening its screen; the hosts you follow; and your interests. The back circle
 // returns to Account, as on every Account screen.
 // The account is the API's (/me, src/session.ts); the hosts you follow are the Following screen's (useFollows). Going
-// counts your upcoming tickets (GET /me/tickets); Been still counts the mock's past bookings until check-in says who
-// went; interests are the API's (GET /me/interests, src/session.ts).
+// counts your upcoming tickets (GET /me/tickets) and Been the events you were let in at that are over, from the same
+// read; interests are the API's (GET /me/interests, src/session.ts).
 import { categories } from '@orbit/contract';
 import { type Href, router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { past } from '../../account/data';
 import { Note, PAD, Panel, Pill, Row, Rows, SignInNote, styles as kit } from '../../account/kit';
 import { AccountPage } from '../../account/page';
 import { ProfileHead, useFollows } from '../../account/profile';
 import { markOf } from '../../hosts';
 import { Monogram, Section, Tag } from '../../rows';
-import { useSignedIn, useViewer } from '../../session';
+import { useSignedIn, useTickets, useViewer } from '../../session';
+import { beenTo } from '../../tickets';
 import { color, figures, font, space, stoneAt } from '../../theme';
 
 const LOGO = 32; // a host's logo in its row
@@ -26,6 +27,8 @@ const LOGO_GAP = 12; // from the logo to the name, as from an Account row's icon
 export default function Profile() {
   const signedIn = useSignedIn();
   const viewer = useViewer();
+  const tickets = useTickets();
+  const [now] = useState(Date.now);
   const { real, data, count } = useFollows();
   const following = [
     ...(data ?? []).map((h) => ({ id: h.id, to: `/host/${h.slug}` as Href, mark: markOf(h), name: h.name, verified: h.verified })),
@@ -39,7 +42,8 @@ export default function Profile() {
     );
   const counts: { n: number; label: string; to: Href }[] = [
     { n: viewer.tickets?.length ?? 0, label: 'Going', to: '/account/tickets' },
-    { n: past.filter((x) => x.status === 'Went').length, label: 'Been', to: '/account/history' },
+    // Left out until the API has answered: the tickets kept on the phone have no past ones, so it would say 0.
+    ...(tickets.fresh ? [{ n: beenTo(tickets.data, now), label: 'Been', to: '/account/history' as Href }] : []),
     { n: count, label: 'Following', to: '/account/following' },
   ];
   const picked = viewer.interests ?? [];
@@ -115,7 +119,7 @@ export default function Profile() {
 }
 
 const styles = StyleSheet.create({
-  // A text card (22, with 16 inside), three across, split by hairlines like the rows'.
+  // A text card (22, with 16 inside), up to three across, split by hairlines like the rows'.
   counts: { marginHorizontal: 20, paddingVertical: PAD, flexDirection: 'row', borderCurve: 'continuous', borderRadius: 22, borderWidth: 1, borderColor: color.border },
   count: { flex: 1, alignItems: 'center' },
   split: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: stoneAt(0.12) },

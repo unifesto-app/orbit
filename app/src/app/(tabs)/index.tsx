@@ -21,7 +21,6 @@ import { Columns, COLUMN, columnOf } from '../../columns';
 import { useAds, useFeatured, useOffered, usePromoted } from '../../content';
 import { type Event, eventsApi, type Host, hostsOf, toEvent, toPlace, whereOf } from '../../events';
 import { useLoad } from '../../load';
-import { hosts as mockHosts } from '../../mock';
 import { useUnread } from '../../inboxStore';
 import { OrbitAdStrip, STRIP } from '../../orbitAd';
 import { OrbitSays } from '../../orbitSays';
@@ -64,7 +63,7 @@ const STACK_PEEK = 6; // how much of each stacked card behind shows: a Pearl sli
 const SECTION = 40;
 
 // Home B ("Orbit"), picked by the owner on 15 Nov 2026: the boards are on the Orbit canvas. Which blocks show
-// comes from planHome (src/home/layout.ts); the state to look at is `viewer` in src/mock.ts.
+// comes from planHome (src/home/layout.ts).
 // No icons inside cards (owner). The location opens the location screen (src/app/location.tsx); events open their page
 // (src/app/event/[slug].tsx) and hosts theirs (src/app/host/[slug].tsx), and the profile opens Account
 // (src/app/account). Signed out (src/session.ts), Home has no tickets or orbit and the profile shows a person outline;
@@ -107,7 +106,8 @@ export default function Home() {
   const places = (placeList.data?.places ?? []).map(toPlace);
   const hosts = [...apiHosts.filter((h) => !places.some((p) => p.id === h.id)), ...places];
   const ticketHosts = hostsOf([...extra, ...went]);
-  const hostOf = (id: string) => (apiHosts.find((h) => h.id === id) ?? ticketHosts.find((h) => h.id === id) ?? mockHosts.find((h) => h.id === id)) as Host;
+  // Never missing: every event drawn here is a card from `listed`, `extra` or `went`, and each card carries its host.
+  const hostOf = (id: string) => (apiHosts.find((h) => h.id === id) ?? ticketHosts.find((h) => h.id === id))!;
   // Staff's picks from Galaxy's App content (src/content.ts): the events marked Promoted, the carousel's featured
   // slides, and Orbit's own strips.
   const promoted = usePromoted();

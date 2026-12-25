@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { MyTickets, Ticket } from '@orbit/contract';
 
-import { afterFullRefund, askLine, cacheKey, checkInLine, givenBack, keptUpcoming, latest, letInAt, packTicket, refundSum, statusText, thanksOf, ticketCan, ticketLabel, unpackTicket, upcomingOf, whoDecides } from './tickets.ts';
+import { afterFullRefund, askLine, beenTo, cacheKey, checkInLine, givenBack, keptUpcoming, latest, letInAt, packTicket, refundSum, statusText, thanksOf, ticketCan, ticketLabel, unpackTicket, upcomingOf, whoDecides } from './tickets.ts';
 
 const NOW = Date.parse('2026-11-24T09:00:00+05:30'); // a Tuesday morning in India
 
@@ -64,7 +64,7 @@ test('checkInLine: nothing until someone is in, then you, or the group’s count
   assert.equal(checkInLine({ quantity: 4, admitted: 4, checkedInAt: at }), 'All 4 in · 7:12 PM');
 });
 
-test('thanksOf: let in, ended within the week, newest first, two at most; letInAt by event', () => {
+test('thanksOf: let in, ended within the week, newest first, two at most; letInAt by event; beenTo counts every one that is over', () => {
   const t = (id: string, eventId: string, startsAt: string, admitted: number) => ({ ...ticket(id, eventId, startsAt), admitted, checkedInAt: admitted ? startsAt : null });
   const m: MyTickets = {
     upcoming: [t('b1', 'e1', '2026-11-24T08:00:00+05:30', 1)], // on now: not yet
@@ -80,12 +80,15 @@ test('thanksOf: let in, ended within the week, newest first, two at most; letInA
   assert.deepEqual(thanksOf(null, NOW), []);
   assert.equal(letInAt(m, 'e1'), true);
   assert.equal(letInAt(m, 'e3'), false);
+  assert.equal(beenTo(m, NOW), 4); // e2, e4, e5, e6: not the one on now, nor the one never reached
+  assert.equal(beenTo({ ...m, past: [...m.past, t('b10', 'e2', '2026-11-23T20:00:00+05:30', 1)] }, NOW), 4); // two tickets, one event
   // Cancelled with people in, or an event with no end: neither counts.
   const cancelled = { ...t('b7', 'e7', '2026-11-23T20:00:00+05:30', 1), status: 'cancelledByHost' as const };
   const noEnd = t('b8', 'e8', '2026-11-23T20:00:00+05:30', 1);
   const odd: MyTickets = { upcoming: [], past: [cancelled, { ...noEnd, event: { ...noEnd.event, endsAt: null as unknown as string } }, { ...noEnd, id: 'b9', event: { ...noEnd.event, id: 'e9', endsAt: 'junk' } }] };
   assert.deepEqual(thanksOf(odd, NOW), []);
   assert.equal(letInAt(odd, 'e7'), false);
+  assert.equal(beenTo(odd, NOW), 0);
 });
 
 test('a paid ticket asks for a refund once, before the start and before anyone is in; a free one cancels', () => {

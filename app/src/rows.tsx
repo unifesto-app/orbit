@@ -24,11 +24,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarGlass, DARK_TINT, Glass } from './glass';
 import { Icon, type IconName } from './icons';
 import { Media, type MediaItem } from './media';
-import { acts, fromPricePaise, perHour, venues } from './kinds';
 import { type Event, eventsApi, type Host, toHost } from './events';
-import { hosts, now as mockNow } from './mock';
 import { showNote } from './note';
-import { api, followsNow, lovedNow, needsAccount, real, setFollowing, setLoved, tapSave, useFollowing, useLoved, useSaved, useViewer } from './session';
+import { api, followsNow, lovedNow, needsAccount, setFollowing, setLoved, tapSave, useFollowing, useLoved, useSaved, useViewer } from './session';
 import { usePromoted } from './content';
 import { eventLabel, figureRuns, titleAndLine } from './labels';
 import { OrbitSays } from './orbitSays';
@@ -67,7 +65,7 @@ export function EventRow({
   bare = false,
   kicker = true,
   menu,
-  now = mockNow,
+  now,
   onPress = () => router.push(`/event/${e.slug}`),
 }: {
   event: Event;
@@ -79,7 +77,7 @@ export function EventRow({
   bare?: boolean;
   kicker?: boolean | string;
   menu?: MenuAction[];
-  now?: number; // the clock for status and labels: the mock's fixed one unless a screen on real events passes Date.now()
+  now: number; // the clock for status and labels
   onPress?: () => void;
 }) {
   const st = eventStatus(e, now);
@@ -146,13 +144,12 @@ export function StatusLine({ event: e, status: st }: { event: Event; status: Sta
 }
 
 // A place to play or a host as one row with its button (owner, 19 Nov 2026: picked "With a button" from the section
-// takes): the logo, the name (a verified host's with its tick), its line and a place's cheapest hour; on the right Book for a place (its slot sheet, after
-// signing in, as the host page's Book a slot) or Follow / Following for a host. The rest of the row opens its page.
+// takes): the logo, the name (a verified host's with its tick), and its line; on the right Book for a place (its slot sheet,
+// after signing in, as the host page's Book a slot) or Follow / Following for a host. The rest of the row opens its page.
 // Home's Places to play, and Search's Places to play, New on Orbit and the hosts it finds. No margins: a page sets them.
 export function HostRow({ host }: { host: Host }) {
-  const venue = venues[host.id];
   const following = useViewer().follows.includes(host.id);
-  const place = !!venue || !!host.tile; // a mock venue, or a real place to play (GET /public/places)
+  const place = !!host.tile; // a place to play (GET /public/places)
   const ticked = host.verified && !place;
   const action = place
     ? { label: 'Book', run: () => router.push({ pathname: '/slot/[venue]', params: { venue: host.id, name: host.name } }) }
@@ -162,7 +159,7 @@ export function HostRow({ host }: { host: Host }) {
       <Pressable
         onPress={() => router.push(`/host/${host.slug}`)}
         accessibilityRole="button"
-        accessibilityLabel={`${host.name}${ticked ? ', verified' : ''}, ${host.about}${venue ? `, from ${perHour(fromPricePaise(venue))}` : ''}`}
+        accessibilityLabel={`${host.name}${ticked ? ', verified' : ''}, ${host.about}`}
         style={({ pressed }) => [styles.grow, styles.rowLink, styles.placeRow, pressed && styles.pressed]}>
         <Monogram mark={host} size={44} />
         <View style={[styles.grow, styles.hostLines]}>
@@ -171,7 +168,6 @@ export function HostRow({ host }: { host: Host }) {
             {ticked && <Verified size={16} />}
           </View>
           <Text style={styles.meta} numberOfLines={1}><Figures text={host.about} /></Text>
-          {venue && <Text style={styles.meta}>From <Text style={styles.fromPrice}>{perHour(fromPricePaise(venue))}</Text></Text>}
         </View>
       </Pressable>
       <Pressable onPress={() => needsAccount(action.run)} accessibilityRole="button" accessibilityLabel={`${action.label}, ${host.name}`} hitSlop={6}>
@@ -223,9 +219,9 @@ export function FollowRow({ host, line, shown, onPress }: { host: Host; line: st
  * An event's label right now (src/labels.ts), and whether it's Promoted, so a list can move it up (promoteOne).
  * `promoted` is the ids staff marked Promoted in Galaxy's App content (usePromoted in src/content.ts).
  */
-export const labelOf = (e: Event, host: Host, promoted: ReadonlySet<string>, now = mockNow) =>
+export const labelOf = (e: Event, host: Host, promoted: ReadonlySet<string>, now: number) =>
   eventLabel({ promoted: promoted.has(e.slug) || promoted.has(e.id) }, host, eventStatus(e, now), now);
-export const isPromoted = (e: Event, host: Host, promoted: ReadonlySet<string>, now = mockNow) => labelOf(e, host, promoted, now) === 'Promoted';
+export const isPromoted = (e: Event, host: Host, promoted: ReadonlySet<string>, now: number) => labelOf(e, host, promoted, now) === 'Promoted';
 
 // A line of words with its numbers ("8 seats left", "3 of 4 in · 7:12 PM") in figures; inside a Text.
 export function Figures({ text }: { text: string }) {
@@ -407,9 +403,9 @@ export function SaveButton({ event: e, bar = false, dark = false, bare = false }
 }
 
 // Loved it, or taking it back; signed out, sign in first. After a love, one tap follows the acts on the bill you don't
-// follow yet (Performer 10: the ticket offers Follow for each act), as a note at the bottom. A real event's acts come
-// with its full read; from a card (a History row) it's read once. A mock event's are in src/kinds.ts. The love opens the
-// sheet that asks what was good (APP40, src/app/loved/[event].tsx), and the follow is offered once that closes.
+// follow yet (Performer 10: the ticket offers Follow for each act), as a note at the bottom. Its acts come with its full read; from a card (a
+// History row) it's read once. The love opens the sheet that asks what was good (APP40, src/app/loved/[event].tsx), and
+// the follow is offered once that closes.
 export function loveIt(e: Pick<Event, 'id' | 'slug' | 'acts'>, on: boolean) {
   let signingIn = false;
   needsAccount(() => {
@@ -426,12 +422,11 @@ export const sayWhy = (eventId: string) => router.push(`/loved/${eventId}`);
 export async function offerFollow(e: Pick<Event, 'id' | 'slug' | 'acts'>) {
   if (!lovedNow().includes(e.id)) return; // taken back, or refused, since
   let list: readonly Pick<Host, 'id' | 'name'>[] | undefined = e.acts;
-  if (!list && real(e.id)) {
+  if (!list) {
     const r = await eventsApi(api).event(e.slug);
     list = r.ok ? r.data.acts.map(toHost) : []; // ponytail: offline or gone, no offer; the love itself is already saved
     if (!lovedNow().includes(e.id)) return; // taken back while it read
   }
-  list ??= (acts[e.id] ?? []).map((id) => hosts.find((h) => h.id === id)).filter((h) => !!h);
   const unfollowed = list.filter((h) => !followsNow().includes(h.id));
   const names = unfollowed.map((h) => h.name);
   if (names.length) {
@@ -516,7 +511,7 @@ export async function copyLink(path: string) {
   }
 }
 
-// Report in a page's menu (X15): only for a real event or host (an id the API knows). Signed out, sign in first.
+// Report in a page's menu (X15). Signed out, sign in first.
 export const reportIt = (kind: 'event' | 'host', id: string, name: string) =>
   needsAccount(() => router.push({ pathname: '/report', params: { [kind]: id, name } }));
 
@@ -820,7 +815,6 @@ const styles = StyleSheet.create({
   tallPill: { height: undefined, minHeight: 32 }, // taller with big text
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   placeRow: { gap: 14 },
-  fromPrice: { ...figures, color: color.text },
   // Fully round, as every action pill (the 32pt small one).
   smallPill: { height: 32, paddingHorizontal: 12, borderCurve: 'continuous', borderRadius: 16, justifyContent: 'center' },
   smallPillText: { fontFamily: font.title, fontSize: 13, color: color.text },

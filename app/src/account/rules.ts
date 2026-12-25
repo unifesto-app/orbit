@@ -4,8 +4,6 @@
 import { layoutOf } from '../window.ts';
 
 export type Way = 'phone' | 'email' | 'google' | 'apple' | 'passkey';
-// The Booking doc's refund statuses, word for word.
-export type RefundStatus = 'Requested' | 'With the host' | 'With Orbit' | 'Refunded' | 'Declined' | 'Refund failed, retrying';
 
 const DAY = 86_400_000;
 const india = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
@@ -31,9 +29,6 @@ export function maskEmail(email: string) {
 // Sign-in and security: the phone can be changed but never removed, and nothing removes the last way in. Passkeys are
 // ways in too (User flow, Managing sign-in methods).
 export const canRemove = (way: Way, ways: readonly Way[]) => way !== 'phone' && ways.length > 1;
-
-// A refund still being decided or sent.
-export const isOpen = (s: RefundStatus) => s !== 'Refunded' && s !== 'Declined';
 
 // The day a deletion asked for now runs: 30 days later.
 export const deletesOn = (now: number) => day(now + 30 * DAY);

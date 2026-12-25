@@ -1,6 +1,5 @@
 // Hosts from the Orbit API (api/src/hosts, live 17 Nov 2026): the public host page and follows. Pure, so it runs on Node
-// in hosts.test.ts; screens pass it `api` from session.ts. The rest of the app still draws from the mock (src/mock.ts)
-// until events reach the API.
+// in hosts.test.ts; screens pass it `api` from session.ts.
 // ponytail: the follows answer is typed here, not in @orbit/contract; move it there when the web reads it too.
 import { HOST_KINDS, type PublicHost } from '@orbit/contract';
 

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { accountDepth, calendarLink, canRemove, changeStart, columnWidth, deletesOn, foldersAcross, isOpen, maskEmail, maskPhone, profileChanges, spacedCode, tilesAcross } from './rules.ts';
+import { accountDepth, calendarLink, canRemove, changeStart, columnWidth, deletesOn, foldersAcross, maskEmail, maskPhone, profileChanges, spacedCode, tilesAcross } from './rules.ts';
 
 test('masks the phone and email', () => {
   assert.equal(maskPhone('+919876543210'), '+91 98••• ••210');
@@ -13,13 +13,6 @@ test('never removes the phone or the last way in', () => {
   assert.equal(canRemove('phone', ['phone', 'email', 'google']), false);
   assert.equal(canRemove('google', ['phone', 'google']), true);
   assert.equal(canRemove('passkey', ['passkey']), false);
-});
-
-test('only Refunded and Declined are closed', () => {
-  assert.equal(isOpen('With the host'), true);
-  assert.equal(isOpen('Refund failed, retrying'), true);
-  assert.equal(isOpen('Refunded'), false);
-  assert.equal(isOpen('Declined'), false);
 });
 
 test('deletion runs 30 days later, in India time', () => {

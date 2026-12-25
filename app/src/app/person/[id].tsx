@@ -5,34 +5,29 @@
 // https://claude.ai/artifact/5dDmrmZ6soDjoe8kro1xAq): the photo, name, line, bio and links on the left; no role tags on
 // top, since each row under Appears at names the role there, as a row of Home's ("Judge · CircuitFeed"), words only since
 // 24 Dec 2026.
-// A uuid is a real person (orbit-pm X14), read from GET /public/people/:id; anything else stays on the mock.
+// Read from GET /public/people/:id (orbit-pm X14).
 import { router, useLocalSearchParams } from 'expo-router';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { past as history } from '../../account/data';
-import { appearances } from '../../detail';
 import { Columns } from '../../columns';
 import { DARK_TINT, Glass } from '../../glass';
 import { type Event, eventsApi, type Host, toEvent, toHost } from '../../events';
 import { markOf } from '../../hosts';
 import { useLoad } from '../../load';
 import { openLink } from '../../openLink';
-import { events, hosts, now, people } from '../../mock';
 import { Block, CloseButton, EventRow, Failed, FILL, GlassFill, Monogram, NotFound, SECTION, Waiting } from '../../rows';
-import { api, useSignedIn } from '../../session';
+import { api, real } from '../../session';
 import { around, color, font, rim, space } from '../../theme';
 
 const PHOTO = 80; // the host page's logo size
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-type Shown = { event: Event; host: Host; role: string; past: boolean; went: boolean };
+type Shown = { event: Event; host: Host; role: string; past: boolean };
 type Face = { id: string; name: string; headline: string; bio: string | null; links: { label: string; url: string }[] };
 
 export default function PersonSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return UUID.test(id) ? <LivePerson id={id} /> : <MockPerson id={id} />;
+  return real(id) ? <LivePerson id={id} /> : <NotFound what="person" />;
 }
 
 function LivePerson({ id }: { id: string }) {
@@ -42,22 +37,12 @@ function LivePerson({ id }: { id: string }) {
   const at = Date.now();
   const shows = page.data.appearances.map((a): Shown => {
     const event = toEvent(a.event);
-    return { event, host: toHost(a.event.host), role: a.role, past: Date.parse(a.event.endsAt) <= at, went: false };
+    return { event, host: toHost(a.event.host), role: a.role, past: Date.parse(a.event.endsAt) <= at };
   });
   return <PersonView p={page.data} mark={markOf(page.data)} shows={shows} now={at} />;
 }
 
-function MockPerson({ id }: { id: string }) {
-  const signedIn = useSignedIn();
-  const p = people.find((x) => x.id === id);
-  if (!p) return <NotFound what="person" />;
-  const went = (eventId: string) => signedIn && history.some((h) => h.eventId === eventId && h.status === 'Went');
-  const hostOf = (hostId: string) => hosts.find((h) => h.id === hostId) as Host;
-  const shows = appearances(p.id, events, now).map((a): Shown => ({ ...a, host: hostOf(a.event.hostId), went: a.past && went(a.event.id) }));
-  return <PersonView p={p} mark={p} shows={shows} />;
-}
-
-function PersonView({ p, mark, shows, now: clock }: { p: Face; mark: ReturnType<typeof markOf>; shows: Shown[]; now?: number }) {
+function PersonView({ p, mark, shows, now }: { p: Face; mark: ReturnType<typeof markOf>; shows: Shown[]; now: number }) {
   const insets = useSafeAreaInsets();
   return (
     // A sheet on iOS, so a small gap at its top; full screen on Android, so clear of the status bar (as the location
@@ -104,8 +89,7 @@ function PersonView({ p, mark, shows, now: clock }: { p: Face; mark: ReturnType<
                     bare
                     kicker={`${a.role} · ${a.host.name}`}
                     past={a.past}
-                    went={a.went}
-                    now={clock}
+                    now={now}
                     // Back to that event if it's under this sheet; otherwise the event takes the sheet's place, so the page
                     // never opens inside the sheet. Event pages match by slug (dangerouslySingular in src/app/_layout.tsx).
                     onPress={() => router.dismissTo(`/event/${a.event.slug}`)}

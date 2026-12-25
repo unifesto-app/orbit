@@ -51,8 +51,6 @@ export type Session = {
   loved?: readonly string[];
   loveTags?: LoveTags; // what you said was good about each
   lovesSent?: true; // this phone's loves from before the API have gone up (src/account/loves.ts)
-  rooms?: readonly string[]; // meetups whose inRoom you joined
-  asked?: readonly string[]; // `${event}|${person}`: people you asked to connect with in a room
   payWith?: PayWith; // the way you like to pay (Account › Payment methods); never a card or bank detail
   upiIds?: readonly UpiId[]; // UPI IDs you added once Razorpay found whose they are (owner, 19 Nov 2026)
   hostsOff?: readonly string[]; // followed hosts set to Off (GET /me/follows' notify): their new events reach only your inbox
@@ -345,16 +343,9 @@ export const reloadInterests = () => interests.load();
 export const setInterests = (next: readonly CategorySlug[]) => interests.setInterests(next);
 export const setInterest = (slug: CategorySlug, on: boolean) => current && setInterests(turn(current.interests ?? [], slug, on) as CategorySlug[]);
 export const skipInterests = () => current && setInterests(current.interests ?? []);
-// inRoom (inRoom flow): joining a meetup's room after you were let in, and asking someone there to connect.
-// ponytail: on this phone only; the API's room, its swaps of ways to reach and blocking come with inRoom (P16).
-export const useInRoom = (eventId: string) => useSession()?.rooms?.includes(eventId) ?? false;
 // Whether you were let in at a real event's door on any of your tickets (X5 check-in): inRoom's join and Thanks for
-// coming open only then. The old mock's events answer from its history, at the callers.
+// coming open only then.
 export const useLetIn = (eventId: string) => letInAt(useTickets().data, eventId);
-export const setInRoom = (eventId: string, on: boolean) => current && set({ ...current, rooms: turn(current.rooms ?? [], eventId, on) });
-export const useAsked = (eventId: string, personId: string) => useSession()?.asked?.includes(`${eventId}|${personId}`) ?? false;
-export const askToConnect = (eventId: string, personId: string) =>
-  current && set({ ...current, asked: turn(current.asked ?? [], `${eventId}|${personId}`, true) });
 export const setInterested = (eventId: string, on: boolean) => interests.setInterested(eventId, on);
 
 // All or Off per followed host (Notifications decision 3; Off stops the push and the email, the inbox copy still lands):
@@ -557,7 +548,7 @@ export function signIn(done: Extract<AuthStep, { step: 'signedIn' }>, via: Way) 
   reading = null;
   const kept = current ? { saved: current.saved, lists: current.lists } : saves.normalise({ saved: [], lists: [] }, Date.now());
   // What's kept on this phone carries over, follows to Loved it, as saves do.
-  const mine = current && { interests: current.interests, interested: current.interested, loved: current.loved, loveTags: current.loveTags, rooms: current.rooms, asked: current.asked, payWith: current.payWith, upiIds: current.upiIds, hostsOff: current.hostsOff };
+  const mine = current && { interests: current.interests, interested: current.interested, loved: current.loved, loveTags: current.loveTags, payWith: current.payWith, upiIds: current.upiIds, hostsOff: current.hostsOff };
   model = fresh(kept);
   set({ via, ...kept, ...mine, follows: current?.follows ?? [], me: done.me });
   interests.reset();

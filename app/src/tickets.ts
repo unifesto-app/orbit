@@ -85,6 +85,9 @@ export function thanksOf(m: MyTickets | null, now: number) {
   return [...new Map(went.map((t) => [t.event.id, t.event])).values()].sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt)).slice(0, 2);
 }
 
+/** How many events you've been to: let in, and over. The past list is every one (GET /me/tickets has no paging). */
+export const beenTo = (m: MyTickets | null, now: number) => new Set(attended(m).filter((t) => Date.parse(t.event.endsAt) <= now).map((t) => t.event.id)).size;
+
 /** Whether you were let in at this event on any ticket: inRoom opens at the door. */
 export const letInAt = (m: MyTickets | null, eventId: string) => attended(m).some((t) => t.event.id === eventId);
 

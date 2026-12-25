@@ -8,11 +8,11 @@
 // (expo-brightness, a native rebuild). No wallet pass in v1 (Booking decision 8).
 // Signed out (a link or a push opened it), a line and Sign in, and the ticket once signed in. The host's newest
 // announcement for the event is on top (src/inboxStore.ts).
-// A real ticket (a uuid id, P12.1) is the API's (GET /me/tickets/:id): its QR and code, how many it admits, the event,
+// It's the API's (GET /me/tickets/:id, P12.1): its QR and code, how many it admits, the event,
 // and the event's online link while it's live. The last answer is kept on the phone (src/session.ts keepTicket), drawn
 // while it loads or with no signal. A cancelled one says so in plain words where the QR was. Before the start, a free one
 // can be cancelled and a paid one's price asked back, once, or all of it taken back when its date or place moved
-// (src/app/refund/[id].tsx). Mock ids keep the mock ticket.
+// (src/app/refund/[id].tsx).
 import { formatPrice } from '@orbit/contract';
 import { palette } from '@orbit/tokens';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -20,7 +20,6 @@ import { useEffect, useMemo } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { bookings, payments } from '../../account/data';
 import { Page, Pill, SignInNote } from '../../account/kit';
 import { calendarLink, spacedCode } from '../../account/rules';
 import { FactCard } from '../../fact';
@@ -29,7 +28,6 @@ import { useAnnouncement } from '../../inboxStore';
 import { openLink } from '../../openLink';
 import { type Event, type Host, toEvent, toHost } from '../../events';
 import { useLoad } from '../../load';
-import { events, hosts, now as mockNow } from '../../mock';
 import { GUTTER, PAGE_TOP } from '../../page';
 import { QrCode } from '../../qrCode';
 import { BackBar, Failed, Figures, HostSays, NotFound, Poster, TOP, Waiting } from '../../rows';
@@ -51,10 +49,10 @@ export default function Ticket() {
         <SignInNote>Sign in to see this ticket.</SignInNote>
       </Page>
     );
-  return real(id) ? <Live id={id} /> : <Mock id={id} />;
+  return real(id) ? <Live id={id} /> : <NotFound what="ticket" />;
 }
 
-// What the ticket draws, from the mock's booking or the API's.
+// What the ticket draws.
 type Shown = {
   e: Event;
   host: Host;
@@ -63,33 +61,15 @@ type Shown = {
   code: string | null;
   count: number;
   tier: string;
-  booking?: string; // the mock's booking id; a real one's is internal
   status?: string; // a cancelled one's plain words
   checkIn?: string; // once anyone on it is in: "You’re in · 7:12 PM", "3 of 4 in · 7:12 PM"
   paid?: string; // the amount, or Free; none when the API doesn't say
   ask?: { line: string; answer: string | null }; // the refund asked for, and what whoever answered wrote
-  group?: string;
   online?: string | null;
   onCancel?: () => void;
   onRefund?: () => void;
   fullUntil?: string; // its date or place moved: everything back until then
 };
-
-function Mock({ id }: { id: string }) {
-  const b = bookings.find((x) => x.id === id);
-  const e = b && events.find((x) => x.id === b.eventId);
-  const host = e && hosts.find((h) => h.id === e.hostId);
-  if (!b || !e || !host) return <NotFound what="ticket" />;
-  const paid = payments.find((p) => p.eventId === e.id);
-  return (
-    <TicketView
-      t={{
-        e, host, now: mockNow, qr: b.qr, code: b.code, count: b.count, tier: b.tier, booking: b.id, group: b.group,
-        paid: paid ? formatPrice(paid.pricePaise + paid.feePaise) : 'Free',
-      }}
-    />
-  );
-}
 
 function Live({ id }: { id: string }) {
   const me = useSession()?.me.id ?? '';
@@ -217,7 +197,6 @@ function TicketView({ t }: { t: Shown }) {
       <FactCard flush>
         <Detail label="Ticket" value={t.tier} />
         {!!holder && <Detail label="Holder" value={holder} />}
-        {t.booking && <Detail label="Booking" value={t.booking} />}
         {!!e.venue.name && <Detail label="Venue" value={e.venue.name} />}
         {t.paid && <Detail label="Paid" value={t.paid} />}
         {t.fullUntil && <Detail label="Full refund" value={`Until ${t.fullUntil}`} />}
@@ -234,7 +213,6 @@ function TicketView({ t }: { t: Shown }) {
         {!!e.venue.address && <Pill label="Directions" size={small} onPress={() => openLink(mapsUrl(place))} />}
         <Pill label="Share" size={small} onPress={() => Share.share({ message: `I’m going to ${e.title}, ${e.when}. ${WEB}/event/${e.slug}` })} />
         {t.online && <Pill label="Join online" size={small} onPress={() => openLink(t.online!)} />}
-        {t.group && <Pill label="WhatsApp group" size={small} onPress={() => openLink(t.group!)} />}
       </View>
 
       {(t.onRefund || t.onCancel) && (

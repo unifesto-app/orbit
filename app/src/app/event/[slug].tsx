@@ -13,10 +13,9 @@ import { useEffect, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { past as history } from '../../account/data';
 import { API_URL } from '../../api';
 import { BookBar } from '../../bookBar';
-import { barPrice, cast, followersLine, liveCast } from '../../detail';
+import { barPrice, followersLine, liveCast } from '../../detail';
 import { Fact, FactCard } from '../../fact';
 import { DARK_TINT } from '../../glass';
 import { COLUMN, Columns, columnOf } from '../../columns';
@@ -24,7 +23,6 @@ import { Facts, kindSections, WithActs } from '../../kindSections';
 import { hasRoom } from '../../rooms';
 import type { Event, Host, Person } from '../../events';
 import { markOf } from '../../hosts';
-import { interestedBase, people, vibes } from '../../mock';
 import { Band, GUTTER, PAGE_TOP, PagePoster } from '../../page';
 import {
   BackBar,
@@ -61,17 +59,17 @@ const GLOW = 0.2; // the glow's strength at its centre; Explore's is 0.75
 const WASH = around(radius.sm, 16) - 1;
 const BAR_WIDTH = 480; // the ticket bar's on a portrait tablet
 const PHOTO = 44; // a person's photo and the host's logo in their rows, as Home's host rows
-// Thanks for coming shows for a week after, as on Home; a meetup's room is open as long (inRoom 7).
-const WEEK = 3 * 3_600_000 + 7 * 86_400_000;
+const WEEK = 7 * 86_400_000; // Thanks for coming shows for a week after, as on Home; a meetup's room is open as long (inRoom 7)
 
 export default function EventPage() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const found = useEvent(slug);
   // An old link: the answer carries the event's current slug, so the page moves there.
+  const moved = found.e && found.slug !== slug ? found.slug : undefined;
   useEffect(() => {
-    if (found.live && found.slug !== slug) router.replace(`/event/${found.slug}`);
-  }, [found.live, found.slug, slug]);
-  if (found.e) return <EventView e={found.e} host={found.host} now={found.now} live={found.live} />;
+    if (moved) router.replace(`/event/${moved}`);
+  }, [moved]);
+  if (found.e) return <EventView e={found.e} host={found.host} now={found.now} />;
   return (
     <View style={styles.screen}>
       {found.loading ? <EventLoading /> : found.screen}
@@ -152,9 +150,8 @@ function EventLoading() {
   );
 }
 
-// `live`: an event from the API. Its page has no fake counts or mock-only sections. A free one registers (P10.1), a
-// paid one books through checkout (X3). Interested is the API's (orbit-pm X13); Loved keeps today's on-phone behaviour.
-function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; live: boolean }) {
+// A free event registers (P10.1), a paid one books through checkout (X3). Interested is the API's (orbit-pm X13).
+function EventView({ e, host, now }: { e: Event; host: Host; now: number }) {
   const { insets, layout, width, margin, side, poster, rest, top, across } = useShape(!e.wide);
   const phone = layout === 'phone';
   const [bar, setBar] = useState(insets.bottom + 108); // room under the page for the ticket bar, a guess until measured
@@ -162,23 +159,23 @@ function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; 
   useTicketsOnFocus(); // back from booking, the bar says View ticket
   const saved = useSaved(e.id);
 
-  // Over once it ends (the API's end time); a mock event, with none, once it starts.
-  const past = e.endsAt ? now >= Date.parse(e.endsAt) : Date.parse(e.startsAt) < now;
+  const ends = Date.parse(e.endsAt ?? e.startsAt);
+  const past = now >= ends;
   const status = eventStatus(e, now); // the line under the title (src/status.ts)
   const seats = seatsLine(e, status);
   const mine = viewer.signedIn ? (viewer.tickets ?? []).filter((t) => t.eventId === e.id) : [];
   const booked = mine.length > 0;
   const atDoor = useLetIn(e.id);
   const kind = categories.find((c) => c.slug === e.category)?.label ?? e.category; // a vibe that repeats it isn't drawn
-  const went = viewer.signedIn && (live ? atDoor : history.some((h) => h.eventId === e.id && h.status === 'Went'));
-  const thanks = past && went && now < (e.endsAt ? Date.parse(e.endsAt) + 7 * 86_400_000 : Date.parse(e.startsAt) + WEEK); // a week after its end
+  const went = viewer.signedIn && atDoor;
+  const thanks = past && went && now < ends + WEEK;
   const cancelled = status.kind === 'cancelled';
   const sold = [e, ...(e.tiers ?? [])].some((t) => t.pricePaise > 0); // it had a ticket to pay for
   const book = bookAction(status, !e.pricePaise);
   // The ticket bar: a ticket holder keeps View ticket until the event has ended, while it's on and if it's cancelled;
   // anyone else sees it until the start, never on a cancelled event.
   const showBar = booked ? status.kind !== 'ended' : !past && !cancelled;
-  const interest = useInterest(e, live);
+  const interest = useInterest(e);
   const openHost = () => router.push(`/host/${host.slug}`);
   const price = barPrice(e);
 
@@ -247,7 +244,7 @@ function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; 
   const like = (
     <Block title="What it’s like">
       <View style={styles.tags}>
-        {[kind, ...(live ? (e.vibes ?? []) : (vibes[e.id] ?? [])).filter((t) => t.toLowerCase() !== kind.toLowerCase())].map((t) => (
+        {[kind, ...(e.vibes ?? []).filter((t) => t.toLowerCase() !== kind.toLowerCase())].map((t) => (
           <Tag key={t} text={t} />
         ))}
       </View>
@@ -257,22 +254,19 @@ function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; 
   const sections = [
     // Its kind's own: the show, the jam, how a hackathon works, the room, the fest (src/kindSections.tsx).
     ...kindSections(e, past),
-    // A real fest's insides (X14), as a mock fest's there, each opening its sheet by the event's slug.
-    live && e.festItems && (
+    // A fest's insides (X14), each opening its sheet by the event's slug.
+    e.festItems && (
       <Facts key="fest" title="Inside the fest">
         {e.festItems.map((it) => (
           <Fact key={it.id} label={`${it.when} · ${it.kind}`} value={it.title} note={it.where} onPress={() => router.push(`/fest/${e.slug}/${it.id}`)} />
         ))}
       </Facts>
     ),
-    ...(live
-      ? liveCast(e.lineup).map((g) => ({ title: g.title, who: g.people.map((p) => ({ ...p, ...markOf(p) })) }))
-      : cast(e.people).map((g) => ({ title: g.title, who: g.ids.map((id) => people.find((x) => x.id === id)).filter((p) => !!p) }))
-    ).map((g, i) => (
+    ...liveCast(e.lineup).map((g, i) => (
       <Block key={`people-${i}`} title={g.title}>
         <View style={styles.people}>
-          {g.who.map((p) => (
-            <PersonRow key={p.id} person={p} />
+          {g.people.map((p) => (
+            <PersonRow key={p.id} person={{ ...p, ...markOf(p) }} />
           ))}
         </View>
       </Block>
@@ -379,8 +373,7 @@ function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; 
           them. Once it's cancelled (owner, 24 Dec 2026) or over, Save goes (only a saved one keeps its filled star, to
           manage or remove it); an event you went to has Loved it's heart there instead (owner, 19 Nov 2026). Signed out, Save asks to sign in first, then
           saves; so does Add to a list, which saves first if it isn't (Saved events and lists doc). Copy link copies the
-          page's link; Add to calendar opens the API's .ics for the phone's calendar, and Report opens its sheet (X15),
-          both for a real event only (a mock one has no id the API knows). */}
+          page's link; Add to calendar opens the API's .ics for the phone's calendar, and Report opens its sheet (X15). */}
       <BackBar dark>
         {past && went && <LoveButton event={e} bar dark />}
         {((!past && !cancelled) || saved) && <SaveButton event={e} bar dark />}
@@ -395,7 +388,7 @@ function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; 
             },
             { label: 'Copy link', icon: 'link', onPress: () => void copyLink(`/event/${e.slug}`) },
             // The API has no calendar file for a cancelled event; a phone that can't open one says so.
-            ...(live && !cancelled
+            ...(!cancelled
               ? [
                   {
                     label: 'Add to calendar',
@@ -407,7 +400,7 @@ function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; 
                   },
                 ]
               : []),
-            ...(live ? [{ label: 'Report', icon: 'report' as const, onPress: () => reportIt('event', e.id, e.title) }] : []),
+            { label: 'Report', icon: 'report', onPress: () => reportIt('event', e.id, e.title) },
           ]}
         />
       </BackBar>
@@ -417,18 +410,18 @@ function EventView({ e, host, now, live }: { e: Event; host: Host; now: number; 
 
 // Interested (owner, 19 Nov 2026: "add interest cards for events"), apart from Save: it says you're thinking of going.
 // Orbit asks, in its bubble, with the answer on your side (Home's Orbit speaks), and says how many are, yours included
-// ("in interested add count too"). Signed out, it asks to sign in first. A real event's count is the API's as the page
+// ("in interested add count too"). Signed out, it asks to sign in first. The count is the API's as the page
 // was read, which held your own tap if you'd made it then; a tap since moves it by one at once.
 // Whether the read held yours is taken once your Interested list has been read (it may land after the page), or as
 // not if you tap first (signing in from here).
 // ponytail: a tap still on its way when the page was read can be off by one until it reads again.
 // The page holds it, not the bubble: a rotate moves the bubble, and counting afresh there would count your tap twice.
-function useInterest(e: Event, live: boolean) {
+function useInterest(e: Event) {
   const mine = useInterested(e.id);
   const ready = useInterestsStatus() === 'ready';
   const [read, setRead] = useState<{ of?: number; mine: boolean | null }>({ of: e.interested, mine: ready ? mine : null });
   if (read.of !== e.interested || (read.mine === null && ready)) setRead({ of: e.interested, mine: ready ? mine : null });
-  const n = live ? (e.interested ?? 0) - (read.mine ? 1 : 0) + (mine ? 1 : 0) : interestedBase(e.id) + (mine ? 1 : 0);
+  const n = (e.interested ?? 0) - (read.mine ? 1 : 0) + (mine ? 1 : 0);
   const tap = () =>
     needsAccount(() => {
       setRead((r) => (r.mine === null ? { ...r, mine: false } : r));

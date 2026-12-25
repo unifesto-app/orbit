@@ -1152,12 +1152,16 @@ export function careersStatsSample(at: number): CareersStats {
 
 // ---------- App content and Ask Orbit ----------
 
-// GET /galaxy/app-content (content.ts): the lists as the app shows them, with the demo's events promoted.
+// GET /galaxy/app-content (content.ts): the lists as the app shows them, with sample ads and the demo's events promoted.
 export function appContentSample(at: number): ContentAdmin {
   const by = (hours: number, who: string) => ({ at: ago(at, hours), by: personOf(who).name });
   return {
     content: {
       ...DEFAULT_CONTENT,
+      ads: [
+        { kicker: "Card offer", title: "10% off with cards", line: "Up to ₹150, till 30 Nov", colour: "forest", href: "/account/payment", places: ["home", "account"], ends: "2026-12-01T00:00:00+05:30" },
+        { kicker: "Play", title: "First slot ₹200 off", line: "Any turf, court or café", colour: "moss", href: "/search", places: ["home", "search"] },
+      ],
       featured: [{ kind: "pick", href: "/event/demo-marigold-open-mic" }],
       promoted: [{ href: "/event/demo-lantern-jam-night" }, { href: "/event/demo-pebble-sunrise-5k", ends: fromNow(at, 170) }],
       knowledge: [{ title: "Refund timing", body: "Banks take 5 to 7 working days to show a refund once Orbit sends it." }],

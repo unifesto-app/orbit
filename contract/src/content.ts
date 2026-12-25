@@ -19,7 +19,7 @@ import { Text } from "./text.ts";
 //             26 Nov 2026): staff hide or reorder categories, never add one, since each one's drawing ships in the app.
 // Each item but help and asks has optional `starts` and `ends`. Hosts' own events and pages are theirs, never edited
 // here. GET /public/app-content serves all but knowledge; a list nobody has saved yet, or one saved under an older schema that
-// no longer reads, falls back to DEFAULT_CONTENT, which is what the app showed before the CMS.
+// no longer reads, falls back to DEFAULT_CONTENT, below: Orbit's own words, no ads and nothing promoted.
 
 // A strip's fill, by name: Orbit's two fills, each carrying Stone words. The stored keys are the old green names; since
 // 15 Dec 2026 they draw as Ink and Indigo (app/src/orbitAd.tsx). Lilac is the accent and never a fill; Charcoal would
@@ -145,14 +145,9 @@ export const ITEM_NAMES: Record<ContentKey, string> = { ads: "Ad", help: "Questi
 export const AppContent = z.object(CONTENT);
 export type AppContent = z.infer<typeof AppContent>;
 
-// What the app showed before the CMS (app/src/mock.ts, account/help.tsx, orbitSays.tsx on 19 Nov 2026): the two mock
-// events marked promoted, and the carousel's own picks.
+// What shows for a list nobody has saved: Help, chips and categories. Ads, slides and promotions are only ever staff's.
 export const DEFAULT_CONTENT: AppContent = {
-  ads: [
-    // Its own words say "till 30 Nov", so it ends then.
-    { kicker: "Card offer", title: "10% off with cards", line: "Up to ₹150, till 30 Nov", colour: "forest", href: "/account/payment", places: ["home", "account"], ends: "2026-12-01T00:00:00+05:30" },
-    { kicker: "Play", title: "First slot ₹200 off", line: "Any turf, court or café", colour: "moss", href: "/search", places: ["home", "search"] },
-  ],
+  ads: [],
   help: [
     { q: "Where’s my ticket?", a: "In Account › Tickets, and in the email from when you booked. It works offline at the door." },
     { q: "How do refunds work?", a: "Ask from the ticket. The host decides until their cut-off, then Orbit does. Banks take 5 to 7 working days once it’s sent." },
@@ -161,7 +156,7 @@ export const DEFAULT_CONTENT: AppContent = {
   ],
   asks: ["Comedy this weekend", "Turf slots tonight", "Free events near me", "Hackathons this month"],
   featured: [],
-  promoted: [{ href: "/event/build-anything-hackathon" }, { href: "/event/reel-society-screening" }],
+  promoted: [],
   interests: categories.map((c) => c.slug),
   knowledge: [],
 };
@@ -169,7 +164,7 @@ export const DEFAULT_CONTENT: AppContent = {
 /**
  * Each list read on its own: one that's missing, or isn't a list, is the default. Inside a list, items this build can't
  * read (a link, colour or place added since) are left out one by one, and a list longer than this build allows keeps
- * its first items, so an older app shows what staff published, never the made-up defaults.
+ * its first items, so an older app shows what staff published, never the defaults.
  */
 export function readContent(raw: unknown): AppContent {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;

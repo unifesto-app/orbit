@@ -29,7 +29,6 @@ import { DARK_TINT, Glass } from '../../glass';
 import { useAds, useContent, usePromoted } from '../../content';
 import { type Event, eventsApi, type Host, hostsOf, toEvent, toHost, toPlace, whereOf } from '../../events';
 import { useLoad } from '../../load';
-import { hosts as mockHosts } from '../../mock';
 import { usePlace } from '../../place';
 import { OrbitAdStrip, STRIP } from '../../orbitAd';
 import { askOrbit, OrbitSays } from '../../orbitSays';
@@ -88,7 +87,7 @@ export default function Search() {
   const placeList = useLoad(JSON.stringify(where), () => eventsApi(api).places(where), { keep: true });
   const findable = (placeList.data?.places ?? []).map(toPlace);
   const apiHosts = hostsOf(cards);
-  const hostOf = (id: string) => (apiHosts.find((h) => h.id === id) ?? mockHosts.find((h) => h.id === id)) as Host;
+  const hostOf = (id: string) => apiHosts.find((h) => h.id === id)!; // never missing: every event here is one of `cards`, each with its host
   // Hosts the API found by what you typed, then the places to play that match.
   const result = {
     events,
