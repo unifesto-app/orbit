@@ -775,7 +775,7 @@ test("API28 staff refund: a repeat during the first's transaction waits on the p
   await ready;
   const body = { amountPaise: o.amountPaise, reason: "Event moved", key: randomUUID() };
   const presses = [1, 2].map(() => as(boss)("POST", `/galaxy/money/payments/${p.id}/refund`, body));
-  const waiting = async () => (await t.db.execute(sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)).length;
+  const waiting = async () => (await t.db.execute(sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query ilike '%for update%'`)).length;
   for (let i = 0; i < 500 && (await waiting()) < 2; i++) await new Promise((r) => setTimeout(r, 10));
   const both = await waiting();
   release(); // before any assert, so a failure never leaves the row held
@@ -790,7 +790,7 @@ test("API28 staff refund: a repeat during the first's transaction waits on the p
   assert.equal(posts(rp.id) - sends, 1);
 });
 
-test("API28 keyed: a key's insert taken runs the write once more; taken again, it throws; with no key, never again", async () => {
+test("API28 keyed: a key's insert taken runs the write once more; taken again, it throws; with no key or another error, never again", async () => {
   const taken = { code: "23505" };
   let runs = 0;
   assert.equal(await keyed("k", async () => (++runs === 1 ? Promise.reject(taken) : "the first's")), "the first's");
@@ -799,6 +799,10 @@ test("API28 keyed: a key's insert taken runs the write once more; taken again, i
     await assert.rejects(keyed(key, async () => { runs++; throw taken; }), (e) => e === taken);
     assert.equal(runs, key ? 2 : 1);
   }
+  const down = new Error("connection lost");
+  runs = 0;
+  await assert.rejects(keyed("k", async () => { runs++; throw down; }), (e) => e === down);
+  assert.equal(runs, 1);
 });
 
 test("API28 staff payout: a repeat of the key answers the first's id; one payout, audit row and email; keyUsed on another event or amount; no key, two; two at once, one", async () => {

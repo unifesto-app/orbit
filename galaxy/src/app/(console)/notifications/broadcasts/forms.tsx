@@ -2,7 +2,7 @@
 
 import { allCities, BROADCAST_TYPE_WORDS } from "@orbit/contract";
 import { unstable_rethrow } from "next/navigation";
-import { type ReactNode, startTransition, useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { type ReactNode, startTransition, useActionState, useRef, useState, useTransition } from "react";
 import { ui } from "../../../ui";
 import act from "../../act.module.css";
 import styles from "../../careers/careers.module.css";
@@ -11,8 +11,9 @@ import { type Composed, compose, confirmBroadcast } from "./actions";
 // The compose form. The audience is counted for the segment as it stands before Save is open; changing the segment asks
 // for a new count. Sent by hand (onSubmit), as Careers' form, so a refused save keeps everything typed. Every press
 // sends one `key`, made on the first (API28), so a Save after a lost answer gets the first broadcast back. As Act's: a
-// thrown action keeps the page and the key; keyUsed makes a new one, and so does Saved (its redirect hides the page,
-// which cacheComponents keeps with its state, or unmounts it), so the next broadcast never sends a spent key.
+// thrown action keeps the page and the key, even after leaving and coming back (cacheComponents keeps the hidden form's
+// state, so it's never dropped on hide); keyUsed makes a new one, and so does Saved: its redirect hides the form, state
+// and all, so it's dropped as the redirect passes through.
 export function ComposeForm() {
   const key = useRef<string>(undefined);
   const [s, submit, pending] = useActionState(async (prev: Composed, f: FormData): Promise<Composed> => {
@@ -21,11 +22,13 @@ export function ComposeForm() {
       if (r.code === "keyUsed") key.current = undefined; // spent on another broadcast: the next Save is a new one
       return r;
     } catch (e) {
-      unstable_rethrow(e); // Next's redirect (saved, or signed out) and navigation errors pass through
+      const k = key.current;
+      key.current = undefined;
+      unstable_rethrow(e); // Next's redirect (saved, or signed out) and navigation errors pass through, the key with them
+      key.current = k; // thrown (the network dropped, a deploy): kept, so the next Save gets the first broadcast back
       return { error: "Couldn't reach Orbit. Try again." };
     }
   }, {});
-  useEffect(() => () => void (key.current = undefined), []);
   const [segment, setSegment] = useState("all");
   const [when, setWhen] = useState("now");
   const [counted, setCounted] = useState(false);

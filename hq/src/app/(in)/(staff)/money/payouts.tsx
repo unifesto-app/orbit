@@ -235,7 +235,7 @@ function NewPayoutSheet({ pots, checking, onClose, onAnswer }: { pots: PayoutPot
         const target = `payout:${'eventId' in pot.target ? pot.target.eventId : pot.target.hostId}:${amount}`;
         const w = newPayoutWrite(pot.target, amount, reason, keyFor(target));
         const r = await api.authed(w.method, w.path, w.body);
-        if (spent(r)) done(target);
+        if (spent(r) || made(r)) done(target);
         onAnswer(r.ok ? 201 : r.status); // made, refused (tooMuch too) or lost: read what's left again
         if (r.ok || made(r)) return null;
         return r.error;
