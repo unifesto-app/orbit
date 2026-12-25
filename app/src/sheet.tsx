@@ -5,73 +5,33 @@
 import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Ellipse, G, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
+
+import { alpha, palette } from '@orbit/tokens';
 
 import { Field, Pill, styles as kit } from './account/kit';
 import { Glass } from './glass';
 import { OrbitSays } from './orbitSays';
-import { CloseButton, FILL, GlassFill, Glow } from './rows';
+import { CloseButton, Figures, FILL, GlassFill } from './rows';
 import { readPhone } from './signin';
-import { BACK_OPACITY, BACK_SCALE, MARK, RINGS } from './splash/motion';
 import { color, font, space } from './theme';
-import { Wordmark } from './wordmark';
 
-// The sheet's scene (sign-in Take 1 "In orbit", owner, 25 Nov 2026: "Build Take 1"): the 3D word in three
-// tilted rings, with the star, pearl, spark and heart at rest on them, two on the near side below the word and two
-// round the back above it, smaller and dimmer. Still: nothing moves. Full size on a sheet's first step
-// (`big`), 0.6 after it, so a code or a number still clears the keyboard. Drawn on a 390-wide box, centred.
-const SCENE = 390;
-const AT_REST = [
-  { art: require('../assets/splash/sym-star.png'), ring: 2, at: 150, size: 40 },
-  { art: require('../assets/splash/sym-pearl.png'), ring: 2, at: -20, size: 40 },
-  { art: require('../assets/splash/sym-spark.png'), ring: 1, at: 60, size: 40 },
-  { art: require('../assets/splash/sym-heartSmall.png'), ring: 1, at: 240, size: 36 },
-];
-const rad = (deg: number) => (deg * Math.PI) / 180;
+// The sheet's scene: the logo alone (owner, 23 Dec 2026: no rings or symbols round it; it was the 3D word in orbit).
+// Full size on a sheet's first step (`big`), 0.6 after it, so a code or a number still clears the keyboard.
+const LOGO = 210;
+const LOGO_RATIO = 1325.4 / 3981.8;
 function Scene({ big }: { big: boolean }) {
   const s = big ? 1 : 0.6;
-  const height = Math.round(170 * s);
-  const [cx, cy] = [SCENE / 2, 84 * s];
-  const wordW = 180 * s;
-  const wordH = (MARK.h * wordW) / MARK.w;
-  const rings = RINGS.map((g) => {
-    const rx = g.r * SCENE * 0.42 * s; // the ring sizes, brought in round the word
-    return { ...g, rx, ry: rx * Math.cos(rad(g.tilt)) };
-  });
+  const width = LOGO * s;
   return (
-    <View style={[styles.scene, { height }]}>
-      <Svg style={StyleSheet.absoluteFill} width={SCENE} height={height} pointerEvents="none">
-        {rings.map((g) => (
-          <G key={g.turn} rotation={g.turn} origin={`${cx}, ${cy}`}>
-            <Ellipse cx={cx} cy={cy} rx={g.rx} ry={g.ry} stroke={color.accent} strokeOpacity={g.opacity} strokeWidth={1} fill="none" />
-          </G>
-        ))}
-      </Svg>
-      <View style={[styles.sceneWord, { left: cx - wordW / 2, top: cy - wordH / 2 }]}>
-        <Wordmark width={wordW} />
-      </View>
-      {AT_REST.map((b) => {
-        const g = rings[b.ring]!;
-        const [c, sin, turn] = [Math.cos(rad(b.at)), Math.sin(rad(b.at)), rad(g.turn)];
-        const near = sin > 0; // the lower half of a ring is its near side, in front of the word
-        const size = b.size * s * (near ? 1 : BACK_SCALE);
-        const x = cx + g.rx * c * Math.cos(turn) - g.ry * sin * Math.sin(turn);
-        const y = cy + g.rx * c * Math.sin(turn) + g.ry * sin * Math.cos(turn);
-        return (
-          <Image
-            key={b.at}
-            source={b.art}
-            accessible={false}
-            style={{ position: 'absolute', left: x - size / 2, top: y - size / 2, width: size, height: size, zIndex: near ? 3 : 1, opacity: near ? 1 : BACK_OPACITY }}
-          />
-        );
-      })}
+    <View style={[styles.scene, { height: Math.round(170 * s) }]}>
+      <Image source={require('../assets/splash/logo.png')} style={{ width, height: width * LOGO_RATIO }} resizeMode="contain" accessible accessibilityRole="image" accessibilityLabel="Orbit" accessibilityIgnoresInvertColors />
     </View>
   );
 }
 
 // The sheet, made as Account's panel is (owner, 17 Nov 2026: "feels generic. bring app screens kind
-// ui"): the accent glowing from the top under the glass (no space dots since 19 Nov 2026), the scene over the title,
+// ui"): Iris glowing from the top, the scene over the title,
 // centred, the X pinned at its top right. A gap
 // at its top on iOS, full screen on Android clear of the status bar (as Sheet in rows.tsx), then the API's message when
 // it said no. It scrolls, so the keyboard never covers a field or the Continue under it on a small phone.
@@ -97,8 +57,8 @@ export function Frame({
   const top = Platform.OS === 'ios' ? space.big : insets.top + space.small;
   return (
     <View style={styles.screen}>
-      <Glow />
       <GlassFill />
+      <View style={styles.glow} />
       {/* Before the page, so a screen reader reaches Close first; zIndex keeps it over the scroll. */}
       <View style={[styles.close, { top }]}>
         <CloseButton />
@@ -115,13 +75,13 @@ export function Frame({
             <Text style={styles.title} accessibilityRole="header">
               {title}
             </Text>
-            {note && <Text style={styles.note}>{note}</Text>}
+            {note && <Text style={styles.note}>{note.includes('@') ? note : <Figures text={note} />}</Text>}
           </View>
         </View>
         {/* The API's message, said by Orbit in its bubble (the detail pages' Take 6, owner, 19 Nov 2026). */}
         {error && (
           <View accessibilityLiveRegion="polite">
-            <OrbitSays top={0} text={error} />
+            <OrbitSays ink top={0} text={error} />
           </View>
         )}
         {children}
@@ -173,6 +133,7 @@ export function Phone({ busy, onPhone }: { busy: boolean; onPhone: (e164: string
         <Field
           label="WhatsApp number"
           prefix="+91"
+          num
           value={text}
           onChangeText={(t) => setText(t.replace(/^\s*\+91\s*/, ''))} // autofill brings its own +91; the field shows one already
           placeholder="98765 43210"
@@ -224,6 +185,7 @@ export function Choice({
     <View style={styles.body}>
       {children}
       <OrbitSays
+        ink
         top={0}
         title={ask}
         text={say}
@@ -239,8 +201,9 @@ const WAY = 50; // as tall as the wide pills
 export const styles = StyleSheet.create({
   screen: FILL,
   content: { gap: space.big },
-  scene: { width: SCENE, alignSelf: 'center', marginBottom: space.small },
-  sceneWord: { position: 'absolute', zIndex: 2 },
+  // Over the glass, gone by 320.
+  glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 320, pointerEvents: 'none', backgroundImage: `radial-gradient(ellipse 120% 70% at 50% 0%, ${alpha(palette.iris, 0.26)} 0%, ${alpha(palette.indigo, 0.08)} 55%, ${alpha(palette.indigo, 0)} 100%)` },
+  scene: { alignItems: 'center', justifyContent: 'center', marginBottom: space.small },
   head: { marginHorizontal: 20, alignItems: 'center' },
   close: { position: 'absolute', right: 20, zIndex: 4 },
   title: { fontFamily: font.headline, fontSize: 24, lineHeight: 30, color: color.text, textAlign: 'center' },

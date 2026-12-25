@@ -30,10 +30,6 @@ export const RINGS = [
   { r: 0.5, tilt: 58, turn: 24, opacity: 0.55 },
   { r: 0.78, tilt: 76, turn: -28, opacity: 0.35 },
 ] as const;
-/** Round the back a symbol is BACK_SCALE / BACK_OPACITY of its near self. */
-export const BACK_SCALE = 0.76;
-export const BACK_OPACITY = 0.55;
-
 /** On a width x height window: the logo's width (its halo's margins included, capped for tablets), and how many times
  * the board's the bloom is, so the light takes as long to reach the corners of any window. */
 export function fit(width: number, height: number) {
