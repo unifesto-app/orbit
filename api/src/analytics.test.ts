@@ -1,4 +1,4 @@
-import { after, before, test } from "node:test";
+import { after, before, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
@@ -17,8 +17,15 @@ const until = async (f: () => Promise<boolean>) => {
   for (let i = 0; i < 60 && !(await f()); i++) await sleep(50);
 };
 const settle = () => sleep(250); // for "writes nothing": after a control write has landed
-before(async () => (t = await testApp()));
-after(() => t.close());
+// The file runs from noon in India: near midnight, "5 minutes ago" is the day before and counts land on the wrong day.
+before(async () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.parse(`${ist(Date.now())}T12:00:00+05:30`) });
+  t = await testApp();
+});
+after(async () => {
+  await t.close();
+  mock.timers.reset();
+});
 
 const device = { name: "iPhone", client: "app" as const };
 let n = 0;
