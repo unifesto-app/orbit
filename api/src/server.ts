@@ -209,7 +209,7 @@ let busy = false;
 setInterval(() => {
   if (busy) return;
   busy = true;
-  runDeliveries({ db, mail, push, now: Date.now, unsubscribe: { secret, url: apiUrl } })
+  runDeliveries({ db, mail, push, notify, now: Date.now, unsubscribe: { secret, url: apiUrl } })
     .catch((e) => console.error("[deliveries]", e))
     .finally(() => (busy = false));
 }, 5_000).unref();

@@ -251,7 +251,7 @@ test("moveStep: the step's words, with or without the count", () => {
   const cur = ev({ status: "published" });
   const far = { startsAt: iso("2026-12-28T18:00"), endsAt: iso("2026-12-28T21:00") };
   const near = { startsAt: iso("2026-12-27T19:00"), endsAt: iso("2026-12-27T22:00") };
-  assert.equal(moveStep(cur, far, 18), "18 tickets are sold. Holders are told, and can take a full refund for 7 days; Orbit’s fee on those refunds comes from your earnings.");
+  assert.equal(moveStep(cur, far, 18), "18 tickets are sold. Holders are told, and can take a full refund until it starts, for up to 7 days; Orbit’s fee on those refunds comes from your earnings.");
   assert.equal(moveStep(cur, near, 1), "1 ticket is sold. Holders are told.");
   assert.equal(moveStep(cur, near, 0), null);
   assert.equal(moveStep(cur, { about: "New words" }, 18), null);
@@ -474,7 +474,7 @@ const preview = (o: Partial<RestPreview> = {}): RestPreview => ({
   tickets: 20, backPaise: 417_900, chargePaise: 19_900, ...o,
 });
 
-test("restRows: each date's amount sums to the API's total; the charge is the API's; restSaw sends what's shown", () => {
+test("restRows: each date's amount sums to the API's total; the charge is the API's; restSaw sends what's shown and its dates", () => {
   const p = preview();
   const r = restRows(p);
   assert.deepEqual(r.dates.map((l) => [l.label, l.note, l.value]), [
@@ -488,8 +488,8 @@ test("restRows: each date's amount sums to the API's total; the charge is the AP
   ]);
   assert.equal(r.dates.reduce((n, l) => n + paise(l.value), 0), paise(r.totals[0].value));
   assert.equal(-paise(r.totals[1].value), p.chargePaise);
-  // What goes is exactly the two shown.
-  assert.deepEqual(restSaw(p), { backPaise: paise(r.totals[0].value), chargePaise: -paise(r.totals[1].value) });
+  // What goes is exactly the two shown, and the dates listed (API30).
+  assert.deepEqual(restSaw(p), { backPaise: paise(r.totals[0].value), chargePaise: -paise(r.totals[1].value), dateIds: ["e1", "e2", "e3"] });
   assert.equal(r.question("Sunday Jam"), "Cancel Sunday Jam on 3 dates, from Sun 27 Dec?");
   assert.equal(r.go, "Cancel 3 dates");
   assert.equal(r.nothing, null);
@@ -534,9 +534,9 @@ test("restMoveStep: each date weighed on its own, so a told-only move here may r
   const far = { startsAt: iso("2026-12-28T18:00"), endsAt: iso("2026-12-28T21:00") };
   assert.equal(
     restMoveStep(cur, near),
-    "Ticket holders on each date are told. Where a date ends up more than 2 hours from where it was, or at another place, they can take a full refund for 7 days; Orbit’s fee on those refunds comes from your earnings.",
+    "Ticket holders on each date are told. Where a date ends up more than 2 hours from where it was, or at another place, they can take a full refund until it starts, for up to 7 days; Orbit’s fee on those refunds comes from your earnings.",
   );
-  assert.equal(restMoveStep(cur, far), "Ticket holders on each date are told, and can take a full refund for 7 days; Orbit’s fee on those refunds comes from your earnings.");
+  assert.equal(restMoveStep(cur, far), "Ticket holders on each date are told, and can take a full refund until it starts, for up to 7 days; Orbit’s fee on those refunds comes from your earnings.");
   assert.equal(restMoveStep(cur, { about: "New words" }), null);
 });
 

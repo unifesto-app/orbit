@@ -98,7 +98,7 @@ export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: 
   // The code last sent to a phone or email.
   const lastCode = (to: string) => sent.filter((s) => (s.to.kind === "phone" ? s.to.e164 : s.to.email) === to).at(-1)?.code;
 
-  const deliver = (push?: Push) => runDeliveries({ db, mail, push, now: () => clock, unsubscribe: { secret, url: "https://api.test" } });
+  const deliver = (push?: Push) => runDeliveries({ db, mail, push, notify, now: () => clock, unsubscribe: { secret, url: "https://api.test" } });
 
   // The six starter roles the migrations make, one per old feature and holding its pages (FEATURE_PAGES), by that
   // feature: tests give staff access with `roleId: t.roles.people`. One object for every app, as a second testApp in a

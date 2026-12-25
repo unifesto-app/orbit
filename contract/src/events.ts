@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { categories, type CategorySlug } from "./categories.ts";
 import { CityName } from "./roles.ts";
+import { SERIES_AHEAD } from "./series.ts";
 import type { EventFees } from "./money.ts";
 import type { EventPerson, PublicFestItem } from "./people.ts";
 import { Text } from "./text.ts";
@@ -414,9 +415,13 @@ export type TicketType = z.infer<typeof TicketType>;
 // with both as they are now when either differs; left out, it cancels as before (apps from before API27).
 export const CancelEvent = z.object({ reason: Text(1, 500), backPaise: z.number().int().min(0).optional(), chargePaise: z.number().int().min(0).optional() });
 export type CancelEvent = z.infer<typeof CancelEvent>;
+// POST /events/:id/cancel-rest. API30: `dateIds`, the ids of the preview's dates. Sent, a date added or gone since answers
+// 409 "changed" as the totals do; left out, as before (apps from before API30).
+export const CancelRest = CancelEvent.extend({ dateIds: z.array(z.uuid()).min(1).max(SERIES_AHEAD).optional() });
+export type CancelRest = z.infer<typeof CancelRest>;
 // EVENT16: Cancel the rest's preview, GET /events/:id/rest: this date and every later one POST /events/:id/cancel-rest
-// would cancel (its body is CancelEvent), each with what goes back and the charge as EventStats paid shows them, and the
-// totals that cancel checks (API27).
+// would cancel, each with what goes back and the charge as EventStats paid shows them, and the totals and dates that
+// cancel checks (API27, API30).
 export type RestDate = { id: string; startsAt: string | null; tickets: number; backPaise: number; chargePaise: number };
 export type RestPreview = { dates: RestDate[]; tickets: number; backPaise: number; chargePaise: number };
 
