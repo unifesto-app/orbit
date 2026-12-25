@@ -470,7 +470,8 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   // its slot (the claim refunded, so it stops counting and the scanner refuses it); the hold's locks (person first) come
   // before the paid payment's, as account deletion takes them. One already checked in stays as it is. A repeat of the
   // form's key (API28) is looked for under those locks, before the payment's status (all of it back has made it
-  // refundPending): the first refund as it is now, 200, with nothing sent or told again. Never their own payment (isOwn).
+  // refundPending): the first refund as it is now with `repeat: true`, 200, with nothing sent or told again. Never their
+  // own payment (isOwn).
   app.post("/galaxy/money/payments/:id/refund", cap, ...staff("payments"), async (c) => {
     if (!rz) return fail(c, 503, "paymentsOff", "Razorpay isn't set up on this server.");
     const id = c.req.param("id");
@@ -478,7 +479,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     const b = await parse(c, StaffRefund);
     if (!b) return invalid(c);
     const [mine] = await db.select({ hostId: payments.hostId, userId: payments.userId }).from(payments).where(eq(payments.id, id));
-    if (mine && isOwn(c.var.user, mine.userId)) return ownBooking(c);
+    if (mine && (await isOwn(db, c.var.user, mine.userId))) return ownBooking(c);
     if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     const actorId = c.var.actor.id;
     const made = await keyed(b.key, () => db.transaction(async (tx) => {
@@ -513,7 +514,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       return r!.id;
     }));
     if (made instanceof Response) return made;
-    if (typeof made !== "string") return c.json((await refundsWhere(db, eq(refunds.id, made.again)))[0]);
+    if (typeof made !== "string") return c.json({ ...(await refundsWhere(db, eq(refunds.id, made.again)))[0]!, repeat: true });
     await sendRefund(db, rz, notify, made, now(), true);
     await tellMoney("payments", "money.refund", b.reason, actorId);
     const [r] = await refundsWhere(db, eq(refunds.id, made));
@@ -538,7 +539,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     const b = await parse(c, MoneyReason);
     if (!b) return invalid(c);
     const [mine] = await db.select({ hostId: payments.hostId, userId: payments.userId }).from(refunds).innerJoin(payments, eq(payments.id, refunds.paymentId)).where(eq(refunds.id, id));
-    if (mine && isOwn(c.var.user, mine.userId)) return ownBooking(c);
+    if (mine && (await isOwn(db, c.var.user, mine.userId))) return ownBooking(c);
     if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     // Still failed, only due now: sendRefund's claim takes it, and seeing Razorpay's failed one sends anew. Not while a
     // send holds it (its claim puts the next try at most CLAIM ahead), so a second press is a 409, not a second refund;
@@ -603,7 +604,8 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   });
 
   // POST /galaxy/money/payouts {eventId | hostId, amountPaise, reason, key?}: up to what the event, or the Venue's slot
-  // money, has available (askPayout). A repeat of the key answers the first's id, 200, with no audit row or email.
+  // money, has available (askPayout). A repeat of the key answers the first's id with `repeat: true`, 200, with no audit
+  // row or email.
   app.post("/galaxy/money/payouts", cap, ...staff("payouts"), async (c) => {
     const b = await parse(c, NewPayout);
     if (!b) return invalid(c);
@@ -620,7 +622,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       return o;
     }));
     if (done instanceof Response) return done;
-    if ("again" in done) return c.json({ id: done.again[0]!.id });
+    if ("again" in done) return c.json({ id: done.again[0]!.id, repeat: true });
     await tellMoney("payouts", "money.payout.create", b.reason, actorId);
     return c.json({ id: done.id }, 201);
   });
@@ -836,7 +838,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     const b = await parse(c, MoneyReason);
     if (!b) return invalid(c);
     const [mine] = await db.select({ hostId: events.hostId, userId: bookings.userId }).from(bookings).innerJoin(events, eq(events.id, bookings.eventId)).where(eq(bookings.id, id));
-    if (mine && isOwn(c.var.user, mine.userId)) return ownBooking(c);
+    if (mine && (await isOwn(db, c.var.user, mine.userId))) return ownBooking(c);
     if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     const actorId = c.var.actor.id;
     const done = await db.transaction(async (tx) => {

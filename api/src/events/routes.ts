@@ -481,8 +481,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     // And any move that would end an Admin's ask to a venue (B51), which only an Admin makes or withdraws.
     if (role === "lead" && redated && cur.status !== "draft") return { error: "leadDates" } as const;
     if (role === "lead" && ask) return { error: "leadAsk", name: ask.name } as const;
-    // EVENT17: a far move or a new place opens holders' 7 days to take everything back, charged to the host, so a
-    // lead can't open it (its day and hours are refused above; this is the place).
+    // EVENT17: a far move or a new place opens holders' window to take everything back (the earlier of 7 days on and
+    // the new start), charged to the host, so a lead can't open it (its day and hours are refused above; this is the place).
     const change = changeOf(cur, {
       ...(b.startsAt !== undefined ? { startsAt: b.startsAt ? new Date(b.startsAt) : null } : {}),
       ...(b.endsAt !== undefined ? { endsAt: b.endsAt ? new Date(b.endsAt) : null } : {}),

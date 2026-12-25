@@ -116,6 +116,9 @@ export const REFUND_STATUSES = ["requested", "sent", "processed", "failed"] as c
 // answered with the first one, never done twice; the same key on other details is a 409 keyUsed. Optional: older
 // apps send none.
 const Key = z.uuid().optional();
+// A repeat's answer (API33): the first as it is now, with `repeat: true`; clients say REPEAT instead of their done words.
+export const REPEAT = "Already done. Nothing new was sent.";
+export const isRepeat = (body: unknown) => (body as { repeat?: unknown } | null | undefined)?.repeat === true;
 export const StaffRefund = z.object({ amountPaise: z.number().int().min(1), reason: z.string().trim().min(3).max(500), key: Key });
 // An event's payout (`eventId`), or a Venue's slot money (`hostId`), never both.
 export const NewPayout = z
@@ -250,7 +253,7 @@ export type HostPayout = {
   utr: string | null; reason: string | null; askedAt: string; at: string; heldPaise?: number; heldFor?: string[];
 };
 // An ask's payouts, one per event it took from, oldest event first (one for an event's or a Venue's ask). `id`: the first.
-export type PayoutAsked = { id: string; payouts: HostPayout[] };
+export type PayoutAsked = { id: string; payouts: HostPayout[]; repeat?: true };
 // A Venue's earnings on one India day (YYYY-MM-DD): its slot sales by the day the slot starts.
 export type EarnedDay = { day: string; earningsPaise: number };
 // What the venue's counter took for walk-ins since `from` (this India week's Monday, 00:00): the venue's own cash,

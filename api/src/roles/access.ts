@@ -1,4 +1,4 @@
-import { and, arrayOverlaps, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, arrayOverlaps, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql, type SQLWrapper } from "drizzle-orm";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { routePath } from "hono/route";
@@ -218,10 +218,21 @@ export const onHost = async (db: Db | Tx, hostId: string, u: User, now: number) 
 };
 export const ownHost = (c: Context) =>
   fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
-// Nor on their own booking, payment, refund ask or slot hold: `userId` is its person (payer, holder and player are one).
-// The platform owner, as above, is never locked out.
-// ponytail: the account only; a second account of their own isn't seen, as onHost sees a seat by verified phone or email.
-export const isOwn = (u: User, userId: string | null) => !u.platformOwner && userId === u.id;
+// Nor on their own booking, payment, refund ask or slot hold: `userId` is its person (payer, holder and player are one),
+// their account or another of theirs: one signed in on a device they have signed in on too (a sessions row each with
+// the same device_hash, ended or not). `ownBy` is that as a condition on a column; the platform owner, as above, is
+// never locked out (its callers skip it for them).
+// ponytail: an account never signed in on a device they share isn't seen (another phone, another browser): a device
+// match is all the API knows of who holds an account, as onHost knows a seat by verified phone or email.
+export const ownBy = (u: User, userId: SQLWrapper) =>
+  sql`(${userId} = ${u.id} or exists (select 1 from sessions mine join sessions theirs on theirs.device_hash = mine.device_hash
+       where mine.user_id = ${u.id} and theirs.user_id = ${userId}))`;
+export const isOwn = async (db: Db | Tx, u: User, userId: string | null) => {
+  if (u.platformOwner || !userId) return false;
+  if (userId === u.id) return true;
+  const [r] = await db.execute<{ own: boolean }>(sql`select ${ownBy(u, sql`${userId}::uuid`)} as own`);
+  return r?.own === true;
+};
 export const ownBooking = (c: Context) =>
   fail(c, 403, "ownBooking", "Staff never act on their own booking, payment or slot hold. Ask another staff member with this access.");
 // Every host onHost is true of, in one read: for lists that would otherwise ask onHost once per host.
