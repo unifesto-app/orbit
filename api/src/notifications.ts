@@ -349,11 +349,16 @@ export async function runNoticeJobs({ db, notify, now, id, limit = 10 }: { db: D
     .orderBy(noticeJobs.runAt)
     .limit(limit)
     .for("update", { skipLocked: true });
+  // A claim that fails is logged and claims nothing: the next pass tries again.
   const claimed = await db
     .update(noticeJobs)
     .set({ runAt: new Date(at.getTime() + JOB_CLAIM), attempts: sql`${noticeJobs.attempts} + 1` })
     .where(inArray(noticeJobs.id, due))
-    .returning();
+    .returning()
+    .catch((e) => {
+      console.error(`[notice-jobs] not claimed (${pgCode(e) ?? "error"})`);
+      return [];
+    });
   for (const j of claimed) {
     const end = j.attempts >= JOB_TRIES ? ", given up" : "";
     try {
