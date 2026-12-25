@@ -13,7 +13,7 @@ import { sweepSlotAlerts } from "./slots/alerts.ts";
 import { pruneVisits } from "./visits.ts";
 import { defaultWays, ways, type WaysConfig } from "./auth/ways.ts";
 import { connect, migrateDb } from "./db/index.ts";
-import { checkProviders, createNotifier, pruneNotifications, runDeliveries } from "./notifications.ts";
+import { checkProviders, createNotifier, pruneNotifications, runDeliveries, runNoticeJobs } from "./notifications.ts";
 import { sendReminders } from "./announcements.ts";
 import { runBroadcasts } from "./broadcasts.ts";
 import { apnsSender, fcmSender, type Push } from "./push.ts";
@@ -209,9 +209,20 @@ let busy = false;
 setInterval(() => {
   if (busy) return;
   busy = true;
-  runDeliveries({ db, mail, push, notify, now: Date.now, unsubscribe: { secret, url: apiUrl } })
+  runDeliveries({ db, mail, push, now: Date.now, unsubscribe: { secret, url: apiUrl } })
     .catch((e) => console.error("[deliveries]", e))
     .finally(() => (busy = false));
+}, 5_000).unref();
+
+// Cancel notices (notice jobs, notifications.ts) every 5 seconds in a loop of their own, never two at once here: a cancel
+// with thousands of holders, or a holder's row locked elsewhere, never holds up a push or an email.
+let noticing = false;
+setInterval(() => {
+  if (noticing) return;
+  noticing = true;
+  runNoticeJobs({ db, notify, now: Date.now })
+    .catch((e) => console.error("[notice-jobs]", e))
+    .finally(() => (noticing = false));
 }, 5_000).unref();
 
 // Tomorrow, Starting soon and Thanks to ticket holders (announcements.ts), every minute, never two at once here; keyed,
