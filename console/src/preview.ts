@@ -5,19 +5,19 @@ import { formatPrice, indiaDay, indiaWhen, type TeamEvent, type TicketType } fro
 import { type Form, startsOf } from "./edit.ts";
 
 type Line = { text: string; empty?: true };
-export type Preview = { picture: { src: string; ratio: "3:4" | "4:3" } | null; when: Line; title: Line; price: Line };
+export type Preview = { poster: string | null; when: Line; title: Line; price: Line };
 
 const line = (text: string | null, name: string): Line => (text ? { text } : { text: name, empty: true });
 
 export function previewOf(
   f: Pick<Form, "title" | "day" | "time">,
-  e: Pick<TeamEvent, "poster" | "wide">,
+  e: Pick<TeamEvent, "poster">,
   tickets: readonly Pick<TicketType, "pricePaise">[] | null,
 ): Preview {
   const start = startsOf(f);
   const day = startsOf({ day: f.day, time: "00:00" }); // the day alone, till a time is picked
   return {
-    picture: e.poster ? { src: e.poster, ratio: "3:4" } : e.wide ? { src: e.wide, ratio: "4:3" } : null,
+    poster: e.poster, // the only picture that card draws; with none, its blank
     when: line(start ? indiaWhen(start) : day && indiaDay(day), "Day and time"),
     title: line(f.title.trim(), "Title"),
     price: line(tickets?.length ? formatPrice(Math.min(...tickets.map((t) => t.pricePaise))) : null, "Price"),
