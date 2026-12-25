@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import type { PublicEvent, PublicHost, PublicPerson } from "@orbit/contract";
+import { allCities, type EventCard, type PublicEvent, type PublicHost, type PublicPerson } from "@orbit/contract";
 import sharp from "sharp";
-import { drawEvent, drawHost, drawPerson } from "./app/share/draw.ts";
-import { BG, cacheControl, column, cutName, mediaKey, DRAWABLE, drawable, eventShare, fitName, fitPerson, fitsIn, font, hostLayout, hostShare, INVERTER, monogram, nameBudget, nameSize, personShare, personSize, pictureWidth, titleFont, titleLines, titleSize, venueLines, wrap } from "./app/share/rules.ts";
+import { readParams } from "./app/(home)/explore/params.ts";
+import { drawEvent, drawExplore, drawHost, drawPerson } from "./app/share/draw.ts";
+import { BG, cacheControl, column, cutName, mediaKey, DRAWABLE, drawable, eventShare, exploreAt, exploreShare, fitName, fitPerson, fitsIn, font, hostLayout, hostShare, INVERTER, monogram, nameBudget, nameSize, personShare, personSize, pictureWidth, SLOT, titleFont, titleLines, titleSize, venueLines, wrap } from "./app/share/rules.ts";
 
 // An event's link-preview image (plan NB25 WZ2): what it says, and that it draws without calling out.
 // SHARE_OUT=<dir> writes each drawn image there, to set beside the W-Z boards.
@@ -240,6 +241,48 @@ test("a performer's path, initials and version", () => {
   assert.equal(personShare(ps({ name: "Пицца" })).words.name, null);
 });
 
+// Explore's image (plan NB25 WZ6).
+const card = (n: number, o: Partial<EventCard> = {}) => ({ wide: `w${n}.webp`, poster: null, tone: null, ...o });
+const three = [card(1), card(2), card(3)];
+
+test("Explore: the address is the kind's and city's, whatever the words, day or Free", () => {
+  const at = (raw: Record<string, string>) => exploreShare(readParams(raw), three)?.path.replace(/[0-9a-f]{10}\.jpg$/, "v");
+  assert.equal(at({ category: "comedy" }), "/share/explore/comedy/all/v");
+  assert.equal(at({ in: "navi mumbai" }), "/share/explore/all/navi-mumbai/v");
+  assert.equal(at({ category: "comedy", in: "Hyderabad" }), "/share/explore/comedy/hyderabad/v");
+  const base = exploreShare(readParams({ category: "comedy", in: "Hyderabad" }), three);
+  assert.deepEqual(exploreShare(readParams({ category: "comedy", in: "Hyderabad", q: "improv", when: "weekend", free: "1" }), three), base);
+  assert.equal(base!.title, "Comedy in Hyderabad");
+  assert.equal(exploreShare({}, three), null);
+  assert.equal(exploreShare({ q: "improv", free: true }, three), null);
+});
+
+test("Explore: the address in, back to the view; anything else is none", () => {
+  for (const c of allCities) assert.deepEqual(exploreAt("all", exploreShare({ in: c.name }, three)!.path.split("/")[4]!), { in: c.name });
+  assert.deepEqual(exploreAt("comedy", "all"), { category: "comedy" });
+  assert.deepEqual(exploreAt("run-clubs", "pune"), { category: "run-clubs", in: "Pune" });
+  for (const [k, c] of [["all", "all"], ["nope", "pune"], ["comedy", "nope"], ["comedy", "Pune"], ["comedy", "../pune"], ["comedy", ""], ["", "pune"], ["constructor", "all"]])
+    assert.equal(exploreAt(k!, c!), null, `${k}/${c}`);
+});
+
+test("Explore: the first three with a picture, a poster on its tone, and the version changes with them", () => {
+  const urls = (events: Parameters<typeof exploreShare>[1]) => exploreShare({ category: "comedy" }, events)?.pictures.map((p) => p.url);
+  const bare = card(0, { wide: null });
+  assert.equal(urls([]), undefined);
+  assert.equal(urls([bare, bare]), undefined);
+  assert.deepEqual(urls([bare, card(1)]), ["w1.webp"]);
+  assert.deepEqual(urls([card(1), bare, card(2)]), ["w1.webp", "w2.webp"]);
+  assert.deepEqual(urls(three), ["w1.webp", "w2.webp", "w3.webp"]);
+  assert.deepEqual(urls([card(1), bare, card(2), card(3), card(4)]), ["w1.webp", "w2.webp", "w3.webp"]);
+  const poster = (tone: string | null) => exploreShare({ in: "Pune" }, [card(1, { wide: null, poster: "p.webp", tone })])!.pictures;
+  assert.deepEqual(poster("#8E7ECF"), [{ url: "p.webp", tone: "#8E7ECF" }]);
+  assert.deepEqual([poster(null)[0]!.tone, poster("red;x")[0]!.tone], ["#2A2342", "#2A2342"]);
+  const v = (events: Parameters<typeof exploreShare>[1]) => exploreShare({ category: "comedy" }, events)!.path;
+  assert.equal(v([...three, card(4)]), v(three));
+  for (const other of [[card(1), card(2), card(4)], [card(2), card(1), card(3)], [card(1), card(2)]]) assert.notEqual(v(other), v(three));
+  assert.equal(3 * SLOT.width + 2 * SLOT.gap, 1088);
+});
+
 // Every character drawable() keeps, in runs short enough to stay on the image.
 test("the character lists match the fonts", () => {
   const [inverter, dm] = [font("Inverter-Bold.otf"), font("DMSans-Medium.ttf")];
@@ -343,6 +386,22 @@ test("draws every board sample as a JPEG, without calling out", async () => {
       assert.deepEqual([m.format, m.width, m.height], ["jpeg", 1200, 630], name);
       if (out) writeFileSync(path.join(out, `${name}.jpg`), jpg);
     }
+    const comedy = exploreShare({ category: "comedy", in: "Hyderabad" }, [card(1), card(2, { wide: null, poster: "p.webp", tone: "#F5EEE0" }), card(3)])!;
+    const pune = exploreShare({ in: "Pune" }, [card(1), card(2)])!;
+    const longest = exploreShare({ category: "hackathons", in: "Chhatrapati Sambhajinagar" }, [card(1)])!;
+    const bad = Buffer.from("not a picture");
+    for (const [name, share, pictures, whole] of [
+      ["explore", comedy, [wide, tall, wide], true],
+      ["explore-two", pune, [wide, wide], true],
+      ["explore-long", longest, [wide], true],
+      ["explore-bad", comedy, [bad, tall, null], false],
+    ] as const) {
+      const d = (await drawExplore(share, [...pictures]))!;
+      const m = await sharp(d.jpeg).metadata();
+      assert.deepEqual([m.format, m.width, m.height, d.whole], ["jpeg", 1200, 630, whole], name);
+      if (out) writeFileSync(path.join(out, `${name}.jpg`), d.jpeg);
+    }
+    assert.equal(await drawExplore(pune, [bad, null]), null);
     assert.deepEqual(calls, []);
     await assert.rejects(drawEvent(eventShare(ev({ wide: "w.webp" })), Buffer.from("not a picture")));
   } finally {

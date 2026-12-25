@@ -4,9 +4,9 @@ import path from "node:path";
 import { ImageResponse } from "next/og.js";
 import { createElement as h, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import sharp from "sharp";
-import { BG, column, type EventShare, fitPerson, fitsIn, H, hostLayout, type HostShare, INK, MUTE, PAD, type PersonShare, PH, pictureWidth, titleFont, titleLines, titleSize, venueLines, W, wrap } from "./rules.ts";
+import { BG, column, type EventShare, type ExploreShare, fitPerson, fitsIn, H, hostLayout, type HostShare, INK, MUTE, PAD, type PersonShare, PH, pictureWidth, SLOT, titleFont, titleLines, titleSize, venueLines, W, wrap } from "./rules.ts";
 
-// Draws an event's, a host's or a performer's link-preview image, 1200 × 630 JPEG, as the W-Z boards (wz.py). Satori lays it out:
+// Draws an event's, a host's, a performer's or Explore's link-preview image, 1200 × 630 JPEG, as the W-Z boards (wz.py). Satori lays it out:
 // every element with more than one child is display flex. next/og.js, not next/og: plain Node (the tests) can't
 // resolve the latter.
 
@@ -161,6 +161,10 @@ export async function drawHost(share: HostShare, logo: Buffer | null, banner: Bu
   return { jpeg: await toJpeg(frame, a, true), whole };
 }
 
+/** Lines already broken (wrap()), one under the other. */
+const rows = (lines: string[], style: CSSProperties) =>
+  h("div", { style: { ...style, display: "flex", flexDirection: "column", whiteSpace: "nowrap" } }, ...lines.map((l, i) => h("span", { key: i }, l)));
+
 /** A performer's image as JPEG. The share's name must be drawable. */
 export async function drawPerson(share: PersonShare): Promise<Buffer> {
   const a = await (assets ??= load().catch((err) => ((assets = undefined), Promise.reject(err))));
@@ -169,8 +173,6 @@ export async function drawPerson(share: PersonShare): Promise<Buffer> {
   const at = (s: CSSProperties): CSSProperties => ({ position: "absolute", ...s });
   const title = await fitPerson(name!);
   const under = line && (await wrap(line, 3, fitsIn(column, 26, "DM Sans"))).lines;
-  const rows = (lines: string[], style: CSSProperties) =>
-    h("div", { style: { ...style, display: "flex", flexDirection: "column", whiteSpace: "nowrap" } }, ...lines.map((l, i) => h("span", { key: i }, l)));
   const frame = h(
     "div",
     { style: { display: "flex", width: W, height: H, background: BG, color: INK, fontFamily: "DM Sans" } },
@@ -184,4 +186,30 @@ export async function drawPerson(share: PersonShare): Promise<Buffer> {
     ),
   );
   return toJpeg(frame, a, true);
+}
+
+/** Explore's image as JPEG, and whether it is whole: a picture that's missing (null) or that sharp can't read is left
+ * out, the rest move left, and the image isn't whole. Null with none left. */
+export async function drawExplore(share: ExploreShare, pictures: (Buffer | null)[]): Promise<{ jpeg: Buffer; whole: boolean } | null> {
+  const a = await (assets ??= load().catch((err) => ((assets = undefined), Promise.reject(err))));
+  const slot = async (bytes: Buffer | null, tone: string | null) =>
+    bytes &&
+    sharp(bytes)
+      .resize(SLOT.width, SLOT.height, { fit: tone ? "contain" : "cover", background: tone ?? BG })
+      .flatten({ background: tone ?? BG })
+      .jpeg({ quality: 90 })
+      .toBuffer()
+      .then((b) => `data:image/jpeg;base64,${b.toString("base64")}`, () => null);
+  const shelf = (await Promise.all(share.pictures.map((p, i) => slot(pictures[i] ?? null, p.tone)))).filter((x) => x !== null);
+  if (!shelf.length) return null;
+  const at = (s: CSSProperties): CSSProperties => ({ position: "absolute", ...s });
+  const font = titleFont(share.title);
+  const frame = h(
+    "div",
+    { style: { display: "flex", width: W, height: H, background: BG, color: INK, fontFamily: "DM Sans" } },
+    h("img", { src: a.mark, width: MARK.width, height: MARK.height, style: at({ left: MARK.left, top: MARK.top }) }),
+    rows((await wrap(share.title, 2, fitsIn(W - 2 * PAD, 64, font))).lines, { ...(font === "Inverter" ? inv(64) : { ...dm, fontSize: 64 }), ...at({ left: PAD, bottom: PAD + SLOT.height + 44 }), lineHeight: 1.04 }),
+    ...shelf.map((src, i) => h("img", { key: i, src, width: SLOT.width, height: SLOT.height, style: at({ left: PAD + i * (SLOT.width + SLOT.gap), bottom: PAD, borderRadius: 6 }) })),
+  );
+  return { jpeg: await toJpeg(frame, a), whole: shelf.length === share.pictures.length };
 }

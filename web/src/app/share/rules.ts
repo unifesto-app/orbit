@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { formatPrice, HOST_KINDS, type PublicEvent, type PublicHost, type PublicPerson } from "@orbit/contract";
+import { allCities, categories, type EventCard, formatPrice, HOST_KINDS, type PublicEvent, type PublicHost, type PublicPerson } from "@orbit/contract";
+import { type Params, seo } from "../(home)/explore/params.ts";
 import { priceRange, when } from "../format.ts";
 
-// What an event's, a host's or a performer's link-preview image says and where its parts go (plan NB25 WZ2, WZ4, WZ5; Take W-Z, 17 Dec 2026, drawn by
+// What a page's link-preview image says and where its parts go: an event's, a host's, a performer's and Explore's (plan NB25 WZ2, WZ4–WZ6; Take W-Z, 17 Dec 2026, drawn by
 // docs/context/artifacts/orbit-share-wz/wz.py). No drawing, so share.test.ts runs it on Node; only font() reads files (each font once). draw.ts draws it.
 
 export const W = 1200, H = 630, PAD = 56, GAP = 48;
@@ -304,4 +305,40 @@ export function personShare(p: Pick<PublicPerson, "id" | "name" | "headline">): 
   const words = { name, line: drawable(p.headline ?? ""), initials: name ? monogram(name) : "" };
   const version = createHash("sha256").update(JSON.stringify([DESIGN, words])).digest("hex").slice(0, 10);
   return { words, path: `/share/person/${p.id}/${version}.jpg`, alt: p.name };
+}
+
+// Explore's image for a kind, a city or both (plan NB25 WZ6; the WZExplore boards): the view's title, over the first
+// three of its events that have a picture. Fewer sit left at the same size.
+
+/** A slot: 4:3, three across the frame with 24 between. */
+export const SLOT = { width: 346, height: 260, gap: 25 };
+
+/** The view an image is of: the kind and the city only, as its canonical (params.ts seo()): the words, the day and Free
+ * share it. */
+export const exploreView = (p: Params): Params => ({ ...(p.category && { category: p.category }), ...(p.in && { in: p.in }) });
+
+const slugOf = (city: string) => city.toLowerCase().replaceAll(" ", "-");
+
+/** The view an image's address names ("comedy", "navi-mumbai"; "all" for none), or null when it isn't one of ours. */
+export function exploreAt(kind: string, city: string): Params | null {
+  const category = categories.find((c) => c.slug === kind)?.slug;
+  const name = allCities.find((c) => slugOf(c.name) === city)?.name;
+  if ((!category && kind !== "all") || (!name && city !== "all") || (!category && !name)) return null;
+  return exploreView({ category, in: name });
+}
+
+/** `tone`: behind a poster, which is whole in its slot, as Art (cards.tsx) draws it; null for a 4:3 picture, which fills it. */
+export type Slot = { url: string; tone: string | null };
+export type ExploreShare = { title: string; pictures: Slot[]; path: string; alt: string };
+
+/** Null for plain Explore, or when none of its events has a picture: the image is the site's own. */
+export function exploreShare(p: Params, events: Pick<EventCard, "wide" | "poster" | "tone">[]): ExploreShare | null {
+  const view = exploreView(p);
+  const pictures = events
+    .flatMap((e): Slot[] => (e.wide ? [{ url: e.wide, tone: null }] : e.poster ? [{ url: e.poster, tone: /^#[0-9a-f]{6}$/i.test(e.tone ?? "") ? e.tone! : "#2A2342" }] : []))
+    .slice(0, 3);
+  if ((!view.category && !view.in) || !pictures.length) return null;
+  const { title } = seo(view);
+  const version = createHash("sha256").update(JSON.stringify([DESIGN, title, pictures])).digest("hex").slice(0, 10);
+  return { title, pictures, path: `/share/explore/${view.category ?? "all"}/${view.in ? slugOf(view.in) : "all"}/${version}.jpg`, alt: title };
 }
