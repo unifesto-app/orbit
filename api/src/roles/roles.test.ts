@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import sharp from "sharp";
 import { feeTerms, Me } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
@@ -1197,6 +1197,33 @@ const raceWithdraw = async (flag: boolean) => {
 
 test("Withdraw (?withdraw=1) raced with Accept: withdrawn, or started and still on", () => raceWithdraw(true));
 test("a plain DELETE raced with Accept never ends a started seat as withdrawn", () => raceWithdraw(false));
+
+test("a plain DELETE that read the invite waiting and meets it started ends nothing: notOpen", async () => {
+  const a = await join(), b = await join();
+  const h = await startHost(a);
+  const inv = await as(a)("POST", `/hosts/${h.id}/team`, { to: b.p });
+  // The seat's row held on a connection of its own; once the DELETE waits on it (having read it waiting), it starts.
+  let release!: () => void, held!: () => void;
+  const gate = new Promise<void>((r) => (release = r)), ready = new Promise<void>((r) => (held = r));
+  const holder = t.db.transaction(async (tx) => {
+    await tx.select({ id: teamRoles.id }).from(teamRoles).where(eq(teamRoles.id, inv.body.id)).for("update");
+    held();
+    await gate;
+    await tx.update(teamRoles).set({ userId: b.me.id, startedAt: new Date(t.now()) }).where(eq(teamRoles.id, inv.body.id));
+  });
+  await ready;
+  const out = as(a)("DELETE", `/hosts/${h.id}/team/${inv.body.id}`);
+  const waiting = async () => (await t.db.execute(sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query ilike 'update "team_roles"%'`)).length;
+  for (let i = 0; i < 500 && !(await waiting()); i++) await new Promise((r) => setTimeout(r, 10));
+  const blocked = await waiting();
+  release(); // before any assert, so a failure never leaves the row held
+  await holder;
+  assert.equal(blocked, 1);
+  const res = await out;
+  assert.deepEqual([res.status, res.body.error], [409, "notOpen"]);
+  const [s] = await t.db.select().from(teamRoles).where(eq(teamRoles.id, inv.body.id));
+  assert.deepEqual([!!s!.startedAt, s!.endedAt], [true, null]);
+});
 
 test("an invite to a verified email on Orbit answers as one to an address nobody has", async () => {
   const a = await join(), b = await join();
