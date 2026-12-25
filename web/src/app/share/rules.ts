@@ -223,10 +223,10 @@ export function fitName(name: string, banner: boolean, verified: boolean): { nam
 /** The monogram's letters, as the page's initials: each word's first character in capitals, for the first two words,
  * but only characters DRAWABLE and Resolution both have, so it never sends next/og for a font. A word whose first isn't
  * gives its first that is ("µTech ƒorum": "TO"); none at all, "" and a plain Pearl square. A Hindi or Telugu name's are the
- * letters its own font has. */
+ * letters its own font has, and a Latin one Resolution too, as two Latin ones are drawn in it. */
 export function monogram(name: string): string {
   const script = scriptOf(name);
-  const has = (c: string) => (script ? /[\p{L}\p{N}]/u.test(c) && font(SCRIPTS[script].file).has(c) : DRAWABLE.test(c) && font("Resolution.otf").has(c));
+  const has = (c: string) => (script ? /[\p{L}\p{N}]/u.test(c) && font(SCRIPTS[script].file).has(c) && (scriptOf(c) !== null || font("Resolution.otf").has(c)) : DRAWABLE.test(c) && font("Resolution.otf").has(c));
   return name
     .split(/\s+/)
     .map((w) => [...w].map((c) => c.toUpperCase()).find((c) => [...c].length === 1 && has(c)))
