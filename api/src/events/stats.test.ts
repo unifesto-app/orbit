@@ -223,6 +223,27 @@ test("the India day turns at 18:30 UTC, the week window likewise; followers and 
   assert.deepEqual((await eventStats(a, ended.id)).days.map((d) => d.day), [5, 4, 3, 2].map((k) => key(m - k * DAY)));
 });
 
+test("hours: the last 28 India days' tickets by weekday, Monday first, and India hour", async () => {
+  const a = await join();
+  const h = await start(a);
+  const e = await event(a, h);
+  const tt = await type(e.id);
+  const m = M(), row = (k: number) => (new Date(m - k * DAY + IST).getUTCDay() + 6) % 7;
+  await book(e.id, tt, new Date(m), { quantity: 3 }); // 00:00 IST today, still yesterday in UTC
+  await book(e.id, tt, new Date(m - 7 * DAY + 30 * 60_000)); // 00:30 IST, the same weekday
+  await book(e.id, tt, new Date(m - 1), { quantity: 1 }); // 23:59 IST yesterday
+  await book(e.id, tt, new Date(m - 27 * DAY)); // the window's first instant
+  await book(e.id, tt, new Date(m - 27 * DAY - 1)); // out
+  await book(e.id, tt, new Date(m), { status: "cancelled" });
+  const s = await hostStats(a, h);
+  const want = Array.from({ length: 7 }, () => new Array<number>(24).fill(0));
+  want[row(0)]![0] = 5;
+  want[row(1)]![23] = 1;
+  want[row(27)]![0]! += 2;
+  assert.deepEqual(s.hours, want);
+  assert.equal(s.hours!.flat().reduce((x, n) => x + n, 0), tickets(s.days.slice(-28)));
+});
+
 test("nothing sold: zeros everywhere; a draft has no days; the list's capacity and checkedIn", async () => {
   const a = await join();
   const h = await start(a);

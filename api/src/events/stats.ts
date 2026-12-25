@@ -18,6 +18,7 @@ import { counted } from "../saves.ts";
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 const keyOf = (t: number) => new Date(t + IST).toISOString().slice(0, 10);
 export const dayOf = sql<string>`(${bookings.createdAt} at time zone 'Asia/Kolkata')::date::text`;
+const hourOf = sql<number>`extract(hour from ${bookings.createdAt} at time zone 'Asia/Kolkata')::int`;
 const SPAN = 84; // 12 weeks of days back from today, today included
 
 // ponytail: reads every ticket sale of the last 84 days per call; keep daily totals as rows when a host sells tens of thousands.
@@ -27,12 +28,17 @@ export async function hostStats(db: Db, hostId: string, now: number): Promise<Ho
   const tickets = new Array<number>(SPAN).fill(0), earned = new Array<number>(SPAN).fill(0); // by days ago, 0 = today
   const ago = (key: string) => Math.round((today - (Date.parse(key) - IST)) / DAY);
   const sold = await db
-    .select({ day: dayOf, n: sql<number>`sum(${bookings.quantity})::int` })
+    .select({ day: dayOf, hour: hourOf, n: sql<number>`sum(${bookings.quantity})::int` })
     .from(bookings)
     .innerJoin(events, eq(events.id, bookings.eventId))
     .where(and(eq(events.hostId, hostId), eq(bookings.status, "confirmed"), gte(bookings.createdAt, from), lt(bookings.createdAt, to)))
-    .groupBy(dayOf);
-  for (const r of sold) tickets[ago(r.day)]! += r.n;
+    .groupBy(dayOf, hourOf);
+  const hours = Array.from({ length: 7 }, () => new Array<number>(24).fill(0));
+  for (const r of sold) {
+    const k = ago(r.day);
+    tickets[k]! += r.n;
+    if (k < 28) hours[(new Date(r.day).getUTCDay() + 6) % 7]![r.hour]! += r.n; // the day's own weekday, Monday first
+  }
   // Ticket sales that gave a ticket (tally's rule), on the day the booking was made.
   const sales = await db
     .select({ p: payments, at: bookings.createdAt })
@@ -60,6 +66,7 @@ export async function hostStats(db: Db, hostId: string, now: number): Promise<Ho
     lastWeek: both(7, 14),
     days: Array.from({ length: 30 }, (_, i) => 29 - i).map((k) => ({ day: keyOf(today - k * DAY), tickets: tickets[k]!, earningsPaise: earned[k]! })),
     lastDays: both(30, 60),
+    hours,
     weeks: Array.from({ length: 12 }, (_, i) => 11 - i).map((w) => ({ from: keyOf(today - (7 * w + 6) * DAY), earningsPaise: sum(earned, 7 * w, 7 * w + 7) })),
     followers: f!.n, newFollowers: f!.fresh,
     saves: s!.n, newSaves: s!.fresh,
