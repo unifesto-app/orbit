@@ -1,8 +1,9 @@
 // A new broadcast (BroadcastNew3; Galaxy's /notifications/broadcasts/new): type, who it goes to, Count audience (POST
 // …/broadcasts/count {segment}), the title and text, push and email, and when. Save (POST …/broadcasts, Galaxy's body)
 // stays off until the audience as it stands is counted, and goes off again when it changes; a later time is India's,
-// sent with +05:30. Saved, it waits for a second person on its own page. A refusal keeps what was typed. Rules are
-// broadcasts.ts's.
+// sent with +05:30. Saved, it waits for a second person on its own page. A refusal keeps what was typed. Every Save on
+// one visit sends the same write key (API28) till it's spent (saved, or keyUsed: key.ts), so a Save after a lost answer
+// gets the first broadcast back. Rules are broadcasts.ts's.
 import { allCities, type ApiError, type Broadcast, BROADCAST_TYPE_WORDS, BROADCAST_TYPES } from '@orbit/contract';
 import { Header, layout, Section, styles as ui } from '@orbit/mobile/parts';
 import { space } from '@orbit/mobile/theme';
@@ -13,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BASE, BLANK, type By, canSave, countBody, saveFailed, type Counted, countFor, type Draft, people, saveBody, segmentKey, TEXT_MAX, TITLE_MAX, WHEN_OPTIONS } from '../../../../../broadcasts';
 import { Stack, SwitchLine, TextArea, TextLine, TickLine } from '../../../../../edit';
+import { spent, uuid } from '../../../../../key';
 import { ActionBar, BAR_SPACE, Button, Group } from '../../../../../lines';
 import { Page } from '../../../../../page';
 import { api } from '../../../../../session';
@@ -43,6 +45,7 @@ function Form() {
   const [going, setGoing] = useState<'count' | 'save' | null>(null);
   const [error, setError] = useState<{ on: 'count' | 'save'; e: ApiError } | null>(null);
   const [cities, setCities] = useState(false);
+  const [idem, setIdem] = useState(uuid);
   const flying = useRef(false);
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
   const n = countFor(d, counted);
@@ -56,6 +59,7 @@ function Form() {
     const r = await api.authed<T>('POST', path, body);
     flying.current = false;
     setGoing(null);
+    if (on === 'save' && spent(r)) setIdem(uuid());
     if (!r.ok) {
       const maybe = on === 'save' ? saveFailed(r.status) : null;
       return setError({ on, e: maybe ? { ...r.error, message: maybe } : r.error });
@@ -66,7 +70,7 @@ function Form() {
     const key = segmentKey(d);
     void send<{ audienceCount: number }>('count', `${BASE}/count`, countBody(d), (r) => setCounted({ key, n: r.audienceCount }));
   };
-  const save = () => void send<Broadcast>('save', BASE, saveBody(d), (b) => router.replace({ pathname: '/notify/broadcasts/[id]', params: { id: b.id } }));
+  const save = () => void send<Broadcast>('save', BASE, { ...saveBody(d), key: idem }, (b) => router.replace({ pathname: '/notify/broadcasts/[id]', params: { id: b.id } }));
   const pickAudience = (by: By) => {
     if (by === 'city' && d.by === 'city') return setCities(true);
     set({ by });

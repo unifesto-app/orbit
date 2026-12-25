@@ -28,14 +28,14 @@ import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, T
 import { Field, Pill } from '../../account/kit';
 import { BookBar } from '../../bookBar';
 import { answered, firstTeam, liveTiers, maxGuests, maxTickets, TEAM_NAME, teamFits, teamNameOk, ticketMax } from '../../booking';
-import { Fact, FactCard } from '../../fact';
+import { Fact, FactCard, MoneyLine } from '../../fact';
 import { Glass } from '../../glass';
 import { Icon } from '../../icons';
 import { fests, hackathons, type Question, questions, shows, teamSeats } from '../../kinds';
 import { type Event, eventsApi, toEvent } from '../../events';
 import { useLoad } from '../../load';
 import { events, now as mockNow } from '../../mock';
-import { checkoutCancelled, orderNext, PAY_SAYS, type PayDone, paidNext, payLabel, paymentsApi, payReady, prefillOf, RAZORPAY_KEY } from '../../pay';
+import { checkoutCancelled, feeMath, orderNext, PAY_SAYS, type PayDone, paidNext, payLabel, paymentsApi, payReady, prefillOf, RAZORPAY_KEY } from '../../pay';
 import { openCheckout, razorpay } from '../../checkout';
 import { PayMark } from '../../payChoices';
 import { Chip, Stepper, Steps } from '../../pickers';
@@ -136,6 +136,7 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
     requestAnimationFrame(() => scroll.current?.scrollToEnd());
   };
   const go = (s: Step) => {
+    if (confirming) return; // paid: the pick stays what was paid for
     setSaid(undefined);
     setStep(s);
   };
@@ -221,8 +222,8 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
   const middle: Step | undefined = hack ? 'team' : asks.length ? 'details' : undefined;
   const middleDone = answered(asks, answers) && (!hack || (teamNameOk(teamName) && rules));
   const steps = [
-    { key: 'pick' as Step, label: hack ? 'Team ticket' : free ? 'Register' : 'Tickets', ready: true },
-    ...(middle ? [{ key: middle, label: hack ? 'Your team' : 'Details', ready: count > 0 }] : []),
+    { key: 'pick' as Step, label: hack ? 'Team ticket' : free ? 'Register' : 'Tickets', ready: !confirming },
+    ...(middle ? [{ key: middle, label: hack ? 'Your team' : 'Details', ready: count > 0 && !confirming }] : []),
     { key: 'review' as Step, label: 'Review', ready: count > 0 && (!middle || middleDone) },
   ];
   // A real event: the one type picked, booked through the API (signed out, the sign-in sheet first, keeping the pick),
@@ -442,10 +443,9 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
         )}
 
         {step === 'review' && (
+          <>
+            {(hack || named.length > 0 || asks.some((q) => answers[q.id]?.trim())) && (
           <FactCard flush>
-            {lines.map((l) => (
-              <Fact key={l.name} label={<><Text style={styles.num}>{l.count}</Text> × <Text style={styles.num}>{formatPrice(l.pricePaise)}</Text></>} value={hack && seats > 1 ? <>{l.name} · <Text style={styles.num}>{seats}</Text> seats</> : oneTap ? <>{tiers[0]!.name} for <Text style={styles.num}>{l.count}</Text></> : l.name} />
-            ))}
             {hack && <Fact label="Team" value={teamName.trim()} note={track && `Track: ${track}`} />}
             {named.length > 0 && <Fact label="With you" value={named.join(', ')} />}
             {asks
@@ -453,16 +453,24 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
               .map((q) => (
                 <Fact key={q.id} label={q.q} value={answers[q.id]!.trim()} />
               ))}
-            {ready ? (
-              <>
-                <Fact label="Price" value={<Text style={styles.num}>{formatPrice(ready.breakdown.pricePaise)}</Text>} />
-                <Fact label="Fee" value={<Text style={styles.num}>{ready.breakdown.feeIncluded ? 'Included' : formatPrice(ready.breakdown.feePaise)}</Text>} />
-                <Fact label="Total" value={<Text style={styles.num}>{formatPrice(ready.breakdown.amountPaise)}</Text>} />
-              </>
-            ) : (
-              <Fact label="Total" value={<Text style={styles.num}>{price}</Text>} note={free ? undefined : 'Fees, if any, show when you pay'} />
-            )}
           </FactCard>
+            )}
+            {/* The statement: each ticket's math, the fee's, and the total they add up to, from the order once it's in. */}
+            <FactCard flush>
+              {lines.map((l) => (
+                <MoneyLine
+                  key={l.name}
+                  label={hack && seats > 1 ? `${l.name} · ${seats} seats` : oneTap ? `${tiers[0]!.name} for ${l.count}` : l.name}
+                  sub={`${l.count} × ${formatPrice(ready ? ready.breakdown.pricePaise / l.count : l.pricePaise)}`}
+                  amount={formatPrice(ready ? ready.breakdown.pricePaise : l.count * l.pricePaise)}
+                />
+              ))}
+              {ready && (ready.breakdown.feeIncluded || ready.breakdown.feePaise > 0) && (
+                <MoneyLine label="Booking fee" sub={feeMath(ready.breakdown, count, live?.feePlan)} amount={ready.breakdown.feeIncluded ? 'Included' : formatPrice(ready.breakdown.feePaise)} />
+              )}
+              <MoneyLine label="Total" sub={ready || free ? undefined : 'Fees, if any, show when you pay'} amount={price} big />
+            </FactCard>
+          </>
         )}
 
         {said && <SheetSays text={said} />}
@@ -492,8 +500,8 @@ function Booking({ slug, e, live, now, reload }: { slug: string; e: Event; live?
                 ? () => go('review')
                 : () => missing && say(missing)
         }
-        // Paying, the way you pay on the bar's left; a tap opens How to pay (src/app/pay.tsx).
-        pay={step === 'review' && !free ? { mark: <PayMark pay={pay} />, label: payLabel(pay), onPress: () => router.push('/pay') } : undefined}
+        // Paying, the way you pay on the bar's left; a tap opens How to pay (src/app/pay.tsx). Not once it's paid.
+        pay={step === 'review' && !free && !confirming ? { mark: <PayMark pay={pay} />, label: payLabel(pay), onPress: () => router.push('/pay') } : undefined}
         onHeight={setBar}
       />
     </Sheet>

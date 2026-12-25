@@ -207,6 +207,8 @@ test("answerOf: done, settled or failed", () => {
   for (const code of ["nothingReady", "askOpen", "hostClosed", "accountNotVerified", "notYet"]) assert.equal(answerOf("request", no(409, code)).state, "settled");
   assert.equal(answerOf("request", no(400, "tooMuch")).state, "settled");
   assert.deepEqual(answerOf("approve", no(409, "checkedIn")).state, "failed");
+  assert.deepEqual(answerOf("request", no(409, "keyUsed")), { state: "failed", line: "Already requested for another amount. Reload to see it.", spent: true });
+  assert.equal(answerOf("request", no(500, "server")).spent, undefined); // a server error keeps the key: the next press is a repeat
   assert.deepEqual(answerOf("approve", no(409, "nothingBack", "Already refunded. Decline it.")), { state: "failed", line: "Already refunded. Decline it." });
   assert.deepEqual(answerOf("request", no(409, "agreementNeeded")), { state: "failed", line: "Sign the payout agreement first." });
   assert.deepEqual(answerOf("request", no(409, "weekly", "You can ask once a week.")), { state: "failed", line: "You can ask once a week." });
