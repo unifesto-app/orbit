@@ -153,7 +153,9 @@ const SECTIONS = [
         <p>
           We keep the events you save and your lists, the hosts you follow, the interests you pick and the events you mark
           as interested. They’re yours alone: an event shows how many people are interested, never who, and a host shows how
-          many followers it has once it has 10. “Loved it” stays on your phone.
+          many followers it has once it has 10. “Loved it” stays on your phone. If you join a sold-out event’s waitlist, we
+          keep that until you leave it, book or the event starts, and tell you when a seat frees; its host sees how many are
+          waiting, never who.
         </p>
       </>
     ),
