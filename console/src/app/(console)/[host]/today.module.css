@@ -47,6 +47,30 @@
   gap: 12px;
 }
 
+/* Day or Week: the Events tabs' look, as links. */
+.views {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 999px;
+}
+
+.views a {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--orbit-text);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.views a[aria-current] {
+  background: var(--orbit-border);
+  font-weight: 600;
+}
+
 .line {
   flex: 1 1 200px;
   min-width: 0;

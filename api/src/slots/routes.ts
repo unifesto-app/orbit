@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or }
 import { Hono, type Context } from "hono";
 import {
   Admit, type CounterStation, DeclineAsk, EditStation, FreeOne, type InTheWay, NewBlock, NewHold, NewSlotAlert, NewStation, type PublicSlots, type SlotAlert, type SlotClaim,
-  type SlotHold, slotPrice, type StationRow, VENUE_GONE, type VenueEventAsk, VenueSetup, type VenueDay, type VenueSettings, WalkIn, type WalkInPrice, WalkInPriceQuery, type Week,
+  type SlotHold, slotPrice, type StationRow, VENUE_GONE, type VenueEventAsk, VenueSetup, type VenueDay, type VenueSettings, type VenueWeek, WalkIn, type WalkInPrice, WalkInPriceQuery, type Week,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { events, hosts, slotAlerts, stationClaims, stations, teamRoles, users, venueAsks, venues } from "../db/schema.ts";
@@ -11,7 +11,7 @@ import { changeable, teamOf } from "../roles/access.ts";
 import { type AlertResult, askAlert } from "./alerts.ts";
 import { addBlocks, askOut, fullOf, liftBlocks, takenLine, tellAdmins, unitsOn } from "./asks.ts";
 import { confirmHold, type Held, type HoldResult, hold, lockHold, SLOT_DAYS, toClaim } from "./hold.ts";
-import { door, hours, HOUR, MIN, admitTo, openOn, outsideWeek, publicStarts, scanRefusal, stranded, taken as takenAt, timeLabel, walkIn, walkInSpan } from "./rules.ts";
+import { dayFrom, door, hours, HOUR, MIN, admitTo, mondayOf, openingOf, openOn, outsideWeek, publicStarts, scanRefusal, stranded, taken as takenAt, timeLabel, walkIn, walkInSpan } from "./rules.ts";
 
 // A Venue's setup and its counter (Orbit flows: Play, "Setting up a venue" and "At the desk"). Admins set the venue up
 // and edit it; Admins and Desk (a crew seat on a Venue host) run the counter. Desk never sees a price list, only what
@@ -148,7 +148,7 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
   };
   const claimOut = (r: Row, who: Map<string, string | null>): SlotClaim => ({
     id: r.id, stationId: r.stationId, kind: r.kind, status: r.status, count: r.count, start: r.startsAt.toISOString(), end: r.endsAt.toISOString(),
-    who: r.userId ? (who.get(r.userId) ?? null) : null, why: r.reason, admitted: r.admitted,
+    who: r.userId ? (who.get(r.userId) ?? null) : null, why: r.reason, ...(r.askId ? { event: true as const } : {}), admitted: r.admitted,
     checkedInAt: isoOrNull(r.checkedInAt), checkedInBy: r.checkedInBy ? (who.get(r.checkedInBy) ?? null) : null, releasedAt: isoOrNull(r.releasedAt),
     holdEndsAt: r.status === "held" ? isoOrNull(r.holdEndsAt) : null,
   });
@@ -357,6 +357,29 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
 
   // ---------- Counter ----------
 
+  type Opening = ReturnType<typeof hours>;
+  const openingOut = (h: Opening): VenueDay["opening"] => ({ day: iso(h.day), opens: iso(h.opens), closes: iso(h.closes), state: h.state });
+  const stationsOf = (hostId: string) => db.select().from(stations).where(eq(stations.hostId, hostId)).orderBy(asc(stations.createdAt), asc(stations.id));
+  // The venue's claims touching [from, to), soonest first. A lapsed hold is nobody's: left out whole.
+  const claimsIn = async (hostId: string, from: number, to: number) =>
+    to > from
+      ? (
+          await db
+            .select({ claim: stationClaims })
+            .from(stationClaims)
+            .innerJoin(stations, eq(stations.id, stationClaims.stationId))
+            .where(
+              and(
+                eq(stations.hostId, hostId),
+                lt(stationClaims.startsAt, new Date(to)),
+                gt(stationClaims.endsAt, new Date(from)),
+                or(ne(stationClaims.status, "held"), gt(stationClaims.holdEndsAt, at())),
+              ),
+            )
+            .orderBy(asc(stationClaims.startsAt), asc(stationClaims.id))
+        ).map((r) => r.claim)
+      : [];
+
   // GET /venues/:hostId/day: the opening that holds `at` (now unless given). No price anywhere: Desk reads it.
   app.get("/venues/:hostId/day", auth, async (c) => {
     const seat = await seatOn(c.req.param("hostId"), c.var.user.id);
@@ -367,25 +390,8 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     const when = q === undefined ? now() : Date.parse(q);
     if (!Number.isFinite(when) || when < Date.UTC(2000, 0, 1) || when > Date.UTC(2100, 0, 1)) return invalid(c);
     const h = hours(venue.week, when);
-    const list = await db.select().from(stations).where(eq(stations.hostId, seat.host.id)).orderBy(asc(stations.createdAt), asc(stations.id));
-    // A lapsed hold is nobody's: left out whole.
-    const rows =
-      h.closes > h.opens
-        ? await db
-            .select({ claim: stationClaims })
-            .from(stationClaims)
-            .innerJoin(stations, eq(stations.id, stationClaims.stationId))
-            .where(
-              and(
-                eq(stations.hostId, seat.host.id),
-                lt(stationClaims.startsAt, new Date(h.closes)),
-                gt(stationClaims.endsAt, new Date(h.opens)),
-                or(ne(stationClaims.status, "held"), gt(stationClaims.holdEndsAt, at())),
-              ),
-            )
-            .orderBy(asc(stationClaims.startsAt), asc(stationClaims.id))
-        : [];
-    const claims = rows.map((r) => r.claim);
+    const list = await stationsOf(seat.host.id);
+    const claims = await claimsIn(seat.host.id, h.opens, h.closes);
     const rule = claims.map(toClaim);
     const free: VenueDay["free"] = {};
     for (const s of list) {
@@ -395,11 +401,37 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     }
     const who = await names(claims.flatMap((r) => [r.userId, r.checkedInBy]));
     const out: VenueDay = {
-      opening: { day: iso(h.day), opens: iso(h.opens), closes: iso(h.closes), state: h.state },
+      opening: openingOut(h),
       logsWalkIns: venue.logsWalkIns,
       stations: list.map(counterStation),
       claims: claims.map((r) => claimOut(r, who)),
       free,
+    };
+    return c.json(out);
+  });
+
+  // GET /venues/:hostId/week?from=YYYY-MM-DD: seven openings from that day (now's Monday unless given), in one read. A
+  // claim sits on the opening it's in, so 1 AM is on the day that opened.
+  app.get("/venues/:hostId/week", auth, async (c) => {
+    const seat = await seatOn(c.req.param("hostId"), c.var.user.id);
+    if (!seat) return nothing(c);
+    const [venue] = await db.select().from(venues).where(eq(venues.hostId, seat.host.id));
+    if (!venue) return noVenue(c);
+    const today = hours(venue.week, now()).day;
+    const q = c.req.query("from");
+    const from = q === undefined ? mondayOf(today) : dayFrom(q);
+    if (from === null || from < Date.UTC(2000, 0, 1) || from > Date.UTC(2100, 0, 1)) return invalid(c);
+    const open = Array.from({ length: 7 }, (_, i) => openingOf(venue.week, from + i * DAY, now()));
+    const list = await stationsOf(seat.host.id);
+    const claims = await claimsIn(seat.host.id, open[0]!.opens, open[6]!.closes);
+    const who = await names(claims.flatMap((r) => [r.userId, r.checkedInBy]));
+    const out: VenueWeek = {
+      today: iso(today),
+      stations: list.map(counterStation),
+      days: open.map((h) => ({
+        opening: openingOut(h),
+        claims: h.closes > h.opens ? claims.filter((r) => r.startsAt.getTime() < h.closes && r.endsAt.getTime() > h.opens).map((r) => claimOut(r, who)) : [],
+      })),
     };
     return c.json(out);
   });
@@ -860,10 +892,9 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     const t = now();
     const first = hours(week, t).day;
     const q = c.req.query("day");
-    const day = q === undefined ? first : Date.parse(`${q}T00:00:00+05:30`);
-    if (!Number.isFinite(day)) return invalid(c);
+    const day = q === undefined ? first : dayFrom(q);
+    if (day === null) return invalid(c);
     const dayText = new Date(day + IST).toISOString().slice(0, 10);
-    if (q !== undefined && dayText !== q) return invalid(c);
     if (day < first || day > first + (SLOT_DAYS - 1) * DAY) return fail(c, 400, "badDay", "Pick a day in the next two weeks.");
     const list = await db.select().from(stations).where(and(eq(stations.hostId, hostId), isNull(stations.archivedAt))).orderBy(asc(stations.createdAt), asc(stations.id));
     const o = openOn(week, day);

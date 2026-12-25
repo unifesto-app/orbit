@@ -2,7 +2,7 @@ import type { CounterStation, SlotClaim, StationRow, VenueDay, VenueEventAsk, Ve
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  askLine, bars, closeHours, closesWord, cutoffOptions, editOf, find, freeNow, kindBody, kindDraft, kindLine, nextUp, noShow, nudge, openLine, putBody, spanWords, stateOf,
+  askLine, bars, booked, closeHours, closesWord, cutoffOptions, editOf, find, freeNow, hoursLine, isToday, kindBody, kindDraft, kindLine, nextUp, noShow, nudge, openLine, putBody, spanWords, stateOf,
   tillClosing, weekBody, weekDraft, what,
 } from "./venue.ts";
 
@@ -117,6 +117,16 @@ test("nextUp: two hours ahead, ended ones out, checked-in and released in, live 
   assert.deepEqual(find(claims, "  OMAR ", NOW).map((c) => c.id), ["e"]);
   assert.deepEqual(find(claims, "an", NOW).map((c) => c.id), ["b", "e"]);
   assert.deepEqual(find(claims, " ", NOW), []);
+});
+
+test("another day: its hours, all its bookings, and which day is today", () => {
+  assert.equal(hoursLine(opening()), "Open 6 AM to midnight");
+  assert.equal(hoursLine(opening("2026-12-11T00:00", "2026-12-11T00:00")), "Closed");
+  assert.equal(isToday(opening(), NOW), true);
+  assert.equal(isToday(opening(), ist("2026-12-12T09:00")), false);
+  assert.equal(isToday(opening("2026-12-11T18:00", "2026-12-12T02:00"), ist("2026-12-12T01:00")), true); // still on last night's
+  const all = [claim({ id: "b", start: iso("2026-12-11T20:00") }), claim({ id: "a" }), claim({ id: "r", status: "refunded" }), claim({ id: "w", kind: "walkin" }), claim({ id: "h", status: "held" })];
+  assert.deepEqual(booked(all, NOW).map((c) => c.id), ["a", "b"]);
 });
 
 test("noShow and its words", () => {

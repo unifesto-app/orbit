@@ -1,0 +1,257 @@
+/* A venue's Week (WEB47, UI pattern 27): day numbers, an hour grid and its blocks. Tops and heights are hours from the
+   grid's first (--top, --tall), lanes across a day (--lane of --lanes), all set by week-grid.tsx. Colours are --orbit-*. */
+.week {
+  --hour: 56px;
+  --gutter: 64px;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.days,
+.chips {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.days {
+  padding-left: var(--gutter);
+}
+
+.chips {
+  display: none;
+}
+
+.chip {
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: var(--orbit-text);
+  font: inherit;
+  text-decoration: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.chip:hover,
+.chip[aria-pressed="true"] {
+  background: var(--orbit-hairline);
+  color: var(--orbit-text);
+}
+
+.chip[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--orbit-text-2);
+}
+
+.chip[data-today] {
+  background: var(--orbit-accent);
+  color: var(--orbit-on-accent);
+}
+
+.chip[data-today][aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--orbit-ground), 0 0 0 2px var(--orbit-accent);
+}
+
+.big {
+  font-size: 26px;
+  line-height: 28px;
+}
+
+.wd {
+  font-size: 12px;
+  line-height: 16px;
+  opacity: 0.72;
+}
+
+/* ── The grid ── */
+.grid {
+  position: relative;
+  height: calc(var(--hours) * var(--hour));
+}
+
+.hour {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--top) * var(--hour));
+  padding-top: 4px;
+  border-top: 1px solid var(--orbit-hairline);
+  color: var(--orbit-text-2);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.cols {
+  position: absolute;
+  inset: 0 0 0 var(--gutter);
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.col {
+  position: relative;
+  min-width: 0;
+}
+
+.closed {
+  padding-top: 20px;
+  text-align: center;
+  color: var(--orbit-text-2);
+}
+
+.block,
+.more {
+  position: absolute;
+  top: calc(var(--top) * var(--hour) + 1px);
+  height: calc(var(--tall) * var(--hour) - 2px);
+  left: calc(var(--lane) * 100% / var(--lanes));
+  width: calc(100% / var(--lanes) - 2px);
+  border-radius: 6px;
+  color: var(--orbit-text);
+  overflow: hidden;
+}
+
+/* The words that don't fit are cut; the block's name and its popover have them all. */
+.block {
+  padding: 4px 7px;
+  border: 1px solid transparent;
+  background: var(--orbit-indigo);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+}
+
+.block:hover {
+  border-color: var(--orbit-text-2);
+}
+
+.block[aria-expanded="true"] {
+  box-shadow: 0 0 0 2px var(--orbit-accent);
+  z-index: 1;
+}
+
+.who,
+.what {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who {
+  font-weight: 600;
+}
+
+.block[data-look="walkin"],
+.block[data-look="event"] {
+  background: var(--orbit-ink);
+}
+
+.block[data-look="held"] {
+  border: 1px dashed var(--orbit-text-2);
+  background: var(--orbit-ink);
+}
+
+/* Today's blocked hatch, over Ink so the words read. */
+.block[data-look="block"] {
+  border-color: rgb(var(--orbit-stone-rgb) / 0.4);
+  background: repeating-linear-gradient(135deg, rgb(var(--orbit-stone-rgb) / 0.12) 0 2px, transparent 2px 7px), var(--orbit-ground);
+}
+
+.block[data-look="released"] {
+  border-color: var(--orbit-border);
+  background: var(--orbit-ground);
+  color: var(--orbit-text-2);
+}
+
+.block[data-look="released"] .who {
+  text-decoration: line-through;
+}
+
+.more {
+  border: 1px solid var(--orbit-border);
+  background: var(--orbit-ground);
+  font-size: 13px;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.more:hover {
+  color: var(--orbit-text);
+  border-color: var(--orbit-text-2);
+}
+
+.now {
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  top: calc(var(--top) * var(--hour) - 1px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--orbit-warn);
+  pointer-events: none;
+}
+
+/* ── The popover: glass over the grid ── */
+.pop {
+  position: absolute;
+  z-index: 2;
+  width: max-content;
+  min-width: 220px;
+  max-width: min(300px, 100vw - 20px);
+  padding: 16px;
+  border: 1px solid var(--orbit-glass-border);
+  border-radius: 22px;
+  background: var(--orbit-glass-background);
+  backdrop-filter: blur(20px);
+  box-shadow: var(--orbit-glass-highlight), 0 20px 40px color-mix(in srgb, var(--orbit-shadow) 60%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.popTitle {
+  font-family: var(--font-family-heading);
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 22px;
+  color: var(--orbit-text);
+}
+
+.acts {
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+
+/* Under 760 the seven don't fit: chips pick the one day drawn. */
+@container (max-width: 759px) {
+  .days {
+    display: none;
+  }
+
+  .chips {
+    display: grid;
+    gap: 4px;
+  }
+
+  .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .col:not([data-picked]) {
+    display: none;
+  }
+}

@@ -7,6 +7,7 @@ import { clock, rupees } from "./home.ts";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
 const IST = 330 * MIN;
 const EARLY = 15 * MIN; // check-in opens this long before the start
 const NO_SHOW = 15 * MIN; // and a booking nobody came for can be released this long after it
@@ -41,6 +42,11 @@ export type State = "closed" | "before" | "open" | "after";
 /** Where `now` is against the opening; a closed day opens and closes at its midnight. */
 export const stateNow = (o: Opening, now: number): State =>
   o.opens === o.closes ? "closed" : now < ms(o.opens) ? "before" : now < ms(o.closes) ? "open" : "after";
+
+/** Another day's hours, under its own title: "Open 6 AM to midnight", "Closed". */
+export const hoursLine = (o: Opening) => (o.opens === o.closes ? "Closed" : `Open ${hourAt(o.opens)} to ${hourAt(o.closes)}`);
+/** Whether an opening is the one now is in, or the India day now is on; any other is another day's (from Week). */
+export const isToday = (o: Opening, now: number) => stateNow(o, now) === "open" || Math.floor((ms(o.day) + IST) / DAY) === Math.floor((now + IST) / DAY);
 
 /** The header's grey line, before "· As of …": "Fri 11 Dec · open 6 AM to midnight". */
 export function openLine(o: Opening, now: number) {
@@ -173,6 +179,9 @@ export function nextUp(claims: readonly SlotClaim[], now: number) {
 export const noShow = (claims: readonly SlotClaim[], now: number, open: boolean, waited: ReadonlySet<string>) =>
   open ? claims.find((c) => c.kind === "booking" && c.status === "paid" && c.admitted === 0 && now >= ms(c.start) + NO_SHOW && now < ms(c.end) && !waited.has(c.id)) : undefined;
 
+/** What Release does, said before it: "Release it and it's free again; Rahul is told, with no refund." */
+export const releaseLine = (c: SlotClaim) =>
+  `Release ${c.count > 1 ? "them and they're" : "it and it's"} free again; ${(c.who?.trim() || "Someone").split(/\s+/)[0]} is told, with no refund.`;
 /** The nudge's words: "Rahul hasn't come", "Rahul Verma booked a pitch from 6 PM, 15 minutes ago. Release it …". */
 export function nudge(c: SlotClaim, s: Pick<CounterStation, "unit">, now: number) {
   const who = c.who?.trim() || "Someone";
@@ -181,9 +190,13 @@ export function nudge(c: SlotClaim, s: Pick<CounterStation, "unit">, now: number
   const held = c.count > 1 ? units(s, c.count) : `${/^[aeiou]/i.test(s.unit) ? "an" : "a"} ${s.unit}`;
   return {
     title: `${first} hasn't come`,
-    line: `${who} booked ${held} from ${clock(c.start)}, ${m} minute${m === 1 ? "" : "s"} ago. Release ${c.count > 1 ? "them and they're" : "it and it's"} free again; ${first} is told, with no refund.`,
+    line: `${who} booked ${held} from ${clock(c.start)}, ${m} minute${m === 1 ? "" : "s"} ago. ${releaseLine(c)}`,
   };
 }
+
+/** A whole day's bookings, soonest first, for a day that isn't today: refunded ones and lapsed holds left out. */
+export const booked = (claims: readonly SlotClaim[], now: number) =>
+  claims.filter((c) => c.kind === "booking" && c.status !== "refunded" && stateOf(c, now) !== null).sort((a, b) => ms(a.start) - ms(b.start));
 
 /** Today's bookings whose name holds `text`, any case; nothing for an empty search. */
 export function find(claims: readonly SlotClaim[], text: string, now: number) {

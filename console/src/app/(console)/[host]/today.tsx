@@ -1,6 +1,7 @@
 import { VENUE_GONE, type VenueDay as Day, VenueDay } from "@orbit/contract";
 import { notFound } from "next/navigation";
 import { call } from "../../../api";
+import { noonOf } from "../../../week";
 import ui from "../../ui.module.css";
 import { Counter } from "./counter";
 
@@ -16,12 +17,14 @@ export const TodayTitle = () => (
   </header>
 );
 
-async function load(host: string) {
-  return { r: await call<Day>("GET", `/venues/${encodeURIComponent(host)}/day`), now: Date.now() };
+async function load(host: string, day?: string) {
+  const at = day ? `?at=${encodeURIComponent(noonOf(day))}` : "";
+  return { r: await call<Day>("GET", `/venues/${encodeURIComponent(host)}/day${at}`), now: Date.now() };
 }
 
-export async function Today({ host, admin }: { host: string; admin: boolean }) {
-  const { r, now } = await load(host);
+// `day` (YYYY-MM-DD): another day, from Week.
+export async function Today({ host, admin, day: other }: { host: string; admin: boolean; day?: string }) {
+  const { r, now } = await load(host, other);
   if (!r.ok && r.status === 404) {
     if (r.error.error !== VENUE_GONE.noVenue) notFound();
     return (
@@ -41,5 +44,5 @@ export async function Today({ host, admin }: { host: string; admin: boolean }) {
         </p>
       </>
     );
-  return <Counter host={host} admin={admin} day={day.data} now={now} />;
+  return <Counter key={day.data.opening.day} host={host} admin={admin} day={day.data} now={now} />;
 }
