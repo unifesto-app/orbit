@@ -2,6 +2,8 @@
 // the sum in full, so the booking fee staying behind is plain before asking, who answers, and why (the API needs a
 // reason, and whoever answers reads it). One ask a ticket. A full modal with room for the keyboard, as Report's. The
 // amounts are the API's own (Ticket.paid); from an API before it, words without amounts.
+// When the host moved the date or place (EVENT17, Ticket.changeRefund), the same sheet gives everything back instead, fee
+// included: nobody to decide, no reason to give, and the ticket is cancelled at once.
 import { AskRefund, formatPrice, type Ticket } from '@orbit/contract';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -13,8 +15,9 @@ import { useLoad } from '../../load';
 import { showNote } from '../../note';
 import { Failed, Figures, NotFound, Sheet, SheetSays, Waiting } from '../../rows';
 import { api, ticketsChanged, useSession } from '../../session';
+import { indiaWhen } from '../../status';
 import { color, font, space } from '../../theme';
-import { refundSum, ticketCan, ticketsApi, whoDecides } from '../../tickets';
+import { givenBack, refundSum, ticketCan, ticketsApi, whoDecides } from '../../tickets';
 
 export default function Refund() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -27,8 +30,67 @@ export default function Refund() {
         <SignInNote>Sign in to ask for a refund.</SignInNote>
       </Sheet>
     );
-  if (page.data) return <Ask t={page.data} />;
+  if (page.data) return <Read t={page.data} />;
   return page.status === 404 ? <NotFound what="ticket" /> : page.error ? <Failed message={page.error.message} retry={page.reload} /> : <Waiting />;
+}
+
+// Which refund it is, decided once as the sheet opens, so it never turns into the other under a tap.
+function Read({ t }: { t: Ticket }) {
+  const [full] = useState(() => ticketCan(t, Date.now()).full);
+  return full && t.changeRefund ? <Full t={t} back={t.changeRefund.amountPaise} /> : <Ask t={t} />;
+}
+
+function Full({ t, back }: { t: Ticket; back: number }) {
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string>();
+  const sent = useRef(false); // one refund, even from a second tap in the same frame
+  const before = t.paid ? t.paid.amountPaise - back : 0;
+
+  const send = async () => {
+    if (sent.current) return;
+    sent.current = true;
+    setBusy(true);
+    setSaid(undefined);
+    const tickets = ticketsApi(api);
+    const r = await tickets.changeRefund(t.id);
+    // Read again either way: the refund may have gone through with its answer lost on the way.
+    const now = await tickets.one(t.id);
+    const gone = now.ok && now.data.status !== 'confirmed';
+    if (r.ok || gone) {
+      ticketsChanged(gone ? now.data : givenBack(t, Date.now()));
+      router.back();
+      showNote({ text: r.ok ? `${formatPrice(r.data.amountPaise)} is on its way back to you.` : 'This ticket is cancelled. Account › Refunds shows the refund.' });
+      return;
+    }
+    setBusy(false);
+    sent.current = false;
+    setSaid(r.error.message);
+    AccessibilityInfo.announceForAccessibility(r.error.message);
+  };
+
+  return (
+    <Sheet title="Get a full refund?" note={`${t.event.title} · ${indiaWhen(t.event.startsAt)}`} full>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
+        <FactCard flush>
+          {t.paid && <MoneyLine label="You paid" sub={t.paid.feePaise > 0 ? 'Booking fee included' : undefined} amount={formatPrice(t.paid.amountPaise)} />}
+          {before > 0 && <MoneyLine label="Refunded already" amount={`−${formatPrice(before)}`} muted />}
+          <MoneyLine label="Comes back to you" sub="To how you paid" amount={formatPrice(back)} big={!!t.paid} />
+        </FactCard>
+        <Text style={styles.text}>
+          <Figures text={`The date or place changed, so nobody has to approve it. Your ${t.quantity === 1 ? 'ticket is' : `${t.quantity} tickets are`} cancelled at once, and that can’t be undone.`} />
+        </Text>
+        {said && <SheetSays text={said} />}
+        <View style={styles.pair}>
+          <View style={styles.half}>
+            <Pill label={t.quantity === 1 ? 'Keep my ticket' : 'Keep my tickets'} size="wide" disabled={busy} onPress={() => router.back()} />
+          </View>
+          <View style={styles.half}>
+            <Pill label={busy ? 'Refunding…' : 'Get my refund'} size="wide" disabled={busy} onPress={() => void send()} />
+          </View>
+        </View>
+      </ScrollView>
+    </Sheet>
+  );
 }
 
 function Ask({ t }: { t: Ticket }) {

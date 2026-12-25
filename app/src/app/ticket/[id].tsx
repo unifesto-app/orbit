@@ -11,11 +11,12 @@
 // A real ticket (a uuid id, P12.1) is the API's (GET /me/tickets/:id): its QR and code, how many it admits, the event,
 // and the event's online link while it's live. The last answer is kept on the phone (src/session.ts keepTicket), drawn
 // while it loads or with no signal. A cancelled one says so in plain words where the QR was. Before the start, a free one
-// can be cancelled and a paid one's price asked back, once (src/app/refund/[id].tsx). Mock ids keep the mock ticket.
-import { formatPrice, type Ticket as LiveTicket } from '@orbit/contract';
+// can be cancelled and a paid one's price asked back, once, or all of it taken back when its date or place moved
+// (src/app/refund/[id].tsx). Mock ids keep the mock ticket.
+import { formatPrice } from '@orbit/contract';
 import { palette } from '@orbit/tokens';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -32,8 +33,9 @@ import { events, hosts, now as mockNow } from '../../mock';
 import { GUTTER, PAGE_TOP } from '../../page';
 import { QrCode } from '../../qrCode';
 import { BackBar, Failed, Figures, HostSays, NotFound, Poster, TOP, Waiting } from '../../rows';
-import { api, keepTicket, keptTicket, real, ticketsChanged, useSession, useSignedIn } from '../../session';
-import { askLine, checkInLine, statusText, ticketCan, ticketLabel, ticketsApi, wasPaid } from '../../tickets';
+import { api, keepTicket, keptTicket, real, ticketsChanged, useChangedTicket, useSession, useSignedIn } from '../../session';
+import { indiaWhen } from '../../status';
+import { askLine, checkInLine, latest, statusText, ticketCan, ticketLabel, ticketsApi, wasPaid } from '../../tickets';
 import { color, figures, font, groundAt, space } from '../../theme';
 import { useLayout } from '../../useLayout';
 
@@ -70,6 +72,7 @@ type Shown = {
   online?: string | null;
   onCancel?: () => void;
   onRefund?: () => void;
+  fullUntil?: string; // its date or place moved: everything back until then
 };
 
 function Mock({ id }: { id: string }) {
@@ -91,19 +94,14 @@ function Mock({ id }: { id: string }) {
 function Live({ id }: { id: string }) {
   const me = useSession()?.me.id ?? '';
   const page = useLoad(`ticket|${me}|${id}`, () => ticketsApi(api).one(id));
-  const [cancelled, setCancelled] = useState<LiveTicket>();
+  const changed = useChangedTicket(id); // here or on the refund sheet over this page
+  const read = useMemo(() => latest(page.data, page.data ? changed : undefined), [page.data, changed]);
   useEffect(() => {
-    if (!page.data || cancelled) return; // never the confirmed answer over a cancel made here
-    const ask = page.data.refundAsk ?? keptTicket(id)?.refundAsk ?? null; // nor a slow one from before an ask over the ask
-    keepTicket({ ...page.data, refundAsk: ask });
-  }, [id, page.data, cancelled]);
-  // An ask made on the sheet over this page, from the phone's copy as it comes back; one never goes away, so it only adds.
-  const [asked, setAsked] = useState<LiveTicket['refundAsk']>(null);
-  useFocusEffect(useCallback(() => setAsked(keptTicket(id)?.refundAsk ?? null), [id]));
-  const read = cancelled ?? page.data ?? (page.status === 404 ? null : keptTicket(id)); // the phone's copy until the answer comes
-  if (!read) return page.status === 404 ? <NotFound what="ticket" /> : page.error ? <Failed message={page.error.message} retry={page.reload} /> : <Waiting />;
+    if (read) keepTicket(read);
+  }, [read]);
+  const t = read ?? (page.status === 404 ? null : (changed ?? keptTicket(id))); // the phone's copy until the answer comes
+  if (!t) return page.status === 404 ? <NotFound what="ticket" /> : page.error ? <Failed message={page.error.message} retry={page.reload} /> : <Waiting />;
 
-  const t = { ...read, refundAsk: read.refundAsk ?? asked };
   const now = Date.now();
   const can = ticketCan(t, now);
   const line = t.refundAsk && askLine(t.refundAsk);
@@ -116,7 +114,6 @@ function Live({ id }: { id: string }) {
         onPress: async () => {
           const r = await ticketsApi(api).cancel(t.id);
           if (!r.ok) return Alert.alert('Couldn’t cancel', r.error.message);
-          setCancelled(r.data);
           ticketsChanged(r.data);
         },
       },
@@ -127,7 +124,8 @@ function Live({ id }: { id: string }) {
         e: toEvent(t.event), host: toHost(t.event.host), now, qr: t.qr, code: t.code, count: t.quantity, tier: t.ticketType.name,
         status: statusText(t.status), checkIn: checkInLine(t), online: t.onlineLink,
         paid: t.paid ? formatPrice(t.paid.amountPaise) : wasPaid(t) ? undefined : 'Free', ask: line ? { line, answer: t.refundAsk!.answer } : undefined,
-        onCancel: can.cancel ? cancel : undefined, onRefund: can.refund ? () => router.push(`/refund/${t.id}`) : undefined,
+        onCancel: can.cancel ? cancel : undefined, onRefund: can.full || can.refund ? () => router.push(`/refund/${t.id}`) : undefined,
+        fullUntil: can.full ? indiaWhen(t.changeRefund!.until) : undefined,
       }}
     />
   );
@@ -222,6 +220,7 @@ function TicketView({ t }: { t: Shown }) {
         {t.booking && <Detail label="Booking" value={t.booking} />}
         {!!e.venue.name && <Detail label="Venue" value={e.venue.name} />}
         {t.paid && <Detail label="Paid" value={t.paid} />}
+        {t.fullUntil && <Detail label="Full refund" value={`Until ${t.fullUntil}`} />}
         {t.ask && (
           <View style={styles.asked}>
             <Detail label="Refund" value={t.ask.line} />
@@ -240,7 +239,7 @@ function TicketView({ t }: { t: Shown }) {
 
       {(t.onRefund || t.onCancel) && (
         <View style={styles.last}>
-          {t.onRefund ? <Pill label="Ask for a refund" size="wide" onPress={t.onRefund} /> : <Pill label="Cancel ticket" size="wide" onPress={t.onCancel} />}
+          {t.onRefund ? <Pill label={t.fullUntil ? 'Get a full refund' : 'Ask for a refund'} size="wide" onPress={t.onRefund} /> : <Pill label="Cancel ticket" size="wide" onPress={t.onCancel} />}
         </View>
       )}
     </>
