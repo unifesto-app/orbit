@@ -7,10 +7,11 @@ import {
   Repeat, type Series, SetEventActs, type TeamEvent, type TicketType, type VenueAsk, type WideSaved,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { bookings, events, eventSeries, eventSlugs, follows, hosts, payments, refundRequests, refunds, stations, teamRoles, ticketTypes, venueAsks, venues } from "../db/schema.ts";
+import { bookings, events, eventSeries, eventSlugs, follows, hosts, noticeJobs, payments, refundRequests, refunds, stations, teamRoles, ticketTypes, venueAsks, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { fail, invalid, isUuid, type Notify, parse, pgCode, signedIn, taken, type Env, unlinked } from "../http.ts";
 import { contentImage, drop, linkOf, type Media, newKey } from "../media.ts";
+import { startNoticeJobs } from "../notifications.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
 import { cancelCharge, DAY, IST, indiaMidnight, refundsOf } from "../payments/galaxy.ts";
 import { OPEN_ASK } from "../payments/refund-requests.ts";
@@ -140,8 +141,8 @@ export async function newDraft(
 // Galaxy: its confirmed bookings are cancelled with it in the same transaction (the event's lock keeps a booking from
 // landing in between), and every paid one goes back in full, fee included: the refunds are written here and sent once
 // it commits (`sendBack`; the poller sends any that didn't go). Answers the columns to write and the refunds, or why not.
-// `holders` are the people whose confirmed bookings it cancelled, told in the same transaction (`tellHolders`); a refund
-// also tells its buyer once Razorpay has processed it.
+// `holders` are the people whose confirmed bookings it cancelled, told by a notice job written in the same transaction
+// (`tellHolders`); a refund also tells its buyer once Razorpay has processed it.
 // B50: the host bears Orbit's buyer fee and commission on what goes back, whether its Admins (`as` "host") or Orbit's
 // staff ("orbit") cancel: cancelCharge over the paid payments as refundPaid then refunds them, read under the same
 // locks (the booking's, then the payment's, as a staff refund takes them), written on the event with who cancelled.
@@ -220,25 +221,14 @@ export function sendBack(db: Db, rz: Razorpay | undefined, notify: Notify, back:
     for (const id of back) await sendRefund(db, rz, notify, id, now(), true);
   })().catch(() => console.error("[refunds] after cancel", back.join(",")));
 }
-// A cancel's notice to each holder, written in the cancel's transaction (API30): it commits with the cancel, or not at
-// all, and the delivery worker sends and retries it. No hostName (Galaxy's cancel) makes it come from Orbit. refundPaise
-// is what this cancel's refunds (refundPaid, in the same transaction) send them.
-export async function tellHolders(tx: Tx, notify: Notify, holders: string[], back: string[], data: { eventId: string; title: string; reason: string; hostName?: string }) {
-  if (!holders.length) return;
-  const paid = back.length
-    ? await tx
-        .select({ userId: payments.userId, paise: sql<number>`sum(${refunds.amountPaise})::int` })
-        .from(refunds)
-        .innerJoin(payments, eq(payments.id, refunds.paymentId))
-        .where(inArray(refunds.id, back))
-        .groupBy(payments.userId)
-    : [];
-  const money = new Map(paid.map((p) => [p.userId, p.paise]));
-  // ponytail: every holder's notice is written in the cancel's transaction; a job row if events reach thousands of holders.
-  for (const userId of holders) {
-    const refundPaise = money.get(userId) ?? 0;
-    await notify({ to: { userId }, kind: "eventCancelled", key: data.eventId, data: { ...data, ...(refundPaise > 0 ? { refundPaise } : {}) } }, tx);
-  }
+// A cancel's notice to each holder, as a notice job written in the cancel's transaction (API30): it commits with the
+// cancel or not at all, and takes no holder's row under the event's lock (a booking takes the person's, then the
+// event's). The route starts it after the commit (startNoticeJobs) and the deliveries worker runs it until each holder is
+// told. No hostName (Galaxy's cancel) makes it come from Orbit; each holder's refundPaise is read from `back`, this
+// cancel's refunds. Answers the job's id.
+export async function tellHolders(tx: Tx, eventId: string, holders: string[], back: string[], words: { title: string; reason: string; hostName?: string }, at: Date) {
+  const [job] = await tx.insert(noticeJobs).values({ kind: "eventCancelled", eventId, data: { holders, back, ...words }, runAt: at, createdAt: at }).returning({ id: noticeJobs.id });
+  return job!.id;
 }
 
 // EVENT17: a published event's new day, hours or place, to each holder of a confirmed booking, after the edit commits and
@@ -727,14 +717,19 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     const b = await parse(c, CancelEvent);
     if (!b) return invalid(c);
     let back: string[] = [];
+    let job = "";
     const res = await move(c, async (cur, tx, host) => {
-      const r = await cancelling(tx, cur, c.var.user.id, "host", b.reason, at(), b);
+      const when = at();
+      const r = await cancelling(tx, cur, c.var.user.id, "host", b.reason, when, b);
       if ("error" in r) return cancelRefused(c, r.error, cur.status);
       back = r.back;
-      await tellHolders(tx, notify, r.holders, r.back, { eventId: cur.id, title: cur.title, reason: b.reason, hostName: host.name });
+      job = await tellHolders(tx, cur.id, r.holders, r.back, { title: cur.title, reason: b.reason, hostName: host.name }, when);
       return r.set;
     }).catch(sawOther(c));
-    if (res.status === 200) sendBack(db, rz, notify, back, now);
+    if (res.status === 200) {
+      sendBack(db, rz, notify, back, now);
+      startNoticeJobs(db, notify, [job], now);
+    }
     return res;
   });
 
@@ -995,8 +990,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   // POST /events/:id/cancel-rest {CancelRest}: Admins cancel this date and every later one of its series that hasn't
   // ended (restOf: locked in order after the host), each as POST /events/:id/cancel does (cancelling: full refunds, the
   // B50 charge on that date, its venue hold ended). All or nothing; API27's check is on the totals, and API30's on the
-  // dates (any order), as GET /events/:id/rest shows them. Each date's holders are told in the transaction; the refunds
-  // are sent after the commit. Answers the cancelled dates, in order.
+  // dates (any order), as GET /events/:id/rest shows them. Each date's notice job is written in the transaction; the jobs
+  // start and the refunds are sent after the commit. Answers the cancelled dates, in order.
   app.post("/events/:id/cancel-rest", auth, async (c) => {
     const b = await parse(c, CancelRest);
     if (!b) return invalid(c);
@@ -1016,7 +1011,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         const [cur] = await tx.select().from(events).where(eq(events.id, got.event.id)); // locked by restOf
         const no = restRefused(c, dates, cur!);
         if (no) return no;
-        const done = { rows: [] as Event[], back: [] as string[], tell: [] as (() => Promise<void>)[], backPaise: 0, chargePaise: 0, tickets: 0 };
+        const done = { rows: [] as Event[], back: [] as string[], jobs: [] as string[], backPaise: 0, chargePaise: 0, tickets: 0 };
         for (const d of dates) {
           const r = await cancelling(tx, d, userId, "host", b.reason, when);
           // restOf gives dates that haven't ended or been cancelled, and a series' only draft is its first: can't happen.
@@ -1024,7 +1019,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
           const [row] = await tx.update(events).set({ ...r.set, updatedAt: when }).where(eq(events.id, d.id)).returning();
           done.rows.push(row!);
           done.back.push(...r.back);
-          done.tell.push(() => tellHolders(tx, notify, r.holders, r.back, { eventId: d.id, title: d.title, reason: b.reason, hostName: host!.name }));
+          done.jobs.push(await tellHolders(tx, d.id, r.holders, r.back, { title: d.title, reason: b.reason, hostName: host!.name }, when));
           done.backPaise += r.backPaise;
           done.chargePaise += r.chargePaise;
           done.tickets += r.tickets;
@@ -1032,7 +1027,6 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         const otherDates = b.dateIds && (b.dateIds.length !== dates.length || dates.some((d) => !b.dateIds!.includes(d.id)));
         if (otherDates || differs(b, done.backPaise, done.chargePaise))
           throw new SawOther(done.backPaise, done.chargePaise, { dateIds: dates.map((d) => d.id), tickets: done.tickets });
-        for (const tell of done.tell) await tell();
         return { ...done, host: host! };
       });
     const out = await run()
@@ -1040,6 +1034,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       .catch(sawOther(c));
     if (out instanceof Response) return out;
     sendBack(db, rz, notify, out.back, now);
+    startNoticeJobs(db, notify, out.jobs, now);
     const series = await seriesOne(db, got.event);
     const answer: TeamEvent[] = [];
     for (const row of out.rows)

@@ -435,7 +435,8 @@ test("cancelling an event refunds its paid tickets in full; the host bears Orbit
   for (let i = 0; i < 100 && (await t.db.select().from(refunds).where(eq(refunds.paymentId, p.id)))[0]?.status !== "sent"; i++) await new Promise((r) => setTimeout(r, 10));
   const [r] = await t.db.select().from(refunds).where(eq(refunds.paymentId, p.id));
   assert.deepEqual([r!.amountPaise, r!.kind, r!.status], [o.amountPaise, "auto", "sent"]);
-  // The holder's cancel notice names what comes back.
+  // The holder's cancel notice names what comes back (its notice job's run: a worker pass waits for it).
+  await t.deliver();
   const told = () => t.notices.filter((x) => x.kind === "eventCancelled" && x.key === e.id && "userId" in x.to && x.to.userId === b.me.id);
   assert.equal(told().length, 1);
   assert.equal(told()[0]!.data?.refundPaise, r!.amountPaise);

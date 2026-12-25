@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 import { testApp } from "../testkit.ts";
-import { auditLog, bookings, deliveries, events, inboxItems, staffGrants, staffRoles } from "../db/schema.ts";
+import { auditLog, bookings, deliveries, events, inboxItems, noticeJobs, staffGrants, staffRoles } from "../db/schema.ts";
 
 // Galaxy's Events (X1): the list, one event, unpublish and cancel; and the host's fee plan.
 
@@ -154,6 +154,7 @@ test("Galaxy cancels as the host does: its bookings with it", async () => {
   assert.equal((await t.db.select().from(auditLog).where(eq(auditLog.action, "events.cancel"))).length, 0);
   assert.equal((await inbox()).length, 0); // API30: nobody told of a cancel that didn't happen
   assert.equal((await t.db.select().from(deliveries).where(eq(deliveries.kind, "eventCancelled"))).length, 0);
+  assert.equal((await t.db.select().from(noticeJobs).where(eq(noticeJobs.eventId, e.id))).length, 0);
   const r = await as(st)("POST", `/galaxy/events/${e.id}/cancel`, { reason: "The venue closed", backPaise: 0, chargePaise: 0 });
   assert.equal(r.status, 200);
   assert.equal(r.body.status, "cancelled");
@@ -162,7 +163,10 @@ test("Galaxy cancels as the host does: its bookings with it", async () => {
   assert.equal(bk!.status, "cancelledByHost");
   assert.equal((await as(st)("POST", `/galaxy/events/${e.id}/cancel`, R)).body.error, "notNow");
   assert.equal((await t.db.select().from(auditLog).where(eq(auditLog.action, "events.cancel"))).length, 1);
-  // Its holder is told once, from Orbit: staff cancelled it, not the host. In the cancel's transaction (API30): there now.
+  // Its holder is told once, from Orbit: staff cancelled it, not the host. By the notice job written with the cancel
+  // (API30), one, run after the answer: a worker pass waits for that run.
+  assert.equal((await t.db.select().from(noticeJobs).where(eq(noticeJobs.eventId, e.id))).length, 1);
+  await t.deliver();
   const got = t.notices.filter((x) => x.kind === "eventCancelled" && "userId" in x.to && x.to.userId === b.me.id);
   assert.equal(got.length, 1);
   assert.deepEqual(got[0]!.data, { eventId: e.id, title: "Open Mic Night", reason: "The venue closed" });

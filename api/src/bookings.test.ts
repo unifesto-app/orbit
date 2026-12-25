@@ -281,7 +281,8 @@ test("a host's cancel cancels the free bookings with it", async () => {
   assert.equal(m.past[0]!.status, "cancelledByHost");
 });
 
-// Cancel notices commit with the cancel (events/routes.ts tellHolders, API30): there as soon as it answers.
+// Cancel notices go by a notice job written with the cancel (events/routes.ts tellHolders, API30), started after the
+// answer: a worker pass (deliver) waits for that run, so they're there after it.
 const cancelNotices = (u: P) => t.notices.filter((x) => x.kind === "eventCancelled" && "userId" in x.to && x.to.userId === u.me.id);
 
 test("a host's cancel tells each holder once, with the reason; not someone who cancelled their own, not twice", async () => {
@@ -293,6 +294,7 @@ test("a host's cancel tells each holder once, with the reason; not someone who c
   const ct = (await book(c, e)).body as Ticket;
   assert.equal((await as(c)("POST", `/me/tickets/${ct.id}/cancel`)).status, 200);
   assert.equal((await as(host)("POST", `/events/${e.id}/cancel`, { reason: "Venue flooded" })).status, 200);
+  await t.deliver();
   const [h] = await t.db.select({ name: hosts.name }).from(hosts).where(eq(hosts.id, e.hostId));
   for (const u of [a, b]) {
     const got = cancelNotices(u);
@@ -309,6 +311,7 @@ test("a host's cancel tells each holder once, with the reason; not someone who c
   const again = await as(host)("POST", `/events/${e.id}/cancel`, { reason: "Again" });
   assert.equal(again.status, 409);
   assert.equal(again.body.error, "notNow");
+  await t.deliver();
   assert.equal(cancelNotices(a).length, 1);
   assert.equal(cancelNotices(b).length, 1);
 });
