@@ -46,6 +46,20 @@ test("keyFor: kept in sessionStorage by target till dropped; a new one after", (
   assert.equal(keyFor("payout:e1:50000"), b);
 });
 
+test("keyFor: a stored value that isn't a uuid is replaced by a new one, kept", () => {
+  const s = store();
+  use(s);
+  for (const bad of ["", "not-a-key", "11111111-1111-1111-1111-111111111111"]) {
+    s.m.set("orbit.key.refund:p2", bad);
+    const a = keyFor("refund:p2");
+    assert.match(a, /^[0-9a-f-]{36}$/);
+    assert.notEqual(a, bad);
+    assert.equal(s.m.get("orbit.key.refund:p2"), a);
+    assert.equal(keyFor("refund:p2"), a);
+    dropKey("refund:p2");
+  }
+});
+
 test("keyFor: storage that throws (private mode, quota) or isn't there falls back to memory", () => {
   for (const s of [store(true), undefined]) {
     use(s);

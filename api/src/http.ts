@@ -80,10 +80,10 @@ export const taken = (e: unknown) => pgCode(e) === "23505";
 // A row another still points at, or one pointing at a row that's gone (a foreign key).
 export const unlinked = (e: unknown) => pgCode(e) === "23503";
 
-// API28: a money write with the client's key (one per open form). A repeat (the same person, the same key) answers the
-// first as it is now and does nothing again; the key on other details is keyUsed. Two presses at the same moment can
-// both miss the other's row: the second's insert hits the key's unique index (taken), and running it once more finds
-// the first.
+// API28: a money write with the client's key, which the client keeps by its target (what the write is for) till a write
+// or keyUsed spends it. A repeat (the same person, the same key) answers the first as it is now and does nothing again;
+// the key on other details is keyUsed. Two presses at the same moment can both miss the other's row: the second's
+// insert hits the key's unique index (taken), and running it once more finds the first.
 export const KEY_USED: [409, string, string] = [409, "keyUsed", "This was already sent with other details. Close it and start again."];
 export async function keyed<T>(key: string | undefined, run: () => Promise<T>): Promise<T> {
   try {

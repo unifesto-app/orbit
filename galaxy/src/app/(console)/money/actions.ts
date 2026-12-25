@@ -14,7 +14,10 @@ const paise = (f: FormData) => Math.round(Number(text(f, "rupees")) * 100) || 0;
 
 async function run(method: "POST" | "PUT", url: string, body: unknown): Promise<Done> {
   const r = await galaxy(method, url, body);
-  if (!r.ok) return { error: r.error.message, code: r.error.error };
+  if (!r.ok) {
+    if (r.error.error === "keyUsed") refresh(); // the key's first refund or payout landed: show it beside the error
+    return { error: r.error.message, code: r.error.error };
+  }
   refresh();
   return { ok: Date.now() };
 }

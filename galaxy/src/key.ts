@@ -3,15 +3,16 @@
 // twice. In sessionStorage: the tab's, never another tab's. In memory too, for when that throws (private mode, quota).
 const PREFIX = "orbit.key.";
 const mem = new Map<string, string>();
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i; // as the API's z.uuid()
 
-/** The target's waiting key, or a new one kept for it. */
+/** The target's waiting key, or a new one kept for it (also when what's stored isn't a uuid, which the API refuses). */
 export function keyFor(target: string): string {
   const id = PREFIX + target;
   let k = mem.get(id);
   try {
     k = sessionStorage.getItem(id) ?? k;
   } catch {}
-  k ??= crypto.randomUUID();
+  if (!k || !UUID.test(k)) k = crypto.randomUUID();
   mem.set(id, k);
   try {
     sessionStorage.setItem(id, k);
