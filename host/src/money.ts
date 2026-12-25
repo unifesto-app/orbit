@@ -14,7 +14,7 @@
 //   hand, with no penny drop.
 // The server works all of this out again, with the plan frozen per sale (GET /hosts/:id/money); these draw forms and
 // check them before they go.
-import { bankName, type FeePlan, feeTerms, type HostAgreement, type HostMoney, type HostPayout, type PayoutAccount } from '@orbit/contract';
+import { bankName, type FeePlan, feeTerms, type HostAgreement, type HostMoney, type HostPayout, type PayoutAccount, REPEAT } from '@orbit/contract';
 
 import { dayLabel, HOUR, shortDay } from './station/day.ts';
 
@@ -165,6 +165,7 @@ export function payoutView(o: {
   armed: boolean;
   busy: boolean;
   said: Says | null;
+  repeat?: boolean; // the ask was a repeat of one made earlier (API33)
   now: number;
 }) {
   const { m, account: a, eventId, deal: d, typed, sent } = o;
@@ -250,7 +251,7 @@ export function payoutView(o: {
     title: sent !== null ? 'Payout asked' : 'Request a payout',
     big: rupees(sent ?? ask.amount),
     // B50: the slot money, or an event host's ready events, less what a cancel's charge holds back (the API's heldPaise).
-    under: sent !== null ? `On its way to ${to}` : held > 0 ? `All that’s ready, less ${rupees(held)} for ${chargedFor(m)}` : 'All that’s ready',
+    under: sent !== null ? (o.repeat ? REPEAT : `On its way to ${to}`) : held > 0 ? `All that’s ready, less ${rupees(held)} for ${chargedFor(m)}` : 'All that’s ready',
     off,
     label: o.busy ? 'Sending…' : o.armed ? `Request ${rupees(ask.amount)}? Tap again` : ask.ok ? `Request ${rupees(ask.amount)}` : 'Request',
     disabled: off || o.busy,
@@ -284,12 +285,35 @@ export function landed(before: readonly string[], payouts: readonly HostPayout[]
 export const newAsks = (before: readonly string[], payouts: readonly HostPayout[] | null, eventId?: string, across = false) =>
   (payouts ?? []).filter((p) => p.status === 'requested' && (across || p.eventId === (eventId || null)) && !before.includes(p.id));
 /**
+ * A payout ask's idempotency key (API28, API33), kept by its target (askTarget: the host, the event or all, the amount
+ * and what the sheet read as ready) from the first press till an answer that read or keyUsed spends it, so a press after
+ * a lost answer, even from the sheet opened again, gets the first ask back, never a second; a read that shows less ready
+ * (an ask that landed unseen) makes a new one. A module's Map: it outlives the sheet while the app runs.
+ */
+const keys = new Map<string, string>();
+// A v4 uuid from Math.random (Hermes has no crypto.randomUUID): the key is one person's, not a secret.
+const uuid = () =>
+  'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = Math.floor(Math.random() * 16);
+    return (c === 'x' ? r : (r & 3) | 8).toString(16);
+  });
+export const askTarget = (hostId: string, eventId: string | undefined, amountPaise: number, readyPaise: number) => `ask:${hostId}:${eventId || 'all'}:${amountPaise}:${readyPaise}`;
+/** The target's waiting key, or a new one kept for it. */
+export const askKey = (target: string) => {
+  let k = keys.get(target);
+  if (!k) keys.set(target, (k = uuid()));
+  return k;
+};
+/** The target's key is spent: its next press makes a new one. */
+export const dropAskKey = (target: string) => void keys.delete(target);
+
+/**
  * How an ask ended, from the POST's answer (`status`; `error` and `message`, the API's when it refused) and `made`: the
  * payouts it made (the answer's, or with no answer or a 5xx, what the money read again shows as new). Made: sent, with
  * how many events it took from. No answer or a 5xx and nothing seen: it may still land (the phone gives up at 15 s, a 5xx
  * can come after the commit), so UNSURE and Request off for this sheet; Money's fresh read is how to ask again. A 4xx
  * is the API's refusal in its own words: nothing was asked, Request stays (amber across events, as PayoutFailed draws).
- * ponytail: an idempotency key on POST /hosts/:id/payouts would let the sheet ask again safely; an API change.
+ * The sheet sends a key (askKey), so asking again from Money's fresh read is a repeat if the first landed.
  */
 /** An answer after which the ask may have landed: none (0), a 5xx, or a 2xx whose body didn't read. */
 export const mayHaveLanded = (status: number) => status === 0 || status >= 500 || (status >= 200 && status < 300);

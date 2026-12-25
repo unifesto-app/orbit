@@ -2,7 +2,7 @@
 // status and type, the text, who it goes to and how it went. Confirm and send (POST …/:id/confirm) shows only when the
 // API says canConfirm, and asks once more in a sheet with Galaxy's "Goes to N people by …"; Cancel (POST …/:id/cancel
 // {reason}) while it's waiting, scheduled or part sent. Read on open, on a pull and after either write.
-import { type ApiError, type Broadcast, BROADCAST_TYPE_WORDS } from '@orbit/contract';
+import { type ApiError, type Broadcast, BROADCAST_TYPE_WORDS, REPEAT } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, layout, styles as ui } from '@orbit/mobile/parts';
 import { color, font, space } from '@orbit/mobile/theme';
@@ -33,7 +33,7 @@ export default function BroadcastScreen() {
 function Body() {
   const insets = useSafeAreaInsets();
   const staff = useSession()?.me.staff ?? null;
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, repeat } = useLocalSearchParams<{ id: string; repeat?: string }>(); // repeat: New broadcast's Save was one (API33)
   const ok = isId(id);
   const [pulled, setPulled] = useState(false);
   const [open, setOpen] = useState<'confirm' | 'cancel' | null>(null);
@@ -72,6 +72,7 @@ function Body() {
           <Tag text={BROADCAST_TYPE_WORDS[b.type]} />
         </Tags>
         {load.error && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
+        {repeat === '1' && <Text style={ui.note}>{REPEAT}</Text>}
         <Text style={s.body}>{b.text}</Text>
         <Group title="Sends to">
           {broadcastLines(b, staff).map((l) => (

@@ -6,9 +6,11 @@
 // amount shown. The API holds the rules (3 days after the end, a verified account, at most what's there, a venue once a
 // week, the host agreement signed) and says which one stopped it; while the agreement or the account waits, or the
 // Money tab's limits hold (a venue's next ask day, an event's ask still open), Request is off and the sheet says why. An
-// ask with no answer is looked for in the money read again, never sent again by itself. What it shows is
+// ask with no answer is looked for in the money read again, never sent again by itself; every ask carries its key
+// (src/money.ts askKey, API33), so one sent again from a sheet opened anew is a repeat if the first landed, and a
+// repeat says so instead of On its way. What it shows is
 // src/money.ts's payoutView. Orbit transfers it by hand and sends the UTR. Admins only.
-import type { HostAgreement, HostMoney, PayoutAsked } from '@orbit/contract';
+import { type HostAgreement, type HostMoney, isRepeat, type PayoutAsked } from '@orbit/contract';
 import { Figures, PagePill, Wide } from '@orbit/mobile/parts';
 import { Failed, Loading, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, stoneAt } from '@orbit/mobile/theme';
@@ -18,7 +20,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useFresh, useHostMoney } from '../hostMoney';
 import { ARM_FOR, tapCancel } from '../launch/cancel';
-import { askEnd, mayHaveLanded, newAsks, payoutView, prefill, rupees, type Says, UNSURE } from '../money';
+import { askEnd, askKey, askTarget, dropAskKey, mayHaveLanded, newAsks, payoutView, prefill, rupees, type Says, UNSURE } from '../money';
 import { api } from '../session';
 import { close, Sheet, SheetSays } from '../station/ui';
 
@@ -35,6 +37,7 @@ export default function Payout() {
   const [sent, setSent] = useState<number | null>(null); // what the API made of the ask, in paise
   const [from, setFrom] = useState(0); // how many events an ask across events took from
   const [stuck, setStuck] = useState(false); // an ask that may have landed unseen: Request stays off
+  const [repeat, setRepeat] = useState(false); // the API answered an ask made earlier with this key
   const sending = useRef(false);
   useEffect(() => {
     if (armedAt === null) return;
@@ -69,7 +72,7 @@ export default function Payout() {
       </Sheet>
     );
 
-  const v = payoutView({ m, account: a, eventId, deal: deal.data, unsigned, typed, sent, from, stuck, armed: armedAt !== null, busy, said, now: Date.now() });
+  const v = payoutView({ m, account: a, eventId, deal: deal.data, unsigned, typed, sent, from, stuck, armed: armedAt !== null, busy, said, repeat, now: Date.now() });
   const toBank = () => router.replace({ pathname: '/bank', params: { hostId, name, replace: '1' } });
 
   const send = async () => {
@@ -81,9 +84,11 @@ export default function Payout() {
     setBusy(true);
     setSaid(null);
     const before = m.payouts.map((p) => p.id);
-    const r = await api.authed<PayoutAsked>('POST', `/hosts/${hostId}/payouts`, { ...(eventId && { eventId }), amountPaise: v.ask.amount });
+    const target = askTarget(hostId, eventId, v.ask.amount, v.available);
+    const r = await api.authed<PayoutAsked>('POST', `/hosts/${hostId}/payouts`, { ...(eventId && { eventId }), amountPaise: v.ask.amount, key: askKey(target) });
     // No answer, a 5xx, or an answer that didn't read: it may have landed. Read the money again and look for it; never ask again by itself.
     const read = r.ok && Array.isArray(r.data?.payouts); // a 2xx without its payouts is an answer that didn't read
+    if (read || (!r.ok && r.error.error === 'keyUsed')) dropAskKey(target); // spent: anything else keeps it for the next press
     let made: HostMoney['payouts'] = read ? r.data.payouts : [];
     if (r.ok ? !read : mayHaveLanded(r.status)) {
       const again = await api.authed<HostMoney>('GET', `/hosts/${hostId}/money`);
@@ -94,6 +99,7 @@ export default function Payout() {
     const end = askEnd(r.ok ? { status: 200, made, across: v.across } : { status: r.status, error: r.error.error, message: r.error.message, made, across: v.across });
     if ('sent' in end) {
       setFrom(end.from);
+      setRepeat(read && isRepeat(r.data));
       return setSent(end.sent); // asked: `sending` stays set
     }
     if ('agreement' in end) {

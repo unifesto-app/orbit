@@ -21,13 +21,15 @@ const store = (fail = false) => {
 };
 const use = (s: unknown) => Object.defineProperty(globalThis, "sessionStorage", { value: s, configurable: true, writable: true });
 
-test("keyTarget: a refund by its payment alone, a payout by its event or host and paise", () => {
-  assert.equal(keyTarget("refund", form({ id: "p1", rupees: "500" })), "refund:p1");
-  assert.equal(keyTarget("refund", form({ id: "p1", rupees: "300" })), "refund:p1");
-  assert.equal(keyTarget("payout", form({ eventId: "e1", rupees: "499.5" })), "payout:e1:49950");
-  assert.equal(keyTarget("payout", form({ eventId: "e1", rupees: "499.50" })), "payout:e1:49950");
-  assert.equal(keyTarget("payout", form({ hostId: "h1", rupees: " 250 " })), "payout:h1:25000");
-  assert.equal(keyTarget("payout", form({ hostId: "h1", rupees: "abc" })), "payout:h1:0");
+test("keyTarget: a refund by its payment and what was left, a payout by its event or host, paise and what was left", () => {
+  assert.equal(keyTarget("refund", form({ id: "p1", rupees: "500", left: "90000" })), "refund:p1:90000");
+  assert.equal(keyTarget("refund", form({ id: "p1", rupees: "300", left: "90000" })), "refund:p1:90000");
+  assert.equal(keyTarget("refund", form({ id: "p1", rupees: "500", left: "40000" })), "refund:p1:40000"); // read again after one landed
+  assert.equal(keyTarget("payout", form({ eventId: "e1", rupees: "499.5", left: "90000" })), "payout:e1:49950:90000");
+  assert.equal(keyTarget("payout", form({ eventId: "e1", rupees: "499.50", left: "90000" })), "payout:e1:49950:90000");
+  assert.equal(keyTarget("payout", form({ eventId: "e1", rupees: "499.50", left: "40050" })), "payout:e1:49950:40050");
+  assert.equal(keyTarget("payout", form({ hostId: "h1", rupees: " 250 ", left: "25000" })), "payout:h1:25000:25000");
+  assert.equal(keyTarget("payout", form({ hostId: "h1", rupees: "abc", left: "25000" })), "payout:h1:0:25000");
 });
 
 test("keyFor: kept in sessionStorage by target till dropped; a new one after", () => {

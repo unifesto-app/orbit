@@ -1,6 +1,6 @@
 // Console Home's words and numbers (WEB15, plan F42 B38; boards Main.dc.html, Takes 1, 18 and 19): what the page shows,
 // worked out here so it can be tested without a browser. The page reads; these only shape.
-import { AskPayout, type EventRow, type HostMoney, type HostStats, indiaDay, MoneyReason, type RefundAsk } from "@orbit/contract";
+import { AskPayout, type EventRow, type HostMoney, type HostStats, indiaDay, isRepeat, MoneyReason, type RefundAsk, REPEAT } from "@orbit/contract";
 import type { Result } from "./session";
 
 // ---------- Days, from host/src/launch/day.ts (Event Partner's Events), copied: the Console doesn't import the app ----------
@@ -138,9 +138,9 @@ export function waiting(asks: readonly RefundAsk[], money: HostMoney, now: numbe
 // What a row does with the API's answer to Approve, Decline or Request. Done: its line in place of the second. Settled:
 // the API's reason, when the ask or the money has already gone another way (answered elsewhere, now Orbit's, nothing
 // left): the row is over, nothing to retry. Failed: the amber line, the buttons stay. `spent`: the row's Request key
-// went on another amount (keyUsed, API28), so the next press makes a new one.
+// went on another amount (keyUsed, API28), so the next press makes a new one. `repeat`: done earlier, nothing new (API33).
 export type Verb = "approve" | "decline" | "request";
-export type Answer = { state: "done" | "settled" | "failed"; line: string; spent?: true };
+export type Answer = { state: "done" | "settled" | "failed"; line: string; spent?: true; repeat?: true };
 export const FAILED: Record<Verb, string> = {
   approve: "Couldn't approve. Try again.",
   decline: "Couldn't decline. Try again.",
@@ -150,7 +150,7 @@ const ENDS = new Set(["answered", "withOrbit", "closed", "ended", "nothingReady"
 
 export function answerOf(verb: Verb, r: Result<unknown>): Answer {
   if (r.ok) {
-    if (verb === "request") return { state: "done", line: "Requested. We'll tell you when it's sent." };
+    if (verb === "request") return isRepeat(r.data) ? { state: "done", line: REPEAT, repeat: true } : { state: "done", line: "Requested. We'll tell you when it's sent." };
     const a = r.data as RefundAsk; // the ask as it reads now
     const first = firstName(a.buyerName);
     return verb === "approve"

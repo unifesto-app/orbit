@@ -3,7 +3,7 @@
 // GET /galaxy/money/payments/:id writes no audit row, so every refund answer, made, refused or lost, reads the page once
 // more; a lost one (no answer, or a server error) keeps Refund off until that read is in (money.ts refundHold). Read on
 // opening and on a pull.
-import { hasPage, type PaymentDetail } from '@orbit/contract';
+import { hasPage, isRepeat, type PaymentDetail, REPEAT } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, layout, styles as ui } from '@orbit/mobile/parts';
 import { color, figures, font, space } from '@orbit/mobile/theme';
@@ -40,6 +40,7 @@ function PaymentPage() {
   const [pulled, setPulled] = useState(false);
   const [refunding, setRefunding] = useState(false);
   const [checking, setChecking] = useState(false); // a refund's answer was lost: Refund stays off until a read lands
+  const [repeat, setRepeat] = useState(false); // the last refund answer was a repeat (API33): REPEAT, not a new refund
   const runs = useRef(0); // reads started
   const holdFrom = useRef(Infinity); // the first read that can end `checking`: one started after the lost answer
   const load = useLoad<PaymentDetail>(ok ? `payment|${id}` : null, () => {
@@ -63,7 +64,8 @@ function PaymentPage() {
   };
 
   // Every refund answer reads the page again; a lost one holds Refund off until that read is in.
-  const afterRefund = (status: number) => {
+  const afterRefund = (status: number, again: boolean) => {
+    setRepeat(again);
     if (refundHold(status)) {
       holdFrom.current = runs.current + 1;
       setChecking(true);
@@ -94,6 +96,7 @@ function PaymentPage() {
           <Tag text={f.tag.text} tone={f.tag.tone} />
         </Tags>
         {load.error && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
+        {repeat && <Text style={ui.note}>{REPEAT}</Text>}
         <Text style={st.big} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
           {f.big}
         </Text>
@@ -136,10 +139,11 @@ function Statement({ title, lines }: { title: string; lines: readonly StatementL
 
 // PaymentRefund3: the amount (all that's left to start), the reason, and Refund ₹… once the amount reads. Keyed by the
 // payment and what's left, so a refund that landed starts afresh on the new amount left; an unchanged one keeps the
-// amount, the reason and the error. Its write key (API28) is the payment's (key.ts keyFor), the same on every press, even
-// after leaving and coming back, till a refund is made or keyUsed. `onAnswer` gets every answer's status (0 for none),
-// for the read after it.
-function RefundSheet({ d, open, checking, onClose, onAnswer }: { d: PaymentDetail; open: boolean; checking: boolean; onClose: () => void; onAnswer: (status: number) => void }) {
+// amount, the reason and the error. Its write key (API28) is the payment's and what's left as read (key.ts keyFor), the
+// same on every press, even after leaving and coming back, till a refund is made or keyUsed; a read that shows less left
+// (a refund that landed unseen) makes a new one. `onAnswer` gets every answer's status (0 for none), for the read after
+// it, and whether it was a repeat.
+function RefundSheet({ d, open, checking, onClose, onAnswer }: { d: PaymentDetail; open: boolean; checking: boolean; onClose: () => void; onAnswer: (status: number, repeat: boolean) => void }) {
   const left = refundLeft(d);
   const [text, setText] = useState(refundStart(left));
   const amount = refundAmount(text, left);
@@ -154,11 +158,11 @@ function RefundSheet({ d, open, checking, onClose, onAnswer }: { d: PaymentDetai
       ready={amount !== null && !checking}
       onConfirm={async (reason) => {
         if (amount === null) return { error: 'invalid', message: `Type an amount up to ${rupees(left)}.` };
-        const target = `refund:${d.payment.id}`; // by payment alone: another amount after a lost one is keyUsed
+        const target = `refund:${d.payment.id}:${left}`; // not by amount: another amount after a lost one is keyUsed
         const w = refundWrite(d.payment.id, amount, reason, keyFor(target));
         const r = await api.authed(w.method, w.path, w.body, REFUND_MS);
         if (spent(r)) done(target);
-        onAnswer(r.ok ? 201 : r.status); // made, refused (a 400 tooMuch too) or lost: read what's left again
+        onAnswer(r.ok ? 201 : r.status, r.ok && isRepeat(r.data)); // made, refused (a 400 tooMuch too) or lost: read what's left again
         return r.ok ? null : r.error;
       }}
     >

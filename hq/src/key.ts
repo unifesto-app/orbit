@@ -1,4 +1,5 @@
-// A write's idempotency key (API28), kept by what it's for (`refund:<payment>`, `payout:<event or host>:<paise>`) till
+// A write's idempotency key (API28), kept by what it's for (`refund:<payment>:<left>`, `payout:<event or host>:<paise>:
+// <left>`, `left` being what the page read as left, so a read after one landed unseen makes a new key: API33) till
 // it's spent, so a press after a lost answer gets the first answer back instead of doing it twice: even from the sheet
 // opened again, or the page left and come back to (a module's Map outlives the page while the app runs). Pure for
 // Node's tests (key.test.ts).
