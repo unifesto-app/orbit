@@ -64,8 +64,8 @@ export function People({ host, event, list, title, rows, empty }: { host: string
             ? () => confirmEventSeat(host, event, r.id)
             : () => confirmSeat(host, r.id)
           : event
-            ? () => endEventSeat(host, event, r.id)
-            : () => endSeat(host, r.id);
+            ? () => endEventSeat(host, event, r.id, act === "withdraw")
+            : () => endSeat(host, r.id, act === "withdraw");
       const a = await tryIt(write);
       setAsked(null);
       say(a.ok ? { ok: true, text: doneLine(list, act, r.who) } : { ok: false, text: a.message }, true);

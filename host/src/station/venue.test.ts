@@ -114,6 +114,7 @@ test('each venue request sends its method, path and body', async () => {
   await v.invite({ to: 'ravi@example.com', role: 'desk' });
   await v.confirm('t1');
   await v.remove('t1');
+  await v.remove('t2', true);
   assert.deepEqual(sent, [
     ['GET', '/venues/h1'],
     ['PUT', '/venues/h1', { address: 'x' }],
@@ -123,6 +124,7 @@ test('each venue request sends its method, path and body', async () => {
     ['POST', '/hosts/h1/team', { to: 'ravi@example.com', role: 'desk' }],
     ['POST', '/hosts/h1/team/t1/confirm'],
     ['DELETE', '/hosts/h1/team/t1'],
+    ['DELETE', '/hosts/h1/team/t2?withdraw=1'],
   ]);
 });
 
