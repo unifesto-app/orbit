@@ -14,8 +14,8 @@ both keys below are set. Written 25 Dec 2026.
 **Why the TXT.** The CNAME is the same for every host. Without the TXT, a domain pointed at Orbit, or left pointing after
 its host took it off, could be claimed by any other host, whose page would then show on it.
 
-**The TXT must stay.** It's looked at again every day. Gone, the domain is let go, so one that is sold isn't held by its old
-host. DNS not answering changes nothing.
+**The TXT must stay.** It's looked at again every day. Gone two days running, the domain is let go; at once if
+another host has proved it, so one that is sold isn't held by its old host. DNS not answering changes nothing.
 
 Subdomains only: Cloudflare supports bare domains (`myclub.com`) on Enterprise plans alone. The host can forward the bare
 name to `www` at their registrar.
@@ -38,6 +38,12 @@ Check each step before the next. None of this is done.
 5. Add a domain you own to a test host in the Console, and open it: `/`, an event link, `/login`.
 
 Off again: remove the two keys and restart the API. Every domain then goes to heyorbit.in.
+
+## Known limits
+
+- Taking a domain off and adding one again skips the 15 seconds between looks, so a script could make extra lookups.
+- Every waiting domain is due at every sweep, 50 at a time. One account with many of them would slow the others going live
+  with nobody on the page. Fix both before domains are open to every host, not for a trial with a few.
 
 ## Files
 

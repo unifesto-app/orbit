@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { Resolver } from "node:dns/promises";
-import { and, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { type DomainRecord, type HostDomain, OwnDomain, SetDomain } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
@@ -22,6 +22,7 @@ export const DOMAIN_TARGET = "domains.heyorbit.in";
 const RECHECK = 15_000; // ms between reads of one that isn't live yet, however often the page asks
 const RECHECK_LIVE = 60 * 60_000;
 const RECHECK_SWEEP = 24 * 60 * 60_000; // a live one's proof, looked at with nobody on the page
+const GONE_FOR = 20 * 60 * 60_000; // how long a TXT stays gone before its domain is let go: a nameserver move isn't a sale
 const dns = new Resolver({ timeout: 2_000, tries: 2 });
 
 type Hostname = { id: string; hostname: string; status: string; ssl?: { status?: string; validation_errors?: { message?: string }[] }; verification_errors?: string[] };
@@ -76,12 +77,18 @@ const proved = async (cf: Domains, secret: string, r: Pick<Row, "hostId" | "doma
 // The row as it was read: any change since (another domain, taken off, moved on by another step) and nothing is written.
 const asRead = (r: Row) => and(eq(hostDomains.hostId, r.hostId), eq(hostDomains.domain, r.domain), eq(hostDomains.createdAt, r.createdAt), r.cloudflareId ? eq(hostDomains.cloudflareId, r.cloudflareId) : isNull(hostDomains.cloudflareId));
 
-/** Lets a domain go whose TXT is no longer there: it changed hands, or its owner said so. False while the TXT stands or
- * DNS doesn't answer. */
-async function release(db: Db, cf: Domains, secret: string, row: Row): Promise<boolean> {
-  if ((await proved(cf, secret, row)) !== false) return false;
+/** Lets a domain go whose TXT is gone: at once for a `rival` who has proved it, else once it's been gone most of a day.
+ * False while it's kept, as it is when DNS doesn't answer. Let go, it's waiting afresh: the sweep looks for 30 more days. */
+async function release(db: Db, cf: Domains, secret: string, row: Row, now: number, rival = false): Promise<boolean> {
+  const there = await proved(cf, secret, row);
+  if (there === null) return false;
+  if (there || (!rival && !(row.missedAt && now - row.missedAt.getTime() >= GONE_FOR))) {
+    const missedAt = there ? null : (row.missedAt ?? new Date(now));
+    if (missedAt !== row.missedAt) await db.update(hostDomains).set({ missedAt }).where(asRead(row));
+    return false;
+  }
   await cf.remove(row.cloudflareId!);
-  await db.update(hostDomains).set({ cloudflareId: null, liveAt: null }).where(asRead(row));
+  await db.update(hostDomains).set({ cloudflareId: null, liveAt: null, missedAt: null, createdAt: new Date(now) }).where(asRead(row));
   return true;
 }
 
@@ -92,8 +99,8 @@ async function step(db: Db, cf: Domains, secret: string, row: Row, now: number):
   if (!row.cloudflareId) {
     if (!(await proved(cf, secret, row))) return waiting;
     // Held by another host whose TXT is gone: theirs goes, and this one's is made at the next look.
-    const [holder] = await db.select().from(hostDomains).where(and(eq(hostDomains.domain, row.domain), isNotNull(hostDomains.cloudflareId)));
-    if (holder) return (await release(db, cf, secret, holder)) ? waiting : { live: false, problem: "That domain is on another Orbit host. Remove its other orbit-host record, or take it off there." };
+    const [holder] = await db.select().from(hostDomains).where(and(eq(hostDomains.domain, row.domain), ne(hostDomains.hostId, row.hostId), isNotNull(hostDomains.cloudflareId)));
+    if (holder) return (await release(db, cf, secret, holder, now, true)) ? waiting : { live: false, problem: "That domain is on another Orbit host. Remove its other orbit-host record, or take it off there." };
     const { h, made } = await cf.create(row.domain);
     try {
       const kept = await db.update(hostDomains).set({ cloudflareId: h.id }).where(asRead(row)).returning({ id: hostDomains.hostId });
@@ -103,7 +110,7 @@ async function step(db: Db, cf: Domains, secret: string, row: Row, now: number):
     }
     return waiting;
   }
-  if (await release(db, cf, secret, row)) return waiting;
+  if (await release(db, cf, secret, row, now)) return waiting;
   const h = await cf.read(row.cloudflareId);
   const live = h !== "missing" && isLive(h);
   // Gone at Cloudflare: made again next time, on the same proof.
@@ -190,7 +197,7 @@ export function domainRoutes({ db, secret, now = Date.now, domains: cf }: Deps) 
         if (had?.domain === b.domain) return had;
         if (had?.cloudflareId) await cf.remove(had.cloudflareId);
         // The last look's time stays, so changing the name isn't a way round the wait between looks.
-        const fresh = { domain: b.domain, cloudflareId: null, liveAt: null, checkedAt: had?.checkedAt ?? null, createdAt: new Date(now()) };
+        const fresh = { domain: b.domain, cloudflareId: null, liveAt: null, missedAt: null, checkedAt: had?.checkedAt ?? null, createdAt: new Date(now()) };
         return (await tx.insert(hostDomains).values({ hostId: host.id, ...fresh }).onConflictDoUpdate({ target: hostDomains.hostId, set: fresh }).returning())[0]!;
       });
       return c.json(show(row));

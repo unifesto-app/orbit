@@ -4,6 +4,7 @@ CREATE TABLE "host_domains" (
 	"cloudflare_id" text,
 	"live_at" timestamp with time zone,
 	"checked_at" timestamp with time zone,
+	"missed_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint

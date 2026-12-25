@@ -105,6 +105,7 @@ export const hostDomains = pgTable(
     cloudflareId: text("cloudflare_id"),
     liveAt: at("live_at"),
     checkedAt: at("checked_at"),
+    missedAt: timestamp("missed_at", { withTimezone: true }), // when its TXT was first found gone, while it still stands
     createdAt: at("created_at").notNull().defaultNow(),
   },
   (t) => [uniqueIndex("host_domains_proved").on(t.domain).where(sql`${t.cloudflareId} is not null`)],

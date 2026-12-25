@@ -149,7 +149,16 @@ test("a live domain whose TXT has gone is let go: by the daily sweep, and at onc
   ready(d);
   await b.get();
   assert.equal(await shows(d), b.slug);
+  // Gone for a look, then back: nothing happens. Gone two days running: let go, and it heals alone when the TXT returns.
+  const txt = dns.get(at)!;
   dns.delete(at);
+  await day();
+  assert.equal(await shows(d), b.slug);
+  dns.set(at, txt);
+  await day();
+  dns.delete(at);
+  await day();
+  assert.equal(await shows(d), b.slug);
   await day();
   assert.equal(await shows(d), 404);
   assert.equal([...cfNames.values()].some((h) => h.hostname === d), false);
