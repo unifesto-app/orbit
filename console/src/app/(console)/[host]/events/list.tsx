@@ -4,11 +4,13 @@ import Link from "next/link";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { type Dot, type EventsView, type Row, settle, shown, type Tab, TABS } from "../../../../events";
-import type { Answer } from "../../../../home";
+import { type Answer, rupees } from "../../../../home";
+import { askTarget, dropKey, dropsKey, keyFor } from "../../../../key";
 import ui from "../../../ui.module.css";
 import { askPayout } from "../actions";
 import { Figs } from "../figs";
 import home from "../home.module.css";
+import { useReveal } from "../reveal";
 import t from "../today.module.css";
 import styles from "./events.module.css";
 
@@ -47,11 +49,14 @@ export function List({ host, view }: { host: string; view: EventsView | null }) 
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const onAnswer = (id: string, a: Answer | undefined) => setAnswers((x) => settle(x, id, a));
   return (
     <>
       <Header host={host} q={q} onSearch={setQ} />
       {view ? (
-        <Tabs host={host} view={view} tab={tab} setTab={setTab} q={q} open={open} setOpen={setOpen} answers={answers} onAnswer={(id, a) => setAnswers((x) => settle(x, id, a))} />
+        <Tabs
+          host={host} view={view} tab={tab} setTab={setTab} q={q} open={open} setOpen={setOpen} answers={answers} onAnswer={onAnswer}
+        />
       ) : (
         <Failed />
       )}
@@ -110,22 +115,27 @@ const dotClass: Record<Dot, string> = { open: styles.open, soon: styles.soon, cl
 // spaces between them stay.
 function EventLine({ host, row, tab, answer, onAnswer }: { host: string; row: Row; tab: Tab; answer?: Answer; onAnswer: (a: Answer | undefined) => void }) {
   const [busy, start] = useTransition();
+  const { show, seen } = useReveal(); // nobody asks for money they can't see
   const said = useRef<HTMLSpanElement>(null);
   const done = answer?.state === "done";
   const [status, dot] = done ? ["Payout requested", "soon" as const] : [row.status, row.dot];
   const pill = row.ask !== null && answer?.state !== "done" && answer?.state !== "settled";
   // A thrown action (the network dropped, a deploy changed the action's id) is a failure like any other.
-  // The pill goes once answered, so focus moves to the row's status (as Home's waiting list does).
+  // The pill goes once answered, so focus moves to the row's status (as Home's waiting list does). Its key (API28) is
+  // the event and amount's (key.ts), kept in the tab till an ask or keyUsed, even after leaving and coming back.
   const request = () => {
+    if (!seen()) return;
     onAnswer(undefined);
+    const target = askTarget(host, row.id, row.ask);
     start(async () => {
       let a: Answer;
       try {
-        a = await askPayout(host, row.ask, row.id);
+        a = await askPayout(host, row.ask, row.id, keyFor(target));
       } catch (e) {
         unstable_rethrow(e); // Next's redirect (signed out) and navigation errors pass through
         a = { state: "failed", line: FAILED };
       }
+      if (dropsKey(a)) dropKey(target);
       onAnswer(a);
       if (a.state !== "failed") said.current?.focus();
     });
@@ -175,8 +185,8 @@ function EventLine({ host, row, tab, answer, onAnswer }: { host: string; row: Ro
           </span>
         </span>
         {pill && (
-          <button type="button" className={`${home.btn} ${home.glass}`} disabled={busy} onClick={request}>
-            Request
+          <button type="button" className={`${home.btn} ${home.glass}`} disabled={busy} onClick={request} aria-live="polite">
+            {show && row.ask !== null ? <span><Figs text={`Request ${rupees(row.ask)}`} show /></span> : "Request"}
           </button>
         )}
         {draft && (
@@ -187,7 +197,7 @@ function EventLine({ host, row, tab, answer, onAnswer }: { host: string; row: Ro
       </span>
       {answer && answer.state !== "done" && (
         <p role={answer.state === "failed" ? "alert" : undefined} className={answer.state === "failed" ? styles.warn : styles.note}>
-          <Figs text={answer.line} />
+          <Figs text={answer.line} show />
         </p>
       )}
     </>

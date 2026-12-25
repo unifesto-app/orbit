@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
@@ -6,7 +7,7 @@ import { z } from "zod";
 import type { Deps } from "./auth/routes.ts";
 import type { Db } from "./db/index.ts";
 import { auditLog, bookings, broadcasts, deliveries, events, follows, hosts, users } from "./db/schema.ts";
-import { fail, invalid, isUuid, type Notify, parse, signedIn } from "./http.ts";
+import { fail, invalid, isUuid, KEY_USED, keyed, type Notify, parse, signedIn } from "./http.ts";
 import { holdersOf, requirePage, type StaffEnv, tell } from "./roles/access.ts";
 
 // Broadcasts (notifications build plan PR 9): Platform writes one to a segment, a second Platform holder confirms it,
@@ -121,37 +122,48 @@ export function broadcastsRoutes({ db, secret, notify, now = Date.now }: Deps) {
 
   // POST …/broadcasts: written as waiting, with its audience counted now; the other Platform holders are emailed. With
   // none, the author confirms it themselves. A send time may be up to 5 minutes past (a slow form) and 90 days ahead.
+  // A repeat of the form's key (API28), looked for first, answers the broadcast it made as it is now, 200, with no audit
+  // row or email; the key on any other body is keyUsed.
   app.post(base, auth, platform, async (c) => {
     const b = await parse(c, NewBroadcast);
     if (!b) return invalid(c);
-    const at = new Date(now());
-    const sendAt = b.sendAt ? new Date(b.sendAt) : null;
-    if (sendAt && (sendAt.getTime() < at.getTime() - 5 * MIN || sendAt.getTime() > at.getTime() + 90 * DAY))
-      return fail(c, 400, "badSendAt", "Pick a send time from now to 90 days ahead.");
-    if (await missing(db, b.segment)) return fail(c, 400, "noSuchTarget", "There's no host or event with that id.");
     const actor = c.var.actor.id;
-    const n = await audienceCount(db, b.segment);
-    const others = await othersOf(db, actor, at);
-    const row = await db.transaction(async (tx) => {
-      const [made] = await tx
-        .insert(broadcasts)
-        .values({
-          type: b.type,
-          segment: b.segment,
-          channels: b.channels,
-          content: { title: b.title, text: b.text },
-          status: "waiting",
-          createdBy: actor,
-          sendAt,
-          audienceCount: n,
-          createdAt: at,
-        })
-        .returning();
-      await tx.insert(auditLog).values({ actorId: actor, action: "notifications.broadcast", data: { id: made!.id, type: b.type, segment: b.segment, audience: n }, at });
-      return made!;
+    return keyed(b.key, async () => {
+      const [was] = b.key ? await withNames(db).where(and(eq(broadcasts.createdBy, actor), eq(broadcasts.idemKey, b.key))) : [];
+      if (was) {
+        const w = was.b;
+        const same = isDeepStrictEqual([w.type, w.segment, w.channels, w.content.title, w.content.text, w.sendAt?.getTime() ?? null], [b.type, b.segment, b.channels, b.title, b.text, b.sendAt ? Date.parse(b.sendAt) : null]);
+        return same ? c.json(view(was, actor, await aloneOf(db, actor, now))) : fail(c, ...KEY_USED);
+      }
+      const at = new Date(now());
+      const sendAt = b.sendAt ? new Date(b.sendAt) : null;
+      if (sendAt && (sendAt.getTime() < at.getTime() - 5 * MIN || sendAt.getTime() > at.getTime() + 90 * DAY))
+        return fail(c, 400, "badSendAt", "Pick a send time from now to 90 days ahead.");
+      if (await missing(db, b.segment)) return fail(c, 400, "noSuchTarget", "There's no host or event with that id.");
+      const n = await audienceCount(db, b.segment);
+      const others = await othersOf(db, actor, at);
+      const row = await db.transaction(async (tx) => {
+        const [made] = await tx
+          .insert(broadcasts)
+          .values({
+            type: b.type,
+            segment: b.segment,
+            channels: b.channels,
+            content: { title: b.title, text: b.text },
+            status: "waiting",
+            createdBy: actor,
+            sendAt,
+            audienceCount: n,
+            idemKey: b.key,
+            createdAt: at,
+          })
+          .returning();
+        await tx.insert(auditLog).values({ actorId: actor, action: "notifications.broadcast", data: { id: made!.id, type: b.type, segment: b.segment, audience: n }, at });
+        return made!;
+      });
+      await tell(notify, others, "broadcastWaiting", { title: b.title, audienceCount: n }, row.id);
+      return c.json(view({ b: row, author: c.var.user.name ?? null, confirmer: null }, actor, !others.length), 201);
     });
-    await tell(notify, others, "broadcastWaiting", { title: b.title, audienceCount: n }, row.id);
-    return c.json(view({ b: row, author: c.var.user.name ?? null, confirmer: null }, actor, !others.length), 201);
   });
 
   // POST …/broadcasts/:id/confirm: the second person; the author only while no other Platform holder could. Moves to

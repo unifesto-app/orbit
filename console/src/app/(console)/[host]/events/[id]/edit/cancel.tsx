@@ -24,8 +24,8 @@ const NOT_SENT = "Couldn't reach Orbit. Reload to see if it went through.";
 // the stats as they are now, the confirm redraws with them and the API's line, and the host confirms again. A refusal is
 // held by EditForm (`said`), so one that ends the Cancel section (ended, notNow) still shows.
 // A series date (WEB26) picks this date or the rest under the reason. The rest's confirm is GET /events/:id/rest's, read
-// when the pill is pressed: a row a date and the API's totals, which are what cancel-rest sends. Its 409 changed has
-// totals only, so the action reads the preview again and the confirm redraws from it.
+// when the pill is pressed: a row a date and the API's totals, which with its dates are what cancel-rest sends. Its 409
+// changed has no per-date numbers, so the action reads the preview again and the confirm redraws from it.
 export function Cancel({
   host, e, stats, plan, money, now, onDone, said, setSaid,
 }: {
@@ -80,7 +80,7 @@ export function Cancel({
           </span>
           {line.money && (
             <span className={styles.line}>
-              <Figs text={line.money} />
+              <Figs text={line.money} show />
             </span>
           )}
         </div>
@@ -190,13 +190,13 @@ export function Cancel({
             </Link>
           ) : (
             <span className={home.small}>
-              <Figs text={l.note} />
+              <Figs text={l.note} show />
             </span>
           ))}
       </span>
       {l.value && (
         <span className={styles.sval} data-owes={l.owes ? "" : undefined}>
-          <Figs text={l.value} />
+          <Figs text={l.value} show />
         </span>
       )}
     </div>
@@ -306,7 +306,7 @@ export function Cancel({
       )}
       {said && (
         <p ref={saidRef} tabIndex={-1} role="alert" className={`${styles.warn} ${styles.focus}`}>
-          <Figs text={said} />
+          <Figs text={said} show />
         </p>
       )}
     </section>

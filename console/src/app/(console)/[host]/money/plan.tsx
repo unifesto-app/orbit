@@ -58,7 +58,7 @@ export function Plan({ host, plans }: { host: string; plans: PlanLine[] }) {
               <Figs text={p.label} />
             </span>
             <span className={home.small}>
-              <Figs text={p.note} />
+              <Figs text={p.note} show />
             </span>
           </span>
           {p.mine ? (

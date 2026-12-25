@@ -246,9 +246,11 @@ export const payoutLine = (pot: PayoutPot | undefined) => (pot ? `Up to ${rupees
 /** The sheet's button: "New payout ₹24,942.58" once the amount reads. */
 export const payoutButton = (amount: number | null) => (amount ? `New payout ${rupees(amount)}` : 'New payout');
 
-/** POST /galaxy/money/payouts {eventId | hostId, amountPaise, reason}, as Galaxy's newPayout sends it. */
-export const newPayoutWrite = (target: { eventId: string } | { hostId: string }, amountPaise: number, reason: string) => ({
+/** POST /galaxy/money/payouts {eventId | hostId, amountPaise, reason, key}, as Galaxy's newPayout sends it. `key`: the
+ * pot and amount's (key.ts keyFor), the same on every press till it's spent, so a press after a lost answer gets the
+ * first payout back. */
+export const newPayoutWrite = (target: { eventId: string } | { hostId: string }, amountPaise: number, reason: string, key: string) => ({
   method: 'POST' as const,
   path: '/galaxy/money/payouts',
-  body: { ...target, amountPaise, reason },
+  body: { ...target, amountPaise, reason, key },
 });

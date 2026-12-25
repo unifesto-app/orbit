@@ -83,11 +83,14 @@ export type HostPage = z.infer<typeof HostPage>;
 // `weeks` 12 of 7 days, oldest first, the last being `week`. Tickets: confirmed bookings, on the day booked. Earnings:
 // ticket sales less commission, any included fee and refunds, on the day sold (a refund lowers the day it was sold on).
 // New followers and saves: in `week`, still following or saved now.
+// `hours` (WEB46): the last 28 days' tickets, as `days` counts them, by when they were booked: 7 rows (Monday first) of 24
+// hours, India time. Optional: older APIs don't send it.
 export type HostStats = {
   week: { tickets: number; earningsPaise: number };
   lastWeek: { tickets: number; earningsPaise: number };
   days: { day: string; tickets: number; earningsPaise: number }[];
   lastDays: { tickets: number; earningsPaise: number };
+  hours?: number[][];
   weeks: { from: string; earningsPaise: number }[];
   followers: number;
   newFollowers: number;

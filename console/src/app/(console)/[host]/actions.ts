@@ -18,9 +18,12 @@ export async function declineRefund(host: unknown, rid: unknown, why: unknown): 
   return answerOf("decline", await call("POST", `/hosts/${host}/refund-requests/${rid}/decline`, { reason }));
 }
 
-// Home asks for what's ready over every event; Events (WEB16) for one event's, with its id.
-export async function askPayout(host: unknown, amount: unknown, eventId?: unknown): Promise<Answer> {
+// Home asks for what's ready over every event; Events (WEB16) for one event's, with its id. `key`: the row's, made on
+// its first press and sent on every press (API28), so a press after a lost answer gets the first ask back, never a
+// second one taking the same amount from the next event.
+export async function askPayout(host: unknown, amount: unknown, eventId?: unknown, key?: unknown): Promise<Answer> {
   const amountPaise = amountOf(amount);
-  if (!isUuid(host) || !amountPaise || (eventId !== undefined && !isUuid(eventId))) return { state: "failed", line: FAILED.request };
-  return answerOf("request", await call("POST", `/hosts/${host}/payouts`, { amountPaise, eventId }));
+  if (!isUuid(host) || !amountPaise || (eventId !== undefined && !isUuid(eventId)) || (key !== undefined && !isUuid(key)))
+    return { state: "failed", line: FAILED.request };
+  return answerOf("request", await call("POST", `/hosts/${host}/payouts`, { amountPaise, eventId, key }));
 }

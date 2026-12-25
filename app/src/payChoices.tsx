@@ -1,4 +1,4 @@
-// The ways to pay as Account's cards (owner, 19 Nov 2026: Unifesto's pay-method sheet "with orbit's ui"): UPI apps
+// The ways to pay as open rows under their headings (owner, 24 Dec 2026; Account's cards until then): UPI apps
 // (four, then Show more), your UPI IDs (iPhone), a card, a wallet, and Apple Pay on iPhones (coming); no netbanking. The
 // pick is the accent dot and stays on this phone (src/session.ts); lists and rules in src/pay.ts. Account › Payment
 // methods shows it to set the way you usually pay; at checkout, How to pay (src/app/pay.tsx) shows it and closes on a
@@ -196,7 +196,7 @@ export function PayChoices({ onPicked }: { onPicked?: () => void }) {
 
   return (
     <>
-      <Group title="UPI apps" indent={INDENT}>
+      <Group title="UPI apps" open indent={INDENT}>
         {apps.map((a) => (
           // One we don't list (Kotak811, slice…) keeps the UPI glyph and its name, which Pay with shows too.
           <PayRow key={a.id} id={a.id} glyph="upi" label={withUpi(a.name)} right={def({ kind: 'upiApp', id: a.id })} onPress={() => choose({ kind: 'upiApp', id: a.id, name: a.name })} />
@@ -209,7 +209,7 @@ export function PayChoices({ onPicked }: { onPicked?: () => void }) {
       {/* Paying to a typed UPI ID is iPhone-only: NPCI ended it on 28 Feb 2026 except in iOS apps and mobile web
           (Unifesto's CAN_TYPE_UPI_ID); Android pays through the UPI apps above. */}
       {Platform.OS === 'ios' && (
-        <Group title="UPI ID" indent={INDENT}>
+        <Group title="UPI ID" open indent={INDENT}>
           {upiIds.map((u) => (
             <PayRow
               key={u.vpa}
@@ -240,11 +240,11 @@ export function PayChoices({ onPicked }: { onPicked?: () => void }) {
         </Group>
       )}
 
-      <Group title="Card" indent={INDENT}>
+      <Group title="Card" open indent={INDENT}>
         <PayRow glyph="card" label="Credit or debit card" right={def({ kind: 'card' })} onPress={() => choose({ kind: 'card' })} />
       </Group>
 
-      <Group title="Wallets" indent={INDENT}>
+      <Group title="Wallets" open indent={INDENT}>
         {WALLETS.map((w) => (
           <PayRow key={w.code} id={w.code} glyph="wallet" label={w.name} right={def({ kind: 'wallet', code: w.code })} onPress={() => choose({ kind: 'wallet', code: w.code })} />
         ))}
@@ -254,7 +254,7 @@ export function PayChoices({ onPicked }: { onPicked?: () => void }) {
           other ways to pay show logos it must be this artwork, unaltered and no shorter than them. Listed as coming
           until checkout takes it. */}
       {Platform.OS === 'ios' && (
-        <Group title="Apple Pay">
+        <Group title="Apple Pay" open>
           <Row lead={<Image source={require('../assets/pay/applepay.png')} style={styles.applePay} resizeMode="contain" accessibilityIgnoresInvertColors />} label="Apple Pay" value="Coming soon" />
         </Group>
       )}

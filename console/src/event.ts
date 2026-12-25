@@ -4,11 +4,11 @@
 // editor.ts): the Console can't import the app. Times are the API's ISO instants, said in India time; money is paise.
 import {
   ANNOUNCEMENTS_A_DAY, type Announcement, type Audience, type DoorGuest, type DoorGuests, EditTicketType, type EventAnnouncements, type EventMoney, type EventRow, type EventStats, type FeePlan,
-  fromBox, type HostEventMoney, type HostMoney, indiaDay, NewTicketType, type RefundAsk, repeatLabel, type TeamEvent, type TicketType, toBox,
+  fromBox, type HostEventMoney, type HostMoney, indiaDay, NewTicketType, type RefundAsk, repeatLabel, type SalesMoment, type TeamEvent, type TicketType, toBox,
 } from "@orbit/contract";
 import { payoutOf } from "./events.ts";
 import type { EventRole } from "./nav.ts";
-import { clock, count, istDay, rupees, type WaitingRow, when } from "./home.ts";
+import { clearOf, clock, count, istDay, type Lit, rupees, type WaitingRow, when } from "./home.ts";
 import { planLabel } from "./money.ts";
 import { paiseFrom } from "./venue.ts";
 
@@ -83,30 +83,30 @@ export function tiles(
 
 // ---------- Overview: Sold a day ----------
 type Days = EventStats["days"];
+const dayKey = (t: number) => new Date(t + 19_800_000).toISOString().slice(0, 10);
 const shortDay = (day: string) => indiaDay(`${day}T12:00:00Z`); // "Fri 27 Nov"
 const BARS = 30;
 
-/** The last 30 days as bars in a 600 × 140 box, with the axis's first, middle and last words; null with no sales. */
+/** The last 30 days as bars in a 600 × 140 box, with the axis's first, middle and last words; null with no sales. Today's
+ * bar is `lit`; an ended event's days stop before today, so none is. */
 export function soldBars(days: Days, now: number) {
   if (!days.some((d) => d.tickets > 0)) return null;
   const shown = days.slice(-BARS);
   const hi = Math.max(...shown.map((d) => d.tickets));
   const slot = 600 / shown.length;
-  const w = Math.max(2, slot * 0.6);
-  const path = shown
-    .map((d, i) => {
-      const h = d.tickets ? Math.max((d.tickets / hi) * 128, 6) : 2;
-      return `M${(i * slot + (slot - w) / 2).toFixed(1)},${(140 - h).toFixed(1)}h${w.toFixed(1)}v${h.toFixed(1)}h-${w.toFixed(1)}Z`;
-    })
-    .join(" ");
-  const today = new Date(now + 19_800_000).toISOString().slice(0, 10);
-  const last = shown.at(-1)!.day;
+  const w = Math.min(40, Math.max(2, slot * 0.6)); // 40: a new event's few days stay bars, not blocks
+  const heights = shown.map((d) => (d.tickets ? Math.max((d.tickets / hi) * 128, 6) : 2));
+  const bars = heights.map((h, i) => `M${(i * slot + (slot - w) / 2).toFixed(1)},${(140 - h).toFixed(1)}h${w.toFixed(1)}v${h.toFixed(1)}h-${w.toFixed(1)}Z`);
+  const { day: last, tickets } = shown.at(-1)!;
+  const lit: Lit | null = last === dayKey(now) ? { d: bars.pop()!, tag: count(tickets), up: clearOf(heights) } : null;
   return {
-    path,
+    path: bars.join(" "),
+    lit,
+    at: 50 / shown.length, // the last bar's middle, in percent from the right
     first: shortDay(shown[0].day),
     mid: shown.length >= 3 ? shortDay(shown[Math.floor(shown.length / 2)].day) : "",
-    last: shown.length < 2 ? "" : last === today ? "Today" : shortDay(last),
-    label: barsLabel(days),
+    last: shown.length < 2 ? "" : lit ? "Today" : shortDay(last),
+    label: `${barsLabel(days)}${lit ? `, ${lit.tag} today` : ""}`,
   };
 }
 
@@ -114,6 +114,56 @@ export function soldBars(days: Days, now: number) {
 export function barsLabel(days: Days) {
   const top = days.reduce((a, b) => (b.tickets > a.tickets ? b : a), days[0]);
   return `Tickets sold each day since ${shortDay(days[0].day)}, ${count(sum(days, (d) => d.tickets))} in all, most on ${shortDay(top.day)}`;
+}
+
+// ---------- Overview: the running total and its moments (pattern 24) ----------
+const MARKS = 6; // the latest days with a moment; earlier ones go unmarked
+// The chart's width in px from which a label is drawn: a small phone, a phone, a narrow and a full desktop column. A label drawn at one is
+// drawn at every wider one.
+const WIDTHS = [240, 300, 500, 620] as const;
+export type Mark = { x: number; y: number; label: string; half: number; from: (typeof WIDTHS)[number] | null };
+const short = (name: string) => (name.length > 14 ? `${name.slice(0, 13).trimEnd()}…` : name);
+
+/** Every ticket sold since sales opened, day on day, as a line in a 600 × 160 box, marked where the host sent an update or
+ * a ticket type's sales ended. A day's moments are one mark; a label that would touch a later one is left off (`from`
+ * null), its words staying in `label`. null when the API sends no moments, on a first day, or with no sales. */
+export function soldTotal(days: Days, moments: readonly SalesMoment[] | undefined, now: number) {
+  if (!moments || days.length < 2 || !days.some((d) => d.tickets > 0)) return null;
+  const all = sum(days, (d) => d.tickets);
+  let n = 0;
+  const ys = days.map((d) => 152 - ((n += d.tickets) / all) * 140);
+  const at = (i: number) => i / (days.length - 1);
+  const path = "M" + ys.map((y, i) => `${(at(i) * 600).toFixed(1)},${y.toFixed(1)}`).join(" L");
+
+  const byDay = new Map<number, SalesMoment[]>();
+  for (const m of moments) {
+    const i = days.findIndex((d) => d.day === dayKey(Date.parse(m.at)));
+    if (i >= 0) byDay.set(i, [...(byDay.get(i) ?? []), m]);
+  }
+  const marked = [...byDay].sort(([a], [b]) => a - b).slice(-MARKS).map(([i, ms]) => {
+    const updates = ms.filter((m) => m.kind === "update").length;
+    const names = ms.flatMap((m) => (m.kind === "ended" ? [m.name] : []));
+    const sent = updates ? [updates === 1 ? "Update sent" : `${updates} updates sent`] : [];
+    const words = [...sent, ...names.map((x) => `${short(x)} ended`)];
+    const label = words.length > 1 ? `${words[0]} +${words.length - 1}` : words[0];
+    // Half its width, guessed a little wide (12 px DM Sans) with the gap to the next one in it.
+    return { i, label, half: label.length * 3.1 + 4, said: `${[...sent, ...names.map((x) => `${x} ended`)].join(" and ")} ${shortDay(days[i].day)}` };
+  });
+  const from = new Map<number, (typeof WIDTHS)[number]>();
+  for (const width of WIDTHS) {
+    const mid = (m: (typeof marked)[number]) => Math.min(width - m.half, Math.max(m.half, at(m.i) * width));
+    for (const m of [...marked].reverse())
+      if (!from.has(m.i) && marked.every((o) => o === m || !from.has(o.i) || Math.abs(mid(o) - mid(m)) >= o.half + m.half)) from.set(m.i, width);
+  }
+  const last = days.at(-1)!.day;
+  const end = last === dayKey(now) ? "Today" : shortDay(last);
+  return {
+    path,
+    marks: marked.map((m): Mark => ({ x: at(m.i) * 100, y: ys[m.i], label: m.label, half: m.half, from: from.get(m.i) ?? null })),
+    first: shortDay(days[0].day),
+    last: end,
+    label: `${count(all)} tickets sold in all from ${shortDay(days[0].day)} to ${end === "Today" ? "today" : end}.${marked.map((m) => ` ${m.said}.`).join("")}`,
+  };
 }
 
 // ---------- Overview: the aside ----------

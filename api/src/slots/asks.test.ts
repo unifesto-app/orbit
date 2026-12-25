@@ -124,6 +124,11 @@ test("ask, then publish waits for the venue's yes; accept blocks the pitches for
     assert.deepEqual(b.map((x) => [x.stationId, x.count, x.kind, x.startsAt.getTime(), x.endsAt.getTime()]), [[w.football, 2, "block", w.start, w.end]]);
     assert.equal((await w.hold(w.football)).status, 409);
     assert.equal((await w.hold(w.box)).status, 201); // not asked for
+    // The counter's day and week read the block as the event's, by its title; a player's hold isn't one.
+    const day = (await w.as(w.desk)("GET", `/venues/${w.V}/day?at=${iso(w.start)}`)).body;
+    assert.deepEqual(day.claims.map((x: any) => [x.kind, x.why, x.event]).sort(), [["block", "Run Club 2", true], ["booking", null, undefined]]);
+    const week = (await w.as(w.desk)("GET", `/venues/${w.V}/week?from=${new Date(w.start + 5.5 * HOUR).toISOString().slice(0, 10)}`)).body;
+    assert.deepEqual(week.days[0].claims, day.claims);
     assert.ok(t.notices.some((x) => x.kind === "venueAccepted" && "userId" in x.to && x.to.userId === w.runner.me.id));
     // A second yes changes nothing.
     const again = await w.answer(a.id, true);

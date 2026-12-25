@@ -80,6 +80,20 @@ export const taken = (e: unknown) => pgCode(e) === "23505";
 // A row another still points at, or one pointing at a row that's gone (a foreign key).
 export const unlinked = (e: unknown) => pgCode(e) === "23503";
 
+// API28: a money write with the client's key (one per open form). A repeat (the same person, the same key) answers the
+// first as it is now and does nothing again; the key on other details is keyUsed. Two presses at the same moment can
+// both miss the other's row: the second's insert hits the key's unique index (taken), and running it once more finds
+// the first.
+export const KEY_USED: [409, string, string] = [409, "keyUsed", "This was already sent with other details. Close it and start again."];
+export async function keyed<T>(key: string | undefined, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (key && taken(e)) return run();
+    throw e;
+  }
+}
+
 // The visitor's address as Caddy sets it: Caddy trusts Cf-Connecting-Ip only from Cloudflare's ranges and always
 // overwrites X-Forwarded-For with the result (deploy/Caddyfile, api block). Cf-Connecting-Ip itself is passed
 // through untouched, so a request that skips Cloudflare could forge it; it's never read here.

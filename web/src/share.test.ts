@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import type { PublicEvent, PublicHost } from "@orbit/contract";
+import { allCities, type EventCard, type PublicEvent, type PublicHost, type PublicPerson } from "@orbit/contract";
 import sharp from "sharp";
-import { drawEvent, drawHost } from "./app/share/draw.ts";
-import { BG, cacheControl, column, cutName, mediaKey, DRAWABLE, drawable, eventShare, fitName, font, hostLayout, hostShare, INVERTER, monogram, nameBudget, nameSize, pictureWidth, titleFont, titleLines, titleSize, venueLines } from "./app/share/rules.ts";
+import { readParams } from "./app/(home)/explore/params.ts";
+import { drawEvent, drawExplore, drawHost, drawPerson, fitShaped, shaped } from "./app/share/draw.ts";
+import { BG, cacheControl, column, cutName, mediaKey, DRAWABLE, drawable, eventShare, exploreAt, exploreShare, fitName, fitPerson, fitsIn, font, hostLayout, hostShare, INVERTER, monogram, nameBudget, nameSize, personShare, personSize, pictureWidth, scriptOf, SLOT, titleFont, titleLines, titleSize, venueLines, wrap } from "./app/share/rules.ts";
 
 // An event's link-preview image (plan NB25 WZ2): what it says, and that it draws without calling out.
 // SHARE_OUT=<dir> writes each drawn image there, to set beside the W-Z boards.
@@ -96,9 +97,13 @@ test("lines from people: only what the fonts draw", () => {
   assert.equal(drawable("Café Fiesta: noite de fado à beira-mar"), "Café Fiesta: noite de fado à beira-mar");
   assert.equal(drawable("Café"), "Café"); // composed
   assert.equal(drawable("Żubrówka – “Łódź” night…"), "Żubrówka – “Łódź” night…");
-  assert.equal(drawable("హైదరాబాద్ కామెడీ నైట్"), null);
-  assert.equal(drawable("Comedy night హైదరాబాద్"), null);
-  assert.equal(drawable("कॉमेडी नाइट"), null);
+  assert.equal(drawable("హైదరాబాద్ కామెడీ నైట్ 🎭"), "హైదరాబాద్ కామెడీ నైట్");
+  assert.equal(drawable("Café night, 2026: హైదరాబాద్"), "Café night, 2026: హైదరాబాద్");
+  assert.equal(drawable("कॉमेडी नाइट"), "कॉमेडी नाइट");
+  assert.equal(drawable("क्\u200Dष \u200D<b>&"), "क्\u200Dष <b>&"); // a joiner only inside a cluster
+  assert.equal(drawable("हिंदी తెలుగు"), null); // no one font has both
+  assert.equal(drawable("కామెడీ Пицца"), null);
+  assert.equal(drawable("தமிழ்"), null);
   assert.equal(drawable("Пицца"), null);
   assert.equal(drawable("🎭🎉"), null);
   assert.equal(drawable("Improv🎭night"), "Improv night");
@@ -107,8 +112,8 @@ test("lines from people: only what the fonts draw", () => {
   assert.equal(drawable("a\u200Bb\u2060c\uFEFF"), "abc");
   assert.equal(drawable("Tickets €5"), null);
   assert.equal(drawable("Jam © 2026 ®"), "Jam © 2026 ®");
-  assert.equal(eventShare(ev({ title: "కామెడీ" })).words.title, null);
-  assert.equal(eventShare(ev({ place: { venue: "ది అటిక్", city: "Hyderabad" } })).words.where, null);
+  assert.equal(eventShare(ev({ title: "கலை" })).words.title, null);
+  assert.equal(eventShare(ev({ place: { venue: "ది అటిక్", city: "Hyderabad" } })).words.where, "ది అటిక్, Hyderabad");
 });
 
 // The host's image (plan NB25 WZ4).
@@ -146,7 +151,8 @@ test("a long name is cut at a word, and the tick still follows it", () => {
   assert.equal(cutName(LONG_HOST, 58), "The Hyderabad Collective of Independent Musicians, Poets…");
   assert.equal(cutName("x".repeat(70), 58), `${"x".repeat(58)}…`);
   assert.equal(hostShare(hs({ name: "The Attic Collective" })).words.name, "The Attic Collective");
-  assert.equal(hostShare(hs({ name: "హైదరాబాద్ కామెడీ" })).words.name, null);
+  assert.equal(hostShare(hs({ name: "தமிழ் சங்கம்" })).words.name, null);
+  assert.deepEqual([hostShare(hs({ name: "హైదరాబాద్ (కామెడీ)" })).words.name, monogram("హైదరాబాద్ (కామెడీ)")], ["హైదరాబాద్ (కామెడీ)", "హక"]);
   assert.equal(hostShare(hs({ city: "Hyderabad", kind: "jam-circle" })).words.kind, "Jam circle · Hyderabad");
 });
 
@@ -196,6 +202,120 @@ test("the host's version changes with the tick, the banner or the logo, never wi
   assert.equal(hostShare(hs({})).alt, "The Attic Collective");
 });
 
+// A performer's image (plan NB25 WZ5).
+const ps = (o: Partial<Record<keyof PublicPerson, unknown>>) =>
+  ({ id: "0b6f1c2e-6a4d-4c43-9a51-2f0d3c9e8a11", name: "Kabir Sen", headline: "Improviser and stand-up comic", bio: null, links: [], ...o }) as PublicPerson;
+// The boards' longest, and the contract's (people.ts: a name of 80, a headline of 120).
+const LONG_PERSON = ps({
+  name: "Venkata Lakshmi Narasimha Subrahmanya Sastry Bhamidipati Ramachandra",
+  headline: "Carnatic violinist, composer and teacher, playing temple festivals, sabhas and the odd rock gig across South India",
+});
+const NAME_80 = "Venkata Lakshmi Narasimha Subrahmanya Sastry Bhamidipati Ramachandra Murthy Raoo";
+const LINE_120 = "Carnatic violinist, composer and teacher, playing temple festivals, sabhas and the odd rock gig across South India, live";
+
+test("a performer's name: its size steps, and 2 lines at the longest", async () => {
+  assert.deepEqual([30, 31, 60, 61].map((n) => personSize("x".repeat(n))), [72, 56, 56, 44]);
+  assert.deepEqual(await fitPerson("Kabir Sen"), { lines: ["Kabir Sen"], size: 72 });
+  assert.equal(NAME_80.length, 80);
+  for (const name of [NAME_80, LONG_PERSON.name, "x".repeat(80), "W".repeat(30), "Lakshmi Narasimha Subrahmanyam", "Łódź ".repeat(16).trim()]) {
+    const { lines, size } = await fitPerson(name);
+    assert.ok(lines.length <= 2 && lines.every(fitsIn(522, size, titleFont(name))), `${size} ${lines.join(" / ")}`);
+    if (size > 44) assert.equal(lines.join(" "), name); // smaller before cut
+    else if (lines.join("") !== name) assert.ok(lines[1]!.endsWith("…")); // 30 Ws: broken, not cut
+  }
+});
+
+test("a performer's headline: 3 lines, or left out", async () => {
+  assert.equal(LINE_120.length, 120);
+  const fits = fitsIn(522, 26, "DM Sans");
+  for (const line of [LINE_120, "W".repeat(120), `Singer ${"w".repeat(113)}`]) {
+    const { lines } = await wrap(line, 3, fits);
+    assert.ok(lines.length <= 3 && lines.every(fits), lines.join(" / "));
+  }
+  assert.deepEqual(await wrap("one two three four", 2, (l) => l.length <= 8), { lines: ["one two", "three…"], whole: false });
+  assert.deepEqual(await wrap("abcdefghij", 3, (l) => l.length <= 4), { lines: ["abcd", "efgh", "ij"], whole: false });
+  for (const headline of [null, undefined, "", "🎭", "Пицца"]) assert.equal(personShare(ps({ headline })).words.line, null);
+});
+
+test("a performer's path, initials and version", () => {
+  const base = personShare(ps({}));
+  assert.match(base.path, /^\/share\/person\/0b6f1c2e-6a4d-4c43-9a51-2f0d3c9e8a11\/[0-9a-f]{10}\.jpg$/);
+  assert.deepEqual([base.words.initials, base.alt], ["KS", "Kabir Sen"]);
+  for (const o of [{ name: "Kabir S" }, { headline: "Comic" }]) assert.notEqual(personShare(ps(o)).path, base.path);
+  assert.equal(personShare(ps({ bio: "New.", links: [{ label: "x", url: "https://x.com" }] })).path, base.path);
+  assert.equal(personShare(ps({ name: "Пицца" })).words.name, null);
+});
+
+// Explore's image (plan NB25 WZ6).
+const card = (n: number, o: Partial<EventCard> = {}) => ({ wide: `w${n}.webp`, poster: null, tone: null, ...o });
+const three = [card(1), card(2), card(3)];
+
+test("Explore: the address is the kind's and city's, whatever the words, day or Free", () => {
+  const at = (raw: Record<string, string>) => exploreShare(readParams(raw), three)?.path.replace(/[0-9a-f]{10}\.jpg$/, "v");
+  assert.equal(at({ category: "comedy" }), "/share/explore/comedy/all/v");
+  assert.equal(at({ in: "navi mumbai" }), "/share/explore/all/navi-mumbai/v");
+  assert.equal(at({ category: "comedy", in: "Hyderabad" }), "/share/explore/comedy/hyderabad/v");
+  const base = exploreShare(readParams({ category: "comedy", in: "Hyderabad" }), three);
+  assert.deepEqual(exploreShare(readParams({ category: "comedy", in: "Hyderabad", q: "improv", when: "weekend", free: "1" }), three), base);
+  assert.equal(base!.title, "Comedy in Hyderabad");
+  assert.equal(exploreShare({}, three), null);
+  assert.equal(exploreShare({ q: "improv", free: true }, three), null);
+});
+
+test("Explore: the address in, back to the view; anything else is none", () => {
+  for (const c of allCities) assert.deepEqual(exploreAt("all", exploreShare({ in: c.name }, three)!.path.split("/")[4]!), { in: c.name });
+  assert.deepEqual(exploreAt("comedy", "all"), { category: "comedy" });
+  assert.deepEqual(exploreAt("run-clubs", "pune"), { category: "run-clubs", in: "Pune" });
+  for (const [k, c] of [["all", "all"], ["nope", "pune"], ["comedy", "nope"], ["comedy", "Pune"], ["comedy", "../pune"], ["comedy", ""], ["", "pune"], ["constructor", "all"]])
+    assert.equal(exploreAt(k!, c!), null, `${k}/${c}`);
+});
+
+test("Explore: the first three with a picture, a poster on its tone, and the version changes with them", () => {
+  const urls = (events: Parameters<typeof exploreShare>[1]) => exploreShare({ category: "comedy" }, events)?.pictures.map((p) => p.url);
+  const bare = card(0, { wide: null });
+  assert.equal(urls([]), undefined);
+  assert.equal(urls([bare, bare]), undefined);
+  assert.deepEqual(urls([bare, card(1)]), ["w1.webp"]);
+  assert.deepEqual(urls([card(1), bare, card(2)]), ["w1.webp", "w2.webp"]);
+  assert.deepEqual(urls(three), ["w1.webp", "w2.webp", "w3.webp"]);
+  assert.deepEqual(urls([card(1), bare, card(2), card(3), card(4)]), ["w1.webp", "w2.webp", "w3.webp"]);
+  const poster = (tone: string | null) => exploreShare({ in: "Pune" }, [card(1, { wide: null, poster: "p.webp", tone })])!.pictures;
+  assert.deepEqual(poster("#8E7ECF"), [{ url: "p.webp", tone: "#8E7ECF" }]);
+  assert.deepEqual([poster(null)[0]!.tone, poster("red;x")[0]!.tone], ["#2A2342", "#2A2342"]);
+  const v = (events: Parameters<typeof exploreShare>[1]) => exploreShare({ category: "comedy" }, events)!.path;
+  assert.equal(v([...three, card(4)]), v(three));
+  for (const other of [[card(1), card(2), card(4)], [card(2), card(1), card(3)], [card(1), card(2)]]) assert.notEqual(v(other), v(three));
+  assert.equal(3 * SLOT.width + 2 * SLOT.gap, 1088);
+});
+
+// Hindi and Telugu (plan NB25 WZ7).
+const TE_120 = "స్వాతంత్ర్య దినోత్సవ సాంస్కృతిక కార్యక్రమాలు మరియు శాస్త్రీయ సంగీత నృత్య ప్రదర్శనలు హైదరాబాద్ రవీంద్ర భారతి వేదికపై నేడు";
+const HI = "विद्यार्थियों की प्रस्तुति: हिन्दी हास्य कवि सम्मेलन और शास्त्रीय संगीत संध्या";
+
+test("which script a line is in", () => {
+  assert.deepEqual(["Improv night ₹299", "కామెడీ", "Comedy కామెడీ 2026", "हास्य Night", "தமிழ்", ""].map(scriptOf), [null, "Telugu", "Telugu", "Devanagari", null, null]);
+});
+
+test("a long Telugu or Hindi title: 3 lines that fit, cut between clusters", async () => {
+  assert.ok(TE_120.length <= 120, `${TE_120.length}`);
+  for (const [text, script] of [[TE_120, "Telugu"], [HI, "Devanagari"], ["శ్రీ".repeat(24), "Telugu"]] as const) {
+    const { lines, size } = await fitShaped(text, script, [36], 3, 349);
+    assert.ok(lines.length <= 3, lines.join(" / "));
+    for (const l of lines) assert.ok((await shaped(l, script, size, "#DFDAD7")).width <= 349, l);
+    // What's kept is whole clusters of the text, in order.
+    const clusters = (s: string) => [...new Intl.Segmenter().segment(s.replaceAll(" ", ""))].map((x) => x.segment);
+    const kept = clusters(lines.join("").replace("…", ""));
+    assert.deepEqual(kept, clusters(text).slice(0, kept.length));
+  }
+  assert.match((await fitShaped(TE_120, "Telugu", [36], 3, 349)).lines[2]!, /…$/);
+});
+
+test("markup in people's words is drawn as typed", async () => {
+  const width = async (s: string) => (await shaped(s, "Telugu", 36, "#DFDAD7")).width;
+  assert.ok((await width("<b>కామెడీ</b> & <")) > (await width("కామెడీ")) + 100);
+  assert.ok((await width("&lt;కా")) > (await width("<కా")) + 20);
+});
+
 // Every character drawable() keeps, in runs short enough to stay on the image.
 test("the character lists match the fonts", () => {
   const [inverter, dm] = [font("Inverter-Bold.otf"), font("DMSans-Medium.ttf")];
@@ -240,6 +360,11 @@ test("draws every board sample as a JPEG, without calling out", async () => {
       ["emoji", ev({ title: "Improv night 🎭🎉", wide: "w.webp" }), wide],
       ["dollar", ev({ title: "Tickets $5 at Łódź", wide: "w.webp" }), wide],
       ["telugu", ev({ title: "హైదరాబాద్ కామెడీ నైట్", place: null, tiers: [] }), null],
+      ["telugu-long", ev({ title: TE_120, place: { venue: "రవీంద్ర భారతి, సైఫాబాద్, లక్డీకాపూల్ మెట్రో స్టేషన్ దగ్గర", city: "Hyderabad" }, wide: "w.webp" }), wide],
+      ["telugu-tall", ev({ title: "స్త్రీ శక్తి సంగీతోత్సవం", poster: "p.webp" }), tall],
+      ["hindi", ev({ title: "हिन्दी हास्य कवि सम्मेलन", place: { venue: "रवीन्द्र भारती", city: "Hyderabad" }, wide: "w.webp" }), wide],
+      ["hindi-long", ev({ title: HI, poster: "p.webp" }), tall],
+      ["markup", ev({ title: "<b>కామెడీ</b> & Café <i>", wide: "w.webp" }), wide],
       ...runs.map((r, i): [string, PublicEvent, null] => [`every-${i}`, ev({ title: r, place: { venue: r, city: "x" } }), null]),
     ];
     const out = process.env.SHARE_OUT;
@@ -270,6 +395,9 @@ test("draws every board sample as a JPEG, without calling out", async () => {
       ["host-mid-word", hs({ name: "The Entrepreneurshipandsustainabilityinnovationcellofhyderabadsecunderabad", banner: "b.webp" }), null, wide, true],
       ["host-micro", hs({ name: "µTech ƒorum" }), null, null, true],
       ["host-no-letters", hs({ name: "µ ƒ", banner: "b.webp" }), null, wide, true],
+      ["host-telugu", hs({ name: "హైదరాబాద్ కామెడీ సంఘం", banner: "b.webp" }), null, wide, true],
+      ["host-telugu-long", hs({ name: TE_120.slice(0, 100).trim() }), null, null, true],
+      ["host-hindi", hs({ name: "हिन्दी साहित्य समिति", logo: "l.webp", banner: "b.webp" }), logo, wide, true],
       ["host-clear-logo", hs({ logo: "l.webp" }), clear, null, true],
     ];
     for (const [name, host, l, b, whole] of hosts) {
@@ -285,6 +413,39 @@ test("draws every board sample as a JPEG, without calling out", async () => {
         assert.ok([...data].every((v, i) => Math.abs(v - want[i]!) <= 4), `${[...data]} isn't ${BG}`);
       }
     }
+    const people: [string, PublicPerson][] = [
+      ["person", ps({})],
+      ["person-long", LONG_PERSON],
+      ["person-80", ps({ name: NAME_80, headline: LINE_120 })],
+      ["person-no-line", ps({ headline: null })],
+      ["person-unbroken", ps({ name: "W".repeat(80), headline: "w".repeat(120) })],
+      ["person-telugu", ps({ name: "శ్రీ రవి శంకర్", headline: "హాస్య నటుడు మరియు రచయిత" })],
+      ["person-hindi", ps({ name: "वेङ्कट लक्ष्मी नरसिंह सुब्रह्मण्य शास्त्री भमिडिपाटि", headline: HI })],
+      ["person-mixed", ps({ headline: "Stand-up, తెలుగు and English" })],
+      ["person-56", ps({ name: "Lakshmi Narasimha Subrahmanyam" })],
+    ];
+    for (const [name, p] of people) {
+      const jpg = await drawPerson(personShare(p));
+      const m = await sharp(jpg).metadata();
+      assert.deepEqual([m.format, m.width, m.height], ["jpeg", 1200, 630], name);
+      if (out) writeFileSync(path.join(out, `${name}.jpg`), jpg);
+    }
+    const comedy = exploreShare({ category: "comedy", in: "Hyderabad" }, [card(1), card(2, { wide: null, poster: "p.webp", tone: "#F5EEE0" }), card(3)])!;
+    const pune = exploreShare({ in: "Pune" }, [card(1), card(2)])!;
+    const longest = exploreShare({ category: "hackathons", in: "Chhatrapati Sambhajinagar" }, [card(1)])!;
+    const bad = Buffer.from("not a picture");
+    for (const [name, share, pictures, whole] of [
+      ["explore", comedy, [wide, tall, wide], true],
+      ["explore-two", pune, [wide, wide], true],
+      ["explore-long", longest, [wide], true],
+      ["explore-bad", comedy, [bad, tall, null], false],
+    ] as const) {
+      const d = (await drawExplore(share, [...pictures]))!;
+      const m = await sharp(d.jpeg).metadata();
+      assert.deepEqual([m.format, m.width, m.height, d.whole], ["jpeg", 1200, 630, whole], name);
+      if (out) writeFileSync(path.join(out, `${name}.jpg`), d.jpeg);
+    }
+    assert.equal(await drawExplore(pune, [bad, null]), null);
     assert.deepEqual(calls, []);
     await assert.rejects(drawEvent(eventShare(ev({ wide: "w.webp" })), Buffer.from("not a picture")));
   } finally {

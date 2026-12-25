@@ -167,6 +167,9 @@ export default function Security() {
           />
         ))}
       </Group>
+      <View style={styles.add}>
+        <Pill label="Sign in a browser" size="small" onPress={() => router.push('/account/browser')} />
+      </View>
       {sec.devices.length > 1 && (
         <View style={styles.add}>
           <Pill

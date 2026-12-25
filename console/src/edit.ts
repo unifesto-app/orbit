@@ -217,9 +217,9 @@ export function editKeys(changes: unknown): Record<string, unknown> | null {
 
 // EVENT17: the API's changeOf (api/src/events/rules.ts), over what the Console has: the event as read and the body Save
 // sends. Holders are `told` when the start, end or place text changes; a start moved more than 2 hours, or another place,
-// gives them 7 days to take a full refund. Another place: one added or removed, another area or city, another venue name
-// without the same placeId, or two placeIds and two addresses. Case and spaces aside. Small moves add up: the 2 hours
-// count from movedFrom, the start before them, as well as from the start now.
+// lets them take a full refund until it starts, for up to 7 days. Another place: one added or removed, another area or
+// city, another venue name without the same placeId, or two placeIds and two addresses. Case and spaces aside. Small
+// moves add up: the 2 hours count from movedFrom, the start before them, as well as from the start now.
 const MOVE = 2 * 3600_000;
 const norm = (s: string | null | undefined) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 type Spot = { venue: string; address: string; area: string; city: string; placeId?: string | null };
@@ -271,7 +271,7 @@ export function moveStep(e: Pick<TeamEvent, "status" | "startsAt" | "endsAt" | "
   const c = changeOf(e, body);
   if (!c.told || sold === 0) return null;
   const head = sold === null ? "Ticket holders are told" : `${soldWord(sold)}. Holders are told`;
-  return c.refund ? `${head}, and can take a full refund for 7 days; Orbit’s fee on those refunds comes from your earnings.` : `${head}.`;
+  return c.refund ? `${head}, and can take a full refund until it starts, for up to 7 days; Orbit’s fee on those refunds comes from your earnings.` : `${head}.`;
 }
 /** The same step for a save of the rest (WEB26): the API weighs each date against its own start before this run of small
  * moves (movedFrom) and its own place, which the Console doesn't have for the later dates, so a move that's told-only here
@@ -280,8 +280,8 @@ export function restMoveStep(e: Pick<TeamEvent, "status" | "startsAt" | "endsAt"
   const c = changeOf(e, body);
   if (!c.told) return null;
   return c.refund
-    ? "Ticket holders on each date are told, and can take a full refund for 7 days; Orbit’s fee on those refunds comes from your earnings."
-    : "Ticket holders on each date are told. Where a date ends up more than 2 hours from where it was, or at another place, they can take a full refund for 7 days; Orbit’s fee on those refunds comes from your earnings.";
+    ? "Ticket holders on each date are told, and can take a full refund until it starts, for up to 7 days; Orbit’s fee on those refunds comes from your earnings."
+    : "Ticket holders on each date are told. Where a date ends up more than 2 hours from where it was, or at another place, they can take a full refund until it starts, for up to 7 days; Orbit’s fee on those refunds comes from your earnings.";
 }
 
 // ---------- The checklist (the API's `missing`, never worked out here) ----------
@@ -603,8 +603,8 @@ export function restRows(p: RestPreview) {
     go: `Cancel ${datesWord(p.dates.length)}`,
   };
 }
-/** What cancel-rest sends: exactly the two totals the confirm shows. */
-export const restSaw = (p: RestPreview) => ({ backPaise: p.backPaise, chargePaise: p.chargePaise });
+/** What cancel-rest sends: exactly the two totals and the dates the confirm shows (API27, API30). */
+export const restSaw = (p: RestPreview) => ({ backPaise: p.backPaise, chargePaise: p.chargePaise, dateIds: p.dates.map((d) => d.id) });
 /** The cancelled state's figures: the confirm's, with the dates the API says it cancelled (`dates`, else those listed). */
 export const restBefore = (p: RestPreview, dates?: number): Before => ({
   sold: p.tickets, tickets: p.tickets, backPaise: p.backPaise, dates: dates ?? p.dates.length, listed: p.dates.length,

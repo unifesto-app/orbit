@@ -6,13 +6,15 @@ import { unstable_rethrow, useRouter } from "next/navigation";
 import { type KeyboardEvent, useEffect, useId, useRef, useState, useTransition } from "react";
 import { clock, rupees } from "../../../home";
 import {
-  type Bar, barLabel, bars, type CellKind, find, freeNow, nextUp, noShow, nudge, openLine, spanWords, stateNow, stateOf, stepStart, tillClosing, units, what,
+  type Bar, barLabel, bars, booked, type CellKind, dayWords, find, freeNow, hoursLine, nextUp, noShow, nudge, openLine, spanWords, stateNow, stateOf, stepStart, tillClosing, units, what,
 } from "../../../venue";
+import { dayKey } from "../../../week";
 import ui from "../../ui.module.css";
 import { addWalkIn, block, checkIn, freeOne, release, type Said, walkInPrice } from "./counter-actions";
 import { Figs } from "./figs";
 import home from "./home.module.css";
 import styles from "./today.module.css";
+import { Views } from "./views";
 
 const FAILED = "Couldn't do that. Try again.";
 const KEYS: [CellKind, string][] = [
@@ -24,7 +26,7 @@ const KEYS: [CellKind, string][] = [
 const iso = (ms: number) => new Date(ms).toISOString();
 
 // The action, its refusal as the API's line, and nothing thrown past a redirect.
-async function tryIt<T extends Said>(act: () => Promise<T>): Promise<T | { ok: false; message: string }> {
+export async function tryIt<T extends Said>(act: () => Promise<T>): Promise<T | { ok: false; message: string }> {
   try {
     return await act();
   } catch (x) {
@@ -33,17 +35,25 @@ async function tryIt<T extends Said>(act: () => Promise<T>): Promise<T | { ok: f
   }
 }
 
-// The counter (VenueToday.dc.html): the header with As of and Refresh, the nudge, the day's bars a kind with its walk-ins
-// and Block, and Next up (or the search's bookings). No polling: Refresh, a re-read on coming back to the tab, and the
-// re-read after each write (the actions revalidate the page). Desk's is the same page.
-export function Counter({ host, admin, day, now }: { host: string; admin: boolean; day: VenueDay; now: number }) {
+// A fresh read: Refresh, and coming back to the tab. No polling.
+export function useFresh(): [boolean, () => void] {
   const router = useRouter();
-  const [refreshing, startRefresh] = useTransition();
+  const [refreshing, start] = useTransition();
   useEffect(() => {
-    const back = () => document.visibilityState === "visible" && startRefresh(() => router.refresh());
+    const back = () => document.visibilityState === "visible" && start(() => router.refresh());
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [router]);
+  return [refreshing, () => start(() => router.refresh())];
+}
+
+// The counter (VenueToday.dc.html): the header with As of and Refresh, the nudge, the day's bars a kind with its walk-ins
+// and Block, and Next up (or the search's bookings). No polling: Refresh, a re-read on coming back to the tab, and the
+// re-read after each write (the actions revalidate the page). Desk's is the same page.
+// A day from Week (WEB47; `today` false, even for today's) is the same page under its date: its bars and every booking, with
+// nothing to add now.
+export function Counter({ host, admin, day, now, today }: { host: string; admin: boolean; day: VenueDay; now: number; today: boolean }) {
+  const [refreshing, refresh] = useFresh();
 
   const [text, setText] = useState("");
   const [waited, setWaited] = useState<ReadonlySet<string>>(new Set());
@@ -73,10 +83,10 @@ export function Counter({ host, admin, day, now }: { host: string; admin: boolea
   const lateStation = late && live.get(late.stationId)!;
   const words = late && lateStation ? nudge(late, lateStation, now) : null;
   const searching = text.trim() !== "";
-  const rows = searching ? find(claims, text, now) : nextUp(claims, now);
+  const rows = searching ? find(claims, text, now) : today ? nextUp(claims, now) : booked(claims, now);
   const empty = searching
-    ? "No booking by that name today."
-    : day.claims.length === 0
+    ? `No booking by that name${today ? " today" : ""}.`
+    : !today || day.claims.length === 0
       ? "Nothing booked yet"
       : state === "after"
         ? "That's the day done."
@@ -85,11 +95,12 @@ export function Counter({ host, admin, day, now }: { host: string; admin: boolea
   return (
     <>
       <header className={styles.header}>
-        <h1 className={ui.h1}>Today</h1>
+        <h1 className={ui.h1}>{today ? "Today" : dayWords(day.opening.day)}</h1>
+        <Views host={host} view="day" day={today ? undefined : dayKey(day.opening.day)} />
         <span className={styles.line}>
-          <Figs text={`${openLine(day.opening, now)} · As of ${clock(iso(now))}`} />
+          <Figs text={`${today ? openLine(day.opening, now) : hoursLine(day.opening)} · As of ${clock(iso(now))}`} />
         </span>
-        <button type="button" className={`${home.btn} ${styles.go}`} disabled={refreshing} onClick={() => startRefresh(() => router.refresh())}>
+        <button type="button" className={`${home.btn} ${styles.go}`} disabled={refreshing} onClick={refresh}>
           Refresh
         </button>
         <label className={styles.search}>
@@ -114,16 +125,7 @@ export function Counter({ host, admin, day, now }: { host: string; admin: boolea
       )}
 
       {live.size === 0 ? (
-        <section className={styles.none}>
-          <p>Nothing to rent out yet.</p>
-          {admin ? (
-            <Link href={`/${host}/venue`} className={`${home.glass} ${styles.go} ${styles.start}`}>
-              Add a kind
-            </Link>
-          ) : (
-            <p className={home.dim}>An Admin adds what you rent out in Venue.</p>
-          )}
-        </section>
+        <NoKinds host={host} admin={admin} />
       ) : (
         <div className={styles.cols}>
           <section className={styles.day} aria-labelledby={`${id}-day`}>
@@ -141,16 +143,16 @@ export function Counter({ host, admin, day, now }: { host: string; admin: boolea
               </div>
             </div>
             {bars(day, now).map((b) => (
-              <Kind key={b.station.id} host={host} b={b} open={open} closes={day.opening.closes} now={now} />
+              <Kind key={b.station.id} host={host} b={b} open={open} today={today} closes={day.opening.closes} now={now} />
             ))}
           </section>
 
           <section className={styles.next} aria-labelledby={`${id}-next`}>
             <div className={`${home.headRow} ${home.listHead}`}>
               <h2 id={`${id}-next`} tabIndex={-1} className={home.h2}>
-                Next up
+                {today ? "Next up" : "Bookings"}
               </h2>
-              <span className={home.small}>{searching ? "Today" : "Next two hours"}</span>
+              {today && <span className={home.small}>{searching ? "Today" : "Next two hours"}</span>}
             </div>
             {rows.length === 0 && <p className={home.dim}>{empty}</p>}
             {rows.map((c) => (
@@ -169,6 +171,21 @@ export function Counter({ host, admin, day, now }: { host: string; admin: boolea
         </div>
       )}
     </>
+  );
+}
+
+export function NoKinds({ host, admin }: { host: string; admin: boolean }) {
+  return (
+    <section className={styles.none}>
+      <p>Nothing to rent out yet.</p>
+      {admin ? (
+        <Link href={`/${host}/venue`} className={`${home.glass} ${styles.go} ${styles.start}`}>
+          Add a kind
+        </Link>
+      ) : (
+        <p className={home.dim}>An Admin adds what you rent out in Venue.</p>
+      )}
+    </section>
   );
 }
 
@@ -238,8 +255,8 @@ function Booking({
   );
 }
 
-// A kind's card: its name and free now, Walk-ins now with − and +, Block, the bar, and the open + or Block row.
-function Kind({ host, b, open, closes, now }: { host: string; b: Bar; open: boolean; closes: string; now: number }) {
+// A kind's card: its name and free now, Walk-ins now with − and +, Block (today's only), the bar, and the open + or Block row.
+function Kind({ host, b, open, today, closes, now }: { host: string; b: Bar; open: boolean; today: boolean; closes: string; now: number }) {
   const s = b.station;
   const [form, setForm] = useState<"walkin" | "block" | null>(null);
   const [said, setSaid] = useState<string | null>(null);
@@ -273,27 +290,31 @@ function Kind({ host, b, open, closes, now }: { host: string; b: Bar; open: bool
             <Figs text={freeNow(s, b.now)} />
           </span>
         </span>
-        <span className={home.small}>Walk-ins now</span>
-        <span className={styles.stepper}>
-          <button type="button" aria-label={`Free a ${s.unit} early`} className={`${home.btn} ${styles.round}`} disabled={!open || walkins === 0 || busy} onClick={less}>
-            −
-          </button>
-          <span className={`num ${styles.n}`}>{walkins}</span>
-          <button
-            ref={plus}
-            type="button"
-            aria-label={`Add a walk-in on ${s.name}`}
-            aria-expanded={shown === "walkin"}
-            className={`${home.btn} ${home.glass} ${styles.round}`}
-            disabled={!open}
-            onClick={() => toggle("walkin")}
-          >
-            +
-          </button>
-        </span>
-        <button ref={blockRef} type="button" aria-expanded={shown === "block"} className={`${home.btn} ${styles.go}`} disabled={!open} onClick={() => toggle("block")}>
-          Block
-        </button>
+        {today && (
+          <>
+            <span className={home.small}>Walk-ins now</span>
+            <span className={styles.stepper}>
+              <button type="button" aria-label={`Free a ${s.unit} early`} className={`${home.btn} ${styles.round}`} disabled={!open || walkins === 0 || busy} onClick={less}>
+                −
+              </button>
+              <span className={`num ${styles.n}`}>{walkins}</span>
+              <button
+                ref={plus}
+                type="button"
+                aria-label={`Add a walk-in on ${s.name}`}
+                aria-expanded={shown === "walkin"}
+                className={`${home.btn} ${home.glass} ${styles.round}`}
+                disabled={!open}
+                onClick={() => toggle("walkin")}
+              >
+                +
+              </button>
+            </span>
+            <button ref={blockRef} type="button" aria-expanded={shown === "block"} className={`${home.btn} ${styles.go}`} disabled={!open} onClick={() => toggle("block")}>
+              Block
+            </button>
+          </>
+        )}
       </div>
       {said && (
         <p role="alert" className={home.warn}>
@@ -421,7 +442,7 @@ function CounterForm({
           </div>
           <div className={styles.fieldRow}>
             <span className={styles.label}>They pay</span>
-            <span>{price ? <Figs text={`${rupees(price.pricePaise)} in cash`} /> : "…"}</span>
+            <span>{price ? <Figs text={`${rupees(price.pricePaise)} in cash`} show /> : "…"}</span>
           </div>
         </>
       ) : (

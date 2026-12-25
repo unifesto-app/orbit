@@ -10,7 +10,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, failedWebhooks, hosts, payments, payoutAccounts, payouts, refunds, stationClaims, stations, ticketTypes, users } from "../db/schema.ts";
-import { fail, invalid, isUuid, listPage, PAGE_SIZE, parse, signedIn, taken, type Tx } from "../http.ts";
+import { fail, invalid, isUuid, KEY_USED, keyed, listPage, PAGE_SIZE, parse, signedIn, taken, type Tx } from "../http.ts";
 import { adminsOf, changeable, holdersOf, onHost, ownHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
 import { holds } from "../roles/rules.ts";
 import { lockHold } from "../slots/hold.ts";
@@ -233,27 +233,70 @@ export const askable = (pots: Pot[]) => pots.reduce((s, p) => s + Math.max(0, p.
 // could be asked for, each pot from 0: events 3 days past the end (WAIT), asked for or not, slot money's ready part,
 // and `also` (the event staff are paying early). Owing nets against later earnings by staying there: no ask takes the
 // cover below what's owed (askPayout), so the money held back stays available, never paid out, and keeps covering it.
-type Book = { owedPaise: number; coverPaise: number };
+// `owed`: each charged event's part of owedPaise, by id (holdOf).
+type Book = { owedPaise: number; coverPaise: number; owed: Record<string, number> };
 type BookRow = { hostId: string; eventId: string | null; availablePaise: number; chargePaise?: number; endsAt: Date | null };
 export function booksOf(rows: BookRow[], now: number, also?: string) {
   const books = new Map<string, Book>();
   for (const e of rows) {
-    const b = books.get(e.hostId) ?? { owedPaise: 0, coverPaise: 0 };
-    if (e.availablePaise < 0) b.owedPaise += Math.min(e.chargePaise ?? 0, -e.availablePaise);
+    const b = books.get(e.hostId) ?? { owedPaise: 0, coverPaise: 0, owed: {} };
+    const owed = e.availablePaise < 0 ? Math.min(e.chargePaise ?? 0, -e.availablePaise) : 0;
+    if (owed > 0 && e.eventId) b.owed[e.eventId] = owed;
+    if (e.availablePaise < 0) b.owedPaise += owed;
     else if (e.eventId === null || e.eventId === also || (e.endsAt && e.endsAt.getTime() + WAIT <= now)) b.coverPaise += e.availablePaise;
     books.set(e.hostId, b);
   }
   return books;
 }
-// One host's book, read now (askPayout's room). A cancel landing while an ask is made isn't waited for: its charge is
-// then owed, and comes off what's ready next.
-async function bookOf(db: Db | Tx, hostId: string, now: number, also?: string): Promise<Book> {
+// One host's rows for booksOf, read now (askPayout's room and its hold). A cancel landing while an ask is made isn't
+// waited for: its charge is then owed, and comes off what's ready next.
+async function bookRows(db: Db | Tx, hostId: string, now: number): Promise<BookRow[]> {
   const mine = await db.select({ id: events.id, endsAt: events.endsAt }).from(events).where(eq(events.hostId, hostId));
   const ends = new Map(mine.map((e) => [e.id, e.endsAt]));
   const rows: BookRow[] = (await earningsOf(db, { eventIds: mine.map((e) => e.id) }, new Date(now))).map((e) => ({ ...e, endsAt: ends.get(e.eventId!) ?? null }));
   rows.push({ ...(await venueEarningsOf(db, hostId, now)), eventId: null, endsAt: null });
-  return booksOf(rows, now, also).get(hostId) ?? { owedPaise: 0, coverPaise: 0 };
+  return rows;
 }
+
+// API29: what an ask newly holds back for its host's cancel charges. The hold is state, not a ledger: H = min(owed,
+// cover) (booksOf, with no `also`, as GET /hosts/:id/money reads it) stays until the charge is earned back, so every
+// later ask sees it again. The rise is how much H is past what asks have accounted for so far (`prev`, the last standing
+// ask's `snapshot.paise`; none: 0). An ask records the part of it it left behind on its own pots (`left`: their ready
+// money less its amount), so an ask that took its pots in full records nothing and the one that was short records it;
+// GET's preview (no `left`) is the whole rise. `snapshot`: what's accounted for after this ask, min(H, prev) plus what it
+// recorded, and each charged event's owed: as it is now once the ask recorded the whole rise, else still `prev`'s, so
+// what's left unrecorded is named by the ask that records it. `heldFor`: the events whose owed rose since `prev`, the
+// largest rise first, then, when those rises don't make up what's recorded (cover caught up with an old debt), the
+// others still owed, the largest first. `rows`: one host's.
+// ponytail: payouts from before API29 have no snapshot, so the first short ask after the deploy shows the whole standing
+// hold once; a hold that falls (a charge earned back) and rises again between two asks under-reports; an older ask's
+// hold is lost if it is cancelled under a newer standing ask; upgrade: subtract it from later snapshots; an ask for a
+// typed amount less than ready can record "less" for a hold that sits in money it left by choice (never false, as the
+// hold is there; typed amounts only). The amounts are always the API's; only which part is new is a reading.
+type Hold = NonNullable<Payout["hold"]>;
+export function holdOf(rows: BookRow[], now: number, prev: Hold | null, left = Infinity) {
+  const k = [...booksOf(rows, now).values()][0] ?? { owedPaise: 0, coverPaise: 0, owed: {} };
+  const paise = Math.min(k.owedPaise, k.coverPaise);
+  const rise = Math.max(0, paise - (prev?.paise ?? 0));
+  const heldPaise = Math.min(left, rise);
+  const ids = Object.keys(k.owed);
+  const largest = (by: (id: string) => number) => ids.filter((id) => by(id) > 0).sort((x, y) => by(y) - by(x) || (x < y ? -1 : 1));
+  const riseOf = (id: string) => k.owed[id]! - (prev?.owed[id] ?? 0);
+  const rose = largest(riseOf);
+  const rest = heldPaise > rose.reduce((n, id) => n + riseOf(id), 0) ? largest((id) => (rose.includes(id) ? 0 : k.owed[id]!)) : [];
+  const snapshot: Hold = { paise: Math.min(paise, prev?.paise ?? 0) + heldPaise, owed: heldPaise < rise ? (prev?.owed ?? {}) : k.owed };
+  return { snapshot, heldPaise, heldFor: heldPaise ? [...rose, ...rest] : [] };
+}
+// The hold as the host's latest ask still standing kept it (holdOf's `prev`), staff's or the host's. None: null.
+export const lastHold = async (db: Db | Tx, hostId: string): Promise<Hold | null> =>
+  (
+    await db
+      .select({ hold: payouts.hold })
+      .from(payouts)
+      .where(and(eq(payouts.hostId, hostId), ne(payouts.status, "cancelled"), isNotNull(payouts.hold)))
+      .orderBy(desc(payouts.createdAt))
+      .limit(1)
+  )[0]?.hold ?? null;
 
 // The amount over the pots in their order, each giving up to what it has: one payout per pot it takes from, adding up
 // to the amount in whole paise. None when the amount is more than askable.
@@ -270,6 +313,7 @@ export function spread(pots: Pot[], amountPaise: number): Pot[] | null {
 }
 
 type No = { no: [400 | 404 | 409, string, string, object?] };
+type Payout = typeof payouts.$inferSelect;
 // A payout asked for: an event's (`eventId`), a Venue's slot money (`hostId` alone), or a host Admin's one ask across an
 // event host's ready events (`hostId` alone, B8), one payout per event, oldest first. Serialised by row locks, so two
 // asks never both take what's available: an event's ask by the event's, slot money by its host's, and one across events
@@ -277,10 +321,11 @@ type No = { no: [400 | 404 | 409, string, string, object?] };
 // own, while the host is live or paused, once the account is verified: for an event 3 days after its scheduled end and
 // while no other ask for it is open, across events for those (Q2: no weekly limit), and for slot money at most once a
 // week. Either way, never past what leaves the host's cancel charges covered (B50, booksOf). Answers the payouts made,
-// in the pots' order.
+// in the pots' order. A repeat of the form's key (API28), found under the locks before the pots are read, answers the
+// first ask's payouts as they are now (`again`), or keyUsed when it was for another event, host or amount.
 export async function askPayout(
-  tx: Tx, b: { eventId?: string; hostId?: string; amountPaise: number; reason?: string }, who: { id: string; fromHost: boolean }, now: number,
-): Promise<(typeof payouts.$inferSelect)[] | No> {
+  tx: Tx, b: { eventId?: string; hostId?: string; amountPaise: number; reason?: string; key?: string }, who: { id: string; fromHost: boolean }, now: number,
+): Promise<Payout[] | No | { again: Payout[] }> {
   const at = new Date(now);
   // Every ask takes its host's row first (an event's host never changes, so it's read before). Slot money (staff's ask
   // with no event, or a Venue Admin's): its pot is the host's, so the host's lock, no key update, queues it behind every
@@ -297,6 +342,27 @@ export async function askPayout(
   if (!h) return { no: [404, "notFound", "There's nothing here."] };
   if (who.fromHost && !changeable(h)) return { no: [409, "hostClosed", "This host can't ask for payouts right now."] };
   if (!slots) await endedOf(tx, hostId, now, true, b.eventId);
+  if (b.key) {
+    const [o] = await tx.select().from(payouts).where(and(eq(payouts.askedBy, who.id), eq(payouts.idemKey, b.key)));
+    if (o) {
+      // The key is on the ask's first payout; its others were made with it, so share its asker, host and created_at.
+      // ponytail: another ask by the same person on the host in the same millisecond lends its keyless rows too (one with
+      // no key, or the rows after the first of another keyed ask across events): the total then differs, so keyUsed,
+      // never a second payout; an ask id on every row if that ever matters.
+      const rest = await tx
+        .select({ o: payouts })
+        .from(payouts)
+        .leftJoin(events, eq(events.id, payouts.eventId))
+        .where(and(eq(payouts.askedBy, who.id), eq(payouts.hostId, o.hostId), eq(payouts.createdAt, o.createdAt), isNull(payouts.idemKey)))
+        .orderBy(events.endsAt, events.id);
+      // Its scope: the event asked for, or else the host's slot money or its ready events (one event's ask on the host
+      // looks like one across events that took one: answered, never paid twice).
+      const all = [o, ...rest.map((r) => r.o)];
+      const scope = b.eventId ? all.length === 1 && o.eventId === b.eventId : o.hostId === hostId && (o.eventId === null) === slots;
+      const same = scope && all.reduce((n, x) => n + x.amountPaise, 0) === b.amountPaise;
+      return same ? { again: all } : { no: KEY_USED };
+    }
+  }
   let pots: Pot[];
   if (b.eventId) {
     const [e] = await tx.select({ id: events.id, hostId: events.hostId, endsAt: events.endsAt }).from(events).where(eq(events.id, b.eventId)); // held above
@@ -321,7 +387,8 @@ export async function askPayout(
   }
   // B50: no ask leaves less than the host owes for its cancels (booksOf): what covers it is its ready money and slot
   // money, and the event asked for (staff may pay one early; a host's own is ready).
-  const k = await bookOf(tx, hostId, now, b.eventId);
+  const rows = await bookRows(tx, hostId, now);
+  const k = booksOf(rows, now, b.eventId).get(hostId) ?? { owedPaise: 0, coverPaise: 0 };
   const most = Math.max(0, Math.min(askable(pots), k.coverPaise - k.owedPaise));
   if (!b.eventId && !slots && !most)
     return {
@@ -331,9 +398,18 @@ export async function askPayout(
     };
   if (b.amountPaise > most) return { no: [400, "tooMuch", `At most ₹${(most / 100).toFixed(2)} is available${b.eventId ? " for this event" : ""}.`, { availablePaise: most }] };
   const parts = spread(pots, b.amountPaise)!; // up to askable(pots), which `most` is at most
+  // API29: what this ask newly holds back, against the last standing ask's hold, read under the same locks (holdOf): at
+  // most what it left behind on its own pots, read as the room above reads them, the hold not taken off.
+  // ponytail: asks on a host with no event 3 days past its end (staff paying two events early at once) take no lock in
+  // common, so both can record the same rise; a host lock taken by every ask if that's ever seen.
+  const { snapshot, heldPaise, heldFor } = holdOf(rows, now, await lastHold(tx, hostId), Math.max(0, askable(pots) - b.amountPaise));
+  // The key on the first payout alone (PayoutAsked.id): its index is one per asker and key. The hold on the last, the one
+  // `spread` left short: staff cancelling it take the hold out of the baseline, so the next ask on its event records it
+  // again; cancelling a row taken in full leaves it standing, and a full ask again records nothing.
+  const last = parts.length - 1;
   return tx
     .insert(payouts)
-    .values(parts.map((p) => ({ hostId, eventId: p.eventId, amountPaise: p.availablePaise, reason: b.reason ?? null, askedBy: who.id, fromHost: who.fromHost, by: who.id, at, createdAt: at })))
+    .values(parts.map((p, i) => ({ hostId, eventId: p.eventId, amountPaise: p.availablePaise, reason: b.reason ?? null, askedBy: who.id, fromHost: who.fromHost, by: who.id, at, createdAt: at, ...(i ? {} : { idemKey: b.key }), ...(i === last ? { heldPaise, heldFor, hold: snapshot } : {}) })))
     .returning();
 }
 
@@ -392,7 +468,9 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   // Locks: the booking, then the payment, as event cancel, account deletion and Galaxy's booking cancel take them (a
   // paid payment's booking never changes, so reading it unlocked first is safe). A slot's payment taken back whole frees
   // its slot (the claim refunded, so it stops counting and the scanner refuses it); the hold's locks (person first) come
-  // before the paid payment's, as account deletion takes them. One already checked in stays as it is.
+  // before the paid payment's, as account deletion takes them. One already checked in stays as it is. A repeat of the
+  // form's key (API28) is looked for under those locks, before the payment's status (all of it back has made it
+  // refundPending): the first refund as it is now, 200, with nothing sent or told again.
   app.post("/galaxy/money/payments/:id/refund", cap, ...staff("payments"), async (c) => {
     if (!rz) return fail(c, 503, "paymentsOff", "Razorpay isn't set up on this server.");
     const id = c.req.param("id");
@@ -402,13 +480,17 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     const [mine] = await db.select({ hostId: payments.hostId }).from(payments).where(eq(payments.id, id));
     if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     const actorId = c.var.actor.id;
-    const made = await db.transaction(async (tx) => {
+    const made = await keyed(b.key, () => db.transaction(async (tx) => {
       const [seen] = await tx.select({ bookingId: payments.bookingId, claimId: payments.claimId, status: payments.status }).from(payments).where(eq(payments.id, id));
       // Only a paid one is refunded here (settle, on an unpaid one, locks the payment before the hold).
       if (seen?.claimId && seen.status === "paid") await lockHold(tx, seen.claimId);
       if (seen?.bookingId) await tx.select({ id: bookings.id }).from(bookings).where(eq(bookings.id, seen.bookingId)).for("update");
       const [p] = await tx.select().from(payments).where(eq(payments.id, id)).for("update");
       if (!p) return fail(c, 404, "notFound", "There's nothing here.");
+      if (b.key) {
+        const [was] = await tx.select().from(refunds).where(and(eq(refunds.by, actorId), eq(refunds.idemKey, b.key)));
+        if (was) return was.paymentId === p.id && was.amountPaise === b.amountPaise ? { again: was.id } : fail(c, ...KEY_USED);
+      }
       if (p.status !== "paid" || !p.razorpayPaymentId) return fail(c, 409, "notPaid", "Only a paid payment can be refunded here.");
       const left = p.amountPaise - (await askedBack(tx, p));
       if (b.amountPaise > left) return fail(c, 400, "tooMuch", `At most ₹${(left / 100).toFixed(2)} can go back on this payment.`, { leftPaise: left });
@@ -422,14 +504,15 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       const [r] = await tx
         .insert(refunds)
         .values({
-          paymentId: p.id, razorpayPaymentId: p.razorpayPaymentId, amountPaise: b.amountPaise, reason: b.reason, kind: "staff", by: actorId,
+          paymentId: p.id, razorpayPaymentId: p.razorpayPaymentId, amountPaise: b.amountPaise, reason: b.reason, kind: "staff", by: actorId, idemKey: b.key,
           nextAttemptAt: new Date(now() + 15 * 60_000), createdAt: at(), updatedAt: at(), // this request sends it; the poller after 15 minutes
         })
         .returning({ id: refunds.id });
       await logged(tx, actorId, "money.refund", b.reason, { paymentId: p.id, refundId: r!.id, amountPaise: b.amountPaise, cancelled: b.amountPaise === left ? (p.bookingId ?? p.claimId) : null }, p.hostId);
       return r!.id;
-    });
+    }));
     if (made instanceof Response) return made;
+    if (typeof made !== "string") return c.json((await refundsWhere(db, eq(refunds.id, made.again)))[0]);
     await sendRefund(db, rz, notify, made, now(), true);
     await tellMoney("payments", "money.refund", b.reason, actorId);
     const [r] = await refundsWhere(db, eq(refunds.id, made));
@@ -516,8 +599,8 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     return c.json(out);
   });
 
-  // POST /galaxy/money/payouts {eventId | hostId, amountPaise, reason}: up to what the event, or the Venue's slot money,
-  // has available (askPayout).
+  // POST /galaxy/money/payouts {eventId | hostId, amountPaise, reason, key?}: up to what the event, or the Venue's slot
+  // money, has available (askPayout). A repeat of the key answers the first's id, 200, with no audit row or email.
   app.post("/galaxy/money/payouts", cap, ...staff("payouts"), async (c) => {
     const b = await parse(c, NewPayout);
     if (!b) return invalid(c);
@@ -525,14 +608,16 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     const hostOf = b.eventId ? e?.hostId : b.hostId;
     if (hostOf && (await onHost(db, hostOf, c.var.user, now()))) return ownHost(c);
     const actorId = c.var.actor.id;
-    const done = await db.transaction(async (tx) => {
+    const done = await keyed(b.key, () => db.transaction(async (tx) => {
       const made = await askPayout(tx, b, { id: actorId, fromHost: false }, now());
       if ("no" in made) return fail(c, ...made.no);
+      if ("again" in made) return made;
       const o = made[0]!; // staff's is one event's, or one Venue's slot money
       await logged(tx, actorId, "money.payout.create", b.reason, { payoutId: o.id, eventId: o.eventId, amountPaise: b.amountPaise }, o.hostId);
       return o;
-    });
+    }));
     if (done instanceof Response) return done;
+    if ("again" in done) return c.json({ id: done.again[0]!.id });
     await tellMoney("payouts", "money.payout.create", b.reason, actorId);
     return c.json({ id: done.id }, 201);
   });

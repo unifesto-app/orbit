@@ -3,8 +3,8 @@
 // it, or finishing, lands back there with the tapped thing done. Frosted glass like every modal, an X to close.
 // The steps, as the doc orders them:
 // - One field, Phone number or email, and Continue, which always sends a 6-digit code (WhatsApp or email). Then Continue
-//   with Google and Continue with Apple (Apple on iOS only, as today), then Use a passkey: rows in one card under Other
-//   ways in, as Account's are (owner, 17 Nov 2026; they were pills, Google and Apple side by side).
+//   with Google and Continue with Apple (Apple on iOS only, as today), then Use a passkey: open rows under Other
+//   ways in (owner, 24 Dec 2026; they were pills, Google and Apple side by side).
 // - Not in by phone: add a WhatsApp number and its code (decision 2). A number already on an account signs in to it
 //   and asks to add the way they started with.
 // - A phone code for an account this phone hasn't signed in to shows the masked account first: "Is this you?", with
@@ -13,8 +13,8 @@
 //   terms line. Under 18 makes no account (decision 5). A phone-only account is then offered a passkey.
 // - The terms line also ends the first step, under Other ways in, so it's seen before any way of signing in.
 // Nothing asks for an email, push or anything else here.
-// Drawn as Take 1 "In orbit" (owner, 25 Nov 2026: "Build Take 1", https://claude.ai/artifact/4H6R7Di4qXbT9T8w6XrW1w):
-// the orbits scene heads the sheet (Frame in src/sheet.tsx, full on the first step), Continue names where the code
+// Take 1's steps (owner, 25 Nov 2026) in the new look (24 Dec 2026): the logo heads the sheet (Frame in src/sheet.tsx,
+// full size on the first step), Continue names where the code
 // goes, the code is six cells, +91 sits in the WhatsApp field, "Is this you?" shows a photo circle, About you ends with
 // Create account, and after signing in the title says you're in (or welcome back) while Orbit asks the question.
 // Every step is the Orbit API's (api/src/auth/routes.ts): it checks the codes, knows the accounts and says which step is
@@ -30,17 +30,16 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import type { AuthStep, Me } from '@orbit/contract';
 
-import { Code, Field, Group, Pill, RIM, Row, TONE } from '../account/kit';
+import { Code, Field, Group, Pill, Row } from '../account/kit';
 import { day, type Way } from '../account/rules';
 import { BROKEN, type Result } from '../api';
-import { Glass } from '../glass';
 import { openLink } from '../openLink';
 import { requestCode } from '../proof';
-import { Monogram } from '../rows';
+import { Figures, Monogram } from '../rows';
 import { api, keepAccount, runPending, setAccount, signIn, thisDevice } from '../session';
 import { Choice, Frame, GoogleMark, Phone, styles as sheet } from '../sheet';
 import { ADULT, ageOn, type Contact, readContact, readDob, sentTo, toOf, typeDob, welcomeOf } from '../signin';
-import { color, font } from '../theme';
+import { around, color, figures, font, radius } from '../theme';
 import { addPasskey, appleHere, appleProof, type Got, googleProof, passkeyAnswer, passkeysHere } from '../ways';
 
 const WWW = 'https://heyorbit.in'; // Orbit's own terms and privacy pages (web/src/app/(legal)), as Account links them
@@ -310,6 +309,7 @@ function Start({
       <View style={styles.block}>
         <Field
           label="Phone number or email"
+          num={!/[^\d\s+()-]/.test(text)}
           value={text}
           onChangeText={setText}
           placeholder="98765 43210 or you@example.com"
@@ -330,13 +330,13 @@ function Start({
         onPress={go}
       />
 
-      {/* The other ways in, one card of rows like Account's (owner, 17 Nov 2026: "bring app screens kind ui"), each the
-          same size, in the User doc's order. Google keeps its four-colour G, Apple its mark. */}
-      <Group title="Other ways in">
+      {/* The other ways in, open rows (owner, 24 Dec 2026; one card like Account's until then), each the same size, in
+          the User doc's order. Google keeps its four-colour G, Apple its mark. */}
+      <Group title="Other ways in" open>
         <Row lead={<View style={styles.googleBox}><GoogleMark /></View>} label="Continue with Google" disabled={busy} onPress={onGoogle} />
         {appleHere && <Row icon="apple" label="Continue with Apple" disabled={busy} onPress={onApple} />}
         {/* Only where the phone can use passkeys (User doc); a build without the module shows it and says to update. */}
-        {passkeysHere() !== 'no' && <Row icon="key" tone={TONE.yellow} label="Use a passkey" disabled={busy} onPress={onPasskey} />}
+        {passkeysHere() !== 'no' && <Row icon="key" label="Use a passkey" disabled={busy} onPress={onPasskey} />}
       </Group>
       <Agree />
     </View>
@@ -347,19 +347,17 @@ function Start({
 // Its first letter in a round photo circle over the name, as your own is on Account (Take 1).
 function Account({ name, since }: { name: string; since: number }) {
   return (
-    <Glass style={styles.accountRim}>
-      <View style={styles.accountFace}>
-        {/* Only for a masked name ("R••• K•••"): an account with none comes as "An account", which has no initial. Hidden
-            from screen readers, as the name says it. */}
-        {name.includes('•') && (
-          <Glass style={styles.photoRim} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Monogram mark={{ initials: name.charAt(0), bg: color.fill, fg: color.text }} size={PHOTO} round />
-          </Glass>
-        )}
-        <Text style={styles.accountName}>{name}</Text>
-        <Text style={styles.line}>On Orbit since {since}</Text>
-      </View>
-    </Glass>
+    <View style={styles.account}>
+      {/* Only for a masked name ("R••• K•••"): an account with none comes as "An account", which has no initial. Hidden
+          from screen readers, as the name says it. */}
+      {name.includes('•') && (
+        <View style={styles.photo} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Monogram mark={{ initials: name.charAt(0), bg: color.fill, fg: color.text }} size={56} round />
+        </View>
+      )}
+      <Text style={styles.accountName}>{name}</Text>
+      <Text style={styles.line}>On Orbit since <Text style={styles.num}>{since}</Text></Text>
+    </View>
   );
 }
 
@@ -387,6 +385,7 @@ function About({ name, busy, onName, onDone }: { name: string; busy: boolean; on
       <View style={styles.block}>
         <Field
           label="Date of birth"
+          num
           value={dobText}
           onChangeText={(t) => setDobText(typeDob(t))}
           placeholder="DD/MM/YYYY"
@@ -394,7 +393,7 @@ function About({ name, busy, onName, onDone }: { name: string; busy: boolean; on
           autoComplete="birthdate-full"
           maxLength={10}
         />
-        {ageLine && <Text style={styles.line}>{ageLine}</Text>}
+        {ageLine && <Text style={styles.line}><Figures text={ageLine} /></Text>}
       </View>
       <Agree />
       <Pill label="Create account" size="wide" disabled={!ok || busy} onPress={() => dob && onDone(dob)} />
@@ -419,15 +418,14 @@ function Agree() {
   );
 }
 
-const PHOTO = 56;
 const styles = {
   ...sheet,
   ...StyleSheet.create({
-  // A card like Account's: 1px rim, 16 inside.
-  accountRim: { marginHorizontal: 20, padding: 1, borderCurve: 'continuous', borderRadius: RIM },
-  accountFace: { borderCurve: 'continuous', borderRadius: RIM - 1, backgroundColor: color.card, padding: 16, gap: 2, alignItems: 'center' },
+  // An outlined card, as every text card (src/fact.tsx).
+  account: { marginHorizontal: 20, padding: 16, gap: 2, alignItems: 'center', borderCurve: 'continuous', borderRadius: around(radius.sm, 16), borderWidth: 1, borderColor: color.border, backgroundColor: color.card },
+  num: { ...figures },
   accountName: { fontFamily: font.headline, fontSize: 20, lineHeight: 26, color: color.text },
-  photoRim: { padding: 1, borderCurve: 'continuous', borderRadius: PHOTO / 2 + 1, marginBottom: 10 }, // Account's 1px rim round a photo
+  photo: { marginBottom: 10 },
   // Google's G, 18 wide, in a row icon's 22 box and its gap to the label, so every label starts in one line.
   googleBox: { width: 22, marginRight: 4, alignItems: 'center' },
   }),

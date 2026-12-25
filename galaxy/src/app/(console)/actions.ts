@@ -7,7 +7,8 @@ import { galaxy } from "../../api";
 // Galaxy's risky actions (Roles flow): each carries a written reason the other side sees, and the API writes the change,
 // its audit row and the email to that feature's holders together. Each answers with the API's message when it says no.
 
-export type Done = { error?: string; ok?: number };
+// `code`: the API's error code, where the form acts on it (a keyed form's keyUsed).
+export type Done = { error?: string; ok?: number; code?: string };
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const path = (f: FormData, k: string) => encodeURIComponent(text(f, k));

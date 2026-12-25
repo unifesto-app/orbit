@@ -207,7 +207,7 @@ function TicketForm({
       {field("note", "Note, optional", { max: 200, placeholder: "One ticket covers four people" })}
       {why && (
         <p id={`${fid}-why`} className={styles.warn}>
-          <Figs text={why} />
+          <Figs text={why} show />
         </p>
       )}
       {said && (

@@ -1,0 +1,213 @@
+/* A floor of posters to end Home (UI pattern 18, canvas DtpUGZ8Bajb1psPak4XWeH, board N5). Tokens only. One breakpoint,
+   768: below it, two flat rows run off the right edge, as a floor on a narrow screen shrinks the posters to stamps. */
+
+.floor {
+  position: relative;
+  padding: clamp(96px, 10vw, 128px) 0 48px; /* the foot: room for a front poster's label */
+  overflow: hidden; /* the rows run past both edges */
+  text-align: center;
+}
+
+.res {
+  padding: 0 20px;
+  font: 400 clamp(40px, 5vw, 64px) / 1 var(--font-res);
+}
+
+.go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 16px;
+  font-size: 16px;
+}
+
+.go p {
+  color: var(--orbit-text-2);
+}
+
+.go p span {
+  color: var(--orbit-text);
+}
+
+/* The horizon's light, behind the far edge */
+.room::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: min(800px, 80%);
+  height: 130px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--orbit-accent) 50%, transparent), color-mix(in srgb, var(--orbit-accent) 14%, transparent) 55%, transparent);
+}
+
+.room {
+  --w: clamp(176px, 15vw, 288px);
+  position: relative;
+  height: calc(var(--w) * 1.9 + 60px);
+  margin-top: 24px;
+  perspective: 760px;
+  perspective-origin: 50% 0;
+}
+
+.ground {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  transform: translateX(-50%) rotateX(62deg);
+  transform-origin: 50% 100%;
+  transform-style: preserve-3d;
+}
+
+.row {
+  display: flex;
+  gap: 18px;
+  transform-style: preserve-3d;
+}
+
+.row:nth-child(even) {
+  transform: translateX(calc(var(--w) / -2));
+}
+
+/* The spot on the ground stays put and keeps the pointer; only the poster stands (translateZ clears its label off the floor), so it can't flicker out from under it. */
+.spot {
+  position: relative;
+  flex: none;
+  width: var(--w);
+  aspect-ratio: 4 / 3;
+  transform-style: preserve-3d;
+}
+
+.stand {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transform-origin: 50% 100%;
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.about {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  border: 1px solid var(--orbit-glass-border);
+  border-radius: 16px;
+  background: var(--orbit-glass-background);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  text-align: left;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.name,
+.when {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font: var(--orbit-weight-inverter) 15px / 1.4 var(--display);
+}
+
+.when {
+  font-size: 13px;
+  color: var(--orbit-text-2);
+}
+
+@media (min-width: 768px) {
+  /* The far rows sink into the dark */
+  .row:nth-child(1) .stand > :first-child {
+    opacity: 0.3;
+  }
+
+  .row:nth-child(2) .stand > :first-child {
+    opacity: 0.65;
+  }
+
+  /* One stands at rest; the one under the pointer takes its place */
+  .up .stand,
+  .spot:hover .stand {
+    transform: translateZ(72px) rotateX(-62deg) rotate(-3deg);
+  }
+
+  .up .about,
+  .spot:hover .about,
+  .row .spot:hover .stand > :first-child {
+    opacity: 1;
+  }
+
+  .room:hover .up:not(:hover) .stand {
+    transform: none;
+  }
+
+  .room:hover .up:not(:hover) .about {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  .floor {
+    padding: 80px 0 0;
+  }
+
+  .res {
+    max-width: 8em;
+    margin: 0 auto;
+    line-height: 0.95;
+  }
+
+  .go {
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 14px;
+    padding: 0 20px;
+  }
+
+  .go a {
+    width: 100%;
+    min-height: 48px;
+  }
+
+  .room {
+    --w: 140px;
+    height: auto;
+    perspective: none;
+  }
+
+  .room::before,
+  .row:nth-child(n + 3),
+  .about {
+    display: none;
+  }
+
+  .ground {
+    position: static;
+    gap: 8px;
+    transform: none;
+  }
+
+  .row {
+    gap: 8px;
+    margin-left: 16px;
+  }
+
+  .row:nth-child(even) {
+    margin-left: -50px;
+    transform: none;
+  }
+}

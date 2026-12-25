@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from './icons';
 import { Figures } from './rows';
-import { around, color, font, radius, space } from './theme';
+import { around, color, figures, font, radius, space } from './theme';
 
 const PAD = 16;
 
@@ -43,6 +43,23 @@ export function FactCard({ flush = false, children }: { flush?: boolean; childre
   return <View style={[styles.card, flush && styles.flush]}>{children}</View>;
 }
 
+/** A line of a statement in a FactCard (owner, 24 Dec 2026): what it is with its math under it, the amount on the right.
+ * `big` is the total, under a rule; `muted` an amount taken off. */
+export function MoneyLine({ label, sub, amount, big = false, muted = false }: { label: string; sub?: string; amount: string; big?: boolean; muted?: boolean }) {
+  return (
+    <>
+      {big && <View style={styles.rule} />}
+      <View style={styles.money} accessible>
+        <View style={styles.grow}>
+          <Text style={big ? styles.total : styles.what}><Figures text={label} /></Text>
+          {!!sub && <Text style={styles.note}><Figures text={sub} /></Text>}
+        </View>
+        <Text style={[styles.amount, big && styles.totalAmount, muted && styles.muted]}>{amount}</Text>
+      </View>
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   lines: { gap: 2 }, // line spacing between a fact's value and its line
@@ -61,4 +78,11 @@ const styles = StyleSheet.create({
     backgroundColor: color.card,
   },
   flush: { marginHorizontal: 0 },
+  money: { flexDirection: 'row', alignItems: 'baseline', gap: PAD },
+  what: { fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: color.text },
+  amount: { ...figures, fontSize: 15, lineHeight: 20, color: color.text },
+  muted: { color: color.secondary },
+  rule: { height: 1, backgroundColor: color.border },
+  total: { fontFamily: font.title, fontSize: 17, lineHeight: 22, color: color.text },
+  totalAmount: { fontSize: 22, lineHeight: 28 },
 });

@@ -1,7 +1,7 @@
 import type { EventRow, HostMoney, HostStats, RefundAsk } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { amountOf, answerOf, clock, comingUp, dayWord, isUuid, reasonOf, rupees, sales, soldPct, tonight, tonightSold, tonightWhen, waiting } from "./home.ts";
+import { amountOf, answerOf, bookHours, clock, comingUp, dayWord, isUuid, reasonOf, rupees, sales, soldPct, tonight, tonightSold, tonightWhen, waiting } from "./home.ts";
 
 const H = 3_600_000;
 // India time, as an instant: "2026-12-25T19:00" → 7 PM on 25 Dec in India.
@@ -69,7 +69,7 @@ test("Waiting on you: the payout row", () => {
   assert.equal(waiting([], money({ account: { ...money({}).account!, state: "checking" } }), NOW).length, 0);
   assert.equal(waiting([], money({ readyPaise: 0 }), NOW).length, 0);
   // An ask already open doesn't hide it: readyPaise leaves that event out already.
-  const asked = { id: "p", eventId: null, eventTitle: null, amountPaise: 100, status: "requested" as const, utr: null, reason: null, askedAt: "", at: "" };
+  const asked = { id: "p", eventId: null, eventTitle: null, amountPaise: 100, status: "requested" as const, utr: null, reason: null, askedAt: "", at: "", heldPaise: 0, heldFor: [] };
   assert.equal(waiting([], money({ payouts: [asked] }), NOW).length, 1);
   assert.equal(one.id, "payout:1106300");
   // "From …" counts only events with money available whose payout has opened.
@@ -207,10 +207,35 @@ test("answerOf: done, settled or failed", () => {
   for (const code of ["nothingReady", "askOpen", "hostClosed", "accountNotVerified", "notYet"]) assert.equal(answerOf("request", no(409, code)).state, "settled");
   assert.equal(answerOf("request", no(400, "tooMuch")).state, "settled");
   assert.deepEqual(answerOf("approve", no(409, "checkedIn")).state, "failed");
+  assert.deepEqual(answerOf("request", no(409, "keyUsed")), { state: "failed", line: "Already requested for another amount. Reload to see it.", spent: true });
+  assert.equal(answerOf("request", no(500, "server")).spent, undefined); // a server error keeps the key: the next press is a repeat
   assert.deepEqual(answerOf("approve", no(409, "nothingBack", "Already refunded. Decline it.")), { state: "failed", line: "Already refunded. Decline it." });
   assert.deepEqual(answerOf("request", no(409, "agreementNeeded")), { state: "failed", line: "Sign the payout agreement first." });
   assert.deepEqual(answerOf("request", no(409, "weekly", "You can ask once a week.")), { state: "failed", line: "You can ask once a week." });
   assert.deepEqual(answerOf("approve", no(503, "paymentsOff")), { state: "failed", line: "Couldn't approve. Try again." });
   assert.deepEqual(answerOf("decline", no(0, "offline")), { state: "failed", line: "Couldn't decline. Try again." });
   assert.deepEqual(answerOf("request", no(500, "server")), { state: "failed", line: "Couldn't request. Try again." });
+});
+
+test("bookHours: too few say nothing; the hours with bookings, 8 at least; the peak and its note", () => {
+  const grid = (cells: [number, number, number][]) => {
+    const g = Array.from({ length: 7 }, () => new Array<number>(24).fill(0));
+    for (const [d, h, n] of cells) g[d][h] = n;
+    return g;
+  };
+  assert.equal(bookHours(undefined), null); // an API without hours: Home as it was
+  assert.equal(bookHours(grid([])), null);
+  assert.equal(bookHours(grid([[0, 9, 4], [1, 9, 4], [2, 9, 4], [3, 9, 4], [4, 9, 3]])), null); // 19 tickets
+  assert.equal(bookHours(grid([[5, 21, 40]])), null); // one group's booking
+  const v = bookHours(grid([[5, 21, 128], [4, 20, 64], [0, 19, 5], [1, 22, 5], [6, 23, 5]]))!;
+  assert.equal(v.n, 8); // 7 PM to 11 PM, widened back to 4 PM
+  assert.deepEqual(v.axis, ["4 PM", "6 PM", "8 PM", "10 PM"]);
+  assert.equal(v.note, "Sat, 9 PM · 128 tickets");
+  assert.deepEqual(v.rows.map((r) => r.cells.length), new Array(7).fill(8));
+  assert.deepEqual(v.rows[5].cells[5], { on: 1, peak: true });
+  assert.deepEqual(v.rows[4].cells[4], { on: 0.5, peak: false });
+  assert.equal(v.x, 5.5 / 8);
+  assert.equal(v.label, "Tickets by the hour they were booked, last 4 weeks: 207 in all, most on Sat, 9 PM, 128. By day: Mon 5, Tue 5, Wed 0, Thu 0, Fri 64, Sat 128, Sun 5.");
+  assert.equal(bookHours(grid([[0, 0, 9], [1, 0, 9], [2, 1, 9], [3, 23, 9], [4, 12, 9]]))!.n, 24);
+  assert.deepEqual(bookHours(grid([[0, 0, 9], [1, 0, 9], [2, 1, 9], [3, 0, 9], [4, 1, 9]]))!.axis[0], "12 AM"); // widened forward from midnight
 });
