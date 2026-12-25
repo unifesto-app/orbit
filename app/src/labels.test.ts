@@ -57,6 +57,7 @@ test('figureRuns: prices, dates whole, never a digit inside a word', () => {
   assert.deepEqual(figureRuns('₹900 before 4 PM on weekdays'), ['', '₹900', ' before ', '4 PM', ' on weekdays']);
   assert.deepEqual(figureRuns('Next free 7:30 PM'), ['Next free ', '7:30 PM', '']);
   assert.deepEqual(figureRuns('Open at 5.'), ['Open at ', '5', '.']);
+  assert.deepEqual(figureRuns('To +91 98765 43210'), ['To ', '+91', ' ', '98765', ' ', '43210', '']);
   assert.deepEqual(figureRuns('4 PS5s'), ['', '4', ' PS5s']);
   assert.deepEqual(figureRuns('Sat 21 Nov'), ['', 'Sat 21 Nov', '']);
   assert.deepEqual(figureRuns('Booking opens Sun 6 Dec · 6:00 PM'), ['Booking opens ', 'Sun 6 Dec', ' · ', '6:00 PM', '']);

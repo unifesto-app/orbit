@@ -352,6 +352,7 @@ export type EventStats = {
     tickets: number; pricesPaise: number; buyerFeesPaise: number; backPaise: number;
     earningsPaise?: number; chargePaise?: number; earningsAfterPaise?: number;
   };
+  waitlist?: { people: number; tickets: number }; // NB26: who's waiting and for how many in all; optional: APIs before it don't send it
 };
 
 // GET /hosts/:id/events: drafts, upcoming and past.
@@ -461,6 +462,9 @@ export type EventCard = {
   tiers: TierCard[]; host: HostCard; distanceKm: number | null; // only when a point was given
   inRoom: boolean; // a meetup whose checked-in guests can meet in the app; false on any other category
   series?: { every: "week" | "month" } | null; // EVENT16: Discover's "Every Friday" tag; optional, as older APIs don't send it
+  // NB26: true exactly while it's sold out and its waitlist can be joined, on the public reads only; absent otherwise.
+  // statusEvent() doesn't read it: a surface passes it to eventStatus() once it can join.
+  waitlist?: boolean;
 };
 // GET /public/big: `taken` is confirmed seats across every tier.
 export type BigEvent = EventCard & { taken: number };

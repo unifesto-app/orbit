@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../api";
+import { helpHref } from "../../../help";
 import {
   alwaysSent, APP_LABEL, appOf, appsOf, emailNote, groupsOf, hereLine, type HostApp, type Invite, metaOf, type Pic, pictureOf, pushNote,
 } from "../../../inbox";
@@ -126,7 +127,7 @@ async function Body({ searchParams }: Pick<PageProps<"/inbox">, "searchParams">)
                         <Picture pic={pictureOf(r)} />
                         <span className={styles.text}>
                           <span className={styles.line} data-unread={!r.read || undefined}>
-                            <Figs text={r.text} />
+                            <RowText text={r.text} href={helpHref(r.opens, app)} />
                           </span>
                           <span className={home.small}>
                             <Figs text={metaOf(r, now)} />
@@ -163,6 +164,16 @@ async function Body({ searchParams }: Pick<PageProps<"/inbox">, "searchParams">)
     </>
   );
 }
+
+// The one row that goes somewhere: support's reply, to its thread in Help.
+const RowText = ({ text, href }: { text: string; href: string | null }) =>
+  href ? (
+    <Link href={href} className={styles.reply}>
+      <Figs text={text} />
+    </Link>
+  ) : (
+    <Figs text={text} />
+  );
 
 function Picture({ pic }: { pic: Pic }) {
   return (

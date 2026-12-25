@@ -18,6 +18,14 @@ export const NewBooking = z.object({
 });
 export type NewBooking = z.infer<typeof NewBooking>;
 
+// PUT /me/waitlist/:eventId (NB26): join a sold-out event's waitlist, or change how many. Everyone on it hears once when a
+// seat frees; nothing is held. `reach`: how that alert would get to them now, null when nothing would.
+export const JoinWaitlist = z.object({ quantity: z.number().int().min(1).max(MAX_PER_BOOKING) });
+export type JoinWaitlist = z.infer<typeof JoinWaitlist>;
+export type WaitlistJoined = { quantity: number; reach: "push" | "email" | null };
+// GET /me/waitlist: the ones still waiting, latest joined first, and how an alert would reach the person now.
+export type MyWaitlist = { waitlist: { eventId: string; quantity: number }[]; reach: WaitlistJoined["reach"] };
+
 // The 8-character code's alphabet: Crockford's, less 0 and 1, so nothing reads as O, I or L (no U either).
 export const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const CODE_LENGTH = 8;

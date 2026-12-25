@@ -120,8 +120,16 @@
         "expo-image-picker",
         {
           "photosPermission": "Orbit uses your photos so you can choose your profile photo.",
-          "cameraPermission": false,
+          "cameraPermission": "Orbit uses the camera to scan the code that signs in your browser.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Orbit uses the camera to scan the code that signs in your browser.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ],
       [

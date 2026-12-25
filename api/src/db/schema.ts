@@ -481,6 +481,31 @@ export const bookings = pgTable(
   ],
 );
 
+// A sold-out event's waitlist (NB26): who wants how many. The sweep (waitlist.ts) tells an armed row once when a seat
+// frees, at most once an India day (alerted_at), and arms it again only after the event has been full again. Rows go when
+// the person gets a ticket, and when the event starts or is cancelled.
+export const eventWaitlist = pgTable(
+  "event_waitlist",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id),
+    quantity: integer("quantity").notNull(),
+    createdAt: at("created_at").notNull().defaultNow(),
+    alertedAt: at("alerted_at"),
+    armed: boolean("armed").notNull().default(true),
+  },
+  (t) => [
+    check("event_waitlist_quantity_range", sql`${t.quantity} between 1 and 10`),
+    unique("event_waitlist_once").on(t.userId, t.eventId),
+    index().on(t.eventId),
+  ],
+);
+
 // ---------- Play (Orbit flows: Play): a Venue's stations and every claim on them ----------
 
 // One row per Venue host that takes bookings by the hour.

@@ -1,5 +1,5 @@
 {
-  "id": "765ab717-0ba0-46f2-8664-60c0cd4aceb9",
+  "id": "a322be4e-0580-424e-a0f4-1ac9dd30437f",
   "prevId": "2213e0d5-ab33-41c7-9249-bb507bf0531b",
   "version": "7",
   "dialect": "postgresql",
@@ -2369,6 +2369,121 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.event_waitlist": {
+      "name": "event_waitlist",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "alerted_at": {
+          "name": "alerted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "armed": {
+          "name": "armed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        }
+      },
+      "indexes": {
+        "event_waitlist_event_id_index": {
+          "name": "event_waitlist_event_id_index",
+          "columns": [
+            {
+              "expression": "event_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "event_waitlist_user_id_users_id_fk": {
+          "name": "event_waitlist_user_id_users_id_fk",
+          "tableFrom": "event_waitlist",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "event_waitlist_event_id_events_id_fk": {
+          "name": "event_waitlist_event_id_events_id_fk",
+          "tableFrom": "event_waitlist",
+          "tableTo": "events",
+          "columnsFrom": [
+            "event_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "event_waitlist_once": {
+          "name": "event_waitlist_once",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
+            "event_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "event_waitlist_quantity_range": {
+          "name": "event_waitlist_quantity_range",
+          "value": "\"event_waitlist\".\"quantity\" between 1 and 10"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.events": {
@@ -5038,26 +5153,6 @@
         "idem_key": {
           "name": "idem_key",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "held_paise": {
-          "name": "held_paise",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "held_for": {
-          "name": "held_for",
-          "type": "uuid[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::uuid[]"
-        },
-        "hold": {
-          "name": "hold",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         }

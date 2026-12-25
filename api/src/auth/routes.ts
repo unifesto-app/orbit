@@ -19,6 +19,11 @@ import {
   PHOTO_MAX_BYTES,
   type Proof,
   proofOf,
+  QrAnswer,
+  QrClaim,
+  QrLook,
+  qrName,
+  QrStart,
   Refresh,
   SendCode,
   UpdateMe,
@@ -26,7 +31,7 @@ import {
   type Way,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { identities, legalAcceptances, users } from "../db/schema.ts";
+import { identities, legalAcceptances, sessions, users } from "../db/schema.ts";
 import { unsuppress } from "../notifications.ts";
 import { clientIp, contactOf, type Env, fail, invalid, type Notify, parse, signedIn, suspended, taken } from "../http.ts";
 import { drop, linkOf, type Media, newKey, squareImage } from "../media.ts";
@@ -39,7 +44,8 @@ import type { Mail } from "./senders.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
 import type { AskModel } from "../ask.ts";
 import { nextFor, resolve, type Pending, type Pick } from "./resolve.ts";
-import { deviceKnown, endSession, isSuspended, refresh, startSession, type User } from "./sessions.ts";
+import { deviceKnown, endSession, isSuspended, refresh, sessionUser, startSession, type User } from "./sessions.ts";
+import { qrSignIns } from "./qr.ts";
 import type { Store } from "./store.ts";
 import { HOLD_MS } from "./security.ts";
 import { ACCESS_SECONDS, issue, read, TOKEN_MAX_MS } from "./tokens.ts";
@@ -116,14 +122,14 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
   };
 
   // Signs in, or sends the account to the step it still needs. `since`: when the Google, Apple or passkey it signed in
-  // with was added. `offer`: a way in to offer adding, the email or Google or Apple they started with.
-  const finish = async (c: Context, user: User, device: Device, via: Way, offer: { email?: string; identity?: Identity } = {}, since: Date | null = null) => {
+  // with was added. `via` null: no way in was proved here (a browser let in by QR). `offer`: a way in to offer adding, the email or Google or Apple they started with.
+  const finish = async (c: Context, user: User, device: Device, via: Way | null, offer: { email?: string; identity?: Identity } = {}, since: Date | null = null) => {
     const addEmail = offer.email;
     // A migrated or host-added person under 18 stays a guest whatever else is on file: their tickets still work, and
     // the account opens on their 18th birthday.
     if (user.dob && ageOn(user.dob, now()) < ADULT) return under18(c, adultOn(user.dob));
     const next = nextFor({ phone: user.phone, dob: user.dob, termsAccepted: await termsAccepted(user.id) });
-    const carry: Pending = { userId: user.id, email: addEmail, via, identity: offer.identity };
+    const carry: Pending = { userId: user.id, email: addEmail, via: via ?? undefined, identity: offer.identity };
     if (next === "phone") return c.json({ step: "phone", signup: await issue(secret, "phoneStep", carry) });
     if (next === "aboutYou") return c.json({ step: "aboutYou", signup: await issue(secret, "aboutYou", carry), name: user.name });
     user = await clearLapsedSuspension(db, user, now());
@@ -424,6 +430,29 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
     return finish(c, user, b.device, "passkey", {}, key.createdAt);
   });
 
+  // Signing a browser in by QR (auth/qr.ts). POST /auth/qr: a new code. POST /auth/qr/claim, asked every 2 seconds:
+  // where it stands, or signed in once the app said yes and the phone that said so is still signed in.
+  // Only for an account with nothing left to do: a new number or About you would end in a fresh session, with whatever
+  // number the browser proved on the account.
+  const qr = qrSignIns(store);
+  const unfinished = async (u: User) => nextFor({ phone: u.phone, dob: u.dob, termsAccepted: await termsAccepted(u.id) }) !== "signIn";
+  app.post("/auth/qr", async (c) => {
+    const b = await parse(c, QrStart);
+    if (!b) return invalid(c);
+    return (await tooManyAsks(c, "qr")) ? slowDown(c) : c.json(await qr.start(qrName(b)));
+  });
+  app.post("/auth/qr/claim", async (c) => {
+    const b = await parse(c, QrClaim);
+    if (!b) return invalid(c);
+    const r = await qr.claim(b.poll);
+    if (r.state !== "yes") return c.json({ step: r.state });
+    const from = await sessionUser(db, r.sid, r.userId, now());
+    if (!from?.live || from.user.deletedAt) return c.json({ step: "over" });
+    if (isSuspended(from.user, now())) return suspended(c, from.user);
+    if (await unfinished(from.user)) return c.json({ step: "over" });
+    return finish(c, from.user, { ...b.device, name: `heyorbit.in · ${r.name}`, client: "web" }, null);
+  });
+
   // POST /auth/refresh
   app.post("/auth/refresh", async (c) => {
     const b = await parse(c, Refresh);
@@ -434,6 +463,23 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
   });
 
   const auth = signedIn(db, secret, now);
+
+  // POST /me/qr/look, /me/qr/answer: the app's side, for an app's session only, so a browser can't let in another.
+  const inApp = async (sid: string) => (await db.select({ client: sessions.client }).from(sessions).where(eq(sessions.id, sid)))[0]?.client === "app";
+  const qrOver = (c: Context) => fail(c, 404, "over", "That code has run out. Scan the new one on the page.");
+  app.post("/me/qr/look", auth, async (c) => {
+    const b = await parse(c, QrLook);
+    if (!b) return invalid(c);
+    if (await unfinished(c.var.user)) return fail(c, 409, "unfinished", "Your account needs a step first. Sign out of the app and in again, then scan.");
+    const asking = (await inApp(c.var.sid)) && (await qr.look(b.scan, c.var.user.id));
+    return asking ? c.json(asking) : qrOver(c);
+  });
+  app.post("/me/qr/answer", auth, async (c) => {
+    const b = await parse(c, QrAnswer);
+    if (!b) return invalid(c);
+    const said = (await inApp(c.var.sid)) && !(await unfinished(c.var.user)) && (await qr.answer(b.scan, { userId: c.var.user.id, sid: c.var.sid, yes: b.yes }));
+    return said ? c.body(null, 204) : qrOver(c);
+  });
 
   app.post("/auth/signout", auth, async (c) => {
     await endSession(db, c.var.sid, now());
