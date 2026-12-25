@@ -130,3 +130,14 @@ export const placeColumns = (place: Place | null) => ({
   lng: place?.lng ?? null,
   placeId: place?.placeId ?? null,
 });
+
+type OnSale = { left: number | null; salesStartAt: string | null; salesEndAt: string | null };
+// Whether an event's ticket types (as TierCard) can be bought now: "free", one on sale has a seat; "later", the only
+// seats left aren't on sale yet; "full", every type still to sell is sold out; "closed", sales are over for all of them.
+export function salesNow(tiers: readonly OnSale[], now: number): "free" | "later" | "full" | "closed" {
+  const live = tiers.filter((t) => !t.salesEndAt || Date.parse(t.salesEndAt) > now);
+  if (!live.length) return "closed";
+  const seats = live.filter((t) => t.left === null || t.left > 0);
+  if (!seats.length) return "full";
+  return seats.some((t) => !t.salesStartAt || Date.parse(t.salesStartAt) <= now) ? "free" : "later";
+}

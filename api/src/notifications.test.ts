@@ -400,6 +400,7 @@ const SAMPLES: Partial<Record<NoticeKind, Record<string, unknown>>> = {
   eventRequestAnswered: { requestId: "r", decision: "changes", name: "Hyderabad Runners", reason: "Add a date" },
   slotReleased: { claimId: "c", hostId: "h", hostName: "Turf 9", start: "2026-11-26T12:30:00.000Z" },
   slotConfirmed: { claimId: "c", hostId: "h", hostName: "Turf 9", station: "5-a-side", start: "2026-11-26T12:30:00.000Z", count: 1, code: "K7QX2M4P" },
+  waitlistSeatsFree: { eventId: "e", slug: "open-mic-night-abc123", title: "Open Mic Night", hostName: "Jam Circle" },
   slotFreedAgain: { alertId: "a", hostId: "h", venueId: "h", hostName: "Turf 9", station: "5-a-side", start: "2026-11-26T12:30:00.000Z" },
   slotBooked: { claimId: "c", hostId: "h", hostName: "Turf 9", station: "5-a-side", start: "2026-11-26T12:30:00.000Z", count: 1 },
   slotCancelled: { claimId: "c", hostId: "h", hostName: "Turf 9", station: "5-a-side", start: "2026-11-26T12:30:00.000Z", count: 1 },
@@ -602,6 +603,8 @@ test("inbox rows open the app's screen with the id from the data, or nothing wit
   assert.deepEqual(opensFor("inRoomAsk", { eventId: e }), { to: "room", event: e });
   assert.deepEqual(opensFor("thanksForComing", { eventId: e }), { to: "event", event: e });
   assert.deepEqual(opensFor("slotFreedAgain", { venueId: "v" }), { to: "slot", venue: "v" });
+  assert.deepEqual(opensFor("waitlistSeatsFree", { eventId: e, slug: "open-mic-abc123" }), { to: "book", event: "open-mic-abc123" }); // the slug
+  assert.equal(opensFor("waitlistSeatsFree", { eventId: e }), null);
   assert.deepEqual(opensFor("teamInvite", { hostId: "h" }), { to: "host", host: "h" });
   assert.deepEqual(opensFor("signInMethodChanged", {}), { to: "security" });
   assert.equal(opensFor("hostAnnouncement", {}), null);
@@ -613,7 +616,7 @@ test("inbox rows open the app's screen with the id from the data, or nothing wit
   // request), never a people-app screen (an email-only kind has no inbox at all).
   const account = ["security", "help", "refunds", "request"];
   // Event Partner's host kinds name its screens (opensIn fills them).
-  const known = [...account, "ticket", "refund", "event", "room", "slot", "host", "today", "money"];
+  const known = [...account, "ticket", "refund", "event", "book", "room", "slot", "host", "today", "money"];
   const launch = ["refund", "event", "money", "host"];
   for (const [kind, def] of Object.entries(KINDS))
     if (def.opens)
