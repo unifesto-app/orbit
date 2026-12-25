@@ -18,7 +18,7 @@ import { useLayout } from '../useLayout';
 import { AccountFoot, LogOut } from './foot';
 import { Page, Pill } from './kit';
 import { Photo } from './profile';
-import { accountDepth, day, MENU_WIDTH, year } from './rules';
+import { accountDepth, day, menuWidth, year } from './rules';
 
 type Item = { label: string; icon: IconName; to: Href; signedOut?: true };
 // What Account opens, as it's grouped on the phone and in the menu. `signedOut`: it works without an account.
@@ -77,10 +77,11 @@ export const KeepAccount = () => <Pill label="Keep my account" size="small" onPr
 
 /** A page of Account. `at` is the menu's row it's under, if any; `sub` a page opened from that one, so Back goes there. */
 export function AccountPage({ at, sub = false, ...page }: Omit<ComponentProps<typeof Page>, 'pane'> & { at?: Href; sub?: boolean }) {
-  const { layout } = useLayout();
+  const { width, layout } = useLayout();
   const nav = useNavigation();
   // Out of Account in one go, whichever of its pages were opened on the way (on a phone since unfolded, say).
   const leave = () => {
+    keepY(0); // the next visit starts at the menu's top
     const names = (nav.getState()?.routes ?? []).map((r) => r.name);
     const depth = accountDepth(names);
     if (depth > 0 && depth < names.length) router.dismiss(depth);
@@ -88,7 +89,7 @@ export function AccountPage({ at, sub = false, ...page }: Omit<ComponentProps<ty
   };
   return (
     <View style={styles.split}>
-      {layout !== 'phone' && <Menu width={MENU_WIDTH[layout]} at={at} sub={sub} onBack={sub ? goBack : leave} />}
+      {layout !== 'phone' && <Menu width={menuWidth(width)} at={at} sub={sub} onBack={sub ? goBack : leave} />}
       <Page {...page} pane={layout !== 'phone'} />
     </View>
   );
@@ -167,7 +168,7 @@ function MenuRow({ item, on, onPress }: { item: Item; on: boolean; onPress: () =
   const face = (
     <>
       <Icon name={item.icon} size={22} color={color.text} />
-      <Text style={[styles.label, styles.grow]} numberOfLines={1}>{item.label}</Text>
+      <Text style={[styles.label, styles.grow]} numberOfLines={2}>{item.label}</Text>
     </>
   );
   return (

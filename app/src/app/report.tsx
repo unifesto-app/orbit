@@ -45,7 +45,7 @@ export default function Report() {
         {/* A section, open rows and a wide pill bring their own page margins; the sheet already has them. */}
         <View style={styles.bleed}>
           <Section title="What’s wrong?" top={0} />
-          <Group open>
+          <Group>
             {REPORT_REASONS.map((x) => (
               <Row key={x} label={REPORT_REASON_LABELS[x]} picked={x === reason} onPress={() => setReason(x)} />
             ))}

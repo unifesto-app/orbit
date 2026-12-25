@@ -100,7 +100,7 @@ export default function Notifications() {
               onPress={() => router.push({ pathname: '/allow', params: { kind: 'push-off' } })}
               accessibilityRole="button"
               accessibilityLabel="Push, off in phone settings"
-              hitSlop={12}
+              hitSlop={14}
               style={styles.blocked}>
               <Text style={[kit.value, styles.off]}>Off in phone settings</Text>
               <Icon name="chevron" size={14} color={color.secondary} />

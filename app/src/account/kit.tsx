@@ -16,7 +16,7 @@ import type { Contact } from '../signin';
 import { around, color, figures, font, radius, space, stoneAt } from '../theme';
 import { useLayout } from '../useLayout';
 
-// Room in every card (owner, 15 Nov 2026: "add proper spacing and padding to cards"): 16 inside and 16 between rows,
+// Room inside and between (owner, 15 Nov 2026: "add proper spacing and padding to cards"): 16 inside and 16 between rows,
 // as the event page's When and where and FAQ cards got for the same words. Corners nest outward: 6 + 16 = 22, rim 24.
 export const PAD = 16;
 // Account's frosted rim is 1px, half the app's (owner, 15 Nov 2026: "change rim to 1px"), on cards and photos alike.
@@ -104,43 +104,38 @@ export function Panel({ grown = false, children }: { grown?: boolean; children: 
 }
 
 // Rows under a section heading when it has one, a hairline between them, in the middle of the gap (owner, 15 Nov 2026:
-// "add hairline"). A card, or `open`: no card, the rows on the page.
+// "add hairline"), open on the page: no card (owner, 24 Dec 2026).
 // `flush` drops its own margins, for one inside a sheet, which keeps the page's margin already.
 // `indent` sets where the hairlines start, for rows whose `lead` isn't an icon (the profile's host logos).
 type GroupProps = {
   title?: string;
   right?: ReactNode; // at the heading's right end
   flush?: boolean;
-  open?: boolean; // no card (the ways to pay; owner, 24 Dec 2026)
   tall?: boolean; // Account's own open rows (Rows): 44 each, the hairline's gap in that
   indent?: number;
   children: ReactNode;
 };
-export function Group({ title, right, flush = false, open = false, tall = false, indent: lead, children }: GroupProps) {
+export function Group({ title, right, flush = false, tall = false, indent: lead, children }: GroupProps) {
   const rows = Children.toArray(children); // drops the false and null of rows shown only sometimes
   // With icons, the hairline starts where the text does, as in iOS Settings.
   const indent = lead ?? (rows.some((r) => isValidElement<{ icon?: IconName }>(r) && !!r.props.icon) ? ICON + ICON_GAP : 0);
-  const outer = [!title && !flush && styles.spaced, flush && styles.flush];
-  const face = (
-    <View style={open ? [styles.open, tall && styles.tall, outer] : styles.face}>
-      {rows.map((row, i) => (
-        <Fragment key={i}>
-          {i > 0 && <View style={[styles.hairline, tall && styles.tallLine, { marginLeft: indent }]} />}
-          {tall ? <View style={styles.tallRow}>{row}</View> : row}
-        </Fragment>
-      ))}
-    </View>
-  );
   return (
     <>
       {title && <Section title={title} right={right} />}
-      {open ? face : <Glass style={[styles.rim, outer]}>{face}</Glass>}
+      <View style={[styles.open, tall && styles.tall, tall && !title && !flush && styles.spaced, flush && styles.flush]}>
+        {rows.map((row, i) => (
+          <Fragment key={i}>
+            {i > 0 && <View style={[styles.hairline, tall && styles.tallLine, { marginLeft: indent }]} />}
+            {tall ? <View style={styles.tallRow}>{row}</View> : row}
+          </Fragment>
+        ))}
+      </View>
     </>
   );
 }
 
 /** Account's rows, open on the page (owner, 24 Dec 2026). */
-export const Rows = (props: Omit<GroupProps, 'open' | 'tall'>) => <Group {...props} open tall />;
+export const Rows = (props: Omit<GroupProps, 'tall'>) => <Group {...props} tall />;
 
 // One line of a group: an icon on the left, in Stone (each in its own colour until 24 Dec 2026), a label (and a grey
 // note under it), a grey value on the right, or a control. A row that opens something is pressable as a whole.
@@ -436,11 +431,9 @@ export const styles = StyleSheet.create({
     backgroundImage: `radial-gradient(ellipse 58% 78% at 50% 100%, ${alpha(palette.iris, 0.3)} 0%, ${alpha(palette.indigo, 0.12)} 55%, ${alpha(palette.indigo, 0)} 100%)`,
   },
 
-  rim: { marginHorizontal: 20, padding: EDGE, borderCurve: 'continuous', borderRadius: RIM },
   spaced: { marginTop: space.big },
   flush: { marginHorizontal: 0 },
   pickDot: { width: 8, height: 8, borderCurve: 'continuous', borderRadius: 4, backgroundColor: color.accent }, // a pick is an accent dot, never accent text
-  face: { borderCurve: 'continuous', borderRadius: FACE, backgroundColor: color.card, padding: PAD },
   open: { marginHorizontal: 20 },
   tall: { paddingVertical: 4 },
   tallRow: { minHeight: 36, justifyContent: 'center' },

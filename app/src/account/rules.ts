@@ -78,11 +78,12 @@ export function changeStart(way: 'phone' | 'email', s: Security, provedByEmail: 
 }
 
 // Account on a tablet: the menu's width, and the page beside it (src/account/page.tsx).
-export const MENU_WIDTH = { portrait: 300, landscape: 340 } as const;
+// Narrower on the smallest tablets, so the page is never tighter than a small phone's.
+export const menuWidth = (width: number) => (layoutOf(width).layout === 'landscape' ? 340 : width < 700 ? 240 : 300);
 /** How wide an Account page's content is, its margins left out, in a window `width` wide. */
 export function columnWidth(width: number) {
   const { layout } = layoutOf(width);
-  return layout === 'phone' ? width - 40 : Math.min(width - MENU_WIDTH[layout], 640) - 64;
+  return layout === 'phone' ? width - 40 : Math.min(width - menuWidth(width), 640) - 64;
 }
 /** How many folders fit across it: two on a phone. */
 export const foldersAcross = (column: number) => Math.max(2, Math.floor((column + 8) / 179));
