@@ -7,7 +7,7 @@
 // - `file`: a signed-in download, the same way, written to disk by the app's own saver.
 // The refresh token rotates on every use and the previous one stops working 60 seconds later (api/src/auth/tokens.ts),
 // so one refresh runs at a time and the new token is kept the moment it arrives.
-import { type ApiError, CLIENT_HEADER } from '@orbit/contract';
+import { type ApiError, CLIENT_HEADER, PHONE_HEADER } from '@orbit/contract';
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://api.heyorbit.in';
 
@@ -35,6 +35,10 @@ export function makeApi(deps: {
   // What this is, "ios/1.0.0", sent on every request so Galaxy's Analytics can count people by platform and version
   // (contract/src/analytics.ts, CLIENT_HEADER).
   client?: string;
+  // This phone's vendor id, the same in every Orbit app on it (contract's PHONE_HEADER), sent on sign-in and refresh
+  // only, so the API can tell staff's own accounts across the apps (api/src/roles/access.ts, ownBy). Null when there is
+  // none yet.
+  phone?: () => Promise<string | null>;
 }) {
   const now = deps.now ?? Date.now;
 
@@ -42,6 +46,7 @@ export function makeApi(deps: {
   // `ms`: a longer wait for a slow route (Ask Orbit's model call), else TIMEOUT_MS or UPLOAD_MS.
   async function call<T>(method: Method, path: string, body?: unknown, access?: string, ms?: number): Promise<Result<T>> {
     const form = body instanceof FormData;
+    const phone = deps.phone && path.startsWith('/auth/') ? await deps.phone().catch(() => null) : null;
     // AbortController and a timer rather than AbortSignal.timeout, which Hermes may not have.
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), ms ?? (form ? UPLOAD_MS : TIMEOUT_MS));
@@ -52,6 +57,7 @@ export function makeApi(deps: {
           ...(body === undefined || form ? {} : { 'content-type': 'application/json' }),
           ...(access ? { authorization: `Bearer ${access}` } : {}),
           ...(deps.client ? { [CLIENT_HEADER]: deps.client } : {}),
+          ...(phone ? { [PHONE_HEADER]: phone } : {}),
         },
         body: body === undefined ? undefined : form ? body : JSON.stringify(body),
         signal: abort.signal,

@@ -77,6 +77,9 @@ export const Device = z.object({
   client: z.enum(["app", "web"]),
 });
 export type Device = z.infer<typeof Device>;
+// The phone's vendor id, sent by Orbit's phone apps on sign-in and refresh, never by a website: iOS's
+// identifierForVendor, Android's ANDROID_ID. The API keeps only its hash (api/src/auth/sessions.ts, phoneHash).
+export const PHONE_HEADER = "x-orbit-phone";
 
 // That the request comes from Orbit itself (User flow, Account security), on code sends and Google's start. The app
 // signs `<challenge>:<what>` (POST /auth/challenge, then proofOf): an iPhone with App Attest, its first time with the

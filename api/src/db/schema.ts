@@ -823,6 +823,9 @@ export const sessions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     deviceHash: text("device_hash").notNull(), // sha256 of the device id the API issued; the id itself stays on the device
+    // sha256 of the phone's vendor id (PHONE_HEADER), the same in every Orbit app on one phone, so staff are matched
+    // across them (roles/access.ts, ownBy). The last one the session sent; null from a website or an older app build.
+    phoneHash: text("phone_hash"),
     client: text("client", { enum: ["app", "web"] }).notNull(),
     name: text("name").notNull(), // "iPhone", "Chrome on macOS"
     refreshHash: text("refresh_hash").notNull(), // sha256 of the token's part after the session id
@@ -841,7 +844,12 @@ export const sessions = pgTable(
     expiresAt: at("expires_at").notNull(),
     endedAt: at("ended_at"),
   },
-  (t) => [unique().on(t.userId, t.deviceHash), index().on(t.deviceHash), index().on(t.userId).where(sql`${t.endedAt} is null`)],
+  (t) => [
+    unique().on(t.userId, t.deviceHash),
+    index().on(t.deviceHash),
+    index().on(t.phoneHash).where(sql`${t.phoneHash} is not null`),
+    index().on(t.userId).where(sql`${t.endedAt} is null`),
+  ],
 );
 
 // Every terms acceptance, with the version accepted. A legal record, migrated as it is.

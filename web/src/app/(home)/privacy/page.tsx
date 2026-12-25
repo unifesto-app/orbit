@@ -70,7 +70,8 @@ const SECTIONS = [
           </li>
           <li>
             Each device you’re signed in on: its name, like “Chrome on macOS”, whether it’s the app or this site, and when it
-            was last used.
+            was last used. From our phone apps, also a one-way code made from the ID your phone gives Orbit’s apps (never
+            the ID itself), so our staff can’t act on their own bookings.
           </li>
           <li>Which version of the Terms you accepted, and when.</li>
           <li>The days you use Orbit while signed in, and whether in the app or on this site.</li>

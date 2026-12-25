@@ -1,0 +1,2 @@
+ALTER TABLE "sessions" ADD COLUMN "phone_hash" text;--> statement-breakpoint
+CREATE INDEX "sessions_phone_hash_index" ON "sessions" USING btree ("phone_hash") WHERE "sessions"."phone_hash" is not null;
