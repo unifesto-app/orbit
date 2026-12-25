@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
-  AskVenue, CancelEvent, datesOf, EditEvent, EditRest, EditTicketType, type EventRow, type HostEvents, NewEvent, NewTicketType, PHOTO_MAX_BYTES, type PosterSaved, type PublishMissing, type RestPreview,
+  AskVenue, CancelEvent, CancelRest, datesOf, EditEvent, EditRest, EditTicketType, type EventRow, type HostEvents, NewEvent, NewTicketType, PHOTO_MAX_BYTES, type PosterSaved, type PublishMissing, type RestPreview,
   Repeat, type Series, SetEventActs, type TeamEvent, type TicketType, type VenueAsk, type WideSaved,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
@@ -140,18 +140,18 @@ export async function newDraft(
 // Galaxy: its confirmed bookings are cancelled with it in the same transaction (the event's lock keeps a booking from
 // landing in between), and every paid one goes back in full, fee included: the refunds are written here and sent once
 // it commits (`sendBack`; the poller sends any that didn't go). Answers the columns to write and the refunds, or why not.
-// `holders` are the people whose confirmed bookings it cancelled, told once it commits (`tellHolders`); a refund also
-// tells its buyer once Razorpay has processed it.
+// `holders` are the people whose confirmed bookings it cancelled, told in the same transaction (`tellHolders`); a refund
+// also tells its buyer once Razorpay has processed it.
 // B50: the host bears Orbit's buyer fee and commission on what goes back, whether its Admins (`as` "host") or Orbit's
 // staff ("orbit") cancel: cancelCharge over the paid payments as refundPaid then refunds them, read under the same
 // locks (the booking's, then the payment's, as a staff refund takes them), written on the event with who cancelled.
 // API27: `saw`, what the host was shown (GET /events/:id/stats paid.backPaise and paid.chargePaise), when it sends it.
 // A sale or refund landing since makes the cancel refuse with the numbers as they are now (SawOther, thrown so the
-// transaction takes back what the cancel had written), rather than record what nobody saw. Answers both too, for a
-// cancel of several dates to add up (EVENT16).
+// transaction takes back what the cancel had written), rather than record what nobody saw. Answers both too, and the paid
+// tickets, for a cancel of several dates to add up (EVENT16).
 export async function cancelling(
   tx: Tx, cur: Event, by: string, as: "host" | "orbit", reason: string, at: Date, saw: Saw = {},
-): Promise<{ error: "notNow" | "ended" } | { set: Partial<typeof events.$inferInsert>; back: string[]; holders: string[]; backPaise: number; chargePaise: number }> {
+): Promise<{ error: "notNow" | "ended" } | { set: Partial<typeof events.$inferInsert>; back: string[]; holders: string[]; backPaise: number; chargePaise: number; tickets: number }> {
   if (cur.status !== "published") return { error: "notNow" } as const;
   if (stageOf(cur, at.getTime()) === "past") return { error: "ended" } as const;
   await endAsk(tx, cur.id, "ended", at); // a venue's hold goes with it (B51)
@@ -165,7 +165,7 @@ export async function cancelling(
   if (differs(saw, backPaise, charge)) throw new SawOther(backPaise, charge);
   const back = await refundPaid(tx, eq(payments.eventId, cur.id), "The event was cancelled", at);
   return {
-    backPaise, chargePaise: charge,
+    backPaise, chargePaise: charge, tickets: paid.reduce((n, p) => n + p.quantity, 0),
     // Added to what change refunds (EVENT17) charged already: those sales aren't paid any more, so never charged twice.
     set: { status: "cancelled", cancelledAt: at, cancelledBy: by, cancelledAs: as, cancelChargePaise: cur.cancelChargePaise + charge, cancelReason: reason },
     back, holders: [...new Set(gone.map((g) => g.userId))],
@@ -183,13 +183,16 @@ const restRefused = (c: Context, dates: Event[], cur: Event) =>
 type Saw = { backPaise?: number; chargePaise?: number };
 const differs = (saw: Saw, backPaise: number, chargePaise: number) =>
   (saw.backPaise !== undefined && saw.backPaise !== backPaise) || (saw.chargePaise !== undefined && saw.chargePaise !== chargePaise);
+// `rest`: cancel-rest's dates (in date order) and paid tickets now, as GET /events/:id/rest shows them (API30).
 export class SawOther extends Error {
   backPaise: number;
   chargePaise: number;
-  constructor(backPaise: number, chargePaise: number) {
+  rest?: { dateIds: string[]; tickets: number };
+  constructor(backPaise: number, chargePaise: number, rest?: { dateIds: string[]; tickets: number }) {
     super("changed");
     this.backPaise = backPaise;
     this.chargePaise = chargePaise;
+    this.rest = rest;
   }
 }
 // A date of "the rest" refusing its edit, thrown so the transaction takes back the dates written before it.
@@ -205,7 +208,8 @@ class Refused extends Error {
 // The cancel's answer to SawOther; anything else thrown goes on up.
 export const sawOther = (c: Context) => (e: unknown) => {
   if (!(e instanceof SawOther)) throw e;
-  return fail(c, 409, "changed", "Sales or refunds changed since you looked. Check the new amounts and cancel again.", { backPaise: e.backPaise, chargePaise: e.chargePaise });
+  const what = e.rest ? "Dates, sales or refunds" : "Sales or refunds";
+  return fail(c, 409, "changed", `${what} changed since you looked. Check the new amounts and cancel again.`, { backPaise: e.backPaise, chargePaise: e.chargePaise, ...e.rest });
 };
 export const cancelRefused = (c: Context, error: "notNow" | "ended", status: string) =>
   error === "notNow" ? fail(c, 409, "notNow", `You can't cancel an event that is ${status}.`) : fail(c, 409, "ended", "This event has ended, so it can't be cancelled.");
@@ -216,34 +220,29 @@ export function sendBack(db: Db, rz: Razorpay | undefined, notify: Notify, back:
     for (const id of back) await sendRefund(db, rz, notify, id, now(), true);
   })().catch(() => console.error("[refunds] after cancel", back.join(",")));
 }
-// A cancel's notice to each holder, after the answer and in the background; the cancel stands whatever happens here.
-// No hostName (Galaxy's cancel) makes it come from Orbit. refundPaise is what this cancel's refunds send them.
-// ponytail: one notify per holder, awaited in turn, in memory, as tellFollowers; a fan-out row when events run to thousands.
-export function tellHolders(db: Db, notify: Notify, holders: string[], back: string[], data: { eventId: string; title: string; reason: string; hostName?: string }) {
+// A cancel's notice to each holder, written in the cancel's transaction (API30): it commits with the cancel, or not at
+// all, and the delivery worker sends and retries it. No hostName (Galaxy's cancel) makes it come from Orbit. refundPaise
+// is what this cancel's refunds (refundPaid, in the same transaction) send them.
+export async function tellHolders(tx: Tx, notify: Notify, holders: string[], back: string[], data: { eventId: string; title: string; reason: string; hostName?: string }) {
   if (!holders.length) return;
-  void (async () => {
-    const paid = back.length
-      ? await db
-          .select({ userId: payments.userId, paise: sql<number>`sum(${refunds.amountPaise})::int` })
-          .from(refunds)
-          .innerJoin(payments, eq(payments.id, refunds.paymentId))
-          .where(inArray(refunds.id, back))
-          .groupBy(payments.userId)
-          .catch(() => (console.error("[cancel] refund sums not read"), [])) // told without the amount beats not told
-      : [];
-    const money = new Map(paid.map((p) => [p.userId, p.paise]));
-    for (const userId of holders) {
-      const refundPaise = money.get(userId) ?? 0;
-      await notify({ to: { userId }, kind: "eventCancelled", key: data.eventId, data: { ...data, ...(refundPaise > 0 ? { refundPaise } : {}) } });
-    }
-  })().catch((err) => {
-    const x = err as { code?: string; cause?: { code?: string } };
-    console.error(`[cancel] holders not told (${x.cause?.code ?? x.code ?? "error"})`);
-  });
+  const paid = back.length
+    ? await tx
+        .select({ userId: payments.userId, paise: sql<number>`sum(${refunds.amountPaise})::int` })
+        .from(refunds)
+        .innerJoin(payments, eq(payments.id, refunds.paymentId))
+        .where(inArray(refunds.id, back))
+        .groupBy(payments.userId)
+    : [];
+  const money = new Map(paid.map((p) => [p.userId, p.paise]));
+  // ponytail: every holder's notice is written in the cancel's transaction; a job row if events reach thousands of holders.
+  for (const userId of holders) {
+    const refundPaise = money.get(userId) ?? 0;
+    await notify({ to: { userId }, kind: "eventCancelled", key: data.eventId, data: { ...data, ...(refundPaise > 0 ? { refundPaise } : {}) } }, tx);
+  }
 }
 
 // EVENT17: a published event's new day, hours or place, to each holder of a confirmed booking, after the edit commits and
-// in the background, as tellHolders. Keyed by the edit, so every change goes once. `refundUntil` only when this change
+// in the background. Keyed by the edit, so every change goes once. `refundUntil` only when this change
 // opened the refund window (movedAt), it hasn't closed (the earlier of 7 days on and the new start), and only to holders
 // who could take it: paid in Orbit, the order made before the change, nobody on it in yet.
 export function tellChanged(db: Db, notify: Notify, e: Event, was: Date | null, hostName: string, opened: boolean, now: number) {
@@ -728,18 +727,14 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     const b = await parse(c, CancelEvent);
     if (!b) return invalid(c);
     let back: string[] = [];
-    let tell = () => {};
     const res = await move(c, async (cur, tx, host) => {
       const r = await cancelling(tx, cur, c.var.user.id, "host", b.reason, at(), b);
       if ("error" in r) return cancelRefused(c, r.error, cur.status);
       back = r.back;
-      tell = () => tellHolders(db, notify, r.holders, r.back, { eventId: cur.id, title: cur.title, reason: b.reason, hostName: host.name });
+      await tellHolders(tx, notify, r.holders, r.back, { eventId: cur.id, title: cur.title, reason: b.reason, hostName: host.name });
       return r.set;
     }).catch(sawOther(c));
-    if (res.status === 200) {
-      sendBack(db, rz, notify, back, now);
-      tell();
-    }
+    if (res.status === 200) sendBack(db, rz, notify, back, now);
     return res;
   });
 
@@ -997,13 +992,13 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     return c.json(out);
   });
 
-  // POST /events/:id/cancel-rest {CancelEvent}: Admins cancel this date and every later one of its series that hasn't
+  // POST /events/:id/cancel-rest {CancelRest}: Admins cancel this date and every later one of its series that hasn't
   // ended (restOf: locked in order after the host), each as POST /events/:id/cancel does (cancelling: full refunds, the
-  // B50 charge on that date, its venue hold ended). All or nothing; API27's check is on the totals, as GET
-  // /events/:id/rest shows them. Each date's holders are told, and the refunds sent, after the commit. Answers the
-  // cancelled dates, in order.
+  // B50 charge on that date, its venue hold ended). All or nothing; API27's check is on the totals, and API30's on the
+  // dates (any order), as GET /events/:id/rest shows them. Each date's holders are told in the transaction; the refunds
+  // are sent after the commit. Answers the cancelled dates, in order.
   app.post("/events/:id/cancel-rest", auth, async (c) => {
-    const b = await parse(c, CancelEvent);
+    const b = await parse(c, CancelRest);
     if (!b) return invalid(c);
     const userId = c.var.user.id;
     const got = await seatOn(c.req.param("id"), userId, ADMIN_ONLY);
@@ -1021,7 +1016,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         const [cur] = await tx.select().from(events).where(eq(events.id, got.event.id)); // locked by restOf
         const no = restRefused(c, dates, cur!);
         if (no) return no;
-        const done = { rows: [] as Event[], back: [] as string[], tell: [] as (() => void)[], backPaise: 0, chargePaise: 0 };
+        const done = { rows: [] as Event[], back: [] as string[], tell: [] as (() => Promise<void>)[], backPaise: 0, chargePaise: 0, tickets: 0 };
         for (const d of dates) {
           const r = await cancelling(tx, d, userId, "host", b.reason, when);
           // restOf gives dates that haven't ended or been cancelled, and a series' only draft is its first: can't happen.
@@ -1029,11 +1024,15 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
           const [row] = await tx.update(events).set({ ...r.set, updatedAt: when }).where(eq(events.id, d.id)).returning();
           done.rows.push(row!);
           done.back.push(...r.back);
-          done.tell.push(() => tellHolders(db, notify, r.holders, r.back, { eventId: d.id, title: d.title, reason: b.reason, hostName: host!.name }));
+          done.tell.push(() => tellHolders(tx, notify, r.holders, r.back, { eventId: d.id, title: d.title, reason: b.reason, hostName: host!.name }));
           done.backPaise += r.backPaise;
           done.chargePaise += r.chargePaise;
+          done.tickets += r.tickets;
         }
-        if (differs(b, done.backPaise, done.chargePaise)) throw new SawOther(done.backPaise, done.chargePaise);
+        const otherDates = b.dateIds && (b.dateIds.length !== dates.length || dates.some((d) => !b.dateIds!.includes(d.id)));
+        if (otherDates || differs(b, done.backPaise, done.chargePaise))
+          throw new SawOther(done.backPaise, done.chargePaise, { dateIds: dates.map((d) => d.id), tickets: done.tickets });
+        for (const tell of done.tell) await tell();
         return { ...done, host: host! };
       });
     const out = await run()
@@ -1041,7 +1040,6 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       .catch(sawOther(c));
     if (out instanceof Response) return out;
     sendBack(db, rz, notify, out.back, now);
-    for (const tell of out.tell) tell();
     const series = await seriesOne(db, got.event);
     const answer: TeamEvent[] = [];
     for (const row of out.rows)

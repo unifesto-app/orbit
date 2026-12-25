@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
-import type { Ticket } from "@orbit/contract";
+import type { RestPreview, Ticket } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
-import { bookings, events, hosts, payments, refunds, staffGrants, teamRoles, ticketTypes } from "../db/schema.ts";
+import { bookings, deliveries, events, hosts, inboxItems, payments, refunds, staffGrants, teamRoles, ticketTypes } from "../db/schema.ts";
 import { razorpay, type RzPayment, type RzRefund } from "../payments/razorpay.ts";
 
 // EVENT17: a moved date or place tells every holder, and a far move or a new place gives holders whose order came
@@ -108,6 +108,12 @@ const ticket = async (u: P, id: string) => (await as(u)("GET", `/me/tickets/${id
 const refusal = async (u: P, id: string) => {
   const r = await back(u, id);
   return [r.status, r.body.error];
+};
+// A holder's eventCancelled for one event, read straight after the answer (API30: it commits with the cancel): its inbox
+// items, and whether it has delivery rows.
+const toldOf = async (u: P, eventId: string) => {
+  const key = `eventCancelled:${u.me.id}:${eventId}`;
+  return [(await t.db.select().from(inboxItems).where(eq(inboxItems.dedupeKey, key))).length, (await t.db.select().from(deliveries).where(eq(deliveries.dedupeKey, key))).length > 0];
 };
 
 test("PATCH: a far move tells each holder once with the refund's end and writes movedAt; 2 h and the end alone don't open it; a draft tells nobody", async () => {
@@ -413,6 +419,7 @@ test("API27: a cancel with the numbers the host saw goes; a sale or a refund sin
   assert.equal((await eventOf(e.id)).cancelChargePaise, 0);
   assert.equal((await t.db.select().from(bookings).where(eq(bookings.eventId, e.id))).filter((x) => x.status === "confirmed").length, 2);
   assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, first.p.id))).length, 0);
+  for (const u of [b, c]) assert.deepEqual(await toldOf(u, e.id), [0, false]); // API30: nobody told either
   // Only the charge sent, and it's stale: refused too.
   assert.equal((await as(a)("POST", `/events/${e.id}/cancel`, { reason: "Rain", chargePaise: 5000 })).status, 409);
   // A staff part refund lands: the back changes, the charge too.
@@ -425,6 +432,7 @@ test("API27: a cancel with the numbers the host saw goes; a sale or a refund sin
   const ok = await as(a)("POST", `/events/${e.id}/cancel`, { reason: "Rain", backPaise: now.backPaise, chargePaise: now.chargePaise });
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
   assert.equal((await eventOf(e.id)).cancelChargePaise, 9600);
+  for (const u of [b, c]) assert.deepEqual(await toldOf(u, e.id), [1, true]);
   // An app from before API27 sends neither and cancels as before.
   const old = await publish(a);
   await buy(b, old);
@@ -464,6 +472,8 @@ test("cancel the rest: the preview and the cancel add up per date; a sale since 
   assert.deepEqual([no.status, no.body.error, no.body.backPaise, no.body.chargePaise], [409, "changed", 412000, 20000]);
   for (const e of [one, two, three]) assert.equal((await eventOf(e.id)).status, "published");
   assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, sold[0]!.p.id))).length, 0);
+  assert.deepEqual([no.body.dateIds, no.body.tickets], [[one.id, two.id, three.id], 4]); // API30: the dates too, as the preview
+  assert.deepEqual(await toldOf(b, one.id), [0, false]);
 
   const ok = await as(a)("POST", `/events/${one.id}/cancel-rest`, { reason: "Hall shut", backPaise: 412000, chargePaise: 20000 });
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
@@ -474,8 +484,50 @@ test("cancel the rest: the preview and the cancel add up per date; a sale since 
   );
   for (const s of sold) assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, s.p.id))).length, 1);
   assert.equal((await t.db.select().from(bookings).where(eq(bookings.eventId, two.id))).every((x) => x.status === "cancelledByHost"), true);
+  for (const [u, e] of [[b, one], [b, two], [c, two], [c, three]] as const) assert.deepEqual(await toldOf(u, e.id), [1, true]);
   const past = await eventOf(d0.id);
   assert.deepEqual([past.status, past.cancelChargePaise], ["published", 0]); // past dates stay
   // Again: nothing left to cancel from a cancelled date.
   assert.equal((await as(a)("POST", `/events/${one.id}/cancel-rest`, { reason: "Hall shut" })).body.error, "notNow");
+});
+
+test("API30: cancel-rest takes the preview's dates; a date added since answers 409 changed with the new ids, nothing cancelled or told; the right ids, any order, cancel and tell at once; none sent cancels as before", async () => {
+  const a = await join(), b = await join();
+  const d0 = await publish(a, { publish: false, startIn: DAY });
+  assert.equal((await as(a)("PUT", `/events/${d0.id}/repeat`, { every: "week", count: 14 })).status, 200);
+  assert.equal((await as(a)("POST", `/events/${d0.id}/publish`)).status, 200);
+  const seriesId = (await eventOf(d0.id)).seriesId!;
+  const rows = (await t.db.select().from(events).where(eq(events.seriesId, seriesId))).sort((x, y) => x.seriesIndex! - y.seriesIndex!);
+  assert.equal(rows.length, 12);
+  const [tier] = await t.db.select().from(ticketTypes).where(eq(ticketTypes.eventId, rows[1]!.id));
+  const one = { id: rows[1]!.id, hostId: d0.hostId, tier: tier!.id };
+  await buy(b, one);
+  t.tick(DAY + 3 * HOUR); // date 0 is over: room for one more date
+  const seen = (await as(a)("GET", `/events/${one.id}/rest`)).body as RestPreview;
+  assert.equal(seen.dates.length, 11);
+  const added = await as(a)("POST", `/series/${seriesId}/more`); // nobody has bought it: the totals stay as seen
+  assert.equal(added.status, 201, JSON.stringify(added.body));
+  assert.equal(added.body.length, 1);
+
+  const saw = { reason: "Hall shut", backPaise: seen.backPaise, chargePaise: seen.chargePaise, dateIds: seen.dates.map((d) => d.id) };
+  const no = await as(a)("POST", `/events/${one.id}/cancel-rest`, saw);
+  assert.deepEqual([no.status, no.body.error, no.body.backPaise, no.body.chargePaise, no.body.tickets], [409, "changed", seen.backPaise, seen.chargePaise, 1]);
+  assert.deepEqual(no.body.dateIds, [...saw.dateIds, added.body[0].id]);
+  assert.deepEqual(no.body.dateIds, ((await as(a)("GET", `/events/${one.id}/rest`)).body as RestPreview).dates.map((d) => d.id));
+  for (const id of no.body.dateIds) assert.equal((await eventOf(id)).status, "published");
+  assert.deepEqual(await toldOf(b, one.id), [0, false]);
+  // Not a uuid, or none: a bad body.
+  assert.equal((await as(a)("POST", `/events/${one.id}/cancel-rest`, { ...saw, dateIds: [] })).status, 400);
+  assert.equal((await as(a)("POST", `/events/${one.id}/cancel-rest`, { ...saw, dateIds: ["x"] })).status, 400);
+
+  const ok = await as(a)("POST", `/events/${one.id}/cancel-rest`, { ...saw, dateIds: [...no.body.dateIds].reverse() });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.deepEqual(ok.body.map((e: { id: string }) => e.id), no.body.dateIds);
+  assert.deepEqual(await toldOf(b, one.id), [1, true]);
+
+  // An app from before API30 sends no dates: as before.
+  const lone = await publish(a);
+  await buy(b, lone);
+  assert.equal((await as(a)("POST", `/events/${lone.id}/cancel-rest`, { reason: "Hall shut" })).status, 200);
+  assert.deepEqual(await toldOf(b, lone.id), [1, true]);
 });

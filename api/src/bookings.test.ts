@@ -281,16 +281,7 @@ test("a host's cancel cancels the free bookings with it", async () => {
   assert.equal(m.past[0]!.status, "cancelledByHost");
 });
 
-// Cancel notices go in the background (events/routes.ts tellHolders): wait up to 2 s for them to land.
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const until = async <T>(read: () => Promise<T>, ok: (v: T) => boolean) => {
-  for (let i = 0; i < 40; i++) {
-    const v = await read();
-    if (ok(v)) return v;
-    await sleep(50);
-  }
-  return read();
-};
+// Cancel notices commit with the cancel (events/routes.ts tellHolders, API30): there as soon as it answers.
 const cancelNotices = (u: P) => t.notices.filter((x) => x.kind === "eventCancelled" && "userId" in x.to && x.to.userId === u.me.id);
 
 test("a host's cancel tells each holder once, with the reason; not someone who cancelled their own, not twice", async () => {
@@ -304,25 +295,20 @@ test("a host's cancel tells each holder once, with the reason; not someone who c
   assert.equal((await as(host)("POST", `/events/${e.id}/cancel`, { reason: "Venue flooded" })).status, 200);
   const [h] = await t.db.select({ name: hosts.name }).from(hosts).where(eq(hosts.id, e.hostId));
   for (const u of [a, b]) {
-    const got = await until(async () => cancelNotices(u), (v) => v.length > 0);
+    const got = cancelNotices(u);
     assert.equal(got.length, 1);
     assert.equal(got[0]!.key, e.id);
     assert.deepEqual(got[0]!.data, { eventId: e.id, title: "Open Mic Night", reason: "Venue flooded", hostName: h!.name });
-    const [item] = await until(
-      () => t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, u.me.id), eq(inboxItems.kind, "eventCancelled"))),
-      (v) => v.length > 0,
-    );
+    const [item] = await t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, u.me.id), eq(inboxItems.kind, "eventCancelled")));
     assert.equal(item!.app, "orbit");
     assert.equal(item!.fromName, h!.name);
     assert.match(item!.text, /Venue flooded/);
     assert.deepEqual(item!.opens, { to: "ticket", event: e.id });
   }
-  await sleep(300);
   assert.equal(cancelNotices(c).length, 0);
   const again = await as(host)("POST", `/events/${e.id}/cancel`, { reason: "Again" });
   assert.equal(again.status, 409);
   assert.equal(again.body.error, "notNow");
-  await sleep(300);
   assert.equal(cancelNotices(a).length, 1);
   assert.equal(cancelNotices(b).length, 1);
 });

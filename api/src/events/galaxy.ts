@@ -126,19 +126,15 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
     const b = await parse(c, CancelEvent);
     if (!b) return invalid(c);
     let back: string[] = [];
-    let tell = () => {};
     const res = await act(c, "events.cancel", b.reason, async (tx, cur) => {
       const r = await cancelling(tx, cur, c.var.actor.id, "orbit", b.reason, at(), b);
       if ("error" in r) return cancelRefused(c, r.error, cur.status);
       back = r.back;
       // No hostName: staff cancelled it, so it comes from Orbit (the host's Admins hear by eventTakenDown).
-      tell = () => tellHolders(db, notify, r.holders, r.back, { eventId: cur.id, title: cur.title, reason: b.reason });
+      await tellHolders(tx, notify, r.holders, r.back, { eventId: cur.id, title: cur.title, reason: b.reason });
       return r.set;
     }).catch(sawOther(c));
-    if (res.status === 200) {
-      sendBack(db, rz, notify, back, now);
-      tell();
-    }
+    if (res.status === 200) sendBack(db, rz, notify, back, now);
     return res;
   });
 

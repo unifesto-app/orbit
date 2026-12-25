@@ -437,7 +437,6 @@ test("cancelling an event refunds its paid tickets in full; the host bears Orbit
   assert.deepEqual([r!.amountPaise, r!.kind, r!.status], [o.amountPaise, "auto", "sent"]);
   // The holder's cancel notice names what comes back.
   const told = () => t.notices.filter((x) => x.kind === "eventCancelled" && x.key === e.id && "userId" in x.to && x.to.userId === b.me.id);
-  for (let i = 0; i < 40 && !told().length; i++) await new Promise((r) => setTimeout(r, 50));
   assert.equal(told().length, 1);
   assert.equal(told()[0]!.data?.refundPaise, r!.amountPaise);
   // 3+2 on ₹1,200: the ₹36 buyer fee went back to the buyer and the ₹24 commission is kept, both from the host.
