@@ -2,7 +2,7 @@
 // (src/app/account/interests.tsx).
 import { type CategorySlug, categories } from '@orbit/contract';
 import { alpha, palette } from '@orbit/tokens';
-import { Image, type ImageSourcePropType, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, type ImageSourcePropType, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions } from 'react-native';
 
 import { font, space } from './theme';
 
