@@ -2,7 +2,7 @@ import { and, count, desc, eq, exists, gt, inArray, isNull, lt, lte, or, sql } f
 import { Hono, type Context } from "hono";
 import { JoinWaitlist, type MyWaitlist, type WaitlistJoined } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
-import { bookings, events, eventWaitlist, hosts } from "./db/schema.ts";
+import { bookings, events, eventWaitlist, hosts, users } from "./db/schema.ts";
 import { cards, openable } from "./events/public.ts";
 import { salesNow } from "./events/rules.ts";
 import { fail, isUuid, parse, signedIn, type Env, type Notify } from "./http.ts";
@@ -18,6 +18,7 @@ type Deps = { db: Db; secret: string; now?: () => number };
 // ponytail: guesses, against one account on every list and one list telling a whole city.
 export const MAX_WAITING = 5;
 export const WAITLIST_FULL = 1_000;
+const AGAIN_FROM = 9 * 3_600_000; // India time
 
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 // Still waiting: the event is ahead and on. The sweep deletes the rest within a minute.
@@ -89,6 +90,7 @@ export function waitlistRoutes({ db, secret, now = Date.now }: Deps) {
         .innerJoin(events, eq(events.id, eventWaitlist.eventId))
         .where(waiting(c.var.user.id, now()))
         .orderBy(desc(eventWaitlist.createdAt)),
+      reach: await reachOf(db, c.var.user, "waitlistSeatsFree", new Date(now())),
     };
     return c.json(body);
   });
@@ -98,11 +100,12 @@ export function waitlistRoutes({ db, secret, now = Date.now }: Deps) {
 
 /**
  * Run every minute (server.ts); no hook on each way a seat frees, it just counts the seats again, as the public read
- * does. An event with a seat on sale tells each armed row once, at most once an India day; one that's full arms its rows
- * again. Rows of people who hold a ticket now, and of events started or cancelled, are deleted first, so neither is told
+ * does. An event with a seat on sale tells each armed row once, at most once an India day (a second telling waits for 9 AM,
+ * not midnight); one that's full arms its rows again. Rows of people who hold a ticket now, and of events started or cancelled, are deleted first, so neither is told
  * (seats given at the door never are). A paused host's or closed sales' rows wait untouched. One row failing is logged and
  * never stops the rest (it's tried again next minute). ponytail: one box; on more than one, each runs it and the
- * conditional update makes only one of them send. A seat freed and taken again within a minute may be missed.
+ * conditional update makes only one of them send. A seat freed and taken again within a minute may be missed, and
+ * so may a sell-out and a new freeing between two sweeps: nobody hears of the second until it's been seen full.
  */
 export async function sweepWaitlist(db: Db, notify: Notify, now: number) {
   const at = new Date(now);
@@ -116,12 +119,17 @@ export async function sweepWaitlist(db: Db, notify: Notify, now: number) {
     const sales = salesNow(e.tiers, now);
     if (sales === "full") await db.update(w).set({ armed: true }).where(and(eq(w.eventId, e.id), eq(w.armed, false)));
     if (sales !== "free") continue;
-    const due = and(eq(w.armed, true), or(isNull(w.alertedAt), lt(w.alertedAt, today)));
+    const due = and(eq(w.armed, true), or(isNull(w.alertedAt), now >= today.getTime() + AGAIN_FROM ? lt(w.alertedAt, today) : undefined));
     const rows = await db.select({ id: w.id, userId: w.userId }).from(w).where(and(eq(w.eventId, e.id), due));
     const data = { eventId: e.id, slug: e.slug, title: e.title, hostName: e.host.name };
     for (const r of rows) {
       try {
         await db.transaction(async (tx) => {
+          // The person first, as joining does (mine), so the two never wait on each other. Then the event again: the rest
+          // of a long list isn't told of one cancelled or started since the sweep read it.
+          await tx.select({ id: users.id }).from(users).where(eq(users.id, r.userId)).for("key share");
+          const [ahead] = await tx.select({ id: events.id }).from(events).where(and(eq(events.id, e.id), eq(events.status, "published"), gt(events.startsAt, at)));
+          if (!ahead) return;
           const [sent] = await tx.update(w).set({ armed: false, alertedAt: at }).where(and(eq(w.id, r.id), due)).returning({ id: w.id });
           if (sent) await notify({ to: { userId: r.userId }, kind: "waitlistSeatsFree", data, key: `${e.id}:${today.toISOString()}` }, tx);
         });

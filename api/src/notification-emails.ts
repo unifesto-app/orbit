@@ -374,7 +374,7 @@ export const words = (kind: string, d: Data): Words => WORDS[kind as NoticeKind]
 
 const WHY = "You’re getting this because it’s about your Orbit account. Account and security emails can’t be switched off.";
 const WHY_STAFF = "You’re getting this because you hold staff access on Orbit.";
-const WHY_WAITLIST = "You’re getting this because you joined this event’s waitlist on Orbit.";
+const WHY_WAITLIST = "You’re getting this because you joined this event’s waitlist on Orbit. Leave it any time on the event’s page.";
 const WHY_EVENT = "You’re getting this because you have a ticket for this event on Orbit.";
 
 // What each email switch's emails are about, to follow "emails about" (the app's switches,

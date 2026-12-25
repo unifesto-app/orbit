@@ -85,8 +85,10 @@ test("reach: the phone, else a proved email that takes mail, else nothing; the T
   const email = `riya${n}@example.com`;
   await t.db.update(users).set({ email }).where(eq(users.id, u.me.id));
   assert.equal((await wait(u, e)).body.reach, null); // not proved
+  assert.equal((await as(u)("GET", "/me/waitlist")).body.reach, null);
   await t.db.update(users).set({ emailVerifiedAt: at(0) }).where(eq(users.id, u.me.id));
   assert.equal((await wait(u, e)).body.reach, "email");
+  assert.equal((await as(u)("GET", "/me/waitlist")).body.reach, "email");
   assert.equal((await as(u)("PUT", "/me/push-device", { app: "orbit", platform: "ios", env: "production", token: `tok-${n}` })).status, 204);
   assert.equal((await wait(u, e)).body.reach, "push");
   await as(u)("PUT", "/me/notification-settings", { switches: { "push.tickets": false } });
@@ -303,9 +305,12 @@ test("once a freeing and once an India day: armed again only after it's been ful
   await giveBack(third);
   await sweep();
   assert.equal(told(u, e), 2); // freed twice the same day
-  t.tick(DAY);
+  t.tick(DAY - 9 * HOUR); // just past midnight
   await sweep();
-  assert.equal(told(u, e), 3); // still free the next day
+  assert.equal(told(u, e), 2);
+  t.tick(9 * HOUR);
+  await sweep();
+  assert.equal(told(u, e), 3); // still free the next morning
 });
 
 test("nobody hears of a cancelled, started or closed event, a paused host's, or an order that ran out", async () => {
