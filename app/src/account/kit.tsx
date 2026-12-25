@@ -268,14 +268,16 @@ export function Pill({
   );
 }
 
-// A pick among a few: frosted like every button, its pick shown by an accent dot (as Search's chips).
-export function Chips<T extends string>({ options, value, onChange }: { options: readonly T[]; value: T | null; onChange: (v: T) => void }) {
+// A pick among a few: frosted like every button, its pick shown by an accent dot (as Search's chips). An array for `value`
+// is any number of picks. `center` sits them in the middle.
+export function Chips<T extends string>({ options, value, onChange, center = false }: { options: readonly T[]; value: T | readonly T[] | null; onChange: (v: T) => void; center?: boolean }) {
+  const on = (o: T) => (Array.isArray(value) ? value.includes(o) : o === value);
   return (
-    <View style={styles.chips}>
+    <View style={[styles.chips, center && styles.centred]}>
       {options.map((o) => (
-        <Pressable key={o} onPress={() => onChange(o)} accessibilityRole="button" accessibilityState={{ selected: o === value }}>
+        <Pressable key={o} onPress={() => onChange(o)} hitSlop={6} accessibilityRole="button" accessibilityState={{ selected: on(o) }}>
           <Glass style={styles.chip} tint={DARK_TINT}>
-            {o === value && <View style={styles.dot} />}
+            {on(o) && <View style={styles.dot} />}
             <Text style={styles.chipText}>{o}</Text>
           </Glass>
         </Pressable>
@@ -466,6 +468,7 @@ export const styles = StyleSheet.create({
   disabled: { opacity: 0.4 },
 
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.small },
+  centred: { justifyContent: 'center' },
   chip: { height: 32, paddingHorizontal: 12, borderCurve: 'continuous', borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
   chipText: { fontFamily: font.medium, fontSize: 13, color: color.text },
   dot: { width: 6, height: 6, borderCurve: 'continuous', borderRadius: 3, backgroundColor: color.accent },

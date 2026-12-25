@@ -34,13 +34,11 @@ import { eventLabel, figureRuns, titleAndLine } from './labels';
 import { OrbitSays } from './orbitSays';
 import { useLayout } from './useLayout';
 import { eventStatus, isNews, rowTag, seatsLine, type Status } from './status';
-import { around, color, figures, font, groundAt, radius, rim, space, stoneAt } from './theme';
+import { around, color, figures, font, groundAt, radius, space, stoneAt } from './theme';
 
-export const SEAT = 48; // the 1:1 square on a seat card's top rim
 // Every card's corners nest outward from its contents' corner (owner, 15 Nov 2026: "Inner Radius = Outer Radius -
-// Padding"): a 6px corner and 8px padding make the face 14, the frosted rim 16.
+// Padding"): a 6px corner and 8px padding make the face 14.
 const FACE = around(radius.sm, space.small);
-const RIM = around(FACE, rim);
 
 // A plain row (no card), so it keeps its Save star, on the app's frosted glass (owner, 15 Nov 2026). The poster and
 // text open the event page; the star stays a target of its own. Its tag is the event's status when that's news (Sold
@@ -266,50 +264,6 @@ export function Monogram({ mark, size, round = false }: { mark: Pick<Host, 'init
   );
 }
 
-// A 4:3 card with a 1:1 square seated on its top rim: hosts on Home until 24 Dec 2026 (owner, 15 Nov 2026: "hosts near you, 4:3 card with
-// 1:1 logo on top rim") and categories on Search ("in boxes same as hosts in home"). Card face and thin frosted rim like
-// every card; the square sits half over the top edge. `seat` is a monogram, `size` across, in a frosted dome; or, with
-// `dome` off, a prop on its own (Search's categories). `tint` makes the face that colour glowing from the bottom centre
-// into the page's ground (owner, 15 Nov 2026: "update the card color to gradiant of Colour + App BG",
-// then "card bg - dont use linear gradiants"), after tinted glass read as opaque.
-export function SeatCard({
-  width,
-  seat,
-  size = SEAT,
-  dome = true,
-  tint,
-  children,
-}: {
-  width: number;
-  seat: ReactNode;
-  size?: number;
-  dome?: boolean;
-  tint?: string;
-  children: ReactNode;
-}) {
-  const face = width - 2 * rim;
-  const box = size + 2 * rim;
-  const left = (width - box) / 2;
-  return (
-    <View style={{ width, paddingTop: box / 2 }}>
-      <Glass style={styles.cardRim}>
-        <View style={[styles.seatFace, { height: (face * 3) / 4, paddingTop: size / 2 + space.small }]}>
-          {tint && <FaceWash tint={tint} />}
-          {children}
-        </View>
-      </Glass>
-      {/* The rim runs on over the square's top half (owner: "apply the rim to half top of logo"): a frosted rounded
-          square the rim's width bigger than it, clipped to the half above the card, with the square seated in it. */}
-      {dome && (
-        <View style={[styles.domeClip, { left, width: box, height: box / 2 }]}>
-          <Glass style={{ width: box, height: box, borderCurve: 'continuous', borderRadius: around(radius.md, rim) }} />
-        </View>
-      )}
-      <View style={[styles.seat, { left: left + rim, top: rim }]}>{seat}</View>
-    </View>
-  );
-}
-
 // The search box, on Search and the location screen: a frosted pill like every control, so whatever is behind it shows
 // through (owner, 15 Nov 2026: "also squared search", "search box bg is odd. blend everything and fix", then "in
 // location screen, update the search box"). Takes the TextInput's props; `style` places the box, `tint` darkens its glass
@@ -454,14 +408,23 @@ export function SaveButton({ event: e, bar = false, dark = false, bare = false }
 
 // Loved it, or taking it back; signed out, sign in first. After a love, one tap follows the acts on the bill you don't
 // follow yet (Performer 10: the ticket offers Follow for each act), as a note at the bottom. A real event's acts come
-// with its full read; from a card (a History row) it's read once, on the tap. A mock event's are in src/kinds.ts.
+// with its full read; from a card (a History row) it's read once. A mock event's are in src/kinds.ts. The love opens the
+// sheet that asks what was good (APP40, src/app/loved/[event].tsx), and the follow is offered once that closes.
 export function loveIt(e: Pick<Event, 'id' | 'slug' | 'acts'>, on: boolean) {
+  let signingIn = false;
   needsAccount(() => {
     setLoved(e.id, on);
-    if (on) void offerFollow(e);
+    if (!on) return;
+    // Just signed in, that sheet still leaving: no second one over it, as Save's.
+    if (signingIn) void offerFollow(e);
+    else router.push({ pathname: '/loved/[event]', params: { event: e.id, first: '1' } });
   });
+  signingIn = true; // the tap waits on the sign-in sheet from here
 }
-async function offerFollow(e: Pick<Event, 'id' | 'slug' | 'acts'>) {
+/** The same sheet again, for what was sent. */
+export const sayWhy = (eventId: string) => router.push(`/loved/${eventId}`);
+export async function offerFollow(e: Pick<Event, 'id' | 'slug' | 'acts'>) {
+  if (!lovedNow().includes(e.id)) return; // taken back, or refused, since
   let list: readonly Pick<Host, 'id' | 'name'>[] | undefined = e.acts;
   if (!list && real(e.id)) {
     const r = await eventsApi(api).event(e.slug);
@@ -887,12 +850,7 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous', borderRadius: SEARCH_BOX / 2, // a pill, like every button
   },
   searchInput: { flex: 1, minHeight: SEARCH_BOX - 2, paddingVertical: 0, fontFamily: font.text, fontSize: 15, color: color.text },
-  cardRim: { padding: rim, borderCurve: 'continuous', borderRadius: RIM },
-  seatFace: { borderCurve: 'continuous', borderRadius: FACE, backgroundColor: color.card, paddingHorizontal: space.small, alignItems: 'center', gap: 2 },
   wash: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, pointerEvents: 'none' },
-  domeClip: { position: 'absolute', top: 0, overflow: 'hidden' },
-  seat: { position: 'absolute' },
-
   section: { marginBottom: 16, marginHorizontal: 20 },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   blockTitle: { marginBottom: 16 },

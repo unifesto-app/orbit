@@ -29,7 +29,7 @@ import { refreshPlace, usePlace } from '../../place';
 import { hasRoom } from '../../rooms';
 import { promoteOne } from '../../labels';
 import { QrCode } from '../../qrCode';
-import { EventRow, Failed, Figures, HostRow, isPromoted, loveIt, Monogram, Poster, StatusLine, Waiting } from '../../rows';
+import { EventRow, Failed, Figures, HostRow, isPromoted, loveIt, Monogram, Poster, sayWhy, StatusLine, Waiting } from '../../rows';
 import { bookAction, eventStatus } from '../../status';
 import { api, needsAccount, setFollowing, setInterests, skipInterests, useLoved, useTickets, useTicketsOnFocus, useViewer } from '../../session';
 import { thanksOf } from '../../tickets';
@@ -597,7 +597,7 @@ function Thanks({ event: e, host, top }: { event: Event; host: Host; top: number
       title={title}
       text={`Loved it? Let ${host.name} know.`}
       then={loved ? { mine: 'Loved it', reply: `${host.name} will hear.` } : undefined}
-      answers={[loved ? { label: 'Take it back', onPress: () => loveIt(e, false) } : { label: 'Loved it', onPress: () => loveIt(e, true) }]}
+      answers={loved ? [{ label: 'What was good?', onPress: () => sayWhy(e.id) }, { label: 'Take it back', onPress: () => loveIt(e, false) }] : [{ label: 'Loved it', onPress: () => loveIt(e, true) }]}
     />
   );
 }

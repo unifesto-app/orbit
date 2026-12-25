@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type { LoveTag } from '@orbit/contract';
+
 import { lovesSync } from './loves.ts';
 import type { MyLoved } from './loves.ts';
 
@@ -21,6 +23,7 @@ function phone(start: Omit<MyLoved, 'who'> = {}) {
   const later: (() => void)[] = [];
   let hold = false;
   let server: string[] = [];
+  let tags: Record<string, LoveTag[]> | undefined; // undefined: an API from before tags
   const refuse = new Map<string, ReturnType<typeof no>>(); // event (or '*' for every call) -> the answer
   const answer = (key: string, data: () => unknown) =>
     new Promise<any>((resolve) => {
@@ -36,9 +39,9 @@ function phone(start: Omit<MyLoved, 'who'> = {}) {
       queue = run.catch(() => {});
       return run;
     },
-    get: () => (sent.push('GET'), answer('GET', () => ({ events: [...server] }))),
-    mark: (id, on) =>
-      (sent.push(`${on ? 'PUT' : 'DELETE'} ${id}`),
+    get: () => (sent.push('GET'), answer('GET', () => ({ events: [...server], ...(tags && { tags }) }))),
+    mark: (id, on, said) =>
+      (sent.push(`${on ? 'PUT' : 'DELETE'} ${id}${said ? ` ${said.join()}` : ''}`),
       answer(id, () => ((server = [...server.filter((x) => x !== id), ...(on ? [id] : [])]), null))),
     alert: (title) => alerts.push(title),
   });
@@ -49,7 +52,7 @@ function phone(start: Omit<MyLoved, 'who'> = {}) {
     me: () => me,
     signOut: () => ((me = null), sync.reset()),
     switchTo: (who: string) => ((me = { who }), sync.reset()),
-    server: (s: string[]) => (server = s),
+    server: (s: string[], t?: Record<string, LoveTag[]>) => ((server = s), (tags = t)),
     refuse: (key: string, r: ReturnType<typeof no> | null) => (r ? refuse.set(key, r) : refuse.delete(key)),
     hold: (h: boolean) => (hold = h),
     flush: async () => {
@@ -189,4 +192,68 @@ test('nothing to carry up marks it sent at once; a failing read leaves the phone
   await p.sync.load();
   assert.equal(p.me()?.lovesSent, true);
   assert.deepEqual(p.sent, ['GET', 'GET']);
+});
+
+test('what was good goes with the love, replaces what was said, and goes when it is taken back', async () => {
+  const p = phone({ lovesSent: true });
+  p.sync.set(E1, true);
+  p.sync.set(E1, true, ['crowd', 'run']);
+  p.sync.set('mock-1', true, ['value']); // on the phone only
+  await p.flush();
+  assert.deepEqual(p.sent, [`PUT ${E1}`, `PUT ${E1} crowd,run`]);
+  assert.deepEqual(p.me()?.loveTags, { [E1]: ['crowd', 'run'], 'mock-1': ['value'] });
+  p.sync.set(E1, true, []);
+  assert.deepEqual(p.me()?.loveTags, { 'mock-1': ['value'] });
+  p.sync.set(E1, true, ['again']);
+  p.sync.set(E1, false);
+  await p.flush();
+  assert.deepEqual(p.me()?.loved, ['mock-1']);
+  assert.deepEqual(p.me()?.loveTags, { 'mock-1': ['value'] });
+});
+
+test('refused tags go back to what the API has: the love stays if it took it, and not if it never did', async () => {
+  const p = phone({ lovesSent: true });
+  p.sync.set(E1, true);
+  p.sync.set(E1, true, ['crowd']);
+  await p.flush();
+  p.refuse('*', OFFLINE);
+  p.sync.set(E1, true, ['run']);
+  await p.flush();
+  assert.deepEqual(p.me()?.loved, [E1]);
+  assert.deepEqual(p.me()?.loveTags, { [E1]: ['crowd'] });
+  assert.deepEqual(p.alerts, ['Couldn’t change that']);
+  p.sync.set(E2, true); // neither the love nor its tags get through
+  p.sync.set(E2, true, ['value']);
+  await p.flush();
+  assert.deepEqual(p.me()?.loved, [E1]);
+  assert.deepEqual(p.me()?.loveTags, { [E1]: ['crowd'] });
+  p.sync.set(E1, false); // taking it back, refused: it stands, with its tags
+  await p.flush();
+  assert.deepEqual(p.me()?.loved, [E1]);
+  assert.deepEqual(p.me()?.loveTags, { [E1]: ['crowd'] });
+});
+
+test('a read takes the server’s tags; from an API before them the phone keeps its own, for what is still loved', async () => {
+  const p = phone({ loved: ['mock-1', E1, E2], loveTags: { 'mock-1': ['value'], [E1]: ['crowd'], [E2]: ['run'] }, lovesSent: true });
+  p.server([E1]);
+  await p.sync.load();
+  assert.deepEqual(p.me()?.loveTags, { 'mock-1': ['value'], [E1]: ['crowd'] });
+  p.server([E1, E2], { [E2]: ['again'] });
+  await p.sync.load();
+  assert.deepEqual(p.me()?.loveTags, { 'mock-1': ['value'], [E2]: ['again'] });
+});
+
+test('a write from the last account, refused late, changes nothing in the next one’s', async () => {
+  const p = phone({ lovesSent: true });
+  p.hold(true);
+  p.sync.set(E1, true, ['crowd']);
+  await tick(); // it's out
+  p.switchTo('u2');
+  p.refuse(E1, OFFLINE);
+  p.sync.set(E1, true, ['run']);
+  await p.flush(); // u1's is refused
+  p.refuse(E1, null);
+  await p.flush();
+  assert.deepEqual(p.me(), { who: 'u2', loved: [E1], loveTags: { [E1]: ['run'] } });
+  assert.deepEqual(p.alerts, []);
 });

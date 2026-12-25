@@ -1,7 +1,7 @@
 // Events and hosts as the screens draw them, and the public reads that fill them (Orbit API /public, Discover flow;
 // slice 1, 25 Nov 2026). The types moved here from src/mock.ts so the mock can go without touching a screen. Pure, so
 // events.test.ts runs it on Node; screens pass it `api` from session.ts.
-import type { CategorySlug, EventCard, EventDetails, EventPerson, HostCard, PlaceCard, PublicEvent, PublicFestItem, PublicPerson, WhenChip } from '@orbit/contract';
+import type { CategorySlug, EventCard, EventDetails, EventPerson, HostCard, KindCounts, PlaceCard, PublicEvent, PublicFestItem, PublicPerson, WhenChip } from '@orbit/contract';
 import type { ImageSourcePropType } from 'react-native';
 
 import type { Credit, Tier } from './detail';
@@ -203,6 +203,7 @@ export function eventsApi(api: Api) {
       ),
     event: (slug: string) => keep(api.call<PublicEvent>('GET', `/public/events/${encodeURIComponent(slug)}`), (d) => [d]),
     places: (w: Where) => api.call<{ places: PlaceCard[] }>('GET', `/public/places${query({ lat: w.lat, lng: w.lng })}`),
+    kinds: (w: Where) => api.call<KindCounts>('GET', `/public/kinds${query(w)}`),
     person: (id: string) => api.call<PublicPerson>('GET', `/public/people/${encodeURIComponent(id)}`),
     hostEvents: (slug: string) =>
       keep(api.call<{ upcoming: EventCard[]; past: EventCard[] }>('GET', `/public/hosts/${encodeURIComponent(slug)}/events`), (d) => [...d.upcoming, ...d.past]),

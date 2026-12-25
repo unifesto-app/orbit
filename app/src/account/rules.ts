@@ -86,6 +86,8 @@ export function columnWidth(width: number) {
 }
 /** How many folders fit across it: two on a phone. */
 export const foldersAcross = (column: number) => Math.max(2, Math.floor((column + 8) / 179));
+/** How many of Interests' tiles sit side by side in a window `width` wide: two on a phone, as many as fit on a tablet. */
+export const tilesAcross = (width: number) => (layoutOf(width).layout === 'phone' ? 2 : Math.max(2, Math.floor((columnWidth(width) + 8) / 128)));
 /** How many of Account's screens are at the top of the stack, given its routes' names: what Back closes from a tablet's
  * menu. */
 export const accountDepth = (names: readonly string[]) => names.length - 1 - names.findLastIndex((n) => !n.startsWith('account/'));

@@ -8,7 +8,7 @@
 // and interests and Interested (GET /me/interests, /me/interested) since orbit-pm X13: the phone shows a change at once,
 // tells the API, and puts it back if the API says no; the server's copy wins. Loved it too (GET /me/loves), since plan
 // F48 W11; loves made on the phone before then go up once.
-import { type ApiError, type AuthStep, type CategorySlug, type Me as Account, movedCategory, type MyInterested, type MyInterests, type MyLoves, type MyTickets, type Ticket } from '@orbit/contract';
+import { type ApiError, type AuthStep, type CategorySlug, type LoveTag, type Me as Account, movedCategory, type MyInterested, type MyInterests, type MyLoves, type MyTickets, type Ticket } from '@orbit/contract';
 import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
 import Storage from 'expo-sqlite/kv-store';
@@ -19,7 +19,7 @@ import type { Way } from './account/rules';
 import type { PayWith, UpiId } from './pay';
 import * as saves from './account/saves';
 import { interestsSync } from './account/interests';
-import { lovesSync } from './account/loves';
+import { lovesSync, type LoveTags } from './account/loves';
 import { type Change, confirmed, fresh, fromServer, queued, refused, savesApi, shown, withRead } from './account/savesApi';
 import { isKnown, remember } from './account/seen';
 import { API_URL, makeApi, OFFLINE, type Result } from './api';
@@ -48,6 +48,7 @@ export type Session = {
   interests?: readonly CategorySlug[];
   interested?: readonly string[];
   loved?: readonly string[];
+  loveTags?: LoveTags; // what you said was good about each
   lovesSent?: true; // this phone's loves from before the API have gone up (src/account/loves.ts)
   rooms?: readonly string[]; // meetups whose inRoom you joined
   asked?: readonly string[]; // `${event}|${person}`: people you asked to connect with in a room
@@ -305,7 +306,7 @@ export const lovedNow = () => current?.loved ?? [];
 // show, only people scanned in). A tap turns it on or off. The API's since plan F48 W11: src/account/loves.ts reads and
 // sends them, on the saves' queue.
 const loves = lovesSync({
-  mine: () => current && { who: current.me.id, loved: current.loved, lovesSent: current.lovesSent },
+  mine: () => current && { who: current.me.id, loved: current.loved, loveTags: current.loveTags, lovesSent: current.lovesSent },
   apply: (patch) => current && set({ ...current, ...patch }),
   serial: (send) => {
     const run = queue.then(send);
@@ -313,10 +314,11 @@ const loves = lovesSync({
     return run;
   },
   get: () => api.authed<MyLoves>('GET', '/me/loves'),
-  mark: (eventId, on) => api.authed<unknown>(on ? 'PUT' : 'DELETE', `/me/loves/${eventId}`),
+  mark: (eventId, on, tags) => api.authed<unknown>(on ? 'PUT' : 'DELETE', `/me/loves/${eventId}`, tags && { tags }),
   alert: (title, message) => Alert.alert(title, message),
 });
-export const setLoved = (eventId: string, on: boolean) => loves.set(eventId, on);
+export const setLoved = (eventId: string, on: boolean, tags?: readonly LoveTag[]) => loves.set(eventId, on, tags);
+export const loveTagsNow = (eventId: string) => current?.loveTags?.[eventId] ?? [];
 // Interest (owner, 19 Nov 2026: "add interest cards for events", all four): the kinds of event you like, picked on
 // Account › Interests or from Home's one ask (an empty list once skipped, so it isn't asked again), and Interested on
 // an event's page, apart from Save.
@@ -553,7 +555,7 @@ export function signIn(done: Extract<AuthStep, { step: 'signedIn' }>, via: Way) 
   reading = null;
   const kept = current ? { saved: current.saved, lists: current.lists } : saves.normalise({ saved: [], lists: [] }, Date.now());
   // What's kept on this phone carries over, follows to Loved it, as saves do.
-  const mine = current && { interests: current.interests, interested: current.interested, loved: current.loved, rooms: current.rooms, asked: current.asked, payWith: current.payWith, upiIds: current.upiIds, hostsOff: current.hostsOff };
+  const mine = current && { interests: current.interests, interested: current.interested, loved: current.loved, loveTags: current.loveTags, rooms: current.rooms, asked: current.asked, payWith: current.payWith, upiIds: current.upiIds, hostsOff: current.hostsOff };
   model = fresh(kept);
   set({ via, ...kept, ...mine, follows: current?.follows ?? [], me: done.me });
   interests.reset();
