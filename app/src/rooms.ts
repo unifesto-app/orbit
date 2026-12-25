@@ -62,7 +62,7 @@ export const pickChip = (r: ReachRow, chip: ReachChip): ReachRow => ({
 export const keyboardOf = (label: string) => (label === 'Phone' ? 'phone-pad' : label === 'Email' ? 'email-address' : 'default');
 
 /** Whether a way to reach someone is a number, so it's drawn in figures: an email or a handle never is. */
-export const isNumber = (value: string) => /^\+?\d[\d ()-]*$/.test(value);
+export const isNumber = (value: string) => /^[+(]?\d[\d ()-]*$/.test(value);
 
 /** What a member's row offers, from the ask between you: Ask to connect (none, or you declined theirs: asking turns
  * it round), Asked (muted, waiting), Accept and Decline (they asked), or their reach (connected). */

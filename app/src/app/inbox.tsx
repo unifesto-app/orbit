@@ -99,9 +99,16 @@ function MessageRow({ m, whole, onPress }: { m: Message; whole: boolean; onPress
         <Text style={[styles.text, !m.unread && styles.readText]} numberOfLines={whole ? undefined : 2}>
           {m.text}
         </Text>
-        <Text style={styles.kind} numberOfLines={1}>
-          {m.kind} · <Text style={styles.time}>{at}</Text>
-        </Text>
+        {/* The time never gives way to a long kind. */}
+        <View style={styles.meta}>
+          <Text style={[styles.kind, styles.shrink]} numberOfLines={1}>
+            {m.kind}
+          </Text>
+          <Text style={styles.kind}>
+            {' · '}
+            <Text style={styles.time}>{at}</Text>
+          </Text>
+        </View>
       </View>
       <View style={styles.side}>{m.unread && <View style={styles.dot} />}</View>
     </Pressable>
@@ -154,6 +161,8 @@ const styles = StyleSheet.create({
   text: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
   readText: { color: stoneAt(0.82) },
   kind: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: color.secondary },
+  meta: { flexDirection: 'row' },
+  shrink: { flexShrink: 1 },
   time: { ...figures },
   side: { width: 12, alignItems: 'center' },
   dot: { width: 8, height: 8, borderCurve: 'continuous', borderRadius: 4, backgroundColor: color.accent }, // unread: a dot, never accent text

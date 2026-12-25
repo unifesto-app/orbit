@@ -411,7 +411,7 @@ export function BackBar({ scrollY, dark = false, title, children }: { scrollY?: 
       {scrollY && <BarGlass scrollY={scrollY} />}
       <CircleButton icon="back" label="Back" onPress={goBack} tint={dark ? DARK_TINT : undefined} />
       {!!title && (
-        <Text style={styles.barTitle} numberOfLines={1} accessibilityRole="header">
+        <Text style={styles.barTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header">
           {title}
         </Text>
       )}
