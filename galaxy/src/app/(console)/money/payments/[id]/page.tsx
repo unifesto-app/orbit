@@ -64,7 +64,7 @@ async function Body({ params }: Pick<PageProps<"/money/payments/[id]">, "params"
       <Container title="Refunds" count={refunds.length}>
         {refunds.length === 0 ? <p className={ui.secondary}>No refunds.</p> : <RefundTable rows={refunds} payments />}
         {refundablePaise > 0 && (
-          <Act label="Refund" action={refund} hidden={{ id: p.id }} who="The buyer is told the amount; the reason stays with staff" keyed>
+          <Act label="Refund" action={refund} hidden={{ id: p.id }} who="The buyer is told the amount; the reason stays with staff" keyed="refund">
             <label>
               Amount in rupees, up to <span className="num">{inr(refundablePaise)}</span>
               <input className={ui.input} name="rupees" type="number" min="0.01" step="0.01" max={refundablePaise / 100} required />
