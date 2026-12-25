@@ -5,7 +5,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { userAgent } from "next/server";
 import { signedIn } from "../../../account";
-import { ACCESS, apiFetch, DEVICE, forget, keep, keepDevice, type Result, safeNext } from "../../../session";
+import { ACCESS, apiFetch, DEVICE, forget, keep, keepDevice, REFRESH, type Result, safeNext } from "../../../session";
 
 // The app's sign-in (app/src/app/login.tsx, User flow doc) on the site, as the Console has it (console/src/app/login):
 // signing in and signing up are the same steps, and the Orbit API decides each next one (api/src/auth/routes.ts). Every
@@ -130,6 +130,11 @@ export async function keepAccount(): Promise<Outcome> {
   if (await late()) return LATE;
   const r = await signedIn("POST", "/me/deletion/keep");
   return r.ok ? {} : no(r);
+}
+
+// Whether this browser holds a sign-in, for the header's link (me-link.tsx). Only what it says: /account still checks.
+export async function isIn() {
+  return (await cookies()).has(REFRESH);
 }
 
 // The page then loads the homepage afresh (account/controls.tsx).
