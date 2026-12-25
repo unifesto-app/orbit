@@ -71,10 +71,13 @@ standing ask.
 - Gap 4. POST /events/:id/cancel-rest takes `dateIds` (optional, the ids of GET /events/:id/rest's dates) besides
   API27's totals. A different set (a date added or gone since the preview, free or not) is 409 `changed` with the
   current numbers, as the totals are. Console WEB26 sends them.
-- Gap 8. The cancel's notices to holders (`tellHolders`) are written inside the cancel's transaction (`notify(n, tx)`,
-  refund sums read in the same transaction), so they commit with the cancel and the delivery worker sends and retries
-  them. Today they're written after the answer with no retry. Covers POST /events/:id/cancel, cancel-rest and Galaxy's
-  cancel. ponytail: every holder's notice in the cancel's transaction; a job row if events reach thousands of holders.
+- Gap 8. Today the cancel's notices to holders (`tellHolders`) are written after the answer with no retry. Writing them
+  inside the cancel's transaction was tried and refused in review: notify's inserts key-share each holder's user row
+  after the event, the reverse of booking, settle and a holder's own cancel, so a normal cancel can deadlock. Instead
+  the cancel writes one `notice_jobs` row per cancelled date (no user foreign key) in its transaction. The route runs
+  it right after the commit, and the deliveries worker runs any not done (claimed as the refund poller claims, each
+  holder in its own short transaction, the `key: eventId` dedupe making a re-run safe). Covers POST /events/:id/cancel,
+  cancel-rest and Galaxy's cancel. Adds a migration.
 - Gap 9. The rule stays as built: the date-move refund window closes at the earlier of 7 days after the change and the
   new start (no refund once the event has started). The Console's Edit words say "until it starts, for up to 7 days";
   the holder's email and app already give the date (`refundUntil`, `changeRefund.until`).
