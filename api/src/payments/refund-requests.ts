@@ -38,7 +38,7 @@ export const OPEN_ASK = and(eq(refundRequests.status, "open"), eq(bookings.statu
 // What a buyer's own ask sends back: what they paid less the buyer fee, less everything already asked back on it. With
 // the fee on top that's the price; with the fee in the price, the price less the fee in it, as a player's slot cancel.
 // `asked`: askedBack, or refundsOf's sum for it (the same refunds).
-const backOf = (p: typeof payments.$inferSelect, asked: number) => p.amountPaise - p.buyerFeePaise - asked;
+export const backOf = (p: typeof payments.$inferSelect, asked: number) => p.amountPaise - p.buyerFeePaise - asked;
 
 const india = (d: Date) => d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");

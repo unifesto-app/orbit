@@ -7,7 +7,7 @@ import { announcements, bookings, events, hosts, payments, refundRequests, ticke
 import { cards, openable } from "./events/public.ts";
 import { fail, invalid, isUuid, parse, signedIn, taken, type Env } from "./http.ts";
 import { mine } from "./saves.ts";
-import { ticketAsk } from "./payments/refund-requests.ts";
+import { backOf, ticketAsk } from "./payments/refund-requests.ts";
 import { refundsOf } from "./payments/galaxy.ts";
 import { CHANGE_REFUND_FOR } from "./events/rules.ts";
 
@@ -95,26 +95,24 @@ async function tickets(db: Db, rows: Row[], now: number): Promise<Ticket[]> {
     (await db.select({ id: events.id, link: events.onlineLink, status: events.status, startsAt: events.startsAt, movedAt: events.movedAt }).from(events).where(inArray(events.id, ids))).map((e) => [e.id, e]),
   );
   const links = new Map([...evs].map(([id, e]) => [id, e.link]));
-  // The window's own checks first, so only tickets it could be open on read their payments.
   const untilOf = (r: Row) => {
     const e = evs.get(r.eventId)!;
     if (r.status !== "confirmed" || r.admitted > 0 || e.status !== "published" || !e.movedAt || !e.startsAt) return null;
     const until = Math.min(e.movedAt.getTime() + CHANGE_REFUND_FOR, e.startsAt.getTime());
     return now < until ? { until, movedAt: e.movedAt.getTime() } : null;
   };
-  const open = rows.filter((r) => untilOf(r));
-  const paid = open.length
-    ? await db.select().from(payments).where(and(inArray(payments.bookingId, open.map((r) => r.id)), eq(payments.status, "paid"), isNotNull(payments.razorpayPaymentId)))
-    : [];
+  const paid = await db.select().from(payments).where(and(inArray(payments.bookingId, rows.map((r) => r.id)), isNotNull(payments.razorpayPaymentId)));
   const back = await refundsOf(db, paid.map((p) => p.id));
   const payOf = new Map(paid.map((p) => [p.bookingId, p]));
   const changeRefund = (r: Row): Ticket["changeRefund"] => {
     const w = untilOf(r);
     const p = payOf.get(r.id);
-    if (!w || !p || p.createdAt.getTime() >= w.movedAt) return null;
+    if (!w || p?.status !== "paid" || p.createdAt.getTime() >= w.movedAt) return null;
     const amountPaise = p.amountPaise - (back.get(p.id)?.n ?? 0);
     return amountPaise > 0 ? { until: new Date(w.until).toISOString(), amountPaise } : null;
   };
+  const paidFor = (p?: (typeof paid)[number]): Ticket["paid"] =>
+    p ? { amountPaise: p.amountPaise, feePaise: p.buyerFeePaise, backPaise: Math.max(0, backOf(p, back.get(p.id)?.n ?? 0)) } : null;
   const tiers = new Map(
     (await db.select({ id: ticketTypes.id, name: ticketTypes.name, pricePaise: ticketTypes.pricePaise }).from(ticketTypes).where(inArray(ticketTypes.id, rows.map((r) => r.ticketTypeId)))).map((t) => [t.id, t]),
   );
@@ -128,6 +126,7 @@ async function tickets(db: Db, rows: Row[], now: number): Promise<Ticket[]> {
       ticketType: tiers.get(r.ticketTypeId)!, event: byId.get(r.eventId)!, onlineLink: live ? (links.get(r.eventId) ?? null) : null,
       refundAsk: asks.has(r.id) ? ticketAsk(asks.get(r.id)!, r.status) : null,
       changeRefund: changeRefund(r),
+      paid: paidFor(payOf.get(r.id)),
     };
   });
 }

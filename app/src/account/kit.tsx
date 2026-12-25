@@ -125,12 +125,14 @@ export function Group({
   title,
   bare = false,
   flush = false,
+  open = false,
   indent: lead,
   children,
 }: {
   title?: string;
   bare?: boolean;
   flush?: boolean;
+  open?: boolean; // no card: the rows on the page, hairlines between (the ways to pay; owner, 24 Dec 2026)
   indent?: number;
   children: ReactNode;
 }) {
@@ -138,7 +140,7 @@ export function Group({
   // With icons, the hairline starts where the text does, as in iOS Settings.
   const indent = lead ?? (rows.some((r) => isValidElement<{ icon?: IconName }>(r) && !!r.props.icon) ? ICON + ICON_GAP : 0);
   const face = (
-    <View style={[styles.face, bare && styles.outline]}>
+    <View style={open ? styles.open : [styles.face, bare && styles.outline]}>
       {rows.map((row, i) => (
         <Fragment key={i}>
           {i > 0 && <View style={[styles.hairline, { marginLeft: indent }]} />}
@@ -150,7 +152,9 @@ export function Group({
   return (
     <>
       {title && <Section title={title} />}
-      {bare ? (
+      {open ? (
+        face
+      ) : bare ? (
         <View style={[styles.bare, !title && !flush && styles.spaced, flush && styles.flush]}>{face}</View>
       ) : (
         <Glass style={[styles.rim, !title && !flush && styles.spaced, flush && styles.flush]}>{face}</Glass>
@@ -441,6 +445,7 @@ export const styles = StyleSheet.create({
   flush: { marginHorizontal: 0 },
   pickDot: { width: 8, height: 8, borderCurve: 'continuous', borderRadius: 4, backgroundColor: color.accent }, // a pick is an accent dot, never accent text
   face: { borderCurve: 'continuous', borderRadius: FACE, backgroundColor: color.card, padding: PAD },
+  open: { marginHorizontal: 20 },
   outline: { borderWidth: 1, borderColor: color.border }, // a bare group has no rim
   // Inside the card's padding on both sides (owner: "right side make it full hairline", then "dont use full hairline").
   hairline: { height: StyleSheet.hairlineWidth, marginVertical: PAD / 2, backgroundColor: stoneAt(0.12) },

@@ -37,14 +37,6 @@ export const isOpen = (s: RefundStatus) => s !== 'Refunded' && s !== 'Declined';
 // The day a deletion asked for now runs: 30 days later.
 export const deletesOn = (now: number) => day(now + 30 * DAY);
 
-// What a ticket offers after booking (Booking doc, After booking): a paid one, a refund request until the event ends,
-// one open at a time; a free one, Cancel until it starts.
-// ponytail: events carry no end time yet, so "until it ends" reads as "until it starts" too.
-export function ticketActions({ paid, startsAt, refundOpen, now }: { paid: boolean; startsAt: string; refundOpen: boolean; now: number }) {
-  const ahead = Date.parse(startsAt) > now;
-  return { refund: paid && ahead && !refundOpen, cancel: !paid && ahead };
-}
-
 // "OM7Q 2M9X": the 8-character code in two halves, easier to read out at the gate.
 export const spacedCode = (code: string) => `${code.slice(0, 4)} ${code.slice(4)}`;
 
