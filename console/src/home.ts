@@ -241,7 +241,7 @@ export function bookHours(hours: HostStats["hours"]) {
   const peak = Math.max(...all);
   const top = all.indexOf(peak); // the first, when two tie
   const n = to - from + 1;
-  const at = `${DAYS[Math.floor(top / 24)]} ${hourWord(top % 24)}`;
+  const at = `${DAYS[Math.floor(top / 24)]}, ${hourWord(top % 24)}`; // the comma: "Wed 8" alone reads as a date (figs.tsx)
   const each = hours.map((d) => d.reduce((s, x) => s + x, 0));
   return {
     rows: hours.map((d, i) => ({ day: DAYS[i], cells: d.slice(from, to + 1).map((v, h) => ({ on: v / peak, peak: i * 24 + from + h === top })) })),

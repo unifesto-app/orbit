@@ -118,9 +118,9 @@ export function barsLabel(days: Days) {
 
 // ---------- Overview: the running total and its moments (pattern 24) ----------
 const MARKS = 6; // the latest days with a moment; earlier ones go unmarked
-// The chart's width in px from which a label is drawn: a small phone, a phone, a desktop column. A label drawn at one is
+// The chart's width in px from which a label is drawn: a small phone, a phone, a narrow and a full desktop column. A label drawn at one is
 // drawn at every wider one.
-const WIDTHS = [240, 300, 500] as const;
+const WIDTHS = [240, 300, 500, 620] as const;
 export type Mark = { x: number; y: number; label: string; half: number; from: (typeof WIDTHS)[number] | null };
 const short = (name: string) => (name.length > 14 ? `${name.slice(0, 13).trimEnd()}…` : name);
 
@@ -147,7 +147,7 @@ export function soldTotal(days: Days, moments: readonly SalesMoment[] | undefine
     const words = [...sent, ...names.map((x) => `${short(x)} ended`)];
     const label = words.length > 1 ? `${words[0]} +${words.length - 1}` : words[0];
     // Half its width, guessed a little wide (12 px DM Sans) with the gap to the next one in it.
-    return { i, label, half: label.length * 3.4 + 6, said: `${[...sent, ...names.map((x) => `${x} ended`)].join(" and ")} ${shortDay(days[i].day)}` };
+    return { i, label, half: label.length * 3.1 + 4, said: `${[...sent, ...names.map((x) => `${x} ended`)].join(" and ")} ${shortDay(days[i].day)}` };
   });
   const from = new Map<number, (typeof WIDTHS)[number]>();
   for (const width of WIDTHS) {

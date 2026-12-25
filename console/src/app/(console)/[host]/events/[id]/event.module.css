@@ -219,6 +219,12 @@
   }
 }
 
+@container (min-width: 620px) {
+  .moment[data-from="620"] {
+    display: block;
+  }
+}
+
 .pic {
   width: 100%;
   aspect-ratio: 4 / 3;

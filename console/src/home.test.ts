@@ -230,12 +230,12 @@ test("bookHours: too few say nothing; the hours with bookings, 8 at least; the p
   const v = bookHours(grid([[5, 21, 128], [4, 20, 64], [0, 19, 5], [1, 22, 5], [6, 23, 5]]))!;
   assert.equal(v.n, 8); // 7 PM to 11 PM, widened back to 4 PM
   assert.deepEqual(v.axis, ["4 PM", "6 PM", "8 PM", "10 PM"]);
-  assert.equal(v.note, "Sat 9 PM · 128 tickets");
+  assert.equal(v.note, "Sat, 9 PM · 128 tickets");
   assert.deepEqual(v.rows.map((r) => r.cells.length), new Array(7).fill(8));
   assert.deepEqual(v.rows[5].cells[5], { on: 1, peak: true });
   assert.deepEqual(v.rows[4].cells[4], { on: 0.5, peak: false });
   assert.equal(v.x, 5.5 / 8);
-  assert.equal(v.label, "Tickets by the hour they were booked, last 4 weeks: 207 in all, most on Sat 9 PM, 128. By day: Mon 5, Tue 5, Wed 0, Thu 0, Fri 64, Sat 128, Sun 5.");
+  assert.equal(v.label, "Tickets by the hour they were booked, last 4 weeks: 207 in all, most on Sat, 9 PM, 128. By day: Mon 5, Tue 5, Wed 0, Thu 0, Fri 64, Sat 128, Sun 5.");
   assert.equal(bookHours(grid([[0, 0, 9], [1, 0, 9], [2, 1, 9], [3, 23, 9], [4, 12, 9]]))!.n, 24);
   assert.deepEqual(bookHours(grid([[0, 0, 9], [1, 0, 9], [2, 1, 9], [3, 0, 9], [4, 1, 9]]))!.axis[0], "12 AM"); // widened forward from midnight
 });
