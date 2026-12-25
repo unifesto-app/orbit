@@ -89,6 +89,8 @@ function RootLayout() {
             </SheetCard>
           )}
         >
+          {/* A phone's first open starts here, over the tabs (src/app/+native-intent.ts). No swipe back: it's left by its buttons. */}
+          <Stack.Screen name="welcome" options={{ animation: 'fade', gestureEnabled: false }} />
           {/* The tabs, Home and Search (src/app/(tabs)/_layout.tsx), with the location as a sheet over them: swipe down
               on iOS, back on Android. */}
           <Stack.Screen name="location" options={MODAL} />

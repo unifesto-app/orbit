@@ -196,6 +196,15 @@ function openPush(n: import('expo-notifications').Notification) {
   router.push((inAppPath(href) ? href : '/inbox') as Href);
 }
 
+// Whether a tapped push launched the app; PushHost (below) opens its page.
+export function launchedByPush() {
+  try {
+    return !!N?.getLastNotificationResponse();
+  } catch {
+    return false;
+  }
+}
+
 // Mount once at the root, with the screens (src/app/_layout.tsx): banners while the app is open, a tapped push opens
 // its screen (the one that launched the app too), the token at launch, and the app icon's number.
 export function PushHost() {
