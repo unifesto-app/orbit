@@ -80,7 +80,7 @@ export function Cancel({
           </span>
           {line.money && (
             <span className={styles.line}>
-              <Figs text={line.money} />
+              <Figs text={line.money} show />
             </span>
           )}
         </div>

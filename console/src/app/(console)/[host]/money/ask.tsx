@@ -91,7 +91,7 @@ export function Ask({ host, hero }: { host: string; hero: Hero }) {
       )}
       {answer?.state === "settled" && (
         <p role="status" className={home.small}>
-          <Figs text={answer.line} />
+          <Figs text={answer.line} show />
         </p>
       )}
     </>

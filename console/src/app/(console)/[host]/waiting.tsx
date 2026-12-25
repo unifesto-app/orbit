@@ -2,12 +2,12 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { amountsHidden } from "../../../amounts";
 import type { Answer, Verb, WaitingRow } from "../../../home";
 import { askTarget, dropKey, dropsKey, keyFor } from "../../../key";
 import { approveRefund, askPayout, declineRefund } from "./actions";
 import { Figs } from "./figs";
 import styles from "./home.module.css";
+import { useReveal } from "./reveal";
 
 // Waiting on you: refund asks to answer and a payout to ask for. A done row keeps its place with its done line; a failed
 // one keeps its buttons with the amber line under it (Take 19). A row the API says is already over settles like a done one.
@@ -36,13 +36,7 @@ export function Row({ host, row, done, onDone }: { host: string; row: WaitingRow
   const [busy, start] = useTransition();
   const [error, setError] = useState("");
   const [declining, setDeclining] = useState(false);
-  // With amounts hidden, the first press only shows this row's (and is read out): nobody answers money they can't see.
-  const [show, setShow] = useState(false);
-  const seen = () => {
-    if (show || !amountsHidden()) return true;
-    setShow(true);
-    return false;
-  };
+  const { show, seen } = useReveal(); // nobody answers money they can't see
   const [why, setWhy] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
