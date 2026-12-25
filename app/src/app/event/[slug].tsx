@@ -35,6 +35,7 @@ import {
   FollowRow,
   LoveButton,
   loveIt,
+  sayWhy,
   MenuButton,
   Monogram,
   reportIt,
@@ -461,9 +462,9 @@ function Thanks({ event: e, host }: { event: Event; host: Host }) {
   return (
     <SheetSays
       title="Thanks for coming"
-      text={`Loved it? Let ${host.name} know.`}
-      then={loved ? { mine: 'Loved it', reply: `${host.name} will hear.` } : undefined}
-      answers={[loved ? { label: 'Take it back', onPress: () => loveIt(e, false) } : { label: 'Loved it', onPress: () => loveIt(e, true) }]}
+      text={`Loved it? Say so, and it counts for ${host.name}.`}
+      then={loved ? { mine: 'Loved it', reply: `Counted for ${host.name}.` } : undefined}
+      answers={loved ? [{ label: 'What was good?', onPress: () => sayWhy(e.id) }, { label: 'Take it back', onPress: () => loveIt(e, false) }] : [{ label: 'Loved it', onPress: () => loveIt(e, true) }]}
     />
   );
 }

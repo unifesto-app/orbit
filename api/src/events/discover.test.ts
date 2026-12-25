@@ -280,6 +280,42 @@ test("discover: near within 25 km, the city fallback, online-only, and elsewhere
   assert.equal((await pub("/public/discover?lat=abc&lng=78")).status, 400);
 });
 
+test("kinds: the next 7 days' numbers by kind, near as discover's near, and only what the lists show", async () => {
+  await clear();
+  const a = await join();
+  const h = await start(a);
+  const counts = async (q = "") => {
+    const r = await pub(`/public/kinds${q}`);
+    assert.equal(r.status, 200);
+    return r.body.counts;
+  };
+  assert.deepEqual(await counts(), {});
+  await publish(a, h.id, { title: "Near Comedy" });
+  const far = await publish(a, h.id, { title: "Far Comedy", place: { ...place, city: "Delhi", lat: 28.6, lng: 77.2 } });
+  const noPoint = await publish(a, h.id, { title: "No Coordinates" });
+  await t.db.update(events).set({ lat: null, lng: null }).where(eq(events.id, noPoint.id));
+  await publish(a, h.id, { title: "Online Jam", category: "jams", place: null });
+  await publish(a, h.id, { title: "Under Way", category: "sports", startsIn: HOUR, endsIn: 6 * HOUR });
+  await publish(a, h.id, { title: "Next Month", category: "fests", startsIn: 8 * DAY, endsIn: 9 * DAY });
+  const hidden = await publish(a, h.id, { title: "By Link", category: "gaming" });
+  await t.db.update(events).set({ visibility: "link" }).where(eq(events.id, hidden.id));
+  const off = await publish(a, h.id, { title: "Called Off", category: "gaming" });
+  await t.db.update(events).set({ status: "cancelled" }).where(eq(events.id, off.id));
+  await draft(a, h.id);
+  t.tick(2 * HOUR); // Under Way has started and isn't over
+
+  assert.deepEqual(await counts(), { comedy: 3, jams: 1, sports: 1 });
+  assert.deepEqual(await counts("?lat=17.4&lng=78.4&city=Hyderabad"), { comedy: 2, jams: 1, sports: 1 });
+  assert.deepEqual(await counts("?city=delhi"), { comedy: 1, jams: 1 });
+  // The same events Search's Next 7 days lists.
+  assert.equal((await pub("/public/search?when=week")).body.events.length, 5);
+  await t.db.update(events).set({ status: "cancelled" }).where(eq(events.id, far.id));
+  assert.equal((await counts()).comedy, 2);
+  assert.equal((await pub("/public/kinds?lat=17.4")).status, 400);
+  await t.db.update(hosts).set({ status: "paused" }).where(eq(hosts.id, h.id));
+  assert.deepEqual(await counts(), {});
+});
+
 // The clock can move both ways, so a test that needs a fixed date sets it before anyone signs in.
 const THU = Date.parse("2026-12-03T12:00:00+05:30"), SAT = Date.parse("2026-12-05T00:00:00+05:30"), MON = Date.parse("2026-12-07T00:00:00+05:30");
 const anchor = (ms: number) => t.tick(ms - t.now());

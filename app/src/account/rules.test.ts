@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { accountDepth, calendarLink, canRemove, changeStart, columnWidth, deletesOn, foldersAcross, isOpen, maskEmail, maskPhone, profileChanges, spacedCode } from './rules.ts';
+import { accountDepth, calendarLink, canRemove, changeStart, columnWidth, deletesOn, foldersAcross, isOpen, maskEmail, maskPhone, profileChanges, spacedCode, tilesAcross } from './rules.ts';
 
 test('masks the phone and email', () => {
   assert.equal(maskPhone('+919876543210'), '+91 98••• ••210');
@@ -72,4 +72,8 @@ test('a page’s width: the phone’s less its margins, on a tablet what the men
   assert.equal(columnWidth(834), 470);
   assert.equal(columnWidth(1194), 576);
   assert.deepEqual([320, 390, 834, 1194].map((w) => foldersAcross(columnWidth(w))), [2, 2, 2, 3]);
+});
+
+test('Interests: two tiles across on any phone, three or more beside a tablet’s menu', () => {
+  assert.deepEqual([320, 390, 599, 744, 834, 1194].map(tilesAcross), [2, 2, 2, 3, 3, 4]);
 });

@@ -1,0 +1,1 @@
+ALTER TABLE "event_loves" ADD COLUMN "tags" text[] DEFAULT '{}'::text[] NOT NULL;
