@@ -99,7 +99,7 @@ function Live({ id }: { id: string }) {
   useEffect(() => {
     if (read) keepTicket(read);
   }, [read]);
-  const t = read ?? (page.status === 404 ? null : (changed ?? keptTicket(id))); // the phone's copy until the answer comes
+  const t = read ?? (page.status === 404 ? null : changed && changed.status !== 'confirmed' ? changed : keptTicket(id)); // the phone's copy until the answer comes
   if (!t) return page.status === 404 ? <NotFound what="ticket" /> : page.error ? <Failed message={page.error.message} retry={page.reload} /> : <Waiting />;
 
   const now = Date.now();

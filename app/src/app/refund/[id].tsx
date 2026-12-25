@@ -6,7 +6,7 @@
 // included: nobody to decide, no reason to give, and the ticket is cancelled at once.
 import { AskRefund, formatPrice, type Ticket } from '@orbit/contract';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Field, Pill, SignInNote } from '../../account/kit';
@@ -17,7 +17,7 @@ import { Failed, Figures, NotFound, Sheet, SheetSays, Waiting } from '../../rows
 import { api, ticketsChanged, useSession } from '../../session';
 import { indiaWhen } from '../../status';
 import { color, font, space } from '../../theme';
-import { givenBack, refundSum, ticketCan, ticketsApi, whoDecides } from '../../tickets';
+import { afterFullRefund, refundSum, ticketCan, ticketsApi, whoDecides } from '../../tickets';
 
 export default function Refund() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -37,12 +37,29 @@ export default function Refund() {
 // Which refund it is, decided once as the sheet opens, so it never turns into the other under a tap.
 function Read({ t }: { t: Ticket }) {
   const [full] = useState(() => ticketCan(t, Date.now()).full);
+  // Cancelled or asked already, as when an earlier answer was lost on the way: the page under this shows it too.
+  useEffect(() => {
+    if (t.status !== 'confirmed' || t.refundAsk) ticketsChanged(t);
+  }, [t]);
   return full && t.changeRefund ? <Full t={t} back={t.changeRefund.amountPaise} /> : <Ask t={t} />;
+}
+
+// Closed by its X or a swipe while a request was out: its answer mustn't close the page under it as well.
+function useOpen() {
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+  return open;
 }
 
 function Full({ t, back }: { t: Ticket; back: number }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string>();
+  const open = useOpen();
   const sent = useRef(false); // one refund, even from a second tap in the same frame
   const before = t.paid ? t.paid.amountPaise - back : 0;
 
@@ -54,18 +71,17 @@ function Full({ t, back }: { t: Ticket; back: number }) {
     const tickets = ticketsApi(api);
     const r = await tickets.changeRefund(t.id);
     // Read again either way: the refund may have gone through with its answer lost on the way.
-    const now = await tickets.one(t.id);
-    const gone = now.ok && now.data.status !== 'confirmed';
-    if (r.ok || gone) {
-      ticketsChanged(gone ? now.data : givenBack(t, Date.now()));
-      router.back();
-      showNote({ text: r.ok ? `${formatPrice(r.data.amountPaise)} is on its way back to you.` : 'This ticket is cancelled. Account › Refunds shows the refund.' });
+    const next = afterFullRefund(t, r, await tickets.one(t.id), Date.now());
+    if ('ticket' in next) {
+      ticketsChanged(next.ticket);
+      if (open.current) router.back();
+      showNote({ text: next.note });
       return;
     }
     setBusy(false);
     sent.current = false;
-    setSaid(r.error.message);
-    AccessibilityInfo.announceForAccessibility(r.error.message);
+    setSaid(next.say);
+    AccessibilityInfo.announceForAccessibility(next.say);
   };
 
   return (
@@ -98,6 +114,7 @@ function Ask({ t }: { t: Ticket }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string>();
+  const open = useOpen();
   const sent = useRef(false); // one ask, even from a second tap in the same frame
   const sum = refundSum(t);
   const ok = AskRefund.safeParse({ reason }).success;
@@ -117,7 +134,7 @@ function Ask({ t }: { t: Ticket }) {
     setBusy(false);
     if (r.ok) {
       ticketsChanged({ ...t, refundAsk: r.data });
-      router.back();
+      if (open.current) router.back();
       showNote({ text: 'Asked. You’ll hear when it’s answered.' });
       return;
     }
@@ -129,7 +146,7 @@ function Ask({ t }: { t: Ticket }) {
     <Sheet title="Ask for a refund?" note={`${t.event.title} · ${t.ticketType.name}`} full>
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.list}>
         {!can ? (
-          <SheetSays text="A refund can’t be asked for on this ticket now." />
+          <SheetSays text={t.status !== 'confirmed' ? 'This ticket is cancelled.' : t.refundAsk ? 'You’ve already asked for a refund on this ticket.' : 'A refund can’t be asked for on this ticket now.'} />
         ) : (
           <>
             {sum ? (

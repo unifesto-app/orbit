@@ -227,6 +227,7 @@ export async function loadTickets() {
 export const useChangedTicket = (id: string) => useSyncExternalStore(subscribe, () => changedTickets.get(id));
 // A ticket booked or cancelled here: kept as it now is, and the list read again (any read already out is dropped).
 export function ticketsChanged(t: Ticket) {
+  if (!current) return; // signed out while it was on its way
   ticketEpoch++;
   changedTickets.set(t.id, t);
   keepTicket(t);

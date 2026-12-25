@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { MyTickets, Ticket } from '@orbit/contract';
 
-import { askLine, cacheKey, checkInLine, givenBack, keptUpcoming, latest, letInAt, packTicket, refundSum, statusText, thanksOf, ticketCan, ticketLabel, unpackTicket, upcomingOf, whoDecides } from './tickets.ts';
+import { afterFullRefund, askLine, cacheKey, checkInLine, givenBack, keptUpcoming, latest, letInAt, packTicket, refundSum, statusText, thanksOf, ticketCan, ticketLabel, unpackTicket, upcomingOf, whoDecides } from './tickets.ts';
 
 const NOW = Date.parse('2026-11-24T09:00:00+05:30'); // a Tuesday morning in India
 
@@ -147,4 +147,24 @@ test('a slow read never undoes a refund or an ask made here', () => {
   assert.equal(latest(answered, asked), answered); // a newer read wins
   const fresh = { ...gone, cancelledAt: 'later' };
   assert.equal(latest(fresh, gone), fresh);
+});
+
+test('after a full refund: done if either answer says so, else the ticket stays and why is said', () => {
+  const open = { status: 'open' as const, amountPaise: 59800, answer: null, createdAt: '', decidedAt: null };
+  const t = { ...ticket('t1', 'e1', '2026-11-30T20:00:00+05:30'), qr: 'q', refundAsk: open } as Ticket;
+  const gone = { ...t, status: 'cancelled', qr: null } as Ticket;
+  const ok = <T>(data: T) => ({ ok: true as const, status: 200, data });
+  const no = { ok: false as const, status: 0, error: { error: 'offline', message: 'Can’t reach Orbit.' } };
+  const paid = ok({ amountPaise: 61594 });
+  assert.deepEqual(afterFullRefund(t, paid, ok(gone), NOW), { ticket: gone, note: '₹615.94 is on its way back to you.' });
+  // The refund went, the read didn't (or came from before it): cancelled all the same, the older ask closed with it.
+  for (const read of [no, ok(t)]) {
+    const next = afterFullRefund(t, paid, read, NOW);
+    assert.ok('ticket' in next);
+    assert.deepEqual([next.ticket.status, next.ticket.qr, next.ticket.refundAsk!.status], ['cancelled', null, 'closed']);
+  }
+  const lost = afterFullRefund(t, no, ok(gone), NOW);
+  assert.ok('ticket' in lost && lost.ticket === gone);
+  assert.deepEqual(afterFullRefund(t, no, no, NOW), { say: 'Can’t reach Orbit.' });
+  assert.deepEqual(afterFullRefund(t, no, ok(t), NOW), { say: 'Can’t reach Orbit.' });
 });

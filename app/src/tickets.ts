@@ -4,7 +4,7 @@
 // (src/session.ts) keeps the list and the cache.
 import { type BookingStatus, type ChangeRefunded, formatPrice, type MyTickets, type Ticket, type TicketRefundAsk } from '@orbit/contract';
 
-import type { makeApi } from './api.ts';
+import type { makeApi, Result } from './api.ts';
 import { dayLabel, indiaMidnight, timeLabel } from './booking.ts';
 
 type Api = Pick<ReturnType<typeof makeApi>, 'authed'>;
@@ -123,4 +123,12 @@ export function latest(read: Ticket | null, changed?: Ticket): Ticket | null {
 /** A ticket as its full refund leaves it, when it can't be read again. */
 export const givenBack = (t: Ticket, now: number): Ticket => ({
   ...t, status: 'cancelled', cancelledAt: new Date(now).toISOString(), qr: null, code: null, link: null, onlineLink: null, changeRefund: null,
+  refundAsk: t.refundAsk?.status === 'open' ? { ...t.refundAsk, status: 'closed' } : t.refundAsk, // as the API's askStatus
 });
+/** What the full refund's sheet does once it has tried: `r` is the refund's answer, `read` the ticket read again after it,
+ * so a refund whose answer was lost still counts. Done, the ticket as it now is and a note; else what to say. */
+export function afterFullRefund(t: Ticket, r: Result<ChangeRefunded>, read: Result<Ticket>, now: number): { ticket: Ticket; note: string } | { say: string } {
+  const gone = read.ok && read.data.status !== 'confirmed' ? read.data : null;
+  if (r.ok) return { ticket: gone ?? givenBack(t, now), note: `${formatPrice(r.data.amountPaise)} is on its way back to you.` };
+  return gone ? { ticket: gone, note: 'This ticket is cancelled. Account › Refunds shows the refund.' } : { say: r.error.message };
+}
