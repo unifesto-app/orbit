@@ -149,7 +149,7 @@ export type GalaxySeat = {
 export type GalaxySeats = { seats: GalaxySeat[]; total: number; page: number; pageSize: number };
 
 // A host's own domain (WEB28, api/src/hosts/domains.ts): www.myclub.com shows its page. A subdomain only: a bare domain
-// can't carry the CNAME, and one of Orbit's own names never. Lowercase ASCII, so a name in another script comes in as its
+// can't carry the CNAME, and nothing with Orbit's name in it. Lowercase ASCII, so a name in another script comes in as its
 // punycode, as DNS has it.
 const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
 export const OwnDomain = z
@@ -159,7 +159,7 @@ export const OwnDomain = z
   .transform((d) => d.replace(/^https?:\/\//, "").replace(/\/$/, ""))
   .refine((d) => {
     const labels = d.split(".");
-    return d.length <= 253 && labels.length >= 3 && labels.every((l) => LABEL.test(l)) && /^([a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(labels.at(-1)!) && !/(^|\.)heyorbit\.(in|com)$/.test(d);
+    return d.length <= 253 && labels.length >= 3 && labels.every((l) => LABEL.test(l)) && /^([a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(labels.at(-1)!) && !d.includes("heyorbit");
   });
 export const SetDomain = z.object({ domain: OwnDomain });
 /** What to add at the domain's DNS: a TXT that shows it's this host's, and the CNAME to Orbit. */

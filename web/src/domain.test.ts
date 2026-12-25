@@ -17,7 +17,13 @@ test("a host's domain opens its page and nothing else of Orbit's", () => {
 
 test("Orbit's own names never count as a host's domain, and lookalikes do", () => {
   for (const h of ["heyorbit.in", "www.heyorbit.in", "HEYORBIT.in:443", "localhost:3000", "orbit-web:3000", "127.0.0.1:3110"]) assert.equal(isOurs(h), true, h);
-  for (const h of ["www.myclub.com", "heyorbit.in.evil.com", "xheyorbit.in", "notlocalhost"]) assert.equal(isOurs(h), false, h);
+  // Next reads the matcher as ^value$: the same answers from that, or a lookalike gets the whole site.
+  const next = new RegExp(`^${OURS}$`);
+  for (const h of ["www.myclub.com", "heyorbit.in.evil.com", "heyorbit.info", "xheyorbit.in", "www.localhostel.com", "www.orbit-webinars.com", "notlocalhost", "1.2.3.4.evil.com"]) {
+    assert.equal(isOurs(h), false, h);
+    assert.equal(next.test(h), false, h);
+  }
+  for (const h of ["heyorbit.in", "www.heyorbit.in", "localhost", "orbit-web", "192.168.1.145", "mac.local"]) assert.equal(next.test(h), true, h);
 });
 
 test("proxy.ts's matcher leaves out the same names", () => {

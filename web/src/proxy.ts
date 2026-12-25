@@ -12,7 +12,8 @@ import { ACCESS, apiFetch, forget, keep, REFRESH, type Tokens } from "./session"
 export async function proxy(req: NextRequest) {
   // A host's own domain (WEB28): their page, or on to heyorbit.in. Before anything that reads or sets a cookie.
   const name = req.headers.get("host") ?? "";
-  if (name && !isOurs(name)) {
+  if (!name) return NextResponse.next();
+  if (!isOurs(name)) {
     const { pathname, search } = req.nextUrl;
     const to = domainMove(name, await slugOf(name, API_URL), pathname, search);
     return to ? new NextResponse(null, { status: 307, headers: { location: to, "cache-control": "no-store" } }) : NextResponse.next();
@@ -59,7 +60,7 @@ export async function proxy(req: NextRequest) {
 export const config = {
   matcher: [
     // Every address on a host's own domain: any name but Orbit's (domain.ts, OURS)
-    { source: "/:path*", missing: [{ type: "host", value: "(?:www\\.)?heyorbit\\.in|localhost|.*\\.localhost|orbit-web|\\d+\\.\\d+\\.\\d+\\.\\d+" }] },
+    { source: "/:path*", missing: [{ type: "host", value: "(?:(?:www\\.)?heyorbit\\.in|localhost|.*\\.local(?:host)?|orbit-web|\\d+\\.\\d+\\.\\d+\\.\\d+)" }] },
     "/app",
     "/account",
     "/account/:path*",

@@ -5,8 +5,9 @@ import { SITE } from "./app/site.ts";
 // and no Orbit cookie is ever set on a domain that isn't Orbit's. proxy.ts asks; this decides, so domain.test.ts runs it.
 
 /** The names this server answers to itself, as proxy.ts's matcher has them (Next reads the matcher as written, so it can't
- * import this; domain.test.ts holds the two together). */
-export const OURS = "(?:www\\.)?heyorbit\\.in|localhost|.*\\.localhost|orbit-web|\\d+\\.\\d+\\.\\d+\\.\\d+";
+ * import this; domain.test.ts holds the two together). In one group: Next puts ^ and $ round it as it stands, and without
+ * the group "heyorbit.in.evil.com" counts as ours and gets the whole site, sign-in too. */
+export const OURS = "(?:(?:www\\.)?heyorbit\\.in|localhost|.*\\.local(?:host)?|orbit-web|\\d+\\.\\d+\\.\\d+\\.\\d+)";
 const bare = (host: string) => host.toLowerCase().replace(/:\d+$/, "");
 export const isOurs = (host: string) => new RegExp(`^(?:${OURS})$`).test(bare(host));
 

@@ -14,6 +14,9 @@ both keys below are set. Written 25 Dec 2026.
 **Why the TXT.** The CNAME is the same for every host. Without the TXT, a domain pointed at Orbit, or left pointing after
 its host took it off, could be claimed by any other host, whose page would then show on it.
 
+**The TXT must stay.** It's looked at again every day. Gone, the domain is let go, so one that is sold isn't held by its old
+host. DNS not answering changes nothing.
+
 Subdomains only: Cloudflare supports bare domains (`myclub.com`) on Enterprise plans alone. The host can forward the bare
 name to `www` at their registrar.
 
