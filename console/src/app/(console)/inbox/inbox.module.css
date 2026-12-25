@@ -271,3 +271,9 @@
   overflow-wrap: anywhere;
   text-align: center;
 }
+
+/* Support's reply, the one message that opens a page (Help). */
+.reply,
+.reply:hover {
+  color: inherit;
+}

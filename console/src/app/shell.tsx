@@ -71,8 +71,13 @@ function Nav({ account }: { account: Promise<Account> }) {
             </li>
           );
         })}
+        {/* Everyone's, so not in navFor: at the foot over Account, and last among the pills on a phone. */}
+        <li className={styles.help}>
+          <Link href="/help" className={styles.pill} aria-current={path === "/help" ? "page" : undefined}>
+            Help
+          </Link>
+        </li>
       </ul>
-      <div className={styles.grow} />
       <Link href="/account" className={styles.account}>
         <span className={styles.avatar} aria-hidden="true">
           {initials(a?.name)}

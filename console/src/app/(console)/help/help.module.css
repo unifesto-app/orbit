@@ -1,0 +1,69 @@
+/* Help and support (WEB23b), from Help.dc.html (Take 22). Colours are --orbit-* only; the pills and the h2 are Home's
+   (home.module.css), the field the event page's (event.module.css). */
+
+.page {
+  max-width: 720px;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.section {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.section h2 {
+  margin-bottom: 8px;
+}
+
+.thread {
+  list-style: none;
+}
+
+.message {
+  padding: 12px 0;
+  border-top: 1px solid var(--orbit-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.body {
+  font-size: 15px;
+  line-height: 22px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.write {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.send[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.sent:focus {
+  outline: none;
+}
+
+.warn {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--orbit-warn);
+}
