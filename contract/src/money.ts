@@ -243,10 +243,11 @@ export type EventMoney = Omit<HostEventMoney, "paidOutPaise" | "requestedPaise" 
   chargePaise: number; cancelledAs: "host" | "orbit" | null;
 };
 // `heldPaise` (API29): what the ask newly held back for its host's cancel charges ("less ₹… for Sunday Jam"), for
-// `heldFor` (event ids), on the ask's first payout; 0 and none on its others and on asks from before API29.
+// `heldFor` (event ids), on the ask's last payout, the one that was short; 0 and none
+// on its others and on asks from before API29. Optional: APIs before API29 send neither.
 export type HostPayout = {
   id: string; eventId: string | null; eventTitle: string | null; amountPaise: number; status: PayoutStatus;
-  utr: string | null; reason: string | null; askedAt: string; at: string; heldPaise: number; heldFor: string[];
+  utr: string | null; reason: string | null; askedAt: string; at: string; heldPaise?: number; heldFor?: string[];
 };
 // An ask's payouts, one per event it took from, oldest event first (one for an event's or a Venue's ask). `id`: the first.
 export type PayoutAsked = { id: string; payouts: HostPayout[] };
@@ -263,8 +264,9 @@ export type CounterCash = { from: string; walkIns: number; totalPaise: number };
 // what's held back from money the host could ask for now ("less ₹… for The Late Show"), so readyPaise + heldPaise is
 // what was ready to ask (on a Venue, its slot money); `owesPaise`: what the ready money doesn't cover, "You owe Orbit",
 // which comes off what opens next. Both optional: APIs before B50 send neither. heldPaise stays after the asks it
-// covered (the hold lasts till the charge is earned back); `newHeldPaise` (API29): what of it an ask made now holds back
-// newly, for `heldFor` (event ids, the largest first), as that ask's payout then records it. Optional: APIs before API29.
+// covered (the hold lasts till the charge is earned back); `newHeldPaise` (API29): what of it no standing ask has
+// accounted for yet, for `heldFor` (event ids, the largest first). An ask records the part it leaves behind on what it
+// asks from, so one for all that's ready records what of this sits on ready money. Optional: APIs before API29.
 export type HostMoney = {
   plan: FeePlan; feeIncluded: boolean; account: PayoutAccount | null; events: HostEventMoney[]; readyPaise: number | null;
   venue: (VenueEarnings & { days: EarnedDay[]; cash: CounterCash }) | null; payouts: HostPayout[];

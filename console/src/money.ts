@@ -58,44 +58,21 @@ const rawOf = (e: HostEventMoney) => e.earningsPaise - e.paidOutPaise - e.reques
 
 // The API's hold is for good: a charged event stays below 0, and heldPaise stays on after the asks that covered it
 // (what they left behind on their events). So the words say only what an ask now newly holds: the API's newHeldPaise
-// (API29), for heldFor (`for`), as that ask's payout then records it. `per`: that, spread over the free due events
-// newest first (the API's order), each at most what its shown availablePaise is below its own; `paise` is their sum, so
-// never more than came off what's ready (a hold on an event with an ask open isn't).
-// APIs before API29 send neither, and it's guessed as before: heldPaise less what's left on the free due events an
-// earlier ask already saw (one with a payout, or open by the host's latest ask: an ask takes all of ready, so what's left
-// on them is the hold the ask was already less), spread over the other free due events, for chargedFor's events.
-// ponytail: the guess under-reports after a per-event ask (the apps) or one for less than ready, and (N3) chargedFor
-// orders charges by endsAt, not by when the cancel came. Both go with this branch once API29 is deployed everywhere.
+// (API29), for heldFor (`for`). `per`: that, spread over the free due events newest first (the API's order), each at
+// most what its shown availablePaise is below its own; `paise` is their sum, so never more than came off what's ready (a
+// hold on an event with an ask open isn't), which is what an ask of all that's ready then records. An API before API29
+// sends neither: no "less" words.
 export function newHold(m: HostMoney, now: number) {
   const free = m.events.filter((e) => e.requestedPaise === 0 && !!e.opensAt && Date.parse(e.opensAt) <= now);
-  const spreadOn = (es: HostEventMoney[], paise: number) => {
-    const per = new Map<string, number>();
-    let rest = paise;
-    for (const e of es.sort((a, b) => Date.parse(b.opensAt!) - Date.parse(a.opensAt!))) {
-      const take = Math.min(rest, Math.max(0, rawOf(e) - e.availablePaise));
-      if (take > 0) per.set(e.eventId, take);
-      rest -= take;
-    }
-    return per;
-  };
-  if (m.newHeldPaise !== undefined) {
-    const per = spreadOn(free, m.newHeldPaise);
-    const paise = sum([...per.values()], (x) => x);
-    return { paise, per, for: paise > 0 ? m.events.filter((e) => m.heldFor?.includes(e.eventId)) : [] };
+  const per = new Map<string, number>();
+  let rest = m.newHeldPaise ?? 0;
+  for (const e of free.sort((a, b) => Date.parse(b.opensAt!) - Date.parse(a.opensAt!))) {
+    const take = Math.min(rest, Math.max(0, rawOf(e) - e.availablePaise));
+    if (take > 0) per.set(e.eventId, take);
+    rest -= take;
   }
-  // An ask is a payout on money already open when it was asked: staff paying an event early isn't the host's ask.
-  const opensOf = new Map(m.events.map((e) => [e.eventId, e.opensAt]));
-  const asks = m.payouts.filter((p) => {
-    if (p.status === "cancelled") return false;
-    const o = p.eventId === null ? undefined : opensOf.get(p.eventId);
-    return !o || Date.parse(o) <= Date.parse(p.askedAt);
-  });
-  const lastAsk = Math.max(-Infinity, ...asks.map((p) => Date.parse(p.askedAt)));
-  // An event whose ask was cancelled at or after the last ask is free again: what's left on it isn't that ask's.
-  const freed = new Set(m.payouts.filter((p) => p.status === "cancelled" && Date.parse(p.at) >= lastAsk).map((p) => p.eventId));
-  const seen = (e: HostEventMoney) => e.paidOutPaise > 0 || (Date.parse(e.opensAt!) <= lastAsk && !freed.has(e.eventId));
-  const paise = Math.max(0, (m.heldPaise ?? 0) - sum(free.filter(seen), (e) => Math.max(0, rawOf(e))));
-  return { paise, per: spreadOn(free.filter((e) => !seen(e)), paise), for: chargedFor(m, paise) };
+  const paise = sum([...per.values()], (x) => x);
+  return { paise, per, for: paise > 0 ? m.events.filter((e) => m.heldFor?.includes(e.eventId)) : [] };
 }
 // The charged events a hold or debt of `target` is for: charged events still below 0 (an event's own refunds after a
 // payout aren't owed, as booksOf has it), newest first, till what they owe reaches it. Older ones are settled. Since
@@ -202,7 +179,7 @@ export function byEvent(m: HostMoney, now: number): EventLine[] {
   const hold = newHold(m, now);
   // The charged events whose fee is still taking something (owed, or newly held): the owe ring, pinned first. The newly
   // held ones are the API's (API29); which are owed past the ready money it doesn't say: chargedFor.
-  const current = m.newHeldPaise === undefined ? chargedFor(m, owes + hold.paise) : [...new Set([...hold.for, ...chargedFor(m, owes)])];
+  const current = [...new Set([...hold.for, ...chargedFor(m, owes)])];
   const held = chargedFor(m, owes + (m.heldPaise ?? 0));
   const rows = m.events
     .filter((e) => e.earningsPaise > 0 || e.paidOutPaise > 0 || e.requestedPaise > 0 || chargeOf(e) > 0)
@@ -268,11 +245,11 @@ export function payouts(m: HostMoney, now: number): PayoutLine[] {
         : p.status === "paid"
           ? [`Sent ${indiaDay(p.at)}${to(m.account)}`, p.utr ? `UTR ${p.utr}` : "", "bank"]
           : [`Cancelled ${indiaDay(p.at)}`, p.reason ?? "", null];
-    // What the ask newly held back for a charge (API29, on its first payout): "Late Night Laughs, less ₹179.10 for Sunday
-    // Jam"; slot money's, with no title, "Less ₹60 for …". A cancelled one held nothing (the next ask says it again), and
+    // What the ask newly held back for a charge (API29, on its last payout): "Late Night Laughs, less ₹179.10 for Sunday
+    // Jam"; slot money's, with no title, "Less ₹60 for …". A cancelled one holds nothing (the next ask says it again), and
     // an older API's payouts have no heldPaise: nothing said.
-    const held = p.status === "cancelled" ? 0 : sum(ps, (x) => x.heldPaise);
-    const less = held > 0 ? `less ${rupees(held)}${forWhom(m.events.filter((e) => ps.some((x) => x.heldFor.includes(e.eventId))))}` : "";
+    const held = p.status === "cancelled" ? 0 : sum(ps, (x) => x.heldPaise ?? 0);
+    const less = held > 0 ? `less ${rupees(held)}${forWhom(m.events.filter((e) => ps.some((x) => (x.heldFor ?? []).includes(e.eventId))))}` : "";
     const from = titles.length ? [and(titles), less].filter(Boolean).join(", ") : less.replace("less", "Less");
     return { id: p.id, amount: rupees(sum(ps, (x) => x.amountPaise)), from, state, sub, sw };
   });

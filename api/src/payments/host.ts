@@ -24,7 +24,7 @@ const masked = (a: typeof payoutAccounts.$inferSelect): PayoutAccount => ({
   kind: a.kind, bankName: a.bankName, last4: a.last4, holder: a.holder, state: a.state, reason: a.reason,
   until: a.state === "checking" ? new Date(a.updatedAt.getTime() + CHECK).toISOString() : null,
 });
-// A cancel's reason is written for the host; any other is staff's note. What the ask held back (API29) is on its first.
+// A cancel's reason is written for the host; any other is staff's note. What the ask held back (API29) is on its last.
 const hostPayout = (o: typeof payouts.$inferSelect, eventTitle: string | null): HostPayout => ({
   id: o.id, eventId: o.eventId, eventTitle, amountPaise: o.amountPaise, status: o.status, utr: o.utr, reason: o.status === "cancelled" ? o.reason : null,
   askedAt: o.createdAt.toISOString(), at: o.at.toISOString(), heldPaise: o.heldPaise, heldFor: o.heldFor,
