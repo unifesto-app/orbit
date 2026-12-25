@@ -43,6 +43,7 @@ import { roomFailed, seedDemoRoom } from "./review-room.ts";
 import type { Mail } from "./senders.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
 import type { AskModel } from "../ask.ts";
+import type { Domains } from "../hosts/domains.ts";
 import { nextFor, resolve, type Pending, type Pick } from "./resolve.ts";
 import { deviceKnown, endSession, isSuspended, refresh, sessionUser, startSession, type User } from "./sessions.ts";
 import { qrSignIns } from "./qr.ts";
@@ -58,8 +59,9 @@ import { notAllowed, objectionable } from "../words.ts";
 // a laptop) nothing checks that requests come from Orbit itself.
 // `mail`: other emails than codes (careers' application email); without it they're skipped.
 // `razorpay`: paying (payments/routes.ts); without it the pay routes answer 503 paymentsOff.
+// `domains`: hosts' own domains (hosts/domains.ts); without it they're off.
 // `ask`: Ask Orbit's model (ask.ts); without it POST /ask answers 503 askOff.
-export type Deps = { db: Db; store: Store; send: Sender; notify: Notify; secret: string; now?: () => number; codes?: SendPolicy; ways?: WaysConfig; media?: Media; proof?: ProofConfig; mail?: Mail; sesTopic?: string; razorpay?: Razorpay; ask?: AskModel; review?: ReviewConfig | null };
+export type Deps = { db: Db; store: Store; send: Sender; notify: Notify; secret: string; now?: () => number; codes?: SendPolicy; ways?: WaysConfig; media?: Media; proof?: ProofConfig; mail?: Mail; sesTopic?: string; razorpay?: Razorpay; ask?: AskModel; domains?: Domains; review?: ReviewConfig | null };
 
 // ponytail: the terms version is a constant until Galaxy's Legal documents keeps them in the database. The migration
 // must leave every copied Unifesto acceptance below it, so each migrated person accepts Orbit's terms at About you.

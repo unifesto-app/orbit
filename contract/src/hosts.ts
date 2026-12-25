@@ -147,3 +147,22 @@ export type GalaxySeat = {
   owner: boolean; event: { id: string; title: string } | null;
 };
 export type GalaxySeats = { seats: GalaxySeat[]; total: number; page: number; pageSize: number };
+
+// A host's own domain (WEB28, api/src/hosts/domains.ts): www.myclub.com shows its page. A subdomain only: a bare domain
+// can't carry the CNAME, and nothing with Orbit's name in it. Lowercase ASCII, so a name in another script comes in as its
+// punycode, as DNS has it.
+const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
+export const OwnDomain = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .transform((d) => d.replace(/^https?:\/\//, "").replace(/\/$/, ""))
+  .refine((d) => {
+    const labels = d.split(".");
+    return d.length <= 253 && labels.length >= 3 && labels.every((l) => LABEL.test(l)) && /^([a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(labels.at(-1)!) && !d.includes("heyorbit");
+  });
+export const SetDomain = z.object({ domain: OwnDomain });
+/** What to add at the domain's DNS: a TXT that shows it's this host's, and the CNAME to Orbit. */
+export type DomainRecord = { type: "CNAME" | "TXT"; name: string; value: string };
+// GET, PUT {domain} and DELETE /hosts/:id/domain, the host's Admins. `on` false: Orbit hasn't switched domains on.
+export type HostDomain = { on: boolean; domain: { name: string; live: boolean; records: DomainRecord[]; problem: string | null } | null };

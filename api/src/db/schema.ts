@@ -94,6 +94,23 @@ export const hostSlugs = pgTable("host_slugs", {
   createdAt: at("created_at").notNull().defaultNow(),
 });
 
+// A host's own domain (WEB28, hosts/domains.ts), one each. `cloudflareId`: its custom hostname there, which holds the
+// certificate; null until the host's own TXT record has shown the domain is theirs, and only then is the name held.
+// `liveAt`: when Cloudflare last said it's ready; only a live one opens the host's page.
+export const hostDomains = pgTable(
+  "host_domains",
+  {
+    hostId: uuid("host_id").primaryKey().references(() => hosts.id, { onDelete: "cascade" }),
+    domain: text("domain").notNull(),
+    cloudflareId: text("cloudflare_id"),
+    liveAt: at("live_at"),
+    checkedAt: at("checked_at"),
+    missedAt: timestamp("missed_at", { withTimezone: true }), // when its TXT was first found gone, while it still stands
+    createdAt: at("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("host_domains_proved").on(t.domain).where(sql`${t.cloudflareId} is not null`)],
+);
+
 // Follow keeps a host and gives no role (Discover flow). Hosts that go private or off the air are hidden, never deleted.
 export const follows = pgTable(
   "follows",

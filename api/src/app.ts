@@ -26,6 +26,7 @@ import { hostMoneyRoutes } from "./payments/host.ts";
 import { refundRequestsRoutes } from "./payments/refund-requests.ts";
 import { checkInRoutes } from "./checkin.ts";
 import { slotsRoutes } from "./slots/routes.ts";
+import { domainRoutes } from "./hosts/domains.ts";
 import { hostsRoutes } from "./hosts/routes.ts";
 import { requestsRoutes } from "./hosts/requests.ts";
 import { mediaRoutes } from "./media.ts";
@@ -61,6 +62,7 @@ export function createApp(deps?: Deps) {
     app.route("/", deletionRoutes(deps));
     app.route("/", rolesRoutes(deps));
     app.route("/", hostsRoutes(deps));
+    app.route("/", domainRoutes(deps));
     app.route("/", requestsRoutes(deps));
     app.route("/", eventsRoutes(deps));
     app.route("/", statsRoutes(deps));

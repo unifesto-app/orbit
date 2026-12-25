@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { SetDomain } from "@orbit/contract";
 import { call } from "../../../../api";
 import { isUuid } from "../../../../home";
 import { ACTIONS, BUSY, pageEdit, pictureProblem } from "../../../../hostpage";
@@ -43,4 +44,22 @@ export async function moveHost(host: unknown, action: unknown): Promise<Said> {
   if (r.ok || r.status === 409) again(host);
   if (r.ok) return { ok: true };
   return { ok: false, message: r.error.error === "busy" ? BUSY : r.error.message };
+}
+
+// The host's own domain (WEB28): asked for, or taken off. Its DNS and Cloudflare are the API's to check.
+export async function setDomain(host: unknown, domain: unknown): Promise<Said> {
+  if (!isUuid(host)) return { ok: false, message: FAIL };
+  const b = SetDomain.safeParse({ domain });
+  if (!b.success) return { ok: false, message: "Use a name like www.myclub.com." };
+  const r = await call("PUT", `/hosts/${host}/domain`, b.data);
+  if (!r.ok) return { ok: false, message: r.error.message };
+  again(host);
+  return { ok: true };
+}
+export async function removeDomain(host: unknown): Promise<Said> {
+  if (!isUuid(host)) return { ok: false, message: FAIL };
+  const r = await call("DELETE", `/hosts/${host}/domain`);
+  if (!r.ok) return { ok: false, message: r.error.message };
+  again(host);
+  return { ok: true };
 }

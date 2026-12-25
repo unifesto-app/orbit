@@ -312,3 +312,52 @@
 .notYet {
   color: var(--orbit-text-2);
 }
+
+/* ── Your own domain (domain.tsx) ── */
+.domain {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.domain .start {
+  align-self: flex-start;
+}
+
+.domainName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.records {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.records dt {
+  font-family: var(--font-family-heading);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.record {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.record > span {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  color: var(--orbit-text-2);
+}
+
+.record button {
+  flex: none;
+}

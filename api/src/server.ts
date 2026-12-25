@@ -20,6 +20,7 @@ import { runBroadcasts } from "./broadcasts.ts";
 import { apnsSender, fcmSender, type Push } from "./push.ts";
 import { type Media, memoryFiles, s3Files } from "./media.ts";
 import { pollPayments } from "./payments/routes.ts";
+import { cloudflareDomains, sweepDomains } from "./hosts/domains.ts";
 import { razorpay } from "./payments/razorpay.ts";
 import { askModel, pruneAsks } from "./ask.ts";
 
@@ -294,6 +295,22 @@ const rz =
     : undefined;
 console.log(`[payments] Razorpay ${rz ? `on (${rz.keyId.startsWith("rzp_live_") ? "live" : "test"} keys)` : "off"}`);
 
+// Hosts' own domains (hosts/domains.ts): CLOUDFLARE_ZONE_ID (heyorbit.in's) and CLOUDFLARE_DOMAINS_TOKEN, a token with "SSL
+// and Certificates Write" on that zone and nothing else. Both, or domains are off. docs/context/web28-domains.md has what
+// must be set up at Cloudflare first.
+const domains =
+  env.CLOUDFLARE_ZONE_ID?.trim() && env.CLOUDFLARE_DOMAINS_TOKEN?.trim() ? cloudflareDomains({ zone: env.CLOUDFLARE_ZONE_ID.trim(), token: env.CLOUDFLARE_DOMAINS_TOKEN.trim() }) : undefined;
+console.log(`[domains] hosts' own domains ${domains ? "on" : "off"}`);
+let checking = false;
+if (domains)
+  setInterval(() => {
+    if (checking) return;
+    checking = true;
+    sweepDomains(db, domains, secret, Date.now())
+      .catch((e) => console.error("[domains]", e))
+      .finally(() => (checking = false));
+  }, 10 * 60_000).unref();
+
 // Ask Orbit (ask.ts): the model key ANTHROPIC_API_KEY. Unset, POST /ask answers 503 askOff. Never logged.
 const ask = env.ANTHROPIC_API_KEY?.trim() ? askModel(env.ANTHROPIC_API_KEY.trim()) : undefined;
 console.log(`[ask] Ask Orbit ${ask ? "on" : "off"}`);
@@ -309,6 +326,6 @@ if (rz)
       .finally(() => (polling = false));
   }, 15 * 60_000).unref();
 
-serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, mail, sesTopic, razorpay: rz, ask }).fetch, port }, (info) => {
+serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, mail, sesTopic, razorpay: rz, ask, domains }).fetch, port }, (info) => {
   console.log(`orbit-api listening on :${info.port}`);
 });
