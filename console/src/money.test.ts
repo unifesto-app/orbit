@@ -192,8 +192,12 @@ test("weekly: the last 8 weeks, left out when all 0", () => {
   const w = weekly(stats)!;
   assert.equal(w.first, "Week of 5 Oct");
   assert.equal(w.mid, "9 Oct");
-  assert.equal(w.label, "Earned a week over the last 8 weeks, ₹8 in all");
-  assert.equal(w.bars.split("M").length - 1, 8);
+  assert.equal(w.label, "Earned a week over the last 8 weeks, ₹8 in all, ₹1 this week");
+  assert.equal(w.bars.split("M").length - 1, 7);
+  assert.deepEqual([w.lit.tag, w.lit.up], ["₹1", 148]);
+  const down = weekly({ weeks: weeks.map((x, i) => (i === 11 ? { ...x, earningsPaise: -5_000 } : x)) } as HostStats)!;
+  assert.equal(down.lit.tag, "−₹50"); // refunds took it below nothing: a sliver, never a bar the wrong way
+  assert.match(down.lit.d, /v2\.0h/);
   assert.equal(weekly({ weeks: weeks.map((x) => ({ ...x, earningsPaise: 0 })) } as HostStats), null);
 });
 

@@ -80,7 +80,7 @@ export function Cancel({
           </span>
           {line.money && (
             <span className={styles.line}>
-              <Figs text={line.money} />
+              <Figs text={line.money} show />
             </span>
           )}
         </div>
@@ -190,13 +190,13 @@ export function Cancel({
             </Link>
           ) : (
             <span className={home.small}>
-              <Figs text={l.note} />
+              <Figs text={l.note} show />
             </span>
           ))}
       </span>
       {l.value && (
         <span className={styles.sval} data-owes={l.owes ? "" : undefined}>
-          <Figs text={l.value} />
+          <Figs text={l.value} show />
         </span>
       )}
     </div>
@@ -306,7 +306,7 @@ export function Cancel({
       )}
       {said && (
         <p ref={saidRef} tabIndex={-1} role="alert" className={`${styles.warn} ${styles.focus}`}>
-          <Figs text={said} />
+          <Figs text={said} show />
         </p>
       )}
     </section>

@@ -5,7 +5,7 @@ import {
   bankName, FEE_PLANS, type FeePlan, feeTerms, type HostAgreement, type HostEventMoney, type HostMoney, type HostPayout, type HostStats,
   HOST_AGREEMENT, indiaDay, type Paper, type PayoutAccount, SetPayoutAccount,
 } from "@orbit/contract";
-import { count, istDay, readyEvents, rupees, when } from "./home.ts";
+import { clearOf, count, istDay, type Lit, readyEvents, rupees, when } from "./home.ts";
 
 // ---------- Small words ----------
 export const accountLine = (a: PayoutAccount) => `${a.bankName} ••${a.last4}`;
@@ -261,18 +261,19 @@ export function weekly(stats: HostStats) {
   const weeks = stats.weeks.slice(-8);
   if (weeks.every((w) => w.earningsPaise <= 0)) return null;
   const hi = Math.max(...weeks.map((w) => w.earningsPaise));
-  const bars = weeks
-    .map((w, i) => {
-      const h = (Math.max(0, w.earningsPaise) / hi) * 140;
-      return `M${i * 75 + 14},${(150 - h).toFixed(1)}h47v${h.toFixed(1)}h-47Z`;
-    })
-    .join(" ");
+  const heights = weeks.map((w) => Math.max(2, (w.earningsPaise / hi) * 140));
+  const bars = heights.map((h, i) => `M${i * 75 + 14},${(150 - h).toFixed(1)}h47v${h.toFixed(1)}h-47Z`);
+  // The last is this week's (stats.weeks ends today); a tag of rupees can cover three bars on a phone.
+  const now = signed(weeks.at(-1)!.earningsPaise);
+  const lit: Lit = { d: bars.pop()!, tag: now, up: clearOf(heights, 3 / 8) };
   const dayMonth = (d: string) => indiaDay(`${d}T12:00:00Z`).split(" ").slice(1).join(" "); // "19 Oct"
   return {
-    bars,
+    bars: bars.join(" "),
+    lit,
+    at: 50 / weeks.length,
     first: `Week of ${dayMonth(weeks[0].from)}`,
     mid: dayMonth(weeks[Math.floor(weeks.length / 2)].from),
-    label: `Earned a week over the last ${weeks.length} weeks, ${rupees(sum(weeks, (w) => w.earningsPaise))} in all`,
+    label: `Earned a week over the last ${weeks.length} weeks, ${rupees(sum(weeks, (w) => w.earningsPaise))} in all, ${now} this week`,
   };
 }
 

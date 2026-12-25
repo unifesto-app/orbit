@@ -362,12 +362,104 @@
   background: var(--orbit-text);
 }
 
+/* Bars with one lit (bars.tsx): room over the tallest for its tag. */
+.bars {
+  position: relative;
+  padding-top: 24px;
+}
+
+.bars svg {
+  width: 100%;
+  display: block;
+}
+
+.grey {
+  fill: rgb(var(--orbit-stone-rgb) / 0.24);
+}
+
+.lit {
+  fill: var(--orbit-accent);
+}
+
+/* A figure on glass over a chart. */
+.tag {
+  position: absolute;
+  transform: translateX(50%);
+  height: 24px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--orbit-glass-border);
+  border-radius: 12px;
+  background: var(--orbit-glass-background);
+  box-shadow: var(--orbit-glass-highlight);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: var(--orbit-text);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
 .axis {
   display: flex;
   justify-content: space-between;
   font-size: 12px;
   line-height: 16px;
   color: var(--orbit-text-2);
+}
+
+/* ── When people book (hours.tsx) ── */
+.hours {
+  --day: 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.noteRow {
+  position: relative;
+  height: 24px;
+  margin: 0 0 6px var(--day);
+}
+
+.noteRow .tag {
+  transform: translateX(-50%);
+}
+
+.dayRow {
+  display: grid;
+  grid-template-columns: var(--day) minmax(0, 1fr);
+  align-items: center;
+}
+
+.cells {
+  display: grid;
+  gap: 4px;
+}
+
+.cells > span {
+  height: 22px;
+  border-radius: 6px;
+  background: var(--orbit-hairline);
+}
+
+.cells > span[data-peak] {
+  box-shadow: 0 0 0 2px var(--orbit-ground), 0 0 0 4px var(--orbit-pearl);
+}
+
+.hourAxis {
+  position: relative;
+  height: 16px;
+  margin: 4px 0 0 var(--day);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--orbit-text-2);
+}
+
+.hourAxis span {
+  position: absolute;
+  white-space: nowrap;
 }
 
 /* ── Coming up ── */
@@ -443,6 +535,14 @@
     grid-template-columns: 96px minmax(0, 1fr);
     grid-template-areas: "pic head" "sold sold" "acts acts";
     column-gap: 16px;
+  }
+
+  .cells {
+    gap: 2px;
+  }
+
+  .cells > span {
+    border-radius: 4px;
   }
 
   .pic {

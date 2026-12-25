@@ -230,7 +230,7 @@ function KindForm({ host, was, week, onClose }: { host: string; was?: StationRow
       </span>
       {why && (
         <p id={`${id}-why`} className={home.warn}>
-          <Figs text={why} />
+          <Figs text={why} show />
         </p>
       )}
       {said && (

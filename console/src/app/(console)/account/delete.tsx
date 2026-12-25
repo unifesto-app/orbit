@@ -10,6 +10,7 @@ import {
 import { Alert, Code, useTurnstile } from "../../login/form";
 import { Figs } from "../[host]/figs";
 import home from "../[host]/home.module.css";
+import { Hide } from "../[host]/money/hide";
 import { SignOut } from "../sign-out";
 import styles from "./account.module.css";
 import { type Answer, confirmFresh, deleteAccount, keepAccount, sendFreshCode } from "./actions";
@@ -266,6 +267,8 @@ export function Deleting({
 
       <aside className={styles.aside}>
         <h2 className={`${home.h2} ${styles.h2}`}>This account</h2>
+        {/* Money's switch, here for every seat: someone else may have left this browser hiding amounts */}
+        <Hide />
         <SignOut className={`${home.btn} ${home.glass} ${home.tall} ${styles.start}`} />
         <span className={home.small}>Signs out of the Console on this browser.</span>
         {!shown && (

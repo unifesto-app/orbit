@@ -154,11 +154,75 @@
   gap: 12px;
 }
 
-.bars {
+/* The running total (pattern 24): labels in the row over the line, a dashed stem down to each ring. A label shows from
+   the chart's width it fits at (event.ts WIDTHS). */
+.total {
+  container-type: inline-size;
+  position: relative;
+  margin-top: 28px;
+}
+
+.total svg {
   width: 100%;
-  height: 140px;
+  height: 160px;
   display: block;
-  fill: var(--orbit-accent);
+  overflow: visible;
+}
+
+.total path {
+  fill: none;
+  stroke: var(--orbit-text);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.stem {
+  position: absolute;
+  top: -6px;
+  border-left: 1px dashed rgb(var(--orbit-stone-rgb) / 0.35);
+}
+
+.ring {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  box-sizing: border-box;
+  border: 2.5px solid var(--orbit-accent);
+  border-radius: 6px;
+  background: var(--orbit-ground);
+}
+
+.moment {
+  display: none;
+  position: absolute;
+  top: -28px;
+  transform: translateX(-50%);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.moment[data-from="240"] {
+  display: block;
+}
+
+@container (min-width: 300px) {
+  .moment[data-from="300"] {
+    display: block;
+  }
+}
+
+@container (min-width: 500px) {
+  .moment[data-from="500"] {
+    display: block;
+  }
+}
+
+@container (min-width: 620px) {
+  .moment[data-from="620"] {
+    display: block;
+  }
 }
 
 .pic {

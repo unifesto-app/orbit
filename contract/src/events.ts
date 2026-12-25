@@ -345,8 +345,12 @@ export type EventRow = z.infer<typeof EventRow>;
 // change refunds after a moved date or place, EVENT17, already in the event's charge); `earningsAfterPaise`
 // its earnings after: earningsPaise − backPaise, as every paise sent back comes off them. Optional: APIs before B50
 // send none of them.
+// `moments` (WEB46): what may explain a jump in `days`, oldest first: an announcement sent (never its words), and a ticket
+// type whose set sales end has passed. Optional: older APIs don't send it.
+export type SalesMoment = { at: string; kind: "update" } | { at: string; kind: "ended"; name: string };
 export type EventStats = {
   days: { day: string; tickets: number }[];
+  moments?: SalesMoment[];
   types: { id: string; name: string; sold: number; quantity: number | null }[];
   paid: {
     tickets: number; pricesPaise: number; buyerFeesPaise: number; backPaise: number;

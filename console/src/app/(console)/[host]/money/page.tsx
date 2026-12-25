@@ -8,11 +8,13 @@ import {
 } from "../../../../money";
 import { eventAdmin } from "../../../../nav";
 import ui from "../../../ui.module.css";
+import { Bars } from "../bars";
 import { Figs } from "../figs";
 import home from "../home.module.css";
 import { Ask } from "./ask";
 import { Bank, OpenBank } from "./bank";
 import styles from "./money.module.css";
+import { Hide } from "./hide";
 import { Older } from "./older";
 import { Plan } from "./plan";
 
@@ -30,8 +32,9 @@ export default function MoneyPage({ params }: PageProps<"/[host]/money">) {
 }
 
 const Title = () => (
-  <header className={ui.pageHeader}>
+  <header className={styles.header}>
     <h1 className={ui.h1}>Money</h1>
+    <Hide />
   </header>
 );
 const Failed = () => (
@@ -122,14 +125,17 @@ async function Body({ host, name, owner }: { host: string; name: string; owner: 
           <h2 className={home.h2}>Where your money is</h2>
           <div className={home.card}>
             <div className={styles.figure}>
-              <span className={`num ${styles.mid}`}>{where.earnings}</span>
+              <span className={`num ${styles.mid}`}><Figs text={where.earnings} big /></span>
               <span className={home.small}>Your earnings since {name} joined</span>
             </div>
             {where.parts.length > 0 && (
               <>
                 {/* What's owed has no bar: it's not money the host has. */}
                 {where.parts.some((p) => p.key !== "owe") && (
-                  <div role="img" aria-label={where.label} className={styles.bar}>
+                  <div role="img" aria-labelledby="money-parts" className={styles.bar}>
+                    <span id="money-parts" className="said">
+                      <Figs text={where.label} />
+                    </span>
                     {where.parts
                       .filter((p) => p.key !== "owe")
                       .map((p) => (
@@ -142,7 +148,7 @@ async function Body({ host, name, owner }: { host: string; name: string; owner: 
                     <span key={p.key} className={styles.key}>
                       <Sw sw={p.key} />
                       <span className={styles.keyText}>
-                        <span className={`num ${styles.strong}`}>{p.amount}</span>
+                        <span className={`num ${styles.strong}`}><Figs text={p.amount} /></span>
                         <span className={home.small}>{p.label}</span>
                       </span>
                     </span>
@@ -167,7 +173,7 @@ async function Body({ host, name, owner }: { host: string; name: string; owner: 
                       </span>
                     )}
                   </span>
-                  <span className={`num ${styles.earned}`}>{e.earned}</span>
+                  <span className={`num ${styles.earned}`}><Figs text={e.earned} /></span>
                   <span className={styles.state}>
                     <Sw sw={e.sw} />
                     <span>
@@ -184,9 +190,7 @@ async function Body({ host, name, owner }: { host: string; name: string; owner: 
           <section className={home.section}>
             <h2 className={home.h2}>Earned a week</h2>
             <div className={home.card}>
-              <svg viewBox="0 0 600 150" preserveAspectRatio="none" role="img" aria-label={week.label} className={styles.weeks}>
-                <path d={week.bars} />
-              </svg>
+              <Bars box="0 0 600 150" label={week.label} rest={week.bars} lit={week.lit} at={week.at} />
               <div className={home.axis}>
                 <span>
                   <Figs text={week.first} />
@@ -208,7 +212,7 @@ async function Body({ host, name, owner }: { host: string; name: string; owner: 
                 <div key={p.id} className={styles.payout}>
                   <Sw sw={p.sw} />
                   <span className={styles.payoutText}>
-                    <span className={`num ${styles.title}`}>{p.amount}</span>
+                    <span className={`num ${styles.title}`}><Figs text={p.amount} /></span>
                     <span className={home.small}>{p.from}</span>
                   </span>
                   <span className={styles.payoutState}>
@@ -241,7 +245,7 @@ async function Body({ host, name, owner }: { host: string; name: string; owner: 
                   </span>
                 )}
               </span>
-              <span className={`num ${styles.amount}`}>{l.value}</span>
+              <span className={`num ${styles.amount}`}><Figs text={l.value} /></span>
             </div>
           ))}
         </section>

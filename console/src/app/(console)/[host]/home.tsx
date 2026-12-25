@@ -1,10 +1,11 @@
 import type { EventRow, EventTeam, HostEvents, HostMoney, HostPage, HostStats, RefundAsk, TeamEvent } from "@orbit/contract";
 import Link from "next/link";
 import { call, read } from "../../../api";
-import { comingUp, count, sales, soldPct, tonight, tonightSold, tonightWhen, waiting } from "../../../home";
+import { bookHours, comingUp, count, sales, soldPct, tonight, tonightSold, tonightWhen, waiting } from "../../../home";
 import ui from "../../ui.module.css";
 import { Figs } from "./figs";
 import styles from "./home.module.css";
+import { Hours } from "./hours";
 import { Sales } from "./sales";
 import { Waiting } from "./waiting";
 
@@ -41,6 +42,7 @@ export async function Home({ host }: { host: string }) {
   const earned = new Map(money.events.map((e) => [e.eventId, e.earningsPaise]));
   const { followers, newFollowers } = stats;
   const slug = page.slug;
+  const hours = bookHours(stats.hours);
 
   return (
     <div className={styles.body}>
@@ -57,6 +59,7 @@ export async function Home({ host }: { host: string }) {
         ))}
         {rows.length > 0 && <Waiting host={host} rows={rows} />}
         <Sales week={sales(stats, "week")} month={sales(stats, "month")} />
+        {hours && <Hours v={hours} />}
       </div>
       <aside className={styles.aside}>
         {coming.length > 0 && (

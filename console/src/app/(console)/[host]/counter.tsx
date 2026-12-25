@@ -442,7 +442,7 @@ function CounterForm({
           </div>
           <div className={styles.fieldRow}>
             <span className={styles.label}>They pay</span>
-            <span>{price ? <Figs text={`${rupees(price.pricePaise)} in cash`} /> : "…"}</span>
+            <span>{price ? <Figs text={`${rupees(price.pricePaise)} in cash`} show /> : "…"}</span>
           </div>
         </>
       ) : (
