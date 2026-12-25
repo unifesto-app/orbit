@@ -349,8 +349,8 @@ export async function askPayout(
     if (o) {
       // The key is on the ask's first payout; its others were made with it, so share its asker, host and created_at.
       // ponytail: another ask by the same person on the host in the same millisecond lends its keyless rows too (one with
-      // no key, or the rows after the first of another keyed ask across events): the total then differs, so keyUsed,
-      // never a second payout; an ask id on every row if that ever matters.
+      // no key, the rows after the first of another keyed ask across events, or a cancelled ask's rows whose key was let
+      // go, below): the total then differs, so keyUsed, never a second payout; an ask id on every row if that ever matters.
       const rest = await tx
         .select({ o: payouts })
         .from(payouts)
