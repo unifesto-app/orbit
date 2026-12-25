@@ -21,14 +21,16 @@ export async function homeData() {
   // ponytail: /public/search caps at the 50 soonest, so a week with more than 50 listings comes up short on its later
   // days; a day filter on /public/search lifts that (plan F48).
   const [week, big, play, loved] = await Promise.allSettled([
-    read("/public/search?when=week", (r: { events?: EventCard[] }) => byDay(r.events ?? [], now)),
+    read("/public/search?when=week", (r: { events?: EventCard[] }) => ({ days: byDay(r.events ?? [], now), count: r.events?.length ?? 0 })),
     read("/public/big", (r: { events?: BigEvent[] }) => r.events ?? []),
     playRead(now),
     read("/public/loved", (r: Loved) => r.items?.slice(0, 5) ?? []), // the board's five (loved.module.css colours them)
   ]);
+  const { days, count } = settled(week, { days: byDay([], now), count: 0 });
   return {
     now,
-    week: settled(week, byDay([], now)),
+    week: days,
+    weekCount: count, // as read, so 50 at most (floor.ts says "50+")
     big: settled(big, [] as BigEvent[]),
     play: settled(play, []),
     loved: settled(loved, [] as LovedItem[]),
