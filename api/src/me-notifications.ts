@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { APPS, FollowNotify, INBOX_PAGE, type InboxApp, type InboxPage, type InboxPicture, InboxRead, type NoticeKind, NotificationSettingsBody, PushDevice, type InboxType } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
@@ -50,20 +50,22 @@ async function picturesOf(db: Db, all: unknown[]): Promise<InboxPicture[]> {
       return typeof id === "string" && isUuid(id) ? [id] : [];
     });
   const eventIds = ids("event");
+  // A waitlist alert opens the event's booking, so it names the event by its slug.
+  const slugs = opens.flatMap((o) => { const r = o as { to?: unknown; event?: unknown } | null; return r?.to === "book" && typeof r.event === "string" ? [r.event] : []; });
   const hostIds = [...ids("host"), ...ids("venue")];
-  const evs = eventIds.length
+  const evs = eventIds.length || slugs.length
     ? await db
-        .select({ id: events.id, title: events.title, poster: events.poster, hid: hosts.id, hname: hosts.name, hlogo: hosts.logo, hvis: hosts.visibility })
+        .select({ id: events.id, slug: events.slug, title: events.title, poster: events.poster, hid: hosts.id, hname: hosts.name, hlogo: hosts.logo, hvis: hosts.visibility })
         .from(events)
         .innerJoin(hosts, eq(hosts.id, events.hostId))
-        .where(and(inArray(events.id, eventIds), openable))
+        .where(and(or(inArray(events.id, eventIds), inArray(events.slug, slugs)), openable))
     : [];
   const hs = hostIds.length
     ? await db.select({ id: hosts.id, name: hosts.name, logo: hosts.logo }).from(hosts).where(and(inArray(hosts.id, hostIds), eq(hosts.visibility, "public"), eq(hosts.status, "live")))
     : [];
   return opens.map((o) => {
     const r = (o ?? {}) as Record<string, unknown>;
-    const e = evs.find((x) => x.id === r.event);
+    const e = evs.find((x) => (r.to === "book" ? x.slug : x.id) === r.event);
     if (e) return e.poster ? { event: { id: e.id, title: e.title, poster: e.poster } } : e.hvis === "public" ? { host: { id: e.hid, name: e.hname, logo: e.hlogo } } : null;
     if (r.event !== undefined) return null; // an event that no longer opens: the orb, not its host (Event Partner's carry both)
     const h = hs.find((x) => x.id === (r.host ?? r.venue));

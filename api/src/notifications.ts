@@ -151,14 +151,15 @@ export const killedFor = async (q: Tx | Db, kind: string) =>
 type Base = Pick<typeof deliveries.$inferInsert, "userId" | "contact" | "kind" | "dedupeKey" | "payload" | "runAt" | "createdAt" | "inboxItemId" | "broadcastId">;
 // The email row for a notice: switched off, held, queued to its address, suppressed, or no address. `s` is null for Must
 // kinds and notices with no account. Used by "always" kinds in write() and by "fallback" kinds when the push can't land.
-// Held: optional email (not Must, not the one-off welcome) with no email switch to unsubscribe from, or no account.
+// Held: optional email with no email switch to unsubscribe from, or no account. Not Must, the one-off welcome, or the
+// waitlist's alert (NB26), which the person asked for by joining and stops by leaving.
 const writeEmail = async (q: Tx | Db, row: Base, s: NotificationSettings | null, address: string | null, killed: boolean) => {
   const kind = row.kind as NoticeKind;
   const v: Pick<typeof deliveries.$inferInsert, "status" | "reason" | "target"> = killed
     ? { status: "skipped", reason: "killSwitch", target: "" }
     : s && switchedOff(s, kind, "email")
       ? { status: "skipped", reason: "switchOff", target: "" }
-      : !isMust(kind) && kind !== "welcome" && (!optionalSwitch(kind) || !row.userId)
+      : !isMust(kind) && kind !== "welcome" && kind !== "waitlistSeatsFree" && (!optionalSwitch(kind) || !row.userId)
         ? { status: "skipped", reason: "optionalHeld", target: "" }
         : !address
           ? { status: "skipped", reason: "noEmail", target: "" }

@@ -1,13 +1,14 @@
-import { and, count, desc, eq, gt, sql } from "drizzle-orm";
+import { and, count, desc, eq, exists, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { JoinWaitlist, type MyWaitlist, type WaitlistJoined } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
 import { bookings, events, eventWaitlist, hosts } from "./db/schema.ts";
 import { cards, openable } from "./events/public.ts";
 import { salesNow } from "./events/rules.ts";
-import { fail, isUuid, parse, signedIn, type Env, type Tx } from "./http.ts";
+import { fail, isUuid, parse, signedIn, type Env, type Notify } from "./http.ts";
 import { reachOf } from "./notifications.ts";
 import { mine } from "./saves.ts";
+import { indiaMidnight } from "./slots/rules.ts";
 
 // The waitlist of a sold-out event (NB26; owner accepted all, 17 Dec 2026): every event has one, no host switch. When a
 // seat frees, everyone on it hears once and the first to pay gets it: no hold, no place in a queue.
@@ -93,4 +94,40 @@ export function waitlistRoutes({ db, secret, now = Date.now }: Deps) {
   });
 
   return app;
+}
+
+/**
+ * Run every minute (server.ts); no hook on each way a seat frees, it just counts the seats again, as the public read
+ * does. An event with a seat on sale tells each armed row once, at most once an India day; one that's full arms its rows
+ * again. Rows of people who hold a ticket now, and of events started or cancelled, are deleted first, so neither is told
+ * (seats given at the door never are). A paused host's or closed sales' rows wait untouched. One row failing is logged and
+ * never stops the rest (it's tried again next minute). ponytail: one box; on more than one, each runs it and the
+ * conditional update makes only one of them send. A seat freed and taken again within a minute may be missed.
+ */
+export async function sweepWaitlist(db: Db, notify: Notify, now: number) {
+  const at = new Date(now);
+  const today = new Date(indiaMidnight(now));
+  const w = eventWaitlist;
+  const over = db.select({ id: events.id }).from(events).where(or(eq(events.status, "cancelled"), lte(events.startsAt, at)));
+  const holds = db.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.userId, w.userId), eq(bookings.eventId, w.eventId), eq(bookings.status, "confirmed")));
+  await db.delete(w).where(or(inArray(w.eventId, over), exists(holds)));
+  const on = await cards(db, { where: and(openable, inArray(events.id, db.select({ id: w.eventId }).from(w))), order: [] });
+  for (const e of on) {
+    const sales = salesNow(e.tiers, now);
+    if (sales === "full") await db.update(w).set({ armed: true }).where(and(eq(w.eventId, e.id), eq(w.armed, false)));
+    if (sales !== "free") continue;
+    const due = and(eq(w.armed, true), or(isNull(w.alertedAt), lt(w.alertedAt, today)));
+    const rows = await db.select({ id: w.id, userId: w.userId }).from(w).where(and(eq(w.eventId, e.id), due));
+    const data = { eventId: e.id, slug: e.slug, title: e.title, hostName: e.host.name };
+    for (const r of rows) {
+      try {
+        await db.transaction(async (tx) => {
+          const [sent] = await tx.update(w).set({ armed: false, alertedAt: at }).where(and(eq(w.id, r.id), due)).returning({ id: w.id });
+          if (sent) await notify({ to: { userId: r.userId }, kind: "waitlistSeatsFree", data, key: `${e.id}:${today.toISOString()}` }, tx);
+        });
+      } catch (err) {
+        console.error(`[waitlist] ${r.id}`, err);
+      }
+    }
+  }
 }
