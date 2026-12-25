@@ -1,9 +1,9 @@
 import { and, asc, count, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
-import type { EventStats, HostStats } from "@orbit/contract";
+import type { EventStats, HostStats, SalesMoment } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
-import { bookings, events, eventWaitlist, follows, payments, saves, ticketTypes, users } from "../db/schema.ts";
+import { announcements, bookings, events, eventWaitlist, follows, payments, saves, ticketTypes, users } from "../db/schema.ts";
 import { type Env, fail, signedIn } from "../http.ts";
 import { cancelCharge, DAY, earningsOf, IST, indiaMidnight, refundsOf, saleMoney } from "../payments/galaxy.ts";
 import { eventAs, teamOf } from "../roles/access.ts";
@@ -84,9 +84,14 @@ export async function eventStats(db: Db, event: Ev, now: number): Promise<EventS
     .where(confirmed)
     .groupBy(bookings.ticketTypeId);
   const byType = new Map(per.map((r) => [r.id, r.n]));
-  const types = (
-    await db.select().from(ticketTypes).where(eq(ticketTypes.eventId, event.id)).orderBy(asc(ticketTypes.sortOrder), asc(ticketTypes.createdAt))
-  ).map((t) => ({ id: t.id, name: t.name, sold: byType.get(t.id) ?? 0, quantity: t.quantity }));
+  const typeRows = await db.select().from(ticketTypes).where(eq(ticketTypes.eventId, event.id)).orderBy(asc(ticketTypes.sortOrder), asc(ticketTypes.createdAt));
+  const types = typeRows.map((t) => ({ id: t.id, name: t.name, sold: byType.get(t.id) ?? 0, quantity: t.quantity }));
+
+  const sent = await db.select({ at: announcements.createdAt }).from(announcements).where(eq(announcements.eventId, event.id));
+  const moments: SalesMoment[] = [
+    ...sent.map((a) => ({ at: a.at.toISOString(), kind: "update" as const })),
+    ...typeRows.flatMap((t) => (t.salesEndAt && t.salesEndAt.getTime() <= now ? [{ at: t.salesEndAt.toISOString(), kind: "ended" as const, name: t.name }] : [])),
+  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 
   // What a cancel sends back now (refundPaid): each paid payment less what's been asked back on it (askedBack's rule,
   // which refundsOf shares). A partial refund leaves a payment paid: as in saleMoney, it counts against the price first
@@ -106,7 +111,7 @@ export async function eventStats(db: Db, event: Ev, now: number): Promise<EventS
   const earningsPaise = (await earningsOf(db, { eventIds: [event.id] }, new Date(now)))[0]?.earningsPaise ?? 0;
   const money = { earningsPaise, chargePaise: cancelCharge(paidRows, asked), earningsAfterPaise: earningsPaise - paid.backPaise };
   const [w] = await db.select({ people: count(), tickets: sql<number>`coalesce(sum(${eventWaitlist.quantity}), 0)::int` }).from(eventWaitlist).where(eq(eventWaitlist.eventId, event.id));
-  return { days, types, paid: { ...paid, ...money }, waitlist: w! };
+  return { days, moments, types, paid: { ...paid, ...money }, waitlist: w! };
 }
 
 export function statsRoutes({ db, secret, now = Date.now }: Deps) {

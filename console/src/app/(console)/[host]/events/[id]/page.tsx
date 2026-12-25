@@ -3,16 +3,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { call } from "../../../../../api";
-import { eventLink, leadPayout, moneyRows, PAGE_ROLES, payoutLine, repeatsOf, soldBars, tiles, whenLine, whereLines } from "../../../../../event";
+import { eventLink, leadPayout, moneyRows, PAGE_ROLES, payoutLine, repeatsOf, soldBars, soldTotal, tiles, whenLine, whereLines } from "../../../../../event";
 import { waiting } from "../../../../../home";
 import ui from "../../../../ui.module.css";
 import { Figs } from "../../figs";
-import { Bars } from "../../bars";
 import home from "../../home.module.css";
 import { Waiting } from "../../waiting";
 import { CopyLink } from "./copy";
 import styles from "./event.module.css";
 import { eventOf, gate, guestsOf, withNow } from "./load";
+import { Sold } from "./sold";
 
 // Overview (Event.dc.html, tab overview): Sold, Sales and In; Sold a day; this event's refund asks to answer; and the
 // aside: the picture, When, Where, Link and this event's Money. The reads at once; one failing costs its own part.
@@ -89,19 +89,7 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]">, "params">
             <Failed />
           </section>
         ) : (
-          bars && (
-            <section className={styles.section}>
-              <h2 className={home.h2}>Sold a day</h2>
-              <div className={styles.card}>
-                <Bars box="0 0 600 140" label={bars.label} rest={bars.path} lit={bars.lit} at={bars.at} />
-                <div className={home.axis}>
-                  <span className="num">{bars.first}</span>
-                  {bars.mid && <span className="num">{bars.mid}</span>}
-                  {bars.last && <span className="num">{bars.last}</span>}
-                </div>
-              </div>
-            </section>
-          )
+          bars && <Sold bars={bars} total={soldTotal(stats.data.days, stats.data.moments, now)} />
         )}
         {asks && !asks.ok ? (
           <section className={styles.section}>
