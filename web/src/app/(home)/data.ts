@@ -2,6 +2,7 @@ import type { BigEvent, EventCard, Loved, LovedItem, PlaceCard, PublicSlots } fr
 import { cacheLife } from "next/cache";
 import { API_URL } from "../api";
 import { byDay } from "./byday";
+import { floorEvents } from "./floor-rows";
 import { rotate, venueRow } from "./slots";
 
 // Home's reads. Home is the busiest page and the API serves the apps too, so they're kept in this server for a minute
@@ -21,16 +22,17 @@ export async function homeData() {
   // ponytail: /public/search caps at the 50 soonest, so a week with more than 50 listings comes up short on its later
   // days; a day filter on /public/search lifts that (plan F48).
   const [week, big, play, loved] = await Promise.allSettled([
-    read("/public/search?when=week", (r: { events?: EventCard[] }) => ({ days: byDay(r.events ?? [], now), count: r.events?.length ?? 0 })),
+    read("/public/search?when=week", (r: { events?: EventCard[] }) => ({ days: byDay(r.events ?? [], now), count: r.events?.length ?? 0, floor: floorEvents(r.events ?? []) })),
     read("/public/big", (r: { events?: BigEvent[] }) => r.events ?? []),
     playRead(now),
     read("/public/loved", (r: Loved) => r.items?.slice(0, 5) ?? []), // the board's five (loved.module.css colours them)
   ]);
-  const { days, count } = settled(week, { days: byDay([], now), count: 0 });
+  const { days, count, floor } = settled(week, { days: byDay([], now), count: 0, floor: [] });
   return {
     now,
     week: days,
-    weekCount: count, // as read, so 50 at most (floor.ts says "50+")
+    weekCount: count, // as read, so 50 at most (floor-rows.ts says "50+")
+    floor,
     big: settled(big, [] as BigEvent[]),
     play: settled(play, []),
     loved: settled(loved, [] as LovedItem[]),

@@ -3,7 +3,7 @@
 
 .floor {
   position: relative;
-  padding-top: clamp(96px, 10vw, 128px);
+  padding: clamp(96px, 10vw, 128px) 0 48px; /* the foot: room for a front poster's label */
   overflow: hidden; /* the rows run past both edges */
   text-align: center;
 }
@@ -162,7 +162,7 @@
 
 @media (max-width: 767px) {
   .floor {
-    padding-top: 80px;
+    padding: 80px 0 0;
   }
 
   .res {

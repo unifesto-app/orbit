@@ -10,8 +10,8 @@ import s from "./floor.module.css";
 // that runs off to a lit horizon, and the one under the pointer stands up with its name. Phones get two flat rows. The
 // posters repeat What's on this week, so they're out of the reading and Tab order: the line and Explore say it all.
 export async function Floor() {
-  const { week, weekCount } = await homeData();
-  const rows = floorRows(week.flatMap((d) => d.events));
+  const { floor, weekCount } = await homeData();
+  const rows = floorRows(floor);
   if (!rows.length) return null;
   return (
     <section aria-labelledby="floor" className={s.floor}>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ACROSS, floorRows, howMany, ROWS } from "./app/(home)/floor-rows.ts";
+import { ACROSS, floorEvents, floorRows, howMany, ROWS } from "./app/(home)/floor-rows.ts";
 
 const e = (n: number, wide: string | null = "w") => ({ id: String(n), wide, poster: null });
 const some = (n: number) => Array.from({ length: n }, (_, i) => e(i));
@@ -21,7 +21,8 @@ test("the floor: full rows, no picture beside or under itself, however few or ma
 
 test("no floor with too few pictures; an event with none, or listed twice, doesn't count", () => {
   assert.deepEqual(floorRows(some(5)), []);
-  assert.deepEqual(floorRows([...some(5), e(9, null), e(0)]), []);
+  assert.deepEqual(floorRows(floorEvents([...some(5), e(9, null), e(0)])), []);
+  assert.equal(floorEvents(some(40)).length, 21);
 });
 
 test("the count says 50+ once the read is at its cap", () => {
