@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { DM_Sans, Sacramento } from "next/font/google";
 import localFont from "next/font/local";
 import "@orbit/tokens/tokens.css";
+import { HIDE_SCRIPT } from "../amounts";
 import "./globals.css";
 
 // The four fonts (owner, 16 Dec 2026): DM Sans for text and labels (latin-ext carries ₹, U+20B9); Sacramento for the
@@ -28,7 +29,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${text.variable} ${script.variable} ${inverter.variable}`}>
+    <html lang="en" className={`${text.variable} ${script.variable} ${inverter.variable}`} suppressHydrationWarning>
+      {/* Hide amounts, before the first paint; its attribute on <html> is the one thing the server can't know. */}
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: HIDE_SCRIPT }} />
+      </head>
       {/* The shell is (console)/layout.tsx's, so sign-in shows none of it. */}
       <body>{children}</body>
     </html>

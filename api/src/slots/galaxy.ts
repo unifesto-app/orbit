@@ -4,7 +4,7 @@ import { StaffReason, type StaffSlotHolds, type StaffVenues } from "@orbit/contr
 import type { Deps } from "../auth/routes.ts";
 import { auditLog, hosts, slotAlerts, stationClaims, stations, users, venues } from "../db/schema.ts";
 import { fail, invalid, isUuid, parse, signedIn } from "../http.ts";
-import { holdersOf, requirePage, type StaffEnv, tell } from "../roles/access.ts";
+import { holdersOf, onHost, ownHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
 import { lockHold } from "./hold.ts";
 
 // Galaxy's Slot holds, for holders of Hosts (venues are hosts): the holds running now, with a release for a stuck one,
@@ -55,12 +55,14 @@ export function galaxySlotsRoutes({ db, secret, notify, now = Date.now }: Deps) 
   });
 
   // POST /galaxy/slot-holds/:claimId/release: a live hold ends now, as if the player let go (released_at, so the free
-  // confirm refuses it).
+  // confirm refuses it). Never on a host they're on (onHost).
   app.post("/galaxy/slot-holds/:claimId/release", auth, staff, async (c) => {
     const claimId = c.req.param("claimId");
     if (!isUuid(claimId)) return fail(c, 404, "notFound", "There's nothing here.");
     const b = await parse(c, StaffReason);
     if (!b) return invalid(c);
+    const [mine] = await db.select({ hostId: stations.hostId }).from(stationClaims).innerJoin(stations, eq(stations.id, stationClaims.stationId)).where(eq(stationClaims.id, claimId));
+    if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     const at = new Date(now());
     const actorId = c.var.actor.id;
     const done = await db.transaction(async (tx) => {

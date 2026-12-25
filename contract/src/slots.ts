@@ -112,7 +112,7 @@ export const NewHold = z.object({
 export type NewHold = z.infer<typeof NewHold>;
 
 // What the clients read.
-// A 404 on GET /venues/:hostId or its /day: a seat with no venue set up yet, or no seat at all (never on the team, or
+// A 404 on GET /venues/:hostId or its /day or /week: a seat with no venue set up yet, or no seat at all (never on the team, or
 // removed). Only the first is "set it up".
 export const VENUE_GONE = { noVenue: "noVenue", notFound: "notFound" } as const;
 export type VenueGone = (typeof VENUE_GONE)[keyof typeof VENUE_GONE];
@@ -142,6 +142,7 @@ export const SlotClaim = z.object({
   id: z.string(), stationId: z.string(), kind: z.enum(CLAIM_KINDS), status: z.enum(CLAIM_STATUSES), count: z.number(),
   start: z.string(), end: z.string(), who: z.string().nullable(), why: z.string().nullable(), admitted: z.number(),
   checkedInAt: z.string().nullable(), checkedInBy: z.string().nullable(), releasedAt: z.string().nullable(),
+  event: z.literal(true).optional(), // a block an event the venue said yes to holds (its `why` is the event's title); absent on every other claim
   holdEndsAt: z.string().nullable().default(null), // a held booking's: when it lapses unless paid (or confirmed, when free); defaulted for an API from before X7
 });
 export type SlotClaim = z.infer<typeof SlotClaim>;
@@ -153,6 +154,15 @@ export const VenueDay = z.object({
   free: z.record(z.string(), z.array(z.object({ at: z.string(), free: z.number() }))), // every 30 minutes, by station
 });
 export type VenueDay = z.infer<typeof VenueDay>;
+// GET /venues/:hostId/week?from=YYYY-MM-DD: seven openings from that India day (left out: the Monday-first week the
+// venue is in now), each with its claims as VenueDay sends them. `today`: the day of the opening now is in, which past
+// midnight can be yesterday's. No price anywhere: Desk reads it.
+export const VenueWeek = z.object({
+  today: z.string(),
+  stations: z.array(CounterStation),
+  days: z.array(z.object({ opening: VenueDay.shape.opening, claims: z.array(SlotClaim) })).length(7),
+});
+export type VenueWeek = z.infer<typeof VenueWeek>;
 // A booking standing in the way of a setup change (the 409's `bookings`).
 export const InTheWay = z.object({ id: z.string(), stationId: z.string(), who: z.string().nullable(), count: z.number(), start: z.string(), end: z.string() });
 export type InTheWay = z.infer<typeof InTheWay>;

@@ -78,7 +78,7 @@ test('Request asks for the API’s readyPaise, and is off once nothing more is r
 });
 
 test('one ask across events reads as one payout row; paid ones keep the event and the UTR', () => {
-  const p = (over: Partial<HostPayout>): HostPayout => ({ id: 'x', eventId: 'a', eventTitle: 'Comedy Potluck', amountPaise: 100, status: 'requested', utr: null, reason: null, askedAt: '2026-12-10T10:00:00+05:30', at: '2026-12-10T10:00:00+05:30', ...over });
+  const p = (over: Partial<HostPayout>): HostPayout => ({ id: 'x', eventId: 'a', eventTitle: 'Comedy Potluck', amountPaise: 100, status: 'requested', utr: null, reason: null, askedAt: '2026-12-10T10:00:00+05:30', at: '2026-12-10T10:00:00+05:30', heldPaise: 0, heldFor: [], ...over });
   const rows = payoutRows(
     [p({ id: '1', amountPaise: 300_000 }), p({ id: '2', eventId: 'b', eventTitle: 'Stand-up Saturday', amountPaise: 200_000 }), p({ id: '3', status: 'paid', utr: '433104512876', amountPaise: 980_000, at: '2026-11-30T10:00:00+05:30' })],
     money([]).account,
@@ -159,7 +159,7 @@ test('how it adds up shows the rate when it gives the API’s commission exactly
 });
 
 test('a Venue host’s slot payouts stay out of Event Partner’s split notes and Payouts', () => {
-  const p = (over: Partial<HostPayout>): HostPayout => ({ id: 'x', eventId: null, eventTitle: null, amountPaise: 100, status: 'paid', utr: 'SLOT000001', reason: null, askedAt: '2026-12-01T10:00:00+05:30', at: '2026-12-02T10:00:00+05:30', ...over });
+  const p = (over: Partial<HostPayout>): HostPayout => ({ id: 'x', eventId: null, eventTitle: null, amountPaise: 100, status: 'paid', utr: 'SLOT000001', reason: null, askedAt: '2026-12-01T10:00:00+05:30', at: '2026-12-02T10:00:00+05:30', heldPaise: 0, heldFor: [], ...over });
   const payouts = [
     p({ id: 's2', status: 'requested', utr: null, askedAt: '2026-12-09T10:00:00+05:30' }), // slot money, asked
     p({ id: 'e1', eventId: 'a', eventTitle: 'Quiz night', amountPaise: 500_000, utr: '433104512876', askedAt: '2026-12-05T10:00:00+05:30', at: '2026-12-06T10:00:00+05:30' }),

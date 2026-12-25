@@ -125,12 +125,14 @@ export function Group({
   title,
   bare = false,
   flush = false,
+  open = false,
   indent: lead,
   children,
 }: {
   title?: string;
   bare?: boolean;
   flush?: boolean;
+  open?: boolean; // no card: the rows on the page, hairlines between (the ways to pay; owner, 24 Dec 2026)
   indent?: number;
   children: ReactNode;
 }) {
@@ -138,7 +140,7 @@ export function Group({
   // With icons, the hairline starts where the text does, as in iOS Settings.
   const indent = lead ?? (rows.some((r) => isValidElement<{ icon?: IconName }>(r) && !!r.props.icon) ? ICON + ICON_GAP : 0);
   const face = (
-    <View style={[styles.face, bare && styles.outline]}>
+    <View style={open ? styles.open : [styles.face, bare && styles.outline]}>
       {rows.map((row, i) => (
         <Fragment key={i}>
           {i > 0 && <View style={[styles.hairline, { marginLeft: indent }]} />}
@@ -150,7 +152,9 @@ export function Group({
   return (
     <>
       {title && <Section title={title} />}
-      {bare ? (
+      {open ? (
+        face
+      ) : bare ? (
         <View style={[styles.bare, !title && !flush && styles.spaced, flush && styles.flush]}>{face}</View>
       ) : (
         <Glass style={[styles.rim, !title && !flush && styles.spaced, flush && styles.flush]}>{face}</Glass>
@@ -304,7 +308,8 @@ export function Chips<T extends string>({ options, value, onChange }: { options:
 // A text field: its label, then a frosted pill like the search box (owner: "also squared search"). `prefix` is fixed text
 // before what's typed, behind a hairline, as +91 on the WhatsApp number (sign-in Take 1, owner, 25 Nov 2026).
 // `lead`: a mark before the text, as a UPI ID's app logo.
-export function Field({ label, prefix, lead, ...input }: TextInputProps & { label: string; prefix?: string; lead?: ReactNode }) {
+// `num`: it takes a number or a date, so what's typed is in figures (the placeholder keeps the text face).
+export function Field({ label, prefix, lead, num = false, ...input }: TextInputProps & { label: string; prefix?: string; lead?: ReactNode; num?: boolean }) {
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
@@ -312,7 +317,7 @@ export function Field({ label, prefix, lead, ...input }: TextInputProps & { labe
         {!!prefix && <Text style={styles.prefix}>{prefix}</Text>}
         {lead}
         <TextInput
-          style={[styles.inputText, input.multiline && styles.areaText, (!!prefix || !!lead) && styles.grow]}
+          style={[styles.inputText, input.multiline && styles.areaText, (!!prefix || !!lead) && styles.grow, num && !!input.value && styles.inputNum]}
           placeholderTextColor={color.secondary}
           keyboardAppearance="dark"
           accessibilityLabel={label}
@@ -332,7 +337,7 @@ export function Field({ label, prefix, lead, ...input }: TextInputProps & { labe
 // keyboard work as on any field; the cells only show what it holds.
 // ponytail: the caret is steady; it could blink (with Reduce Motion respected) if it reads as stuck.
 const CODE = 6;
-const CELL = 46; // at most: 6 cells and 5 small gaps make 316, inside a 360 phone's margins
+const CELL = 48; // at most: 6 cells and 5 small gaps make 328, inside a 390 phone's margins; a narrower one shrinks them
 export function Code({
   to,
   wait,
@@ -441,6 +446,7 @@ export const styles = StyleSheet.create({
   flush: { marginHorizontal: 0 },
   pickDot: { width: 8, height: 8, borderCurve: 'continuous', borderRadius: 4, backgroundColor: color.accent }, // a pick is an accent dot, never accent text
   face: { borderCurve: 'continuous', borderRadius: FACE, backgroundColor: color.card, padding: PAD },
+  open: { marginHorizontal: 20 },
   outline: { borderWidth: 1, borderColor: color.border }, // a bare group has no rim
   // Inside the card's padding on both sides (owner: "right side make it full hairline", then "dont use full hairline").
   hairline: { height: StyleSheet.hairlineWidth, marginVertical: PAD / 2, backgroundColor: stoneAt(0.12) },
@@ -471,8 +477,9 @@ export const styles = StyleSheet.create({
   fieldLabel: { fontFamily: font.medium, fontSize: 12, color: color.secondary },
   input: { height: 44, paddingHorizontal: 16, borderCurve: 'continuous', borderRadius: 22, justifyContent: 'center' },
   inputText: { fontFamily: font.text, fontSize: 15, color: color.text, height: '100%' },
+  inputNum: { ...figures, fontSize: 16, letterSpacing: 0.3 },
   prefixed: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  prefix: { paddingRight: 12, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: stoneAt(0.24), fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: color.text },
+  prefix: { paddingRight: 12, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: stoneAt(0.24), ...figures, fontSize: 16, lineHeight: 20, color: color.text },
   // A few lines (a note, a reason): the card's corner, since a pill can't grow taller.
   area: { height: undefined, minHeight: 96, paddingVertical: 12, borderCurve: 'continuous', borderRadius: RIM, justifyContent: 'flex-start' },
   areaText: { height: undefined, lineHeight: 21, textAlignVertical: 'top' },

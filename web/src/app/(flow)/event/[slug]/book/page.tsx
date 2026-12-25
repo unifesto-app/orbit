@@ -45,7 +45,7 @@ async function BookPage({ params }: { params: PageProps<"/event/[slug]/book">["p
       </p>
     </Band>
   );
-  // Booking on the web is booking a seat: no waitlist here yet. Nothing to book: say which, and the way back (state 8).
+  // Booking is a seat; a waitlist is joined on the event page (WEB6). Nothing to book: say which, and the way back (state 8).
   if (!open) {
     // "Booking opens Fri 11 Dec · 10:00 AM" (call 5): the contract's words, its time in .num.
     const [opens, at_] = status.kind === "opensSoon" ? status.label.split(" · ") : [];

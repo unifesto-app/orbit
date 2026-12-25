@@ -186,6 +186,7 @@ test("desk runs the counter but sees no setup or price", async () => {
         ["POST", `/venues/${A}/stations`, w.pc()],
         ["PATCH", `/venues/${A}/stations/${s.id}`, { count: 5 }],
         ["GET", `/venues/${A}/day`],
+        ["GET", `/venues/${A}/week`],
         ["POST", `/venues/${A}/walk-ins`, { stationId: s.id, hours: 1, count: 1 }],
         ["POST", `/venues/${A}/walk-ins/free`, { stationId: s.id }],
         ["POST", `/venues/${A}/blocks`, { stationId: s.id, hours: 1, count: 1, why: "x" }],
@@ -696,7 +697,7 @@ test("a seat on a venue not set up yet hears noVenue; no seat, or a removed one,
   const w = await world();
   const { t, as, admin, desk, stranger, A } = w;
   try {
-    for (const [u, path] of [[admin, `/venues/${A}`], [admin, `/venues/${A}/day`], [desk, `/venues/${A}/day`]] as const) {
+    for (const [u, path] of [[admin, `/venues/${A}`], [admin, `/venues/${A}/day`], [desk, `/venues/${A}/day`], [desk, `/venues/${A}/week`]] as const) {
       const r = await as(u)("GET", path);
       assert.equal(r.status, 404);
       assert.equal(r.body.error, "noVenue", `${u.name} ${path}`);
@@ -960,7 +961,7 @@ test("freed-slot alerts: only on a full slot, one push when it frees, the public
 
 test("Galaxy lists live holds and alerts and releases a hold, for holders of Hosts only", async () => {
   const w = await world();
-  const { t, as, booker, booker2, stranger, A } = w;
+  const { t, as, admin, booker, booker2, stranger, A } = w;
   try {
     const { s, seven } = await freeVenue(w);
     const body = { stationId: s.id, start: iso(seven), hours: 1, count: 1 };
@@ -975,6 +976,11 @@ test("Galaxy lists live holds and alerts and releases a hold, for holders of Hos
     assert.deepEqual(list.body.holds.map((x: any) => [x.id, x.person, x.venue, x.station]), [[h.id, "Meera Pillai", "Pixel Lounge", "Free PC"]]);
     assert.deepEqual(list.body.alerts.map((x: any) => [x.person, x.state]), [["Kabir Shah", "waiting"]]);
     assert.equal((await as(stranger)("POST", `/galaxy/slot-holds/${h.id}/release`, {})).status, 400);
+    // Never on a host they're on: its Admin with Hosts is refused, and the hold stands.
+    await t.db.insert(staffGrants).values({ userId: admin.me.id, roleId: t.roles.hosts, addedBy: admin.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+    const own = await as(admin)("POST", `/galaxy/slot-holds/${h.id}/release`, R);
+    assert.deepEqual([own.status, own.body.error], [403, "ownHost"]);
+    assert.equal((await t.db.select().from(stationClaims).where(eq(stationClaims.id, h.id)))[0]!.releasedAt, null);
     assert.equal((await as(stranger)("POST", `/galaxy/slot-holds/${h.id}/release`, R)).status, 204);
     assert.equal((await as(stranger)("POST", `/galaxy/slot-holds/${h.id}/release`, R)).status, 404);
     assert.deepEqual((await as(stranger)("GET", "/galaxy/slot-holds")).body.holds, []);
@@ -1217,6 +1223,85 @@ test("deleting an account drops its alerts, lapses its holds and releases its up
     assert.equal((await row(booked.id)).status, "released");
     assert.equal((await row(booked.id)).releasedAt!.getTime(), t.now());
     assert.equal((await row(past.id)).status, "paid");
+  } finally {
+    await t.close();
+  }
+});
+
+test("the week: seven openings in India time, each with its own claims", async () => {
+  const w = await world();
+  const { t, as, admin, desk, booker, A, B } = w;
+  try {
+    // The Monday of this week, India midnight; 11 AM to 2 AM every day but Wednesday, closed.
+    const today = w.base - ((w.base + IST) % DAY);
+    const mon = today - ((new Date(today + IST).getUTCDay() + 6) % 7) * DAY;
+    const key = (ms: number) => new Date(ms + IST).toISOString().slice(0, 10);
+    const week = w.everyDay([11, 26]) as unknown[];
+    week[3] = null;
+    assert.equal((await w.setup(A, week)).status, 201);
+    const s = await w.station(A, w.pc(4));
+    const get = async (from?: string) => {
+      const r = await as(desk)("GET", `/venues/${A}/week${from === undefined ? "" : `?from=${from}`}`);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      return r.body;
+    };
+
+    const next = mon + 7 * DAY;
+    // Before Monday's opening on Sunday's late hours, both sides of midnight, up to the last close, and past it.
+    const before = await w.claim(s.id, booker.me.id, next + 0.5 * HOUR, next + 1.5 * HOUR, 1);
+    const first = await w.claim(s.id, booker.me.id, next + 11 * HOUR, next + 12 * HOUR, 1);
+    const late = await w.claim(s.id, booker.me.id, next + 25 * HOUR, next + 26 * HOUR, 2);
+    const last = await w.claim(s.id, null, next + 6 * DAY + 25 * HOUR, next + 6 * DAY + 26 * HOUR, 1);
+    await w.claim(s.id, booker.me.id, next + 7 * DAY + 11 * HOUR, next + 7 * DAY + 12 * HOUR, 1);
+    const [live, lapsed] = await t.db
+      .insert(stationClaims)
+      .values([5, -5].map((m) => ({ stationId: s.id, kind: "booking" as const, status: "held" as const, count: 1, startsAt: new Date(next + 15 * HOUR), endsAt: new Date(next + 16 * HOUR), userId: booker.me.id, holdEndsAt: new Date(t.now() + m * MIN) })))
+      .returning();
+
+    const r = await get(key(next));
+    assert.equal(r.days.length, 7);
+    assert.equal(r.today, iso(today));
+    assert.deepEqual(r.days.map((d: any) => d.opening.day), [0, 1, 2, 3, 4, 5, 6].map((i) => iso(next + i * DAY)));
+    assert.deepEqual(r.days[0].opening, { day: iso(next), opens: iso(next + 11 * HOUR), closes: iso(next + 26 * HOUR), state: "before" });
+    const ids = r.days.map((d: any) => d.claims.map((c: any) => c.id));
+    assert.deepEqual(ids, [[first.id, live!.id, late.id], [], [], [], [], [], [last.id]]);
+    assert.ok(!JSON.stringify(r).includes(before.id) && !JSON.stringify(r).includes(lapsed!.id));
+    // Wednesday is closed: it opens and closes at its midnight.
+    assert.equal(r.days[2].opening.opens, r.days[2].opening.closes);
+    // A claim reads as the day reads it, with no price anywhere.
+    const day = (await as(desk)("GET", `/venues/${A}/day?at=${encodeURIComponent(iso(next + 12 * HOUR))}`)).body;
+    assert.deepEqual(r.days[0].claims, day.claims);
+    assert.deepEqual(r.days[0].opening, { ...day.opening, state: "before" }); // the day's state is against `at`, the week's against now
+    assert.deepEqual(r.stations, day.stations);
+    assert.doesNotMatch(JSON.stringify(r), /price|coop|offpeak|cash/i);
+    // The one before Monday opened is Sunday's, in the week before.
+    assert.deepEqual((await get(key(mon))).days[6].claims.map((c: any) => c.id), [before.id]);
+
+    // No `from`: this week from its Monday. Any day starts seven.
+    assert.equal((await get()).days[0].opening.day, iso(mon));
+    assert.equal((await get(key(next + 2 * DAY))).days[6].opening.day, iso(next + 8 * DAY));
+    for (const bad of ["", "2026-02-30", "2026-1-5", "tomorrow", "1999-01-01", "2200-01-01", "2026-12-21T00:00"])
+      assert.equal((await as(desk)("GET", `/venues/${A}/week?from=${bad}`)).status, 400, bad);
+
+    // At 1 AM on Monday the venue is still in Sunday's opening: today, and the week, are Sunday's.
+    t.tick(next + HOUR - t.now());
+    const night = await get();
+    assert.equal(night.today, iso(next - DAY));
+    assert.equal(night.days[0].opening.day, iso(mon));
+    assert.equal(night.days[6].opening.state, "open");
+
+    // Sunday closed: Saturday's late hours still run past Sunday's midnight, and still show.
+    week[0] = null;
+    await t.db.update(venues).set({ week: week as never }).where(eq(venues.hostId, A));
+    const sat = await w.claim(s.id, booker.me.id, next + 6 * DAY + 0.5 * HOUR, next + 6 * DAY + 1.5 * HOUR, 1);
+    const shut = await get(key(next));
+    assert.equal(shut.days[6].opening.opens, shut.days[6].opening.closes);
+    assert.deepEqual(shut.days[5].claims.map((c: any) => c.id), [sat.id]);
+
+    // Another venue's Desk has no seat here; its Admin sees none of A's.
+    assert.equal((await w.setup(B, w.everyDay([6, 24]))).status, 201);
+    assert.equal((await as(desk)("GET", `/venues/${B}/week`)).status, 404);
+    assert.ok((await as(admin)("GET", `/venues/${B}/week?from=${key(next)}`)).body.days.every((d: any) => d.claims.length === 0));
   } finally {
     await t.close();
   }

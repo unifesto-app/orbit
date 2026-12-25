@@ -7,7 +7,7 @@ export type Member = { id: string; userId: string | null; name: string | null; r
 export type Invite = { id: string; contact: string; accepted: boolean; acceptedBy: string | null; addedBy: string };
 export type TeamList = { members: Member[]; invites: Invite[] };
 
-/** What a team row's second tap does: DELETE …/team/:seat (remove, withdraw) or POST …/team/:seat/confirm. */
+/** What a team row's second tap does: DELETE …/team/:seat (remove; withdraw with ?withdraw=1) or POST …/team/:seat/confirm. */
 export type TeamAct = 'remove' | 'withdraw' | 'confirm';
 export type TeamRow = { id: string; label: string; value: string; acts: TeamAct[] };
 
@@ -55,7 +55,8 @@ export type Call = { method: 'POST' | 'DELETE'; path: string; body?: { to: strin
 export function teamCall(host: string, act: TeamAct | 'add', seat = '', to = ''): Call {
   if (act === 'add') return { method: 'POST', path: `/hosts/${host}/team`, body: { to: to.trim() } };
   if (act === 'confirm') return { method: 'POST', path: `/hosts/${host}/team/${seat}/confirm` };
-  return { method: 'DELETE', path: `/hosts/${host}/team/${seat}` }; // remove a seat, or withdraw an invite
+  // Remove a seat, or withdraw an invite: one accepted meanwhile is then refused (409 accepted), never removed.
+  return { method: 'DELETE', path: `/hosts/${host}/team/${seat}${act === 'withdraw' ? '?withdraw=1' : ''}` };
 }
 
 export const statusCall = (host: string, action: 'pause' | 'resume' | 'archive' | 'restore'): Call => ({ method: 'POST', path: `/hosts/${host}/${action}` });

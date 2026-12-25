@@ -8,7 +8,7 @@ import { type Env, fail, invalid, keyed, parse, signedIn } from "../http.ts";
 import { adminsOf, changeable, eventAs, holdersOf, onHost, teamOf, tell, tellQueue } from "../roles/access.ts";
 import { LEAD_TOO } from "../roles/rules.ts";
 import { agreementOf } from "../sign/routes.ts";
-import { askPayout, booksOf, earningsOf, venueMoneyOf, WAIT } from "./galaxy.ts";
+import { askPayout, booksOf, earningsOf, holdOf, lastHold, venueMoneyOf, WAIT } from "./galaxy.ts";
 
 // A host's own money (Money flow: Your earnings, Bank account and payouts; X4), for its Admins in Event Partner and Play
 // Partner: the numbers worked out on the server (earningsOf, venueMoneyOf), asking for a payout, and where Orbit
@@ -24,10 +24,10 @@ const masked = (a: typeof payoutAccounts.$inferSelect): PayoutAccount => ({
   kind: a.kind, bankName: a.bankName, last4: a.last4, holder: a.holder, state: a.state, reason: a.reason,
   until: a.state === "checking" ? new Date(a.updatedAt.getTime() + CHECK).toISOString() : null,
 });
-// A cancel's reason is written for the host; any other is staff's note.
+// A cancel's reason is written for the host; any other is staff's note. What the ask held back (API29) is on its last.
 const hostPayout = (o: typeof payouts.$inferSelect, eventTitle: string | null): HostPayout => ({
   id: o.id, eventId: o.eventId, eventTitle, amountPaise: o.amountPaise, status: o.status, utr: o.utr, reason: o.status === "cancelled" ? o.reason : null,
-  askedAt: o.createdAt.toISOString(), at: o.at.toISOString(),
+  askedAt: o.createdAt.toISOString(), at: o.at.toISOString(), heldPaise: o.heldPaise, heldFor: o.heldFor,
 });
 
 export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: Deps) {
@@ -65,8 +65,11 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
     // B50: what its cancels' charges hold back (booksOf, as askPayout caps an ask) comes off the Available shown where
     // the money stays: first a ready event with an ask open (or a Venue's events: its ask is its slot money), then the
     // free ready events newest first (one ask takes oldest first), then slot money. `held`: what came off money the host
-    // could ask for now; `owes`: what the cover doesn't reach.
-    const k = booksOf([...earned, ...(slot ? [{ ...slot, eventId: null, endsAt: null }] : [])], t).get(host.id) ?? { owedPaise: 0, coverPaise: 0 };
+    // could ask for now; `owes`: what the cover doesn't reach. API29: what an ask made now would newly hold, and for which
+    // events (holdOf, against the same last standing ask askPayout reads).
+    const book = [...earned, ...(slot ? [{ ...slot, eventId: null, endsAt: null }] : [])];
+    const k = booksOf(book, t).get(host.id) ?? { owedPaise: 0, coverPaise: 0 };
+    const newHold = holdOf(book, t, await lastHold(db, host.id));
     const free = (e: { requestedPaise: number }) => host.kind !== "venue" && e.requestedPaise === 0;
     let hold = Math.min(k.owedPaise, k.coverPaise), held = 0, ready = 0;
     const off = (paise: number, askable: boolean) => {
@@ -96,6 +99,8 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
       payouts: rows.map(({ o, eventTitle }) => hostPayout(o, eventTitle)),
       heldPaise: held,
       owesPaise: Math.max(0, k.owedPaise - k.coverPaise),
+      newHeldPaise: newHold.heldPaise,
+      heldFor: newHold.heldFor,
     };
     return c.json(out);
   });

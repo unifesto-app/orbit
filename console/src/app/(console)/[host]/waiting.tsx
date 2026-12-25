@@ -7,6 +7,7 @@ import { askTarget, dropKey, dropsKey, keyFor } from "../../../key";
 import { approveRefund, askPayout, declineRefund } from "./actions";
 import { Figs } from "./figs";
 import styles from "./home.module.css";
+import { useReveal } from "./reveal";
 
 // Waiting on you: refund asks to answer and a payout to ask for. A done row keeps its place with its done line; a failed
 // one keeps its buttons with the amber line under it (Take 19). A row the API says is already over settles like a done one.
@@ -35,6 +36,7 @@ export function Row({ host, row, done, onDone }: { host: string; row: WaitingRow
   const [busy, start] = useTransition();
   const [error, setError] = useState("");
   const [declining, setDeclining] = useState(false);
+  const { show, seen } = useReveal(); // nobody answers money they can't see
   const [why, setWhy] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -76,22 +78,25 @@ export function Row({ host, row, done, onDone }: { host: string; row: WaitingRow
   return (
     <div ref={box} tabIndex={-1} className={styles.row}>
       <div className={styles.rowText}>
-        <p className={styles.rowTitle} data-done={done ? "" : undefined}>
-          <Figs text={row.text} />
+        <p className={styles.rowTitle} data-done={done ? "" : undefined} aria-live="polite">
+          <Figs text={row.text} show={show} />
         </p>
         <p className={styles.small} aria-live="polite">
-          <Figs text={done ?? row.detail} />
+          <Figs text={done ?? row.detail} show={show} />
         </p>
         {error && (
           <p role="alert" className={styles.warn}>
-            <Figs text={error} />
+            <Figs text={error} show={show} />
           </p>
         )}
       </div>
       {!done && !declining && (
         <div className={styles.btns}>
           {row.kind === "refund" && (
-            <button ref={decline} type="button" className={styles.btn} disabled={busy} onClick={() => toggle(true)}>
+            <button ref={decline} type="button" className={styles.btn} disabled={busy} onClick={() => {
+                seen();
+                toggle(true);
+              }}>
               Decline
             </button>
           )}
@@ -100,12 +105,13 @@ export function Row({ host, row, done, onDone }: { host: string; row: WaitingRow
             className={`${styles.btn} ${styles.glass}`}
             disabled={busy}
             onClick={() => {
+              if (!seen()) return;
               if (row.kind === "refund") return run("approve", () => approveRefund(host, row.id));
               const target = askTarget(host, undefined, row.amountPaise);
               run("request", () => askPayout(host, row.amountPaise, undefined, keyFor(target)), target);
             }}
           >
-            {row.kind === "refund" ? "Approve" : "Request"}
+            {show ? (row.kind === "refund" ? "Yes, approve" : "Yes, request") : row.kind === "refund" ? "Approve" : "Request"}
           </button>
         </div>
       )}

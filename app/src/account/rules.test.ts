@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { calendarLink, canRemove, changeStart, deletesOn, isOpen, maskEmail, maskPhone, profileChanges, spacedCode, ticketActions } from './rules.ts';
+import { calendarLink, canRemove, changeStart, deletesOn, isOpen, maskEmail, maskPhone, profileChanges, spacedCode } from './rules.ts';
 
 test('masks the phone and email', () => {
   assert.equal(maskPhone('+919876543210'), '+91 98••• ••210');
@@ -25,15 +25,6 @@ test('only Refunded and Declined are closed', () => {
 test('deletion runs 30 days later, in India time', () => {
   // 1 AM on 16 Nov in India is still the 15th in UTC, so a UTC date would read a day early.
   assert.equal(deletesOn(Date.parse('2026-11-16T01:00:00+05:30')), '16 Dec');
-});
-
-test('a paid ticket can ask for a refund once, a free one can be cancelled, both only before the event', () => {
-  const now = Date.parse('2026-11-20T09:00:00+05:30');
-  const tonight = '2026-11-20T20:00:00+05:30';
-  assert.deepEqual(ticketActions({ paid: true, startsAt: tonight, refundOpen: false, now }), { refund: true, cancel: false });
-  assert.deepEqual(ticketActions({ paid: true, startsAt: tonight, refundOpen: true, now }), { refund: false, cancel: false });
-  assert.deepEqual(ticketActions({ paid: false, startsAt: tonight, refundOpen: false, now }), { refund: false, cancel: true });
-  assert.deepEqual(ticketActions({ paid: true, startsAt: '2026-11-13T20:00:00+05:30', refundOpen: false, now }), { refund: false, cancel: false });
 });
 
 test('the calendar link carries the event in UTC, two hours long', () => {

@@ -1,9 +1,9 @@
-import { and, asc, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
-import type { EventStats, HostStats } from "@orbit/contract";
+import type { EventStats, HostStats, SalesMoment } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
-import { bookings, events, follows, payments, saves, ticketTypes, users } from "../db/schema.ts";
+import { announcements, bookings, events, eventWaitlist, follows, payments, saves, ticketTypes, users } from "../db/schema.ts";
 import { type Env, fail, signedIn } from "../http.ts";
 import { cancelCharge, DAY, earningsOf, IST, indiaMidnight, refundsOf, saleMoney } from "../payments/galaxy.ts";
 import { eventAs, teamOf } from "../roles/access.ts";
@@ -18,6 +18,7 @@ import { counted } from "../saves.ts";
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 const keyOf = (t: number) => new Date(t + IST).toISOString().slice(0, 10);
 export const dayOf = sql<string>`(${bookings.createdAt} at time zone 'Asia/Kolkata')::date::text`;
+const hourOf = sql<number>`extract(hour from ${bookings.createdAt} at time zone 'Asia/Kolkata')::int`;
 const SPAN = 84; // 12 weeks of days back from today, today included
 
 // ponytail: reads every ticket sale of the last 84 days per call; keep daily totals as rows when a host sells tens of thousands.
@@ -27,12 +28,17 @@ export async function hostStats(db: Db, hostId: string, now: number): Promise<Ho
   const tickets = new Array<number>(SPAN).fill(0), earned = new Array<number>(SPAN).fill(0); // by days ago, 0 = today
   const ago = (key: string) => Math.round((today - (Date.parse(key) - IST)) / DAY);
   const sold = await db
-    .select({ day: dayOf, n: sql<number>`sum(${bookings.quantity})::int` })
+    .select({ day: dayOf, hour: hourOf, n: sql<number>`sum(${bookings.quantity})::int` })
     .from(bookings)
     .innerJoin(events, eq(events.id, bookings.eventId))
     .where(and(eq(events.hostId, hostId), eq(bookings.status, "confirmed"), gte(bookings.createdAt, from), lt(bookings.createdAt, to)))
-    .groupBy(dayOf);
-  for (const r of sold) tickets[ago(r.day)]! += r.n;
+    .groupBy(dayOf, hourOf);
+  const hours = Array.from({ length: 7 }, () => new Array<number>(24).fill(0));
+  for (const r of sold) {
+    const k = ago(r.day);
+    tickets[k]! += r.n;
+    if (k < 28) hours[(new Date(r.day).getUTCDay() + 6) % 7]![r.hour]! += r.n; // the day's own weekday, Monday first
+  }
   // Ticket sales that gave a ticket (tally's rule), on the day the booking was made.
   const sales = await db
     .select({ p: payments, at: bookings.createdAt })
@@ -60,6 +66,7 @@ export async function hostStats(db: Db, hostId: string, now: number): Promise<Ho
     lastWeek: both(7, 14),
     days: Array.from({ length: 30 }, (_, i) => 29 - i).map((k) => ({ day: keyOf(today - k * DAY), tickets: tickets[k]!, earningsPaise: earned[k]! })),
     lastDays: both(30, 60),
+    hours,
     weeks: Array.from({ length: 12 }, (_, i) => 11 - i).map((w) => ({ from: keyOf(today - (7 * w + 6) * DAY), earningsPaise: sum(earned, 7 * w, 7 * w + 7) })),
     followers: f!.n, newFollowers: f!.fresh,
     saves: s!.n, newSaves: s!.fresh,
@@ -84,9 +91,14 @@ export async function eventStats(db: Db, event: Ev, now: number): Promise<EventS
     .where(confirmed)
     .groupBy(bookings.ticketTypeId);
   const byType = new Map(per.map((r) => [r.id, r.n]));
-  const types = (
-    await db.select().from(ticketTypes).where(eq(ticketTypes.eventId, event.id)).orderBy(asc(ticketTypes.sortOrder), asc(ticketTypes.createdAt))
-  ).map((t) => ({ id: t.id, name: t.name, sold: byType.get(t.id) ?? 0, quantity: t.quantity }));
+  const typeRows = await db.select().from(ticketTypes).where(eq(ticketTypes.eventId, event.id)).orderBy(asc(ticketTypes.sortOrder), asc(ticketTypes.createdAt));
+  const types = typeRows.map((t) => ({ id: t.id, name: t.name, sold: byType.get(t.id) ?? 0, quantity: t.quantity }));
+
+  const sent = await db.select({ at: announcements.createdAt }).from(announcements).where(eq(announcements.eventId, event.id));
+  const moments: SalesMoment[] = [
+    ...sent.map((a) => ({ at: a.at.toISOString(), kind: "update" as const })),
+    ...typeRows.flatMap((t) => (t.salesEndAt && t.salesEndAt.getTime() <= now ? [{ at: t.salesEndAt.toISOString(), kind: "ended" as const, name: t.name }] : [])),
+  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 
   // What a cancel sends back now (refundPaid): each paid payment less what's been asked back on it (askedBack's rule,
   // which refundsOf shares). A partial refund leaves a payment paid: as in saleMoney, it counts against the price first
@@ -105,7 +117,8 @@ export async function eventStats(db: Db, event: Ev, now: number): Promise<EventS
   // B50: what the cancel would charge the host and leave it, worked out as the cancel then writes it (cancelCharge).
   const earningsPaise = (await earningsOf(db, { eventIds: [event.id] }, new Date(now)))[0]?.earningsPaise ?? 0;
   const money = { earningsPaise, chargePaise: cancelCharge(paidRows, asked), earningsAfterPaise: earningsPaise - paid.backPaise };
-  return { days, types, paid: { ...paid, ...money } };
+  const [w] = await db.select({ people: count(), tickets: sql<number>`coalesce(sum(${eventWaitlist.quantity}), 0)::int` }).from(eventWaitlist).where(eq(eventWaitlist.eventId, event.id));
+  return { days, moments, types, paid: { ...paid, ...money }, waitlist: w! };
 }
 
 export function statsRoutes({ db, secret, now = Date.now }: Deps) {

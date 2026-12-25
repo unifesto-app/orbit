@@ -53,7 +53,7 @@ export function Ask({ host, hero }: { host: string; hero: Hero }) {
     <>
       <div className={styles.hero}>
         <div className={styles.figure}>
-          <span className={`num ${home.big}${hero.owe ? ` ${styles.oweAmount}` : ""}`}>{hero.amount}</span>
+          <span className={`num ${home.big}${hero.owe ? ` ${styles.oweAmount}` : ""}`}><Figs text={hero.amount} big /></span>
           <span ref={line} tabIndex={-1} className={styles.heroLine}>
             <Figs text={hero.line} />
           </span>
@@ -68,14 +68,14 @@ export function Ask({ host, hero }: { host: string; hero: Hero }) {
         <div className={styles.confirm}>
           <span className={styles.confirmText}>
             <span className={styles.blockTitle}>
-              <Figs text={request.title} />
+              <Figs text={request.title} show />
             </span>
             <span className={home.small}>
-              <Figs text={request.from} />
+              <Figs text={request.from} show />
             </span>
             {answer?.state === "failed" && (
               <span role="alert" className={home.warn}>
-                <Figs text={answer.line} />
+                <Figs text={answer.line} show />
               </span>
             )}
           </span>
@@ -91,7 +91,7 @@ export function Ask({ host, hero }: { host: string; hero: Hero }) {
       )}
       {answer?.state === "settled" && (
         <p role="status" className={home.small}>
-          <Figs text={answer.line} />
+          <Figs text={answer.line} show />
         </p>
       )}
     </>

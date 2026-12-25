@@ -481,6 +481,31 @@ export const bookings = pgTable(
   ],
 );
 
+// A sold-out event's waitlist (NB26): who wants how many. The sweep (waitlist.ts) tells an armed row once when a seat
+// frees, at most once an India day (alerted_at), and arms it again only after the event has been full again. Rows go when
+// the person gets a ticket, and when the event starts or is cancelled.
+export const eventWaitlist = pgTable(
+  "event_waitlist",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id),
+    quantity: integer("quantity").notNull(),
+    createdAt: at("created_at").notNull().defaultNow(),
+    alertedAt: at("alerted_at"),
+    armed: boolean("armed").notNull().default(true),
+  },
+  (t) => [
+    check("event_waitlist_quantity_range", sql`${t.quantity} between 1 and 10`),
+    unique("event_waitlist_once").on(t.userId, t.eventId),
+    index().on(t.eventId),
+  ],
+);
+
 // ---------- Play (Orbit flows: Play): a Venue's stations and every claim on them ----------
 
 // One row per Venue host that takes bookings by the hour.
@@ -1121,6 +1146,25 @@ export const deliveries = pgTable(
   ],
 );
 
+// Notices a transaction decides on but mustn't write itself (API30): a cancel holds its event's lock, and a notice's
+// rows name their person (inbox_items, deliveries), so writing one takes that person's row, which a booking locks before
+// the event. Written with the cancel, with no key to users; run after the commit and by the deliveries worker until each
+// person is told (notifications.ts runNoticeJobs). `data`: who to tell, the cancel's refunds and the words.
+export const noticeJobs = pgTable(
+  "notice_jobs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind", { enum: ["eventCancelled"] }).notNull(),
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+    data: jsonb("data").$type<{ holders: string[]; back: string[]; title: string; reason: string; hostName?: string }>().notNull(),
+    runAt: at("run_at").notNull(), // due, or claimed until
+    attempts: integer("attempts").notNull().default(0),
+    doneAt: at("done_at"),
+    createdAt: at("created_at").notNull(),
+  },
+  (t) => [index("notice_jobs_due_idx").on(t.runAt).where(sql`${t.doneAt} is null`)],
+);
+
 // Addresses SES told us bounced for good or complained (ses-hook.ts), stored lower-case. Notification emails to them are
 // skipped (notifications.ts); sign-in codes still go.
 export const emailSuppressions = pgTable("email_suppressions", {
@@ -1336,6 +1380,13 @@ export const payouts = pgTable(
     createdAt: at("created_at").notNull(),
     // The ask's form key (API28), on its first payout only: the ask's others share its asked_by, host and created_at.
     idemKey: uuid("idem_key"),
+    // API29, on the ask's last payout, the one `spread` left short (holdOf):
+    // `hold`, how much of the hold for the host's cancel charges (B50's min(owed, cover)) asks have accounted for, and
+    // each charged event's owed; `heldPaise`, the part of its rise since the last ask still standing that this ask left
+    // behind on what it asked from, for `heldFor` (event ids). The ask's other payouts: 0, none and null.
+    heldPaise: integer("held_paise").notNull().default(0),
+    heldFor: uuid("held_for").array().notNull().default(sql`'{}'::uuid[]`),
+    hold: jsonb("hold").$type<{ paise: number; owed: Record<string, number> }>(),
   },
   (t) => [
     check("payouts_amount_positive", sql`${t.amountPaise} > 0`),

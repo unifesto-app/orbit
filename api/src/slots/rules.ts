@@ -33,6 +33,14 @@ export type Door = "soon" | "open" | "late" | "noShow" | "here" | "ended" | "mis
 /** Midnight in India on the day that holds `at`. */
 export const indiaMidnight = (at: number) => at - ((at + IST) % DAY);
 
+/** "2026-12-21" as that India midnight; null for anything that isn't a real day. */
+export function dayFrom(text: string) {
+  const day = Date.parse(`${text}T00:00:00+05:30`);
+  return Number.isFinite(day) && new Date(day + IST).toISOString().slice(0, 10) === text ? day : null;
+}
+/** The Monday of the week that holds `day` (an India midnight). */
+export const mondayOf = (day: number) => day - ((new Date(day + IST).getUTCDay() + 6) % 7) * DAY;
+
 /** "6:30 PM". */
 export function timeLabel(at: number): string {
   const d = new Date(at + IST);
@@ -50,7 +58,11 @@ export const openOn = (week: Week, day: number) => week[new Date(day + IST).getU
 export function hours(week: Week, now: number) {
   const today = indiaMidnight(now);
   const last = openOn(week, today - DAY);
-  const day = last && last[1] > 24 && now < today - DAY + last[1] * HOUR ? today - DAY : today;
+  return openingOf(week, last && last[1] > 24 && now < today - DAY + last[1] * HOUR ? today - DAY : today, now);
+}
+
+/** One India day's own opening (`day` is an India midnight), and where `now` is against it. */
+export function openingOf(week: Week, day: number, now: number) {
   const h = openOn(week, day);
   if (!h) return { day, opens: day, closes: day, state: "after" as const };
   const opens = day + h[0] * HOUR;

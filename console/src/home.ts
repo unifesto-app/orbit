@@ -170,6 +170,12 @@ export function answerOf(verb: Verb, r: Result<unknown>): Answer {
   return { state: "failed", line: FAILED[verb] };
 }
 
+// ---------- Bars ----------
+// One bar lit (pattern 25): the last bar is today's, or this week's, in Lilac with its figure on a glass tag; the rest are
+// grey. `up`: how high the tag sits, clear of the bars it could cover (a fifth of the chart, or `cover`).
+export type Lit = { d: string; tag: string; up: number };
+export const clearOf = (heights: readonly number[], cover = 0.2) => Math.round(Math.max(...heights.slice(-Math.ceil(heights.length * cover)))) + 8;
+
 // ---------- Sales ----------
 export type Range = "week" | "month";
 export type SalesView = {
@@ -209,6 +215,42 @@ export function sales(stats: HostStats, range: Range): SalesView {
     label: `Tickets sold a day over the last ${n} days, ${count(tickets)} in all`,
     ax0: axis(days[0]?.day ?? ""),
     ax1: axis(mid),
+  };
+}
+
+// ---------- When people book (pattern 55) ----------
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const hourWord = (h: number) => `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+const HOURS_MIN = 8; // columns at least
+// Fewer tickets than this, or all in a few of the week's hours, say nothing about when people book.
+const TICKETS_MIN = 20;
+const CELLS_MIN = 5;
+/** The last 4 weeks' tickets by weekday and hour, trimmed to the hours with bookings; `on` is each cell's share of the
+ * peak. null with too few to read a pattern from, or an API that doesn't send them. */
+export function bookHours(hours: HostStats["hours"]) {
+  if (hours?.length !== 7) return null;
+  const all = hours.flat();
+  const tickets = all.reduce((s, n) => s + n, 0);
+  if (tickets < TICKETS_MIN || all.filter((n) => n > 0).length < CELLS_MIN) return null;
+  const busy = Array.from({ length: 24 }, (_, h) => h).filter((h) => hours.some((d) => d[h] > 0));
+  let [from, to] = [busy[0], busy.at(-1)!];
+  while (to - from + 1 < HOURS_MIN) {
+    if (to < 23) to++;
+    if (to - from + 1 < HOURS_MIN && from > 0) from--;
+  }
+  const peak = Math.max(...all);
+  const top = all.indexOf(peak); // the first, when two tie
+  const n = to - from + 1;
+  const at = `${DAYS[Math.floor(top / 24)]}, ${hourWord(top % 24)}`; // the comma: "Wed 8" alone reads as a date (figs.tsx)
+  const each = hours.map((d) => d.reduce((s, x) => s + x, 0));
+  return {
+    rows: hours.map((d, i) => ({ day: DAYS[i], cells: d.slice(from, to + 1).map((v, h) => ({ on: v / peak, peak: i * 24 + from + h === top })) })),
+    n,
+    note: `${at} · ${count(peak)} tickets`,
+    x: ((top % 24) - from + 0.5) / n, // the peak's middle, across the cells
+    // A word every quarter, on the hours it falls on.
+    axis: [0, 1, 2, 3].map((q) => hourWord(from + Math.floor((q * n) / 4))),
+    label: `Tickets by the hour they were booked, last 4 weeks: ${count(tickets)} in all, most on ${at}, ${count(peak)}. By day: ${DAYS.map((d, i) => `${d} ${count(each[i])}`).join(", ")}.`,
   };
 }
 

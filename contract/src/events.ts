@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { categories, type CategorySlug } from "./categories.ts";
 import { CityName } from "./roles.ts";
+import { SERIES_AHEAD } from "./series.ts";
 import type { EventFees } from "./money.ts";
 import type { EventPerson, PublicFestItem } from "./people.ts";
 import { Text } from "./text.ts";
@@ -344,13 +345,18 @@ export type EventRow = z.infer<typeof EventRow>;
 // change refunds after a moved date or place, EVENT17, already in the event's charge); `earningsAfterPaise`
 // its earnings after: earningsPaise − backPaise, as every paise sent back comes off them. Optional: APIs before B50
 // send none of them.
+// `moments` (WEB46): what may explain a jump in `days`, oldest first: an announcement sent (never its words), and a ticket
+// type whose set sales end has passed. Optional: older APIs don't send it.
+export type SalesMoment = { at: string; kind: "update" } | { at: string; kind: "ended"; name: string };
 export type EventStats = {
   days: { day: string; tickets: number }[];
+  moments?: SalesMoment[];
   types: { id: string; name: string; sold: number; quantity: number | null }[];
   paid: {
     tickets: number; pricesPaise: number; buyerFeesPaise: number; backPaise: number;
     earningsPaise?: number; chargePaise?: number; earningsAfterPaise?: number;
   };
+  waitlist?: { people: number; tickets: number }; // NB26: who's waiting and for how many in all; optional: APIs before it don't send it
 };
 
 // GET /hosts/:id/events: drafts, upcoming and past.
@@ -414,9 +420,13 @@ export type TicketType = z.infer<typeof TicketType>;
 // with both as they are now when either differs; left out, it cancels as before (apps from before API27).
 export const CancelEvent = z.object({ reason: Text(1, 500), backPaise: z.number().int().min(0).optional(), chargePaise: z.number().int().min(0).optional() });
 export type CancelEvent = z.infer<typeof CancelEvent>;
+// POST /events/:id/cancel-rest. API30: `dateIds`, the ids of the preview's dates. Sent, a date added or gone since answers
+// 409 "changed" as the totals do; left out, as before (apps from before API30).
+export const CancelRest = CancelEvent.extend({ dateIds: z.array(z.uuid()).min(1).max(SERIES_AHEAD).optional() });
+export type CancelRest = z.infer<typeof CancelRest>;
 // EVENT16: Cancel the rest's preview, GET /events/:id/rest: this date and every later one POST /events/:id/cancel-rest
-// would cancel (its body is CancelEvent), each with what goes back and the charge as EventStats paid shows them, and the
-// totals that cancel checks (API27).
+// would cancel, each with what goes back and the charge as EventStats paid shows them, and the totals and dates that
+// cancel checks (API27, API30).
 export type RestDate = { id: string; startsAt: string | null; tickets: number; backPaise: number; chargePaise: number };
 export type RestPreview = { dates: RestDate[]; tickets: number; backPaise: number; chargePaise: number };
 
@@ -456,6 +466,9 @@ export type EventCard = {
   tiers: TierCard[]; host: HostCard; distanceKm: number | null; // only when a point was given
   inRoom: boolean; // a meetup whose checked-in guests can meet in the app; false on any other category
   series?: { every: "week" | "month" } | null; // EVENT16: Discover's "Every Friday" tag; optional, as older APIs don't send it
+  // NB26: true exactly while it's sold out and its waitlist can be joined, on the public reads only; absent otherwise.
+  // statusEvent() doesn't read it: a surface passes it to eventStatus() once it can join.
+  waitlist?: boolean;
 };
 // GET /public/big: `taken` is confirmed seats across every tier.
 export type BigEvent = EventCard & { taken: number };

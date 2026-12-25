@@ -121,6 +121,40 @@
   font-size: 16px;
 }
 
+/* On the waitlist: under the buttons (WEB6) */
+.wait {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 24px;
+}
+
+.wait:empty {
+  margin: 0; /* still there for a screen reader to hear it fill */
+}
+
+.waitTop {
+  font: var(--orbit-weight-inverter) 18px / 1.35 var(--display);
+}
+
+.wait a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.count {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.count > :global(.button) {
+  width: 44px;
+  padding: 0;
+  font-size: 18px;
+}
+
 /* The sections */
 
 .body {

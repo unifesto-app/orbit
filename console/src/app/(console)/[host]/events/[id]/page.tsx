@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { call } from "../../../../../api";
-import { eventLink, leadPayout, moneyRows, PAGE_ROLES, payoutLine, repeatsOf, soldBars, tiles, whenLine, whereLines } from "../../../../../event";
+import { eventLink, leadPayout, moneyRows, PAGE_ROLES, payoutLine, repeatsOf, soldBars, soldTotal, tiles, whenLine, whereLines } from "../../../../../event";
 import { waiting } from "../../../../../home";
 import ui from "../../../../ui.module.css";
 import { Figs } from "../../figs";
@@ -12,6 +12,7 @@ import { Waiting } from "../../waiting";
 import { CopyLink } from "./copy";
 import styles from "./event.module.css";
 import { eventOf, gate, guestsOf, withNow } from "./load";
+import { Sold } from "./sold";
 
 // Overview (Event.dc.html, tab overview): Sold, Sales and In; Sold a day; this event's refund asks to answer; and the
 // aside: the picture, When, Where, Link and this event's Money. The reads at once; one failing costs its own part.
@@ -73,7 +74,7 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]">, "params">
             {figures.map((f) => (
               <div key={f.l} className={styles.tile}>
                 <span className={styles.big}>
-                  <Figs text={f.v} />
+                  <Figs text={f.v} big />
                 </span>
                 <span className={home.small}>
                   <Figs text={f.l} />
@@ -88,21 +89,7 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]">, "params">
             <Failed />
           </section>
         ) : (
-          bars && (
-            <section className={styles.section}>
-              <h2 className={home.h2}>Sold a day</h2>
-              <div className={styles.card}>
-                <svg viewBox="0 0 600 140" preserveAspectRatio="none" role="img" aria-label={bars.label} className={styles.bars}>
-                  <path d={bars.path} />
-                </svg>
-                <div className={home.axis}>
-                  <span className="num">{bars.first}</span>
-                  {bars.mid && <span className="num">{bars.mid}</span>}
-                  {bars.last && <span className="num">{bars.last}</span>}
-                </div>
-              </div>
-            </section>
-          )
+          bars && <Sold bars={bars} total={soldTotal(stats.data.days, stats.data.moments, now)} />
         )}
         {asks && !asks.ok ? (
           <section className={styles.section}>
@@ -184,7 +171,7 @@ function Money({ host, m, line }: { host: string | null; m: ReturnType<typeof mo
       ))}
       <div className={styles.earned}>
         <span>Earned</span>
-        <span className={`num ${styles.earnedV}`}>{m.earned}</span>
+        <span className={`num ${styles.earnedV}`}><Figs text={m.earned} /></span>
       </div>
       <p className={home.small}>
         <Figs text={line} />

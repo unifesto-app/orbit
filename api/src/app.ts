@@ -11,6 +11,7 @@ import { galaxySlotsRoutes, galaxyVenuesRoutes } from "./slots/galaxy.ts";
 import { announcementsRoutes } from "./announcements.ts";
 import { publicEventsRoutes } from "./events/public.ts";
 import { savesRoutes } from "./saves.ts";
+import { waitlistRoutes } from "./waitlist.ts";
 import { interestsRoutes } from "./interests.ts";
 import { lovesRoutes } from "./loves.ts";
 import { reportsRoutes } from "./reports.ts";
@@ -67,6 +68,7 @@ export function createApp(deps?: Deps) {
     app.route("/", announcementsRoutes(deps));
     app.route("/", publicEventsRoutes(deps));
     app.route("/", savesRoutes(deps));
+    app.route("/", waitlistRoutes(deps));
     app.route("/", interestsRoutes(deps));
     app.route("/", lovesRoutes(deps));
     app.route("/", reportsRoutes(deps));
