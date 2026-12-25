@@ -115,7 +115,7 @@ const board = (over: Partial<VenueMoney> = {}): VenueMoney => ({
   nextAskAt: null, days, cash: { from: iso(india(2026, 12, 7)), walkIns: 21, totalPaise: 631800 }, ...over,
 });
 const out = (status: HostPayout['status'], asked: number, at: number, paise: number, extra: Partial<HostPayout> = {}): HostPayout => ({
-  id: `p${asked}`, eventId: null, eventTitle: null, amountPaise: paise, status, utr: status === 'paid' ? '433612987745' : null, reason: null, askedAt: iso(asked), at: iso(at), ...extra,
+  id: `p${asked}`, eventId: null, eventTitle: null, amountPaise: paise, status, utr: status === 'paid' ? '433612987745' : null, reason: null, askedAt: iso(asked), at: iso(at), heldPaise: 0, heldFor: [], ...extra,
 });
 const paid = [out('paid', india(2026, 12, 2, 11), india(2026, 12, 3, 12), 2231000), out('paid', india(2026, 11, 25), india(2026, 11, 26), 3190000), out('paid', india(2026, 11, 18), india(2026, 11, 19), 3992400)];
 const hdfc = { kind: 'bank', bankName: 'HDFC Bank', last4: '4821', holder: 'Respawn Gaming LLP', state: 'verified', reason: null, until: null } as const;

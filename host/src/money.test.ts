@@ -206,7 +206,7 @@ test('asked: the API’s figure, where it goes, and the next ask', () => {
 
 test('an ask with no answer: sent if the money read again has it for this pot, else the sheet can’t tell', () => {
   const po = (id: string, eventId: string | null, amountPaise: number, status: PayoutStatus = 'requested'): HostPayout => ({
-    id, eventId, eventTitle: null, amountPaise, status, utr: null, reason: null, askedAt: '2026-12-23T06:00:00Z', at: '2026-12-23T06:00:00Z',
+    id, eventId, eventTitle: null, amountPaise, status, utr: null, reason: null, askedAt: '2026-12-23T06:00:00Z', at: '2026-12-23T06:00:00Z', heldPaise: 0, heldFor: [],
   });
   const before = ['p1'];
   assert.equal(landed(before, [po('p2', null, 1824000), po('p1', null, 50000)]), 1824000); // the slot money's new ask
@@ -251,7 +251,7 @@ test('an event host’s one ask: the API’s readyPaise, no next-ask row, and af
 
 test('an ask’s end: made → sent; no answer or a 5xx and nothing seen → unsure, Request off; a 4xx refusal → Request stays', () => {
   const po = (id: string, eventId: string | null, amountPaise: number): HostPayout => ({
-    id, eventId, eventTitle: null, amountPaise, status: 'requested', utr: null, reason: null, askedAt: '2026-12-23T06:00:00Z', at: '2026-12-23T06:00:00Z',
+    id, eventId, eventTitle: null, amountPaise, status: 'requested', utr: null, reason: null, askedAt: '2026-12-23T06:00:00Z', at: '2026-12-23T06:00:00Z', heldPaise: 0, heldFor: [],
   });
   // What landed on any of an event host's events counts, each payout an event it took from.
   const made = newAsks(['p1'], [po('p3', 'e2', 2145800), po('p2', 'e1', 3000000), po('p1', 'e0', 1)], undefined, true);

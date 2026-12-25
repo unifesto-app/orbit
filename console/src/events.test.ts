@@ -23,7 +23,7 @@ const line = (o: Partial<HostMoney["events"][number]>): HostMoney["events"][numb
 });
 const paid = (o: Partial<HostPayout>): HostPayout => ({
   id: "o1", eventId: "e1", eventTitle: "Late Night Laughs", amountPaise: 100, status: "paid", utr: "UTR123456", reason: null,
-  askedAt: iso("2026-11-28T10:00"), at: iso("2026-12-01T10:00"), ...o,
+  askedAt: iso("2026-11-28T10:00"), at: iso("2026-12-01T10:00"), heldPaise: 0, heldFor: [], ...o,
 });
 const money = (o: Partial<HostMoney>): HostMoney => ({
   plan: "standard" as HostMoney["plan"], feeIncluded: false, readyPaise: 0, venue: null, payouts: [],
