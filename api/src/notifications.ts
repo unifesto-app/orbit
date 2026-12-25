@@ -122,6 +122,14 @@ const suppressed = async (q: Tx | Db, address: string, kind: NoticeKind) => {
   const [row] = await q.select({ reason: emailSuppressions.reason }).from(emailSuppressions).where(eq(emailSuppressions.address, address.toLowerCase()));
   return !!row && (row.reason === "bounce" || KINDS[kind]?.level !== "must"); // not isMust: it throws on a kind this build lacks
 };
+// How an optional "fallback" kind would get to this person now, by write()'s own rules: their phone, else their email,
+// else nothing. ponytail: Galaxy's kill switches aren't counted; they are for minutes, not a promise to one person.
+export const reachOf = async (q: Tx | Db, person: typeof users.$inferSelect, kind: NoticeKind, at: Date): Promise<"push" | "email" | null> => {
+  const s = await settingsOf(q, person.id, person.city);
+  if (!switchedOff(s, kind, "push") && (await liveDevices(q, person.id, "orbit", at)).length) return "push";
+  const address = addressOf(null, person);
+  return address && !(await suppressed(q, address, kind)) ? "email" : null;
+};
 // A code just proved this address reaches its owner, which answers a hard bounce (not a complaint: that was the
 // person's own word). Housekeeping: a failure is logged without the address and never fails the request.
 export const unsuppress = (q: Tx | Db, address: string) =>
