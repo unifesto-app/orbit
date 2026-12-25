@@ -8,7 +8,8 @@
 // the brand's fills by name.
 // `symbols` (Account; owner, 19 Nov 2026: "bring symbols and orbit in card in account screen", "dont add animation"):
 // the old splash's three tilted rings instead, still, with the pearl, spark, star and heart resting on them, smaller and
-// dimmer round the back as on the old splash (src/splash/motion.ts).
+// dimmer round the back as on the old splash (src/splash/motion.ts). There the strip has a text card's corner, no rim,
+// and its kicker last, under the words it's about (owner, 24 Dec 2026).
 import type { Ad } from '@orbit/contract';
 import { palette } from '@orbit/tokens';
 import { router } from 'expo-router';
@@ -16,6 +17,7 @@ import { Image, type ImageSourcePropType, Pressable, type StyleProp, StyleSheet,
 import Svg, { Circle, Ellipse, G } from 'react-native-svg';
 
 import { Glass } from './glass';
+import { Figures } from './rows';
 import { around, color, darkInkOn, font, groundAt, radius, rim, space } from './theme';
 
 // The card corners every Home card nests (its contents' 6, the small gap, then the frosted rim).
@@ -91,7 +93,7 @@ export function OrbitAdStrip({
   style?: StyleProp<ViewStyle>;
   symbols?: boolean;
 }) {
-  const inner = width - 2 * rim;
+  const inner = symbols ? width : width - 2 * rim;
   // Never shorter than its three lines at their largest (MAX_TEXT), so a small phone or bigger text doesn't clip them.
   // An image strip (owner, 19 Nov 2026: "Ad strips image uplaod also instead of text") is exactly 4.5:1, its upload's
   // shape, with no words to fit.
@@ -102,6 +104,7 @@ export function OrbitAdStrip({
   const rx = tall * 0.8; // the orbits' half-width, kept inside the strip with the pearl
   const cx = inner - tall * 0.95;
   const cy = tall / 2;
+  const kicker = <Text style={[styles.kicker, { color: ink }]} numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT}>{ad.kicker}</Text>;
   return (
     <Pressable
       disabled={!ad.href}
@@ -109,8 +112,8 @@ export function OrbitAdStrip({
       accessibilityRole={ad.href ? 'button' : ad.image ? 'image' : undefined}
       accessibilityLabel={ad.image ? ad.title : [ad.kicker, ad.title, ad.line].join('. ')}
       style={({ pressed }) => [styles.place, style, pressed && styles.pressed]}>
-      <Glass style={[styles.rim, { width }]}>
-        <View style={[styles.strip, { height: tall, backgroundColor: bg }]}>
+      <Glass style={[styles.rim, { width }, symbols && styles.bare]}>
+        <View style={[styles.strip, symbols && styles.round, { height: tall, backgroundColor: bg }]}>
           {ad.image ? (
             <Image source={{ uri: ad.image }} resizeMode="cover" accessible={false} style={StyleSheet.absoluteFill} />
           ) : symbols ? (
@@ -130,9 +133,10 @@ export function OrbitAdStrip({
           )}
           {!ad.image && (
             <View style={styles.text}>
-              <Text style={[styles.kicker, { color: ink }]} numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT}>{ad.kicker}</Text>
+              {!symbols && kicker}
               <Text style={[styles.title, { color: ink }]} numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT}>{ad.title}</Text>
-              <Text style={[styles.line, { color: ink }]} numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT}>{ad.line}</Text>
+              <Text style={[styles.line, { color: ink }]} numberOfLines={1} maxFontSizeMultiplier={MAX_TEXT}>{symbols ? <Figures text={ad.line ?? ''} /> : ad.line}</Text>
+              {symbols && kicker}
             </View>
           )}
         </View>
@@ -145,6 +149,8 @@ const styles = StyleSheet.create({
   place: { marginTop: 40, marginHorizontal: 20 },
   pressed: { opacity: 0.7 },
   rim: { padding: rim, borderCurve: 'continuous', borderRadius: around(FACE, rim) },
+  bare: { padding: 0, borderWidth: 0, borderRadius: 22 },
+  round: { borderRadius: 22 },
   // The words keep clear of the orbits on the right.
   strip: { borderCurve: 'continuous', borderRadius: FACE, overflow: 'hidden', paddingHorizontal: PAD, justifyContent: 'center' },
   text: { maxWidth: '64%', gap: 1 },

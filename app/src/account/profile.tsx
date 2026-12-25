@@ -13,7 +13,7 @@ import { type Followed, hostsApi, markOf } from '../hosts';
 import { useLoad } from '../load';
 import { Monogram } from '../rows';
 import { api, useMe, useSession, useViewer } from '../session';
-import { around, color, font, space } from '../theme';
+import { around, color, figures, font, space } from '../theme';
 
 const PHOTO = 72; // the photo at rest on Account
 const GROWN = 96; // the photo grown
@@ -80,7 +80,7 @@ export function ProfileHead({ grown = false, pill, onPress }: { grown?: boolean;
       </Text>
       {/* No phone number, and "Since", not "On Orbit since" (owner, 15 Nov 2026: "remove mobile number", "remove on
           Orbit just since 2025"). */}
-      <Text style={styles.meta}>Since {year(me.since)}</Text>
+      <Text style={styles.meta}>Since <Text style={styles.num}>{year(me.since)}</Text></Text>
       <View style={styles.slot}>
         <Pill label={pill} size="small" onPress={onPress} />
       </View>
@@ -94,5 +94,6 @@ const styles = StyleSheet.create({
   photo: { backgroundColor: color.raised }, // while it loads
   name: { marginTop: space.small + 4, fontFamily: font.headline, fontSize: 22, lineHeight: 28, color: color.text },
   meta: { marginTop: 2, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary, textAlign: 'center' },
+  num: { ...figures },
   slot: { marginTop: 16, height: SLOT, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
 });

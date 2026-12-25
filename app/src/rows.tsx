@@ -48,7 +48,7 @@ const RIM = around(FACE, rim);
 // role on their sheet, a refund); a row that isn't for booking only ever says Cancelled. A cancelled event drops its
 // price; a `past` row drops the price and the star, and an event you `went` to gets Loved it's heart in its
 // place. `onPress` replaces opening the event the usual way.
-// `menu` adds a ⋯ after the star, as saved rows have (Saved events and lists doc: Add to a list, Remove from saved).
+// `menu` adds a ⋯ after the star, as past saved rows have (Saved events and lists doc: Add to a list, Remove from saved).
 // `found` is a row where events are found, Home and Search (owner, 19 Nov 2026: picked "Clean" from the section takes):
 // no grey tags. A quiet line on top with the host and its label (Promoted, People’s choice, New on Orbit; src/labels.ts,
 // only here, never on your tickets, history or saved lists), the title, the date and area, then the status as a dot and
@@ -57,7 +57,8 @@ const RIM = around(FACE, rim);
 // owner, 19 Nov 2026); a string takes its place, with no label (a person's role there and the host, on their sheet:
 // Take 3). A `past` found row drops the price and star, keeping Loved it for one you `went` to.
 // `bare` is Home's and Search's found row (owner, 24 Dec 2026): words only, no poster, the star with no glass, Lilac when
-// saved. No margins: the page lays the rows out, in columns on a tablet (src/columns.tsx).
+// saved. No margins: the page lays the rows out, in columns on a tablet (src/columns.tsx). On a poster row (History's)
+// `bare` only takes the glass off the heart.
 export function EventRow({
   event: e,
   host,
@@ -122,7 +123,7 @@ export function EventRow({
           {!past && st.kind !== 'cancelled' && <Price event={e} status={st} />}
         </View>
       </Pressable>
-      {past ? went && <LoveButton event={e} /> : <SaveButton event={e} />}
+      {past ? went && <LoveButton event={e} row={bare} /> : <SaveButton event={e} />}
       {menu && <MenuButton actions={menu} label={`More for ${e.title}`} anchored />}
     </View>
   );
@@ -360,10 +361,12 @@ export function FaceWash({ tint, opacity = 0.75, corner = FACE }: { tint: string
 // pages too. A Block is a section with no margins of its own, for a page that lays its sections out in columns on a
 // tablet (event, host, person).
 export const SECTION = 40;
-export function Section({ title, top = space.big }: { title: string; top?: number }) {
+// `right` sits at the heading's right end, as Notifications' Push switch.
+export function Section({ title, top = space.big, right }: { title: string; top?: number; right?: ReactNode }) {
   return (
-    <View style={[styles.section, { marginTop: top }]}>
+    <View style={[styles.section, !!right && styles.sectionRow, { marginTop: top }]}>
       <Text style={styles.h2} accessibilityRole="header">{title}</Text>
+      {right}
     </View>
   );
 }
@@ -401,15 +404,16 @@ const barSide = (layout: ReturnType<typeof useLayout>['layout']) => (layout === 
 // love and menu").
 // `dark`: the circles on the tab bar's dark glass with nothing behind the bar, as Home's and Search's controls since
 // "Both" (owner, 19 Nov 2026: "remove the header bg in both home and search"); the event page since its Take 1. Without
-// `scrollY` no glass fades in behind it. `title` is the page's, beside the back circle (owner, 24 Dec 2026).
-export function BackBar({ scrollY, dark = false, title, children }: { scrollY?: Animated.Value; dark?: boolean; title?: string; children?: ReactNode }) {
+// `scrollY` no glass fades in behind it. `title` sits beside Back (Account's pages, the inbox and inRoom; owner, 24 Dec 2026); `onBack` does
+// something other than going back one screen.
+export function BackBar({ scrollY, dark = false, title, onBack = goBack, children }: { scrollY?: Animated.Value; dark?: boolean; title?: string; onBack?: () => void; children?: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { layout } = useLayout();
   const side = barSide(layout);
   return (
     <View style={[styles.backBar, { paddingTop: insets.top + (layout === 'phone' ? 4 : 8), paddingHorizontal: side }]}>
       {scrollY && <BarGlass scrollY={scrollY} />}
-      <CircleButton icon="back" label="Back" onPress={goBack} tint={dark ? DARK_TINT : undefined} />
+      <CircleButton icon="back" label="Back" onPress={onBack} tint={dark ? DARK_TINT : undefined} />
       {!!title && (
         <Text style={styles.barTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header">
           {title}
@@ -479,15 +483,15 @@ async function offerFollow(e: Pick<Event, 'id' | 'slug' | 'acts'>) {
 // "Loved it", the heart, on an event you went to, once it's over (owner, 19 Nov 2026: "replace the love with loved
 // it"): on its History row and in place of Save on its page. A tap says you loved it, red; another takes it back.
 // Signed out, it asks to sign in first. `dark` as SaveButton's in a bar; on a row, the heart with no glass, as the star on
-// Home's rows (owner, 24 Dec 2026).
-export function LoveButton({ event: e, bar = false, dark = false }: { event: Pick<Event, 'id' | 'slug' | 'title' | 'acts'>; bar?: boolean; dark?: boolean }) {
+// Home's rows (owner, 24 Dec 2026). `row` is that bare heart in the middle of a poster row, History's.
+export function LoveButton({ event: e, bar = false, dark = false, row = false }: { event: Pick<Event, 'id' | 'slug' | 'title' | 'acts'>; bar?: boolean; dark?: boolean; row?: boolean }) {
   const loved = useLoved(e.id);
   const heart = <Icon name={loved ? 'heartFill' : 'heart'} size={20} color={loved ? color.love : color.text} />;
-  const bare = dark && !bar;
+  const bare = row || (dark && !bar);
   return (
     <Pressable
       onPress={() => loveIt(e, !loved)}
-      style={bar ? undefined : [styles.rowCircle, bare && styles.bareHeart]}
+      style={bar ? undefined : [styles.rowCircle, bare && (row ? styles.rowHeart : styles.bareHeart)]}
       hitSlop={bar ? 4 : 0}
       accessibilityRole="button"
       accessibilityLabel={loved ? `Loved it, ${e.title}` : `Loved it? ${e.title}`}
@@ -839,6 +843,7 @@ const styles = StyleSheet.create({
   bareTitle: { fontSize: 16, lineHeight: 21 },
   bareStar: { marginRight: -12, marginBottom: -12 }, // the star itself on the row's edges, its 44 round it
   bareHeart: { marginTop: -12, marginRight: -12 },
+  rowHeart: { marginRight: -12 },
   foundLink: { alignItems: 'stretch' },
   foundLines: { justifyContent: 'center', gap: 4 },
   kick: { fontFamily: font.medium, fontSize: 12, color: color.secondary },
@@ -889,6 +894,7 @@ const styles = StyleSheet.create({
   seat: { position: 'absolute' },
 
   section: { marginBottom: 16, marginHorizontal: 20 },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   blockTitle: { marginBottom: 16 },
   h2: { fontFamily: font.headline, fontSize: 20, lineHeight: 26, color: color.text },
   glow: { position: 'absolute', top: 0, left: 0, right: 0, pointerEvents: 'none' },
@@ -902,8 +908,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     pointerEvents: 'box-none',
   },
-  barTitle: { flex: 1, alignSelf: 'center', marginHorizontal: 12, fontFamily: font.title, fontSize: 17, lineHeight: 22, color: color.text },
   barRight: { flexDirection: 'row', gap: space.small },
+  barTitle: { flex: 1, minWidth: 0, alignSelf: 'center', marginHorizontal: 12, fontFamily: font.title, fontSize: 17, lineHeight: 22, color: color.text },
   sheet: { paddingHorizontal: 20, gap: space.big },
   // No hairline: the glass's fallback edge would draw one round the whole modal.
   glassFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: -BLEED, borderWidth: 0 },

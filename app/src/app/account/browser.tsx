@@ -9,13 +9,14 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, StyleSheet, Text, View } from 'react-native';
 
-import { Note, Page, Pill, SignInNote } from '../../account/kit';
+import { Note, Pill, SignInNote } from '../../account/kit';
+import { AccountPage } from '../../account/page';
 import { api, useSession } from '../../session';
 import { color, font, radius, space } from '../../theme';
 
 export default function Browser() {
   const me = useSession()?.me;
-  return <Page title="Sign in a browser">{me ? <Scan key={me.id} /> : <SignInNote>Sign in to use it.</SignInNote>}</Page>;
+  return <AccountPage at="/account/security" sub title="Sign in a browser">{me ? <Scan key={me.id} /> : <SignInNote>Sign in to use it.</SignInNote>}</AccountPage>;
 }
 
 function Scan() {
@@ -106,9 +107,9 @@ function Scan() {
 }
 
 const styles = StyleSheet.create({
-  ask: { gap: space.small + 8 },
-  name: { fontFamily: font.title, fontSize: 24, lineHeight: 30, color: color.text },
-  line: { fontFamily: font.text, fontSize: 15, lineHeight: 21, color: color.secondary },
+  ask: { marginTop: space.big, gap: space.small + 8 },
+  name: { marginHorizontal: 20, fontFamily: font.title, fontSize: 24, lineHeight: 30, color: color.text },
+  line: { marginHorizontal: 20, fontFamily: font.text, fontSize: 15, lineHeight: 21, color: color.secondary },
   pills: { gap: space.small, marginTop: space.small },
-  frame: { aspectRatio: 1, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: '#000' },
+  frame: { width: '100%', maxWidth: 420, alignSelf: 'center', aspectRatio: 1, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: '#000' },
 });

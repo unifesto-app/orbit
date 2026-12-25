@@ -1,6 +1,7 @@
 // What the Account screens work out from the account's data. Pure, so it runs on Node in rules.test.ts; the screens in
 // src/app/account only draw what this returns. Rules: the User, Booking and Money flow docs (defaults accepted 15 Nov
 // 2026).
+import { layoutOf } from '../window.ts';
 
 export type Way = 'phone' | 'email' | 'google' | 'apple' | 'passkey';
 // The Booking doc's refund statuses, word for word.
@@ -75,3 +76,17 @@ export function changeStart(way: 'phone' | 'email', s: Security, provedByEmail: 
   const via = s.email && (held || !s.phone) ? ('email' as const) : s.phone ? ('phone' as const) : null;
   return via && { next: 'prove' as const, via, to: via === 'email' ? s.email! : s.phone! };
 }
+
+// Account on a tablet: the menu's width, and the page beside it (src/account/page.tsx).
+// Narrower on the smallest tablets, so the page is never tighter than a small phone's.
+export const menuWidth = (width: number) => (layoutOf(width).layout === 'landscape' ? 340 : width < 700 ? 240 : 300);
+/** How wide an Account page's content is, its margins left out, in a window `width` wide. */
+export function columnWidth(width: number) {
+  const { layout } = layoutOf(width);
+  return layout === 'phone' ? width - 40 : Math.min(width - menuWidth(width), 640) - 64;
+}
+/** How many folders fit across it: two on a phone. */
+export const foldersAcross = (column: number) => Math.max(2, Math.floor((column + 8) / 179));
+/** How many of Account's screens are at the top of the stack, given its routes' names: what Back closes from a tablet's
+ * menu. */
+export const accountDepth = (names: readonly string[]) => names.length - 1 - names.findLastIndex((n) => !n.startsWith('account/'));

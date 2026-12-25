@@ -5,7 +5,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { Dimensions, Platform } from 'react-native';
 
 import { NoteHost } from '../note';
 import { PushHost } from '../push';
@@ -14,6 +14,7 @@ import { sheet, SheetCard } from '../sheetCard';
 import { scrubBreadcrumb, scrubEvent, scrubSpan, scrubTransaction } from '../scrub';
 import { Splash } from '../splash/Splash';
 import { color } from '../theme';
+import { layoutOf } from '../window';
 
 // Sentry (owner, 23 Nov 2026: "add sentry to orbit"): crashes, errors and a fifth of app starts and screens as traces.
 // The DSN comes in at build time: eas.json for EAS builds, app/.env on a Mac; without it Sentry stays off. The SDK's
@@ -79,10 +80,12 @@ function RootLayout() {
           splash starts leaving through its cap first, Home mounts then, never a blank screen. */}
       {(ready || splashLeaving) && (
         <Stack
-          screenOptions={{
+          // On a tablet Account's menu stays put beside its pages (src/account/page.tsx), so they fade rather than slide.
+          screenOptions={({ route }) => ({
             headerShown: false,
             contentStyle: { backgroundColor: color.ground },
-          }}
+            ...(route.name.startsWith('account/') && layoutOf(Dimensions.get('window').width).layout !== 'phone' && { animation: 'fade' as const }),
+          })}
           screenLayout={({ route, options, children }) => (
             <SheetCard routeKey={route.key} short={options.presentation === 'formSheet'} tall={TALL.includes(route.name)} loose={LOOSE.includes(route.name)}>
               {children}

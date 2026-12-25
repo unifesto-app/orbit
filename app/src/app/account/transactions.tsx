@@ -3,9 +3,10 @@
 // receipt email carries. A refunded one says how much went back. Signed out, a line and Sign in.
 import { formatPrice } from '@orbit/contract';
 import { Fragment, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { Group, Note, Page, Row, SignInNote } from '../../account/kit';
+import { Note, Row, Rows, SignInNote } from '../../account/kit';
+import { AccountPage } from '../../account/page';
 import { day, year } from '../../account/rules';
 import { useLoad } from '../../load';
 import { paymentsApi } from '../../pay';
@@ -18,7 +19,7 @@ export default function Transactions() {
   const page = useLoad(me ? `payments|${me}` : null, () => paymentsApi(api).mine());
   const [now] = useState(Date.now);
   return (
-    <Page title="Transactions">
+    <AccountPage at="/account/transactions" title="Transactions">
       {!me ? (
         <SignInNote>Sign in to see what you’ve paid.</SignInNote>
       ) : !page.data ? (
@@ -26,28 +27,30 @@ export default function Transactions() {
       ) : page.data.length === 0 ? (
         <Note>Nothing paid yet.</Note>
       ) : (
-        <Group>
+        <Rows>
           {page.data.map((p) => {
             const paid = year(p.createdAt) === year(now) ? day(p.createdAt) : `${day(p.createdAt)} ${year(p.createdAt)}`;
             const lines = [<Fragment key="price"><Text style={styles.num}>{formatPrice(p.pricePaise)}</Text>{p.feePaise ? <> + <Text style={styles.num}>{formatPrice(p.feePaise)}</Text> fee</> : ''}</Fragment>, <Fragment key="paid"><Text style={styles.num}>{paid}</Text> · {p.razorpayPaymentId}</Fragment>];
             if (p.refundedPaise) lines.push(<Fragment key="refund"><Text style={styles.num}>{formatPrice(p.refundedPaise)}</Text> refunded{p.refundedAt ? <> <Text style={styles.num}>{day(p.refundedAt)}</Text></> : ''}</Fragment>);
             else if (p.status === 'refundPending') lines.push(<Fragment key="refund">Refund on its way</Fragment>);
             return (
-              <Row
-                key={p.id}
-                label={p.eventTitle ?? p.hostName}
-                note={lines.flatMap((l, i) => (i ? ['\n', l] : [l]))}
-                right={<Text style={styles.total}>{formatPrice(p.amountPaise)}</Text>}
-              />
+              <View key={p.id} style={styles.line}>
+                <Row
+                  label={p.eventTitle ?? p.hostName}
+                  note={lines.flatMap((l, i) => (i ? ['\n', l] : [l]))}
+                  right={<Text style={styles.total}>{formatPrice(p.amountPaise)}</Text>}
+                />
+              </View>
             );
           })}
-        </Group>
+        </Rows>
       )}
-    </Page>
+    </AccountPage>
   );
 }
 
 const styles = StyleSheet.create({
+  line: { paddingVertical: 4 }, // room for its three lines
   total: { alignSelf: 'flex-start', marginTop: 2, ...figures, fontSize: 15, color: color.text },
   num: { ...figures }, // the amounts and dates inside the note's words
 });

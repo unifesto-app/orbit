@@ -332,7 +332,7 @@ function Start({
 
       {/* The other ways in, open rows (owner, 24 Dec 2026; one card like Account's until then), each the same size, in
           the User doc's order. Google keeps its four-colour G, Apple its mark. */}
-      <Group title="Other ways in" open>
+      <Group title="Other ways in">
         <Row lead={<View style={styles.googleBox}><GoogleMark /></View>} label="Continue with Google" disabled={busy} onPress={onGoogle} />
         {appleHere && <Row icon="apple" label="Continue with Apple" disabled={busy} onPress={onApple} />}
         {/* Only where the phone can use passkeys (User doc); a build without the module shows it and says to update. */}

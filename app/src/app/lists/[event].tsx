@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Field, Group, Pill, Row, TONE } from '../../account/kit';
+import { Field, Pill, Row, Rows } from '../../account/kit';
 import { MAX_LISTS, TOO_MANY, byTouched } from '../../account/saves';
 import { cardOf } from '../../account/seen';
 import { toEvent } from '../../events';
@@ -24,13 +24,11 @@ import { newList, real, removeSaves, tickList, useSaved, useSession } from '../.
 import { eventStatus } from '../../status';
 import { color, font, space } from '../../theme';
 
-const TONES = Object.values(TONE); // each list's icon a colour in turn, as in Account › Saved
-
 export default function ListModal() {
   const { event } = useLocalSearchParams<{ event: string }>();
   const insets = useSafeAreaInsets();
   const all = useSession()?.lists ?? [];
-  // The lists in the order they had when it opened, so a tick doesn't move a row (or its colour) under the finger;
+  // The lists in the order they had when it opened, so a tick doesn't move a row under the finger;
   // lists made here go first.
   const [order] = useState(() => byTouched(all).map((l) => l.id));
   const lists = byTouched(all).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
@@ -117,15 +115,14 @@ export default function ListModal() {
           )}
           {/* Said by Orbit (the detail pages' Take 7, owner, 19 Nov 2026), as the push ask above it is. */}
           {problem && <OrbitSays top={space.small} text={problem} />}
-          <Group title="Lists">
+          <Rows title="Lists">
             {!naming && <Row icon="listPlus" label="New list" onPress={startNaming} />}
-            {lists.map((l, i) => {
+            {lists.map((l) => {
               const on = l.events.includes(event);
               return (
                 <Row
                   key={l.id}
                   icon="list"
-                  tone={TONES[i % TONES.length]}
                   label={l.name}
                   right={on ? <Icon name="check" size={20} color={color.accent} /> : undefined}
                   checked={on}
@@ -133,13 +130,13 @@ export default function ListModal() {
                 />
               );
             })}
-          </Group>
+          </Rows>
         </ScrollView>
       )}
 
       {saved && (
         <View style={styles.foot}>
-          <Pill label="Remove from saved" size="wide" muted onPress={remove} />
+          <Pill label="Remove from saved" size="wide" dark muted onPress={remove} />
         </View>
       )}
     </View>
@@ -150,7 +147,7 @@ const styles = StyleSheet.create({
   screen: FILL, // on the glass (GlassFill), owner: "Glass for all"
   grow: { flex: 1, minWidth: 0 },
   head: { marginHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: space.small },
-  title: { fontFamily: font.headline, fontSize: 20, color: color.text },
+  title: { fontFamily: font.headline, fontSize: 20, lineHeight: 26, color: color.text },
   event: { marginTop: 2, fontFamily: font.medium, fontSize: 14, color: color.secondary },
   naming: { marginTop: space.big, gap: space.small },
   inset: { marginHorizontal: 20 },

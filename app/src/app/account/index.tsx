@@ -9,49 +9,40 @@
 // - Account: the User doc's one Sign-in and security screen (ways in, passkeys, devices), and Delete account.
 // - Added from the docs: Help and support, Terms, Privacy, the version. Host on Orbit was here too, until the owner
 //   took the Hosting group out; it's the Event Request screen now (src/app/account/host.tsx), which nothing opens yet.
-// Cards hold text only. Log out confirms first; Delete account opens its own screen with what goes and what blocks it.
-import Constants from 'expo-constants';
-import { type Href, router } from 'expo-router';
-import { Alert, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+// The rows themselves are src/account/page.tsx's, as a tablet's menu has the same ones beside the open page; opened
+// there, Account shows its first page: Tickets, or Appearance signed out.
+// Log out confirms first; Delete account opens its own screen with what goes and what blocks it.
+import { router } from 'expo-router';
+import { Fragment } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { Group, Page, Panel, Pill, Row, TONE } from '../../account/kit';
+import { AccountFoot, LogOut } from '../../account/foot';
+import { Page, Panel, Pill, Row, Rows } from '../../account/kit';
+import { KeepAccount, menuFor } from '../../account/page';
 import { ProfileHead, useFollows } from '../../account/profile';
+import { day } from '../../account/rules';
 import { useAds } from '../../content';
 import { OrbitAdStrip } from '../../orbitAd';
-import { day } from '../../account/rules';
-import { keepAccount, needsAccount, signOut, useSession, useViewer } from '../../session';
+import { needsAccount, useSession, useViewer } from '../../session';
 import { color, font, space } from '../../theme';
-import { Wordmark } from '../../wordmark';
+import { useLayout } from '../../useLayout';
+import Appearance from './appearance';
+import Tickets from './tickets';
 
-const go = (href: Href) => () => router.push(href);
 export default function Account() {
   const viewer = useViewer(); // signed in or out on this phone (src/session.ts)
-  const { width } = useWindowDimensions();
+  const { width, layout } = useLayout();
   const ad = useAds('account')[0]; // Orbit's own live strip, from Galaxy's App content (src/content.ts)
   const due = useSession()?.me.deletionDue; // set to be deleted: Keep my account in place of Delete account
   useFollows(); // the profile's Following count, read here so it's ready when the profile opens
-  const logOut = () =>
-    Alert.alert('Log out of Orbit?', 'You’ll sign back in on this phone with a code or your passkey.', [
-      { text: 'Cancel', style: 'cancel' },
-      // Back to Home signed out; the API's session ends too.
-      {
-        text: 'Log out',
-        style: 'destructive',
-        onPress: () => {
-          signOut();
-          router.dismissTo('/');
-        },
-      },
-    ]);
 
-  const openProfile = go('/account/profile');
-
+  if (layout !== 'phone') return viewer.signedIn ? <Tickets /> : <Appearance />;
   return (
     <Page>
       <Panel>
         {viewer.signedIn ? (
           // View profile opens it (owner, 19 Nov 2026: "replace swipe down, and change to button").
-          <ProfileHead pill="View profile" onPress={openProfile} />
+          <ProfileHead pill="View profile" onPress={() => router.push('/account/profile')} />
         ) : (
           // Signed out, only what works without an account; Sign in opens the sign-in sheet (src/app/login.tsx).
           <View style={styles.head}>
@@ -65,66 +56,29 @@ export default function Account() {
         )}
       </Panel>
 
-      {viewer.signedIn && (
-        <>
-          <Group title="Your events">
-            <Row icon="ticket" tone={TONE.orange} label="Tickets" chevron onPress={go('/account/tickets')} />
-            <Row icon="star" tone={TONE.yellow} label="Saved" chevron onPress={go('/account/saved')} />
-            <Row icon="following" tone={TONE.violet} label="Following" chevron onPress={go('/account/following')} />
-            <Row icon="history" tone={TONE.cyan} label="History" chevron onPress={go('/account/history')} />
-          </Group>
+      {menuFor(viewer.signedIn).map((g) => (
+        <Fragment key={g.title}>
+          <Rows title={g.title}>
+            {g.items.map((i) =>
+              i.to === '/account/delete' && due ? (
+                <Row key={i.label} icon={i.icon} label={`Deleted on ${day(due)}`} right={<KeepAccount />} />
+              ) : (
+                <Row key={i.label} icon={i.icon} label={i.label} chevron onPress={() => router.push(i.to)} />
+              ),
+            )}
+          </Rows>
           {/* One of Orbit's own ads, after Your events (owner, 19 Nov 2026: "add one in account", "move it after your
-              events"), 24 below it as an untitled group. */}
-          {ad && <OrbitAdStrip ad={ad} width={width - 40} style={styles.ad} symbols />}
-
-          <Group title="Money">
-            <Row icon="receipt" tone={TONE.green} label="Transactions" chevron onPress={go('/account/transactions')} />
-            <Row icon="refund" tone={TONE.yellow} label="Refunds" chevron onPress={go('/account/refunds')} />
-            <Row icon="card" tone={TONE.mint} label="Payment methods" chevron onPress={go('/account/payment')} />
-          </Group>
-        </>
-      )}
-
-      <Group title="Settings">
-        {viewer.signedIn && <Row icon="bell" tone={TONE.red} label="Notifications" chevron onPress={go('/account/notifications')} />}
-        {viewer.signedIn && (
-          <Row icon="interests" tone={TONE.orange} label="Interests" chevron onPress={go('/account/interests')} />
-        )}
-        <Row icon="pin" tone={TONE.blue} label="Location" chevron onPress={go('/location')} />
-        <Row icon="moon" tone={TONE.grape} label="Appearance" chevron onPress={go('/account/appearance')} />
-        <Row icon="shield" tone={TONE.green} label="Permissions" chevron onPress={go('/account/permissions')} />
-      </Group>
-
-      {/* No Hosting group (owner, 16 Nov 2026: "even remove the hosting"). The app is the people side only (owner,
-          19 Nov 2026: "remove switch, remove console and remove the galaxy from mobile completely"). */}
-      {viewer.signedIn && (
-        <Group title="Account">
-          <Row icon="key" tone={TONE.yellow} label="Sign-in and security" chevron onPress={go('/account/security')} />
-          {due ? (
-            <Row icon="trash" tone={TONE.red} label={`Deleted on ${day(due)}`} right={<Pill label="Keep my account" size="small" onPress={() => void keepAccount().then((m) => m && Alert.alert(m))} />} />
-          ) : (
-            <Row icon="trash" tone={TONE.red} label="Delete account" chevron onPress={go('/account/delete')} />
-          )}
-        </Group>
-      )}
-
-      <Group title="Help">
-        <Row icon="help" tone={TONE.blue} label="Help and support" chevron onPress={go('/account/help')} />
-        {/* One Legal row in place of a row per page (owner, 19 Nov 2026: "add Legal Modal instead of many"). */}
-        <Row icon="terms" tone={TONE.cyan} label="Legal" chevron onPress={go('/legal')} />
-      </Group>
+              events"). */}
+          {g.title === 'Your events' && ad && <OrbitAdStrip ad={ad} width={width - 40} style={styles.ad} symbols />}
+        </Fragment>
+      ))}
 
       {viewer.signedIn && (
         <View style={styles.logOut}>
-          <Pill label="Log out" size="wide" onPress={logOut} />
+          <LogOut />
         </View>
       )}
-      {/* The ORBIT wordmark at the foot of the page, over the version (owner, 15 Nov 2026: "at the bottom add orbit
-          logo"). */}
-      <View style={styles.foot}>
-        <Wordmark width={120} />
-        <Text style={styles.version}>Version {Constants.expoConfig?.version}</Text>
-      </View>
+      <AccountFoot />
     </Page>
   );
 }
@@ -135,6 +89,4 @@ const styles = StyleSheet.create({
   name: { marginTop: space.small + 4, fontFamily: font.headline, fontSize: 22, lineHeight: 28, color: color.text },
   headButtons: { marginTop: space.small + 4, flexDirection: 'row', gap: space.small },
   logOut: { marginTop: space.big },
-  foot: { marginTop: 40, alignItems: 'center', gap: space.small },
-  version: { fontFamily: font.text, fontSize: 12, color: color.secondary },
 });

@@ -13,7 +13,8 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
-import { Chips, Field, Group, Note, Page, Pill, Row, SignInNote } from '../../account/kit';
+import { Chips, Field, Note, Pill, Row, Rows, SignInNote } from '../../account/kit';
+import { AccountPage } from '../../account/page';
 import { Photo } from '../../account/profile';
 import { maskEmail, maskPhone, profileChanges } from '../../account/rules';
 import type { Result } from '../../api';
@@ -31,9 +32,9 @@ export default function EditProfile() {
   return me ? (
     <Form key={me.id} me={me} />
   ) : (
-    <Page title="Edit profile">
+    <AccountPage at="/account/profile" sub title="Edit profile">
       <SignInNote>Sign in to edit your profile.</SignInNote>
-    </Page>
+    </AccountPage>
   );
 }
 
@@ -102,7 +103,7 @@ function Form({ me }: { me: Account }) {
   const change = (way: 'phone' | 'email') => router.push({ pathname: '/account/contact', params: { way } });
 
   return (
-    <Page title="Edit profile">
+    <AccountPage at="/account/profile" sub title="Edit profile">
       <View style={styles.photo}>
         <Photo me={me} size={PHOTO} />
         <View style={styles.photoPills}>
@@ -121,7 +122,7 @@ function Form({ me }: { me: Account }) {
         <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" textContentType="name" maxLength={100} />
       </View>
 
-      <Group>
+      <Rows>
         {/* Fixed after sign-up: only support changes it, so it shows and never edits. */}
         <Row label="Date of birth" value={me.dob ? <Text style={styles.num}>{birthday.format(new Date(me.dob))}</Text> : 'Not set'} />
         <Row label="Phone" note={me.phone ? maskPhone(me.phone) : 'Not added'} right={<Pill label="Change" size="small" onPress={() => change('phone')} />} />
@@ -135,7 +136,7 @@ function Form({ me }: { me: Account }) {
           note={me.city ?? 'Not set'}
           right={<Pill label={me.city ? 'Change' : 'Add'} size="small" onPress={() => router.push('/account/city')} />}
         />
-      </Group>
+      </Rows>
 
       <Section title="Gender" />
       <View style={styles.chips}>
@@ -146,7 +147,7 @@ function Form({ me }: { me: Account }) {
         <Pill label="Save" size="wide" disabled={!changes || !!busy} onPress={() => void save()} />
         {error && <Note>{error}</Note>}
       </View>
-    </Page>
+    </AccountPage>
   );
 }
 

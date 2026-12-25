@@ -1,6 +1,6 @@
 /**
- * The launch splash's sizes and the bloom's crossfades (Splash.tsx plays it), as pure functions; then what's left of
- * the splash before it, "ORBIT, in orbit" (19 Nov to 23 Dec 2026), which other screens still draw.
+ * The launch splash's sizes and the bloom's crossfades (Splash.tsx plays it), as pure functions; and the rings of
+ * the splash before it, "ORBIT, in orbit" (19 Nov to 23 Dec 2026), which the chat's voice orb still draws (src/app/chat.tsx).
  *
  * Every constant comes before the first worklet (a worklet copies constants where it's defined).
  */
@@ -11,19 +11,6 @@ export const BLOOM_END = 2000;
 export const BLOOM_R = 200;
 export const BLOOM_RATIO = 1.35;
 
-// Still used by the wordmark at Account's foot (src/wordmark.tsx) and the chat's voice orb (src/app/chat.tsx), until
-// each gets its new look.
-/** The 3D mark's own units: letters' x extents, all from y -682 to 0. */
-export const MARK = { x: 36, w: 5371, h: 682 };
-export const LETTERS = [
-  { name: 'o', x0: 36, x1: 1185 },
-  { name: 'r', x0: 1319, x1: 2520 },
-  { name: 'b', x0: 2611, x1: 3732 },
-  { name: 'i', x0: 3878, x1: 4275 },
-  { name: 't', x0: 4388, x1: 5407 },
-] as const;
-/** Each letter's PNG has PAD mark units round its box, for its shadow. */
-export const PAD = 260;
 /** Rings: circles of radius `r` (x the scene's width) tilted away by `tilt` degrees (90 is edge on), turned `turn`. */
 export const RINGS = [
   { r: 0.62, tilt: 74, turn: -12, opacity: 0.45 },

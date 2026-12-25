@@ -103,9 +103,8 @@ function CategoryCard({
 }
 
 // Every category (or `only` these, in that order) in rows, on the page's 20pt margins. `picked`, when given,
-// marks the ones chosen; a tap calls `onPress` with the category.
-export function CategoryGrid({ onPress, picked, only }: { onPress: (slug: CategorySlug) => void; picked?: readonly CategorySlug[]; only?: readonly CategorySlug[] }) {
-  const { width } = useWindowDimensions();
+// marks the ones chosen; a tap calls `onPress` with the category. `width` is the room it has, margins left out.
+export function CategoryGrid({ width, onPress, picked, only }: { width: number; onPress: (slug: CategorySlug) => void; picked?: readonly CategorySlug[]; only?: readonly CategorySlug[] }) {
   const list = only ? only.flatMap((slug) => categories.filter((c) => c.slug === slug)) : categories;
   return (
     <View style={styles.grid}>
@@ -116,7 +115,7 @@ export function CategoryGrid({ onPress, picked, only }: { onPress: (slug: Catego
               key={c.slug}
               slug={c.slug}
               label={c.label}
-              width={(width - 40 - (row.length - 1) * space.small) / row.length}
+              width={(width - (row.length - 1) * space.small) / row.length}
               picked={picked && picked.includes(c.slug)}
               onPress={() => onPress(c.slug)}
             />
