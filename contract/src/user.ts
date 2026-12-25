@@ -215,8 +215,13 @@ export const QR_PREFIX = "orbit-signin:";
 const QrToken = z.string().regex(/^[\w-]{43}$/);
 /** The token in a scanned code, or null when it isn't Orbit's sign-in code. */
 export const readQrSignIn = (text: string) => (text.startsWith(QR_PREFIX) && QrToken.safeParse(text.slice(QR_PREFIX.length)).success ? text.slice(QR_PREFIX.length) : null);
-// POST /auth/qr {name}: a new code.
-export const QrStart = z.object({ name: z.string().trim().min(1).max(100) });
+// POST /auth/qr {browser, os}: a new code. Anyone can call it, and what it says is shown on the phone that's asked to say
+// yes, so it's picked from these and never free text.
+export const QR_BROWSERS = ["Chrome", "Safari", "Firefox", "Edge", "Opera", "Samsung Internet"] as const;
+export const QR_SYSTEMS = ["macOS", "Windows", "Linux", "Chrome OS", "Android", "iOS"] as const;
+export const QrStart = z.object({ browser: z.enum(QR_BROWSERS).optional(), os: z.enum(QR_SYSTEMS).optional() });
+/** "Chrome on macOS", or "a browser" when it isn't one of those. */
+export const qrName = (b: z.infer<typeof QrStart>) => `${b.browser ?? "a browser"}${b.os ? ` on ${b.os}` : ""}`;
 export type QrStarted = { scan: string; poll: string; endsIn: number };
 // POST /auth/qr/claim {poll, device}: an AuthStep once the app says yes, else a QrWait.
 export const QrClaim = z.object({ poll: QrToken, device: Device });

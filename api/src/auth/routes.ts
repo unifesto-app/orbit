@@ -22,6 +22,7 @@ import {
   QrAnswer,
   QrClaim,
   QrLook,
+  qrName,
   QrStart,
   Refresh,
   SendCode,
@@ -431,11 +432,14 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
 
   // Signing a browser in by QR (auth/qr.ts). POST /auth/qr: a new code. POST /auth/qr/claim, asked every 2 seconds:
   // where it stands, or signed in once the app said yes and the phone that said so is still signed in.
+  // Only for an account with nothing left to do: a new number or About you would end in a fresh session, with whatever
+  // number the browser proved on the account.
   const qr = qrSignIns(store);
+  const unfinished = async (u: User) => nextFor({ phone: u.phone, dob: u.dob, termsAccepted: await termsAccepted(u.id) }) !== "signIn";
   app.post("/auth/qr", async (c) => {
     const b = await parse(c, QrStart);
     if (!b) return invalid(c);
-    return (await tooManyAsks(c, "qr")) ? slowDown(c) : c.json(await qr.start(b.name));
+    return (await tooManyAsks(c, "qr")) ? slowDown(c) : c.json(await qr.start(qrName(b)));
   });
   app.post("/auth/qr/claim", async (c) => {
     const b = await parse(c, QrClaim);
@@ -445,7 +449,8 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
     const from = await sessionUser(db, r.sid, r.userId, now());
     if (!from?.live || from.user.deletedAt) return c.json({ step: "over" });
     if (isSuspended(from.user, now())) return suspended(c, from.user);
-    return finish(c, from.user, { ...b.device, client: "web" }, null);
+    if (await unfinished(from.user)) return c.json({ step: "over" });
+    return finish(c, from.user, { ...b.device, name: `heyorbit.in · ${r.name}`, client: "web" }, null);
   });
 
   // POST /auth/refresh
@@ -465,13 +470,14 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
   app.post("/me/qr/look", auth, async (c) => {
     const b = await parse(c, QrLook);
     if (!b) return invalid(c);
+    if (await unfinished(c.var.user)) return fail(c, 409, "unfinished", "Your account needs a step first. Sign out of the app and in again, then scan.");
     const asking = (await inApp(c.var.sid)) && (await qr.look(b.scan, c.var.user.id));
     return asking ? c.json(asking) : qrOver(c);
   });
   app.post("/me/qr/answer", auth, async (c) => {
     const b = await parse(c, QrAnswer);
     if (!b) return invalid(c);
-    const said = (await inApp(c.var.sid)) && (await qr.answer(b.scan, { userId: c.var.user.id, sid: c.var.sid, yes: b.yes }));
+    const said = (await inApp(c.var.sid)) && !(await unfinished(c.var.user)) && (await qr.answer(b.scan, { userId: c.var.user.id, sid: c.var.sid, yes: b.yes }));
     return said ? c.body(null, 204) : qrOver(c);
   });
 

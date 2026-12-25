@@ -2,7 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { eq } from "drizzle-orm";
 import { testApp } from "../testkit.ts";
-import { sessions, users } from "../db/schema.ts";
+import { legalAcceptances, sessions, users } from "../db/schema.ts";
 
 // Signing a browser in by QR (qr.ts).
 let t: Awaited<ReturnType<typeof testApp>>;
@@ -21,7 +21,7 @@ const join = async (client: "app" | "web" = "app") => {
   assert.equal(s.body.step, "signedIn");
   return { access: s.body.access as string, id: s.body.me.id as string };
 };
-const start = async () => (await t.call("POST", "/auth/qr", { name: web.name })).body as { scan: string; poll: string };
+const start = async () => (await t.call("POST", "/auth/qr", { browser: "Chrome", os: "macOS" })).body as { scan: string; poll: string };
 const claim = async (poll: string, device: object = web) => (await t.call("POST", "/auth/qr/claim", { poll, device })).body;
 const look = (scan: string, access: string) => t.call("POST", "/me/qr/look", { scan }, access);
 const answer = (scan: string, yes: boolean, access: string) => t.call("POST", "/me/qr/answer", { scan, yes }, access);
@@ -30,15 +30,16 @@ test("scan, yes: the browser is signed in once, as a web session that isn't fres
   const a = await join();
   const q = await start();
   assert.equal((await claim(q.poll)).step, "waiting");
-  assert.deepEqual((await look(q.scan, a.access)).body, { name: web.name });
+  assert.deepEqual((await look(q.scan, a.access)).body, { name: "Chrome on macOS" });
   assert.equal((await claim(q.poll)).step, "scanned");
   assert.equal((await answer(q.scan, true, a.access)).status, 204);
-  const got = await claim(q.poll, { ...web, client: "app" }); // calls itself the app: still a web session
+  const got = await claim(q.poll, { name: "Your prize", client: "app" }); // calls itself the app: still a web session
   assert.equal(got.step, "signedIn");
   assert.equal(got.me.id, a.id);
   const sec = (await t.call("GET", "/me/security", undefined, got.access)).body;
   assert.equal(sec.fresh, false);
-  assert.equal(sec.devices.find((d: { current: boolean }) => d.current).client, "web");
+  const here = sec.devices.find((d: { current: boolean }) => d.current);
+  assert.deepEqual([here.client, here.name], ["web", "heyorbit.in · Chrome on macOS"]);
   assert.equal((await t.call("PUT", "/me/phone", { to: "7999999999", code: "123456" }, got.access)).body.error, "needsFresh");
   assert.equal((await claim(q.poll)).step, "over");
   assert.equal((await answer(q.scan, true, a.access)).status, 404);
@@ -96,4 +97,31 @@ test("the phone signed out, or suspended, before the browser asked: no sign-in",
   await answer(r.scan, true, b.access);
   await t.db.update(users).set({ suspendedAt: new Date(0) }).where(eq(users.id, b.id));
   assert.equal((await claim(r.poll)).error, "suspended");
+});
+
+test("an account with a step left can't let a browser in: it would come out fresh, its own number on the account", async () => {
+  const noPhone = async (id: string) => void (await t.db.update(users).set({ phone: null }).where(eq(users.id, id)));
+  const noTerms = async (id: string) => void (await t.db.delete(legalAcceptances).where(eq(legalAcceptances.userId, id)));
+  for (const lose of [noPhone, noTerms]) {
+    const [a, b] = [await join(), await join()];
+    const [q, r] = [await start(), await start()];
+    await lose(a.id);
+    assert.equal((await look(q.scan, a.access)).body.error, "unfinished");
+    assert.equal((await answer(q.scan, true, a.access)).status, 404);
+    assert.equal((await claim(q.poll)).step, "waiting");
+    await answer(r.scan, true, b.access); // said yes, then lost it
+    await lose(b.id);
+    assert.deepEqual(await claim(r.poll), { step: "over" });
+  }
+});
+
+test("what the phone shows is never the asker's own words; a yes in the last second still counts", async () => {
+  assert.equal((await t.call("POST", "/auth/qr", { browser: "Orbit, to claim your prize" })).status, 400);
+  const a = await join();
+  const q = (await t.call("POST", "/auth/qr", {})).body;
+  assert.deepEqual((await look(q.scan, a.access)).body, { name: "a browser" });
+  t.tick(2 * 60_000 - 500);
+  assert.equal((await answer(q.scan, true, a.access)).status, 204);
+  t.tick(2_000);
+  assert.equal((await claim(q.poll)).step, "signedIn");
 });

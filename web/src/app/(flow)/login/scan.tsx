@@ -32,7 +32,7 @@ function Panel({ next, paused, onOutcome }: Props) {
   const [round, setRound] = useState(0); // a new one starts over: "New code", or coming back to the page
   const [, start] = useTransition(); // signed in, the action itself moves on, which needs a transition
   const held = useEffectEvent(() => paused || document.hidden);
-  const claim = useEffectEvent(() => claimQr(next));
+  const claim = useEffectEvent((scan: string) => claimQr(scan, next));
   const done = useEffectEvent((o: Outcome) => onOutcome(o));
 
   useEffect(() => {
@@ -43,12 +43,13 @@ function Panel({ next, paused, onOutcome }: Props) {
       const q = await startQr().catch(() => null);
       if (!live) return;
       setAt(q && { scan: q.scan, state: "waiting" });
-      if (q) timer = setTimeout(ask, EVERY);
+      if (q) timer = setTimeout(() => ask(q.scan), EVERY);
     };
-    const ask = () => {
-      if (held()) return void (timer = setTimeout(ask, EVERY));
+    const ask = (scan: string) => {
+      const later = () => void (timer = setTimeout(() => ask(scan), EVERY));
+      if (held()) return later();
       start(async () => {
-        const o = await claim().catch((e: unknown) => {
+        const o = await claim(scan).catch((e: unknown) => {
           unstable_rethrow(e);
           return { qr: "lost" as const };
         });
@@ -58,13 +59,14 @@ function Panel({ next, paused, onOutcome }: Props) {
           if (renewals++ < RENEWALS) return void fresh();
           return setAt((a) => a && { ...a, state: "stopped" });
         }
-        if (o.qr === "no") {
-          if ("error" in o && o.error) done(o); // the account can't sign in: the API's word why, by the field
-          return setAt((a) => a && { ...a, state: "no" });
+        if (o.qr === "refused") {
+          done(o); // the API's word why, by the field
+          return setAt((a) => a && { ...a, state: "stopped" });
         }
+        if (o.qr === "no") return setAt((a) => a && { ...a, state: "no" });
         const state = o.qr;
         if (state !== "lost") setAt((a) => a && (a.state === state ? a : { ...a, state }));
-        timer = setTimeout(ask, EVERY);
+        later();
       });
     };
     void fresh();

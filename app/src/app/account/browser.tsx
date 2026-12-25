@@ -36,9 +36,12 @@ function Scan() {
     if (out.current) return;
     out.current = true;
     setBusy(true);
-    await job();
-    out.current = false;
-    setBusy(false);
+    try {
+      await job();
+    } finally {
+      out.current = false;
+      setBusy(false);
+    }
   };
 
   const onCode = ({ data }: BarcodeScanningResult) => {
@@ -50,7 +53,7 @@ function Scan() {
         setError(null);
         return setAsking({ ...r.data, scan });
       }
-      if (r.status === 404) spent.current.add(scan);
+      if (r.status === 404 || r.status === 409) spent.current.add(scan);
       setError(r.error.message);
     });
   };
@@ -60,8 +63,9 @@ function Scan() {
       const { scan } = asking!;
       const r = await api.authed('POST', '/me/qr/answer', { scan, yes });
       if (r.ok) return router.back();
-      setError(r.error.message);
-      if (r.status !== 404) return; // no answer: the question stays, to try again
+      if (r.status !== 404) return setError(r.error.message); // no answer: the question stays, to try again
+      // It ran out, or an answer whose reply was lost got there: Devices in Sign-in and security says which.
+      setError(`${r.error.message} If you’d already said yes, check Devices.`);
       spent.current.add(scan);
       setAsking(null);
     });
