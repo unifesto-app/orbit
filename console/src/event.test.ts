@@ -41,15 +41,22 @@ test("soldBars: none, one day, 45 days to the last 30; the label's most on", () 
   assert.equal(soldBars([], NOW), null);
   assert.equal(soldBars([{ day: "2026-12-11", tickets: 0 }], NOW), null);
   const one = soldBars([{ day: "2026-12-11", tickets: 3 }], NOW)!;
-  assert.equal(one.path.split("M").length - 1, 1);
+  assert.equal(one.path, ""); // one day, and it's today: the lit bar alone
+  assert.equal(one.lit!.tag, "3");
+  assert.match(one.label, /, 3 today$/);
   assert.equal(one.first, "Fri 11 Dec");
   const days = Array.from({ length: 45 }, (_, i) => ({ day: new Date(ist("2026-10-28T12:00") + i * DAY).toISOString().slice(0, 10), tickets: i === 40 ? 9 : 1 }));
   const many = soldBars(days, NOW)!;
-  assert.equal(many.path.split("M").length - 1, 30);
+  assert.equal(many.path.split("M").length - 1, 29);
+  assert.deepEqual([many.lit!.tag, many.lit!.up], ["1", 136]); // clear of the 9 of 4 days before (index 40)
   assert.equal(many.last, "Today");
   assert.equal(many.first, "Thu 12 Nov");
   assert.equal(barsLabel(days), "Tickets sold each day since Wed 28 Oct, 53 in all, most on Mon 7 Dec");
   assert.equal(soldBars(days, NOW + 3 * DAY)!.last, "Fri 11 Dec"); // ended: its last day by name
+  assert.equal(soldBars(days, NOW + 3 * DAY)!.lit, null); // and none lit: today isn't in it
+  const quiet = soldBars([{ day: "2026-12-10", tickets: 3 }, { day: "2026-12-11", tickets: 0 }], NOW)!;
+  assert.match(quiet.lit!.d, /v2\.0h/); // a zero today is a sliver, "0" on its tag
+  assert.match(quiet.label, /, 0 today$/);
 });
 
 test("closesLine: a set close; none is when it ends", () => {

@@ -170,6 +170,12 @@ export function answerOf(verb: Verb, r: Result<unknown>): Answer {
   return { state: "failed", line: FAILED[verb] };
 }
 
+// ---------- Bars ----------
+// One bar lit (pattern 25): the last bar is today's, or this week's, in Lilac with its figure on a glass tag; the rest are
+// grey. `up`: how high the tag sits, clear of the bars it could cover (a fifth of the chart, or `cover`).
+export type Lit = { d: string; tag: string; up: number };
+export const clearOf = (heights: readonly number[], cover = 0.2) => Math.round(Math.max(...heights.slice(-Math.ceil(heights.length * cover)))) + 8;
+
 // ---------- Sales ----------
 export type Range = "week" | "month";
 export type SalesView = {

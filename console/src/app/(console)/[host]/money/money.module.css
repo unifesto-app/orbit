@@ -215,14 +215,6 @@ button.huge {
   cursor: pointer;
 }
 
-/* ── Earned a week ── */
-.weeks {
-  width: 100%;
-  height: 150px;
-  display: block;
-  fill: var(--orbit-accent);
-}
-
 /* ── Payouts ── */
 .payout {
   padding: 10px 0;

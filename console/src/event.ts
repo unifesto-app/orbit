@@ -8,7 +8,7 @@ import {
 } from "@orbit/contract";
 import { payoutOf } from "./events.ts";
 import type { EventRole } from "./nav.ts";
-import { clock, count, istDay, rupees, type WaitingRow, when } from "./home.ts";
+import { clearOf, clock, count, istDay, type Lit, rupees, type WaitingRow, when } from "./home.ts";
 import { planLabel } from "./money.ts";
 import { paiseFrom } from "./venue.ts";
 
@@ -86,27 +86,27 @@ type Days = EventStats["days"];
 const shortDay = (day: string) => indiaDay(`${day}T12:00:00Z`); // "Fri 27 Nov"
 const BARS = 30;
 
-/** The last 30 days as bars in a 600 × 140 box, with the axis's first, middle and last words; null with no sales. */
+/** The last 30 days as bars in a 600 × 140 box, with the axis's first, middle and last words; null with no sales. Today's
+ * bar is `lit`; an ended event's days stop before today, so none is. */
 export function soldBars(days: Days, now: number) {
   if (!days.some((d) => d.tickets > 0)) return null;
   const shown = days.slice(-BARS);
   const hi = Math.max(...shown.map((d) => d.tickets));
   const slot = 600 / shown.length;
-  const w = Math.max(2, slot * 0.6);
-  const path = shown
-    .map((d, i) => {
-      const h = d.tickets ? Math.max((d.tickets / hi) * 128, 6) : 2;
-      return `M${(i * slot + (slot - w) / 2).toFixed(1)},${(140 - h).toFixed(1)}h${w.toFixed(1)}v${h.toFixed(1)}h-${w.toFixed(1)}Z`;
-    })
-    .join(" ");
+  const w = Math.min(40, Math.max(2, slot * 0.6)); // 40: a new event's few days stay bars, not blocks
+  const heights = shown.map((d) => (d.tickets ? Math.max((d.tickets / hi) * 128, 6) : 2));
+  const bars = heights.map((h, i) => `M${(i * slot + (slot - w) / 2).toFixed(1)},${(140 - h).toFixed(1)}h${w.toFixed(1)}v${h.toFixed(1)}h-${w.toFixed(1)}Z`);
   const today = new Date(now + 19_800_000).toISOString().slice(0, 10);
-  const last = shown.at(-1)!.day;
+  const { day: last, tickets } = shown.at(-1)!;
+  const lit: Lit | null = last === today ? { d: bars.pop()!, tag: count(tickets), up: clearOf(heights) } : null;
   return {
-    path,
+    path: bars.join(" "),
+    lit,
+    at: 50 / shown.length, // the last bar's middle, in percent from the right
     first: shortDay(shown[0].day),
     mid: shown.length >= 3 ? shortDay(shown[Math.floor(shown.length / 2)].day) : "",
     last: shown.length < 2 ? "" : last === today ? "Today" : shortDay(last),
-    label: barsLabel(days),
+    label: `${barsLabel(days)}${lit ? `, ${lit.tag} today` : ""}`,
   };
 }
 

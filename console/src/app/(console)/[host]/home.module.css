@@ -362,6 +362,45 @@
   background: var(--orbit-text);
 }
 
+/* Bars with one lit (bars.tsx): room over the tallest for its tag. */
+.bars {
+  position: relative;
+  padding-top: 24px;
+}
+
+.bars svg {
+  width: 100%;
+  display: block;
+}
+
+.grey {
+  fill: rgb(var(--orbit-stone-rgb) / 0.24);
+}
+
+.lit {
+  fill: var(--orbit-accent);
+}
+
+/* A figure on glass over a chart. */
+.tag {
+  position: absolute;
+  transform: translateX(50%);
+  height: 24px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--orbit-glass-border);
+  border-radius: 12px;
+  background: var(--orbit-glass-background);
+  box-shadow: var(--orbit-glass-highlight);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  color: var(--orbit-text);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
 .axis {
   display: flex;
   justify-content: space-between;

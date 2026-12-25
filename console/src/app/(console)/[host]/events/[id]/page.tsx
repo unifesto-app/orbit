@@ -7,6 +7,7 @@ import { eventLink, leadPayout, moneyRows, PAGE_ROLES, payoutLine, repeatsOf, so
 import { waiting } from "../../../../../home";
 import ui from "../../../../ui.module.css";
 import { Figs } from "../../figs";
+import { Bars } from "../../bars";
 import home from "../../home.module.css";
 import { Waiting } from "../../waiting";
 import { CopyLink } from "./copy";
@@ -92,9 +93,7 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]">, "params">
             <section className={styles.section}>
               <h2 className={home.h2}>Sold a day</h2>
               <div className={styles.card}>
-                <svg viewBox="0 0 600 140" preserveAspectRatio="none" role="img" aria-label={bars.label} className={styles.bars}>
-                  <path d={bars.path} />
-                </svg>
+                <Bars box="0 0 600 140" label={bars.label} rest={bars.path} lit={bars.lit} at={bars.at} />
                 <div className={home.axis}>
                   <span className="num">{bars.first}</span>
                   {bars.mid && <span className="num">{bars.mid}</span>}

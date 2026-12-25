@@ -8,6 +8,7 @@ import {
 } from "../../../../money";
 import { eventAdmin } from "../../../../nav";
 import ui from "../../../ui.module.css";
+import { Bars } from "../bars";
 import { Figs } from "../figs";
 import home from "../home.module.css";
 import { Ask } from "./ask";
@@ -184,9 +185,7 @@ async function Body({ host, name, owner }: { host: string; name: string; owner: 
           <section className={home.section}>
             <h2 className={home.h2}>Earned a week</h2>
             <div className={home.card}>
-              <svg viewBox="0 0 600 150" preserveAspectRatio="none" role="img" aria-label={week.label} className={styles.weeks}>
-                <path d={week.bars} />
-              </svg>
+              <Bars box="0 0 600 150" label={week.label} rest={week.bars} lit={week.lit} at={week.at} />
               <div className={home.axis}>
                 <span>
                   <Figs text={week.first} />
