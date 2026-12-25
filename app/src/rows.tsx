@@ -46,7 +46,7 @@ const FACE = around(radius.sm, space.small);
 // role on their sheet, a refund); a row that isn't for booking only ever says Cancelled. A cancelled event drops its
 // price; a `past` row drops the price and the star, and an event you `went` to gets Loved it's heart in its
 // place. `onPress` replaces opening the event the usual way.
-// `menu` adds a ⋯ after the star, as saved rows have (Saved events and lists doc: Add to a list, Remove from saved).
+// `menu` adds a ⋯ after the star, as past saved rows have (Saved events and lists doc: Add to a list, Remove from saved).
 // `found` is a row where events are found, Home and Search (owner, 19 Nov 2026: picked "Clean" from the section takes):
 // no grey tags. A quiet line on top with the host and its label (Promoted, People’s choice, New on Orbit; src/labels.ts,
 // only here, never on your tickets, history or saved lists), the title, the date and area, then the status as a dot and
@@ -358,7 +358,7 @@ const barSide = (layout: ReturnType<typeof useLayout>['layout']) => (layout === 
 // love and menu").
 // `dark`: the circles on the tab bar's dark glass with nothing behind the bar, as Home's and Search's controls since
 // "Both" (owner, 19 Nov 2026: "remove the header bg in both home and search"); the event page since its Take 1. Without
-// `scrollY` no glass fades in behind it. `title` sits beside Back (Account's pages, owner, 24 Dec 2026); `onBack` does
+// `scrollY` no glass fades in behind it. `title` sits beside Back (Account's pages, the inbox and inRoom; owner, 24 Dec 2026); `onBack` does
 // something other than going back one screen.
 export function BackBar({ scrollY, dark = false, title, onBack = goBack, children }: { scrollY?: Animated.Value; dark?: boolean; title?: string; onBack?: () => void; children?: ReactNode }) {
   const insets = useSafeAreaInsets();

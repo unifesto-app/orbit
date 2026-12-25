@@ -26,10 +26,11 @@ type Step =
   | { at: 'wait'; until: string };
 
 export default function ChangeContact() {
-  const way: Way = useLocalSearchParams<{ way?: string }>().way === 'email' ? 'email' : 'phone';
+  const params = useLocalSearchParams<{ way?: string; from?: string }>();
+  const way: Way = params.way === 'email' ? 'email' : 'phone';
   const me = useSession()?.me;
   return (
-    <AccountPage at="/account/profile" sub title={way === 'phone' ? 'Change number' : me?.email ? 'Change email' : 'Add email'}>
+    <AccountPage at={params.from === 'security' ? '/account/security' : '/account/profile'} sub title={way === 'phone' ? 'Change number' : me?.email ? 'Change email' : 'Add email'}>
       {me ? <Steps key={me.id} way={way} /> : <SignInNote>Sign in to change it.</SignInNote>}
     </AccountPage>
   );

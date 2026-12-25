@@ -98,7 +98,7 @@ export default function Security() {
       const p = w === 'google' ? await googleProof() : await appleProof();
       return p.ok ? api.authed('POST', `/me/${w}`, p.proof) : p;
     });
-  const contact = (way: 'phone' | 'email') => router.push({ pathname: '/account/contact', params: { way } });
+  const contact = (way: 'phone' | 'email') => router.push({ pathname: '/account/contact', params: { way, from: 'security' } });
   const action = (w: (typeof shown)[number]) => {
     if (w === 'phone') return <Pill label={sec.phone ? 'Change' : 'Add'} size="small" onPress={() => contact('phone')} />;
     const on = w === 'email' ? !!sec.email : !!sec[w];

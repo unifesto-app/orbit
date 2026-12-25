@@ -68,6 +68,7 @@ test('Back from a tablet’s Account closes every Account screen on top, and not
 
 test('a page’s width: the phone’s less its margins, on a tablet what the menu leaves, to a line’s length', () => {
   assert.equal(columnWidth(390), 350);
+  for (const w of [600, 699, 700, 999, 1000]) assert.ok(columnWidth(w) >= columnWidth(320), String(w));
   assert.equal(columnWidth(834), 470);
   assert.equal(columnWidth(1194), 576);
   assert.deepEqual([320, 390, 834, 1194].map((w) => foldersAcross(columnWidth(w))), [2, 2, 2, 3]);
