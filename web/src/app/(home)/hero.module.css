@@ -1035,12 +1035,14 @@
   }
 }
 
-/* Take LP (WEB41, not approved): the phone's own scene, over one window of scroll. The shut Duo lifts out of the hero,
+/* The phone's own scene (take LP, approved 25 Dec 2026), over one window of scroll (PHONE, live.tsx, is the same condition).
+   It asks for the screen's height, not only the window's: a window grows as the browser's bars slide away, and the scene
+   would switch on halfway down. The shut Duo lifts out of the hero,
    comes to rest whole in the next section and turns over on the way: its back is the cover, the ticket on it (hero.tsx's
    flap), under the ticket's words. Transforms only. No glide and no snap, as a fling would fight either; the week, the
    kinds and the rest are the page's own sections. `svh` throughout, so the iOS toolbar going moves nothing. */
 @supports (animation-timeline: scroll()) {
-  @media (width < 768px) and (height >= 700px) and (orientation: portrait) and (prefers-reduced-motion: no-preference) {
+  @media (width >= 360px) and (width < 768px) and (height >= 560px) and (device-height >= 740px) and (orientation: portrait) and (prefers-reduced-motion: no-preference) {
     .stage {
       overflow: visible;
       overflow-x: clip;
@@ -1156,7 +1158,7 @@
       width: 350px;
       height: 450px;
       margin: 0;
-      scale: min(tan(atan2(96cqw, 350px)), tan(atan2(96cqh, 450px)));
+      scale: min(tan(atan2(96cqw, 350px)), tan(atan2(96cqh, 500px)));
     }
   }
 }

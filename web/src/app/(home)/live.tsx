@@ -22,6 +22,8 @@ import w from "./week.module.css";
 
 /** When the scroll scene runs, as hero.module.css and week.module.css have it (with animation-timeline: scroll()). */
 const SCENE = "(width >= 768px) and (height >= 560px) and (orientation: landscape) and (prefers-reduced-motion: no-preference)";
+/** And the phone's own, one window of scroll (hero.module.css, ticket.module.css). */
+const PHONE = "(width >= 360px) and (width < 768px) and (height >= 560px) and (device-height >= 740px) and (orientation: portrait) and (prefers-reduced-motion: no-preference)";
 const ENDS = () => "onscrollend" in window;
 
 /** The Duo's stage. The move itself is CSS, run by the browser's scroll (hero.module.css): hero → the week's section →
@@ -29,7 +31,7 @@ const ENDS = () => "onscrollend" in window;
  * for screen readers, and focus going into it scrolls to its section. It also lets no scroll stop between those
  * sections: one that ends between two goes on, smoothly, to the next or back to the last, whichever way it was going
  * (stops.ts). Without the scene (SCENE) the hero is
- * at rest, so none of this runs. */
+ * at rest, so none of this runs. A phone's scene (PHONE) has no such stops: a fling would fight them. */
 export function Stage({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -37,6 +39,8 @@ export function Stage({ children }: { children: React.ReactNode }) {
     const stage = ref.current!;
     const week = stage.querySelector("[data-face=week]");
     const wide = matchMedia(SCENE);
+    const phone = matchMedia(PHONE);
+    const scene = () => wide.matches || phone.matches;
     let last = scrollY;
     let down = true;
     let faces = "";
@@ -53,8 +57,9 @@ export function Stage({ children }: { children: React.ReactNode }) {
       last = scrollY;
       // the week takes taps from halfway into its section until it has mostly gone, a quarter way to the next
       const h = stage.offsetHeight;
-      const heroOff = wide.matches && !!week && scrollY > h / 2; // with nothing on, the pictures and their ⏸ stay
-      const weekOn = heroOff && scrollY < h + innerHeight / 4;
+      const past = scrollY > h / 2;
+      const heroOff = past && (phone.matches || (wide.matches && !!week)); // with nothing on, the pictures and their ⏸ stay; a phone turns its back
+      const weekOn = heroOff && wide.matches && scrollY < h + innerHeight / 4;
       if (faces !== `${heroOff}${weekOn}`) {
         faces = `${heroOff}${weekOn}`;
         stage.querySelectorAll("[data-face=hero]").forEach((e) => e.toggleAttribute("data-off", heroOff));
@@ -76,11 +81,11 @@ export function Stage({ children }: { children: React.ReactNode }) {
       if (!at.matches(":focus-visible")) return;
       const face = at.closest("[data-face]")?.getAttribute("data-face");
       const to = face === "hero" ? 0 : face === "week" ? stops()[1] : null;
-      if (wide.matches && to !== null && Math.abs(scrollY - to) > 2) go(to);
+      if (scene() && to !== null && Math.abs(scrollY - to) > 2) go(to);
     };
     // #app lands on the page's own ticket section, which is unseen here: the keyboard goes on from the words beside the Duo
     const onHash = () => {
-      if (wide.matches && location.hash === "#app") document.querySelector<HTMLElement>("[data-beside]")?.focus({ preventScroll: true });
+      if (scene() && location.hash === "#app") document.querySelector<HTMLElement>("[data-beside]")?.focus({ preventScroll: true });
     };
     onScroll();
     onHash();
@@ -89,6 +94,7 @@ export function Stage({ children }: { children: React.ReactNode }) {
     addEventListener("scroll", onScroll, { passive: true });
     addEventListener("scrollend", settle);
     wide.addEventListener("change", onScroll);
+    phone.addEventListener("change", onScroll);
     stage.addEventListener("focusin", onFocus);
     return () => {
       removeEventListener("hashchange", onHash);
@@ -96,6 +102,7 @@ export function Stage({ children }: { children: React.ReactNode }) {
       removeEventListener("scroll", onScroll);
       removeEventListener("scrollend", settle);
       wide.removeEventListener("change", onScroll);
+      phone.removeEventListener("change", onScroll);
       stage.removeEventListener("focusin", onFocus);
       clearTimeout(timer);
     };
