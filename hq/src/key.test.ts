@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { NewBroadcast, StaffRefund } from '@orbit/contract';
 
-import { spent, uuid } from './key.ts';
+import { done, keyFor, spent, uuid } from './key.ts';
 
 test('uuid: a v4 the contract takes as a key, version 4 and variant 10xx, a new one each time', () => {
   const keys = Array.from({ length: 2000 }, uuid);
@@ -20,4 +20,17 @@ test('spent: a new key after a 2xx that read or keyUsed; the same one after a re
   assert.equal(spent({ ok: true }), true);
   assert.equal(spent({ ok: false, error: { error: 'keyUsed' } }), true);
   for (const error of ['tooMuch', 'offline', 'server', 'notPaid']) assert.equal(spent({ ok: false, error: { error } }), false, error);
+});
+
+test('keyFor: the same key for a target till done, one per target; a new one after done', () => {
+  const a = keyFor('refund:p1');
+  assert.equal(keyFor('refund:p1'), a); // a press after a lost answer, or the page left and come back to
+  const b = keyFor('payout:e1:50000');
+  assert.notEqual(b, a);
+  assert.notEqual(keyFor('payout:e1:30000'), b); // another amount is another payout
+  done('refund:p1');
+  const c = keyFor('refund:p1');
+  assert.notEqual(c, a);
+  assert.equal(keyFor('payout:e1:50000'), b); // done is the target's alone
+  done('nothing:here'); // a target with no key: nothing to do
 });

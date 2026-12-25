@@ -5,6 +5,7 @@ import { unstable_rethrow, useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { type Dot, type EventsView, type Row, settle, shown, type Tab, TABS } from "../../../../events";
 import type { Answer } from "../../../../home";
+import { askTarget, dropKey, dropsKey, keyFor } from "../../../../key";
 import ui from "../../../ui.module.css";
 import { askPayout } from "../actions";
 import { Figs } from "../figs";
@@ -47,20 +48,13 @@ export function List({ host, view }: { host: string; view: EventsView | null }) 
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
-  // Each row's Request key (API28), here beside its answer so a tab switch or a search mid-request keeps it; asked, or
-  // keyUsed, the next press is a new one.
-  const keys = useRef<Record<string, string>>({});
-  const onAnswer = (id: string, a: Answer | undefined) => {
-    if (a?.state === "done" || a?.spent) delete keys.current[id];
-    setAnswers((x) => settle(x, id, a));
-  };
+  const onAnswer = (id: string, a: Answer | undefined) => setAnswers((x) => settle(x, id, a));
   return (
     <>
       <Header host={host} q={q} onSearch={setQ} />
       {view ? (
         <Tabs
           host={host} view={view} tab={tab} setTab={setTab} q={q} open={open} setOpen={setOpen} answers={answers} onAnswer={onAnswer}
-          keyOf={(id) => (keys.current[id] ??= crypto.randomUUID())}
         />
       ) : (
         <Failed />
@@ -70,10 +64,10 @@ export function List({ host, view }: { host: string; view: EventsView | null }) 
 }
 
 function Tabs({
-  host, view, tab, setTab, q, open, setOpen, answers, onAnswer, keyOf,
+  host, view, tab, setTab, q, open, setOpen, answers, onAnswer,
 }: {
   host: string; view: EventsView; tab: Tab; setTab: (t: Tab) => void; q: string; open: boolean; setOpen: (o: boolean) => void;
-  answers: Record<string, Answer>; onAnswer: (id: string, a: Answer | undefined) => void; keyOf: (id: string) => string;
+  answers: Record<string, Answer>; onAnswer: (id: string, a: Answer | undefined) => void;
 }) {
   const { rows, older, line } = shown(view.rows[tab], tab, q, open);
   const heads = HEADS[tab];
@@ -97,7 +91,7 @@ function Tabs({
               </span>
             ))}
             {rows.map((r) => (
-              <EventLine key={r.id} host={host} row={r} tab={tab} answer={answers[r.id]} onAnswer={(a) => onAnswer(r.id, a)} idem={() => keyOf(r.id)} />
+              <EventLine key={r.id} host={host} row={r} tab={tab} answer={answers[r.id]} onAnswer={(a) => onAnswer(r.id, a)} />
             ))}
           </div>
         </div>
@@ -118,24 +112,27 @@ const dotClass: Record<Dot, string> = { open: styles.open, soon: styles.soon, cl
 
 // One row's five cells, and the line under it after a Request. A flex cell's text and its Figs sit in one span, so the
 // spaces between them stay.
-function EventLine({ host, row, tab, answer, onAnswer, idem }: { host: string; row: Row; tab: Tab; answer?: Answer; onAnswer: (a: Answer | undefined) => void; idem: () => string }) {
+function EventLine({ host, row, tab, answer, onAnswer }: { host: string; row: Row; tab: Tab; answer?: Answer; onAnswer: (a: Answer | undefined) => void }) {
   const [busy, start] = useTransition();
   const said = useRef<HTMLSpanElement>(null);
   const done = answer?.state === "done";
   const [status, dot] = done ? ["Payout requested", "soon" as const] : [row.status, row.dot];
   const pill = row.ask !== null && answer?.state !== "done" && answer?.state !== "settled";
   // A thrown action (the network dropped, a deploy changed the action's id) is a failure like any other.
-  // The pill goes once answered, so focus moves to the row's status (as Home's waiting list does).
+  // The pill goes once answered, so focus moves to the row's status (as Home's waiting list does). Its key (API28) is
+  // the event and amount's (key.ts), kept in the tab till an ask or keyUsed, even after leaving and coming back.
   const request = () => {
     onAnswer(undefined);
+    const target = askTarget(host, row.id, row.ask);
     start(async () => {
       let a: Answer;
       try {
-        a = await askPayout(host, row.ask, row.id, idem());
+        a = await askPayout(host, row.ask, row.id, keyFor(target));
       } catch (e) {
         unstable_rethrow(e); // Next's redirect (signed out) and navigation errors pass through
         a = { state: "failed", line: FAILED };
       }
+      if (dropsKey(a)) dropKey(target);
       onAnswer(a);
       if (a.state !== "failed") said.current?.focus();
     });

@@ -6,7 +6,7 @@
 // to do (no `onAction`) the pill goes dark and grey and only says why. `onHeight` gets the room it takes, gap below
 // included. `place` is a tablet page's: where the bar sits (its left and width).
 // `pay`: at checkout the way you pay takes the left, as Unifesto's pay bar has it (owner, 19 Nov 2026: "move paywith to
-// cta, check unifesto app for ref"): its mark and "Pay with … ⌄" over the price, a tap changing it; the button says Pay.
+// cta, check unifesto app for ref"): its mark, the total and "Pay with … ⌄" under it (owner, 24 Dec 2026), a tap changing it; the button says Pay.
 import type { ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -49,18 +49,18 @@ export function BookBar({
         <Pressable
           onPress={pay.onPress}
           accessibilityRole="button"
-          accessibilityLabel={`${pay.label}, ${price}`}
+          accessibilityLabel={`${price}, ${pay.label}`}
           accessibilityHint="Changes how you pay"
           style={({ pressed }) => [styles.grow, styles.payPick, pressed && styles.pressed]}>
           {pay.mark}
           <View style={styles.grow}>
+            <Text style={styles.price}>{price}</Text>
             <View style={styles.payRow}>
               <Text style={styles.payLabel} numberOfLines={1}>
                 {pay.label}
               </Text>
               <Icon name="chevronDown" size={12} color={color.secondary} />
             </View>
-            <Text style={styles.price}>{price}</Text>
           </View>
         </Pressable>
       ) : (
@@ -95,7 +95,7 @@ const styles = StyleSheet.create({
   ticketGlass: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderCurve: 'continuous', borderRadius: BUTTON / 2 + BAR_PAD },
   // In from the pill's round end, so the price sits clear of the curve.
   ticketText: { paddingLeft: 12 },
-  payPick: { paddingLeft: space.small, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  payPick: { paddingLeft: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
   payRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   payLabel: { flexShrink: 1, fontFamily: font.medium, fontSize: 12, color: color.secondary },
   pressed: { opacity: 0.7 },
