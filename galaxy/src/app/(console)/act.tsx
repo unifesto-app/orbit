@@ -3,6 +3,7 @@
 import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, useActionState, useEffect, useEffectEvent, useRef } from "react";
 import { dropKey, type Keyed, keyFor, keyTarget } from "../../key";
+import { REPEAT } from "@orbit/contract";
 import { ui } from "../ui";
 import type { Done } from "./actions";
 import styles from "./act.module.css";
@@ -14,6 +15,7 @@ import styles from "./act.module.css";
 // amount, read from the form at press time), kept in the tab till the API says done (or keyUsed: it went on other
 // details), so a press after a lost answer, even after leaving the page and coming back, gets the first one back
 // instead of doing it twice. A thrown action (the network dropped, a deploy) is an error like the API's: the key stays.
+// A repeat (done earlier, API33) stays open saying so (REPEAT): nothing new was made.
 export function Act({
   label,
   action,
@@ -48,7 +50,7 @@ export function Act({
   }, {});
   const done = useEffectEvent(() => onDone?.());
   useEffect(() => {
-    if (!state.ok) return;
+    if (!state.ok || state.repeat) return;
     if (box.current) box.current.open = false;
     done();
   }, [state.ok]);
@@ -79,6 +81,11 @@ export function Act({
         {state.error && (
           <p role="alert" className={styles.alert}>
             {state.error}
+          </p>
+        )}
+        {state.repeat && (
+          <p role="status" className={ui.secondary}>
+            {REPEAT}
           </p>
         )}
         <div>

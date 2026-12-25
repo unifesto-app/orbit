@@ -380,8 +380,8 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
   });
 
   // DELETE /hosts/:id/team/:seat: withdraw an invite, or remove someone. Events they made stay. With ?withdraw=1 (a
-  // Withdraw press) it only withdraws: a seat that started meanwhile is refused (`accepted`), never removed. Without it,
-  // a withdraw whose seat started meanwhile ends nothing (`notOpen`).
+  // Withdraw press) it only withdraws: a seat that started meanwhile is refused (`accepted`), never removed. Without it
+  // (older apps), a withdraw whose seat started after it was read ends nothing and is refused the same (`accepted`).
   app.delete("/hosts/:id/team/:seat", auth, async (c) => {
     const withdraw = c.req.query("withdraw") === "1";
     const t = await teamOf(c.req.param("id"), c.var.user.id);
@@ -405,7 +405,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
       return row;
     });
     if (!ended) {
-      const [again] = withdraw ? await db.select().from(teamRoles).where(eq(teamRoles.id, seat.id)) : [];
+      const [again] = await db.select().from(teamRoles).where(eq(teamRoles.id, seat.id));
       return refuse(c, again?.startedAt && !again.endedAt ? "accepted" : "notOpen");
     }
     if (ok.reason === "removed") await holdIfUnanswered(db, t.host.id, at());
@@ -543,7 +543,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
   });
 
   // DELETE /events/:id/team/:seat: withdraw an invite, or take someone off the event, at once. An Admin any seat; the
-  // lead Crew's. ?withdraw=1 only withdraws, as on the host's.
+  // lead Crew's. ?withdraw=1 only withdraws, and a plain withdraw that meets the seat started is `accepted`, as on the host's.
   app.delete("/events/:id/team/:seat", auth, async (c) => {
     const withdraw = c.req.query("withdraw") === "1";
     const t = await eventTeamOf(c.req.param("id"), c.var.user.id);
@@ -559,7 +559,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
       .where(and(eq(teamRoles.id, seat.id), isNull(teamRoles.endedAt), ok.reason === "withdrawn" ? isNull(teamRoles.startedAt) : undefined))
       .returning();
     if (!ended) {
-      const [again] = withdraw ? await db.select().from(teamRoles).where(eq(teamRoles.id, seat.id)) : [];
+      const [again] = await db.select().from(teamRoles).where(eq(teamRoles.id, seat.id));
       return refuse(c, again?.startedAt && !again.endedAt ? "accepted" : "notOpen");
     }
     if (ok.reason === "removed") await notify({ to: { userId: seat.userId! }, kind: "teamRemoved", data: { ...aboutEvent(t), role: seat.role } });

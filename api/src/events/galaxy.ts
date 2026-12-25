@@ -5,7 +5,7 @@ import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, hosts, payments, ticketTypes } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn } from "../http.ts";
-import { isOwn, onHost, ownBooking, requirePage, type StaffEnv } from "../roles/access.ts";
+import { onHost, ownBooking, ownBy, ownHost, requirePage, type StaffEnv } from "../roles/access.ts";
 import { sayStaff } from "../hosts/routes.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
 import { startNoticeJobs } from "../notifications.ts";
@@ -24,8 +24,6 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Event = typeof events.$inferSelect;
 
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
-const ownHost = (c: Context) =>
-  fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
 
 export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
@@ -123,15 +121,16 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
 
   // POST /galaxy/events/:id/cancel: as the host's own cancel, with staff as who cancelled it: the host is charged the
   // same (B50, owner 9 Dec), and its Money says "cancelled by Orbit" (cancelledAs). Never by staff with a paid ticket to
-  // it: the cancel sends theirs back in full, fee included, past any refund window.
+  // it, on this account or another of theirs (ownBy): the cancel sends theirs back in full, fee included, past any
+  // refund window.
   app.post("/galaxy/events/:id/cancel", auth, eventsOnly, async (c) => {
     const b = await parse(c, CancelEvent);
     if (!b) return invalid(c);
     const id = c.req.param("id");
     const [mine] = isUuid(id)
-      ? await db.select({ userId: payments.userId }).from(payments).where(and(eq(payments.eventId, id), eq(payments.userId, c.var.user.id), eq(payments.status, "paid"))).limit(1)
+      ? await db.select({ id: payments.id }).from(payments).where(and(eq(payments.eventId, id), eq(payments.status, "paid"), ownBy(c.var.user, payments.userId))).limit(1)
       : [];
-    if (mine && isOwn(c.var.user, mine.userId)) return ownBooking(c);
+    if (mine) return ownBooking(c);
     let back: string[] = [];
     let job = "";
     const res = await act(c, "events.cancel", b.reason, async (tx, cur) => {

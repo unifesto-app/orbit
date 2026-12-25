@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { galaxy } from "../../../api";
-import type { StaffBooking } from "@orbit/contract";
+import { isRepeat, type StaffBooking } from "@orbit/contract";
 import type { Done } from "../actions";
 
 // Money's risky actions (API: /galaxy/money/*). The API checks Money, the amounts and the reason, writes the audit row
@@ -19,7 +19,7 @@ async function run(method: "POST" | "PUT", url: string, body: unknown): Promise<
     return { error: r.error.message, code: r.error.error };
   }
   refresh();
-  return { ok: Date.now() };
+  return { ok: Date.now(), ...(isRepeat(r.data) && { repeat: true as const }) };
 }
 
 // `key`: the form's (Act's `keyed`), so a repeat press gets the first refund or payout back (API28).

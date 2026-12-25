@@ -29,7 +29,7 @@ import type { Db } from "../db/index.ts";
 import { auditLog, documents, hosts, signatures, staffInvites, users } from "../db/schema.ts";
 import { fail, invalid, ipOf, isUuid, listPage, parse, signedIn, taken, type Tx } from "../http.ts";
 import { tellWaiting } from "../broadcasts.ts";
-import { endInvite, inviteStillOpen, onHost, papersDone, requirePage, type StaffEnv, teamOf } from "../roles/access.ts";
+import { endInvite, inviteStillOpen, onHost, ownHost, papersDone, requirePage, type StaffEnv, teamOf } from "../roles/access.ts";
 import { holds, inviteOpen } from "../roles/rules.ts";
 import { signedPdf } from "./pdf.ts";
 import { askIssue, fill, isCurrent, istDay, notWinAnsi, publishIssue } from "./rules.ts";
@@ -50,8 +50,6 @@ const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here."
 const noPhone = (c: Context) =>
   fail(c, 409, "noPhone", "Signing needs a verified phone number on your account, for the code. Add one in the Orbit app, then try again.");
 const notSetUp = (c: Context) => fail(c, 503, "notSetUp", "Signing isn't set up on this server yet.");
-const ownHost = (c: Context) =>
-  fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
 const phoneOf = (u: User) => (u.phone && u.phoneVerifiedAt ? u.phone : null);
 
 const versionOf = (d: Doc): DocVersion => ({

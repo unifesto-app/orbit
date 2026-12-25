@@ -124,7 +124,8 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
   // POST /hosts/:id/payouts {eventId?, amountPaise, key?}: an Admin asks; askPayout says when it can't. With no event on
   // an event host, one ask spreads over its ready events (B8); the answer lists each event's payout. Orbit pays each by
   // bank transfer and marks it paid with the UTR in Galaxy. A repeat of the key (API26, API28: a lost answer would have
-  // taken the same amount again from the next event) answers the first ask as it is now, 200, with no audit row or notice.
+  // taken the same amount again from the next event) answers the first ask as it is now with `repeat: true`, 200, with no
+  // audit row or notice.
   app.post("/hosts/:id/payouts", cap, auth, async (c) => {
     const b = await parse(c, AskPayout);
     if (!b) return invalid(c);
@@ -149,7 +150,7 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
     const titles = new Map(ids.length ? (await db.select({ id: events.id, title: events.title }).from(events).where(inArray(events.id, ids)).catch(() => [])).map((e) => [e.id, e.title]) : []);
     const titleOf = (o: (typeof done)[number]) => (o.eventId && titles.get(o.eventId)) ?? null;
     const out: PayoutAsked = { id: done[0]!.id, payouts: done.map((o) => hostPayout(o, titleOf(o))) };
-    if ("again" in asked) return c.json(out);
+    if ("again" in asked) return c.json({ ...out, repeat: true });
     // Holders of Money hear once, with the total (HQ PR 17), the asker and anyone on the host aside: Galaxy refuses them
     // its payout actions.
     const skip = async (id: string) => {

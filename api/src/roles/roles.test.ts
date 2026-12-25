@@ -1179,7 +1179,7 @@ const raceWithdraw = async (flag: boolean) => {
   await timed(e, 10 * DAY);
   const ends = [
     ["waiting", "withdrawn", "notWaiting", 204, null],
-    ["started", null, "started", 409, flag ? "accepted" : "notOpen"],
+    ["started", null, "started", 409, "accepted"],
     ...(flag ? [] : [["started", "removed", "started", 204, null]]),
   ].map((x) => JSON.stringify(x));
   for (let i = 0; i < 20; i++) {
@@ -1200,7 +1200,8 @@ test("Withdraw (?withdraw=1) raced with Accept: withdrawn, or started and still 
 test("a plain DELETE raced with Accept never ends a started seat as withdrawn", () => raceWithdraw(false));
 
 // A DELETE that read the invite waiting and meets it started (the seat's row held on a connection of its own; once the
-// DELETE waits on it, it starts): ends nothing, and answers `accepted` with ?withdraw=1, `notOpen` without.
+// DELETE waits on it, it starts): ends nothing, and answers `accepted`, with ?withdraw=1 or without (an older app's
+// Withdraw, API33).
 const meetsStarted = async (onEvent: boolean, flag: boolean) => {
   const a = await join(), b = await join();
   const h = (await as(a)("POST", "/hosts", { name: "Pixel Lounge", kind: "venue", city: "Hyderabad" })).body;
@@ -1226,14 +1227,14 @@ const meetsStarted = async (onEvent: boolean, flag: boolean) => {
   await holder;
   assert.equal(blocked, 1);
   const res = await out;
-  assert.deepEqual([res.status, res.body.error], [409, flag ? "accepted" : "notOpen"]);
+  assert.deepEqual([res.status, res.body.error, res.body.message], [409, "accepted", "They accepted while you were looking. They're on the team now."]);
   const [s] = await t.db.select().from(teamRoles).where(eq(teamRoles.id, inv.body.id));
   assert.deepEqual([!!s!.startedAt, s!.endedAt], [true, null]);
 };
 
 for (const onEvent of [false, true])
   for (const flag of [false, true])
-    test(`a DELETE${flag ? " ?withdraw=1" : ""} on the ${onEvent ? "event" : "host"} that read the invite waiting and meets it started ends nothing: ${flag ? "accepted" : "notOpen"}`, () => meetsStarted(onEvent, flag));
+    test(`a DELETE${flag ? " ?withdraw=1" : ""} on the ${onEvent ? "event" : "host"} that read the invite waiting and meets it started ends nothing: accepted`, () => meetsStarted(onEvent, flag));
 
 test("an invite to a verified email on Orbit answers as one to an address nobody has", async () => {
   const a = await join(), b = await join();

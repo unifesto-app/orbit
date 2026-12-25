@@ -10,7 +10,7 @@ import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, follows, hosts, hostSlugs, payments, payouts, refundRequests, refunds, stationClaims, stations, teamRoles, users, venues } from "../db/schema.ts";
 import { type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
 import { contentImage, drop, linkOf, type Media, newKey, squareImage } from "../media.ts";
-import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, requirePage, seatLive, type StaffEnv, teamOf, tell } from "../roles/access.ts";
+import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, ownHost, requirePage, seatLive, type StaffEnv, teamOf, tell } from "../roles/access.ts";
 import { type Action, isBusy, parentRule, statusRule } from "./rules.ts";
 import { isReview } from "../auth/review.ts";
 import { agreementOf } from "../sign/routes.ts";
@@ -369,8 +369,6 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
   const hostsOnly = requirePage(db, now, "hosts");
   const teamsOnly = requirePage(db, now, "teams");
   const hostById = async (id: string) => (isUuid(id) ? ((await db.select().from(hosts).where(eq(hosts.id, id)))[0] ?? null) : null);
-  const ownHost = (c: Context) =>
-    fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
 
   // GET /galaxy/hosts?q=: by exact slug (any it has had) or by name; with no q, the newest 50.
   app.get("/galaxy/hosts", auth, hostsOnly, async (c) => {

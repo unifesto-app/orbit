@@ -6,7 +6,7 @@ import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, hosts, payments, refundRequests, teamRoles, ticketTypes, users } from "../db/schema.ts";
 import { fail, invalid, isUuid, type Notify, parse, signedIn, type Tx } from "../http.ts";
-import { adminsOf, holdersOf, isOwn, onHost, ownBooking, requirePage, type StaffEnv, teamOf, tell } from "../roles/access.ts";
+import { adminsOf, holdersOf, isOwn, onHost, ownBooking, ownHost, requirePage, type StaffEnv, teamOf, tell } from "../roles/access.ts";
 import { CHANGE_REFUND_FOR, stageOf } from "../events/rules.ts";
 import { mine } from "../saves.ts";
 import { cancelCharge, refundsOf, saleMoney } from "./galaxy.ts";
@@ -43,8 +43,6 @@ export const backOf = (p: typeof payments.$inferSelect, asked: number) => p.amou
 const india = (d: Date) => d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 const off = (c: Context) => fail(c, 503, "paymentsOff", "Refunds aren't working right now. Try again later.");
-const ownHost = (c: Context) =>
-  fail(c, 403, "ownHost", "Staff never act on a host they're on, invited to or left in the last 30 days. Ask another staff member with this access.");
 
 // The holder's view of their ask (Ticket.refundAsk).
 type Ask = typeof refundRequests.$inferSelect;
@@ -332,7 +330,7 @@ export function refundRequestsRoutes({ db, secret, notify, razorpay: rz, now = D
         .innerJoin(bookings, eq(bookings.id, refundRequests.bookingId))
         .where(eq(refundRequests.id, rid));
       if (!h) return nothing(c);
-      if (isOwn(c.var.user, h.userId)) return ownBooking(c);
+      if (await isOwn(db, c.var.user, h.userId)) return ownBooking(c);
       if (await onHost(db, h.hostId, c.var.user, now())) return ownHost(c);
       const actorId = c.var.actor.id;
       const action = `money.refundAsk.${verdict}`;

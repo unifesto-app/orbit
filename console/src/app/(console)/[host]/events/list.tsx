@@ -195,7 +195,7 @@ function EventLine({ host, row, tab, answer, onAnswer }: { host: string; row: Ro
           </Link>
         )}
       </span>
-      {answer && answer.state !== "done" && (
+      {answer && (answer.state !== "done" || answer.repeat) && (
         <p role={answer.state === "failed" ? "alert" : undefined} className={answer.state === "failed" ? styles.warn : styles.note}>
           <Figs text={answer.line} show />
         </p>

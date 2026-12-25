@@ -1,4 +1,5 @@
-// A write's idempotency key (API28), kept by what it's for (`refund:<payment>`, `payout:<event or host>:<paise>`) till
+// A write's idempotency key (API28), kept by what it's for (`refund:<payment>:<left>`, `payout:<event or host>:<paise>:
+// <left>`, `left` being what the page read as left, so a read after one landed unseen makes a new key: API33) till
 // it's spent, so a press after a lost answer gets the first answer back instead of doing it twice: even from the sheet
 // opened again, or the page left and come back to (a module's Map outlives the page while the app runs). Pure for
 // Node's tests (key.test.ts).
@@ -18,6 +19,11 @@ export const keyFor = (target: string) => {
   if (!k) waiting.set(target, (k = uuid()));
   return k;
 };
+
+/** A refund's target: the payment and what the page read as left (not the amount: another after a lost one is keyUsed). */
+export const refundTarget = (paymentId: string, leftPaise: number) => `refund:${paymentId}:${leftPaise}`;
+/** A New payout's target: its event or host, the amount and what the page read as left. */
+export const payoutTarget = (potId: string, amountPaise: number, leftPaise: number) => `payout:${potId}:${amountPaise}:${leftPaise}`;
 
 /** The target's key is spent: its next press makes a new one. */
 export const done = (target: string) => void waiting.delete(target);
