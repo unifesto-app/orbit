@@ -960,7 +960,7 @@ test("freed-slot alerts: only on a full slot, one push when it frees, the public
 
 test("Galaxy lists live holds and alerts and releases a hold, for holders of Hosts only", async () => {
   const w = await world();
-  const { t, as, booker, booker2, stranger, A } = w;
+  const { t, as, admin, booker, booker2, stranger, A } = w;
   try {
     const { s, seven } = await freeVenue(w);
     const body = { stationId: s.id, start: iso(seven), hours: 1, count: 1 };
@@ -975,6 +975,11 @@ test("Galaxy lists live holds and alerts and releases a hold, for holders of Hos
     assert.deepEqual(list.body.holds.map((x: any) => [x.id, x.person, x.venue, x.station]), [[h.id, "Meera Pillai", "Pixel Lounge", "Free PC"]]);
     assert.deepEqual(list.body.alerts.map((x: any) => [x.person, x.state]), [["Kabir Shah", "waiting"]]);
     assert.equal((await as(stranger)("POST", `/galaxy/slot-holds/${h.id}/release`, {})).status, 400);
+    // Never on a host they're on: its Admin with Hosts is refused, and the hold stands.
+    await t.db.insert(staffGrants).values({ userId: admin.me.id, roleId: t.roles.hosts, addedBy: admin.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+    const own = await as(admin)("POST", `/galaxy/slot-holds/${h.id}/release`, R);
+    assert.deepEqual([own.status, own.body.error], [403, "ownHost"]);
+    assert.equal((await t.db.select().from(stationClaims).where(eq(stationClaims.id, h.id)))[0]!.releasedAt, null);
     assert.equal((await as(stranger)("POST", `/galaxy/slot-holds/${h.id}/release`, R)).status, 204);
     assert.equal((await as(stranger)("POST", `/galaxy/slot-holds/${h.id}/release`, R)).status, 404);
     assert.deepEqual((await as(stranger)("GET", "/galaxy/slot-holds")).body.holds, []);

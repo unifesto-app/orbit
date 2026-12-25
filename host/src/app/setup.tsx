@@ -492,7 +492,7 @@ export default function Setup() {
               wide
               label={armed ? 'Withdraw? Tap again' : 'Withdraw invite'}
               disabled={busy || fresh === undefined}
-              onPress={() => (setWhy(undefined), arm.tap('withdraw') && void finish(() => st.endSeat(invite.id), () => setAnswer('withdrawn')))}
+              onPress={() => (setWhy(undefined), arm.tap('withdraw') && void finish(() => st.endSeat(invite.id, true), () => setAnswer('withdrawn')))}
             />
           </>
         )}
