@@ -1,5 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { API_URL } from "./app/api";
 import { appLinkFor } from "./app/site";
+import { domainMove, isOurs, slugOf } from "./domain";
 import { ACCESS, apiFetch, forget, keep, REFRESH, type Tokens } from "./session";
 
 // The Console's (console/src/proxy.ts), for the pages behind sign-in, /account and booking an event
@@ -8,6 +10,14 @@ import { ACCESS, apiFetch, forget, keep, REFRESH, type Tokens } from "./session"
 // set cookies: a page that renewed the refresh token couldn't keep the new one. Every other request skips this, so the
 // site's pages stay prerendered and cached at Cloudflare.
 export async function proxy(req: NextRequest) {
+  // A host's own domain (WEB28): their page, or on to heyorbit.in. Before anything that reads or sets a cookie.
+  const name = req.headers.get("host") ?? "";
+  if (name && !isOurs(name)) {
+    const { pathname, search } = req.nextUrl;
+    const to = domainMove(name, await slugOf(name, API_URL), pathname, search);
+    return to ? new NextResponse(null, { status: 307, headers: { location: to, "cache-control": "no-store" } }) : NextResponse.next();
+  }
+
   // heyorbit.in/app: a phone to the app or its store (site.ts), anything else to the page. Never cached anywhere, as the
   // answer depends on the phone; the page's own response must not be cached by Cloudflare either (it isn't: no HTML is).
   if (req.nextUrl.pathname === "/app") {
@@ -48,6 +58,8 @@ export async function proxy(req: NextRequest) {
 
 export const config = {
   matcher: [
+    // Every address on a host's own domain: any name but Orbit's (domain.ts, OURS)
+    { source: "/:path*", missing: [{ type: "host", value: "(?:www\\.)?heyorbit\\.in|localhost|.*\\.localhost|orbit-web|\\d+\\.\\d+\\.\\d+\\.\\d+" }] },
     "/app",
     "/account",
     "/account/:path*",

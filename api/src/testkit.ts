@@ -14,6 +14,7 @@ import type { Push } from "./push.ts";
 import type { Notice, Notify } from "./http.ts";
 import { memoryFiles } from "./media.ts";
 import { createNotifier, noticeRuns, runDeliveries, runNoticeJobs } from "./notifications.ts";
+import type { Domains } from "./hosts/domains.ts";
 import type { Razorpay } from "./payments/razorpay.ts";
 import type { AskModel } from "./ask.ts";
 
@@ -49,7 +50,7 @@ export async function testDb() {
 // `razorpay`: paying on, with a fake fetch (payments.test.ts); without it the pay routes answer paymentsOff.
 // `ask`: a fake model for Ask Orbit (ask.test.ts); without it POST /ask answers askOff.
 const roles = {} as Record<StaffFeature, string>;
-export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: WaysConfig; media?: false; proof?: ProofConfig; mail?: Mail; razorpay?: Razorpay; ask?: AskModel; review?: ReviewConfig } = {}) {
+export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: WaysConfig; media?: false; proof?: ProofConfig; mail?: Mail; razorpay?: Razorpay; ask?: AskModel; domains?: Domains; review?: ReviewConfig } = {}) {
   const { url, release } = await testDb();
   const conn = connect(url);
   const db = conn.db;
@@ -85,6 +86,7 @@ export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: 
     media: opts.media === false ? undefined : media,
     razorpay: opts.razorpay,
     ask: opts.ask,
+    domains: opts.domains,
   });
 
   const call = async (method: string, path: string, body?: unknown, access?: string) => {

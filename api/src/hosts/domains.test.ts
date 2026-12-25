@@ -1,0 +1,148 @@
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { eq } from "drizzle-orm";
+import { testApp } from "../testkit.ts";
+import { hostDomains, hosts } from "../db/schema.ts";
+import { cloudflareDomains, DOMAIN_TARGET, sweepDomains } from "./domains.ts";
+
+// Hosts' own domains (WEB28), against a fake Cloudflare and a fake DNS.
+let t: Awaited<ReturnType<typeof testApp>>;
+const dns = new Map<string, string[]>();
+const cfNames = new Map<string, { id: string; hostname: string; status: string; ssl: { status: string } }>();
+let calls: string[] = [], down = false, n = 0;
+const fake = (async (url: string | URL, init?: RequestInit) => {
+  const u = new URL(String(url)), id = u.pathname.split("/custom_hostnames/")[1], method = init!.method!;
+  calls.push(`${method} ${id ? "one" : u.search ? "find" : ""}`.trim());
+  assert.equal((init!.headers as Record<string, string>).authorization, "Bearer cf-token");
+  if (down) return Response.json({ success: false, errors: [{ code: 10000 }] }, { status: 500 });
+  const ok = (result: unknown) => Response.json({ success: true, result });
+  if (method === "POST") {
+    const { hostname } = JSON.parse(String(init!.body));
+    if ([...cfNames.values()].some((h) => h.hostname === hostname)) return Response.json({ success: false, errors: [{ code: 1406 }] }, { status: 409 });
+    const h = { id: `cf-${++n}`, hostname, status: "pending", ssl: { status: "pending_validation" } };
+    cfNames.set(h.id, h);
+    return ok(h);
+  }
+  if (!id) return ok([...cfNames.values()].filter((h) => h.hostname === u.searchParams.get("hostname")));
+  const h = cfNames.get(id);
+  if (!h) return Response.json({ success: false, errors: [{ code: 1436 }] }, { status: 404 });
+  if (method === "DELETE") cfNames.delete(id);
+  return ok(h);
+}) as typeof fetch;
+const cf = cloudflareDomains({ zone: "z", token: "cf-token", fetch: fake, txt: async (name) => { const v = dns.get(name); if (!v) throw new Error("ENOTFOUND"); return v.map((x) => [x.slice(0, 9), x.slice(9)]); } });
+before(async () => (t = await testApp({ domains: cf })));
+after(() => t.close());
+
+let k = 0;
+const host = async () => {
+  const p = `7${String(6_000_000 + ++k * 13).padStart(9, "0")}`, device = { name: "x", client: "app" };
+  t.tick(30_000);
+  await t.call("POST", "/auth/code", { to: p });
+  const v = await t.call("POST", "/auth/code/verify", { to: p, code: t.lastCode(`+91${p}`), device });
+  const s = await t.call("POST", "/auth/signup", { signup: v.body.signup, name: "Riya Kapoor", dob: "2000-05-01", device });
+  const h = (await t.call("POST", "/hosts", { name: "Punchline", kind: "comedy-group", city: "Hyderabad" }, s.body.access)).body;
+  await t.db.update(hosts).set({ visibility: "public", status: "live" }).where(eq(hosts.id, h.id));
+  const at = `/hosts/${h.id}/domain`;
+  return {
+    id: h.id as string, slug: h.slug as string,
+    set: (domain: string) => t.call("PUT", at, { domain }, s.body.access),
+    get: async () => (t.tick(16_000), (await t.call("GET", at, undefined, s.body.access)).body),
+    off: () => t.call("DELETE", at, undefined, s.body.access),
+  };
+};
+type H = Awaited<ReturnType<typeof host>>;
+const shows = async (d: string) => { const r = await t.call("GET", `/public/domains/${d}`); return r.status === 200 ? r.body.slug : r.status; };
+const prove = async (h: H) => { const [txt] = (await h.get()).domain.records; dns.set(txt.name, [...(dns.get(txt.name) ?? []), "v=other", txt.value]); };
+const ready = (d: string) => { for (const h of cfNames.values()) if (h.hostname === d) (h.status = "active"), (h.ssl.status = "active"); };
+
+test("a TXT, then the CNAME: Cloudflare hears of it only once proved, and it opens the page only once live", async () => {
+  const h = await host();
+  calls = [];
+  const set = await h.set(" https://WWW.Punch-One.com/ ");
+  assert.equal(set.status, 200);
+  assert.deepEqual(set.body.domain.records[1], { type: "CNAME", name: "www.punch-one.com", value: DOMAIN_TARGET });
+  assert.match(set.body.domain.records[0].value, /^orbit-host=[0-9a-f]{24}$/);
+  await h.get();
+  assert.deepEqual(calls, []);
+  await prove(h);
+  await h.get();
+  assert.deepEqual(calls, ["POST"]);
+  assert.equal((await h.get()).domain.live, false);
+  assert.equal(await shows("www.punch-one.com"), 404);
+  ready("www.punch-one.com");
+  assert.equal((await h.get()).domain.live, true);
+  assert.equal(await shows("WWW.punch-one.com"), h.slug);
+  await t.db.update(hosts).set({ visibility: "private" }).where(eq(hosts.id, h.id));
+  assert.equal(await shows("www.punch-one.com"), 404);
+});
+
+test("pointed here isn't enough: another host can't take a domain, waiting, live or left behind", async () => {
+  const [a, b] = [await host(), await host()], d = "www.punch-two.com";
+  await b.set(d); // asked first, never proved: holds nothing
+  await a.set(d);
+  await prove(a);
+  await a.get();
+  ready(d);
+  assert.equal((await a.get()).domain.live, true);
+  assert.equal((await b.get()).domain.live, false);
+  assert.equal(await shows(d), a.slug);
+  // Taken off, with its DNS still pointing at Orbit and A's TXT still up.
+  assert.equal((await a.off()).status, 204);
+  ready(d);
+  assert.equal((await b.get()).domain.live, false);
+  assert.equal(await shows(d), 404);
+  assert.equal([...cfNames.values()].some((h) => h.hostname === d), false);
+});
+
+test("proved for two hosts, the first keeps it until it's taken off there", async () => {
+  const [a, b] = [await host(), await host()], d = "www.punch-three.com";
+  for (const h of [a, b]) await h.set(d);
+  await prove(a);
+  await a.get();
+  await prove(b);
+  assert.match((await b.get()).domain.problem, /another Orbit host/);
+  assert.equal([...cfNames.values()].filter((h) => h.hostname === d).length, 1);
+  await a.off();
+  await b.get();
+  ready(d);
+  assert.equal((await b.get()).domain.live, true);
+  assert.equal(await shows(d), b.slug);
+});
+
+test("changing it takes the old one down; a lost answer from Cloudflare heals; the sweep moves it on alone", async () => {
+  const h = await host();
+  await h.set("www.punch-four.com");
+  await prove(h);
+  cfNames.set("cf-lost", { id: "cf-lost", hostname: "www.punch-four.com", status: "active", ssl: { status: "active" } }); // made, its answer lost
+  await h.get();
+  await sweepDomains(t.db, cf, "test-secret-that-is-at-least-32-characters", t.now());
+  assert.equal(await shows("www.punch-four.com"), h.slug);
+  assert.equal((await h.set("club.punch-four.com")).body.domain.live, false);
+  assert.equal(await shows("www.punch-four.com"), 404);
+  assert.equal(cfNames.has("cf-lost"), false);
+  assert.equal((await t.db.select().from(hostDomains).where(eq(hostDomains.hostId, h.id))).length, 1);
+});
+
+test("refused: bare, Orbit's own and odd names; Cloudflare down says so and loses nothing; not another's Admin", async () => {
+  const [h, other] = [await host(), await host()];
+  for (const d of ["punch.com", "www.heyorbit.in", "x.y.heyorbit.com", "1.2.3.4", "a..b.com", "-a.b.com", "www.b_c.com", "www.b.com/x", "www.b.com:80", "localhost", ""]) assert.equal((await h.set(d)).status, 400, d);
+  await h.set("www.punch-five.com");
+  await prove(h);
+  await h.get();
+  down = true;
+  t.tick(16_000);
+  assert.equal((await h.off()).status, 502);
+  down = false;
+  assert.equal((await h.get()).domain.name, "www.punch-five.com");
+  assert.equal((await t.call("GET", `/hosts/${h.id}/domain`)).status, 401);
+  assert.notEqual(other.id, h.id);
+});
+
+test("off without its keys: the page is told so, nothing can be set, and no domain opens", async () => {
+  const off = await testApp();
+  try {
+    assert.equal((await off.call("GET", "/public/domains/www.punch-one.com")).status, 404);
+  } finally {
+    await off.close();
+  }
+});

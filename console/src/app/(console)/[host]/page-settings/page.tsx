@@ -1,4 +1,4 @@
-import { type HostClosing, type HostPage, type HostStats, HOST_STATUS_WORDS } from "@orbit/contract";
+import { type HostClosing, type HostDomain, type HostPage, type HostStats, HOST_STATUS_WORDS } from "@orbit/contract";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { me, read } from "../../../../api";
@@ -8,6 +8,7 @@ import { anyAdmin } from "../../../../nav";
 import ui from "../../../ui.module.css";
 import { Figs } from "../figs";
 import home from "../home.module.css";
+import { Domain } from "./domain";
 import { HostForm } from "./form";
 import styles from "./page.module.css";
 import { Pictures } from "./pictures";
@@ -56,19 +57,21 @@ async function Gate({ params }: Pick<PageProps<"/[host]/page-settings">, "params
 // The reads at once; what stands in the way of pausing is the owner's alone to read.
 async function load(host: string, owner: boolean) {
   const h = `/hosts/${encodeURIComponent(host)}`;
-  const [page, stats, closing] = await Promise.all([
+  const [page, stats, closing, domain] = await Promise.all([
     read<HostPage>(h),
     read<HostStats>(`${h}/stats`),
     owner ? read<HostClosing>(`${h}/closing`) : null,
+    read<HostDomain>(`${h}/domain`),
   ]);
   if (!page.ok || !stats.ok || (closing && !closing.ok)) return null;
-  return { h: page.data, stats: stats.data, busy: closing?.ok ? closing.data.busy : false };
+  // An API without domains, or that has them off, or one that didn't answer: the page goes on without the section.
+  return { h: page.data, stats: stats.data, busy: closing?.ok ? closing.data.busy : false, own: domain.ok && domain.data.on ? domain.data : null };
 }
 
 async function Body({ host, owner }: { host: string; owner: boolean }) {
   const got = await load(host, owner);
   if (!got) return <Failed />;
-  const { h, stats, busy } = got;
+  const { h, stats, busy, own } = got;
   const { moves, line } = movesOf(h.status, h.owner, busy);
 
   return (
@@ -85,6 +88,7 @@ async function Body({ host, owner }: { host: string; owner: boolean }) {
             </span>
           </section>
           <Status host={host} name={h.name} word={HOST_STATUS_WORDS[h.status]} reason={h.status === "suspended" ? h.suspendReason : null} verified={h.verified} moves={moves} line={line} />
+          {own && editable(h.status) && <Domain host={host} domain={own.domain} />}
         </aside>
       }
     />
