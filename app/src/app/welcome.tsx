@@ -1,4 +1,4 @@
-// The first open (board A8 First open, 24 Dec 2026, pattern 38 "things in orbit"): Home on a phone, with the four lit
+// The first open (board A8 First open, 24 Dec 2026, pattern 38 "things in orbit"): Search on a phone, with the four lit
 // symbols and two posters on tilted rings round it. Shown once (src/welcome.ts), before anything asks for the location.
 // Get started goes to Home, already under it; Sign in opens the sign-in sheet, which closes back here, or on to Home
 // once signed in. It counts as seen when it's left, however that is.
@@ -55,8 +55,8 @@ export default function Welcome() {
           <View style={[styles.art, { transform: [{ scale }] }]}>
             <View style={styles.glow} />
             <Ring width={330} height={440} tilt={24} items={BACK} />
-            <View style={styles.phone} accessible accessibilityRole="image" accessibilityLabel="Orbit’s Home on a phone">
-              <Image source={require('../../assets/welcome/home.png')} style={styles.home} fadeDuration={0} />
+            <View style={styles.phone} accessible accessibilityRole="image" accessibilityLabel="Orbit’s Search on a phone">
+              <Image source={require('../../assets/welcome/search.png')} style={styles.shot} fadeDuration={0} />
             </View>
             <Ring width={356} height={150} tilt={-18} items={FRONT} />
           </View>
@@ -130,7 +130,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     boxShadow: `0 28px 60px ${alpha(palette.shade, 0.7)}`,
   },
-  home: { width: PHONE.width - 4, height: PHONE.height - 3 }, // 390 x 844, inside the edge, its last point cut
+  shot: { width: PHONE.width - 4, height: PHONE.height - 3 }, // 390 x 844, inside the edge, its last point cut
   foot: { width: '100%', maxWidth: 390, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 16, gap: 8 },
   title: { fontFamily: font.headline, fontSize: 32, lineHeight: 38, letterSpacing: -0.32, color: color.text, textAlign: 'center', marginBottom: 16 },
   start: { minHeight: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
