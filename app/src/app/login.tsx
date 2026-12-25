@@ -3,8 +3,8 @@
 // it, or finishing, lands back there with the tapped thing done. Frosted glass like every modal, an X to close.
 // The steps, as the doc orders them:
 // - One field, Phone number or email, and Continue, which always sends a 6-digit code (WhatsApp or email). Then Continue
-//   with Google and Continue with Apple (Apple on iOS only, as today), then Use a passkey: rows in one card under Other
-//   ways in, as Account's are (owner, 17 Nov 2026; they were pills, Google and Apple side by side).
+//   with Google and Continue with Apple (Apple on iOS only, as today), then Use a passkey: open rows under Other
+//   ways in (owner, 24 Dec 2026; they were pills, Google and Apple side by side).
 // - Not in by phone: add a WhatsApp number and its code (decision 2). A number already on an account signs in to it
 //   and asks to add the way they started with.
 // - A phone code for an account this phone hasn't signed in to shows the masked account first: "Is this you?", with

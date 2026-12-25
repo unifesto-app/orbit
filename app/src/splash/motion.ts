@@ -11,8 +11,8 @@ export const BLOOM_END = 2000;
 export const BLOOM_R = 200;
 export const BLOOM_RATIO = 1.35;
 
-// Still used by the sign-in scene (src/sheet.tsx), the wordmark at Account's foot (src/wordmark.tsx) and the chat's
-// voice orb (src/app/chat.tsx), until each gets its new look.
+// Still used by the wordmark at Account's foot (src/wordmark.tsx) and the chat's voice orb (src/app/chat.tsx), until
+// each gets its new look.
 /** The 3D mark's own units: letters' x extents, all from y -682 to 0. */
 export const MARK = { x: 36, w: 5371, h: 682 };
 export const LETTERS = [

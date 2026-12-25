@@ -1,6 +1,6 @@
 // What the sign-in sheet (src/app/login.tsx) and the confirm-it's-you sheet (src/app/account/verify.tsx) share: the
 // glass frame with its scene, title and X, the WhatsApp number, two-answer questions, and the Continue with Google or
-// Apple pills (confirm-it's-you only now: sign-in's ways in are rows in a card). The 6-digit code is Account's (Code in
+// Apple pills (confirm-it's-you only now: sign-in's ways in are open rows). The 6-digit code is Account's (Code in
 // src/account/kit.tsx).
 import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
