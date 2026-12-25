@@ -49,8 +49,8 @@ test("every page in the footer is one the API counts", () => {
 
 // Signed in, the header said Sign in (owner, 25 Dec 2026): each header draws the link that asks, never the words.
 test("every header's sign-in link knows who is signed in", () => {
-  for (const f of ["header", "menu", "hero"]) {
-    const src = readFileSync(new URL(`./app/(home)/${f}.tsx`, import.meta.url), "utf8");
+  for (const f of ["(home)/header", "(home)/menu", "(home)/hero", "(flow)/corner"]) {
+    const src = readFileSync(new URL(`./app/${f}.tsx`, import.meta.url), "utf8");
     assert.match(src, /<MeLink\b/, f);
     assert.doesNotMatch(src, /href="\/account"/, f);
   }

@@ -134,7 +134,7 @@ export async function keepAccount(): Promise<Outcome> {
 
 // Whether this browser holds a sign-in, for the header's link (me-link.tsx). Only what it says: /account still checks.
 export async function isIn() {
-  return (await cookies()).has(REFRESH);
+  return !!(await cookies()).get(REFRESH)?.value; // not has(): one the proxy just ended reads as empty
 }
 
 // The page then loads the homepage afresh (account/controls.tsx).
