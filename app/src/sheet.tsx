@@ -20,7 +20,7 @@ import { color, font, space } from './theme';
 // Full size on a sheet's first step (`big`), 0.6 after it, so a code or a number still clears the keyboard.
 const LOGO = 210;
 const LOGO_RATIO = 1325.4 / 3981.8;
-function Scene({ big }: { big: boolean }) {
+export function Scene({ big }: { big: boolean }) {
   const s = big ? 1 : 0.6;
   const width = LOGO * s;
   return (

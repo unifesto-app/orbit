@@ -2,7 +2,7 @@ import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { runDeletions } from "./auth/deletion.ts";
 import { codeSender, emailSender, type Mail, sesClient, sesMail, sesRawClient, whatsappSender } from "./auth/senders.ts";
-import { readContact } from "@orbit/contract";
+import { AppVersions, olderVersion, readContact } from "@orbit/contract";
 import { reviewFrom } from "./auth/review.ts";
 import { resetReview, seedReview } from "./auth/review-seed.ts";
 import { appsFrom, type ProofConfig } from "./auth/proof.ts";
@@ -87,6 +87,13 @@ if (review)
     review = null;
   });
 console.log(`[review] ${review ? `on for ${review.accounts.map((a) => a.app).join(", ")}` : "off"}`);
+// The Orbit app's versions (GET /public/app-versions). IOS_MIN_VERSION and ANDROID_MIN_VERSION: older apps must update
+// before they open, so set one only once that version is live in that store. IOS_LATEST_VERSION and
+// ANDROID_LATEST_VERSION: older apps are told once. Like "1.1.0"; unset, nothing shows.
+const versionsOf = (os: "IOS" | "ANDROID") => ({ min: env[`${os}_MIN_VERSION`]?.trim() || null, latest: env[`${os}_LATEST_VERSION`]?.trim() || null });
+const appVersions = AppVersions.parse({ ios: versionsOf("IOS"), android: versionsOf("ANDROID") });
+for (const [os, v] of Object.entries(appVersions))
+  if (v.min && v.latest && olderVersion(v.latest, v.min)) throw new Error(`The oldest ${os} version that works can't be newer than the latest one`);
 const codes = { openTo, dailyCap };
 const mode = (s: unknown) => (s === logCode ? "logs" : s ? "sends" : "off");
 console.log(
@@ -326,6 +333,6 @@ if (rz)
       .finally(() => (polling = false));
   }, 15 * 60_000).unref();
 
-serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, mail, sesTopic, razorpay: rz, ask, domains }).fetch, port }, (info) => {
+serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, mail, sesTopic, razorpay: rz, ask, domains, appVersions }).fetch, port }, (info) => {
   console.log(`orbit-api listening on :${info.port}`);
 });

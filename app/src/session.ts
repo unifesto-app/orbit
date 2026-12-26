@@ -505,7 +505,15 @@ export const tickList = (listId: string, eventId: string, on: boolean, at = Date
     real(eventId) ? () => savesApi(api).tick(listId, eventId, on) : undefined,
   );
 
-// Signed out by the API: a suspension says why and until when (the API keeps the token unspent so it can).
+// The API's word on a suspended or closed account, from a request here or a refused sign-in: why, and until when (the
+// API keeps the token unspent so it can). Its screen (src/gates.tsx) shows until it's closed.
+let suspended: string | null = null;
+export const useSuspended = () => useSyncExternalStore(subscribe, () => suspended);
+export function setSuspended(message: string | null) {
+  suspended = message;
+  emit();
+}
+
 export const api = makeApi({
   base: API_URL,
   fetch,
@@ -515,7 +523,7 @@ export const api = makeApi({
 
   onEnded: (why) => {
     set(null);
-    if (why.error === 'suspended') Alert.alert('Signed out', why.message);
+    if (why.error === 'suspended') setSuspended(why.message);
   },
 });
 
@@ -648,6 +656,14 @@ export async function refreshAccount() {
     await loadFollows();
   }
   await Promise.all([saved, interests]);
+}
+// The new terms, accepted on their screen before Home. Answers the API's message when it said no, or null. Refused as
+// changed again, the account is read again, so the screen asks about the newest.
+export async function acceptTerms(version: number) {
+  const r = await api.authed<Account>('POST', '/me/terms', { version });
+  if (r.ok) setAccount(r.data);
+  else if (r.error.error === 'termsChanged') await refreshAccount();
+  return r.ok ? null : r.error.message;
 }
 export const setAccount = (me: Account) => current?.me.id === me.id && set({ ...current, me });
 // A field or two the API changed (a new number or email), onto the account as it is now.
