@@ -10,6 +10,8 @@
 // without their host line, Orbit's bubble when nothing's coming up, sections 40 apart.
 // It reads GET /public/hosts/:slug, with "Part of [college]" and its clubs, and its events from GET
 // /public/hosts/:slug/events (upcoming, then the latest past), in the same rows.
+// With no signal it's the host as last loaded (src/kept.ts), kept per account, as it says whether you follow it; a slot is
+// booked from the API's own answer (src/app/slot/[venue].tsx).
 // ponytail: real logos and banners wait for uploads, so a host draws as its monogram over its colour's glow.
 import type { PublicHost } from '@orbit/contract';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -25,14 +27,15 @@ import { eventsApi, type Host, toEvent, toHost } from '../../events';
 import { hostsApi, kindLabel, markOf } from '../../hosts';
 import { Icon } from '../../icons';
 import { perHour } from '../../kinds';
-import { useLoad } from '../../load';
+import { useKept } from '../../kept';
 import { timeLabel } from '../../booking';
 import { slotsApi, venueBar } from '../../slots';
 import { Band, PAGE_TOP, PagePoster } from '../../page';
 import { showNote } from '../../note';
 import { offerPush, PushAsk } from '../../push';
-import { BackBar, Block, copyLink, EventRow, Failed, Figures, Glow, type MenuAction, MenuButton, Monogram, NotFound, reportIt, SECTION, shareLink, SheetSays, Tag, TOP, Verified, Waiting } from '../../rows';
+import { BackBar, Block, copyLink, EventRow, Failed, Figures, Glow, type MenuAction, MenuButton, Monogram, NotFound, OfflineNote, reportIt, SECTION, shareLink, SheetSays, Tag, TOP, Verified, Waiting } from '../../rows';
 import { api, followedHere, needsAccount, setHostOff, useHostOff, useMe, useSignedIn } from '../../session';
+import { indiaDay } from '../../status';
 import { useLayout } from '../../useLayout';
 import { around, color, font, radius, rim, space } from '../../theme';
 
@@ -58,6 +61,7 @@ function HostView({
   about,
   book,
   menu,
+  offline,
   children,
 }: {
   id: string;
@@ -73,6 +77,7 @@ function HostView({
   about?: string | null;
   book?: Pick<ComponentProps<typeof BookBar>, 'price' | 'note' | 'onAction'>;
   menu: MenuAction[];
+  offline: Date | null;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
@@ -87,6 +92,7 @@ function HostView({
       <Glass style={[styles.logoRim, phone && banner && styles.seated]} tint={DARK_TINT}>
         <Monogram mark={mark} size={LOGO} />
       </Glass>
+      {offline && <View style={styles.offline}><OfflineNote at={offline} /></View>}
       {/* A verified host's tick sits beside the name; an unverified host keeps its tag below. Kind, area and followers on
           one line. */}
       <View style={styles.nameRow}>
@@ -183,16 +189,16 @@ function LiveHost({ slug }: { slug: string }) {
   const signedIn = useSignedIn();
   const me = useMe();
   const now = Date.now();
-  const page = useLoad(`${slug}|${me.id}`, () => hostsApi(api).publicHost(slug, signedIn));
-  const list = useLoad(`events|${slug}`, () => eventsApi(api).hostEvents(slug));
+  const page = useKept(`host|${slug}|${me.id}`, () => hostsApi(api).publicHost(slug, signedIn));
+  const list = useKept(`events|${slug}`, () => eventsApi(api).hostEvents(slug));
   // Your tap, shown until the next answer replaces the one it was made on.
   const [mine, setMine] = useState<{ of: PublicHost; on: boolean } | null>(null);
   // A place to play (a Venue host) gets the Book a slot bar from today's free slots (X8): the cheapest hour and the
   // next start with room. A venue not set up or not live answers 404: no bar.
   const venueId = page.data?.kind === 'venue' ? page.data.id : null;
-  const slots = useLoad(venueId && `slots|${venueId}`, () => slotsApi(api).publicSlots(venueId!));
-  if (page.loading) return <Waiting />;
+  const slots = useKept(venueId && `slots|${venueId}|${indiaDay(new Date(now).toISOString())}`, () => slotsApi(api).publicSlots(venueId!));
   if (page.status === 404) return <NotFound what="host" />;
+  if (!page.data && !page.error) return <Waiting />;
   if (!page.data) {
     return (
       <View style={styles.screen}>
@@ -204,6 +210,9 @@ function LiveHost({ slug }: { slug: string }) {
 
   const h = page.data;
   const book = slots.data && venueBar(slots.data);
+  // A kept answer's next free start may have gone by: the bar then says only the price.
+  const nextGone = !!book?.next && book.next < now && (slots.loading || !!slots.offline);
+  const upcoming = list.data?.upcoming.filter((c) => Date.parse(c.endsAt) > now) ?? []; // a kept list may have one that's over
   const following = mine?.of === h ? mine.on : !!h.following;
   const follow = () =>
     needsAccount(async () => {
@@ -236,11 +245,12 @@ function LiveHost({ slug }: { slug: string }) {
         book
           ? {
               price: perHour(book.fromPaise),
-              note: book.next !== null ? <Figures text={`Next free ${timeLabel(book.next)}`} /> : 'Nothing free today',
+              note: nextGone ? undefined : book.next !== null ? <Figures text={`Next free ${timeLabel(book.next)}`} /> : 'Nothing free today',
               onAction: () => needsAccount(() => router.push({ pathname: '/slot/[venue]', params: { venue: h.id, name: h.name } })),
             }
           : undefined
       }
+      offline={page.offline ?? list.offline ?? slots.offline}
       menu={[
         { label: 'Share', icon: 'share', onPress: () => shareLink(`${h.name} on Orbit`, `/host/${h.slug}`) },
         { label: 'Copy link', icon: 'link', onPress: () => void copyLink(`/host/${h.slug}`) },
@@ -249,9 +259,9 @@ function LiveHost({ slug }: { slug: string }) {
       <Block title="Coming up">
         {!list.data ? (
           list.loading || !list.error ? <Waiting /> : <Failed message={list.error.message} retry={list.reload} />
-        ) : list.data.upcoming.length > 0 ? (
+        ) : upcoming.length > 0 ? (
           <Rows>
-            {list.data.upcoming.map((c) => (
+            {upcoming.map((c) => (
               <EventRow key={c.id} event={toEvent(c)} host={toHost(c.host)} now={now} found bare kicker={false} />
             ))}
           </Rows>
@@ -300,6 +310,7 @@ const styles = StyleSheet.create({
   head: { alignItems: 'flex-start' },
   logoRim: { padding: rim, borderCurve: 'continuous', borderRadius: around(radius.md, rim) },
   seated: { marginTop: -(LOGO / 2 + rim) },
+  offline: { marginTop: 12 },
   nameRow: { marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 6 },
   // The event title's size.
   name: { flexShrink: 1, fontFamily: font.headline, fontSize: 26, lineHeight: 32, color: color.text },

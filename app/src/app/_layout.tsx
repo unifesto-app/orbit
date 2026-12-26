@@ -5,8 +5,9 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Dimensions, Platform } from 'react-native';
+import { Dimensions, Platform, View } from 'react-native';
 
+import { GateScreen, useGate } from '../gates';
 import { NoteHost } from '../note';
 import { PushHost } from '../push';
 import { refreshAccount } from '../session';
@@ -14,6 +15,7 @@ import { sheet, SheetCard } from '../sheetCard';
 import { scrubBreadcrumb, scrubEvent, scrubSpan, scrubTransaction } from '../scrub';
 import { Splash } from '../splash/Splash';
 import { color } from '../theme';
+import { useNewVersion } from '../versions';
 import { layoutOf } from '../window';
 
 // Sentry (owner, 23 Nov 2026: "add sentry to orbit"): crashes, errors and a fifth of app starts and screens as traces.
@@ -68,6 +70,8 @@ function RootLayout() {
   const ready = loaded || !!error;
   const [splashLeaving, setSplashLeaving] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
+  const gate = useGate();
+  useNewVersion(splashDone && !gate);
   // The account as the API has it now: its name and roles may have changed since this phone last saw them.
   useEffect(() => {
     void refreshAccount();
@@ -79,6 +83,9 @@ function RootLayout() {
       {/* Home mounts underneath as soon as it can draw, so the splash fades away over it; and if the
           splash starts leaving through its cap first, Home mounts then, never a blank screen. */}
       {(ready || splashLeaving) && (
+        // Out of a screen reader's reach on Android while a gate covers it; on iOS the gate is modal. Never collapsed:
+        // coming and going with the gate, it would take every screen off and put it back.
+        <View collapsable={false} style={{ flex: 1 }} importantForAccessibility={gate ? 'no-hide-descendants' : 'auto'}>
         <Stack
           // On a tablet Account's menu stays put beside its pages (src/account/page.tsx), so they fade rather than slide.
           screenOptions={({ route }) => ({
@@ -153,7 +160,11 @@ function RootLayout() {
           {/* Edit profile's city for new events, the same city sheet as the location's. */}
           <Stack.Screen name="account/city" options={MODAL} />
         </Stack>
+        </View>
       )}
+      {/* What stands in front of the app, if anything: an update, a suspension, a deletion or new terms (src/gates.tsx).
+          Once the splash is gone, as on iOS it's drawn over it. Keyed, so one gate's error never shows on the next. */}
+      {splashDone && gate && <GateScreen key={gate.is} gate={gate} />}
       {/* The note (Undo after removing saves, and the like), over every screen (src/note.tsx). */}
       <NoteHost />
       {/* Push: a tapped push opens its screen, so only once the screens are there (src/push.tsx). */}

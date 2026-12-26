@@ -70,6 +70,9 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.WRITE_SETTINGS"
+      ],
       "intentFilters": [
         {
           "action": "VIEW",

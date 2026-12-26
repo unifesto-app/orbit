@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { accountDepth, calendarLink, canRemove, changeStart, columnWidth, deletesOn, foldersAcross, maskEmail, maskPhone, profileChanges, spacedCode, tilesAcross } from './rules.ts';
+import { accountDepth, cabLink, calendarLink, canRemove, changeStart, columnWidth, deletesOn, foldersAcross, maskEmail, maskPhone, profileChanges, spacedCode, tilesAcross } from './rules.ts';
 
 test('masks the phone and email', () => {
   assert.equal(maskPhone('+919876543210'), '+91 98••• ••210');
@@ -20,11 +20,23 @@ test('deletion runs 30 days later, in India time', () => {
   assert.equal(deletesOn(Date.parse('2026-11-16T01:00:00+05:30')), '16 Dec');
 });
 
-test('the calendar link carries the event in UTC, two hours long', () => {
-  const link = calendarLink({ title: 'Open Mic Night', startsAt: '2026-11-20T20:00:00+05:30', place: 'The Green Room, Hyderabad' });
-  assert.match(link, /dates=20261120T143000Z\/20261120T163000Z/);
+test('the calendar link carries the event in UTC, to its end or two hours long', () => {
+  const event = { title: 'Open Mic Night', startsAt: '2026-11-20T20:00:00+05:30', place: 'The Green Room, Hyderabad' };
+  const link = calendarLink({ ...event, endsAt: '2026-11-20T23:15:00+05:30' });
+  assert.match(link, /dates=20261120T143000Z\/20261120T174500Z/);
+  for (const endsAt of [undefined, 'soon', event.startsAt]) assert.match(calendarLink({ ...event, endsAt }), /dates=20261120T143000Z\/20261120T163000Z/);
   assert.match(link, /text=Open%20Mic%20Night/);
   assert.equal(spacedCode('OM7Q2M9X'), 'OM7Q 2M9X');
+});
+
+test('the cab link goes to the venue, by its point only when it has both halves', () => {
+  const to = { name: 'Café & Co', address: '12 Road #3, Hyderabad' };
+  const read = (link: string) => Object.fromEntries(new URL(link).searchParams);
+  const plain = { action: 'setPickup', pickup: 'my_location', 'dropoff[nickname]': 'Café & Co', 'dropoff[formatted_address]': 'Café & Co, 12 Road #3, Hyderabad' };
+  assert.ok(cabLink(to).startsWith('https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff%5Bnickname%5D=Caf%C3%A9%20%26%20Co&'));
+  assert.deepEqual(read(cabLink(to)), plain);
+  assert.deepEqual(read(cabLink({ ...to, lat: 17.4, lng: null })), plain);
+  assert.deepEqual(read(cabLink({ ...to, lat: 17.4, lng: 78.5 })), { ...plain, 'dropoff[latitude]': '17.4', 'dropoff[longitude]': '78.5' });
 });
 
 test('Save sends only what changed, and never an empty name', () => {

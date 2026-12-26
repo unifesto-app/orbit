@@ -19,8 +19,8 @@ import { planHome, type Viewer } from '../../home/layout';
 import { Icon } from '../../icons';
 import { Columns, COLUMN, columnOf } from '../../columns';
 import { useAds, useFeatured, useOffered, usePromoted } from '../../content';
-import { type Event, eventsApi, type Host, hostsOf, toEvent, toPlace, whereOf } from '../../events';
-import { useLoad } from '../../load';
+import { type Event, eventsApi, type Host, hostsOf, toEvent, toPlace, whereKept, whereOf } from '../../events';
+import { useKept } from '../../kept';
 import { useUnread } from '../../inboxStore';
 import { OrbitAdStrip, STRIP } from '../../orbitAd';
 import { OrbitSays } from '../../orbitSays';
@@ -28,7 +28,7 @@ import { refreshPlace, usePlace } from '../../place';
 import { hasRoom } from '../../rooms';
 import { promoteOne } from '../../labels';
 import { QrCode } from '../../qrCode';
-import { EventRow, Failed, Figures, HostRow, isPromoted, loveIt, Monogram, Poster, sayWhy, StatusLine, Waiting } from '../../rows';
+import { EventRow, Failed, Figures, HostRow, isPromoted, loveIt, Monogram, OfflineNote, Poster, sayWhy, StatusLine, Waiting } from '../../rows';
 import { bookAction, eventStatus } from '../../status';
 import { api, needsAccount, setFollowing, setInterests, skipInterests, useLoved, useTickets, useTicketsOnFocus, useViewer } from '../../session';
 import { thanksOf } from '../../tickets';
@@ -84,7 +84,8 @@ export default function Home() {
   // What's coming up from the API, near the place and then the rest (GET /public/discover, src/events.ts); nothing sent
   // with no place, so everything is "elsewhere" and Home says to set a location.
   const where = whereOf(v.place);
-  const page = useLoad(JSON.stringify(where), () => eventsApi(api).discover(where), { keep: true }); // keep: a new place never blanks the page
+  // keep: a new place never blanks the page. With no signal, what was last loaded for this place (src/kept.ts).
+  const page = useKept(JSON.stringify(where), () => eventsApi(api).discover(where), { keep: true, as: `discover|${whereKept(where)}` });
   const now = Date.now();
   // Your tickets (GET /me/tickets): an event you booked that discover doesn't list (link-only, or far away) still
   // joins Home's ticket stack; planHome keeps booked events out of every other section.
@@ -102,7 +103,8 @@ export default function Home() {
   ];
   // The hosts of those events, and the places to play (GET /public/places), each once.
   const apiHosts = hostsOf(listed);
-  const placeList = useLoad(JSON.stringify(where), () => eventsApi(api).places(where), { keep: true });
+  const placeList = useKept(JSON.stringify(where), () => eventsApi(api).places(where), { keep: true, as: `places|${whereKept(where)}` });
+  const offline = page.offline ?? placeList.offline;
   const places = (placeList.data?.places ?? []).map(toPlace);
   const hosts = [...apiHosts.filter((h) => !places.some((p) => p.id === h.id)), ...places];
   const ticketHosts = hostsOf([...extra, ...went]);
@@ -227,8 +229,10 @@ export default function Home() {
         </View>
 
         <View style={[styles.sections, { marginTop: phone && slides.length ? 28 : SECTION, marginLeft: left, marginRight: margin }]}>
-          {/* A failed read for a new place, with the last place's events still up: the failure over them. */}
-          {page.error && page.data && <Failed message={page.error.message} retry={page.reload} />}
+          {/* A failed read for a new place, with the last place's events still up: the failure over them; with no signal, a
+              line saying when this place's were read. */}
+          {page.error && !page.offline && page.data && <Failed message={page.error.message} retry={page.reload} />}
+          {offline && page.data && (page.offline || !page.error) && <OfflineNote at={offline} />}
           {!beside && (paired ? <View style={styles.pair}>{ticketStack}{orbit}</View> : ticketStack)}
           {/* Until the first answer: the header, the featured slides and your tickets above, then an empty ground, or the
               failure with a way to retry. */}

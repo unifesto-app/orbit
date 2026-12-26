@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import postgres from "postgres";
-import type { Contact, StaffFeature } from "@orbit/contract";
+import type { AppVersions, Contact, StaffFeature } from "@orbit/contract";
 import { createApp } from "./app.ts";
 import type { Sender, SendPolicy } from "./auth/codes.ts";
 import type { ProofConfig } from "./auth/proof.ts";
@@ -50,7 +50,7 @@ export async function testDb() {
 // `razorpay`: paying on, with a fake fetch (payments.test.ts); without it the pay routes answer paymentsOff.
 // `ask`: a fake model for Ask Orbit (ask.test.ts); without it POST /ask answers askOff.
 const roles = {} as Record<StaffFeature, string>;
-export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: WaysConfig; media?: false; proof?: ProofConfig; mail?: Mail; razorpay?: Razorpay; ask?: AskModel; domains?: Domains; review?: ReviewConfig } = {}) {
+export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: WaysConfig; media?: false; proof?: ProofConfig; mail?: Mail; razorpay?: Razorpay; ask?: AskModel; domains?: Domains; review?: ReviewConfig; appVersions?: AppVersions } = {}) {
   const { url, release } = await testDb();
   const conn = connect(url);
   const db = conn.db;
@@ -80,6 +80,7 @@ export async function testApp(opts: { send?: Sender; codes?: SendPolicy; ways?: 
     mail,
     codes: opts.codes,
     review: opts.review,
+    appVersions: opts.appVersions,
     ways: opts.ways,
     proof: opts.proof,
     notify,

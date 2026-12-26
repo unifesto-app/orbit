@@ -140,9 +140,29 @@ export const Me = z
     since: z.string(), // ISO time the account was made
     // Set while a deletion waits: the app shows "Keep my account" in front of Home until then.
     deletionDue: z.string().nullable(),
+    // The version of Orbit's terms this account hasn't accepted yet; null once it has. The app asks before Home
+    // (app/src/gates.tsx). Left out by an API from before 26 Dec 2026.
+    termsDue: z.number().int().nullable().optional(),
   })
   .extend(Roles.shape);
 export type Me = z.infer<typeof Me>;
+
+// POST /me/terms: accepts the version that was shown, refused if a newer one is out by then.
+export const AcceptTerms = z.object({ version: z.number().int() });
+
+// GET /public/app-versions: per platform, the oldest version of the Orbit app that still works (older ones must update)
+// and the newest in the store. Null: nothing to say.
+const AppVersion = z.string().regex(/^\d{1,3}\.\d{1,3}\.\d{1,3}$/);
+const StoreVersions = z.object({ min: AppVersion.nullable(), latest: AppVersion.nullable() });
+export const AppVersions = z.object({ ios: StoreVersions, android: StoreVersions });
+export type AppVersions = z.infer<typeof AppVersions>;
+/** Whether version `a` comes before `b` ("1.9.0" before "1.10.0"). Neither is, when one doesn't read as a version. */
+export function olderVersion(a: string, b: string) {
+  if (!AppVersion.safeParse(a).success || !AppVersion.safeParse(b).success) return false;
+  const [x, y] = [a, b].map((v) => v.split(".").map(Number)) as [number[], number[]];
+  const i = x.findIndex((n, k) => n !== y[k]);
+  return i >= 0 && x[i]! < y[i]!;
+}
 
 // PATCH /me. null clears a field; the name can't be cleared. Date of birth, phone and email change elsewhere.
 export const UpdateMe = z
