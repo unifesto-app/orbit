@@ -38,12 +38,27 @@ export const spacedCode = (code: string) => `${code.slice(0, 4)} ${code.slice(4)
 
 // A Google Calendar link for an event: it opens in the browser or the Calendar app, with no permission to ask and no
 // native module (expo-calendar would need a rebuild).
-// ponytail: events carry no end time yet, so the entry runs 2 hours.
-export function calendarLink({ title, startsAt, place }: { title: string; startsAt: string; place: string }) {
+// It runs to the event's end, or 2 hours when there's none after its start.
+export function calendarLink({ title, startsAt, endsAt, place }: { title: string; startsAt: string; endsAt?: string; place: string }) {
   const start = Date.parse(startsAt);
+  const ends = Date.parse(endsAt ?? '');
+  const end = ends > start ? ends : start + 2 * 3_600_000;
   const stamp = (t: number) => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const q = (s: string) => encodeURIComponent(s);
-  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${q(title)}&dates=${stamp(start)}/${stamp(start + 2 * 3_600_000)}&location=${q(place)}`;
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${q(title)}&dates=${stamp(start)}/${stamp(end)}&location=${q(place)}`;
+}
+
+// Uber's link to a ride from where you are to the venue: its app, or its site without it. The venue's point goes along
+// when the event has one, else Uber looks the address up.
+export function cabLink({ name, address, lat, lng }: { name: string; address: string; lat?: number | null; lng?: number | null }) {
+  const to = {
+    action: 'setPickup',
+    pickup: 'my_location',
+    'dropoff[nickname]': name,
+    'dropoff[formatted_address]': [name, address].filter(Boolean).join(', '),
+    ...(typeof lat === 'number' && typeof lng === 'number' && { 'dropoff[latitude]': lat, 'dropoff[longitude]': lng }),
+  };
+  return `https://m.uber.com/ul/?${Object.entries(to).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&')}`;
 }
 
 // What Edit profile's Save sends to PATCH /me: only what changed, the name trimmed. Null when nothing changed or the

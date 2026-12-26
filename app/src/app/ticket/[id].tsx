@@ -4,8 +4,9 @@
 // which opens the event's page; then what the booking is, and what can be done with it. One QR per booking, admitting
 // everyone on it. The QR is drawn on the phone (contract/src/qr.ts), so it shows with no signal.
 // On a tablet the ticket is 480 wide in the middle; in landscape the rest sits beside it.
-// Not here yet: Pass on, for free single tickets (it needs its own form), and a brighter screen at the gate
-// (expo-brightness, a native rebuild). No wallet pass in v1 (Booking decision 8).
+// The screen is at full brightness while the QR shows (src/bright.ts). Book a cab opens Uber, to the venue, until the
+// event ends.
+// Not here yet: Pass on, for free single tickets (it needs its own form). No wallet pass in v1 (Booking decision 8).
 // Signed out (a link or a push opened it), a line and Sign in, and the ticket once signed in. The host's newest
 // announcement for the event is on top (src/inboxStore.ts).
 // It's the API's (GET /me/tickets/:id, P12.1): its QR and code, how many it admits, the event,
@@ -21,7 +22,8 @@ import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'rea
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Page, Pill, SignInNote } from '../../account/kit';
-import { calendarLink, spacedCode } from '../../account/rules';
+import { cabLink, calendarLink, spacedCode } from '../../account/rules';
+import { useBright } from '../../bright';
 import { FactCard } from '../../fact';
 import { dayLabel, timeLabel } from '../../inbox';
 import { useAnnouncement } from '../../inboxStore';
@@ -66,6 +68,7 @@ type Shown = {
   paid?: string; // the amount, or Free; none when the API doesn't say
   ask?: { line: string; answer: string | null }; // the refund asked for, and what whoever answered wrote
   online?: string | null;
+  point: { lat: number | null; lng: number | null } | null; // the venue's, when the event has one
   onCancel?: () => void;
   onRefund?: () => void;
   fullUntil?: string; // its date or place moved: everything back until then
@@ -102,7 +105,7 @@ function Live({ id }: { id: string }) {
     <TicketView
       t={{
         e: toEvent(t.event), host: toHost(t.event.host), now, qr: t.qr, code: t.code, count: t.quantity, tier: t.ticketType.name,
-        status: statusText(t.status), checkIn: checkInLine(t), online: t.onlineLink,
+        status: statusText(t.status), checkIn: checkInLine(t), online: t.onlineLink, point: t.event.place,
         paid: t.paid ? formatPrice(t.paid.amountPaise) : wasPaid(t) ? undefined : 'Free', ask: line ? { line, answer: t.refundAsk!.answer } : undefined,
         onCancel: can.cancel ? cancel : undefined, onRefund: can.full || can.refund ? () => router.push(`/refund/${t.id}`) : undefined,
         fullUntil: can.full ? indiaWhen(t.changeRefund!.until) : undefined,
@@ -182,6 +185,8 @@ function TicketView({ t }: { t: Shown }) {
   const { width, layout } = useLayout();
   const insets = useSafeAreaInsets();
   const holder = useSession()?.me.name;
+  const live = !!t.qr && !!t.code;
+  useBright(live);
   const { e, host, now } = t;
   // The host's newest announcement sits on top (Notifications doc: a host announcement opens "the ticket, with the
   // announcement on top").
@@ -209,8 +214,11 @@ function TicketView({ t }: { t: Shown }) {
       </FactCard>
 
       <View style={[styles.actions, wide && styles.start]}>
-        <Pill label="Add to calendar" size={small} onPress={() => openLink(calendarLink({ title: e.title, startsAt: e.startsAt, place }))} />
+        <Pill label="Add to calendar" size={small} onPress={() => openLink(calendarLink({ title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, place }))} />
         {!!e.venue.address && <Pill label="Directions" size={small} onPress={() => openLink(mapsUrl(place))} />}
+        {!!e.venue.address && live && Date.parse(e.endsAt ?? e.startsAt) > now && (
+          <Pill label="Book a cab" size={small} onPress={() => openLink(cabLink({ ...e.venue, lat: t.point?.lat, lng: t.point?.lng }))} />
+        )}
         <Pill label="Share" size={small} onPress={() => Share.share({ message: `I’m going to ${e.title}, ${e.when}. ${WEB}/event/${e.slug}` })} />
         {t.online && <Pill label="Join online" size={small} onPress={() => openLink(t.online!)} />}
       </View>
