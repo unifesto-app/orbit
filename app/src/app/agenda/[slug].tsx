@@ -12,10 +12,10 @@ import { useEvent } from '../../useEvent';
 
 export default function AgendaSheet() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const { e, screen } = useEvent(slug);
+  const { e, screen, offline } = useEvent(slug);
   if (!e) return screen;
   return (
-    <Sheet title="Agenda" note={`${e.when} IST`} full>
+    <Sheet title="Agenda" note={`${e.when} IST`} offline={offline} full>
       <ScrollView showsVerticalScrollIndicator={false}>
         <FactCard flush>
           {(e.agenda ?? []).map((a) => (
