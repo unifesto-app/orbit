@@ -3,9 +3,9 @@
 // each is left by its own buttons. Your tickets opens the ones to come from any of them, and the gate waits meanwhile.
 // On iOS it's drawn in a window of its own, as the note is (src/note.tsx), so it covers an open sheet too.
 import { CONTACT } from '@orbit/contract';
-import { router, usePathname } from 'expo-router';
+import { type Href, router, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FullWindowOverlay } from 'react-native-screens';
 
@@ -15,16 +15,21 @@ import { day } from './account/rules';
 import { type Gate, gateOf } from './gate';
 import { openLink } from './openLink';
 import { Figures } from './rows';
-import { acceptTerms, keepAccount, setSuspended, signOut, useSession, useSuspended, useTickets } from './session';
+import { acceptTerms, keepAccount, setSuspended, signOut, useAccount, useSuspended, useTickets } from './session';
 import { Scene, styles as sheet } from './sheet';
 import { color, font, space } from './theme';
 import { openStore, useMinVersion, VERSION } from './versions';
 
 export function useGate(): Gate | null {
-  return gateOf({ path: usePathname(), version: VERSION, min: useMinVersion(), suspended: useSuspended(), me: useSession()?.me });
+  return gateOf({ path: usePathname(), version: VERSION, min: useMinVersion(), suspended: useSuspended(), me: useAccount() });
 }
 
 const home = () => router.dismissTo('/');
+// Any open sheet goes first: iOS puts a pushed page under it.
+const open = (page: Href) => {
+  if (router.canDismiss()) router.dismissAll();
+  router.push(page);
+};
 const closeSuspended = () => {
   setSuspended(null);
   home();
@@ -63,6 +68,12 @@ export function GateScreen({ gate }: { gate: Gate }) {
           ? { title: `Your account will be deleted on ${day(gate.due)}`, line: undefined }
           : { title: 'Our terms have changed', line: 'Accept them to keep using Orbit.' };
 
+  // Neither platform reads a screen drawn over the app, or iOS an alert, by itself.
+  useEffect(() => AccessibilityInfo.announceForAccessibility(line ? `${title}. ${line}` : title), [title, line]);
+  useEffect(() => {
+    if (error) AccessibilityInfo.announceForAccessibility(error);
+  }, [error]);
+
   const body = (
     <View style={styles.screen} accessibilityViewIsModal>
       <View style={sheet.glow} />
@@ -73,7 +84,7 @@ export function GateScreen({ gate }: { gate: Gate }) {
         <View style={styles.words}>
           <Text style={sheet.title} accessibilityRole="header"><Figures text={title} /></Text>
           {!!line && <Text style={styles.line}><Figures text={line} /></Text>}
-          {!!error && <Text style={styles.line} accessibilityRole="alert">{error}</Text>}
+          {!!error && <Text style={styles.line}>{error}</Text>}
         </View>
         <View style={styles.buttons}>
           {gate.is === 'update' && <Pill label="Update" size="wide" onPress={openStore} />}
@@ -101,10 +112,10 @@ export function GateScreen({ gate }: { gate: Gate }) {
               <Pill label="Accept" size="wide" disabled={busy} onPress={() => void ask(() => acceptTerms(gate.version))} />
               <Pill label="Read the terms" size="wide" dark onPress={() => openLink('https://heyorbit.in/terms')} />
               <Plain label="Log out" disabled={busy} onPress={logOut} />
-              <Plain label="Delete account" disabled={busy} onPress={() => router.push('/account/delete')} />
+              <Plain label="Delete account" disabled={busy} onPress={() => open('/account/delete')} />
             </>
           )}
-          {tickets && <Plain label="Your tickets" onPress={() => router.push('/account/tickets')} />}
+          {tickets && <Plain label="Your tickets" onPress={() => open('/account/tickets')} />}
         </View>
       </ScrollView>
     </View>

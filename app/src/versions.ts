@@ -4,7 +4,7 @@
 import { AppVersions, olderVersion } from '@orbit/contract';
 import Constants from 'expo-constants';
 import Storage from 'expo-sqlite/kv-store';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { showNote } from './note';
@@ -44,11 +44,6 @@ async function refresh() {
   listeners.forEach((fn) => fn());
   try {
     Storage.setItemSync(KEY, JSON.stringify(read));
-    // A newer one that isn't needed: said once, and it goes by itself.
-    const { min, latest } = read[os];
-    if (!latest || !olderVersion(VERSION, latest) || (min && olderVersion(VERSION, min)) || Storage.getItemSync(TOLD) === latest) return;
-    Storage.setItemSync(TOLD, latest);
-    showNote({ text: 'A new version of Orbit is out', action: { label: 'Update', run: openStore }, ms: 6000 });
   } catch {
     // Not kept this time.
   }
@@ -61,3 +56,18 @@ function subscribe(fn: () => void) {
   return () => void listeners.delete(fn);
 }
 export const useMinVersion = () => useSyncExternalStore(subscribe, () => versions)?.[os].min;
+
+/** A newer version that isn't needed: said once, when `ready` (the splash gone and no gate up), and it goes by itself. */
+export function useNewVersion(ready: boolean) {
+  const latest = useSyncExternalStore(subscribe, () => versions)?.[os].latest;
+  useEffect(() => {
+    if (!ready || !latest || !olderVersion(VERSION, latest)) return;
+    try {
+      if (Storage.getItemSync(TOLD) === latest) return;
+      Storage.setItemSync(TOLD, latest);
+    } catch {
+      return; // can't remember it was said, so not said
+    }
+    showNote({ text: 'A new version of Orbit is out', action: { label: 'Update', run: openStore }, ms: 6000 });
+  }, [ready, latest]);
+}

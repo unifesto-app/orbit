@@ -509,7 +509,7 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
     const b = await parse(c, AcceptTerms);
     if (!b) return invalid(c);
     if (b.version !== TERMS_VERSION) return fail(c, 409, "termsChanged", "The terms changed again. Read the new ones, then accept.");
-    await db.insert(legalAcceptances).values({ userId: c.var.user.id, document: "terms", version: b.version, client: "app", acceptedAt: new Date(now()) }).onConflictDoNothing();
+    await db.insert(legalAcceptances).values({ userId: c.var.user.id, document: "terms", version: b.version, client: (await inApp(c.var.sid)) ? "app" : "web", acceptedAt: new Date(now()) }).onConflictDoNothing();
     return c.json(await me(c.var.user));
   });
 

@@ -130,6 +130,7 @@ function set(next: Session | null) {
     tickets = NO_TICKETS;
     forgetTickets(); // the tickets kept for offline go with the account
     forgetKept(); // and the pages kept for it
+    pending = undefined;
     savesRead = null;
     savesOffline = false;
     changedTickets.clear();
@@ -154,6 +155,8 @@ function subscribe(fn: () => void) {
 }
 
 export const useSession = () => useSyncExternalStore(subscribe, () => current);
+// The account alone, for what needn't redraw at every save or follow.
+export const useAccount = () => useSyncExternalStore(subscribe, () => current?.me);
 export const useSignedIn = () => useSession() !== null;
 
 // Who Home and the pages draw for: once signed in, the account's initial, its follows, interests and upcoming tickets
@@ -381,8 +384,10 @@ export function needsAccount(action?: () => void) {
   router.push('/login');
 }
 
-// Signed in from the sheet: do what was tapped.
+// Signed in from the sheet: do what was tapped. On an account set to be deleted it waits for Keep my account (keepAccount
+// runs it), and goes with a sign-out, so nothing is booked before that's answered.
 export function runPending() {
+  if (current?.me.deletionDue) return;
   const action = pending;
   pending = undefined;
   action?.();
@@ -685,8 +690,11 @@ export async function keepAccount() {
   keeping = true;
   try {
     const r = await api.authed('POST', '/me/deletion/keep');
-    if (r.ok || r.error.error === 'notPending') await refreshAccount();
-    return r.ok || r.error.error === 'notPending' ? null : r.error.message;
+    if (!r.ok && r.error.error !== 'notPending') return r.error.message;
+    patchAccount({ deletionDue: null }); // now, whether or not the account can be read again
+    runPending();
+    void refreshAccount();
+    return null;
   } finally {
     keeping = false;
   }

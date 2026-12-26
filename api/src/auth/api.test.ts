@@ -514,3 +514,13 @@ test("app versions: none set, none asked for", async () => {
   const r = await t.call("GET", "/public/app-versions");
   assert.deepEqual(r.body, { ios: { min: null, latest: null }, android: { min: null, latest: null } });
 });
+
+test("app versions: what the server was given", async () => {
+  const appVersions = { ios: { min: "1.0.0", latest: "1.1.0" }, android: { min: null, latest: "1.1.0" } };
+  const on = await testApp({ appVersions });
+  try {
+    assert.deepEqual((await on.call("GET", "/public/app-versions")).body, appVersions);
+  } finally {
+    await on.close();
+  }
+});
