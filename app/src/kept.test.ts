@@ -43,8 +43,8 @@ test('one too long isn’t kept, nor the older one it replaces', () => {
 test('no distance is written, only whether it’s near', () => {
   const store = phone();
   const kept = keeper(store, '7');
-  kept.put('places', { places: [{ distanceKm: 3.4 }, { distanceKm: 31.2 }, { distanceKm: null }] });
-  assert.deepEqual(kept.get('places')?.data, { places: [{ distanceKm: 25 }, { distanceKm: 26 }, { distanceKm: null }] });
+  kept.put('places', { places: [{ name: 'C', distanceKm: 3.4 }, { name: 'A', distanceKm: 31.2 }, { name: 'B', distanceKm: null }] });
+  assert.deepEqual(kept.get('places')?.data, { places: [{ name: 'A', distanceKm: 26 }, { name: 'B', distanceKm: null }, { name: 'C', distanceKm: 25 }] });
   assert.ok(![...store.m.values()].some((v) => /3\.4|31\.2/.test(v)));
 });
 

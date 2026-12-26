@@ -11,8 +11,10 @@ export const MOST = 40;
 export const LONGEST = 300_000; // characters
 
 // Names only, as src/place.ts: how far each event and venue is would give away where the phone was, so an answer keeps
-// only whether each is within the 25 km that counts as near (src/events.ts toPlace).
-const noDistance = (key: string, v: unknown) => (key === 'distanceKm' && typeof v === 'number' ? (v <= 25 ? 25 : 26) : v);
+// only whether each is within the 25 km that counts as near (src/events.ts toPlace). So would places in the API's
+// nearest-first order, so they're kept by name.
+const byName = (a: { name?: string }, b: { name?: string }) => String(a.name).localeCompare(String(b.name));
+const noDistance = (key: string, v: unknown) => (key === 'places' && Array.isArray(v) ? [...v].sort(byName) : key === 'distanceKm' && typeof v === 'number' ? (v <= 25 ? 25 : 26) : v);
 
 /** `build` is the app's: another build may read an answer's shape differently, so it starts afresh. */
 export function keeper(store: Store, build: string) {

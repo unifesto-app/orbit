@@ -185,9 +185,10 @@ function TicketView({ t }: { t: Shown }) {
   const { width, layout } = useLayout();
   const insets = useSafeAreaInsets();
   const holder = useSession()?.me.name;
-  const live = !!t.qr && !!t.code;
-  useBright(live);
   const { e, host, now } = t;
+  const live = !!t.qr && !!t.code;
+  const ahead = live && Date.parse(e.endsAt ?? e.startsAt) > now; // its event isn't over
+  useBright(ahead);
   // The host's newest announcement sits on top (Notifications doc: a host announcement opens "the ticket, with the
   // announcement on top").
   const news = useAnnouncement(e.id);
@@ -216,7 +217,7 @@ function TicketView({ t }: { t: Shown }) {
       <View style={[styles.actions, wide && styles.start]}>
         <Pill label="Add to calendar" size={small} onPress={() => openLink(calendarLink({ title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, place }))} />
         {!!e.venue.address && <Pill label="Directions" size={small} onPress={() => openLink(mapsUrl(place))} />}
-        {!!e.venue.address && live && Date.parse(e.endsAt ?? e.startsAt) > now && (
+        {!!e.venue.address && ahead && (
           <Pill label="Book a cab" size={small} onPress={() => openLink(cabLink({ ...e.venue, lat: t.point?.lat, lng: t.point?.lng }))} />
         )}
         <Pill label="Share" size={small} onPress={() => Share.share({ message: `I’m going to ${e.title}, ${e.when}. ${WEB}/event/${e.slug}` })} />
