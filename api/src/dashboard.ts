@@ -6,14 +6,14 @@ import type { User } from "./auth/sessions.ts";
 import type { Db } from "./db/index.ts";
 import { activeCounts, activeDays, addDays, bookingDays, checkInCounts, fill30, last30, revenueDays, startOf, ts, weeksOf } from "./analytics.ts";
 import { istDay } from "./activity.ts";
-import { auditLog, documents, eventRequests, payoutAccounts, payouts, pmTasks, refunds, signatures, supportThreads } from "./db/schema.ts";
+import { auditLog, documents, eventRequests, events, follows, hosts, payoutAccounts, payouts, pmTasks, refunds, signatures, supportThreads } from "./db/schema.ts";
 import { REFUNDS_FAILED } from "./payments/galaxy.ts";
 import { openReports } from "./reports.ts";
 import { UNSIGNED } from "./sign/routes.ts";
 import { signedIn } from "./http.ts";
 import { requirePage, type StaffEnv } from "./roles/access.ts";
 import { type Actor, holds, INVITE_DAYS } from "./roles/rules.ts";
-import { realPerson } from "./auth/review.ts";
+import { realHost, realPerson } from "./auth/review.ts";
 
 // Galaxy's Dashboard (owner, 19 Nov 2026: "remove all in dashboard page", "add Analytics, Traction and all"). One read
 // for any staff; each block only if they hold the page that owns it, and only those blocks are worked out.
@@ -62,12 +62,12 @@ export async function dashboardOf(db: Db, actor: Actor, user: User, at: number):
   }
   if (has("hosts")) {
     body.hosts = await one(
-      sql`select count(*)::int as total, (count(*) filter (where verified_at is not null))::int as verified, (count(*) filter (where created_at >= ${week}))::int as week, (select count(*) from follows f join hosts h on h.id = f.host_id where h.status <> 'archived')::int as follows from hosts where status <> 'archived'`,
+      sql`select count(*)::int as total, (count(*) filter (where verified_at is not null))::int as verified, (count(*) filter (where created_at >= ${week}))::int as week, (select count(*) from follows join hosts h on h.id = follows.host_id where h.status <> 'archived' and ${realHost(follows.hostId)})::int as follows from hosts where status <> 'archived' and ${realHost(hosts.id)}`,
     );
   }
   if (has("events")) {
     body.events = await one(
-      sql`select (count(*) filter (where status = 'published' and starts_at >= ${ts(at)}))::int as upcoming, (count(*) filter (where published_at >= ${week}))::int as week, (count(*) filter (where status = 'draft'))::int as drafts, (count(*) filter (where status = 'cancelled'))::int as cancelled from events`,
+      sql`select (count(*) filter (where status = 'published' and starts_at >= ${ts(at)}))::int as upcoming, (count(*) filter (where published_at >= ${week}))::int as week, (count(*) filter (where status = 'draft'))::int as drafts, (count(*) filter (where status = 'cancelled'))::int as cancelled from events where ${realHost(events.hostId)}`,
     );
   }
   if (has("bookings") || has("check-in")) {

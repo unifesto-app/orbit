@@ -7,6 +7,7 @@ import {
 import type { Db } from "./db/index.ts";
 import { auditLog, bookings, events, hosts, users } from "./db/schema.ts";
 import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn, type Tx } from "./http.ts";
+import { realHost } from "./auth/review.ts";
 import { changeable, eventAs, holdersOf, isOwn, onHost, ownBooking, ownHost, requirePage, type StaffEnv } from "./roles/access.ts";
 import { CREW_TOO, doorClosed } from "./roles/rules.ts";
 
@@ -221,7 +222,7 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
   // GET /galaxy/check-in?page=: events whose door is open, or that ended in the last 7 days; latest start first.
   app.get("/galaxy/check-in", auth, hostsOnly, async (c) => {
     const { page, limit, offset } = listPage(c);
-    const where = and(ne(events.status, "draft"), lte(events.startsAt, new Date(now() + DAY)), gte(events.endsAt, new Date(now() - 7 * DAY)));
+    const where = and(ne(events.status, "draft"), lte(events.startsAt, new Date(now() + DAY)), gte(events.endsAt, new Date(now() - 7 * DAY)), realHost(events.hostId));
     const rows = await db.select(eventCols).from(events).innerJoin(hosts, eq(hosts.id, events.hostId)).where(where).orderBy(desc(events.startsAt), events.id).limit(limit).offset(offset);
     const [total] = await db.select({ n: count() }).from(events).where(where);
     const n = await counts(db, rows.map((r) => r.id));

@@ -12,7 +12,7 @@ import { type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn
 import { contentImage, drop, linkOf, type Media, newKey, squareImage } from "../media.ts";
 import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, ownHost, requirePage, seatLive, type StaffEnv, teamOf, tell } from "../roles/access.ts";
 import { type Action, isBusy, parentRule, statusRule } from "./rules.ts";
-import { isReview } from "../auth/review.ts";
+import { isReview, realHost } from "../auth/review.ts";
 import { agreementOf } from "../sign/routes.ts";
 import { OPEN_ASK } from "../payments/refund-requests.ts";
 
@@ -378,7 +378,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
     const rows = await db
       .select()
       .from(hosts)
-      .where(q ? or(bySlug, ilike(hosts.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`)) : undefined)
+      .where(q ? or(bySlug, ilike(hosts.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`)) : realHost(hosts.id))
       .orderBy(q ? hosts.name : desc(hosts.createdAt))
       .limit(q ? 20 : 50);
     return c.json(rows.map((h) => ({ id: h.id, slug: h.slug, name: h.name, city: h.city, status: h.status, verified: !!h.verifiedAt })) satisfies GalaxyHostRow[]);
@@ -415,7 +415,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
   // isn't logged.
   app.get("/galaxy/teams", auth, teamsOnly, async (c) => {
     const { page, limit, offset } = listPage(c);
-    const live = and(isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt), seatLive(now()));
+    const live = and(isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt), seatLive(now()), realHost(teamRoles.hostId));
     const rows = await db
       .select({
         id: teamRoles.id, userId: users.id, name: users.name, role: teamRoles.role, since: teamRoles.startedAt, hostId: hosts.id, host: hosts.name, status: hosts.status,

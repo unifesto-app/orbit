@@ -5,6 +5,7 @@ import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, hosts, payments, ticketTypes } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn } from "../http.ts";
+import { realHost } from "../auth/review.ts";
 import { onHost, ownBooking, ownBy, ownHost, requirePage, type StaffEnv } from "../roles/access.ts";
 import { sayStaff } from "../hosts/routes.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
@@ -39,7 +40,7 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
     if (host && !isUuid(host)) return invalid(c);
     if (q.length === 1) return fail(c, 400, "invalid", "Type at least 2 characters.");
     const found = q && or(ilike(events.title, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`), eq(events.slug, q.toLowerCase()));
-    const where = and(...([status && eq(events.status, status as EventStatus), host && eq(events.hostId, host), found].filter(Boolean) as SQL[]));
+    const where = and(...([status && eq(events.status, status as EventStatus), host && eq(events.hostId, host), found, !host && !q && realHost(events.hostId)].filter(Boolean) as SQL[]));
     const { page, limit, offset } = listPage(c);
     const rows = await db
       .select({
