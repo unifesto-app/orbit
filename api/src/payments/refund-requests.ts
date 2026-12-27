@@ -7,6 +7,7 @@ import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, hosts, payments, refundRequests, teamRoles, ticketTypes, users } from "../db/schema.ts";
 import { fail, invalid, isUuid, type Notify, parse, signedIn, type Tx } from "../http.ts";
 import { adminsOf, holdersOf, isOwn, onHost, ownBooking, ownHost, requirePage, type StaffEnv, teamOf, tell } from "../roles/access.ts";
+import { endClaims, friendsIn } from "../seats.ts";
 import { CHANGE_REFUND_FOR, stageOf } from "../events/rules.ts";
 import { mine } from "../saves.ts";
 import { cancelCharge, refundsOf, saleMoney } from "./galaxy.ts";
@@ -56,7 +57,7 @@ export const ticketAsk = (r: Ask, booking: BookingStatus): TicketRefundAsk => ({
 async function asksWhere(db: Db, where: SQL | undefined, now: number, order = desc(refundRequests.createdAt)): Promise<RefundAsk[]> {
   const rows = await db
     .select({
-      r: refundRequests, p: payments, booking: { status: bookings.status, quantity: bookings.quantity }, eventTitle: events.title, startsAt: events.startsAt,
+      r: refundRequests, p: payments, booking: { status: bookings.status }, eventTitle: events.title, startsAt: events.startsAt,
       hostId: hosts.id, hostName: hosts.name, hostStatus: hosts.status, buyerName: users.name, ticketTypeName: ticketTypes.name,
     })
     .from(refundRequests)
@@ -75,7 +76,7 @@ async function asksWhere(db: Db, where: SQL | undefined, now: number, order = de
     const starts = startsAt!; // asked only of a published event, which has its start
     return {
       id: r.id, bookingId: r.bookingId, eventId: r.eventId, eventTitle: x.eventTitle, startsAt: starts.toISOString(), hostId: x.hostId, hostName: x.hostName,
-      buyerName: x.buyerName, ticketTypeName: x.ticketTypeName, quantity: booking.quantity, paidPaise: p.amountPaise,
+      buyerName: x.buyerName, ticketTypeName: x.ticketTypeName, quantity: p.quantity, paidPaise: p.amountPaise,
       amountPaise: status === "open" ? Math.max(0, backOf(p, back.get(p.id)?.n ?? 0)) : r.amountPaise,
       earningsPaise: saleMoney(p, back.get(p.id)).earnings, buyerFeePaise: p.buyerFeePaise,
       refundedBeforePaise: Math.max(0, (back.get(p.id)?.n ?? 0) - (status === "approved" ? r.amountPaise : 0)), reason: r.reason, status,
@@ -130,7 +131,7 @@ async function answer(
   let refundId: string | null = null;
   let amount = r!.amountPaise;
   if (verdict === "approved") {
-    if (bk!.admitted > 0) return { no: [409, "checkedIn", "They've checked in, so this ticket can't be refunded."] };
+    if (bk!.admitted > 0 || (await friendsIn(tx, bk!.id))) return { no: [409, "checkedIn", "They've checked in, so this ticket can't be refunded."] };
     // Once it's over the host may have been paid for it: decline, and a staff refund from the booking stays for the rare case.
     if (stageOf(e!, now) === "past") return { no: [409, "ended", "The event is over, so this ask can only be declined."] };
     // A confirmed paid ticket's payment is paid: a staff refund of all that's left cancels the booking with it.
@@ -138,6 +139,7 @@ async function answer(
     amount = backOf(p!, await askedBack(tx, p!));
     if (amount <= 0) return { no: [409, "nothingBack", "What was paid for this ticket, less the buyer fee, has already been refunded. Decline it."] };
     await tx.update(bookings).set({ status: "cancelled", cancelledAt: at, link: null }).where(eq(bookings.id, bk!.id));
+    await endClaims(tx, notify, bk!.id, at); // it paid for the seats friends claimed too
     await tx.update(payments).set({ status: "refundPending", updatedAt: at }).where(eq(payments.id, p!.id));
     refundId = await autoRefund(tx, p!, p!.razorpayPaymentId, `Asked for by the buyer; approved by ${who.as === "host" ? "the host" : "Orbit"}`, at, amount, "request");
   }
@@ -194,6 +196,7 @@ export function refundRequestsRoutes({ db, secret, notify, razorpay: rz, now = D
       if (had) return askStatus(had.status, bk.status) === "open" ? { ask: had, bk, fresh: null } : fail(c, 409, "asked", "You've already asked for a refund on this ticket.");
       if (bk.status !== "confirmed") return fail(c, 409, "notNow", "This ticket is already cancelled.");
       if (bk.admitted > 0) return fail(c, 409, "checkedIn", "You've checked in, so this ticket can't be refunded.");
+      if (await friendsIn(tx, bk.id)) return fail(c, 409, "checkedIn", "A friend on this booking has checked in, so it can't be refunded.");
       if (e.status !== "published" || !e.startsAt || e.startsAt.getTime() <= now()) return fail(c, 409, "started", "The event has started, so a refund can't be asked for now.");
       const [p] = await tx.select().from(payments).where(and(eq(payments.bookingId, bk.id), eq(payments.status, "paid")));
       if (!p?.razorpayPaymentId) return fail(c, 409, "notPaid", "This ticket wasn't paid for in Orbit, so there's nothing to refund.");
@@ -241,6 +244,7 @@ export function refundRequestsRoutes({ db, secret, notify, razorpay: rz, now = D
       const t = now();
       if (bk.status !== "confirmed" || e.status !== "published") return fail(c, 409, "notNow", "This ticket is already cancelled.");
       if (bk.admitted > 0) return fail(c, 409, "checkedIn", "You've checked in, so this ticket can't be refunded.");
+      if (await friendsIn(tx, bk.id)) return fail(c, 409, "checkedIn", "A friend on this booking has checked in, so it can't be refunded.");
       if (!e.startsAt || e.startsAt.getTime() <= t) return fail(c, 409, "started", "The event has started, so a refund can't be asked for now.");
       if (!e.movedAt) return fail(c, 409, "noChange", "This event's date and place haven't changed, so this refund isn't open.");
       const until = e.movedAt.getTime() + CHANGE_REFUND_FOR;
@@ -255,6 +259,7 @@ export function refundRequestsRoutes({ db, secret, notify, razorpay: rz, now = D
       const charge = cancelCharge([p], await refundsOf(tx, [p.id]));
       const at = new Date(t);
       await tx.update(bookings).set({ status: "cancelled", cancelledAt: at, link: null }).where(eq(bookings.id, bk.id));
+      await endClaims(tx, notify, bk.id, at); // it paid for the seats friends claimed too
       await tx.update(payments).set({ status: "refundPending", updatedAt: at }).where(eq(payments.id, p.id));
       const refundId = await autoRefund(tx, p, p.razorpayPaymentId, "The date or place changed", at, amount);
       if (charge > 0) await tx.update(events).set({ cancelChargePaise: sql`${events.cancelChargePaise} + ${charge}` }).where(eq(events.id, e.id));

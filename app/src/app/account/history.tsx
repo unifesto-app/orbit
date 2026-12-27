@@ -35,7 +35,7 @@ export default function History() {
               bare
               went={t.status === 'confirmed' && t.admitted > 0 && Date.parse(t.event.endsAt) <= now}
               now={now}
-              tag={statusText(t.status)}
+              tag={statusText(t)}
             />
           ))}
         </View>

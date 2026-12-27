@@ -82,6 +82,11 @@
               "scheme": "https",
               "host": "heyorbit.in",
               "path": "/app"
+            },
+            {
+              "scheme": "https",
+              "host": "heyorbit.in",
+              "pathPrefix": "/claim/"
             }
           ],
           "category": [

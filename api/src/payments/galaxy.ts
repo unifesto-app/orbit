@@ -12,6 +12,7 @@ import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, failedWebhooks, hosts, payments, payoutAccounts, payouts, refunds, stationClaims, stations, ticketTypes, users } from "../db/schema.ts";
 import { fail, invalid, isUuid, KEY_USED, keyed, listPage, PAGE_SIZE, parse, signedIn, taken, type Tx } from "../http.ts";
 import { realHost } from "../auth/review.ts";
+import { endClaims, holdParent, seatBack } from "../seats.ts";
 import { adminsOf, changeable, holdersOf, isOwn, onHost, ownBooking, ownHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
 import { holds } from "../roles/rules.ts";
 import { lockHold } from "../slots/hold.ts";
@@ -503,8 +504,10 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       if (b.amountPaise > left) return fail(c, 400, "tooMuch", `At most ₹${(left / 100).toFixed(2)} can go back on this payment.`, { leftPaise: left });
       if (b.amountPaise === left) {
         await tx.update(payments).set({ status: "refundPending", updatedAt: at() }).where(eq(payments.id, p.id));
-        if (p.bookingId)
+        if (p.bookingId) {
           await tx.update(bookings).set({ status: "cancelled", cancelledAt: at(), link: null }).where(and(eq(bookings.id, p.bookingId), eq(bookings.status, "confirmed")));
+          await endClaims(tx, notify, p.bookingId, at()); // the seats friends claimed off it go with the money
+        }
         if (p.claimId)
           await tx.update(stationClaims).set({ status: "refunded", updatedAt: at() }).where(and(eq(stationClaims.id, p.claimId), eq(stationClaims.status, "paid")));
       }
@@ -832,7 +835,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   // full, fee included, through refundPaid in the same transaction, sent once it commits (the poller sends any that
   // didn't go). Locks: the holder, then the booking, then its payment (refundPaid), as mine() and account deletion take
   // them (a booking's holder never changes, so reading it unlocked first is safe). Razorpay off: a free one still goes.
-  // Never their own booking.
+  // Never their own booking. A friend's claimed seat goes back to the booking it came off, unless it's been used (seats.ts).
   // ponytail: no notice to the holder yet (bookingCancelled has no wording); they hear of the refund when it lands.
   // ponytail: a second payment landing on this booking's order at the same moment (paid twice: settle locks the payment,
   // then nothing else) can deadlock with this, as with a holder's cancel or account deletion; Postgres aborts one with
@@ -847,9 +850,10 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     if (mine && (await onHost(db, mine.hostId, c.var.user, now()))) return ownHost(c);
     const actorId = c.var.actor.id;
     const done = await db.transaction(async (tx) => {
-      const [seen] = await tx.select({ userId: bookings.userId }).from(bookings).where(eq(bookings.id, id));
+      const [seen] = await tx.select({ userId: bookings.userId, parentId: bookings.parentId }).from(bookings).where(eq(bookings.id, id));
       if (!seen) return fail(c, 404, "notFound", "There's nothing here.");
       await tx.select({ id: users.id }).from(users).where(eq(users.id, seen.userId)).for("update");
+      const parent = seen.parentId ? await holdParent(tx, seen.parentId) : null;
       const [bk] = await tx.select().from(bookings).where(eq(bookings.id, id)).for("update");
       if (!bk) return fail(c, 404, "notFound", "There's nothing here.");
       if (bk.status !== "confirmed") return fail(c, 409, "notConfirmed", "This booking is already cancelled.");
@@ -857,8 +861,10 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
         const [paid] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.bookingId, id), eq(payments.status, "paid")));
         if (paid) return fail(c, 503, "paymentsOff", "Razorpay isn't set up on this server, so a paid booking can't be refunded.");
       }
-      await tx.update(bookings).set({ status: "cancelled", cancelledAt: at(), link: null }).where(eq(bookings.id, id));
+      if (parent && !bk.admitted) await seatBack(tx, parent, id, at());
+      else await tx.update(bookings).set({ status: "cancelled", cancelledAt: at(), link: null }).where(eq(bookings.id, id));
       const back = await refundPaid(tx, eq(payments.bookingId, id), b.reason, at());
+      if (back.length) await endClaims(tx, notify, id, at()); // the seats friends claimed off it go with the money
       const [e] = await tx.select({ hostId: events.hostId }).from(events).where(eq(events.id, bk.eventId));
       await tx.insert(auditLog).values({ actorId, action: "bookings.cancel", reason: b.reason, targetUser: bk.userId, targetHost: e!.hostId, data: { bookingId: id, refundIds: back }, at: at() });
       return back;

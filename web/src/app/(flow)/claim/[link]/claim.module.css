@@ -1,0 +1,47 @@
+/* A claim link's page (APP16), in the ticket page's look. Tokens only. One breakpoint, 768. */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 48px clamp(20px, 5vw, 64px) 96px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 40px 32px;
+}
+
+.go.go {
+  min-height: 56px;
+  padding: 0 32px;
+}
+
+.error {
+  margin-top: 16px;
+  font-size: 16px;
+}
+
+.note {
+  font-size: 15px;
+  color: var(--orbit-text-2);
+}
+
+@media (width < 768px) {
+  .body {
+    gap: 32px;
+    padding: 32px 20px 64px;
+  }
+
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+
+  .go.go {
+    width: 100%;
+  }
+}

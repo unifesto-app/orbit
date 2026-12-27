@@ -156,6 +156,8 @@ export async function cancelling(
   if (cur.status !== "published") return { error: "notNow" } as const;
   if (stageOf(cur, at.getTime()) === "past") return { error: "ended" } as const;
   await endAsk(tx, cur.id, "ended", at); // a venue's hold goes with it (B51)
+  // Held a booking before the seats claimed off it, as a refund takes them (seats.ts).
+  await tx.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.eventId, cur.id), eq(bookings.status, "confirmed"))).orderBy(sql`${bookings.parentId} nulls first`, bookings.id).for("update");
   const gone = await tx
     .update(bookings)
     .set({ status: "cancelledByHost", cancelledAt: at, link: null })

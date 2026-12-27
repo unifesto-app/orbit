@@ -2,12 +2,12 @@
 // the short "Tonight, 8:00 PM" line Home's ticket cards show, the plain status a cancelled one shows, and the copy of a
 // ticket kept on the phone so its QR opens with no signal. Pure, so tickets.test.ts runs it on Node; the session
 // (src/session.ts) keeps the list and the cache.
-import { type BookingStatus, type ChangeRefunded, formatPrice, type MyTickets, type Ticket, type TicketRefundAsk } from '@orbit/contract';
+import { type ChangeRefunded, type ClaimOffer, formatPrice, type MyTickets, type Ticket, type TicketRefundAsk } from '@orbit/contract';
 
 import type { makeApi, Result } from './api.ts';
 import { dayLabel, indiaMidnight, timeLabel } from './booking.ts';
 
-type Api = Pick<ReturnType<typeof makeApi>, 'authed'>;
+type Api = Pick<ReturnType<typeof makeApi>, 'authed' | 'call'>;
 export const ticketsApi = (api: Api) => ({
   mine: () => api.authed<MyTickets>('GET', '/me/tickets'),
   one: (id: string) => api.authed<Ticket>('GET', `/me/tickets/${id}`),
@@ -15,6 +15,13 @@ export const ticketsApi = (api: Api) => ({
   book: (eventId: string, ticketTypeId: string, quantity: number) =>
     api.authed<Ticket>('POST', `/events/${eventId}/book`, { ticketTypeId, quantity }),
   cancel: (id: string) => api.authed<Ticket>('POST', `/me/tickets/${id}/cancel`),
+  // Claim links (api/src/claims.ts, APP16): opening and closing this ticket's, taking a friend's seat back; what a link
+  // someone sent gives, and taking it.
+  openLink: (id: string) => api.authed<Ticket>('POST', `/me/tickets/${id}/claim-link`),
+  closeLink: (id: string) => api.authed<Ticket>('DELETE', `/me/tickets/${id}/claim-link`),
+  takeBack: (id: string, seat: string) => api.authed<Ticket>('POST', `/me/tickets/${id}/claims/${seat}/take-back`),
+  offer: (link: string) => api.call<ClaimOffer>('POST', '/public/claim', { link }),
+  claim: (link: string) => api.authed<Ticket>('POST', '/me/claims', { link }),
   // The price back, asked of the host (api/src/payments/refund-requests.ts). Asked again, an open ask answers itself.
   askRefund: (id: string, reason: string) => api.authed<TicketRefundAsk>('POST', `/me/tickets/${id}/refund-request`, { reason }),
   // Everything back, fee included, at once: after the host moved the date or place (EVENT17), while `changeRefund` is set.
@@ -38,8 +45,16 @@ export function ticketLabel(startsAt: string, now: number): string {
   return `${day}, ${time}`;
 }
 
-/** A cancelled booking's plain status (Booking doc: "Cancelled shows as plain status text"); none while it's live. */
-export const statusText = (s: BookingStatus) => (s === 'cancelledByHost' ? 'Cancelled by the host' : s === 'cancelled' ? 'Cancelled' : undefined);
+/** A cancelled booking's plain status (Booking doc: "Cancelled shows as plain status text"); none while it's live. One
+ * passed on says to whom. */
+export const statusText = (t: Pick<Ticket, 'status' | 'passedTo'>) =>
+  t.passedTo ? `Passed on to ${t.passedTo.name ?? 'a friend'}` : t.status === 'cancelledByHost' ? 'Cancelled by the host' : t.status === 'cancelled' ? 'Cancelled' : undefined;
+/** What goes out with a claim link: a seat on a booking for several, or the whole of a ticket for one. */
+export const claimText = (t: Pick<Ticket, 'quantity' | 'claimLink' | 'event'>, when: string) =>
+  `${t.quantity > 1 ? 'I have a seat for you at' : 'You can have my ticket for'} ${t.event.title}, ${when}. Claim it: https://heyorbit.in/claim/${t.claimLink}`;
+/** A refund's word on the friends whose seats came off this booking, which end with it; none with no claimed seats. */
+export const friendsLose = (t: Pick<Ticket, 'claims'>) =>
+  !t.claims?.length ? undefined : t.claims.length === 1 ? `${t.claims[0]!.name ?? 'A friend'} loses their seat too.` : `The ${t.claims.length} friends you shared seats with lose theirs too.`;
 
 /** Home's and the event page's tickets: the live ones still to come, with the card's line. */
 export const upcomingOf = (m: MyTickets | null, now: number) =>

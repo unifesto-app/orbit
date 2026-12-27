@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { MyTickets, Ticket } from '@orbit/contract';
 
-import { afterFullRefund, askLine, beenTo, cacheKey, checkInLine, givenBack, keptUpcoming, latest, letInAt, packTicket, refundSum, statusText, thanksOf, ticketCan, ticketLabel, unpackTicket, upcomingOf, wentOn, whoDecides } from './tickets.ts';
+import { afterFullRefund, askLine, claimText, friendsLose, beenTo, cacheKey, checkInLine, givenBack, keptUpcoming, latest, letInAt, packTicket, refundSum, statusText, thanksOf, ticketCan, ticketLabel, unpackTicket, upcomingOf, wentOn, whoDecides } from './tickets.ts';
 
 const NOW = Date.parse('2026-11-24T09:00:00+05:30'); // a Tuesday morning in India
 
@@ -21,10 +21,21 @@ test('ticketLabel: on now, today or tonight, tomorrow, the weekday, then the dat
   assert.equal(ticketLabel('2026-11-24T18:29:00Z', NOW), 'Tonight, 11:59 PM');
 });
 
+test('a claim link says what it gives; a refund says who else loses a seat', () => {
+  const t = { claimLink: 'abc', event: { title: 'Open Mic' } as Ticket['event'] };
+  assert.equal(claimText({ ...t, quantity: 3 }, 'Fri, 8 PM'), 'I have a seat for you at Open Mic, Fri, 8 PM. Claim it: https://heyorbit.in/claim/abc');
+  assert.match(claimText({ ...t, quantity: 1 }, 'Fri, 8 PM'), /^You can have my ticket for Open Mic/);
+  const k = (name: string | null) => ({ id: 'x', name, admitted: 0 });
+  assert.equal(friendsLose({}), undefined); // an API from before claims
+  assert.equal(friendsLose({ claims: [k('Bina Rao')] }), 'Bina Rao loses their seat too.');
+  assert.equal(friendsLose({ claims: [k('Bina Rao'), k(null)] }), 'The 2 friends you shared seats with lose theirs too.');
+});
+
 test('statusText: plain words for a cancelled booking, nothing for a live one', () => {
-  assert.equal(statusText('confirmed'), undefined);
-  assert.equal(statusText('cancelled'), 'Cancelled');
-  assert.equal(statusText('cancelledByHost'), 'Cancelled by the host');
+  assert.equal(statusText({ status: 'confirmed' }), undefined);
+  assert.equal(statusText({ status: 'cancelled' }), 'Cancelled');
+  assert.equal(statusText({ status: 'cancelledByHost' }), 'Cancelled by the host');
+  assert.equal(statusText({ status: 'cancelled', passedTo: { name: 'Bina Rao' } }), 'Passed on to Bina Rao');
 });
 
 const ticket = (id: string, eventId: string, startsAt: string, status: Ticket['status'] = 'confirmed') =>

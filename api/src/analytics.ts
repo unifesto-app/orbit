@@ -226,17 +226,19 @@ export function analyticsRoutes({ db, secret, now = Date.now }: Deps) {
 
     // Bookings: every one made in the last 30 days, whatever became of it. A booking's payment is found through its event
     // (payments are indexed on event_id). Free: a confirmed booking without money that landed.
+    // A seat a friend claimed off a booking, or a ticket since passed on, isn't one more booking (APP16); its seat is counted.
+    const own = sql`parent_id is null and passed_to is null`;
     const [bk] = await many<{ total: number; confirmed: number; cancelled: number; tickets: number; paid: number; p50: number | null; p90: number | null }>(
       db,
-      sql`select count(*)::int as total, (count(*) filter (where status = 'confirmed'))::int as confirmed, (count(*) filter (where status <> 'confirmed'))::int as cancelled, coalesce(sum(quantity) filter (where status = 'confirmed'), 0)::int as tickets, (count(*) filter (where status = 'confirmed' and exists (select 1 from payments p where p.event_id = b.event_id and p.booking_id = b.id and p.status in ${LANDED})))::int as paid, (percentile_disc(0.5) within group (order by quantity) filter (where status = 'confirmed'))::int as p50, (percentile_disc(0.9) within group (order by quantity) filter (where status = 'confirmed'))::int as p90 from bookings b where ${realBooking} and created_at >= ${startOf(from30)}`,
+      sql`select (count(*) filter (where ${own}))::int as total, (count(*) filter (where status = 'confirmed' and ${own}))::int as confirmed, (count(*) filter (where status <> 'confirmed' and ${own}))::int as cancelled, coalesce(sum(quantity) filter (where status = 'confirmed'), 0)::int as tickets, (count(*) filter (where status = 'confirmed' and exists (select 1 from payments p where p.event_id = b.event_id and p.booking_id = b.id and p.status in ${LANDED})))::int as paid, (percentile_disc(0.5) within group (order by quantity) filter (where status = 'confirmed' and ${own}))::int as p50, (percentile_disc(0.9) within group (order by quantity) filter (where status = 'confirmed' and ${own}))::int as p90 from bookings b where ${realBooking} and created_at >= ${startOf(from30)}`,
     );
     const bkDays = await many<{ day: string; count: number }>(
       db,
-      sql`select to_char(created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day, count(*)::int as count from bookings b where ${realBooking} and created_at >= ${startOf(from30)} group by 1`,
+      sql`select to_char(created_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day, count(*)::int as count from bookings b where ${own} and ${realBooking} and created_at >= ${startOf(from30)} group by 1`,
     );
     const src = await many<{ source: "orbit" | "host" | "other"; count: number }>(
       db,
-      sql`select source, count(*)::int as count from bookings b where status = 'confirmed' and ${realBooking} and created_at >= ${startOf(from30)} group by source`,
+      sql`select source, count(*)::int as count from bookings b where status = 'confirmed' and ${own} and ${realBooking} and created_at >= ${startOf(from30)} group by source`,
     );
     const SOURCE = { orbit: "Orbit app", host: "Host", other: "Other" } as const;
     const bookings = {
