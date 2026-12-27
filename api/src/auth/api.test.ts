@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { sign } from "hono/jwt";
 import { testApp } from "../testkit.ts";
 import * as schema from "../db/schema.ts";
+import { TERMS_VERSION } from "./routes.ts";
 import { sha256 } from "./tokens.ts";
 
 let t: Awaited<ReturnType<typeof testApp>>;
@@ -489,4 +490,37 @@ test("a long email is refused, and an oversized body on any /auth route before i
   // The largest proof SendCode allows still fits under the cap.
   const proof = { kind: "ios", challenge: "c".repeat(100), keyId: "k".repeat(100), attestation: "a".repeat(20_000), assertion: "a".repeat(2_000) };
   assert.equal((await t.call("POST", "/auth/code", { to: email(), proof })).status, 200);
+});
+
+test("new terms: GET /me says which version is due, and only that one can be accepted, once", async () => {
+  const a = await join();
+  const mine = () => t.db.select().from(legalAcceptances).where(eq(legalAcceptances.userId, a.me.id));
+  assert.equal(a.me.termsDue, null);
+  // As if a newer version came out: the account has only an older acceptance.
+  await t.db.update(legalAcceptances).set({ version: TERMS_VERSION - 1 }).where(eq(legalAcceptances.userId, a.me.id));
+  assert.equal((await t.call("GET", "/me", undefined, a.access)).body.termsDue, TERMS_VERSION);
+  assert.equal((await t.call("POST", "/me/terms", { version: TERMS_VERSION })).status, 401);
+  assert.equal((await t.call("POST", "/me/terms", {}, a.access)).status, 400);
+  const other = await t.call("POST", "/me/terms", { version: TERMS_VERSION + 1 }, a.access);
+  assert.deepEqual([other.status, other.body.error], [409, "termsChanged"]);
+  for (let i = 0; i < 2; i++) {
+    const r = await t.call("POST", "/me/terms", { version: TERMS_VERSION }, a.access);
+    assert.deepEqual([r.status, r.body.termsDue], [200, null]);
+  }
+  assert.deepEqual((await mine()).map((l) => l.version).sort(), [TERMS_VERSION - 1, TERMS_VERSION]); // the old record stays
+});
+
+test("app versions: none set, none asked for", async () => {
+  const r = await t.call("GET", "/public/app-versions");
+  assert.deepEqual(r.body, { ios: { min: null, latest: null }, android: { min: null, latest: null } });
+});
+
+test("app versions: what the server was given", async () => {
+  const appVersions = { ios: { min: "1.0.0", latest: "1.1.0" }, android: { min: null, latest: "1.1.0" } };
+  const on = await testApp({ appVersions });
+  try {
+    assert.deepEqual((await on.call("GET", "/public/app-versions")).body, appVersions);
+  } finally {
+    await on.close();
+  }
 });

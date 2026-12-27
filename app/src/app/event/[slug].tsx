@@ -36,6 +36,7 @@ import {
   sayWhy,
   MenuButton,
   Monogram,
+  OfflineNote,
   reportIt,
   SaveButton,
   SECTION,
@@ -69,7 +70,7 @@ export default function EventPage() {
   useEffect(() => {
     if (moved) router.replace(`/event/${moved}`);
   }, [moved]);
-  if (found.e) return <EventView e={found.e} host={found.host} now={found.now} />;
+  if (found.e) return <EventView e={found.e} host={found.host} now={found.now} offline={found.offline} />;
   return (
     <View style={styles.screen}>
       {found.loading ? <EventLoading /> : found.screen}
@@ -151,7 +152,7 @@ function EventLoading() {
 }
 
 // A free event registers (P10.1), a paid one books through checkout (X3). Interested is the API's (orbit-pm X13).
-function EventView({ e, host, now }: { e: Event; host: Host; now: number }) {
+function EventView({ e, host, now, offline }: { e: Event; host: Host; now: number; offline: Date | null }) {
   const { insets, layout, width, margin, side, poster, rest, top, across } = useShape(!e.wide);
   const phone = layout === 'phone';
   const [bar, setBar] = useState(insets.bottom + 108); // room under the page for the ticket bar, a guess until measured
@@ -187,6 +188,7 @@ function EventView({ e, host, now }: { e: Event; host: Host; now: number }) {
   // words with the seats left (no grey tags; labels like Promoted stay on Home and Search).
   const head = (
     <View style={styles.head}>
+      {offline && <View style={styles.offline}><OfflineNote at={offline} /></View>}
       <Pressable
         onPress={openHost}
         accessibilityRole="button"
@@ -498,6 +500,7 @@ const styles = StyleSheet.create({
   scrolls: { gap: 32 },
 
   head: { alignItems: 'flex-start' },
+  offline: { marginBottom: space.small },
   hostLine: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: space.small },
   hostName: { flexShrink: 1, fontFamily: font.medium, fontSize: 14, color: color.text },
   hostNameWide: { fontSize: 15 },

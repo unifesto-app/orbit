@@ -29,7 +29,7 @@ const getDirections = (place: string) =>
 export default function VenueSheet() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const [copied, setCopied] = useState(false);
-  const { e, screen } = useEvent(slug);
+  const { e, screen, offline } = useEvent(slug);
   if (!e) return screen;
   const place = `${e.venue.name}, ${e.venue.address}`;
 
@@ -47,7 +47,7 @@ export default function VenueSheet() {
   };
 
   return (
-    <Sheet title="Where">
+    <Sheet title="Where" offline={offline}>
       <View style={styles.place}>
         <View style={styles.grow}>
           <Text style={styles.name}>{e.venue.name}</Text>

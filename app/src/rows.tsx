@@ -3,8 +3,9 @@
 import { formatPrice } from '@orbit/contract';
 import { alpha } from '@orbit/tokens';
 import { router } from 'expo-router';
-import { type ComponentProps, type ComponentRef, type ReactNode, useRef, useState } from 'react';
+import { type ComponentProps, type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   type Animated,
   Modal,
   Platform,
@@ -28,6 +29,7 @@ import { type Event, eventsApi, type Host, toHost } from './events';
 import { showNote } from './note';
 import { api, followsNow, lovedNow, needsAccount, setFollowing, setLoved, tapSave, useFollowing, useLoved, useSaved, useViewer } from './session';
 import { usePromoted } from './content';
+import { offlineLine } from './keptRules';
 import { eventLabel, figureRuns, titleAndLine } from './labels';
 import { OrbitSays } from './orbitSays';
 import { useLayout } from './useLayout';
@@ -640,7 +642,8 @@ export function GlassFill() {
 // `flex: 1`, on every sheet's outer view: a tablet's card (src/sheetCard.tsx) is as tall as what's in it, and `flex: 1`
 // counts for nothing there.
 export const FILL = { flexGrow: 1, flexShrink: 1 } as const;
-export function Sheet({ title, note, full = false, children }: { title: string; note?: ReactNode; full?: boolean; children: ReactNode }) {
+// `offline`: when what it shows was last loaded, with no signal.
+export function Sheet({ title, note, offline, full = false, children }: { title: string; note?: ReactNode; offline?: Date | null; full?: boolean; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const top = full && Platform.OS !== 'ios' ? insets.top + space.small : space.big;
   return (
@@ -655,6 +658,7 @@ export function Sheet({ title, note, full = false, children }: { title: string; 
         </View>
         <CloseButton />
       </View>
+      {offline && <OfflineNote at={offline} />}
       {children}
     </View>
   );
@@ -714,6 +718,15 @@ function Missing({ title, line, action, onPress }: { title: string; line?: strin
 export function Failed({ message, retry }: { message: string; retry: () => void }) {
   const [title, line] = titleAndLine(message);
   return <Missing title={title} line={line} action="Try again" onPress={retry} />;
+}
+
+// Over a page as it was last loaded, with no signal (Mobile app flow, decision 6; src/kept.ts): one line, said once to a
+// screen reader.
+export function OfflineNote({ at }: { at: Date }) {
+  const line = offlineLine(at);
+  const [first] = useState(line);
+  useEffect(() => AccessibilityInfo.announceForAccessibility(first), [first]);
+  return <Text style={styles.offline}><Figures text={line} /></Text>;
 }
 
 // The empty ground while a page's first answer is on its way, usually well under a second.
@@ -821,6 +834,7 @@ const styles = StyleSheet.create({
   mutedText: { color: color.secondary },
   meta: { fontFamily: font.text, fontSize: 13, color: color.secondary },
   small: { fontFamily: font.text, fontSize: 12, color: color.secondary },
+  offline: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   rowCircle: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   // Circles (owner, 15 Nov 2026: "circle for love and user profile"), the two exceptions to the one corner.
   rowGlass: { width: 36, height: 36, borderCurve: 'continuous', borderRadius: 18, alignItems: 'center', justifyContent: 'center' },

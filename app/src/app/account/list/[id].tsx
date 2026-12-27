@@ -10,14 +10,15 @@ import { PastFold, SavedRows } from '../../../account/saved';
 import { split } from '../../../account/saves';
 import { drawn } from '../../../account/savesApi';
 import { DARK_TINT } from '../../../glass';
-import { Failed, MenuButton, NotFound, Waiting } from '../../../rows';
-import { deleteList, reloadSaves, useSavesOnFocus, useSavesStatus, useSession } from '../../../session';
+import { Failed, MenuButton, NotFound, OfflineNote, Waiting } from '../../../rows';
+import { deleteList, reloadSaves, useSavesOffline, useSavesOnFocus, useSavesStatus, useSession } from '../../../session';
 import { space } from '../../../theme';
 
 export default function ListScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const session = useSession();
   const status = useSavesStatus();
+  const offline = useSavesOffline();
   useSavesOnFocus();
   const [deleted, setDeleted] = useState<string | null>(null); // the name, while the page slides away after Delete
   const list = session?.lists.find((l) => l.id === id);
@@ -71,6 +72,7 @@ export default function ListScreen() {
           />
         )
       }>
+      {offline && <View style={{ marginHorizontal: 20 }}><OfflineNote at={offline} /></View>}
       {upcoming.length + past.length === 0 && <Note>{list ? 'Nothing in this list yet.' : 'Nothing saved yet.'}</Note>}
       <View style={{ marginTop: space.big }}>
         <SavedRows events={upcoming} />

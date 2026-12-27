@@ -4,10 +4,12 @@ import { bodyLimit } from "hono/body-limit";
 import {
   ADULT,
   AboutYou,
+  AcceptTerms,
   AddEmail,
   adultOn,
   AppleSignIn,
   ageOn,
+  type AppVersions,
   Confirm,
   type Contact,
   type Device,
@@ -62,8 +64,12 @@ import { notAllowed, objectionable } from "../words.ts";
 // `razorpay`: paying (payments/routes.ts); without it the pay routes answer 503 paymentsOff.
 // `domains`: hosts' own domains (hosts/domains.ts); without it they're off.
 // `ask`: Ask Orbit's model (ask.ts); without it POST /ask answers 503 askOff.
-export type Deps = { db: Db; store: Store; send: Sender; notify: Notify; secret: string; now?: () => number; codes?: SendPolicy; ways?: WaysConfig; media?: Media; proof?: ProofConfig; mail?: Mail; sesTopic?: string; razorpay?: Razorpay; ask?: AskModel; domains?: Domains; review?: ReviewConfig | null };
+export type Deps = { db: Db; store: Store; send: Sender; notify: Notify; secret: string; now?: () => number; codes?: SendPolicy; ways?: WaysConfig; media?: Media; proof?: ProofConfig; mail?: Mail; sesTopic?: string; razorpay?: Razorpay; ask?: AskModel; domains?: Domains; review?: ReviewConfig | null; appVersions?: AppVersions };
 
+const NO_VERSIONS: AppVersions = { ios: { min: null, latest: null }, android: { min: null, latest: null } };
+
+// Raising this asks everyone to accept again: signed in on the app, on a screen before Home (GET /me's termsDue); else at
+// their next sign-in.
 // ponytail: the terms version is a constant until Galaxy's Legal documents keeps them in the database. The migration
 // must leave every copied Unifesto acceptance below it, so each migrated person accepts Orbit's terms at About you.
 export const TERMS_VERSION = 1;
@@ -76,7 +82,7 @@ const AUTH_BODY_MAX = 32 * 1024;
 const TOO_LONG = "That took too long. Start signing in again.";
 const PHONE_TAKEN = "That number signs in to another Orbit account. Use a different number.";
 
-export function authRoutes({ db, store, send, notify, secret, now = Date.now, codes = OPEN, ways: waysConfig = defaultWays, media, proof, review }: Deps) {
+export function authRoutes({ db, store, send, notify, secret, now = Date.now, codes = OPEN, ways: waysConfig = defaultWays, media, proof, review, appVersions = NO_VERSIONS }: Deps) {
   const app = new Hono<Env>();
   // First, so it runs before every /auth route below.
   app.use("/auth/*", bodyLimit({ maxSize: AUTH_BODY_MAX, onError: (c) => fail(c, 413, "tooLarge", "That's too much at once.") }));
@@ -88,7 +94,7 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
     if (r === "tooMany") return fail(c, 429, "tooMany", "Too many tries from this phone today. Try again tomorrow, or sign in another way.");
     return r && fail(c, 403, "unproven", "We couldn't check this came from Orbit. Update the app, or reload the page, and try again.");
   };
-  const me = async (u: User): Promise<Me> => ({ ...profile(u), ...(await rolesOf(db, u, now())) });
+  const me = async (u: User): Promise<Me> => ({ ...profile(u), termsDue: (await termsAccepted(u.id)) ? null : TERMS_VERSION, ...(await rolesOf(db, u, now())) });
   const userById = async (id: string) => (await db.select().from(users).where(and(eq(users.id, id), isNull(users.deletedAt))))[0] ?? null;
   // A code just proved this account's phone or email. A host-added or migrated row may not have it marked yet.
   const markProven = async (user: User, proof: Contact) => {
@@ -489,7 +495,23 @@ export function authRoutes({ db, store, send, notify, secret, now = Date.now, co
     return c.body(null, 204);
   });
 
+  // GET /public/app-versions: which Orbit app versions still work, from the server's settings (server.ts), for the
+  // app's Update screen. ponytail: settings until HQ has an App settings page (orbit-pm HQ24).
+  app.get("/public/app-versions", (c) => {
+    c.header("cache-control", "public, max-age=60");
+    return c.json(appVersions);
+  });
+
   app.get("/me", auth, async (c) => c.json(await me(c.var.user)));
+
+  // POST /me/terms: the new terms, accepted on the app's screen before Home. Only the version it showed.
+  app.post("/me/terms", auth, async (c) => {
+    const b = await parse(c, AcceptTerms);
+    if (!b) return invalid(c);
+    if (b.version !== TERMS_VERSION) return fail(c, 409, "termsChanged", "The terms changed again. Read the new ones, then accept.");
+    await db.insert(legalAcceptances).values({ userId: c.var.user.id, document: "terms", version: b.version, client: (await inApp(c.var.sid)) ? "app" : "web", acceptedAt: new Date(now()) }).onConflictDoNothing();
+    return c.json(await me(c.var.user));
+  });
 
   app.patch("/me", auth, async (c) => {
     const b = await parse(c, UpdateMe);

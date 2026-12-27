@@ -173,6 +173,9 @@ export function whereOf(p: Place | null): Where {
   return { ...(inIndia && { lat: p.lat, lng: p.lng }), ...(city && { city }) };
 }
 
+/** Where, as an answer is kept on the phone under it: the city's name, never the position (src/place.ts). */
+export const whereKept = (w: Where) => w.city ?? (w.lat === undefined ? '' : 'here');
+
 export type Filters = { q: string; when?: WhenChip; free: boolean; category?: CategorySlug };
 const query = (o: Record<string, string | number | boolean | undefined>) => {
   const s = new URLSearchParams();

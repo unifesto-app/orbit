@@ -14,8 +14,8 @@ import { MAX_LISTS, MAX_SAVED, TOO_MANY, byTouched, split } from '../../account/
 import { drawn } from '../../account/savesApi';
 import { showNote } from '../../note';
 import { Columns, columnOf } from '../../columns';
-import { Failed, Section, SECTION, Waiting } from '../../rows';
-import { canOpen, reloadSaves, useSavesOnFocus, useSavesStatus, useSession } from '../../session';
+import { Failed, OfflineNote, Section, SECTION, Waiting } from '../../rows';
+import { canOpen, reloadSaves, useSavesOffline, useSavesOnFocus, useSavesStatus, useSession } from '../../session';
 import { figures, space } from '../../theme';
 
 const FIRST = 5; // All saved shows the next five upcoming, then See all
@@ -24,6 +24,7 @@ const count = new Intl.NumberFormat('en-IN');
 export default function Saved() {
   const session = useSession();
   const status = useSavesStatus();
+  const offline = useSavesOffline();
   useSavesOnFocus();
   const { width } = useWindowDimensions();
   if (!session) {
@@ -60,6 +61,7 @@ export default function Saved() {
 
   return (
     <AccountPage at="/account/saved" title="Saved">
+      {offline && <View style={styles.offline}><OfflineNote at={offline} /></View>}
       {counted >= MAX_SAVED && (
         <Note>
           <Text style={styles.num}>{count.format(counted)}</Text> of <Text style={styles.num}>{count.format(MAX_SAVED)}</Text>
@@ -95,6 +97,7 @@ export default function Saved() {
 
 const styles = StyleSheet.create({
   folders: { marginHorizontal: 20 },
+  offline: { marginHorizontal: 20 },
   newList: { alignItems: 'center' },
   under: { marginTop: 16 },
   num: { ...figures }, // the counts inside the line

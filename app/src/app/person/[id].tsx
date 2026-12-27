@@ -14,9 +14,9 @@ import { Columns } from '../../columns';
 import { DARK_TINT, Glass } from '../../glass';
 import { type Event, eventsApi, type Host, toEvent, toHost } from '../../events';
 import { markOf } from '../../hosts';
-import { useLoad } from '../../load';
+import { useKept } from '../../kept';
 import { openLink } from '../../openLink';
-import { Block, CloseButton, EventRow, Failed, FILL, GlassFill, Monogram, NotFound, SECTION, Waiting } from '../../rows';
+import { Block, CloseButton, EventRow, Failed, FILL, GlassFill, Monogram, NotFound, OfflineNote, SECTION, Waiting } from '../../rows';
 import { api, real } from '../../session';
 import { around, color, font, rim, space } from '../../theme';
 
@@ -31,7 +31,7 @@ export default function PersonSheet() {
 }
 
 function LivePerson({ id }: { id: string }) {
-  const page = useLoad(`person|${id}`, () => eventsApi(api).person(id));
+  const page = useKept(`person|${id}`, () => eventsApi(api).person(id));
   if (page.status === 404) return <NotFound what="person" />;
   if (!page.data) return page.error ? <Failed message={page.error.message} retry={page.reload} /> : <Waiting />;
   const at = Date.now();
@@ -39,10 +39,10 @@ function LivePerson({ id }: { id: string }) {
     const event = toEvent(a.event);
     return { event, host: toHost(a.event.host), role: a.role, past: Date.parse(a.event.endsAt) <= at };
   });
-  return <PersonView p={page.data} mark={markOf(page.data)} shows={shows} now={at} />;
+  return <PersonView p={page.data} mark={markOf(page.data)} shows={shows} now={at} offline={page.offline} />;
 }
 
-function PersonView({ p, mark, shows, now }: { p: Face; mark: ReturnType<typeof markOf>; shows: Shown[]; now: number }) {
+function PersonView({ p, mark, shows, now, offline }: { p: Face; mark: ReturnType<typeof markOf>; shows: Shown[]; now: number; offline: Date | null }) {
   const insets = useSafeAreaInsets();
   return (
     // A sheet on iOS, so a small gap at its top; full screen on Android, so clear of the status bar (as the location
@@ -54,6 +54,7 @@ function PersonView({ p, mark, shows, now }: { p: Face; mark: ReturnType<typeof 
       </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + space.big }}>
         <View style={styles.top}>
+          {offline && <View style={styles.offline}><OfflineNote at={offline} /></View>}
           <Glass style={styles.photoRim} tint={DARK_TINT}>
             <Monogram mark={mark} size={PHOTO} round />
           </Glass>
@@ -110,6 +111,7 @@ const styles = StyleSheet.create({
   shows: { marginTop: SECTION, marginHorizontal: 20 },
   // Left, like the host page's head. Under the X, not beside it: the scroll would clip a photo pulled up into its row.
   top: { marginHorizontal: 20, alignItems: 'flex-start' },
+  offline: { marginBottom: 12 },
   // A circle in a thin frosted rim (owner, 17 Nov 2026: "instead of squared profile use rounded one", then people's
   // photos too; it was a rounded square from 15 Nov's "use squares for 1:1 instead of circles"). Host logos stay square.
   photoRim: { padding: rim, borderCurve: 'continuous', borderRadius: around(PHOTO / 2, rim) },

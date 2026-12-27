@@ -12,10 +12,10 @@ import { color, font, space, stoneAt } from '../../theme';
 
 export default function FaqSheet() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const { e, host, screen } = useEvent(slug);
+  const { e, host, screen, offline } = useEvent(slug);
   if (!e) return screen;
   return (
-    <Sheet title="FAQ" note={`${e.title} · answered by ${host.name}`} full>
+    <Sheet title="FAQ" note={`${e.title} · answered by ${host.name}`} offline={offline} full>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
         {(e.faq ?? []).map((f) => (
           <View key={f.q} style={styles.pair}>

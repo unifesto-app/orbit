@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import type { EventCard, TierCard } from '@orbit/contract';
 
 import { isKnown } from './account/seen.ts';
-import { eventsApi, hostsOf, toEvent, toHost, toPlace, whereOf } from './events.ts';
+import { eventsApi, hostsOf, toEvent, toHost, toPlace, whereKept, whereOf } from './events.ts';
 import { search } from './search.ts';
 import { bookAction, eventStatus } from './status.ts';
 
@@ -170,6 +170,8 @@ test('hosts of events once each', () => {
 
 test('where the viewer is: a position inside India, else the city; a picked city is its name', () => {
   assert.deepEqual(whereOf(null), {});
+  assert.equal(whereKept({ lat: 17.44, lng: 78.35, city: 'Hyderabad' }), 'Hyderabad'); // never the position
+  assert.equal(whereKept({ lat: 17.44, lng: 78.35 }), 'here');
   assert.deepEqual(whereOf({ area: 'Gachibowli', city: 'Hyderabad', nearAreas: [], lat: 17.44, lng: 78.35 }), { lat: 17.44, lng: 78.35, city: 'Hyderabad' });
   assert.deepEqual(whereOf({ area: 'Pune', city: 'Maharashtra', state: 'Maharashtra', nearAreas: [], source: 'pick' }), { city: 'Pune' });
   assert.deepEqual(whereOf({ area: 'Pune', city: 'Maharashtra', state: 'Maharashtra', nearAreas: [], source: 'gps', lat: 18.5, lng: 73.8 }), { lat: 18.5, lng: 73.8, city: 'Pune' }); // GPS with no district

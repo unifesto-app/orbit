@@ -12,14 +12,14 @@ import { color, font, space } from '../../theme';
 
 export default function TermsSheet() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const { e, host, screen } = useEvent(slug);
+  const { e, host, screen, offline } = useEvent(slug);
   if (!e) return screen;
   const sets = [
     ...(e.terms?.length ? [{ label: `From ${host.name}`, lines: e.terms }] : []),
     { label: 'On every Orbit event', lines: defaultTerms },
   ];
   return (
-    <Sheet title="Terms & Conditions" note={e.title} full>
+    <Sheet title="Terms & Conditions" note={e.title} offline={offline} full>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
         {sets.map((set) => (
           <FactCard key={set.label} flush>

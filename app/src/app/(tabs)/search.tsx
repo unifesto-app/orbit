@@ -27,16 +27,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Columns } from '../../columns';
 import { DARK_TINT, Glass } from '../../glass';
 import { useAds, useContent, usePromoted } from '../../content';
-import { type Event, eventsApi, type Host, hostsOf, toEvent, toHost, toPlace, whereOf } from '../../events';
-import { useLoad } from '../../load';
+import { type Event, eventsApi, type Host, hostsOf, toEvent, toHost, toPlace, whereKept, whereOf } from '../../events';
+import { useKept } from '../../kept';
 import { usePlace } from '../../place';
 import { OrbitAdStrip, STRIP } from '../../orbitAd';
 import { askOrbit, OrbitSays } from '../../orbitSays';
 import { ExploreRow } from '../../categories';
 import { figureRuns, isNewHost, promoteOne } from '../../labels';
-import { EventRow, Failed, HostRow, isPromoted, labelOf, SEARCH_BOX, SearchBox, Waiting } from '../../rows';
+import { EventRow, Failed, HostRow, isPromoted, labelOf, OfflineNote, SEARCH_BOX, SearchBox, Waiting } from '../../rows';
 import { countLine, firstUnseen, MAX_QUERY, search, WHEN, type When } from '../../search';
 import { api } from '../../session';
+import { indiaDay } from '../../status';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
 import { color, figures, font, space, stoneAt } from '../../theme';
 import { useLayout } from '../../useLayout';
@@ -76,15 +77,23 @@ export default function Search() {
   const now = Date.now();
   // Browsing reads the same call as Home; anything typed or picked reads /public/search, the last results staying up
   // while the next load (src/events.ts).
-  const discover = useLoad(browsing ? JSON.stringify(where) : null, () => eventsApi(api).discover(where), { keep: true });
-  const searched = useLoad(browsing ? null : JSON.stringify([filters, where]), () => eventsApi(api).search(filters, where), { keep: true });
-  const cards = browsing
-    ? [...(discover.data?.near ?? []), ...(discover.data?.elsewhere ?? [])].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
-    : (searched.data?.events ?? []);
+  // With no signal, what was last loaded for the same place and search (src/kept.ts); Tonight and the like only from the
+  // same day.
+  const near = whereKept(where);
+  const discover = useKept(browsing ? JSON.stringify(where) : null, () => eventsApi(api).discover(where), { keep: true, as: `discover|${near}` });
+  const searched = useKept(browsing ? null : JSON.stringify([filters, where]), () => eventsApi(api).search(filters, where), {
+    keep: true,
+    as: `search|${JSON.stringify([{ ...filters, q: q0 }, when && indiaDay(new Date(now).toISOString()), near])}`,
+  });
+  const cards = (
+    browsing
+      ? [...(discover.data?.near ?? []), ...(discover.data?.elsewhere ?? [])].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
+      : (searched.data?.events ?? [])
+  ).filter((c) => Date.parse(c.endsAt) > now); // a kept answer may have one that's over
   const events = cards.map((c) => toEvent(c));
   // Places to play (GET /public/places) sit under their tile: turfs and courts in Sports, gaming cafés in Gaming; `search`
   // finds them by what's typed.
-  const placeList = useLoad(JSON.stringify(where), () => eventsApi(api).places(where), { keep: true });
+  const placeList = useKept(JSON.stringify(where), () => eventsApi(api).places(where), { keep: true, as: `places|${near}` });
   const findable = (placeList.data?.places ?? []).map(toPlace);
   const apiHosts = hostsOf(cards);
   const hostOf = (id: string) => apiHosts.find((h) => h.id === id)!; // never missing: every event here is one of `cards`, each with its host
@@ -98,7 +107,7 @@ export default function Search() {
   const answer = browsing ? discover : searched;
   const nothing = !!answer.data && !answer.loading && found.events.length === 0 && found.hosts.length === 0;
   // The first answer still on its way, or failed with nothing to show: one line in place of the events.
-  const failed = answer.error && <View style={[styles.bleed, styles.failed]}><Failed message={answer.error.message} retry={answer.reload} /></View>;
+  const failed = answer.error && !answer.offline && <View style={[styles.bleed, styles.failed]}><Failed message={answer.error.message} retry={answer.reload} /></View>;
   const pending = !answer.data && (answer.loading || !failed ? <Waiting /> : failed);
   // While browsing, sections between Explore and Coming up (owner, 19 Nov 2026: "add more sections in search screen"):
   // up to three events each (two in portrait, a full line of its columns), none repeated in a later section; places to
@@ -189,8 +198,10 @@ export default function Search() {
           paddingRight: margin,
         }}
       >
-        {/* A failed read with last results still up: the failure over them, with a way to retry. */}
+        {/* A failed read with last results still up: the failure over them, with a way to retry; with no
+            signal, a line saying when this search's were read. */}
         {answer.data && failed}
+        {answer.offline && <View style={styles.offline}><OfflineNote at={answer.offline} /></View>}
         {browsing ? (
           <View>
             {/* Orbit offers the chat first, its own four questions as your answers (the Orbit speaks take, 19 Nov). */}
@@ -476,6 +487,7 @@ const styles = StyleSheet.create({
 
   bleed: { marginHorizontal: -20 }, // round a shared part that keeps the phone's 20 margins itself
   failed: { marginTop: space.big },
+  offline: { marginTop: space.big },
   strip: { marginHorizontal: 0, alignSelf: 'center' },
   more: { marginTop: 20, alignItems: 'center' },
   // Sacramento is thin and small for its size, so it runs larger.

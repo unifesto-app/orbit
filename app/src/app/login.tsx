@@ -22,8 +22,9 @@
 // - Google, Apple and Use a passkey get their proof on the phone (src/ways.ts) and go through the same steps: a linked
 //   one signs in; a new one adds a WhatsApp number, then About you with its name.
 // - Signed in, a few questions may follow before the sheet closes, each answered once: add the email or Google or Apple
-//   they started with (a number already on Orbit), Keep my account (set to be deleted), and, for a new phone-only
-//   account, a passkey, so it outlives the SIM (User doc).
+//   they started with (a number already on Orbit), and, for a new phone-only account, a passkey, so it outlives the SIM
+//   (User doc). An account set to be deleted is asked about once the sheet has closed, and a suspended one closes the
+//   sheet to its own screen (src/gates.tsx).
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -31,12 +32,12 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { AuthStep, Me } from '@orbit/contract';
 
 import { Code, Field, Group, Pill, Row } from '../account/kit';
-import { day, type Way } from '../account/rules';
+import type { Way } from '../account/rules';
 import { BROKEN, type Result } from '../api';
 import { openLink } from '../openLink';
 import { requestCode } from '../proof';
 import { Figures, Monogram } from '../rows';
-import { api, keepAccount, runPending, setAccount, signIn, thisDevice } from '../session';
+import { api, runPending, setAccount, setSuspended, signIn, thisDevice } from '../session';
 import { Choice, Frame, GoogleMark, Phone, styles as sheet } from '../sheet';
 import { ADULT, ageOn, type Contact, readContact, readDob, sentTo, toOf, typeDob, welcomeOf } from '../signin';
 import { around, color, figures, font, radius } from '../theme';
@@ -51,12 +52,11 @@ type Step =
   | { at: 'whose'; ticket: string; name: string; since: number }
   | { at: 'link'; token: string }
   | { at: 'way'; token: string; provider: 'google' | 'apple' }
-  | { at: 'keep'; due: string }
   | { at: 'passkey' }
   | { at: 'about'; signup: string };
 
 // The questions after signing in: the session is made by then, so closing the sheet keeps it.
-const AFTER: readonly Step['at'][] = ['link', 'way', 'keep', 'passkey'];
+const AFTER: readonly Step['at'][] = ['link', 'way', 'passkey'];
 const NAMES = { google: 'Google', apple: 'Apple' } as const;
 
 export default function Login() {
@@ -83,6 +83,14 @@ export default function Login() {
     working.current = false;
     setBusy(false);
     if (!r.ok) {
+      // Suspended or closed: its own screen, once this sheet is out of the way. What was tapped isn't done. A session that
+      // ended mid-question has said so itself (session.ts, onEnded).
+      if (r.error.error === 'suspended') {
+        setSuspended(r.error.message);
+        done.current = true;
+        if (open.current) router.back();
+        return false;
+      }
       // A step that took too long (its token or ticket ran out) can't be finished: start again, with the API's word why.
       // Not from the questions after signing in: they're signed in by then, and Not now still closes.
       if (r.error.error === 'expired' && !AFTER.includes(step.at)) go({ at: 'start' });
@@ -134,7 +142,6 @@ export default function Login() {
       later.current = [
         ...(s.addEmail ? [{ at: 'link' as const, token: s.addEmail.token }] : []),
         ...(s.addWay ? [{ at: 'way' as const, token: s.addWay.token, provider: s.addWay.provider }] : []),
-        ...(s.me.deletionDue ? [{ at: 'keep' as const, due: s.me.deletionDue }] : []),
         ...(phoneOnly ? [{ at: 'passkey' as const }] : []),
       ];
       return advance();
@@ -206,16 +213,6 @@ export default function Login() {
     );
   // The same for the Google or Apple they started with.
   const addWay = (token: string) => void run(() => api.authed('POST', '/me/ways', { token }), advance);
-  const keep = async () => {
-    if (working.current) return;
-    working.current = true;
-    setBusy(true);
-    const problem = await keepAccount();
-    working.current = false;
-    setBusy(false);
-    if (problem) setError(problem);
-    else advance();
-  };
   // Add a passkey right after sign-up: fresh by the code just used, so no confirm first.
   const offerPasskey = async () => {
     if (working.current) return;
@@ -237,7 +234,6 @@ export default function Login() {
     // After signing in: the title says you're in, and Orbit asks (`ask`, then its line).
     link: { title: welcome, ask: 'Add this email to your account?', note: 'Your number is already on Orbit.' },
     way: { title: welcome, ask: `Add ${step.at === 'way' ? NAMES[step.provider] : ''} to your account?`, note: 'Your number is already on Orbit.' },
-    keep: { title: welcome, ask: 'Keep your account?', note: step.at === 'keep' ? `It’s set to be deleted on ${day(step.due)}.` : undefined },
     passkey: { title: welcome, ask: 'Add a passkey?', note: 'Next time, sign in with Face ID or your fingerprint.' },
     about: { title: 'About you' },
   }[step.at];
@@ -279,7 +275,6 @@ export default function Login() {
       {/* Both answers sign in: the number proved the account. */}
       {step.at === 'link' && <Choice yes="Add email" no="Not now" ask={head.ask} say={say} busy={busy} onYes={() => addEmail(step.token)} onNo={advance} />}
       {step.at === 'way' && <Choice yes={`Add ${NAMES[step.provider]}`} no="Not now" ask={head.ask} say={say} busy={busy} onYes={() => addWay(step.token)} onNo={advance} />}
-      {step.at === 'keep' && <Choice yes="Keep my account" no="Not now" ask={head.ask} say={say} busy={busy} onYes={() => void keep()} onNo={advance} />}
       {step.at === 'passkey' && <Choice yes="Add a passkey" no="Not now" ask={head.ask} say={say} busy={busy} onYes={() => void offerPasskey()} onNo={advance} />}
       {step.at === 'about' && <About name={name} busy={busy} onName={setName} onDone={(dob) => void create(step.signup, dob)} />}
     </Frame>

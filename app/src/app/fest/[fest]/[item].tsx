@@ -23,7 +23,7 @@ export default function FestItem() {
   if (!it) return <NotFound what="part of a fest" />;
   const act = it.act && toHost(it.act);
   return (
-    <Sheet title={it.title} note={`${it.kind} · ${e.title}`} full>
+    <Sheet title={it.title} note={`${it.kind} · ${e.title}`} offline={found.offline} full>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
         <Text style={styles.about}>{it.about}</Text>
         <FactCard flush>

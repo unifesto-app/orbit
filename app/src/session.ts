@@ -25,6 +25,7 @@ import { type Change, confirmed, fresh, fromServer, queued, refused, savesApi, s
 import { isKnown, remember } from './account/seen';
 import { API_URL, makeApi, OFFLINE, type Result } from './api';
 import { hostsApi } from './hosts';
+import { forgetKept } from './kept';
 import type { Viewer } from './home/layout';
 import { hideNote, showNote } from './note';
 import { noticesApi } from './notices';
@@ -33,6 +34,8 @@ import { CACHE_PREFIX, cacheKey, keptUpcoming, letInAt, packTicket, ticketsApi, 
 let saveEpoch = 0; // bumped by every save change made here, and by sign-in and sign-out: an older read can't undo it
 // Whether the saves have been read this launch: Account › Saved draws a wait, not "Nothing saved yet", until they have.
 let savesStatus: 'loading' | 'ready' | 'failed' = 'loading';
+let savesRead: Date | null = null; // when they last were
+let savesOffline = false; // the last read got no answer
 let reading: Promise<void> | null = null; // the saves read under way, if any
 let queue: Promise<unknown> = Promise.resolve(); // every saves call, one after another, in the order they were tapped
 let model = fresh({ saved: [], lists: [] }); // what the server confirmed, and the changes still waiting (savesApi.ts)
@@ -126,6 +129,10 @@ function set(next: Session | null) {
     model = fresh({ saved: [], lists: [] });
     tickets = NO_TICKETS;
     forgetTickets(); // the tickets kept for offline go with the account
+    forgetKept(); // and the pages kept for it
+    pending = undefined;
+    savesRead = null;
+    savesOffline = false;
     changedTickets.clear();
     interests.reset();
     loves.reset();
@@ -148,6 +155,8 @@ function subscribe(fn: () => void) {
 }
 
 export const useSession = () => useSyncExternalStore(subscribe, () => current);
+// The account alone, for what needn't redraw at every save or follow.
+export const useAccount = () => useSyncExternalStore(subscribe, () => current?.me);
 export const useSignedIn = () => useSession() !== null;
 
 // Who Home and the pages draw for: once signed in, the account's initial, its follows, interests and upcoming tickets
@@ -375,8 +384,10 @@ export function needsAccount(action?: () => void) {
   router.push('/login');
 }
 
-// Signed in from the sheet: do what was tapped.
+// Signed in from the sheet: do what was tapped. On an account set to be deleted it waits for Keep my account (keepAccount
+// runs it), and goes with a sign-out, so nothing is booked before that's answered.
 export function runPending() {
+  if (current?.me.deletionDue) return;
   const action = pending;
   pending = undefined;
   action?.();
@@ -505,7 +516,15 @@ export const tickList = (listId: string, eventId: string, on: boolean, at = Date
     real(eventId) ? () => savesApi(api).tick(listId, eventId, on) : undefined,
   );
 
-// Signed out by the API: a suspension says why and until when (the API keeps the token unspent so it can).
+// The API's word on a suspended or closed account, from a request here or a refused sign-in: why, and until when (the
+// API keeps the token unspent so it can). Its screen (src/gates.tsx) shows until it's closed.
+let suspended: string | null = null;
+export const useSuspended = () => useSyncExternalStore(subscribe, () => suspended);
+export function setSuspended(message: string | null) {
+  suspended = message;
+  emit();
+}
+
 export const api = makeApi({
   base: API_URL,
   fetch,
@@ -515,7 +534,7 @@ export const api = makeApi({
 
   onEnded: (why) => {
     set(null);
-    if (why.error === 'suspended') Alert.alert('Signed out', why.message);
+    if (why.error === 'suspended') setSuspended(why.message);
   },
 });
 
@@ -599,18 +618,18 @@ async function readSaves(): Promise<void> {
     const r = await savesApi(api).read();
     if (current?.me.id !== who) return;
     if (at !== saveEpoch) continue;
+    savesOffline = !r.ok && r.status === 0;
     if (!r.ok) break;
     remember(r.data.events);
     savesStatus = 'ready';
+    savesRead = new Date();
     model = withRead(model, fromServer(r.data));
     draw();
     for (const fn of listeners) fn();
     return;
   }
-  if (savesStatus !== 'ready') {
-    savesStatus = 'failed';
-    for (const fn of listeners) fn();
-  }
+  if (savesStatus !== 'ready') savesStatus = 'failed';
+  for (const fn of listeners) fn();
 }
 // One read at a time: a call while one is out joins it. A sign-in or sign-out forgets the one out (set, signIn), so
 // the next account never joins a read that belongs to the last; that read, when it ends, clears only itself.
@@ -624,6 +643,8 @@ function loadSaves(): Promise<void> {
 }
 // Reading them again, for a Try again.
 export const reloadSaves = () => loadSaves();
+/** With no signal, when the saves on screen were read. */
+export const useSavesOffline = () => useSyncExternalStore(subscribe, () => (savesOffline ? savesRead : null));
 export const useSavesStatus = () => useSyncExternalStore(subscribe, () => savesStatus);
 // Account › Saved and a list's screen read the saves each time they come into view, which also refreshes the events'
 // statuses; not while a read is already under way.
@@ -649,6 +670,14 @@ export async function refreshAccount() {
   }
   await Promise.all([saved, interests]);
 }
+// The new terms, accepted on their screen before Home. Answers the API's message when it said no, or null. Refused as
+// changed again, the account is read again, so the screen asks about the newest.
+export async function acceptTerms(version: number) {
+  const r = await api.authed<Account>('POST', '/me/terms', { version });
+  if (r.ok) setAccount(r.data);
+  else if (r.error.error === 'termsChanged') await refreshAccount();
+  return r.ok ? null : r.error.message;
+}
 export const setAccount = (me: Account) => current?.me.id === me.id && set({ ...current, me });
 // A field or two the API changed (a new number or email), onto the account as it is now.
 export const patchAccount = (fields: Partial<Account>) => current && set({ ...current, me: { ...current.me, ...fields } });
@@ -661,8 +690,11 @@ export async function keepAccount() {
   keeping = true;
   try {
     const r = await api.authed('POST', '/me/deletion/keep');
-    if (r.ok || r.error.error === 'notPending') await refreshAccount();
-    return r.ok || r.error.error === 'notPending' ? null : r.error.message;
+    if (!r.ok && r.error.error !== 'notPending') return r.error.message;
+    patchAccount({ deletionDue: null }); // now, whether or not the account can be read again
+    runPending();
+    void refreshAccount();
+    return null;
   } finally {
     keeping = false;
   }

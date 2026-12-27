@@ -9,7 +9,7 @@ import { signOut } from '../session';
 import { color, font, space } from '../theme';
 import { Pill } from './kit';
 
-const logOut = () =>
+export const logOut = () =>
   Alert.alert('Log out of Orbit?', 'You’ll sign back in on this phone with a code or your passkey.', [
     { text: 'Cancel', style: 'cancel' },
     // Back to Home signed out; the API's session ends too.
