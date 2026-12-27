@@ -109,6 +109,7 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
         <div className={s.info}>
           <div className={s.facts}>
             {h.followers !== null && <Fact big value={h.followers.toLocaleString("en-IN")} label="followers" />}
+            {!!h.loves && <Fact big value={h.loves.toLocaleString("en-IN")} label="loved it" />}
             {upcoming.length > 0 ? (
               <Fact big value={String(upcoming.length)} label="coming up" />
             ) : (

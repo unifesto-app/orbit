@@ -21,7 +21,7 @@ import { DARK_TINT } from '../../glass';
 import { COLUMN, Columns, columnOf } from '../../columns';
 import { Facts, kindSections, WithActs } from '../../kindSections';
 import { hasRoom } from '../../rooms';
-import type { Event, Host, Person } from '../../events';
+import type { Event, Host } from '../../events';
 import { markOf } from '../../hosts';
 import { Band, GUTTER, PAGE_TOP, PagePoster } from '../../page';
 import {
@@ -32,8 +32,8 @@ import {
   Figures,
   FollowRow,
   LoveButton,
-  loveIt,
-  sayWhy,
+  LovedSays,
+  PersonRow,
   MenuButton,
   Monogram,
   OfflineNote,
@@ -46,7 +46,7 @@ import {
   Tag,
   Verified,
 } from '../../rows';
-import { addToList, needsAccount, setInterested, useInterested, useLetIn, useLoved, useSaved, useInterestsStatus, useTicketsOnFocus, useViewer } from '../../session';
+import { addToList, needsAccount, setInterested, useInterested, useLetIn, useSaved, useInterestsStatus, useTicketsOnFocus, useViewer } from '../../session';
 import { bookAction, eventStatus, seatsLine } from '../../status';
 import { useEvent } from '../../useEvent';
 import { useLayout } from '../../useLayout';
@@ -59,7 +59,6 @@ import { Loading, Skeleton } from '@orbit/mobile/states';
 const GLOW = 0.2; // the glow's strength at its centre; Explore's is 0.75
 const WASH = around(radius.sm, 16) - 1;
 const BAR_WIDTH = 480; // the ticket bar's on a portrait tablet
-const PHOTO = 44; // a person's photo and the host's logo in their rows, as Home's host rows
 const WEEK = 7 * 86_400_000; // Thanks for coming shows for a week after, as on Home; a meetup's room is open as long (inRoom 7)
 
 export default function EventPage() {
@@ -444,7 +443,6 @@ function Interested({ mine, n, tap }: ReturnType<typeof useInterest>) {
 // Thanks for coming, on an event you went to for a week after, as Home's Thanks: Loved it, or for a meetup with a room,
 // See who was there (inRoom 3), which replaced the Open the room pill in its Meet people here card.
 function Thanks({ event: e, host }: { event: Event; host: Host }) {
-  const loved = useLoved(e.id);
   if (hasRoom(e)) {
     return (
       <SheetSays
@@ -454,35 +452,7 @@ function Thanks({ event: e, host }: { event: Event; host: Host }) {
       />
     );
   }
-  return (
-    <SheetSays
-      title="Thanks for coming"
-      text={`Loved it? Say so, and it counts for ${host.name}.`}
-      then={loved ? { mine: 'Loved it', reply: `Counted for ${host.name}.` } : undefined}
-      answers={loved ? [{ label: 'What was good?', onPress: () => sayWhy(e.id) }, { label: 'Take it back', onPress: () => loveIt(e, false) }] : [{ label: 'Loved it', onPress: () => loveIt(e, true) }]}
-    />
-  );
-}
-
-// One person on the event, a plain row like the host rows: their 1:1 photo (a circle, as your own; the monogram until
-// photos exist), name and one line. Tapping opens the person sheet.
-function PersonRow({ person: p }: { person: Pick<Person, 'id' | 'name' | 'headline' | 'initials' | 'bg' | 'fg'> }) {
-  return (
-    <Pressable
-      onPress={() => router.push(`/person/${p.id}`)}
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.rowLink, pressed && styles.pressed]}>
-      <Monogram mark={p} size={PHOTO} round />
-      <View style={styles.grow}>
-        <Text style={styles.name} numberOfLines={1}>
-          {p.name}
-        </Text>
-        <Text style={styles.meta} numberOfLines={1}>
-          {p.headline}
-        </Text>
-      </View>
-    </Pressable>
-  );
+  return <LovedSays event={e} host={host} />;
 }
 
 const styles = StyleSheet.create({
@@ -516,9 +486,6 @@ const styles = StyleSheet.create({
   proseWide: { maxWidth: 640, fontSize: 16, lineHeight: 24 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: space.small },
   people: { gap: 16 },
-  rowLink: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  name: { fontFamily: font.title, fontSize: 16, lineHeight: 21, color: color.text },
-  meta: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
 
   wait: { gap: 12 },
   waitPage: { marginTop: space.big, marginHorizontal: 20, gap: space.big },

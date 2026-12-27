@@ -29,3 +29,6 @@ export function barPrice(e: { pricePaise: number; tiers?: readonly Tier[] }) {
 // "1,240 followers", shown from 10 followers up (Discover decision 16).
 const count = new Intl.NumberFormat('en-IN');
 export const followersLine = (n: number) => (n < 10 ? null : `${count.format(n)} followers`);
+// "312 loved it", all time, on a host's and a person's page (APP13); the API sends none under 10. No-break
+// spaces, so a full line never splits it.
+export const lovesLine = (n?: number | null) => (n ? `${count.format(n)}\u00a0loved\u00a0it` : null);

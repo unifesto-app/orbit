@@ -323,3 +323,49 @@ test("loved: most first, a tie by name, hosts and people mixed, top 5", async ()
   const h = items.find((i) => i.kind === "host")!;
   assert.deepEqual(Object.keys(h).sort(), ["id", "kind", "line", "logo", "loves", "name", "slug"]);
 });
+
+// ---------- Totals on the host's and the person's page (APP13) ----------
+
+const hostLoves = async (e: E) => {
+  const [h] = await t.db.select({ slug: hosts.slug }).from(hosts).where(eq(hosts.id, e.hostId));
+  const r = await t.call("GET", `/public/hosts/${h!.slug}`);
+  assert.equal(r.status, 200);
+  return r.body.loves;
+};
+const personLoves = async (id: string) => (await t.call("GET", `/public/people/${id}`)).body.loves;
+
+test("totals: all time, from 10, on the host's page and the person's", async () => {
+  const a = await ev(), b = await ev();
+  const pid = await person("Tara Total", a, b);
+  await love(a, 9);
+  assert.equal(await hostLoves(a), null);
+  assert.equal(await personLoves(pid), null);
+  await love(a, 1);
+  await love(b, 4);
+  t.tick(90 * DAY); // long out of Most loved this month
+  assert.deepEqual(await ids(), []);
+  assert.equal(await hostLoves(a), 10);
+  assert.equal(await hostLoves(b), null);
+  assert.equal(await personLoves(pid), 14);
+  // As an act on a, b's host gets a's too, each event once.
+  await act(a, b.hostId);
+  await act(b, b.hostId);
+  assert.equal(await hostLoves(b), 14);
+  assert.equal(await hostLoves(a), 10);
+});
+
+test("totals: only loves that count, on events anyone can see that are over", async () => {
+  const e = await ev(), hidden = await ev(), future = await ev(-HOUR);
+  const pid = await person("Uma Counted", e, hidden, future);
+  await love(e, 10);
+  await love(e, 1, { user: { deletedAt: new Date(t.now()) } });
+  await love(e, 1, { user: { review: "guest2" } });
+  await love(e, 1, { admitted: 0 });
+  await love(e, 1, { status: "cancelled" });
+  await love(hidden, 10);
+  await love(future, 10);
+  await t.db.update(events).set({ visibility: "link" }).where(eq(events.id, hidden.id));
+  assert.equal(await hostLoves(e), 10);
+  assert.equal(await hostLoves(hidden), null);
+  assert.equal(await personLoves(pid), 10);
+});

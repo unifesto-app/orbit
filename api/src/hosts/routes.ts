@@ -3,7 +3,7 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 import {
-  type BannerSaved, EditHost, type GalaxyHostFile, type GalaxyHostRow, type GalaxySeats, type HostClosing, HostSlug, type HostPage, type LogoSaved, type NoticeKind, PHOTO_MAX_BYTES, SetParent, type StaffPage, StaffReason,
+  type BannerSaved, EditHost, type GalaxyHostFile, type GalaxyHostRow, type GalaxySeats, type HostClosing, HostSlug, type HostPage, type LogoSaved, type NoticeKind, PHOTO_MAX_BYTES, type PublicHost, SetParent, type StaffPage, StaffReason,
   VerifyHost,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
@@ -13,6 +13,7 @@ import { contentImage, drop, linkOf, type Media, newKey, squareImage } from "../
 import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, ownHost, requirePage, seatLive, type StaffEnv, teamOf, tell } from "../roles/access.ts";
 import { type Action, isBusy, parentRule, statusRule } from "./rules.ts";
 import { isReview, realHost } from "../auth/review.ts";
+import { lovesOf } from "../events/public.ts";
 import { agreementOf } from "../sign/routes.ts";
 import { OPEN_ASK } from "../payments/refund-requests.ts";
 
@@ -362,7 +363,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
     const userId = c.var.user?.id;
     const n = await followersOf(row.host.id);
     const following = userId ? (await db.select().from(follows).where(and(eq(follows.userId, userId), eq(follows.hostId, row.host.id)))).length > 0 : null;
-    return c.json({ ...(await profile(row.host)), followers: n >= SHOWN_FROM ? n : null, following });
+    return c.json({ ...(await profile(row.host)), followers: n >= SHOWN_FROM ? n : null, following, loves: await lovesOf(db, now(), { host: row.host.id }) } satisfies PublicHost);
   });
 
   // ---------- Galaxy: Hosts and events ----------

@@ -2,7 +2,7 @@
 // then the four chips, When and Free (owner: "keep only four"; since 19 Nov the three When chips are one capsule). With nothing typed or
 // picked, the categories follow under "Explore" ("replace types with Explore") as a sideways row of cards (owner,
 // 23 Dec 2026), then everything coming up, so the tab is never blank.
-// Otherwise: a one-line count, hosts that match, and the events as Home's rows.
+// Otherwise: a one-line count, hosts and people that match (APP14), and the events as Home's rows.
 // The new look and the tablets are the owner's of 24 Dec 2026 (src/useLayout.ts has the widths): on a tablet the headings
 // go left, and rows run in two columns, or three in landscape, where the chips sit on the box's line at the right.
 // No title (owner: "remove title search"): the box and the chips under it sit at the top under a glow, on their own
@@ -28,13 +28,14 @@ import { Columns } from '../../columns';
 import { DARK_TINT, Glass } from '../../glass';
 import { useAds, useContent, usePromoted } from '../../content';
 import { type Event, eventsApi, type Host, hostsOf, toEvent, toHost, toPlace, whereKept, whereOf } from '../../events';
+import { markOf } from '../../hosts';
 import { useKept } from '../../kept';
 import { usePlace } from '../../place';
 import { OrbitAdStrip, STRIP } from '../../orbitAd';
 import { askOrbit, OrbitSays } from '../../orbitSays';
 import { ExploreRow } from '../../categories';
 import { figureRuns, isNewHost, promoteOne } from '../../labels';
-import { EventRow, Failed, HostRow, isPromoted, labelOf, OfflineNote, SEARCH_BOX, SearchBox, Waiting } from '../../rows';
+import { EventRow, Failed, HostRow, isPromoted, labelOf, OfflineNote, PersonRow, SEARCH_BOX, SearchBox, Waiting } from '../../rows';
 import { countLine, firstUnseen, MAX_QUERY, search, WHEN, type When } from '../../search';
 import { api } from '../../session';
 import { indiaDay } from '../../status';
@@ -104,8 +105,9 @@ export default function Search() {
   };
   // One promoted event leads what's found (Boost), only if it matched; nothing is added.
   const found = { ...result, events: promoteOne(result.events, (e) => isPromoted(e, hostOf(e.hostId), promoted, now)) };
+  const people = browsing ? [] : (searched.data?.people ?? []); // an API or a kept answer from before APP14 has none
   const answer = browsing ? discover : searched;
-  const nothing = !!answer.data && !answer.loading && found.events.length === 0 && found.hosts.length === 0;
+  const nothing = !!answer.data && !answer.loading && found.events.length === 0 && found.hosts.length === 0 && people.length === 0;
   // The first answer still on its way, or failed with nothing to show: one line in place of the events.
   const failed = answer.error && !answer.offline && <View style={[styles.bleed, styles.failed]}><Failed message={answer.error.message} retry={answer.reload} /></View>;
   const pending = !answer.data && (answer.loading || !failed ? <Waiting /> : failed);
@@ -252,8 +254,8 @@ export default function Search() {
           </View>
         ) : (
           // What was found (owner, 19 Nov 2026: picked "Left summary" from the section takes): the count on the left with
-          // Clear on the right, which turns every filter off; then Hosts (or Places to play, for a category alone) and
-          // Events under left headings with their numbers. With only events, the rows straight after the count.
+          // Clear on the right, which turns every filter off; then Hosts (or Places to play, for a category alone),
+          // People and Events under left headings with their numbers. With only events, the rows straight after the count.
           <View>
             <View style={styles.summary}>
               <Text style={styles.summaryText} accessibilityLiveRegion="polite">
@@ -267,14 +269,26 @@ export default function Search() {
                 </Glass>
               </Pressable>
             </View>
-            {found.hosts.length > 0 ? (
+            {found.hosts.length > 0 && (
               <>
                 <FoundHeading title={q0 ? 'Hosts' : 'Places to play'} count={found.hosts.length} />
                 {hostRows(found.hosts)}
-                {found.events.length > 0 && <FoundHeading title="Events" count={found.events.length} />}
               </>
-            ) : (
+            )}
+            {people.length > 0 && (
+              <>
+                <FoundHeading title="People" count={people.length} />
+                <Columns width={inner} across={across(people.length)} row={row}>
+                  {people.map((p) => (
+                    <PersonRow key={p.id} person={{ ...p, ...markOf(p) }} />
+                  ))}
+                </Columns>
+              </>
+            )}
+            {found.hosts.length + people.length === 0 ? (
               <View style={styles.rowsTop} />
+            ) : (
+              found.events.length > 0 && <FoundHeading title="Events" count={found.events.length} />
             )}
             {eventRows(found.events)}
           </View>
@@ -294,8 +308,8 @@ export default function Search() {
             onBlur={() => setTyping(false)}
             value={q}
             onChangeText={setQ}
-            placeholder="Events, hosts, areas or categories"
-            accessibilityLabel="Search events, hosts, areas or categories"
+            placeholder="Events, hosts, people or areas"
+            accessibilityLabel="Search events, hosts, people, areas or categories"
             autoCapitalize="none"
             maxLength={MAX_QUERY}
           />

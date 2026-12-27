@@ -8,7 +8,8 @@
 // event ends.
 // Not here yet: Pass on, for free single tickets (it needs its own form). No wallet pass in v1 (Booking decision 8).
 // Signed out (a link or a push opened it), a line and Sign in, and the ticket once signed in. The host's newest
-// announcement for the event is on top (src/inboxStore.ts).
+// announcement for the event is on top (src/inboxStore.ts). Once it's over, if anyone on the ticket was let in, Orbit asks
+// if you loved it there (APP13), for as long as the ticket is kept.
 // It's the API's (GET /me/tickets/:id, P12.1): its QR and code, how many it admits, the event,
 // and the event's online link while it's live. The last answer is kept on the phone (src/session.ts keepTicket), drawn
 // while it loads or with no signal. A cancelled one says so in plain words where the QR was. Before the start, a free one
@@ -23,6 +24,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Page, Pill, SignInNote } from '../../account/kit';
 import { cabLink, calendarLink, spacedCode } from '../../account/rules';
+import { remember } from '../../account/seen';
 import { useBright } from '../../bright';
 import { FactCard } from '../../fact';
 import { dayLabel, timeLabel } from '../../inbox';
@@ -32,10 +34,10 @@ import { type Event, type Host, toEvent, toHost } from '../../events';
 import { useLoad } from '../../load';
 import { GUTTER, PAGE_TOP } from '../../page';
 import { QrCode } from '../../qrCode';
-import { BackBar, Failed, Figures, HostSays, NotFound, Poster, TOP, Waiting } from '../../rows';
+import { BackBar, Failed, Figures, HostSays, LovedSays, NotFound, Poster, TOP, Waiting } from '../../rows';
 import { api, keepTicket, keptTicket, real, ticketsChanged, useChangedTicket, useSession, useSignedIn } from '../../session';
 import { indiaWhen } from '../../status';
-import { askLine, checkInLine, latest, statusText, ticketCan, ticketLabel, ticketsApi, wasPaid } from '../../tickets';
+import { askLine, checkInLine, latest, statusText, ticketCan, ticketLabel, ticketsApi, wasPaid, wentOn } from '../../tickets';
 import { color, figures, font, groundAt, space } from '../../theme';
 import { useLayout } from '../../useLayout';
 
@@ -64,6 +66,7 @@ type Shown = {
   count: number;
   tier: string;
   status?: string; // a cancelled one's plain words
+  went: boolean; // let in, and it's over: Loved it can be said
   checkIn?: string; // once anyone on it is in: "You’re in · 7:12 PM", "3 of 4 in · 7:12 PM"
   paid?: string; // the amount, or Free; none when the API doesn't say
   ask?: { line: string; answer: string | null }; // the refund asked for, and what whoever answered wrote
@@ -83,6 +86,9 @@ function Live({ id }: { id: string }) {
     if (read) keepTicket(read);
   }, [read]);
   const t = read ?? (page.status === 404 ? null : changed && changed.status !== 'confirmed' ? changed : keptTicket(id)); // the phone's copy until the answer comes
+  useEffect(() => {
+    if (t) remember([t.event]); // for the sheet Loved it opens, when nothing else on the phone has this event
+  }, [t]);
   if (!t) return page.status === 404 ? <NotFound what="ticket" /> : page.error ? <Failed message={page.error.message} retry={page.reload} /> : <Waiting />;
 
   const now = Date.now();
@@ -105,7 +111,7 @@ function Live({ id }: { id: string }) {
     <TicketView
       t={{
         e: toEvent(t.event), host: toHost(t.event.host), now, qr: t.qr, code: t.code, count: t.quantity, tier: t.ticketType.name,
-        status: statusText(t.status), checkIn: checkInLine(t), online: t.onlineLink, point: t.event.place,
+        status: statusText(t.status), checkIn: checkInLine(t), went: wentOn(t, now), online: t.onlineLink, point: t.event.place,
         paid: t.paid ? formatPrice(t.paid.amountPaise) : wasPaid(t) ? undefined : 'Free', ask: line ? { line, answer: t.refundAsk!.answer } : undefined,
         onCancel: can.cancel ? cancel : undefined, onRefund: can.full || can.refund ? () => router.push(`/refund/${t.id}`) : undefined,
         fullUntil: can.full ? indiaWhen(t.changeRefund!.until) : undefined,
@@ -118,7 +124,7 @@ function Live({ id }: { id: string }) {
 function PearlTicket({ t, w }: { t: Shown; w: number }) {
   const { e, host, now } = t;
   const live = !!t.qr && !!t.code;
-  const when = ticketLabel(e.startsAt, now);
+  const when = Date.parse(e.endsAt ?? e.startsAt) > now ? ticketLabel(e.startsAt, now) : e.when; // over: its date, not "On now"
   return (
     <View style={[styles.ticket, { width: w }]}>
       <View style={styles.gate}>
@@ -198,6 +204,7 @@ function TicketView({ t }: { t: Shown }) {
   const small = layout === 'phone' ? 'small' : 'normal';
 
   const said = news && <HostSays host={host} text={news.text} line={<>{host.name} · <Text style={styles.num}>{dayLabel(news.at, now)}, {timeLabel(news.at)}</Text></>} />;
+  const loved = t.went && <LovedSays event={e} host={host} />;
   const rest = (
     <>
       <FactCard flush>
@@ -245,12 +252,14 @@ function TicketView({ t }: { t: Shown }) {
             <PearlTicket t={t} w={w} />
             <View style={styles.side}>
               {said}
+              {loved}
               {rest}
             </View>
           </>
         ) : (
           <View style={{ width: w, gap: space.big }}>
             {said}
+            {loved}
             <PearlTicket t={t} w={w} />
             {rest}
           </View>

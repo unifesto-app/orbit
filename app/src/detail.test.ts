@@ -2,13 +2,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { barPrice, followersLine, liveCast } from './detail.ts';
+import { barPrice, followersLine, liveCast, lovesLine } from './detail.ts';
 
 test('followersLine hides small counts and groups the Indian way', () => {
   assert.equal(followersLine(9), null);
   assert.equal(followersLine(10), '10 followers');
   assert.equal(followersLine(1240), '1,240 followers');
   assert.equal(followersLine(100000), '1,00,000 followers');
+  assert.equal(lovesLine(100000), '1,00,000\u00a0loved\u00a0it');
+  assert.equal(lovesLine(null), null);
+  assert.equal(lovesLine(undefined), null); // an API from before it
 });
 
 test('barPrice picks the cheapest open tier and says "from" only for several paid ones', () => {
