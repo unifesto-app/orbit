@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { count, eq, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { testApp } from "../testkit.ts";
-import { bookings, events, hosts, roomMembers, teamRoles, ticketTypes, userBlocks, users } from "../db/schema.ts";
+import { bookings, events, follows, hosts, roomMembers, slotAlerts, stationClaims, stations, teamRoles, ticketTypes, userBlocks, users, venues } from "../db/schema.ts";
 import { istDay } from "../activity.ts";
 import { tokens } from "../bookings.ts";
+import { audienceCount } from "../broadcasts.ts";
 import { bookingDays, checkInCounts } from "../analytics.ts";
 import { realPerson, REVIEW_LOCK, reviewFrom } from "./review.ts";
 import { seedReview } from "./review-seed.ts";
@@ -199,6 +200,19 @@ test("HQ's lists and Dashboard leave review accounts and the demo room out; a se
   const [tier] = await t.db.insert(ticketTypes).values({ eventId: e!.id, name: "Free", pricePaise: 0, createdAt: at, updatedAt: at }).returning();
   await t.db.insert(bookings).values({ userId: s.me.id, eventId: e!.id, ticketTypeId: tier!.id, quantity: 1, ...tokens(), createdAt: at });
 
+  // On the review hosts, what a reviewer could leave: a draft, a follower, a held slot and a slot alert; one of each slot thing is real too.
+  const demoHost = (await demo()).hostId;
+  await t.db.insert(events).values({ hostId: demoHost, slug: "demo-draft", title: "Demo draft", category: "meetups", status: "draft", createdBy: s.me.id, createdAt: at, updatedAt: at });
+  await t.db.insert(follows).values({ userId: s.me.id, hostId: demoHost, createdAt: at });
+  const [theirs] = await t.db.select().from(stations);
+  await t.db.insert(venues).values({ hostId: h!.id, address: "1 Real Road", area: "Baner", lat: 18.56, lng: 73.78, deskPhone: "+919812345670", week: Array(7).fill([9, 23]), createdAt: at, updatedAt: at });
+  const [ours] = await t.db.insert(stations).values({ hostId: h!.id, name: "Court", unit: "court", tile: "sports", count: 1, whole: true, step: 60, pricePaise: 10000, createdAt: at, updatedAt: at }).returning();
+  const slot = { startsAt: new Date(t.now() + DAY), endsAt: new Date(t.now() + DAY + 3_600_000), count: 1, userId: s.me.id, createdAt: at };
+  for (const stationId of [theirs!.id, ours!.id]) {
+    await t.db.insert(stationClaims).values({ ...slot, stationId, kind: "booking", status: "held", holdEndsAt: new Date(t.now() + 600_000), createdBy: s.me.id });
+    await t.db.insert(slotAlerts).values({ ...slot, stationId });
+  }
+
   const names = <T,>(list: T[], name: (x: T) => string) => list.map(name);
   assert.deepEqual(names((await get("hosts")) as { name: string }[], (x) => x.name), ["Real Courts"]);
   const ev = await get("events");
@@ -211,11 +225,16 @@ test("HQ's lists and Dashboard leave review accounts and the demo room out; a se
   assert.deepEqual([doors.total, ...names(doors.events as { title: string }[], (x) => x.title)], [1, "Real Night"]);
   assert.deepEqual(names((await get("venues")).venues as { host: { name: string } }[], (x) => x.host.name), ["Real Courts"]);
   assert.deepEqual(names((await get("bookings")) as { eventTitle: string }[], (x) => x.eventTitle), ["Real Night"]);
+  const fees = await get("money/fees?q=");
+  assert.deepEqual([fees.total, ...names(fees.hosts as { name: string }[], (x) => x.name)], [1, "Real Courts"]);
+  const slots = await get("slot-holds");
+  assert.deepEqual([slots.holds, slots.alerts].map((l) => names(l as { venue: string }[], (x) => x.venue)), [["Real Courts"], ["Real Courts"]]);
+  assert.equal(await audienceCount(t.db, { all: true }), 4); // the real person and the three reviewers, no demo guests
   assert.deepEqual((await get("rooms")).rooms, []); // the demo room was the only one
   const dash = await get("dashboard");
   assert.equal(dash.hosts.total, 1);
   assert.equal(dash.events.drafts, 0);
-  assert.equal(dash.events.week, 0);
+  assert.equal(dash.hosts.follows, 0);
 
   // Found by name, so staff can still open or suspend one.
   assert.ok((await get("hosts?q=Demo Meetups")).length);

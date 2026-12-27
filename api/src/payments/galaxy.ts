@@ -11,6 +11,7 @@ import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, failedWebhooks, hosts, payments, payoutAccounts, payouts, refunds, stationClaims, stations, ticketTypes, users } from "../db/schema.ts";
 import { fail, invalid, isUuid, KEY_USED, keyed, listPage, PAGE_SIZE, parse, signedIn, taken, type Tx } from "../http.ts";
+import { realHost } from "../auth/review.ts";
 import { adminsOf, changeable, holdersOf, isOwn, onHost, ownBooking, ownHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
 import { holds } from "../roles/rules.ts";
 import { lockHold } from "../slots/hold.ts";
@@ -754,7 +755,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   app.get("/galaxy/money/fees", ...staff("fees"), async (c) => {
     const { page, limit, offset } = listPage(c);
     const q = c.req.query("q")?.trim();
-    const where = q ? ilike(hosts.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`) : undefined;
+    const where = q ? ilike(hosts.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`) : realHost(hosts.id);
     const rows = await db.select({ id: hosts.id, name: hosts.name, plan: hosts.feePlan, feeIncluded: hosts.feeIncluded }).from(hosts).where(where).orderBy(hosts.name).limit(limit).offset(offset);
     const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(hosts).where(where)) as [{ n: number }];
     const out: HostFees = { hosts: rows, total: n, page, pageSize: PAGE_SIZE };

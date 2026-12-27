@@ -23,7 +23,8 @@ const nothing = (c: Parameters<typeof fail>[0]) => fail(c, 404, "notFound", "The
 // Who a segment reaches: accounts not deleted; for an event, its live ticket holders (as announcements.ts counts them).
 // Suspended accounts and those waiting for deletion are counted; notify's own rules decide what they get.
 const audience = (db: Db, s: BroadcastSegment) => {
-  const live = isNull(users.deletedAt);
+  // Not the App Review demo room's guests (auth/review-room.ts): nobody signs in as one, so they only inflate the count.
+  const live = and(isNull(users.deletedAt), sql`(${users.review} is null or ${users.review} not like 'guest%')`);
   if ("city" in s) return and(live, eq(users.city, s.city));
   if ("hostId" in s) return and(live, inArray(users.id, db.select({ id: follows.userId }).from(follows).where(eq(follows.hostId, s.hostId))));
   if ("eventId" in s)
