@@ -32,6 +32,13 @@
   font-size: 18px;
 }
 
+/* Under the headline: the last column, or the only one on a phone */
+.loves {
+  grid-column: -2;
+  margin-top: 8px;
+  font-size: 15px;
+}
+
 /* Share and their links, on Charcoal under the band; "Nothing coming up" above them when nothing is ahead */
 
 .acts {

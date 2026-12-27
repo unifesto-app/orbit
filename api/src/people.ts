@@ -8,7 +8,7 @@ import type { Db } from "./db/index.ts";
 import { auditLog, eventActs, eventPeople, events, festItems, hosts, persons, users } from "./db/schema.ts";
 import { fail, invalid, isUuid, parse, signedIn, type Tx, unlinked } from "./http.ts";
 import { onHost, ownHost, requirePage, type StaffEnv } from "./roles/access.ts";
-import { cards } from "./events/public.ts";
+import { cards, lovesOf } from "./events/public.ts";
 
 // People on events and what's inside a fest (orbit-pm X14). Staff with Hosts keep them in Galaxy; anyone reads them
 // on the event page (`lineupOf`) and the person sheet. Paths say "persons": Galaxy's /galaxy/people are accounts.
@@ -125,6 +125,7 @@ export function peopleRoutes({ db, secret, now = Date.now }: Deps) {
     const out: PublicPerson = {
       id: p.id, name: p.name, headline: p.headline, bio: p.bio, links: p.links,
       appearances: [...upcoming, ...past].map((event) => ({ role: role.get(event.id)!, event })),
+      loves: await lovesOf(db, now(), { person: p.id }),
     };
     return c.json(out);
   });

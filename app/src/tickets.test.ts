@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { MyTickets, Ticket } from '@orbit/contract';
 
-import { afterFullRefund, askLine, beenTo, cacheKey, checkInLine, givenBack, keptUpcoming, latest, letInAt, packTicket, refundSum, statusText, thanksOf, ticketCan, ticketLabel, unpackTicket, upcomingOf, whoDecides } from './tickets.ts';
+import { afterFullRefund, askLine, beenTo, cacheKey, checkInLine, givenBack, keptUpcoming, latest, letInAt, packTicket, refundSum, statusText, thanksOf, ticketCan, ticketLabel, unpackTicket, upcomingOf, wentOn, whoDecides } from './tickets.ts';
 
 const NOW = Date.parse('2026-11-24T09:00:00+05:30'); // a Tuesday morning in India
 
@@ -80,6 +80,11 @@ test('thanksOf: let in, ended within the week, newest first, two at most; letInA
   assert.deepEqual(thanksOf(null, NOW), []);
   assert.equal(letInAt(m, 'e1'), true);
   assert.equal(letInAt(m, 'e3'), false);
+  const over = t('b9', 'e9', '2026-11-20T20:00:00+05:30', 1);
+  assert.equal(wentOn(over, NOW), true);
+  assert.equal(wentOn({ ...over, admitted: 0 }, NOW), false);
+  assert.equal(wentOn({ ...over, status: 'cancelled' }, NOW), false);
+  assert.equal(wentOn(m.upcoming[0]!, NOW), false); // on now
   assert.equal(beenTo(m, NOW), 4); // e2, e4, e5, e6: not the one on now, nor the one never reached
   assert.equal(beenTo({ ...m, past: [...m.past, t('b10', 'e2', '2026-11-23T20:00:00+05:30', 1)] }, NOW), 4); // two tickets, one event
   // Cancelled with people in, or an event with no end: neither counts.

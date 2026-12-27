@@ -78,7 +78,10 @@ export function checkInLine(t: Pick<Ticket, 'quantity' | 'admitted' | 'checkedIn
 
 const WEEK = 7 * DAY;
 // Live tickets anyone was let in on (a cancelled one never counts). An event with no end reads NaN, so never "ended".
-const attended = (m: MyTickets | null) => [...(m?.upcoming ?? []), ...(m?.past ?? [])].filter((t) => t.status === 'confirmed' && t.admitted > 0);
+const letIn = (t: Ticket) => t.status === 'confirmed' && t.admitted > 0;
+const attended = (m: MyTickets | null) => [...(m?.upcoming ?? []), ...(m?.past ?? [])].filter(letIn);
+/** Someone on this ticket was let in and the event is over, so the API takes its Loved it. */
+export const wentOn = (t: Ticket, now: number) => letIn(t) && Date.parse(t.event.endsAt) <= now;
 /** Thanks for coming: the events you were let in at that ended in the last week, newest first, two at most. */
 export function thanksOf(m: MyTickets | null, now: number) {
   const went = attended(m).filter((t) => Date.parse(t.event.endsAt) <= now && now < Date.parse(t.event.endsAt) + WEEK);

@@ -181,7 +181,7 @@ test("the public read: private and paused hosts aren't there; the count shows fr
   await as(a)("PATCH", `/hosts/${h.id}`, { about: "Mic nights" });
   const pub = await t.call("GET", `/public/hosts/${h.slug}`);
   assert.equal(pub.status, 200);
-  assert.deepEqual(Object.keys(pub.body).sort(), ["about", "banner", "city", "clubs", "following", "followers", "id", "kind", "logo", "name", "parent", "slug", "verified", "website"].sort());
+  assert.deepEqual(Object.keys(pub.body).sort(), ["about", "banner", "city", "clubs", "following", "followers", "id", "kind", "logo", "loves", "name", "parent", "slug", "verified", "website"].sort());
   assert.equal(pub.body.following, null);
   assert.equal(pub.body.followers, null);
   assert.equal((await as(g)("GET", `/public/hosts/${h.slug}`)).body.following, false);

@@ -15,9 +15,9 @@ import { person } from "./person";
 import s from "./person.module.css";
 
 // A person's page (plan F52 W36; the Person boards, Take 1 and State 4, 16 Dec 2026): Home's band with their initials,
-// name and headline, then Share and their own links, what's coming up (W34's Cards), About and past shows. With nothing
+// name, headline and how many loved it (APP13, from 10), then Share and their own links, what's coming up (W34's Cards), About and past shows. With nothing
 // ahead it says so above Share and leaves Coming up out. Every count and time is .num, never Resolution (numbers.test.ts).
-// Owner, 7 Dec: ship with what the API has, so no followers, counts, languages, badge, photo, Follow or "All N shows"; at
+// Owner, 7 Dec: ship with what the API has, so no followers, languages, badge, photo, Follow or "All N shows"; at
 // /p/<id>, as people have no slug. Roles aren't drawn.
 
 export async function generateMetadata({ params }: PageProps<"/p/[id]">): Promise<Metadata> {
@@ -65,6 +65,11 @@ async function PersonPage({ params }: { params: PageProps<"/p/[id]">["params"] }
       <JsonLd p={p} links={links} />
       <Band className={s.band} above={<Mono name={p.name} round className={s.mono} />} title={p.name}>
         {p.headline && <p className={s.headline}>{p.headline}</p>}
+        {!!p.loves && (
+          <p className={s.loves}>
+            <span className="num">{p.loves.toLocaleString("en-IN")}</span> loved it
+          </p>
+        )}
       </Band>
 
       <section aria-label="Share and links" className={s.acts}>

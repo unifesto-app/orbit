@@ -25,7 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarGlass, DARK_TINT, Glass } from './glass';
 import { Icon, type IconName } from './icons';
 import { Media, type MediaItem } from './media';
-import { type Event, eventsApi, type Host, toHost } from './events';
+import { type Event, eventsApi, type Host, type Person, toHost } from './events';
 import { showNote } from './note';
 import { api, followsNow, lovedNow, needsAccount, setFollowing, setLoved, tapSave, useFollowing, useLoved, useSaved, useViewer } from './session';
 import { usePromoted } from './content';
@@ -178,6 +178,24 @@ export function HostRow({ host }: { host: Host }) {
         </Glass>
       </Pressable>
     </View>
+  );
+}
+
+// A person as a plain row, like the host rows: their 1:1 photo (a circle, as your own; the monogram until photos exist),
+// name and one line. Tapping opens the person sheet. An event's people, and the ones Search finds. No margins: a page
+// sets them.
+export function PersonRow({ person: p }: { person: Pick<Person, 'id' | 'name' | 'headline' | 'initials' | 'bg' | 'fg'> }) {
+  return (
+    <Pressable
+      onPress={() => router.push(`/person/${p.id}`)}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.rowLink, styles.personGap, pressed && styles.pressed]}>
+      <Monogram mark={p} size={44} round />
+      <View style={[styles.grow, styles.hostLines]}>
+        <Text style={[styles.rowTitle, styles.bareTitle]} numberOfLines={1}>{p.name}</Text>
+        <Text style={styles.meta} numberOfLines={1}>{p.headline}</Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -671,6 +689,19 @@ export function SheetSays(props: Omit<ComponentProps<typeof OrbitSays>, 'top'>) 
     <View style={styles.sheetSays}>
       <OrbitSays ink top={0} {...props} />
     </View>
+  );
+}
+
+// Orbit asking if you loved an event you went to, once it's over: on its page for a week after, and on your ticket.
+export function LovedSays({ event: e, host }: { event: Pick<Event, 'id' | 'slug' | 'acts'>; host: Pick<Host, 'name'> }) {
+  const loved = useLoved(e.id);
+  return (
+    <SheetSays
+      title="Thanks for coming"
+      text={`Loved it? Say so, and it counts for ${host.name}.`}
+      then={loved ? { mine: 'Loved it', reply: `Counted for ${host.name}.` } : undefined}
+      answers={loved ? [{ label: 'What was good?', onPress: () => sayWhy(e.id) }, { label: 'Take it back', onPress: () => loveIt(e, false) }] : [{ label: 'Loved it', onPress: () => loveIt(e, true) }]}
+    />
   );
 }
 

@@ -1,7 +1,7 @@
 import { type AnyColumn, and, asc, count, desc, eq, gt, gte, inArray, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { type BigEvent, categoriesFor, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, type EventFees, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type KindCounts, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
+import { type BigEvent, categoriesFor, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, type EventFees, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type KindCounts, type PersonCard, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, SEARCH_PEOPLE, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSeries, eventSlugs, hosts, hostSlugs, persons, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
@@ -50,6 +50,26 @@ export const listed = (now: Date, w?: { from: Date; to: Date; starts?: boolean }
 
 // An account that counts: not deleted, not suspended right now (a suspension with an end lapses by itself). `stamp`: ISO now.
 const counts = (stamp: string) => sql`(${users.deletedAt} is null and not (${users.suspendedAt} is not null and (${users.suspendedUntil} is null or ${users.suspendedUntil} > ${stamp}::timestamptz)))`;
+
+// The loves that count, a row each (user_id, event_id, host_id): on a published public event of a visible host that's over,
+// by an account that counts (not a review one) and still has a confirmed admitted booking, and not on that host's team.
+const countedLoves = (stamp: string) => sql`select ${eventLoves.userId} as user_id, ${eventLoves.eventId} as event_id, ${events.hostId} as host_id
+      from ${eventLoves} join ${events} on ${events.id} = ${eventLoves.eventId} join ${hosts} on ${hosts.id} = ${events.hostId} join ${users} on ${users.id} = ${eventLoves.userId}
+      where ${events.status} = 'published' and ${events.visibility} = 'public' and ${visible} and ${events.endsAt} <= ${stamp}::timestamptz
+        and ${counts(stamp)} and ${users.review} is null
+        and exists (select 1 from ${bookings} where ${bookings.userId} = ${eventLoves.userId} and ${bookings.eventId} = ${eventLoves.eventId} and ${bookings.status} = 'confirmed' and ${bookings.admitted} > 0)
+        and not exists (select 1 from ${teamRoles} where ${teamRoles.hostId} = ${events.hostId} and ${teamRoles.userId} = ${eventLoves.userId} and ${teamRoles.endedAt} is null)`;
+// A host's or a person's all-time total for their page (APP13), by /public/loved's rules: a host's own events and the
+// ones it's an act on, each event once; a person's the events they're on. Null under 10.
+// ponytail: counted on every read of the page; keep a counter if it shows in slow logs.
+export async function lovesOf(db: Db, now: number, of: { host: string } | { person: string }): Promise<number | null> {
+  const on =
+    "host" in of
+      ? sql`(${events.hostId} = ${of.host} or ${events.id} in (select ${eventActs.eventId} from ${eventActs} where ${eventActs.hostId} = ${of.host}))`
+      : sql`${events.id} in (select ${eventPeople.eventId} from ${eventPeople} where ${eventPeople.personId} = ${of.person})`;
+  const [r] = (await db.execute(sql`select count(*)::int as n from (${countedLoves(new Date(now).toISOString())} and ${on}) counted`)) as unknown as { n: number }[];
+  return r!.n >= LOVED_FLOOR ? r!.n : null;
+}
 
 // Who can open an event (GET /public/events/:slug, and so who can save it): published or cancelled, on a live host.
 // A link-only event and a private host's events open too. Saves use the same rule.
@@ -220,9 +240,11 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
     return c.json(body);
   });
 
-  // GET /public/search?q&when&free&category&lat&lng&city&in: events soonest first, and hosts, by the app's word rule
+  // GET /public/search?q&when&free&category&lat&lng&city&in: events soonest first, hosts and people, by the app's word rule
   // (app/src/search.ts): every word somewhere in title, host name, area, or category label or search words (Discover D7, D8; F37).
   // With `in`, events in that city plus online-only ones (as /public/discover treats a city), and hosts in it.
+  // People (APP14) by name and headline, only those on an event anyone can see, coming up or past (in that city or online,
+  // with `in`), so a name on a draft or a private host's event isn't given away.
   app.get("/public/search", async (c) => {
     const r = Search.safeParse(c.req.query());
     if (!r.success) return invalid(c);
@@ -233,6 +255,7 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
       return or(sql`concat_ws(' ', ${events.title}, ${hosts.name}, ${events.area}) ilike ${like(w)}`, labelled.length ? inArray(events.category, labelled) : undefined)!;
     });
     const t = ticketTypes;
+    const inCity = city ? or(sameCity(events.city, city), and(eq(events.online, true), sql`${events.venue} is null`)) : undefined;
     const where = and(
       when ? listedIn(when as (typeof WHEN)[number]["id"], now()) : listed(at()),
       ...needs,
@@ -241,7 +264,7 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
         ? and(sql`exists (select 1 from ${t} where ${t.eventId} = ${events.id})`, sql`not exists (select 1 from ${t} where ${t.eventId} = ${events.id} and ${t.pricePaise} > 0)`)
         : undefined,
       category ? eq(events.category, category) : undefined,
-      city ? or(sameCity(events.city, city), and(eq(events.online, true), sql`${events.venue} is null`)) : undefined,
+      inCity,
     );
     const found = await cards(db, { where, order: [asc(events.startsAt), asc(events.id)], limit: SEARCH_EVENTS, at: pointOf(r.data), now: now() });
     const foundHosts = words.length
@@ -252,7 +275,21 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
           .orderBy(asc(hosts.name))
           .limit(SEARCH_HOSTS)
       : [];
-    return c.json({ events: found, hosts: foundHosts.map((h): HostCard => ({ id: h.id, slug: h.slug, name: h.name, kind: h.kind, city: h.city, verified: !!h.verifiedAt, logo: h.logo })) });
+    const onShown = db
+      .select({ id: eventPeople.personId })
+      .from(eventPeople)
+      .innerJoin(events, eq(events.id, eventPeople.eventId))
+      .innerJoin(hosts, eq(hosts.id, events.hostId))
+      .where(and(eq(events.status, "published"), eq(events.visibility, "public"), visible, inCity));
+    const people: PersonCard[] = words.length
+      ? await db
+          .select({ id: persons.id, name: persons.name, headline: persons.headline })
+          .from(persons)
+          .where(and(...words.map((w) => sql`concat_ws(' ', ${persons.name}, ${persons.headline}) ilike ${like(w)}`), inArray(persons.id, onShown)))
+          .orderBy(asc(persons.name), asc(persons.id))
+          .limit(SEARCH_PEOPLE)
+      : [];
+    return c.json({ events: found, hosts: foundHosts.map((h): HostCard => ({ id: h.id, slug: h.slug, name: h.name, kind: h.kind, city: h.city, verified: !!h.verifiedAt, logo: h.logo })), people });
   });
 
   // GET /public/places?lat&lng&in: places to play (Play). A public, live Venue host (as /public/venues/:hostId/slots reads it)
@@ -306,22 +343,15 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
     return c.json({ events: top.flatMap((r): BigEvent[] => found.filter((e) => e.id === r.id).map((e) => ({ ...e, taken: r.taken }))) });
   });
 
-  // GET /public/loved: the web Home's Most loved this month. A counted love: on a published public event of a visible host
-  // that ended in the last 30 days, made in those 30 days (the end keeps a re-love from holding an old event up), by an
-  // account that counts (not a review one) and still has a confirmed admitted booking, and not on that host's team.
+  // GET /public/loved: the web Home's Most loved this month. A counted love (countedLoves) on an event that ended in the
+  // last 30 days, made in those 30 days (the end keeps a re-love from holding an old event up).
   // A host gets those on its own events and the ones it's an act on (each event once); a person those on events they're on.
   // 10 or more, hosts and people together, most first, then name, top 5. A minute old at most.
   // ponytail: counts every love in the window per call; memo it or keep a counter if it shows in slow logs.
   app.get("/public/loved", async (c) => {
     const stamp = at().toISOString();
     const since = new Date(now() - LOVED_DAYS * DAY).toISOString();
-    const counted = sql`select ${eventLoves.userId} as user_id, ${eventLoves.eventId} as event_id, ${events.hostId} as host_id
-      from ${eventLoves} join ${events} on ${events.id} = ${eventLoves.eventId} join ${hosts} on ${hosts.id} = ${events.hostId} join ${users} on ${users.id} = ${eventLoves.userId}
-      where ${events.status} = 'published' and ${events.visibility} = 'public' and ${visible}
-        and ${events.endsAt} > ${since}::timestamptz and ${events.endsAt} <= ${stamp}::timestamptz and ${eventLoves.createdAt} > ${since}::timestamptz
-        and ${counts(stamp)} and ${users.review} is null
-        and exists (select 1 from ${bookings} where ${bookings.userId} = ${eventLoves.userId} and ${bookings.eventId} = ${eventLoves.eventId} and ${bookings.status} = 'confirmed' and ${bookings.admitted} > 0)
-        and not exists (select 1 from ${teamRoles} where ${teamRoles.hostId} = ${events.hostId} and ${teamRoles.userId} = ${eventLoves.userId} and ${teamRoles.endedAt} is null)`;
+    const counted = sql`${countedLoves(stamp)} and ${events.endsAt} > ${since}::timestamptz and ${eventLoves.createdAt} > ${since}::timestamptz`;
     const rows = (await db.execute(sql`with counted as (${counted}),
       credit as (select event_id, host_id from counted union select ${eventActs.eventId}, ${eventActs.hostId} from ${eventActs} where ${eventActs.eventId} in (select event_id from counted))
       select * from (

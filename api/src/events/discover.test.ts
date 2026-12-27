@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { span, TeamEvent, TicketType } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
-import { bookings, events, hosts, teamRoles, ticketTypes, users } from "../db/schema.ts";
+import { bookings, eventPeople, events, hosts, persons, teamRoles, ticketTypes, users } from "../db/schema.ts";
 
 // Discover slice 1: publish and cancel, ticket types, the poster, and the public reads.
 
@@ -394,6 +394,36 @@ test("search never returns what the public can't see, and no host that isn't pub
   const r = await pub("/public/search?q=quokka");
   assert.deepEqual(idsOf(r), [open.slug]);
   assert.deepEqual(idsOf(r, "hosts"), [h1.slug]);
+});
+
+test("search finds people by name and headline, only those on an event anyone can see (APP14)", async () => {
+  await clear();
+  const a = await join();
+  const h = await start(a), secret = await start(a);
+  const shown = await publish(a, h.id), other = await publish(a, h.id, { place: { ...place, city: "Mumbai", lat: 19.07, lng: 72.87 } });
+  const unready = await draft(a, h.id), link = await publish(a, h.id), hidden = await publish(a, secret.id);
+  await as(a)("PATCH", `/events/${link.id}`, { visibility: "link" });
+  await t.db.update(hosts).set({ visibility: "private" }).where(eq(hosts.id, secret.id));
+  const add = async (name: string, ...on: string[]) => {
+    const [p] = await t.db.insert(persons).values({ name, headline: "Numbat comic", bio: "Wombat" }).returning({ id: persons.id });
+    for (const eventId of on) await t.db.insert(eventPeople).values({ eventId, personId: p!.id, role: "Comic", position: 0 });
+    return p!.id;
+  };
+  const zoya = await add("Zoya", shown.id, other.id), arun = await add("Arun", other.id);
+  await add("Draft", unready.id);
+  await add("Link", link.id);
+  await add("Hidden", hidden.id);
+  await add("Nowhere");
+  const people = async (q: string) => (await pub(`/public/search?${q}`)).body.people;
+  assert.deepEqual(await people("q=numbat"), [{ id: arun, name: "Arun", headline: "Numbat comic" }, { id: zoya, name: "Zoya", headline: "Numbat comic" }]);
+  assert.deepEqual((await people("q=ZOYA comic")).map((p: any) => p.id), [zoya]); // every word, any case
+  assert.deepEqual((await people("q=numbat&in=Hyderabad")).map((p: any) => p.id), [zoya]);
+  assert.deepEqual(await people("q=wombat"), []); // not the bio
+  assert.deepEqual(await people("q=%25"), []); // a literal %
+  assert.deepEqual(await people("when=week"), []); // only for words
+  // Past ones stay found, as their page lists them.
+  await t.db.update(events).set({ startsAt: new Date(t.now() - 3 * HOUR), endsAt: new Date(t.now() - HOUR) }).where(eq(events.id, other.id));
+  assert.equal((await people("q=numbat")).length, 2);
 });
 
 test("When chips use [startsAt, endsAt): overlap, the edges, and running events stay upcoming", async () => {

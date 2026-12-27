@@ -11,19 +11,20 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Columns } from '../../columns';
+import { lovesLine } from '../../detail';
 import { DARK_TINT, Glass } from '../../glass';
 import { type Event, eventsApi, type Host, toEvent, toHost } from '../../events';
 import { markOf } from '../../hosts';
 import { useKept } from '../../kept';
 import { openLink } from '../../openLink';
-import { Block, CloseButton, EventRow, Failed, FILL, GlassFill, Monogram, NotFound, OfflineNote, SECTION, Waiting } from '../../rows';
+import { Block, CloseButton, EventRow, Failed, Figures, FILL, GlassFill, Monogram, NotFound, OfflineNote, SECTION, Waiting } from '../../rows';
 import { api, real } from '../../session';
 import { around, color, font, rim, space } from '../../theme';
 
 const PHOTO = 80; // the host page's logo size
 
 type Shown = { event: Event; host: Host; role: string; past: boolean };
-type Face = { id: string; name: string; headline: string; bio: string | null; links: { label: string; url: string }[] };
+type Face = { id: string; name: string; headline: string; bio: string | null; links: { label: string; url: string }[]; loves?: number | null };
 
 export default function PersonSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -43,6 +44,7 @@ function LivePerson({ id }: { id: string }) {
 }
 
 function PersonView({ p, mark, shows, now, offline }: { p: Face; mark: ReturnType<typeof markOf>; shows: Shown[]; now: number; offline: Date | null }) {
+  const loves = lovesLine(p.loves);
   const insets = useSafeAreaInsets();
   return (
     // A sheet on iOS, so a small gap at its top; full screen on Android, so clear of the status bar (as the location
@@ -62,6 +64,7 @@ function PersonView({ p, mark, shows, now, offline }: { p: Face; mark: ReturnTyp
             {p.name}
           </Text>
           <Text style={styles.headline}>{p.headline}</Text>
+          {loves && <Text style={styles.headline}><Figures text={loves} /></Text>}
           {p.bio && <Text style={styles.bio}>{p.bio}</Text>}
           {/* Frosted pills with white labels, never accent text. */}
           {p.links.length > 0 && (

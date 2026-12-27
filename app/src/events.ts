@@ -1,6 +1,6 @@
 // Events and hosts as the screens draw them, and the public reads that fill them (Orbit API /public, Discover flow;
 // slice 1, 25 Nov 2026). Pure, so events.test.ts runs it on Node; screens pass it `api` from session.ts.
-import type { CategorySlug, EventCard, EventDetails, EventPerson, HostCard, KindCounts, PlaceCard, PublicEvent, PublicFestItem, PublicPerson, WhenChip } from '@orbit/contract';
+import type { CategorySlug, EventCard, EventDetails, EventPerson, HostCard, KindCounts, PersonCard, PlaceCard, PublicEvent, PublicFestItem, PublicPerson, WhenChip } from '@orbit/contract';
 import type { ImageSourcePropType } from 'react-native';
 
 import type { Tier } from './detail';
@@ -197,7 +197,7 @@ export function eventsApi(api: Api) {
       keep(api.call<{ near: EventCard[]; elsewhere: EventCard[] }>('GET', `/public/discover${query(w)}`), (d) => [...d.near, ...d.elsewhere]),
     search: (f: Filters, w: Where) =>
       keep(
-        api.call<{ events: EventCard[]; hosts: HostCard[] }>('GET', `/public/search${query({ q: f.q.trim(), when: f.when, free: f.free, category: f.category, ...w })}`),
+        api.call<{ events: EventCard[]; hosts: HostCard[]; people?: PersonCard[] }>('GET', `/public/search${query({ q: f.q.trim(), when: f.when, free: f.free, category: f.category, ...w })}`),
         (d) => d.events,
       ),
     event: (slug: string) => keep(api.call<PublicEvent>('GET', `/public/events/${encodeURIComponent(slug)}`), (d) => [d]),

@@ -44,6 +44,8 @@ export const VerifyHost = z.object({ reason: z.string().trim().min(3).max(500), 
 
 // What anyone reads of a public, live host: GET /public/hosts/:slug. The slug is the current one, so a client that
 // came by an old link redirects. `followers` is null under 10 (Discover decision 16); `following` is null signed out.
+// `loves`: the all-time Loved its on its events and the ones it's an act on (APP13), null under 10; optional, as older
+// APIs don't send it.
 const Link = z.object({ slug: z.string(), name: z.string() });
 export const PublicHost = z.object({
   id: z.string(),
@@ -60,6 +62,7 @@ export const PublicHost = z.object({
   clubs: z.array(Link),
   followers: z.number().nullable(),
   following: z.boolean().nullable(),
+  loves: z.number().nullable().optional(),
 });
 export type PublicHost = z.infer<typeof PublicHost>;
 
@@ -68,7 +71,7 @@ export const HOST_STATUSES = ["live", "paused", "suspended", "archived"] as cons
 export type HostStatus = (typeof HOST_STATUSES)[number];
 
 // The team's view: GET /hosts/:id and what PATCH returns.
-export const HostPage = PublicHost.omit({ followers: true, following: true }).extend({
+export const HostPage = PublicHost.omit({ followers: true, following: true, loves: true }).extend({
   status: z.enum(HOST_STATUSES),
   visibility: z.enum(["public", "private"]),
   suspendReason: z.string().nullable(),

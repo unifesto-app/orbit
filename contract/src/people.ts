@@ -100,11 +100,14 @@ export type PublicFestItem = {
   id: string; title: string; kind: FestItemKind; when: string; where: string; about: string;
   team: string | null; prize: string | null; act: HostCard | null;
 };
-// GET /public/people/:id: upcoming soonest first, then past latest first.
+// GET /public/people/:id: upcoming soonest first, then past latest first. `loves`: the all-time Loved its on the events
+// they're on (APP13), null under 10; optional, as older APIs don't send it.
 export type PublicPerson = {
   id: string; name: string; headline: string; bio: string | null; links: PersonLink[];
-  appearances: { role: string; event: EventCard }[];
+  appearances: { role: string; event: EventCard }[]; loves?: number | null;
 };
+// A person GET /public/search finds (APP14).
+export type PersonCard = { id: string; name: string; headline: string };
 // Galaxy
 export type StaffPerson = { id: string; name: string; headline: string; bio: string | null; links: PersonLink[]; createdAt: string; updatedAt: string };
 export type StaffFestItem = Omit<PublicFestItem, "act"> & { actHostId: string | null };

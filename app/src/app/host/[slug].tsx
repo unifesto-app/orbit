@@ -20,7 +20,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookBar } from '../../bookBar';
-import { followersLine } from '../../detail';
+import { followersLine, lovesLine } from '../../detail';
 import { Columns } from '../../columns';
 import { DARK_TINT, Glass } from '../../glass';
 import { eventsApi, type Host, toEvent, toHost } from '../../events';
@@ -54,6 +54,7 @@ function HostView({
   verified,
   where,
   followers,
+  loves,
   parent,
   banner,
   following,
@@ -70,6 +71,7 @@ function HostView({
   verified: boolean;
   where: string; // its kind and area
   followers: string | null;
+  loves: string | null;
   parent?: { slug: string; name: string } | null;
   banner?: Host['banner'];
   following: boolean;
@@ -93,8 +95,8 @@ function HostView({
         <Monogram mark={mark} size={LOGO} />
       </Glass>
       {offline && <View style={styles.offline}><OfflineNote at={offline} /></View>}
-      {/* A verified host's tick sits beside the name; an unverified host keeps its tag below. Kind, area and followers on
-          one line. */}
+      {/* A verified host's tick sits beside the name; an unverified host keeps its tag below. Kind, area,
+          followers and loves on one line. */}
       <View style={styles.nameRow}>
         <Text style={[styles.name, !phone && styles.nameWide]} accessibilityRole="header">
           {name}
@@ -102,7 +104,7 @@ function HostView({
         {verified && <Verified size={20} />}
       </View>
       <Text style={styles.meta}>
-        <Figures text={[where, followers].filter(Boolean).join(' · ')} />
+        <Figures text={[where, followers, loves].filter(Boolean).join(' · ')} />
       </Text>
       {/* A club names the host it's part of, such as its college (Discover doc). */}
       {parent && (
@@ -237,6 +239,7 @@ function LiveHost({ slug }: { slug: string }) {
       verified={h.verified}
       where={[kindLabel(h.kind), h.city].filter(Boolean).join(' · ')}
       followers={h.followers === null ? null : followersLine(h.followers)}
+      loves={lovesLine(h.loves)}
       parent={h.parent}
       following={following}
       onFollow={follow}
