@@ -19,6 +19,7 @@ import type { User } from "./auth/sessions.ts";
 import { auditLog, bookings, events, hosts, roomAsks, roomMembers, userBlocks, users } from "./db/schema.ts";
 import type { Db } from "./db/index.ts";
 import { fail, invalid, isUuid, parse, signedIn, type Tx } from "./http.ts";
+import { realHost } from "./auth/review.ts";
 import { BLOCKED_NOTE, fileReport } from "./reports.ts";
 import { holdersOf, onHost, ownHost, requirePage, type StaffEnv } from "./roles/access.ts";
 import { notAllowed, objectionable } from "./words.ts";
@@ -358,7 +359,7 @@ export function roomsRoutes({ db, store, secret, notify, media, now = Date.now }
 
   // GET /galaxy/rooms: newest first, 200 at most, leaving out hosts the viewer is on.
   app.get("/galaxy/rooms", auth, queues, async (c) => {
-    const rows = await staffRows().where(and(meetup, ne(events.status, "draft"))).orderBy(desc(events.startsAt), desc(events.id)).limit(LIST_MAX);
+    const rows = await staffRows().where(and(meetup, ne(events.status, "draft"), realHost(events.hostId))).orderBy(desc(events.startsAt), desc(events.id)).limit(LIST_MAX);
     const mine = new Map<string, boolean>();
     for (const h of new Set(rows.map((r) => r.hostId))) mine.set(h, await onHost(db, h, c.var.user, now()));
     return c.json({ rooms: rows.filter((r) => !mine.get(r.hostId)).map(toRow) });

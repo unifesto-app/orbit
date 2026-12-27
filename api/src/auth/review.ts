@@ -1,5 +1,5 @@
 import { readContact } from "@orbit/contract";
-import { sql } from "drizzle-orm";
+import { type AnyColumn, sql } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import { type Env, fail } from "../http.ts";
 
@@ -43,6 +43,9 @@ export const isReview = (u: { review: string | null }) => u.review !== null;
 // For analytics' raw SQL: a real person, on `users` or the alias `u`.
 export const realPerson = sql.raw("review is null");
 export const realPersonU = sql.raw("u.review is null");
+// For HQ's lists and the Dashboard (owner, 27 Dec 2026: the demo data shouldn't show in HQ): a host, by the column with
+// its id, that isn't a review account's or the demo room's. A search still finds those, so staff can open or suspend one.
+export const realHost = (id: AnyColumn) => sql`${id} not in (select h.id from hosts h join users u on u.id = h.owner_id where u.review is not null)`;
 
 // After `signedIn`: a review account's ways in, account and staff access stay as the seed made them, so a reviewer can't
 // lock out the next one, keep a way in past the code, or take the account out of review (PM X20 review).

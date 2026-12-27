@@ -816,7 +816,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       .innerJoin(hosts, eq(hosts.id, events.hostId))
       .innerJoin(ticketTypes, eq(ticketTypes.id, bookings.ticketTypeId))
       .leftJoin(payments, eq(payments.bookingId, bookings.id))
-      .where(and(who, what))
+      .where(who || what ? and(who, what) : isNull(users.review))
       .orderBy(desc(bookings.createdAt))
       .limit(100);
     await db.insert(auditLog).values({ actorId: c.var.actor.id, action: "bookings.search", data: { by, event: !!event, results: rows.map((r) => r.b.id) }, at: at() });

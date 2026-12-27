@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { count, eq, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { testApp } from "../testkit.ts";
-import { bookings, events, hosts, roomMembers, ticketTypes, userBlocks, users } from "../db/schema.ts";
+import { bookings, events, hosts, roomMembers, teamRoles, ticketTypes, userBlocks, users } from "../db/schema.ts";
 import { istDay } from "../activity.ts";
+import { tokens } from "../bookings.ts";
 import { bookingDays, checkInCounts } from "../analytics.ts";
 import { realPerson, REVIEW_LOCK, reviewFrom } from "./review.ts";
 import { seedReview } from "./review-seed.ts";
@@ -13,8 +14,8 @@ import { seedDemoRoom } from "./review-room.ts";
 // Orbit's App Review account's demo room (auth/review-room.ts; Apple 2.1(a) and 1.2).
 
 const CODE = "481203";
-const [ORBIT, LAUNCH] = ["orbit-review@example.com", "launch-review@example.com"];
-const review = reviewFrom(CODE, `${ORBIT},${LAUNCH}`)!;
+const [ORBIT, LAUNCH, STATION] = ["orbit-review@example.com", "launch-review@example.com", "station-review@example.com"];
+const review = reviewFrom(CODE, `${ORBIT},${LAUNCH},${STATION}`)!;
 const device = { name: "iPhone", client: "app" as const };
 const DAY = 86_400_000;
 
@@ -175,4 +176,51 @@ test("sign-in works when the room can't be put back, and the room survives Delet
   const access = await signIn();
   assert.equal((await t.call("POST", "/me/deletion", {}, access)).status, 200);
   assert.equal((await room(await signIn())).members.length, 5);
+});
+
+// Owner, 27 Dec 2026: HQ showed the review accounts and the demo room among the real ones.
+test("HQ's lists and Dashboard leave review accounts and the demo room out; a search still finds them", async () => {
+  await seedDemoRoom(t.db, t.now());
+  t.tick(60_000);
+  await t.call("POST", "/auth/code", { to: "9812345670" });
+  const v = await t.call("POST", "/auth/code/verify", { to: "9812345670", code: t.lastCode("+919812345670"), device });
+  const s = (await t.call("POST", "/auth/signup", { signup: v.body.signup, name: "Riya Kapoor", dob: "2000-05-01", device })).body;
+  await t.db.update(users).set({ platformOwner: true }).where(eq(users.id, s.me.id));
+  const get = async (path: string) => {
+    const r = await t.call("GET", `/galaxy/${path}`, undefined, s.access);
+    assert.equal(r.status, 200, `${path}: ${JSON.stringify(r.body)}`);
+    return r.body;
+  };
+  // One real venue, with a real event and a booking on it, beside the three review hosts.
+  const at = new Date(t.now());
+  const [h] = await t.db.insert(hosts).values({ name: "Real Courts", slug: "real-courts", kind: "venue", city: "Pune", ownerId: s.me.id, createdBy: s.me.id, createdAt: at, updatedAt: at }).returning();
+  await t.db.insert(teamRoles).values({ hostId: h!.id, userId: s.me.id, contact: "+919812345670", role: "admin", addedBy: s.me.id, addedAt: at, startedAt: at });
+  const [e] = await t.db.insert(events).values({ hostId: h!.id, slug: "real-night", title: "Real Night", category: "meetups", status: "published", startsAt: at, endsAt: new Date(t.now() + DAY), createdBy: s.me.id, createdAt: at, updatedAt: at }).returning();
+  const [tier] = await t.db.insert(ticketTypes).values({ eventId: e!.id, name: "Free", pricePaise: 0, createdAt: at, updatedAt: at }).returning();
+  await t.db.insert(bookings).values({ userId: s.me.id, eventId: e!.id, ticketTypeId: tier!.id, quantity: 1, ...tokens(), createdAt: at });
+
+  const names = <T,>(list: T[], name: (x: T) => string) => list.map(name);
+  assert.deepEqual(names((await get("hosts")) as { name: string }[], (x) => x.name), ["Real Courts"]);
+  const ev = await get("events");
+  assert.deepEqual([ev.total, ...names(ev.events as { title: string }[], (x) => x.title)], [1, "Real Night"]);
+  const people = await get("people");
+  assert.deepEqual([people.total, ...names(people.people as { name: string }[], (x) => x.name)], [1, "Riya Kapoor"]);
+  const teams = await get("teams");
+  assert.deepEqual([teams.total, ...names(teams.seats as { host: string }[], (x) => x.host)], [1, "Real Courts"]);
+  const doors = await get("check-in");
+  assert.deepEqual([doors.total, ...names(doors.events as { title: string }[], (x) => x.title)], [1, "Real Night"]);
+  assert.deepEqual(names((await get("venues")).venues as { host: { name: string } }[], (x) => x.host.name), ["Real Courts"]);
+  assert.deepEqual(names((await get("bookings")) as { eventTitle: string }[], (x) => x.eventTitle), ["Real Night"]);
+  assert.deepEqual((await get("rooms")).rooms, []); // the demo room was the only one
+  const dash = await get("dashboard");
+  assert.equal(dash.hosts.total, 1);
+  assert.equal(dash.events.drafts, 0);
+  assert.equal(dash.events.week, 0);
+
+  // Found by name, so staff can still open or suspend one.
+  assert.ok((await get("hosts?q=Demo Meetups")).length);
+  assert.ok((await get("events?q=Coffee")).total);
+  assert.ok((await get("people?q=App Review")).length);
+  assert.ok((await get(`events?host=${(await demo()).hostId}`)).total);
+  assert.equal((await get(`bookings?event=${(await demo()).id}`)).length, 6);
 });

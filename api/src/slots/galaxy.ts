@@ -4,6 +4,7 @@ import { StaffReason, type StaffSlotHolds, type StaffVenues } from "@orbit/contr
 import type { Deps } from "../auth/routes.ts";
 import { auditLog, hosts, slotAlerts, stationClaims, stations, users, venues } from "../db/schema.ts";
 import { fail, invalid, isUuid, parse, signedIn } from "../http.ts";
+import { realHost } from "../auth/review.ts";
 import { holdersOf, isOwn, onHost, ownBooking, ownHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
 import { lockHold } from "./hold.ts";
 
@@ -28,7 +29,7 @@ export function galaxySlotsRoutes({ db, secret, notify, now = Date.now }: Deps) 
       .innerJoin(stations, eq(stations.id, stationClaims.stationId))
       .innerJoin(hosts, eq(hosts.id, stations.hostId))
       .leftJoin(users, eq(users.id, stationClaims.userId))
-      .where(and(eq(stationClaims.kind, "booking"), eq(stationClaims.status, "held"), gt(stationClaims.holdEndsAt, at)))
+      .where(and(eq(stationClaims.kind, "booking"), eq(stationClaims.status, "held"), gt(stationClaims.holdEndsAt, at), realHost(stations.hostId)))
       .orderBy(asc(stationClaims.holdEndsAt))
       .limit(MAX_ROWS);
     const alerts = await db
@@ -37,7 +38,7 @@ export function galaxySlotsRoutes({ db, secret, notify, now = Date.now }: Deps) 
       .innerJoin(stations, eq(stations.id, slotAlerts.stationId))
       .innerJoin(hosts, eq(hosts.id, stations.hostId))
       .innerJoin(users, eq(users.id, slotAlerts.userId))
-      .where(gt(slotAlerts.createdAt, new Date(now() - WEEK)))
+      .where(and(gt(slotAlerts.createdAt, new Date(now() - WEEK)), realHost(stations.hostId)))
       .orderBy(desc(slotAlerts.createdAt), desc(slotAlerts.id))
       .limit(MAX_ROWS);
     const body: StaffSlotHolds = {
@@ -93,7 +94,7 @@ export function galaxyVenuesRoutes({ db, secret, now = Date.now }: Pick<Deps, "d
   const app = new Hono<StaffEnv>();
 
   app.get("/galaxy/venues", signedIn(db, secret, now), requirePage(db, now, "venues"), async (c) => {
-    const rows = await db.select().from(hosts).leftJoin(venues, eq(venues.hostId, hosts.id)).where(eq(hosts.kind, "venue")).orderBy(asc(hosts.name), asc(hosts.id));
+    const rows = await db.select().from(hosts).leftJoin(venues, eq(venues.hostId, hosts.id)).where(and(eq(hosts.kind, "venue"), realHost(hosts.id))).orderBy(asc(hosts.name), asc(hosts.id));
     const ids = rows.map((r) => r.hosts.id);
     const all = ids.length ? await db.select().from(stations).where(inArray(stations.hostId, ids)).orderBy(asc(stations.createdAt), asc(stations.id)) : [];
     const out: StaffVenues = {

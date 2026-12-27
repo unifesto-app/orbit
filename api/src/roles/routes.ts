@@ -1081,7 +1081,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     if (c.req.query("q") === undefined) {
       if (!holds(c.var.actor, "users")) return refuse(c, "forbidden");
       const { page, limit, offset } = listPage(c);
-      const live = isNull(users.deletedAt); // a deleted account's row stays, scrubbed, for bookings and payments
+      const live = and(isNull(users.deletedAt), isNull(users.review)); // a deleted account's row stays, scrubbed, for bookings and payments
       const rows = await db.select().from(users).where(live).orderBy(desc(users.createdAt), desc(users.id)).limit(limit).offset(offset);
       const [total] = await db.select({ n: count() }).from(users).where(live);
       await db.transaction((tx) => audit(tx, { actorId: c.var.actor.id, action: "people.list", data: { page, results: rows.map((r) => r.id) } }));
