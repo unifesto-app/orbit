@@ -11,7 +11,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Columns } from '../../columns';
-import { lovesLine } from '../../detail';
+import { clipPill, lovesLine } from '../../detail';
 import { DARK_TINT, Glass } from '../../glass';
 import { type Event, eventsApi, type Host, toEvent, toHost } from '../../events';
 import { markOf } from '../../hosts';
@@ -24,7 +24,7 @@ import { around, color, font, rim, space } from '../../theme';
 const PHOTO = 80; // the host page's logo size
 
 type Shown = { event: Event; host: Host; role: string; past: boolean };
-type Face = { id: string; name: string; headline: string; bio: string | null; links: { label: string; url: string }[]; loves?: number | null };
+type Face = { id: string; name: string; headline: string; bio: string | null; links: { label: string; url: string }[]; loves?: number | null; clip?: string | null };
 
 export default function PersonSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -46,6 +46,7 @@ function LivePerson({ id }: { id: string }) {
 
 function PersonView({ p, mark, shows, now, offline }: { p: Face; mark: ReturnType<typeof markOf>; shows: Shown[]; now: number; offline: Date | null }) {
   const loves = lovesLine(p.loves);
+  const clip = clipPill(p.clip); // Hear them first (APP24), before their links
   const insets = useSafeAreaInsets();
   return (
     // A sheet on iOS, so a small gap at its top; full screen on Android, so clear of the status bar (as the location
@@ -68,9 +69,9 @@ function PersonView({ p, mark, shows, now, offline }: { p: Face; mark: ReturnTyp
           {loves && <Text style={styles.headline}><Figures text={loves} /></Text>}
           {p.bio && <Text style={styles.bio}>{p.bio}</Text>}
           {/* Frosted pills with white labels, never accent text. */}
-          {p.links.length > 0 && (
+          {(clip || p.links.length > 0) && (
             <View style={styles.row}>
-              {p.links.map((l, i) => (
+              {[...(clip ? [clip] : []), ...p.links].map((l, i) => (
                 <Pressable key={i + l.url} onPress={() => openLink(l.url)} accessibilityRole="link" hitSlop={6}>
                   <Glass style={styles.link} tint={DARK_TINT}>
                     <Text style={styles.linkText}>{l.label}</Text>

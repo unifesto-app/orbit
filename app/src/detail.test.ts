@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { barPrice, followersLine, liveCast, lovesLine } from './detail.ts';
+import { barPrice, clipPill, followersLine, liveCast, lovesLine } from './detail.ts';
 
 test('followersLine hides small counts and groups the Indian way', () => {
   assert.equal(followersLine(9), null);
@@ -34,4 +34,11 @@ test('liveCast groups by typed role in first-seen order, plural only for a group
   ]);
   assert.deepEqual(g.map((x) => [x.title, x.people.map((p) => p.id)]), [['Judges', ['a', 'c']], ['Chief guest', ['b']], ['Mentors', ['d', 'e']]]);
   assert.deepEqual(liveCast(undefined), []);
+});
+
+test('clipPill names the service, and shows nothing for a clip it can’t read', () => {
+  assert.deepEqual(clipPill('https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC'), { label: 'Hear them on Spotify', url: 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC' });
+  assert.equal(clipPill('https://www.youtube.com/watch?v=dQw4w9WgXcQ')?.label, 'Watch them on YouTube');
+  assert.equal(clipPill('https://www.instagram.com/reel/C1a2B3c4D5e/')?.label, 'Watch them on Instagram');
+  for (const c of [null, undefined, '', 'nonsense', 'https://example.com/a']) assert.equal(clipPill(c), null);
 });

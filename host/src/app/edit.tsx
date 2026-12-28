@@ -24,7 +24,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHostMoney } from '../hostMoney';
 import { actName } from '../launch/acts';
 import { ActsSheet, ChoiceSheet, Group, LanguageSheet, OpenRow, SwitchRow, TextSheet, TicketSheet, WhenSheet, WhereSheet } from '../launch/editSheets';
-import { bodyOf, categoryLabel, centreCrop, datePassed, type Form, formOf, leftLine, missingOf, saveProblem, ticketRow, whenRow, whereRow } from '../launch/editor';
+import { bodyOf, categoryLabel, centreCrop, datePassed, type Form, formOf, leftLine, missingOf, saveProblem, teamOf, ticketRow, whenRow, whereRow } from '../launch/editor';
 import { eventSeats } from '../launch/hosts';
 import { api, useSession } from '../session';
 
@@ -102,6 +102,7 @@ function Editor({ id }: { id: string }) {
     );
 
   const was = formOf(e);
+  const team = teamOf(e);
   const draft = e.status === 'draft';
   const locked = e.status === 'cancelled';
   const now = Date.now();
@@ -207,7 +208,7 @@ function Editor({ id }: { id: string }) {
         {list.length > 0 && (
           <Group style={s.side}>
             {list.map((t) => (
-              <OpenRow key={t.id} label={t.name} value={ticketRow(t)} onPress={tap({ k: 'ticket', t })} />
+              <OpenRow key={t.id} label={t.name} value={ticketRow(t, team)} onPress={tap({ k: 'ticket', t })} />
             ))}
           </Group>
         )}
@@ -280,6 +281,7 @@ function Editor({ id }: { id: string }) {
       {open?.k === 'ticket' && (
         <TicketSheet
           ticket={open.t}
+          team={team}
           fees={lead ? 'none' : money.data ? { plan: money.data.plan, included: money.data.feeIncluded } : money.error ? { retry: money.reload } : null}
           onClose={close}
           onSave={saveTicket(open.t)}

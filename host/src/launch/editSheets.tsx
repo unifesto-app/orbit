@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CitySheet } from '../app/request';
 import { api } from '../session';
 import { actName, actsBody, actsChanged, addAct, moveAct, pickable, removeAct } from './acts';
-import { type Form, LASTS, lastsLabel, paiseOf, quantityOf, startTimes, ticketBody, ticketMath, whenSummary } from './editor';
+import { type EventTeam, type Form, LASTS, lastsLabel, paiseOf, quantityOf, startTimes, teamTicketLine, ticketBody, ticketMath, whenSummary } from './editor';
 import { istDate, momentLabel } from './money';
 import { atIst, dayName, monthDays, monthLabel, partsOf, shiftMonth, timeLabel } from './request';
 
@@ -320,9 +320,11 @@ const saleLabel = (t: TicketType | null) =>
     : [t.salesStartAt && `From ${momentLabel(Date.parse(t.salesStartAt))}`, t.salesEndAt && `until ${momentLabel(Date.parse(t.salesEndAt))}`].filter(Boolean).join(' ');
 
 /** Name, Price and How many; Buyers pay and You keep with their math on the host's fee plan; Per person and Note. A
- * ticket's price is sent only when retyped, so a renamed one keeps a price the rupee field can't hold (₹49.50). */
-export function TicketSheet({ ticket, fees, onClose, onSave, onRemove }: {
+ * ticket's price is sent only when retyped, so a renamed one keeps a price the rupee field can't hold (₹49.50). On a
+ * hackathon (`team`, its team size), Team ticket sells whole teams, and Per person goes (APP23). */
+export function TicketSheet({ ticket, team, fees, onClose, onSave, onRemove }: {
   ticket: TicketType | null;
+  team: EventTeam | null;
   // null while loading; 'none' for an Event lead, who never sees the host's fee plan (EVENT13): no math at all.
   fees: { plan: FeePlan; included: boolean } | { retry: () => void } | 'none' | null;
   onClose: () => void;
@@ -334,6 +336,7 @@ export function TicketSheet({ ticket, fees, onClose, onSave, onRemove }: {
   const [rupees, setRupees] = useState(start);
   const [qty, setQty] = useState(ticket?.quantity?.toString() ?? '');
   const [per, setPer] = useState(ticket?.perPersonLimit ?? 10);
+  const [teams, setTeams] = useState(!!ticket?.team);
   const [perOpen, setPerOpen] = useState(false);
   const [note, setNote] = useState(ticket?.note ?? '');
   const [removeError, setRemoveError] = useState<string | null>(null);
@@ -341,7 +344,7 @@ export function TicketSheet({ ticket, fees, onClose, onSave, onRemove }: {
   const paise = keepPrice ? ticket!.pricePaise : paiseOf(rupees);
   const quantity = quantityOf(qty);
   const ok = !!name.trim() && paise !== null && !Number.isNaN(quantity);
-  const body = () => ticketBody({ name, pricePaise: paise!, quantity, perPersonLimit: per, note }, ticket);
+  const body = () => ticketBody({ name, pricePaise: paise!, quantity, perPersonLimit: per, note, team: teams }, ticket);
   const math = fees && fees !== 'none' && 'plan' in fees && paise ? ticketMath(paise, fees.plan, fees.included) : null;
   return (
     <EditSheet title={ticket ? ticket.name : 'New ticket'} done={ticket ? 'Save ticket' : 'Add ticket'} canDone={ok} onClose={onClose} onDone={() => (ticket && !Object.keys(body()).length ? null : onSave(body()))}>
@@ -349,7 +352,9 @@ export function TicketSheet({ ticket, fees, onClose, onSave, onRemove }: {
         <InputRow label="Name" value={name} onChangeText={setName} placeholder="General" maxLength={60} />
         <InputRow label="Price" prefix="₹" value={rupees} onChangeText={setRupees} placeholder="Free" keyboardType="number-pad" maxLength={10} accessibilityLabel="Price in rupees, blank for free" />
         <InputRow label="How many" value={qty} onChangeText={setQty} placeholder="No limit" keyboardType="number-pad" maxLength={7} accessibilityLabel="How many tickets" />
+        {team && <SwitchRow label="Team ticket" on={teams} onChange={setTeams} />}
       </Group>
+      {team && teams && <Text style={s.note}><Figures>{teamTicketLine(team)}</Figures></Text>}
       {paise === null && <Text style={s.note}><Figures>A price is whole rupees, up to ₹10,00,000.</Figures></Text>}
       {math && (
         <View style={s.math}>
@@ -378,8 +383,8 @@ export function TicketSheet({ ticket, fees, onClose, onSave, onRemove }: {
       )}
       {paise === 0 && <Text style={[s.note, s.center]}>Free · no fees for anyone</Text>}
       <Group style={s.gap}>
-        <OpenRow label="Per person" value={`Up to ${per}`} expanded={perOpen} onPress={() => setPerOpen(!perOpen)} />
-        {perOpen && (
+        {!(team && teams) && <OpenRow label="Per person" value={`Up to ${per}`} expanded={perOpen} onPress={() => setPerOpen(!perOpen)} />}
+        {perOpen && !(team && teams) && (
           <View style={[s.wrap, s.inRow]} accessibilityRole="radiogroup" accessibilityLabel="Per person">
             {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
               <Chip key={n} label={String(n)} on={n === per} onPress={() => setPer(n)} />

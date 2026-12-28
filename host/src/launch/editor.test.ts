@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { mediaRatio, PUBLISH_MISSING, type TeamEvent } from '@orbit/contract';
 
-import { bodyOf, saveProblem, centreCrop, copyWhen, datePassed, ticketBody, detailsOf, detailsProblem, firstCategory, formOf, lastsLabel, leftLine, missingOf, paiseOf, placeHalf, priceLabel, quantityOf, saveable, startTimes, ticketMath, ticketRow, whenRow, whenSummary, whereRow } from './editor.ts';
+import { bodyOf, saveProblem, centreCrop, copyWhen, datePassed, ticketBody, detailsOf, detailsProblem, firstCategory, formOf, lastsLabel, leftLine, missingOf, paiseOf, placeHalf, priceLabel, quantityOf, saveable, startTimes, teamOf, teamTicketLine, ticketMath, ticketRow, whenRow, whenSummary, whereRow } from './editor.ts';
 
 // A 90-minute event at a place found by search, with coordinates the form can't show.
 const e = {
@@ -222,6 +222,23 @@ test('saveProblem checks the place and the link only when they are sent', () => 
   assert.equal(saveProblem({ ...half, title: 'New' }, half), null);
   const noLink = { ...was, online: true };
   assert.equal(saveProblem({ ...noLink, title: 'New' }, noLink), null);
+});
+
+test('a team ticket: only on a hackathon, sized by its details, sent only when changed', () => {
+  const team = teamOf({ category: 'hackathons', details: { teamMin: 2, teamMax: 4 } })!;
+  assert.deepEqual(team, { min: 2, max: 4, set: true });
+  assert.equal(teamOf({ category: 'jams', details: { teamMin: 2 } }), null);
+  assert.equal(teamTicketLine(team), 'One booking is one team of 2 to 4. The price is per person.');
+  assert.equal(teamTicketLine(teamOf({ category: 'hackathons', details: null })!), 'One booking is one team of 1 to 10. The price is per person. Set your team size in Details.');
+  assert.equal(ticketRow({ pricePaise: 20_000, quantity: 40, team: true }, team), '₹200 · 40 tickets · Team of 2 to 4');
+  assert.equal(ticketRow({ pricePaise: 20_000, quantity: 40, team: true }, null), '₹200 · 40 tickets'); // no longer a hackathon
+  assert.equal(ticketRow({ pricePaise: 0, quantity: null, team: true }, { min: 3, max: 3 }), 'Free · Team of 3');
+  const t = { name: 'Team', pricePaise: 0, quantity: 40, perPersonLimit: 10, note: null };
+  const d = { ...t, note: '' };
+  assert.equal(ticketBody({ ...d, team: true }, null).team, true);
+  assert.deepEqual(ticketBody({ ...d, team: true }, t), { team: true });
+  assert.deepEqual(ticketBody({ ...d, team: false }, { ...t, team: true }), { team: false });
+  assert.deepEqual(ticketBody({ ...d, team: false }, t), {}); // an older API sends none
 });
 
 test('ticketBody: a new one whole; an edit sends only what changed', () => {

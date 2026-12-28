@@ -6,13 +6,14 @@ import { calendarLink, day, directions, oneDay, runtime, timeUp } from "../../..
 import { Icon, Verified } from "../../../icons";
 import { Band } from "../../../(home)/band";
 import { Disc, Fact } from "../../../(home)/detail";
+import { Figures } from "../../../(home)/figures";
 import { Share } from "../../../(home)/event/[slug]/share";
 import s from "./ticket.module.css";
 import { ticket } from "./ticket";
 
 // A ticket's own page, heyorbit.in/t/<link> (plan F51 W26; Ticket boards, Take 1 and states 10 to 12, 16 Dec 2026), the
 // link a booking on the web lands on: the band with the event, its host and the ticket's status, then the Pearl ticket
-// (the QR, how many it admits, the code to type at the gate, what was bought) beside the host's newest word, when and
+// (the QR, how many it admits, the code to type at the gate, what was bought, a hackathon team's name) beside the host's newest word, when and
 // where, and what can be done with it. Whoever has the link has the ticket, so the page stays out of search, sends no
 // referrer, and its Share shares the event, never this link. Every amount and time is .num (numbers.test.ts).
 
@@ -84,13 +85,19 @@ async function TicketPage({ params }: { params: PageProps<"/t/[link]">["params"]
           <div aria-hidden="true" className={s.tear} />
           <div className={s.row}>
             <span className={s.type}>
-              {tk.ticketType.name} × {tk.quantity}
+              {tk.ticketType.name} {tk.teamName ? `· ${tk.teamName}` : `× ${tk.quantity}`}
             </span>
             {tk.paidPaise !== null && <span className={`num ${s.paid}`}>{formatPrice(tk.paidPaise)} · paid</span>}
           </div>
         </section>
 
         <div className={s.rest}>
+          {!!tk.teamOpen && (
+            <Fact
+              value={<Figures text={tk.teamOpen === 1 ? "1 seat open on your team" : `${tk.teamOpen} seats open on your team`} />}
+              label="Invite teammates from your ticket in the Orbit app"
+            />
+          )}
           {tk.hostSays && <HostSays host={e.host} says={tk.hostSays} />}
           <div className={s.facts}>
             <Fact

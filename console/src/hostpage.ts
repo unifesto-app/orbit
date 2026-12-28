@@ -1,10 +1,10 @@
 // Console Host page's words and checks (WEB22, plan F42 B45; docs/context/web22-console-host-page.md, board
 // HostPage.dc.html, Take 8): worked out here so they can be tested without a browser. The page reads; these only shape.
-import { allCities, EditHost, HOST_KINDS, HostSlug, type HostPage, type HostStats, type HostStatus, PHOTO_MAX_BYTES } from "@orbit/contract";
+import { allCities, EditHost, hasClip, HOST_KINDS, HostSlug, type HostPage, type HostStats, type HostStatus, PHOTO_MAX_BYTES, typedClip } from "@orbit/contract";
 import { count } from "./home.ts";
 
 // ---------- The form ----------
-// What the fields hold, as typed. About and Website are "" when empty.
+// What the fields hold, as typed. About, Website and Clip are "" when empty.
 export type Draft = {
   name: string;
   slug: string;
@@ -12,13 +12,14 @@ export type Draft = {
   kind: string;
   city: string;
   website: string;
+  clip: string;
   visibility: "public" | "private";
 };
-export type Changes = Partial<Omit<Draft, "about" | "website">> & { about?: string | null; website?: string | null };
+export type Changes = Partial<Omit<Draft, "about" | "website" | "clip">> & { about?: string | null; website?: string | null; clip?: string | null };
 
-// The page's seven fields; PATCH takes more (feePlan, Money's), which this page never sends. Checked by key, then by
+// The page's eight fields; PATCH takes more (feePlan, Money's), which this page never sends. Checked by key, then by
 // EditHost: zod refuses .pick() on EditHost (it has a refinement). Anything else refused, not dropped.
-const PAGE_FIELDS: readonly string[] = ["name", "slug", "about", "kind", "city", "website", "visibility"];
+const PAGE_FIELDS: readonly string[] = ["name", "slug", "about", "kind", "city", "website", "clip", "visibility"];
 export function pageEdit(c: unknown) {
   if (!c || typeof c !== "object" || Object.keys(c).some((k) => !PAGE_FIELDS.includes(k))) return null;
   const b = EditHost.safeParse(c);
@@ -32,13 +33,14 @@ export const draftOf = (h: HostPage): Draft => ({
   kind: h.kind,
   city: h.city,
   website: h.website ?? "",
+  clip: h.clip ?? "",
   visibility: h.visibility,
 });
 
 // About as sent: blank is null. The stored one goes through it too, so a stored "  " doesn't turn Save on.
 const aboutOf = (a: string | null) => (a?.trim() ? a : null);
 
-// Only the fields that changed, as PATCH /hosts/:id takes them: the name trimmed, an empty About or Website as null.
+// Only the fields that changed, as PATCH /hosts/:id takes them: the name trimmed, an empty About, Website or Clip as null.
 export function changesOf(h: HostPage, d: Draft): Changes {
   const c: Changes = {};
   const name = d.name.trim();
@@ -50,6 +52,9 @@ export function changesOf(h: HostPage, d: Draft): Changes {
   if (d.kind !== h.kind) c.kind = d.kind;
   if (d.city !== h.city) c.city = d.city;
   if (website !== h.website) c.website = website;
+  // Only a performing kind has the field. One that isn't a clip goes as typed, so canSave refuses it.
+  const clip = typedClip(d.clip);
+  if (hasClip(d.kind) && clip !== (h.clip ?? null)) c.clip = clip === undefined ? d.clip : clip;
   if (d.visibility !== h.visibility) c.visibility = d.visibility;
   return c;
 }
@@ -73,6 +78,9 @@ export function slugLine(h: HostPage, slug: string) {
 // Website: optional, https only.
 export const websiteOk = (w: string) => !w.trim() || pageEdit({ website: w.trim() }) !== null;
 export const WEBSITE = "Use a link that starts with https://";
+
+// Clip: optional, a link the contract reads (CLIP_WHY says what).
+export const clipOk = (c: string) => typedClip(c) !== undefined;
 
 // An event host picks any kind but Venue; a venue's kind isn't changed here.
 export const EVENT_KINDS = Object.entries(HOST_KINDS).filter(([k]) => k !== "venue");

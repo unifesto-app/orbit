@@ -133,6 +133,17 @@ test('who a fest’s booker is bringing: on How many are here?, Already in and t
   assert.equal(rowLine({ ...g(1, 0), names: [] }), '1 ticket · Not in yet');
 });
 
+test('a hackathon team’s guest: the team on every card and Find row, and on its lead’s the seats nobody claimed', () => {
+  const of = (admitted: number, team: object) => ({ ...g(1, admitted), team: { name: 'Bit Happens', lead: false, open: 0, ...team } });
+  const mate = of(1, {});
+  assert.equal(withLine(fromScan({ result: 'in', guest: mate })), 'Bit Happens');
+  assert.equal(withLine(fresh(mate)), 'Bit Happens');
+  assert.equal(withLine(fromScan({ result: 'in', guest: of(1, { lead: true, open: 2 }) })), 'Bit Happens · 2 seats not claimed: each teammate needs their own ticket');
+  assert.equal(rowLine(of(0, { lead: true, open: 1 })), '1 ticket · Not in yet · Bit Happens · 1 seat not claimed: each teammate needs their own ticket');
+  assert.equal(rowLine(of(0, { lead: true })), '1 ticket · Not in yet · Bit Happens');
+  assert.equal(withLine(refused('early', 'x')), undefined);
+});
+
 test('the counts keep the event’s age as people come in', () => {
   assert.deepEqual(bump({ booked: 4, in: 0, minAge: 21 }, 0, 1), { booked: 4, in: 1, minAge: 21 });
 });

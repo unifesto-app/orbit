@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { MyTickets, Ticket } from '@orbit/contract';
 
-import { afterFullRefund, agedTitle, askLine, claimText, friendsLose, beenTo, cacheKey, checkInLine, givenBack, keptUpcoming, latest, letInAt, namesOn, newest, packTicket, refundSum, statusText, thanksOf, ticketCan, ticketLabel, ticketsApi, unpackTicket, upcomingOf, wentOn, whoDecides } from './tickets.ts';
+import { admits, afterFullRefund, agedTitle, askLine, canRenameTeam, claimText, friendsLose, beenTo, cacheKey, checkInLine, givenBack, keptUpcoming, latest, letInAt, namesOn, newest, packTicket, refundSum, statusText, teamNote, teamRows, thanksOf, ticketCan, ticketLabel, ticketsApi, unpackTicket, upcomingOf, wentOn, whoDecides } from './tickets.ts';
 import { paymentsApi } from './pay.ts';
 
 const NOW = Date.parse('2026-11-24T09:00:00+05:30'); // a Tuesday morning in India
@@ -30,6 +30,7 @@ test('a claim link says what it gives; a refund says who else loses a seat', () 
   assert.equal(agedTitle({ title: 'Open Mic', minAge: 18 }), 'Open Mic');
   const k = (name: string | null) => ({ id: 'x', name, admitted: 0 });
   assert.equal(friendsLose({}), undefined); // an API from before claims
+  assert.equal(friendsLose({ claims: [], team: { name: 'Nova', lead: true, open: 3, short: 1, members: [] } }), 'Your whole team goes with it, and everyone on it loses their ticket.'); // open seats too
   assert.equal(friendsLose({ claims: [k('Bina Rao')] }), 'Bina Rao loses their seat too.');
   assert.equal(friendsLose({ claims: [k('Bina Rao'), k(null)] }), 'The 2 friends you shared seats with lose theirs too.');
 });
@@ -68,6 +69,26 @@ test('keptUpcoming: this account’s live tickets whose event hasn’t ended, so
   const gone = ticket('b4', 'e4', '2026-11-27T20:00:00+05:30', 'cancelled');
   const raws = [packTicket('me', later), packTicket('me', on), packTicket('me', ended), packTicket('me', gone), packTicket('other', later), null, 'junk'];
   assert.deepEqual(keptUpcoming(raws, 'me', NOW).map((t) => t.id), ['b2', 'b1']);
+});
+
+test('a team’s ticket: admits one, who’s on it as each reads it, and what it needs', () => {
+  const m = (name: string | null, lead: boolean, you: boolean) => ({ name, lead, you });
+  const team = { name: 'Bit Happens', lead: true, open: 2, short: 1, members: [m('Asha', true, true), m('Bina', false, false)] };
+  const claims = [{ id: 's1', name: 'Bina Rao', admitted: 0 }];
+  const start = '2026-11-25T10:00:00+05:30';
+  const t = { quantity: 3, claims, team, status: 'confirmed' as const, event: { startsAt: start, title: 'Hack Night' } as Ticket['event'] };
+  assert.deepEqual([admits(t), admits({ quantity: 3 }), admits({ quantity: 3, team: null })], [1, 3, 3]);
+  assert.deepEqual(teamRows(t), [{ id: undefined, name: 'Asha', tag: 'Lead · You' }, { id: 's1', name: 'Bina Rao', tag: '' }]);
+  const mate = { ...team, lead: false, members: [m('Asha', true, false), m(null, false, true)] };
+  assert.deepEqual(teamRows({ team: mate }).map((r) => [r.name, r.tag]), [['Asha', 'Lead'], ['A teammate', 'You']]);
+  assert.deepEqual(teamRows({}), []);
+  assert.equal(teamNote(team), '2 seats open · Needs 1 more');
+  assert.deepEqual([teamNote({ open: 1, short: 0 }), teamNote({ open: 0, short: 0 })], ['1 seat open', '']);
+  assert.equal(canRenameTeam(t, NOW), true);
+  assert.equal(canRenameTeam(t, Date.parse(start)), false);
+  assert.equal(canRenameTeam({ ...t, team: mate }, NOW), false);
+  assert.equal(checkInLine({ quantity: 3, admitted: 1, checkedInAt: null, team }), 'You’re in');
+  assert.equal(claimText({ ...t, claimLink: 'abc' }, 'Fri, 8 PM'), 'Join Bit Happens at Hack Night, Fri, 8 PM. Claim it: https://heyorbit.in/claim/abc');
 });
 
 test('checkInLine: nothing until someone is in, then you, or the group’s count', () => {
@@ -154,12 +175,18 @@ test('names go with a booking only when the event asked', async () => {
   await paymentsApi(api).order('e1', 't1', 3);
   await paymentsApi(api).order('e1', 't1', 3, ['Asha', 'Ravi']);
   await ticketsApi(api).rename('b1', ['Asha']);
+  await ticketsApi(api).book('e1', 't1', 3, undefined, 'Bit Happens');
+  await paymentsApi(api).order('e1', 't1', 3, undefined, 'Bit Happens');
+  await ticketsApi(api).renameTeam('b1', 'Bits');
   assert.deepEqual(sent, [
     ['POST', '/events/e1/book', { ticketTypeId: 't1', quantity: 3 }],
     ['POST', '/events/e1/book', { ticketTypeId: 't1', quantity: 3, names: ['Asha', 'Ravi'] }],
     ['POST', '/events/e1/pay', { ticketTypeId: 't1', quantity: 3 }],
     ['POST', '/events/e1/pay', { ticketTypeId: 't1', quantity: 3, names: ['Asha', 'Ravi'] }],
     ['PUT', '/me/tickets/b1/names', { names: ['Asha'] }],
+    ['POST', '/events/e1/book', { ticketTypeId: 't1', quantity: 3, teamName: 'Bit Happens' }],
+    ['POST', '/events/e1/pay', { ticketTypeId: 't1', quantity: 3, teamName: 'Bit Happens' }],
+    ['PUT', '/me/tickets/b1/team', { name: 'Bits' }],
   ]);
 });
 

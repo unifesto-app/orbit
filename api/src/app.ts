@@ -22,6 +22,7 @@ import { supportRoutes } from "./support.ts";
 import { meNotificationsRoutes } from "./me-notifications.ts";
 import { bookingsRoutes } from "./bookings.ts";
 import { claimsRoutes } from "./claims.ts";
+import { teamsRoutes } from "./teams.ts";
 import { paymentsRoutes } from "./payments/routes.ts";
 import { moneyRoutes } from "./payments/galaxy.ts";
 import { hostMoneyRoutes } from "./payments/host.ts";
@@ -83,6 +84,7 @@ export function createApp(deps?: Deps) {
     app.route("/", meNotificationsRoutes(deps));
     app.route("/", bookingsRoutes(deps));
     app.route("/", claimsRoutes(deps));
+    app.route("/", teamsRoutes(deps));
     app.route("/", paymentsRoutes(deps));
     app.route("/", moneyRoutes(deps));
     app.route("/", hostMoneyRoutes(deps));

@@ -111,6 +111,7 @@ test('paying: what the sheet does with each answer', () => {
   assert.deepEqual(orderNext({ ok: true, data: again }, new Set(['order_1'])), { next: 'open', order: again });
   assert.deepEqual(orderNext(no(503, 'paymentsOff'), new Set()), { next: 'again', say: PAY_SAYS.off });
   assert.deepEqual(orderNext(no(409, 'fewLeft', 'Sold out'), new Set()), { next: 'reread', say: 'Sold out' });
+  assert.deepEqual(orderNext(no(400, 'notAllowed', 'Not that name'), new Set()), { next: 'reread', say: 'Not that name' }); // back to where it's typed
   assert.deepEqual(orderNext(no(0, 'offline', 'Can’t reach Orbit.'), new Set()), { next: 'again', say: 'Can’t reach Orbit.' });
 
   // Verify after Razorpay took it.

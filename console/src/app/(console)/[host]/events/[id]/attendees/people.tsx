@@ -10,7 +10,7 @@ import { SearchBox, useFind } from "../door/door";
 import styles from "../event.module.css";
 
 // Attendees (EventAttendees.dc.html): the search asks the API (part of a name, a whole code), the counts in seats,
-// Export CSV, then the table: Name, Tickets, In, Checked in; 50 rows, then Show all. At 390 a person is two lines.
+// Export CSV, then the table: Name (and a hackathon team's), Tickets, In, Checked in; 50 rows, then Show all. At 390 a person is two lines.
 export function People({ host, id, data, now }: { host: string; id: string; data: DoorGuests; now: number }) {
   const [q, setQ] = useState("");
   const find = useFind(host, id, q);
@@ -60,6 +60,7 @@ export function People({ host, id, data, now }: { host: string; id: string; data
               <span className={styles.tname}>
                 <span id={`${uid}-${i}`} tabIndex={-1} className={styles.tTitle}>
                   {r.name}
+                  {r.team && <span className={home.small}> · {r.team}</span>}
                 </span>
                 <span className={`${home.small} ${styles.pline}`}>
                   <Figs text={r.line} />

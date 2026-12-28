@@ -31,7 +31,7 @@ import { QrCode } from '../../qrCode';
 import { EventRow, Failed, Figures, HostRow, isPromoted, loveIt, type MenuAction, Monogram, OfflineNote, Poster, sayWhy, StatusLine, whenAged, Waiting } from '../../rows';
 import { bookAction, eventStatus } from '../../status';
 import { api, hidePick, needsAccount, pickOpened, picksAsked, setFollowing, setInterests, skipInterests, useLoved, usePicks, useShown, useTickets, useTicketsOnFocus, useViewer } from '../../session';
-import { thanksOf } from '../../tickets';
+import { admits, thanksOf } from '../../tickets';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
 import { around, color, figures, font, groundAt, radius, space } from '../../theme';
 import { useLayout } from '../../useLayout';
@@ -551,7 +551,7 @@ function TicketCard({ event: e, host, label, ticket, height, alone }: { event: E
         {ticket?.qr && <QrCode value={ticket.qr} size={48} ink={color.ground} />}
         {ticket && (
           <Text style={styles.admits} numberOfLines={1} adjustsFontSizeToFit {...max}>
-            Admits <Text style={styles.num}>{ticket.quantity}</Text>
+            Admits <Text style={styles.num}>{admits(ticket)}</Text>
           </Text>
         )}
       </Pressable>

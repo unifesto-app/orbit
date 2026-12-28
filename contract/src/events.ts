@@ -2,6 +2,7 @@ import { z } from "zod";
 import { categories, type CategorySlug } from "./categories.ts";
 import { CityName } from "./roles.ts";
 import { SERIES_AHEAD } from "./series.ts";
+import type { TeamSize } from "./bookings.ts";
 import type { EventFees } from "./money.ts";
 import type { EventPerson, PublicFestItem } from "./people.ts";
 import { Text } from "./text.ts";
@@ -80,7 +81,7 @@ const Terms = z.array(Text(1, 500)).max(20);
 export const FEST_TYPES = ["College cultural fest", "College tech fest", "Music festival", "Food festival", "Sports fest", "Community fest", "Festival night"] as const;
 
 // One flat object, every key optional: a category reads only its own keys (DETAIL_KEYS), so one stored for another
-// category is kept but never shown. Hackathon fields are descriptive: nothing enforces team size or judging yet.
+// category is kept but never shown. A hackathon's team size is enforced on its team tickets (APP23); nothing enforces judging yet.
 export const EventDetails = z
   .object({
     // Comedy, as apps from before APP22 type and read it ("Hindi and English"). `languages` took its place: editors no
@@ -418,6 +419,7 @@ export const TicketTypeFields = z.object({
   salesEndAt: When.nullable(),
   note: Text(1, 200).nullable(), // "One ticket covers four people"
   perPersonLimit: z.number().int().min(1).max(10), // most one person can book in a go (Booking flow, never over 10)
+  team: z.boolean(), // a team ticket (APP23): on a hackathon, one booking is one team, sized by its details; elsewhere it does nothing
 });
 export type TicketTypeFields = z.infer<typeof TicketTypeFields>;
 
@@ -429,6 +431,7 @@ export const NewTicketType = TicketTypeFields.extend({
   salesEndAt: TicketTypeFields.shape.salesEndAt.default(null),
   note: TicketTypeFields.shape.note.default(null),
   perPersonLimit: TicketTypeFields.shape.perPersonLimit.default(10),
+  team: TicketTypeFields.shape.team.default(false),
 }).refine(salesOpenBeforeClose, salesWindow);
 export type NewTicketType = z.infer<typeof NewTicketType>;
 
@@ -447,6 +450,7 @@ export const TicketType = z.object({
   salesEndAt: Iso.nullable(),
   note: z.string().nullable(),
   perPersonLimit: z.number(),
+  team: z.boolean().default(false), // defaulted, as older APIs don't send it
   sortOrder: z.number(),
 });
 export type TicketType = z.infer<typeof TicketType>;
@@ -492,6 +496,9 @@ export type HostCard = { id: string; slug: string; name: string; kind: string; c
 export type TierCard = {
   id: string; name: string; pricePaise: number; quantity: number | null; left: number | null;
   salesStartAt: string | null; salesEndAt: string | null; note: string | null; perPersonLimit: number;
+  // APP23: a hackathon's team ticket, and how many a team books (NewBooking.teamName); `left` is 0 once it can't hold the
+  // smallest team. Absent on any other ticket, and from older APIs.
+  team?: TeamSize;
 };
 export type EventCard = {
   id: string; slug: string; title: string; category: string | null; startsAt: string; endsAt: string; timezone: string;
@@ -521,7 +528,7 @@ export type Loved = { items: LovedItem[] };
 export type KindCounts = { counts: Partial<Record<CategorySlug, number>> };
 // `interested`: how many people tapped I'm interested (deleted and suspended accounts left out); `vibes`: its tags;
 // `people`: who's on it, in order; `festItems`: what's inside a fest, empty for any other category (orbit-pm X14);
-// `details`: its category's keys only; `teams`: confirmed bookings on a hackathon, null on any other category.
+// `details`: its category's keys only; `teams`: a hackathon's teams, null on any other category.
 // `feePlan` and `feeIncluded`: its host's fee plan (EventFees, W32), on this read only, never on the lists.
 export type PublicEvent = EventCard & EventFees & {
   about: string | null; agenda: { at: string; item: string }[]; faq: { q: string; a: string }[]; terms: string[];

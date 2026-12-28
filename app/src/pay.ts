@@ -155,8 +155,8 @@ export function payLabel(p?: PayWith): string {
 
 type Api = Pick<ReturnType<typeof makeApi>, 'authed'>;
 export const paymentsApi = (api: Api) => ({
-  order: (eventId: string, ticketTypeId: string, quantity: number, names?: readonly string[]) =>
-    api.authed<PayOrder>('POST', `/events/${eventId}/pay`, { ticketTypeId, quantity, ...(names && { names }) }),
+  order: (eventId: string, ticketTypeId: string, quantity: number, names?: readonly string[], teamName?: string) =>
+    api.authed<PayOrder>('POST', `/events/${eventId}/pay`, { ticketTypeId, quantity, ...(names && { names }), ...(teamName && { teamName }) }),
   verify: (orderId: string, paymentId: string, signature: string) =>
     api.authed<Verified>('POST', `/payments/${encodeURIComponent(orderId)}/verify`, { paymentId, signature }),
   status: (orderId: string) => api.authed<Verified>('GET', `/payments/${encodeURIComponent(orderId)}`),
@@ -190,11 +190,11 @@ export type PayNext =
 export type PayDone = Exclude<PayNext, { order: PayOrder }>;
 
 /** The answer to Pay's order request. An open order this sheet didn't make ("already") is said, not opened: the next tap
- * opens it. One this sheet made is reused without a word. */
+ * opens it. One this sheet made is reused without a word. A name the API won't take is changed back at the pick. */
 export function orderNext(r: Result<PayOrder>, ours: ReadonlySet<string>): PayNext {
   if (r.ok) return r.data.already && !ours.has(r.data.orderId) ? { next: 'already', order: r.data, say: PAY_SAYS.already } : { next: 'open', order: r.data };
   if (r.status === 503 && r.error.error === 'paymentsOff') return { next: 'again', say: PAY_SAYS.off };
-  if (r.status === 409) return { next: 'reread', say: r.error.message };
+  if (r.status === 409 || r.error.error === 'notAllowed') return { next: 'reread', say: r.error.message };
   return { next: 'again', say: r.error.message };
 }
 

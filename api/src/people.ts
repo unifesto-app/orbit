@@ -20,7 +20,7 @@ const PAST_SHOWN = 12;
 type Person = typeof persons.$inferSelect;
 type Item = typeof festItems.$inferSelect;
 const toStaffPerson = (p: Person): StaffPerson => ({
-  id: p.id, name: p.name, headline: p.headline, bio: p.bio, links: p.links, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
+  id: p.id, name: p.name, headline: p.headline, bio: p.bio, links: p.links, clip: p.clip, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
 });
 const toStaffItem = (i: Item): StaffFestItem => ({
   id: i.id, title: i.title, kind: i.kind, when: i.when, where: i.where, about: i.about, team: i.team, prize: i.prize, actHostId: i.actHostId,
@@ -123,7 +123,7 @@ export function peopleRoutes({ db, secret, now = Date.now }: Deps) {
     const upcoming = await cards(db, { where: and(shown, gt(events.endsAt, at())), order: [asc(events.startsAt), asc(events.id)], limit: 100, now: now() });
     const past = await cards(db, { where: and(shown, lte(events.endsAt, at())), order: [desc(events.startsAt), asc(events.id)], limit: PAST_SHOWN });
     const out: PublicPerson = {
-      id: p.id, name: p.name, headline: p.headline, bio: p.bio, links: p.links,
+      id: p.id, name: p.name, headline: p.headline, bio: p.bio, links: p.links, clip: p.clip,
       appearances: [...upcoming, ...past].map((event) => ({ role: role.get(event.id)!, event })),
       loves: await lovesOf(db, now(), { person: p.id }),
     };

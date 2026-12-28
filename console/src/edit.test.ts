@@ -151,6 +151,9 @@ test("Tickets reuse event.ts: paiseOf, ticketBody; the row's words", () => {
   assert.deepEqual(ticketBody({ ...ticketDraft(), name: "General", price: "", per: "10" }), { why: "Say a price, or 0 for free." });
   assert.deepEqual(ticketRow({ name: "General", pricePaise: 19_900, quantity: 60, perPersonLimit: 10 }), { title: "General · ₹199", line: "60 tickets · up to 10 a booking" });
   assert.equal(ticketRow({ name: "Free", pricePaise: 0, quantity: null, perPersonLimit: 4 }).line, "No limit · up to 4 a booking");
+  const team = { name: "Team", pricePaise: 20_000, quantity: 40, perPersonLimit: 10, team: true };
+  assert.equal(ticketRow(team, { min: 2, max: 4 }).line, "40 tickets · Team of 2 to 4");
+  assert.equal(ticketRow(team, null).line, "40 tickets · up to 10 a booking"); // no longer a hackathon
 });
 
 // 18 General tickets at ₹199 on 5% + 0%: ₹9.95 fee each, ₹208.95 a ticket; earned 18 × ₹199.
