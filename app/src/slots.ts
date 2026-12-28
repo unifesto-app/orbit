@@ -88,12 +88,13 @@ async function codeOf(api: Api, hostId: string, claimId: string, wait: Paid | nu
   const c = await slotsApi(api).confirm(hostId, claimId);
   return c.ok ? { booked: c.data } : (wait ?? { no: SLOT_PAID });
 }
-/** What reading a hold again says while an order on it may still be paid: booked, the money came and went back (`no`), or
- * nothing yet (null: read it again). */
-export function lateWord(r: Result<MySlot>): { booked: SlotHold } | { no: string } | null {
+/** What reading a hold again says while an order on it may still be paid: booked; `over`, booked and since cancelled or
+ * released; `landed`, money came and went back, but the read doesn't say on which order, so ask the open one's status; or
+ * nothing yet (null). */
+export function lateWord(r: Result<MySlot>): { booked: SlotHold } | 'over' | 'landed' | null {
   if (!r.ok) return null;
   if (slotOn(r.data)) return { booked: r.data };
-  return r.data.paid ? { no: slotRefund() } : null;
+  return r.data.status !== 'held' ? 'over' : r.data.paid ? 'landed' : null;
 }
 const SLOT_PAID = 'We’re confirming your payment. Your slot shows here within a few minutes.';
 const SLOT_PENDING = 'If you approved it, your slot shows here shortly. Otherwise nothing was charged.';

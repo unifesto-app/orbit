@@ -154,20 +154,26 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
     let stop = false;
     const t = setInterval(async () => {
       const r = await slotsApi(api).read(id, late);
-      if (stop || flying.current) return;
       const w = lateWord(r);
-      if (!w) return;
-      stop = true;
-      clearInterval(t);
-      if ('booked' in w) return isBooked(w.booked);
-      step({ t: 'open', orders: [] });
-      step({ t: 'said', text: w.no });
+      if (stop || flying.current || !w) return;
+      if (w === 'over') return step({ t: 'open', orders: [] });
+      if (w !== 'landed') return isBooked(w.booked);
+      const v = await paymentsApi(api).status(open[0]!);
+      const c = await payWord(api, id, late, open[0]!, v, 'dismissed');
+      if (stop || flying.current) return;
+      if ('booked' in c) return isBooked(c.booked);
+      const orders = openOrders(open, c);
+      if ('confirming' in c || orders.includes(open[0]!)) return; // that money was another order's: this one still waits
+      if (!orders.length) keep.current = null;
+      step({ t: 'open', orders });
+      // Not a "nothing was charged" over the other order's refund.
+      if (v.ok && (v.data.status === 'refundPending' || v.data.status === 'refunded')) step({ t: 'said', text: c.no });
     }, ASK_EVERY);
     return () => {
       stop = true;
       clearInterval(t);
     };
-  }, [late, id, isBooked]);
+  }, [late, open, id, isBooked]);
 
   if (!first.data) return first.status === 404 ? <NotFound what="place to play" /> : first.error ? <Failed message={first.error.message} retry={first.reload} /> : <Waiting />;
   const stations = page.data?.stations ?? first.data.stations;

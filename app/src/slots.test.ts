@@ -124,11 +124,12 @@ test('payForHold: order, checkout, the API’s word; booked, refunded, closed, o
   assert.deepEqual(openOrders(openOrders(openOrders([], waits.r), second), second), ['order_1']);
   // The status route's 10 a minute: the call as checkout closes, then the poll's.
   assert.ok(1 + Math.ceil(60_000 / ASK_EVERY) <= 10);
-  // The hold read again: booked, refunded, or still waiting (held, or an API without the route).
+  // The hold read again: booked, booked and since gone, money that went back, or still waiting (or an API without the route).
   const my = (status: string, money: unknown) => ok({ ...hold, status, paid: money }) as never as { ok: true; data: MySlot };
   const booked = my('paid', { amountPaise: 51500 });
   assert.deepEqual(lateWord(booked), { booked: booked.data });
-  assert.deepEqual(lateWord(my('held', { amountPaise: 51500 })), { no: 'We couldn’t book that slot, so we’ve refunded you in full.' });
+  for (const s of ['refunded', 'released', 'ended']) assert.equal(lateWord(my(s, { amountPaise: 51500 })), 'over', s);
+  assert.equal(lateWord(my('held', { amountPaise: 51500 })), 'landed');
   assert.equal(lateWord(my('held', null)), null);
   assert.equal(lateWord({ ok: false, status: 404, error: { error: 'notFound', message: 'x' } }), null);
 });
