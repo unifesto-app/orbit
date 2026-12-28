@@ -1,6 +1,6 @@
 # EVENT21: the host sets the refund cut-off per event
 
-Covers H13.4. Status: waiting for the owner's approval of the choices below and of Take 21 (Event Partner canvas).
+Covers H13.4. Status: approved and built, 29 Dec 2026 (the choices below and Take 21, Event Partner canvas).
 
 ## Today
 
