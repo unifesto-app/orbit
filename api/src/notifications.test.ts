@@ -609,14 +609,16 @@ test("inbox rows open the app's screen with the id from the data, or nothing wit
   assert.deepEqual(opensFor("signInMethodChanged", {}), { to: "security" });
   assert.equal(opensFor("hostAnnouncement", {}), null);
   assert.equal(opensFor("hostAnnouncement", { eventId: 7 }), null);
-  assert.equal(opensFor("slotReleased", { hostId: "h", claimId: "c" }), null);
+  assert.deepEqual(opensFor("slotReleased", { hostId: "h", claimId: "c" }), { to: "slotTicket", slot: "c", host: "h" });
+  assert.deepEqual(opensFor("slotConfirmed", { hostId: "h", claimId: "c" }), { to: "slotTicket", slot: "c", host: "h" });
+  assert.equal(opensFor("slotConfirmed", { hostId: "h" }), null);
   assert.equal(opensFor("orbitNews", { eventId: e }), null);
   assert.equal(opensFor("teamRemoved", { hostId: "h" }), null); // a host-app inbox: nothing of the people app's
   // Every target names one the app knows. Another app's inbox only gets the account targets (security, help, refunds,
   // request), never a people-app screen (an email-only kind has no inbox at all).
   const account = ["security", "help", "refunds", "request"];
   // Event Partner's host kinds name its screens (opensIn fills them).
-  const known = [...account, "ticket", "refund", "event", "book", "room", "slot", "host", "today", "money"];
+  const known = [...account, "ticket", "refund", "event", "book", "room", "slot", "slotTicket", "host", "today", "money"];
   const launch = ["refund", "event", "money", "host"];
   for (const [kind, def] of Object.entries(KINDS))
     if (def.opens)

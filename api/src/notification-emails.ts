@@ -488,6 +488,11 @@ export function opensFor(kind: NoticeKind, data: Data = {}) {
       const venue = id("venueId");
       return venue ? { to, venue } : null;
     }
+    case "slotTicket": {
+      const slot = id("claimId");
+      const host = id("hostId"); // for the row's picture (picturesOf)
+      return slot && host ? { to, slot, host } : null;
+    }
     case "host": {
       const host = id("hostId");
       return host ? { to, host } : null;

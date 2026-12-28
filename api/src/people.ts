@@ -27,7 +27,7 @@ const toStaffItem = (i: Item): StaffFestItem => ({
 });
 
 type Host = typeof hosts.$inferSelect;
-const toHostCard = (h: Host): HostCard => ({ id: h.id, slug: h.slug, name: h.name, kind: h.kind, city: h.city, verified: !!h.verifiedAt, logo: h.logo });
+export const toHostCard = (h: Host): HostCard => ({ id: h.id, slug: h.slug, name: h.name, kind: h.kind, city: h.city, verified: !!h.verifiedAt, logo: h.logo });
 const shownHost = and(eq(hosts.visibility, "public"), eq(hosts.status, "live"));
 
 // The event's acts, in order, as staff see them: hidden ones too, marked, with who added each.
