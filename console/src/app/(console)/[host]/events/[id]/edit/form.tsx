@@ -7,8 +7,8 @@ import {
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  type Before, bodyOf, canCancel, checklist, detailFields, type Form, formOf, LAST_DAY, LASTS, lastsLabel, laterDates, leadProblem, moveStep, ONE_DATE, datesWord, restMoveStep,
-  publishedLine, repeatBody, repeatDirty, repeatOf, repeatPreview, saveProblem, seriesMade, ticketCount, VENUE_REPEAT,
+  type Before, bodyOf, canCancel, checklist, cutoffLine, detailFields, type Form, formOf, LAST_DAY, LASTS, lastsLabel, laterDates, leadProblem, moveStep, ONE_DATE, datesWord, restMoveStep,
+  publishedLine, repeatBody, repeatDirty, repeatOf, repeatPreview, saveProblem, seriesMade, startsOf, ticketCount, VENUE_REPEAT,
 } from "../../../../../../edit";
 import { eventLink, repeatsOf, teamOf, ticketsLocked } from "../../../../../../event";
 import { count } from "../../../../../../home";
@@ -390,7 +390,7 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
           <div className={`${styles.section} ${styles.tight}`}>
             {pills("You decide refunds", CUTOFFS, cutoff, (v) => set("refundCutoffHours", v), cutoffOff)}
             {(e.refundCutoffLocked || !cutoffOff) && (
-              <p className={styles.line}>{e.refundCutoffLocked ? "A ticket has sold, so this stays as buyers saw it." : "Buyers see this before they pay. Once a ticket sells, it can’t change."}</p>
+              <p className={styles.line}>{cutoffLine(startsOf(f), cutoff, !!e.refundCutoffLocked, now)}</p>
             )}
           </div>
         )}

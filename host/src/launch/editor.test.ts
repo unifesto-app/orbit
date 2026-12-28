@@ -351,8 +351,11 @@ test('You decide refunds: shown once a ticket has a price and the API sends it; 
   assert.deepEqual(bodyOf({ ...day, title: 'Late Mic' }, day), { title: 'Late Mic' });
 });
 
-test('You decide until: the board’s five, from the event’s start; in words with no start yet', () => {
+test('You decide until: the board’s five, from the event’s start; one gone by says so; in words with no start yet', () => {
   const start = '2027-01-09T21:00:00+05:30';
-  assert.deepEqual(([6, 12, 24, 48, 168] as const).map((h) => cutoffUntil(start, h)), ['Sat 9 Jan, 3:00 PM', 'Sat 9 Jan, 9:00 AM', 'Fri 8 Jan, 9:00 PM', 'Thu 7 Jan, 9:00 PM', 'Sat 2 Jan, 9:00 PM']);
-  assert.equal(cutoffUntil(null, 24), '1 day before it starts');
+  const at = Date.parse('2027-01-01T09:00:00+05:30');
+  assert.deepEqual(([6, 12, 24, 48, 168] as const).map((h) => cutoffUntil(start, h, at)), ['Sat 9 Jan, 3:00 PM', 'Sat 9 Jan, 9:00 AM', 'Fri 8 Jan, 9:00 PM', 'Thu 7 Jan, 9:00 PM', 'Sat 2 Jan, 9:00 PM']);
+  const dayBefore = Date.parse('2027-01-08T21:00:00+05:30');
+  assert.deepEqual([cutoffUntil(start, 24, dayBefore - 1), cutoffUntil(start, 24, dayBefore), cutoffUntil(start, 12, dayBefore)], ['Fri 8 Jan, 9:00 PM', 'Already passed', 'Sat 9 Jan, 9:00 AM']);
+  assert.equal(cutoffUntil(null, 24, at), '1 day before it starts');
 });

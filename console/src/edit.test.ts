@@ -2,7 +2,7 @@ import { type EventRow, type EventStats, type HostCard, Repeat, type RestPreview
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  actsBody, addedLine, bodyOf, canAddDates, canCancel, cancelledEarnings, cancelledLine, cancelRows, changeOf, checklist, copyWhen, detailsOf, editKeys,
+  actsBody, addedLine, bodyOf, canAddDates, canCancel, cancelledEarnings, cancelledLine, cancelRows, changeOf, checklist, copyWhen, cutoffLine, detailsOf, editKeys,
   formOf, laterDates, leadProblem, moveStep, NEEDS_DATE, ONE_DATE, pickable, placeHalf, publishedLine, reasonOk, repeatBody, repeatDirty, repeatOf,
   repeatPreview, restBefore, restMoveStep, restRows, restSaw, saveProblem, seriesMade, startsOf, ticketRow,
 } from "./edit.ts";
@@ -538,4 +538,11 @@ test("the refund cut-off: sent only when changed, and through the page's keys; a
   const b = bodyOf({ ...was, refundCutoffHours: 168 }, was);
   assert.deepEqual([b, editKeys(b), saveProblem({ ...was, refundCutoffHours: 168 }, was)], [{ refundCutoffHours: 168 }, { refundCutoffHours: 168 }, null]);
   assert.equal(formOf(ev()).refundCutoffHours, null);
+});
+
+test("cutoffLine: locked first, then a pick whose time has gone by, else what it does", () => {
+  const start = "2026-12-24T12:00:00+05:30"; // a day from NOW
+  const GONE = "That time has passed, so Orbit decides every refund.", OPEN = "Buyers see this before they pay. Once a ticket sells, it can’t change.";
+  assert.deepEqual([cutoffLine(start, 24, false, NOW - 1), cutoffLine(start, 24, false, NOW), cutoffLine(start, 12, false, NOW), cutoffLine(null, 168, false, NOW)], [OPEN, GONE, OPEN, OPEN]);
+  assert.equal(cutoffLine(start, 48, true, NOW), "Someone has paid or is paying, so this stays as they saw it.");
 });

@@ -217,13 +217,13 @@ export function CutoffSheet({ value, startsAt, locked, onClose, onDone }: { valu
         <View style={s.row}>
           <Text style={s.label}>You decide until</Text>
           <Text style={[s.value, s.add]} accessibilityLiveRegion="polite">
-            <Figures>{cutoffUntil(startsAt, at)}</Figures>
+            <Figures>{cutoffUntil(startsAt, at, Date.now())}</Figures>
           </Text>
         </View>
         <OpenRow label="After that" value="Orbit decides" />
         <OpenRow label="No answer in 3 days" value="Orbit decides" />
       </Group>
-      <Text style={[s.note, s.gap, s.inset]}>{locked ? 'A ticket has sold, so this stays as buyers saw it.' : 'Buyers see this before they pay. Once a ticket sells, it can’t change.'}</Text>
+      <Text style={[s.note, s.gap, s.inset]}>{locked ? 'Someone has paid or is paying, so this stays as they saw it.' : 'Buyers see this before they pay. Once a ticket sells, it can’t change.'}</Text>
     </EditSheet>
   );
 }

@@ -3,7 +3,7 @@
 // Event Partner (host/src/launch/editor.ts, acts.ts, cancel.ts): the Console can't import the app. Ticket types use
 // event.ts's ticketBody (WEB17), never a second copy. Times are India time; money is paise.
 import {
-  categories, datesOf, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type EventRow, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard,
+  categories, cutoffAt, datesOf, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type EventRow, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard,
   indiaDay, parseLines, type PublishMissing, type RefundCutoff, Repeat, type RestPreview, type Series, SERIES_AHEAD, type SetEventActs,
   type TeamAct, type TeamEvent, type TeamSize, type TicketType, toBox, unitsLine,
 } from "@orbit/contract";
@@ -208,6 +208,15 @@ export function saveProblem(f: Form, was: Form): string | null {
   if (i.path[0] === "about") return "About is 5,000 characters at most.";
   return i.code === "custom" ? i.message : "Check what you typed.";
 }
+
+/** Under the refund cut-off's pills (EVENT21): why it can't change, that the pick (from the start as typed) has gone by, or
+ * what it does. */
+export const cutoffLine = (startsAt: string | null, hours: RefundCutoff, locked: boolean, now: number) =>
+  locked
+    ? "Someone has paid or is paying, so this stays as they saw it."
+    : startsAt && cutoffAt({ startsAt, refundCutoffHours: hours }).getTime() <= now
+      ? "That time has passed, so Orbit decides every refund."
+      : "Buyers see this before they pay. Once a ticket sells, it can’t change.";
 
 /** Of a changes object from the browser, only the keys this page edits; then EditEvent checks it. */
 const EDIT_KEYS = ["title", "category", "startsAt", "endsAt", "place", "about", "details", "inRoom", "minAge", "languages", "refundCutoffHours"] as const;

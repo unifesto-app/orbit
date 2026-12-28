@@ -343,9 +343,12 @@ export const quantityOf = (t: string) => {
 /** The page's row: "Until 1 day before", or null with nothing to show: every ticket is free, or an older API. */
 export const cutoffRow = (f: Pick<Form, 'refundCutoffHours'>, tickets: readonly { pricePaise: number }[]) =>
   f.refundCutoffHours !== null && tickets.some((t) => t.pricePaise > 0) ? `Until ${REFUND_CUTOFF_WORDS[f.refundCutoffHours]} before` : null;
-/** You decide until: "Fri 8 Jan, 9:00 PM", or "1 day before it starts" with no start yet. */
-export const cutoffUntil = (startsAt: string | null, hours: RefundCutoff) =>
-  startsAt ? indiaAt(cutoffAt({ startsAt, refundCutoffHours: hours }).toISOString()) : `${REFUND_CUTOFF_WORDS[hours]} before it starts`;
+/** You decide until: "Fri 8 Jan, 9:00 PM", "Already passed", or "1 day before it starts" with no start yet. */
+export const cutoffUntil = (startsAt: string | null, hours: RefundCutoff, now: number) => {
+  if (!startsAt) return `${REFUND_CUTOFF_WORDS[hours]} before it starts`;
+  const at = cutoffAt({ startsAt, refundCutoffHours: hours });
+  return at.getTime() <= now ? 'Already passed' : indiaAt(at.toISOString());
+};
 
 // ---------- New event ----------
 
