@@ -10,6 +10,7 @@ import type { Db } from "../db/index.ts";
 import {
   bookings, coBookings, eventActs, eventLoves, eventPeople, events, eventWaitlist, follows, hiddenHosts, hosts, notForMe, persons, pickLog, saves, stationClaims, stations, ticketTypes, users,
 } from "../db/schema.ts";
+import { seesDemo } from "../auth/review.ts";
 import { cards, listed, nearTo, openable, visible } from "../events/public.ts";
 import { salesNow } from "../events/rules.ts";
 import { fail, invalid, isUuid, parse, pgCode, signedIn, type Env, type Tx } from "../http.ts";
@@ -183,7 +184,7 @@ export function picksRoutes({ db, store, secret, now = Date.now, picks: on = fal
   // POST /me/picks {lat, lng, city}: their order near there, or the profile's city with no place given.
   app.post("/me/picks", cap, auth, async (c) => {
     c.header("cache-control", "no-store");
-    if (!on) return c.json({ on: false, ...NONE } satisfies Picks);
+    if (!on || seesDemo(c.var.user)) return c.json({ on: false, ...NONE } satisfies Picks);
     const b = await parse(c, PicksWhere);
     if (!b || b.city?.includes("\u0000")) return invalid(c); // Postgres refuses a NUL in text
     const u = c.var.user;

@@ -5,16 +5,18 @@ import { type BigEvent, categoriesFor, HOST_KINDS, type Loved, type LovedItem, d
 import type { Db } from "../db/index.ts";
 import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSeries, eventSlugs, hosts, hostSlugs, persons, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
-import { fail, invalid, type Tx } from "../http.ts";
+import { demoHost, seesDemo } from "../auth/review.ts";
+import { type Env, fail, invalid, maybeSignedIn, type Tx } from "../http.ts";
 import { effectiveVisibility, salesNow } from "./rules.ts";
 import { lineupOf } from "../people.ts";
 import { askNames } from "../seats.ts";
 import { isTeam, sizeOf } from "../teams.ts";
 
 // What anyone may read of events (Orbit flows: Discover): one event by link, what's near, search, and a host's events.
-// No sign-in. Nothing here selects onlineLink, placeId, the team or who created or cancelled: those are never public.
+// No sign-in, and nothing said to whoever sends one but Orbit's App Review account, whose lists are the demo hosts'
+// (auth/review.ts seesDemo). Nothing here selects onlineLink, placeId, the team or who created or cancelled: those are never public.
 
-type Deps = { db: Db; now?: () => number; festNames?: boolean };
+type Deps = { db: Db; secret: string; now?: () => number; festNames?: boolean };
 export type Point = { lat: number; lng: number } | null;
 
 const NEAR_KM = 25; // Discover D6
@@ -39,9 +41,10 @@ export const visible = and(eq(hosts.visibility, "public"), eq(hosts.status, "liv
 // Of a series (EVENT16), only its next such date, by (startsAt, id); each date's own link still opens it. With the
 // caller's own window on the dates (`starts`: starting in [from, to); else overlapping it), the next one in it: an
 // earlier date outside the window doesn't hide it. A sold-out or closed next date is still the one shown.
-export const listed = (now: Date, w?: { from: Date; to: Date; starts?: boolean }) =>
+// `whose`: the hosts listed, the public ones but for seesDemo.
+export const listed = (now: Date, w?: { from: Date; to: Date; starts?: boolean }, whose = visible) =>
   and(
-    eq(events.status, "published"), eq(events.visibility, "public"), visible, gt(events.endsAt, now),
+    eq(events.status, "published"), eq(events.visibility, "public"), whose, gt(events.endsAt, now),
     sql`(${events.seriesId} is null or not exists (select 1 from events s where s.series_id = ${events.seriesId} and s.status = 'published'
       and s.visibility = 'public' and s.ends_at > ${now.toISOString()}::timestamptz and (s.starts_at, s.id) < (${events.startsAt}, ${events.id})${
         w ? (w.starts
@@ -175,13 +178,20 @@ export function nearTo(p: Point, city?: string): SQL | null {
   return sql`coalesce(${or(...terms)}, false)`;
 }
 // Listed, and [startsAt, endsAt) overlaps a When chip's window.
-function listedIn(when: (typeof WHEN)[number]["id"], now: number) {
+function listedIn(when: (typeof WHEN)[number]["id"], now: number, whose = visible) {
   const [from, to] = span(when, now).map((ms) => new Date(ms)) as [Date, Date];
-  return and(listed(new Date(now), { from, to }), lt(events.startsAt, to), gt(events.endsAt, from));
+  return and(listed(new Date(now), { from, to }, whose), lt(events.startsAt, to), gt(events.endsAt, from));
 }
 
-export function publicEventsRoutes({ db, now = Date.now, festNames }: Deps) {
-  const app = new Hono();
+export function publicEventsRoutes({ db, secret, now = Date.now, festNames }: Deps) {
+  const app = new Hono<Env>();
+  const maybe = maybeSignedIn(db, secret, now);
+  // Whose events and hosts this caller's lists have. The demo ones are never cached anywhere.
+  const whoseFor = (c: Context<Env>) => {
+    if (!seesDemo(c.var.user)) return visible;
+    c.header("cache-control", "private, no-store");
+    return demoHost;
+  };
   const at = () => new Date(now());
   const pointOf = (w: z.infer<typeof Where>): Point => (w.lat === undefined ? null : { lat: w.lat, lng: w.lng! });
 
@@ -233,29 +243,32 @@ export function publicEventsRoutes({ db, now = Date.now, festNames }: Deps) {
   });
 
   // GET /public/discover?lat&lng&city: what's listed and upcoming, soonest first, split into near (Discover D6) and the rest.
-  app.get("/public/discover", async (c) => {
+  app.get("/public/discover", maybe, async (c) => {
+    const whose = whoseFor(c);
     const w = Where.safeParse(c.req.query());
     if (!w.success) return invalid(c);
-    const p = pointOf(w.data);
-    const near = nearTo(p, w.data.city);
+    const p = whose === demoHost ? null : pointOf(w.data);
+    const near = whose === demoHost ? sql`true` : nearTo(p, w.data.city); // the reviewer may be anywhere: it's all near them
     // ponytail: capped at 100 each; page when the lists grow.
-    const get = (where: SQL | undefined) => cards(db, { where: and(listed(at()), where), order: [asc(events.startsAt), asc(events.id)], limit: NEAR_CAP, at: p, now: now() });
+    const get = (where: SQL | undefined) => cards(db, { where: and(listed(at(), undefined, whose), where), order: [asc(events.startsAt), asc(events.id)], limit: NEAR_CAP, at: p, now: now() });
     return c.json({ near: near ? await get(near) : [], elsewhere: await get(near ? sql`not ${near}` : undefined) });
   });
 
   // GET /public/kinds?lat&lng&city: how many events of each kind Search's Next 7 days lists, near the place as
   // /public/discover's near is, or everywhere with none. A series counts once, as the lists show it. A minute old at most.
-  app.get("/public/kinds", async (c) => {
+  app.get("/public/kinds", maybe, async (c) => {
+    const whose = whoseFor(c);
     const w = Where.safeParse(c.req.query());
     if (!w.success) return invalid(c);
     const rows = await db
       .select({ category: events.category, n: count() })
       .from(events)
       .innerJoin(hosts, eq(hosts.id, events.hostId))
-      .where(and(listedIn("week", now()), nearTo(pointOf(w.data), w.data.city) ?? undefined))
+      .where(and(listedIn("week", now(), whose), whose === demoHost ? undefined : (nearTo(pointOf(w.data), w.data.city) ?? undefined)))
       .groupBy(events.category);
     const body: KindCounts = { counts: Object.fromEntries(rows.filter((r) => r.category).map((r) => [r.category, r.n])) };
-    c.header("cache-control", "public, max-age=60");
+    c.header("vary", "Authorization");
+    if (whose === visible) c.header("cache-control", "public, max-age=60");
     return c.json(body);
   });
 
@@ -264,7 +277,8 @@ export function publicEventsRoutes({ db, now = Date.now, festNames }: Deps) {
   // With `in`, events in that city plus online-only ones (as /public/discover treats a city), and hosts in it.
   // People (APP14) by name and headline, only those on an event anyone can see, coming up or past (in that city or online,
   // with `in`), so a name on a draft or a private host's event isn't given away.
-  app.get("/public/search", async (c) => {
+  app.get("/public/search", maybe, async (c) => {
+    const whose = whoseFor(c);
     const r = Search.safeParse(c.req.query());
     if (!r.success) return invalid(c);
     const { q = "", when, free, category, language, in: city } = r.data;
@@ -276,7 +290,7 @@ export function publicEventsRoutes({ db, now = Date.now, festNames }: Deps) {
     const t = ticketTypes;
     const inCity = city ? or(sameCity(events.city, city), and(eq(events.online, true), sql`${events.venue} is null`)) : undefined;
     const where = and(
-      when ? listedIn(when as (typeof WHEN)[number]["id"], now()) : listed(at()),
+      when ? listedIn(when as (typeof WHEN)[number]["id"], now(), whose) : listed(at(), undefined, whose),
       ...needs,
       // Free: it has tiers and every one is price 0.
       free === "1" || free === "true"
@@ -286,12 +300,12 @@ export function publicEventsRoutes({ db, now = Date.now, festNames }: Deps) {
       language ? sql`${language} = any(${events.languages})` : undefined,
       inCity,
     );
-    const found = await cards(db, { where, order: [asc(events.startsAt), asc(events.id)], limit: SEARCH_EVENTS, at: pointOf(r.data), now: now() });
+    const found = await cards(db, { where, order: [asc(events.startsAt), asc(events.id)], limit: SEARCH_EVENTS, at: whose === demoHost ? null : pointOf(r.data), now: now() });
     const foundHosts = words.length
       ? await db
           .select({ id: hosts.id, slug: hosts.slug, name: hosts.name, kind: hosts.kind, city: hosts.city, verifiedAt: hosts.verifiedAt, logo: hosts.logo })
           .from(hosts)
-          .where(and(visible, city ? sameCity(hosts.city, city) : undefined, ...words.map((w) => sql`concat_ws(' ', ${hosts.name}, ${hosts.city}, ${hosts.about}) ilike ${like(w)}`)))
+          .where(and(whose, city ? sameCity(hosts.city, city) : undefined, ...words.map((w) => sql`concat_ws(' ', ${hosts.name}, ${hosts.city}, ${hosts.about}) ilike ${like(w)}`)))
           .orderBy(asc(hosts.name))
           .limit(SEARCH_HOSTS)
       : [];
@@ -300,7 +314,7 @@ export function publicEventsRoutes({ db, now = Date.now, festNames }: Deps) {
       .from(eventPeople)
       .innerJoin(events, eq(events.id, eventPeople.eventId))
       .innerJoin(hosts, eq(hosts.id, events.hostId))
-      .where(and(eq(events.status, "published"), eq(events.visibility, "public"), visible, inCity));
+      .where(and(eq(events.status, "published"), eq(events.visibility, "public"), whose, inCity));
     const people: PersonCard[] = words.length
       ? await db
           .select({ id: persons.id, name: persons.name, headline: persons.headline })
@@ -314,10 +328,11 @@ export function publicEventsRoutes({ db, now = Date.now, festNames }: Deps) {
 
   // GET /public/places?lat&lng&in: places to play (Play). A public, live Venue host (as /public/venues/:hostId/slots reads it)
   // with a venue row and at least one live station; nearest first with a point, else by name. With `in`, hosts in that city.
-  app.get("/public/places", async (c) => {
+  app.get("/public/places", maybe, async (c) => {
+    const whose = whoseFor(c);
     const w = Where.and(In).safeParse(c.req.query());
     if (!w.success) return invalid(c);
-    const p = pointOf(w.data);
+    const p = whose === demoHost ? null : pointOf(w.data);
     const dist = distance(p, venues.lat, venues.lng);
     const rows = await db
       .select({
@@ -327,7 +342,7 @@ export function publicEventsRoutes({ db, now = Date.now, festNames }: Deps) {
       .from(venues)
       .innerJoin(hosts, eq(hosts.id, venues.hostId))
       .innerJoin(stations, and(eq(stations.hostId, venues.hostId), sql`${stations.archivedAt} is null`))
-      .where(and(visible, eq(hosts.kind, "venue"), w.data.in ? sameCity(hosts.city, w.data.in) : undefined))
+      .where(and(whose, eq(hosts.kind, "venue"), w.data.in ? sameCity(hosts.city, w.data.in) : undefined))
       .groupBy(hosts.id, venues.hostId)
       .orderBy(...(p ? [asc(dist)] : []), asc(hosts.name), asc(hosts.id))
       .limit(PLACES_CAP); // ponytail: capped at 100; page when there are more
@@ -394,16 +409,17 @@ export function publicEventsRoutes({ db, now = Date.now, festNames }: Deps) {
 
   // GET /public/hosts/:slug/events: every upcoming listed event soonest first, then the latest 12 that have ended (not
   // cancelled, public), newest first. Any slug the host has had; a host that isn't public and live is 404.
-  app.get("/public/hosts/:slug/events", async (c) => {
+  app.get("/public/hosts/:slug/events", maybe, async (c) => {
+    const whose = whoseFor(c);
     if (!HostSlug.safeParse(c.req.param("slug")).success) return nothing(c);
     const [h] = await db
       .select({ id: hosts.id })
       .from(hostSlugs)
       .innerJoin(hosts, eq(hosts.id, hostSlugs.hostId))
-      .where(and(eq(hostSlugs.slug, c.req.param("slug")), visible));
+      .where(and(eq(hostSlugs.slug, c.req.param("slug")), whose));
     if (!h) return nothing(c);
     const mine = eq(events.hostId, h.id);
-    const upcoming = await cards(db, { where: and(listed(at()), mine), order: [asc(events.startsAt), asc(events.id)], limit: 1000, now: now() }); // ponytail: no cap asked; 1000 only keeps a runaway host from loading everything
+    const upcoming = await cards(db, { where: and(listed(at(), undefined, whose), mine), order: [asc(events.startsAt), asc(events.id)], limit: 1000, now: now() }); // ponytail: no cap asked; 1000 only keeps a runaway host from loading everything
     const past = await cards(db, {
       where: and(mine, eq(events.status, "published"), eq(events.visibility, "public"), lte(events.endsAt, at())),
       order: [desc(events.startsAt), asc(events.id)],

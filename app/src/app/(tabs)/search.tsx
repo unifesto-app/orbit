@@ -38,7 +38,7 @@ import { ExploreRow } from '../../categories';
 import { figureRuns, isNewHost, promoteOne } from '../../labels';
 import { EventRow, Failed, HostRow, isPromoted, labelOf, OfflineNote, PersonRow, SEARCH_BOX, SearchBox, Waiting } from '../../rows';
 import { countLine, firstUnseen, MAX_QUERY, search, WHEN, type When } from '../../search';
-import { api, useShown } from '../../session';
+import { api, useDemo, useShown } from '../../session';
 import { indiaDay } from '../../status';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
 import { color, figures, font, space, stoneAt } from '../../theme';
@@ -83,8 +83,9 @@ export default function Search() {
   // With no signal, what was last loaded for the same place and search (src/kept.ts); Tonight and the like only from the
   // same day.
   const near = whereKept(where);
-  const discover = useKept(browsing ? JSON.stringify(where) : null, () => eventsApi(api).discover(where), { keep: true, as: `discover|${near}` });
-  const searched = useKept(browsing ? null : JSON.stringify([filters, where]), () => eventsApi(api).search(filters, where), {
+  const demo = useDemo(); // as Home
+  const discover = useKept(browsing ? JSON.stringify([where, demo]) : null, () => eventsApi(api).discover(where), { keep: true, as: `discover|${near}` });
+  const searched = useKept(browsing ? null : JSON.stringify([filters, where, demo]), () => eventsApi(api).search(filters, where), {
     keep: true,
     as: `search|${JSON.stringify([{ ...filters, q: q0 }, when && indiaDay(new Date(now).toISOString()), near])}`,
   });
@@ -97,7 +98,7 @@ export default function Search() {
   const events = cards.map((c) => toEvent(c));
   // Places to play (GET /public/places) sit under their tile: turfs and courts in Sports, gaming cafés in Gaming; `search`
   // finds them by what's typed.
-  const placeList = useKept(JSON.stringify(where), () => eventsApi(api).places(where), { keep: true, as: `places|${near}` });
+  const placeList = useKept(JSON.stringify([where, demo]), () => eventsApi(api).places(where), { keep: true, as: `places|${near}` });
   const findable = (placeList.data?.places ?? []).map(toPlace);
   const apiHosts = hostsOf(cards);
   const hostOf = (id: string) => apiHosts.find((h) => h.id === id)!; // never missing: every event here is one of `cards`, each with its host

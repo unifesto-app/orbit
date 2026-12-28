@@ -30,7 +30,7 @@ import { promoteOne } from '../../labels';
 import { QrCode } from '../../qrCode';
 import { EventRow, Failed, Figures, HostRow, isPromoted, loveIt, type MenuAction, Monogram, OfflineNote, Poster, sayWhy, StatusLine, whenAged, Waiting } from '../../rows';
 import { bookAction, eventStatus } from '../../status';
-import { api, hidePick, needsAccount, pickOpened, picksAsked, setFollowing, setInterests, skipInterests, useLoved, usePicks, useShown, useTickets, useTicketsOnFocus, useViewer } from '../../session';
+import { api, hidePick, needsAccount, pickOpened, picksAsked, setFollowing, setInterests, skipInterests, useLoved, usePicks, useDemo, useShown, useTickets, useTicketsOnFocus, useViewer } from '../../session';
 import { admits, thanksOf } from '../../tickets';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
 import { around, color, figures, font, groundAt, radius, space } from '../../theme';
@@ -89,7 +89,8 @@ export default function Home() {
   // than that, it's drawn from the next visit on. (Signing in with Home already drawn is the one time it changes in view.)
   const picks = usePicks(where);
   // keep: a new place never blanks the page. With no signal, what was last loaded for this place (src/kept.ts).
-  const page = useKept(JSON.stringify(where), async () => (await Promise.all([eventsApi(api).discover(where), picksAsked()]))[0], { keep: true, as: `discover|${whereKept(where)}` });
+  const demo = useDemo(); // a review account's lists are others: signing in reads them again
+  const page = useKept(JSON.stringify([where, demo]), async () => (await Promise.all([eventsApi(api).discover(where), picksAsked()]))[0], { keep: true, as: `discover|${whereKept(where)}` });
   const now = Date.now();
   // Your tickets (GET /me/tickets): an event you booked that discover doesn't list (link-only, or far away) still
   // joins Home's ticket stack; planHome keeps booked events out of every other section.
@@ -111,7 +112,7 @@ export default function Home() {
   ];
   // The hosts of those events, and the places to play (GET /public/places), each once.
   const apiHosts = hostsOf(listed);
-  const placeList = useKept(JSON.stringify(where), () => eventsApi(api).places(where), { keep: true, as: `places|${whereKept(where)}` });
+  const placeList = useKept(JSON.stringify([where, demo]), () => eventsApi(api).places(where), { keep: true, as: `places|${whereKept(where)}` });
   const offline = page.offline ?? placeList.offline;
   const places = (placeList.data?.places ?? []).map(toPlace);
   const hosts = [...apiHosts.filter((h) => !places.some((p) => p.id === h.id)), ...places];

@@ -3,6 +3,7 @@ import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, max, or, sql, 
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { feeTerms, type MyPayment, type MyRefund, type PayOrder, PayRequest, slotPrice, type Verified, VerifyPayment } from "@orbit/contract";
+import { isDemoHost } from "../auth/review.ts";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { bookings, events, failedWebhooks, hosts, payments, razorpayEvents, refunds, stationClaims, users } from "../db/schema.ts";
@@ -118,6 +119,13 @@ export async function settle(db: Db, notify: Notify, orderId: string, paid: Pick
       const id = await autoRefund(tx, p, paid.id, "Paid twice on one order", at);
       await notify({ to: { userId: p.userId }, kind: "paidTwice", data: { eventId: p.eventId }, key: `refund:${id}` }, tx);
       return { ...same, refundIds: [id] };
+    }
+    // A demo for app review (auth/review-events.ts), paid for though the notes ask not to: never a sale, so it goes back.
+    if (await isDemoHost(tx, p.hostId)) {
+      await tx.update(payments).set({ status: "refundPending", razorpayPaymentId: paid.id, ...costs, updatedAt: at }).where(eq(payments.id, p.id));
+      const id = await autoRefund(tx, p, paid.id, COULDNT + "demo", at);
+      await notify({ to: { userId: p.userId }, kind: "soldOutWhilePaying", data: { eventId: p.eventId, reason: "demo" }, key: `refund:${id}` }, tx);
+      return { status: "refundPending", bookingId: null, refundIds: [id], reason: "demo" };
     }
     // created, failed or expired: give the seat, or give the money back.
     if (p.kind === "slot") {

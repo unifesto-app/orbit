@@ -70,6 +70,12 @@ export const signedIn = (db: Db, secret: string, now: () => number) =>
     await next();
   });
 
+// The same where anyone may read: signed in when a token comes, else no `user`.
+export const maybeSignedIn = (db: Db, secret: string, now: () => number) => {
+  const auth = signedIn(db, secret, now);
+  return createMiddleware<Env>(async (c, next) => (c.req.header("authorization") ? auth(c, next) : next()));
+};
+
 // Postgres's error code, on the error or (through Drizzle) on its cause.
 export const pgCode = (e: unknown) => {
   const err = e as { code?: string; cause?: { code?: string } };
