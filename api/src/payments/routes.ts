@@ -596,9 +596,11 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
 
   // GET /payments/:orderId: where the payer's order stands, for the app when checkout closes without an answer (closed,
   // or failed). Razorpay is asked about an open one under a day old (older ones are the DB's word; the poller stops
-  // then too): money captured settles here as the poller would; a payment only authorized is "confirming"; attempts
-  // all still open at Razorpay (created, a UPI request unanswered) are "pending"; no answer from Razorpay is a 502. Only
-  // created, failed or expired means nothing was taken. 10 a minute a person, so a tapping app can't hammer Razorpay.
+  // then too): money captured settles here as the poller would; a payment only authorized is "confirming"; any
+  // attempt still open at Razorpay (created, a UPI request unanswered) is "pending", whatever failed beside it, as it can
+  // still be paid; no answer from Razorpay is a 502. Only created, failed or expired means nothing was taken. Razorpay
+  // fails an abandoned attempt itself (its docs: after about 10 minutes), and "pending" never stops a new /pay. 10 a
+  // minute a person, so a tapping app can't hammer Razorpay.
   app.get("/payments/:orderId", auth, async (c) => {
     if (!rz) return off(c);
     if ((await store.incr(`paystatus:${c.var.user.id}`, MIN)) > 10) return fail(c, 429, "tooMany", "Too many tries. Wait a minute.");
@@ -617,7 +619,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
     const got = tried.find((x) => x.status === "captured");
     if (got) return said((await settleAndSend(db, rz, notify, orderId, got, now()))!);
     if (tried.some((x) => x.status === "authorized")) return c.json({ status: "confirming", bookingId: null } satisfies Verified);
-    if (tried.length && tried.every((x) => x.status === "created")) return c.json({ status: "pending", bookingId: null } satisfies Verified);
+    if (tried.some((x) => x.status === "created")) return c.json({ status: "pending", bookingId: null } satisfies Verified);
     return said({ status: p.status, bookingId: null });
   });
 

@@ -62,7 +62,7 @@ export const PAYMENT_STATUSES = ["created", "paid", "refundPending", "refunded",
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 // "confirming": Razorpay hasn't captured it yet (or couldn't be asked); the webhook or the poller settles it.
 // `reason`, when it went back with no seat: seatCheck's code (fewLeft is sold out; cancelled, ended, closed, tooMany, booked…).
-// "pending" (GET /payments/:orderId only): Razorpay has the attempt open, not paid, not failed (a UPI request unanswered).
+// "pending" (GET /payments/:orderId only): Razorpay has an attempt open, not paid, not failed (a UPI request unanswered).
 export type Verified = { status: PaymentStatus | "confirming" | "pending"; bookingId: string | null; reason?: string };
 
 /** Why a payment went back with no ticket (settle's reason, api/src/payments/routes.ts), in a short true line: the app's
