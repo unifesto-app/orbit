@@ -418,7 +418,8 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
 }
 
 // One of the host's questions (EVENT18): a field, or its choices as pills, where the picked one again clears it. The
-// choices are real radios, so arrow keys and screen readers work as on any.
+// choices are real radios, so arrow keys (a click too, to a browser) and screen readers work as on any. All on click: one
+// picked before the page woke up is checked already, so it never changes again.
 function Ask({ q, answer, onChange, off }: { q: Asked; answer: string; onChange: (to: string) => void; off: boolean }) {
   const choices = choicesOf(q);
   if (!choices)
@@ -437,7 +438,7 @@ function Ask({ q, answer, onChange, off }: { q: Asked; answer: string; onChange:
       <div className={s.choices}>
         {choices.map((c) => (
           <label key={c} className={`button ${s.choice}`}>
-            <input type="radio" className="sr-only" name={q.id} checked={c === answer} onChange={() => onChange(c)} onClick={() => c === answer && onChange("")} disabled={off} />
+            <input type="radio" className="sr-only" name={q.id} checked={c === answer} onChange={() => {}} onClick={() => onChange(c === answer ? "" : c)} disabled={off} />
             {q.kind === "yesno" ? (c === "yes" ? "Yes" : "No") : c}
           </label>
         ))}
