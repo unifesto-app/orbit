@@ -2,7 +2,7 @@ import { and, count, eq, gt, inArray, ne, or } from "drizzle-orm";
 import { code, token } from "../bookings.ts";
 import type { Db } from "../db/index.ts";
 import type { Tx } from "../http.ts";
-import { hosts, stationClaims, stations, users, venues } from "../db/schema.ts";
+import { hosts, type payments, stationClaims, stations, users, venues } from "../db/schema.ts";
 import { bookable, type Claim, fits, hours, HOUR, MIN } from "./rules.ts";
 export { bookable, SLOT_DAYS } from "./rules.ts";
 
@@ -115,6 +115,17 @@ export async function lockHold(tx: Tx, claimId: string, only?: { userId: string;
 // payments/routes.ts) and GET /me/slots (mine.ts) read these, so no client offers what the route would refuse.
 export const cancelCut = (start: Date, venue: { cutoffMinutes: number }) => start.getTime() - venue.cutoffMinutes * MIN;
 export const cancelBack = (p: { amountPaise: number; buyerFeePaise: number }, asked: number) => Math.min(p.amountPaise - p.buyerFeePaise, p.amountPaise - asked);
+// What the cancel route answers on a booked slot, for the two reads (its own checks, in its order: keep them alike). Null
+// when it can't be cancelled at all. `until` can have passed already: from then to the start only the venue can help.
+// `p`: the payment that booked it; `ordered`: any order at all was made on it, paid or not (a ₹0 booking has none).
+export const cancelOf = (c: Held, venue: { cutoffMinutes: number }, p: typeof payments.$inferSelect | null | undefined, ordered: boolean, asked: number, now: number) => {
+  if (c.status !== "paid" || c.admitted > 0 || c.startsAt.getTime() <= now) return null;
+  if (p?.status === "paid") return p.razorpayPaymentId ? { until: cancelCut(c.startsAt, venue), backPaise: cancelBack(p, asked) } : null;
+  return ordered ? null : { until: c.startsAt.getTime(), backPaise: 0 };
+};
+// The venue let a booking go as nobody came: its release stamps released_at. A player's cancel of a ₹0 slot is "released"
+// without it, and a hold let go has it but stays "held".
+export const noShow = (c: Held) => c.status === "released" && c.releasedAt !== null;
 
 export type ConfirmResult = { ok: true; claim: Held } | { ok: false; error: "notFound" | "notHeld" | "full" };
 

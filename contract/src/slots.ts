@@ -192,6 +192,7 @@ export type SlotHold = z.infer<typeof SlotHold>;
 export const MySlot = SlotHold.extend({
   now: z.string(), // the API's clock: a countdown is holdEndsAt - now, never the device's time
   letGo: z.boolean(), // still "held", but released, by them or by staff
+  noShow: z.boolean(), // released by the venue as they didn't check in; a free slot its player cancelled is "released" too, with this false
   station: z.object({ name: z.string(), unit: z.string(), whole: z.boolean() }),
   totalPaise: z.number(), // the slot's price now, before any fee; 0 is free. Once booked read `paid` instead: null there means it was free
   order: z.object({ orderId: z.string(), amountPaise: z.number() }).nullable(), // the newest payment order made on it, whatever became of it

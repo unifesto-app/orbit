@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import sharp from "sharp";
-import { feeTerms, HOST_AGREEMENT, MySlot, PHONE_HEADER } from "@orbit/contract";
+import { feeTerms, HOST_AGREEMENT, MySlot, type SlotTicket, PHONE_HEADER } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { keyed } from "./http.ts";
 import { testApp } from "./testkit.ts";
@@ -1780,6 +1780,7 @@ test("slot cancel: the venue's cut-off: before it the price back; at it and afte
 
 type Slot = Awaited<ReturnType<typeof heldSlot>>;
 // The read, with its proof that it only reads: the claim and its payments as they were, Razorpay never asked.
+// Once booked, the app's ticket (GET /me/slots/:id) says the same of it, whatever became of it.
 const readSlot = async (x: Slot, claimId = x.claimId) => {
   const rows = async () => [await claimOf(claimId), await t.db.select().from(payments).where(eq(payments.claimId, claimId)).orderBy(payments.id)];
   const was = await rows(), calls = rzState.calls.length;
@@ -1787,7 +1788,18 @@ const readSlot = async (x: Slot, claimId = x.claimId) => {
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(await rows(), was);
   assert.equal(rzState.calls.length, calls);
-  return MySlot.parse(r.body);
+  const mine = MySlot.parse(r.body);
+  const ticket = await as(x.b)("GET", `/me/slots/${claimId}`);
+  assert.equal(ticket.status, (await claimOf(claimId)).qr ? 200 : 404);
+  if (ticket.status === 200) {
+    const k = ticket.body as SlotTicket;
+    const open = k.cancel && Date.parse(k.cancel.until) > t.now() ? k.cancel : null; // the ticket still says a cut-off that has passed
+    assert.deepEqual(
+      [mine.status, mine.noShow, mine.qr, mine.code, mine.cancelUntil, mine.paid?.backPaise ?? 0, mine.paid?.askedBackPaise ?? 0, mine.paid?.amountPaise, mine.paid?.feePaise],
+      [k.status, k.noShow, k.qr, k.code, open?.until ?? null, open?.backPaise ?? 0, k.refundPaise, k.paid?.amountPaise, k.paid?.feePaise],
+    );
+  }
+  return mine;
 };
 const cancelSlot = (x: Slot) => as(x.b)("POST", `/venues/${x.h}/holds/${x.claimId}/cancel`);
 const at = (ms: number) => new Date(ms).toISOString();
@@ -1797,7 +1809,7 @@ test("own slot: a live hold, its order, inside the cut-off, lapsed, let go, repl
   const r = await readSlot(x);
   assert.deepEqual(r, {
     id: x.claimId, stationId: x.stationId, start: at(x.start), end: at(x.start + HOUR), count: 1, status: "held", qr: null, code: null,
-    holdEndsAt: (await claimOf(x.claimId)).holdEndsAt!.toISOString(), now: at(t.now()), letGo: false,
+    holdEndsAt: (await claimOf(x.claimId)).holdEndsAt!.toISOString(), now: at(t.now()), letGo: false, noShow: false,
     station: { name: "Gaming PC", unit: "PC", whole: false }, totalPaise: 50000, order: null, paid: null, cancelUntil: at(x.start - 2 * HOUR),
   });
   const o = (await payHold(x.b, x.h, x.claimId)).body;
@@ -1815,7 +1827,7 @@ test("own slot: a live hold, its order, inside the cut-off, lapsed, let go, repl
   const gone = await heldSlot({ ahead: 160 * MIN });
   assert.equal((await as(gone.b)("DELETE", `/venues/${gone.h}/holds/${gone.claimId}`)).status, 204);
   const g = await readSlot(gone);
-  assert.deepEqual([g.status, g.letGo, g.cancelUntil], ["held", true, null]);
+  assert.deepEqual([g.status, g.letGo, g.noShow, g.cancelUntil], ["held", true, false, null]);
 
   // A second hold at the venue lapses the first: nobody let it go.
   const two = await heldSlot({ ahead: 160 * MIN });
@@ -1884,7 +1896,7 @@ test("own slot: a staff refund before the cancel, money landing too late, and ch
   assert.equal((await cancelSlot(inn)).body.error, "cantCancel");
 });
 
-test("own slot: a free one cancels till its start, whatever the cut-off, and nothing is charged", async () => {
+test("own slot: a free one cancels till its start, whatever the cut-off, and nothing is charged; a no-show is told apart", async () => {
   const x = await heldSlot({ pricePaise: 0 }); // 7 PM, so the 2-hour cut-off has passed already
   const held = await readSlot(x);
   assert.deepEqual([held.totalPaise, held.order, held.paid, held.cancelUntil], [0, null, null, at(x.start)]);
@@ -1895,7 +1907,16 @@ test("own slot: a free one cancels till its start, whatever the cut-off, and not
   assert.ok(r.qr);
   assert.deepEqual((await cancelSlot(x)).body, { refundPaise: 0 });
   const gone = await readSlot(x);
-  assert.deepEqual([gone.status, gone.letGo, gone.qr, gone.paid, gone.cancelUntil], ["released", false, null, null, null]);
+  assert.deepEqual([gone.status, gone.letGo, gone.noShow, gone.qr, gone.paid, gone.cancelUntil], ["released", false, false, null, null, null]);
+
+  // The venue lets a paid one go as nobody came: released too, but a no-show, and nothing comes back.
+  const y = await paidSlot();
+  t.tick(y.start + 15 * MIN - t.now());
+  const let_go = await as(y.a)("POST", `/venues/${y.h}/claims/${y.claimId}/release`);
+  assert.equal(let_go.status, 200, JSON.stringify(let_go.body));
+  const none = await readSlot(y);
+  assert.deepEqual([none.status, none.letGo, none.noShow, none.qr, none.cancelUntil], ["released", false, true, null, null]);
+  assert.deepEqual([none.paid!.backPaise, none.paid!.askedBackPaise], [0, 0]);
 });
 
 test("own slot: only its player's, at its own venue, a booking; signed in; it answers with payments off", async () => {

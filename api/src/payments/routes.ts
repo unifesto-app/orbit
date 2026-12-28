@@ -13,7 +13,7 @@ import { nameTaken, paidName, TAKEN } from "../teams.ts";
 import { notAllowed, objectionable } from "../words.ts";
 import { type Env, fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Tx } from "../http.ts";
 import { mine } from "../saves.ts";
-import { cancelBack, cancelCut, confirmHold, lockHold } from "../slots/hold.ts";
+import { cancelBack, cancelCut, cancelOf, confirmHold, lockHold, noShow } from "../slots/hold.ts";
 import { holdOut, stationRow, tellCancelled, tellTeam } from "../slots/routes.ts";
 import { indiaMidnight, timeLabel } from "../slots/rules.ts";
 import { tellQueue } from "../roles/access.ts";
@@ -481,26 +481,24 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       // Else money that landed but couldn't book it and went back: "refunded in full", not "nothing was charged".
       const took = booked ?? pays.find((p) => p.razorpayPaymentId);
       const asked = took ? await askedBack(tx, took) : 0;
-      // Until when, as the cancel route decides it: the cut-off with money to give back, the start for a ₹0 booking (no
-      // order ever made on it). A live hold reads as it would once booked.
-      let until: number | null = null;
-      if (h.admitted === 0 && start > t) {
-        const live = h.status === "held" && !h.releasedAt && h.holdEndsAt!.getTime() > t;
-        if (h.status === "paid" ? booked?.status === "paid" && booked.razorpayPaymentId : live && totalPaise > 0) until = cancelCut(h.startsAt, v);
-        else if ((h.status === "paid" || live) && !pays.length) until = start;
-      }
+      // Until when, as the cancel route decides it. A live hold reads as it would once booked: the cut-off with a price to
+      // pay, the start when it's free (no order ever made on it).
+      const cancel = cancelOf(h, v, booked, pays.length > 0, asked, t);
+      let until = cancel?.until ?? null;
+      if (h.status === "held" && !h.releasedAt && h.holdEndsAt!.getTime() > t) until = totalPaise > 0 ? cancelCut(h.startsAt, v) : pays.length ? null : start;
       if (until !== null && until <= t) until = null;
       return {
         ...holdOut(h),
         now: new Date(t).toISOString(),
         letGo: h.status === "held" && h.releasedAt !== null,
+        noShow: noShow(h),
         station: { name: s.name, unit: s.unit, whole: s.whole },
         totalPaise,
         order: pays[0] ? { orderId: pays[0].razorpayOrderId, amountPaise: pays[0].amountPaise } : null,
         paid: took
           ? {
               amountPaise: took.amountPaise, feePaise: took.buyerFeePaise,
-              backPaise: h.status === "paid" && until !== null ? cancelBack(took, asked) : 0, askedBackPaise: asked,
+              backPaise: cancel && until !== null ? cancel.backPaise : 0, askedBackPaise: asked,
             }
           : null,
         cancelUntil: until === null ? null : new Date(until).toISOString(),
