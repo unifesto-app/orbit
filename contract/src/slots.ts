@@ -177,6 +177,14 @@ export const VenueWeek = z.object({
   days: z.array(z.object({ opening: VenueDay.shape.opening, claims: z.array(SlotClaim) })).length(7),
 });
 export type VenueWeek = z.infer<typeof VenueWeek>;
+// GET /venues/:hostId/busy, Admin only: the 28 openings before today's, by when people played (bookings and walk-ins), not
+// when they booked. `hours`: Monday first, then the India clock hour (0-23), stations in use added up; past midnight stays
+// on the weekday the venue opened. `claims`: how many were counted, so the app can say it's too few to read.
+export const VenueBusy = z.object({
+  hours: z.array(z.array(z.number().int().nonnegative()).length(24)).length(7),
+  claims: z.number().int().nonnegative(),
+});
+export type VenueBusy = z.infer<typeof VenueBusy>;
 // A booking standing in the way of a setup change (the 409's `bookings`).
 export const InTheWay = z.object({ id: z.string(), stationId: z.string(), who: z.string().nullable(), count: z.number(), start: z.string(), end: z.string() });
 export type InTheWay = z.infer<typeof InTheWay>;
