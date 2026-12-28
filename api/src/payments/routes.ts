@@ -599,8 +599,8 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
   // then too): money captured settles here as the poller would; a payment only authorized is "confirming"; any
   // attempt still open at Razorpay (created, a UPI request unanswered) is "pending", whatever failed beside it, as it can
   // still be paid; no answer from Razorpay is a 502. Only created, failed or expired means nothing was taken. Razorpay
-  // fails an abandoned attempt itself (its docs: after about 10 minutes), and "pending" never stops a new /pay. 10 a
-  // minute a person, so a tapping app can't hammer Razorpay.
+  // fails an abandoned attempt itself (its docs: after about 10 minutes); neither pay route reads this, but the web's
+  // Book won't reopen a pending order after a reload. 10 a minute a person, so a tapping app can't hammer Razorpay.
   app.get("/payments/:orderId", auth, async (c) => {
     if (!rz) return off(c);
     if ((await store.incr(`paystatus:${c.var.user.id}`, MIN)) > 10) return fail(c, 429, "tooMany", "Too many tries. Wait a minute.");
