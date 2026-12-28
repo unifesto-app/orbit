@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, max, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -8,6 +9,7 @@ import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { bookings, events, failedWebhooks, hosts, payments, razorpayEvents, refunds, stationClaims, stations, users, venues } from "../db/schema.ts";
 import { NAME_IT, seatCheck, tokens } from "../bookings.ts";
+import { ANSWERS, answersFor, stillAsked } from "../questions.ts";
 import { scrub } from "../instrument.ts";
 import { namesFor } from "../seats.ts";
 import { nameTaken, paidName, TAKEN } from "../teams.ts";
@@ -159,9 +161,9 @@ export async function settle(db: Db, notify: Notify, orderId: string, paid: Pick
     }
     const [b] = await tx
       .insert(bookings)
-      .values({ userId: p.userId, eventId: p.eventId!, ticketTypeId: p.ticketTypeId!, quantity: p.quantity, source: "orbit", ...tokens(), names: p.names, teamName: ok.team ? await paidName(tx, p.eventId!, p.teamName) : null, createdAt: at })
+      .values({ userId: p.userId, eventId: p.eventId!, ticketTypeId: p.ticketTypeId!, quantity: p.quantity, source: "orbit", ...tokens(), names: p.names, answers: p.answers, teamName: ok.team ? await paidName(tx, p.eventId!, p.teamName) : null, createdAt: at })
       .returning({ id: bookings.id });
-    await tx.update(payments).set({ status: "paid", razorpayPaymentId: paid.id, bookingId: b!.id, names: [], teamName: null, ...costs, updatedAt: at }).where(eq(payments.id, p.id));
+    await tx.update(payments).set({ status: "paid", razorpayPaymentId: paid.id, bookingId: b!.id, names: [], teamName: null, answers: [], ...costs, updatedAt: at }).where(eq(payments.id, p.id));
     return { status: "paid", bookingId: b!.id, refundIds: [] };
   });
 }
@@ -331,7 +333,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
     if (!isUuid(id)) return nothing(c);
     const b = await parse(c, PayRequest);
     if (!b) return invalid(c);
-    if (b.names?.some(objectionable) || (b.teamName && objectionable(b.teamName))) return notAllowed(c);
+    if (b.names?.some(objectionable) || (b.teamName && objectionable(b.teamName)) || b.answers?.some((a) => objectionable(a.answer))) return notAllowed(c);
     const userId = c.var.user.id;
     const openOf = async (q: Db | Tx, tierId: string) =>
       (await q.select().from(payments).where(and(eq(payments.userId, userId), eq(payments.ticketTypeId, tierId), eq(payments.status, "created"))))[0];
@@ -344,6 +346,8 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       if (ok.team && !b.teamName) return fail(c, 409, "teamName", NAME_IT);
       if (ok.team && (await nameTaken(tx, id, b.teamName!))) return fail(c, 409, "teamTaken", TAKEN); // and again as the money lands (paidName)
       const teamName = ok.team ? b.teamName! : null;
+      const answers = answersFor(ok.e.questions, ok.tier.id, b.answers);
+      if (!answers) return fail(c, 409, "answers", ANSWERS);
       at = new Date(now());
       const [h] = await tx.select({ plan: hosts.feePlan, included: hosts.feeIncluded }).from(hosts).where(eq(hosts.id, ok.e.hostId));
       const terms = feeTerms(ok.tier.pricePaise, b.quantity, h!.plan, h!.included);
@@ -353,15 +357,24 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       const [ev] = await tx.select({ movedAt: events.movedAt }).from(events).where(eq(events.id, ok.e.id));
       const fresh = !ev?.movedAt || (open && open.createdAt.getTime() >= ev.movedAt.getTime());
       if (open && fresh && open.quantity === terms.quantity && open.amountPaise === terms.amountPaise && open.plan === terms.plan && open.feeIncluded === terms.feeIncluded)
-        return { open, names, teamName };
-      return { hostId: ok.e.hostId, tierId: ok.tier.id, terms, names, teamName, stale: open?.id };
+        return { open, names, teamName, answers };
+      return { hostId: ok.e.hostId, tierId: ok.tier.id, terms, names, teamName, answers, stale: open?.id };
     });
     if (checked instanceof Response) return checked;
     if ("open" in checked) {
-      // The same order, with the names, and the team's, as they are now. Out of the person's lock, as the stale one below.
+      // The same order, with the names, the team's and the answers as they are now. Out of the person's lock, as the stale
+      // one below, and held before the event (stillAsked), as settle holds them.
       const was = checked.open!;
-      if (JSON.stringify(was.names) !== JSON.stringify(checked.names) || was.teamName !== checked.teamName)
-        await db.update(payments).set({ names: checked.names, teamName: checked.teamName, updatedAt: new Date(now()) }).where(and(eq(payments.id, was.id), eq(payments.status, "created")));
+      if (JSON.stringify(was.names) !== JSON.stringify(checked.names) || was.teamName !== checked.teamName || !isDeepStrictEqual(was.answers, checked.answers)) {
+        const ok = await db.transaction(async (tx) => {
+          const [held] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.id, was.id), eq(payments.status, "created"))).for("update");
+          if (!held) return true;
+          if (!(await stillAsked(tx, id, checked.answers))) return false;
+          await tx.update(payments).set({ names: checked.names, teamName: checked.teamName, answers: checked.answers, updatedAt: new Date(now()) }).where(eq(payments.id, was.id));
+          return true;
+        });
+        if (!ok) return fail(c, 409, "answers", ANSWERS);
+      }
       return c.json(orderOf(was, rz.keyId, true));
     }
     // The old order on other terms goes, in a statement of its own once the person's lock is released (settle locks a
@@ -379,16 +392,20 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       return fail(c, 502, "paymentsDown", "Paying isn't working right now. Try again in a minute.");
     }
     try {
-      const [row] = await db
-        .insert(payments)
-        .values({
-          id: paymentId, kind: "ticket", userId, hostId: checked.hostId, eventId: id, ticketTypeId: checked.tierId,
-          quantity: terms.quantity, unitPricePaise: terms.unitPricePaise, plan: terms.plan, buyerFeeBps: terms.buyerFeeBps,
-          buyerFeePaise: terms.buyerFeePaise, commissionBps: terms.commissionBps, commissionPaise: terms.commissionPaise,
-          feeIncluded: terms.feeIncluded, amountPaise: terms.amountPaise, razorpayOrderId: order.id, names: checked.names, teamName: checked.teamName, createdAt: at, updatedAt: at,
-        })
-        .returning();
-      return c.json(orderOf(row!, rz.keyId, false), 201);
+      const row = await db.transaction(async (tx) => {
+        if (!(await stillAsked(tx, id, checked.answers))) return null; // Razorpay's order is then never used
+        const [row] = await tx
+          .insert(payments)
+          .values({
+            id: paymentId, kind: "ticket", userId, hostId: checked.hostId, eventId: id, ticketTypeId: checked.tierId,
+            quantity: terms.quantity, unitPricePaise: terms.unitPricePaise, plan: terms.plan, buyerFeeBps: terms.buyerFeeBps,
+            buyerFeePaise: terms.buyerFeePaise, commissionBps: terms.commissionBps, commissionPaise: terms.commissionPaise,
+            feeIncluded: terms.feeIncluded, amountPaise: terms.amountPaise, razorpayOrderId: order.id, names: checked.names, teamName: checked.teamName, answers: checked.answers, createdAt: at, updatedAt: at,
+          })
+          .returning();
+        return row!;
+      });
+      return row ? c.json(orderOf(row, rz.keyId, false), 201) : fail(c, 409, "answers", ANSWERS);
     } catch (e) {
       // Two taps at once: the other made the open order first, so this one's order is never used.
       const open = taken(e) ? await openOf(db, checked.tierId) : undefined;

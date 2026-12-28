@@ -1,5 +1,7 @@
 import { z } from "zod";
 import type { EventCard } from "./events.ts";
+import { ANSWER_MAX, QUESTIONS_KEPT } from "./questions.ts";
+import { Line, UNSEEN } from "./text.ts";
 
 // Booking an event and the ticket it gives (Orbit flows: Booking and tickets; P10.1, P12.1). Free tiers only so far:
 // paying in the app is the next slice.
@@ -15,8 +17,7 @@ export const MAX_PER_BOOKING = 10; // never over 10 in one booking (Booking flow
 // event says `askNames`. They have no account and hear nothing. Read by the booker, the host's team and the door only;
 // gone 30 days after the event, or once the booking is cancelled.
 export const MAX_NAME = 60;
-// It has a letter, and nothing that hides or reorders text at the door. Joiners (U+200C, U+200D) stay: Indian scripts use them.
-const UNSEEN = /[\p{Cc}\p{Zl}\p{Zp}\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u;
+// It has a letter, and nothing that hides or reorders text at the door.
 export const Names = z.array(z.string().trim().min(1).max(MAX_NAME).refine((n) => /\p{L}/u.test(n) && !UNSEEN.test(n))).max(MAX_PER_BOOKING - 1);
 // A hackathon team's name (APP23; Running hackathons): a letter or a number in it, unique at its event whatever its capitals. Composed (NFC), its
 // spaces single, so two that look alike are the same name.
@@ -27,12 +28,24 @@ export const TeamName = z
   .pipe(z.string().trim().min(1).max(TEAM_NAME_MAX).refine((n) => /[\p{L}\p{N}]/u.test(n) && !UNSEEN.test(n)));
 // PUT /me/tickets/:id/team: the lead's, until the start.
 export const EditTeam = z.object({ name: TeamName });
+// The booker's answers to the host's questions (EVENT18; questions.ts), one a booking: `q` the question's id. A choice as
+// the event words it, "yes" or "no"; a blank one is no answer. Seen by the booker, the host's Admins and the event's lead
+// only; gone 30 days after the event, or once the booking is cancelled.
+export const Answers = z.array(z.object({ q: z.uuid(), answer: Line(0, ANSWER_MAX) })).max(QUESTIONS_KEPT);
+export type Answers = z.infer<typeof Answers>;
+/** One as it's kept, with the question's words as the booker saw them. */
+export type Answer = { q: string; ask: string; answer: string };
+// PUT /me/tickets/:id/answers: all of them again, until the start. 409 `answers` as at booking.
+export const TicketAnswers = z.object({ answers: Answers });
 export type TeamSize = { min: number; max: number };
 const seats = {
   ticketTypeId: z.uuid(),
   quantity: z.number().int().min(1).max(MAX_PER_BOOKING),
   names: Names.optional(), // everyone but the booker; optional, as apps from before APP18 don't send it
   teamName: TeamName.optional(), // on a team ticket (TierCard.team), and dropped on any other
+  // An app that asks always sends it, [] too: then a needed answer missing, or one that isn't a choice, is 409 `answers`
+  // (read the event again). Left out, as apps from before EVENT18 do, it books without answers.
+  answers: Answers.optional(),
 };
 const named = (b: { quantity: number; names?: string[] }) => !b.names?.length || b.names.length === b.quantity - 1;
 
@@ -83,6 +96,7 @@ export type Ticket = {
   // comes first. A team's ticket admits its holder alone, so its `quantity` is 1: the rest claim their own.
   team?: { name: string; lead: boolean; open: number; short: number; members: { name: string | null; lead: boolean; you: boolean }[] } | null;
   names?: string[]; // APP18: who the booker named, themselves left out; [] when nobody was asked. Never on the ticket's public link
+  answers?: Answer[]; // EVENT18: what they told the host; never on the public link either. Optional, as older APIs don't send it
 };
 // POST /public/claim {link: TicketLink}: what a claim link gives. `from`: the holder's first name; `whole`: their whole
 // ticket, not a seat on their booking. `team`: the hackathon team the seat is on (APP23). POST /me/claims {link} takes it: 201 with the Ticket.

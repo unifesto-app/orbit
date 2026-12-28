@@ -109,6 +109,7 @@ export const ACTIVITY_PHRASES: Record<string, (s: Said) => string> = {
   "events.unpublish": (s) => `unpublished an event of ${s.host}`,
   "events.cancel": (s) => `cancelled an event of ${s.host}`,
   "events.details": (s) => `edited an event of ${s.host}`,
+  "events.question": (s) => `removed a question from an event of ${s.host}`,
   "events.people": (s) => `edited the people on an event of ${s.host}`,
   "events.acts": (s) => `edited the acts on an event of ${s.host}`,
   "festItems.add": (s) => `added to a fest of ${s.host}`,

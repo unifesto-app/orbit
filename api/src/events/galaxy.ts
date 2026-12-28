@@ -8,6 +8,7 @@ import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn } from ".
 import { realHost } from "../auth/review.ts";
 import { onHost, ownBooking, ownBy, ownHost, requirePage, type StaffEnv } from "../roles/access.ts";
 import { sayStaff } from "../hosts/routes.ts";
+import { dropQuestion } from "../questions.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
 import { startNoticeJobs } from "../notifications.ts";
 import { latestAsk } from "../slots/asks.ts";
@@ -81,6 +82,7 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
       host: { id: h.id, name: h.name, slug: h.slug },
       tickets: tiers.map((t) => ({ ...toTicket(t), sold: sold.get(t.id) ?? 0 })),
       bookings: booked!.n,
+      questions: e.questions,
     };
     return c.json(out);
   });
@@ -148,6 +150,24 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
       startNoticeJobs(db, notify, [job], now);
     }
     return res;
+  });
+
+  // POST /galaxy/events/:id/questions/:questionId/remove {reason}: a question Orbit shouldn't ask (EVENT18) goes, with every
+  // answer to it on a booking or an order (dropQuestion). Answers the event's questions; staff never read an answer.
+  // ponytail: this event only (a series' other dates keep theirs), and the host isn't told.
+  app.post("/galaxy/events/:id/questions/:questionId/remove", auth, eventsOnly, async (c) => {
+    const b = await parse(c, StaffReason);
+    if (!b) return invalid(c);
+    const id = c.req.param("id");
+    const [found] = isUuid(id) ? await db.select({ hostId: events.hostId }).from(events).where(eq(events.id, id)) : [];
+    if (!found) return nothing(c);
+    if (await onHost(db, found.hostId, c.var.user, now())) return ownHost(c);
+    const done = await db.transaction(async (tx) => {
+      const r = await dropQuestion(tx, id, c.req.param("questionId"));
+      if (r) await tx.insert(auditLog).values({ actorId: c.var.actor.id, action: "events.question", targetHost: found.hostId, reason: b.reason, data: { eventId: id, ask: r.question.ask }, at: at() });
+      return r;
+    });
+    return done ? c.json({ questions: done.event.questions }) : nothing(c);
   });
 
   // PATCH /galaxy/events/:id/details: what the category's page shows, the meetup's inRoom switch (start lock or not:

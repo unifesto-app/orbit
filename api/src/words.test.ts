@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { objectionable } from "./words.ts";
+import { cantAsk, objectionable } from "./words.ts";
 
 test("listed words are caught: plain, any case, leetspeak, accents, stretched, hidden, inside a sentence", () => {
   for (const s of ["fuck", "FUCK off", "Sh1t happens", "a55hole", "fück", "fuuuuck", "fuck1ng", "chutiya", "CHUTIYA", "madarch0d", "lanja", "Modda", "p00ku",
@@ -17,4 +17,28 @@ test("real names and words with a listed word inside are left alone", () => {
 
 test("one field never joins another: a label \"Chu\" and a value \"t\" are two words", () => {
   assert.equal(["Chu", "t"].some(objectionable), false);
+});
+
+test("a host can't ask for what Orbit keeps from them", () => {
+  for (const s of [
+    "Phone", "Your phone number?", "Mobile", "Mobile no.", "WhatsApp number", "Contact number", "Emergency contact number", "Email", "E-mail address", "Gmail", "Instagram", "Your Insta handle", "What's your number?", "LinkedIn profile", "Discord username", "Follow us, then share your Instagram handle",
+    "Password", "OTP", "UPI PIN", "Card number", "Bank account", "Bank details", "Account number", "IFSC", "UPI ID", "GPay number",
+    "Aadhaar", "aadhar no", "Adhaar", "PAN", "What's your PAN?", "pan card", "Passport number", "Driving licence", "Voter ID", "College ID number", "GSTIN",
+    "Religion", "Are you Hindu?", "Caste", "Political views", "Politics", "Who did you vote for?", "Sexuality", "Are you gay?", "LGBTQ+?",
+    "Any health conditions?", "Medical history", "Do you have a disability?", "Are you pregnant?", "Blood group",
+    "Gender", "Male or female?", "Pronouns", "Age", "Your age?", "Age group", "How old are you?", "Date of birth", "DOB", "Are you over 18?", "18 or over?", "Ágë",
+  ]) assert.equal(cantAsk(s), true, s);
+  assert.equal(cantAsk("Which are you?", ["Male", "Female"]), true);
+  assert.equal(cantAsk("How can we reach you?", ["Phone number", "Post"]), true);
+});
+
+test("ordinary questions pass, with a refused word inside another or in another sense", () => {
+  for (const s of [
+    "Which company are you from?", "Pancake or dosa?", "Which card game do you play?", "Send a postcard?", "Do you play cards?", "Pan-India tour next?", "PAN India dates?", "Paneer or chicken?", "Will you bring your own pan?",
+    "T-shirt size", "Everyone's sizes", "Your college", "Your roll number", "How did you hear about us?", "Did you find us on Instagram?", "Which mobile games do you play?", "Your number of guests?", "Laptop or headphones?", "iPhone or Android?",
+    "Any allergies?", "Jain food?", "Diabetic meal?", "Do you need step-free entry?", "Disabled access needed?", "Which stage name should we use?", "Teenage Dream or Vintage?", "Language you prefer", "New age music?", "Age of Empires or Dota?", "Can you run over 21 km?",
+    "Can you handle spicy food?", "Your message to the band", "Essex or Sussex?", "Political comedy or satire?", "Package or single?", "Pay by UPI or cash at the food court?", "How will you travel?",
+  ]) assert.equal(cantAsk(s), false, s);
+  assert.equal(cantAsk("How did you hear about us?", ["Instagram", "WhatsApp", "Email", "The Hindu", "A friend"]), false);
+  assert.equal(cantAsk("What will you play on?", ["Phone", "Laptop"]), false);
 });

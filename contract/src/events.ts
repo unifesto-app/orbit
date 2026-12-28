@@ -5,6 +5,7 @@ import { SERIES_AHEAD } from "./series.ts";
 import type { TeamSize } from "./bookings.ts";
 import { type EventFees, RefundCutoff } from "./money.ts";
 import type { EventPerson, PublicFestItem } from "./people.ts";
+import { EditQuestions, type Question, TeamQuestion } from "./questions.ts";
 import { Text } from "./text.ts";
 
 // Events and their ticket types (Orbit flows: Hosts, Discover): what a draft holds and what Admins edit.
@@ -215,6 +216,7 @@ export const EditEvent = z
       .max(6)
       .transform((v) => v.filter((t, i) => v.findIndex((u) => u.toLowerCase() === t.toLowerCase()) === i)),
     refundCutoffHours: RefundCutoff, // EVENT21: an Admin's, until someone pays; not in kindFields, so staff never set it
+    questions: EditQuestions, // EVENT18: asked at booking
     ...kindFields, // a host can't change inRoom once it has started (api/src/events/rules.ts)
   })
   .partial()
@@ -323,6 +325,7 @@ export const TeamEvent = z.object({
   languages: EventLanguages.default([]), // defaulted, as older APIs don't send it
   refundCutoffHours: RefundCutoff.optional(), // EVENT21; optional, as older APIs don't send it (REFUND_CUTOFF_DEFAULT then)
   refundCutoffLocked: z.boolean().optional(), // someone has paid or is paying, so it can't change; on one event's own read and writes only
+  questions: z.array(TeamQuestion).optional(), // EVENT18; absent while hosts can't set them (and from older APIs): hide the control
   poster: z.string().nullable(), // the 3:4 link
   wide: z.string().nullable(), // the optional 4:3 link
   wideEdge: z.string().nullable(), // the 4:3's top row, #rrggbb
@@ -487,6 +490,7 @@ export type StaffEvents = { events: StaffEventRow[]; total: number; page: number
 export type StaffEvent = {
   event: Omit<TeamEvent, "onlineLink">; host: { id: string; name: string; slug: string };
   tickets: (TicketType & { sold: number })[]; bookings: number;
+  questions?: Question[]; // EVENT18: what the host asks at booking, never the answers; optional, as older APIs don't send it
 };
 
 // PUT /events/:id/poster and /wide: the saved link and the colour of the image the page shows.
@@ -540,6 +544,7 @@ export type PublicEvent = EventCard & EventFees & {
   acts: HostCard[]; // in order, only hosts that are public and live
   details: EventDetails; minAge: 18 | 21 | null; teams: number | null;
   askNames?: boolean; // APP18: a fest whose bookings for several name everyone (NewBooking.names); absent or false, never ask
+  questions?: Omit<Question, "off">[]; // EVENT18: the ones asked now (questionsFor a ticket type); absent from older APIs
 };
 
 // ---------- Search's When chips (Discover decisions 7 and 8), shared by the app and the API ----------

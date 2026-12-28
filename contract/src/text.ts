@@ -12,3 +12,8 @@ export const Text = (min: number, max: number) =>
     .max(max)
     .refine((s) => !s.includes("\u0000"), "Remove the NUL character")
     .refine((s) => !LONE_SURROGATE.test(s), "Remove the broken character");
+
+// What hides or reorders text: control characters (a new line too), zero-width and direction marks. Joiners (U+200C, U+200D) stay: Indian scripts use them.
+export const UNSEEN = /[\p{Cc}\p{Zl}\p{Zp}\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u;
+/** Text on one line, with nothing unseen in it. */
+export const Line = (min: number, max: number) => Text(min, max).refine((s) => !UNSEEN.test(s), "Keep it to one line");

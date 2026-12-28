@@ -72,16 +72,16 @@ export async function namesFor(tx: Tx, on: boolean | undefined, e: { id: string;
 }
 
 const DAY = 86_400_000;
-/** Hourly (server.ts), whether or not FEST_NAMES is on: names go 30 days after the event (Booking d18), and at once with a
+/** Hourly (server.ts): names, and with them the answers to the host's questions (EVENT18), whether or not FEST_NAMES is on: names go 30 days after the event (Booking d18), and at once with a
  * cancelled booking. An order's, a team's name (APP23) with them, go once its money landed (they're on the booking then), with its buyer's account, or after
  * two days, when only money that late (the webhook takes it at any age) books the seats without names. */
 export async function sweepNames(db: Db, now: number) {
   const some = sql`<> '[]'::jsonb`;
   const over = db.select({ id: events.id }).from(events).where(lt(events.endsAt, new Date(now - 30 * DAY)));
-  await db.update(bookings).set({ names: [] }).where(and(sql`${bookings.names} ${some}`, or(ne(bookings.status, "confirmed"), inArray(bookings.eventId, over))));
+  await db.update(bookings).set({ names: [], answers: [] }).where(and(or(sql`${bookings.names} ${some}`, sql`${bookings.answers} ${some}`), or(ne(bookings.status, "confirmed"), inArray(bookings.eventId, over))));
   const gone = db.select({ id: users.id }).from(users).where(isNotNull(users.deletedAt)); // here, not in the deletion: settle holds a payment while it waits on its person
   await db
     .update(payments)
-    .set({ names: [], teamName: null })
-    .where(and(or(sql`${payments.names} ${some}`, isNotNull(payments.teamName)), or(notInArray(payments.status, ["created", "failed", "expired"]), lt(payments.createdAt, new Date(now - 2 * DAY)), inArray(payments.userId, gone))));
+    .set({ names: [], teamName: null, answers: [] })
+    .where(and(or(sql`${payments.names} ${some}`, sql`${payments.answers} ${some}`, isNotNull(payments.teamName)), or(notInArray(payments.status, ["created", "failed", "expired"]), lt(payments.createdAt, new Date(now - 2 * DAY)), inArray(payments.userId, gone))));
 }

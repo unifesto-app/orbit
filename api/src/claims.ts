@@ -158,7 +158,7 @@ export function claimsRoutes({ db, notify, secret, now = Date.now }: Deps) {
         .update(bookings)
         .set(
           whole
-            ? { status: "cancelled", cancelledAt: at(), link: null, claimLink: null, passedTo: seat!.id }
+            ? { status: "cancelled", cancelledAt: at(), link: null, claimLink: null, passedTo: seat!.id, answers: [] } // the new holder gives their own (EVENT18)
             : { quantity: next.quantity, ...(next.quantity > 1 && claimable(next, 0) ? {} : { claimLink: null }) }, // never on to the booker's own seat
         )
         .where(eq(bookings.id, from.id));
