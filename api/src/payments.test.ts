@@ -929,7 +929,7 @@ test("Galaxy cancel with Razorpay off: a paid booking is refused, a free one sti
   assert.equal((await t.db.select().from(bookings).where(eq(bookings.id, tk.id)))[0]!.status, "cancelled");
 });
 
-test("GET /payments/:orderId: Razorpay down is a 502; open attempts are pending; late money on an expired order settles; a day on, the DB answers; 10 a minute", async () => {
+test("GET /payments/:orderId: Razorpay down is a 502; any open attempt is pending; late money on an expired order settles; a day on, the DB answers; 10 a minute", async () => {
   const a = await join(), b = await join();
   const e = await publish(a);
   const o = (await pay(b, e)).body;
@@ -941,12 +941,29 @@ test("GET /payments/:orderId: Razorpay down is a 502; open attempts are pending;
   // A UPI request sent, not answered: Razorpay's attempt is still created.
   const open = capture(o.orderId, o.amountPaise, "created");
   assert.deepEqual((await status()).body, { status: "pending", bookingId: null });
-  // A failed one beside it: nothing was taken.
-  capture(o.orderId, o.amountPaise, "failed");
-  assert.equal((await status()).body.status, "created");
-  // The order expired, then the money landed late: a seat.
+  // A declined card before it: the UPI request can still be approved, so still pending, also once the card's webhook has
+  // marked the order failed. Paying again is never blocked: the same order while it's open, a new one once it's failed.
+  const card = { ...open, id: "pay_declined", status: "failed" };
+  rzState.captured.set(o.orderId, [card, open]);
+  assert.deepEqual((await status()).body, { status: "pending", bookingId: null });
+  // Money authorized beside an open attempt is confirming, not pending.
+  rzState.captured.set(o.orderId, [open, { ...open, id: "pay_authorized", status: "authorized" }]);
+  assert.equal((await status()).body.status, "confirming");
+  rzState.captured.set(o.orderId, [card, open]);
+  const same = await pay(b, e);
+  assert.deepEqual([same.status, same.body.orderId], [200, o.orderId]);
+  assert.equal(await hook("payment.failed", { payment: { entity: card } }), 200);
+  assert.equal((await paymentOf(o.orderId)).status, "failed");
+  assert.deepEqual((await status()).body, { status: "pending", bookingId: null });
+  const anew = await pay(b, e);
+  assert.equal(anew.status, 201);
+  assert.notEqual(anew.body.orderId, o.orderId);
+  // Razorpay gives up on the UPI request too: nothing was taken.
+  rzState.captured.set(o.orderId, [card, { ...open, status: "failed" }]);
+  assert.deepEqual((await status()).body, { status: "failed", bookingId: null });
+  // The order expired, then the money landed late: a seat, whatever else is still open.
   await t.db.update(payments).set({ status: "expired" }).where(eq(payments.razorpayOrderId, o.orderId));
-  rzState.captured.set(o.orderId, [{ ...open, status: "captured" }]);
+  rzState.captured.set(o.orderId, [{ ...open, id: "pay_other" }, { ...open, status: "captured" }]);
   const late = await status();
   assert.equal(late.body.status, "paid");
   assert.equal((await bookingsOf(b)).length, 1);
