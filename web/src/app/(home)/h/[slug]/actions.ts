@@ -1,7 +1,7 @@
 "use server";
 
 import { NewHold, type PublicSlots, type SlotHold } from "@orbit/contract";
-import { ask, isOut } from "../../../../account";
+import { ask, isOut, tell } from "../../../../account";
 import { isId } from "../../../../session";
 import type { Toggle } from "../../../toggle";
 import { readSlots } from "./host";
@@ -41,7 +41,7 @@ export async function slotsOn(hostId: string, day: string): Promise<PublicSlots 
 export async function hold(hostId: string, slot: NewHold): Promise<{ claim: string } | { out: true } | Refusal> {
   const b = NewHold.safeParse(slot);
   if (!isId(hostId) || !b.success) return { no: "kept", title: "Something went wrong. Reload the page and try again." };
-  const r = await ask<SlotHold>("POST", `/venues/${hostId}/holds`, b.data);
-  if (!r || isOut(r)) return { out: true };
+  const r = await tell<SlotHold>("POST", `/venues/${hostId}/holds`, b.data);
+  if (r === "out") return { out: true };
   return r.ok ? { claim: r.data.id } : refusal(r.status, r.error);
 }

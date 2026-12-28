@@ -4,10 +4,10 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ask, isOut } from "../../../../../../account";
 import { isId } from "../../../../../../session";
-import { Band } from "../../../../../(home)/band";
 import { readHost, readSlots } from "../../../../../(home)/h/[slug]/host";
 import s from "../../../../event/[slug]/book/book.module.css";
 import { mySlot } from "./actions";
+import { Down } from "./down";
 import { Hold } from "./hold";
 
 // A slot held or booked at a venue, /h/<slug>/book/<claim> (WEB52; the Venue boards' states 6, 7 and 9, 17 Dec 2026), for
@@ -59,22 +59,5 @@ async function HoldPage({ params }: { params: PageProps<"/h/[slug]/book/[claim]"
       me={{ name: me.data.name, reach: me.data.email ?? me.data.phone }}
       drawn={r.slot}
     />
-  );
-}
-
-// Nothing to show, as event Book's: the message is the band's h1, and Try again loads the page afresh.
-function Down({ href }: { href: string }) {
-  return (
-    <>
-      <Band title="Booking can’t load right now" className={s.gone}>
-        <p className={s.say}>Try again in a minute.</p>
-        <div className={s.then}>
-          <a href={href} className={`button ${s.back}`}>
-            Try again
-          </a>
-        </div>
-      </Band>
-      <div aria-hidden="true" className={s.after} />
-    </>
   );
 }

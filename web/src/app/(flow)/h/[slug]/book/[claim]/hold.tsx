@@ -4,6 +4,7 @@ import { formatPrice, type MySlot } from "@orbit/contract";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { calendarLink, day, directions, timeUp } from "../../../../../format";
 import { Icon } from "../../../../../icons";
 import { Band } from "../../../../../(home)/band";
@@ -18,6 +19,7 @@ import { onLeave } from "../../../../leave";
 import { Qr } from "../../../../t/[link]/qr";
 import t from "../../../../t/[link]/ticket.module.css";
 import { book, letGo, mySlot } from "./actions";
+import { Down } from "./down";
 import s from "./hold.module.css";
 import { canHoldAgain, canLetGo, clock, ended, leftMs, spoken, stateOf, STATUS } from "./slot.ts";
 
@@ -46,30 +48,45 @@ export function Hold({ host, where, me, drawn }: Props) {
   const [say, setSay] = useState<Refusal | null>(null); // what the last tap came to, when nothing
   const [failed, setFailed] = useState(false); // at zero, and the API can't be asked
   const [back, setBack] = useState(""); // the pick to go back to the venue with
+  // A page Next or the browser kept, shown again: whose it is isn't known until the API answers, as someone else may have
+  // signed in since. Until then nothing of it is drawn, and "down" is no answer. Never on the first showing, nor on a tab
+  // coming back to the front.
+  const [unsure, setUnsure] = useState<"asking" | "down" | null>(null);
   const claim = slot.id;
   const state = stateOf(slot);
   const free = slot.totalPaise === 0;
   const venue = `/h/${host.slug}`;
 
-  const from = useRef<Mark | null>(null); // when the read `slot` came from was sent: a slow answer never adds time
+  // The slot with when its read was sent (a slow answer never adds time), changed together, so a tick can't count one from
+  // the other's time.
+  const at = useRef<{ slot: MySlot; sent: Mark | null }>({ slot: drawn, sent: null });
   const turn = useRef(0); // the newest read or tap: an answer to an older one is dropped
   const reading = useRef(false);
   const acting = useRef(false);
+  const holding = useRef(false); // a Hold again not answered yet, whatever was left and come back to since
+  const shown = useRef(false);
+  const leaving = useRef(false); // off to sign-in, or drawn again by the server: once is enough
   const asked = useRef<number | null>(null);
   const last = useRef<Mark | null>(null); // the last tick, so a gap says it slept
 
-  const count = (of: MySlot) => {
-    const ms = leftMs(of, since(from.current));
+  const msLeft = () => leftMs(at.current.slot, since(at.current.sent));
+  const count = () => {
+    const ms = msLeft();
     setLeft(Math.floor(ms / 1000) * 1000);
     return ms;
   };
-  const signIn = () => router.push(`/login?next=${encodeURIComponent(`${venue}/book/${claim}`)}`);
+  const take = (next: MySlot, sent: Mark | null) => {
+    at.current = { slot: next, sent };
+    setSlot(next);
+    count();
+  };
+  const login = `/login?next=${encodeURIComponent(`${venue}/book/${claim}`)}`;
 
-  // Asks the API where it stands. One at a time and a second apart, unless they tapped or the page has just been shown
-  // (`now`). A read that fails changes nothing, until the time's up.
-  const check = async (now = false) => {
-    if (reading.current || acting.current) return;
-    if (!now && asked.current !== null && performance.now() - asked.current < 1000) return;
+  // Asks the API where it stands. One at a time and a second apart, unless they tapped or the page has just been shown. A
+  // read that fails changes nothing, but for a tap that asked, a page not sure whose it is, or once the time's up.
+  const check = async (why?: "show" | "tap") => {
+    if (reading.current || acting.current || leaving.current) return;
+    if (!why && asked.current !== null && performance.now() - asked.current < 1000) return;
     const my = ++turn.current;
     const sent = mark();
     reading.current = true;
@@ -78,23 +95,27 @@ export function Hold({ host, where, me, drawn }: Props) {
     if (my !== turn.current) return;
     reading.current = false;
     if (r && "slot" in r) {
-      from.current = sent;
-      setSlot(r.slot);
-      count(r.slot);
+      if (stateOf(r.slot) !== stateOf(at.current.slot)) setSay(null);
+      take(r.slot, sent);
       setFailed(false);
-      if (stateOf(r.slot) !== state) setSay(null);
+      setUnsure(null);
       return;
     }
-    if (r && "gone" in r) return router.refresh(); // someone else signed in: the server answers it
-    const up = state === "held" && leftMs(slot, since(from.current)) <= 0;
-    if (r && (now || up)) return signIn();
-    if (up) setFailed(true);
+    if (r) {
+      leaving.current = true;
+      setUnsure("asking");
+      if ("gone" in r) return router.refresh(); // someone else signed in: the server answers it
+      return router.replace(login); // not a step to go back to: this page would only send them on again
+    }
+    if (unsure) setUnsure("down");
+    else if (stateOf(at.current.slot) === "held" && msLeft() <= 0) setFailed(true);
+    else if (why === "tap") setSay(UNREACHED);
   };
 
   // A tap's call: one at a time, and no read started before it can answer over it. Off until it's answered, and still off
   // when `then` says another page is opening. `here`: the page is still the one on screen.
   const act = async <T,>(call: () => Promise<T | Refusal>, then: (r: T | Refusal, here: boolean) => "opening" | "read" | void) => {
-    if (acting.current) return;
+    if (acting.current || holding.current || leaving.current) return;
     acting.current = true;
     reading.current = false;
     const my = ++turn.current;
@@ -107,14 +128,15 @@ export function Hold({ host, where, me, drawn }: Props) {
     if (!here || next === "opening") return;
     acting.current = false;
     setBusy(false);
-    if (next === "read") void check(true);
+    if (next === "read") void check("tap");
   };
   const open = (href: string) => {
     router.replace(href);
     return "opening" as const;
   };
   const out = () => {
-    signIn();
+    leaving.current = true;
+    router.push(login);
     return "opening" as const;
   };
 
@@ -123,7 +145,7 @@ export function Hold({ host, where, me, drawn }: Props) {
       () => book(host.id, claim),
       (r, here) => {
         if (!here) return;
-        if ("slot" in r) return setSlot({ ...slot, ...r.slot, letGo: false, noShow: false });
+        if ("slot" in r) return take({ ...slot, ...r.slot, letGo: false, noShow: false }, at.current.sent);
         if ("out" in r) return out();
         if ("stale" in r) return "read";
         setSay(r);
@@ -131,13 +153,18 @@ export function Hold({ host, where, me, drawn }: Props) {
     );
   const again = () =>
     act(
-      () => hold(host.id, { stationId: slot.stationId, start: slot.start, hours: hours(slot), count: slot.count }),
+      () => {
+        holding.current = true;
+        return hold(host.id, { stationId: slot.stationId, start: slot.start, hours: hours(slot), count: slot.count });
+      },
       (r, here) => {
+        holding.current = false;
         if ("claim" in r) {
           remember({ slug: host.slug, claim: r.claim, back }); // left meanwhile: the venue page still offers it
-          return here ? open(`${venue}/book/${r.claim}`) : undefined;
+          if (shown.current) return open(`${venue}/book/${r.claim}`); // left and back again too
         }
-        if (!here) return;
+        if (!here) return setBusy(false); // it stayed off while they were away
+        if ("claim" in r) return;
         if ("out" in r) return out();
         setSay(r);
       },
@@ -152,6 +179,7 @@ export function Hold({ host, where, me, drawn }: Props) {
         }
         if (!here) return;
         if ("out" in r) return out();
+        if ("stale" in r) return "read";
         setSay(r);
       },
     );
@@ -159,7 +187,7 @@ export function Hold({ host, where, me, drawn }: Props) {
   // Try again at zero: the line stays until there's an answer.
   const retry = async () => {
     setBusy(true);
-    await check(true);
+    await check("tap");
     setBusy(false);
   };
 
@@ -167,18 +195,23 @@ export function Hold({ host, where, me, drawn }: Props) {
   // afresh. The first time too, as the server's copy is as old as the page took to get here.
   const onShow = useEffectEvent(() => {
     turn.current++;
+    shown.current = true;
     reading.current = false;
     acting.current = false;
-    from.current ??= mark();
-    setBusy(false);
+    leaving.current = false;
+    at.current.sent ??= mark();
+    setBusy(holding.current);
     setFailed(false);
+    setSay(null);
     const had = remembered(host.slug);
     if (had?.claim === claim) setBack(had.back);
-    void check(true);
+    void check("show");
   });
   const onHide = useEffectEvent(() => {
     turn.current++;
     last.current = null;
+    if (shown.current) setUnsure("asking"); // here, so nothing old is ever painted when it's back
+    shown.current = false;
   });
   const onSeen = useEffectEvent(() => {
     if (document.visibilityState === "visible") void check();
@@ -186,27 +219,32 @@ export function Hold({ host, where, me, drawn }: Props) {
   const onTick = useEffectEvent(() => {
     const slept = since(last.current) > 10_000;
     last.current = mark();
-    if (state !== "held" || document.visibilityState === "hidden") return;
-    const up = count(slot) <= 0;
+    if (unsure || stateOf(at.current.slot) !== "held" || document.visibilityState === "hidden") return;
+    const up = count() <= 0;
     if (slept || (up && !failed)) void check();
   });
   useEffect(() => {
-    onShow();
-    const kept = (e: PageTransitionEvent) => e.persisted && onShow(); // the browser's own kept page
+    const soon = setTimeout(() => onShow()); // so development's mount, unmount, mount is one showing
+    // The browser's own kept page, emptied before it's frozen
+    const left = (e: PageTransitionEvent) => e.persisted && flushSync(() => onHide());
+    const kept = (e: PageTransitionEvent) => e.persisted && onShow();
     const seen = () => onSeen();
     const tick = setInterval(() => onTick(), 250);
+    window.addEventListener("pagehide", left);
     window.addEventListener("pageshow", kept);
     document.addEventListener("visibilitychange", seen);
     return () => {
+      clearTimeout(soon);
       onHide();
       clearInterval(tick);
+      window.removeEventListener("pagehide", left);
       window.removeEventListener("pageshow", kept);
       document.removeEventListener("visibilitychange", seen);
     };
   }, []);
 
   // The corner's X lets the slot go too, only while that's safe.
-  const loose = canLetGo(slot);
+  const loose = !unsure && canLetGo(slot);
   const onX = useEffectEvent(() => void drop());
   useEffect(() => (loose ? onLeave(() => onX()) : undefined), [loose]);
 
@@ -218,6 +256,8 @@ export function Hold({ host, where, me, drawn }: Props) {
     if (word && !had.current) status.current?.focus();
     had.current = word;
   }, [word]);
+
+  if (unsure) return unsure === "down" ? <Down href={`${venue}/book/${claim}`} /> : <div className={b.space} />;
 
   const { unit, whole, name } = slot.station;
   const howMany = units(unit, slot.count);
@@ -250,7 +290,9 @@ export function Hold({ host, where, me, drawn }: Props) {
         {band}
         <div className={t.tk}>
           <section aria-label="Your booking" className={t.pearl}>
-            {live && <Qr value={live.qr} used={state === "in"} of="Booking" />}
+            {/* A group is checked in once the first of them is, and the API doesn't say how many are: the rest still need it
+                sharp */}
+            {live && <Qr value={live.qr} used={state === "in" && (whole || slot.count === 1)} of="Booking" />}
             <div className={t.row}>
               <span className={`num ${t.admits}`}>{howMany}</span>
               {live && (

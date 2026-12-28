@@ -98,18 +98,17 @@ export function Booker({ hostId, slug, first, now: drawnAt, share }: { hostId: s
   const visit = useRef(0);
   const shown = useRef(false);
   const acting = useRef(false);
+  const asking = useRef(false); // a hold not answered yet, whatever was left and come back to since: only its answer ends it
   const onShow = useEffectEvent(() => {
     const again = visit.current > 0;
     visit.current++;
     shown.current = true;
     acting.current = false;
-    setHolding(false);
+    setHolding(asking.current);
+    setSaid(null); // from a visit ago: a venue closed then may be open now
     const p = pickOf(new URLSearchParams(location.search));
     const to = p && bookable(p.day) ? p : null;
-    if (to && again) {
-      setPicks(to.picks);
-      setSaid(null);
-    }
+    if (to && again) setPicks(to.picks);
     if (to || again || remembered(slug)) void read(to?.day ?? want.current, true);
     void check();
   });
@@ -176,15 +175,19 @@ export function Booker({ hostId, slug, first, now: drawnAt, share }: { hostId: s
   }, [settled, query]);
 
   const book = async () => {
-    if (!picked || busy || acting.current) return;
+    if (!picked || busy || acting.current || asking.current) return;
     const here = visit.current;
-    acting.current = true;
+    acting.current = asking.current = true;
     setHolding(true);
     setSaid(null);
     const r = await hold(hostId, { stationId: st.id, start: new Date(picked.at).toISOString(), hours, count }).catch(() => UNREACHED);
+    asking.current = false;
     if ("claim" in r) remember({ slug, claim: r.claim, back: query });
     // They left while it was asked: nothing opens over the page they went to; the hold is offered when they're back here.
-    if (here !== visit.current) return void check();
+    if (here !== visit.current) {
+      setHolding(false);
+      return void check();
+    }
     // Off until the next page shows, so a second tap can't hold again.
     if ("claim" in r) return router.push(`/h/${slug}/book/${r.claim}`);
     if ("out" in r) return router.push(`/login?next=${encodeURIComponent(`/h/${slug}${query}`)}`);

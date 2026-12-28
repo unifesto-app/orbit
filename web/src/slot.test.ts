@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MySlot } from "@orbit/contract";
+import { onLeave, leaving } from "./app/(flow)/leave.ts";
+import { forget, remember, remembered } from "./app/(home)/h/[slug]/held.ts";
 import { canHoldAgain, canLetGo, clock, ended, leftMs, spoken, stateOf, STATUS } from "./app/(flow)/h/[slug]/book/[claim]/slot.ts";
 
 // What a held or booked slot's page says (WEB52), from the API's answer alone.
@@ -32,6 +34,7 @@ test("ended: nothing was charged only where that's known", () => {
   assert.deepEqual(ended(slot(over)), { title: "The hold ran out", line: again });
   assert.deepEqual(ended(slot({ ...over, letGo: true })), { title: "This hold was let go", line: again });
   assert.equal(ended(slot({ ...over, totalPaise: 240000 }))!.line, "Nothing was charged.");
+  assert.deepEqual(ended(slot({ ...over, letGo: true, totalPaise: 240000 })), { title: "This hold was let go", line: "Nothing was charged." });
   assert.equal(ended(slot({ ...over, totalPaise: 240000, order }))!.line, undefined);
   assert.equal(ended(slot({ ...over, totalPaise: 240000, paid: { amountPaise: 247200, feePaise: 7200, backPaise: 0, askedBackPaise: 247200 } }))!.line, undefined);
   assert.equal(ended(slot({ ...over, order }))!.line, again); // free now, an order from before
@@ -62,4 +65,38 @@ test("leftMs: from the API's two times, never below 0 or above what it said", ()
   assert.equal(spoken(61_000), "1 minute 1 second");
   assert.equal(spoken(120_000), "2 minutes");
   assert.equal(spoken(0), "No time");
+});
+
+test("the remembered hold: one venue's, forgotten only by its own claim, and junk is none", () => {
+  const kept = new Map<string, string>();
+  const stub = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+  Object.defineProperty(globalThis, "sessionStorage", { value: stub, configurable: true });
+  try {
+    const h = { slug: "kickoff", claim: "new", back: "?s=a" };
+    remember(h);
+    assert.deepEqual(remembered("kickoff"), h);
+    assert.equal(remembered("other"), null);
+    forget("kickoff", "old"); // an answer about the hold before it
+    assert.deepEqual(remembered("kickoff"), h);
+    forget("kickoff", "new");
+    assert.equal(remembered("kickoff"), null);
+    for (const junk of ["{", "null", "1", '{"slug":"kickoff"}', '{"slug":"kickoff","claim":1,"back":""}']) {
+      kept.set("orbit.hold", junk);
+      assert.equal(remembered("kickoff"), null, junk);
+    }
+  } finally {
+    Reflect.deleteProperty(globalThis, "sessionStorage");
+  }
+  assert.equal(remembered("kickoff"), null); // no storage at all
+  assert.doesNotThrow(() => remember({ slug: "a", claim: "b", back: "" }));
+});
+
+test("the X's handler: a page that goes takes only its own with it", () => {
+  const [f, g] = [() => {}, () => {}];
+  const offF = onLeave(f);
+  const offG = onLeave(g);
+  offF();
+  assert.equal(leaving(), g);
+  offG();
+  assert.equal(leaving(), null);
 });
