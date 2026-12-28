@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import type { EventCard, TierCard } from '@orbit/contract';
 
 import { isKnown } from './account/seen.ts';
-import { ageTag, eventsApi, hostsOf, shareLine, shownTo, toEvent, toHost, toPlace, whereKept, whereOf } from './events.ts';
+import { ageTag, defaultTerms, eventsApi, hostsOf, shareLine, shownTo, toEvent, toHost, toPlace, whereKept, whereOf } from './events.ts';
 import { search } from './search.ts';
 import { bookAction, eventStatus } from './status.ts';
 
@@ -277,4 +277,13 @@ test('a place to play keeps its tile and area, and is near within 25 km only whe
   await places({ city: 'Pune' });
   await places({ lat: 17.4, lng: 78.4, city: 'Hyderabad' });
   assert.deepEqual(calls, ['GET /public/places', 'GET /public/places?lat=17.4&lng=78.4']);
+});
+
+test('the usual terms say who decides a refund on a priced event, by its cut-off; a free one only the cancel', () => {
+  const refund = (o: Partial<EventCard>) => defaultTerms(toEvent(card(o)), 'Punchline')[2]!;
+  const cancel = 'If the host cancels the event, you get your money back in full.';
+  assert.equal(refund({ refundCutoffHours: 48 }), `You can ask for a refund until the event starts. Punchline decides until Wed 25 Nov, 8 PM, then Orbit does. Orbit also decides if Punchline hasn’t answered in 3 days. The booking fee isn’t refunded. ${cancel}`);
+  assert.match(refund({}), /until Thu 26 Nov, 8 PM, then/); // an API before the cut-off: 1 day
+  assert.match(refund({ pricePaise: 0, tiers: [tier({ pricePaise: 0 }), tier()] }), /^You can ask/); // one type has a price
+  assert.equal(refund({ pricePaise: 0, tiers: [tier({ pricePaise: 0 })] }), cancel);
 });

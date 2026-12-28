@@ -58,6 +58,7 @@ export const pageOf = (src: Event, shift: number | null) => ({
   online: src.online, onlineLink: src.onlineLink, visibility: src.visibility,
   about: src.about, agenda: shift === null ? src.agenda : src.agenda.map((a) => ({ at: new Date(Date.parse(a.at) + shift).toISOString(), item: a.item })),
   faq: src.faq, terms: src.terms, vibes: src.vibes, details: src.details, inRoom: src.inRoom, minAge: src.minAge, languages: src.languages,
+  refundCutoffHours: src.refundCutoffHours,
 });
 
 type Pics = { poster: string | null; wide: string | null };

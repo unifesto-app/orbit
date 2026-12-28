@@ -3,7 +3,7 @@ import { categories, type CategorySlug } from "./categories.ts";
 import { CityName } from "./roles.ts";
 import { SERIES_AHEAD } from "./series.ts";
 import type { TeamSize } from "./bookings.ts";
-import type { EventFees } from "./money.ts";
+import { type EventFees, RefundCutoff } from "./money.ts";
 import type { EventPerson, PublicFestItem } from "./people.ts";
 import { Text } from "./text.ts";
 
@@ -214,6 +214,7 @@ export const EditEvent = z
       .array(Text(1, 24))
       .max(6)
       .transform((v) => v.filter((t, i) => v.findIndex((u) => u.toLowerCase() === t.toLowerCase()) === i)),
+    refundCutoffHours: RefundCutoff, // EVENT21: an Admin's, until someone pays; not in kindFields, so staff never set it
     ...kindFields, // a host can't change inRoom once it has started (api/src/events/rules.ts)
   })
   .partial()
@@ -320,6 +321,8 @@ export const TeamEvent = z.object({
   inRoom: z.boolean(),
   minAge: MinAge.nullable(),
   languages: EventLanguages.default([]), // defaulted, as older APIs don't send it
+  refundCutoffHours: RefundCutoff.optional(), // EVENT21; optional, as older APIs don't send it (REFUND_CUTOFF_DEFAULT then)
+  refundCutoffLocked: z.boolean().optional(), // someone has paid or is paying, so it can't change; on one event's own read and writes only
   poster: z.string().nullable(), // the 3:4 link
   wide: z.string().nullable(), // the optional 4:3 link
   wideEdge: z.string().nullable(), // the 4:3's top row, #rrggbb
@@ -511,6 +514,7 @@ export type EventCard = {
   series?: { every: "week" | "month" } | null; // EVENT16: Discover's "Every Friday" tag; optional, as older APIs don't send it
   languages?: EventLanguage[]; // APP22; optional, as older APIs don't send it
   minAge?: 18 | 21 | null; // APP17: the age tag, and `hiddenFrom` (user.ts); optional, as older APIs send it on the full read only
+  refundCutoffHours?: RefundCutoff; // EVENT21; optional, as older APIs don't send it (REFUND_CUTOFF_DEFAULT then)
   // NB26: true exactly while it's sold out and its waitlist can be joined, on the public reads only; absent otherwise.
   // statusEvent() doesn't read it: a surface passes it to eventStatus() once it can join.
   waitlist?: boolean;

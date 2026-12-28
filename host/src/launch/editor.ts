@@ -3,9 +3,10 @@
 // overwritten), prices typed in whole rupees, and publish's 409 `missing` list in plain words. Pure, so it's tested
 // under node; the screens are app/edit.tsx, launch/editSheets.tsx and app/new.tsx. The rules are the contract's own
 // schemas, never copied here.
-import { askView, categories, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type FeePlan, feeTerms, FEST_TYPES, formatLines, formatPrice, mediaRatio, parseLines, type PlaceCard, PUBLISH_MISSING, type PublishMissing, type TeamEvent, type TeamSize, type VenueAsk, venueMatch } from '@orbit/contract';
+import { askView, categories, cutoffAt, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type FeePlan, feeTerms, FEST_TYPES, formatLines, formatPrice, mediaRatio, parseLines, type PlaceCard, PUBLISH_MISSING, type PublishMissing, REFUND_CUTOFF_WORDS, type RefundCutoff, type TeamEvent, type TeamSize, type VenueAsk, venueMatch } from '@orbit/contract';
 
 import { dayLabel, istDate, momentLabel } from './money.ts';
+import { indiaAt } from './refund.ts';
 import { atIst, partsOf, timeLabel } from './request.ts';
 
 export type FestType = (typeof FEST_TYPES)[number];
@@ -38,6 +39,7 @@ export type Form = {
   inRoom: boolean;
   minAge: 18 | 21 | null;
   languages: EventLanguage[];
+  refundCutoffHours: RefundCutoff | null; // null: an older API doesn't send it, and the row stays hidden
 };
 
 export const LASTS = [1, 2, 3, 4, 6, 8].map((h) => h * 60); // the chips, in minutes
@@ -59,6 +61,7 @@ export const formOf = (e: TeamEvent): Form => ({
   inRoom: !!e.inRoom,
   minAge: e.minAge ?? null,
   languages: e.languages ?? [], // an older API doesn't send it
+  refundCutoffHours: e.refundCutoffHours ?? null,
 });
 
 const detailsForm = (d: EventDetails) => ({
@@ -144,6 +147,7 @@ export function bodyOf(f: Form, was: Form) {
   if (f.inRoom !== was.inRoom && f.category === 'meetups') b.inRoom = f.inRoom;
   if (f.minAge !== was.minAge) b.minAge = f.minAge;
   if (f.languages.join() !== was.languages.join()) b.languages = f.languages;
+  if (f.refundCutoffHours !== was.refundCutoffHours) b.refundCutoffHours = f.refundCutoffHours;
   return b;
 }
 // Why a sheet's Done can't save this, in words, or null (nothing changed is fine: Done just closes).
@@ -332,6 +336,18 @@ export const quantityOf = (t: string) => {
   const v = t.trim().replace(/,/g, '');
   if (!v) return null;
   return /^\d{1,6}$/.test(v) && Number(v) >= 1 && Number(v) <= 100_000 ? Number(v) : NaN;
+};
+
+// ---------- You decide refunds (EVENT21) ----------
+
+/** The page's row: "Until 1 day before", or null with nothing to show: every ticket is free, or an older API. */
+export const cutoffRow = (f: Pick<Form, 'refundCutoffHours'>, tickets: readonly { pricePaise: number }[]) =>
+  f.refundCutoffHours !== null && tickets.some((t) => t.pricePaise > 0) ? `Until ${REFUND_CUTOFF_WORDS[f.refundCutoffHours]} before` : null;
+/** You decide until: "Fri 8 Jan, 9:00 PM", "Already passed", or "1 day before it starts" with no start yet. */
+export const cutoffUntil = (startsAt: string | null, hours: RefundCutoff, now: number) => {
+  if (!startsAt) return `${REFUND_CUTOFF_WORDS[hours]} before it starts`;
+  const at = cutoffAt({ startsAt, refundCutoffHours: hours });
+  return at.getTime() <= now ? 'Already passed' : indiaAt(at.toISOString());
 };
 
 // ---------- New event ----------

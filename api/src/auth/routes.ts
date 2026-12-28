@@ -64,7 +64,7 @@ import { notAllowed, objectionable } from "../words.ts";
 // `razorpay`: paying (payments/routes.ts); without it the pay routes answer 503 paymentsOff.
 // `domains`: hosts' own domains (hosts/domains.ts); without it they're off.
 // `ask`: Ask Orbit's model (ask.ts); without it POST /ask answers 503 askOff.
-export type Deps = { db: Db; store: Store; send: Sender; notify: Notify; secret: string; now?: () => number; codes?: SendPolicy; ways?: WaysConfig; media?: Media; proof?: ProofConfig; mail?: Mail; sesTopic?: string; razorpay?: Razorpay; ask?: AskModel; domains?: Domains; review?: ReviewConfig | null; appVersions?: AppVersions; festNames?: boolean; picks?: boolean };
+export type Deps = { db: Db; store: Store; send: Sender; notify: Notify; secret: string; now?: () => number; codes?: SendPolicy; ways?: WaysConfig; media?: Media; proof?: ProofConfig; mail?: Mail; sesTopic?: string; razorpay?: Razorpay; ask?: AskModel; domains?: Domains; review?: ReviewConfig | null; appVersions?: AppVersions; festNames?: boolean; picks?: boolean; refundCutoff?: boolean };
 
 const NO_VERSIONS: AppVersions = { ios: { min: null, latest: null }, android: { min: null, latest: null } };
 

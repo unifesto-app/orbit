@@ -344,6 +344,13 @@ if (domains)
 const festNames = env.FEST_NAMES?.trim() === "on";
 console.log(`[fests] group names ${festNames ? "on" : "off"}`);
 
+// Hosts set an event's refund cut-off (EVENT21; events/routes.ts) once REFUND_CUTOFF is "on". Off until the Orbit app that
+// names it is in the stores: an older one tells buyers the wrong decider on an event whose cut-off isn't 1 day. Off hides
+// and refuses the control only; the rule and what buyers read follow each event's own. Leave it on once a host has used it:
+// off, the Console's refund line falls back to 24 hours.
+const refundCutoff = env.REFUND_CUTOFF?.trim() === "on";
+console.log(`[refunds] hosts set the cut-off ${refundCutoff ? "on" : "off"}`);
+
 // For you this week in each person's own order (APP20; picks/routes.ts) once PICKS is "on". Off until the lawyer has
 // confirmed personal picks (orbit-pm NB7): the app then lists soonest first, and nobody's bookings are counted together.
 const picks = env.PICKS?.trim() === "on";
@@ -390,6 +397,6 @@ if (rz)
       .finally(() => (polling = false));
   }, 15 * 60_000).unref();
 
-serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, mail, sesTopic, razorpay: rz, ask, domains, appVersions, festNames, picks }).fetch, port }, (info) => {
+serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, mail, sesTopic, razorpay: rz, ask, domains, appVersions, festNames, picks, refundCutoff }).fetch, port }, (info) => {
   console.log(`orbit-api listening on :${info.port}`);
 });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   admitBody, afterAdmit, afterFail, afterUndo, alreadyIn, capped, comingLine, merged, pruneMine, countLine, csvCell, csvOf, doorState, lastIn, peopleRows, stillToCome, TABS, tabsFor, undoBody,
-  announceOff, barsLabel, leadPayout, PAGE_ROLES, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, sendError, soldBars, soldTotal, statusWord, tabHref, teamOf, teamTicketLine, ticketBody, ticketDraft,
+  announceOff, barsLabel, leadPayout, PAGE_ROLES, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, refundRule, sendError, soldBars, soldTotal, statusWord, tabHref, teamOf, teamTicketLine, ticketBody, ticketDraft,
   ticketsLocked, tiles, hoursLine, repeatsOf, whenLine,
 } from "./event.ts";
 
@@ -425,4 +425,10 @@ test("a fest group's names are on the Door's row, never in the CSV", () => {
   assert.equal(comingLine(g, NOW), "3 tickets · with Bina, Chetan Rao");
   assert.equal(comingLine(guest({}), NOW), "1 ticket");
   assert.doesNotMatch(csvOf([g]), /Bina|Chetan/);
+});
+
+test("refundRule reads right for each cut-off", () => {
+  const says = (last: string) => `You decide for 3 days, and never in the last ${last} before the start. After that, Orbit does.`;
+  assert.deepEqual(([6, 12, 24, 48, 168] as const).map(refundRule), ["6 hours", "12 hours", "24 hours", "2 days", "week"].map(says));
+  assert.equal(refundRule(), says("24 hours"));
 });

@@ -62,7 +62,7 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/tickets">, "
           <Failed />
         </section>
       ) : (
-        refunds.length > 0 && <Refunds host={host} rows={refunds} />
+        refunds.length > 0 && <Refunds host={host} rows={refunds} cutoff={e.refundCutoffHours} />
       )}
     </div>
   );

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { type BookingStatus, NewBooking } from "./bookings.ts";
 import { FeePlan } from "./hosts.ts";
+import { indiaWhen } from "./status.ts";
 
 // Amounts are whole paise everywhere (plan, section 7). 0 means a free event.
 const rupees = (fraction: number) =>
@@ -163,6 +164,28 @@ export type RefundQueue = { open: RefundRow[]; failed: RefundRow[] };
 
 // ---------- Refund asks (B9): a buyer asks for a paid ticket's price back; the host's Admins answer, then Orbit ----------
 
+// EVENT21: when the host's own say on an ask ends. Buyers ask until the start whatever is picked; the host's Admins answer
+// until HOST_FOR after the ask or this many hours before the start, whichever comes first, then Orbit. The host picks one
+// per event (events.refundCutoffHours), until someone pays; an event from an API before it sends none, which is the default.
+export const REFUND_CUTOFFS = [6, 12, 24, 48, 168] as const;
+export const RefundCutoff = z.literal(REFUND_CUTOFFS);
+export type RefundCutoff = z.infer<typeof RefundCutoff>;
+export const REFUND_CUTOFF_DEFAULT = 24 satisfies RefundCutoff;
+export const REFUND_CUTOFF_WORDS: Record<RefundCutoff, string> = { 6: "6 hours", 12: "12 hours", 24: "1 day", 48: "2 days", 168: "1 week" };
+const HOUR = 3600_000;
+const HOST_FOR = 3 * 24 * HOUR;
+export const hostUntil = (createdAt: Date, startsAt: Date, hours: number) => new Date(Math.min(createdAt.getTime() + HOST_FOR, startsAt.getTime() - hours * HOUR));
+type Cut = { startsAt: string; refundCutoffHours?: RefundCutoff };
+/** The cut-off itself, whenever the ask: that long before the start. */
+export const cutoffAt = (e: Cut) => new Date(Date.parse(e.startsAt) - (e.refundCutoffHours ?? REFUND_CUTOFF_DEFAULT) * HOUR);
+/** "Fri 8 Jan, 9 PM", India time; minutes only when there are some. */
+export const untilWords = (at: Date) => indiaWhen(at.toISOString()).replace(" · ", ", ").replace(":00", "");
+/** What a buyer reads before paying, on a priced event; null once it has started, as nobody can ask then. */
+export const refundLine = (e: Cut, host: string, now: number) =>
+  Date.parse(e.startsAt) <= now
+    ? null
+    : `Refunds: ask until it starts. ${cutoffAt(e).getTime() > now ? `${host} decides until ${untilWords(cutoffAt(e))}, then Orbit does.` : "Orbit decides."} The booking fee isn’t refunded.`;
+
 // POST /me/tickets/:id/refund-request: the buyer's words, which the host and Orbit read.
 export const AskRefund = z.object({ reason: z.string().trim().min(3).max(500) });
 // POST /hosts/:id/refund-requests/:rid/approve: a note the buyer reads, if any. Declining takes MoneyReason (the
@@ -177,7 +200,7 @@ export const askStatus = (stored: "open" | "approved" | "declined", booking: Boo
 // One ask, for the host's Admins and Galaxy. `amountPaise`: what the buyer gets back, the price paid less anything
 // already refunded on it, never the buyer fee (Orbit's); worked out again when it's approved. `earningsPaise`: what
 // this ticket earns the host now, which an approve takes to ₹0. `decides`: whose call it is now, null once it isn't
-// open: the host's Admins until `hostUntil` (3 days after the ask, or 24 hours before the start, whichever comes
+// open: the host's Admins until `hostUntil` (3 days after the ask, or the event's cut-off, whichever comes
 // first) while the host is live or paused, else Orbit. `answer`: the decider's reason, which the buyer reads.
 // `buyerFeePaise`: the buyer fee on the payment (Orbit's, never back); `refundedBeforePaise`: refunded on it other than
 // by this ask, so paid − fee − refunded before = amountPaise while open. Both optional: APIs before 23 Dec send neither.

@@ -6,9 +6,10 @@
 // No `id` (New event from Events): the New event sheet (app/new.tsx) makes the draft.
 // An Event lead (EVENT13) edits their event without Publish or Cancel event, an Admin's; a change only an Admin may make
 // (an on-sale event's day or hours, or one that would end a Venue's ask) comes back 403 `adminOnly`, said in its sheet.
+// The refund cut-off (EVENT21) shows once a ticket has a price: an Admin's to set, until someone pays; a lead only reads it.
 // Where also asks an Orbit venue to hold a draft's hours, or takes the ask back (EVENT6b; board WhereVenue).
-// The event is read again when the page is back in view, the app is back in front, or Where opens: another Admin or the
-// venue may have changed it.
+// The event is read again when the page is back in view, the app is back in front, or Where or the refund
+// cut-off opens: another Admin or the venue may have changed it, or a ticket sold.
 // The pictures are picked from the library, cropped to shape, and sent to PUT /events/:id/poster and /wide, which refuse
 // a wrong shape in words; the event is read again after, so the line over Publish drops the poster.
 import { type AskVenue, categories, FEST_TYPES, languagesLine, PHOTO_MAX_BYTES, type TeamAct, type TeamEvent, type TicketType, type VenueAsk } from '@orbit/contract';
@@ -26,8 +27,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useHostMoney } from '../hostMoney';
 import { actName } from '../launch/acts';
-import { ActsSheet, ChoiceSheet, Group, LanguageSheet, OpenRow, SwitchRow, TextSheet, TicketSheet, WhenSheet, WhereSheet } from '../launch/editSheets';
-import { bodyOf, categoryLabel, centreCrop, datePassed, type Form, formOf, leftLine, missingOf, sameAsk, saveProblem, teamOf, ticketRow, whenRow, whereRow } from '../launch/editor';
+import { ActsSheet, ChoiceSheet, CutoffSheet, Group, LanguageSheet, OpenRow, SwitchRow, TextSheet, TicketSheet, WhenSheet, WhereSheet } from '../launch/editSheets';
+import { bodyOf, categoryLabel, centreCrop, cutoffRow, datePassed, type Form, formOf, leftLine, missingOf, sameAsk, saveProblem, teamOf, ticketRow, whenRow, whereRow } from '../launch/editor';
 import { eventSeats } from '../launch/hosts';
 import { api, useSession } from '../session';
 
@@ -41,7 +42,7 @@ export default function Edit() {
 
 // What a row opens: a sheet by name, or a ticket (null: a new one).
 type Open =
-  | { k: 'when' | 'where' | 'category' | 'acts' | 'age' | 'language' | 'festType' }
+  | { k: 'when' | 'where' | 'category' | 'acts' | 'age' | 'language' | 'festType' | 'cutoff' }
   | { k: 'text'; field: TextField }
   | { k: 'ticket'; t: TicketType | null };
 type TextField = 'title' | 'about' | 'seating' | 'style' | 'bring' | 'onSite' | 'teamMin' | 'teamMax' | 'tracks' | 'prizes' | 'rounds' | 'criteria' | 'highlights';
@@ -140,11 +141,12 @@ function Editor({ id }: { id: string }) {
   const ended = !!e.endsAt && Date.parse(e.endsAt) <= now;
   const started = !!e.startsAt && Date.parse(e.startsAt) <= now;
   const list = tickets.data ?? [];
+  const cutoff = cutoffRow(was, list);
   const actList = actsSaved ?? acts.data ?? [];
   const close = () => setOpen(null);
   const over = ended && !draft; // a published event that's over: read only, like a cancelled one
   const readOnly = locked || over;
-  const tap = (o: Open) => (readOnly ? undefined : () => (setOpen(o), o.k === 'where' && void reread()));
+  const tap = (o: Open) => (readOnly ? undefined : () => (setOpen(o), (o.k === 'where' || o.k === 'cutoff') && void reread()));
 
   // A sheet's Done: the changed fields, checked, then PATCH. Null when saved (or nothing changed), else why not.
   const commit = async (p: Partial<Form>) => {
@@ -280,6 +282,11 @@ function Editor({ id }: { id: string }) {
             <PagePill label="Add a ticket" onPress={() => setOpen({ k: 'ticket', t: null })} />
           </Pills>
         )}
+        {cutoff && (
+          <Group style={[s.side, s.cutoff]}>
+            <OpenRow label="You decide refunds" value={cutoff} onPress={lead ? undefined : tap({ k: 'cutoff' })} />
+          </Group>
+        )}
 
         {(actList.length > 0 || !(readOnly || started)) && <Section title="With" />}
         {actList.length > 0 && (
@@ -330,6 +337,9 @@ function Editor({ id }: { id: string }) {
         <ChoiceSheet title="Age" options={[{ key: null, label: 'Any age' }, { key: 18, label: '18+' }, { key: 21, label: '21+' }]} value={was.minAge} onClose={close} onDone={(minAge) => commit({ minAge: minAge as 18 | 21 | null })} />
       )}
       {open?.k === 'language' && <LanguageSheet value={was.languages} onClose={close} onDone={(languages) => commit({ languages })} />}
+      {open?.k === 'cutoff' && was.refundCutoffHours !== null && (
+        <CutoffSheet value={was.refundCutoffHours} startsAt={e.startsAt} locked={!!e.refundCutoffLocked} onClose={close} onDone={(refundCutoffHours) => commit({ refundCutoffHours })} />
+      )}
       {open?.k === 'festType' && (
         <ChoiceSheet title="Kind of fest" options={[{ key: null as string | null, label: 'None' }, ...FEST_TYPES.map((t) => ({ key: t as string | null, label: t }))]} value={was.festType} onClose={close} onDone={(festType) => commit({ festType: festType as Form['festType'] })} />
       )}
@@ -453,6 +463,7 @@ function Picture({ id, shape, link, locked, write, onDone }: { id: string; shape
 const s = StyleSheet.create({
   loading: { marginTop: 24, marginHorizontal: 20 },
   side: { marginHorizontal: 20 },
+  cutoff: { marginTop: 16 },
   tiles: { marginTop: 24, marginHorizontal: 20, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   tile: { gap: 8 },
   wideTile: { flex: 1, minWidth: 0 },

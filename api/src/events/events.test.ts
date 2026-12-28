@@ -475,6 +475,20 @@ test("a team event carries exactly its documented keys", async () => {
   assert.deepEqual(Object.keys((await as(a)("GET", `/hosts/${h.id}/events`)).body.drafts[0]).sort(), rowKeys);
 });
 
+test("the refund cut-off's control off (this app's default): the team's reads leave it out and a change is refused; buyers still read it", async () => {
+  const a = await join();
+  const h = await start(a);
+  const e = await draft(a, h.id);
+  await seed(e.id, { status: "published", publishedAt: ago(DAY), startsAt: ahead(DAY), endsAt: ahead(DAY + HOUR), refundCutoffHours: 48 });
+  const no = await as(a)("PATCH", `/events/${e.id}`, { refundCutoffHours: 12, about: "Nope" });
+  assert.deepEqual([no.status, no.body.error, no.body.message], [409, "cutoffOff", "The refund cut-off can't be changed yet."]);
+  const same = await as(a)("PATCH", `/events/${e.id}`, { refundCutoffHours: 48, about: "Same" });
+  assert.deepEqual([same.status, same.body.about], [200, "Same"]);
+  for (const r of [same, await as(a)("GET", `/events/${e.id}`)]) assert.ok(!("refundCutoffHours" in r.body) && !("refundCutoffLocked" in r.body));
+  assert.equal((await row(e.id)).refundCutoffHours, 48);
+  assert.equal((await t.call("GET", `/public/events/${e.slug}`)).body.refundCutoffHours, 48);
+});
+
 test("kind details, inRoom and age round-trip; once it has started, the host can't flip the room", async () => {
   const a = await join();
   const h = await start(a);
@@ -534,7 +548,7 @@ test("a copy is a new draft with the page, its own pictures, the tickets and the
   const page = {
     category: "comedy", about: "Laughs", faq: [{ q: "Parking?", a: "Yes" }], terms: ["No refunds"], vibes: ["Chill"],
     agenda: [{ at: "2026-12-20T13:00:00.000Z", item: "Doors" }], online: true, onlineLink: "https://meet.example.com/x",
-    details: {}, minAge: 18 as const, timezone: "Asia/Kolkata", ...place, placeId: "place-1",
+    details: {}, minAge: 18 as const, refundCutoffHours: 48 as const, timezone: "Asia/Kolkata", ...place, placeId: "place-1",
   };
   await seed(src.id, {
     ...page, status: "published", publishedAt: ago(DAY), startsAt: ahead(DAY), endsAt: ahead(DAY + HOUR),

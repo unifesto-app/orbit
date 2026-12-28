@@ -2,7 +2,7 @@
 // the short "Tonight, 8:00 PM" line Home's ticket cards show, the plain status a cancelled one shows, and the copy of a
 // ticket kept on the phone so its QR opens with no signal. Pure, so tickets.test.ts runs it on Node; the session
 // (src/session.ts) keeps the list and the cache.
-import { type ChangeRefunded, type ClaimOffer, formatPrice, type MyTickets, type Ticket, type TicketRefundAsk } from '@orbit/contract';
+import { type ChangeRefunded, type ClaimOffer, formatPrice, hostUntil, type MyTickets, REFUND_CUTOFF_DEFAULT, type Ticket, type TicketRefundAsk, untilWords } from '@orbit/contract';
 
 import type { makeApi, Result } from './api.ts';
 import { dayLabel, indiaMidnight, timeLabel } from './booking.ts';
@@ -161,9 +161,12 @@ export function refundSum(t: Pick<Ticket, 'paid'>) {
 /** An ask on its ticket: "Asked for ₹598", "Declined", "₹598 approved"; none once the ticket went another way. */
 export const askLine = (a: Pick<TicketRefundAsk, 'status' | 'amountPaise'>) =>
   a.status === 'open' ? `Asked for ${formatPrice(a.amountPaise)}` : a.status === 'declined' ? 'Declined' : a.status === 'approved' ? `${formatPrice(a.amountPaise)} approved` : undefined;
-/** Who answers an ask made now (the API's `decides`): the host until a day before the start, then Orbit. */
-export const whoDecides = (host: string, startsAt: string, now: number) =>
-  Date.parse(startsAt) - now > DAY ? `${host} decides until their cut-off, then Orbit does.` : 'Orbit decides, as it’s less than a day away.';
+/** Who answers an ask made now (the API's `decides`): the host until the event's cut-off or 3 days from now, whichever comes
+ * first, then Orbit. */
+export function whoDecides(e: Pick<Ticket['event'], 'startsAt' | 'refundCutoffHours'>, host: string, now: number) {
+  const until = hostUntil(new Date(now), new Date(e.startsAt), e.refundCutoffHours ?? REFUND_CUTOFF_DEFAULT);
+  return until.getTime() > now ? `${host} decides until ${untilWords(until)}, then Orbit does.` : 'Orbit decides this one.';
+}
 /** A ticket read from the API, with what was done to it here since (`changed`, src/session.ts): a slow read from before
  * never brings back a cancelled ticket's QR or loses an ask, as neither is ever undone. */
 export function latest(read: Ticket | null, changed?: Ticket): Ticket | null {
