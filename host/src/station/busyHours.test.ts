@@ -71,7 +71,10 @@ test('a closed day is a row of empty cells, and says so', () => {
 test('in use: rounded, at least 1 for the busiest, never above what the venue rents out', () => {
   assert.equal(read(evenings(60))!.facts[0]!.line, 'Busiest · 1 of 18 in use');
   assert.equal(read(evenings(360))!.facts[0]!.line, 'Busiest · 2 of 18 in use');
-  assert.equal(read(evenings(480), week, 1)!.facts[0]!.line, 'Busiest · 1 of 1 in use'); // a second one was archived
+  assert.equal(read(evenings(480), week, 1)!.facts[0]!.line, 'Busiest · 1 of 1 in use'); // it had two till lately
+  const low = none().map((d) => d.map(() => 100));
+  low[5]![20] = 2400;
+  assert.equal(read(low)!.facts[1]!.line, 'Quietest · almost none in use'); // some play, under half a station
 });
 
 test('every open hour alike: Busiest only', () => {

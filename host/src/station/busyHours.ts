@@ -33,9 +33,9 @@ export function busyHours(b: VenueBusy, week: readonly (readonly [number, number
   const most = (cells: Cell[]) => cells.reduce((a, c) => (c.minutes > a.minutes ? c : a));
   const top = most(open);
   const low = open.reduce((a, c) => (c.minutes < a.minutes ? c : a));
-  // Never above the total: a station archived since still has its play in the minutes.
+  // Never above the total: a kind can have had more of them in the 4 weeks than it has now.
   const inUse = (c: Cell) => Math.min(Math.max(Math.round(c.minutes / WEEKS_MIN), c === top ? 1 : 0), total);
-  const fact = (word: string, c: Cell) => ({ word, cell: c, use: inUse(c) ? `${inUse(c)} of ${total} in use` : 'none in use' });
+  const fact = (word: string, c: Cell) => ({ word, cell: c, use: inUse(c) ? `${inUse(c)} of ${total} in use` : c.minutes ? 'almost none in use' : 'none in use' });
   const facts = [fact('Busiest', top), ...(low.minutes < top.minutes ? [fact('Quietest', low)] : [])];
   const days = rows.map((r) => {
     const cells = r.cells.filter((c) => c !== null);

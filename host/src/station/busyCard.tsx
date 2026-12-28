@@ -38,8 +38,8 @@ export function BusyHours({ v }: { v: NonNullable<ReturnType<typeof busyHours>> 
                 </View>
               ))}
               <View style={st.axis}>
-                {v.axis.map((h) => (
-                  <Text key={h} style={[st.small, figures]} {...FIT}>
+                {v.axis.map((h, i) => (
+                  <Text key={i} style={[st.small, figures]} {...FIT}>
                     {h}
                   </Text>
                 ))}
