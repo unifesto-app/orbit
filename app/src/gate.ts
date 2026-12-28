@@ -7,7 +7,7 @@ import { type Me, olderVersion } from '@orbit/contract';
 export type Gate = { is: 'update' } | { is: 'suspended'; title: string; line?: string } | { is: 'deletion'; due: string } | { is: 'terms'; version: number };
 
 // Saved tickets stay in reach behind every gate, so nobody is held up at a door.
-const TICKETS = /^\/(ticket\/[^/]+|account\/tickets)$/;
+const TICKETS = /^\/((slot-)?ticket\/[^/]+|account\/tickets)$/;
 // The sign-in sheet has its own questions to finish first, and Google's return passes through it.
 const SIGNING_IN = /^\/(login|google)$/;
 // New terms offer Delete account, which may ask to confirm it's you.

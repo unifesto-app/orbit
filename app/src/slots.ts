@@ -1,11 +1,17 @@
 // Booking a slot at a real place to play, on the Orbit API (api/src/slots/routes.ts, X7): a venue's free starts for
 // anyone, then, signed in, hold → confirm (a ₹0 slot) or pay (a priced one, X2), let go, and "Hear if it frees up".
-// Pure, so slots.test.ts runs it on Node; the Book a slot sheet (src/app/slot/[venue].tsx) draws it.
-import type { ApiError, NewHold, NewSlotAlert, PayOrder, PublicSlots, SlotAlert, SlotHold, Verified } from '@orbit/contract';
+// And a slot once it's booked (GET /me/slots, api/src/slots/mine.ts; APP42): what its ticket says and offers, its copy on
+// the phone, and its place among the event tickets.
+// Pure, so slots.test.ts runs it on Node; the Book a slot sheet (src/app/slot/[venue].tsx), the slot ticket
+// (src/app/slot-ticket/[id].tsx), its cancel sheet, Tickets and Home draw it.
+import { type ApiError, formatPrice, type NewHold, type NewSlotAlert, type PayOrder, type PublicSlots, type SlotAlert, type SlotHold, type SlotTicket, type Verified } from '@orbit/contract';
 
 import type { makeApi, Result } from './api.ts';
-import { dayLabel, holdLeft } from './booking.ts';
+import { dayLabel, holdLeft, indiaMidnight, slotTimes, slotWhat, timeLabel } from './booking.ts';
 import { PAY_SAYS, paidNext, paymentsApi } from './pay.ts';
+import { indiaWhen } from './status.ts';
+import { nearDay } from './tickets.ts';
+import { type Booked, unpack } from './ticketStore.ts';
 
 type Api = Pick<ReturnType<typeof makeApi>, 'call' | 'authed'>;
 export const slotsApi = (api: Api) => ({
@@ -17,7 +23,10 @@ export const slotsApi = (api: Api) => ({
   // A ₹0 hold becomes a booking with its code (a priced one answers 402 paymentNeeded until it's paid; a paid one, its code).
   confirm: (hostId: string, claimId: string) => api.authed<SlotHold>('POST', `/venues/${hostId}/holds/${claimId}/confirm`),
   letGo: (hostId: string, claimId: string) => api.authed<null>('DELETE', `/venues/${hostId}/holds/${claimId}`),
-  // A paid slot given up before it starts, nobody checked in: the price comes back, Orbit's fee stays.
+  mine: () => api.authed<SlotTicket[]>('GET', '/me/slots'), // booked and not over, soonest first
+  one: (id: string) => api.authed<SlotTicket>('GET', `/me/slots/${id}`), // cancelled and released ones too
+  // A slot given up before the venue's cut-off, nobody checked in: the price comes back, Orbit's fee stays. A ₹0 one till
+  // it starts.
   cancel: (hostId: string, claimId: string) => api.authed<{ refundPaise: number }>('POST', `/venues/${hostId}/holds/${claimId}/cancel`),
   askAlert: (hostId: string, b: NewSlotAlert) => api.authed<SlotAlert>('POST', `/venues/${hostId}/alerts`, b),
   dropAlert: (hostId: string, alertId: string) => api.authed<null>('DELETE', `/venues/${hostId}/alerts/${alertId}`),
@@ -164,7 +173,7 @@ export function holdSheet(s: HoldSheet, a: HoldStep): HoldSheet {
     case 'unpaid':
       return { ...s, paying: null };
     case 'pick':
-      return s.busy || s.paying ? s : NO_HOLD;
+      return s.busy || s.paying || s.booked ? s : NO_HOLD;
   }
 }
 /** What's left of the hold, in ms (0 once it's run out, or when nothing's held, it's booked or it's being paid for). */
@@ -178,4 +187,85 @@ export function venueBar(p: PublicSlots): { fromPaise: number; next: number | nu
   const fromPaise = Math.min(...p.stations.map((s) => Math.min(s.pricePaise, s.offPeak?.pricePaise ?? Infinity)));
   const next = Math.min(...p.stations.flatMap((s) => startsFor(s, 1).filter((f) => f.free > 0).map((f) => f.at)));
   return { fromPaise, next: Number.isFinite(next) ? next : null };
+}
+
+// A booked slot (APP42).
+/** What's booked: "5-a-side football", or "3 × PC" for stations taken by the seat. */
+export const slotOf = (s: Pick<SlotTicket, 'station' | 'count'>) => slotWhat({ kind: s.station.whole ? 'turf' : 'gaming' }, { name: s.station.name, unit: [s.station.unit] }, s.count);
+/** "Tonight, 7:00 to 8:00 PM" (Today, Tomorrow), else its date. */
+export function slotLabel(s: Pick<SlotTicket, 'start' | 'end'>, now: number): string {
+  const at = Date.parse(s.start);
+  return `${nearDay(at, now) ?? dayLabel(at)}, ${slotTimes(at, Date.parse(s.end))}`;
+}
+/** Still booked: it has its QR. */
+export const slotOn = (s: Pick<SlotTicket, 'status'>) => s.status === 'paid' || s.status === 'checked_in';
+/** Booked and not over: what Tickets and Home list, and the phone keeps. */
+export const slotLive = (s: Pick<SlotTicket, 'status' | 'end'>, now: number) => slotOn(s) && Date.parse(s.end) > now;
+/** In the QR's place once it's not booked any more. */
+export const slotStatus = (s: Pick<SlotTicket, 'status' | 'noShow'>) => (slotOn(s) ? undefined : s.noShow ? 'Released, you didn’t check in' : 'Cancelled');
+
+/** Whether its player can cancel it now, as the API would take it. Its phone copy may be from before the start. */
+export const slotCan = (s: Pick<SlotTicket, 'status' | 'start' | 'cancel'>, now: number) => slotOn(s) && !!s.cancel && now < Math.min(Date.parse(s.cancel.until), Date.parse(s.start));
+const cutOff = (until: number, now: number) => `closed ${indiaMidnight(until) === indiaMidnight(now) ? '' : 'yesterday '}at ${timeLabel(until)}, ask the venue`; // a day before the start at most
+/** The ticket's Cancel line: "Until 5:00 PM", the day too when it isn't today; from the venue's cut-off, "Closed at
+ * 5:00 PM, ask the venue". None once it has started, or can't be cancelled at all. */
+export function cancelLine(s: Pick<SlotTicket, 'status' | 'start' | 'cancel'>, now: number): string | undefined {
+  if (!slotOn(s) || !s.cancel || now >= Date.parse(s.start)) return undefined;
+  const until = Date.parse(s.cancel.until);
+  if (now < until) return `Until ${indiaMidnight(until) === indiaMidnight(now) ? timeLabel(until) : indiaWhen(s.cancel.until)}`;
+  return `C${cutOff(until, now).slice(1)}`;
+}
+/** What the cancel sheet says instead of a sum, when it can't be cancelled after all. */
+export function cantCancel(s: Pick<SlotTicket, 'status' | 'noShow' | 'start' | 'cancel'>, now: number) {
+  const gone = slotStatus(s);
+  if (gone) return gone === 'Cancelled' ? 'This booking is cancelled.' : `${gone}.`;
+  return s.cancel && now < Date.parse(s.start) ? `Cancelling ${cutOff(Date.parse(s.cancel.until), now)}.` : 'This booking can’t be cancelled any more.';
+}
+/** The cancel sheet's sum, in paise: paid, less the booking fee kept, less what came back already, is what comes back.
+ * The fee is what's left over, so the lines always add up. Null for a ₹0 slot. */
+export function cancelSum(s: Pick<SlotTicket, 'paid' | 'refundPaise' | 'cancel'>) {
+  if (!s.paid || !s.cancel) return null;
+  const { amountPaise: paid } = s.paid;
+  const back = s.cancel.backPaise;
+  return { paid, fee: paid - s.refundPaise - back, before: s.refundPaise, back };
+}
+/** What the cancel sheet does once it has tried: `r` is the cancel's answer, `read` the slot read again after it, so a
+ * cancel whose answer was lost still counts. Done, the slot as it now is and a note; else what to say. */
+export function afterCancel(s: SlotTicket, r: Result<{ refundPaise: number }>, read: Result<SlotTicket>): { slot: SlotTicket; note: string } | { say: string } {
+  const gone = read.ok && !slotOn(read.data) ? read.data : null;
+  if (r.ok) {
+    const back = r.data.refundPaise;
+    const cancelled: SlotTicket = { ...s, status: s.paid ? 'refunded' : 'released', noShow: false, qr: null, code: null, cancel: null, refundPaise: s.refundPaise + back };
+    return { slot: gone ?? cancelled, note: back > 0 ? `${formatPrice(back)} is on its way back to you.` : 'Your booking is cancelled.' };
+  }
+  return gone ? { slot: gone, note: gone.noShow ? `${slotStatus(gone)}.` : gone.refundPaise > 0 ? 'This booking is cancelled. Account › Refunds shows the refund.' : 'This booking is cancelled.' } : { say: r.error.message };
+}
+/** A slot as `read`, unless it was cancelled here since (`changed`): that's never undone, so a slow read from before
+ * doesn't bring its QR back. */
+export const latestSlot = (read: SlotTicket | null, changed?: SlotTicket) => (changed && (!read || (slotOn(read) && !slotOn(changed))) ? changed : read);
+
+// Its copy on the phone, as a ticket's (src/tickets.ts), but gone once it's over or cancelled.
+export const SLOT_PREFIX = 'orbit.slot.';
+export function unpackSlot(raw: string | null, owner: string, now: number): SlotTicket | null {
+  const s = unpack<SlotTicket>(raw, owner, (x) => !!x.venue && !!x.station);
+  return s && slotLive(s, now) ? s : null;
+}
+const byTime = (a: { at: string }, b: { at: string }) => Date.parse(a.at) - Date.parse(b.at);
+export const keptSlots = (raws: readonly (string | null)[], owner: string, now: number) =>
+  raws.flatMap((r) => unpackSlot(r, owner, now) ?? []).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+
+/** Event tickets and slots in one list, soonest first (Tickets, and Home's stack); `at`: when an event ticket's starts. */
+export type Going<E> = { id: string; at: string; event: E; slot?: undefined } | { id: string; at: string; slot: SlotTicket; event?: undefined };
+export const goingTo = <E extends { id: string }>(events: readonly E[], at: (e: E) => string, slots: readonly SlotTicket[] | null, now: number): Going<E>[] =>
+  [
+    ...events.map((event) => ({ id: event.id, at: at(event), event })),
+    ...(slots ?? []).filter((s) => slotLive(s, now)).map((slot) => ({ id: slot.id, at: slot.start, slot })),
+  ].sort(byTime);
+/** What Tickets shows besides its rows. Events' tickets that couldn't be read say so even under slots; slots that
+ * couldn't only when there's nothing else to show, and never for an API from before them (a 404). */
+export function listState(events: Booked<unknown>, slots: Booked<unknown>, rows: number): { is: 'list' | 'wait' | 'empty' } | { is: 'failed'; message: string } {
+  if (!events.data && events.error) return { is: 'failed', message: events.error.message };
+  if (rows > 0) return { is: 'list' };
+  if (!events.data || (!slots.data && !slots.error)) return { is: 'wait' };
+  return !slots.data && slots.error && slots.error.error !== 'notFound' ? { is: 'failed', message: slots.error.message } : { is: 'empty' };
 }

@@ -44,7 +44,7 @@ export type KindDef = {
   app: InboxApp | "role" | null;
   type: InboxType;
   // The screen it opens in the people app (app/src/inbox.ts Opens); the API fills the id from the data (eventId,
-  // venueId, hostId) and leaves it null when that id is missing. Host-app kinds name Event Partner's screens (refund,
+  // venueId, claimId, hostId) and leaves it null when that id is missing. Host-app kinds name Event Partner's screens (refund,
   // event, money, host: host/src/notices.ts pushHref), filled with the host and the event (api/src/notifications.ts
   // opensIn) in Event Partner only; in Play Partner or Crew they open nothing, bar Play Partner's Today.
   opens: Target | null;
@@ -52,7 +52,7 @@ export type KindDef = {
   switch: PushSwitch | null; // the person's switch that governs it; null for Must kinds
 };
 
-export type Target = "security" | "help" | "refunds" | "request" | "ticket" | "refund" | "event" | "book" | "room" | "slot" | "host" | "today" | "money"; // book: the event's booking, by its slug; today: Play Partner's Today; money: Event Partner's Money
+export type Target = "security" | "help" | "refunds" | "request" | "ticket" | "refund" | "event" | "book" | "room" | "slot" | "slotTicket" | "host" | "today" | "money"; // book: the event's booking, by its slug; slot: a venue's Book a slot; slotTicket: a slot you booked; today: Play Partner's Today; money: Event Partner's Money
 
 // Where a kind opens when the catalog doesn't say: a booking its ticket (a refund its refund), an event you hold a
 // ticket for the ticket (inRoom its room, Thanks the event page, for Loved it), a followed host's or nearby event its
@@ -101,7 +101,7 @@ const k = (
 });
 
 const acct = (level: Level, ch: string, vars: readonly string[] = [], opens: KindDef["opens"] = null) => k("account", level, ch, "orbit", "account", vars, opens);
-const slot = (level: Level, ch: string, vars: readonly string[] = []) => k("booking", level, ch, "orbit", "ticket", vars, "slot");
+const slot = (level: Level, ch: string, vars: readonly string[] = [], opens: KindDef["opens"] = "slot") => k("booking", level, ch, "orbit", "ticket", vars, opens);
 const book = (level: Level, ch: string, type: InboxType = "ticket") => k("booking", level, ch, "orbit", type);
 const ev = (level: Level, ch: string, type: InboxType, vars: readonly string[] = []) => k("events", level, ch, "orbit", type, vars);
 const host = (level: Level, ch: string, app: InboxApp | "role" | null = "launch", vars: readonly string[] = [], opens?: KindDef["opens"]) =>
@@ -159,8 +159,8 @@ export const KINDS = {
   waitlistSeatsFree: k("booking", "normal", "PIe", "orbit", "ticket", ["eventId", "slug", "title", "hostName"], "book"), // NB26
   slotFreedAgain: slot("normal", "PI", ["hostName", "station", "start"]),
   slotCancelledByVenue: slot("must", "PIE"),
-  slotReleased: slot("must", "PIE", ["hostName", "start"]),
-  slotConfirmed: slot("must", "PIE", ["hostName", "station", "start", "code"]),
+  slotReleased: slot("must", "PIE", ["hostName", "start"], "slotTicket"),
+  slotConfirmed: slot("must", "PIE", ["hostName", "station", "start", "code"], "slotTicket"),
 
   // Events you hold a ticket for
   eventTomorrow: ev("normal", "PIe", "reminder", ["eventId", "title", "hostName", "startsAt"]),

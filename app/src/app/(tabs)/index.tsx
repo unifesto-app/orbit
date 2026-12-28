@@ -1,4 +1,4 @@
-import { type CategorySlug, categories, formatPrice, type Ticket } from '@orbit/contract';
+import { type CategorySlug, categories, formatPrice } from '@orbit/contract';
 import { palette } from '@orbit/tokens';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -19,7 +19,7 @@ import { planHome, type Viewer } from '../../home/layout';
 import { Icon } from '../../icons';
 import { Columns, COLUMN, columnOf } from '../../columns';
 import { useAds, useFeatured, useOffered, usePromoted } from '../../content';
-import { ageTag, type Event, eventsApi, type Host, hostsOf, toEvent, toPlace, whereKept, whereOf } from '../../events';
+import { ageTag, type Event, eventsApi, type Host, hostsOf, toEvent, toHost, toPlace, whereKept, whereOf } from '../../events';
 import { useKept } from '../../kept';
 import { useUnread } from '../../inboxStore';
 import { OrbitAdStrip, STRIP } from '../../orbitAd';
@@ -30,8 +30,9 @@ import { promoteOne } from '../../labels';
 import { QrCode } from '../../qrCode';
 import { EventRow, Failed, Figures, HostRow, isPromoted, loveIt, type MenuAction, Monogram, OfflineNote, Poster, sayWhy, StatusLine, whenAged, Waiting } from '../../rows';
 import { bookAction, eventStatus } from '../../status';
-import { api, hidePick, needsAccount, pickOpened, picksAsked, setFollowing, setInterests, skipInterests, useLoved, usePicks, useShown, useTickets, useTicketsOnFocus, useViewer } from '../../session';
-import { admits, thanksOf } from '../../tickets';
+import { api, hidePick, needsAccount, pickOpened, picksAsked, setFollowing, setInterests, skipInterests, useLoved, usePicks, useShown, useSlots, useTickets, useTicketsOnFocus, useViewer } from '../../session';
+import { goingTo, slotOf } from '../../slots';
+import { admits, thanksOf, ticketLabel } from '../../tickets';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
 import { around, color, figures, font, groundAt, radius, space } from '../../theme';
 import { useLayout } from '../../useLayout';
@@ -134,6 +135,8 @@ export default function Home() {
     const t = v.tickets?.find((x) => x.eventId === id);
     return { label: t?.label ?? '', ticket: mine?.upcoming.find((x) => x.id === t?.id) };
   };
+  // The stack: those tickets, and the slots booked at places to play among them (APP42), by when each starts.
+  const going = goingTo(plan.tickets, (e) => e.startsAt, useSlots().data, now);
 
   const headerTop = insets.top + (phone ? 4 : 8);
   const posterTop = headerTop + HEADER + { phone: 4, portrait: 36, landscape: 28 }[layout];
@@ -152,7 +155,7 @@ export default function Home() {
 
   // In landscape your tickets and orbit sit beside the poster, 600 wide on the board's 1194 window and less on a narrower
   // one. With neither, or in portrait, the poster is in the middle with its neighbours either side.
-  const hasTickets = plan.tickets.length > 0;
+  const hasTickets = going.length > 0;
   const hasOrbit = !!page.data && plan.orbit.length > 0;
   const beside = layout === 'landscape' && slides.length > 0 && (hasTickets || hasOrbit);
   const poster = Math.round(layout === 'landscape' ? Math.min(600, inner * 0.576) : Math.min(560, inner));
@@ -166,21 +169,35 @@ export default function Home() {
   const [ticketsOpen, setTicketsOpen] = useState(false);
   const toggleTickets = () => setTicketsOpen((open) => !open);
   const ticketsAction =
-    plan.tickets.length > 1 ? { label: ticketsOpen ? 'Show less' : `See all ${plan.tickets.length}`, onPress: toggleTickets } : undefined;
+    going.length > 1 ? { label: ticketsOpen ? 'Show less' : `See all ${going.length}`, onPress: toggleTickets } : undefined;
 
   // Your tickets, drawn with discover's events, or alone before its first answer (offline, from the phone's copies).
-  const first = plan.tickets[0];
+  const first = going[0];
   const ticketStack = first && (
     <View style={{ width: ticketWidth, alignSelf: paired ? 'flex-start' : 'center' }}>
-      <Heading title="Your tickets" aside={ticketOf(first.id)?.label.startsWith('Tonight') ? 'see you tonight' : 'see you soon'} />
+      <Heading title="Your tickets" aside={(first.slot ? ticketLabel(first.at, now) : ticketOf(first.id).label).startsWith('Tonight') ? 'see you tonight' : 'see you soon'} />
       <Stack
-        items={plan.tickets}
+        items={going}
         width={ticketWidth}
         open={ticketsOpen}
         onOpen={ticketsAction && !ticketsOpen ? toggleTickets : undefined}
-        render={(e, height) => (
-          <TicketCard event={e} host={hostOf(e.hostId)} {...ticketOf(e.id)} height={height} alone={!ticketsAction || ticketsOpen} />
-        )}
+        render={({ event: e, slot: s }, height) => {
+          const shape = { height, alone: !ticketsAction || ticketsOpen };
+          if (s)
+            return (
+              <TicketCard
+                {...shape} picture={<Monogram mark={toHost(s.venue)} size={TICKET_POSTER} />} title={s.venue.name} label={ticketLabel(s.start, now)}
+                lines={[slotOf(s), s.area]} qr={s.qr} onPress={() => router.push(`/slot-ticket/${s.id}`)}
+              />
+            );
+          const { label, ticket } = ticketOf(e.id);
+          return (
+            <TicketCard
+              {...shape} picture={<Poster media={e.poster} width={TICKET_POSTER} label={e.title} />} title={e.title} label={label}
+              lines={[hostOf(e.hostId).name, e.area]} qr={ticket?.qr} admits={ticket && admits(ticket)} onPress={ticket && (() => router.push(`/ticket/${ticket.id}`))}
+            />
+          );
+        }}
       />
       {/* Under the stack (owner: "move see all to the bottom of stack"). */}
       {ticketsAction && (
@@ -525,21 +542,24 @@ function StackCard({
 // each on its own line. Past the tear, the stub: the ticket's own QR, when it's there to draw, and how many it admits.
 // The stub opens the ticket (src/app/ticket/[id].tsx); so does the rest once the ticket stands `alone`, not in a closed
 // stack, which a tap opens. The face's top 10 stays empty, so a stacked card's peek never shows text.
-function TicketCard({ event: e, host, label, ticket, height, alone }: { event: Event; host: Host; label: string; ticket?: Ticket; height: number; alone: boolean }) {
-  const show = () => ticket && router.push(`/ticket/${ticket.id}`);
+// A slot at a place to play is the same ticket (APP42): the venue's logo and name, what's booked for the host, and no
+// "Admits".
+function TicketCard({ picture, title, label, lines, qr, admits, height, alone, onPress }: {
+  picture: ReactNode; title: string; label: string; lines: [string, string]; qr?: string | null; admits?: number; height: number; alone: boolean; onPress?: () => void;
+}) {
   const max = { maxFontSizeMultiplier: TICKET_TEXT };
   return (
     <View style={[styles.ticket, { height }]}>
-      <Pressable onPress={show} disabled={!alone || !ticket} accessible={false} style={styles.ticketFace}>
-        <Poster media={e.poster} width={TICKET_POSTER} label={e.title} />
+      <Pressable onPress={onPress} disabled={!alone || !onPress} accessible={false} style={styles.ticketFace}>
+        {picture}
         <View style={[styles.grow, styles.ticketText]}>
           <View style={styles.ticketHead}>
-            <Text style={styles.ticketTitle} numberOfLines={2} {...max}>{e.title}</Text>
+            <Text style={styles.ticketTitle} numberOfLines={2} {...max}>{title}</Text>
             <Text style={styles.ticketWhen} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} {...max}>{label}</Text>
           </View>
           <View>
-            <Text style={styles.ticketMeta} numberOfLines={1} {...max}>{host.name}</Text>
-            <Text style={styles.ticketMeta} numberOfLines={1} {...max}>{e.area}</Text>
+            <Text style={styles.ticketMeta} numberOfLines={1} {...max}>{lines[0]}</Text>
+            <Text style={styles.ticketMeta} numberOfLines={1} {...max}>{lines[1]}</Text>
           </View>
         </View>
       </Pressable>
@@ -547,11 +567,11 @@ function TicketCard({ event: e, host, label, ticket, height, alone }: { event: E
       <View style={styles.tear}>
         <View style={styles.dashes} />
       </View>
-      <Pressable onPress={show} disabled={!ticket} accessibilityRole="button" accessibilityLabel={`Open ${e.title} ticket, ${label}`} style={styles.stub}>
-        {ticket?.qr && <QrCode value={ticket.qr} size={48} ink={color.ground} />}
-        {ticket && (
+      <Pressable onPress={onPress} disabled={!onPress} accessibilityRole="button" accessibilityLabel={`Open ${title} ticket, ${label}`} style={styles.stub}>
+        {qr && <QrCode value={qr} size={48} ink={color.ground} />}
+        {admits !== undefined && (
           <Text style={styles.admits} numberOfLines={1} adjustsFontSizeToFit {...max}>
-            Admits <Text style={styles.num}>{admits(ticket)}</Text>
+            Admits <Text style={styles.num}>{admits}</Text>
           </Text>
         )}
       </Pressable>

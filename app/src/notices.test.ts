@@ -48,6 +48,9 @@ test('toMessage: where it opens, and a bad opens or picture is nothing', () => {
     assert.equal(toMessage(row({ opens: bad }), none).href, null, JSON.stringify(bad));
   }
   assert.equal(opensOf({ to: 'slot', venue: 'v1', extra: 1 })?.to, 'slot');
+  // A slot booked or released opens its ticket (the host is there for the row's picture).
+  assert.equal(toMessage(row({ kind: 'slotConfirmed', opens: { to: 'slotTicket', slot: 'c1', host: 'h1' } }), none).href, '/slot-ticket/c1');
+  for (const bad of [{ to: 'slotTicket' }, { to: 'slotTicket', slot: 7 }, { to: 'slotTicket', slot: '../x' }]) assert.equal(toMessage(row({ opens: bad }), none).href, null);
   const event = { event: { id: 'e1', title: 'Open Mic', poster: 'https://x/p.jpg' } };
   assert.deepEqual(toMessage(row({ picture: event }), none).picture, event);
   assert.deepEqual(toMessage(row({ picture: { host: { id: 'h1', name: 'Club', logo: null } } }), none).picture, { host: { id: 'h1', name: 'Club', logo: null } });
