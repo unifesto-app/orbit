@@ -1,11 +1,11 @@
 "use client";
 
-import type { VenueWeek } from "@orbit/contract";
+import { addDays, type Block, claimWords, column, dayKey, dayWords, hourWord, type More, nowAt, rangeWords, type Said, spanOf, type VenueWeek, type WeekDay } from "@orbit/contract";
 import Link from "next/link";
 import { type CSSProperties, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { clock } from "../../../home";
-import { dayWords, releaseLine } from "../../../venue";
-import { addDays, type Block, claimWords, column, dayKey, HOUR_PX, hourWord, linesIn, type More, nowAt, place, rangeWords, type Said, spanOf, type WeekDay } from "../../../week";
+import { releaseLine } from "../../../venue";
+import { HOUR_PX, linesIn, place } from "../../../week";
 import ui from "../../ui.module.css";
 import { NoKinds, tryIt, useFresh } from "./counter";
 import { checkIn, release } from "./counter-actions";

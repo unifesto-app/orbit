@@ -51,14 +51,23 @@ export function Top({ venue, caret }: { venue: Venue; caret: boolean }) {
   );
 }
 
-/** A section's heading, 40 below what's above it, with an optional grey word at the right ("Next two hours"). */
-export function Section({ title, aside }: { title: string; aside?: string }) {
-  return (
-    <View style={styles.section}>
+/**
+ * A section's heading, 40 below what's above it, with an optional grey word at the right ("All time"), or beside the title
+ * when a button has the right (`right`: Next up's Week).
+ */
+export function Section({ title, aside, right }: { title: string; aside?: string; right?: ReactNode }) {
+  const words = (
+    <>
       <Text style={styles.h2} accessibilityRole="header">
         {title}
       </Text>
       {aside && <Text style={styles.aside}>{aside}</Text>}
+    </>
+  );
+  return (
+    <View style={[styles.section, !!right && styles.centred]}>
+      {right ? <View style={[styles.grow, styles.beside]}>{words}</View> : words}
+      {right}
     </View>
   );
 }
@@ -155,6 +164,17 @@ export function Sheet({ title, note, children }: { title: string; note?: ReactNo
 /** A line built from numbers and fixed words, its numbers (figs.ts) in figures. Never a name or other typed text. */
 export const figs = (line: string) => figParts(line).map((p, i) => (i % 2 ? <Text key={i} style={styles.num}>{p}</Text> : p));
 
+/** "2 PCs", "6 PCs blocked", its count in figures; the kind's words are the host's, so never through figs(). */
+export const whatFigs = (what: string, n: number): ReactNode =>
+  what.startsWith(`${n} `) ? (
+    <>
+      {figs(String(n))}
+      {what.slice(String(n).length)}
+    </>
+  ) : (
+    what
+  );
+
 export function close() {
   if (router.canGoBack()) router.back();
   else router.replace('/today');
@@ -196,6 +216,8 @@ export const styles = StyleSheet.create({
   xMark: { width: 12, height: 12, tintColor: color.text },
   label: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: color.secondary },
   section: { marginTop: 40, marginBottom: 12, marginHorizontal: 20, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
+  centred: { alignItems: 'center' },
+  beside: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 12 },
   h2: { fontFamily: font.headline, fontSize: 18, lineHeight: 24, color: color.text },
   aside: { fontFamily: font.text, fontSize: 13, color: color.secondary },
   input: { height: 44, borderRadius: 22, paddingHorizontal: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.24), backgroundColor: stoneAt(0.08), color: color.text, fontFamily: font.text, fontSize: 15 },
