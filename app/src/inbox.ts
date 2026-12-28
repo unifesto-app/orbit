@@ -12,7 +12,8 @@ import { indiaDay, indiaWhen } from './status.ts';
 // open (your data export is ready, a notice from Orbit staff); the row shows the whole message instead.
 export type Opens =
   | { to: 'ticket' | 'refund' | 'event' | 'book' | 'room'; event: string }
-  | { to: 'slot'; venue: string }
+  | { to: 'slot'; venue: string } // a venue's Book a slot
+  | { to: 'slotTicket'; slot: string } // a slot you booked
   | { to: 'host'; host: string }
   | { to: 'refunds' | 'security' | 'help' | 'request' }
   | null;
@@ -52,6 +53,8 @@ export function hrefFor(opens: Opens, ticketOf: (eventId: string) => string | un
       return `/room/${opens.event}`;
     case 'slot':
       return `/slot/${opens.venue}`;
+    case 'slotTicket':
+      return `/slot-ticket/${opens.slot}`;
     case 'host':
       return `/host/${opens.host}`;
     case 'refunds':

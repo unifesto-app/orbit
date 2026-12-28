@@ -13,7 +13,7 @@ import { nameTaken, paidName, TAKEN } from "../teams.ts";
 import { notAllowed, objectionable } from "../words.ts";
 import { type Env, fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Tx } from "../http.ts";
 import { mine } from "../saves.ts";
-import { confirmHold, lockHold } from "../slots/hold.ts";
+import { cancelBack, cancelCut, confirmHold, lockHold } from "../slots/hold.ts";
 import { stationRow, tellCancelled, tellTeam } from "../slots/routes.ts";
 import { indiaMidnight, timeLabel } from "../slots/rules.ts";
 import { tellQueue } from "../roles/access.ts";
@@ -494,10 +494,10 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
         return { id: null, back: 0 };
       }
       // At or past the venue's cut-off (its row share-locked by lockHold: a cut-off being saved waits for this).
-      const cut = h.startsAt.getTime() - k.venue.cutoffMinutes * MIN;
+      const cut = cancelCut(h.startsAt, k.venue);
       if (at.getTime() >= cut) return { cut } as const;
       if (!p.razorpayPaymentId) return { no: true } as const;
-      const back = Math.min(p.amountPaise - p.buyerFeePaise, p.amountPaise - (await askedBack(tx, p)));
+      const back = cancelBack(p, await askedBack(tx, p));
       await tx.update(stationClaims).set({ status: "refunded", updatedAt: at }).where(eq(stationClaims.id, claimId));
       await tx.update(payments).set({ status: "refundPending", updatedAt: at }).where(eq(payments.id, p.id));
       const id = back > 0 ? await autoRefund(tx, p, p.razorpayPaymentId, "Cancelled by the player", at, back, "request") : null;

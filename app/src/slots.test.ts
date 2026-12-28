@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { PublicSlots, SlotHold } from '@orbit/contract';
+import type { PublicSlots, SlotHold, SlotTicket } from '@orbit/contract';
 
 import { bookable, publicStarts } from '../../api/src/slots/rules.ts';
-import { confirmed, holdLapsed, holdMsLeft, holdSheet, NO_HOLD, type Opened, payForHold, PAYS, payWord, slotDays, slotMessage, slotsApi, startsFor, venueBar } from './slots.ts';
+import { afterCancel, cancelLine, cancelSum, cantCancel, confirmed, goingTo, holdLapsed, holdMsLeft, holdSheet, keptSlots, latestSlot, listState, NO_HOLD, type Opened, payForHold, PAYS, payWord, slotCan, slotDays, slotLabel, slotMessage, slotOf, slotsApi, slotStatus, startsFor, unpackSlot, venueBar } from './slots.ts';
+import { type Booked, pack } from './ticketStore.ts';
 
 const H = '0b9d6a3e-1c2f-4f7a-9d1e-2a3b4c5d6e7f';
 
@@ -21,6 +22,9 @@ test('slotsApi: the X7 routes, public read unsigned, the rest signed in', async 
   await s.hold(H, b);
   await s.confirm(H, 'c1');
   await s.letGo(H, 'c1');
+  await s.mine();
+  await s.one('c1');
+  await s.cancel(H, 'c1');
   await s.askAlert(H, b);
   await s.dropAlert(H, 'a1');
   assert.deepEqual(got, [
@@ -29,6 +33,9 @@ test('slotsApi: the X7 routes, public read unsigned, the rest signed in', async 
     `authed POST /venues/${H}/holds ${JSON.stringify(b)}`,
     `authed POST /venues/${H}/holds/c1/confirm`,
     `authed DELETE /venues/${H}/holds/c1`,
+    'authed GET /me/slots',
+    'authed GET /me/slots/c1',
+    `authed POST /venues/${H}/holds/c1/cancel`,
     `authed POST /venues/${H}/alerts ${JSON.stringify(b)}`,
     `authed DELETE /venues/${H}/alerts/a1`,
   ]);
@@ -153,6 +160,7 @@ test('holdSheet: hold, confirm, booked; lapsed by the clock from receipt; a pick
   const booked = holdSheet(holdSheet(s, { t: 'busy' }), { t: 'booked', hold });
   assert.equal(booked.booked, hold);
   assert.equal(holdMsLeft(booked, t0), 0); // booked: no countdown
+  assert.equal(holdSheet({ ...booked, busy: false }, { t: 'pick' }).booked, hold); // nor a pick, on its way to the ticket
   assert.deepEqual(holdSheet({ ...s, said: 'x', asked: true }, { t: 'pick' }), NO_HOLD); // a pick drops it all
   assert.equal(holdSheet({ ...s, said: 'x' }, { t: 'busy' }).said, null); // a new call clears the last word
   assert.equal(holdSheet(s, { t: 'asked' }).asked, true);
@@ -178,4 +186,103 @@ test('venueBar: cheapest hour (off-peak too) and the next start with room', () =
   assert.deepEqual(venueBar(p), { fromPaise: 35000, next: Date.parse(at('21:00')) });
   assert.deepEqual(venueBar({ ...p, stations: [st(0, [])] }), { fromPaise: 0, next: null });
   assert.equal(venueBar({ ...p, stations: [] }), null);
+});
+
+// A booked slot (APP42): 7 to 8 PM tonight, paid ₹1,236 with ₹36 of it the fee, cancelled until 5 PM.
+const day = (hm: string, d = '2026-12-23') => new Date(`${d}T${hm}:00+05:30`).toISOString();
+const ms = (hm: string, d?: string) => Date.parse(day(hm, d));
+const slot: SlotTicket = {
+  id: 's1', venue: { id: H, slug: 'turf-town', name: 'Turf Town', kind: 'venue', city: 'Hyderabad', verified: true, logo: null }, area: 'Kondapur', address: 'Botanical Garden Road', lat: 17.4, lng: 78.3,
+  station: { name: '5-a-side football', unit: 'pitch', whole: true }, start: day('19:00'), end: day('20:00'), count: 1, status: 'paid', noShow: false, qr: 'q', code: 'K7QX2M4P', admitted: 0, checkedInAt: null,
+  paid: { amountPaise: 123600, feePaise: 3600 }, refundPaise: 0, cancel: { until: day('17:00'), backPaise: 120000 },
+};
+const free: SlotTicket = { ...slot, id: 'f1', paid: null, cancel: { until: slot.start, backPaise: 0 } };
+const gone: SlotTicket = { ...slot, status: 'refunded', qr: null, code: null, cancel: null, refundPaise: 120000 };
+
+test('a slot ticket: what’s booked, when, and why there’s no QR', () => {
+  assert.equal(slotOf(slot), '5-a-side football');
+  assert.equal(slotOf({ station: { name: 'Gaming PC', unit: 'PC', whole: false }, count: 3 }), '3 × PC');
+  assert.equal(slotLabel(slot, ms('15:00')), 'Tonight, 7:00 to 8:00 PM');
+  assert.equal(slotLabel(slot, ms('19:30')), 'Tonight, 7:00 to 8:00 PM'); // on now: still its times
+  assert.equal(slotLabel(slot, ms('15:00', '2026-12-22')), 'Tomorrow, 7:00 to 8:00 PM');
+  assert.equal(slotLabel(slot, ms('15:00', '2026-12-20')), 'Wed 23 Dec, 7:00 to 8:00 PM');
+  assert.equal(slotLabel(slot, ms('00:30', '2026-12-24')), 'Wed 23 Dec, 7:00 to 8:00 PM'); // over
+  assert.equal(slotLabel({ start: day('11:00'), end: day('12:00') }, ms('09:00')), 'Today, 11:00 AM to 12:00 PM');
+  assert.equal(slotStatus(slot), undefined);
+  assert.equal(slotStatus(gone), 'Cancelled');
+  assert.equal(slotStatus({ status: 'released', noShow: false }), 'Cancelled'); // a ₹0 slot its player gave up
+  assert.equal(slotStatus({ status: 'released', noShow: true }), 'Released, you didn’t check in');
+});
+
+test('cancelling: until the cut-off, with its day when it isn’t today; then the venue’s; from the start, nothing', () => {
+  const at = (t: number, s = slot) => [slotCan(s, t), cancelLine(s, t)];
+  assert.deepEqual(at(ms('17:00') - 1), [true, 'Until 5:00 PM']);
+  assert.deepEqual(at(ms('17:00')), [false, 'Closed at 5:00 PM, ask the venue']);
+  assert.deepEqual(at(ms('10:00', '2026-12-22')), [true, 'Until Wed 23 Dec · 5:00 PM']);
+  assert.deepEqual(at(ms('01:00'), { ...slot, cancel: { until: day('22:00', '2026-12-22'), backPaise: 1 } }), [false, 'Closed yesterday at 10:00 PM, ask the venue']);
+  assert.deepEqual(at(ms('19:00')), [false, undefined]);
+  assert.deepEqual(at(ms('19:00') - 1, free), [true, 'Until 7:00 PM']);
+  assert.deepEqual(at(ms('19:00'), free), [false, undefined]);
+  assert.deepEqual(at(ms('10:00'), { ...slot, status: 'checked_in', cancel: null }), [false, undefined]);
+  assert.deepEqual(at(ms('10:00'), gone), [false, undefined]);
+  assert.equal(cantCancel(slot, ms('17:00')), 'Cancelling closed at 5:00 PM, ask the venue.');
+  assert.equal(cantCancel(gone, ms('10:00')), 'This booking is cancelled.');
+  assert.equal(cantCancel(slot, ms('19:00')), 'This booking can’t be cancelled any more.');
+});
+
+test('the cancel sum always adds up, a part refund before it too; none for a ₹0 slot', () => {
+  assert.deepEqual(cancelSum(slot), { paid: 123600, fee: 3600, before: 0, back: 120000 });
+  // Staff gave ₹100 back: the API sends back the rest of what's left, so nothing of the fee is kept.
+  assert.deepEqual(cancelSum({ ...slot, refundPaise: 10000, cancel: { until: '', backPaise: 113600 } }), { paid: 123600, fee: 0, before: 10000, back: 113600 });
+  assert.equal(cancelSum(free), null);
+});
+
+test('after a cancel: done, done with its answer lost, or refused in the API’s words', () => {
+  const yes = { ok: true as const, data: { refundPaise: 120000 } };
+  const offline = { ok: false as const, status: 0, error: { error: 'offline', message: 'Can’t reach Orbit.' } };
+  const read = (data: SlotTicket) => ({ ok: true as const, data });
+  assert.deepEqual(afterCancel(slot, yes, read(gone)), { slot: gone, note: '₹1,200 is on its way back to you.' });
+  assert.deepEqual(afterCancel(slot, yes, offline), { slot: gone, note: '₹1,200 is on its way back to you.' });
+  const f = afterCancel(free, { ok: true, data: { refundPaise: 0 } }, offline);
+  assert.ok('slot' in f && f.slot.status === 'released' && slotStatus(f.slot) === 'Cancelled' && f.note === 'Your booking is cancelled.');
+  assert.deepEqual(afterCancel(slot, offline, read(gone)), { slot: gone, note: 'This booking is cancelled. Account › Refunds shows the refund.' });
+  const noShow = { ...gone, status: 'released' as const, noShow: true, refundPaise: 0 };
+  assert.deepEqual(afterCancel(slot, offline, read(noShow)), { slot: noShow, note: 'Released, you didn’t check in.' });
+  assert.deepEqual(afterCancel(slot, offline, read(slot)), { say: 'Can’t reach Orbit.' });
+  assert.deepEqual(afterCancel(slot, offline, offline), { say: 'Can’t reach Orbit.' });
+  // A read from before the cancel never brings the QR back.
+  assert.equal(latestSlot(slot, gone), gone);
+  assert.equal(latestSlot(null, gone), gone);
+  assert.equal(latestSlot(gone, gone), gone);
+  assert.equal(latestSlot(slot), slot);
+});
+
+test('the phone’s copy: its own account’s, until it’s over or cancelled', () => {
+  const raw = pack('me', slot);
+  assert.deepEqual(unpackSlot(raw, 'me', ms('19:59')), slot);
+  assert.equal(unpackSlot(raw, 'me', ms('20:00')), null);
+  assert.equal(unpackSlot(raw, 'other', ms('15:00')), null);
+  assert.equal(unpackSlot(pack('me', gone), 'me', ms('15:00')), null);
+  assert.equal(unpackSlot(pack('me', { id: 's1' }), 'me', ms('15:00')), null);
+  const later = { ...slot, id: 's2', start: day('21:00'), end: day('22:00') };
+  assert.deepEqual(keptSlots([pack('me', later), raw, 'junk', pack('other', slot)], 'me', ms('15:00')).map((s) => s.id), ['s1', 's2']);
+});
+
+test('slots and event tickets in one list by when they start; one read failing never hides the other', () => {
+  const ev = (id: string, startsAt: string) => ({ id, startsAt });
+  const rows = goingTo([ev('e1', day('18:00')), ev('e2', day('09:00', '2026-12-26'))], (e) => e.startsAt, [slot, { ...slot, id: 'old', end: day('14:00') }, gone], ms('15:00'));
+  assert.deepEqual(rows.map((r) => r.id), ['e1', 's1', 'e2']);
+  assert.ok(rows[1]!.slot && rows[0]!.event);
+  assert.deepEqual(goingTo([ev('e1', day('18:00'))], (e) => e.startsAt, null, ms('15:00')).map((r) => r.id), ['e1']);
+
+  const s = (over: Partial<Booked<unknown>>): Booked<unknown> => ({ owner: 'me', data: null, error: null, fresh: true, ...over });
+  const read = s({ data: [] }), down = s({ error: { error: 'offline', message: 'No signal.' } }), old = s({ error: { error: 'notFound', message: 'x' } });
+  assert.deepEqual(listState(read, old, 0), { is: 'empty' }); // an API from before slots
+  assert.deepEqual(listState(read, down, 2), { is: 'list' });
+  assert.deepEqual(listState(read, down, 0), { is: 'failed', message: 'No signal.' });
+  assert.deepEqual(listState(read, s({}), 0), { is: 'wait' });
+  assert.deepEqual(listState(s({}), read, 0), { is: 'wait' });
+  assert.deepEqual(listState(s({}), read, 1), { is: 'list' });
+  assert.deepEqual(listState(down, read, 1), { is: 'failed', message: 'No signal.' }); // said under the slots
+  assert.deepEqual(listState(read, read, 0), { is: 'empty' });
 });

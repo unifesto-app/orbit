@@ -188,6 +188,27 @@ export const SlotHold = z.object({
 });
 export type SlotHold = z.infer<typeof SlotHold>;
 
+// GET /me/slots (their bookings still to end, soonest first) and GET /me/slots/:id (any they ever booked): a slot as its
+// player reads it, in the app's ticket. `qr` and `code` are null unless it's paid or checked in.
+export type SlotTicket = {
+  id: string;
+  venue: HostCard;
+  area: string; address: string; lat: number; lng: number;
+  station: { name: string; unit: string; whole: boolean }; // whole: a pitch or court, booked as one
+  start: string; end: string;
+  count: number;
+  status: (typeof CLAIM_STATUSES)[number];
+  noShow: boolean; // released by the venue as they didn't check in; a ₹0 slot its player cancelled is "released" too, with this false
+  qr: string | null; code: string | null;
+  admitted: number; checkedInAt: string | null;
+  paid: { amountPaise: number; feePaise: number } | null; // null: it was free. The fee is in the amount, and Orbit's to keep
+  refundPaise: number; // what came back on it, or is on its way
+  // POST /venues/:hostId/holds/:claimId/cancel, as it answers now: until when, and what comes back. Null when it's not to
+  // be cancelled at all (started, checked in, cancelled). Past `until` and before the start it's still sent: the venue's
+  // cut-off, from when only the venue can help.
+  cancel: { until: string; backPaise: number } | null;
+};
+
 // POST /venues/:hostId/alerts: "Hear if it frees up" on a slot that's full for them now. One push, then it closes.
 export const NewSlotAlert = NewHold;
 export type NewSlotAlert = z.infer<typeof NewSlotAlert>;

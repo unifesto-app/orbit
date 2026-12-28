@@ -1,6 +1,6 @@
 // Pieces more than one screen draws: the event row and what it's made of, a host's logo, the seat card, the search
 // box, section headings, the top glow, and the back bar and not-found view of the pages pushed over the tabs.
-import { formatPrice } from '@orbit/contract';
+import { formatPrice, type SlotTicket } from '@orbit/contract';
 import { alpha } from '@orbit/tokens';
 import { router } from 'expo-router';
 import { type ComponentProps, type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
@@ -32,8 +32,9 @@ import { usePromoted } from './content';
 import { offlineLine } from './keptRules';
 import { eventLabel, figureRuns, titleAndLine } from './labels';
 import { OrbitSays } from './orbitSays';
+import { slotOf } from './slots';
 import { useLayout } from './useLayout';
-import { eventStatus, isNews, rowTag, seatsLine, type Status } from './status';
+import { eventStatus, indiaWhen, isNews, rowTag, seatsLine, type Status } from './status';
 import { around, color, figures, font, groundAt, radius, space, stoneAt } from './theme';
 
 // Every card's corners nest outward from its contents' corner (owner, 15 Nov 2026: "Inner Radius = Outer Radius -
@@ -139,6 +140,23 @@ export function EventRow({
       </Pressable>
       {past ? went && <LoveButton event={e} row={bare} /> : <SaveButton event={e} />}
       {menu && <MenuButton actions={menu} label={`More for ${e.title}`} anchored />}
+    </View>
+  );
+}
+
+// A slot booked at a place to play, as a Tickets row beside EventRow's (APP42): the venue's square logo in the poster's
+// place, when, the venue, then what's booked. It opens the slot's ticket.
+export function SlotRow({ slot: s }: { slot: SlotTicket }) {
+  return (
+    <View style={styles.row}>
+      <Pressable onPress={() => router.push(`/slot-ticket/${s.id}`)} accessibilityRole="button" style={({ pressed }) => [styles.grow, styles.rowLink, styles.slotRow, pressed && styles.pressed]}>
+        <Monogram mark={toHost(s.venue)} size={60} />
+        <View style={[styles.grow, styles.lines]}>
+          <Text style={[styles.meta, styles.num]}>{indiaWhen(s.start)}</Text>
+          <Text style={styles.rowTitle}>{s.venue.name}</Text>
+          <Text style={styles.meta} numberOfLines={1}>{slotOf(s)} · {s.area}</Text>
+        </View>
+      </Pressable>
     </View>
   );
 }
@@ -867,6 +885,7 @@ const styles = StyleSheet.create({
   rowLink: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   pressed: { opacity: 0.7 },
   faded: { opacity: 0.4 },
+  slotRow: { minHeight: 80 }, // a poster row's height, so mixed rows keep one rhythm
   whenRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   rowTitle: { fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.text },
   foundRow: { marginBottom: 20, alignItems: 'stretch' },

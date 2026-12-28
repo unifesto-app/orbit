@@ -9,8 +9,8 @@
 // Since 23 Dec 2026 (APP29, owner-approved pattern 10, "Glass hold timer") a live hold shows as a slab: the venue's
 // picture with the countdown, a draining line and Let go on Orbit's glass (HoldSlab, below).
 import { formatPrice, type NewHold, type SlotHold } from '@orbit/contract';
-import { router, useLocalSearchParams } from 'expo-router';
-import { type ComponentRef, type ReactNode, useEffect, useReducer, useRef, useState } from 'react';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { type ComponentRef, type ReactNode, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { AccessibilityInfo, Image, type ImageSourcePropType, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BookBar } from '../../bookBar';
@@ -25,7 +25,7 @@ import { Chip, Stepper, Steps } from '../../pickers';
 import { openCheckout, razorpay } from '../../checkout';
 import { answerPush } from '../../push';
 import { FaceWash, Failed, NotFound, Sheet, SheetSays, Waiting } from '../../rows';
-import { api, needsAccount, real, usePayWith, useSession } from '../../session';
+import { api, keepSlot, needsAccount, real, slotsChanged, usePayWith, useSession } from '../../session';
 import { confirmed, holdLapsed, holdMsLeft, holdSheet, NO_HOLD, PAYS, payForHold, payWord, slotDays, slotMessage, slotsApi, startsFor } from '../../slots';
 import { useLoad } from '../../load';
 import { around, color, figures, font, radius, space } from '../../theme';
@@ -38,11 +38,10 @@ export default function SlotSheet() {
 }
 
 // Booking a venue's slot (X8, on X7's API through src/slots.ts). The days and each station's free starts are the API's; a hold is the server's, counted down for its 10 minutes from when it came back. A ₹0 slot
-// is confirmed with a tap and shows its code; a priced one shows its price and can't be held until payments land
-// (PAYS and payForHold, src/slots.ts: the one seam). A full time can still be tried (the API lets the player's own other
+// is confirmed with a tap; a priced one is paid for (payForHold, src/slots.ts). Booked either way, the sheet closes into
+// the slot's ticket (src/app/slot-ticket/[id].tsx; APP42). A full time can still be tried (the API lets the player's own other
 // hold here go first) or asked to hear if it frees up, as can a hold that ran out. Leaving the sheet lets a live hold go.
-// ponytail: a hold doesn't carry co-op yet (the API prices it solo), so no Two on one here; and a booked slot's code
-// shows on this sheet only, until slot bookings join Tickets.
+// ponytail: a hold doesn't carry co-op yet (the API prices it solo), so no Two on one here.
 const HOUR = 3_600_000;
 function LiveSlots({ id, name }: { id: string; name?: string }) {
   const [di, setDi] = useState(0);
@@ -78,6 +77,30 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
       if (live.current) void slotsApi(api).letGo(id, live.current);
     };
   }, [id]);
+  // Booked: the lists are read again, and the sheet closes into its ticket, once it's the screen on top (a push tapped
+  // while the payment settled may have opened another over it). After the effect above, so the hold is never let go.
+  const isBooked = useCallback((hold: SlotHold) => {
+    slotsChanged();
+    step({ t: 'booked', hold });
+  }, []);
+  // The ticket is read first and kept, so it opens at once. If it can't be read (no signal, or an API from before it),
+  // the sheet stays and shows the code: the desk needs it.
+  const onTop = useIsFocused();
+  const ticket = booked?.id;
+  const [codeHere, setCodeHere] = useState(false);
+  useEffect(() => {
+    if (!ticket || !onTop || codeHere) return;
+    let on = true;
+    void slotsApi(api).one(ticket).then((r) => {
+      if (!on) return;
+      if (!r.ok) return setCodeHere(true);
+      keepSlot(r.data);
+      router.replace(`/slot-ticket/${ticket}`);
+    });
+    return () => {
+      on = false;
+    };
+  }, [ticket, onTop, codeHere]);
   // While held, the countdown ticks every second, and stops itself once it's run out.
   const ticking = held && !booked && !paying ? st.heldAt : null;
   useEffect(() => {
@@ -101,7 +124,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
       if (stop || 'confirming' in c) return;
       stop = true;
       clearInterval(t);
-      if ('booked' in c) step({ t: 'booked', hold: c.booked });
+      if ('booked' in c) isBooked(c.booked);
       else {
         step({ t: 'unpaid' });
         step({ t: 'said', text: c.no });
@@ -111,7 +134,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
       stop = true;
       clearInterval(t);
     };
-  }, [paying, held, id]);
+  }, [paying, held, id, isBooked]);
 
   if (!first.data) return first.status === 404 ? <NotFound what="place to play" /> : first.error ? <Failed message={first.error.message} retry={first.reload} /> : <Waiting />;
   const stations = page.data?.stations ?? first.data.stations;
@@ -147,7 +170,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
   // time: while one's out, taps and picks are ignored.
   const run = (fn: () => Promise<void>) =>
     needsAccount(async () => {
-      if (flying.current) return;
+      if (flying.current || booked) return;
       flying.current = true;
       step({ t: 'busy' });
       try {
@@ -157,9 +180,10 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
         if (mounted.current) step({ t: 'done' });
       }
     });
+  const waiting = busy || !!paying || (!!booked && !codeHere); // booked: on its way to the ticket
   // A new pick lets go of a live hold, so the time is free for others at once. Ignored while a call is out.
   const pick = (fn: () => void) => {
-    if (flying.current || busy || paying) return;
+    if (flying.current || waiting) return;
     fn();
     if (live.current) void slotsApi(api).letGo(id, live.current);
     step({ t: 'pick' });
@@ -182,7 +206,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
   const confirm = () =>
     run(async () => {
       const c = confirmed(await slotsApi(api).confirm(id, held!.id));
-      if ('booked' in c) step({ t: 'booked', hold: c.booked });
+      if ('booked' in c) isBooked(c.booked);
       else if ('no' in c) say(c.no);
     });
   // Pay: the API's order, Razorpay's checkout on the way you picked, then the API's word (payForHold, src/slots.ts).
@@ -207,9 +231,9 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
           return { closed: checkoutCancelled(err, Platform.OS) ? 'dismissed' : 'failed' };
         }
       });
+      if ('booked' in c) return isBooked(c.booked); // the sheet closed meanwhile: Tickets has it all the same
       if (!mounted.current) return;
-      if ('booked' in c) step({ t: 'booked', hold: c.booked });
-      else if ('confirming' in c) {
+      if ('confirming' in c) {
         step({ t: 'paying', orderId: c.orderId });
         say(c.confirming);
       } else say(c.no);
@@ -243,7 +267,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
     />
   );
   const steps = [
-    { key: 'pick' as const, label: 'Slot', ready: !booked },
+    { key: 'pick' as const, label: 'Slot', ready: true },
     { key: 'pay' as const, label: priced ? 'Pay' : 'Confirm', ready: !!held && !lapsed },
   ];
   const from = Math.min(...stations.map((x) => Math.min(x.pricePaise, x.offPeak?.pricePaise ?? Infinity)));
@@ -251,15 +275,8 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
   return (
     <Sheet title={booked ? 'Booked' : !held ? 'Book a slot' : lapsed ? 'Hold ended' : 'Held for you'} note={name} full>
       <ScrollView ref={scroll} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.list, { paddingBottom: bar }]}>
-        <Steps steps={steps} at={held ? 'pay' : 'pick'} onPick={(k) => k === 'pick' && !booked && pick(() => undefined)} />
-        {booked ? (
-          <>
-            <FactCard flush>
-              <Fact label="Booked" value={shown ?? ''} note={booked.code ? <>Code <Text style={styles.num}>{booked.code}</Text></> : undefined} />
-            </FactCard>
-            <SheetSays text="Show this code at the desk when you get there." />
-          </>
-        ) : !held ? (
+        <Steps steps={steps} at={held ? 'pay' : 'pick'} onPick={(k) => k === 'pick' && pick(() => undefined)} />
+        {!held ? (
           <>
             <FactCard flush>
               <View style={styles.group}>
@@ -328,9 +345,9 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
           </>
         ) : (
           <>
-            {paying ? (
+            {paying || booked ? (
               <FactCard flush>
-                <Fact label="Confirming your payment" value={shown ?? ''} note={cost !== null ? <Text style={styles.num}>{formatPrice(cost)}</Text> : undefined} />
+                <Fact label={booked ? 'Booked' : 'Confirming your payment'} value={shown ?? ''} note={codeHere && booked?.code ? <>Code <Text style={styles.num}>{booked.code}</Text></> : cost !== null ? <Text style={styles.num}>{formatPrice(cost)}</Text> : undefined} />
               </FactCard>
             ) : (
               <>
@@ -342,43 +359,44 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
             )}
           </>
         )}
-        {said && <SheetSays text={said} />}
+        {codeHere && <SheetSays text="Show this code at the desk when you get there." />}
+        {said && !booked && <SheetSays text={said} />}
       </ScrollView>
       <BookBar
         price={cost !== null ? formatPrice(cost) : perHour(from)}
         from={cost === null}
         note={shown ?? 'Pick a start time'}
         action={
-          busy || paying
+          waiting
             ? 'One moment'
             : booked
               ? 'Done'
-              : !held
-                ? chosen && !holdable
-                  ? 'Paying soon'
-                  : 'Hold for 10 minutes'
-                : lapsed
-                  ? 'Pick again'
-                  : priced
-                    ? 'Pay'
-                    : 'Confirm'
+            : !held
+              ? chosen && !holdable
+                ? 'Paying soon'
+                : 'Hold for 10 minutes'
+              : lapsed
+                ? 'Pick again'
+                : priced
+                  ? 'Pay'
+                  : 'Confirm'
         }
         onAction={
-          busy || paying
+          waiting
             ? undefined
             : booked
               ? () => router.back()
-              : !held
-                ? holdable
-                  ? hold
-                  : undefined
-                : lapsed
-                  ? () => pick(() => undefined)
-                  : priced
-                    ? payReady(pay)
-                      ? payNow
-                      : () => router.push('/pay')
-                    : confirm
+            : !held
+              ? holdable
+                ? hold
+                : undefined
+              : lapsed
+                ? () => pick(() => undefined)
+                : priced
+                  ? payReady(pay)
+                    ? payNow
+                    : () => router.push('/pay')
+                  : confirm
         }
         pay={held && !lapsed && !booked && !paying && priced ? { mark: <PayMark pay={pay} />, label: payLabel(pay), onPress: () => router.push('/pay') } : undefined}
         onHeight={setBar}

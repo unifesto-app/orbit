@@ -15,7 +15,7 @@ import { day } from './account/rules';
 import { type Gate, gateOf } from './gate';
 import { openLink } from './openLink';
 import { Figures } from './rows';
-import { acceptTerms, keepAccount, setSuspended, signOut, useAccount, useSuspended, useTickets } from './session';
+import { acceptTerms, keepAccount, setSuspended, signOut, useAccount, useSlots, useSuspended, useTickets } from './session';
 import { Scene, styles as sheet } from './sheet';
 import { color, font, space } from './theme';
 import { openStore, useMinVersion, VERSION } from './versions';
@@ -37,7 +37,8 @@ const closeSuspended = () => {
 
 export function GateScreen({ gate }: { gate: Gate }) {
   const insets = useSafeAreaInsets();
-  const tickets = useTickets().data?.upcoming.some((t) => t.status === 'confirmed') ?? false;
+  const events = useTickets().data?.upcoming.some((t) => t.status === 'confirmed') ?? false;
+  const tickets = !!useSlots().data?.length || events;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

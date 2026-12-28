@@ -427,7 +427,7 @@ test("inbox: each row's picture is read from what it opens, and only while that 
   await t.db.update(hosts).set({ status: "live", visibility: "public", logo: "https://x.test/logo.jpg" }).where(eq(hosts.id, hostId));
   await t.db.update(events).set({ poster: "https://x.test/poster.jpg" }).where(eq(events.id, eventId));
   await t.db.delete(inboxItems).where(eq(inboxItems.userId, a.me.id));
-  const opens = [{ to: "ticket", event: eventId }, { to: "host", host: hostId }, { to: "slot", venue: hostId }, { to: "event", event: crypto.randomUUID() }, { to: "security" }, null];
+  const opens = [{ to: "ticket", event: eventId }, { to: "host", host: hostId }, { to: "slotTicket", slot: crypto.randomUUID(), host: hostId }, { to: "event", event: crypto.randomUUID() }, { to: "security" }, null];
   await t.db.insert(inboxItems).values(opens.map((o, i) => ({
     userId: a.me.id, app: "orbit" as const, kind: "orbitNews", type: "announcement", fromName: "Orbit", text: `p${i}`, opens: o, dedupeKey: `pic-${i}`,
     createdAt: new Date(t.now() - i * MIN),

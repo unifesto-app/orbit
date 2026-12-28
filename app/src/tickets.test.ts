@@ -3,8 +3,9 @@ import { test } from 'node:test';
 
 import type { MyTickets, Ticket } from '@orbit/contract';
 
-import { admits, afterFullRefund, agedTitle, askLine, canRenameTeam, claimText, friendsLose, beenTo, cacheKey, checkInLine, givenBack, keptUpcoming, latest, letInAt, namesOn, newest, packTicket, refundSum, statusText, teamNote, teamRows, thanksOf, ticketCan, ticketLabel, ticketsApi, unpackTicket, upcomingOf, wentOn, whoDecides } from './tickets.ts';
+import { admits, afterFullRefund, agedTitle, askLine, canRenameTeam, claimText, friendsLose, beenTo, checkInLine, givenBack, keptUpcoming, latest, letInAt, namesOn, newest, refundSum, statusText, teamNote, teamRows, thanksOf, ticketCan, ticketLabel, ticketsApi, unpackTicket, upcomingOf, wentOn, whoDecides } from './tickets.ts';
 import { paymentsApi } from './pay.ts';
+import { pack as packTicket } from './ticketStore.ts';
 
 const NOW = Date.parse('2026-11-24T09:00:00+05:30'); // a Tuesday morning in India
 
@@ -53,7 +54,6 @@ test('upcomingOf: the live tickets with their card line', () => {
 
 test('the phone copy: only the account that kept it reads it back; junk reads as nothing', () => {
   const t = ticket('b1', 'e1', '2026-11-24T20:00:00+05:30');
-  assert.equal(cacheKey('b1'), 'orbit.ticket.b1');
   const raw = packTicket('me', t);
   assert.deepEqual(unpackTicket(raw, 'me'), t);
   assert.equal(unpackTicket(raw, 'someone else'), null);
