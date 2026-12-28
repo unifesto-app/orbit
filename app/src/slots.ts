@@ -238,7 +238,7 @@ export function afterCancel(s: SlotTicket, r: Result<{ refundPaise: number }>, r
     const cancelled: SlotTicket = { ...s, status: s.paid ? 'refunded' : 'released', noShow: false, qr: null, code: null, cancel: null, refundPaise: s.refundPaise + back };
     return { slot: gone ?? cancelled, note: back > 0 ? `${formatPrice(back)} is on its way back to you.` : 'Your booking is cancelled.' };
   }
-  return gone ? { slot: gone, note: gone.refundPaise > 0 ? 'This booking is cancelled. Account › Refunds shows the refund.' : 'This booking is cancelled.' } : { say: r.error.message };
+  return gone ? { slot: gone, note: gone.noShow ? `${slotStatus(gone)}.` : gone.refundPaise > 0 ? 'This booking is cancelled. Account › Refunds shows the refund.' : 'This booking is cancelled.' } : { say: r.error.message };
 }
 /** A slot as `read`, unless it was cancelled here since (`changed`): that's never undone, so a slow read from before
  * doesn't bring its QR back. */

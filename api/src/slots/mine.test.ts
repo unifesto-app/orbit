@@ -233,3 +233,15 @@ test("the ticket's QR and its code are each what the counter's scan takes, exact
   const x = (await one(w.me, id)).body as SlotTicket;
   assert.deepEqual([x.status, x.admitted, x.qr, x.cancel], ["checked_in", 1, qr, null]);
 });
+
+test("a slot whose payment staff gave back whole reads as cancelled: no QR, not a no-show, off the list", async () => {
+  const w = await world(150000);
+  const { id, p } = await paid(w);
+  // As POST /galaxy/money/payments/:id/refund leaves them.
+  await t.db.update(payments).set({ status: "refundPending" }).where(eq(payments.id, p.id));
+  await t.db.update(stationClaims).set({ status: "refunded" }).where(eq(stationClaims.id, id));
+  await t.db.insert(refunds).values({ paymentId: p.id, razorpayPaymentId: p.razorpayPaymentId!, amountPaise: p.amountPaise, reason: "Flooded", kind: "staff", createdAt: at(), updatedAt: at() });
+  const x = (await one(w.me, id)).body as SlotTicket;
+  assert.deepEqual([x.status, x.noShow, x.qr, x.code, x.cancel, x.refundPaise], ["refunded", false, null, null, null, p.amountPaise]);
+  assert.deepEqual(await list(w.me), []);
+});

@@ -47,6 +47,7 @@ test('a read from before a change here is dropped, and one that’s over is neve
   store.change({ id: 'a', n: 0 }); // cancelled: reads the list again
   assert.equal(m.has('x.a'), false);
   assert.deepEqual(store.changed('a'), { id: 'a', n: 0 });
+  assert.deepEqual(store.now().data, []); // before any answer
   out[0]!(ok([{ id: 'a', n: 1 }])); // from before the cancel
   await slow;
   assert.equal(m.has('x.a'), false);

@@ -246,6 +246,8 @@ test('after a cancel: done, done with its answer lost, or refused in the API’s
   const f = afterCancel(free, { ok: true, data: { refundPaise: 0 } }, offline);
   assert.ok('slot' in f && f.slot.status === 'released' && slotStatus(f.slot) === 'Cancelled' && f.note === 'Your booking is cancelled.');
   assert.deepEqual(afterCancel(slot, offline, read(gone)), { slot: gone, note: 'This booking is cancelled. Account › Refunds shows the refund.' });
+  const noShow = { ...gone, status: 'released' as const, noShow: true, refundPaise: 0 };
+  assert.deepEqual(afterCancel(slot, offline, read(noShow)), { slot: noShow, note: 'Released, you didn’t check in.' });
   assert.deepEqual(afterCancel(slot, offline, read(slot)), { say: 'Can’t reach Orbit.' });
   assert.deepEqual(afterCancel(slot, offline, offline), { say: 'Can’t reach Orbit.' });
   // A read from before the cancel never brings the QR back.

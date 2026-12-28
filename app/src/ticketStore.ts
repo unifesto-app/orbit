@@ -108,6 +108,8 @@ export function ticketStore<T extends { id: string }, L>(o: {
       if (t) {
         changed.set(t.id, t);
         keep(t);
+        // Over: out of the list now too, in case the read after this fails.
+        if (o.over?.(t) && state.data && state.owner === o.who()) state = { ...state, data: o.asList(o.toCome(state.data).filter((x) => x.id !== t.id)) };
       }
       o.emit();
       void load();

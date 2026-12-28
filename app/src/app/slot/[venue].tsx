@@ -25,7 +25,7 @@ import { Chip, Stepper, Steps } from '../../pickers';
 import { openCheckout, razorpay } from '../../checkout';
 import { answerPush } from '../../push';
 import { FaceWash, Failed, NotFound, Sheet, SheetSays, Waiting } from '../../rows';
-import { api, needsAccount, real, slotsChanged, usePayWith, useSession } from '../../session';
+import { api, keepSlot, needsAccount, real, slotsChanged, usePayWith, useSession } from '../../session';
 import { confirmed, holdLapsed, holdMsLeft, holdSheet, NO_HOLD, PAYS, payForHold, payWord, slotDays, slotMessage, slotsApi, startsFor } from '../../slots';
 import { useLoad } from '../../load';
 import { around, color, figures, font, radius, space } from '../../theme';
@@ -83,11 +83,24 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
     slotsChanged();
     step({ t: 'booked', hold });
   }, []);
+  // The ticket is read first and kept, so it opens at once. If it can't be read (no signal, or an API from before it),
+  // the sheet stays and shows the code: the desk needs it.
   const onTop = useIsFocused();
   const ticket = booked?.id;
+  const [codeHere, setCodeHere] = useState(false);
   useEffect(() => {
-    if (ticket && onTop) router.replace(`/slot-ticket/${ticket}`);
-  }, [ticket, onTop]);
+    if (!ticket || !onTop || codeHere) return;
+    let on = true;
+    void slotsApi(api).one(ticket).then((r) => {
+      if (!on) return;
+      if (!r.ok) return setCodeHere(true);
+      keepSlot(r.data);
+      router.replace(`/slot-ticket/${ticket}`);
+    });
+    return () => {
+      on = false;
+    };
+  }, [ticket, onTop, codeHere]);
   // While held, the countdown ticks every second, and stops itself once it's run out.
   const ticking = held && !booked && !paying ? st.heldAt : null;
   useEffect(() => {
@@ -167,7 +180,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
         if (mounted.current) step({ t: 'done' });
       }
     });
-  const waiting = busy || !!paying || !!booked; // booked: on its way to the ticket
+  const waiting = busy || !!paying || (!!booked && !codeHere); // booked: on its way to the ticket
   // A new pick lets go of a live hold, so the time is free for others at once. Ignored while a call is out.
   const pick = (fn: () => void) => {
     if (flying.current || waiting) return;
@@ -334,7 +347,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
           <>
             {paying || booked ? (
               <FactCard flush>
-                <Fact label={booked ? 'Booked' : 'Confirming your payment'} value={shown ?? ''} note={cost !== null ? <Text style={styles.num}>{formatPrice(cost)}</Text> : undefined} />
+                <Fact label={booked ? 'Booked' : 'Confirming your payment'} value={shown ?? ''} note={codeHere && booked?.code ? <>Code <Text style={styles.num}>{booked.code}</Text></> : cost !== null ? <Text style={styles.num}>{formatPrice(cost)}</Text> : undefined} />
               </FactCard>
             ) : (
               <>
@@ -346,6 +359,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
             )}
           </>
         )}
+        {codeHere && <SheetSays text="Show this code at the desk when you get there." />}
         {said && <SheetSays text={said} />}
       </ScrollView>
       <BookBar
@@ -355,6 +369,8 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
         action={
           waiting
             ? 'One moment'
+            : booked
+              ? 'Done'
             : !held
               ? chosen && !holdable
                 ? 'Paying soon'
@@ -368,6 +384,8 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
         onAction={
           waiting
             ? undefined
+            : booked
+              ? () => router.back()
             : !held
               ? holdable
                 ? hold
