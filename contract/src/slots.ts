@@ -178,10 +178,10 @@ export const VenueWeek = z.object({
 });
 export type VenueWeek = z.infer<typeof VenueWeek>;
 // GET /venues/:hostId/busy, Admin only: the 28 openings before today's, by when people played (bookings and walk-ins), not
-// when they booked. `hours`: Monday first, then the India clock hour (0-23), stations in use added up; past midnight stays
-// on the weekday the venue opened. `claims`: how many were counted, so the app can say it's too few to read.
+// when they booked. `minutes`: Monday first, then the India clock hour (0-23), the minutes played on every station added up
+// over the 4 weeks (so / 240 is how many were in use on average); past midnight stays on the weekday the venue opened. `claims`: how many were counted, so the app can say it's too few to read.
 export const VenueBusy = z.object({
-  hours: z.array(z.array(z.number().int().nonnegative()).length(24)).length(7),
+  minutes: z.array(z.array(z.number().int().nonnegative()).length(24)).length(7),
   claims: z.number().int().nonnegative(),
 });
 export type VenueBusy = z.infer<typeof VenueBusy>;

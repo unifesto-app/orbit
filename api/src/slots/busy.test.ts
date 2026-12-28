@@ -15,54 +15,58 @@ const mon = Date.parse("2026-11-23T00:00:00+05:30"); // today, a Monday
 const now = mon + 18 * HOUR;
 const claim = (start: number, hrs: number, count = 1) => ({ start, end: start + hrs * HOUR, count });
 /** The cells that aren't 0, as "row:hour": n. */
-const cells = (b: VenueBusy) => Object.fromEntries(b.hours.flatMap((r, i) => r.flatMap((n, h) => (n ? [[`${i}:${h}`, n]] : []))));
+const cells = (b: VenueBusy) => Object.fromEntries(b.minutes.flatMap((r, i) => r.flatMap((n, h) => (n ? [[`${i}:${h}`, n]] : []))));
 const busy = (claims: ReturnType<typeof claim>[], week = cafe, at = now) => {
   const b = busyOf(claims, week, at);
   return [cells(b), b.claims];
 };
 
 test("an empty grid is 7 rows of 24", () => {
-  assert.deepEqual(VenueBusy.parse(busyOf([], cafe, now)), { hours: Array(7).fill(Array(24).fill(0)), claims: 0 });
+  assert.deepEqual(VenueBusy.parse(busyOf([], cafe, now)), { minutes: Array(7).fill(Array(24).fill(0)), claims: 0 });
 });
 
 test("rows are Monday first", () => {
-  for (let i = 0; i < 7; i++) assert.deepEqual(busy([claim(mon - (7 - i) * DAY + 15 * HOUR, 1)]), [{ [`${i}:15`]: 1 }, 1]);
+  for (let i = 0; i < 7; i++) assert.deepEqual(busy([claim(mon - (7 - i) * DAY + 15 * HOUR, 1)]), [{ [`${i}:15`]: 60 }, 1]);
 });
 
-test("every clock hour touched, times the count; claims add up", () => {
+test("the minutes played in each clock hour, times the count; claims add up", () => {
   const sun = mon - DAY;
   const a = claim(sun + 18.5 * HOUR, 2, 2);
-  assert.deepEqual(busy([a]), [{ "6:18": 2, "6:19": 2, "6:20": 2 }, 1]);
-  assert.deepEqual(busy([a, claim(sun + 20 * HOUR, 1, 3)]), [{ "6:18": 2, "6:19": 2, "6:20": 5 }, 2]);
+  assert.deepEqual(busy([a]), [{ "6:18": 60, "6:19": 120, "6:20": 60 }, 1]);
+  assert.deepEqual(busy([a, claim(sun + 20 * HOUR, 1, 3)]), [{ "6:18": 60, "6:19": 120, "6:20": 240 }, 2]);
   // A walk-in freed 10 minutes in.
-  assert.deepEqual(busy([{ start: sun + 18 * HOUR, end: sun + 18 * HOUR + 10 * MIN, count: 1 }]), [{ "6:18": 1 }, 1]);
+  assert.deepEqual(busy([{ start: sun + 18 * HOUR, end: sun + 18 * HOUR + 10 * MIN, count: 1 }]), [{ "6:18": 10 }, 1]);
+  // One PC, played back to back from half past: never more than the hour has.
+  assert.deepEqual(busy([claim(sun + 18.5 * HOUR, 1), claim(sun + 19.5 * HOUR, 1)]), [{ "6:18": 30, "6:19": 60, "6:20": 30 }, 2]);
+  // A walk-in tapped by mistake and undone within the minute.
+  assert.deepEqual(busy([{ start: sun + 18 * HOUR, end: sun + 18 * HOUR + 5000, count: 1 }]), [{}, 0]);
 });
 
 test("past midnight stays on the opening's own weekday", () => {
   const sat = mon - 2 * DAY;
-  assert.deepEqual(busy([claim(sat + 23.5 * HOUR, 2)]), [{ "5:23": 1, "5:0": 1, "5:1": 1 }, 1]);
-  assert.deepEqual(busy([claim(sat + 25 * HOUR, 1)]), [{ "5:1": 1 }, 1]);
+  assert.deepEqual(busy([claim(sat + 23.5 * HOUR, 2)]), [{ "5:23": 30, "5:0": 60, "5:1": 30 }, 1]);
+  assert.deepEqual(busy([claim(sat + 25 * HOUR, 1)]), [{ "5:1": 60 }, 1]);
   // The same time at a place that shuts at midnight is Sunday's own.
-  assert.deepEqual(busy([claim(sat + 25 * HOUR, 1)], every([0, 24])), [{ "6:1": 1 }, 1]);
+  assert.deepEqual(busy([claim(sat + 25 * HOUR, 1)], every([0, 24])), [{ "6:1": 60 }, 1]);
 });
 
 test("28 openings, today's left out", () => {
   const first = mon - 28 * DAY;
-  assert.deepEqual(busy([claim(first + 11 * HOUR, 1)]), [{ "0:11": 1 }, 1]);
+  assert.deepEqual(busy([claim(first + 11 * HOUR, 1)]), [{ "0:11": 60 }, 1]);
   assert.deepEqual(busy([claim(first + HOUR, 1)]), [{}, 0]); // 1 AM: the opening before the first
   assert.deepEqual(busy([claim(mon + 11 * HOUR, 1), claim(mon + DAY + HOUR, 1)]), [{}, 0]); // today, and its late hours
-  assert.deepEqual(busy([claim(mon + HOUR, 1)]), [{ "6:1": 1 }, 1]); // this morning's 1 AM: last night's
+  assert.deepEqual(busy([claim(mon + HOUR, 1)]), [{ "6:1": 60 }, 1]); // this morning's 1 AM: last night's
   // At 1 AM on Monday it's still Sunday's opening, so Sunday is out and the window starts a day earlier.
   const night = mon + HOUR;
   assert.deepEqual(busy([claim(mon - DAY + 15 * HOUR, 1)], cafe, night), [{}, 0]);
-  assert.deepEqual(busy([claim(first - DAY + 15 * HOUR, 1)], cafe, night), [{ "6:15": 1 }, 1]);
+  assert.deepEqual(busy([claim(first - DAY + 15 * HOUR, 1)], cafe, night), [{ "6:15": 60 }, 1]);
 });
 
 test("a closed day: the late night before it is that night's, and play from before it was closed is on its own row", () => {
   const week = cafe.map((h, i) => (i === 0 ? null : h)) as Week; // Sundays off
   const sun = mon - DAY;
-  assert.deepEqual(busy([claim(sun + HOUR, 1)], week), [{ "5:1": 1 }, 1]);
-  assert.deepEqual(busy([claim(sun + 15 * HOUR, 1)], week), [{ "6:15": 1 }, 1]);
+  assert.deepEqual(busy([claim(sun + HOUR, 1)], week), [{ "5:1": 60 }, 1]);
+  assert.deepEqual(busy([claim(sun + 15 * HOUR, 1)], week), [{ "6:15": 60 }, 1]);
   assert.deepEqual(busy([claim(mon + HOUR, 1)], week), [{}, 0]); // no Sunday opening to be in, so it's today's
 });
 
@@ -128,9 +132,9 @@ test("GET /venues/:hostId/busy: the Admin's alone, and only what was sold there"
     assert.equal(r.status, 200, JSON.stringify(r.body));
     VenueBusy.strict().parse(r.body); // the grid and the count, nothing else
     assert.equal(r.body.claims, 6);
-    assert.deepEqual(cells(r.body), { [`${row}:11`]: 2, [`${row}:12`]: 1, [`${row}:13`]: 1, [`${row}:14`]: 1, [`${row}:15`]: 1, [`${(row + 6) % 7}:1`]: 1 });
+    assert.deepEqual(cells(r.body), { [`${row}:11`]: 120, [`${row}:12`]: 60, [`${row}:13`]: 60, [`${row}:14`]: 60, [`${row}:15`]: 60, [`${(row + 6) % 7}:1`]: 60 });
     const other = (await get(B)).body;
-    assert.deepEqual([cells(other), other.claims], [{ [`${row}:21`]: 1 }, 1]);
+    assert.deepEqual([cells(other), other.claims], [{ [`${row}:21`]: 60 }, 1]);
 
     for (const x of [await get(A, desk), await get(A, stranger), await get(C), await get(randomUUID()), await get("nope")])
       assert.deepEqual([x.status, x.body.error], [404, "notFound"]);
