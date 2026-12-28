@@ -67,6 +67,10 @@
   background: var(--bg);
   color: var(--fg);
   object-fit: cover;
+  /* lit from the upper right (light.module.css), as the posters are (cards.module.css) */
+  --lit: color-mix(in srgb, rgb(var(--orbit-stone-rgb)) 30%, var(--edge));
+  border-color: var(--lit) var(--lit) var(--edge) var(--edge); /* a border, as an inset shadow hides under a logo */
+  box-shadow: -4px 18px 24px -6px color-mix(in srgb, var(--orbit-shadow) 70%, transparent);
 }
 
 .ini {
