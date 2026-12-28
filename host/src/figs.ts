@@ -1,5 +1,5 @@
-// The numbers in a short line made of numbers and fixed words, for Station's `figs()` (station/ui.tsx) and Launch's
-// `nums()` (launch/ui.tsx) to set in figures. Pure, so figs.test.ts runs it on Node. Never give it a name or other text
+// The numbers in a short line made of numbers and fixed words, for `figs()` (station/ui.tsx) to set in
+// figures. Pure, so figs.test.ts runs it on Node. Never give it a name or other text
 // people typed: a station called "Court 2" would have its 2 set in figures.
 
 /**

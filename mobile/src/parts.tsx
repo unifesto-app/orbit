@@ -6,7 +6,7 @@ import { Children, Fragment, type ReactNode, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, type TextInputProps, type TextProps, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { useAmounts } from './amounts';
+import { paiseOf, useAmounts } from './amounts';
 import { changeOf, figureParts } from './format';
 import { DARK_TINT, Glass } from './glass';
 import { cellsAfter } from './signinSteps';
@@ -118,20 +118,18 @@ export function Figures({ children, show = false }: { children: string; show?: b
   );
 }
 
-const PAISE = /^(.*₹[\d,]+)(\.\d+)$/;
-
 /** A ₹ amount, or a line with some, as the app's own formatter wrote it: a Text with its numbers in figures, hidden with
  * Hide amounts unless told `show`. Hidden, a screen reader hears "hidden amount", not the mask's dots. `big`: a head's
  * figure, its paise at half its size in grey (pattern 33). `words` go before it for a screen reader ("Ready to ask: "). */
 export function Amount({ children, big = false, show = false, words, style, accessibilityLabel, ...rest }: Omit<TextProps, 'children'> & { children: string; big?: boolean; show?: boolean; words?: string }) {
   const { hidden, said, voice } = useAmounts();
   const label = accessibilityLabel ?? (words && words + children);
-  const at = big && (show || !hidden) ? PAISE.exec(children) : null;
+  const at = big && (show || !hidden) ? paiseOf(children) : null;
   const { fontSize = 0, letterSpacing = 0 } = StyleSheet.flatten(style) ?? {};
   return (
     <Text {...rest} style={style} accessibilityLabel={show ? label : label ? said(label) : voice(children)}>
-      <Figures show={show}>{at ? at[1]! : children}</Figures>
-      {at && <Text style={[styles.paise, { fontSize: fontSize / 2, letterSpacing: letterSpacing / 2 }]}>{at[2]}</Text>}
+      <Figures show={show}>{at ? at[0] : children}</Figures>
+      {at && <Text style={[styles.paise, { fontSize: fontSize / 2, letterSpacing: letterSpacing / 2 }]}>{at[1]}</Text>}
     </Text>
   );
 }

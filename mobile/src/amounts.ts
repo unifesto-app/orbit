@@ -4,9 +4,16 @@
 // always show says `show`. The words are pure, so amounts.test.ts runs them on Node.
 import { useSyncExternalStore } from 'react';
 
-// An amount whole: its digits with their commas and point, a short form's k, L or Cr (they'd give its size away), and the
-// far end of a typed "₹500-800". A sign before it stays; a comma or full stop after it is the line's.
-const AMOUNT = /₹\s*[\d.,]*\d(?:\s?(?:k|l|cr|lakhs?|lacs?|crores?)\b)?(?:[-–][\d.,]*\d(?:(?:k|l|cr)\b)?)?/gi;
+// An amount whole: its digits with their commas and point, and a short form's k, L or Cr (they'd give its size away). A
+// sign before it stays; a comma or full stop after it is the line's.
+// ponytail: in text people type, a range's far end ("₹500-800") and an amount with no ₹ stay; a guess at them ate times and dates.
+const AMOUNT = /₹\s*[\d.,]*\d(?:(?:k|l|cr)\b|\s(?:lakhs?|lacs?|crores?)\b)?/gi;
+
+/** A head figure's rupees and its paise ("₹1,234", ".50"), or null with none to set small (parts.tsx Amount). */
+export const paiseOf = (amount: string): [string, string] | null => {
+  const m = /^(.*₹[\d,]+)(\.\d+)$/.exec(amount);
+  return m && [m[1]!, m[2]!];
+};
 
 /** A line with every ₹ amount masked, the same whatever its size. Dates, counts and % stay. */
 export const maskAmounts = (line: string) => line.replace(AMOUNT, '₹••,•••');
