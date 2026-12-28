@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { PAGES } from "@orbit/contract";
 import { FOOTER_LINKS, pageOf } from "./app/site.ts";
 import config from "../next.config.ts";
@@ -14,6 +16,16 @@ test("the keep list lets the site's pages through and sends the rest to /", asyn
   for (const path of ["/explore", "/for-hosts", "/privacy", "/event/x", "/event/x/book", "/h/x", "/p/0f8fad5b-d9cb-469f-a165-70867728950e", "/t/Ab3_-x", "/claim/Ab3_-x", "/app", "/careers/x", "/.well-known/ard.json", "/share/event/x/abc.jpg"])
     assert.equal(sent(path), false, `${path} should be kept`);
   for (const path of ["/p", "/t", "/tickets", "/pricing", "/people/x", "/xp/y", "/coming-soon", "/waitlist", "/home-next", "/application", "/hx", "/explore-nextx", "/share"]) assert.equal(sent(path), true, `${path} should go to /`);
+});
+
+// Next redirects before it looks in public/, so a file there that's off the list opens Home (the demo posters did, 29 Dec 2026).
+test("every file in public/ is served, not sent to /", async () => {
+  const rule = ((await config.redirects!()) as { source: string; destination: string }[]).find((r) => r.destination === "/")!;
+  const sent = new RegExp(`^${rule.source.slice("/:path(".length, -1)}$`);
+  const files = readdirSync(new URL("../public", import.meta.url), { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.startsWith("."));
+  assert.ok(files.length > 16);
+  const root = fileURLToPath(new URL("../public/", import.meta.url));
+  for (const f of files) assert.ok(!sent.test(relative(root, join(f.parentPath, f.name))), f.name);
 });
 
 // Where the new Explore was built: Next passes the query through, so an old /explore-next?… link keeps its view.
