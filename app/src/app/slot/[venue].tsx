@@ -273,7 +273,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
   const from = Math.min(...stations.map((x) => Math.min(x.pricePaise, x.offPeak?.pricePaise ?? Infinity)));
 
   return (
-    <Sheet title={!held ? 'Book a slot' : lapsed ? 'Hold ended' : 'Held for you'} note={name} full>
+    <Sheet title={booked ? 'Booked' : !held ? 'Book a slot' : lapsed ? 'Hold ended' : 'Held for you'} note={name} full>
       <ScrollView ref={scroll} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.list, { paddingBottom: bar }]}>
         <Steps steps={steps} at={held ? 'pay' : 'pick'} onPick={(k) => k === 'pick' && pick(() => undefined)} />
         {!held ? (
@@ -360,7 +360,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
           </>
         )}
         {codeHere && <SheetSays text="Show this code at the desk when you get there." />}
-        {said && <SheetSays text={said} />}
+        {said && !booked && <SheetSays text={said} />}
       </ScrollView>
       <BookBar
         price={cost !== null ? formatPrice(cost) : perHour(from)}
