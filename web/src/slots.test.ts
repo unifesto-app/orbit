@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PlaceCard, PublicSlots, StationRow } from "@orbit/contract";
-import { fromPrice, indiaDate, nextDay, nextFree, rotate, venueRow } from "./app/(home)/slots.ts";
+import { fromPrice, indiaDate, nextDay, nextFree, rotate, startsFor, venueRow } from "./app/(home)/slots.ts";
 
 // Play by the hour on the new Home (plan F48 W5): which venues, which starts, what price.
 
@@ -64,6 +64,19 @@ test("nextDay: month and year end", () => {
 test("nextFree: a full half hour inside the hour blocks that start", () => {
   const s = slots(station(30, [["13:00", 1], ["13:30", 0], ["14:00", 1], ["14:30", 1], ["15:00", 1]]));
   assert.deepEqual(nextFree(s, noonIST), [at("14:00"), at("14:30")]);
+});
+
+test("startsFor: every step the booking covers must be listed, the fewest free across them", () => {
+  const gaming = station(30, [["20:00", 3], ["20:30", 1], ["21:00", 4], ["21:30", 2]]);
+  assert.deepEqual(startsFor(gaming, 1), [
+    { at: Date.parse(at("20:00")), free: 1 },
+    { at: Date.parse(at("20:30")), free: 1 },
+    { at: Date.parse(at("21:00")), free: 2 },
+  ]);
+  assert.deepEqual(startsFor(gaming, 2), [{ at: Date.parse(at("20:00")), free: 1 }]);
+  const pitch = station(60, [["20:00", 0], ["21:00", 1]]);
+  assert.deepEqual(startsFor(pitch, 1).map((x) => x.free), [0, 1]); // a full start is still listed
+  assert.deepEqual(startsFor(pitch, 3), []);
 });
 
 test("indiaDate: India's midnight, not UTC's", () => {

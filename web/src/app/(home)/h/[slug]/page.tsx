@@ -5,7 +5,6 @@ import { Suspense } from "react";
 import { hostShare } from "../../../share/rules";
 import { Art } from "../../../cards";
 import { day } from "../../../format";
-import { Verified } from "../../../icons";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import { from21 } from "../../age";
 import { ByAge } from "../../age-tag";
@@ -19,12 +18,14 @@ import { Follow, FollowNote, Follows, FollowWho } from "./follow";
 import { host } from "./host";
 import s from "./host.module.css";
 import { cardDay, siteLabel } from "./parts";
+import { Name, Venue } from "./venue.tsx";
 
 // A host's page (plan F52 W34; the Host boards, Take 1, 16 Dec 2026): Home's band with the logo, name and kind, then the
 // banner beside the followers, what's coming up, Follow, Share and the website, then Home's cards for what's coming up,
 // Hear them first (APP24, an act's), About and past events. On a phone Share sits by the kind and Follow is a bar along the bottom. A new host is the same
 // page with what it hasn't got left out. Every count and time is .num, never Resolution (numbers.test.ts). A college
-// lists its clubs first, as glass pills; a club says which college it's part of under the kind line (W35).
+// lists its clubs first, as glass pills; a club says which college it's part of under the kind line (W35). A venue has a
+// page of its own (venue.tsx, WEB51).
 
 export async function generateMetadata({ params }: PageProps<"/h/[slug]">): Promise<Metadata> {
   const slug = (await params).slug;
@@ -60,12 +61,18 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
   // Couldn't read it (W37, HostDown): the message is the page's h1, and Try again opens the same address.
   if (!r) return <Down title="This page can’t load right now" lead="Try again in a minute." href={`/h/${slug}`} label="Try again" />;
   const { h, upcoming, past } = r;
+  if (h.kind === "venue")
+    return (
+      <>
+        <JsonLd h={h} />
+        <Venue h={h} upcoming={upcoming} />
+      </>
+    );
   const about = h.about?.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean) ?? [];
   const kind = HOST_KINDS[h.kind];
   const site = siteLabel(h.website);
   const clip = readClip(h.clip); // an act's; the API sends no other kind's
   const now = clock();
-  const cut = h.name.lastIndexOf(" ") + 1;
   const share = (className: string) => <Share title={h.name} path={`/h/${h.slug}`} className={`button ${s.round} ${className}`} noteClassName={s.line} />;
   return (
     <Follows hostId={h.id}>
@@ -80,20 +87,7 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
             <Mono name={h.name} className={s.logo} />
           )
         }
-        title={
-          // The badge stays on the line with the name's last word, never alone under it.
-          h.verified ? (
-            <>
-              {h.name.slice(0, cut)}
-              <span className={s.keep}>
-                {h.name.slice(cut)}
-                <Verified size={36} />
-              </span>
-            </>
-          ) : (
-            h.name
-          )
-        }
+        title={<Name h={h} />}
       >
         <div className={s.kind}>
           <p>

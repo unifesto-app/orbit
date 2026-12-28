@@ -1,4 +1,4 @@
-import { type EventCard, HostSlug, type PublicHost } from "@orbit/contract";
+import { type EventCard, HostSlug, type PublicHost, type PublicSlots } from "@orbit/contract";
 import { notFound, permanentRedirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
@@ -21,6 +21,14 @@ const get = async (path: string) => {
 export async function readHost(slug: string): Promise<PublicHost | "missing" | null> {
   if (!HostSlug.safeParse(slug).success) return "missing";
   const res = await get(`/public/hosts/${slug}`);
+  if (res?.status === 404) return "missing";
+  return res?.ok ? await res.json().catch(() => null) : null;
+}
+
+/** A venue's free slots on one India day (none given: the opening now, or today's); "missing" when it isn't taking
+ * bookings, null when the API can't be read. */
+export async function readSlots(hostId: string, day?: string): Promise<PublicSlots | "missing" | null> {
+  const res = await get(`/public/venues/${hostId}/slots${day ? `?day=${day}` : ""}`);
   if (res?.status === 404) return "missing";
   return res?.ok ? await res.json().catch(() => null) : null;
 }

@@ -3,7 +3,7 @@ import { cacheLife } from "next/cache";
 import { API_URL } from "../api";
 import { byDay } from "./byday";
 import { floorEvents } from "./floor-rows";
-import { rotate, venueRow } from "./slots";
+import { placeCard, rotate, venueRow } from "./slots";
 
 // Home's reads. Home is the busiest page and the API serves the apps too, so they're kept in this server for a minute
 // and refreshed behind the scenes, not made on every view; kept this long, the lists are part of the page Next
@@ -39,14 +39,14 @@ export async function homeData() {
   };
 }
 
-/** A Home read and its shaping; a failure is logged and rejects, for allSettled. */
+/** A read and its shaping; a failure is logged and rejects, for allSettled. */
 async function read<B, T>(path: string, shape: (body: B) => T): Promise<T> {
   try {
     const res = await fetch(`${API_URL}${path}`, { signal: AbortSignal.timeout(3000) });
     if (!res.ok) throw new Error(`status ${res.status}`);
     return shape((await res.json()) as B);
   } catch (reason) {
-    console.error(`Home: ${path} failed`, reason);
+    console.error(`Read ${path} failed`, reason);
     throw reason;
   }
 }
@@ -68,4 +68,14 @@ async function playRead(now: number) {
     .filter((v) => v !== null)
     .sort((a, b) => Date.parse(a.starts[0]!) - Date.parse(b.starts[0]!))
     .slice(0, 3);
+}
+
+/** The venue page's More places to play (WEB51): the 3 nearest others, each with its price; one that fails to read drops
+ * out. Kept a minute, as Home's reads. */
+export async function nearby(id: string, lat: number, lng: number) {
+  "use cache";
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
+  const places = await read(`/public/places?lat=${lat}&lng=${lng}`, (r: { places: PlaceCard[] }) => r.places.filter((p) => p.id !== id).slice(0, 3));
+  const cards = await Promise.all(places.map((p) => read(`/public/venues/${p.id}/slots`, (r: PublicSlots) => placeCard(p, r.stations)).catch(() => null)));
+  return cards.filter((c) => c !== null);
 }
