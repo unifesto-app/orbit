@@ -36,6 +36,10 @@ export const users = pgTable("users", {
   platformOwner: boolean("platform_owner").notNull().default(false),
   // The kinds of event they like (category slugs, GET/PUT /me/interests): null until picked or skipped, [] once skipped.
   interests: jsonb("interests").$type<string[]>(),
+  // For you this week (picks/, APP20): off is Don't personalise. `picksSince`: Reset my picks, or personalising turned back
+  // on; what they did before it doesn't count.
+  personalise: boolean("personalise").notNull().default(true),
+  picksSince: at("picks_since"),
   // Barred from every inRoom by staff (rooms.ts): can't join or be seen in any room until staff unbar them.
   inRoomBarredAt: at("in_room_barred_at"),
   inRoomBarredBy: uuid("in_room_barred_by").references((): AnyPgColumn => users.id),
@@ -158,6 +162,51 @@ export const eventLoves = pgTable(
     tags: text("tags").array().$type<LoveTag[]>().notNull().default(sql`'{}'::text[]`), // what was good (contract LOVE_TAGS)
   },
   (t) => [primaryKey({ columns: [t.userId, t.eventId] }), index().on(t.eventId)],
+);
+
+// For you this week (picks/, APP20). What a person keeps out of it: Not for me (the event's whole series; the row goes 90
+// days after the event) and Hide this host. Private: no host or staff route reads these.
+export const notForMe = pgTable(
+  "not_for_me",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.eventId] }), index().on(t.eventId)],
+);
+export const hiddenHosts = pgTable(
+  "hidden_hosts",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    hostId: uuid("host_id").notNull().references(() => hosts.id),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.hostId] }), index().on(t.hostId)],
+);
+
+// What was shown and opened, a row per person, event and India day, kept 90 days. `why`: the reason's kind, not its words.
+export const pickLog = pgTable(
+  "pick_log",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+    day: date("day", { mode: "string" }).notNull(),
+    position: integer("position").notNull(), // from 1
+    why: text("why"),
+    fresh: boolean("fresh").notNull(),
+    shownAt: at("shown_at").notNull(),
+    openedAt: at("opened_at"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.eventId, t.day] }), index().on(t.eventId), index().on(t.shownAt)],
+);
+
+// Of the people who booked `from`, how many also booked `to` at another host, and their share. Keys are "h:<host id>" or
+// "c:<category>"; rebuilt nightly, only pairs with 20 people or more, and nobody named.
+export const coBookings = pgTable(
+  "co_bookings",
+  { from: text("from_key").notNull(), to: text("to_key").notNull(), people: integer("people").notNull(), share: doublePrecision("share").notNull() },
+  (t) => [primaryKey({ columns: [t.from, t.to] })],
 );
 
 // The id is the app's own (`l_…`), so it can draw a new list before the API answers.

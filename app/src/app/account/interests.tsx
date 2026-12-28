@@ -1,21 +1,25 @@
 // Account › Interests (owner, 19 Nov 2026: "add interest cards for events", all four): the kinds of event you like, as
 // tiles, each with how many are on in the next 7 days, number first (APP40; board A8Interests, approved 24 Dec 2026). A
-// tap picks or unpicks at once; Home's near-you list then puts those kinds first (src/home/layout.ts). Kept by the API
+// tap picks or unpicks at once; Home's near-you list then puts those kinds first (src/home/layout.ts), or the API counts
+// them in For you this week, whose own settings are under the tiles while it's on (APP20). Kept by the API
 // (src/session.ts); the kinds offered are staff's (Galaxy App content, orbit-pm X13). The numbers are near you, as Home's
 // list is (GET /public/kinds); offline, or on an API before them, the tiles have none, never a 0.
 import { categories, type CategorySlug } from '@orbit/contract';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useRef, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
-import { SignInNote } from '../../account/kit';
+import { Pill, Row, Rows, SignInNote, Toggle } from '../../account/kit';
 import { AccountPage } from '../../account/page';
 import { columnWidth, tilesAcross } from '../../account/rules';
 import { columnOf } from '../../columns';
 import { useOffered } from '../../content';
 import { eventsApi, whereOf } from '../../events';
 import { useLoad } from '../../load';
+import { showNote } from '../../note';
+import { picksApi } from '../../picks';
 import { usePlace } from '../../place';
 import { Failed, Section, Waiting } from '../../rows';
-import { api, reloadInterests, setInterest, useInterestsStatus, useSession } from '../../session';
+import { api, reloadInterests, resetPicks, setInterest, setPersonalise, showHostAgain, useInterestsStatus, useSession, useSignIn } from '../../session';
 import { color, figures, font, space } from '../../theme';
 
 export default function Interests() {
@@ -47,6 +51,7 @@ export default function Interests() {
               <Tile key={c.slug} label={c.label} n={counts && (counts[c.slug] ?? 0)} on={picked.includes(c.slug)} width={tile} onPress={() => pick(c.slug, picked)} />
             ))}
           </View>
+          <ForYou />
         </>
       ) : status === 'failed' ? (
         <Failed message="Can’t load your interests. Check your connection and try again." retry={() => void reloadInterests()} />
@@ -54,6 +59,52 @@ export default function Interests() {
         <Waiting />
       )}
     </AccountPage>
+  );
+}
+
+// For you this week's settings: the switch, starting over, and the hosts hidden from it. Not there at all until the API
+// answers, or where it's off or older (a 404).
+function ForYou() {
+  const who = useSignIn();
+  const { data } = useLoad(who ? `picks|${who}` : null, () => picksApi(api).settings());
+  const [flipped, setFlipped] = useState<boolean>(); // since the answer
+  const [shown, setShown] = useState<readonly string[]>([]); // the hosts shown again since
+  const flips = useRef(0);
+  if (!data) return null;
+  const off = flipped ?? !data.personalise;
+  const flip = (v: boolean) => {
+    const at = ++flips.current;
+    setFlipped(v);
+    void setPersonalise(!v).then((ok) => {
+      if (ok || at !== flips.current) return; // a later flip says what's wanted now
+      setFlipped(!v);
+      showNote({ text: 'Couldn’t save that. Try again.' });
+    });
+  };
+  const startOver = () =>
+    Alert.alert('Reset your picks?', 'What you did until now stops counting. Hosts you follow stay.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Reset', style: 'destructive', onPress: () => void resetPicks().then((ok) => showNote({ text: ok ? 'Your picks are reset' : 'Couldn’t reset them. Try again.' })) },
+    ]);
+  const showAgain = (id: string) => {
+    setShown((all) => [...all, id]);
+    void showHostAgain(id).then((ok) => !ok && setShown((all) => all.filter((x) => x !== id))); // it says so itself
+  };
+  const hosts = data.hosts.filter((h) => !shown.includes(h.id));
+  return (
+    <>
+      <Rows title="For you this week">
+        <Row label="Don’t personalise" right={<Toggle label="Don’t personalise" value={off} onChange={flip} />} />
+        <Row label="Reset my picks" onPress={startOver} />
+      </Rows>
+      {hosts.length > 0 && (
+        <Rows title="Hidden hosts">
+          {hosts.map((h) => (
+            <Row key={h.id} label={h.name} verified={h.verified} right={<Pill label="Show again" size="small" accessibilityLabel={`Show ${h.name} again`} onPress={() => showAgain(h.id)} />} />
+          ))}
+        </Rows>
+      )}
+    </>
   );
 }
 

@@ -28,9 +28,9 @@ import { refreshPlace, usePlace } from '../../place';
 import { hasRoom } from '../../rooms';
 import { promoteOne } from '../../labels';
 import { QrCode } from '../../qrCode';
-import { EventRow, Failed, Figures, HostRow, isPromoted, loveIt, Monogram, OfflineNote, Poster, sayWhy, StatusLine, whenAged, Waiting } from '../../rows';
+import { EventRow, Failed, Figures, HostRow, isPromoted, loveIt, type MenuAction, Monogram, OfflineNote, Poster, sayWhy, StatusLine, whenAged, Waiting } from '../../rows';
 import { bookAction, eventStatus } from '../../status';
-import { api, needsAccount, setFollowing, setInterests, skipInterests, useLoved, useShown, useTickets, useTicketsOnFocus, useViewer } from '../../session';
+import { api, hidePick, needsAccount, pickOpened, picksAsked, setFollowing, setInterests, skipInterests, useLoved, usePicks, useShown, useTickets, useTicketsOnFocus, useViewer } from '../../session';
 import { thanksOf } from '../../tickets';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
 import { around, color, figures, font, groundAt, radius, space } from '../../theme';
@@ -84,8 +84,12 @@ export default function Home() {
   // What's coming up from the API, near the place and then the rest (GET /public/discover, src/events.ts); nothing sent
   // with no place, so everything is "elsewhere" and Home says to set a location.
   const where = whereOf(v.place);
+  // For you this week, for someone signed in (src/picks.ts). It's asked for just before discover, whose answer is held, on a
+  // phone that has heard it's on, until this one is in, 1.5 seconds at most, so the list lands once, in one order, and is never swapped under a finger; later
+  // than that, it's drawn from the next visit on. (Signing in with Home already drawn is the one time it changes in view.)
+  const picks = usePicks(where);
   // keep: a new place never blanks the page. With no signal, what was last loaded for this place (src/kept.ts).
-  const page = useKept(JSON.stringify(where), () => eventsApi(api).discover(where), { keep: true, as: `discover|${whereKept(where)}` });
+  const page = useKept(JSON.stringify(where), async () => (await Promise.all([eventsApi(api).discover(where), picksAsked()]))[0], { keep: true, as: `discover|${whereKept(where)}` });
   const now = Date.now();
   // Your tickets (GET /me/tickets): an event you booked that discover doesn't list (link-only, or far away) still
   // joins Home's ticket stack; planHome keeps booked events out of every other section.
@@ -111,8 +115,9 @@ export default function Home() {
   const offline = page.offline ?? placeList.offline;
   const places = (placeList.data?.places ?? []).map(toPlace);
   const hosts = [...apiHosts.filter((h) => !places.some((p) => p.id === h.id)), ...places];
-  const ticketHosts = hostsOf([...extra, ...went]);
-  // Never missing: every event drawn here is a card from `listed`, `extra` or `went`, and each card carries its host.
+  const ranked = picks.ranked.filter((p) => shown([p.event]).length);
+  const ticketHosts = hostsOf([...extra, ...went, ...ranked.map((p) => p.event)]);
+  // Never missing: every event drawn here is a card from `listed`, `extra`, `went` or `ranked`, and each card carries its host.
   const hostOf = (id: string) => (apiHosts.find((h) => h.id === id) ?? ticketHosts.find((h) => h.id === id))!;
   // Staff's picks from Galaxy's App content (src/content.ts): the events marked Promoted, the carousel's featured
   // slides, and Orbit's own strips.
@@ -120,7 +125,10 @@ export default function Home() {
   const featured = useFeatured();
   const ads = useAds('home');
   const boosted = (e: Event) => isPromoted(e, hostOf(e.hostId), promoted, now);
-  const plan = planHome(v, events, hosts, now, boosted, featured, (e) => !shown([e]).length);
+  const plan = planHome(v, events, hosts, now, boosted, featured, (e) => !shown([e]).length, {
+    ranked: ranked.map((p) => ({ event: toEvent(p.event, true), why: p.why })),
+    hidden: picks.hidden,
+  });
   // The line each ticket says when it is ("Tonight, 8:00 PM"), and the ticket itself, for its QR and how many it admits.
   const ticketOf = (id: string) => {
     const t = v.tickets?.find((x) => x.eventId === id);
@@ -205,7 +213,23 @@ export default function Home() {
   // Orbit's bubbles keep the phone's 20 margins themselves, and stop at a line's length on a tablet.
   const says = (children: ReactNode) => <View style={styles.says}>{children}</View>;
   const strip = (i: number) => ads[i] && <OrbitAdStrip ad={ads[i]} width={Math.min(inner, STRIP)} style={styles.strip} />;
-  const list = promoteOne(plan.list.events.filter((e) => e !== plan.ad), boosted);
+  // One promoted event leads the list (Boost), still one of its own; never a ranked one, whose order nobody pays for.
+  const rows = plan.list.events.filter((e) => e !== plan.ad);
+  const list = plan.list.ranked ? rows : promoteOne(rows, boosted);
+  // Held down, a row can be hidden from this list, and only from it, while For you this week is on for this account.
+  const hold = (e: Event): MenuAction[] | undefined => {
+    if (!picks.on) return undefined;
+    const { id, name } = hostOf(e.hostId);
+    return [
+      { label: 'Not for me', icon: 'takeOut', onPress: () => hidePick('events', e.id, 'You won’t see this one here') },
+      { label: `Hide ${name}`, icon: 'close', onPress: () => hidePick('hosts', id, `${name} is hidden here`) },
+      { label: 'Cancel' },
+    ];
+  };
+  const openPick = (e: Event) => {
+    pickOpened(e.id);
+    router.push(`/event/${e.slug}`);
+  };
   const gridAcross = { phone: 2, portrait: 4, landscape: 5 }[layout];
 
   return (
@@ -265,14 +289,21 @@ export default function Home() {
               {plan.list.events.length > 0 && (
                 <View>
                   <Heading title={plan.list.title} />
-                  {/* One promoted event leads the list (Boost); it's still one of the list's own events, never an extra.
-                      The banner's event is the banner just below, so it isn't a row too. On the phone a hairline parts
-                      the rows. */}
+                  {/* The banner's event is the banner just below, so it isn't a row too. On the phone a hairline parts the
+                      rows. */}
                   <Columns width={inner} across={rowsAcross} row={phone ? 20 : space.big} ruled>
                     {list.map((e) => (
-                      <EventRow key={e.id} event={e} host={hostOf(e.hostId)} now={now} found bare />
+                      <EventRow key={e.id} event={e} host={hostOf(e.hostId)} now={now} found bare why={plan.list.why.get(e.id)} hold={hold(e)} onPress={plan.list.ranked ? () => openPick(e) : undefined} />
                     ))}
                   </Columns>
+                  {/* Everything on this week, soonest first, on Search. */}
+                  {plan.list.ranked && (
+                    <Pressable onPress={() => router.navigate({ pathname: '/search', params: { when: 'week' } })} accessibilityRole="button" accessibilityLabel="See all, next 7 days" hitSlop={8} style={styles.seeAll}>
+                      <Glass style={styles.stackToggleGlass} tint={DARK_TINT}>
+                        <Text style={styles.stackToggleText}>See all</Text>
+                      </Glass>
+                    </Pressable>
+                  )}
                 </View>
               )}
 
@@ -720,6 +751,7 @@ const styles = StyleSheet.create({
   initial: { fontFamily: font.headline, fontSize: 17, color: color.text },
 
   stackToggle: { alignSelf: 'center', marginTop: 12 },
+  seeAll: { alignSelf: 'center', marginTop: 20 }, // as Search's
   // Small (owner, 15 Nov 2026); hitSlop makes the tap target 44.
   stackToggleGlass: { minHeight: 28, paddingHorizontal: 12, borderCurve: 'continuous', borderRadius: 14, justifyContent: 'center' },
   stackToggleText: { fontFamily: font.title, fontSize: 12, color: color.text },

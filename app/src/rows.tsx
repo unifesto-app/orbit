@@ -54,6 +54,8 @@ const FACE = around(radius.sm, space.small);
 // `kicker` false drops that top line (and so the label) on a host's own page, where every row is theirs (its Take 2,
 // owner, 19 Nov 2026); a string takes its place, with no label (a person's role there and the host, on their sheet:
 // Take 3). A `past` found row drops the price and star, keeping Loved it for one you `went` to.
+// `why` is For you this week's reason for a found row, a quiet line of its own. `hold` is a menu a press and hold on it
+// opens, the same actions offered to a screen reader (Home's near-you list; APP20).
 // `bare` is Home's and Search's found row (owner, 24 Dec 2026): words only, no poster, the star with no glass, Lilac when
 // saved. No margins: the page lays the rows out, in columns on a tablet (src/columns.tsx). On a poster row (History's)
 // `bare` only takes the glass off the heart.
@@ -67,6 +69,8 @@ export function EventRow({
   bare = false,
   kicker = true,
   menu,
+  why,
+  hold,
   now,
   onPress = () => router.push(`/event/${e.slug}`),
 }: {
@@ -79,22 +83,33 @@ export function EventRow({
   bare?: boolean;
   kicker?: boolean | string;
   menu?: MenuAction[];
+  why?: string;
+  hold?: MenuAction[];
   now: number; // the clock for status and labels
   onPress?: () => void;
 }) {
   const st = eventStatus(e, now);
   const promoted = usePromoted();
+  const { anchor, show, menu: held } = useMenu(hold ?? [], { anchored: true, bare: true });
   if (found) {
     const label = kicker === true ? eventLabel({ promoted: promoted.has(e.slug) || promoted.has(e.id) }, host, st, now) : undefined;
     const kick = typeof kicker === 'string' ? kicker : [host.name, label].filter(Boolean).join(' · ');
     return (
       <View style={[styles.row, styles.foundRow, bare && styles.bareRow]}>
-        <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.grow, styles.rowLink, styles.foundLink, pressed && styles.pressed]}>
+        <Pressable
+          ref={anchor}
+          onPress={onPress}
+          onLongPress={hold && show}
+          accessibilityRole="button"
+          accessibilityActions={hold?.filter((a) => a.onPress).map((a) => ({ name: a.label, label: a.label }))}
+          onAccessibilityAction={({ nativeEvent }) => hold?.find((a) => a.label === nativeEvent.actionName)?.onPress?.()}
+          style={({ pressed }) => [styles.grow, styles.rowLink, styles.foundLink, pressed && styles.pressed]}>
           {!bare && <Poster media={e.poster} width={64} label={e.title} />}
           <View style={[styles.grow, styles.foundLines]}>
             {kicker !== false && <Text style={styles.kick} numberOfLines={1}>{kick}</Text>}
             <Text style={[styles.rowTitle, bare && styles.bareTitle]} numberOfLines={2}>{e.title}</Text>
             <Text style={styles.meta} numberOfLines={1}><Text style={styles.num}>{whenAged(e)}</Text> · {e.area}</Text>
+            {!!why && <Text style={styles.meta} numberOfLines={1}><Figures text={why} /></Text>}
             {/* A row that isn't for booking (past, or your ticket's) only ever says Cancelled (rowTag's rule). */}
             {(!past || st.kind === 'cancelled') && <StatusLine event={e} status={st} />}
           </View>
@@ -103,6 +118,7 @@ export function EventRow({
           {!past && st.kind !== 'cancelled' && <Text style={styles.sidePrice}>{formatPrice(e.pricePaise)}</Text>}
           {past ? went && <LoveButton event={e} dark /> : <SaveButton event={e} dark bare={bare} />}
         </View>
+        {hold && held}
       </View>
     );
   }
@@ -546,7 +562,7 @@ export const reportIt = (kind: 'event' | 'host', id: string, name: string) =>
 // React Native's own Modal, so no native module: expo-router's native menus open only from a long press on a link or
 // from the system header, and these pages draw their own.
 // `anchored`, on a row: a 36pt circle like the row's star, its menu opening under it, or over it near the bottom.
-export type MenuAction = { label: string; icon: IconName; onPress?: () => void };
+export type MenuAction = { label: string; icon?: IconName; onPress?: () => void };
 // `tint`: the bar's circle on the dark glass (DARK_TINT), as the event page's. `bare`, on a row: the grey dots with no glass,
 // the menu's right edge under the button's (a person in inRoom; owner, 24 Dec 2026).
 export function MenuButton({
@@ -564,16 +580,47 @@ export function MenuButton({
   disabled?: boolean; // of an anchored one, while a request is out
   tint?: string;
 }) {
+  const { anchor, show, menu } = useMenu(actions, { anchored, bare });
+  return (
+    <>
+      {anchored ? (
+        <Pressable
+          ref={anchor}
+          onPress={show}
+          disabled={disabled}
+          style={[styles.rowCircle, disabled && styles.faded]}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={{ disabled }}>
+          {bare ? (
+            <Icon name="more" size={22} color={color.secondary} />
+          ) : (
+            <Glass style={styles.rowGlass}>
+              <Icon name="more" size={20} color={color.text} />
+            </Glass>
+          )}
+        </Pressable>
+      ) : (
+        <CircleButton icon="more" label={label} onPress={show} tint={tint} />
+      )}
+      {menu}
+    </>
+  );
+}
+
+// The menu itself: `anchor` is what it opens beside when `anchored` (a row's button, or a whole row held down), `show`
+// opens it, and `menu` is drawn anywhere beside them.
+function useMenu(actions: MenuAction[], { anchored, bare }: { anchored: boolean; bare: boolean }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const { layout } = useLayout();
   const [open, setOpen] = useState(false);
   const [top, setTop] = useState(0);
   const [right, setRight] = useState(20);
-  const button = useRef<ComponentRef<typeof View>>(null);
+  const anchor = useRef<ComponentRef<typeof View>>(null);
   const show = () => {
     if (!anchored) return setOpen(true);
-    button.current?.measureInWindow((x, y, w, h) => {
+    anchor.current?.measureInWindow((x, y, w, h) => {
       const tall = actions.length * 44 + 2 * space.small;
       const below = y + h + space.small;
       setTop(below + tall > height - insets.bottom - space.big ? y - space.small - tall : below);
@@ -592,54 +639,33 @@ export function MenuButton({
     setOpen(false);
     if (Platform.OS !== 'ios') run(); // iOS runs it once the menu has gone (onDismiss)
   };
-  return (
-    <>
-      {anchored ? (
-        <Pressable
-          ref={button}
-          onPress={show}
-          disabled={disabled}
-          style={[styles.rowCircle, disabled && styles.faded]}
-          accessibilityRole="button"
-          accessibilityLabel={label}
-          accessibilityState={{ disabled }}>
-          {bare ? (
-            <Icon name="more" size={22} color={color.secondary} />
-          ) : (
-            <Glass style={styles.rowGlass}>
-              <Icon name="more" size={20} color={color.text} />
-            </Glass>
-          )}
-        </Pressable>
-      ) : (
-        <CircleButton icon="more" label={label} onPress={show} tint={tint} />
-      )}
-      {/* Under the status bar on Android too, so `top` is measured from the screen's top as on iOS. */}
-      <Modal
-        transparent
-        statusBarTranslucent
-        visible={open}
-        animationType="fade"
-        onRequestClose={() => setOpen(false)}
-        onDismiss={run}>
-        <Pressable style={styles.menuScrim} onPress={() => setOpen(false)} accessibilityLabel="Close menu" />
-        <View style={[styles.menu, anchored ? { top, right } : { top: insets.top + TOP + (layout === 'phone' ? 0 : 4), right: barSide(layout) }]} accessibilityViewIsModal>
-          <Glass style={styles.menuFill} />
-          <View style={[styles.menuFill, styles.menuShade, bare && styles.menuDark]} />
-          {actions.map((a) => (
-            <Pressable
-              key={a.label}
-              onPress={() => pick(a)}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}>
-              <Text style={styles.menuText}>{a.label}</Text>
-              <Icon name={a.icon} size={20} color={color.text} />
-            </Pressable>
-          ))}
-        </View>
-      </Modal>
-    </>
+  // Under the status bar on Android too, so `top` is measured from the screen's top as on iOS.
+  const menu = (
+    <Modal
+      transparent
+      statusBarTranslucent
+      visible={open}
+      animationType="fade"
+      onRequestClose={() => setOpen(false)}
+      onDismiss={run}>
+      <Pressable style={styles.menuScrim} onPress={() => setOpen(false)} accessibilityLabel="Close menu" />
+      <View style={[styles.menu, { maxWidth: width - 40 }, anchored ? { top, right } : { top: insets.top + TOP + (layout === 'phone' ? 0 : 4), right: barSide(layout) }]} accessibilityViewIsModal>
+        <Glass style={styles.menuFill} />
+        <View style={[styles.menuFill, styles.menuShade, bare && styles.menuDark]} />
+        {actions.map((a) => (
+          <Pressable
+            key={a.label}
+            onPress={() => pick(a)}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}>
+            <Text style={styles.menuText} numberOfLines={1}>{a.label}</Text>
+            {a.icon && <Icon name={a.icon} size={20} color={color.text} />}
+          </Pressable>
+        ))}
+      </View>
+    </Modal>
   );
+  return { anchor, show, menu };
 }
 
 // The frosted glass every modal sits on (owner, 15 Nov 2026: "modal is glass one ( same as cta )", then "Glass for
@@ -938,7 +964,7 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   menuItemPressed: { backgroundColor: stoneAt(0.08) },
-  menuText: { fontFamily: font.medium, fontSize: 15, color: color.text },
+  menuText: { flexShrink: 1, fontFamily: font.medium, fontSize: 15, color: color.text },
   // A circle, as every icon-only button (owner, 15 Nov 2026: "never use squared buttons").
   backGlass: { width: 44, height: 44, borderCurve: 'continuous', borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   closeGlass: { width: 32, height: 32, borderCurve: 'continuous', borderRadius: 16, alignItems: 'center', justifyContent: 'center' },

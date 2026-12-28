@@ -423,3 +423,61 @@ test('an event you hold a ticket to but wouldn’t be shown is on your ticket on
   }
   assert.deepEqual(ids(plan(near).all), ['a', 'b']);
 });
+
+// For you this week (APP20): five near this week, all but one of them ranked by the API.
+const week = [ev('a', 'h1', NEAR, 16, 1), ev('b', 'h2', NEAR, 17, 1), ev('c', 'h3', NEAR, 18, 1), ev('d', 'h4', NEAR, 19, 1), ev('e', 'h5', NEAR, 20, 1)];
+const NONE = { events: [] as string[], hosts: [] as string[] };
+const rank = (names: string, hidden: Partial<typeof NONE> = {}, from = week) => ({
+  ranked: [...names].map((id) => ({ event: { ...from.find((e) => e.id === id)! }, why: id === 'c' ? null : `why ${id}` })),
+  hidden: { ...NONE, ...hidden },
+});
+const me = { signedIn: true, follows: [] as string[], place, interests: ['jams'] };
+const forYou = (picks?: ReturnType<typeof rank>, viewer: Parameters<typeof planHome>[0] = me, events = week) => planHome(viewer, events, [], NOW, undefined, undefined, undefined, picks);
+
+test('for you: the API’s order, each with its why; interests don’t move it, and nothing else changes', () => {
+  const p = forYou(rank('dbca'));
+  assert.equal(p.list.title, 'For you this week');
+  assert.equal(p.list.ranked, true); // the screen promotes nothing in a ranked list
+  assert.deepEqual(ids(p.list.events), ['d', 'b', 'c', 'a']);
+  assert.deepEqual([...p.list.why], [['d', 'why d'], ['b', 'why b'], ['a', 'why a']]);
+  assert.equal(p.list.events[0], week[3]); // discover's own event, so the banner's is known by it
+  assert.deepEqual(ids(p.all), ['a', 'b', 'c', 'd', 'e']);
+});
+
+test('for you: not ranked, or nowhere near, is today’s list', () => {
+  const today = forYou();
+  assert.deepEqual(forYou(rank('')), today);
+  assert.equal(today.list.title, 'Near you this week');
+  assert.equal(today.list.ranked, false);
+  assert.equal(forYou(rank('dbca'), { ...me, place: null }).list.title, 'Coming up');
+});
+
+test('for you: tickets and the orbit aren’t repeated, and fewer than 4 left falls back', () => {
+  const viewer = { ...me, follows: ['h2'], tickets: [{ eventId: 'a', label: 'x' }] };
+  const more = [...week, ev('f', 'h6', NEAR, 21, 1)];
+  assert.deepEqual(ids(forYou(rank('fedcba', {}, more), viewer, more).list.events), ['f', 'e', 'd', 'c']);
+  const few = forYou(rank('edcba'), viewer);
+  assert.equal(few.list.ranked, false);
+  assert.deepEqual(few, forYou(undefined, viewer));
+});
+
+test('for you: a pick discover didn’t return is in the list alone, and one that’s over isn’t', () => {
+  const [, ...known] = week;
+  const p = forYou(rank('adbc'), me, known);
+  assert.deepEqual(ids(p.list.events), ['a', 'd', 'b', 'c']);
+  assert.deepEqual(ids(p.all), ['b', 'c', 'd', 'e']);
+  const past = [...week, ev('z', 'h1', NEAR, 10, 1)];
+  assert.deepEqual(ids(forYou(rank('zabcd', {}, past), me, past).list.events), ['a', 'b', 'c', 'd']);
+});
+
+test('for you: what’s hidden leaves the near-you list in both modes, and only that; Undo puts it back in its place', () => {
+  for (const names of ['dbca', '']) {
+    const p = forYou(rank(names, { events: ['b'], hosts: ['h3'] }));
+    assert.deepEqual(ids(p.list.events), names ? ['d', 'a'] : ['a', 'd', 'e']);
+    assert.deepEqual(ids(p.all), ['a', 'b', 'c', 'd', 'e']);
+    assert.deepEqual(slideIds(p.slides), slideIds(forYou().slides));
+  }
+  // Four ranked and one just hidden: still the ranked list, not swapped for another.
+  assert.equal(forYou(rank('dbca', { events: ['b'] })).list.title, 'For you this week');
+  assert.deepEqual(ids(forYou(rank('dbca')).list.events), ['d', 'b', 'c', 'a']);
+});

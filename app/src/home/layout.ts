@@ -1,7 +1,7 @@
 // What Home shows, from who is looking and what's on. Pure, so it runs on Node in layout.test.ts;
 // src/app/index.tsx only draws what this returns. Rules: the Discover flow doc and the picked
 // Home B boards on the Orbit canvas (owner, 15 Nov 2026).
-import type { Slide as Featured } from '@orbit/contract';
+import { MIN_PICKS, type Slide as Featured } from '@orbit/contract';
 
 // source: "gps" when found from the phone's position, "pick" when chosen from the city list (src/app/location.tsx).
 // `state` is a picked city's state or the geocoder's region; older saved places have none.
@@ -48,11 +48,14 @@ const MAX_ORBIT = 3;
 const MAX_HOSTS = 4; // two rows of two host cards
 const MAX_PLACES = 3;
 
+// For you this week (src/picks.ts): the API's order with each event's reason, and what you hid from the near-you list.
+export type HomePicks<E> = { ranked: readonly { event: E; why: string | null }[]; hidden: { events: readonly string[]; hosts: readonly string[] } };
 
 // `promoted` says which events are marked Promoted now (isPromoted in src/rows.tsx): one leads the carousel, the next is
 // the banner in the middle (`ad`). `featured` is staff's live carousel picks and image slides, in their order
 // (src/content.ts, useFeatured). `hidden`: an event you hold a ticket to but wouldn't be shown (21+, src/events.ts): only
-// your tickets have it.
+// your tickets have it. `picks` ranks the near-you list for someone the API knows well enough, and leaves out of it, and
+// of nothing else, what they hid.
 export function planHome<E extends PlanEvent, H extends PlanHost>(
   viewer: Viewer,
   events: readonly E[],
@@ -61,10 +64,12 @@ export function planHome<E extends PlanEvent, H extends PlanHost>(
   promoted: (e: E) => boolean = () => false,
   featured: readonly Featured[] = [],
   hidden: (e: E) => boolean = () => false,
+  picks?: HomePicks<E>,
 ) {
   // Compared as times, not strings, so mixed UTC offsets still sort right.
   // Upcoming until it ends (the API's end time, or its start with none).
-  const upcoming = events.filter((e) => (e.endsAt ? Date.parse(e.endsAt) > now : Date.parse(e.startsAt) >= now)).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  const isUpcoming = (e: PlanEvent) => (e.endsAt ? Date.parse(e.endsAt) > now : Date.parse(e.startsAt) >= now);
+  const upcoming = events.filter(isUpcoming).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   // The API says which events are near (`near`); without its word, the place's area list.
   const areaNear = (area: string) => viewer.place?.nearAreas.includes(area) ?? false;
   const isNear = (e: PlanEvent) => e.near ?? areaNear(e.area);
@@ -91,17 +96,21 @@ export function planHome<E extends PlanEvent, H extends PlanHost>(
       ? null
       : 'nothingNear';
   const shown = new Set([...tickets.map((e) => e.id), ...orbit.map((e) => e.id)]);
-  const rest = upcoming.filter((e) => !shown.has(e.id));
+  const kept = (e: E) => !picks?.hidden.events.includes(e.id) && !picks?.hidden.hosts.includes(e.hostId);
+  const rest = upcoming.filter((e) => !shown.has(e.id) && kept(e));
   const open = upcoming.filter((e) => !hidden(e));
 
   // Nothing near or no location: everything upcoming. Otherwise this week near you, and under four of
   // those, everything upcoming near you (decision 4).
-  let list: { title: 'Near you this week' | 'Coming up'; events: E[] };
-  if (notice) list = { title: 'Coming up', events: rest };
+  let list: { title: 'For you this week' | 'Near you this week' | 'Coming up'; events: E[]; ranked: boolean; why: ReadonlyMap<string, string> };
+  const plain = { ranked: false, why: new Map<string, string>() };
+  if (notice) list = { title: 'Coming up', events: rest, ...plain };
   else {
     const near = rest.filter(isNear);
     const week = near.filter((e) => Date.parse(e.startsAt) < now + 7 * DAY);
-    list = week.length >= 4 ? { title: 'Near you this week', events: week } : { title: 'Coming up', events: near };
+    // What you hid still counts here, so a tap never turns the whole list into the other.
+    const enough = upcoming.filter((e) => !shown.has(e.id) && isNear(e) && Date.parse(e.startsAt) < now + 7 * DAY).length >= 4;
+    list = enough && week.length > 0 ? { title: 'Near you this week', events: week, ...plain } : { title: 'Coming up', events: near, ...plain };
   }
   // The kinds of event you picked (Account › Interests, or Home's ask) lead the list, each part still soonest first.
   // They were a section each ("Gaming near you"; owner, 19 Nov 2026: interest cards, "all four") until the owner merged
@@ -109,6 +118,16 @@ export function planHome<E extends PlanEvent, H extends PlanHost>(
   const liked = new Set(viewer.signedIn ? (viewer.interests ?? []) : []);
   const likes = (e: E) => !!e.category && liked.has(e.category);
   list.events = [...list.events.filter(likes), ...list.events.filter((e) => !likes(e))];
+
+  // The API's order takes that list's place, your interests already counted in it: with enough left once your tickets and
+  // orbit are out. What you hide while looking at it doesn't count against that, so a tap never swaps the whole list. An
+  // event discover has too is drawn as discover's.
+  const known = new Map(events.map((e) => [e.id, e]));
+  const ranked = (notice ? [] : (picks?.ranked ?? [])).map((p) => ({ ...p, event: known.get(p.event.id) ?? p.event })).filter((p) => isUpcoming(p.event) && !shown.has(p.event.id));
+  const forYou = ranked.filter((p) => kept(p.event));
+  if (ranked.length >= MIN_PICKS && forYou.length > 0)
+    list = { title: 'For you this week', events: forYou.map((p) => p.event), ranked: true, why: new Map(forYou.flatMap((p) => (p.why ? [[p.event.id, p.why] as const] : []))) };
+  const listed = new Set(list.events.map((e) => e.id));
 
   // Places to play, booked by the hour (owner, 19 Nov 2026: "Add to Home too"): near you, or everywhere while Home shows
   // a notice, as the list. They have their own section, so they stay out of Hosts near you.
@@ -140,8 +159,7 @@ export function planHome<E extends PlanEvent, H extends PlanHost>(
     hosts: nearHosts,
     hostsFirst: !following, // "Start your orbit" leads until the viewer follows someone
     // The end of Home (owner, 15 Nov 2026): every upcoming event, everywhere. Skipped when the list above already is that.
-    // The list above is always a subset of `open`, so the same length means the same events.
-    all: notice || list.events.length === open.length ? [] : open,
+    all: notice || open.every((e) => listed.has(e.id)) ? [] : open,
     slides: pickSlides(open.filter((e) => e !== ad), hosts, followed, following, notice === null, isNear, hostNear, lead, featured),
     lead, // the carousel's paid slide: the only one marked Promoted there
     ad,

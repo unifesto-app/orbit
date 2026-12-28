@@ -6,6 +6,7 @@ import { refundPaid } from "../payments/routes.ts";
 import { endClaims, holdParent, seatBack } from "../seats.ts";
 import { type Env, fail, type Notify, signedIn } from "../http.ts";
 import { drop, type Media } from "../media.ts";
+import { dropPicks, orderKey } from "../picks/routes.ts";
 import { holdersOf, holdIfUnanswered, ownerOnlySql } from "../roles/access.ts";
 import { fresh, heldUntil, otherAddress, waysIn } from "./security.ts";
 import type { User } from "./sessions.ts";
@@ -83,7 +84,9 @@ export function deletionRoutes({ db, store, notify, secret, now = Date.now }: De
     await db.transaction(async (tx) => {
       await tx.update(users).set({ deletionRequestedAt: at(), deletionDueAt: due, updatedAt: at() }).where(eq(users.id, u.id));
       await tx.update(sessions).set({ endedAt: at() }).where(and(eq(sessions.userId, u.id), isNull(sessions.endedAt)));
+      await dropPicks(tx, u.id); // now, not on day 30 (Recommendations flow); keeping the account starts them empty
     });
+    await store.del(orderKey(u.id)).catch(() => {}); // it runs out within the hour anyway
     await notify({ to: { userId: u.id }, kind: "deletionScheduled", data: { dueAt: due.toISOString() } });
     return c.json({ dueAt: due.toISOString() });
   });
@@ -148,6 +151,7 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
         await tx.delete(eventWaitlist).where(eq(eventWaitlist.userId, u.id));
         await tx.delete(eventInterests).where(eq(eventInterests.userId, u.id)); // I'm interested, as private as saves
         await tx.delete(eventLoves).where(eq(eventLoves.userId, u.id)); // Loved it goes too; the row stays, so no cascade
+        await dropPicks(tx, u.id); // any made since they asked; a cached order runs out within the hour
         // Requests to host that never became one go, free text and all; approved ones stay, pointing at a real host.
         await tx.delete(eventRequests).where(and(eq(eventRequests.userId, u.id), ne(eventRequests.status, "approved")));
         await tx.update(eventRequests).set({ note: null }).where(eq(eventRequests.userId, u.id));

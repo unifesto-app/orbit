@@ -14,7 +14,7 @@ import { askNames } from "../seats.ts";
 // No sign-in. Nothing here selects onlineLink, placeId, the team or who created or cancelled: those are never public.
 
 type Deps = { db: Db; now?: () => number; festNames?: boolean };
-type Point = { lat: number; lng: number } | null;
+export type Point = { lat: number; lng: number } | null;
 
 const NEAR_KM = 25; // Discover D6
 const NEAR_CAP = 100;
@@ -33,7 +33,7 @@ const noNul = (s: string) => !s.includes("\u0000");
 const iso = (d: Date | null) => d?.toISOString() ?? "";
 
 // A host the public sees: public and live (as in hosts/routes.ts).
-const visible = and(eq(hosts.visibility, "public"), eq(hosts.status, "live"));
+export const visible = and(eq(hosts.visibility, "public"), eq(hosts.status, "live"));
 // An event the lists show: published, public on a visible host, and not ended. One clock: until its end time (Discover D).
 // Of a series (EVENT16), only its next such date, by (startsAt, id); each date's own link still opens it. With the
 // caller's own window on the dates (`starts`: starting in [from, to); else overlapping it), the next one in it: an
@@ -150,7 +150,7 @@ const Search = z.object({
 
 // Near (Discover D6): within 25 km of the point, plus events with no coordinates in the city, plus online-only events
 // anywhere. Null with no place to be near.
-function nearTo(p: Point, city?: string): SQL | null {
+export function nearTo(p: Point, city?: string): SQL | null {
   if (!p && !city) return null;
   const terms: SQL[] = [];
   if (p) terms.push(sql`(${events.lat} is not null and ${distance(p)} <= ${NEAR_KM})`);

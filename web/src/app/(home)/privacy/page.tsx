@@ -83,6 +83,13 @@ const SECTIONS = [
           email: a welcome, a note when a way of signing in changes or your number moves to another account, and notices
           about deleting it.
         </p>
+        <p>
+          In the app, For you this week can put events near you in an order made for you, from what you book, save, follow
+          and love, the kinds you pick, and what people who book like you go to (counted in groups of 20 or more, never
+          who). Hosts never see it. It uses your phone’s location, which we don’t store: only a one-way code of the
+          rough area, for an hour. You can turn it off or start again in Account › Interests. We keep the events and hosts you hide from it, and for 90 days a list of what it
+          showed you and what you opened.
+        </p>
       </>
     ),
   },
@@ -142,8 +149,9 @@ const SECTIONS = [
       <>
         <p>
           If you let the Orbit app use your location (only while you’re using it), it sends your position, rounded to about
-          100 metres, with each look at what’s near you. We use it to sort by distance and don’t keep it, apart from the
-          access log above. Your phone’s own map service turns it into a place name, which stays on your phone.
+          100 metres, with each look at what’s near you. We use it to sort by distance and to order For
+          you this week, and don’t keep it, apart from the access log above. Your phone’s own map service turns it into a
+          place name, which stays on your phone.
         </p>
         <p>
           This site asks for your location too. If you allow it, your browser finds the nearest city on Orbit’s list, and
@@ -381,8 +389,9 @@ const SECTIONS = [
         <p>
           Your account, and what’s only yours in it, until you delete it, as above. Bookings and payments, 8 years, as our
           books of account. The names of people you bring to a fest, 30 days after it, or until you cancel. Your inbox, what we sent you, Ask Orbit’s latest question and answer, visit counts and the access
-          log, up to 180 days. Push addresses, 270 days after we last see them. The days you use Orbit, 90 days. Sign-in
-          codes, 10 minutes. Job applications, as above.
+          log, up to 180 days. Push addresses, 270 days after we last see them. The days you use Orbit, 90 days. What For you
+          this week showed you and what you opened, 90 days; an event you hide from it, 90 days after it. Sign-in codes, 10
+          minutes. Job applications, as above.
         </p>
       </>
     ),
