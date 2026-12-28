@@ -3,7 +3,7 @@
 import { ASK_MAX, CHOICE_MAX, MAX_QUESTIONS, QUESTION_KINDS, type TeamQuestion, type TicketType } from "@orbit/contract";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { askedCount, KIND_LABELS, listedQuestions, type QuestionChange, questionBody, type QuestionDraft, questionDraft, questionRow } from "../../../../../../edit";
+import { askedCount, KIND_LABELS, listedQuestions, picksTickets, type QuestionChange, questionBody, type QuestionDraft, questionDraft, questionRow } from "../../../../../../edit";
 import { count } from "../../../../../../home";
 import { Choices } from "../../../counter";
 import { Figs } from "../../../figs";
@@ -73,15 +73,16 @@ export function Questions({
 
   return (
     <section className={`${styles.section} ${styles.tight}`} aria-labelledby={hid}>
-      <h2 id={hid} ref={head} tabIndex={-1} className={`${home.h2} ${styles.focus}`}>
-        Questions {!locked && <span className={styles.opt}>optional</span>}
-      </h2>
-      {orphan && <Said said={orphan} />}
-      {saved && (
+      <div>
+        <h2 id={hid} ref={head} tabIndex={-1} className={`${home.h2} ${styles.focus}`}>
+          Questions {!locked && <span className={styles.opt}>optional</span>}
+        </h2>
+        {/* Always here, so its words are announced when they come */}
         <p role="status" className={home.small}>
-          <Figs text={saved} />
+          {saved && <Figs text={saved} />}
         </p>
-      )}
+      </div>
+      {orphan && <Said said={orphan} />}
       {list.length > 0 && (
         <div className={styles.list}>
           {list.map((q) => {
@@ -142,7 +143,8 @@ function QuestionForm({
   host: string; id: string; lead: boolean; was?: TeamQuestion; types: TicketType[]; restLabel: string | null; said: Omit<Refusal, "key"> | null;
   onSaid: (s: Omit<Refusal, "key"> | null) => void; onClose: () => void; onSaved: (gone: boolean, dates?: number) => void;
 }) {
-  const key = JSON.stringify(was);
+  // One asked with no ticket starts again when the types load or change too, so none comes ticked by itself.
+  const key = JSON.stringify([was, was?.tickets?.length === 0 && types.map((x) => x.id)]);
   const [seen, setSeen] = useState(key);
   const [d, setD] = useState<QuestionDraft>(() => questionDraft(types, was));
   if (seen !== key) {
@@ -242,7 +244,7 @@ function QuestionForm({
           <input ref={fixed ? first : undefined} type="checkbox" checked={d.must} onChange={(e) => set({ must: e.target.checked })} />
           Must answer
         </label>
-        {types.length > 1 &&
+        {picksTickets(types, d.skip, was) &&
           types.map((x) => (
             <label key={x.id} className={ev.check}>
               <input
@@ -259,8 +261,16 @@ function QuestionForm({
       </p>
       {restLabel && (
         <>
-          <Choices label="Save for" value={scope} options={[["one", "This date"], ["rest", restLabel]]} onPick={setScope} />
-          {rest && <span className={home.small}>The later dates take every question here in place of theirs.</span>}
+          <Choices
+            label="Save for"
+            value={scope}
+            options={[["one", "This date"], ["rest", restLabel]]}
+            onPick={(v) => {
+              arm.disarm(); // the second click is for the dates it named
+              setScope(v);
+            }}
+          />
+          {rest && <span className={home.small}>Later dates keep only the questions listed here, set as they are here.</span>}
         </>
       )}
       {why && touched && (
@@ -278,7 +288,7 @@ function QuestionForm({
         </button>
         {was && (
           <button type="button" aria-disabled={busy} className={`${home.btn} ${t.go} ${ev.remove} ${ev.save}`} onClick={drop}>
-            {arm.armed ? `${end}? Click again` : end}
+            {arm.armed ? `${end}${rest ? " on later dates too" : ""}? Click again` : end}
           </button>
         )}
       </div>

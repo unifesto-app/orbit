@@ -257,6 +257,11 @@
   border-top: 1px solid var(--orbit-hairline);
 }
 
+/* An open form, then the next row: the section's gap (.tight). */
+.list > .ruled:not(:last-child) {
+  margin-bottom: 16px;
+}
+
 /* ── The venue ── */
 .match {
   display: flex;

@@ -574,10 +574,13 @@ const csvTime = (at: string) => {
 };
 /** One quoted cell. Names are typed by buyers: one starting = + - @, a tab or a return gets a ' so a spreadsheet never runs it. */
 export const csvCell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
+/** The answers the CSV goes out with; null: they didn't load and the event has questions, stopped ones too, so there's no file.
+ * An API with QUESTIONS off sends no `questions`, which counts as none. */
+export const csvAnswers = (e: Pick<TeamEvent, "questions">, read: EventAnswers | null): EventAnswers | null => read ?? (e.questions?.length ? null : { questions: [] });
 /** The attendee list as CSV, with a BOM for Excel: Name, Tickets, In, Checked in, then a column a question (EVENT18),
  * joined on the booking and blank where it has no answer. */
 export function csvOf(guests: readonly DoorGuest[], answers: EventAnswers) {
-  const asked = shownQuestions(answers).map((q) => ({ ask: q.ask, by: new Map(q.answers.map((a) => [a.bookingId, answerWord(q.kind, a.answer)])) }));
+  const asked = shownQuestions(answers).map((q) => ({ ask: `${q.ask}${q.off ? " (no longer asked)" : ""}`, by: new Map(q.answers.map((a) => [a.bookingId, answerWord(q.kind, a.answer)])) }));
   const rows = [
     ["Name", "Tickets", "In", "Checked in", ...asked.map((q) => q.ask)],
     ...guests.map((g) => [nameOf(g), String(g.quantity), inWord(g), g.admitted && g.checkedInAt ? csvTime(g.checkedInAt) : "", ...asked.map((q) => q.by.get(g.id) ?? "")]),

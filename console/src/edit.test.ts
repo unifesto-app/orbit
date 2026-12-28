@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   actsBody, addedLine, applyQuestion, askedCount, bodyOf, canAddDates, canCancel, cancelledEarnings, cancelledLine, cancelRows, changeOf, checklist, copyWhen, cutoffLine, detailsOf, editKeys,
-  formOf, laterDates, listedQuestions, questionBody, questionChange, questionDraft, questionRow, leadProblem, moveStep, NEEDS_DATE, ONE_DATE, pickable, placeHalf, publishedLine, reasonOk, repeatBody, repeatDirty, repeatOf,
+  formOf, laterDates, listedQuestions, picksTickets, questionBody, questionChange, questionDraft, questionRow, leadProblem, moveStep, NEEDS_DATE, ONE_DATE, pickable, placeHalf, publishedLine, reasonOk, repeatBody, repeatDirty, repeatOf,
   repeatPreview, restBefore, restMoveStep, restRows, restSaw, saveProblem, seriesMade, startsOf, ticketRow,
 } from "./edit.ts";
 import { paiseOf, ticketBody, ticketDraft } from "./event.ts";
@@ -574,8 +574,13 @@ test("questionBody: an edit sends only what changed; an answered one only its ne
   assert.equal(questionDraft(TYPES, was).choices, "");
   assert.deepEqual(body({ choices: "Jain", ask: "Changed" }, was), { set: {}, more: ["Jain"], changed: true });
   assert.deepEqual(body({ choices: "veg" }, was), { why: "“veg” is there twice." });
-  // Its only ticket type was removed: with one type left there are no boxes, and saving asks it again.
-  assert.deepEqual(body({}, q({ tickets: [] }), [TYPES[0]]), { set: { tickets: null }, changed: true });
+  // Its only ticket type was removed: the one left has a box, unticked, and the host picks it.
+  const none = q({ tickets: [] }), one = [TYPES[0]];
+  assert.deepEqual(questionDraft(one, none).skip, [id(1)]);
+  assert.deepEqual(body({ must: false }, none, one), { why: "Pick at least one ticket." });
+  assert.deepEqual(body({ skip: [] }, none, one), { set: { tickets: null }, changed: true });
+  assert.deepEqual(body({ must: false }, none, []), { set: { must: false }, changed: true }); // no types loaded: its tickets stay as they are
+  assert.deepEqual([picksTickets(one, [], none), picksTickets(one, [], q()), picksTickets(one, [id(1)]), picksTickets(TYPES, [])], [true, false, true, true]);
 });
 
 test("applyQuestion: one change to the list as it is now, never the list the page had", () => {
@@ -596,6 +601,18 @@ test("applyQuestion: one change to the list as it is now, never the list the pag
   assert.equal(once.length, 3);
   assert.deepEqual(applyQuestion(once, add), once);
   assert.deepEqual(EditQuestions.parse(once).map((x) => ("answered" in x ? "sent" : x.id)), [id(5), id(6), id(7)]);
+});
+
+test("applyQuestion: Pick one turned into another kind loses its choices, as the change arrives (no undefined keys)", () => {
+  for (const kind of ["text", "yesno"] as const) {
+    const made = body({ kind }, q()) as { set: object };
+    const sent = questionChange(JSON.parse(JSON.stringify({ id: id(5), act: "edit", set: made.set })))!;
+    assert.equal("choices" in sent.set!, false);
+    const [out] = EditQuestions.parse(applyQuestion([q()], sent));
+    assert.deepEqual([out.kind, out.choices], [kind, undefined]);
+  }
+  const [still] = EditQuestions.parse(applyQuestion([q()], { id: id(5), act: "edit", set: { ask: "Food?" } }));
+  assert.deepEqual(still.choices, ["Veg", "Non-veg"]);
 });
 
 test("questionChange: only a change's own shape comes in", () => {

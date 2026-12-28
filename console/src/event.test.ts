@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   admitBody, afterAdmit, afterFail, afterUndo, alreadyIn, capped, comingLine, merged, pruneMine, countLine, csvCell, csvOf, doorState, lastIn, peopleRows, stillToCome, TABS, tabsFor, undoBody,
-  announceOff, answerRows, barsLabel, hasAnswers, leadPayout, PAGE_ROLES, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, refundRule, sendError, soldBars, soldTotal, statusWord, tabHref, teamOf, teamTicketLine, ticketBody, ticketDraft,
+  announceOff, answerRows, barsLabel, csvAnswers, hasAnswers, leadPayout, PAGE_ROLES, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, refundRule, sendError, soldBars, soldTotal, statusWord, tabHref, teamOf, teamTicketLine, ticketBody, ticketDraft,
   ticketsLocked, tiles, hoursLine, repeatsOf, whenLine,
 } from "./event.ts";
 
@@ -270,10 +270,18 @@ const TOLD: EventAnswers = {
 
 test("csvOf: a column a question, joined on the booking, never run; a stopped one nobody answered has none", () => {
   const lines = csvOf([guest({ id: "b1", name: "Asha" }), guest({ id: "b2", name: "Bala" }), guest({ id: "b3", name: "Chitra" })], TOLD).slice(1).split("\r\n");
-  assert.equal(lines[0], `"Name","Tickets","In","Checked in","Veg, or not?","'=Anything else?","Coming by car?"`);
+  assert.equal(lines[0], `"Name","Tickets","In","Checked in","Veg, or not?","'=Anything else? (no longer asked)","Coming by car?"`);
   assert.equal(lines[1], `"Asha","1","Not in yet","","Veg","'=1+1",""`);
   assert.equal(lines[2], '"Bala","1","Not in yet","","Veg","","Yes"');
   assert.equal(lines[3], '"Chitra","1","Not in yet","","","",""');
+});
+
+test("csvAnswers: a failed read stops the file only where the event has questions, stopped ones too", () => {
+  const asks = (o: object) => ev({ questions: [{ id: "q1", kind: "text", ask: "Food?", must: false, tickets: null, ...o }] });
+  assert.equal(csvAnswers(asks({}), null), null);
+  assert.equal(csvAnswers(asks({ off: true }), null), null);
+  for (const e of [ev({ questions: [] }), ev({})]) assert.deepEqual(csvAnswers(e, null), { questions: [] });
+  assert.equal(csvAnswers(ev({}), TOLD), TOLD);
 });
 
 test("answerRows: counts with their share, typed answers with names, a stopped question says so", () => {

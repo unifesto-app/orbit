@@ -376,9 +376,12 @@ export const questionDraft = (types: Types, q?: TeamQuestion): QuestionDraft => 
   kind: q?.kind ?? "text",
   choices: q && !q.answered ? (q.choices ?? []).join("\n") : "",
   must: q?.must ?? false,
-  // One type has no boxes, so saving asks it.
-  skip: types.length > 1 && q?.tickets ? types.filter((x) => !q.tickets!.includes(x.id)).map((x) => x.id) : [],
+  skip: q?.tickets ? types.filter((x) => !q.tickets!.includes(x.id)).map((x) => x.id) : [],
 });
+
+/** Whether the form has a box a ticket type: with two or more, or where the one left is unticked (the question's own type was
+ * removed), so asking it again is the host's to pick. */
+export const picksTickets = (types: Types, skip: readonly string[], q?: Pick<Question, "tickets">) => types.length > 1 || q?.tickets?.length === 0 || types.some((x) => skip.includes(x.id));
 
 /** Edit's questions: those the host stopped asking aren't listed. One whose only ticket type was removed is, as "No ticket". */
 export const listedQuestions = (qs: readonly TeamQuestion[]) => qs.filter((q) => !q.off);
@@ -387,7 +390,7 @@ export const askedCount = (qs: readonly TeamQuestion[]) => qs.filter(isAsked).le
 /** "Veg or non-veg?" over "Pick one · Must answer · Every ticket"; the tickets only where the event has two types or more. */
 export function questionRow(q: TeamQuestion, types: Types) {
   const on = ticketsOf(types, q);
-  const tickets = on?.length === 0 ? "No ticket" : types.length < 2 ? "" : on ? types.filter((x) => on.includes(x.id)).map((x) => x.name).join(", ") : "Every ticket";
+  const tickets = on?.length === 0 || q.tickets?.length === 0 ? "No ticket" : types.length < 2 ? "" : on ? types.filter((x) => on.includes(x.id)).map((x) => x.name).join(", ") : "Every ticket";
   return { title: q.ask, line: [KIND_LABELS[q.kind], q.must ? "Must answer" : "Optional", tickets].filter(Boolean).join(" · ") };
 }
 
@@ -426,13 +429,15 @@ export function questionBody(d: QuestionDraft, types: Types, q?: TeamQuestion): 
 }
 
 /** The whole list to send: the event's as it is now with this one change, so what someone else added or edited since the
- * page loaded stays. null: an edit of one that's gone or no longer asked. An add sent again finds its own id and replaces it. */
+ * page loaded stays. null: an edit of one that's gone or no longer asked. An add sent again finds its own id and replaces it.
+ * A key sent as undefined never arrives, so a new kind clears the old one's choices here. */
 export function applyQuestion(now: readonly TeamQuestion[], { id, act, set, more }: QuestionChange): unknown[] | null {
   const old = now.find((q) => q.id === id);
   if (act === "remove") return now.filter((q) => q.id !== id);
   if (act === "edit" && (!old || old.off)) return null;
   const add = more?.filter((c) => !old?.choices?.some((x) => same(x, c)));
-  const next = act === "stop" ? { ...old, off: true } : { ...(act === "edit" && old), ...set, ...(add && { choices: [...(old?.choices ?? []), ...add] }), id };
+  const kept = act === "edit" && old ? { ...old, ...(set?.kind && set.kind !== "choice" && { choices: undefined }) } : {};
+  const next = act === "stop" ? { ...old, off: true } : { ...kept, ...set, ...(add && { choices: [...(old?.choices ?? []), ...add] }), id };
   return old || act === "stop" ? now.map((q) => (q.id === id ? next : q)) : [...now, next];
 }
 
