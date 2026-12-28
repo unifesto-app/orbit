@@ -1073,6 +1073,88 @@ test("slot pay: notFound for a made-up claim or someone else's hold", async () =
   assert.equal((await payHold(b, "00000000-0000-4000-8000-000000000000", claimId)).status, 404);
 });
 
+test("slot hold: refused while a payment on the player's other hold there is still open, live or run out", async () => {
+  const { a, b, h, claimId, stationId, start } = await heldSlot();
+  const hold = (u = b) => as(u)("POST", `/venues/${h}/holds`, { stationId, start: new Date(start + HOUR).toISOString(), hours: 1, count: 1 });
+  const o = (await payHold(b, h, claimId)).body;
+  // A declined card, and a UPI request not answered yet.
+  const card = capture(o.orderId, o.amountPaise, "failed");
+  const upi = capture(o.orderId, o.amountPaise, "created");
+  const no = await hold();
+  assert.deepEqual([no.status, no.body.error], [409, "payOpen"]);
+  assert.ok((await claimOf(claimId)).holdEndsAt!.getTime() > t.now()); // the first hold stands
+  // Someone else isn't held up by it, nor is Razorpay asked for them.
+  const calls = rzState.calls.length;
+  assert.equal((await hold(a)).status, 201);
+  assert.equal(rzState.calls.length, calls);
+  await t.db.delete(stationClaims).where(eq(stationClaims.userId, a.me.id));
+  // The card's webhook marks the order failed, and the hold runs out: the request can still be approved.
+  assert.equal(await hook("payment.failed", { payment: { entity: card } }), 200);
+  t.tick(11 * MIN);
+  assert.equal((await hold()).body.error, "payOpen");
+  // Approved, not settled yet: still refused. Razorpay not answering: not guessed.
+  for (const status of ["authorized", "captured"]) {
+    rzState.captured.set(o.orderId, [card, { ...upi, status }]);
+    assert.equal((await hold()).body.error, "payOpen", status);
+  }
+  rzState.ordersDown = true;
+  const down = await hold();
+  rzState.ordersDown = false;
+  assert.deepEqual([down.status, down.body.error], [502, "paymentsDown"]);
+  // Razorpay gives up on it: the new time is held.
+  rzState.captured.set(o.orderId, [card, { ...upi, status: "failed" }]);
+  assert.equal((await hold()).status, 201);
+});
+
+test("slot hold: an open payment counts on an older order and a hold let go, for an hour, and only at its own venue", async () => {
+  const x = await heldSlot();
+  // Another venue, by hand: a second heldSlot() would move the clock on a day.
+  const h2 = (await as(x.a)("POST", "/hosts", { name: `Slot Club ${++hn}`, kind: "venue", city: "Hyderabad" })).body.id as string;
+  assert.equal((await as(x.a)("PUT", `/venues/${h2}`, { address: "1 Road", area: "Madhapur", lat: 17.4, lng: 78.4, deskPhone: "+914012345678", week: Array(7).fill([11, 26]) })).status, 201);
+  const s2 = await as(x.a)("POST", `/venues/${h2}/stations`, { name: "Gaming PC", unit: "PC", count: 1, pricePaise: 50000, tile: "gaming" });
+  const other = { ...x, h: h2, stationId: s2.body.id as string };
+  const hold = (v: typeof x) => as(x.b)("POST", `/venues/${v.h}/holds`, { stationId: v.stationId, start: new Date(v.start + HOUR).toISOString(), hours: 1, count: 1 });
+  // The first order fails with a UPI request still open on it; Pay again makes a second, closed unpaid.
+  const o = (await payHold(x.b, x.h, x.claimId)).body;
+  const card = capture(o.orderId, o.amountPaise, "failed");
+  capture(o.orderId, o.amountPaise, "created");
+  assert.equal(await hook("payment.failed", { payment: { entity: card } }), 200);
+  const o2 = await payHold(x.b, x.h, x.claimId);
+  assert.equal(o2.status, 201);
+  assert.notEqual(o2.body.orderId, o.orderId);
+  assert.equal((await hold(x)).body.error, "payOpen");
+  // Letting the hold go first is no way round it.
+  assert.equal((await as(x.b)("DELETE", `/venues/${x.h}/holds/${x.claimId}`)).status, 204);
+  assert.equal((await hold(x)).body.error, "payOpen");
+  assert.equal((await hold(other)).status, 201);
+  // Both orders just inside the hour, then past it: not asked about any more.
+  const made = (ms: number) => t.db.update(payments).set({ createdAt: new Date(t.now() - ms) }).where(eq(payments.claimId, x.claimId));
+  await made(59 * MIN);
+  assert.equal((await hold(x)).body.error, "payOpen");
+  await made(61 * MIN);
+  const calls = rzState.calls.length;
+  assert.equal((await hold(x)).status, 201);
+  assert.equal(rzState.calls.length, calls);
+});
+
+test("slot hold: an order closed unpaid doesn't stop a new hold, nor does a booked slot; ten asks a minute", async () => {
+  const { b, h, claimId, stationId, start } = await heldSlot();
+  const hold = (hours: number) => as(b)("POST", `/venues/${h}/holds`, { stationId, start: new Date(start + hours * HOUR).toISOString(), hours: 1, count: 1 });
+  await payHold(b, h, claimId); // checkout closed, nothing tried
+  const second = await hold(1);
+  assert.equal(second.status, 201, JSON.stringify(second.body));
+  assert.ok((await claimOf(claimId)).holdEndsAt!.getTime() <= t.now()); // one live hold a venue, as before
+  const o = (await payHold(b, h, second.body.id)).body;
+  const upi = capture(o.orderId, o.amountPaise, "created");
+  for (let i = 0; i < 9; i++) assert.equal((await hold(2)).status, 409);
+  assert.equal((await hold(2)).status, 429);
+  t.tick(MIN);
+  // Paid and booked: another slot can be held.
+  rzState.captured.set(o.orderId, [{ ...upi, status: "captured" }]);
+  assert.equal((await verify(b, o.orderId, upi.id)).body.status, "paid");
+  assert.equal((await hold(2)).status, 201);
+});
+
 test("slot pay: a webhook that arrives twice books once, refunds nothing", async () => {
   const { b, h, claimId } = await heldSlot();
   const o = (await payHold(b, h, claimId)).body;

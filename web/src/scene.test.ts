@@ -15,3 +15,11 @@ test("the scroll scene runs under one condition everywhere", () => {
   for (const f of ["hero.module.css", "week.module.css", "ticket.module.css"]) on(f, scene);
   for (const f of ["hero.module.css", "ticket.module.css"]) on(f, phone);
 });
+
+// While the scene runs, /#app is an unseen section placed one window above .lit's top (.moved, ticket.module.css), so it
+// has to be in .lit, and .lit right under the section where the Duo shuts (the second Blank).
+test("/#app lands on the section where the Duo shuts", () => {
+  const page = read("page.tsx").replace(/\s+/g, " ");
+  assert.match(page, /<Blank backdrop \/> <Blank> <Words \/> <\/Blank> <div className=\{s\.lit\}>.*<Ticket moved \/>.*<\/div> <\/>/);
+  assert.equal(read("ticket.module.css").match(/\.moved \{\s*position: absolute;\s*top: -100svh;/g)?.length, 2);
+});

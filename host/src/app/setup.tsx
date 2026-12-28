@@ -27,7 +27,7 @@
 // what's missing, label-left rows, and Save stays off until the map pin reads as Google Maps gives it; once saved it says
 // so and Add what players book opens the kind sheet.
 // ponytail: a station's 4:3 photo waits for uploads.
-import { type HostClosing, type HostPage, indiaDay, readContact } from '@orbit/contract';
+import { type HostClosing, type HostPage, indiaDay, plural, readContact } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Figures } from '@orbit/mobile/parts';
 import { Loading, Skeleton } from '@orbit/mobile/states';
@@ -51,7 +51,7 @@ import { useStation, useVenue } from '../station/state';
 import { Chip, close, Pill, Round, Sheet, SheetSays, Stepper, styles as ui } from '../station/ui';
 import {
   cancelMath, clockWord, DAY_NAMES, countWhy, CUTOFFS, cutoffTill, cutoffWord, daysName, hourMath, hoursChanged, hoursOk, hoursOthers, hoursWhy, kindChanged, kindForm, kindFrom,
-  MONDAY_FIRST, mostBooked, phoneOk, pinFrom, plural, refusal, repriced, slotsLine, type TeamList, venueApi, weekWith,
+  MONDAY_FIRST, mostBooked, phoneOk, pinFrom, refusal, repriced, slotsLine, type TeamList, venueApi, weekWith,
 } from '../station/venue';
 import { VenuePage } from './host';
 

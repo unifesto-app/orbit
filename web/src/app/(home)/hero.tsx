@@ -64,7 +64,8 @@ export async function Hero() {
       <Stage>
         <div className={s.duo}>
           <h1>there’s more to life beyond the usual</h1>
-          <div className={s.device}>
+          <div className={s.device} data-device>
+            <div aria-hidden="true" className={s.spill} />
             <div className={s.hinge} />
             <div className={s.body}>
               <Screen week={any && <><Week duo /><Kinds duo /></>}>

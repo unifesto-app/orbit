@@ -1,14 +1,13 @@
 "use client";
 
-import type { CounterStation, SlotClaim, VenueDay } from "@orbit/contract";
+import { type CounterStation, dayKey, dayWords, hoursLine, type SlotClaim, spanWords, stateOf, units, type VenueDay, what } from "@orbit/contract";
 import Link from "next/link";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { type KeyboardEvent, useEffect, useId, useRef, useState, useTransition } from "react";
 import { clock, rupees } from "../../../home";
 import {
-  type Bar, barLabel, bars, booked, type CellKind, dayWords, find, freeNow, hoursLine, nextUp, noShow, nudge, openLine, spanWords, stateNow, stateOf, stepStart, tillClosing, units, what,
+  type Bar, barLabel, bars, booked, type CellKind, find, freeNow, nextUp, noShow, nudge, openLine, stateNow, stepStart, tillClosing,
 } from "../../../venue";
-import { dayKey } from "../../../week";
 import ui from "../../ui.module.css";
 import { addWalkIn, block, checkIn, freeOne, release, type Said, walkInPrice } from "./counter-actions";
 import { Figs } from "./figs";

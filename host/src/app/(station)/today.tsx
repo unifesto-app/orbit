@@ -3,8 +3,8 @@
 // - Free now per kind and Open till, each a number with its label after it.
 // - Orbit speaks up 15 minutes after a booking starts with nobody checked in: Release it (the booker is told, no
 //   refund) or Wait. Release is a tap, never automatic.
-// - Next up: bookings starting in the next two hours, soonest first, as open rows with a dot (amber when late) and
-//   Check in by hand. A Check in that didn't reach Orbit keeps its row, with the amber line under it.
+// - Next up, with Week (app/week.tsx) at its right: bookings starting in the next two hours, soonest first, as open rows
+//   with a dot (amber when late) and Check in by hand. A Check in that didn't reach Orbit keeps its row, with the amber line under it.
 // - Walk-ins, a row per kind with − and +, and Block time.
 // - The day's bars, the one carded graph: a card per kind in a swipe rail, a bar a step filled from the bottom with
 //   booked, walk-ins, blocked and free; the line is now; tap a bar to read that time.
@@ -26,8 +26,8 @@ import { PushAsk } from '../../push';
 import { blank } from '../../station/live';
 import { useStation, useToday } from '../../station/state';
 import { ARCHIVED } from '../../station/seats';
-import { LOST_SEAT, notSetUp } from '../../station/venue';
-import { figs, Pill, Round, Section, Top } from '../../station/ui';
+import { whyNot } from '../../station/venue';
+import { figs, Pill, Round, Section, Top, whatFigs } from '../../station/ui';
 import { first, range, what } from '../../station/words';
 
 const HATCH = require('../../../assets/tabs/hatch.png');
@@ -36,20 +36,6 @@ const GLOW = `linear-gradient(180deg, ${alpha(palette.iris, 0.28)} 0%, ${alpha(p
 const RAIL = 12; // the gap between the day's cards
 const DOT = { in: { backgroundColor: color.accent }, soon: { borderWidth: 1.5, borderColor: color.accent }, late: { backgroundColor: functional.amber } } as const;
 type RowSaid = { key: string; line: string } | null;
-// "2 PCs" with its count in figures; the kind's words are the host's, so never through figs().
-const whatFigs = (v: Venue, c: Claim) => {
-  const w = what(v, c);
-  const n = String(c.count);
-  return c.count > 1 && w.startsWith(n) ? (
-    <>
-      {figs(n)}
-      {w.slice(n.length)}
-    </>
-  ) : (
-    w
-  );
-};
-
 // The day is the API's: fetched again every 30 seconds while Today is open, when the app comes back to the front, and on
 // a pull. A failed fetch keeps the last good day on screen under No signal and its time.
 export default function Today() {
@@ -84,8 +70,7 @@ export default function Today() {
   const insets = useSafeAreaInsets();
   const onScroll = useTabBarScroll();
   // What went wrong, said once: No signal over the last good day; else why it couldn't load.
-  const why = !load.error ? undefined : notSetUp(load) ? 'This venue isn’t set up yet. Its Admin sets it up in Venue.' : load.status === 404 ? LOST_SEAT : load.status === 0 ? undefined : load.error.message;
-  const trouble = !load.error ? null : today && (load.status === 0 || load.status >= 500) ? <NoSignal asOf={load.asOf} /> : <Failed title="Couldn’t load today" line={why} onRetry={retry} />;
+  const trouble = !load.error ? null : today && (load.status === 0 || load.status >= 500) ? <NoSignal asOf={load.asOf} /> : <Failed title="Couldn’t load today" line={whyNot(load)} onRetry={retry} />;
   return (
     <View style={parts.page}>
       <View pointerEvents="none" style={[styles.glow, { backgroundImage: GLOW }]} />
@@ -105,7 +90,10 @@ export default function Today() {
           // Keyed by venue and opening, so a Wait, a row kept after Check in or a picked bar never carries over.
           <Day key={`${today.venue.id}:${today.hours.day}`} trouble={trouble} />
         ) : load.error && !retrying ? (
-          trouble
+          <>
+            {trouble}
+            {load.status !== 404 && <WeekRow />}
+          </>
         ) : (
           <Skeletons />
         )}
@@ -113,6 +101,14 @@ export default function Today() {
     </View>
   );
 }
+
+// The way into the Week (PLAY15), for an Admin or Desk: beside Next up, or on its own row when Today has no Next up.
+const WeekPill = () => <Pill label="Week" onPress={() => router.push('/week')} />;
+const WeekRow = () => (
+  <View style={styles.blockRow}>
+    <WeekPill />
+  </View>
+);
 
 function Skeletons() {
   return (
@@ -177,6 +173,7 @@ function Day({ trouble }: { trouble: ReactNode }) {
           }}
         />
       )}
+      {!working && <WeekRow />}
       {working && (
         <>
           <NextUp touched={touched} onTouch={touch} quiet={quiet} failed={rowSaid} />
@@ -198,7 +195,7 @@ function NoShow({ claim: c, onWait, onRelease }: { claim: Claim; onWait: () => v
       <Said>
         <Text style={styles.nudgeTitle}>{first(c.who)} hasn’t come</Text>
         <Text style={styles.nudgeText}>
-          {whatFigs(v, c)} from {figs(`${timeLabel(c.start).slice(0, -3)} · ${mins} min late`)}. Release frees {c.count > 1 ? 'them' : 'it'}, with no refund.
+          {whatFigs(what(v, c), c.count)} from {figs(`${timeLabel(c.start).slice(0, -3)} · ${mins} min late`)}. Release frees {c.count > 1 ? 'them' : 'it'}, with no refund.
         </Text>
         <View style={styles.answers}>
           <Pill label="Wait" onPress={onWait} />
@@ -214,7 +211,7 @@ function NextUp({ touched, onTouch, quiet, failed }: { touched: ReadonlySet<stri
   const rows = nextUp(claims, now, Math.max(now, h.opens), touched);
   return (
     <>
-      <Section title="Next up" aside="Next two hours" />
+      <Section title="Next up" aside="Next two hours" right={<WeekPill />} />
       <View style={styles.rows}>
         {rows.length === 0 && <Text style={styles.empty}>{quiet ? 'Nothing booked yet' : h.state === 'after' ? 'That’s the day done.' : 'Nobody’s due in the next two hours.'}</Text>}
         {rows.map((c) => {
@@ -226,7 +223,7 @@ function NextUp({ touched, onTouch, quiet, failed }: { touched: ReadonlySet<stri
                 <Text style={styles.name}>{c.who}</Text>
                 <View style={styles.sline}>
                   <View style={[styles.dot, DOT[d.dot]]} />
-                  <Text style={[styles.meta, styles.grow]}>{whatFigs(v, c)} · {figs(`${range(c.start, c.end)} · ${d.line}`)}</Text>
+                  <Text style={[styles.meta, styles.grow]}>{whatFigs(what(v, c), c.count)} · {figs(`${range(c.start, c.end)} · ${d.line}`)}</Text>
                 </View>
                 {failed?.key === key && <FailedLine>{failed.line}</FailedLine>}
               </View>

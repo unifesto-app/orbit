@@ -20,12 +20,12 @@ const signed = (secret: string, data: string, signature: string) => {
 export function razorpay(cfg: RazorpayConfig) {
   const f = cfg.fetch ?? fetch;
   const auth = `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString("base64")}`;
-  const call = async <T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> => {
+  const call = async <T>(method: "GET" | "POST", path: string, body?: unknown, wait = 15_000): Promise<T> => {
     const res = await f(`${API}${path}`, {
       method,
       headers: { authorization: auth, ...(body ? { "content-type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(wait),
     });
     const json = (await res.json().catch(() => null)) as { error?: { code?: string } } | null;
     if (!res.ok) throw new Error(`razorpay ${method} ${path.split("/")[1]}: ${res.status} ${json?.error?.code ?? ""}`.trim());
@@ -38,7 +38,8 @@ export function razorpay(cfg: RazorpayConfig) {
     // Captured on its own as soon as it's authorized (payment_capture 1), so no payment sits authorized but not ours.
     createOrder: (amount: number, receipt: string) => call<{ id: string }>("POST", "/orders", { amount, currency: "INR", receipt, payment_capture: 1 }),
     payment: (paymentId: string) => call<RzPayment>("GET", `/payments/${encodeURIComponent(paymentId)}`),
-    orderPayments: async (orderId: string) => (await call<{ items: RzPayment[] }>("GET", `/orders/${encodeURIComponent(orderId)}/payments`)).items,
+    // `wait`: how long to give Razorpay, in ms, when someone's request can't take the usual 15 seconds.
+    orderPayments: async (orderId: string, wait?: number) => (await call<{ items: RzPayment[] }>("GET", `/orders/${encodeURIComponent(orderId)}/payments`, undefined, wait)).items,
     // `receipt` is our refund id: refundsOf finds it again, so a retry never sends twice.
     refund: (paymentId: string, amount: number, receipt: string) =>
       call<RzRefund>("POST", `/payments/${encodeURIComponent(paymentId)}/refund`, { amount, speed: "normal", receipt, notes: { refund_id: receipt } }),
