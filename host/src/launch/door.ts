@@ -114,8 +114,8 @@ export const admitTotal = (g: DoorGuest, n: number) => Math.min(g.admitted + n, 
 export const admitBody = (g: DoorGuest, n: number) => ({ from: g.admitted, total: admitTotal(g, n) });
 
 // The API takes up to 64 characters (contract Scan); a longer QR is no Orbit ticket, so it's never sent.
-const MAX_TEXT = 64;
-const UNKNOWN = 'No ticket matches this. Check the code and try again.';
+export const MAX_TEXT = 64;
+export const UNKNOWN = 'No ticket matches this. Check the code and try again.';
 export const tooLong = (text: string): Shown | null => (text.trim().length > MAX_TEXT ? refused('unknown', UNKNOWN) : null);
 
 export type Failure = { error: string; message: string; guest?: DoorGuest };

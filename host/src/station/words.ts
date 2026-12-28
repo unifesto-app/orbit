@@ -1,5 +1,5 @@
 // How Station says a booking on Today: "2 PCs", "6:00–7:00 PM", "Meera".
-import { type Claim, type StationType, type Venue, timeLabel } from './day';
+import { type Claim, type StationType, type Venue, timeLabel } from './day.ts';
 
 /** "1 PC", "2 pitches". */
 export const units = (t: StationType, n: number) => `${n} ${n === 1 ? t.unit[0] : t.unit[1]}`;

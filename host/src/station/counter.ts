@@ -21,6 +21,7 @@ export function counter(hostId: string, authed: Authed) {
     freeOne: (b: FreeOne) => authed<SlotClaim>('POST', `${at}/walk-ins/free`, b),
     block: (b: NewBlock) => authed<SlotClaim>('POST', `${at}/blocks`, b),
     admit: (claimId: string, b: Admit) => authed<SlotClaim>('POST', `${at}/claims/${claimId}/admit`, b),
+    scan: (text: string) => authed<unknown>('POST', `${at}/check-in/scan`, { text }), // read through the contract by checkin.ts
     release: (claimId: string) => authed<SlotClaim>('POST', `${at}/claims/${claimId}/release`),
   };
 }
