@@ -42,7 +42,7 @@ function useStationState() {
   const role: Role = seat?.role ?? 'desk';
   // Today's day from the API, read through the contract so a payload this app can't read is an error, not a crash. A
   // failed refetch keeps the last good day (useLoad).
-  const live = useLoad<VenueDay>(seat ? `day|${seat.hostId}` : null, () => api.authed<unknown>('GET', `/venues/${seat!.hostId}/day`).then(readDay));
+  const live = useLoad<VenueDay>(seat ? `day|${seat.hostId}` : null, () => api.authed<unknown>('GET', `/venues/${seat!.hostId}/day`).then(readAs(VenueDay, 'a day')));
   const today = useMemo(() => (seat && live.data ? fromApi(live.data, seat, now) : null), [live.data, seat, now]);
   // A 404 that isn't "not set up yet" is the seat gone: the account is read again, so the seat drops out of the picker.
   useEffect(() => {
@@ -124,10 +124,11 @@ function useStationState() {
 // A write's end: dropped (that control already had one on its way), or the line to show (null when it went in).
 type Sent = { dropped: true } | { line: string | null };
 
-const readDay = (r: Result<unknown>): Result<VenueDay> => {
+/** An answer read through the contract: one this app can't read is an error, not a crash. `what`: "a day", "a week". */
+export const readAs = <T,>(schema: { safeParse: (x: unknown) => { success: true; data: T } | { success: false } }, what: string) => (r: Result<unknown>): Result<T> => {
   if (!r.ok) return r;
-  const d = VenueDay.safeParse(r.data);
-  return d.success ? { ok: true, data: d.data } : { ok: false, status: 200, error: { error: 'unreadable', message: 'Orbit sent a day this app can’t read. Update the app.' } };
+  const d = schema.safeParse(r.data);
+  return d.success ? { ok: true, data: d.data } : { ok: false, status: 200, error: { error: 'unreadable', message: `Orbit sent ${what} this app can’t read. Update the app.` } };
 };
 
 const checkVenue = (x: unknown) => {

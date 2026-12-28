@@ -1,39 +1,20 @@
 // A venue's Today and Venue in the Console (WEB25, docs/context/web25-console-venue.md; VenueToday.dc.html,
 // VenueSetup.dc.html): the day's bars, Next up, the state words, the kind and hours forms and the PUT, worked out here
 // so they're tested without a browser. Rules ported from Play Partner (host/src/station/day.ts, venue.ts, words.ts):
-// the Console can't import the app. Times are the API's ISO instants, said in India time; money is paise.
-import { EditStation, NewStation, type CounterStation, type SlotClaim, type StationRow, type VenueDay, type VenueEventAsk, type VenueSettings, type VenueSetup, Week } from "@orbit/contract";
-import { clock, rupees } from "./home.ts";
+// the Console can't import the app. The words and standings Play Partner's Week also says are the contract's (week.ts).
+// Times are the API's ISO instants, said in India time; money is paise.
+import {
+  clock, type CounterStation, dayWords, EditStation, hourAt, NewStation, NO_SHOW, opensWord, plural, type SlotClaim, spanWords, stateOf, type StationRow, units, type VenueDay,
+  type VenueEventAsk, type VenueSettings, type VenueSetup, Week,
+} from "@orbit/contract";
+import { rupees } from "./home.ts";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const IST = 330 * MIN;
-const EARLY = 15 * MIN; // check-in opens this long before the start
-const NO_SHOW = 15 * MIN; // and a booking nobody came for can be released this long after it
 const SOON = 2 * HOUR; // Next up looks this far ahead
 const iso = (ms: number) => new Date(ms).toISOString();
 const ms = (at: string) => Date.parse(at);
-
-// ---------- Words ----------
-/** "PC" → "PCs", "pitch" → "pitches", "box" → "boxes". */
-export const plural = (u: string) => (/(s|sh|ch|x|z)$/i.test(u) ? `${u}es` : `${u}s`);
-/** "1 PC", "2 pitches". */
-export const units = (s: Pick<CounterStation, "unit">, n: number) => `${n} ${n === 1 ? s.unit : plural(s.unit)}`;
-/** A time as the page says it: "6 PM", "6:30 PM", "midnight". */
-export const hourAt = (at: string) => (clock(at) === "12 AM" ? "midnight" : clock(at));
-/** "6 to 8 PM", "11 AM to 1 PM", "10 PM to midnight": the first AM or PM goes when both share it. */
-export function spanWords(from: string, to: string) {
-  const a = hourAt(from);
-  const b = hourAt(to);
-  return a.slice(-2) === b.slice(-2) && b !== "midnight" ? `${a.slice(0, -3)} to ${b}` : `${a} to ${b}`;
-}
-/** "Fri 11 Dec". */
-export function dayWords(at: string) {
-  const d = new Date(ms(at) + IST);
-  return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()]} ${d.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]}`;
-}
-/** What a booking holds: "2 PCs", "PC", or the kind's name for one booked whole ("5-a-side football"). */
-export const what = (s: Pick<CounterStation, "name" | "unit" | "whole">, n: number) => (n > 1 ? units(s, n) : s.whole ? s.name : s.unit);
 
 // ---------- The day ----------
 export type Opening = VenueDay["opening"];
@@ -41,9 +22,6 @@ export type State = "closed" | "before" | "open" | "after";
 /** Where `now` is against the opening; a closed day opens and closes at its midnight. */
 export const stateNow = (o: Opening, now: number): State =>
   o.opens === o.closes ? "closed" : now < ms(o.opens) ? "before" : now < ms(o.closes) ? "open" : "after";
-
-/** Another day's hours, under its own title: "Open 6 AM to midnight", "Closed". */
-export const hoursLine = (o: Opening) => (o.opens === o.closes ? "Closed" : `Open ${hourAt(o.opens)} to ${hourAt(o.closes)}`);
 
 /** The header's grey line, before "· As of …": "Fri 11 Dec · open 6 AM to midnight". */
 export function openLine(o: Opening, now: number) {
@@ -131,36 +109,6 @@ export function tillClosing(step: number, closes: string, now: number) {
 }
 
 // ---------- Bookings: Next up, the nudge, search ----------
-export type Dot = "in" | "soon" | "late" | "gone";
-export type Standing = { word: string; dot: Dot; check: boolean; release: boolean };
-
-/**
- * Where a booking stands: its word, its dot (in: lilac; soon: a lilac ring; late: amber; gone: grey), whether Check in
- * shows (check-in open and not everyone in) and whether it can be released (15 minutes on, nobody in). Null for a
- * lapsed hold, or anything that isn't a booking.
- */
-export function stateOf(c: SlotClaim, now: number, charges = true): Standing | null {
-  if (c.kind !== "booking") return null;
-  const no = { check: false, release: false };
-  if (c.status === "held") {
-    if (!c.holdEndsAt || ms(c.holdEndsAt) <= now) return null;
-    return { word: `${charges ? "Paying" : "Holding"}, ${Math.ceil((ms(c.holdEndsAt) - now) / MIN)} min left`, dot: "soon", ...no };
-  }
-  if (c.status === "released") return { word: "Released", dot: "gone", ...no };
-  if (c.status === "refunded") return { word: "Refunded", dot: "gone", ...no };
-  const start = ms(c.start);
-  const end = ms(c.end);
-  if (c.status === "checked_in" || c.admitted > 0) {
-    if (c.admitted < c.count) return { word: `${c.admitted} of ${c.count} in`, dot: "in", check: now < end, release: false };
-    return { word: c.checkedInAt ? `Checked in ${clock(c.checkedInAt)}` : "Checked in", dot: "in", ...no };
-  }
-  if (now >= end) return { word: "Never came", dot: "gone", ...no };
-  if (now < start - EARLY) return { word: `Check-in opens ${clock(iso(start - EARLY))}`, dot: "soon", ...no };
-  if (now < start) return { word: "Check-in open", dot: "soon", check: true, release: false };
-  const m = Math.max(1, Math.floor((now - start) / MIN));
-  return { word: `Late, ${m} minute${m === 1 ? "" : "s"}`, dot: "late", check: true, release: now >= start + NO_SHOW };
-}
-
 /** Next up: bookings starting within two hours and not yet ended (checked-in and released ones too), and live holds; soonest first. */
 export function nextUp(claims: readonly SlotClaim[], now: number) {
   return claims
@@ -315,8 +263,6 @@ export function slotsLine(gaming: boolean, unit: string, count: number) {
 export const MONDAY_FIRST = [1, 2, 3, 4, 5, 6, 0];
 export const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 export type DayRow = { d: number; open: number; close: number; closed: boolean };
-/** An opening hour, as Opens lists them: "12 AM" to "11 PM". */
-export const opensWord = (h: number) => `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
 /** A closing hour: "11 PM", "midnight", "2 AM next day" (past 24 is the next morning). */
 export const closesWord = (h: number) => (h === 24 ? "midnight" : h > 24 ? `${opensWord(h - 24)} next day` : opensWord(h));
 /** Closes' choices after an opening: the hours after it, up to a day long and 6 AM next day. */

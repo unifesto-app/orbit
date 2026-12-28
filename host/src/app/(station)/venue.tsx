@@ -2,6 +2,7 @@
 // one label and value a row, no notes. From the Play and Hosts flow docs:
 // - What you rent out: a row per kind ("12 PCs · ₹162/hr"), archived ones too, each opening the kind sheet (setup.tsx,
 //   where Archive and Restore are); Add a kind;
+// - Busy hours: when it was played over the last 4 weeks (PLAY16), only once there's enough to read;
 // - Hours: days with the same hours in one row ("Mon to Thu"), each opening the Hours sheet on those days; how long
 //   before the start players can cancel; the free count on Orbit (walk-ins logged);
 // - Team: you, Admins and Desk, invites waiting (an invite ends by itself after 14 days); Invite;
@@ -10,7 +11,7 @@
 // - You: Account, Help and support, then Sign out and the app's version.
 // Changes that would strand a booking are refused in the sheet, naming the bookings (Play). Desk never comes here.
 // It's the API's venue and team (state.tsx useLiveVenue); a venue not set up yet shows only how to start.
-import type { HostPage } from '@orbit/contract';
+import { type HostPage, VenueBusy } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
 import { Card, Figures, PagePill, Pill, Section, layout, styles as ui } from '@orbit/mobile/parts';
@@ -26,6 +27,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AgreementBanner } from '../agreement';
 import { STATUS_WORD } from '../../launch/host';
 import { api, signOut } from '../../session';
+import { BusyHours } from '../../station/busyCard';
+import { busyHours } from '../../station/busyHours';
 import { ARCHIVED } from '../../station/seats';
 import { useVenue } from '../../station/state';
 import { Top } from '../../station/ui';
@@ -38,10 +41,15 @@ export default function VenueTab() {
   const hostId = role === 'admin' ? seat?.hostId : undefined;
   // Again when /me says the venue's status moved (the status sheet reads /me again).
   const page = useLoad<HostPage>(hostId ? `host|${hostId}|${seat?.status}` : null, () => api.authed<HostPage>('GET', `/hosts/${hostId}`));
+  // Busy hours, apart from the rest: until it first lands (never, with an API without it) the tab goes without; a failed fetch later keeps the last.
+  const played = useLoad<VenueBusy | null>(hostId ? `busy|${hostId}` : null, () =>
+    api.authed<unknown>('GET', `/venues/${hostId}/busy`).then((r) => (r.ok ? { ok: true, data: VenueBusy.safeParse(r.data).data ?? null } : r)),
+  );
   // And each time the tab comes back, so a suspension by Orbit's staff (not in /me) shows.
   const reloadPage = page.reload;
+  const reloadPlayed = played.reload;
   const focused = useRef(false); // the first focus is the first fetch
-  useFocusEffect(useCallback(() => void (focused.current ? reloadPage() : (focused.current = true)), [reloadPage]));
+  useFocusEffect(useCallback(() => void (focused.current ? (reloadPage(), reloadPlayed()) : (focused.current = true)), [reloadPage, reloadPlayed]));
   const [said, setSaid] = useState<string | null>(null); // the walk-ins switch's refusal
   const [busy, setBusy] = useState(false);
   const [walkIns, setWalkIns] = useState<boolean | null>(null); // the switch's new value while it's sent
@@ -61,6 +69,7 @@ export default function VenueTab() {
       onRefresh={() => {
         load.reload();
         page.reload();
+        played.reload();
       }}
       tintColor={color.secondary}
     />
@@ -118,6 +127,7 @@ export default function VenueTab() {
         {you}
       </ScrollView>
     );
+  const hours = played.data ? busyHours(played.data, s.week, v.types.reduce((n, t) => n + t.count, 0)) : null;
   const kind = (id: string) => () => open({ pathname: '/setup', params: { what: 'kind', type: id } });
   return (
     <ScrollView style={ui.page} contentContainerStyle={top} onScroll={onScroll} scrollEventThrottle={16} refreshControl={refresh}>
@@ -139,6 +149,8 @@ export default function VenueTab() {
       <View style={st.after}>
         <PagePill label="Add a kind" onPress={() => open({ pathname: '/setup', params: { what: 'kind' } })} />
       </View>
+
+      {hours && <BusyHours v={hours} />}
 
       <Section title="Hours" />
       <Card>
