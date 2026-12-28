@@ -1,6 +1,6 @@
 # EVENT18: booking questions, the host asks and the buyer answers
 
-Covers H5.5 and the questions half of P10.5. Status: **waiting for the owner**, 29 Dec 2026. Nothing is built. The take is
+Covers H5.5 and the questions half of P10.5. Status: **approved with every default**, 29 Dec 2026, with
 Take 22 on the Event Partner canvas (https://claude.ai/artifact/2TvNLdikrfTNuGJ9Si8smR).
 
 ## Today
