@@ -193,11 +193,12 @@ export const MySlot = SlotHold.extend({
   now: z.string(), // the API's clock: a countdown is holdEndsAt - now, never the device's time
   letGo: z.boolean(), // still "held", but released, by them or by staff
   station: z.object({ name: z.string(), unit: z.string(), whole: z.boolean() }),
-  totalPaise: z.number(), // the slot's price now, before any fee; 0 is free
+  totalPaise: z.number(), // the slot's price now, before any fee; 0 is free. Once booked read `paid` instead: null there means it was free
   order: z.object({ orderId: z.string(), amountPaise: z.number() }).nullable(), // the newest payment order made on it, whatever became of it
-  // The money taken: in all, the booking fee in it, what cancelling now would give back (0 when it can't be cancelled)
-  // and what was asked back already. Null: nothing was charged.
-  paid: z.object({ amountPaise: z.number(), feePaise: z.number(), backPaise: z.number(), refundedPaise: z.number() }).nullable(),
+  // The payment that booked it, else the newest one taken that didn't and went back: in all, the booking fee in it, what
+  // cancelling now would give back (0 when it can't be cancelled) and what was asked back already, by a cancel or by
+  // staff (it may still be on its way: MyPayment.refundedPaise is what Razorpay has sent). Null: no money has landed yet.
+  paid: z.object({ amountPaise: z.number(), feePaise: z.number(), backPaise: z.number(), askedBackPaise: z.number() }).nullable(),
   // Cancelling works before this instant, not at it; null when it can't be cancelled. On a live hold, as it would be
   // once booked.
   cancelUntil: z.string().nullable(),

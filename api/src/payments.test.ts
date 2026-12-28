@@ -1836,13 +1836,13 @@ test("own slot: paid, the read and the cancel agree up to the cut-off and at it,
     assert.deepEqual([r.status, r.holdEndsAt, r.qr, r.code, r.cancelUntil], ["paid", null, c.qr, c.code, at(cut(x))]);
     assert.ok(r.qr && r.code);
     assert.deepEqual(r.order, { orderId: x.o.orderId, amountPaise: x.p.amountPaise });
-    assert.deepEqual(r.paid, { amountPaise: x.p.amountPaise, feePaise: x.p.buyerFeePaise, backPaise: 50000, refundedPaise: 0 });
+    assert.deepEqual(r.paid, { amountPaise: x.p.amountPaise, feePaise: x.p.buyerFeePaise, backPaise: 50000, askedBackPaise: 0 });
     const did = await cancelSlot(x);
     assert.deepEqual([did.status, did.body.refundPaise], [200, r.paid!.backPaise]);
     const after = await readSlot(x);
     assert.deepEqual([after.status, after.qr, after.code, after.letGo, after.cancelUntil], ["refunded", null, null, false, null]);
-    assert.deepEqual(after.paid, { ...r.paid, backPaise: 0, refundedPaise: did.body.refundPaise });
-    assert.equal((await cancelSlot(x)).body.refundPaise, after.paid!.refundedPaise);
+    assert.deepEqual(after.paid, { ...r.paid, backPaise: 0, askedBackPaise: did.body.refundPaise });
+    assert.equal((await cancelSlot(x)).body.refundPaise, after.paid!.askedBackPaise);
 
     const y = await paidSlot({ ahead, cutoffMinutes });
     t.tick(cut(y) - t.now());
@@ -1861,9 +1861,9 @@ test("own slot: a staff refund before the cancel, money landing too late, and ch
     const x = await paidSlot({ cutoffMinutes: 0 });
     assert.equal((await as(boss)("POST", `/galaxy/money/payments/${x.p.id}/refund`, { amountPaise, reason: "Part" })).status, 201);
     const r = await readSlot(x);
-    assert.deepEqual([r.paid!.refundedPaise, r.paid!.backPaise], [amountPaise, Math.min(50000, x.p.amountPaise - amountPaise)]);
+    assert.deepEqual([r.paid!.askedBackPaise, r.paid!.backPaise], [amountPaise, Math.min(50000, x.p.amountPaise - amountPaise)]);
     assert.equal((await cancelSlot(x)).body.refundPaise, r.paid!.backPaise);
-    assert.equal((await readSlot(x)).paid!.refundedPaise, amountPaise + r.paid!.backPaise);
+    assert.equal((await readSlot(x)).paid!.askedBackPaise, amountPaise + r.paid!.backPaise);
   }
 
   // The hold ran out, someone else booked the one PC, then the money landed: all of it goes back.
@@ -1874,7 +1874,7 @@ test("own slot: a staff refund before the cancel, money landing too late, and ch
   assert.equal((await verify(l.b, o.orderId, capture(o.orderId, o.amountPaise).id)).body.status, "refundPending");
   const late = await readSlot(l);
   assert.deepEqual([late.status, late.cancelUntil], ["held", null]);
-  assert.deepEqual(late.paid, { amountPaise: o.amountPaise, feePaise: o.breakdown.feePaise, backPaise: 0, refundedPaise: o.amountPaise });
+  assert.deepEqual(late.paid, { amountPaise: o.amountPaise, feePaise: o.breakdown.feePaise, backPaise: 0, askedBackPaise: o.amountPaise });
 
   const inn = await paidSlot({ cutoffMinutes: 0 });
   await t.db.update(stationClaims).set({ status: "checked_in", admitted: 1 }).where(eq(stationClaims.id, inn.claimId));
@@ -1916,6 +1916,23 @@ test("own slot: only its player's, at its own venue, a booking; signed in; it an
     await t.db.update(stationClaims).set({ kind }).where(eq(stationClaims.id, x.claimId));
     assert.equal(await status(x.b, x.h, x.claimId), 404, kind);
   }
+});
+
+test("own slot: the price changed mid-hold and both orders paid: the one that booked it is the money, whatever came after", async () => {
+  const x = await heldSlot({ ahead: 160 * MIN });
+  const first = (await payHold(x.b, x.h, x.claimId)).body;
+  await t.db.update(stations).set({ pricePaise: 60000 }).where(eq(stations.id, x.stationId));
+  t.tick(1000);
+  const second = (await payHold(x.b, x.h, x.claimId)).body;
+  assert.notEqual(second.orderId, first.orderId);
+  const held = await readSlot(x);
+  assert.deepEqual([held.totalPaise, held.order!.orderId, held.paid], [60000, second.orderId, null]);
+  assert.equal((await verify(x.b, first.orderId, capture(first.orderId, first.amountPaise).id)).body.status, "paid");
+  assert.equal((await verify(x.b, second.orderId, capture(second.orderId, second.amountPaise).id)).body.status, "refundPending");
+  const r = await readSlot(x);
+  assert.deepEqual([r.status, r.order!.orderId, r.cancelUntil], ["paid", second.orderId, at(x.start - 2 * HOUR)]);
+  assert.deepEqual(r.paid, { amountPaise: first.amountPaise, feePaise: first.breakdown.feePaise, backPaise: 50000, askedBackPaise: 0 });
+  assert.equal((await cancelSlot(x)).body.refundPaise, 50000);
 });
 
 test("venueEarningsOf: slot money waits 3 days after the slot ends; a player's cancel undoes the whole sale", async () => {

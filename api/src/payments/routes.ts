@@ -98,7 +98,7 @@ export async function refundPaid(tx: Tx, where: SQL, reason: string, at: Date) {
 // before this instant (never at it), and gives back this much, the price without Orbit's fee, or what's left of the
 // payment when staff gave more than the fee back already.
 const cancelCut = (start: Date, venue: { cutoffMinutes: number }) => start.getTime() - venue.cutoffMinutes * MIN;
-const cancelBack = async (q: Db | Tx, p: Pay) => Math.min(p.amountPaise - p.buyerFeePaise, p.amountPaise - (await askedBack(q, p)));
+const cancelBack = (p: Pay, asked: number) => Math.min(p.amountPaise - p.buyerFeePaise, p.amountPaise - asked);
 
 // Money landed on `orderId` (Razorpay payment `paid`): one transaction, the payment row locked first, then book()'s
 // locks (the person, the event, the ticket type) and its checks again. Null for an order that isn't ours.
@@ -484,10 +484,11 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       const pays = await tx.select().from(payments).where(eq(payments.claimId, claimId)).orderBy(desc(payments.createdAt));
       const totalPaise = slotPrice(stationRow(s), start, (h.endsAt.getTime() - start) / HOUR, h.count);
       const booked = pays.find((p) => p.slotBooked);
-      // Else money that landed too late and went back: "refunded in full", not "nothing was charged".
+      // Else money that landed but couldn't book it and went back: "refunded in full", not "nothing was charged".
       const took = booked ?? pays.find((p) => p.razorpayPaymentId);
+      const asked = took ? await askedBack(tx, took) : 0;
       // Until when, as the cancel route decides it: the cut-off with money to give back, the start for a ₹0 booking (no
-      // payment ever made on it). A live hold reads as it would once booked.
+      // order ever made on it). A live hold reads as it would once booked.
       let until: number | null = null;
       if (h.admitted === 0 && start > t) {
         const live = h.status === "held" && !h.releasedAt && h.holdEndsAt!.getTime() > t;
@@ -505,7 +506,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
         paid: took
           ? {
               amountPaise: took.amountPaise, feePaise: took.buyerFeePaise,
-              backPaise: h.status === "paid" && until !== null ? await cancelBack(tx, took) : 0, refundedPaise: await askedBack(tx, took),
+              backPaise: h.status === "paid" && until !== null ? cancelBack(took, asked) : 0, askedBackPaise: asked,
             }
           : null,
         cancelUntil: until === null ? null : new Date(until).toISOString(),
@@ -556,7 +557,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       const cut = cancelCut(h.startsAt, k.venue);
       if (at.getTime() >= cut) return { cut } as const;
       if (!p.razorpayPaymentId) return { no: true } as const;
-      const back = await cancelBack(tx, p);
+      const back = cancelBack(p, await askedBack(tx, p));
       await tx.update(stationClaims).set({ status: "refunded", updatedAt: at }).where(eq(stationClaims.id, claimId));
       await tx.update(payments).set({ status: "refundPending", updatedAt: at }).where(eq(payments.id, p.id));
       const id = back > 0 ? await autoRefund(tx, p, p.razorpayPaymentId, "Cancelled by the player", at, back, "request") : null;
