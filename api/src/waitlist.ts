@@ -53,7 +53,7 @@ export function waitlistRoutes({ db, secret, now = Date.now }: Deps) {
       if (sales !== "full") return no("notFull", sales === "free" ? "Tickets are on sale. Book now." : "It isn't sold out: more tickets go on sale later.");
       const [has] = await tx.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.userId, u.id), eq(bookings.eventId, id), eq(bookings.status, "confirmed"))).limit(1);
       if (has) return no("booked", "You already have a ticket");
-      const most = e.minAge ? 1 : Math.max(...card!.tiers.filter((t) => !t.salesEndAt || Date.parse(t.salesEndAt) > now()).map((t) => t.perPersonLimit));
+      const most = Math.max(...card!.tiers.filter((t) => !t.salesEndAt || Date.parse(t.salesEndAt) > now()).map((t) => t.perPersonLimit));
       if (b.quantity > most) return fail(c, 400, "badCount", most === 1 ? "This event is 1 ticket each." : `You can ask for up to ${most}.`);
       const [had] = await tx.select({ id: eventWaitlist.id }).from(eventWaitlist).where(and(eq(eventWaitlist.userId, u.id), eq(eventWaitlist.eventId, id)));
       if (!had) {

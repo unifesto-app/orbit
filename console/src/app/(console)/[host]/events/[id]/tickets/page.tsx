@@ -2,7 +2,7 @@ import type { EventStats, RefundAsk, TicketType } from "@orbit/contract";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { call } from "../../../../../../api";
-import { PAGE_ROLES, refundRows, ticketRows, ticketsLocked } from "../../../../../../event";
+import { PAGE_ROLES, refundRows, teamOf, ticketRows, ticketsLocked } from "../../../../../../event";
 import ui from "../../../../../ui.module.css";
 import home from "../../../home.module.css";
 import styles from "../event.module.css";
@@ -49,7 +49,7 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/tickets">, "
   return (
     <div className={styles.stack}>
       {types.ok && stats.ok ? (
-        <TicketTypes host={host} id={id} types={types.data} rows={ticketRows(types.data, stats.data.types, e)} locked={ticketsLocked(e, now)} />
+        <TicketTypes host={host} id={id} types={types.data} rows={ticketRows(types.data, stats.data.types, e)} team={teamOf(e)} locked={ticketsLocked(e, now)} />
       ) : (
         <section className={styles.section}>
           <h2 className={home.h2}>Ticket types</h2>

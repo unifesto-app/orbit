@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { claim } from "./actions";
 import s from "./claim.module.css";
 
-export function ClaimButton({ link }: { link: string }) {
+export function ClaimButton({ link, team }: { link: string; team: boolean }) {
   const [busy, start] = useTransition();
   const [error, setError] = useState<string>();
   return (
@@ -25,7 +25,7 @@ export function ClaimButton({ link }: { link: string }) {
           })
         }
       >
-        {busy ? "Claiming…" : "Claim my ticket"}
+        {team ? (busy ? "Joining…" : "Join the team") : busy ? "Claiming…" : "Claim my ticket"}
       </button>
       {error && (
         <p role="alert" className={s.error}>

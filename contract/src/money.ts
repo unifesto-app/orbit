@@ -84,6 +84,12 @@ export function refundSays(reason?: string): string {
       return "That’s more tickets than one person can book. We’ve refunded you in full.";
     case "tooYoung":
       return "This event is for older guests now. We’ve refunded you in full.";
+    case "teamSize":
+      return "The team size changed while you were paying. We’ve refunded you in full.";
+    case "runsIt":
+      return "You’re running this hackathon, so you can’t be on a team. We’ve refunded you in full.";
+    case "onTeam":
+      return "You’re already on a team here. We’ve refunded you in full.";
     default:
       return "We couldn’t give you this ticket, so we’ve refunded you in full.";
   }
@@ -109,6 +115,12 @@ export function refundWhy(reason?: string): string {
       return "That’s more tickets than one person can book.";
     case "tooYoung":
       return "This event is for older guests now.";
+    case "teamSize":
+      return "The team size changed while you were paying.";
+    case "runsIt":
+      return "You’re running this hackathon, so you can’t be on a team.";
+    case "onTeam":
+      return "You’re already on a team here.";
     default:
       return "We couldn’t give you this ticket.";
   }

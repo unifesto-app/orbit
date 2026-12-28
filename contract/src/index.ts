@@ -31,6 +31,7 @@ export * from "./checkin.ts";
 export * from "./ask.ts";
 export * from "./reports.ts";
 export * from "./people.ts";
+export * from "./clip.ts";
 export * from "./support.ts";
 export * from "./rooms.ts";
 export * from "./sign.ts";

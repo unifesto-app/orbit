@@ -1,19 +1,20 @@
 // Who's coming on a fest booking (APP18), from its ticket's Edit (src/app/ticket/[id].tsx): each name but the booker's to
 // change, and on a free ticket people to remove, whose seats go back at once. Until the start, and before anyone on it is
-// in (src/tickets.ts namesOn). A full modal with room for the keyboard, as Ask for a refund's.
+// in (src/tickets.ts namesOn). On a hackathon team's ticket it's the team's name instead, its lead's to change until the
+// start (APP23). A full modal with room for the keyboard, as Ask for a refund's.
 import type { Ticket } from '@orbit/contract';
 import { router, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Pill, SignInNote } from '../../account/kit';
-import { cleanNames, namesReady } from '../../booking';
+import { cleanNames, namesReady, teamNameOf } from '../../booking';
 import { useLoad } from '../../load';
 import { NameFields } from '../../nameFields';
 import { Failed, Figures, NotFound, Sheet, SheetSays, Waiting } from '../../rows';
 import { api, ticketsChanged, useSession } from '../../session';
 import { color, font, space } from '../../theme';
-import { namesOn, ticketsApi } from '../../tickets';
+import { canRenameTeam, namesOn, ticketsApi } from '../../tickets';
 
 const TITLE = 'Coming with you';
 const giving = (n: number) => `Saving gives ${n} ${n === 1 ? 'seat' : 'seats'} back. You can’t add people again.`;
@@ -34,7 +35,8 @@ export default function NamesSheet() {
 }
 
 function Edit({ t }: { t: Ticket }) {
-  const [can] = useState(() => namesOn(t, Date.now()));
+  const team = !!t.team;
+  const [can] = useState(() => (t.team ? { names: [t.team.name], edit: canRenameTeam(t, Date.now()), remove: false } : namesOn(t, Date.now())));
   const [names, setNames] = useState<readonly string[]>(can.names);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string>();
@@ -51,7 +53,7 @@ function Edit({ t }: { t: Ticket }) {
 
   const next = cleanNames(names);
   const gone = can.names.length - next.length;
-  const ready = namesReady(names) && JSON.stringify(next) !== JSON.stringify(can.names);
+  const ready = (team ? !!teamNameOf(names[0]!) : namesReady(names)) && JSON.stringify(next) !== JSON.stringify(can.names);
   const remove = (i: number) => {
     setNames((all) => all.filter((_, j) => j !== i));
     AccessibilityInfo.announceForAccessibility(giving(gone + 1));
@@ -61,7 +63,7 @@ function Edit({ t }: { t: Ticket }) {
     sent.current = true;
     setBusy(true);
     setSaid(undefined);
-    const r = await ticketsApi(api).rename(t.id, next);
+    const r = await (team ? ticketsApi(api).renameTeam(t.id, next[0]!) : ticketsApi(api).rename(t.id, next));
     if (r.ok) {
       ticketsChanged(r.data);
       if (open.current) router.back();
@@ -74,13 +76,14 @@ function Edit({ t }: { t: Ticket }) {
   };
 
   return (
-    <Sheet title={TITLE} note={t.event.title} full>
+    <Sheet title={team ? 'Your team' : TITLE} note={t.event.title} full>
       <ScrollView ref={scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.list}>
         {!can.edit ? (
-          <SheetSays text="The names can’t be changed now." />
+          <SheetSays text={`The ${team ? 'name' : 'names'} can’t be changed now.`} />
         ) : (
           <>
             <NameFields
+              team={team}
               names={names}
               onChange={(i, text) => setNames((all) => all.map((n, j) => (j === i ? text : n)))}
               onRemove={can.remove && !busy ? remove : undefined}

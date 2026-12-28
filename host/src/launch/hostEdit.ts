@@ -1,11 +1,11 @@
 // Edit host's form (src/app/host.tsx) as PATCH /hosts/:id takes it: only what changed, blank about and website cleared
 // (null), and a website without a scheme read as https:// (the API takes https only, so http:// is refused here first).
 // The link (slug) is checked against HostSlug before it goes; the kind is one of kindsFor's.
-import { HOST_KINDS, HostSlug } from '@orbit/contract';
+import { CLIP_WHY, hasClip, HOST_KINDS, HostSlug, typedClip } from '@orbit/contract';
 
 export type HostKind = keyof typeof HOST_KINDS;
 
-export type HostForm = { name: string; about: string; website: string; city: string; visibility: 'public' | 'private'; slug: string; kind: HostKind };
+export type HostForm = { name: string; about: string; website: string; city: string; visibility: 'public' | 'private'; slug: string; kind: HostKind; clip: string };
 
 /** The kinds an event host may pick: every one but Venue (Play Partner's; its kind is locked by its counter), which
  * stays on the list only for a host that is one already (the API says when it can't move off it). */
@@ -46,7 +46,10 @@ export function hostChanges(was: HostForm, f: HostForm) {
   const slug = f.slug.trim();
   const linkWhy = slug !== was.slug ? slugWhy(slug) : undefined;
   if (slug !== was.slug && !linkWhy) changes.slug = slug;
-  return { changes, why: site.why, linkWhy };
+  // The clip, on a kind that has one (its field shows for no other): the same clip pasted another way is no change.
+  const clip = hasClip(f.kind) ? typedClip(f.clip) : was.clip || null;
+  if (clip !== undefined && clip !== (was.clip || null)) changes.clip = clip;
+  return { changes, why: site.why, linkWhy, clipWhy: clip === undefined ? CLIP_WHY : undefined };
 }
 
 export const NAME_TICK = 'A new name loses the verified tick till Orbit checks it again.';

@@ -12,7 +12,7 @@ import { ClaimButton } from "./button";
 import s from "./claim.module.css";
 
 // A claim link someone sent, heyorbit.in/claim/<link> (APP16): who has a ticket for you, for what, and one button that
-// makes it yours, by way of sign-in when signed out. On an Android phone with Orbit the link opens there
+// makes it yours, by way of sign-in when signed out; a seat on a hackathon team says which team (APP23). On an Android phone with Orbit the link opens there
 // instead (app.json's intent filter). Whoever has the link can take the ticket, so the page stays out of search and the link out of logs.
 
 export const metadata: Metadata = { title: "A ticket for you", robots: { index: false, follow: false }, referrer: "same-origin" };
@@ -55,7 +55,7 @@ async function ClaimPage({ params }: { params: PageProps<"/claim/[link]">["param
   const who = o.from ?? "A friend";
   return (
     <>
-      <Band title={`${who} has a ${o.whole ? "ticket" : "seat"} for you`} className={t.gone}>
+      <Band title={o.team ? `Join ${o.team}` : `${who} has a ${o.whole ? "ticket" : "seat"} for you`} className={t.gone}>
         <p className={t.say}>
           {e.title}, by {e.host.name}
         </p>
@@ -66,8 +66,8 @@ async function ClaimPage({ params }: { params: PageProps<"/claim/[link]">["param
           <Fact value={e.place?.venue ?? "Online"} label={e.place?.address} />
           <Fact value={o.ticketType.name} label={o.minAge ? <span className="num">{o.minAge}+ only</span> : undefined} />
         </div>
-        <ClaimButton link={link} />
-        <p className={s.note}>{who} will see your name.</p>
+        <ClaimButton link={link} team={!!o.team} />
+        <p className={s.note}>{who}{o.team ? " and the team" : ""} will see your name.</p>
       </section>
     </>
   );

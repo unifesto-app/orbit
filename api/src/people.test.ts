@@ -130,6 +130,24 @@ test("staff set the lineup and replace it; the public reads it in order, and the
   assert.equal((await as(st)("PUT", `/galaxy/events/${own.id}/people`, { shown: [], people: [] })).status, 403);
 });
 
+test("a person's clip: kept as the plain link, read by anyone, cleared with null; other links refused", async () => {
+  const st = await staff(), nobody = await join();
+  const p = (await as(st)("POST", "/galaxy/persons", { name: "Zoya", headline: "Guitarist", clip: "https://youtu.be/dQw4w9WgXcQ?si=abc" })).body;
+  const url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+  const pub = async () => (await t.call("GET", `/public/people/${p.id}`)).body.clip;
+  assert.equal(p.clip, url);
+  assert.equal(await pub(), url);
+  const set = (u: P, clip: unknown) => as(u)("PATCH", `/galaxy/persons/${p.id}`, { clip });
+  assert.equal((await set(nobody, null)).status, 404);
+  for (const bad of ["", "http://youtu.be/dQw4w9WgXcQ", "https://evil.com/open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", "https://open.spotify.com.evil.com/track/4uLU6hMCjMI75M1A2tKUQC", "javascript:alert(1)", "https://www.youtube.com/playlist?list=PL1"])
+    assert.equal((await set(st, bad)).status, 400, bad);
+  assert.equal(await pub(), url);
+  assert.equal((await set(st, "https://www.instagram.com/zoya/reel/C1a2B3c4D5e/?igsh=x")).body.clip, "https://www.instagram.com/reel/C1a2B3c4D5e/");
+  assert.equal((await set(st, null)).body.clip, null);
+  assert.equal(await pub(), null);
+  assert.equal((await as(st)("POST", "/galaxy/persons", { name: "Omar", headline: "Host" })).body.clip, null);
+});
+
 test("fest items: fests only, ordered, act shown while its host is public and live; event delete cascades", async () => {
   const a = await join(), b = await join(), st = await staff();
   const fest = await publish(a, (await start(a)).id);

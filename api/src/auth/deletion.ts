@@ -4,6 +4,7 @@ import type { Db } from "../db/index.ts";
 import { activity, askLog, bookings, deliveries, eventInterests, eventLoves, eventRequests, events, eventWaitlist, follows, hosts, identities, inboxItems, listEvents, lists, notificationPrefs, passkeys, payments, refundRequests, reports, roomMembers, saves, signatures, supportThreads, pmActivity, sessions, slotAlerts, stationClaims, staffGrants, staffInvites, teamRoles, userBlocks, users } from "../db/schema.ts";
 import { refundPaid } from "../payments/routes.ts";
 import { endClaims, holdParent, seatBack } from "../seats.ts";
+import { forgetNames } from "../teams.ts";
 import { type Env, fail, type Notify, signedIn } from "../http.ts";
 import { drop, type Media } from "../media.ts";
 import { dropPicks, orderKey } from "../picks/routes.ts";
@@ -194,7 +195,9 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
           .update(bookings)
           .set({ status: "cancelled", cancelledAt: at, link: null })
           .where(and(eq(bookings.userId, u.id), eq(bookings.status, "confirmed"), inArray(bookings.eventId, tx.select({ id: events.id }).from(events).where(gt(events.endsAt, at)))))
-          .returning({ id: bookings.id, eventId: bookings.eventId });
+          .returning({ id: bookings.id, eventId: bookings.eventId, team: bookings.teamName });
+        for (const b of gone) if (b.team) await endClaims(tx, notify, b.id, at); // a hackathon team ends with its lead's booking
+        await forgetNames(tx, u.id);
         const ahead = gone.length
           ? new Set((await tx.select({ id: events.id }).from(events).where(and(inArray(events.id, gone.map((b) => b.eventId)), gt(events.startsAt, at)))).map((e) => e.id))
           : new Set<string>();

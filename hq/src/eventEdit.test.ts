@@ -43,7 +43,7 @@ const P2 = '0a1b2c3d-0000-4000-8000-000000000002';
 
 const event = (over: Partial<StaffEvent['event']> = {}) => ({ id: ID, category: 'hackathons', details: {}, minAge: null, inRoom: false, ...over }) as StaffEvent['event'];
 const person = (id: string, name: string, role: string): OnEvent => ({
-  id, name, role, headline: 'Poet', bio: null, links: [], createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
+  id, name, role, headline: 'Poet', bio: null, links: [], clip: null, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
 });
 
 test('"name | brief" lines survive parseLines and formatLines, trimmed, blank lines dropped, a bar inside a brief kept', () => {
@@ -136,8 +136,12 @@ test('a person: links one a line, split at the last space; no write when only th
   assert.equal(personWrite(p, { ...d, role: 'Host' }), null);
   assert.deepEqual(personWrite(p, { ...d, bio: '  Writes  ' }), {
     path: `/galaxy/persons/${P1}`,
-    body: { name: 'Meera Iyer', headline: 'Poet', bio: 'Writes', links: [{ label: 'Site', url: 'https://m.in' }] },
+    body: { name: 'Meera Iyer', headline: 'Poet', bio: 'Writes', links: [{ label: 'Site', url: 'https://m.in' }] }, // no clip: it wasn't touched
   });
+  const clip = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+  assert.equal(personWrite(p, { ...d, clip: 'https://youtu.be/dQw4w9WgXcQ?si=x' })?.body.clip, clip);
+  assert.equal(personWrite({ ...p, clip }, { ...d, clip: 'https://youtu.be/dQw4w9WgXcQ' }), null); // the same clip
+  assert.equal(personWrite({ ...p, clip }, { ...d, clip: ' ' })?.body.clip, null);
   assert.equal(personsPath('  '), '/galaxy/persons');
   assert.equal(personsPath(' a&b '), '/galaxy/persons?q=a%26b');
   assert.equal(personsPath('x'.repeat(90)), `/galaxy/persons?q=${'x'.repeat(80)}`);

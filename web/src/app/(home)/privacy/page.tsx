@@ -52,6 +52,10 @@ const SECTIONS = [
           network address and browser using a random key that changes every day; the key is deleted when its day ends, so
           the code can’t be made again afterwards. We keep these counts for up to 180 days.
         </p>
+        <p>
+          Playing a clip on a performer’s page loads it from Spotify, YouTube or Instagram, which then get your IP address
+          and may set cookies; nothing loads from them before you tap.
+        </p>
       </>
     ),
   },
