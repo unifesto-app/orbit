@@ -709,7 +709,8 @@ export function slotsRoutes({ db, store, notify, secret, razorpay: rz, now = Dat
       );
     if (!orders.length) return "no";
     if ((await store.incr(`holdask:${userId}`, MIN)) > 10) return "tooMany";
-    const tried = await Promise.all(orders.map((o) => rz.orderPayments(o.id))).catch((e: Error) => (console.error("[slots] hold", e.message), null));
+    // 5 seconds: the app gives up on a request at 15, and a hold made after that is one it never sees.
+    const tried = await Promise.all(orders.map((o) => rz.orderPayments(o.id, 5_000))).catch((e: Error) => (console.error("[slots] hold", e.message), null));
     if (!tried) return "unknown";
     return tried.flat().some((x) => x.status === "created" || x.status === "authorized" || x.status === "captured") ? "open" : "no";
   };
