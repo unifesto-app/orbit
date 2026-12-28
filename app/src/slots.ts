@@ -4,7 +4,7 @@
 // the phone, and its place among the event tickets.
 // Pure, so slots.test.ts runs it on Node; the Book a slot sheet (src/app/slot/[venue].tsx), the slot ticket
 // (src/app/slot-ticket/[id].tsx), its cancel sheet, Tickets and Home draw it.
-import { type ApiError, formatPrice, type MySlot, type NewHold, type NewSlotAlert, type PayOrder, type PublicSlots, type SlotAlert, type SlotHold, type SlotTicket, type Verified } from '@orbit/contract';
+import { type ApiError, formatPrice, type NewHold, type NewSlotAlert, type PayOrder, type PublicSlots, type SlotAlert, type SlotHold, type SlotTicket, type Verified } from '@orbit/contract';
 
 import type { makeApi, Result } from './api.ts';
 import { dayLabel, holdLeft, indiaMidnight, slotTimes, slotWhat, timeLabel } from './booking.ts';
@@ -22,8 +22,6 @@ export const slotsApi = (api: Api) => ({
   pay: (hostId: string, claimId: string) => api.authed<PayOrder>('POST', `/venues/${hostId}/holds/${claimId}/pay`),
   // A ₹0 hold becomes a booking with its code (a priced one answers 402 paymentNeeded until it's paid; a paid one, its code).
   confirm: (hostId: string, claimId: string) => api.authed<SlotHold>('POST', `/venues/${hostId}/holds/${claimId}/confirm`),
-  // The hold or booking as it stands now; asks nothing of Razorpay (API36: an API from before it answers 404).
-  read: (hostId: string, claimId: string) => api.authed<MySlot>('GET', `/venues/${hostId}/holds/${claimId}`),
   letGo: (hostId: string, claimId: string) => api.authed<null>('DELETE', `/venues/${hostId}/holds/${claimId}`),
   mine: () => api.authed<SlotTicket[]>('GET', '/me/slots'), // booked and not over, soonest first
   one: (id: string) => api.authed<SlotTicket>('GET', `/me/slots/${id}`), // cancelled and released ones too
@@ -88,16 +86,11 @@ async function codeOf(api: Api, hostId: string, claimId: string, wait: Paid | nu
   const c = await slotsApi(api).confirm(hostId, claimId);
   return c.ok ? { booked: c.data } : (wait ?? { no: SLOT_PAID });
 }
-/** What reading a hold again says while an order on it may still be paid: booked; `over`, booked and since cancelled or
- * released; `landed`, money came and went back, but the read doesn't say on which order, so ask the open one's status; or
- * nothing yet (null). */
-export function lateWord(r: Result<MySlot>): { booked: SlotHold } | 'over' | 'landed' | null {
-  if (!r.ok) return null;
-  if (slotOn(r.data)) return { booked: r.data };
-  return r.data.status !== 'held' ? 'over' : r.data.paid ? 'landed' : null;
-}
 const SLOT_PAID = 'We’re confirming your payment. Your slot shows here within a few minutes.';
 const SLOT_PENDING = 'If you approved it, your slot shows here shortly. Otherwise nothing was charged.';
+/** Why a new pick (or Let go) waits while an order on the hold may still be paid: the money could land on a slot given
+ * away, or beside a second one. */
+export const PAY_OPEN = 'A payment for this slot is still open. You can pick another time once it settles, usually within 10 minutes.';
 /** Why a slot payment went back with no booking (settle's reason, confirmHold's code). */
 export function slotRefund(reason?: string): string {
   if (reason === 'full') return 'That time filled up while you were paying. We’ve refunded you in full.';
@@ -168,7 +161,7 @@ export function startsFor(s: { step: number; free: readonly { at: string; free: 
 // (`heldAt`, the phone's clock) for the API's 10 minutes (hold.ts HOLD_MINUTES = booking.ts HOLD_MS), so a phone clock
 // that's off doesn't cut it short or stretch it. While a call is out (`busy`) a new pick is ignored; so is one while
 // money may have gone (`paying`, the order being confirmed): the hold stays, never let go, until the API settles it.
-// `open`: the orders tried on this hold that money may still land on (openOrders).
+// `open`: the orders tried on this hold that money may still land on (openOrders). While there's one, a pick is ignored too.
 export type HoldSheet = { held: SlotHold | null; heldAt: number; booked: SlotHold | null; busy: boolean; said: string | null; asked: boolean; paying: string | null; open: readonly string[] };
 export const NO_HOLD: HoldSheet = { held: null, heldAt: 0, booked: null, busy: false, said: null, asked: false, paying: null, open: [] };
 export type HoldStep =
@@ -182,6 +175,7 @@ export type HoldStep =
   | { t: 'unpaid' }
   | { t: 'open'; orders: readonly string[] }
   | { t: 'pick' }; // a new pick, Let go, or Pick again: back to picking
+const WAITS: readonly string[] = [SLOT_PENDING, PAY_OPEN, PAY_SAYS.unknown];
 export function holdSheet(s: HoldSheet, a: HoldStep): HoldSheet {
   switch (a.t) {
     case 'busy':
@@ -201,9 +195,10 @@ export function holdSheet(s: HoldSheet, a: HoldStep): HoldSheet {
     case 'unpaid':
       return { ...s, paying: null };
     case 'open':
-      return { ...s, open: a.orders };
+      // The last one closed unpaid: the line that was waiting on it says so. A refund's line stays.
+      return { ...s, open: a.orders, said: !a.orders.length && WAITS.includes(s.said ?? '') ? PAY_SAYS.dismissed : s.said };
     case 'pick':
-      return s.busy || s.paying || s.booked ? s : NO_HOLD;
+      return s.busy || s.paying || s.booked || s.open.length ? s : NO_HOLD;
   }
 }
 /** What's left of the hold, in ms (0 once it's run out, or when nothing's held, it's booked or it's being paid for). */

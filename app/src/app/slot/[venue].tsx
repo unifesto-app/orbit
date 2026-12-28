@@ -26,7 +26,7 @@ import { openCheckout, razorpay } from '../../checkout';
 import { answerPush } from '../../push';
 import { FaceWash, Failed, NotFound, Sheet, SheetSays, Waiting } from '../../rows';
 import { api, keepSlot, needsAccount, real, slotsChanged, usePayWith, useSession } from '../../session';
-import { ASK_EVERY, confirmed, holdLapsed, holdMsLeft, holdSheet, lateWord, NO_HOLD, openOrders, PAYS, payForHold, payWord, slotDays, slotMessage, slotsApi, startsFor } from '../../slots';
+import { ASK_EVERY, confirmed, holdLapsed, holdMsLeft, holdSheet, NO_HOLD, openOrders, PAY_OPEN, PAYS, payForHold, payWord, slotDays, slotMessage, slotsApi, startsFor } from '../../slots';
 import { useLoad } from '../../load';
 import { around, color, figures, font, radius, space } from '../../theme';
 
@@ -145,28 +145,25 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
       clearInterval(t);
     };
   }, [paying, held, open, id, isBooked]);
-  // Not confirming, but an order may still be paid (a UPI request approved late): the hold is read again until it's
-  // booked (or the money went back), also once its time has run out, as the money still books it if the slot
+  // Not confirming, but an order may still be paid (a UPI request unanswered): each open one's status in turn, until it's
+  // booked, went back, or closed unpaid. Also once the hold's time has run out, as the money still books it if the slot
   // is free. Not while a call is out: checkout may be open over the sheet.
   const late = held && !booked && !paying && !busy && open.length > 0 ? held.id : null;
+  const turn = useRef(0);
   useEffect(() => {
     if (!late) return;
     let stop = false;
     const t = setInterval(async () => {
-      const r = await slotsApi(api).read(id, late);
-      const w = lateWord(r);
-      if (stop || flying.current || !w) return;
-      if (w === 'over') return step({ t: 'open', orders: [] });
-      if (w !== 'landed') return isBooked(w.booked);
-      const v = await paymentsApi(api).status(open[0]!);
-      const c = await payWord(api, id, late, open[0]!, v, 'dismissed');
+      const order = open[turn.current++ % open.length]!;
+      const v = await paymentsApi(api).status(order);
+      if (stop || flying.current) return;
+      const c = await payWord(api, id, late, order, v, 'dismissed');
       if (stop || flying.current) return;
       if ('booked' in c) return isBooked(c.booked);
       const orders = openOrders(open, c);
-      if ('confirming' in c || orders.includes(open[0]!)) return; // that money was another order's: this one still waits
+      if ('confirming' in c || orders.includes(order)) return; // still open
       if (!orders.length) keep.current = null;
       step({ t: 'open', orders });
-      // Not a "nothing was charged" over the other order's refund.
       if (v.ok && (v.data.status === 'refundPending' || v.data.status === 'refunded')) step({ t: 'said', text: c.no });
     }, ASK_EVERY);
     return () => {
@@ -220,9 +217,11 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
       }
     });
   const waiting = busy || !!paying || (!!booked && !codeHere); // booked: on its way to the ticket
-  // A new pick lets go of a live hold, so the time is free for others at once. Ignored while a call is out.
+  // A new pick lets go of a live hold, so the time is free for others at once. Ignored while a call is out,
+  // and refused while a payment on the hold is open (PAY_OPEN).
   const pick = (fn: () => void) => {
     if (flying.current || waiting) return;
+    if (open.length) return say(PAY_OPEN);
     fn();
     drop();
     step({ t: 'pick' });
@@ -286,6 +285,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
     });
   const letGo = () =>
     run(async () => {
+      if (open.length) return say(PAY_OPEN); // it would be a new pick by another way
       await slotsApi(api).letGo(id, held!.id); // a hold already ended answers 404: let go all the same
       step({ t: 'done' }); // so the pick isn't ignored as busy
       step({ t: 'pick' });

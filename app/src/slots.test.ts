@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { MySlot, PublicSlots, SlotHold, SlotTicket } from '@orbit/contract';
+import type { PublicSlots, SlotHold, SlotTicket } from '@orbit/contract';
 
 import { bookable, publicStarts } from '../../api/src/slots/rules.ts';
-import { afterCancel, ASK_EVERY, cancelLine, cancelSum, cantCancel, confirmed, goingTo, holdLapsed, holdMsLeft, holdSheet, keptSlots, latestSlot, lateWord, listState, NO_HOLD, type Opened, openOrders, type Paid, payForHold, PAYS, payWord, slotCan, slotDays, slotLabel, slotMessage, slotOf, slotsApi, slotStatus, startsFor, unpackSlot, venueBar } from './slots.ts';
+import { afterCancel, ASK_EVERY, cancelLine, cancelSum, cantCancel, confirmed, goingTo, holdLapsed, holdMsLeft, holdSheet, keptSlots, latestSlot, listState, NO_HOLD, type Opened, openOrders, PAY_OPEN, type Paid, payForHold, PAYS, payWord, slotCan, slotDays, slotLabel, slotMessage, slotOf, slotsApi, slotStatus, startsFor, unpackSlot, venueBar } from './slots.ts';
 import { type Booked, pack } from './ticketStore.ts';
 
 const H = '0b9d6a3e-1c2f-4f7a-9d1e-2a3b4c5d6e7f';
@@ -21,7 +21,6 @@ test('slotsApi: the X7 routes, public read unsigned, the rest signed in', async 
   await s.publicSlots(H, '2026-11-27');
   await s.hold(H, b);
   await s.confirm(H, 'c1');
-  await s.read(H, 'c1');
   await s.letGo(H, 'c1');
   await s.mine();
   await s.one('c1');
@@ -33,7 +32,6 @@ test('slotsApi: the X7 routes, public read unsigned, the rest signed in', async 
     `call GET /public/venues/${H}/slots?day=2026-11-27`,
     `authed POST /venues/${H}/holds ${JSON.stringify(b)}`,
     `authed POST /venues/${H}/holds/c1/confirm`,
-    `authed GET /venues/${H}/holds/c1`,
     `authed DELETE /venues/${H}/holds/c1`,
     'authed GET /me/slots',
     'authed GET /me/slots/c1',
@@ -124,14 +122,6 @@ test('payForHold: order, checkout, the API’s word; booked, refunded, closed, o
   assert.deepEqual(openOrders(openOrders(openOrders([], waits.r), second), second), ['order_1']);
   // The status route's 10 a minute: the call as checkout closes, then the poll's.
   assert.ok(1 + Math.ceil(60_000 / ASK_EVERY) <= 10);
-  // The hold read again: booked, booked and since gone, money that went back, or still waiting (or an API without the route).
-  const my = (status: string, money: unknown) => ok({ ...hold, status, paid: money }) as never as { ok: true; data: MySlot };
-  const booked = my('paid', { amountPaise: 51500 });
-  assert.deepEqual(lateWord(booked), { booked: booked.data });
-  for (const s of ['refunded', 'released', 'ended']) assert.equal(lateWord(my(s, { amountPaise: 51500 })), 'over', s);
-  assert.equal(lateWord(my('held', { amountPaise: 51500 })), 'landed');
-  assert.equal(lateWord(my('held', null)), null);
-  assert.equal(lateWord({ ok: false, status: 404, error: { error: 'notFound', message: 'x' } }), null);
 });
 
 test('slotDays: 14 India days from the API first, Today and Tomorrow by the phone’s India date; across a month', () => {
@@ -207,6 +197,14 @@ test('holdSheet: hold, confirm, booked; lapsed by the clock from receipt; a pick
   // Its open orders outlast unpaid and a new try, and go with the hold.
   const o = holdSheet(holdSheet(holdSheet(p, { t: 'open', orders: ['o'] }), { t: 'unpaid' }), { t: 'busy' });
   assert.deepEqual(o.open, ['o']);
+  // While one is open nothing else is picked; closed unpaid, the waiting line says so and picks work again.
+  const waits = holdSheet(holdSheet(o, { t: 'done' }), { t: 'said', text: PAY_OPEN });
+  assert.equal(holdSheet(waits, { t: 'pick' }), waits);
+  const shut = holdSheet(waits, { t: 'open', orders: [] });
+  assert.equal(shut.said, 'Payment not completed. Nothing was charged.');
+  assert.deepEqual(holdSheet(shut, { t: 'pick' }), NO_HOLD);
+  const refund = holdSheet({ ...waits, said: 'refunded' }, { t: 'open', orders: [] });
+  assert.equal(refund.said, 'refunded'); // another order's refund isn't talked over
   assert.deepEqual(holdSheet(o, { t: 'held', hold: tick, at: t0 }).open, []);
 });
 
