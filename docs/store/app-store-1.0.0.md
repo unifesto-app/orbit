@@ -136,7 +136,7 @@ Sign-in: the demo account above is a review-only account. No email is sent to it
 
 On the sign-in sheet, type the demo email into "Phone number or email", tap "Send code by email", then enter the code.
 
-PLEASE SIGN IN FIRST. Orbit is launching now, so before sign-in there may be few or no public events. Once signed in, this account sees demo content in place of the public listings: eight made-up events, their hosts and a turf, each marked as a demo. Only this account sees it. Everything else is the same app everyone uses.
+PLEASE SIGN IN FIRST. Orbit is launching now, so before sign-in there may be few or no public events. Once signed in, this account sees demo content in place of the public listings: eight made-up events, their hosts and a turf, each marked as a demo. Only this account sees it. Everything else is the same app everyone uses. The demo resets each time this account asks for a code.
 
 To try:
 - Home and Search: open an event or a host, tap the star to save it, follow a host.
@@ -153,7 +153,7 @@ SAFETY (guideline 1.2)
 - Report: in the room, open a person's menu > Report. Events and hosts have Report in their menus too.
 - Block: in the same menu. The person disappears from the room at once, and our team is notified.
 - We act on every report within 24 hours: we remove the content and the person who posted it.
-Screen recording (attached, made on an iPhone): the terms, the room, Report and Block.
+Screen recording (attached, made on an iPhone with the previous build, 3): the terms, the room, Report and Block.
 
 Location is optional and only shows what's near you; you can pick a city instead.
 
