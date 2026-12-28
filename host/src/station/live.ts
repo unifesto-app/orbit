@@ -6,7 +6,6 @@
 // - Refunded claims are left out (they take nothing and Today never shows them); released ones keep their time.
 // - Archived stations are left out: nothing new lands on them.
 // - The API's `free` counts aren't read: Today works them out from the claims with taken(), the same rule.
-// ponytail: no ticket codes in the day; the scanner returns with the API's ticket lookup.
 import type { VenueDay } from '@orbit/contract';
 import { role } from '@orbit/tokens';
 

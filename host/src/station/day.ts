@@ -5,11 +5,6 @@
 // - Check-in opens 15 minutes before the start and closes at the booked end; a late arrival still ends at the booked end.
 // - A booking nobody checked in for can be released 15 minutes after its start: no refund, and the booker is told.
 // - A walk-in starts at the current step (30 minutes for gaming, the hour for pitches and courts); a booking beats it.
-// - The scanner (Event day doc, slots, decision 16): the same QR at the counter, from 15 minutes before the start to the
-//   booked end, counted in stations. One station, or a pitch or court booked whole, is in on the scan; several ask how
-//   many are here and let nobody in until the desk taps (Event day decision 2).
-// ponytail: the slot scanner returns with X7's slot codes (the day has none yet); its last version is app/scan.tsx at git
-// d31550c. scan, byCode and admitTo stay here, tested, for it; seenRecently already runs Event Partner's event scanner.
 // ponytail: the time labels repeat app/src/booking.ts until shared code moves
 // to mobile/ (host apps plan, decision 14).
 
@@ -163,6 +158,8 @@ export function nextUp(claims: readonly Claim[], now: number, from: number, kept
 
 /** "7:15", a time whose AM or PM the line around it already says. */
 const short = (at: number) => timeLabel(at).slice(0, -3);
+/** "check-in from 7:15", for a booking that starts at `start`. */
+export const checkInFrom = (start: number) => `check-in from ${short(start - EARLY)}`;
 
 /**
  * A Next up row's standing: its line ("25 min late", "2 of 4 in", "Check-in from 7:15"), its dot (in: Lilac, soon: a
@@ -175,7 +172,7 @@ export function due(c: Claim, now: number): { line: string; dot: 'in' | 'soon' |
   const late = `${Math.round((now - c.start) / MIN)} min late`;
   switch (d) {
     case 'soon':
-      return { line: `Check-in from ${short(c.start - EARLY)}`, dot: 'soon', check: false };
+      return { line: cap(checkInFrom(c.start)), dot: 'soon', check: false };
     case 'open':
       return { line: 'Check-in open', dot: 'soon', check: true };
     case 'late':
@@ -271,46 +268,6 @@ export function freeOne(claims: readonly Claim[], type: string, at: number): Cla
   return w.count > 1 ? [...rest, { ...w, count: w.count - 1 }, { ...w, id: `${w.id}f${at}`, count: 1, end: at }] : [...rest, { ...w, end: at }];
 }
 
-/** What the scanner says, in the order it checks: the Event day doc's slot results. */
-export type Scan =
-  | { kind: 'unknown' } // Not an Orbit ticket
-  | { kind: 'elsewhere' } // Not for this venue
-  | { kind: 'refunded' }
-  | { kind: 'released'; at: number } // Released as a no-show at 6:45 PM
-  | { kind: 'ended' }
-  | { kind: 'early'; starts: number } // Too early · starts 6:30 PM
-  | { kind: 'already'; first: number; by?: string } // All 3 in · first at 6:12 PM by Ravi
-  | { kind: 'ask'; left: number } // several, so the desk taps how many are here
-  | { kind: 'in'; n: number }; // in on the scan
-
-/** A scanned ticket: the booking found by its QR or code, and whether it's this venue's. */
-export function scan(found: { claim: Claim; ours: boolean } | undefined, v: Venue, now: number): Scan {
-  const c = found?.claim;
-  if (!c || c.kind !== 'booking') return { kind: 'unknown' };
-  const t = v.types.find((x) => x.id === c.type);
-  if (!found.ours || !t) return { kind: 'elsewhere' };
-  if (c.refunded) return { kind: 'refunded' };
-  if (c.released !== undefined) return { kind: 'released', at: c.released };
-  if (now >= c.end) return { kind: 'ended' };
-  if (now < c.start - EARLY) return { kind: 'early', starts: c.start };
-  const left = c.count - (c.in ?? 0);
-  if (left <= 0) return { kind: 'already', first: c.checkedIn ?? c.start, by: c.by };
-  return t.whole || c.count === 1 ? { kind: 'in', n: left } : { kind: 'ask', left };
-}
-
-/**
- * Have `total` of a booking in, never fewer than are in already nor more than it holds: so a tap that lands twice
- * still lets in only who was counted. The first time and who did it stay as they were.
- */
-export const admitTo = (c: Claim, total: number, now: number, by: string): Claim => ({
-  ...c,
-  in: Math.min(Math.max(c.in ?? 0, total), c.count),
-  checkedIn: c.checkedIn ?? now,
-  by: c.by ?? by,
-});
-/** Let `n` more in. */
-export const admit = (c: Claim, n: number, now: number, by: string): Claim => admitTo(c, (c.in ?? 0) + n, now, by);
-
 /**
  * Whether the camera's sight of `text` at `at` is the same ticket seen within `ms` (2.5 seconds, Event day doc), so the
  * scanner ignores it. Each code keeps its own time, so two tickets held up together don't take turns; one still in view
@@ -321,12 +278,6 @@ export function seenRecently(seen: Map<string, number>, text: string, at: number
   seen.set(text, at);
   for (const [k, t] of seen) if (at - t > ms) seen.delete(k);
   return last !== undefined && at - last < ms;
-}
-
-/** The booking whose 8-character code a scanned QR or typed code holds: spaces, dashes and case don't matter. */
-export function byCode(claims: readonly Claim[], text: string): Claim | undefined {
-  const code = text.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  return code.length < 8 ? undefined : claims.find((c) => c.kind === 'booking' && !!c.code && code.includes(c.code));
 }
 
 // Changing a venue's setup (Play, Setting up a venue): "Fewer stations, shorter hours or a closed day can't strand a

@@ -14,6 +14,7 @@ test('each counter call sends its method, path and body', async () => {
   await c.freeOne({ stationId: 's1' });
   await c.block({ stationId: 's1', hours: 1, count: 1, why: 'Maintenance' });
   await c.admit('c1', { total: 4 });
+  await c.scan('K7MP2XQ9');
   await c.release('c1');
   assert.deepEqual(sent, [
     ['GET', '/venues/h1/walk-ins/price?stationId=s1&hours=2&count=3'],
@@ -21,6 +22,7 @@ test('each counter call sends its method, path and body', async () => {
     ['POST', '/venues/h1/walk-ins/free', { stationId: 's1' }],
     ['POST', '/venues/h1/blocks', { stationId: 's1', hours: 1, count: 1, why: 'Maintenance' }],
     ['POST', '/venues/h1/claims/c1/admit', { total: 4 }],
+    ['POST', '/venues/h1/check-in/scan', { text: 'K7MP2XQ9' }],
     ['POST', '/venues/h1/claims/c1/release'],
   ]);
 });

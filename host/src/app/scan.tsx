@@ -26,46 +26,32 @@
 // A door no longer theirs (its seat gone from /me) lands them anew too: the next Crew door, or Crew's name screen.
 import type { DoorGuest, DoorGuests, ScanResult } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
-import { DARK_TINT as DARK, Glass, useAccessibility } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
 import { markOf } from '@orbit/mobile/mark';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
-import { color, figures, font, groundAt, stoneAt } from '@orbit/mobile/theme';
-import { alpha, functional } from '@orbit/tokens';
-import { type BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-camera';
+import { color, figures, font, stoneAt } from '@orbit/mobile/theme';
+import { type BarcodeScanningResult, CameraView } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { admitBody, afterFail, bump, cardText, countLine, type Failure, fresh, fromScan, idLine, left, nameOf, offlineAfter, rowLine, scanFailed, type Shown, type Tone, toneOf, tooLong, withLine } from '../launch/door';
+import { admitBody, afterFail, bump, cardText, countLine, type Failure, fresh, fromScan, idLine, left, nameOf, offlineAfter, rowLine, scanFailed, type Shown, toneOf, tooLong, withLine } from '../launch/door';
 import { adminHosts, eventSeats } from '../launch/hosts';
 import { PushAsk } from '../push';
+import { Btn, Circle, feel, Finder, Glow, HowMany, ICON, ResultCard, SAME_MS, styles as parts, useCamera, Word } from '../scanner';
 import { api, useSession } from '../session';
 import { seenRecently, timeLabel } from '../station/day';
 import { figs, Pill } from '../station/ui';
 import { isCrew } from '../variant';
 
-// A card's dot, and its glow from the foot of the screen (Lilac a little stronger, as the board has it).
-const TONE: Record<Tone, string> = { in: color.accent, amber: functional.amber, red: functional.love };
-const GLOW: Record<Tone, number> = { in: 0.5, amber: 0.32, red: 0.32 };
-const SAME_MS = 2500;
 const UNDO_S = 5;
-const ICON = {
-  close: require('../../assets/tabs/close.png'),
-  sound: require('../../assets/tabs/sound.png'),
-  mute: require('../../assets/tabs/mute.png'),
-};
 type Counts = Pick<DoorGuests, 'booked' | 'in' | 'minAge'>;
 const countsOf = ({ booked, in: inside, minAge }: DoorGuests): Counts => ({ booked, in: inside, minAge });
 const at = (iso: string) => timeLabel(Date.parse(iso));
 
-const feel = (s: Shown) => {
-  const t = toneOf(s);
-  void Haptics.notificationAsync(t === 'in' ? Haptics.NotificationFeedbackType.Success : t === 'amber' ? Haptics.NotificationFeedbackType.Warning : Haptics.NotificationFeedbackType.Error);
-};
 const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function Scanner() {
@@ -77,12 +63,7 @@ export default function Scanner() {
   const crew = mine.some((x) => x.role === 'crew');
   const notAdmin = !!me && !adminHosts(me).length;
   const insets = useSafeAreaInsets();
-  // Asked on the first open, so Scan goes straight to the camera; read again on coming back from Settings.
-  const [perm, ask, get] = useCameraPermissions({ request: true });
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && void get());
-    return () => sub.remove();
-  }, [get]);
+  const [perm, ask] = useCamera();
   const [shown, setShown] = useState<(Shown & { text?: string; seq: number }) | null>(null);
   const [n, setN] = useState(1);
   const [undo, setUndo] = useState<number | null>(null);
@@ -124,7 +105,7 @@ export default function Scanner() {
     }
   };
   const present = (s: Shown, text?: string) => {
-    feel(s);
+    feel(toneOf(s));
     setFinding(false);
     setError(null);
     setUndo(s.kind === 'in' ? UNDO_S : null);
@@ -203,7 +184,6 @@ export default function Scanner() {
   const camOn = !!perm?.granted && !shut;
   const foot = Math.max(insets.bottom, 22);
   const head = countLine(counts, offline);
-  const glow = shown && !finding ? alpha(TONE[toneOf(shown)], GLOW[toneOf(shown)]) : null;
   // This seat ended but another is held (the guard stays open): index picks the next door, or the name screen with none.
   if (me && (isCrew || notAdmin) && !mine.length) return <Redirect href="/" />;
 
@@ -211,7 +191,7 @@ export default function Scanner() {
     <View style={[styles.root, !camOn && styles.dark]}>
       <StatusBar style="light" />
       {camOn && <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={listening ? onCode : undefined} />}
-      {glow && <View pointerEvents="none" style={[styles.glow, { backgroundImage: `radial-gradient(90% 75% at 50% 100%, ${glow} 0%, transparent 72%)` }]} />}
+      {shown && !finding && <Glow tone={toneOf(shown)} />}
       <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
         {crew && me ? (
           <Circle label={`${me.name ? `${me.name}, ` : ''}Crew. Account`} onPress={() => router.push('/account')}>
@@ -261,19 +241,11 @@ export default function Scanner() {
         </View>
       )}
       {shut || (perm && !perm.granted) ? null : (
-        <>
-          <View style={styles.finder} pointerEvents="none">
-            <View style={[styles.corner, styles.tl]} />
-            <View style={[styles.corner, styles.tr]} />
-            <View style={[styles.corner, styles.br]} />
-            <View style={[styles.corner, styles.bl]} />
-          </View>
-          {!shown && <Text style={styles.hint}>Point at the QR on their ticket</Text>}
-        </>
+        <Finder hint={!shown} />
       )}
 
       {!shut && !finding && settled && (
-        <View style={[styles.findAt, { bottom: foot }]}>
+        <View style={[styles.foot, { bottom: foot }]}>
           <Btn label="Find someone" big onPress={find} />
         </View>
       )}
@@ -310,46 +282,7 @@ export default function Scanner() {
   );
 }
 
-function Circle({ label, selected, disabled, onPress, children }: { label: string; selected?: boolean; disabled?: boolean; onPress: () => void; children: ReactNode }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected, disabled }}
-      hitSlop={4}
-      style={({ pressed }) => [disabled && styles.off, pressed && styles.pressed]}
-    >
-      <Glass tint={DARK} style={styles.circle}>
-        {children}
-      </Glass>
-    </Pressable>
-  );
-}
-
-/** A glass pill, 44 tall, or 52 and wide (`big`); `main` is the lighter one: Scan next, Let in. */
-function Btn({ label, onPress, main, big, grow, spoken, gone }: { label: ReactNode; onPress: () => void; main?: boolean; big?: boolean; grow?: boolean; spoken?: string; gone?: boolean }) {
-  // `gone`: kept in place, invisible and dead, so the button beside it doesn't slide under a late tap.
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={gone}
-      accessibilityRole="button"
-      accessibilityLabel={spoken}
-      accessibilityElementsHidden={gone}
-      importantForAccessibility={gone ? 'no-hide-descendants' : 'auto'}
-      hitSlop={4}
-      style={({ pressed }) => [grow && styles.grow, gone && styles.gone, pressed && styles.pressed]}
-    >
-      <Glass tint={main ? stoneAt(0.14) : DARK} style={[styles.btn, big && styles.big, main && styles.main]}>
-        <Text style={[styles.btnText, big && styles.bigText]}>{label}</Text>
-      </Glass>
-    </Pressable>
-  );
-}
-
-// One result, rising over the camera with its colour as a dot; the glow is the screen's.
+// One result, in the frame both scanners share (scanner.tsx).
 function Card(p: {
   bottom: number;
   shown: Shown;
@@ -363,73 +296,33 @@ function Card(p: {
   onNext: () => void;
   onFind: () => void;
 }) {
-  const still = useAccessibility('reduceMotionChanged');
-  const [rise] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (still) rise.setValue(1);
-    else Animated.timing(rise, { toValue: 1, duration: 260, useNativeDriver: true }).start();
-  }, [rise, still]);
-  // A card's buttons wait a moment, so the second half of a double tap on the last card's button lands on nothing.
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setArmed(true), 350);
-    return () => clearTimeout(t);
-  }, []);
-  const tap = (f: () => void) => () => armed && f();
   const s = p.shown;
   // ponytail: figs() sets every number in the word and line in figures, a digit in a guest's name too; split the name
   // out if that ever shows.
   const { word, line } = cardText(s, at);
   const id = idLine(s, p.minAge);
   const party = withLine(s);
-  useEffect(() => AccessibilityInfo.announceForAccessibility([word, id, line].filter(Boolean).join('. ')), [word, id, line]); // VoiceOver; TalkBack has the live region
   const retry = s.kind === 'no' && s.retry;
   return (
-    <Animated.View
-      accessibilityLiveRegion="assertive"
-      style={[styles.card, { bottom: p.bottom }, { opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }] }]}
-    >
-      <Glass style={StyleSheet.absoluteFill} />
-      <View style={[StyleSheet.absoluteFill, styles.cardShade]} />
-      <View style={styles.wordRow}>
-        <View style={[styles.dot, { backgroundColor: TONE[toneOf(s)] }]} />
-        <Text style={styles.word} accessibilityRole="header">
-          {figs(word)}
-        </Text>
-      </View>
-      {id && (
-        <View style={styles.wordRow}>
-          <View style={[styles.dot, { backgroundColor: TONE.amber }]} />
-          <Text style={styles.word}>{figs(id)}</Text>
-        </View>
+    <ResultCard bottom={p.bottom} tone={toneOf(s)} word={figs(word)} spoken={[word, id, line].filter(Boolean).join('. ')} error={p.error}>
+      {(tap) => (
+        <>
+          {id && <Word tone="amber">{figs(id)}</Word>}
+          <Text style={styles.line}>{figs(line)}</Text>
+          {/* Up to 9 names of 60 letters: past six lines the rest is in Find, and the card stays on a small phone. */}
+          {party && <Text style={styles.line} numberOfLines={6}>{figs(party)}</Text>}
+          {s.kind === 'ask' ? (
+            <HowMany n={p.n} max={left(s.guest)} onN={p.onN} label={figs(`Let ${p.n} in`)} onLetIn={p.onLetIn} tap={tap} />
+          ) : (
+            <View style={styles.actions}>
+              {s.kind === 'in' && <Btn big label="Undo" gone={p.undo === undefined} onPress={tap(p.onUndo)} />}
+              {s.kind === 'no' && s.find && <Btn big label="Find someone" onPress={tap(p.onFind)} />}
+              <Btn main big grow label={retry ? 'Scan again' : 'Scan next'} onPress={tap(p.onNext)} />
+            </View>
+          )}
+        </>
       )}
-      <Text style={styles.line}>{figs(line)}</Text>
-      {/* Up to 9 names of 60 letters: past six lines the rest is in Find, and the card stays on a small phone. */}
-      {party && <Text style={styles.line} numberOfLines={6}>{figs(party)}</Text>}
-      {s.kind === 'ask' ? (
-        <View style={styles.actions}>
-          <Circle label="Fewer here" disabled={p.n <= 1} onPress={tap(() => p.onN(p.n - 1))}>
-            <Text style={styles.glyph}>−</Text>
-          </Circle>
-          <Text style={styles.count}>{p.n}</Text>
-          <Circle label="More here" disabled={p.n >= left(s.guest)} onPress={tap(() => p.onN(p.n + 1))}>
-            <Text style={styles.glyph}>+</Text>
-          </Circle>
-          <Btn main big grow label={figs(`Let ${p.n} in`)} spoken={`Let ${p.n} in`} onPress={tap(p.onLetIn)} />
-        </View>
-      ) : (
-        <View style={styles.actions}>
-          {s.kind === 'in' && <Btn big label="Undo" gone={p.undo === undefined} onPress={tap(p.onUndo)} />}
-          {s.kind === 'no' && s.find && <Btn big label="Find someone" onPress={tap(p.onFind)} />}
-          <Btn main big grow label={retry ? 'Scan again' : 'Scan next'} onPress={tap(p.onNext)} />
-        </View>
-      )}
-      {p.error && (
-        <Text style={styles.err} accessibilityRole="alert">
-          {p.error}
-        </Text>
-      )}
-    </Animated.View>
+    </ResultCard>
   );
 }
 
@@ -529,47 +422,8 @@ function Find(p: {
   );
 }
 
-const CORNER = 36;
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000' },
-  dark: { backgroundColor: color.ground },
-  grow: { flex: 1, minWidth: 0 },
-  pressed: { opacity: 0.75 },
-  off: { opacity: 0.4 },
-  gone: { opacity: 0 },
-  glow: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 460 },
-  top: { position: 'absolute', top: 0, left: 20, right: 20, zIndex: 2, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  mid: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2 },
-  title: { fontFamily: font.headline, fontSize: 17, lineHeight: 22, color: color.text },
-  sub: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
-  circle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  close: { width: 14, height: 14, tintColor: color.text },
+const own = StyleSheet.create({
   initials: { ...figures, fontSize: 14, color: color.text },
-  mark: { width: 20, height: 20, tintColor: color.text },
-  glyph: { fontFamily: font.label, fontSize: 20, lineHeight: 24, color: color.text },
-  ask: { position: 'absolute', left: 0, right: 0 },
-  finder: { position: 'absolute', alignSelf: 'center', top: '23%', width: 240, height: 240 },
-  corner: { position: 'absolute', width: CORNER, height: CORNER, borderColor: color.text },
-  tl: { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 22 },
-  tr: { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 22 },
-  br: { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 22 },
-  bl: { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 22 },
-  hint: { position: 'absolute', top: '23%', marginTop: 264, left: 20, right: 20, textAlign: 'center', fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.text },
-  findAt: { position: 'absolute', alignSelf: 'center' },
-  btn: { height: 44, paddingHorizontal: 18, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.22) },
-  big: { height: 52, paddingHorizontal: 22, borderRadius: 26 },
-  main: { borderColor: stoneAt(0.24) },
-  btnText: { fontFamily: font.label, fontSize: 15, color: color.text },
-  bigText: { fontSize: 16 },
-  card: { position: 'absolute', left: 16, right: 16, zIndex: 3, borderRadius: 33, overflow: 'hidden', padding: 20, gap: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.16) },
-  cardShade: { backgroundColor: groundAt(0.86) },
-  wordRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  dot: { width: 12, height: 12, borderRadius: 6 },
-  word: { flexShrink: 1, fontFamily: font.headline, fontSize: 24, lineHeight: 30, color: color.text },
-  line: { marginLeft: 22, fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.secondary },
-  count: { minWidth: 28, textAlign: 'center', ...figures, fontSize: 28, color: color.text },
-  actions: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  err: { marginTop: 6, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.text },
   dim: { backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 3 },
   find: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 4, borderTopLeftRadius: 33, borderTopRightRadius: 33, overflow: 'hidden', paddingTop: 10, paddingHorizontal: 20, borderTopWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.14), backgroundColor: color.ground },
   findFace: { backgroundColor: stoneAt(0.04) },
@@ -587,3 +441,5 @@ const styles = StyleSheet.create({
   inDot: { marginTop: 5, width: 8, height: 8, borderRadius: 4, backgroundColor: color.accent },
   rowMeta: { flexShrink: 1, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: stoneAt(0.64) },
 });
+// The shared parts' styles, and this screen's own.
+const styles = { ...parts, ...own };
