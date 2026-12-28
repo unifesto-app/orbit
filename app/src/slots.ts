@@ -39,13 +39,21 @@ export const slotsApi = (api: Api) => ({
 export const PAYS = true;
 export type Opened = { paid: { id: string; signature: string } } | { closed: 'dismissed' | 'failed' };
 /** Booked; not booked (`no`: Pay again is safe); or money may have gone (`confirming`: never reopen checkout, keep the
- * hold, ask the order's status until it settles). `unsure`, on a `no`: false once the API says nothing was taken (or it
- * went back), true while money could still land (a UPI request unanswered, a status we couldn't get); unset when checkout
- * never opened, which says nothing about an earlier try. */
-export type Paid = { booked: SlotHold } | { no: string; unsure?: boolean } | { confirming: string; orderId: string };
-/** Whether money may still land on a hold after this try (`before`: whether it might have already), so leaving the sheet
- * must not let it go. */
-export const keepsHold = (c: Paid, before: boolean) => ('no' in c ? (c.unsure ?? before) : true);
+ * hold, ask the order's status until it settles). `order`, on a `no`: the one tried, `open` while money could still land
+ * on it (a UPI request unanswered, a status we couldn't get), not once the API says nothing was taken (or it went back);
+ * unset when checkout never opened. */
+export type Paid = { booked: SlotHold } | { no: string; order?: { id: string; open: boolean } } | { confirming: string; orderId: string };
+/** The hold's orders money may still land on, after this try (`before`: those before it). While there's one, leaving the
+ * sheet must not let the hold go. By order, as Pay again can make a new one while an earlier one's UPI request waits:
+ * the new one closing says nothing about the earlier. */
+export function openOrders(before: readonly string[], c: Paid): readonly string[] {
+  const o = 'confirming' in c ? { id: c.orderId, open: true } : 'no' in c ? c.order : undefined;
+  if (!o) return before;
+  const rest = before.filter((id) => id !== o.id);
+  return o.open ? [...rest, o.id] : rest;
+}
+/** How often the sheet asks how a payment or a hold stands: GET /payments/:orderId takes 10 a minute a person. */
+export const ASK_EVERY = 7000;
 export async function payForHold(
   api: Api,
   hostId: string,
@@ -68,15 +76,21 @@ export async function payForHold(
 export async function payWord(api: Api, hostId: string, claimId: string, orderId: string, v: Result<Verified>, closed?: 'dismissed' | 'failed'): Promise<Paid> {
   const wait: Paid = { confirming: SLOT_PAID, orderId };
   if (v.ok && v.data.status === 'paid') return codeOf(api, hostId, claimId, wait);
-  if (v.ok && (v.data.status === 'refundPending' || v.data.status === 'refunded')) return { no: slotRefund(v.data.reason), unsure: false };
+  if (v.ok && (v.data.status === 'refundPending' || v.data.status === 'refunded')) return { no: slotRefund(v.data.reason), order: { id: orderId, open: false } };
   const n = paidNext(v, closed);
-  return n.next === 'again' ? { no: n.say, unsure: !v.ok || v.data.status === 'pending' } : wait;
+  if (n.next !== 'again') return wait;
+  const pending = v.ok && v.data.status === 'pending';
+  return { no: pending ? SLOT_PENDING : n.say, order: { id: orderId, open: !v.ok || pending } };
 }
 async function codeOf(api: Api, hostId: string, claimId: string, wait: Paid | null): Promise<Paid> {
   const c = await slotsApi(api).confirm(hostId, claimId);
   return c.ok ? { booked: c.data } : (wait ?? { no: SLOT_PAID });
 }
 const SLOT_PAID = 'We’re confirming your payment. Your slot shows here within a few minutes.';
+const SLOT_PENDING = 'If you approved it, your slot shows here shortly. Otherwise nothing was charged.';
+/** Why a new pick (or Let go) waits while an order on the hold may still be paid: the money could land on a slot given
+ * away, or beside a second one. */
+export const PAY_OPEN = 'A payment for this slot is still open. You can pick another time once it settles, usually within 10 minutes.';
 /** Why a slot payment went back with no booking (settle's reason, confirmHold's code). */
 export function slotRefund(reason?: string): string {
   if (reason === 'full') return 'That time filled up while you were paying. We’ve refunded you in full.';
@@ -147,8 +161,9 @@ export function startsFor(s: { step: number; free: readonly { at: string; free: 
 // (`heldAt`, the phone's clock) for the API's 10 minutes (hold.ts HOLD_MINUTES = booking.ts HOLD_MS), so a phone clock
 // that's off doesn't cut it short or stretch it. While a call is out (`busy`) a new pick is ignored; so is one while
 // money may have gone (`paying`, the order being confirmed): the hold stays, never let go, until the API settles it.
-export type HoldSheet = { held: SlotHold | null; heldAt: number; booked: SlotHold | null; busy: boolean; said: string | null; asked: boolean; paying: string | null };
-export const NO_HOLD: HoldSheet = { held: null, heldAt: 0, booked: null, busy: false, said: null, asked: false, paying: null };
+// `open`: the orders tried on this hold that money may still land on (openOrders). While there's one, a pick is ignored too.
+export type HoldSheet = { held: SlotHold | null; heldAt: number; booked: SlotHold | null; busy: boolean; said: string | null; asked: boolean; paying: string | null; open: readonly string[] };
+export const NO_HOLD: HoldSheet = { held: null, heldAt: 0, booked: null, busy: false, said: null, asked: false, paying: null, open: [] };
 export type HoldStep =
   | { t: 'busy' }
   | { t: 'done' }
@@ -158,7 +173,9 @@ export type HoldStep =
   | { t: 'asked' }
   | { t: 'paying'; orderId: string }
   | { t: 'unpaid' }
+  | { t: 'open'; orders: readonly string[] }
   | { t: 'pick' }; // a new pick, Let go, or Pick again: back to picking
+const WAITS: readonly string[] = [SLOT_PENDING, PAY_OPEN, PAY_SAYS.unknown];
 export function holdSheet(s: HoldSheet, a: HoldStep): HoldSheet {
   switch (a.t) {
     case 'busy':
@@ -177,8 +194,11 @@ export function holdSheet(s: HoldSheet, a: HoldStep): HoldSheet {
       return { ...s, paying: a.orderId };
     case 'unpaid':
       return { ...s, paying: null };
+    case 'open':
+      // The last one closed unpaid: the line that was waiting on it says so. A refund's line stays.
+      return { ...s, open: a.orders, said: !a.orders.length && WAITS.includes(s.said ?? '') ? PAY_SAYS.dismissed : s.said };
     case 'pick':
-      return s.busy || s.paying || s.booked ? s : NO_HOLD;
+      return s.busy || s.paying || s.booked || s.open.length ? s : NO_HOLD;
   }
 }
 /** What's left of the hold, in ms (0 once it's run out, or when nothing's held, it's booked or it's being paid for). */

@@ -26,7 +26,7 @@ import { openCheckout, razorpay } from '../../checkout';
 import { answerPush } from '../../push';
 import { FaceWash, Failed, NotFound, Sheet, SheetSays, Waiting } from '../../rows';
 import { api, keepSlot, needsAccount, real, slotsChanged, usePayWith, useSession } from '../../session';
-import { confirmed, holdLapsed, holdMsLeft, holdSheet, keepsHold, NO_HOLD, PAYS, payForHold, payWord, slotDays, slotMessage, slotsApi, startsFor } from '../../slots';
+import { ASK_EVERY, confirmed, holdLapsed, holdMsLeft, holdSheet, NO_HOLD, openOrders, PAY_OPEN, PAYS, payForHold, payWord, slotDays, slotMessage, slotsApi, startsFor } from '../../slots';
 import { useLoad } from '../../load';
 import { around, color, figures, font, radius, space } from '../../theme';
 
@@ -61,14 +61,14 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
   const dayText = di > 0 ? (days[di]?.day ?? null) : null;
   const other = useLoad(dayText && `slots|${id}|${dayText}`, () => slotsApi(api).publicSlots(id, dayText ?? undefined));
   const page = di === 0 ? first : other;
-  const { held, booked, busy, said, asked, paying } = st;
+  const { held, booked, busy, said, asked, paying, open } = st;
   // A call out (a ref, so a second tap before the next render is caught too).
   const flying = useRef(false);
   // Leaving the sheet lets go of a live hold; so does a hold that comes back after it's gone.
   const mounted = useRef(true);
   const live = useRef<string | null>(null);
-  // The hold Pay or Confirm was tapped on, from the tap until the API says nothing was taken: never let go by leaving or
-  // by a new pick, or the money lands on a slot given away. The API ends it by itself after its 10 minutes.
+  // The hold Pay or Confirm was tapped on, from the tap until none of its orders can still be paid (`open`): never let
+  // go by leaving or by a new pick, or the money lands on a slot given away. The API ends it by itself after its 10 minutes.
   const keep = useRef<string | null>(null);
   const drop = useCallback(() => {
     if (live.current && live.current !== keep.current) void slotsApi(api).letGo(id, live.current);
@@ -119,7 +119,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
     }, 1000);
     return () => clearInterval(t);
   }, [ticking]);
-  // Money may have gone: the order's status every 5 seconds until it settles (booked, or refunded and said).
+  // Money may have gone: the order's status every few seconds until it settles (booked, or refunded and said).
   useEffect(() => {
     if (!paying || !held) return;
     let stop = false;
@@ -133,16 +133,45 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
       clearInterval(t);
       if ('booked' in c) isBooked(c.booked);
       else {
-        keep.current = null;
+        const orders = openOrders(open, c);
+        if (!orders.length) keep.current = null;
+        step({ t: 'open', orders });
         step({ t: 'unpaid' });
         step({ t: 'said', text: c.no });
       }
-    }, 5000);
+    }, ASK_EVERY);
     return () => {
       stop = true;
       clearInterval(t);
     };
-  }, [paying, held, id, isBooked]);
+  }, [paying, held, open, id, isBooked]);
+  // Not confirming, but an order may still be paid (a UPI request unanswered): each open one's status in turn, until it's
+  // booked, went back, or closed unpaid. Also once the hold's time has run out, as the money still books it if the slot
+  // is free. Not while a call is out: checkout may be open over the sheet.
+  const late = held && !booked && !paying && !busy && open.length > 0 ? held.id : null;
+  const turn = useRef(0);
+  useEffect(() => {
+    if (!late) return;
+    let stop = false;
+    const t = setInterval(async () => {
+      const order = open[turn.current++ % open.length]!;
+      const v = await paymentsApi(api).status(order);
+      if (stop || flying.current) return;
+      const c = await payWord(api, id, late, order, v, 'dismissed');
+      if (stop || flying.current) return;
+      if ('booked' in c) return isBooked(c.booked);
+      const orders = openOrders(open, c);
+      if ('confirming' in c) return step({ t: 'paying', orderId: order }); // approved: Pay goes, the effect above waits it out
+      if (orders.includes(order)) return; // still open
+      if (!orders.length) keep.current = null;
+      step({ t: 'open', orders });
+      if (v.ok && (v.data.status === 'refundPending' || v.data.status === 'refunded')) step({ t: 'said', text: c.no });
+    }, ASK_EVERY);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [late, open, id, isBooked]);
 
   if (!first.data) return first.status === 404 ? <NotFound what="place to play" /> : first.error ? <Failed message={first.error.message} retry={first.reload} /> : <Waiting />;
   const stations = page.data?.stations ?? first.data.stations;
@@ -189,9 +218,11 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
       }
     });
   const waiting = busy || !!paying || (!!booked && !codeHere); // booked: on its way to the ticket
-  // A new pick lets go of a live hold, so the time is free for others at once. Ignored while a call is out.
+  // A new pick lets go of a live hold, so the time is free for others at once. Ignored while a call is out,
+  // and refused while a payment on the hold is open (PAY_OPEN).
   const pick = (fn: () => void) => {
     if (flying.current || waiting) return;
+    if (open.length) return say(PAY_OPEN);
     fn();
     drop();
     step({ t: 'pick' });
@@ -225,7 +256,6 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
     run(async () => {
       const rp = razorpay();
       if (!rp) return say(PAY_SAYS.off);
-      const before = keep.current === held!.id;
       keep.current = held!.id;
       const c = await payForHold(api, id, held!.id, async (o) => {
         try {
@@ -245,8 +275,10 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
         }
       });
       if ('booked' in c) return isBooked(c.booked); // the sheet closed meanwhile: Tickets has it all the same
-      if (!keepsHold(c, before)) keep.current = null;
+      const orders = openOrders(open, c);
+      if (!orders.length) keep.current = null;
       if (!mounted.current) return drop();
+      step({ t: 'open', orders });
       if ('confirming' in c) {
         step({ t: 'paying', orderId: c.orderId });
         say(c.confirming);
@@ -254,6 +286,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
     });
   const letGo = () =>
     run(async () => {
+      if (open.length) return say(PAY_OPEN); // it would be a new pick by another way
       await slotsApi(api).letGo(id, held!.id); // a hold already ended answers 404: let go all the same
       step({ t: 'done' }); // so the pick isn't ignored as busy
       step({ t: 'pick' });
