@@ -1,9 +1,9 @@
 "use client";
 
-import type { TicketType } from "@orbit/contract";
+import type { RefundCutoff, TicketType } from "@orbit/contract";
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { type EventTeam, REFUND_RULE, type RefundRow, teamTicketLine, ticketBody, type TicketDraft, ticketDraft, type TicketLine } from "../../../../../../event";
+import { type EventTeam, refundRule, type RefundRow, teamTicketLine, ticketBody, type TicketDraft, ticketDraft, type TicketLine } from "../../../../../../event";
 import { Figs } from "../../../figs";
 import home from "../../../home.module.css";
 import t from "../../../today.module.css";
@@ -283,7 +283,7 @@ function TicketForm({
 
 // Refunds (Event.dc.html, tab tickets): every ask on the event, newest first. One that's the host's to answer is Home's
 // row with Approve and Decline; any other says where it stands. Then who decides, and till when.
-export function Refunds({ host, rows }: { host: string; rows: RefundRow[] }) {
+export function Refunds({ host, rows, cutoff }: { host: string; rows: RefundRow[]; cutoff?: RefundCutoff }) {
   const [done, setDone] = useState<Record<string, string>>({});
   const hid = useId();
   return (
@@ -311,7 +311,7 @@ export function Refunds({ host, rows }: { host: string; rows: RefundRow[] }) {
         )}
       </div>
       <p className={home.small}>
-        <Figs text={REFUND_RULE} />
+        <Figs text={refundRule(cutoff)} />
       </p>
     </section>
   );

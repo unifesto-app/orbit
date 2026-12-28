@@ -8,7 +8,7 @@ import { answerAsk } from "../actions";
 import { inr, MoneyHeader, RefundTable, when } from "../tabs";
 
 // Money › Refunds (API: GET /galaxy/money/refunds and /galaxy/money/refund-requests): buyers' refund asks that are
-// Orbit's to answer (the host's Admins didn't within 3 days, or the event is less than a day away), then refunds on
+// Orbit's to answer (the host's Admins didn't within 3 days, or the event's refund cut-off has passed), then refunds on
 // their way, and those Razorpay refused, which the poller retries hourly for a day and staff can send again.
 export const metadata: Metadata = { title: "Refunds" };
 

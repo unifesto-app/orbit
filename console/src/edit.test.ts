@@ -531,3 +531,11 @@ test("addedLine: one date, several", () => {
   assert.equal(addedLine([{ startsAt: iso("2027-03-07T18:00") }]), "Added 1 date, Sun 7 Mar.");
   assert.equal(addedLine([{ startsAt: iso("2027-03-07T18:00") }, { startsAt: iso("2027-03-14T18:00") }, { startsAt: iso("2027-03-21T18:00") }]), "Added 3 dates, Sun 7 Mar to Sun 21 Mar.");
 });
+
+test("the refund cut-off: sent only when changed, and through the page's keys; an older API's event has none", () => {
+  const was = formOf(ev({ refundCutoffHours: 24 }));
+  assert.deepEqual(bodyOf(was, was), {});
+  const b = bodyOf({ ...was, refundCutoffHours: 168 }, was);
+  assert.deepEqual([b, editKeys(b), saveProblem({ ...was, refundCutoffHours: 168 }, was)], [{ refundCutoffHours: 168 }, { refundCutoffHours: 168 }, null]);
+  assert.equal(formOf(ev()).refundCutoffHours, null);
+});
