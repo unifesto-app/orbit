@@ -137,6 +137,7 @@ async function Event({ params, searchParams }: Pick<PageProps<"/events/[id]">, "
                   <td>
                     <Act
                       label="Remove"
+                      title={`Remove “${q.ask}”`}
                       action={removeQuestion}
                       hidden={{ id: e.id, questionId: q.id }}
                       who="Asks for something hosts can’t ask for"

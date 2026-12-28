@@ -20,6 +20,12 @@
   margin-top: var(--space-s);
 }
 
+.title {
+  font-family: var(--font-family-heading);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
 .label {
   display: flex;
   flex-direction: column;
