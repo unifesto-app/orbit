@@ -130,6 +130,12 @@ No new table. One migration, its number taken at merge:
 looks for that question's id on a booking or an open order. A deleted ticket type drops out of `tickets`; a question left
 with none stops being asked.
 
+As built (Q1), for the clients:
+
+- Send `ask` with every answer. If the host has reworded the question since, the API answers 409 `answers`.
+- Event Partner and the Console send their own `id` for a new question, so a retried save doesn't add it twice.
+- Any order still holding answers locks a question, up to 2 days for one never paid. HQ's Remove covers one date of a series.
+
 ## Build, after approval
 
 | Slice | What | Ships by |
