@@ -26,7 +26,7 @@ import { openCheckout, razorpay } from '../../checkout';
 import { answerPush } from '../../push';
 import { FaceWash, Failed, NotFound, Sheet, SheetSays, Waiting } from '../../rows';
 import { api, keepSlot, needsAccount, real, slotsChanged, usePayWith, useSession } from '../../session';
-import { confirmed, holdLapsed, holdMsLeft, holdSheet, NO_HOLD, PAYS, payForHold, payWord, slotDays, slotMessage, slotsApi, startsFor } from '../../slots';
+import { confirmed, holdLapsed, holdMsLeft, holdSheet, keepsHold, NO_HOLD, PAYS, payForHold, payWord, slotDays, slotMessage, slotsApi, startsFor } from '../../slots';
 import { useLoad } from '../../load';
 import { around, color, figures, font, radius, space } from '../../theme';
 
@@ -40,7 +40,8 @@ export default function SlotSheet() {
 // Booking a venue's slot (X8, on X7's API through src/slots.ts). The days and each station's free starts are the API's; a hold is the server's, counted down for its 10 minutes from when it came back. A ₹0 slot
 // is confirmed with a tap; a priced one is paid for (payForHold, src/slots.ts). Booked either way, the sheet closes into
 // the slot's ticket (src/app/slot-ticket/[id].tsx; APP42). A full time can still be tried (the API lets the player's own other
-// hold here go first) or asked to hear if it frees up, as can a hold that ran out. Leaving the sheet lets a live hold go.
+// hold here go first) or asked to hear if it frees up, as can a hold that ran out. Leaving the sheet lets a live hold go,
+// never one whose payment or confirm is still out (`keep`, APP43).
 // ponytail: a hold doesn't carry co-op yet (the API prices it solo), so no Two on one here.
 const HOUR = 3_600_000;
 function LiveSlots({ id, name }: { id: string; name?: string }) {
@@ -66,6 +67,12 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
   // Leaving the sheet lets go of a live hold; so does a hold that comes back after it's gone.
   const mounted = useRef(true);
   const live = useRef<string | null>(null);
+  // The hold Pay or Confirm was tapped on, from the tap until the API says nothing was taken: never let go by leaving or
+  // by a new pick, or the money lands on a slot given away. The API ends it by itself after its 10 minutes.
+  const keep = useRef<string | null>(null);
+  const drop = useCallback(() => {
+    if (live.current && live.current !== keep.current) void slotsApi(api).letGo(id, live.current);
+  }, [id]);
   useEffect(() => {
     // One that's run out answers 404 to a let go: harmless. One being paid for is never let go.
     live.current = held && !booked && !paying ? held.id : null;
@@ -74,9 +81,9 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      if (live.current) void slotsApi(api).letGo(id, live.current);
+      drop();
     };
-  }, [id]);
+  }, [drop]);
   // Booked: the lists are read again, and the sheet closes into its ticket, once it's the screen on top (a push tapped
   // while the payment settled may have opened another over it). After the effect above, so the hold is never let go.
   const isBooked = useCallback((hold: SlotHold) => {
@@ -126,6 +133,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
       clearInterval(t);
       if ('booked' in c) isBooked(c.booked);
       else {
+        keep.current = null;
         step({ t: 'unpaid' });
         step({ t: 'said', text: c.no });
       }
@@ -185,7 +193,7 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
   const pick = (fn: () => void) => {
     if (flying.current || waiting) return;
     fn();
-    if (live.current) void slotsApi(api).letGo(id, live.current);
+    drop();
     step({ t: 'pick' });
   };
   const asNew = (): NewHold => ({ stationId: s.id, start: new Date(chosen!.at).toISOString(), hours, count: need });
@@ -205,15 +213,20 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
     });
   const confirm = () =>
     run(async () => {
+      keep.current = held!.id;
       const c = confirmed(await slotsApi(api).confirm(id, held!.id));
-      if ('booked' in c) isBooked(c.booked);
-      else if ('no' in c) say(c.no);
+      if ('booked' in c) return isBooked(c.booked);
+      keep.current = null;
+      if (!mounted.current) return drop(); // the sheet closed meanwhile: let go now, as leaving would have
+      if ('no' in c) say(c.no);
     });
   // Pay: the API's order, Razorpay's checkout on the way you picked, then the API's word (payForHold, src/slots.ts).
   const payNow = () =>
     run(async () => {
       const rp = razorpay();
       if (!rp) return say(PAY_SAYS.off);
+      const before = keep.current === held!.id;
+      keep.current = held!.id;
       const c = await payForHold(api, id, held!.id, async (o) => {
         try {
           const p = await openCheckout(rp, {
@@ -232,7 +245,8 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
         }
       });
       if ('booked' in c) return isBooked(c.booked); // the sheet closed meanwhile: Tickets has it all the same
-      if (!mounted.current) return;
+      if (!keepsHold(c, before)) keep.current = null;
+      if (!mounted.current) return drop();
       if ('confirming' in c) {
         step({ t: 'paying', orderId: c.orderId });
         say(c.confirming);
