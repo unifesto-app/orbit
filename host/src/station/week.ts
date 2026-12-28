@@ -56,9 +56,17 @@ export function wordsOf(c: SlotClaim, s: CounterStation, now: number): { look: L
   };
 }
 
-/** Under "3 more": first names for bookings, a block's or a walk-in's whole word. */
+/** Under "3 more": first names for bookings, saying which are released or still paying; a block's or a walk-in's whole word. */
 export const namesOf = (claims: readonly SlotClaim[], live: Live, now: number) =>
-  claims.map((c) => (c.kind === 'booking' ? first(c.who?.trim() || 'Someone') : claimWords(c, live.get(c.stationId)!, now).who)).join(', ');
+  claims
+    .map((c) => {
+      const w = claimWords(c, live.get(c.stationId)!, now);
+      return c.kind !== 'booking' ? w.who : w.look === 'booking' ? first(w.who) : `${first(w.who)} (${w.flag.toLowerCase()})`;
+    })
+    .join(', ');
+/** From the first of them to start to the last to end. */
+export const spanOver = (claims: readonly SlotClaim[]) =>
+  spanWords(claims.reduce((a, c) => (Date.parse(c.start) < Date.parse(a) ? c.start : a), claims[0]!.start), claims.reduce((a, c) => (Date.parse(c.end) > Date.parse(a) ? c.end : a), claims[0]!.end));
 
 /** The 16pt lines a block has room for under its name, at most two, at the phone's text size; none means one line in all. */
 export function linesUnder(hours: number, fontScale: number) {

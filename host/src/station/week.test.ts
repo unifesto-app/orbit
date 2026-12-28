@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { CounterStation, SlotClaim, WeekDay } from '@orbit/contract';
 
-import { dayOf, linesUnder, namesOf, sevenDays, turn, wordsOf } from './week.ts';
+import { dayOf, linesUnder, namesOf, sevenDays, spanOver, turn, wordsOf } from './week.ts';
 
 const SAT = Date.parse('2026-12-12T00:00:00+05:30');
 const at = (h: number) => new Date(SAT + h * 3_600_000).toISOString();
@@ -34,6 +34,7 @@ test('the count is the bookings that stand', () => {
   assert.equal(d.head, '3 bookings');
   assert.equal(d.claims.length, 5); // the lapsed hold and the refunded one are gone
   assert.equal(dayOf(day([claim(12, 13)]), live, NOW).head, '1 booking');
+  assert.deepEqual(dayOf(day([claim(12, 13, { stationId: 'gone' })]), live, NOW), { claims: [], head: 'No bookings', grid: null }); // an archived kind's
 });
 
 test('no grid with nothing on it or shut; a walk-in alone still has one, over its own hours', () => {
@@ -48,6 +49,9 @@ test('past two at once the last lane is the rest, in one', () => {
   const { grid } = dayOf(day([claim(18, 20), claim(18.5, 20.5), claim(19, 21, { who: 'Meera Iyer' }), claim(19, 20, { kind: 'block', who: null, why: 'League night' })]), live, NOW);
   assert.deepEqual(grid!.drawn.map((b) => [b.claims.length, b.lane, b.lanes, b.top, b.height]), [[1, 0, 2, 7, 2], [3, 1, 2, 7.5, 2.5]]);
   assert.equal(namesOf(grid!.drawn[1]!.claims, live, NOW), 'Ananya, Meera, League night');
+  assert.equal(spanOver(grid!.drawn[1]!.claims), '6:30 to 9 PM');
+  // One that doesn't stand never reads as one that does.
+  assert.equal(namesOf([claim(18, 20, { who: 'Zoya Khan', status: 'released' }), hold(18.1), claim(18, 20)], live, NOW), 'Zoya (released), Ananya (paying), Ananya');
 });
 
 test('words: a standing booking has no flag; paying, released, an event do; the sheet says where it stands', () => {

@@ -21,7 +21,7 @@ import { api } from '../session';
 import { readAs, useStation } from '../station/state';
 import { close, figs, whatFigs } from '../station/ui';
 import { whyNot } from '../station/venue';
-import { dayOf, type Drawn, HOUR_PX, linesUnder, type Live, midnight, MOST, namesOf, sevenDays, turn, wordsOf } from '../station/week';
+import { dayOf, type Drawn, HOUR_PX, linesUnder, type Live, midnight, MOST, namesOf, sevenDays, spanOver, turn, wordsOf } from '../station/week';
 
 const CHEVRON = require('../../assets/tabs/chevron.png');
 const HATCH = require('../../assets/tabs/hatch.png');
@@ -47,6 +47,11 @@ export default function Week() {
     api.authed<unknown>('GET', `/venues/${hostId}/week${from ? `?from=${from}` : ''}`).then(readAs(VenueWeek, 'a week')),
   );
   const { reload } = week;
+  // Kept while another week loads: Today's own day stops being fetched under this screen, so it can be yesterday's.
+  const [told, setTold] = useState<string>();
+  useEffect(() => {
+    if (week.data) setTold(week.data.today);
+  }, [week.data]);
   useEffect(() => {
     const front = AppState.addEventListener('change', (s) => s === 'active' && reload());
     return () => front.remove();
@@ -65,12 +70,13 @@ export default function Week() {
   if (moved) return null;
 
   // The API says which day is today; until it has, Today's own day does, then the calendar.
-  const today = dayKey(week.data?.today ?? day.data?.opening.day ?? new Date(now).toISOString());
+  const today = dayKey(week.data?.today ?? told ?? day.data?.opening.day ?? new Date(now).toISOString());
   const start = from ?? (week.data ? dayKey(week.data.days[0]!.opening.day) : mondayOf(today));
   const { days, on } = sevenDays(start, today, picked);
   const go = (n: number) => {
     setFrom(turn(start, n, today));
     setPicked(null);
+    setOpen([]);
     setPulling(false);
     setRetrying(false);
   };
@@ -100,7 +106,7 @@ export default function Week() {
       </View>
       <View style={styles.days}>
         {days.map((k) => (
-          <DayButton key={k} at={midnight(k)} today={k === today} on={k === on} onPress={() => setPicked(k)} />
+          <DayButton key={k} at={midnight(k)} today={k === today} on={k === on} onPress={() => (setPicked(k), setOpen([]))} />
         ))}
       </View>
       {/* Keyed by day, so another day starts at its top. */}
@@ -211,7 +217,7 @@ function Block({ b, live, now, onPress }: { b: Drawn; live: Live; now: number; o
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={w ? [w.who, w.what, w.when, w.stands].filter(Boolean).join(', ') : `${b.claims.length} more, ${names}`}
+      accessibilityLabel={w ? [w.who, w.what, w.when, w.stands].filter(Boolean).join(', ') : `${b.claims.length} more, ${names}, ${spanOver(b.claims)}`}
       style={({ pressed }) => [
         styles.block,
         { top: b.top * HOUR_PX + 1, height: b.height * HOUR_PX - 3, left: `${(b.lane * 100) / b.lanes}%`, right: `${100 - ((b.lane + 1) * 100) / b.lanes}%` },
