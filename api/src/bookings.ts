@@ -180,7 +180,7 @@ export async function ticketsOf(db: Db, rows: Row[], now: number): Promise<Ticke
       from: live && r.parentId && whose.get(r.parentId)?.status === "confirmed" ? { name: firstName(whose.get(r.parentId)!.name) } : null, // the first name only, as the link says it
       passedTo: r.passedTo ? { name: whose.get(r.passedTo)?.name ?? null } : null,
       names: live ? r.names : [],
-      answers: live ? r.answers : [],
+      ...(!r.parentId && { answers: live ? r.answers : [] }), // left out on a claimed seat, which is never asked, even once its booker has gone and `from` with them
       team: teams.get(r.id) ?? null,
     };
   });

@@ -120,6 +120,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
     setBusy(false);
   };
 
+  // Both off, as the fields are, while an answer is out: Review would show another pick than its order's.
   const more = (t: Tier) => setPick(pick?.id === t.id ? { id: t.id, n: Math.min(n + 1, t.max) } : { id: t.id, n: t.min });
   const less = (t: Tier) => pick?.id === t.id && setPick(n > t.min ? { id: t.id, n: n - 1 } : null);
   const back = () => {
@@ -278,13 +279,13 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
                         {t.team && t.pricePaise > 0 && <span className={s.per}> a person</span>}
                       </span>
                       <div role="group" aria-label={`${t.name} tickets`} className={s.stepper}>
-                        <button type="button" className={`button ${s.round}`} aria-label={`One less ${t.name}`} disabled={!has} onClick={() => less(t)}>
+                        <button type="button" className={`button ${s.round}`} aria-label={`One less ${t.name}`} disabled={!has || busy || !!wait} onClick={() => less(t)}>
                           <Icon name="minus" size={18} />
                         </button>
                         <span className={has ? `num ${s.n} ${s.has}` : `num ${s.n}`} aria-live="polite">
                           {has}
                         </span>
-                        <button type="button" className={`button ${s.round}`} aria-label={`One more ${t.name}`} disabled={t.off || has >= t.max} onClick={() => more(t)}>
+                        <button type="button" className={`button ${s.round}`} aria-label={`One more ${t.name}`} disabled={t.off || has >= t.max || busy || !!wait} onClick={() => more(t)}>
                           <Icon name="plus" size={18} />
                         </button>
                       </div>

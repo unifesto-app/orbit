@@ -34,7 +34,7 @@ export function QuestionFields({ asked, typed, onChange, scroll }: {
             {choices ? (
               <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={q.ask}>
                 {choices.map((c) => (
-                  <Chip key={c} radio label={answerSaid(c)} picked={c === answer} onPress={() => set(c === answer ? '' : c)} />
+                  <Chip key={c} radio hint={q.ask} label={answerSaid(c)} picked={c === answer} onPress={() => set(c === answer ? '' : c)} />
                 ))}
               </View>
             ) : (

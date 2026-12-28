@@ -23,7 +23,7 @@ import { type ComponentRef, type RefObject, useEffect, useRef, useState } from '
 import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BookBar } from '../../bookBar';
-import { answered, answersOf, cleanNames, held, liveTiers, nameSlots, namesReady, stepTo, teamLine, teamNameOf } from '../../booking';
+import { answered, answersOf, cleanNames, fixAt, held, liveTiers, nameSlots, namesReady, stepTo, teamLine, teamNameOf } from '../../booking';
 import { FactCard, MoneyLine } from '../../fact';
 import { type Event, eventsApi, toEvent } from '../../events';
 import { useLoad } from '../../load';
@@ -72,6 +72,8 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
   const ours = useRef(new Set<string>()); // orders this sheet made: reused without "You're already paying"
   const [confirming, setConfirming] = useState(false); // paid, Razorpay still confirming: the bar goes to the tickets
   const sendingNow = useRef(false); // the guard itself: a second tap in the same frame sees it at once
+  const [ordering, setOrdering] = useState(false); // Review's order is being asked for: draws the steps and Pay as off
+  const orderingNow = useRef(false); // the guard itself
   // The event read again (after a refusal): each pick held to what its type takes now, so the stepper matches the
   // server. Same tiers by index, as liveTiers keeps the API's order.
   useEffect(() => {
@@ -111,14 +113,14 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
     requestAnimationFrame(() => scroll.current?.scrollToEnd());
   };
   const go = (s: Step) => {
-    if (confirming) return; // paid: the pick stays what was paid for
+    // Paid: the pick stays what was paid for. And while an order or a booking is out: a pick, a name or an answer changed
+    // under it could be paid for as it was.
+    if (confirming || orderingNow.current || sendingNow.current) return;
     setSaid(undefined);
     setStep(s);
   };
   const refunds = free ? null : refundLine(live, live.host.name, now); // EVENT21: who decides a refund, said before paying
-  // Where a refusal is put right: the questions when the host changed them, or when they're all that was typed and the
-  // API won't take the wording; else the pick.
-  const fixAt = (error: string): Step => (error === 'answers' || (error === 'notAllowed' && !names && !teamName) ? 'questions' : 'pick');
+  const fix = (error: string) => setStep(fixAt(error, asked, answers, !!names || !!teamName));
   // The API's refusal, in its words; seats or the sales window changed since this sheet read the event, so it's read
   // again and the pick shown, where the stepper now matches and a name can be changed. Paying off on the server keeps
   // today's line.
@@ -126,7 +128,7 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
     if (r.status === 503 && r.error.error === 'paymentsOff') return say(PAY_SAYS.off);
     if (r.status === 409 || r.error.error === 'notAllowed') {
       reload();
-      setStep(fixAt(r.error.error));
+      fix(r.error.error);
     }
     say(r.error.message);
   };
@@ -151,15 +153,26 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
     }
     if (n.next === 'reread') {
       reload();
-      setStep(fixAt(n.error));
+      fix(n.error);
     }
     say(n.say);
   };
   // The pick's order from the API, kept for Review's lines and Pay. One this sheet made never says "already paying"; one
   // from before is said once and then used. A refusal is said and Pay asks again.
+  // One at a time, and Review stays up until it's answered (go).
   const getOrder = async (key: string) => {
+    if (orderingNow.current) return;
+    orderingNow.current = true;
+    setOrdering(true);
     setOrder(undefined); // the last pick's: gone before the server takes this one's names
-    const got = orderNext(await paymentsApi(api).order(live.id, tiers[at]!.id, qty[at]!, names, teamName, answers), ours.current);
+    let r;
+    try {
+      r = await paymentsApi(api).order(live.id, tiers[at]!.id, qty[at]!, names, teamName, answers);
+    } finally {
+      orderingNow.current = false;
+      setOrdering(false);
+    }
+    const got = orderNext(r, ours.current);
     if (got.next !== 'open' && got.next !== 'already') return act(got);
     setOrder({ key, o: got.order });
     ours.current.add(got.order.orderId);
@@ -193,10 +206,11 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
   }
   if (status.kind === 'waitlist') return <Waitlist e={e} live={live} now={now} free={free} reload={reload} said={said} setSaid={setSaid} say={say} scroll={scroll} />;
 
+  const stay = confirming || ordering || sending; // as go has it
   const steps = [
-    { key: 'pick' as Step, label: free ? 'Register' : 'Tickets', ready: !confirming },
-    ...(asks ? [{ key: 'names' as Step, label: 'Names', ready: !confirming }] : []),
-    ...(asked.length ? [{ key: 'questions' as Step, label: 'Questions', ready: !confirming && count > 0 && named }] : []),
+    { key: 'pick' as Step, label: free ? 'Register' : 'Tickets', ready: !stay },
+    ...(asks ? [{ key: 'names' as Step, label: 'Names', ready: !stay }] : []),
+    ...(asked.length ? [{ key: 'questions' as Step, label: 'Questions', ready: !stay && count > 0 && named }] : []),
     { key: 'review' as Step, label: 'Review', ready: count > 0 && named && answered(asked, told) },
   ];
   const next = steps[steps.findIndex((s) => s.key === step) + 1]; // the bar's, none on Review
@@ -354,7 +368,7 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
                 router.push('/account/tickets');
               }
             : step === 'review'
-            ? sending
+            ? sending || ordering
               ? undefined
               : free || payReady(pay)
                 ? (free ? register : checkout)

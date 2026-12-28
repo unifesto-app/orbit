@@ -178,9 +178,9 @@ test('answers show on the booker’s own ticket, and change until the start whil
   // Nothing said yet: only when this type is asked.
   const none = { ...t, answers: [] };
   assert.deepEqual([q([t.ticketType.id]), q(['another']), undefined].map((l) => answersOn(none, l, NOW).edit), [true, false, false]);
-  // A seat claimed off a booking, a teammate's, or an API before the questions.
+  // A seat claimed off a booking, a teammate's; no answers at all: a claimed seat whose booker has gone, or an API before the questions.
   const team = { name: 'Bits', lead: false, open: 0, short: 0, members: [] };
-  for (const o of [{ from: { name: 'Asha' } }, { team }, { answers: undefined }]) assert.equal(canAnswer({ ...none, ...o }, NOW), false);
+  for (const o of [{ from: { name: 'Asha' } }, { team }, { from: null, answers: undefined }]) assert.equal(canAnswer({ ...none, ...o }, NOW), false);
   assert.equal(canAnswer({ ...none, team: { ...team, lead: true } }, NOW), true);
 });
 

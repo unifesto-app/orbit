@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { answered, answersOf, answerTo, type Asked, cleanNames, held, holdLeft, holdSaid, liveTiers, mmss, nameSlots, namesReady, slotLine, slotPrice, slotWhat, slotWhen, stepTo, teamLine, teamNameOf, withAnswer } from './booking.ts';
+import { answered, answersOf, answerTo, type Asked, cleanNames, fixAt, held, holdLeft, holdSaid, liveTiers, mmss, nameSlots, namesReady, slotLine, slotPrice, slotWhat, slotWhen, stepTo, teamLine, teamNameOf, withAnswer } from './booking.ts';
 
 const at = (iso: string) => Date.parse(`${iso}+05:30`);
 const respawn = { kind: 'gaming' as const };
@@ -120,4 +120,16 @@ test('a host’s questions: kept as typed, sent clean, dropped once the words or
   typed = withAnswer(typed, food, ''); // tapped again
   assert.deepEqual([answered(all, typed), answersOf(all, typed).length], [false, 2]);
   assert.equal(answered([{ ...heard, must: true }], withAnswer([], heard, '  ')), false);
+});
+
+test('a refusal goes back to where it’s put right', () => {
+  const food: Asked = { id: 'food', kind: 'choice', ask: 'Veg?', choices: ['Veg', 'Jain'], must: false, tickets: null };
+  const heard: Asked = { id: 'heard', kind: 'text', ask: 'How did you hear?', must: false, tickets: null };
+  const [picked, typed] = [[{ q: 'food', ask: 'Veg?', answer: 'Veg' }], [{ q: 'heard', ask: heard.ask, answer: 'A friend' }]];
+  assert.equal(fixAt('answers', [food], picked, true), 'questions');
+  assert.equal(fixAt('notAllowed', [food, heard], typed, true), 'questions'); // a name or the answer: the answer's shown
+  assert.equal(fixAt('notAllowed', [food, heard], picked, true), 'pick'); // a choice is the host's own words
+  assert.equal(fixAt('notAllowed', [food, heard], typed), 'questions');
+  assert.equal(fixAt('notAllowed', [], undefined, true), 'pick');
+  assert.equal(fixAt('fewLeft', [heard], typed), 'pick');
 });

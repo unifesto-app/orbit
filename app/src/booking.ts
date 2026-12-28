@@ -138,3 +138,7 @@ export const answered = (asked: readonly Asked[], typed: readonly Answer[]) => {
   const sent = answersOf(asked, typed);
   return asked.every((q) => !q.must || sent.some((a) => a.q === q.id));
 };
+/** The step where a refusal is put right: the questions when the host changed them, or when wording the API won't take may be a
+ * short answer (or is no name: `named`, names or a team's went too); else the pick. */
+export const fixAt = (error: string, asked: readonly Asked[], answers: readonly Answer[] = [], named = false) =>
+  error === 'answers' || (error === 'notAllowed' && (!named || answers.some((a) => asked.some((q) => q.id === a.q && q.kind === 'text')))) ? 'questions' : 'pick';

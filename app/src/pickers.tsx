@@ -9,8 +9,8 @@ import { color, figures, font, space, stoneAt } from './theme';
 
 // `num`: the label is a date or a time (a day, a start), so it's set in figures. `tail` follows it after a dot, in
 // figures with `tailNum` (a station's price), else in the chip's face ("Full"). `radio`: one of a question's choices, which
-// can be a line or two long (src/questionFields.tsx).
-export function Chip({ label, tail, picked = false, disabled = false, num = false, tailNum = false, radio = false, onPress }: { label: string; tail?: string; picked?: boolean; disabled?: boolean; num?: boolean; tailNum?: boolean; radio?: boolean; onPress: () => void }) {
+// can be a line or two long (src/questionFields.tsx); `hint` is then the question, for a screen reader that lands on the choice.
+export function Chip({ label, tail, picked = false, disabled = false, num = false, tailNum = false, radio = false, hint, onPress }: { label: string; tail?: string; picked?: boolean; disabled?: boolean; num?: boolean; tailNum?: boolean; radio?: boolean; hint?: string; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
@@ -18,6 +18,7 @@ export function Chip({ label, tail, picked = false, disabled = false, num = fals
       hitSlop={space.small / 2}
       accessibilityRole={radio ? 'radio' : 'button'}
       accessibilityLabel={tail ? `${label} · ${tail}` : label}
+      accessibilityHint={hint}
       accessibilityState={radio ? { checked: picked, disabled } : { selected: picked, disabled }}
       style={[radio && styles.most, disabled && styles.off]}>
       <Glass style={[styles.chip, radio && styles.radio]} tint={picked ? undefined : DARK_TINT}>

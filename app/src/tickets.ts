@@ -154,7 +154,7 @@ export function namesOn(t: Pick<Ticket, 'status' | 'admitted' | 'paid' | 'ticket
   return { names, edit, remove: edit && !wasPaid(t) && t.ticketType.pricePaise === 0 };
 }
 /** Whether its holder can still answer the host's questions (EVENT18): until the start, and never on a seat claimed off
- * someone's booking. `answers` is unset from an API before them. */
+ * someone's booking: `answers` is unset on one, even with its booker gone (`from` is then null), and from an API before them. */
 export const canAnswer = (t: Pick<Ticket, 'status' | 'from' | 'team' | 'answers'> & { event: Pick<Ticket['event'], 'startsAt'> }, now: number) =>
   t.status === 'confirmed' && !!t.answers && !t.from && t.team?.lead !== false && Date.parse(t.event.startsAt) > now;
 /** What it told the host, and whether that can change. `questions`: the event's own (the ticket doesn't carry them), unset
