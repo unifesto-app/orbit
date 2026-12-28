@@ -7,9 +7,11 @@
 // An Event lead (EVENT13) edits their event without Publish or Cancel event, an Admin's; a change only an Admin may make
 // (an on-sale event's day or hours, or one that would end a Venue's ask) comes back 403 `adminOnly`, said in its sheet.
 // Where also asks an Orbit venue to hold a draft's hours, or takes the ask back (EVENT6b; board WhereVenue).
+// The event is read again when the page is back in view, the app is back in front, or Where opens: another Admin or the
+// venue may have changed it.
 // The pictures are picked from the library, cropped to shape, and sent to PUT /events/:id/poster and /wide, which refuse
 // a wrong shape in words; the event is read again after, so the line over Publish drops the poster.
-import { type AskVenue, categories, FEST_TYPES, languagesLine, PHOTO_MAX_BYTES, type TeamAct, type TeamEvent, type TicketType } from '@orbit/contract';
+import { type AskVenue, categories, FEST_TYPES, languagesLine, PHOTO_MAX_BYTES, type TeamAct, type TeamEvent, type TicketType, type VenueAsk } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, PagePill, Section, styles as ui, Wide } from '@orbit/mobile/parts';
 import { Failed, Loading, Skeleton } from '@orbit/mobile/states';
@@ -17,15 +19,15 @@ import { color, font, stoneAt } from '@orbit/mobile/theme';
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { type ReactNode, useRef, useState } from 'react';
-import { Alert, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
+import { Alert, AppState, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useHostMoney } from '../hostMoney';
 import { actName } from '../launch/acts';
 import { ActsSheet, ChoiceSheet, Group, LanguageSheet, OpenRow, SwitchRow, TextSheet, TicketSheet, WhenSheet, WhereSheet } from '../launch/editSheets';
-import { bodyOf, categoryLabel, centreCrop, datePassed, type Form, formOf, leftLine, missingOf, saveProblem, ticketRow, whenRow, whereRow } from '../launch/editor';
+import { bodyOf, categoryLabel, centreCrop, datePassed, type Form, formOf, leftLine, missingOf, sameAsk, saveProblem, ticketRow, whenRow, whereRow } from '../launch/editor';
 import { eventSeats } from '../launch/hosts';
 import { api, useSession } from '../session';
 
@@ -75,6 +77,34 @@ function Editor({ id }: { id: string }) {
   const load = useLoad<TeamEvent>(`event|${id}`, () => api.authed<TeamEvent>('GET', `/events/${id}`));
   const [answer, setAnswer] = useState<TeamEvent | null>(null); // the API's latest answer (a sheet's save, publish, cancel), over the load
   const e = answer ?? load.data;
+  // Every write moves `turn` as it starts and as it ends, and so does every re-read, so a re-read that a write (or a
+  // newer re-read) overtook is dropped, never laid over it. A failed one changes nothing.
+  const turn = useRef(0);
+  const write = async <T,>(run: () => Promise<T>) => {
+    turn.current++;
+    try {
+      return await run();
+    } finally {
+      turn.current++;
+    }
+  };
+  const read = () => api.authed<TeamEvent>('GET', `/events/${id}`);
+  const reread = async () => {
+    const mine = ++turn.current;
+    const r = await read();
+    if (r.ok && mine === turn.current) setAnswer(r.data);
+  };
+  const again = useRef(reread);
+  again.current = reread;
+  const seen = useRef(false); // the first view is the load itself
+  useFocusEffect(
+    useCallback(() => {
+      if (seen.current) void again.current();
+      seen.current = true;
+      const front = AppState.addEventListener('change', (st) => st === 'active' && void again.current());
+      return () => front.remove();
+    }, []),
+  );
   // Only the image links from a picture's re-read: a slower GET mustn't undo a save or the other picture's upload.
   const pictures = (f: TeamEvent) => {
     setAnswer((a) => ({ ...(a ?? load.data!), poster: f.poster, wide: f.wide }));
@@ -113,7 +143,7 @@ function Editor({ id }: { id: string }) {
   const close = () => setOpen(null);
   const over = ended && !draft; // a published event that's over: read only, like a cancelled one
   const readOnly = locked || over;
-  const tap = (o: Open) => (readOnly ? undefined : () => setOpen(o));
+  const tap = (o: Open) => (readOnly ? undefined : () => (setOpen(o), o.k === 'where' && void reread()));
 
   // A sheet's Done: the changed fields, checked, then PATCH. Null when saved (or nothing changed), else why not.
   const commit = async (p: Partial<Form>) => {
@@ -122,27 +152,44 @@ function Editor({ id }: { id: string }) {
     if (why) return why;
     const body = bodyOf(next, was);
     if (!Object.keys(body).length) return null;
-    const r = await api.authed<TeamEvent>('PATCH', `/events/${id}`, body);
-    if (!r.ok) return r.error.message;
-    setAnswer(r.data);
-    setSay(null);
-    return null;
+    return write(async () => {
+      const r = await api.authed<TeamEvent>('PATCH', `/events/${id}`, body);
+      if (!r.ok) return r.error.message;
+      setAnswer(r.data);
+      setSay(null);
+      return null;
+    });
   };
-  // Asks an Orbit venue, or withdraws the ask (null). Null when done, else why not, with the event read again: the venue
-  // may have answered meanwhile.
-  const askVenue = async (ask: AskVenue | null) => {
-    const r = await (ask ? api.authed<TeamEvent>('PUT', `/events/${id}/venue-ask`, ask) : api.authed<TeamEvent>('DELETE', `/events/${id}/venue-ask`));
-    const fresh = r.ok ? r : await api.authed<TeamEvent>('GET', `/events/${id}`);
+  // Asks an Orbit venue, or withdraws the ask. Null when done, else why not, with the event read again: the venue may
+  // have answered meanwhile.
+  const sendAsk = async (method: 'PUT' | 'DELETE', ask?: AskVenue) => {
+    const r = await api.authed<TeamEvent>(method, `/events/${id}/venue-ask`, ask);
+    const fresh = r.ok ? r : await read();
     if (fresh.ok) setAnswer(fresh.data);
     setSay(null);
     return r.ok ? null : r.error.message;
   };
+  const askVenue = (ask: AskVenue) => write(() => sendAsk('PUT', ask));
+  // Only the ask its card showed: DELETE would take a yes that came since with it.
+  // ponytail: a yes between this read and the DELETE still goes; the API would need the ask's id on DELETE.
+  const withdrawAsk = (shown: VenueAsk) =>
+    write(async () => {
+      const now = await read();
+      if (!now.ok) return now.error.message;
+      if (sameAsk(now.data.venueAsk, shown)) return sendAsk('DELETE');
+      setAnswer(now.data);
+      return `${shown.venueName} answered meanwhile.`;
+    });
   const publish = async () => {
     setBusy(true);
     setSay(null);
-    const r = await api.authed<TeamEvent>('POST', `/events/${id}/publish`);
+    const r = await write(async () => {
+      const done = await api.authed<TeamEvent>('POST', `/events/${id}/publish`);
+      if (done.ok) setAnswer(done.data);
+      return done;
+    });
     setBusy(false);
-    if (r.ok) return setAnswer(r.data);
+    if (r.ok) return;
     const missing = (r.error as { missing?: string[] }).missing;
     setSay(missing ? leftLine(missing, datePassed(e, Date.now())) : r.error.message);
   };
@@ -186,8 +233,8 @@ function Editor({ id }: { id: string }) {
         <Header title={e.title} onBack={back} />
 
         <View style={s.tiles}>
-          <Picture id={id} shape="wide" link={e.wide} locked={readOnly} onDone={pictures} />
-          <Picture id={id} shape="poster" link={e.poster} locked={readOnly} onDone={pictures} />
+          <Picture id={id} shape="wide" link={e.wide} locked={readOnly} write={write} onDone={pictures} />
+          <Picture id={id} shape="poster" link={e.poster} locked={readOnly} write={write} onDone={pictures} />
         </View>
 
         <Section title="Event" />
@@ -286,7 +333,7 @@ function Editor({ id }: { id: string }) {
         <ChoiceSheet title="Kind of fest" options={[{ key: null as string | null, label: 'None' }, ...FEST_TYPES.map((t) => ({ key: t as string | null, label: t }))]} value={was.festType} onClose={close} onDone={(festType) => commit({ festType: festType as Form['festType'] })} />
       )}
       {open?.k === 'when' && <WhenSheet startsAt={was.startsAt} minutes={was.minutes} onClose={close} onDone={(startsAt, minutes) => commit({ startsAt, minutes })} />}
-      {open?.k === 'where' && <WhereSheet event={e} lead={lead} form={was} onClose={close} onDone={commit} onAsk={askVenue} />}
+      {open?.k === 'where' && <WhereSheet event={e} lead={lead} form={was} onClose={close} onDone={commit} onAsk={askVenue} onWithdraw={withdrawAsk} />}
       {open?.k === 'ticket' && (
         <TicketSheet
           ticket={open.t}
@@ -319,7 +366,7 @@ function Pills({ top, children }: { top: boolean; children: ReactNode }) {
 // One of the event's two pictures, as a tile: the 4:3 beside the 3:4 poster. Tapping an empty one picks from the library;
 // a filled one offers Change (and Remove, for the optional 4:3). The library crops to its shape; the API still checks it
 // (3:4 or 4:3, big enough, 5 MB) and says why in words. After an upload or removal the event is read again.
-function Picture({ id, shape, link, locked, onDone }: { id: string; shape: 'poster' | 'wide'; link: string | null; locked: boolean; onDone: (e: TeamEvent) => void }) {
+function Picture({ id, shape, link, locked, write, onDone }: { id: string; shape: 'poster' | 'wide'; link: string | null; locked: boolean; write: (run: () => Promise<void>) => Promise<void>; onDone: (e: TeamEvent) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const picking = useRef(false);
@@ -327,11 +374,12 @@ function Picture({ id, shape, link, locked, onDone }: { id: string; shape: 'post
   const send = async (word: string, call: () => ReturnType<typeof api.authed>) => {
     setBusy(word);
     setError(null);
-    const r = await call();
-    if (r.ok) {
+    await write(async () => {
+      const r = await call();
+      if (!r.ok) return setError(r.error.message);
       const fresh = await api.authed<TeamEvent>('GET', `/events/${id}`);
       if (fresh.ok) onDone(fresh.data);
-    } else setError(r.error.message);
+    });
     setBusy(null);
   };
   const choose = async () => {

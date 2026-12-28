@@ -3,7 +3,7 @@
 // overwritten), prices typed in whole rupees, and publish's 409 `missing` list in plain words. Pure, so it's tested
 // under node; the screens are app/edit.tsx, launch/editSheets.tsx and app/new.tsx. The rules are the contract's own
 // schemas, never copied here.
-import { askView, categories, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type FeePlan, feeTerms, FEST_TYPES, formatLines, formatPrice, mediaRatio, parseLines, type PlaceCard, PUBLISH_MISSING, type PublishMissing, type TeamEvent, venueMatch } from '@orbit/contract';
+import { askView, categories, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type FeePlan, feeTerms, FEST_TYPES, formatLines, formatPrice, mediaRatio, parseLines, type PlaceCard, PUBLISH_MISSING, type PublishMissing, type TeamEvent, type VenueAsk, venueMatch } from '@orbit/contract';
 
 import { dayLabel, istDate, momentLabel } from './money.ts';
 import { atIst, partsOf, timeLabel } from './request.ts';
@@ -231,34 +231,52 @@ export function whenSummary(day: string, min: number, lasts: number) {
 
 const NO_TIME = 'Pick the day and hours first: they’re what the venue holds.'; // the API's 409 noTime
 const ASK_REPEAT = 'This draft repeats, and a venue holds one date’s hours. Remove the repeat to ask a venue.'; // and venueRepeat
-// What the Where sheet shows: the rows as typed (`note`: why an Orbit venue can't be asked yet), or, at the Orbit venue
-// the typed name is, the form that asks it or where the event's latest ask stands.
-export type WhereView = { k: 'typed'; note: string | null } | { k: 'form' | 'asked' | 'held' | 'declined'; venue: { id: string; name: string; area: string } };
+const STARTED = 'The start has passed. Pick a new day and hours to ask a venue.'; // and started
+type AtVenue = { id: string; name: string; area: string };
+// What the Where sheet shows: the rows as typed (`note`: why an Orbit venue can't be asked yet, and what saving another
+// place does to a live ask), or, at the Orbit venue the typed name is, the form that asks it (`note`: the ask it takes
+// back) or where the event's latest ask stands.
+export type WhereView = { k: 'typed'; note: string | null } | { k: 'form'; venue: AtVenue; note: string | null } | { k: 'asked' | 'held' | 'declined'; venue: AtVenue };
+type Asking = Pick<TeamEvent, 'status' | 'startsAt' | 'endsAt' | 'place' | 'venueAsk' | 'series'>;
 /** `places`: GET /public/places. `again`: the declined ask whose Ask again was tapped. The ask's own venue is matched by
- * its name too, so one no longer listed still shows its state. Only a draft asks; a published event only shows a hold,
- * whatever is typed. An Event lead never asks: always the typed rows. */
-export function whereView(
-  e: Pick<TeamEvent, 'status' | 'startsAt' | 'endsAt' | 'place' | 'venueAsk' | 'series'>, typed: string, places: readonly PlaceCard[], lead: boolean, again: string | null = null,
-): WhereView {
+ * its name too, so one no longer listed still shows its state. A hold stays up while another Orbit venue is typed: the
+ * API wants it let go first. Only a draft asks; a published event only shows a hold, whatever is typed. An Event lead
+ * never asks: always the typed rows. */
+export function whereView(e: Asking, typed: string, places: readonly PlaceCard[], now: number, { lead = false, again = null }: { lead?: boolean; again?: string | null } = {}): WhereView {
   const draft = e.status === 'draft';
-  const plain: WhereView = { k: 'typed', note: null };
-  if (lead || (!draft && askView(e) !== 'held')) return plain;
+  const state = askView(e);
+  if (lead || (!draft && state !== 'held')) return { k: 'typed', note: null };
   const listed = draft ? venueMatch(places, typed) : null;
-  const ask = e.venueAsk && (!draft || e.venueAsk.venueName.trim().toLowerCase() === typed.trim().toLowerCase()) ? e.venueAsk : null;
-  const id = ask?.venueHostId ?? listed?.id;
-  if (!id) return plain;
-  const name = ask?.venueName ?? listed!.name;
-  const at = listed ?? (!draft || e.place?.venue === name ? e.place : null);
-  const venue = { id, name, area: at ? [at.area, at.city].filter(Boolean).join(', ') : '' };
-  const state = ask ? askView(e) : 'form';
-  if (state !== 'form' && !(state === 'declined' && ask!.id === again)) return { k: state, venue };
-  if (e.series) return { k: 'typed', note: ASK_REPEAT };
-  if (!e.startsAt || !e.endsAt) return { k: 'typed', note: NO_TIME };
-  return { k: 'form', venue };
+  const ask = e.venueAsk;
+  const own = !!ask && (!draft || sameName(ask.venueName, typed));
+  const areaOf = (at: { area: string; city: string | null } | null) => (at ? [at.area, at.city].filter(Boolean).join(', ') : '');
+  const ownArea = own ? areaOf(listed ?? (!draft || e.place?.venue === ask.venueName ? e.place : null)) : '';
+  if (ask && state !== 'form' && (own ? state !== 'declined' || ask.id !== again : state === 'held' && listed))
+    return { k: state, venue: { id: ask.venueHostId, name: ask.venueName, area: ownArea } };
+
+  const left = !own && ask && (state === 'asked' || state === 'held') ? ask.venueName : null; // the live ask another place ends
+  const saving = !left ? null : state === 'held' ? `Saving another place lets ${left}’s hold go.` : `Saving another place takes back your ask to ${left}.`;
+  const venue = own ? { id: ask.venueHostId, name: ask.venueName, area: ownArea } : listed && { id: listed.id, name: listed.name, area: areaOf(listed) };
+  if (!venue) return { k: 'typed', note: saving };
+  const why = e.series ? ASK_REPEAT : !e.startsAt || !e.endsAt ? NO_TIME : Date.parse(e.startsAt) <= now ? STARTED : null;
+  if (why) return { k: 'typed', note: saving ? `${why} ${saving}` : why };
+  return { k: 'form', venue, note: left && `Asking ${venue.name} takes back your ask to ${left}.` };
 }
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Whether the event's ask is still the one a card showed: the venue may have answered since, and a yes isn't withdrawn
+ * by a tap on Waiting. */
+export const sameAsk = (now: Pick<VenueAsk, 'id' | 'status'> | null | undefined, shown: Pick<VenueAsk, 'id' | 'status'>) => now?.id === shown.id && now.status === shown.status;
+export type WhereRows = Pick<Form, 'venue' | 'address' | 'area' | 'city' | 'online' | 'onlineLink'>;
+export const whereRows = ({ venue, address, area, city, online, onlineLink }: WhereRows): WhereRows => ({ venue, address, area, city, online, onlineLink });
+/** The sheet's rows once the saved event moved under them (`was` to `now`): what the host changed stays, the rest
+ * follows. After an ask to the venue typed (`asked`), the place is the venue's. */
+export const followRows = (w: WhereRows, was: WhereRows, now: WhereRows, asked: boolean): WhereRows => {
+  const next = { ...now, ...Object.fromEntries((Object.keys(was) as (keyof WhereRows)[]).filter((k) => w[k] !== was[k]).map((k) => [k, w[k]])) };
+  return asked ? { ...now, online: next.online, onlineLink: next.onlineLink } : next;
+};
 /** What the Where sheet saves: all of it as typed, or only Also online at an Orbit venue, whose place is the ask's (sent
  * again typed by hand, it could end the ask). */
-export const whereBody = (v: WhereView, w: Pick<Form, 'venue' | 'address' | 'area' | 'city' | 'online' | 'onlineLink'>): Partial<Form> =>
+export const whereBody = (v: WhereView, w: WhereRows): Partial<Form> =>
   v.k === 'typed' ? w : { online: w.online, onlineLink: w.onlineLink };
 
 // "Sun 20 Dec, 6 to 8 AM", as a venue holds them; "Sat 19 Dec, 10 PM to Sun 20 Dec, 1 AM" past midnight.

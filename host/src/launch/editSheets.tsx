@@ -1,8 +1,9 @@
 // The event editor's sheets in Event Partner (EVENT6, plan NB31; boards When, Where, WhereVenue and Ticket, approved 23
 // Dec), and the rows they and the editor share. Each sheet saves on Done: `onDone` sends it and answers null, or the refusal in
-// words, which stays on the sheet with what was typed. The logic is src/launch/editor.ts; the page is app/edit.tsx.
+// words, which stays on the sheet with what was typed. A sheet nothing was changed in sends nothing: the event may have
+// been read again under it, and its old value would undo that. The logic is src/launch/editor.ts; the page is app/edit.tsx.
 // Where asks an Orbit venue to hold a draft's hours (EVENT6b) when the typed Venue is one, and says where the ask stands.
-import { type AskVenue, type EventCard, type EventLanguage, type FeePlan, freeLine, type HostCard, LANGUAGES, MAX_EVENT_ACTS, NO_WORDS, type PlaceCard, type PublicSlots, type TeamAct, type TeamEvent, type TicketType, toggleLanguage, unitsLine, unitsOf } from '@orbit/contract';
+import { type AskVenue, type EventCard, type EventLanguage, type FeePlan, freeLine, type HostCard, LANGUAGES, MAX_EVENT_ACTS, NO_WORDS, type PlaceCard, type PublicSlots, type TeamAct, type TeamEvent, type TicketType, toggleLanguage, type VenueAsk, unitsLine, unitsOf } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
@@ -17,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CitySheet } from '../app/request';
 import { api } from '../session';
 import { actName, actsBody, actsChanged, addAct, moveAct, pickable, removeAct } from './acts';
-import { atLabel, clockLabel, type Form, hoursLine, LASTS, lastsLabel, paiseOf, quantityOf, startTimes, ticketBody, ticketMath, whenSummary, whereBody, whereView } from './editor';
+import { atLabel, clockLabel, followRows, type Form, hoursLine, LASTS, lastsLabel, paiseOf, quantityOf, startTimes, ticketBody, ticketMath, whenSummary, whereBody, whereRows, whereView } from './editor';
 import { istDate, momentLabel } from './money';
 import { atIst, dayName, monthDays, monthLabel, partsOf, shiftMonth, timeLabel } from './request';
 
@@ -149,8 +150,9 @@ export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Savi
 /** One field: Name, About, a detail, a cancel reason. */
 export function TextSheet(p: { title: string; value: string; placeholder?: string; multiline?: boolean; number?: boolean; maxLength: number; done?: string; required?: boolean; onClose: () => void; onDone: (v: string) => ReturnType<Done> }) {
   const [v, setV] = useState(p.value);
+  const [was] = useState(p.value);
   return (
-    <EditSheet title={p.title} onClose={p.onClose} onDone={() => p.onDone(v)} done={p.done} canDone={!p.required || !!v.trim()}>
+    <EditSheet title={p.title} onClose={p.onClose} onDone={() => (v === was ? null : p.onDone(v))} done={p.done} canDone={!p.required || !!v.trim()}>
       <TextInput
         accessibilityLabel={p.title}
         value={v}
@@ -171,8 +173,9 @@ export function TextSheet(p: { title: string; value: string; placeholder?: strin
 /** One of a few: Category, Age, Kind of fest. */
 export function ChoiceSheet<K extends string | number | null>(p: { title: string; options: { key: K; label: string }[]; value: K; onClose: () => void; onDone: (k: K) => ReturnType<Done> }) {
   const [v, setV] = useState(p.value);
+  const [was] = useState(p.value);
   return (
-    <EditSheet title={p.title} onClose={p.onClose} onDone={() => p.onDone(v)}>
+    <EditSheet title={p.title} onClose={p.onClose} onDone={() => (v === was ? null : p.onDone(v))}>
       <View style={s.wrap} accessibilityRole="radiogroup" accessibilityLabel={p.title}>
         {p.options.map((o) => (
           <Chip key={String(o.key)} label={o.label} on={o.key === v} onPress={() => setV(o.key)} />
@@ -185,8 +188,9 @@ export function ChoiceSheet<K extends string | number | null>(p: { title: string
 /** Any of the four languages, or No words alone; none is fine. */
 export function LanguageSheet({ value, onClose, onDone }: { value: EventLanguage[]; onClose: () => void; onDone: (l: EventLanguage[]) => ReturnType<Done> }) {
   const [v, setV] = useState(value);
+  const [was] = useState(value);
   return (
-    <EditSheet title="Language" onClose={onClose} onDone={() => onDone(v)}>
+    <EditSheet title="Language" onClose={onClose} onDone={() => (v.join() === was.join() ? null : onDone(v))}>
       <View style={s.wrap} accessibilityLabel="Language">
         {[...LANGUAGES, NO_WORDS].map((l) => (
           <Chip key={l.slug} label={l.label} many on={v.includes(l.slug)} onPress={() => setV(toggleLanguage(v, l.slug))} />
@@ -210,12 +214,17 @@ export function WhenSheet({ startsAt, minutes, onClose, onDone }: { startsAt: st
   const [day, setDay] = useState<string | null>(was?.day ?? null);
   const [min, setMin] = useState<number | null>(was?.min ?? null);
   const [lasts, setLasts] = useState(minutes ?? 120);
+  const [opened] = useState({ at: startsAt && Date.parse(startsAt), minutes });
+  const save = () => {
+    const at = atIst(day!, min!);
+    return Date.parse(at) === opened.at && lasts === opened.minutes ? null : onDone(at, lasts);
+  };
   const ahead = day ? startTimes(day, now) : [];
   const times = was && day === was.day && !ahead.includes(was.min) ? [...ahead, was.min].sort((a, b) => a - b) : ahead;
   const ready = !!day && min !== null && times.includes(min);
   const lastsChips = LASTS.includes(lasts) ? LASTS : [lasts, ...LASTS];
   return (
-    <EditSheet title="When" onClose={onClose} onDone={() => onDone(atIst(day!, min!), lasts)} canDone={ready}>
+    <EditSheet title="When" onClose={onClose} onDone={save} canDone={ready}>
       <View style={s.calHead}>
         <Round label={monthLabel(shiftMonth(month, -1))} flip disabled={month <= first} onPress={() => setMonth(shiftMonth(month, -1))} />
         <Text style={[s.calTitle, figures]}>{monthLabel(month)}</Text>
@@ -298,11 +307,11 @@ async function readSlots(venueId: string, day: string): Promise<Result<Slots>> {
 
 /** Venue, Address, Area and City (the whole place or none), then Also online with its link. When a draft's Venue is an
  * Orbit venue (whereView), its place is the venue's and the sheet asks it to hold the event's hours, or says where the
- * ask stands. `onAsk` sends an ask, or withdraws it (null), and answers null or the refusal; the event it leaves comes
- * back as `event`. */
-export function WhereSheet({ event: e, lead, form, onClose, onDone, onAsk }: { event: TeamEvent; lead: boolean; form: Form; onClose: () => void; onDone: (p: Partial<Form>) => ReturnType<Done>; onAsk: (ask: AskVenue | null) => Promise<string | null> }) {
-  const place = { venue: form.venue, address: form.address, area: form.area, city: form.city };
-  const [w, setW] = useState({ ...place, online: form.online, onlineLink: form.onlineLink });
+ * ask stands. `onAsk` sends an ask, `onWithdraw` takes back the one its card shows; each answers null or the refusal, and
+ * the event it leaves comes back as `event`. */
+export function WhereSheet({ event: e, lead, form, onClose, onDone, onAsk, onWithdraw }: { event: TeamEvent; lead: boolean; form: Form; onClose: () => void; onDone: (p: Partial<Form>) => ReturnType<Done>; onAsk: (ask: AskVenue) => Promise<string | null>; onWithdraw: (shown: VenueAsk) => Promise<string | null> }) {
+  const saved = whereRows(form);
+  const [w, setW] = useState(saved);
   const [sub, setSub] = useState<'city' | 'when' | null>(null); // a sheet over this one
   const [again, setAgain] = useState<string | null>(null); // the declined ask whose Ask again was tapped
   const [sure, setSure] = useState(false); // Withdraw's confirm
@@ -315,34 +324,50 @@ export function WhereSheet({ event: e, lead, form, onClose, onDone, onAsk }: { e
     setSaid(null);
     setW({ ...w, ...p });
   };
-  // A new ask took the venue's place (this sheet's, or another Admin's seen on a re-read): the rows follow it. Set while
-  // rendering, as useLoad does.
-  const askId = e.venueAsk?.id;
-  const [seen, setSeen] = useState(askId);
-  if (seen !== askId) {
-    setSeen(askId);
-    setSure(false);
-    setW({ ...w, ...place });
-  }
-
-  const places = useLoad<{ places: PlaceCard[] }>(!lead && e.status === 'draft' ? 'places' : null, () => api.call('GET', '/public/places'));
-  const view = whereView(e, w.venue, places.data?.places ?? [], lead, again);
-  const venue = view.k === 'typed' ? null : view.venue;
+  // The event moved under the sheet (its ask's answer, or a re-read): the rows not changed here follow it, and Withdraw's
+  // confirm was about the ask as it stood. Set while rendering, as useLoad does.
   const ask = e.venueAsk;
+  const [last, setLast] = useState({ rows: saved, id: ask?.id, status: ask?.status });
+  if (last.id !== ask?.id || last.status !== ask?.status || JSON.stringify(last.rows) !== JSON.stringify(saved)) {
+    setLast({ rows: saved, id: ask?.id, status: ask?.status });
+    setSure(false);
+    setW(followRows(w, last.rows, saved, !!ask && ask.id !== last.id && ask.venueName.trim().toLowerCase() === w.venue.trim().toLowerCase()));
+  }
+  const live = useRef(true); // false once closed
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+
+  const reading = useRef<Promise<Result<{ places: PlaceCard[] }>> | null>(null); // the latest read, for Done to wait on
+  const places = useLoad<{ places: PlaceCard[] }>(!lead && e.status === 'draft' ? 'places' : null, () => (reading.current = api.call('GET', '/public/places')));
+  const viewOf = (list: PlaceCard[]) => whereView(e, w.venue, list, Date.now(), { lead, again });
+  const view = viewOf(places.data?.places ?? []);
+  const venue = view.k === 'typed' ? null : view.venue;
+  // Another venue: its own picks and note.
+  const [venueId, setVenueId] = useState(venue?.id);
+  if (venue && venue.id !== venueId) {
+    setVenueId(venue.id);
+    setUnits([]);
+    setNote('');
+  }
   const fixed = !!venue && e.status !== 'draft'; // published on a hold: the place can't change
   const reads = venue && view.k !== 'declined' && e.startsAt;
   const slots = useLoad<Slots>(reads ? `${venue.id}|${partsOf(e.startsAt!).day}` : null, () => readSlots(venue!.id, partsOf(e.startsAt!).day));
   const all = slots.data ? unitsOf(slots.data.slots) : undefined;
-  const picked = units.filter((u) => all?.some((x) => x.id === u)); // another venue's picks don't count
+  const picked = units.filter((u) => all?.some((x) => x.id === u)); // one gone since doesn't count
   const free = view.k === 'form' && slots.data ? freeLine(slots.data.dated ? slots.data.slots : null, picked, e.startsAt!, e.endsAt!, clockLabel) : null;
 
   // The rows give way to the form, Waiting, Holding or a no: said, as the change is only seen.
   const head = !venue ? '' : { form: `Ask ${venue.name} to hold it`, asked: `Waiting for ${venue.name}`, held: `${venue.name} is holding ${unitsLine(ask?.units ?? [], all)}`, declined: `${venue.name} can’t hold it` }[view.k as 'form'];
-  const told = useRef(view.k);
+  const shows = `${view.k}|${venue?.id}`;
+  const told = useRef(shows);
   useEffect(() => {
-    if (told.current !== view.k && head) AccessibilityInfo.announceForAccessibility(head);
-    told.current = view.k;
-  }, [view.k, head]);
+    if (told.current !== shows && head) AccessibilityInfo.announceForAccessibility(head);
+    told.current = shows;
+  }, [shows, head]);
 
   // One write at a time: Done, Ask, Withdraw. Its refusal shows over Done.
   const act = async (run: () => ReturnType<Done>) => {
@@ -361,18 +386,40 @@ export function WhereSheet({ event: e, lead, form, onClose, onDone, onAsk }: { e
   const send = async () => {
     const online = await saveOnline();
     if (online !== null) return online;
+    if (!live.current) return ''; // closed meanwhile: no ask
     const why = await onAsk({ venueHostId: venue!.id, unitIds: picked, ...(note.trim() && { note: note.trim() }) });
     if (why) slots.reload(); // what's free may have changed
     return why;
   };
-  const withdraw = () => void act(() => onAsk(null)).then(() => setSure(false));
+  // A venue's name typed before the list came waits for it: an Orbit venue's shows its form, not saved as typed. With no
+  // list to be had, it saves.
+  const save = async () => {
+    if (view.k === 'typed' && w.venue !== form.venue && !places.data && reading.current) {
+      const r = await reading.current;
+      if (!live.current || (r.ok && viewOf(r.data.places).k !== 'typed')) return '';
+    }
+    return onDone(whereBody(view, w));
+  };
+  const withdraw = () => void act(() => onWithdraw(ask!)).then(() => setSure(false));
+  // Withdraw, then its confirm in place: on Waiting, and on a draft's hold.
+  const confirm = (question: string) => {
+    setSure(true);
+    AccessibilityInfo.announceForAccessibility(question);
+  };
+  const takeBack = (question: string) => (
+    <View style={s.sure}>
+      {sure && <Text style={s.sureText}>{question}</Text>}
+      {sure && <Pill label="Keep it" onPress={busy ? undefined : () => setSure(false)} />}
+      <Pill key={sure ? 'go' : 'start'} label={sure && busy ? 'Withdrawing…' : 'Withdraw'} onPress={busy ? undefined : sure ? withdraw : () => confirm(question)} />
+    </View>
+  );
   const onlineMoved = w.online !== form.online || w.onlineLink.trim() !== form.onlineLink;
 
   return (
     <EditSheet
       title="Where"
       onClose={onClose}
-      onDone={async () => (view.k === 'form' ? (await act(send), '') : act(() => onDone(whereBody(view, w))))}
+      onDone={async () => (view.k === 'form' ? (await act(send), '') : act(save))}
       done={view.k === 'form' ? `Ask ${view.venue.name}` : 'Done'}
       doing={view.k === 'form' ? 'Asking…' : undefined}
       canDone={!busy && (view.k !== 'form' || picked.length > 0)}
@@ -394,7 +441,17 @@ export function WhereSheet({ event: e, lead, form, onClose, onDone, onAsk }: { e
         {!venue && <OpenRow label="City" value={w.city ?? ''} add onPress={() => setSub('city')} />}
         {!!venue?.area && <OpenRow label="Area" value={venue.area} />}
       </Group>
-      {view.k === 'typed' && view.note && <Text style={s.note}>{view.note}</Text>}
+      {view.k === 'typed' && view.note && (
+        <Text style={s.note} accessibilityLiveRegion="polite">
+          {view.note}
+        </Text>
+      )}
+      {view.k === 'typed' && places.error && !places.data && (
+        <View style={s.gapRow}>
+          <Text style={[s.note, s.grow]}>Couldn’t check for Orbit venues.</Text>
+          <Pill label="Try again" onPress={places.reload} />
+        </View>
+      )}
 
       {view.k === 'form' && (
         <>
@@ -402,6 +459,7 @@ export function WhereSheet({ event: e, lead, form, onClose, onDone, onAsk }: { e
             {head}
           </Text>
           <Text style={[s.note, s.under]}>Players can’t book what it holds for you.</Text>
+          {view.note && <Text style={s.note}>{view.note}</Text>}
           {all ? (
             <View style={[s.wrap, s.gap]} accessibilityLabel="What you need">
               {all.map((u) => (
@@ -455,32 +513,13 @@ export function WhereSheet({ event: e, lead, form, onClose, onDone, onAsk }: { e
 
       {ask && view.k === 'asked' && (
         <Stand dot={s.dotAsked} head={head} line={`${capital(unitsLine(ask.units, all))} · ${hoursLine(ask.startsAt, ask.endsAt)} · asked ${atLabel(ask.askedAt, Date.now())}`}>
-          {sure ? (
-            <View style={s.sure}>
-              <Text style={s.sureText}>Withdraw the ask?</Text>
-              <Pill label="Keep it" onPress={busy ? undefined : () => setSure(false)} />
-              <Pill label={busy ? 'Withdrawing…' : 'Withdraw'} onPress={busy ? undefined : withdraw} />
-            </View>
-          ) : (
-            <View style={s.sure}>
-              <Pill
-                label="Withdraw"
-                onPress={
-                  busy
-                    ? undefined
-                    : () => {
-                        setSure(true);
-                        AccessibilityInfo.announceForAccessibility('Withdraw the ask?');
-                      }
-                }
-              />
-            </View>
-          )}
+          {takeBack('Withdraw the ask?')}
         </Stand>
       )}
       {ask && view.k === 'held' && (
         <Stand dot={s.dotHeld} head={head} line={`${hoursLine(ask.startsAt, ask.endsAt)}${ask.answeredAt ? ` · yes ${atLabel(ask.answeredAt, Date.now())}` : ''}`}>
           <Text style={[s.note, s.flush]}>{fixed ? `${view.venue.name} is holding these hours for your guests, so the day, hours and place can’t change.` : 'Change the day or hours and you ask again.'}</Text>
+          {!fixed && takeBack(`Let ${view.venue.name}’s hold go?`)}
         </Stand>
       )}
       {ask && view.k === 'declined' && (

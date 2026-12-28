@@ -32,7 +32,7 @@ import { useHostMoney } from '../../hostMoney';
 import { InboxButton } from '../../inboxButton';
 import { PushAsk } from '../../push';
 import { canCancel, capacityOf, factsLine, hostRefunds, soldLine, soldOf, ticketRow, todayCount } from '../../launch/cancel';
-import { adminHosts, eventSeats } from '../../launch/hosts';
+import { adminHosts, eventSeats, toEditor } from '../../launch/hosts';
 import { api, useSession } from '../../session';
 
 const CHEVRON = require('../../../assets/tabs/chevron.png');
@@ -79,7 +79,7 @@ export default function EventPage() {
   );
 
   // In place of this page, so Back from the editor doesn't come here again. A lead's draft stays: it's where they land.
-  if (e?.status === 'draft' && me && adminHosts(me).some((h) => h.id === e.hostId)) return <Redirect href={{ pathname: '/edit', params: { id: e.id } }} />;
+  if (e && me && toEditor(me, e)) return <Redirect href={{ pathname: '/edit', params: { id: e.id } }} />;
 
   const now = Date.now();
   const st = stats.data;

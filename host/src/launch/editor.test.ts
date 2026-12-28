@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { mediaRatio, type PlaceCard, PUBLISH_MISSING, type TeamEvent, type VenueAsk } from '@orbit/contract';
 
-import { atLabel, bodyOf, saveProblem, centreCrop, copyWhen, datePassed, ticketBody, detailsOf, detailsProblem, firstCategory, formOf, hoursLine, lastsLabel, leftLine, missingOf, paiseOf, placeHalf, priceLabel, quantityOf, saveable, startTimes, ticketMath, ticketRow, whenRow, whenSummary, whereBody, whereRow, whereView } from './editor.ts';
+import { atLabel, bodyOf, saveProblem, centreCrop, copyWhen, datePassed, ticketBody, detailsOf, detailsProblem, firstCategory, followRows, formOf, hoursLine, lastsLabel, leftLine, missingOf, paiseOf, placeHalf, priceLabel, quantityOf, sameAsk, saveable, startTimes, ticketMath, ticketRow, whenRow, whenSummary, whereBody, whereRow, whereRows, whereView } from './editor.ts';
 
 // A 90-minute event at a place found by search, with coordinates the form can't show.
 const e = {
@@ -237,6 +237,7 @@ test('Where at an Orbit venue: the form, each state, and what Done sends', () =>
   const kickoff = { id: 'v', name: 'Kickoff Arena', area: 'Gachibowli', city: 'Hyderabad' } as PlaceCard;
   const other = { ...kickoff, id: 'v2', name: 'Red Turf' };
   const list = [kickoff, other];
+  const now = Date.parse('2026-12-12T12:00:00Z'); // before it starts
   const draft = { ...e, status: 'draft', venueAsk: null, series: null } as TeamEvent;
   const ask = (status: VenueAsk['status']) => ({ id: 'a', venueHostId: 'v', venueName: 'Kickoff Arena', status }) as VenueAsk;
   const at = { ...draft, place: { ...draft.place!, venue: 'Kickoff Arena', area: 'Gachibowli' } };
@@ -245,38 +246,70 @@ test('Where at an Orbit venue: the form, each state, and what Done sends', () =>
   const note = (v: ReturnType<typeof whereView>) => (v.k === 'typed' ? v.note : 'none');
 
   // A draft with hours asks; an unknown name, a lead, or a published event with no hold keeps the typed rows.
-  assert.deepEqual(whereView(draft, ' kickoff arena ', list, false), { k: 'form', venue });
-  assert.deepEqual(whereView(draft, 'Hall', list, false), typed);
-  assert.deepEqual(whereView(draft, 'Kickoff Arena', list, true), typed);
-  assert.deepEqual(whereView({ ...at, venueAsk: ask('asked') }, 'Kickoff Arena', list, true), typed);
-  assert.deepEqual(whereView({ ...draft, status: 'published' }, 'Kickoff Arena', list, false), typed);
+  assert.deepEqual(whereView(draft, ' kickoff arena ', list, now), { k: 'form', venue, note: null });
+  assert.deepEqual(whereView(draft, 'Hall', list, now), typed);
+  assert.deepEqual(whereView(draft, 'Kickoff Arena', list, now, { lead: true }), typed);
+  assert.deepEqual(whereView({ ...at, venueAsk: ask('asked') }, 'Kickoff Arena', list, now, { lead: true }), typed);
+  assert.deepEqual(whereView({ ...draft, status: 'published' }, 'Kickoff Arena', list, now), typed);
   // No hours, or a repeat: the typed rows and why.
-  assert.match(note(whereView({ ...draft, startsAt: null, endsAt: null }, 'Kickoff Arena', list, false))!, /^Pick the day and hours first/);
-  assert.match(note(whereView({ ...draft, endsAt: null }, 'Kickoff Arena', list, false))!, /^Pick the day and hours first/);
-  assert.match(note(whereView({ ...draft, series: {} as TeamEvent['series'] }, 'Kickoff Arena', list, false))!, /^This draft repeats/);
+  assert.match(note(whereView({ ...draft, startsAt: null, endsAt: null }, 'Kickoff Arena', list, now))!, /^Pick the day and hours first/);
+  assert.match(note(whereView({ ...draft, endsAt: null }, 'Kickoff Arena', list, now))!, /^Pick the day and hours first/);
+  assert.match(note(whereView({ ...draft, series: {} as TeamEvent['series'] }, 'Kickoff Arena', list, now))!, /^This draft repeats/);
 
   // The ask's state, listed or not; a withdrawn or ended one is the form again.
   for (const k of ['asked', 'held', 'declined'] as const)
-    for (const l of [list, []]) assert.deepEqual(whereView({ ...at, venueAsk: ask(k) }, 'Kickoff Arena', l, false), { k, venue });
-  for (const k of ['withdrawn', 'ended'] as const) assert.equal(whereView({ ...at, venueAsk: ask(k) }, 'Kickoff Arena', list, false).k, 'form');
+    for (const l of [list, []]) assert.deepEqual(whereView({ ...at, venueAsk: ask(k) }, 'Kickoff Arena', l, now), { k, venue });
+  for (const k of ['withdrawn', 'ended'] as const) assert.equal(whereView({ ...at, venueAsk: ask(k) }, 'Kickoff Arena', list, now).k, 'form');
   // Ask again opens the form for that ask only: a second no shows.
   const no = { ...at, venueAsk: ask('declined') };
-  assert.equal(whereView(no, 'Kickoff Arena', list, false, 'a').k, 'form');
-  assert.equal(whereView(no, 'Kickoff Arena', list, false, 'before').k, 'declined');
-  assert.match(note(whereView({ ...no, startsAt: null, endsAt: null }, 'Kickoff Arena', list, false, 'a'))!, /^Pick the day/);
-  // Another name: the typed rows, or that venue's own form.
+  assert.equal(whereView(no, 'Kickoff Arena', list, now, { again: 'a' }).k, 'form');
+  assert.equal(whereView(no, 'Kickoff Arena', list, now, { again: 'before' }).k, 'declined');
+  assert.match(note(whereView({ ...no, startsAt: null, endsAt: null }, 'Kickoff Arena', list, now, { again: 'a' }))!, /^Pick the day/);
+  // A start that has passed can't be asked for.
+  const late = Date.parse(e.startsAt!);
+  assert.deepEqual(whereView(draft, 'Kickoff Arena', list, late), { k: 'typed', note: 'The start has passed. Pick a new day and hours to ask a venue.' });
+
+  // Leaving a live ask for another place: a note on the typed rows; for another Orbit venue, a note on its form while
+  // the first is only asked, and the hold itself while it's held.
   const asked = { ...at, venueAsk: ask('asked') };
-  assert.deepEqual(whereView(asked, 'Kickoff', list, false), typed);
-  assert.deepEqual(whereView(asked, 'Red Turf', list, false), { k: 'form', venue: { id: 'v2', name: 'Red Turf', area: 'Gachibowli, Hyderabad' } });
+  const held = { ...at, venueAsk: ask('held') };
+  assert.deepEqual(whereView(asked, 'Kickoff', list, now), { k: 'typed', note: 'Saving another place takes back your ask to Kickoff Arena.' });
+  assert.deepEqual(whereView(held, 'Kickoff', list, now), { k: 'typed', note: 'Saving another place lets Kickoff Arena’s hold go.' });
+  const red = { id: 'v2', name: 'Red Turf', area: 'Gachibowli, Hyderabad' };
+  assert.deepEqual(whereView(asked, 'Red Turf', list, now), { k: 'form', venue: red, note: 'Asking Red Turf takes back your ask to Kickoff Arena.' });
+  assert.deepEqual(whereView(held, 'Red Turf', list, now), { k: 'held', venue: { ...venue, area: '' } });
+  assert.match(note(whereView(asked, 'Red Turf', list, late))!, /^The start has passed.*takes back your ask to Kickoff Arena\.$/);
+  for (const k of ['declined', 'withdrawn', 'ended'] as const) {
+    assert.deepEqual(whereView({ ...at, venueAsk: ask(k) }, 'Red Turf', list, now), { k: 'form', venue: red, note: null });
+    assert.deepEqual(whereView({ ...at, venueAsk: ask(k) }, 'Hall', list, now), typed);
+  }
+
   // Published on a hold: the hold, with its saved place.
-  assert.deepEqual(whereView({ ...at, status: 'published', venueAsk: ask('held') }, 'Kickoff Arena', [], false), { k: 'held', venue });
+  assert.deepEqual(whereView({ ...at, status: 'published', venueAsk: ask('held') }, 'Kickoff Arena', [], now), { k: 'held', venue });
 
   // Done sends the place only from the typed rows, so a state's never ends the ask.
   const form = formOf(asked);
   const w = { venue: 'kickoff arena', address: 'x', area: 'y', city: 'Pune', online: true, onlineLink: 'https://x.in/live' };
   const body = (v: ReturnType<typeof whereView>) => bodyOf({ ...form, ...whereBody(v, w) }, form);
-  assert.deepEqual(body(whereView(asked, w.venue, list, false)), { online: true, onlineLink: 'https://x.in/live' });
+  assert.deepEqual(body(whereView(asked, w.venue, list, now)), { online: true, onlineLink: 'https://x.in/live' });
+  const onSale = whereView({ ...held, status: 'published' }, 'Red Turf', list, now); // whatever is typed
+  assert.equal(onSale.k, 'held');
+  assert.deepEqual(body(onSale), { online: true, onlineLink: 'https://x.in/live' });
   assert.deepEqual(body({ k: 'typed', note: null }), { place: { venue: 'kickoff arena', address: 'x', area: 'y', city: 'Pune' }, online: true, onlineLink: 'https://x.in/live' });
+});
+
+test('Withdraw goes only for the ask its card showed; the sheet’s rows follow the saved event', () => {
+  const shown = { id: 'a', status: 'asked' as const };
+  assert.ok(sameAsk({ id: 'a', status: 'asked' }, shown));
+  for (const status of ['held', 'declined'] as const) assert.ok(!sameAsk({ id: 'a', status }, shown));
+  assert.ok(!sameAsk({ id: 'b', status: 'asked' }, shown));
+  assert.ok(!sameAsk(null, shown));
+
+  const old = whereRows(was);
+  const now = { ...old, venue: 'Kickoff Arena', address: 'Plot 9', onlineLink: 'https://x.in/live' };
+  assert.deepEqual(followRows(old, old, now, false), now); // untouched: all of it
+  assert.deepEqual(followRows({ ...old, venue: 'Red Turf', online: true }, old, now, false), { ...now, venue: 'Red Turf', online: true });
+  assert.deepEqual(followRows({ ...old, venue: 'kickoff arena', address: 'x', online: true }, old, now, true), { ...now, online: true }); // asked: the venue's place
 });
 
 test('a hold’s hours and when it was asked, India time', () => {
