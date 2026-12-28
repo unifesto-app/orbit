@@ -10,6 +10,7 @@
 // first in the tree, so the tab bar watches it to shrink on scroll. What matches is src/search.ts.
 import { type CategorySlug, categories } from '@orbit/contract';
 import { alpha, palette } from '@orbit/tokens';
+import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -148,6 +149,29 @@ export default function Search() {
     setFree(false);
     setCategory(undefined);
   };
+  // `when` in the link (Home's See all, under For you this week) turns that chip on alone. It's taken out of the link once
+  // read, so the tab's own button never brings it back, and it goes when you return to Home, unless you've changed
+  // anything since.
+  const { when: asked } = useLocalSearchParams<{ when?: string }>();
+  const path = usePathname();
+  const [link, setLink] = useState<string>();
+  const [linked, setLinked] = useState<When>();
+  // Set while rendering, as React suggests for state that follows a prop.
+  if (asked !== link) {
+    setLink(asked);
+    const chip = WHEN.find((w) => w.id === asked)?.id;
+    if (chip) {
+      seeAll();
+      setWhen(chip);
+      setLinked(chip);
+    }
+  } else if (linked && !asked && path === '/') {
+    setLinked(undefined);
+    if (when === linked && !q && !free && !category) setWhen(undefined);
+  }
+  useEffect(() => {
+    if (asked) router.setParams({ when: undefined });
+  }, [asked]);
 
   // Events and hosts as rows in the page's columns, one alone keeping the whole width.
   const row = phone ? 20 : space.big;

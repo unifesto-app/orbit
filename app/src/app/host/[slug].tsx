@@ -34,7 +34,7 @@ import { Band, PAGE_TOP, PagePoster } from '../../page';
 import { showNote } from '../../note';
 import { offerPush, PushAsk } from '../../push';
 import { BackBar, Block, copyLink, EventRow, Failed, Figures, Glow, type MenuAction, MenuButton, Monogram, NotFound, OfflineNote, reportIt, SECTION, shareLink, SheetSays, Tag, TOP, Verified, Waiting } from '../../rows';
-import { api, followedHere, needsAccount, setHostOff, useHostOff, useMe, useShown, useSignedIn } from '../../session';
+import { api, followedHere, hidePick, needsAccount, setHostOff, showHostAgain, useHostOff, useMe, useMyPicks, useShown, useSignedIn } from '../../session';
 import { indiaDay } from '../../status';
 import { useLayout } from '../../useLayout';
 import { around, color, font, radius, rim, space } from '../../theme';
@@ -166,7 +166,7 @@ function HostView({
       {/* Book a slot over "Starting from", the cheapest hour (Play doc): the slot picker (src/app/slot/[venue].tsx), after
           signing in when signed out. */}
       {book && <BookBar {...book} from action="Book a slot" place={phone ? undefined : { left: (width - 480) / 2, width: 480 }} onHeight={setBar} />}
-      {/* The menu (Discover doc: Share, Copy link and Report). No Save: a host is followed. */}
+      {/* The menu (Discover doc: Share, Copy link and Report; Hide from For you since APP20). No Save: a host is followed. */}
       <BackBar dark>
         <MenuButton tint={DARK_TINT} actions={menu} />
       </BackBar>
@@ -191,6 +191,7 @@ function LiveHost({ slug }: { slug: string }) {
   const signedIn = useSignedIn();
   const shown = useShown(); // without the 21+ ones for someone under 21
   const me = useMe();
+  const picks = useMyPicks();
   const now = Date.now();
   const page = useKept(`host|${slug}|${me.id}`, () => hostsApi(api).publicHost(slug, signedIn));
   const list = useKept(`events|${slug}`, () => eventsApi(api).hostEvents(slug));
@@ -259,6 +260,12 @@ function LiveHost({ slug }: { slug: string }) {
       menu={[
         { label: 'Share', icon: 'share', onPress: () => shareLink(`${h.name} on Orbit`, `/host/${h.slug}`) },
         { label: 'Copy link', icon: 'link', onPress: () => void copyLink(`/host/${h.slug}`) },
+        // Home's For you this week alone (src/picks.ts), while it's on for this account.
+        ...(!picks.on
+          ? []
+          : picks.hidden.hosts.includes(h.id)
+            ? [{ label: 'Show in For you', icon: 'plus' as const, onPress: () => void showHostAgain(h.id).then((ok) => ok && showNote({ text: `${h.name} can show in For you again` })) }]
+            : [{ label: 'Hide from For you', icon: 'takeOut' as const, onPress: () => hidePick('hosts', h.id, `${h.name} is hidden from For you`) }]),
         { label: 'Report', icon: 'report', onPress: () => reportIt('host', h.id, h.name) },
       ]}>
       <Block title="Coming up">

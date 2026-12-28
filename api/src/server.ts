@@ -12,6 +12,7 @@ import { pruneApplications } from "./careers.ts";
 import { sweepSlotAlerts } from "./slots/alerts.ts";
 import { sweepNames } from "./seats.ts";
 import { sweepWaitlist } from "./waitlist.ts";
+import { countCoBookings, prunePicks } from "./picks/routes.ts";
 import { pruneVisits } from "./visits.ts";
 import { defaultWays, ways, type WaysConfig } from "./auth/ways.ts";
 import { connect, migrateDb } from "./db/index.ts";
@@ -213,6 +214,9 @@ setInterval(() => pruneNotifications(db, Date.now()).catch((e) => console.error(
 // Names of people a fest's booker is bringing (APP18), 30 days after the event: whether or not they're asked for now.
 setInterval(() => sweepNames(db, Date.now()).catch((e) => console.error("[names]", e)), 60 * 60 * 1000).unref();
 
+// What For you this week showed, and Not for me, past their 90 days (APP20): whether or not it's on now.
+setInterval(() => prunePicks(db, Date.now()).catch((e) => console.error("[picks]", e)), 60 * 60 * 1000).unref();
+
 // Ask Orbit's log past 180 days.
 setInterval(() => pruneAsks(db, Date.now()).catch((e) => console.error("[ask]", e)), 60 * 60 * 1000).unref();
 
@@ -327,6 +331,24 @@ if (domains)
 const festNames = env.FEST_NAMES?.trim() === "on";
 console.log(`[fests] group names ${festNames ? "on" : "off"}`);
 
+// For you this week in each person's own order (APP20; picks/routes.ts) once PICKS is "on". Off until the lawyer has
+// confirmed personal picks (orbit-pm NB7): the app then lists soonest first, and nobody's bookings are counted together.
+const picks = env.PICKS?.trim() === "on";
+console.log(`[picks] For you this week ${picks ? "on" : "off"}`);
+// Which hosts and categories are booked by the same people: on start, then every 24 hours, never two at once here.
+let counting = false;
+const count = () => {
+  if (counting) return;
+  counting = true;
+  countCoBookings(db, Date.now())
+    .catch((e) => console.error("[picks]", e))
+    .finally(() => (counting = false));
+};
+if (picks) {
+  count();
+  setInterval(count, 24 * 60 * 60 * 1000).unref();
+}
+
 // Ask Orbit (ask.ts): the model key ANTHROPIC_API_KEY. Unset, POST /ask answers 503 askOff. Never logged.
 const ask = env.ANTHROPIC_API_KEY?.trim() ? askModel(env.ANTHROPIC_API_KEY.trim()) : undefined;
 console.log(`[ask] Ask Orbit ${ask ? "on" : "off"}`);
@@ -342,6 +364,6 @@ if (rz)
       .finally(() => (polling = false));
   }, 15 * 60_000).unref();
 
-serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, mail, sesTopic, razorpay: rz, ask, domains, appVersions, festNames }).fetch, port }, (info) => {
+serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, mail, sesTopic, razorpay: rz, ask, domains, appVersions, festNames, picks }).fetch, port }, (info) => {
   console.log(`orbit-api listening on :${info.port}`);
 });

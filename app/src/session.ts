@@ -13,7 +13,7 @@ import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
 import Storage from 'expo-sqlite/kv-store';
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useRef, useSyncExternalStore } from 'react';
 import { Alert, Platform } from 'react-native';
 
 import type { Way } from './account/rules';
@@ -24,12 +24,14 @@ import { lovesSync, type LoveTags } from './account/loves';
 import { type Change, confirmed, fresh, fromServer, queued, refused, savesApi, shown, withRead } from './account/savesApi';
 import { isKnown, remember } from './account/seen';
 import { API_URL, makeApi, OFFLINE, type Result } from './api';
-import { shownTo } from './events';
+import { shownTo, type Where } from './events';
 import { hostsApi } from './hosts';
 import { forgetKept } from './kept';
+import { useLoad } from './load';
 import type { Viewer } from './home/layout';
 import { hideNote, showNote } from './note';
 import { noticesApi } from './notices';
+import { type HideKind, picksApi, picksSync, rankedOf } from './picks';
 import { CACHE_PREFIX, cacheKey, keptUpcoming, letInAt, packTicket, ticketsApi, unpackTicket, upcomingOf } from './tickets';
 
 let saveEpoch = 0; // bumped by every save change made here, and by sign-in and sign-out: an older read can't undo it
@@ -137,6 +139,7 @@ function set(next: Session | null) {
     changedTickets.clear();
     interests.reset();
     loves.reset();
+    picks.reset();
   }
   current = next;
   for (const fn of listeners) fn();
@@ -363,6 +366,46 @@ export const skipInterests = () => current && setInterests(current.interests ?? 
 export const useLetIn = (eventId: string) => letInAt(useTickets().data, eventId);
 export const setInterested = (eventId: string, on: boolean) => interests.setInterested(eventId, on);
 
+// For you this week (APP20): src/picks.ts asks, hides and puts back; no pick is kept on the phone.
+const PICKS_ON = 'orbit.picks.on';
+const picks = picksSync({
+  who: () => signInKey(),
+  // Read at each call: `api` is made further down.
+  api: picksApi({ authed: (...args) => api.authed(...args) }),
+  changed: () => emit(),
+  failed: (text) => showNote({ text }),
+  // Whether it's on, and nothing else of it, outlives a launch: only then does Home wait for it.
+  wasOn: () => Storage.getItemSync(PICKS_ON) === '1',
+  heard: (on) => (on ? Storage.setItemSync(PICKS_ON, '1') : Storage.removeItemSync(PICKS_ON)),
+});
+/** Home's: what's ranked for this place, what's hidden, and whether it's on at all. Asked for on every visit. */
+export function usePicks(where: Where) {
+  const mine = useMyPicks();
+  const who = useSignIn();
+  const key = useSyncExternalStore(subscribe, () => picks.keyOf(where));
+  const { data, loading, reload } = useLoad(key, () => picks.ask(where), { keep: true });
+  const first = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (first.current) first.current = false; // the first view's ask is already under way
+      else reload();
+    }, [reload]),
+  );
+  return { ...mine, ranked: rankedOf(data, who, key, loading, picks.latest()) };
+}
+export const picksAsked = () => picks.asked();
+/** Whether it's on for this account, as Home last heard, and the events and hosts hidden from it. */
+export const useMyPicks = () => useSyncExternalStore(subscribe, picks.mine);
+export const pickOpened = (eventId: string) => void picksApi(api).opened(eventId);
+/** Hidden at once, with a note saying so and Undo for 10 seconds. */
+export function hidePick(kind: HideKind, id: string, said: string) {
+  void picks.hide(kind, id, true);
+  showNote({ text: said, action: { label: 'Undo', run: () => void picks.hide(kind, id, false) }, ms: 10_000 });
+}
+export const showHostAgain = (hostId: string) => picks.hide('hosts', hostId, false);
+export const setPersonalise = (on: boolean) => picks.personalise(on);
+export const resetPicks = () => picks.startOver();
+
 // All or Off per followed host (Notifications decision 3; Off stops the push and the email, the inbox copy still lands):
 // read with the follows, shown at once when tapped and sent (PUT /me/follows/:id/notify), put back if the API says no.
 // The old mock's hosts stay on the phone, as their follows do.
@@ -578,6 +621,7 @@ export function signIn(done: Extract<AuthStep, { step: 'signedIn' }>, via: Way) 
   set({ via, ...kept, ...mine, follows: current?.follows ?? [], me: done.me });
   interests.reset();
   loves.reset();
+  picks.reset();
   void loadFollows();
   void loadInterests();
   void loves.load();
