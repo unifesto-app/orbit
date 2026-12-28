@@ -1,5 +1,5 @@
+import { mondayOf } from "@orbit/contract";
 import Link from "next/link";
-import { mondayOf } from "../../../week";
 import t from "./today.module.css";
 
 // Today's Day or Week (WEB47): two links, so the view, the week and the day are all in the address. Week opens on the week

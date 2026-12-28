@@ -4,11 +4,10 @@
 // - `in`: one, or a pitch or court booked whole, let in on the scan; or a group, once the desk has said how many.
 // - `ask`: several: "How many are here?", from 1 to those still out; nobody is in until the tap.
 // - `already`: everyone on it is in. A refusal is its word and a line, and names nobody.
-import { type CounterStation, SlotClaim, SlotScanResult } from '@orbit/contract';
+import { type CounterStation, plural, SlotClaim, SlotScanResult } from '@orbit/contract';
 
 import { MAX_TEXT, noSignal, type Tone, UNKNOWN } from '../launch/door.ts';
 import { checkInFrom, dayLabel, indiaMidnight, timeLabel } from './day.ts';
-import { plural } from './live.ts';
 import { first } from './words.ts';
 
 export type Shown =

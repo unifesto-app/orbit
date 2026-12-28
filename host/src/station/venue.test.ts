@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { type Claim, HOUR, type StationType } from './day.ts';
-import { type Authed, cancelMath, clockWord, contactOk, cutoffRow, cutoffTill, cutoffWord, CUTOFFS, daysName, hourGroups, hoursChanged, hoursOthers, hoursWhy, weekWith, countWhy, daysLeft, fieldWhy, fromStation, hoursOk, inTheWay, inviteBody, hourMath, kindBody, kindChanged, kindForm, kindFrom, type KindForm, kindRow, mostBooked, pinFrom, plural, notSetUp, repriced, slotsLine, putFor, readVenue, refusal, span, type StationRowish, teamFrom, toStation, venueApi, weekSpan } from './venue.ts';
+import { type Authed, cancelMath, clockWord, contactOk, cutoffRow, cutoffTill, cutoffWord, CUTOFFS, daysName, hourGroups, hoursChanged, hoursOthers, hoursWhy, weekWith, countWhy, daysLeft, fieldWhy, fromStation, hoursOk, inTheWay, inviteBody, hourMath, kindBody, kindChanged, kindForm, kindFrom, type KindForm, kindRow, mostBooked, pinFrom, notSetUp, repriced, slotsLine, putFor, readVenue, refusal, span, type StationRowish, teamFrom, toStation, venueApi, weekSpan } from './venue.ts';
 
 const pc: StationType = { id: 'pc', name: 'Gaming PC', count: 12, unit: ['PC', 'PCs'], step: 30, whole: false, price: 16200, offPeak: { from: 11, to: 16, weekdays: true, price: 12000 }, coop: 35000, games: 'Valorant, CS2' };
 
@@ -73,10 +73,6 @@ test('an invite goes to a phone number or an email', () => {
 test('bookings in the way: the first three named, then how many more', () => {
   assert.equal(inTheWay(['a', 'b'], (x) => x), 'a; b');
   assert.equal(inTheWay(['a', 'b', 'c', 'd', 'e'], (x) => x), 'a; b; c, and 2 more');
-});
-
-test('more than one: pitches, boxes, PCs, bays', () => {
-  assert.deepEqual(['pitch', 'box', 'PC', 'bay', 'court', 'bus'].map(plural), ['pitches', 'boxes', 'PCs', 'bays', 'courts', 'buses']);
 });
 
 test('a day opens before it closes, at most a day long, and may open at midnight', () => {

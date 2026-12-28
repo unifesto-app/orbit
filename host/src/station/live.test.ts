@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { VenueDay } from '@orbit/contract';
 
 import { HOUR, MIN, atDoor, door, heldLine, steps, taken } from './day.ts';
-import { fromApi, plural } from './live.ts';
+import { fromApi } from './live.ts';
 
 const day = Date.UTC(2026, 10, 22) - 330 * MIN; // Sun 22 Nov 2026, midnight in India
 const iso = (h: number, m = 0) => new Date(day + h * HOUR + m * MIN).toISOString();
@@ -50,10 +50,6 @@ test('a closed day reads as closed', () => {
   const t = fromApi({ ...api, opening: { day: iso(0), opens: iso(0), closes: iso(0), state: 'after' }, claims: [] }, host, day + 12 * HOUR);
   assert.equal(t.closed, true);
   assert.equal(t.hours.state, 'after');
-});
-
-test('units say their many', () => {
-  assert.deepEqual(['PC', 'pitch', 'box', 'court', 'bus'].map(plural), ['PCs', 'pitches', 'boxes', 'courts', 'buses']);
 });
 
 test('a held booking takes its stations but nobody is due at the door', () => {

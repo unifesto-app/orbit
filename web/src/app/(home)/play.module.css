@@ -70,6 +70,16 @@
   aspect-ratio: 4 / 3;
   border-radius: var(--orbit-radius);
   overflow: hidden;
+  /* lit from the upper right, as the posters are (cards.module.css) */
+  box-shadow: -8px 16px 32px color-mix(in srgb, var(--orbit-shadow) 70%, transparent);
+}
+
+.tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset -1px 1px 0 rgb(var(--orbit-stone-rgb) / 0.26);
 }
 
 .tile img {
