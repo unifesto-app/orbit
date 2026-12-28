@@ -44,7 +44,7 @@ const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
 }) as typeof fetch;
 
 let t: Awaited<ReturnType<typeof testApp>>;
-before(async () => (t = await testApp({ razorpay: razorpay({ ...KEY, fetch: fakeFetch }) })));
+before(async () => (t = await testApp({ razorpay: razorpay({ ...KEY, fetch: fakeFetch }), refundCutoff: true })));
 after(() => t.close());
 
 const HOUR = 3600_000, DAY = 24 * HOUR, MIN = 60_000;
@@ -449,9 +449,23 @@ test("the cut-off changes until someone is paying; then it's locked, though the 
   };
   const o = (await startOrder(b, e)).body;
   await locked("created");
-  // Nothing came of that order: free to change again.
-  await t.db.update(payments).set({ status: "expired" }).where(eq(payments.razorpayOrderId, o.orderId));
-  assert.equal((await setCutoff(a, e.id, 6)).status, 200);
+  // Nothing came of that order: locked while late money can still settle it, to the poller's last millisecond, then free.
+  // The event's end goes by the same rule.
+  const made = (await t.db.select().from(payments).where(eq(payments.razorpayOrderId, o.orderId)))[0]!.createdAt.getTime();
+  const earlier = async (by: number) => as(a)("PATCH", `/events/${e.id}`, { endsAt: new Date((await eventRow(e.id)).endsAt!.getTime() - by).toISOString() });
+  t.tick(made + DAY - t.now());
+  for (const status of ["failed", "expired"] as const) {
+    await t.db.update(payments).set({ status }).where(eq(payments.razorpayOrderId, o.orderId));
+    await locked(status);
+    assert.equal((await earlier(MIN)).body.error, "endLocked");
+  }
+  t.tick(1);
+  for (const status of ["failed", "expired"] as const) {
+    await t.db.update(payments).set({ status }).where(eq(payments.razorpayOrderId, o.orderId));
+    assert.equal((await as(a)("GET", `/events/${e.id}`)).body.refundCutoffLocked, false, status);
+    assert.equal((await earlier(MIN)).status, 200);
+    assert.equal((await setCutoff(a, e.id, status === "failed" ? 12 : 6)).status, 200, status);
+  }
   assert.equal((await setCutoff(a, e.id, 48)).status, 200);
   const { bookingId, p } = await buy(await join(), e);
   await locked("paid");
@@ -462,7 +476,34 @@ test("the cut-off changes until someone is paying; then it's locked, though the 
   assert.ok(bookingId);
 });
 
-test("an order and a new cut-off at the same moment: whichever is first, both are answered and it's locked after", async () => {
+test("late money: a failed order holds the cut-off, and the ticket it then makes is under the one its buyer saw", async () => {
+  const a = await join(), b = await join();
+  const e = await publish(a, { startIn: 3 * DAY, cutoff: 48 });
+  const o = (await startOrder(b, e)).body;
+  const paid = { id: `pay_${++pn}`, order_id: o.orderId, status: "failed", amount: o.amountPaise, fee: 2832, tax: 432 };
+  const body = JSON.stringify({ event: "payment.failed", payload: { payment: { entity: paid } } });
+  const hook = await t.app.request("/razorpay/webhook", { method: "POST", headers: { "content-type": "application/json", "x-razorpay-signature": sign(KEY.webhookSecret, body), "x-razorpay-event-id": "evt_late_1" }, body });
+  assert.equal(hook.status, 200);
+  assert.equal((await t.db.select().from(payments).where(eq(payments.razorpayOrderId, o.orderId)))[0]!.status, "failed");
+  assert.equal((await setCutoff(a, e.id, 6)).body.error, "cutoffLocked");
+  rzState.captured.set(o.orderId, [{ ...paid, status: "captured" }]);
+  const got = (await as(b)("GET", `/payments/${o.orderId}`)).body;
+  assert.equal(got.status, "paid");
+  await ask(b, got.bookingId);
+  const [r] = await listOf(a, e.hostId);
+  assert.equal(Date.parse(r!.startsAt) - Date.parse(r!.hostUntil), 48 * HOUR);
+});
+
+test("a free booking on an event with a paid type leaves the cut-off changeable", async () => {
+  const a = await join(), b = await join();
+  const e = await publish(a);
+  const free = (await as(a)("POST", `/events/${e.id}/tickets`, { name: "Student", pricePaise: 0 })).body.id as string;
+  assert.equal((await as(b)("POST", `/events/${e.id}/book`, { ticketTypeId: free, quantity: 1 })).status, 201);
+  const set = await setCutoff(a, e.id, 48);
+  assert.deepEqual([set.status, set.body.refundCutoffHours, set.body.refundCutoffLocked], [200, 48, false]);
+});
+
+test("an order and a new cut-off sent together both get an answer, and once the order exists the cut-off is locked", async () => {
   const a = await join(), b = await join();
   const e = await publish(a);
   const [o, set] = await Promise.all([startOrder(b, e), setCutoff(a, e.id, 168)]);
@@ -479,6 +520,8 @@ test("an Event lead can't change the cut-off, and can send the same one back", a
   await t.db.insert(teamRoles).values({ hostId: e.hostId, role: "lead", eventId: e.id, contact: "lead@example.com", userId: lead.me.id, addedBy: a.me.id, addedAt: at, acceptedAt: at, startedAt: at });
   const no = await setCutoff(lead, e.id, 48);
   assert.deepEqual([no.status, no.body.error, no.body.message], [403, "adminOnly", "An Admin sets the refund cut-off."]);
+  const rest = await as(lead)("PATCH", `/events/${e.id}/rest`, { refundCutoffHours: 48 });
+  assert.deepEqual([rest.status, rest.body.error, rest.body.eventId], [403, "adminOnly", e.id]);
   assert.equal((await as(lead)("PATCH", `/events/${e.id}`, { refundCutoffHours: 12, about: "From the lead" })).status, 200);
   assert.equal((await eventRow(e.id)).refundCutoffHours, 12);
 });

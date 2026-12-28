@@ -69,3 +69,15 @@ Covers H13.4. Status: approved and built, 29 Dec 2026 (the choices below and Tak
 Older builds: installed apps ignore the new field. An old Orbit app would name the wrong decider on an event whose
 cut-off isn't 1 day (words only; the API decides). So release in this order: API and web, then the Orbit app, then the
 control in Event Partner and Console.
+
+## As built, after review
+
+- **The lock's window.** An open, paid or refunded order locks the cut-off (and the event's end). So does one that failed
+  or expired, for 24 hours from when it was made (`LATE_FOR`), as money landing late on it still makes a ticket. After that
+  it unlocks, so one abandoned checkout doesn't hold an event for good.
+- **The switch.** `REFUND_CUTOFF=on` in the API's environment shows the control in Event Partner and the Console. Off by
+  default: the team's reads leave the cut-off out, which hides the row and the pills, and changing it answers 409
+  `cutoffOff`. The rule, copies and what buyers read don't depend on it. Turn it on once the Orbit app that names the
+  cut-off is in the stores, and leave it on once a host has used it.
+- **Known gap.** An order already past its checks can land just after a change, so its buyer saw the cut-off before it.
+  The way out is `/pay` carrying the cut-off the buyer saw, with a 409 when it differs.

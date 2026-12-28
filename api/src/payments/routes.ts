@@ -30,7 +30,7 @@ const IST = 330 * MIN; // India time, fixed UTC+5:30: a failed-refund notice's d
 const ORDER_LIFE = 30 * MIN; // an order nobody paid is expired after this
 const POLL_AFTER = 5 * MIN; // the poller asks Razorpay about orders older than this
 const RETRY_FOR = 24 * HOUR; // a failed refund retries hourly for this long, then waits for staff in Galaxy
-const LATE_FOR = 24 * HOUR; // failed and expired orders are still asked about this long, so late money settles
+export const LATE_FOR = 24 * HOUR; // failed and expired orders are still asked about this long, so late money settles
 const FIRST_TRY = 15 * MIN; // a new refund's first try is its sender's; the poller takes over after this
 export const CLAIM = 10 * MIN; // a send in flight holds its refund this long
 
