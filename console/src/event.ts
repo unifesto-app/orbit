@@ -3,7 +3,7 @@
 // can be tested without a browser. Rules ported from Event Partner (host/src/launch/cancel.ts, messages.ts, refund.ts,
 // editor.ts): the Console can't import the app. Times are the API's ISO instants, said in India time; money is paise.
 import {
-  ANNOUNCEMENTS_A_DAY, type Announcement, type Audience, type DoorGuest, type DoorGuests, EditTicketType, type EventAnnouncements, type EventDetails, type EventMoney, type EventRow, type EventStats, type FeePlan,
+  ANNOUNCEMENTS_A_DAY, type Announcement, type Audience, type DoorGuest, type DoorGuests, EditTicketType, type EventAnnouncements, type EventAnswers, type EventDetails, type EventMoney, type EventRow, type EventStats, type FeePlan,
   fromBox, type HostEventMoney, type HostMoney, indiaDay, NewTicketType, REFUND_CUTOFF_DEFAULT, REFUND_CUTOFF_WORDS, type RefundAsk, type RefundCutoff, repeatLabel, type SalesMoment, type TeamEvent, type TeamSize, type TicketType, toBox,
 } from "@orbit/contract";
 import { payoutOf } from "./events.ts";
@@ -541,6 +541,30 @@ export function doorState(e: Pick<TeamEvent, "status" | "startsAt" | "endsAt">, 
   return now > Date.parse(e.endsAt) + 3 * HOUR ? "Check-in for this event has closed." : null;
 }
 
+// ---------- Answers (EVENT18; ConsoleAnswers.dc.html) ----------
+export const SAID = 5; // typed answers before Show all
+/** What there is to show: every question asked now, and a stopped one while answers to it are kept. */
+export const shownQuestions = (a: EventAnswers) => a.questions.filter((q) => !q.off || q.answered > 0);
+export const hasAnswers = (a: EventAnswers) => a.questions.some((q) => q.answered > 0);
+const answerWord = (kind: EventAnswers["questions"][number]["kind"], answer: string) => (kind !== "yesno" ? answer : answer === "yes" ? "Yes" : "No");
+
+export type AnswerRow = {
+  id: string;
+  ask: string;
+  line: string; // "54 of 58 bookings"
+  counts: { label: string; n: string; pct: number }[] | null; // Pick one and Yes or no
+  said: { id: string; text: string; name: string }[] | null; // Short answer, newest booking first
+};
+/** A stopped question counts only who answered, so it says "12 bookings · No longer asked". */
+export const answerRows = (a: EventAnswers): AnswerRow[] =>
+  shownQuestions(a).map((q) => ({
+    id: q.id,
+    ask: q.ask,
+    line: `${q.off ? "" : `${count(q.answered)} of `}${count(q.asked)} ${q.asked === 1 ? "booking" : "bookings"}${q.off ? " · No longer asked" : ""}`,
+    counts: q.kind === "text" ? null : q.counts.map((c) => ({ label: answerWord(q.kind, c.answer), n: count(c.n), pct: q.answered ? Math.round((c.n / q.answered) * 100) : 0 })),
+    said: q.kind === "text" ? q.answers.map((x) => ({ id: x.bookingId, text: x.answer, name: nameOf(x) })) : null,
+  }));
+
 // ---------- Export CSV ----------
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "11 Dec 2026, 8:35 PM", India time. */
@@ -550,8 +574,13 @@ const csvTime = (at: string) => {
 };
 /** One quoted cell. Names are typed by buyers: one starting = + - @, a tab or a return gets a ' so a spreadsheet never runs it. */
 export const csvCell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
-/** The attendee list as CSV, with a BOM for Excel: Name, Tickets, In, Checked in. */
-export function csvOf(guests: readonly DoorGuest[]) {
-  const rows = [["Name", "Tickets", "In", "Checked in"], ...guests.map((g) => [nameOf(g), String(g.quantity), inWord(g), g.admitted && g.checkedInAt ? csvTime(g.checkedInAt) : ""])];
+/** The attendee list as CSV, with a BOM for Excel: Name, Tickets, In, Checked in, then a column a question (EVENT18),
+ * joined on the booking and blank where it has no answer. */
+export function csvOf(guests: readonly DoorGuest[], answers: EventAnswers) {
+  const asked = shownQuestions(answers).map((q) => ({ ask: q.ask, by: new Map(q.answers.map((a) => [a.bookingId, answerWord(q.kind, a.answer)])) }));
+  const rows = [
+    ["Name", "Tickets", "In", "Checked in", ...asked.map((q) => q.ask)],
+    ...guests.map((g) => [nameOf(g), String(g.quantity), inWord(g), g.admitted && g.checkedInAt ? csvTime(g.checkedInAt) : "", ...asked.map((q) => q.by.get(g.id) ?? "")]),
+  ];
   return `\uFEFF${rows.map((r) => r.map(csvCell).join(",")).join("\r\n")}\r\n`;
 }

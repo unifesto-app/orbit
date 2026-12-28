@@ -1,9 +1,9 @@
-import { type EventRow, type EventStats, type HostCard, Repeat, type RestPreview, type Series, type TeamAct, type TeamEvent, type VenueAsk } from "@orbit/contract";
+import { EditQuestions, type EventRow, type EventStats, type HostCard, Repeat, type RestPreview, type Series, type TeamAct, type TeamEvent, type TeamQuestion, type VenueAsk } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  actsBody, addedLine, bodyOf, canAddDates, canCancel, cancelledEarnings, cancelledLine, cancelRows, changeOf, checklist, copyWhen, cutoffLine, detailsOf, editKeys,
-  formOf, laterDates, leadProblem, moveStep, NEEDS_DATE, ONE_DATE, pickable, placeHalf, publishedLine, reasonOk, repeatBody, repeatDirty, repeatOf,
+  actsBody, addedLine, applyQuestion, askedCount, bodyOf, canAddDates, canCancel, cancelledEarnings, cancelledLine, cancelRows, changeOf, checklist, copyWhen, cutoffLine, detailsOf, editKeys,
+  formOf, laterDates, listedQuestions, questionBody, questionChange, questionDraft, questionRow, leadProblem, moveStep, NEEDS_DATE, ONE_DATE, pickable, placeHalf, publishedLine, reasonOk, repeatBody, repeatDirty, repeatOf,
   repeatPreview, restBefore, restMoveStep, restRows, restSaw, saveProblem, seriesMade, startsOf, ticketRow,
 } from "./edit.ts";
 import { paiseOf, ticketBody, ticketDraft } from "./event.ts";
@@ -545,4 +545,72 @@ test("cutoffLine: locked first, then a pick whose time has gone by, else what it
   const GONE = "That time has passed, so Orbit decides every refund.", OPEN = "Buyers see this before they pay. Once a ticket sells, it can’t change.";
   assert.deepEqual([cutoffLine(start, 24, false, NOW - 1), cutoffLine(start, 24, false, NOW), cutoffLine(start, 12, false, NOW), cutoffLine(null, 168, false, NOW)], [OPEN, GONE, OPEN, OPEN]);
   assert.equal(cutoffLine(start, 48, true, NOW), "Someone has paid or is paying, so this stays as they saw it.");
+});
+
+// ---------- Questions (EVENT18) ----------
+const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+const TYPES = [{ id: id(1), name: "General" }, { id: id(2), name: "Front row" }];
+const q = (o: Partial<TeamQuestion> = {}): TeamQuestion => ({ id: id(5), kind: "choice", ask: "Veg or non-veg?", choices: ["Veg", "Non-veg"], must: true, tickets: null, answered: false, ...o });
+const body = (d: Partial<ReturnType<typeof questionDraft>>, was?: TeamQuestion, types = TYPES) => questionBody({ ...questionDraft(types, was), ...d }, types, was);
+
+test("questionBody: a new one's checks in words, and all ticked goes as null", () => {
+  const why = (d: Parameters<typeof body>[0]) => (body({ ask: "Food?", kind: "choice", choices: "A\nB", ...d }) as { why?: string }).why;
+  assert.equal(why({ ask: "  " }), "Write the question.");
+  assert.equal(why({ choices: "Veg\n\n  \n" }), "Add at least 2 choices.");
+  assert.equal(why({ choices: "Veg\nJain\n veg " }), "“veg” is there twice.");
+  assert.equal(why({ choices: Array.from({ length: 11 }, (_, i) => `C${i}`).join("\n") }), "10 choices at most.");
+  assert.equal(why({ choices: `A\n${"b".repeat(61)}` }), "Keep each choice to 60 characters.");
+  assert.equal(why({ skip: [id(1), id(2)] }), "Pick at least one ticket.");
+  assert.deepEqual(body({ ask: " Food? ", kind: "choice", choices: "A\n\n B " }), { set: { ask: "Food?", kind: "choice", choices: ["A", "B"], must: false, tickets: null }, changed: true });
+  assert.deepEqual((body({ ask: "Food?", skip: [id(1)] }) as { set: object }).set, { ask: "Food?", kind: "text", choices: undefined, must: false, tickets: [id(2)] });
+});
+
+test("questionBody: an edit sends only what changed; an answered one only its new choices, Must answer and tickets", () => {
+  assert.deepEqual(body({}, q()), { set: {}, changed: false });
+  assert.deepEqual(body({}, q({ tickets: [id(2), id(1)] })), { set: {}, changed: false }); // every one ticked is every ticket
+  assert.deepEqual(body({ must: false }, q()), { set: { must: false }, changed: true });
+  assert.deepEqual(body({ kind: "yesno" }, q()), { set: { kind: "yesno", choices: undefined }, changed: true });
+  const was = q({ answered: true });
+  assert.equal(questionDraft(TYPES, was).choices, "");
+  assert.deepEqual(body({ choices: "Jain", ask: "Changed" }, was), { set: {}, more: ["Jain"], changed: true });
+  assert.deepEqual(body({ choices: "veg" }, was), { why: "“veg” is there twice." });
+  // Its only ticket type was removed: with one type left there are no boxes, and saving asks it again.
+  assert.deepEqual(body({}, q({ tickets: [] }), [TYPES[0]]), { set: { tickets: null }, changed: true });
+});
+
+test("applyQuestion: one change to the list as it is now, never the list the page had", () => {
+  const mine = q(), theirs = q({ id: id(6), ask: "Added since", kind: "text", choices: undefined });
+  const now = [{ ...mine, ask: "Reworded since" }, theirs];
+  assert.deepEqual(applyQuestion(now, { id: id(5), act: "edit", set: { must: false } }), [{ ...now[0], must: false }, theirs]);
+  assert.deepEqual(applyQuestion(now, { id: id(5), act: "remove" }), [theirs]);
+  assert.deepEqual(applyQuestion(now, { id: id(5), act: "stop" }), [{ ...now[0], off: true }, theirs]);
+  // Choices added go after what's there now, one someone else added too only once.
+  const more = applyQuestion([q({ choices: ["Veg", "Non-veg", "Jain"] })], { id: id(5), act: "edit", set: {}, more: ["jain", "Vegan"] }) as TeamQuestion[];
+  assert.deepEqual(more[0].choices, ["Veg", "Non-veg", "Jain", "Vegan"]);
+  // Gone or stopped since: an edit never brings it back.
+  assert.equal(applyQuestion([theirs], { id: id(5), act: "edit", set: { must: false } }), null);
+  assert.equal(applyQuestion([q({ off: true })], { id: id(5), act: "edit", set: { must: false } }), null);
+  // An add sent again is the same question once.
+  const add = { id: id(7), act: "add" as const, set: { ask: "New", kind: "text" as const, must: false, tickets: null } };
+  const once = applyQuestion(now, add) as TeamQuestion[];
+  assert.equal(once.length, 3);
+  assert.deepEqual(applyQuestion(once, add), once);
+  assert.deepEqual(EditQuestions.parse(once).map((x) => ("answered" in x ? "sent" : x.id)), [id(5), id(6), id(7)]);
+});
+
+test("questionChange: only a change's own shape comes in", () => {
+  assert.equal(questionChange(null), null);
+  assert.equal(questionChange({ id: "x", act: "stop" }), null);
+  assert.equal(questionChange({ id: id(5), act: "wipe" }), null);
+  assert.equal(questionChange({ id: id(5), act: "edit", more: [1] }), null);
+  assert.equal(questionChange({ id: id(5), act: "stop", x: 1 })?.act, "stop");
+});
+
+test("Edit's rows: stopped ones aren't listed; the tickets show with two types or more", () => {
+  const list = [q(), q({ off: true }), q({ tickets: [] })];
+  assert.deepEqual([listedQuestions(list).length, askedCount(list)], [2, 1]);
+  assert.deepEqual(questionRow(q(), TYPES), { title: "Veg or non-veg?", line: "Pick one · Must answer · Every ticket" });
+  assert.equal(questionRow(q({ kind: "text", must: false, tickets: [id(2)] }), TYPES).line, "Short answer · Optional · Front row");
+  assert.equal(questionRow(q({ kind: "yesno" }), [TYPES[0]]).line, "Yes or no · Must answer");
+  assert.equal(questionRow(q({ tickets: [] }), TYPES).line, "Pick one · Must answer · No ticket");
 });

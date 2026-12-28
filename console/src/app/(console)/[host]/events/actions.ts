@@ -1,13 +1,13 @@
 "use server";
 
 import {
-  AskVenue, CancelEvent, CancelRest, EditEvent, EditRest, type EventRow, type EventStats, type HostCard, NewEvent, type PublicSlots, Repeat, type RestPreview, SetEventActs,
+  AskVenue, CancelEvent, CancelRest, EditEvent, EditQuestions, EditRest, type EventRow, type EventStats, type HostCard, NewEvent, type PublicSlots, Repeat, type RestPreview, SetEventActs,
   type TeamAct, type TeamEvent,
 } from "@orbit/contract";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { call } from "../../../../api";
-import { editKeys } from "../../../../edit";
+import { applyQuestion, editKeys, questionChange } from "../../../../edit";
 import { isUuid } from "../../../../home";
 import { pictureProblem } from "../../../../hostpage";
 import type { Result } from "../../../../session";
@@ -158,12 +158,41 @@ export async function saveRest(host: unknown, id: unknown, changes: unknown, lea
   const b = keys && EditRest.safeParse(keys);
   if (!isUuid(host) || !isUuid(id)) return { ok: false, message: FAIL };
   if (!b?.success) return { ok: false, message: TYPED };
-  const r = await call<TeamEvent[]>("PATCH", `/events/${id}/rest`, b.data);
+  return patchRest(host, id, b.data, lead);
+}
+async function patchRest(host: string, id: string, body: EditEvent, lead: unknown): Promise<Said & { dates?: number; eventId?: string }> {
+  const r = await call<TeamEvent[]>("PATCH", `/events/${id}/rest`, body);
   all(host);
   if (r.ok) return { ok: true, dates: r.data.length };
   if (r.status === 404 && lead === true) return { ok: false, message: "You lead this date only. Save this date.", error: r.error.error };
   const on = (r.error as { eventId?: unknown }).eventId;
   return { ok: false, message: r.error.message, error: r.error.error, ...(isUuid(on) ? { eventId: on } : {}) };
+}
+
+// One change to the questions (EVENT18), for this date or, `rest`, every later one too. The API takes the whole list and
+// stops asking what's left out, so the event is read again and only this change made to it (edit.ts applyQuestion).
+// ponytail: someone else's save in the moment between that read and this write still loses; the API would need a `shown`.
+export async function saveQuestion(host: unknown, id: unknown, change: unknown, rest: unknown, lead: unknown): Promise<Said & { dates?: number; eventId?: string }> {
+  const c = questionChange(change);
+  if (!isUuid(host) || !isUuid(id) || !c) return { ok: false, message: FAIL };
+  const now = await call<TeamEvent>("GET", `/events/${id}`);
+  if (!now.ok) return answer(host, id, now);
+  if (!now.data.questions) {
+    again(host, id);
+    return { ok: false, message: "Questions can't be changed yet.", error: "questionsOff" }; // the API's words
+  }
+  const next = applyQuestion(now.data.questions, c);
+  if (!next) {
+    again(host, id);
+    return { ok: false, message: "This question isn't asked any more, so nothing was saved." };
+  }
+  const b = EditQuestions.safeParse(next);
+  if (!b.success) {
+    again(host, id); // a sixth question, with someone else's
+    return { ok: false, message: b.error.issues[0]?.code === "custom" ? `${b.error.issues[0].message}.` : TYPED };
+  }
+  if (rest === true) return patchRest(host, id, { questions: b.data }, lead);
+  return answer(host, id, await call("PATCH", `/events/${id}`, { questions: b.data }));
 }
 
 // Cancel the rest's preview: the dates it would cancel, each with what goes back, and the totals it checks.
