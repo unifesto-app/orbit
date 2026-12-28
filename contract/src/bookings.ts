@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { EventCard } from "./events.ts";
-import { ANSWER_MAX, QUESTIONS_KEPT } from "./questions.ts";
+import { ANSWER_MAX, ASK_MAX, QUESTIONS_KEPT } from "./questions.ts";
 import { Line, UNSEEN } from "./text.ts";
 
 // Booking an event and the ticket it gives (Orbit flows: Booking and tickets; P10.1, P12.1). Free tiers only so far:
@@ -30,8 +30,9 @@ export const TeamName = z
 export const EditTeam = z.object({ name: TeamName });
 // The booker's answers to the host's questions (EVENT18; questions.ts), one a booking: `q` the question's id. A choice as
 // the event words it, "yes" or "no"; a blank one is no answer. Seen by the booker, the host's Admins and the event's lead
-// only; gone 30 days after the event, or once the booking is cancelled.
-export const Answers = z.array(z.object({ q: z.uuid(), answer: Line(0, ANSWER_MAX) })).max(QUESTIONS_KEPT);
+// only; gone 30 days after the event, or once the booking is cancelled. `ask`: the question's words as the app showed
+// them. Always send it: words changed since are 409 `answers`, where without it a "yes" would answer the new ones.
+export const Answers = z.array(z.object({ q: z.uuid(), ask: z.string().max(ASK_MAX).optional(), answer: Line(0, ANSWER_MAX) })).max(QUESTIONS_KEPT);
 export type Answers = z.infer<typeof Answers>;
 /** One as it's kept, with the question's words as the booker saw them. */
 export type Answer = { q: string; ask: string; answer: string };
@@ -43,7 +44,7 @@ const seats = {
   quantity: z.number().int().min(1).max(MAX_PER_BOOKING),
   names: Names.optional(), // everyone but the booker; optional, as apps from before APP18 don't send it
   teamName: TeamName.optional(), // on a team ticket (TierCard.team), and dropped on any other
-  // An app that asks always sends it, [] too: then a needed answer missing, or one that isn't a choice, is 409 `answers`
+  // An app that asks always sends it, [] too: then a needed answer missing, one that isn't a choice, or one to other words, is 409 `answers`
   // (read the event again). Left out, as apps from before EVENT18 do, it books without answers.
   answers: Answers.optional(),
 };

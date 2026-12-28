@@ -80,15 +80,15 @@ const paidOrPaying = async (q: Db | Tx, eventId: string, now: number) =>
       )
       .limit(1)
   ).length > 0;
-// The questions (EVENT18) with an answer on a booking or on an order money can still land on, as paidOrPaying counts them.
+// The questions (EVENT18) with an answer on a booking or an order. Any order: money can land on a failed or expired one
+// at any age, and brings its answers. sweepNames empties those after 2 days, so an abandoned one holds the words no longer.
 // Read under the event's lock: answers are only ever written while it's shared (questions.ts).
-const answeredOf = async (q: Db | Tx, eventId: string, now: number) =>
+const answeredOf = async (q: Db | Tx, eventId: string) =>
   new Set(
     ((await q.execute(sql`select distinct a ->> 'q' as q from (
         select ${bookings.answers} as l from ${bookings} where ${bookings.eventId} = ${eventId}
         union all
         select ${payments.answers} from ${payments} where ${payments.eventId} = ${eventId}
-          and (${payments.status} = 'created' or (${payments.status} in ('failed', 'expired') and ${payments.createdAt} >= ${new Date(now - LATE_FOR).toISOString()}::timestamptz))
       ) x, jsonb_array_elements(x.l) a`)) as unknown as { q: string }[]).map((r) => r.q),
   );
 const TOO_BIG = "That image is over 5 MB.";
@@ -313,7 +313,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   type Locked = { cutoff?: boolean; answered: Set<string> };
   const lockedOf = async (eventId: string): Promise<Locked> => ({
     cutoff: refundCutoff ? await paidOrPaying(db, eventId, now()) : undefined,
-    answered: questions ? await answeredOf(db, eventId, now()) : new Set(),
+    answered: questions ? await answeredOf(db, eventId) : new Set(),
   });
 
   // Who may touch an event (B11): who they are on it (eventAs), and the roles the route lets in (rules.ts). Its lead
@@ -560,7 +560,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     let asks: Question[] | undefined;
     if (b.questions !== undefined) {
       const own = await tx.select({ id: ticketTypes.id }).from(ticketTypes).where(eq(ticketTypes.eventId, cur.id));
-      const next = editQuestions(cur.questions, b.questions, own.map((k) => k.id), await answeredOf(tx, cur.id, now()));
+      const next = editQuestions(cur.questions, b.questions, own.map((k) => k.id), await answeredOf(tx, cur.id));
       if (!isDeepStrictEqual(next, cur.questions)) {
         if (!questions) return { error: "questionsOff" } as const;
         if (typeof next === "string") return { error: next };
@@ -1011,7 +1011,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
           const off = cur.startsAt && head.startsAt ? cur.startsAt.getTime() - head.startsAt.getTime() : 0;
           const mine: EditEvent = { ...b, ...(asks && { questions: asks }) };
           if (cur !== head) {
-            if (asks) mine.questions = onTickets(asks, await sameTickets(tx, head.id, cur.id));
+            // One stopped on this date isn't news to a date that never asked it.
+            if (asks) mine.questions = onTickets(asks.filter((q) => !q.off || cur.questions.some((x) => x.id === q.id)), await sameTickets(tx, head.id, cur.id));
             if (ds !== null && cur.startsAt) mine.startsAt = new Date(cur.startsAt.getTime() + ds).toISOString();
             if (de !== null && cur.endsAt) mine.endsAt = new Date(cur.endsAt.getTime() + de).toISOString();
             if (b.agenda) mine.agenda = b.agenda.map((a) => ({ at: new Date(Date.parse(a.at) + off).toISOString(), item: a.item }));

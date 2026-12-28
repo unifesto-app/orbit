@@ -15,13 +15,15 @@ import { cantAsk, objectionable } from "./words.ts";
 const options = (q: Question): readonly string[] | null => (q.kind === "text" ? null : q.kind === "yesno" ? YES_NO : (q.choices ?? []));
 const fits = (q: Question, answer: string) => options(q)?.includes(answer) ?? true;
 
-/** What to keep of the answers sent for this ticket type: null when a needed one is missing or one isn't a choice. None
+/** What to keep of the answers sent for this ticket type: null when a needed one is missing, one isn't a choice, or
+ * one was given to other words. None
  * sent at all is an app from before the questions, which books without. Money landing never comes here. */
 export function answersFor(questions: Question[], ticketTypeId: string, sent: Answers | undefined): Answer[] | null {
   const out: Answer[] = [];
   if (!sent) return out;
   for (const q of questionsFor(questions, ticketTypeId)) {
-    const answer = sent.find((a) => a.q === q.id)?.answer;
+    const { answer, ask } = sent.find((a) => a.q === q.id) ?? {};
+    if (ask !== undefined && ask !== q.ask) return null;
     if (answer ? !fits(q, answer) : q.must) return null;
     if (answer) out.push({ q: q.id, ask: q.ask, answer });
   }
@@ -70,9 +72,9 @@ export async function eventAnswers(db: Db, eventId: string, questions: Question[
     questions: questions.map((q) => {
       const got = rows.flatMap((r) => r.answers.filter((a) => a.q === q.id).map((a) => ({ bookingId: r.id, name: r.name, answer: a.answer })));
       const missed = rows.filter((r) => questionsFor([q], r.tier).length && !r.answers.some((a) => a.q === q.id)).length;
-      const base = { id: q.id, ask: q.ask, off: !isAsked(q), asked: got.length + missed, answered: got.length };
+      const base = { id: q.id, ask: q.ask, off: !isAsked(q), asked: got.length + missed, answered: got.length, answers: got };
       const all = options(q);
-      if (q.kind === "text" || !all) return { ...base, kind: "text", answers: got };
+      if (q.kind === "text" || !all) return { ...base, kind: "text" };
       const n = new Map(all.map((o) => [o, 0]));
       for (const g of got) n.set(g.answer, (n.get(g.answer) ?? 0) + 1);
       return { ...base, kind: q.kind, counts: [...n].map(([answer, n]) => ({ answer, n })) };
@@ -83,8 +85,8 @@ export async function eventAnswers(db: Db, eventId: string, questions: Question[
 /** HQ takes a question off an event, with every answer to it (events/galaxy.ts): the event as it was, or null when it
  * doesn't ask that. The orders go first, before the event is held: money landing holds its order, then the event. Then
  * again under it, for one made in between.
- * ponytail: money landing on an order made in that gap can deadlock with this (40P01, a 500; again works, and the
- * webhook and the poller settle the money). */
+ * Money landing on an order made in that gap can still deadlock with this (40P01): the route tries again once, and the
+ * webhook and the poller settle money that lost. */
 export async function dropQuestion(tx: Tx, eventId: string, id: string) {
   const has = (col: typeof payments.answers | typeof bookings.answers) => sql`${col} @> ${JSON.stringify([{ q: id }])}::jsonb`;
   const less = (col: typeof payments.answers | typeof bookings.answers) => sql`(select coalesce(jsonb_agg(a order by n), '[]'::jsonb) from jsonb_array_elements(${col}) with ordinality x(a, n) where a ->> 'q' <> ${id})`;

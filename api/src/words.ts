@@ -59,40 +59,52 @@ export const notAllowed = (c: Context) => fail(c, 400, "notAllowed", "That wordi
 
 // What a host may not ask buyers (EVENT18), as Orbit promises to keep it from them: contacts, passwords and money details,
 // ID numbers, religion, caste, politics, sexuality, health conditions, gender and age. Whole words, on a question and
-// its choices. Food and access needs pass ("Jain", "diabetic meal", "step-free entry").
-// ponytail: English in Latin letters, and it can be got round ("your digits"); reports and HQ's remove back it.
-const any = (...l: string[]) => new RegExp(`\\b(?:${l.join("|")})\\b`);
+// its choices. Allergies, medical and access needs pass until the lawyer has answered, as food does ("Jain").
+// ponytail: English in Latin letters, never complete, and it can be got round ("your digits"); reports and HQ's remove
+// back it. Where a harmless wording can't be told from a refused one, it's refused.
+const any = (...l: string[]) => new RegExp(`\\b(?:${l.join("|")})\\b`, "g");
+const NET = "(?:e ?mail|whats ?app|instagram|insta|ig|facebook|fb|twitter|snapchat|telegram|linked ?in|discord|social media)";
 const NEVER = any(
   // Contacts, in words that ask for them
-  "(?:phone|mobile|cell|contact|whats ?app|telephone) (?:number|no|num|details|info)", "e ?mail (?:id|address)", "mail id", "g ?mail",
-  "(?:instagram|insta|ig|facebook|fb|twitter|x|snapchat|telegram|linked ?in|discord|social(?: media)?) (?:handle|id|username|user name|account|profile|link|page)s?", "social handles?",
+  "(?:phone|ph|mobile|mob|cell|tel|telephone|contact|whats ?app) (?:number|no|num|details|info)", "(?:alternate|alternative) (?:number|no)", "emergency contact", "mail (?:id|address)", "e ?mail (?:id|address)", "g ?mail",
+  `(?:${NET}|x|social) (?:handle|id|username|user name|account|profile|link|page)s?`,
   // Passwords and codes, card, bank and UPI details
   "pass ?words?", "passcodes?", "otps?", "(?:atm|upi) pin", "pin number", "(?:verification|login|sign in) code",
-  "cards? (?:number|no|details)", "cvv", "bank (?:account|details)", "account (?:number|no)", "ifsc(?: code)?", "upi (?:id|address|handle|details|number)", "(?:gpay|google pay|phone ?pe|paytm) (?:id|number|no)",
-  // ID numbers
-  "a?adhaa?r", "aadaar", "pan (?:card|number|no)", "what ?s your pan", "passports?", "voter id", "(?:driving|driver s|drivers) licen[cs]e", "ration card", "id (?:card )?(?:number|no|proof)", "(?:government|govt) id", "ssn", "social security",
-  "gstin", "gst (?:number|no)",
-  // Religion, caste, politics
-  "religions?", "religious", "your faith", "(?<!the )hindus?", "muslims?", "sikhs?", "castes?", "gotra(?:m|s)?", "brahmins?", "dalits?", "obc",
-  "politics", "political(?! (?:comedy|satire|humou?r|quiz|debate))", "(?:did|do|will|would) you vote", "you voted", "bjp",
+  "cards? (?:number|no|details)", "(?:credit|debit) cards?", "cvv", "bank (?:account|details)", "account (?:number|no)", "ifsc", "your upi", "upi (?:id|address|handle|details|number)", "(?:gpay|google pay|phone ?pe|paytm) (?:id|number|no)",
+  // ID numbers. Having a passport can be asked, what's in it can't
+  "a?adhaa?r", "aadaar", "pan (?:card|number|no)", "what ?s your pan", "passport (?:number|no|num|details|copy)", "(?<!\\bhave an? (?:valid )?)passports?", "voter id", "(?:driving|driver s|drivers) licen[cs]e", "ration card",
+  "id (?:card )?(?:number|no|proof)", "(?:government|govt) id", "ssn", "social security", "gstin", "gst (?:number|no)",
+  // Religion, caste, politics. Jain is a food too, so only as what someone is
+  "religions?", "religious", "your faith", "(?<!the )hindus?", "muslims?", "islam", "sikhs?", "christians?", "christianity", "buddhis(?:ts?|m)", "are you (?:a )?jain", "jainism", "(?:which|what|your) community",
+  "castes?", "gotra(?:m|s)?", "brahmins?", "dalits?", "obc",
+  "politics", "political(?! (?:comedy|satire|humou?r|quiz|debate))", "(?:did|do|will|would) you vote", "you voted", "party do you (?:support|back|follow)", "bjp",
   // Sexuality, health conditions
   "sex", "sexual", "sexuality", "gay", "lesbian", "bisexual", "transgender", "lgbt\\w*", "queer",
-  "(?:health|medical) (?:conditions?|issues?|problems?|history|details)", "diseases?", "illness(?:es)?", "disabilit(?:y|ies)(?! (?:access|parking|seating))", "disabled(?! (?:access|parking|seating|entry|toilets?))",
+  "(?:health|medical) (?:conditions?|issues?|problems?|history|details)", "mental health", "diseases?", "illness(?:es)?", "disabilit(?:y|ies)(?! (?:access|parking|seating))", "disabled(?! (?:access|parking|seating|entry|toilets?))",
   "diabetes", "pregnant", "pregnancy", "hiv", "covid", "asthma", "epilepsy", "medications?", "blood (?:group|type)",
-  // Gender and age
-  "genders?", "pronouns?", "males?", "females?", "non binary",
-  "(?<!\\b(?:golden|new|ice|stone|bronze|middle|space|digital) )age(?! of (?:empires|mythology|sigmar|ultron))", "ages", "how old", "(?:date|year) of birth", "dob", "birth ?date", "birth year", "your birthday", "when (?:is|s) your birthday",
-  "(?:over|above|under|below) (?:18|21)(?! (?:k|kms?|miles|minutes))", "(?:18|21) (?:or|and) (?:over|older|above)", "are you (?:18|21)",
+  // Gender and age. "How many under 18" counts guests; a singer's isn't the buyer's
+  "genders?", "pronouns?", "(?:fe)?males?(?! (?:vocal\\w*|singers?|voices?))", "non binary", "m f", "boys? or girls?", "girls? or boys?", "(?:man|men) or (?:woman|women)",
+  "(?<!\\b(?:golden|new|ice|stone|bronze|middle|space|digital) )age(?! of (?:empires|mythology|sigmar|ultron))", "ages", "how old", "(?:date|year) of birth", "d ?o ?b", "birth ?da(?:te|y)s?", "birth year",
+  "(?<!\\bhow many .*)(?:over|above|under|below) (?:1[3-9]|21)(?! (?:k|kms?|miles?|min\\w*|hours?))", "(?:1[3-9]|21) (?:or|and) (?:over|older|above|under|younger)", "are you (?:1[3-9]|21|(?:a )?minor)",
 );
-// A contact's bare name asks for it in a question, but not as a choice, nor in "How did you hear about us: Instagram?".
-const CONTACT = any(
-  "phone", "telephone", "e ?mail", "whats ?app", "instagram", "insta", "ig", "facebook", "fb", "twitter", "snapchat", "telegram", "linked ?in", "discord", "username", "your handle", "your number(?! of)",
-  "mobile(?! (?:game|games|gaming|app|apps|photography))",
+const PLUS = /\b(?:16|18|21) ?\+/; // "18+", whose + the plain words lose
+// A contact's bare name asks for it in a question, but not as a choice, nor where it's plainly something else: how they
+// heard of the event, where updates go, a phone to play on.
+const CONTACT = any(NET, "phone", "telephone", "socials", "(?<!\\bgame )username", "your handle", "your number(?! of)", "mobile(?! (?:game|games|gaming|app|apps|photography))");
+const HEARD = any("hear", "heard", "(?:find|found) (?:us|out)", "(?:see|saw|seen) (?:us|our)", "follow us", "br(?:ing|ought) you");
+const YOURS = any(`your ${NET}`);
+const FINE = any(
+  `(?:${NET} (?:or|and) )?${NET} updates?`, `updates? (?:on|by|over|via) ${NET}(?: (?:or|and) ${NET})?`,
+  "phone or (?:laptop|tablet|computer|pc)", "(?:laptop|tablet|computer|pc) or phone", "(?:which|what) phone do you (?:use|have|own)",
 );
-const HEARD = any("hear", "heard", "(?:find|found) (?:us|out)", "(?:see|saw|seen|follow) us");
 
+const has = (words: RegExp, s: string) => s.search(words) >= 0; // search, as test keeps its place on a "g"
 export const cantAsk = (ask: string, choices: readonly string[] = []) => {
   const plain = (s: string) => s.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const q = plain(ask);
-  return [q, ...choices.map(plain)].some((s) => NEVER.test(s)) || /\bPAN\b(?!.(?:India|INDIA|Asia))/.test(ask) || (CONTACT.test(q) && !HEARD.test(q));
+  return (
+    [ask, ...choices].some((s) => PLUS.test(s) || has(NEVER, plain(s))) ||
+    /\bPAN\b(?!.(?:India|INDIA|Asia))/.test(ask) ||
+    (has(HEARD, q) ? has(YOURS, q) : has(CONTACT, q.replace(FINE, " ")))
+  );
 };

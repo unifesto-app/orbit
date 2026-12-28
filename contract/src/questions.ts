@@ -15,7 +15,7 @@ export const YES_NO = ["yes", "no"] as const; // a Yes or no's answers, as sent 
 
 /** A question as the host's team reads it, and as the event keeps it (less `answered`). `tickets`: the ticket types it's
  * asked for, null for every one; an empty list asks nobody. `off`: the host stopped asking. `answered`: a booking or an
- * open order has an answer, so its words, kind and choices are fixed (a choice can be added); on one event's own read and writes only. */
+ * order has an answer, so its words, kind and choices are fixed (a choice can be added); on one event's own read and writes only. */
 export const TeamQuestion = z.object({
   id: z.string(),
   kind: z.enum(QUESTION_KINDS),
@@ -58,11 +58,11 @@ export type EditQuestions = z.infer<typeof EditQuestions>;
 
 /** GET /events/:id/answers, for the host's Admins and the event's lead: every question in order, over the event's
  * confirmed bookings. `asked`: how many it was asked of, one an older app never showed it to among them ("54 of 58
- * bookings"); one stopped counts only who answered. Seats claimed off a booking aren't asked. `counts`: each choice in order, 0 included; `answers`: newest
- * booking first. */
+ * bookings"); one stopped counts only who answered. Seats claimed off a booking aren't asked. `answers`: newest booking first, its id the guest
+ * list's, so a CSV can give each question a column; `counts`: each choice in order, 0 included. */
 export type EventAnswers = {
-  questions: ({ id: string; ask: string; off: boolean; asked: number; answered: number } & (
-    | { kind: "text"; answers: { bookingId: string; name: string | null; answer: string }[] }
+  questions: ({ id: string; ask: string; off: boolean; asked: number; answered: number; answers: { bookingId: string; name: string | null; answer: string }[] } & (
+    | { kind: "text" }
     | { kind: "choice" | "yesno"; counts: { answer: string; n: number }[] }
   ))[];
 };

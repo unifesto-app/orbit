@@ -4,7 +4,7 @@ import { CancelEvent, EditEventDetails, EventStatus, StaffReason, type StaffEven
 import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, hosts, payments, ticketTypes } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
-import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn } from "../http.ts";
+import { fail, invalid, isUuid, listPage, type Notify, parse, pgCode, signedIn } from "../http.ts";
 import { realHost } from "../auth/review.ts";
 import { onHost, ownBooking, ownBy, ownHost, requirePage, type StaffEnv } from "../roles/access.ts";
 import { sayStaff } from "../hosts/routes.ts";
@@ -162,11 +162,12 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
     const [found] = isUuid(id) ? await db.select({ hostId: events.hostId }).from(events).where(eq(events.id, id)) : [];
     if (!found) return nothing(c);
     if (await onHost(db, found.hostId, c.var.user, now())) return ownHost(c);
-    const done = await db.transaction(async (tx) => {
+    const run = () => db.transaction(async (tx) => {
       const r = await dropQuestion(tx, id, c.req.param("questionId"));
       if (r) await tx.insert(auditLog).values({ actorId: c.var.actor.id, action: "events.question", targetHost: found.hostId, reason: b.reason, data: { eventId: id, ask: r.question.ask }, at: at() });
       return r;
     });
+    const done = await run().catch((e) => (pgCode(e) === "40P01" ? run() : Promise.reject(e))); // a deadlock (dropQuestion): Postgres rolled it all back
     return done ? c.json({ questions: done.event.questions }) : nothing(c);
   });
 

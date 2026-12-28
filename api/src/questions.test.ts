@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import sharp from "sharp";
 import { type EventAnswers, type Question, type Ticket } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
@@ -81,7 +81,7 @@ const publish = async (pricePaise = 0, startIn = 5 * DAY, quantity: number | nul
 };
 type E = Awaited<ReturnType<typeof publish>>;
 
-type Said = { q: string; answer: string }[];
+type Said = { q: string; ask?: string; answer: string }[];
 let pn = 0;
 const book = (u: P, e: E, answers?: Said, quantity = 1, tier = e.tier) => as(u)("POST", `/events/${e.id}/book`, { ticketTypeId: tier, quantity, answers });
 const order = (u: P, e: E, answers?: Said, quantity = 1) => as(u)("POST", `/events/${e.id}/pay`, { ticketTypeId: e.tier, quantity, answers });
@@ -140,6 +140,18 @@ test("a free booking: asked on the public read, checked, kept with the question'
     assert.doesNotMatch(JSON.stringify(r.body), /Zebra|"answers"/);
   }
   assert.doesNotMatch(JSON.stringify(t.notices), /Zebra/);
+
+  // On an order nobody has paid yet, the money pages leave them out too.
+  const paid = await publish(50_000);
+  const [colour] = await ask(paid, { kind: "text", ask: "Team colour" });
+  const open = await ordered((await order(a, paid, [{ q: colour!.id, answer: "Zebra" }])).body.orderId);
+  assert.deepEqual(said(open.answers), ["Zebra"]);
+  for (const path of ["/galaxy/money/payments", `/galaxy/money/payments/${open.id}`]) {
+    const r = await as(s)("GET", path);
+    assert.equal(r.status, 200, path);
+    assert.match(JSON.stringify(r.body), new RegExp(open.id));
+    assert.doesNotMatch(JSON.stringify(r.body), /Zebra|"answers"/, path);
+  }
 });
 
 test("an app from before the questions books without answers, free and paid; an empty list is a new app's", async () => {
@@ -151,9 +163,10 @@ test("an app from before the questions books without answers, free and paid; an 
   assert.deepEqual([tk.status, tk.answers], ["confirmed", []]);
   assert.equal((await pay(a, (await order(a, paid)).body)).status, "paid");
   for (const r of [await book(b, free, []), await order(b, paid, [])]) assert.deepEqual([r.status, r.body.error], [409, "answers"]);
-  assert.equal((await book(b, free, [{ q: q!.id, answer: "Chicken" }])).status, 201);
+  const got = await book(b, free, [{ q: q!.id, answer: "Chicken" }]);
+  assert.equal(got.status, 201);
   assert.deepEqual((await answers(free.host, free)).questions, [
-    { id: q!.id, ask: FOOD.ask, off: false, asked: 2, answered: 1, kind: "choice", counts: [{ answer: "Veg", n: 0 }, { answer: "Chicken", n: 1 }] },
+    { id: q!.id, ask: FOOD.ask, off: false, asked: 2, answered: 1, answers: [{ bookingId: got.body.id, name: "New App", answer: "Chicken" }], kind: "choice", counts: [{ answer: "Veg", n: 0 }, { answer: "Chicken", n: 1 }] },
   ]);
 });
 
@@ -195,6 +208,10 @@ test("questions changed while someone pays: the money books, with the words they
   const [size] = await ask(e, SIZE);
   const a = await join(), b = await join();
   const o = (await order(a, e, [{ q: size!.id, answer: "L" }])).body, bare = (await order(b, e)).body;
+  // An app from before the questions pays the same order again: it keeps its answers. One that asks can empty them.
+  assert.deepEqual([(await order(a, e)).body.orderId, said((await ordered(o.orderId)).answers)], [o.orderId, ["L"]]);
+  assert.deepEqual([(await order(a, e, [])).body.orderId, (await ordered(o.orderId)).answers], [o.orderId, []]);
+  assert.equal((await order(a, e, [{ q: size!.id, answer: "L" }])).body.already, true);
   // An open order holds it: its words stay, and it can be stopped and a needed one added.
   assert.equal((await patch(e.host, e.id, [{ ...SIZE, id: size!.id, ask: "Shoe size" }])).body.error, "questionLocked");
   assert.equal((await ask(e, { ...SIZE, id: size!.id, off: true }, FOOD)).length, 2);
@@ -270,10 +287,18 @@ test("answers are for the host's Admins and the event's lead: never Crew, Desk, 
   for (const u of [e.host, await seat(e, "admin", null), lead])
     assert.deepEqual((await answers(u, e)).questions, [{ id: size!.id, ask: SIZE.ask, off: false, asked: 1, answered: 1, kind: "text", answers: [{ bookingId: tk.id, name: "Aarav Mehta", answer: "L" }] }]);
   const crew = await seat(e, "crew", e.id), desk = await seat(e, "crew", null);
-  for (const u of [crew, desk, other.host, a]) assert.equal((await as(u)("GET", `/events/${e.id}/answers`)).status, 404);
+  const otherLead = await seat(other, "lead", other.id);
+  for (const u of [crew, desk, other.host, otherLead, a]) assert.equal((await as(u)("GET", `/events/${e.id}/answers`)).status, 404);
   assert.equal((await as(crew)("GET", `/hosts/${e.hostId}/events/${e.id}/guests`)).status, 200); // they do work its door
   assert.equal((await patch(crew, e.id, [])).status, 404);
   assert.equal((await patch(lead, e.id, [{ ...SIZE, id: size!.id, must: true }])).status, 200);
+  // Its door closes 3 hours after the end, and the lead's seat with it; the Admins still read them.
+  const ended = (ms: number) => t.db.update(events).set({ startsAt: new Date(t.now() - 9 * HOUR), endsAt: new Date(t.now() - ms) }).where(eq(events.id, e.id));
+  const reads = async () => Promise.all([lead, e.host].map(async (u) => (await as(u)("GET", `/events/${e.id}/answers`)).status));
+  await ended(2 * HOUR);
+  assert.deepEqual(await reads(), [200, 200]);
+  await ended(3 * HOUR + 1000);
+  assert.deepEqual(await reads(), [404, 200]);
 });
 
 test("the booker changes answers until the start; a claimed seat was never asked", async () => {
@@ -324,7 +349,8 @@ test("a copy takes the questions unlocked, ticked for its own tickets; ones stop
   assert.equal((await patch(e.host, c.id, [{ ...c.questions[0], ask: "Food?" }])).status, 200);
 });
 
-test("a series: every date asks, ticked for its own tickets; editing the rest names the date that's answered, and changes none", async () => {
+// A published weekly series of 3 dates, each with a General and a VIP ticket, asking FOOD of VIPs: its dates and VIP ids.
+const series = async () => {
   const e = await publish();
   const d = (await as(e.host)("POST", `/events/${e.id}/copy`)).body as { id: string };
   const form = new FormData();
@@ -338,21 +364,128 @@ test("a series: every date asks, ticked for its own tickets; editing the rest na
   const dates = await t.db.select().from(events).where(eq(events.seriesId, (await eventRow(d.id)).seriesId!)).orderBy(events.seriesIndex);
   const vipOf = async (id: string) => ((await as(e.host)("GET", `/events/${id}/tickets`)).body as { id: string; name: string }[]).find((k) => k.name === "VIP")!.id;
   const vips = [vip, await vipOf(dates[1]!.id), await vipOf(dates[2]!.id)];
+  return { host: e.host, d, dates, vips, vip, food: food! };
+};
+
+test("a series: every date asks, ticked for its own tickets; editing the rest names the date that's answered, and changes none", async () => {
+  const { host, d, dates, vips, vip, food } = await series();
   assert.equal(new Set(vips).size, 3);
-  assert.deepEqual(dates.map((x) => x.questions.map((q) => [q.id, q.tickets])), vips.map((v) => [[food!.id, [v]]]));
+  assert.deepEqual(dates.map((x) => x.questions.map((q) => [q.id, q.tickets])), vips.map((v) => [[food.id, [v]]]));
 
   const a = await join();
-  assert.equal((await as(a)("POST", `/events/${dates[1]!.id}/book`, { ticketTypeId: vips[1], quantity: 1, answers: [{ q: food!.id, answer: "Veg" }] })).status, 201);
-  const f = { ...FOOD, id: food!.id, tickets: [vip] };
-  const no = await patch(e.host, d.id, [{ ...f, ask: "Food?" }], "/rest");
+  assert.equal((await as(a)("POST", `/events/${dates[1]!.id}/book`, { ticketTypeId: vips[1], quantity: 1, answers: [{ q: food.id, answer: "Veg" }] })).status, 201);
+  const f = { ...FOOD, id: food.id, tickets: [vip] };
+  const no = await patch(host, d.id, [{ ...f, ask: "Food?" }], "/rest");
   assert.deepEqual([no.status, no.body.error, no.body.eventId], [409, "questionLocked", dates[1]!.id]);
   assert.match(no.body.message, /^\w{3}, \d+ \w+: Someone has answered/);
   assert.equal((await eventRow(d.id)).questions[0]!.ask, FOOD.ask);
 
-  assert.equal((await patch(e.host, d.id, [{ ...f, must: false }, { ...SIZE, tickets: [vip] }], "/rest")).status, 200);
+  assert.equal((await patch(host, d.id, [{ ...f, must: false }, { ...SIZE, tickets: [vip] }], "/rest")).status, 200);
   const after = await Promise.all(dates.map((x) => eventRow(x.id)));
   assert.deepEqual(after.map((x) => x.questions.map((q) => [q.must, q.tickets])), vips.map((v) => [[false, [v]], [false, [v]]]));
   assert.equal(new Set(after.map((x) => x.questions[1]!.id)).size, 1); // one question, on every date
+});
+
+test("editing the rest: a date without the ticked ticket asks nobody, and one that never asked a stopped question doesn't get it", async () => {
+  const { host, d, dates, vips, vip, food } = await series();
+  assert.equal((await as(host)("PATCH", `/events/${dates[1]!.id}/tickets/${vips[1]}`, { name: "Front row" })).status, 200);
+  const size = (await ask({ id: d.id, host }, { ...FOOD, id: food.id, tickets: [vip] }, SIZE))[1]!; // on the first date alone, then stopped
+  assert.equal((await patch(host, d.id, [{ ...FOOD, id: food.id, tickets: [vip], must: false }, { ...SIZE, id: size.id, off: true }], "/rest")).status, 200);
+  const after = await Promise.all(dates.map((x) => eventRow(x.id)));
+  assert.deepEqual(after.map((x) => x.questions.map((q) => [q.id, q.tickets, !!q.off])), [[[food.id, [vip], false], [size.id, null, true]], [[food.id, [], false]], [[food.id, [vips[2]], false]]]);
+  assert.deepEqual((await t.call("GET", `/public/events/${dates[1]!.slug}`)).body.questions, []);
+});
+
+test("a question reworded since it was read refuses the old sheet's answer: booking, paying and on the ticket", async () => {
+  const free = await publish(), paid = await publish(50_000);
+  const a = await join(), b = await join();
+  const tk = (await book(b, free)).body as Ticket;
+  for (const e of [free, paid]) {
+    const [was] = await ask(e, { kind: "yesno", ask: "Are you eating with us?" });
+    await ask(e, { kind: "yesno", id: was!.id, ask: "Are you skipping dinner?" });
+    const old = [{ q: was!.id, ask: "Are you eating with us?", answer: "yes" }], now = [{ ...old[0]!, ask: "Are you skipping dinner?" }];
+    const go = e === free ? [(x: Said) => as(b)("PUT", `/me/tickets/${tk.id}/answers`, { answers: x }), (x: Said) => book(a, e, x)] : [(x: Said) => order(a, e, x)];
+    for (const send of go) {
+      const r = await send(old);
+      assert.deepEqual([r.status, r.body.error], [409, "answers"]);
+      assert.ok((await send(now)).status < 300);
+    }
+  }
+});
+
+test("a failed or expired order's answers hold the words until they're swept, however late the money", async () => {
+  const e = await publish(50_000);
+  const [size] = await ask(e, SIZE);
+  const reword = () => patch(e.host, e.id, [{ ...SIZE, id: size!.id, ask: "Shoe size" }]);
+  const late: [P, { orderId: string; amountPaise: number }][] = [];
+  for (const status of ["failed", "expired", "expired"] as const) {
+    const u = await join();
+    const o = (await order(u, e, [{ q: size!.id, answer: "L" }])).body;
+    await t.db.update(payments).set({ status, createdAt: new Date(t.now() - 47 * HOUR) }).where(eq(payments.razorpayOrderId, o.orderId));
+    late.push([u, o]);
+  }
+  await sweepNames(t.db, t.now());
+  assert.equal((await reword()).body.error, "questionLocked");
+  for (const [u, o] of late.slice(0, 2)) assert.deepEqual((await get(u, (await pay(u, o)).bookingId)).answers, [{ q: size!.id, ask: SIZE.ask, answer: "L" }]);
+  // The last one is swept: the words are free once the bookings are gone too, and its money books without an answer.
+  await sweepNames(t.db, t.now() + 2 * HOUR);
+  await t.db.update(bookings).set({ answers: [] }).where(eq(bookings.eventId, e.id));
+  assert.equal((await reword()).status, 200);
+  const [u, o] = late[2]!;
+  const r = await pay(u, o);
+  assert.deepEqual([r.status, (await get(u, r.bookingId)).answers], ["paid", []]);
+});
+
+// Waits until `n` of this database's connections wait on a lock.
+const waiting = async (n: number) => {
+  for (let i = 0; i < 200; i++) {
+    const [r] = (await t.db.execute(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)) as unknown as { n: number }[];
+    if (r!.n >= n) return;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  assert.fail(`${n} never waited`);
+};
+
+test("an edit that lands between the check and the open order taking new answers: read the questions again", async () => {
+  const e = await publish(50_000);
+  const [size] = await ask(e, SIZE);
+  const a = await join();
+  const o = (await order(a, e, [])).body;
+  let again!: ReturnType<typeof order>;
+  await t.db.transaction(async (tx) => {
+    await tx.select().from(payments).where(eq(payments.razorpayOrderId, o.orderId)).for("update");
+    again = order(a, e, [{ q: size!.id, answer: "L" }]);
+    await waiting(1); // checked, and waiting for the order
+    await ask(e, { ...SIZE, id: size!.id, ask: "Shoe size" });
+  });
+  const r = await again;
+  assert.deepEqual([r.status, r.body.error, (await ordered(o.orderId)).answers], [409, "answers", []]);
+});
+
+test("HQ's remove that deadlocks with money landing goes again", async () => {
+  const e = await publish(50_000);
+  const [size] = await ask(e, SIZE);
+  const a = await join(), s = await join("Staff Person");
+  await t.db.insert(staffGrants).values({ userId: s.me.id, roleId: t.roles.hosts, addedBy: s.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  const o = (await order(a, e, [])).body;
+  const order1 = eq(payments.razorpayOrderId, o.orderId), event = eq(events.id, e.id);
+  let removed!: ReturnType<typeof t.call>, settling!: Promise<unknown>;
+  await t.db.transaction(async (tx) => {
+    await tx.select().from(events).where(event).for("share");
+    await tx.update(payments).set({ answers: [{ q: size!.id, ask: SIZE.ask, answer: "L" }] }).where(order1);
+    removed = as(s)("POST", `/galaxy/events/${e.id}/questions/${size!.id}/remove`, { reason: "Asks too much" });
+    await waiting(1); // past the orders, waiting for the event
+    settling = t.db.transaction(async (tx) => {
+      await tx.select().from(payments).where(order1).for("update");
+      await waiting(1); // the remove has the event and waits for this order
+      await new Promise((r) => setTimeout(r, 300)); // so its deadlock check runs first
+      await tx.select().from(events).where(event).for("share");
+    });
+    await waiting(2);
+  });
+  await settling;
+  assert.equal((await removed).status, 200);
+  assert.deepEqual([(await ordered(o.orderId)).answers, (await eventRow(e.id)).questions], [[], []]);
 });
 
 test("answers go 30 days after the event, with a cancelled booking, an unpaid order and a deleted account", async () => {
@@ -396,7 +529,7 @@ test("HQ removes a question with its answers, on bookings and orders; it needs E
   assert.deepEqual([r.status, r.body.questions.map((q: Question) => q.id)], [200, [food!.id]]);
   assert.deepEqual([said((await stored(bookingId)).answers), said((await ordered(open.orderId)).answers)], [["Veg"], ["Veg"]]);
   assert.equal((await remove(s, size!.id)).status, 404);
-  const log = await t.db.select().from(auditLog).where(eq(auditLog.action, "events.question"));
+  const log = await t.db.select().from(auditLog).where(and(eq(auditLog.action, "events.question"), eq(auditLog.targetHost, e.hostId)));
   assert.deepEqual(log.map((l) => [l.actorId, l.targetHost, l.reason, l.data]), [[s.me.id, e.hostId, "Asks too much", { eventId: e.id, ask: SIZE.ask }]]);
   // The open order still books, with what's left.
   assert.deepEqual(said((await get(b, (await pay(b, open)).bookingId)).answers!), ["Veg"]);

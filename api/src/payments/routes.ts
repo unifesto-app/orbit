@@ -362,15 +362,16 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
     });
     if (checked instanceof Response) return checked;
     if ("open" in checked) {
-      // The same order, with the names, the team's and the answers as they are now. Out of the person's lock, as the stale
+      // The same order, with the names, the team's and the answers as they are now (an app from before the questions sends
+      // no answers: the order keeps the ones it has). Out of the person's lock, as the stale
       // one below, and held before the event (stillAsked), as settle holds them.
       const was = checked.open!;
-      if (JSON.stringify(was.names) !== JSON.stringify(checked.names) || was.teamName !== checked.teamName || !isDeepStrictEqual(was.answers, checked.answers)) {
+      if (JSON.stringify(was.names) !== JSON.stringify(checked.names) || was.teamName !== checked.teamName || (b.answers && !isDeepStrictEqual(was.answers, checked.answers))) {
         const ok = await db.transaction(async (tx) => {
           const [held] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.id, was.id), eq(payments.status, "created"))).for("update");
           if (!held) return true;
           if (!(await stillAsked(tx, id, checked.answers))) return false;
-          await tx.update(payments).set({ names: checked.names, teamName: checked.teamName, answers: checked.answers, updatedAt: new Date(now()) }).where(eq(payments.id, was.id));
+          await tx.update(payments).set({ names: checked.names, teamName: checked.teamName, ...(b.answers && { answers: checked.answers }), updatedAt: new Date(now()) }).where(eq(payments.id, was.id));
           return true;
         });
         if (!ok) return fail(c, 409, "answers", ANSWERS);
