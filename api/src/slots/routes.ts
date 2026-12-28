@@ -582,7 +582,8 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
   // let them in.
   const TICKETED: Row["status"][] = ["paid", "checked_in", "refunded", "released"];
   const ticketed = (r: Row | undefined) => r?.kind === "booking" && TICKETED.includes(r.status);
-  // Have `total` of a booking in (admitTo), its station locked by the caller. The first time and who stay.
+  // Have `total` of a booking in (admitTo), its station locked by the caller. The first time and who stay. Undefined when
+  // its player's account was deleted meanwhile: that refunds and releases without the station's lock (auth/deletion.ts).
   const letIn = async (tx: Tx, r: Row, total: number, userId: string) => {
     const { admitted } = admitTo(toClaim(r), total, now(), userId);
     // ponytail: counting nobody in checks nobody in: it stays releasable as a no-show until someone is.
@@ -590,9 +591,9 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     const [row] = await tx
       .update(stationClaims)
       .set({ admitted, status: "checked_in", checkedInAt: r.checkedInAt ?? at(), checkedInBy: r.checkedInBy ?? userId, updatedAt: at() })
-      .where(eq(stationClaims.id, r.id))
+      .where(and(eq(stationClaims.id, r.id), inArray(stationClaims.status, ["paid", "checked_in"])))
       .returning();
-    return row!;
+    return row;
   };
 
   // POST /venues/:hostId/check-in/scan {text}: a slot ticket's QR or code. One, or a station booked whole, is in on the
@@ -626,7 +627,8 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       }
       if (r.admitted >= r.count) return say({ result: "already", claim: await oneClaim(r) });
       if (r.count > 1 && !s.whole) return say({ result: "ask", claim: await oneClaim(r) });
-      return say({ result: "in", claim: await oneClaim(await letIn(tx, r, r.count, userId)) });
+      const row = await letIn(tx, r, r.count, userId);
+      return row ? say({ result: "in", claim: await oneClaim(row) }) : unknown;
     });
   });
 
@@ -645,7 +647,8 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       if (!r || !ticketed(r)) return GONE;
       const why = scanRefusal(toClaim(r), now());
       if (why) return no(409, why.error, why.message);
-      return { json: await oneClaim(await letIn(tx, r, b.total, userId)) };
+      const row = await letIn(tx, r, b.total, userId);
+      return row ? { json: await oneClaim(row) } : GONE;
     });
   });
 

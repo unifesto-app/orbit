@@ -623,11 +623,14 @@ test("a scan at the counter finds the booking by its QR or code and lets them in
     const refunded = await ticket(1, { status: "refunded" });
     const releasedAt = new Date(w.base);
     const released = await ticket(1, { status: "released", releasedAt });
-    const whole = await ticket(1, {}, pitch.id);
+    const cancelled = await ticket(1, { status: "released" }); // a free one its player cancelled (payments/routes.ts): no releasedAt
+    const whole = await ticket(2, {}, pitch.id);
+    const gone = await ticket(1);
 
     assert.deepEqual(await scan(one.qr), { result: "early", message: "Too early: check-in opens 15 minutes before the start.", at: iso(start) });
     assert.deepEqual(await scan(refunded.qr), { result: "refunded", message: "Refunded: not valid." });
     assert.deepEqual(await scan(released.code), { result: "released", message: "Released as a no-show.", at: releasedAt.toISOString() });
+    assert.deepEqual(await scan(cancelled.qr), { result: "released", message: "Cancelled: not valid." });
     assert.equal((await row(one.id)).status, "paid");
 
     t.tick(40 * MIN); // 7:00 PM
@@ -649,7 +652,7 @@ test("a scan at the counter finds the booking by its QR or code and lets them in
     assert.equal(again.result, "already");
     assert.deepEqual(again.claim, ok.claim); // the first time and who stay
     const pitched = await scan(whole.qr, admin, B);
-    assert.deepEqual([pitched.result, pitched.claim.admitted], ["in", 1]);
+    assert.deepEqual([pitched.result, pitched.claim.admitted], ["in", 2]); // booked whole: no count asked
 
     // Several: the scan changes nothing, the desk's count lets them in, and it asks until everyone is.
     const before = await row(group.id);
@@ -666,6 +669,16 @@ test("a scan at the counter finds the booking by its QR or code and lets them in
     const both = await Promise.all([scan(raced.qr, admin), scan(raced.code, desk)]);
     assert.deepEqual(both.map((r) => r.result).sort(), ["already", "in"]);
     assert.equal((await row(raced.id)).admitted, 1);
+
+    // Their account is deleted mid-scan (auth/deletion.ts releases without the station's lock): the scan lets nobody in.
+    const { late } = await t.db.transaction(async (tx) => {
+      await tx.update(stationClaims).set({ status: "released", releasedAt }).where(eq(stationClaims.id, gone.id));
+      const late = scan(gone.qr);
+      await new Promise((r) => setTimeout(r, 300)); // it reads the booking as paid, then waits on this row
+      return { late };
+    });
+    assert.deepEqual(await late, UNKNOWN);
+    assert.deepEqual([(await row(gone.id)).status, (await row(gone.id)).admitted], ["released", 0]);
 
     // The refusals the admit route gives too.
     const post = (u: typeof admin, h: string, body: unknown) => as(u)("POST", `/venues/${h}/check-in/scan`, body);
