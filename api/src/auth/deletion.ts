@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type { Db } from "../db/index.ts";
 import { activity, askLog, bookings, deliveries, eventInterests, eventLoves, eventRequests, events, eventWaitlist, follows, hosts, identities, inboxItems, listEvents, lists, notificationPrefs, passkeys, payments, refundRequests, reports, roomMembers, saves, signatures, supportThreads, pmActivity, sessions, slotAlerts, stationClaims, staffGrants, staffInvites, teamRoles, userBlocks, users } from "../db/schema.ts";
 import { refundPaid } from "../payments/routes.ts";
+import { endClaims, holdParent, seatBack } from "../seats.ts";
 import { type Env, fail, type Notify, signedIn } from "../http.ts";
 import { drop, type Media } from "../media.ts";
 import { holdersOf, holdIfUnanswered, ownerOnlySql } from "../roles/access.ts";
@@ -171,6 +172,19 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
         // Their tickets for events that haven't ended are cancelled, freeing the seats; past bookings stay as records. Paid
         // ones for events that haven't started go back in full, as a holder's own cancel would (one under way doesn't);
         // the poller sends those refunds (their first try is 15 minutes on).
+        // A seat they claimed on someone's booking (seats.ts) goes back to it first, unless it's been used.
+        const claimed = await tx
+          .select({ id: bookings.id, parentId: bookings.parentId, title: events.title })
+          .from(bookings)
+          .innerJoin(events, eq(events.id, bookings.eventId))
+          .where(and(eq(bookings.userId, u.id), eq(bookings.status, "confirmed"), eq(bookings.admitted, 0), isNotNull(bookings.parentId), gt(events.endsAt, at)));
+        for (const seat of claimed) {
+          const parent = await holdParent(tx, seat.parentId!);
+          const [still] = await tx.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.id, seat.id), eq(bookings.status, "confirmed"), eq(bookings.admitted, 0))).for("update");
+          if (!parent || !still) continue;
+          await seatBack(tx, parent, seat.id, at);
+          await notify({ to: { userId: parent.userId }, kind: "seatUnclaimed", data: { eventId: parent.eventId, title: seat.title, name: null }, key: `seatBack:${seat.id}` }, tx);
+        }
         const gone = await tx
           .update(bookings)
           .set({ status: "cancelled", cancelledAt: at, link: null })
@@ -180,7 +194,11 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
           ? new Set((await tx.select({ id: events.id }).from(events).where(and(inArray(events.id, gone.map((b) => b.eventId)), gt(events.startsAt, at)))).map((e) => e.id))
           : new Set<string>();
         const back = gone.filter((b) => ahead.has(b.eventId)).map((b) => b.id);
-        if (back.length) await refundPaid(tx, inArray(payments.bookingId, back), "The account was deleted", at);
+        if (back.length) {
+          // Seats friends claimed off a paid one go with its money; off a free one they stay theirs.
+          for (const p of await tx.select({ id: payments.bookingId }).from(payments).where(and(inArray(payments.bookingId, back), eq(payments.status, "paid")))) await endClaims(tx, notify, p.id!, at);
+          await refundPaid(tx, inArray(payments.bookingId, back), "The account was deleted", at);
+        }
         // Slots the same way: their freed-slot alerts go, a hold still running lapses now, and upcoming slot bookings are
         // released (as a desk release, by nobody), freeing the stations.
         await tx.delete(slotAlerts).where(eq(slotAlerts.userId, u.id));

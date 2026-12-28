@@ -11,7 +11,7 @@ test("the keep list lets the site's pages through and sends the rest to /", asyn
   const rule = ((await config.redirects!()) as { source: string; destination: string }[]).find((r) => r.destination === "/");
   const inner = rule!.source.slice("/:path(".length, -1);
   const sent = (path: string) => new RegExp(`^${inner}$`).test(path.slice(1));
-  for (const path of ["/explore", "/for-hosts", "/privacy", "/event/x", "/event/x/book", "/h/x", "/p/0f8fad5b-d9cb-469f-a165-70867728950e", "/t/Ab3_-x", "/app", "/careers/x", "/.well-known/ard.json", "/share/event/x/abc.jpg"])
+  for (const path of ["/explore", "/for-hosts", "/privacy", "/event/x", "/event/x/book", "/h/x", "/p/0f8fad5b-d9cb-469f-a165-70867728950e", "/t/Ab3_-x", "/claim/Ab3_-x", "/app", "/careers/x", "/.well-known/ard.json", "/share/event/x/abc.jpg"])
     assert.equal(sent(path), false, `${path} should be kept`);
   for (const path of ["/p", "/t", "/tickets", "/pricing", "/people/x", "/xp/y", "/coming-soon", "/waitlist", "/home-next", "/application", "/hx", "/explore-nextx", "/share"]) assert.equal(sent(path), true, `${path} should go to /`);
 });
@@ -30,12 +30,17 @@ test("a ticket's page goes out with no-referrer and noindex headers", async () =
   assert.deepEqual(Object.fromEntries(rule!.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" });
 });
 
+test("a claim link's page is never indexed and sends its address to no other site", async () => {
+  const rule = (await config.headers!()).find((r) => r.source === "/claim/:link")!;
+  assert.deepEqual(Object.fromEntries(rule.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "same-origin", "X-Robots-Tag": "noindex, nofollow" });
+});
+
 // The web reports a view of every page it shows (app/visit.tsx), and the API keeps only paths in the contract's PAGES:
 // a page the footer links to but PAGES leaves out is never counted (as /delete-account wasn't, until 7 Dec 2026).
 test("visits name a page by its pattern, one the API counts, never its slug, id or link", () => {
   const cases = {
     "/": "/", "/explore": "/explore", "/careers/x": "/careers/[slug]", "/event/x": "/event/[slug]", "/event/x/book": "/event/[slug]/book",
-    "/event/book": "/event/[slug]", "/h/x": "/h/[slug]", "/p/x": "/p/[id]", "/t/Ab3_-x": "/t/[id]",
+    "/event/book": "/event/[slug]", "/h/x": "/h/[slug]", "/p/x": "/p/[id]", "/t/Ab3_-x": "/t/[id]", "/claim/Ab3_-x": "/claim/[id]",
   };
   for (const [path, page] of Object.entries(cases)) {
     assert.equal(pageOf(path), page, path);

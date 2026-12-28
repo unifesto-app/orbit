@@ -49,7 +49,16 @@ export type Ticket = {
   refundAsk: TicketRefundAsk | null; // the holder's ask for a refund on it, if they made one
   changeRefund: { until: string; amountPaise: number } | null; // EVENT17: open after a move; POST /me/tickets/:id/change-refund
   paid?: TicketPaid | null; // null when it was free; optional: APIs before APP35 don't send it
+  // Claim links (APP16), all optional as older APIs don't send them.
+  claims?: { id: string; name: string | null; admitted: number }[]; // seats friends claimed off it, each a ticket of its own; `quantity` no longer has them
+  claimable?: number; // how many a link can still give away; with a quantity of 1, passing the whole ticket on
+  claimLink?: string | null; // heyorbit.in/claim/<link>, while it's open
+  from?: { name: string | null } | null; // a claimed seat: whose booking it came off, and goes back to on a cancel
+  passedTo?: { name: string | null } | null; // cancelled because it was passed on, and to whom
 };
+// POST /public/claim {link: TicketLink}: what a claim link gives. `from`: the holder's first name; `whole`: their whole
+// ticket, not a seat on their booking. POST /me/claims {link} takes it: 201 with the Ticket.
+export type ClaimOffer = { from: string | null; whole: boolean; ticketType: { name: string }; minAge: number | null; event: EventCard };
 // What was paid for a ticket: `amountPaise` in all, `feePaise` the booking fee in it (on top or included; Orbit's, never
 // back on an ask), `backPaise` what asking for a refund would send back now. The rest was refunded already.
 export type TicketPaid = { amountPaise: number; feePaise: number; backPaise: number };

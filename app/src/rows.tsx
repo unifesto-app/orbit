@@ -730,7 +730,7 @@ export function NotFound({ what }: { what: string }) {
 }
 
 // Nothing to draw: a title, a line under it and the one thing to do, on the lighter pill, centred (owner, 24 Dec 2026).
-function Missing({ title, line, action, onPress }: { title: string; line?: string; action: string; onPress: () => void }) {
+export function Missing({ title, line, action, onPress }: { title: string; line?: string; action: string; onPress: () => void }) {
   return (
     <View style={styles.missing}>
       <Text style={styles.missingTitle} accessibilityRole="header">{title}</Text>

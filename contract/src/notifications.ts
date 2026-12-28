@@ -146,13 +146,15 @@ export const KINDS = {
   refundFailed: book("must", "PIE", "refund"),
   refundSent: book("must", "PIE", "refund"),
   bookingCancelled: book("must", "PIE"),
-  seatTakenBack: book("must", "PIE"),
+  // Claim links (APP16): to the friend, by the booker (or with `refunded`, when the booking's money went back); the rest to
+  // the booker, `name` being the friend.
+  seatTakenBack: k("booking", "must", "PIE", "orbit", "ticket", ["eventId", "title", "refunded"], "event"),
   finishBooking: book("low", "PI"),
   seatForYou: book("must", "E"),
-  seatClaimed: book("normal", "PIe"),
-  seatUnclaimed: book("normal", "PIe"),
+  seatClaimed: k("booking", "normal", "PIe", "orbit", "ticket", ["eventId", "title", "name"]),
+  seatUnclaimed: k("booking", "normal", "PIe", "orbit", "ticket", ["eventId", "title", "name"]),
   leadHandover: book("normal", "PIe"),
-  ticketPassed: book("must", "PIE"),
+  ticketPassed: k("booking", "must", "PIE", "orbit", "ticket", ["eventId", "title", "name"], "event"),
   ticketMoveConfirm: book("must", "PIE"),
   waitlistSeatsFree: k("booking", "normal", "PIe", "orbit", "ticket", ["eventId", "slug", "title", "hostName"], "book"), // NB26
   slotFreedAgain: slot("normal", "PI", ["hostName", "station", "start"]),

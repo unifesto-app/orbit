@@ -17,7 +17,7 @@ import { Failed, Figures, NotFound, Sheet, SheetSays, Waiting } from '../../rows
 import { api, ticketsChanged, useSession } from '../../session';
 import { indiaWhen } from '../../status';
 import { color, font, space } from '../../theme';
-import { afterFullRefund, refundSum, ticketCan, ticketsApi, whoDecides } from '../../tickets';
+import { afterFullRefund, friendsLose, refundSum, ticketCan, ticketsApi, whoDecides } from '../../tickets';
 
 export default function Refund() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -93,7 +93,7 @@ function Full({ t, back }: { t: Ticket; back: number }) {
           <MoneyLine label="Comes back to you" sub="To how you paid" amount={formatPrice(back)} big={!!t.paid} />
         </FactCard>
         <Text style={styles.text}>
-          <Figures text={`The date or place changed, so nobody has to approve it. Your ${t.quantity === 1 ? 'ticket is' : `${t.quantity} tickets are`} cancelled at once, and that can’t be undone.`} />
+          <Figures text={`The date or place changed, so nobody has to approve it. Your ${t.quantity === 1 ? 'ticket is' : `${t.quantity} tickets are`} cancelled at once, and that can’t be undone.${friendsLose(t) ? ` ${friendsLose(t)}` : ''}`} />
         </Text>
         {said && <SheetSays text={said} />}
         <View style={styles.pair}>
@@ -162,6 +162,7 @@ function Ask({ t }: { t: Ticket }) {
             <Text style={styles.text}>
               <Figures text={whoDecides(t.event.host.name, t.event.startsAt, now)} />
             </Text>
+            {!!friendsLose(t) && <Text style={styles.text}>If it’s approved, your ticket is cancelled. {friendsLose(t)}</Text>}
             <Field label="Why? They’ll read this." value={reason} onChangeText={setReason} multiline maxLength={500} autoCapitalize="sentences" />
           </>
         )}

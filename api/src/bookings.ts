@@ -3,20 +3,21 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { CODE_ALPHABET, CODE_LENGTH, type LinkedTicket, type MyTickets, NewBooking, type Ticket, TicketLink } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
-import { announcements, bookings, events, hosts, payments, refundRequests, ticketTypes } from "./db/schema.ts";
+import { announcements, bookings, events, hosts, payments, refundRequests, ticketTypes, users } from "./db/schema.ts";
 import { cards, openable } from "./events/public.ts";
-import { fail, invalid, isUuid, parse, signedIn, taken, type Env } from "./http.ts";
+import { fail, invalid, isUuid, parse, type Notify, signedIn, taken, type Env } from "./http.ts";
 import { mine } from "./saves.ts";
 import { backOf, ticketAsk } from "./payments/refund-requests.ts";
 import { refundsOf } from "./payments/galaxy.ts";
 import { CHANGE_REFUND_FOR } from "./events/rules.ts";
+import { claimable, firstName, holdParent, seatBack } from "./seats.ts";
 
 // Free registration and the ticket it gives (Orbit flows: Booking and tickets; P10.1, P12.1, P12.2). Signed in, and a
 // person only ever reads or cancels their own (anyone else's is a 404); the one read without sign-in is by the ticket's
 // own link (P12.4). Paid tiers are paid for (payments/routes.ts).
 // Tokens (qr, code, link) are never logged.
 
-type Deps = { db: Db; secret: string; now?: () => number };
+type Deps = { db: Db; notify: Notify; secret: string; now?: () => number };
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Row = typeof bookings.$inferSelect;
 
@@ -87,7 +88,7 @@ export const tokens = () => ({ qr: token(), code: code(), link: token() });
 // The holder's view of bookings: each with its event card (cancelled and off-the-air events too: it's their ticket),
 // only while confirmed the tokens and the event's online link, and their refund ask if they made one. `changeRefund`:
 // what POST /me/tickets/:id/change-refund would send back now, when it would take it (EVENT17; keep the two alike).
-async function tickets(db: Db, rows: Row[], now: number): Promise<Ticket[]> {
+export async function ticketsOf(db: Db, rows: Row[], now: number): Promise<Ticket[]> {
   if (!rows.length) return [];
   const ids = [...new Set(rows.map((r) => r.eventId))];
   const byId = new Map((await cards(db, { where: inArray(events.id, ids), order: [] })).map((e) => [e.id, e]));
@@ -95,9 +96,23 @@ async function tickets(db: Db, rows: Row[], now: number): Promise<Ticket[]> {
     (await db.select({ id: events.id, link: events.onlineLink, status: events.status, startsAt: events.startsAt, movedAt: events.movedAt }).from(events).where(inArray(events.id, ids))).map((e) => [e.id, e]),
   );
   const links = new Map([...evs].map(([id, e]) => [id, e.link]));
+  // Seats friends claimed off these, each with who has it; the booking each of these came off, while it stands; and who a
+  // passed-on one went to (claims.ts).
+  const claims = await db
+    .select({ id: bookings.id, parentId: bookings.parentId, admitted: bookings.admitted, name: users.name })
+    .from(bookings)
+    .innerJoin(users, eq(users.id, bookings.userId))
+    .where(and(inArray(bookings.parentId, rows.map((r) => r.id)), eq(bookings.status, "confirmed")))
+    .orderBy(asc(users.name), asc(bookings.id));
+  const others = rows.flatMap((r) => [r.parentId, r.passedTo]).filter((x): x is string => !!x);
+  const whose = new Map(
+    others.length
+      ? (await db.select({ id: bookings.id, status: bookings.status, name: users.name }).from(bookings).innerJoin(users, eq(users.id, bookings.userId)).where(inArray(bookings.id, others))).map((o) => [o.id, o])
+      : [],
+  );
   const untilOf = (r: Row) => {
     const e = evs.get(r.eventId)!;
-    if (r.status !== "confirmed" || r.admitted > 0 || e.status !== "published" || !e.movedAt || !e.startsAt) return null;
+    if (r.status !== "confirmed" || r.admitted > 0 || claims.some((k) => k.parentId === r.id && k.admitted > 0) || e.status !== "published" || !e.movedAt || !e.startsAt) return null;
     const until = Math.min(e.movedAt.getTime() + CHANGE_REFUND_FOR, e.startsAt.getTime());
     return now < until ? { until, movedAt: e.movedAt.getTime() } : null;
   };
@@ -127,11 +142,16 @@ async function tickets(db: Db, rows: Row[], now: number): Promise<Ticket[]> {
       refundAsk: asks.has(r.id) ? ticketAsk(asks.get(r.id)!, r.status) : null,
       changeRefund: changeRefund(r),
       paid: paidFor(payOf.get(r.id)),
+      claims: claims.filter((k) => k.parentId === r.id).map((k) => ({ id: k.id, name: k.name, admitted: k.admitted })),
+      claimable: Date.parse(byId.get(r.eventId)!.endsAt) > now && evs.get(r.eventId)!.status === "published" ? claimable(r, tiers.get(r.ticketTypeId)!.pricePaise) : 0,
+      claimLink: live ? r.claimLink : null,
+      from: live && r.parentId && whose.get(r.parentId)?.status === "confirmed" ? { name: firstName(whose.get(r.parentId)!.name) } : null, // the first name only, as the link says it
+      passedTo: r.passedTo ? { name: whose.get(r.passedTo)?.name ?? null } : null,
     };
   });
 }
 
-export function bookingsRoutes({ db, secret, now = Date.now }: Deps) {
+export function bookingsRoutes({ db, notify, secret, now = Date.now }: Deps) {
   const app = new Hono<Env>();
   const auth = signedIn(db, secret, now);
   const at = () => new Date(now());
@@ -159,7 +179,7 @@ export function bookingsRoutes({ db, secret, now = Date.now }: Deps) {
           return row!;
         });
         if (done instanceof Response) return done;
-        return c.json((await tickets(db, [done], now()))[0]!, 201);
+        return c.json((await ticketsOf(db, [done], now()))[0]!, 201);
       } catch (e) {
         // A random token met another booking's: again with fresh ones. (The one-live-per-type index can't be what
         // fired: the person's row is locked and checked above.)
@@ -180,7 +200,7 @@ export function bookingsRoutes({ db, secret, now = Date.now }: Deps) {
       .orderBy(asc(events.startsAt), asc(bookings.createdAt));
     const upcoming = rows.filter((r) => r.b.status === "confirmed" && r.endsAt!.getTime() > now());
     const past = rows.filter((r) => !upcoming.includes(r)).reverse();
-    const out: MyTickets = { upcoming: await tickets(db, upcoming.map((r) => r.b), now()), past: await tickets(db, past.map((r) => r.b), now()) };
+    const out: MyTickets = { upcoming: await ticketsOf(db, upcoming.map((r) => r.b), now()), past: await ticketsOf(db, past.map((r) => r.b), now()) };
     return c.json(out);
   });
 
@@ -194,31 +214,46 @@ export function bookingsRoutes({ db, secret, now = Date.now }: Deps) {
   // GET /me/tickets/:id: one of yours.
   app.get("/me/tickets/:id", auth, async (c) => {
     const row = await own(c);
-    return row ? c.json((await tickets(db, [row], now()))[0]!) : nothing(c);
+    return row ? c.json((await ticketsOf(db, [row], now()))[0]!) : nothing(c);
   });
 
   // POST /me/tickets/:id/cancel: a free booking, by its holder, before the event starts. The seats free at once and they
-  // can book again; the link changes (here: goes).
+  // can book again; the link changes (here: goes). Seats friends claimed off it stay theirs. A claimed seat, paid or free,
+  // goes back to the booking it came off while that stands, and its booker hears (claims.ts).
   app.post("/me/tickets/:id/cancel", auth, async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return nothing(c);
+    let back: { to: string; title: string } | null = null;
     const done = await mine(db, c, c.var.user.id, async (tx) => {
+      const [seen] = await tx.select({ parentId: bookings.parentId }).from(bookings).where(and(eq(bookings.id, id), eq(bookings.userId, c.var.user.id)));
+      const parent = seen?.parentId ? await holdParent(tx, seen.parentId) : null; // before the seat (seats.ts)
       const [row] = await tx.select().from(bookings).where(and(eq(bookings.id, id), eq(bookings.userId, c.var.user.id))).for("update");
       if (!row) return nothing(c);
       if (row.status !== "confirmed") return fail(c, 409, "notNow", "This ticket is already cancelled.");
       if (row.admitted > 0) return fail(c, 409, "checkedIn", "You've checked in, so this ticket can't be cancelled.");
-      const [e] = await tx.select({ startsAt: events.startsAt }).from(events).where(eq(events.id, row.eventId));
+      const [e] = await tx.select({ startsAt: events.startsAt, title: events.title }).from(events).where(eq(events.id, row.eventId));
       if (!e!.startsAt || e!.startsAt.getTime() <= now()) return fail(c, 409, "started", "The event has started, so this ticket can't be cancelled.");
+      if (parent) {
+        await seatBack(tx, parent, row.id, at());
+        back = { to: parent.userId, title: e!.title };
+        return (await tx.select().from(bookings).where(eq(bookings.id, row.id)))[0]!;
+      }
       const [tier] = await tx.select({ pricePaise: ticketTypes.pricePaise }).from(ticketTypes).where(eq(ticketTypes.id, row.ticketTypeId));
       // A paid ticket's holder asks for a refund instead (payments/refund-requests.ts).
       if (tier!.pricePaise > 0) return fail(c, 409, "notFree", "A paid ticket is refunded, not cancelled.");
       // ponytail: qr and code stay on the row (unique, so never reused); the scan slice must check status, not just find
       // the token, so a cancelled ticket's QR is refused at the gate.
-      const [out] = await tx.update(bookings).set({ status: "cancelled", cancelledAt: at(), link: null }).where(eq(bookings.id, row.id)).returning();
+      const [out] = await tx.update(bookings).set({ status: "cancelled", cancelledAt: at(), link: null, claimLink: null }).where(eq(bookings.id, row.id)).returning();
       return out!;
     });
     if (done instanceof Response) return done;
-    return c.json((await tickets(db, [done], now()))[0]!);
+    const seat = back as { to: string; title: string } | null; // set inside the callback, which TypeScript doesn't follow
+    if (seat) {
+      const [me] = await db.select({ name: users.name }).from(users).where(eq(users.id, c.var.user.id));
+      await notify({ to: { userId: seat.to }, kind: "seatUnclaimed", data: { eventId: done.eventId, title: seat.title, name: me?.name ?? null }, key: `seatBack:${done.id}` })
+        .catch(() => console.error("[claims] not told: seatUnclaimed"));
+    }
+    return c.json((await ticketsOf(db, [done], now()))[0]!);
   });
 
   // POST /public/ticket {link}: a confirmed ticket by its link, for the heyorbit.in/t/<link> page (contract
@@ -231,7 +266,7 @@ export function bookingsRoutes({ db, secret, now = Date.now }: Deps) {
     if (!b) return nothing(c);
     const [row] = await db.select().from(bookings).where(and(eq(bookings.link, b.link), eq(bookings.status, "confirmed")));
     if (!row) return nothing(c);
-    const [tk] = await tickets(db, [row], now());
+    const [tk] = await ticketsOf(db, [row], now());
     const [paid] = await db.select({ n: payments.amountPaise }).from(payments).where(eq(payments.bookingId, row.id)).limit(1);
     const [says] = await db
       .select({ text: announcements.text, at: announcements.createdAt })

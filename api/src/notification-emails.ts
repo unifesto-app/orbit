@@ -119,6 +119,14 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
         : { subject: "Your request to host was declined", line: `Reason: ${str(d.reason)}.` },
   // The subject is the whole message (NB26); its email adds the one button (emailFor).
   waitlistSeatsFree: (d) => ({ subject: `Tickets for ${str(d.title)} are free again. First to pay gets them.` }),
+  // Claim links (claims.ts). `name` is the friend's, as they signed up.
+  seatClaimed: (d) => ({ subject: `${str(d.name) || "A friend"} took a seat on your booking`, line: `${str(d.name) || "A friend"} has their own ticket for ${str(d.title)} now. Yours admits one fewer.` }),
+  seatUnclaimed: (d) => ({ subject: `${str(d.name) || "A friend"} gave their seat back`, line: `${str(d.name) || "A friend"} gave back their seat for ${str(d.title)}. It’s on your ticket again.` }),
+  seatTakenBack: (d) => ({
+    subject: `Your ticket for ${str(d.title)} is cancelled`,
+    line: d.refunded ? `The booking your seat for ${str(d.title)} came from was refunded, so your ticket is cancelled.` : `The friend who shared their booking for ${str(d.title)} took your seat back, so your ticket is cancelled.`,
+  }),
+  ticketPassed: (d) => ({ subject: `${str(d.name) || "A friend"} has your ticket now`, line: `You passed on your ticket for ${str(d.title)} to ${str(d.name) || "a friend"}. Your QR has stopped working.` }),
   slotFreedAgain: (d) => ({ subject: `A slot at ${str(d.hostName)} is free again`, line: `${str(d.station)}, ${dayTime(d.start)}. Book it before someone else does.` }),
   slotBooked: (d) => ({ subject: `New booking at ${str(d.hostName)}`, line: `${str(d.count)} × ${str(d.station)}, ${dayTime(d.start)}.` }),
   slotCancelled: (d) => ({ subject: `Booking cancelled at ${str(d.hostName)}`, line: `${str(d.count)} × ${str(d.station)}, ${dayTime(d.start)}.` }),
@@ -280,6 +288,10 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   bankChecked: { ...H, state: ["verified"], ...R },
   feeChange: { ...H, plan: ["5+0"], feeIncluded: [false] },
   waitlistSeatsFree: { ...H, ...T },
+  seatClaimed: { ...T, name: ["Riya Kapoor"] },
+  seatUnclaimed: { ...T, name: ["Riya Kapoor"] },
+  seatTakenBack: { ...T, refunded: [false] },
+  ticketPassed: { ...T, name: ["Riya Kapoor"] },
   slotReleased: { ...H, start: [SOON, dayTime] },
   slotConfirmed: { ...H, station: ["5-a-side"], start: [SOON, dayTime], code: ["K7QX2M4P"] },
   hostAnnouncement: { ...H, ...T, text: ["Doors open at 6:30, half an hour early."] },

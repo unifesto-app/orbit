@@ -10,7 +10,7 @@ export const DESCRIPTION =
 // One address with Orbit's emails (their reply-to).
 export { CONTACT } from "@orbit/contract";
 export const LEGAL_UPDATED = "10 December 2026";
-// Both changed on 4 Dec 2026 (the waitlist removed); privacy again on 6 Dec 2026 (accounts, with sign-in on the site) 24 Dec 2026 (the site asks for location) 25 Dec 2026 (waitlists of sold-out events) and 28 Dec 2026 (Loved it is kept, and its totals shown); terms again on 10 Dec 2026 (the apps, and no tolerance for abuse, for Apple 1.2).
+// Both changed on 4 Dec 2026 (the waitlist removed); privacy again on 6 Dec 2026 (accounts, with sign-in on the site) 24 Dec 2026 (the site asks for location) 25 Dec 2026 (waitlists of sold-out events) and 28 Dec 2026 (Loved it is kept, and its totals shown; claim links); terms again on 10 Dec 2026 (the apps, and no tolerance for abuse, for Apple 1.2).
 export const PRIVACY_UPDATED = "28 December 2026";
 
 // Orbit's accounts, for the footers and the structured data (owner, 18 Nov 2026: "add X account to web"); the X handle
@@ -84,7 +84,7 @@ export const OPEN_GRAPH = {
 
 // The page a path is, as the contract's PAGES names it for the visit log (visit.tsx): never a slug, an id or a ticket's
 // link. "/event/x/book" is booking, "/event/book" the event called book.
-const PATTERNS: Record<string, string> = { careers: "/careers/[slug]", event: "/event/[slug]", h: "/h/[slug]", p: "/p/[id]", t: "/t/[id]" };
+const PATTERNS: Record<string, string> = { careers: "/careers/[slug]", event: "/event/[slug]", h: "/h/[slug]", p: "/p/[id]", t: "/t/[id]", claim: "/claim/[id]" };
 export function pageOf(path: string): string {
   const parts = path.split("/"); // "/event/x/book" → ["", "event", "x", "book"]
   const page = parts.length > 2 ? PATTERNS[parts[1]!] : undefined;

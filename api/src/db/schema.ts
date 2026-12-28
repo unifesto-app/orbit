@@ -482,6 +482,12 @@ export const bookings = pgTable(
     qr: text("qr").notNull().unique(),
     code: text("code").notNull().unique(),
     link: text("link").unique(),
+    // Claim links (claims.ts, APP16). A seat a friend claimed is a booking of its own, split off `parentId`'s quantity; while
+    // that one is confirmed the seat can go back to it. `claimLink`: open while set. `passedTo`: the booking this whole
+    // ticket became when it was passed on (this one is then cancelled). A booking's holder never changes.
+    parentId: uuid("parent_id").references((): AnyPgColumn => bookings.id),
+    claimLink: text("claim_link").unique(),
+    passedTo: uuid("passed_to").references((): AnyPgColumn => bookings.id),
     createdAt: at("created_at").notNull().defaultNow(),
     cancelledAt: at("cancelled_at"),
     // Check-in (checkin.ts): how many of `quantity` are in, and the first admit's when and who. Attended is admitted > 0.
@@ -495,6 +501,7 @@ export const bookings = pgTable(
     index().on(t.userId, t.createdAt),
     index().on(t.ticketTypeId, t.status),
     index().on(t.eventId, t.status),
+    index().on(t.parentId),
     // One live booking per person per ticket type (another type of the same event is a second booking, d12).
     uniqueIndex("bookings_one_live_per_type").on(t.userId, t.ticketTypeId).where(sql`${t.status} = 'confirmed'`),
   ],

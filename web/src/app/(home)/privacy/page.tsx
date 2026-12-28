@@ -113,7 +113,8 @@ const SECTIONS = [
           When you book a ticket or a slot, we keep the booking: what it’s for, how many, its ticket code and when you were
           checked in. The host’s team at the door sees your name, how many you booked and when you came in. They can find
           your ticket by your phone number, email or ticket code, but they never see your number or email. A venue’s team
-          sees the name on a slot booking.
+          sees the name on a slot booking. Share a seat or pass a ticket on with a link, and whoever opens it sees your first
+          name; you see the name of the friend who takes it.
         </p>
         <p>
           Payments go through Razorpay. The app gives Razorpay your name, email and phone number to fill in its checkout, and

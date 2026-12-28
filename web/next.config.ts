@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
   // heyorbit.in/careers"; 6 Dec: "add login/signup to heyorbit.in website"; 7 Dec: /delete-account, the stores' link,
   // the redesign's /for-hosts, /explore, and
   // its event pages, /event/<slug>, host pages, /h/<slug>, and people's pages, /p/<id>, public on deploy; the new Home at /, and /app, the link in
-  // its QR, app/app/route.ts); booking an event on the web, /event/<slug>/book, and a ticket's own link, /t/<link>; 10 Dec: the new Home went onto
+  // its QR, app/app/route.ts); booking an event on the web, /event/<slug>/book, and a ticket's own link, /t/<link>, and a claim link, /claim/<link>; 10 Dec: the new Home went onto
   // /, so /home-next, where it was built, now opens /; 11 Dec: the new Explore, built at /explore-next; on /explore since
   // 15 Dec, so /explore-next opens it, its query passed through as Next does). Any other address, old links like
   // /coming-soon and /waitlist (gone 4 Dec 2026) too, opens /. Temporary (307), so search engines keep / as the page.
@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
   // tools read files there as JSON or text, so one the site doesn't have answers 404, not Home's HTML (PageSpeed, 9 Dec
   // 2026: "ARD manifest is invalid"). Regex: dots escaped.
   async redirects() {
-    const keep = ["terms$", "privacy$", "careers$", "careers/", "login$", "account$", "delete-account$", "for-hosts$", "explore$", "event/", "h/", "p/", "t/", "\\.well-known/", "_next/", "__nextjs", "robots\\.txt", "sitemap\\.xml", "llms\\.txt", "icon\\.svg", "apple-icon", "favicon\\.ico", "opengraph-image", "twitter-image", "email/", "share/", "v$", "app$"];
+    const keep = ["terms$", "privacy$", "careers$", "careers/", "login$", "account$", "delete-account$", "for-hosts$", "explore$", "event/", "h/", "p/", "t/", "claim/", "\\.well-known/", "_next/", "__nextjs", "robots\\.txt", "sitemap\\.xml", "llms\\.txt", "icon\\.svg", "apple-icon", "favicon\\.ico", "opengraph-image", "twitter-image", "email/", "share/", "v$", "app$"];
     return [
       { source: "/explore-next", destination: "/explore", permanent: false },
       { source: `/:path((?!${keep.join("|")}).+)`, destination: "/", permanent: false },
@@ -31,6 +31,15 @@ const nextConfig: NextConfig = {
         source: "/t/:link",
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+      // A claim link's the same, but same-origin: no-referrer can blank the Origin its button's Server Action is checked by.
+      // The access log masks it in both (deploy/Caddyfile).
+      {
+        source: "/claim/:link",
+        headers: [
+          { key: "Referrer-Policy", value: "same-origin" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
