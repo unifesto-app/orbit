@@ -153,14 +153,15 @@ export function withPick(search: string, pick: string): string {
 export type Refusal = { no: "full" | "closed" | "again" | "kept"; title: string; line?: string };
 export const UNREACHED: Refusal = { no: "kept", title: "Can’t reach Orbit right now", line: "Try again in a minute." };
 
-/** What the API's refusal means here, in its own words but for the ones the boards write. "tooMany" is two things: 409, more than the venue has; 429, too many holds this
- * hour. So the status decides. */
+/** What the API's refusal means here, in its own words but for the ones the boards write. "tooMany" is two things: 409,
+ * more than the venue has; 429, too many holds this hour. So the status decides. "payOpen" (API38) is about their last
+ * payment here, not this pick, so the pick stays to try again. */
 export function refusal(status: number, e: ApiError): Refusal {
   if (status === 0) return UNREACHED;
   if (status === 409 && e.error === "full") return { no: "full", title: "That time just filled up" };
   if (status === 409 && e.error === "hostClosed") return { no: "closed", title: "Not taking bookings right now" };
   const [title, line] = twoLines(curly(e.message));
-  return { no: status === 400 || status === 404 || status === 409 ? "again" : "kept", title, line };
+  return { no: status === 400 || status === 404 || (status === 409 && e.error !== "payOpen") ? "again" : "kept", title, line };
 }
 
 /** The picks as this day allows them: a station it has, no more than there are, and the start only while it can still be

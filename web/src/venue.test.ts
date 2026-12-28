@@ -185,4 +185,5 @@ test("refusal: tooMany is two things, told apart by status", () => {
   assert.deepEqual(no(409, "hostClosed"), { no: "closed", title: "Not taking bookings right now" });
   assert.equal(no(0, "offline").title, "Can’t reach Orbit right now");
   assert.equal(no(502, "server").no, "kept");
+  assert.equal(no(409, "payOpen").no, "kept"); // their last payment here, not this pick (API38)
 });
