@@ -1,20 +1,24 @@
-// The event editor's sheets in Event Partner (EVENT6a, plan NB31; boards When, Where and Ticket, approved 23 Dec), and
-// the rows they and the editor share. Each sheet saves on Done: `onDone` sends it and answers null, or the refusal in
-// words, which stays on the sheet with what was typed. The logic is src/launch/editor.ts; the page is app/edit.tsx.
-// Where's Venue row is its own row so that asking an Orbit venue (WhereVenue, EVENT6b) can open from it later.
-import { type EventCard, type EventLanguage, type FeePlan, type HostCard, LANGUAGES, MAX_EVENT_ACTS, NO_WORDS, type TeamAct, type TicketType, toggleLanguage } from '@orbit/contract';
+// The event editor's sheets in Event Partner (EVENT6, plan NB31; boards When, Where, WhereVenue and Ticket, approved 23
+// Dec), and the rows they and the editor share. Each sheet saves on Done: `onDone` sends it and answers null, or the refusal in
+// words, which stays on the sheet with what was typed. A sheet nothing was changed in sends nothing: the event may have
+// been read again under it, and its old value would undo that. The logic is src/launch/editor.ts; the page is app/edit.tsx.
+// Where asks an Orbit venue to hold a draft's hours (EVENT6b) when the typed Venue is one, and says where the ask stands.
+import { type AskVenue, type EventCard, type EventLanguage, type FeePlan, freeLine, type HostCard, LANGUAGES, MAX_EVENT_ACTS, NO_WORDS, type PlaceCard, type PublicSlots, type TeamAct, type TeamEvent, type TicketType, toggleLanguage, type VenueAsk, unitsLine, unitsOf } from '@orbit/contract';
+import type { Result } from '@orbit/mobile/api';
 import { Glass } from '@orbit/mobile/glass';
+import { useLoad } from '@orbit/mobile/load';
 import { Figures, Pill, Wide } from '@orbit/mobile/parts';
 import { FailedLine, Loading, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, stoneAt } from '@orbit/mobile/theme';
+import { functional } from '@orbit/tokens';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, type TextInputProps, View } from 'react-native';
+import { AccessibilityInfo, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, type TextInputProps, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CitySheet } from '../app/request';
 import { api } from '../session';
 import { actName, actsBody, actsChanged, addAct, moveAct, pickable, removeAct } from './acts';
-import { type Form, LASTS, lastsLabel, paiseOf, quantityOf, startTimes, ticketBody, ticketMath, whenSummary } from './editor';
+import { atLabel, clockLabel, followRows, type Form, hoursLine, LASTS, lastsLabel, paiseOf, quantityOf, startTimes, ticketBody, ticketMath, whenSummary, whereBody, whereRows, whereView } from './editor';
 import { istDate, momentLabel } from './money';
 import { atIst, dayName, monthDays, monthLabel, partsOf, shiftMonth, timeLabel } from './request';
 
@@ -87,8 +91,9 @@ export function Chip({ label, on, onPress, many = false }: { label: string; on: 
 
 // ---------- The sheet ----------
 
-/** A sheet from the foot of the page: grabber, title and X, what's in it, then its refusal line and Done. */
-export function EditSheet({ title, onClose, onDone, done = 'Done', canDone = true, children }: { title: string; onClose: () => void; onDone: Done; done?: string; canDone?: boolean; children: ReactNode }) {
+/** A sheet from the foot of the page: grabber, title and X, what's in it, then its refusal line and Done. `foot`: a line
+ * of the sheet's own over Done, outside the scroll. */
+export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Saving…', canDone = true, foot, children }: { title: string; onClose: () => void; onDone: Done; done?: string; doing?: string; canDone?: boolean; foot?: ReactNode; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -125,13 +130,14 @@ export function EditSheet({ title, onClose, onDone, done = 'Done', canDone = tru
           <ScrollView bounces={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" style={s.body}>
             {children}
           </ScrollView>
+          {foot}
           {error && (
             <View style={s.error}>
               <FailedLine>{error}</FailedLine>
             </View>
           )}
           <View style={s.done}>
-            <Wide label={busy ? 'Saving…' : done} onPress={() => void finish()} disabled={busy || !canDone} />
+            <Wide label={busy ? doing : done} onPress={() => void finish()} disabled={busy || !canDone} />
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -144,8 +150,9 @@ export function EditSheet({ title, onClose, onDone, done = 'Done', canDone = tru
 /** One field: Name, About, a detail, a cancel reason. */
 export function TextSheet(p: { title: string; value: string; placeholder?: string; multiline?: boolean; number?: boolean; maxLength: number; done?: string; required?: boolean; onClose: () => void; onDone: (v: string) => ReturnType<Done> }) {
   const [v, setV] = useState(p.value);
+  const [was] = useState(p.value);
   return (
-    <EditSheet title={p.title} onClose={p.onClose} onDone={() => p.onDone(v)} done={p.done} canDone={!p.required || !!v.trim()}>
+    <EditSheet title={p.title} onClose={p.onClose} onDone={() => (v === was ? null : p.onDone(v))} done={p.done} canDone={!p.required || !!v.trim()}>
       <TextInput
         accessibilityLabel={p.title}
         value={v}
@@ -166,8 +173,9 @@ export function TextSheet(p: { title: string; value: string; placeholder?: strin
 /** One of a few: Category, Age, Kind of fest. */
 export function ChoiceSheet<K extends string | number | null>(p: { title: string; options: { key: K; label: string }[]; value: K; onClose: () => void; onDone: (k: K) => ReturnType<Done> }) {
   const [v, setV] = useState(p.value);
+  const [was] = useState(p.value);
   return (
-    <EditSheet title={p.title} onClose={p.onClose} onDone={() => p.onDone(v)}>
+    <EditSheet title={p.title} onClose={p.onClose} onDone={() => (v === was ? null : p.onDone(v))}>
       <View style={s.wrap} accessibilityRole="radiogroup" accessibilityLabel={p.title}>
         {p.options.map((o) => (
           <Chip key={String(o.key)} label={o.label} on={o.key === v} onPress={() => setV(o.key)} />
@@ -180,8 +188,9 @@ export function ChoiceSheet<K extends string | number | null>(p: { title: string
 /** Any of the four languages, or No words alone; none is fine. */
 export function LanguageSheet({ value, onClose, onDone }: { value: EventLanguage[]; onClose: () => void; onDone: (l: EventLanguage[]) => ReturnType<Done> }) {
   const [v, setV] = useState(value);
+  const [was] = useState(value);
   return (
-    <EditSheet title="Language" onClose={onClose} onDone={() => onDone(v)}>
+    <EditSheet title="Language" onClose={onClose} onDone={() => (v.join() === was.join() ? null : onDone(v))}>
       <View style={s.wrap} accessibilityLabel="Language">
         {[...LANGUAGES, NO_WORDS].map((l) => (
           <Chip key={l.slug} label={l.label} many on={v.includes(l.slug)} onPress={() => setV(toggleLanguage(v, l.slug))} />
@@ -205,12 +214,17 @@ export function WhenSheet({ startsAt, minutes, onClose, onDone }: { startsAt: st
   const [day, setDay] = useState<string | null>(was?.day ?? null);
   const [min, setMin] = useState<number | null>(was?.min ?? null);
   const [lasts, setLasts] = useState(minutes ?? 120);
+  const [opened] = useState({ at: startsAt && Date.parse(startsAt), minutes });
+  const save = () => {
+    const at = atIst(day!, min!);
+    return Date.parse(at) === opened.at && lasts === opened.minutes ? null : onDone(at, lasts);
+  };
   const ahead = day ? startTimes(day, now) : [];
   const times = was && day === was.day && !ahead.includes(was.min) ? [...ahead, was.min].sort((a, b) => a - b) : ahead;
   const ready = !!day && min !== null && times.includes(min);
   const lastsChips = LASTS.includes(lasts) ? LASTS : [lasts, ...LASTS];
   return (
-    <EditSheet title="When" onClose={onClose} onDone={() => onDone(atIst(day!, min!), lasts)} canDone={ready}>
+    <EditSheet title="When" onClose={onClose} onDone={save} canDone={ready}>
       <View style={s.calHead}>
         <Round label={monthLabel(shiftMonth(month, -1))} flip disabled={month <= first} onPress={() => setMonth(shiftMonth(month, -1))} />
         <Text style={[s.calTitle, figures]}>{monthLabel(month)}</Text>
@@ -281,34 +295,296 @@ function Round({ label, flip = false, disabled = false, onPress }: { label: stri
 
 // ---------- Where ----------
 
-/** Venue, Address, Area and City (the whole place or none), then Also online with its link. */
-export function WhereSheet({ form, onClose, onDone }: { form: Form; onClose: () => void; onDone: (p: Partial<Form>) => ReturnType<Done> }) {
-  const [w, setW] = useState({ venue: form.venue, address: form.address, area: form.area, city: form.city, online: form.online, onlineLink: form.onlineLink });
-  const [city, setCity] = useState(false);
-  const put = (p: Partial<typeof w>) => setW({ ...w, ...p });
+type Slots = { slots: PublicSlots; dated: boolean };
+// A venue's units and, in its next 14 days, what's free on the event's. A day past them (400) is read again without one,
+// for the units alone (`dated` false: no free line).
+async function readSlots(venueId: string, day: string): Promise<Result<Slots>> {
+  const path = `/public/venues/${venueId}/slots`;
+  const on = await api.call<PublicSlots>('GET', `${path}?day=${day}`);
+  const r = on.ok || on.status !== 400 ? on : await api.call<PublicSlots>('GET', path);
+  return r.ok ? { ok: true, data: { slots: r.data, dated: on.ok } } : r;
+}
+
+/** Venue, Address, Area and City (the whole place or none), then Also online with its link. When a draft's Venue is an
+ * Orbit venue (whereView), its place is the venue's and the sheet asks it to hold the event's hours, or says where the
+ * ask stands. `onAsk` sends an ask, `onWithdraw` takes back the one its card shows; each answers null or the refusal, and
+ * the event it leaves comes back as `event`. */
+export function WhereSheet({ event: e, lead, form, onClose, onDone, onAsk, onWithdraw }: { event: TeamEvent; lead: boolean; form: Form; onClose: () => void; onDone: (p: Partial<Form>) => ReturnType<Done>; onAsk: (ask: AskVenue) => Promise<string | null>; onWithdraw: (shown: VenueAsk) => Promise<string | null> }) {
+  const saved = whereRows(form);
+  const [w, setW] = useState(saved);
+  const [sub, setSub] = useState<'city' | 'when' | null>(null); // a sheet over this one
+  const [again, setAgain] = useState<string | null>(null); // the declined ask whose Ask again was tapped
+  const [sure, setSure] = useState(false); // Withdraw's confirm
+  const [units, setUnits] = useState<string[]>([]);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const flying = useRef(false);
+  const put = (p: Partial<typeof w>) => {
+    setSaid(null);
+    setW({ ...w, ...p });
+  };
+  // The event moved under the sheet (its ask's answer, or a re-read): the rows not changed here follow it, and Withdraw's
+  // confirm was about the ask as it stood. Set while rendering, as useLoad does.
+  const ask = e.venueAsk;
+  const [last, setLast] = useState({ rows: saved, id: ask?.id, status: ask?.status });
+  if (last.id !== ask?.id || last.status !== ask?.status || JSON.stringify(last.rows) !== JSON.stringify(saved)) {
+    setLast({ rows: saved, id: ask?.id, status: ask?.status });
+    setSure(false);
+    setW(followRows(w, last.rows, saved, !!ask && ask.id !== last.id && ask.venueName.trim().toLowerCase() === w.venue.trim().toLowerCase()));
+  }
+  const live = useRef(true); // false once closed
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+
+  const reading = useRef<Promise<Result<{ places: PlaceCard[] }>> | null>(null); // the latest read, for Done to wait on
+  const places = useLoad<{ places: PlaceCard[] }>(!lead && e.status === 'draft' ? 'places' : null, () => (reading.current = api.call('GET', '/public/places')));
+  const viewOf = (list: PlaceCard[]) => whereView(e, w.venue, list, Date.now(), { lead, again });
+  const view = viewOf(places.data?.places ?? []);
+  const venue = view.k === 'typed' ? null : view.venue;
+  // Another venue: its own picks and note.
+  const [venueId, setVenueId] = useState(venue?.id);
+  if (venue && venue.id !== venueId) {
+    setVenueId(venue.id);
+    setUnits([]);
+    setNote('');
+  }
+  const fixed = !!venue && e.status !== 'draft'; // published on a hold: the place can't change
+  const reads = venue && view.k !== 'declined' && e.startsAt;
+  const slots = useLoad<Slots>(reads ? `${venue.id}|${partsOf(e.startsAt!).day}` : null, () => readSlots(venue!.id, partsOf(e.startsAt!).day));
+  const all = slots.data ? unitsOf(slots.data.slots) : undefined;
+  const picked = units.filter((u) => all?.some((x) => x.id === u)); // one gone since doesn't count
+  const free = view.k === 'form' && slots.data ? freeLine(slots.data.dated ? slots.data.slots : null, picked, e.startsAt!, e.endsAt!, clockLabel) : null;
+
+  // The rows give way to the form, Waiting, Holding or a no: said, as the change is only seen.
+  const head = !venue ? '' : { form: `Ask ${venue.name} to hold it`, asked: `Waiting for ${venue.name}`, held: `${venue.name} is holding ${unitsLine(ask?.units ?? [], all)}`, declined: `${venue.name} can’t hold it` }[view.k as 'form'];
+  const shows = `${view.k}|${venue?.id}`;
+  const told = useRef(shows);
+  useEffect(() => {
+    if (told.current !== shows && head) AccessibilityInfo.announceForAccessibility(head);
+    told.current = shows;
+  }, [shows, head]);
+
+  // One write at a time: Done, Ask, Withdraw. Its refusal shows over Done.
+  const act = async (run: () => ReturnType<Done>) => {
+    if (flying.current) return '';
+    flying.current = true;
+    setBusy(true);
+    setSaid(null);
+    const why = await run();
+    flying.current = false;
+    setBusy(false);
+    setSaid(why || null);
+    return why === null ? null : '';
+  };
+  const saveOnline = () => onDone(whereBody(view, w));
+  // Also online first, as its answer would lay over the ask's.
+  const send = async () => {
+    const online = await saveOnline();
+    if (online !== null) return online;
+    if (!live.current) return ''; // closed meanwhile: no ask
+    const why = await onAsk({ venueHostId: venue!.id, unitIds: picked, ...(note.trim() && { note: note.trim() }) });
+    if (why) slots.reload(); // what's free may have changed
+    return why;
+  };
+  // A venue's name typed before the list came waits for it: an Orbit venue's shows its form, not saved as typed. With no
+  // list to be had, it saves.
+  const save = async () => {
+    if (view.k === 'typed' && w.venue !== form.venue && !places.data && reading.current) {
+      const r = await reading.current;
+      if (!live.current || (r.ok && viewOf(r.data.places).k !== 'typed')) return '';
+    }
+    return onDone(whereBody(view, w));
+  };
+  const withdraw = () => void act(() => onWithdraw(ask!)).then(() => setSure(false));
+  // Withdraw, then its confirm in place: on Waiting, and on a draft's hold.
+  const confirm = (question: string) => {
+    setSure(true);
+    AccessibilityInfo.announceForAccessibility(question);
+  };
+  const takeBack = (question: string) => (
+    <View style={s.sure}>
+      {sure && <Text style={s.sureText}>{question}</Text>}
+      {sure && <Pill label="Keep it" onPress={busy ? undefined : () => setSure(false)} />}
+      <Pill key={sure ? 'go' : 'start'} label={sure && busy ? 'Withdrawing…' : 'Withdraw'} onPress={busy ? undefined : sure ? withdraw : () => confirm(question)} />
+    </View>
+  );
+  const onlineMoved = w.online !== form.online || w.onlineLink.trim() !== form.onlineLink;
+
   return (
-    <EditSheet title="Where" onClose={onClose} onDone={() => onDone(w)}>
+    <EditSheet
+      title="Where"
+      onClose={onClose}
+      onDone={async () => (view.k === 'form' ? (await act(send), '') : act(save))}
+      done={view.k === 'form' ? `Ask ${view.venue.name}` : 'Done'}
+      doing={view.k === 'form' ? 'Asking…' : undefined}
+      canDone={!busy && (view.k !== 'form' || picked.length > 0)}
+      foot={
+        <>
+          {(view.k === 'form' || view.k === 'asked') && <Text style={[s.note, s.foot]}>{`Publish waits for ${view.venue.name}’s yes.`}</Text>}
+          {said && (
+            <View style={s.error}>
+              <FailedLine>{said}</FailedLine>
+            </View>
+          )}
+        </>
+      }
+    >
       <Group>
-        <InputRow label="Venue" value={w.venue} onChangeText={(venue) => put({ venue })} placeholder="Punchline Studio" maxLength={120} />
-        <InputRow label="Address" value={w.address} onChangeText={(address) => put({ address })} placeholder="12th Main, HAL 2nd Stage" maxLength={300} />
-        <InputRow label="Area" value={w.area} onChangeText={(area) => put({ area })} placeholder="Indiranagar" maxLength={80} />
-        <OpenRow label="City" value={w.city ?? ''} add onPress={() => setCity(true)} />
+        {fixed ? <OpenRow label="Venue" value={venue.name} /> : <InputRow label="Venue" value={w.venue} onChangeText={(v) => put({ venue: v })} placeholder="Punchline Studio" maxLength={120} editable={!busy} />}
+        {!venue && <InputRow label="Address" value={w.address} onChangeText={(address) => put({ address })} placeholder="12th Main, HAL 2nd Stage" maxLength={300} />}
+        {!venue && <InputRow label="Area" value={w.area} onChangeText={(area) => put({ area })} placeholder="Indiranagar" maxLength={80} />}
+        {!venue && <OpenRow label="City" value={w.city ?? ''} add onPress={() => setSub('city')} />}
+        {!!venue?.area && <OpenRow label="Area" value={venue.area} />}
       </Group>
+      {view.k === 'typed' && view.note && (
+        <Text style={s.note} accessibilityLiveRegion="polite">
+          {view.note}
+        </Text>
+      )}
+      {view.k === 'typed' && places.error && !places.data && (
+        <View style={s.gapRow}>
+          <Text style={[s.note, s.grow]}>Couldn’t check for Orbit venues.</Text>
+          <Pill label="Try again" onPress={places.reload} />
+        </View>
+      )}
+
+      {view.k === 'form' && (
+        <>
+          <Text style={s.askHead} accessibilityRole="header">
+            {head}
+          </Text>
+          <Text style={[s.note, s.under]}>Players can’t book what it holds for you.</Text>
+          {view.note && <Text style={s.note}>{view.note}</Text>}
+          {all ? (
+            <View style={[s.wrap, s.gap]} accessibilityLabel="What you need">
+              {all.map((u) => (
+                <Chip
+                  key={u.id}
+                  label={u.name}
+                  many
+                  on={picked.includes(u.id)}
+                  onPress={() => {
+                    setSaid(null);
+                    setUnits(picked.includes(u.id) ? picked.filter((x) => x !== u.id) : [...picked, u.id]);
+                  }}
+                />
+              ))}
+            </View>
+          ) : slots.error ? (
+            <View style={s.gapRow}>
+              <View style={s.grow}>
+                <FailedLine>{`Couldn’t load what ${view.venue.name} has.`}</FailedLine>
+              </View>
+              <Pill label="Try again" onPress={slots.reload} />
+            </View>
+          ) : (
+            <Loading label={`Loading what ${view.venue.name} has`} style={s.gap}>
+              <Skeleton width="100%" height={40} />
+            </Loading>
+          )}
+          <Group style={s.gap}>
+            <OpenRow label="When" value={hoursLine(e.startsAt!, e.endsAt!)} onPress={busy ? undefined : () => setSub('when')} />
+          </Group>
+          {free && (
+            <Text style={[s.note, s.inset, free.warn && s.warn]} accessibilityLiveRegion="polite">
+              <Figures>{free.text}</Figures>
+            </Text>
+          )}
+          <Group style={s.gap}>
+            <TextInput
+              accessibilityLabel={`Note to ${view.venue.name}, optional`}
+              value={note}
+              onChangeText={setNote}
+              placeholder={`Note to ${view.venue.name} · optional`}
+              placeholderTextColor={stoneAt(0.48)}
+              selectionColor={color.accent}
+              style={s.askNote}
+              multiline
+              maxLength={300}
+            />
+          </Group>
+        </>
+      )}
+
+      {ask && view.k === 'asked' && (
+        <Stand dot={s.dotAsked} head={head} line={`${capital(unitsLine(ask.units, all))} · ${hoursLine(ask.startsAt, ask.endsAt)} · asked ${atLabel(ask.askedAt, Date.now())}`}>
+          {takeBack('Withdraw the ask?')}
+        </Stand>
+      )}
+      {ask && view.k === 'held' && (
+        <Stand dot={s.dotHeld} head={head} line={`${hoursLine(ask.startsAt, ask.endsAt)}${ask.answeredAt ? ` · yes ${atLabel(ask.answeredAt, Date.now())}` : ''}`}>
+          <Text style={[s.note, s.flush]}>{fixed ? `${view.venue.name} is holding these hours for your guests, so the day, hours and place can’t change.` : 'Change the day or hours and you ask again.'}</Text>
+          {!fixed && takeBack(`Let ${view.venue.name}’s hold go?`)}
+        </Stand>
+      )}
+      {ask && view.k === 'declined' && (
+        <Stand dot={s.dotNo} head={head} line={`Said no${ask.answeredAt ? ` ${atLabel(ask.answeredAt, Date.now())}` : ''}. Ask for other hours, or pick another place.`}>
+          <View style={s.sure}>
+            <Pill label="Ask again" onPress={busy ? undefined : () => setAgain(ask.id)} />
+          </View>
+        </Stand>
+      )}
+
       <Group style={s.gap}>
-        <SwitchRow label="Also online" on={w.online} onChange={(online) => put({ online })} />
-        {w.online && <InputRow label="Link" value={w.onlineLink} onChangeText={(onlineLink) => put({ onlineLink })} placeholder="Add the stream link" keyboardType="url" autoCapitalize="none" autoCorrect={false} maxLength={500} />}
+        <SwitchRow label="Also online" on={w.online} disabled={busy} onChange={(online) => put({ online })} />
+        {w.online && <InputRow label="Link" value={w.onlineLink} onChangeText={(onlineLink) => put({ onlineLink })} placeholder="Add the stream link" keyboardType="url" autoCapitalize="none" autoCorrect={false} maxLength={500} editable={!busy} />}
       </Group>
-      {city && (
+      {view.k === 'form' && onlineMoved && (
+        // The form's one button asks, so a change to Also online alone saves here.
+        <View style={s.gapRow}>
+          <Pill label="Save" spoken="Save Also online" onPress={busy ? undefined : () => void act(saveOnline)} />
+        </View>
+      )}
+      {sub === 'city' && (
         <CitySheet
           chosen={w.city}
           onPick={(c) => {
             put({ city: c });
-            setCity(false);
+            setSub(null);
           }}
-          onClose={() => setCity(false)}
+          onClose={() => setSub(null)}
+        />
+      )}
+      {sub === 'when' && (
+        <WhenSheet
+          startsAt={form.startsAt}
+          minutes={form.minutes}
+          onClose={() => setSub(null)}
+          onDone={(startsAt, minutes) => {
+            setSaid(null);
+            return onDone({ startsAt, minutes });
+          }}
         />
       )}
     </EditSheet>
+  );
+}
+const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+// Where an ask stands: a dot, its words and its line, then what can be done.
+function Stand({ dot, head, line, children }: { dot: object; head: string; line: string; children: ReactNode }) {
+  return (
+    <Group style={s.gap}>
+      <View style={s.stand}>
+        <View style={s.standTop} accessible accessibilityLabel={`${head}. ${line}`}>
+          <View style={[s.dot, dot]} />
+          <View style={s.standText}>
+            <Text style={s.standHead}>
+              <Figures>{head}</Figures>
+            </Text>
+            <Text style={[s.note, s.flush]}>
+              <Figures>{line}</Figures>
+            </Text>
+          </View>
+        </View>
+        {children}
+      </View>
+    </Group>
   );
 }
 
@@ -540,6 +816,23 @@ const s = StyleSheet.create({
   summary: { marginTop: 28, textAlign: 'center', fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.text },
   note: { marginTop: 8, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   center: { marginTop: 20, textAlign: 'center' },
+  foot: { marginTop: 16, textAlign: 'center' },
+  under: { marginTop: 4 },
+  flush: { marginTop: 0 },
+  inset: { marginHorizontal: 16 },
+  warn: { color: functional.amber },
+  askHead: { marginTop: 28, fontFamily: font.title, fontSize: 18, lineHeight: 22, color: color.text },
+  askNote: { minHeight: 72, paddingTop: 14, paddingBottom: 14, fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.text, textAlignVertical: 'top' },
+  stand: { paddingVertical: 14, gap: 14 },
+  standTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  standText: { flex: 1, minWidth: 0, gap: 4 },
+  standHead: { fontFamily: font.title, fontSize: 16, lineHeight: 22, color: color.text },
+  dot: { marginTop: 6, width: 10, height: 10, borderRadius: 5 },
+  dotAsked: { borderWidth: 1.5, borderColor: color.accent },
+  dotHeld: { backgroundColor: color.accent },
+  dotNo: { backgroundColor: functional.amber },
+  sure: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sureText: { flex: 1, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.text },
   math: { marginTop: 28, flexDirection: 'row', gap: 16 },
   half: { flex: 1, minWidth: 0, gap: 4 },
   big: { ...figures, fontSize: 28, lineHeight: 30, letterSpacing: -0.5, color: color.text },

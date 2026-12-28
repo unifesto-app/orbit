@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { adminHosts, chosen, eventSeats, landing } from './hosts.ts';
+import { adminHosts, chosen, eventSeats, landing, toEditor } from './hosts.ts';
 
 const team = (hostId: string, name: string, admin: boolean, eventRoles: Record<string, 'lead' | 'crew'> = {}) => ({
   hostId,
@@ -85,4 +85,13 @@ test("the Crew app opens a Crew seat's door, never an Admin's or a lead's; no Cr
   assert.deepEqual(landing(leadThenCrew, 'launch', null), { pathname: '/event/[id]', params: { id: 'soon' } });
   assert.equal(landing({ teams: [] }, 'crew', null), null);
   assert.equal(landing({ teams: [team('h', 'H', false)] }, 'crew', null), null); // the seat ended: gone from /me
+});
+
+test('a draft opens its editor for its own host’s Admin only', () => {
+  const draft = { status: 'draft' as const, hostId: 'a' };
+  assert.equal(toEditor({ teams: [team('a', 'A', true)] }, draft), true);
+  assert.equal(toEditor({ teams: [team('a', 'A', false, { e1: 'lead' })] }, draft), false);
+  assert.equal(toEditor({ teams: [team('b', 'B', true)] }, draft), false); // an Admin elsewhere
+  assert.equal(toEditor({ teams: [] }, draft), false);
+  assert.equal(toEditor({ teams: [team('a', 'A', true)] }, { ...draft, status: 'published' }), false);
 });
