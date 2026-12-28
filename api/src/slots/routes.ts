@@ -622,7 +622,7 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       if (!r || !ticketed(r)) return unknown;
       const why = scanRefusal(toClaim(r), now());
       if (why) {
-        const when = why.error === "early" ? r.startsAt : why.error === "released" ? r.releasedAt : null;
+        const when = why.error === "early" ? r.startsAt : why.error === "released" ? r.releasedAt : why.error === "ended" ? r.endsAt : null;
         return say({ result: why.error, message: why.message, ...(when && { at: when.toISOString() }) });
       }
       if (r.admitted >= r.count) return say({ result: "already", claim: await oneClaim(r) });

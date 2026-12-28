@@ -688,7 +688,7 @@ test("a scan at the counter finds the booking by its QR or code and lets them in
     assert.equal((await post(desk, "abc", { text: one.qr })).status, 404);
 
     t.tick(HOUR); // past the end: ended wins over already
-    assert.deepEqual(await scan(one.qr), { result: "ended", message: "This booking has ended." });
+    assert.deepEqual(await scan(one.qr), { result: "ended", message: "This booking has ended.", at: iso(start + HOUR) });
 
     await t.db.update(hosts).set({ status: "suspended" }).where(eq(hosts.id, A));
     const shut = await post(desk, A, { text: one.qr });

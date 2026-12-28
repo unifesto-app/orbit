@@ -156,7 +156,7 @@ export const SlotScanResult = z.discriminatedUnion("result", [
   z.object({ result: z.literal("in"), claim: SlotClaim }), // one, or a pitch or court booked whole: now in
   z.object({ result: z.literal("ask"), claim: SlotClaim }), // several: ask how many are here, then admit
   z.object({ result: z.literal("already"), claim: SlotClaim }), // everyone on it is in
-  // `at`: when it starts (early) or was let go (released).
+  // `at`: when it starts (early), was let go (released) or ended (ended).
   z.object({ result: z.enum(SLOT_SCAN_REFUSALS), message: z.string(), at: z.string().optional() }),
 ]);
 export type SlotScanResult = z.infer<typeof SlotScanResult>;
