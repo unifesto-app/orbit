@@ -1,14 +1,15 @@
 // Home's graphs (hq-canvas/Home.dc.html): 30-day charts in a carousel with page dots, and the sections' sparklines; and
 // the section screens' bars, dials and heat grid (Community, Hosts, Money, Insights .dc.html). The maths is in
 // chartPath.ts and hq's sections/insights.ts.
-import type { DayCount } from '@orbit/contract';
+import { type DayCount, toBox } from '@orbit/contract';
 import { palette } from '@orbit/tokens';
 import { useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 
-import { barHeights, gaugeTicks, pairHeights, plot } from './chartPath';
-import { dayLabel } from './format';
+import { barHeights, clearOf, gaugeTicks, pairHeights, plot } from './chartPath';
+import { dayLabel, whole } from './format';
+import { Glass } from './glass';
 import { GraphCard, MEDIUM, layout } from './parts';
 import { color, figures, font, stoneAt } from './theme';
 
@@ -137,10 +138,37 @@ export function Sparkline({ days, down = false }: { days: DayCount[]; down?: boo
 
 const BAR_H = 120;
 
-/** A section's bars, a day each (the last 14), scaled to the highest; today's in Stone, the rest the accent. Read as one image.
- * With `pair` (Company.dc.html), each day is two bars, `days` in the accent and `pair` in faint Stone, scaled to one shared
- * highest, with a legend naming them under the axis. */
-export function Bars({ days, pair, label }: { days: DayCount[]; pair?: DayCount[]; label: string }) {
+/** Room over a chart's highest bar for its tag: 8 clear of the bar, then the tag. */
+export const TAG_ROOM = 32;
+
+/** The lit bar's figure on a small glass tag over bar `i`, as the Console's (owner, 29 Dec 2026: "Match the Console"). It
+ * goes last inside the bars' row, which leaves TAG_ROOM over them. Nothing is measured: spacers either side share the
+ * space left, and its width, for the bars it must clear, is guessed from its letters on a 300-wide chart. Touches pass
+ * through it, and screen readers skip it: the chart's own label says the figure. */
+export function BarTag({ heights, i, text }: { heights: readonly number[]; i: number; text: string }) {
+  const bottom = clearOf(heights, i, Math.max(0.25, (text.length * 8 + 18) / 300));
+  return (
+    <View style={[s.tagRow, { bottom }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      <View style={{ flexGrow: i + 0.5, flexBasis: 0 }} />
+      <Glass style={s.tag}>
+        <Text style={s.tagText} numberOfLines={1}>
+          {text}
+        </Text>
+      </Glass>
+      <View style={{ flexGrow: heights.length - i - 0.5, flexBasis: 0 }} />
+    </View>
+  );
+}
+
+/** A section's bars, a day each (the last 14), scaled to the highest: grey, with today's in the accent and its figure
+ * (`show`) on a tag over it. When the last day isn't today in India (an ended event, old numbers), none is lit and the
+ * axis ends on that day's date. Read as one image: `label`, then the lit figure as today's, so a caller's label leaves it
+ * out. Few bars stay bars, 40 wide at most, in the middle of their slots. With `pair` (Company.dc.html), each day is two bars, `days` in the
+ * accent and `pair` in faint Stone, scaled to one shared highest, with no tag and a legend naming them under the axis. */
+export function Bars({ days, pair, label, show = whole }: { days: DayCount[]; pair?: DayCount[]; label: string; show?: (n: number) => string }) {
+  const last = days[days.length - 1];
+  const today = last?.day === toBox(new Date().toISOString()).slice(0, 10); // the days are India's
+  const lit = today && !pair;
   const counts = days.map((d) => d.count);
   const [hs, ps] = pair
     ? pairHeights(
@@ -152,7 +180,7 @@ export function Bars({ days, pair, label }: { days: DayCount[]; pair?: DayCount[
   const mid = days[Math.floor(days.length / 2)]; // 14 days: the 8th, as the mockups label it
   return (
     <>
-      <View style={s.bars} accessible accessibilityRole="image" accessibilityLabel={label}>
+      <View style={[s.bars, lit && s.tagged]} accessible accessibilityRole="image" accessibilityLabel={lit ? `${label}, ${show(last!.count)} today` : label}>
         {hs.map((h, i) =>
           ps ? (
             <View key={days[i]!.day} style={s.pairDay}>
@@ -160,15 +188,17 @@ export function Bars({ days, pair, label }: { days: DayCount[]; pair?: DayCount[
               <View style={[s.bar, s.shut, { height: ps[i] ?? 2 }]} />
             </View>
           ) : (
-            <View key={days[i]!.day} style={[s.bar, { height: h }, i === hs.length - 1 && s.today]} />
+            <View key={days[i]!.day} style={[s.bar, s.grey, { height: h }, lit && i === hs.length - 1 && s.lit]} />
           ),
         )}
+        {lit && <BarTag heights={hs} i={hs.length - 1} text={show(last!.count)} />}
       </View>
       {days.length > 0 && (
         <View style={s.axis}>
           <Text style={[s.small, s.figures]}>{dayLabel(days[0]!.day)}</Text>
           {days.length > 2 && mid && <Text style={[s.small, s.figures]}>{dayLabel(mid.day)}</Text>}
-          <Text style={s.small}>Today</Text>
+          {/* A first day alone is its date, once. */}
+          {days.length > 1 && <Text style={[s.small, !today && s.figures]}>{today ? 'Today' : dayLabel(last!.day)}</Text>}
         </View>
       )}
       {ps && (
@@ -248,9 +278,14 @@ const s = StyleSheet.create({
   dots: { marginTop: 8, flexDirection: 'row', justifyContent: 'center', gap: 6 },
   pageDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: stoneAt(0.24) },
   pageDotOn: { width: 18, backgroundColor: color.text },
-  bars: { height: BAR_H, flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
-  bar: { flex: 1, borderRadius: 3, backgroundColor: color.accent },
-  today: { backgroundColor: color.text },
+  bars: { height: BAR_H, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around', gap: 6 },
+  tagged: { height: BAR_H + TAG_ROOM },
+  bar: { flex: 1, maxWidth: 40, borderRadius: 3, backgroundColor: color.accent },
+  grey: { backgroundColor: stoneAt(0.24) },
+  lit: { backgroundColor: color.accent },
+  tagRow: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', pointerEvents: 'none' },
+  tag: { height: 24, paddingHorizontal: 9, borderRadius: 12, justifyContent: 'center' },
+  tagText: { ...figures, fontSize: 12, lineHeight: 16, color: color.text },
   heat: { gap: 4 },
   heatRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   heatLabel: { width: 44 },

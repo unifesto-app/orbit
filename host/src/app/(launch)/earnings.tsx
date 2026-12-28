@@ -12,6 +12,7 @@
 // After a cancel (API2, B50; MoneyOwes, MoneyNetted): Ready less what its charge holds back, "You owe Orbit" in amber
 // for what ready money doesn't cover, and the charge in How it adds up. Hidden while the API sends none of it.
 import type { HostAgreement, HostPage, HostStats } from '@orbit/contract';
+import { BarTag, TAG_ROOM } from '@orbit/mobile/charts';
 import { dayLabel as axisDay } from '@orbit/mobile/format';
 import { useLoad } from '@orbit/mobile/load';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
@@ -227,7 +228,7 @@ function MoneyTab({ host }: { host: Host }) {
                   <View style={s.cardHead}>
                     <Text style={s.cardTitle}>Earned a week</Text>
                     <Text style={s.aside}>
-                      <Figures>{`${signed(weeks[picked]!.earningsPaise)} ${picked === weeks.length - 1 ? 'this week' : `week of ${axisDay(weeks[picked]!.from)}`}`}</Figures>
+                      <Figures>{picked === weeks.length - 1 ? 'This week' : `Week of ${axisDay(weeks[picked]!.from)}`}</Figures>
                     </Text>
                   </View>
                   <WeekBars weeks={weeks} picked={picked} onPick={setWeek} />
@@ -316,9 +317,10 @@ function AgreementSays({ hostId, open }: { hostId: string; open: (href: Href) =>
   );
 }
 
-/** Earned a week: 12 bars scaled to the highest, the one tapped in Stone (this week's, till one is), the rest Lilac. */
+/** Earned a week: 12 grey bars scaled to the highest, the one tapped (this week's, till one is) in Lilac with its amount on a tag. */
 function WeekBars({ weeks, picked, onPick }: { weeks: HostStats['weeks']; picked: number; onPick: (i: number) => void }) {
   const hi = Math.max(1, ...weeks.map((w) => w.earningsPaise));
+  const heights = weeks.map((w) => Math.max(4, Math.round((Math.max(0, w.earningsPaise) / hi) * BAR_H)));
   const mid = weeks[Math.floor((weeks.length - 1) / 2)];
   return (
     <>
@@ -332,9 +334,10 @@ function WeekBars({ weeks, picked, onPick }: { weeks: HostStats['weeks']; picked
             accessibilityLabel={`Week of ${axisDay(w.from)}: ${signed(w.earningsPaise)}`}
             accessibilityState={{ selected: i === picked }}
           >
-            <View style={[s.weekBar, { height: Math.max(4, Math.round((Math.max(0, w.earningsPaise) / hi) * (BAR_H - 8))) }, i === picked && s.weekOn]} />
+            <View style={[s.weekBar, { height: heights[i] }, i === picked && s.weekOn]} />
           </Pressable>
         ))}
+        <BarTag heights={heights} i={picked} text={signed(weeks[picked]!.earningsPaise)} />
       </View>
       <View style={s.axis}>
         <Text style={s.axisText}>
@@ -418,10 +421,10 @@ const s = StyleSheet.create({
   waiting: { backgroundColor: stoneAt(0.1) },
   partLabel: { fontFamily: font.medium, fontSize: 15, lineHeight: 22, color: color.text },
   partValue: { ...figures, fontSize: 15, lineHeight: 22, color: color.text },
-  weeks: { height: BAR_H, flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  weekTap: { flex: 1, minWidth: 0, height: BAR_H, justifyContent: 'flex-end' },
-  weekBar: { width: '100%', borderRadius: 3, backgroundColor: color.accent },
-  weekOn: { backgroundColor: color.text },
+  weeks: { height: BAR_H + TAG_ROOM, flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  weekTap: { flex: 1, minWidth: 0, height: '100%', justifyContent: 'flex-end' },
+  weekBar: { width: '100%', borderRadius: 3, backgroundColor: stoneAt(0.24) },
+  weekOn: { backgroundColor: color.accent },
   axis: { marginTop: 8, flexDirection: 'row', justifyContent: 'space-between' },
   axisText: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.secondary },
   lines: { marginHorizontal: layout.side, gap: 20 },

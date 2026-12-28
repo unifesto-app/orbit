@@ -151,8 +151,8 @@ export function analyticsPage(a: AnalyticsStats) {
     const active = a.days.map((d) => ({ day: d.day, count: d.active }));
     const fresh = a.days.slice(-14).map((d) => ({ day: d.day, count: d.new }));
     graphs.push(
-      { title: 'Active a day', value: whole(act.day), days: active, change: weekChange(active.map((d) => d.count)), label: `People active a day for the last ${active.length} days, ${whole(act.day)} today` },
-      { title: 'New a day', value: whole(last.new), days: fresh, change: null, label: `New people a day for the last ${fresh.length} days, ${whole(last.new)} today` },
+      { title: 'Active a day', value: whole(act.day), days: active, change: weekChange(active.map((d) => d.count)), label: `People active a day for the last ${active.length} days` },
+      { title: 'New a day', value: whole(last.new), days: fresh, change: null, label: `New people a day for the last ${fresh.length} days` },
     );
   }
   const signIns = a.signIns.reduce((n, r) => n + r.count, 0);
@@ -206,7 +206,7 @@ export function websitePage(t: SiteStats) {
     { value: minSec(t.seconds), key: 'Time on a page', words: 'median' },
   ];
   const graphs: Graph[] = today
-    ? [{ title: 'Visitors a day', value: whole(t.today.visitors), days: visitors, change: weekChange(t.days.map((d) => d.visitors)), label: `Visitors a day for the last ${visitors.length} days, ${whole(t.today.visitors)} today` }]
+    ? [{ title: 'Visitors a day', value: whole(t.today.visitors), days: visitors, change: weekChange(t.days.map((d) => d.visitors)), label: `Visitors a day for the last ${visitors.length} days` }]
     : [];
   const blocks = blocksOf([
     { heading: 'Came from', meters: meters(t.sources.map((s) => ({ name: s.name, count: s.visitors })), t.visitors, true) },

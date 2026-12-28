@@ -19,7 +19,7 @@ export function content(d: DashboardStats): SectionModel {
         title: 'Sent a day',
         right: { text: `${whole(sends.today)} today` },
         days: last14(sends.days),
-        label: `Notifications sent a day for the last 14 days, ${whole(sends.today)} today`,
+        label: 'Notifications sent a day for the last 14 days',
       },
     }),
     blocks: [],

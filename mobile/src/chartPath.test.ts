@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { barHeights, gaugeTicks, pairHeights, plot } from './chartPath.ts';
+import { barHeights, clearOf, gaugeTicks, pairHeights, plot } from './chartPath.ts';
 
 const W = 100;
 const H = 50;
@@ -73,6 +73,17 @@ test('bars scale to the highest day; zeros are 2-tall stubs', () => {
   assert.deepEqual(barHeights([1, 1000], 120), [2, 120]); // too small to see is a stub, not nothing
   assert.deepEqual(barHeights([NaN, -3, 4], 120), [2, 2, 120]);
   assert.deepEqual(barHeights([], 120), []);
+});
+
+test('the tag clears the highest bar it could cover, and no other', () => {
+  assert.equal(clearOf([120, 10, 10, 10, 10, 10, 10, 20], 7), 28); // last bar: only those near the end
+  assert.equal(clearOf([10, 10, 10, 10, 10, 10, 90, 20], 7), 98); // its neighbour is taller
+  assert.equal(clearOf([20, 90, 10, 10, 10, 10, 10, 120], 0), 98); // first bar: reaches right
+  assert.equal(clearOf([120, 10, 10, 30, 10, 10, 10, 120], 3), 38); // the middle
+  assert.equal(clearOf([10, 10, 10, 10, 90, 10, 10, 20], 7), 28);
+  assert.equal(clearOf([10, 10, 10, 10, 90, 10, 10, 20], 7, 0.4), 98); // a wider tag covers more
+  assert.equal(clearOf([120], 0), 128);
+  assert.equal(clearOf([2, 120], 1), 128);
 });
 
 test('gauge lights round(share × 19) ticks, left to right', () => {
