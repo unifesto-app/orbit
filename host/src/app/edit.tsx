@@ -1,4 +1,4 @@
-// An event's editor in Event Partner (EVENT6a, plan NB31; board Edit, approved 23 Dec): a draft's Continue or a card's
+// An event's editor in Event Partner (EVENT6, plan NB31; board Edit, approved 23 Dec): a draft's Continue or a card's
 // Edit event (`?id=`). The 4:3 picture and 3:4 poster tiles, then rows in Event, Details, Tickets and With; each row
 // opens its sheet (src/launch/editSheets.tsx), which saves on Done, so there's no Save. A missing must-have reads "Add",
 // and one line over Publish names what's left (the contract's PUBLISH_MISSING, src/launch/editor.ts). Once published and
@@ -6,9 +6,10 @@
 // No `id` (New event from Events): the New event sheet (app/new.tsx) makes the draft.
 // An Event lead (EVENT13) edits their event without Publish or Cancel event, an Admin's; a change only an Admin may make
 // (an on-sale event's day or hours, or one that would end a Venue's ask) comes back 403 `adminOnly`, said in its sheet.
+// Where also asks an Orbit venue to hold a draft's hours, or takes the ask back (EVENT6b; board WhereVenue).
 // The pictures are picked from the library, cropped to shape, and sent to PUT /events/:id/poster and /wide, which refuse
 // a wrong shape in words; the event is read again after, so the line over Publish drops the poster.
-import { categories, FEST_TYPES, languagesLine, PHOTO_MAX_BYTES, type TeamAct, type TeamEvent, type TicketType } from '@orbit/contract';
+import { type AskVenue, categories, FEST_TYPES, languagesLine, PHOTO_MAX_BYTES, type TeamAct, type TeamEvent, type TicketType } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, PagePill, Section, styles as ui, Wide } from '@orbit/mobile/parts';
 import { Failed, Loading, Skeleton } from '@orbit/mobile/states';
@@ -126,6 +127,15 @@ function Editor({ id }: { id: string }) {
     setAnswer(r.data);
     setSay(null);
     return null;
+  };
+  // Asks an Orbit venue, or withdraws the ask (null). Null when done, else why not, with the event read again: the venue
+  // may have answered meanwhile.
+  const askVenue = async (ask: AskVenue | null) => {
+    const r = await (ask ? api.authed<TeamEvent>('PUT', `/events/${id}/venue-ask`, ask) : api.authed<TeamEvent>('DELETE', `/events/${id}/venue-ask`));
+    const fresh = r.ok ? r : await api.authed<TeamEvent>('GET', `/events/${id}`);
+    if (fresh.ok) setAnswer(fresh.data);
+    setSay(null);
+    return r.ok ? null : r.error.message;
   };
   const publish = async () => {
     setBusy(true);
@@ -276,7 +286,7 @@ function Editor({ id }: { id: string }) {
         <ChoiceSheet title="Kind of fest" options={[{ key: null as string | null, label: 'None' }, ...FEST_TYPES.map((t) => ({ key: t as string | null, label: t }))]} value={was.festType} onClose={close} onDone={(festType) => commit({ festType: festType as Form['festType'] })} />
       )}
       {open?.k === 'when' && <WhenSheet startsAt={was.startsAt} minutes={was.minutes} onClose={close} onDone={(startsAt, minutes) => commit({ startsAt, minutes })} />}
-      {open?.k === 'where' && <WhereSheet form={was} onClose={close} onDone={commit} />}
+      {open?.k === 'where' && <WhereSheet event={e} lead={lead} form={was} onClose={close} onDone={commit} onAsk={askVenue} />}
       {open?.k === 'ticket' && (
         <TicketSheet
           ticket={open.t}

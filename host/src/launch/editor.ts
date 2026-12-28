@@ -3,9 +3,9 @@
 // overwritten), prices typed in whole rupees, and publish's 409 `missing` list in plain words. Pure, so it's tested
 // under node; the screens are app/edit.tsx, launch/editSheets.tsx and app/new.tsx. The rules are the contract's own
 // schemas, never copied here.
-import { categories, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type FeePlan, feeTerms, FEST_TYPES, formatLines, formatPrice, mediaRatio, parseLines, PUBLISH_MISSING, type PublishMissing, type TeamEvent } from '@orbit/contract';
+import { askView, categories, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type FeePlan, feeTerms, FEST_TYPES, formatLines, formatPrice, mediaRatio, parseLines, type PlaceCard, PUBLISH_MISSING, type PublishMissing, type TeamEvent, venueMatch } from '@orbit/contract';
 
-import { dayLabel, istDate } from './money.ts';
+import { dayLabel, istDate, momentLabel } from './money.ts';
 import { atIst, partsOf, timeLabel } from './request.ts';
 
 export type FestType = (typeof FEST_TYPES)[number];
@@ -226,6 +226,50 @@ export function whenSummary(day: string, min: number, lasts: number) {
   const end = min + lasts;
   return `${dayLabel(day)} · ${timeLabel(min)} to ${timeLabel(end % 1440)}${end >= 1440 ? ' next day' : ''}`;
 }
+
+// ---------- Where: asking an Orbit venue (EVENT6b, board WhereVenue) ----------
+
+const NO_TIME = 'Pick the day and hours first: they’re what the venue holds.'; // the API's 409 noTime
+const ASK_REPEAT = 'This draft repeats, and a venue holds one date’s hours. Remove the repeat to ask a venue.'; // and venueRepeat
+// What the Where sheet shows: the rows as typed (`note`: why an Orbit venue can't be asked yet), or, at the Orbit venue
+// the typed name is, the form that asks it or where the event's latest ask stands.
+export type WhereView = { k: 'typed'; note: string | null } | { k: 'form' | 'asked' | 'held' | 'declined'; venue: { id: string; name: string; area: string } };
+/** `places`: GET /public/places. `again`: the declined ask whose Ask again was tapped. The ask's own venue is matched by
+ * its name too, so one no longer listed still shows its state. Only a draft asks; a published event only shows a hold,
+ * whatever is typed. An Event lead never asks: always the typed rows. */
+export function whereView(
+  e: Pick<TeamEvent, 'status' | 'startsAt' | 'endsAt' | 'place' | 'venueAsk' | 'series'>, typed: string, places: readonly PlaceCard[], lead: boolean, again: string | null = null,
+): WhereView {
+  const draft = e.status === 'draft';
+  const plain: WhereView = { k: 'typed', note: null };
+  if (lead || (!draft && askView(e) !== 'held')) return plain;
+  const listed = draft ? venueMatch(places, typed) : null;
+  const ask = e.venueAsk && (!draft || e.venueAsk.venueName.trim().toLowerCase() === typed.trim().toLowerCase()) ? e.venueAsk : null;
+  const id = ask?.venueHostId ?? listed?.id;
+  if (!id) return plain;
+  const name = ask?.venueName ?? listed!.name;
+  const at = listed ?? (!draft || e.place?.venue === name ? e.place : null);
+  const venue = { id, name, area: at ? [at.area, at.city].filter(Boolean).join(', ') : '' };
+  const state = ask ? askView(e) : 'form';
+  if (state !== 'form' && !(state === 'declined' && ask!.id === again)) return { k: state, venue };
+  if (e.series) return { k: 'typed', note: ASK_REPEAT };
+  if (!e.startsAt || !e.endsAt) return { k: 'typed', note: NO_TIME };
+  return { k: 'form', venue };
+}
+/** What the Where sheet saves: all of it as typed, or only Also online at an Orbit venue, whose place is the ask's (sent
+ * again typed by hand, it could end the ask). */
+export const whereBody = (v: WhereView, w: Pick<Form, 'venue' | 'address' | 'area' | 'city' | 'online' | 'onlineLink'>): Partial<Form> =>
+  v.k === 'typed' ? w : { online: w.online, onlineLink: w.onlineLink };
+
+// "Sun 20 Dec, 6 to 8 AM", as a venue holds them; "Sat 19 Dec, 10 PM to Sun 20 Dec, 1 AM" past midnight.
+export function hoursLine(startsAt: string, endsAt: string) {
+  const [s, t] = [momentLabel(Date.parse(startsAt)), momentLabel(Date.parse(endsAt))];
+  const [[day, from], [endDay, to]] = [s.split(', '), t.split(', ')] as [[string, string], [string, string]];
+  return day === endDay ? `${day}, ${from.slice(-2) === to.slice(-2) ? from.slice(0, -3) : from} to ${to}` : `${s} to ${t}`;
+}
+// A time alone, "7 AM", and when something happened, "today, 4:20 PM" or "Sun 13 Dec, 4:20 PM".
+export const clockLabel = (at: string) => momentLabel(Date.parse(at)).split(', ')[1]!;
+export const atLabel = (at: string, now: number) => (istDate(Date.parse(at)) === istDate(now) ? `today, ${clockLabel(at)}` : momentLabel(Date.parse(at)));
 
 // ---------- New ticket: Buyers pay and You keep ----------
 
