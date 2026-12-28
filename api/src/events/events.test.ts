@@ -226,7 +226,7 @@ test("GET /events/:id: an Admin reads it", async () => {
   const e = await draft(a, h.id);
   const r = await as(a)("GET", `/events/${e.id}`);
   assert.equal(r.status, 200);
-  assert.deepEqual(TeamEvent.parse(r.body), e);
+  assert.deepEqual(TeamEvent.parse(r.body), { ...e, refundCutoffLocked: false }); // on one event's read, not a new draft's
   assert.equal((await as(out)("GET", `/events/${e.id}`)).status, 404);
   assert.equal((await as(a)("GET", "/events/nope")).status, 404);
 });
@@ -464,12 +464,13 @@ test("a team event carries exactly its documented keys", async () => {
   const h = await start(a);
   const keys = [
     "id", "hostId", "slug", "status", "visibility", "title", "category", "startsAt", "endsAt", "movedFrom", "timezone", "place", "online", "onlineLink",
-    "about", "agenda", "faq", "terms", "vibes", "details", "inRoom", "minAge", "languages", "poster", "wide", "wideEdge", "tone", "publishedAt", "cancelledAt", "cancelReason", "saved", "venueAsk", "series", "createdAt", "updatedAt",
+    "about", "agenda", "faq", "terms", "vibes", "details", "inRoom", "minAge", "languages", "refundCutoffHours", "poster", "wide", "wideEdge", "tone", "publishedAt", "cancelledAt", "cancelReason", "saved", "venueAsk", "series", "createdAt", "updatedAt",
   ].sort();
+  const one = [...keys, "refundCutoffLocked"].sort(); // one event's own read and edit
   const made = await as(a)("POST", `/hosts/${h.id}/events`, { title: "Keys" });
   assert.deepEqual(Object.keys(made.body).sort(), keys);
-  assert.deepEqual(Object.keys((await as(a)("GET", `/events/${made.body.id}`)).body).sort(), keys);
-  assert.deepEqual(Object.keys((await as(a)("PATCH", `/events/${made.body.id}`, { title: "Keys 2" })).body).sort(), keys);
+  assert.deepEqual(Object.keys((await as(a)("GET", `/events/${made.body.id}`)).body).sort(), one);
+  assert.deepEqual(Object.keys((await as(a)("PATCH", `/events/${made.body.id}`, { title: "Keys 2" })).body).sort(), one);
   const rowKeys = ["id", "slug", "status", "visibility", "title", "category", "startsAt", "endsAt", "timezone", "area", "city", "online", "sold", "checkedIn", "capacity", "refundsOpen", "soldDays",
     "picture", "venue", "publishedAt", "updatedAt", "pricePaise", "salesStartAt", "salesEndAt", "missing", "series"].sort();
   assert.deepEqual(Object.keys((await as(a)("GET", `/hosts/${h.id}/events`)).body.drafts[0]).sort(), rowKeys);
@@ -534,7 +535,7 @@ test("a copy is a new draft with the page, its own pictures, the tickets and the
   const page = {
     category: "comedy", about: "Laughs", faq: [{ q: "Parking?", a: "Yes" }], terms: ["No refunds"], vibes: ["Chill"],
     agenda: [{ at: "2026-12-20T13:00:00.000Z", item: "Doors" }], online: true, onlineLink: "https://meet.example.com/x",
-    details: {}, minAge: 18 as const, timezone: "Asia/Kolkata", ...place, placeId: "place-1",
+    details: {}, minAge: 18 as const, refundCutoffHours: 48 as const, timezone: "Asia/Kolkata", ...place, placeId: "place-1",
   };
   await seed(src.id, {
     ...page, status: "published", publishedAt: ago(DAY), startsAt: ahead(DAY), endsAt: ahead(DAY + HOUR),

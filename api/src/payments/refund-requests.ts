@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { ApproveRefund, AskRefund, askStatus, type BookingStatus, type ChangeRefunded, MoneyReason, type RefundAsk, type TicketRefundAsk } from "@orbit/contract";
+import { ApproveRefund, AskRefund, askStatus, type BookingStatus, type ChangeRefunded, hostUntil, MoneyReason, type RefundAsk, type TicketRefundAsk } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, hosts, payments, refundRequests, teamRoles, ticketTypes, users } from "../db/schema.ts";
@@ -14,24 +14,17 @@ import { cancelCharge, refundsOf, saleMoney } from "./galaxy.ts";
 import { askedBack, autoRefund, sendRefund } from "./routes.ts";
 
 // Refund asks (B9; Money flow, Refunds; P14.1, H13.2, H13.3). A ticket's buyer asks for its price back, with a reason,
-// before the event starts and before anyone on it is in. The host's Admins answer until 24 hours before the start or 3
-// days after the ask, whichever comes first, and while the host is live or paused; then Orbit's staff, in Galaxy's
-// Refunds. Whose call it is is worked out on every read and under the answer's locks, so no job moves it. Approved,
+// before the event starts and before anyone on it is in. The host's Admins answer until the event's cut-off (6 hours to a
+// week before the start, EVENT21) or 3 days after the ask, whichever comes first (the contract's hostUntil), and while
+// the host is live or paused; then Orbit's staff, in Galaxy's Refunds. Whose call it is is worked out on every read and under the answer's locks, so no job moves it. Approved,
 // the booking is cancelled (its seats free) and the price comes back through the refund engine as a "request" refund,
 // so the host earns nothing on the sale (saleMoney); the buyer fee stays Orbit's. The buyer hears either way, and the
 // host's Admins hear of each ask.
 
-const HOUR = 3600_000;
-const DAY = 24 * HOUR;
-const HOST_FOR = 3 * DAY; // the host's Admins answer within this of the ask…
-const BEFORE_START = DAY; // …and never in the last day before the start
-
-// When the host's Admins stop answering an ask.
-export const hostUntil = (createdAt: Date, startsAt: Date) => new Date(Math.min(createdAt.getTime() + HOST_FOR, startsAt.getTime() - BEFORE_START));
 // Whose call an open ask is at `now`: the host's Admins until hostUntil while the host can act (live or paused), else
-// Orbit's, so a suspended host's asks go to Orbit at once.
-export const decides = (a: { createdAt: Date; startsAt: Date; hostStatus: string }, now: number): "host" | "orbit" =>
-  now < hostUntil(a.createdAt, a.startsAt).getTime() && (a.hostStatus === "live" || a.hostStatus === "paused") ? "host" : "orbit";
+// Orbit's, so a suspended host's asks go to Orbit at once. `hours`: the event's refundCutoffHours.
+export const decides = (a: { createdAt: Date; startsAt: Date; hours: number; hostStatus: string }, now: number): "host" | "orbit" =>
+  now < hostUntil(a.createdAt, a.startsAt, a.hours).getTime() && (a.hostStatus === "live" || a.hostStatus === "paused") ? "host" : "orbit";
 
 // Asks nobody has answered whose ticket still stands (askStatus "open"), for counts: joined to their bookings.
 export const OPEN_ASK = and(eq(refundRequests.status, "open"), eq(bookings.status, "confirmed"));
@@ -57,7 +50,7 @@ export const ticketAsk = (r: Ask, booking: BookingStatus): TicketRefundAsk => ({
 async function asksWhere(db: Db, where: SQL | undefined, now: number, order = desc(refundRequests.createdAt)): Promise<RefundAsk[]> {
   const rows = await db
     .select({
-      r: refundRequests, p: payments, booking: { status: bookings.status }, eventTitle: events.title, startsAt: events.startsAt,
+      r: refundRequests, p: payments, booking: { status: bookings.status }, eventTitle: events.title, startsAt: events.startsAt, hours: events.refundCutoffHours,
       hostId: hosts.id, hostName: hosts.name, hostStatus: hosts.status, buyerName: users.name, ticketTypeName: ticketTypes.name,
     })
     .from(refundRequests)
@@ -71,7 +64,7 @@ async function asksWhere(db: Db, where: SQL | undefined, now: number, order = de
     .orderBy(order)
     .limit(500);
   const back = await refundsOf(db, rows.map((x) => x.p.id));
-  return rows.map(({ r, p, booking, startsAt, hostStatus, ...x }) => {
+  return rows.map(({ r, p, booking, startsAt, hours, hostStatus, ...x }) => {
     const status = askStatus(r.status, booking.status);
     const starts = startsAt!; // asked only of a published event, which has its start
     return {
@@ -80,8 +73,8 @@ async function asksWhere(db: Db, where: SQL | undefined, now: number, order = de
       amountPaise: status === "open" ? Math.max(0, backOf(p, back.get(p.id)?.n ?? 0)) : r.amountPaise,
       earningsPaise: saleMoney(p, back.get(p.id)).earnings, buyerFeePaise: p.buyerFeePaise,
       refundedBeforePaise: Math.max(0, (back.get(p.id)?.n ?? 0) - (status === "approved" ? r.amountPaise : 0)), reason: r.reason, status,
-      decides: status === "open" ? decides({ createdAt: r.createdAt, startsAt: starts, hostStatus }, now) : null,
-      hostUntil: hostUntil(r.createdAt, starts).toISOString(), answer: r.answer, decidedAs: r.decidedAs, decidedAt: r.decidedAt?.toISOString() ?? null,
+      decides: status === "open" ? decides({ createdAt: r.createdAt, startsAt: starts, hours, hostStatus }, now) : null,
+      hostUntil: hostUntil(r.createdAt, starts, hours).toISOString(), answer: r.answer, decidedAs: r.decidedAs, decidedAt: r.decidedAt?.toISOString() ?? null,
       createdAt: r.createdAt.toISOString(),
     };
   });
@@ -119,15 +112,15 @@ async function answer(
   if (r!.status !== "open") return { no: [409, "answered", "This ask has already been answered."] };
   if (bk!.status !== "confirmed") return { no: [409, "closed", "This ticket was cancelled or refunded another way, so there's nothing to answer."] };
   const [e] = await tx
-    .select({ title: events.title, status: events.status, startsAt: events.startsAt, endsAt: events.endsAt, hostStatus: hosts.status })
+    .select({ title: events.title, status: events.status, startsAt: events.startsAt, endsAt: events.endsAt, hours: events.refundCutoffHours, hostStatus: hosts.status })
     .from(events)
     .innerJoin(hosts, eq(hosts.id, events.hostId))
     .where(eq(events.id, r!.eventId));
-  const theirs = decides({ createdAt: r!.createdAt, startsAt: e!.startsAt!, hostStatus: e!.hostStatus }, now);
+  const theirs = decides({ createdAt: r!.createdAt, startsAt: e!.startsAt!, hours: e!.hours, hostStatus: e!.hostStatus }, now);
   if (theirs !== who.as)
     return who.as === "host"
       ? { no: [409, "withOrbit", "This ask is Orbit's to answer now."] }
-      : { no: [409, "withHost", `The host answers this ask until ${india(hostUntil(r!.createdAt, e!.startsAt!))}.`] };
+      : { no: [409, "withHost", `The host answers this ask until ${india(hostUntil(r!.createdAt, e!.startsAt!, e!.hours))}.`] };
   let refundId: string | null = null;
   let amount = r!.amountPaise;
   if (verdict === "approved") {
@@ -185,7 +178,7 @@ export function refundRequestsRoutes({ db, secret, notify, razorpay: rz, now = D
       if (!seen) return nothing(c);
       const e = (
         await tx
-          .select({ title: events.title, status: events.status, startsAt: events.startsAt, hostId: events.hostId, hostStatus: hosts.status })
+          .select({ title: events.title, status: events.status, startsAt: events.startsAt, hours: events.refundCutoffHours, hostId: events.hostId, hostStatus: hosts.status })
           .from(events)
           .innerJoin(hosts, eq(hosts.id, events.hostId))
           .where(eq(events.id, seen.eventId))
@@ -206,16 +199,16 @@ export function refundRequestsRoutes({ db, secret, notify, razorpay: rz, now = D
         .insert(refundRequests)
         .values({ bookingId: bk.id, paymentId: p.id, eventId: bk.eventId, reason: b.reason, amountPaise: amount, createdAt: at(), updatedAt: at() })
         .returning();
-      return { ask: ask!, bk, fresh: { title: e.title, hostId: e.hostId, hostStatus: e.hostStatus, startsAt: e.startsAt } };
+      return { ask: ask!, bk, fresh: { title: e.title, hostId: e.hostId, hostStatus: e.hostStatus, startsAt: e.startsAt, hours: e.hours } };
     });
     if (done instanceof Response) return done;
     if (done.fresh) {
       // Every Admin, with the amount and until when it's theirs; never the buyer's name or words (lock screens).
       const e = done.fresh;
-      const theirs = decides({ createdAt: done.ask.createdAt, startsAt: e.startsAt, hostStatus: e.hostStatus }, now()) === "host";
+      const theirs = decides({ createdAt: done.ask.createdAt, startsAt: e.startsAt, hours: e.hours, hostStatus: e.hostStatus }, now()) === "host";
       await tell(notify, await adminsOf(db, e.hostId), "refundRequested", {
         hostId: e.hostId, eventId: done.ask.eventId, title: e.title, amountPaise: done.ask.amountPaise,
-        until: theirs ? hostUntil(done.ask.createdAt, e.startsAt).toISOString() : null,
+        until: theirs ? hostUntil(done.ask.createdAt, e.startsAt, e.hours).toISOString() : null,
       }, `refundAsk:${done.ask.id}`);
     }
     return c.json(ticketAsk(done.ask, done.bk.status), done.fresh ? 201 : 200);

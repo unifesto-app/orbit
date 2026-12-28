@@ -54,17 +54,28 @@ export const toTicket = (t: typeof ticketTypes.$inferSelect): TicketType => ({
   id: t.id, name: t.name, pricePaise: t.pricePaise, quantity: t.quantity, salesStartAt: iso(t.salesStartAt), salesEndAt: iso(t.salesEndAt),
   note: t.note, perPersonLimit: t.perPersonLimit, team: t.team, sortOrder: t.sortOrder,
 });
+// Whether anyone has paid for the event or is paying: read under its lock, it holds through the write, as seatCheck takes
+// that lock to make an order and to settle it.
+const paidOrPaying = async (q: Db | Tx, eventId: string) =>
+  (
+    await q
+      .select({ id: payments.id })
+      .from(payments)
+      .where(and(eq(payments.eventId, eventId), inArray(payments.status, ["created", "paid", "refundPending", "refunded"])))
+      .limit(1)
+  ).length > 0;
 const TOO_BIG = "That image is over 5 MB.";
 
 // What the team reads of an event; the place is one object, or null when it has none. A private host's events read as
 // link-only whatever they stored (Hosts flow: "every event link-only"); the event keeps its own choice for if the host
 // goes public again. Discover and the public read must check the host too (a later task): they never read this.
-export const toTeamEvent = (e: Event, host: HostVisibility, saved: number | null = null, venueAsk: VenueAsk | null = null, series: Series | null = null): TeamEvent => ({
+// `refundCutoffLocked` (EVENT21): left out where the caller doesn't say.
+export const toTeamEvent = (e: Event, host: HostVisibility, saved: number | null = null, venueAsk: VenueAsk | null = null, series: Series | null = null, refundCutoffLocked?: boolean): TeamEvent => ({
   id: e.id, hostId: e.hostId, slug: e.slug, status: e.status, visibility: effectiveVisibility(host, e.visibility), title: e.title, category: e.category,
   startsAt: iso(e.startsAt), endsAt: iso(e.endsAt), movedFrom: iso(e.movedFrom), timezone: e.timezone,
   place: e.venue === null ? null : { venue: e.venue, address: e.address!, area: e.area!, city: e.city!, lat: e.lat, lng: e.lng, placeId: e.placeId },
   online: e.online, onlineLink: e.onlineLink, about: e.about, agenda: e.agenda, faq: e.faq, terms: e.terms, vibes: e.vibes,
-  details: e.details, inRoom: e.inRoom, minAge: e.minAge, languages: e.languages,
+  details: e.details, inRoom: e.inRoom, minAge: e.minAge, languages: e.languages, refundCutoffHours: e.refundCutoffHours, refundCutoffLocked,
   poster: e.poster, wide: e.wide, wideEdge: e.wideEdge, tone: toneOf(e),
   publishedAt: iso(e.publishedAt), cancelledAt: iso(e.cancelledAt), cancelReason: e.cancelReason, saved, venueAsk, series,
   createdAt: e.createdAt.toISOString(), updatedAt: e.updatedAt.toISOString(),
@@ -453,7 +464,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   app.get("/events/:id", auth, async (c) => {
     const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
     if (!got) return nothing(c);
-    return c.json(toTeamEvent(got.event, got.host.visibility, await savedCount(db, got.event.id, new Date(now())), await latestAsk(db, got.event.id), await seriesOne(db, got.event)));
+    return c.json(toTeamEvent(got.event, got.host.visibility, await savedCount(db, got.event.id, new Date(now())), await latestAsk(db, got.event.id), await seriesOne(db, got.event), await paidOrPaying(db, got.event.id)));
   });
 
   // One date's edit (PATCH /events/:id, and each date of PATCH /events/:id/rest), on the event as read under its lock
@@ -492,15 +503,14 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     });
     if (role === "lead" && change.refund) return { error: "leadPlace" } as const;
     // Payouts open 3 days after the end (X4), so once anyone has paid or is paying, the end can only move later: an
-    // earlier end would open the window early. An open order counts too: seatCheck takes this event's lock to make
-    // one and to settle it, so none lands between this read and the write.
-    if (b.endsAt !== undefined && cur.endsAt && (!b.endsAt || Date.parse(b.endsAt) < cur.endsAt.getTime())) {
-      const [paid] = await tx
-        .select({ id: payments.id })
-        .from(payments)
-        .where(and(eq(payments.eventId, cur.id), inArray(payments.status, ["created", "paid", "refundPending", "refunded"])))
-        .limit(1);
-      if (paid) return { error: "endLocked" } as const;
+    // earlier end would open the window early.
+    if (b.endsAt !== undefined && cur.endsAt && (!b.endsAt || Date.parse(b.endsAt) < cur.endsAt.getTime()) && (await paidOrPaying(tx, cur.id)))
+      return { error: "endLocked" } as const;
+    // EVENT21: refund asks are its Admins', so its lead can't move when their say ends; and once anyone has paid or is
+    // paying, every buyer keeps the cut-off they saw.
+    if (b.refundCutoffHours !== undefined && b.refundCutoffHours !== cur.refundCutoffHours) {
+      if (role === "lead") return { error: "leadCutoff" } as const;
+      if (await paidOrPaying(tx, cur.id)) return { error: "cutoffLocked" } as const;
     }
     if (b.slug !== undefined && b.slug !== cur.slug) {
       // At most MAX_LINKS links an event has had; its own old one coming back adds none.
@@ -534,6 +544,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     if (b.vibes !== undefined) set.vibes = b.vibes;
     Object.assign(set, kindColumns(cur, b));
     if (b.minAge !== undefined) set.minAge = b.minAge;
+    if (b.refundCutoffHours !== undefined) set.refundCutoffHours = b.refundCutoffHours;
     if (ask) await endAsk(tx, cur.id, "ended", at());
     // The window counts from movedFrom: the new start once it opens, else the start before this run of small moves.
     if (change.refund) Object.assign(set, { movedAt: at(), movedFrom: set.startsAt ?? cur.startsAt });
@@ -549,6 +560,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     if (r.error === "leadDates") return no(403, "adminOnly", "This event is on sale, so an Admin changes its day and hours.");
     if (r.error === "leadPlace") return no(403, "adminOnly", "A new place lets holders take a full refund, so an Admin changes it.");
     if (r.error === "leadAsk") return no(403, "adminOnly", `An Admin asked ${r.name} to hold this event's hours, so an Admin changes its day, hours and place.`);
+    if (r.error === "leadCutoff") return no(403, "adminOnly", "An Admin sets the refund cut-off.");
     if (r.error === "gone") return nothing(c);
     if (r.error === "closed") return closed(c);
     if (r.error === "taken") return no(409, "linkTaken", "That link is taken. Try another.");
@@ -558,6 +570,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     if (r.error === "cancelled") return no(409, "cancelled", "A cancelled event can't be edited.");
     if (r.error === "ended") return no(409, "ended", "This event has ended, so its date and place are locked.");
     if (r.error === "endLocked") return no(409, "endLocked", "People have bought tickets for this event, so it can't end earlier. You can move the end later.");
+    if (r.error === "cutoffLocked") return no(409, "cutoffLocked", "Someone has paid or is paying, so the refund cut-off stays as they saw it.");
     if (r.error === "started") return no(409, "started", "This event has started, so whether guests can meet in the app is locked.");
     if (r.error === "endsBeforeStart") return no(400, "endsBeforeStart", "The event must end after it starts.");
     return no(400, "linkOnly", "This host is private, so its events are link-only.");
@@ -586,7 +599,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       const done = out.r;
       if ("row" in done) {
         if (done.change!.told) tellChanged(db, notify, done.row!, done.was!, out.host!.name, done.change!.refund, now());
-        return c.json(toTeamEvent(done.row!, out.host!.visibility, null, await latestAsk(db, done.row!.id), await seriesOne(db, done.row!)));
+        return c.json(toTeamEvent(done.row!, out.host!.visibility, null, await latestAsk(db, done.row!.id), await seriesOne(db, done.row!), await paidOrPaying(db, done.row!.id)));
       }
       return editRefused(c, done);
     } catch (e) {
@@ -637,7 +650,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     });
   };
   const answerMove = async (c: Context<Env>, done: Response | { row: Event; host: HostVisibility }) =>
-    done instanceof Response ? done : c.json(toTeamEvent(done.row, done.host, null, await latestAsk(db, done.row.id), await seriesOne(db, done.row)));
+    done instanceof Response ? done : c.json(toTeamEvent(done.row, done.host, null, await latestAsk(db, done.row.id), await seriesOne(db, done.row), await paidOrPaying(db, done.row.id)));
   const move = async (c: Context<Env>, step: Step) => answerMove(c, await moveRow(c, step));
 
   // POST /events/:id/publish: a draft only. Needs a poster, a time that hasn't ended, a place or an online link, a category

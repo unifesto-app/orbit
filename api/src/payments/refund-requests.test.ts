@@ -1,14 +1,14 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import sharp from "sharp";
-import type { RefundAsk } from "@orbit/contract";
+import { hostUntil, REFUND_CUTOFFS, type RefundAsk } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
 import { seatsTaken } from "../bookings.ts";
-import { auditLog, bookings, hosts, payments, refundRequests, refunds, staffGrants, teamRoles } from "../db/schema.ts";
+import { auditLog, bookings, events, hosts, payments, refundRequests, refunds, staffGrants, teamRoles } from "../db/schema.ts";
 import { earningsOf } from "./galaxy.ts";
-import { decides, hostUntil } from "./refund-requests.ts";
+import { decides } from "./refund-requests.ts";
 import { razorpay, type RzPayment, type RzRefund } from "./razorpay.ts";
 
 // Refund asks (B9): who may ask, who decides when (the host's Admins, then Orbit), what an approve sends back and what
@@ -67,7 +67,8 @@ const place = { venue: "Hall", address: "Road 1", area: "Jubilee Hills", city: "
 const iso = (ms: number) => new Date(t.now() + ms).toISOString();
 let hn = 0;
 // A published event on its own host (or `on` one), starting `startIn` from now, two hours long, with one ticket type.
-const publish = async (u: P, o: { startIn?: number; pricePaise?: number; on?: string } = {}) => {
+// `cutoff`: its refund cut-off, else the default; `dates`: a weekly series of so many, this its first.
+const publish = async (u: P, o: { startIn?: number; pricePaise?: number; on?: string; cutoff?: number; dates?: number } = {}) => {
   const hostId = o.on ?? ((await as(u)("POST", "/hosts", { name: `Ask Club ${++hn}`, kind: "comedy-group", city: "Hyderabad" })).body as { id: string }).id;
   const e = (await as(u)("POST", `/hosts/${hostId}/events`, { title: "Open Mic Night" })).body as { id: string };
   const form = new FormData();
@@ -75,7 +76,8 @@ const publish = async (u: P, o: { startIn?: number; pricePaise?: number; on?: st
   form.set("image", new File([png as BlobPart], "p.png", { type: "image/png" }));
   await t.app.request(`/events/${e.id}/poster`, { method: "PUT", headers: { authorization: `Bearer ${u.access}`, "x-forwarded-for": "203.0.113.7" }, body: form });
   const start = o.startIn ?? 10 * DAY;
-  assert.equal((await as(u)("PATCH", `/events/${e.id}`, { category: "comedy", startsAt: iso(start), endsAt: iso(start + 2 * HOUR), place })).status, 200);
+  assert.equal((await as(u)("PATCH", `/events/${e.id}`, { category: "comedy", startsAt: iso(start), endsAt: iso(start + 2 * HOUR), place, refundCutoffHours: o.cutoff })).status, 200);
+  if (o.dates) assert.equal((await as(u)("PUT", `/events/${e.id}/repeat`, { every: "week", count: o.dates })).status, 200);
   const tier = await as(u)("POST", `/events/${e.id}/tickets`, { name: "General", pricePaise: o.pricePaise ?? 120000 });
   assert.equal(tier.status, 201, JSON.stringify(tier.body));
   assert.equal((await as(u)("POST", `/events/${e.id}/publish`)).status, 200);
@@ -102,9 +104,9 @@ const told = (kind: string, userId: string) => t.notices.filter((x) => x.kind ==
 
 test("the rule: the host's Admins until 3 days after the ask or a day before the start, whichever is first; Orbit for a closed host", () => {
   const ask = new Date(Date.UTC(2026, 11, 1, 6)), live = "live";
-  assert.equal(hostUntil(ask, new Date(ask.getTime() + 10 * DAY)).getTime(), ask.getTime() + 3 * DAY);
-  assert.equal(hostUntil(ask, new Date(ask.getTime() + 2 * DAY)).getTime(), ask.getTime() + DAY);
-  const at = (ms: number, hostStatus = live, startIn = 10 * DAY) => decides({ createdAt: ask, startsAt: new Date(ask.getTime() + startIn), hostStatus }, ask.getTime() + ms);
+  assert.equal(hostUntil(ask, new Date(ask.getTime() + 10 * DAY), 24).getTime(), ask.getTime() + 3 * DAY);
+  assert.equal(hostUntil(ask, new Date(ask.getTime() + 2 * DAY), 24).getTime(), ask.getTime() + DAY);
+  const at = (ms: number, hostStatus = live, startIn = 10 * DAY) => decides({ createdAt: ask, startsAt: new Date(ask.getTime() + startIn), hours: 24, hostStatus }, ask.getTime() + ms);
   assert.deepEqual([at(0), at(3 * DAY - 1), at(3 * DAY)], ["host", "host", "orbit"]);
   assert.deepEqual([at(DAY - 1, live, 2 * DAY), at(DAY, live, 2 * DAY)], ["host", "orbit"]);
   assert.equal(at(0, live, 20 * HOUR), "orbit"); // asked inside the last day: Orbit's from the start
@@ -366,4 +368,154 @@ test("a ticket partly refunded before the ask: what goes back is paid − the bu
   assert.equal((await ask(b, bookingId)).body.amountPaise, 123600 - 3600 - 10000);
   const [it] = await listOf(a, e.hostId);
   assert.deepEqual([it!.paidPaise, it!.buyerFeePaise, it!.refundedBeforePaise, it!.amountPaise], [123600, 3600, 10000, 110000]);
+});
+
+// ---------- EVENT21: the host sets the refund cut-off per event ----------
+
+const eventRow = async (id: string) => (await t.db.select().from(events).where(eq(events.id, id)))[0]!;
+const setCutoff = (u: P, id: string, refundCutoffHours: unknown) => as(u)("PATCH", `/events/${id}`, { refundCutoffHours });
+const startOrder = (u: P, e: Pick<E, "id" | "tier">) => as(u)("POST", `/events/${e.id}/pay`, { ticketTypeId: e.tier, quantity: 1 });
+
+test("each cut-off moves the host's end; 3 days still wins when it's earlier; an event that never set one has 24 hours", async () => {
+  const a = await join(), b = await join();
+  const hostId = (await publish(a)).hostId; // one host for them all: a person makes only so many
+  const askOn = async (e: E) => {
+    const { bookingId } = await buy(b, e);
+    await ask(b, bookingId);
+    return (await listOf(a, hostId)).find((x) => x.bookingId === bookingId);
+  };
+  for (const hours of REFUND_CUTOFFS) {
+    // Asked an hour before the cut-off, so the cut-off comes first; then 20 days out, so 3 days does.
+    const r = await askOn(await publish(a, { on: hostId, startIn: (hours + 1) * HOUR, cutoff: hours }));
+    assert.deepEqual([r!.decides, Date.parse(r!.startsAt) - Date.parse(r!.hostUntil)], ["host", hours * HOUR], `${hours}`);
+    assert.equal(told("refundRequested", a.me.id).at(-1)!.data!.until, r!.hostUntil);
+    const f = await askOn(await publish(a, { on: hostId, startIn: 20 * DAY, cutoff: hours }));
+    assert.equal(Date.parse(f!.hostUntil) - Date.parse(f!.createdAt), 3 * DAY, `${hours}`);
+  }
+  const plain = await publish(a, { on: hostId });
+  assert.equal((await eventRow(plain.id)).refundCutoffHours, 24);
+  assert.deepEqual([(await as(a)("GET", `/events/${plain.id}`)).body.refundCutoffHours, (await t.call("GET", `/public/events/${(await eventRow(plain.id)).slug}`)).body.refundCutoffHours], [24, 24]);
+});
+
+test("at the cut-off to the millisecond: before it the host answers and Orbit can't; from it Orbit does and the host can't", async () => {
+  const a = await join(), b = await join(), c = await join(), s = await join();
+  await give(s);
+  const e = await publish(a, { startIn: 60 * HOUR, cutoff: 48 });
+  const [x, y] = [await buy(b, e), await buy(c, e)];
+  await ask(b, x.bookingId);
+  await ask(c, y.bookingId);
+  const list = await listOf(a, e.hostId);
+  const [rx, ry] = [x, y].map((k) => list.find((r) => r.bookingId === k.bookingId)!);
+  const until = Date.parse(rx!.startsAt) - 48 * HOUR;
+  assert.equal(Date.parse(rx!.hostUntil), until);
+  t.tick(until - 1 - t.now());
+  const early = await as(s)("POST", `/galaxy/money/refund-requests/${rx!.id}/approve`, { reason: "Asked for" });
+  assert.deepEqual([early.status, early.body.error], [409, "withHost"]);
+  assert.equal((await as(a)("POST", `/hosts/${e.hostId}/refund-requests/${rx!.id}/approve`, {})).status, 200);
+  t.tick(1);
+  const late = await as(a)("POST", `/hosts/${e.hostId}/refund-requests/${ry!.id}/approve`, {});
+  assert.deepEqual([late.status, late.body.error], [409, "withOrbit"]);
+  assert.equal((await as(s)("POST", `/galaxy/money/refund-requests/${ry!.id}/approve`, { reason: "Asked for" })).status, 200);
+  // Asked past a 2 day cut-off, though more than a day is left: Orbit's at once, and the Admins are told so.
+  const d = await join();
+  await ask(d, (await buy(d, e)).bookingId);
+  assert.equal((await listOf(a, e.hostId))[0]!.decides, "orbit");
+  assert.equal(told("refundRequested", a.me.id).at(-1)!.data!.until, null);
+});
+
+test("a moved start moves the host's end on an ask already open", async () => {
+  const a = await join(), b = await join();
+  const e = await publish(a, { startIn: 3 * DAY, cutoff: 48 });
+  await ask(b, (await buy(b, e)).bookingId);
+  const was = (await listOf(a, e.hostId))[0]!;
+  assert.equal(Date.parse(was.hostUntil), Date.parse(was.startsAt) - 48 * HOUR);
+  const at = Date.parse(was.startsAt) + HOUR;
+  assert.equal((await as(a)("PATCH", `/events/${e.id}`, { startsAt: new Date(at).toISOString(), endsAt: new Date(at + 2 * HOUR).toISOString() })).status, 200);
+  assert.equal(Date.parse((await listOf(a, e.hostId))[0]!.hostUntil), at - 48 * HOUR);
+});
+
+test("the cut-off changes until someone is paying; then it's locked, though the same value back is fine; a bad one is 400", async () => {
+  const a = await join(), b = await join();
+  const e = await publish(a);
+  for (const bad of [0, 5, 36, 24.5, "24", null]) assert.equal((await setCutoff(a, e.id, bad)).status, 400, `${bad}`);
+  const free = await setCutoff(a, e.id, 48);
+  assert.deepEqual([free.status, free.body.refundCutoffHours, free.body.refundCutoffLocked], [200, 48, false]);
+  const locked = async (why: string) => {
+    const no = await setCutoff(a, e.id, 12);
+    assert.deepEqual([no.status, no.body.error, no.body.message], [409, "cutoffLocked", "Someone has paid or is paying, so the refund cut-off stays as they saw it."], why);
+    const same = await as(a)("PATCH", `/events/${e.id}`, { refundCutoffHours: 48, about: why });
+    assert.deepEqual([same.status, same.body.refundCutoffHours, same.body.refundCutoffLocked, same.body.about], [200, 48, true, why]);
+    assert.equal((await as(a)("GET", `/events/${e.id}`)).body.refundCutoffLocked, true);
+  };
+  const o = (await startOrder(b, e)).body;
+  await locked("created");
+  // Nothing came of that order: free to change again.
+  await t.db.update(payments).set({ status: "expired" }).where(eq(payments.razorpayOrderId, o.orderId));
+  assert.equal((await setCutoff(a, e.id, 6)).status, 200);
+  assert.equal((await setCutoff(a, e.id, 48)).status, 200);
+  const { bookingId, p } = await buy(await join(), e);
+  await locked("paid");
+  for (const status of ["refundPending", "refunded"] as const) {
+    await t.db.update(payments).set({ status }).where(eq(payments.id, p.id));
+    await locked(status);
+  }
+  assert.ok(bookingId);
+});
+
+test("an order and a new cut-off at the same moment: whichever is first, both are answered and it's locked after", async () => {
+  const a = await join(), b = await join();
+  const e = await publish(a);
+  const [o, set] = await Promise.all([startOrder(b, e), setCutoff(a, e.id, 168)]);
+  assert.ok(o.status < 300, JSON.stringify(o.body));
+  assert.ok([200, 409].includes(set.status), JSON.stringify(set.body));
+  assert.equal((await eventRow(e.id)).refundCutoffHours, set.status === 200 ? 168 : 24);
+  assert.equal((await setCutoff(a, e.id, 6)).body.error, "cutoffLocked");
+});
+
+test("an Event lead can't change the cut-off, and can send the same one back", async () => {
+  const a = await join(), lead = await join();
+  const e = await publish(a, { cutoff: 12 });
+  const at = new Date(t.now());
+  await t.db.insert(teamRoles).values({ hostId: e.hostId, role: "lead", eventId: e.id, contact: "lead@example.com", userId: lead.me.id, addedBy: a.me.id, addedAt: at, acceptedAt: at, startedAt: at });
+  const no = await setCutoff(lead, e.id, 48);
+  assert.deepEqual([no.status, no.body.error, no.body.message], [403, "adminOnly", "An Admin sets the refund cut-off."]);
+  assert.equal((await as(lead)("PATCH", `/events/${e.id}`, { refundCutoffHours: 12, about: "From the lead" })).status, 200);
+  assert.equal((await eventRow(e.id)).refundCutoffHours, 12);
+});
+
+test("a series: publish and Add dates carry it; the rest saves on every date, or on none once one has sold, naming the day", async () => {
+  const a = await join(), b = await join();
+  const e = await publish(a, { startIn: 2 * DAY, cutoff: 12, dates: 20 });
+  const seriesId = (await eventRow(e.id)).seriesId!;
+  const dates = () => t.db.select().from(events).where(eq(events.seriesId, seriesId)).orderBy(asc(events.seriesIndex));
+  const hours = async () => (await dates()).map((d) => d.refundCutoffHours);
+  assert.deepEqual(await hours(), Array(12).fill(12));
+  const rest = (id: string, body: object) => as(a)("PATCH", `/events/${id}/rest`, body);
+  const all = await dates();
+  assert.equal((await rest(all[1]!.id, { refundCutoffHours: 168 })).status, 200);
+  assert.deepEqual(await hours(), [12, ...Array(11).fill(168)]);
+  // Date 5 sells: the whole edit is refused, nothing else in it saved; from date 6 on it still changes.
+  const tier = (await as(a)("GET", `/events/${all[5]!.id}/tickets`)).body[0].id as string;
+  await buy(b, { id: all[5]!.id, hostId: e.hostId, tier });
+  const before = await dates();
+  const no = await rest(all[1]!.id, { refundCutoffHours: 48, about: "Nope" });
+  const day = all[5]!.startsAt!.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+  assert.deepEqual([no.status, no.body.error, no.body.eventId], [409, "cutoffLocked", all[5]!.id]);
+  assert.ok(no.body.message.startsWith(`${day}: `), no.body.message);
+  assert.deepEqual(await dates(), before);
+  assert.equal((await rest(all[1]!.id, { refundCutoffHours: 168, about: "Same" })).status, 200);
+  assert.equal((await rest(all[6]!.id, { refundCutoffHours: 48 })).status, 200);
+  t.tick(2 * DAY + 3 * HOUR);
+  assert.equal((await as(a)("POST", `/series/${seriesId}/more`)).status, 201);
+  assert.deepEqual((await hours()).slice(5), [168, ...Array(7).fill(48)]);
+});
+
+test("a copy takes the cut-off of an event that has sold, and can change it", async () => {
+  const a = await join(), b = await join();
+  const e = await publish(a, { cutoff: 48 });
+  const { bookingId } = await buy(b, e);
+  assert.equal((await as(b)("GET", `/me/tickets/${bookingId}`)).body.event.refundCutoffHours, 48);
+  const c = (await as(a)("POST", `/events/${e.id}/copy`)).body;
+  assert.equal(c.refundCutoffHours, 48);
+  assert.equal((await setCutoff(a, c.id, 6)).status, 200);
 });
