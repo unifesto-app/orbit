@@ -359,7 +359,7 @@ const s = StyleSheet.create({
   facts: { marginTop: 16, marginHorizontal: layout.side, fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.text },
   pills: { marginTop: 16, marginHorizontal: layout.side, flexDirection: 'row', gap: space.small },
   chart: { marginTop: layout.block, marginHorizontal: layout.side },
-  chartHead: { marginBottom: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  chartHead: { marginBottom: 16, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   chartTitle: { fontFamily: font.title, fontSize: 16, lineHeight: 22, color: color.text },
   rows: { gap: layout.block },
   more: { marginTop: layout.section },

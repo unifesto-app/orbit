@@ -22,6 +22,11 @@ test("soldTotal: the running total, its moments merged by day, none outside the 
   assert.equal(t.label, "105 tickets sold in all from Sat 28 Nov to today. Update sent and Early bird ended Wed 2 Dec. Couples and friends of the band ended Tue 8 Dec.");
   assert.match(t.path, /^M0\.0,150\.7 L.* L600\.0,12\.0$/);
 
+  assert.deepEqual([t.first, t.last], ["Sat 28 Nov", "Today"]);
+  assert.equal(soldTotal(days, [], NOW + 3 * DAY)!.last, "Fri 11 Dec"); // ended: its last day by name
+  // India's day: 1 AM there is still the day before in UTC.
+  assert.match(soldTotal(days, [{ at: iso("2026-12-02T01:00"), kind: "update" }], NOW)!.label, /Update sent Wed 2 Dec\.$/);
+
   // An update every day: the latest six are marked, and at every width the labels drawn stay apart and inside.
   const busy = soldTotal(days, days.map((d) => update(d.day)), NOW)!;
   assert.equal(busy.marks.length, 6);

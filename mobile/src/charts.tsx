@@ -117,8 +117,9 @@ export function TotalChart({ total }: { total: SoldTotal }) {
               (m) =>
                 m.from !== null &&
                 m.from <= width && (
-                  // The maths guesses each label's width at 12, so it can't grow much with the phone's text size.
-                  <Text key={m.x} style={[s.moment, { left: x(m, m.half) }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>
+                  // The maths guesses each label's width at 12, so it doesn't grow with the phone's text size; the
+                  // chart's own label says it in full.
+                  <Text key={m.x} style={[s.moment, { left: x(m, m.half) }]} numberOfLines={1} maxFontSizeMultiplier={1}>
                     <Figures>{m.label}</Figures>
                   </Text>
                 ),
