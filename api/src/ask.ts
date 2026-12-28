@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gt, gte, lt, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { type AskAdmin, type AskReply, AskRequest, AskSwitch, type AskStatus, AssistantRequest, type AssistantReply, type DashboardStats, featuresOf, hiddenFrom, languagesLine, navFor, readContent, ROLE_PAGES, type Staff, STAFF_FEATURES, STAFF_PAGES } from "@orbit/contract";
+import { demoHost, seesDemo } from "./auth/review.ts";
 import { dashboardSample } from "./auth/review-demo.ts";
 import type { Deps } from "./auth/routes.ts";
 import { dashboardOf } from "./dashboard.ts";
@@ -166,9 +167,9 @@ export function askRoutes({ db, secret, ask, now = Date.now, store }: Deps) {
       .innerJoin(ticketTypes, eq(ticketTypes.id, bookings.ticketTypeId))
       .where(and(eq(bookings.userId, userId), gt(events.endsAt, new Date(at.getTime() - RECENT))))
       .orderBy(asc(events.startsAt));
-    const [me] = await db.select({ dob: users.dob }).from(users).where(eq(users.id, userId));
+    const [me] = await db.select({ dob: users.dob, review: users.review }).from(users).where(eq(users.id, userId));
     const young = hiddenFrom({ minAge: 21 }, { dob: me?.dob ?? null }, now()); // never told of a 21+ event (Discover d19)
-    const soon = await cards(db, { where: and(listed(at), young ? sql`${events.minAge} is distinct from 21` : undefined), order: [asc(events.startsAt), asc(events.id)], limit: EVENTS_SHOWN });
+    const soon = await cards(db, { where: and(listed(at, undefined, seesDemo(me) ? demoHost : undefined), young ? sql`${events.minAge} is distinct from 21` : undefined), order: [asc(events.startsAt), asc(events.id)], limit: EVENTS_SHOWN });
     const booked = mine.map((b) => {
       const ended = b.status === "confirmed" && b.endsAt && b.endsAt <= at ? ", ended" : ""; // a called-off show never ended
       return `- ${flat(b.title)}, ${b.startsAt ? india(b.startsAt) : "date to be set"}${ended}: ${b.quantity} × ${flat(b.tier)}, ${b.status} (/event/${b.slug})`;

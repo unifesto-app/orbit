@@ -53,7 +53,7 @@ const room = async (access: string) => {
 };
 const rows = async () =>
   Promise.all([users, hosts, events, ticketTypes, bookings, roomMembers].map(async (tb) => (await t.db.select({ n: count() }).from(tb))[0]!.n));
-const demo = async () => (await t.db.select().from(events).where(eq(events.category, "meetups")))[0]!;
+const demo = async () => (await t.db.select().from(events).where(eq(events.title, "Coffee Meetup (demo)")))[0]!; // not Book Club Meetup (review-events.ts)
 const guest = async (n: number) => (await t.db.select().from(users).where(eq(users.review, `guest${n}` as "guest1")))[0]!;
 const asha = async () => (await t.db.select().from(roomMembers).where(eq(roomMembers.userId, (await guest(1)).id)))[0]!;
 const removeAsha = async () => void (await t.db.update(roomMembers).set({ removedAt: new Date(t.now()) }).where(eq(roomMembers.userId, (await guest(1)).id)));

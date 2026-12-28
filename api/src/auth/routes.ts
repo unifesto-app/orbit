@@ -41,7 +41,7 @@ import { drop, linkOf, type Media, newKey, squareImage } from "../media.ts";
 import { clearLapsedSuspension, invitedContact, rolesOf } from "../roles/access.ts";
 import { checkCode, idOf, OPEN, RESEND_AFTER, sendCode, type Sender, type SendPolicy } from "./codes.ts";
 import { proofs, type ProofConfig } from "./proof.ts";
-import { isReview, type ReviewConfig } from "./review.ts";
+import { isReview, type ReviewConfig, seesDemo } from "./review.ts";
 import { roomFailed, seedDemoRoom } from "./review-room.ts";
 import type { Mail } from "./senders.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
@@ -607,4 +607,5 @@ export const profile = (u: User): Omit<Me, "teams" | "staff"> => ({
   city: u.city,
   since: u.createdAt.toISOString(),
   deletionDue: u.deletionDueAt?.toISOString() ?? null,
+  ...(seesDemo(u) && { demo: true }),
 });

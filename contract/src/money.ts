@@ -62,7 +62,7 @@ export const PAYMENT_STATUSES = ["created", "paid", "refundPending", "refunded",
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 // "confirming": Razorpay hasn't captured it yet (or couldn't be asked); the webhook or the poller settles it.
 // `reason`, when it went back with no seat: seatCheck's code (fewLeft is sold out; cancelled, ended, closed, tooMany, booked…).
-// "pending" (GET /payments/:orderId only): Razorpay has the attempt open, not paid, not failed (a UPI request unanswered).
+// "pending" (GET /payments/:orderId only): Razorpay has an attempt open, not paid, not failed (a UPI request unanswered).
 export type Verified = { status: PaymentStatus | "confirming" | "pending"; bookingId: string | null; reason?: string };
 
 /** Why a payment went back with no ticket (settle's reason, api/src/payments/routes.ts), in a short true line: the app's
@@ -91,6 +91,8 @@ export function refundSays(reason?: string): string {
       return "You’re running this hackathon, so you can’t be on a team. We’ve refunded you in full.";
     case "onTeam":
       return "You’re already on a team here. We’ve refunded you in full.";
+    case "demo":
+      return "This is a demo for app review. We’ve refunded you in full.";
     default:
       return "We couldn’t give you this ticket, so we’ve refunded you in full.";
   }
@@ -122,6 +124,8 @@ export function refundWhy(reason?: string): string {
       return "You’re running this hackathon, so you can’t be on a team.";
     case "onTeam":
       return "You’re already on a team here.";
+    case "demo":
+      return "This is a demo for app review.";
     default:
       return "We couldn’t give you this ticket.";
   }

@@ -3,6 +3,7 @@ import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, max, or, sql, 
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { feeTerms, type MyPayment, type MyRefund, type MySlot, type PayOrder, PayRequest, slotPrice, type Verified, VerifyPayment } from "@orbit/contract";
+import { isDemoHost } from "../auth/review.ts";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { bookings, events, failedWebhooks, hosts, payments, razorpayEvents, refunds, stationClaims, stations, users, venues } from "../db/schema.ts";
@@ -118,6 +119,13 @@ export async function settle(db: Db, notify: Notify, orderId: string, paid: Pick
       const id = await autoRefund(tx, p, paid.id, "Paid twice on one order", at);
       await notify({ to: { userId: p.userId }, kind: "paidTwice", data: { eventId: p.eventId }, key: `refund:${id}` }, tx);
       return { ...same, refundIds: [id] };
+    }
+    // A demo for app review (auth/review-events.ts), paid for though the notes ask not to: never a sale, so it goes back.
+    if (await isDemoHost(tx, p.hostId)) {
+      await tx.update(payments).set({ status: "refundPending", razorpayPaymentId: paid.id, ...costs, updatedAt: at }).where(eq(payments.id, p.id));
+      const id = await autoRefund(tx, p, paid.id, COULDNT + "demo", at);
+      await notify({ to: { userId: p.userId }, kind: "soldOutWhilePaying", data: { eventId: p.eventId, reason: "demo" }, key: `refund:${id}` }, tx);
+      return { status: "refundPending", bookingId: null, refundIds: [id], reason: "demo" };
     }
     // created, failed or expired: give the seat, or give the money back.
     if (p.kind === "slot") {
@@ -596,9 +604,11 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
 
   // GET /payments/:orderId: where the payer's order stands, for the app when checkout closes without an answer (closed,
   // or failed). Razorpay is asked about an open one under a day old (older ones are the DB's word; the poller stops
-  // then too): money captured settles here as the poller would; a payment only authorized is "confirming"; attempts
-  // all still open at Razorpay (created, a UPI request unanswered) are "pending"; no answer from Razorpay is a 502. Only
-  // created, failed or expired means nothing was taken. 10 a minute a person, so a tapping app can't hammer Razorpay.
+  // then too): money captured settles here as the poller would; a payment only authorized is "confirming"; any
+  // attempt still open at Razorpay (created, a UPI request unanswered) is "pending", whatever failed beside it, as it can
+  // still be paid; no answer from Razorpay is a 502. Only created, failed or expired means nothing was taken. Razorpay
+  // fails an abandoned attempt itself (its docs: after about 10 minutes); neither pay route reads this, but the web's
+  // Book won't reopen a pending order after a reload. 10 a minute a person, so a tapping app can't hammer Razorpay.
   app.get("/payments/:orderId", auth, async (c) => {
     if (!rz) return off(c);
     if ((await store.incr(`paystatus:${c.var.user.id}`, MIN)) > 10) return fail(c, 429, "tooMany", "Too many tries. Wait a minute.");
@@ -617,7 +627,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
     const got = tried.find((x) => x.status === "captured");
     if (got) return said((await settleAndSend(db, rz, notify, orderId, got, now()))!);
     if (tried.some((x) => x.status === "authorized")) return c.json({ status: "confirming", bookingId: null } satisfies Verified);
-    if (tried.length && tried.every((x) => x.status === "created")) return c.json({ status: "pending", bookingId: null } satisfies Verified);
+    if (tried.some((x) => x.status === "created")) return c.json({ status: "pending", bookingId: null } satisfies Verified);
     return said({ status: p.status, bookingId: null });
   });
 

@@ -6,6 +6,7 @@ import { tokens } from "../bookings.ts";
 import type { Tx } from "../http.ts";
 import { startHost } from "../roles/routes.ts";
 import { slugFor } from "../slugs.ts";
+import { seedDemoEvents } from "./review-events.ts";
 import { REVIEW_LOCK } from "./review.ts";
 
 // Orbit's App Review account's demo room (Apple 2.1(a) and 1.2, 10 Dec 2026: "demo account has populated users"; they
@@ -52,7 +53,7 @@ export async function seedDemoRoom(db: Db | Tx, now = Date.now()) {
     const [me] = await tx.select().from(users).where(eq(users.review, "orbit"));
     if (!me) return;
 
-    const guests = [];
+    const guests: (typeof users.$inferSelect)[] = [];
     for (const [i, [name]] of GUESTS.entries()) {
       const review = `guest${i + 1}` as `guest${1 | 2 | 3 | 4 | 5}`, phone = phoneOf(i + 1);
       const [g] = await tx
@@ -112,5 +113,8 @@ export async function seedDemoRoom(db: Db | Tx, now = Date.now()) {
     await tx.update(users).set({ inRoomBarredAt: null, inRoomBarredBy: null, suspendedAt: null, suspendedUntil: null, suspensionReason: null }).where(inArray(users.id, ids));
     // The reviewer's room bar only: a staff suspension of the review login stands.
     await tx.update(users).set({ inRoomBarredAt: null, inRoomBarredBy: null }).where(eq(users.id, me.id));
+    // And what Home and Search show this account, in a savepoint: one that fails is logged and the room still stands.
+    await tx.transaction((sp) => seedDemoEvents(sp, me, guests, now)).catch((e: unknown) =>
+      console.error(`[review] the demo events couldn't be put back (${(e as { cause?: { code?: string } }).cause?.code ?? "no code"})`));
   });
 }

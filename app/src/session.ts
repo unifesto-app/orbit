@@ -24,6 +24,7 @@ import { lovesSync, type LoveTags } from './account/loves';
 import { type Change, confirmed, fresh, fromServer, queued, refused, savesApi, shown, withRead } from './account/savesApi';
 import { isKnown, remember } from './account/seen';
 import { API_URL, makeApi, OFFLINE, type Result } from './api';
+import { asDemo } from './demo';
 import { shownTo, type Where } from './events';
 import { hostsApi } from './hosts';
 import { forgetKept } from './kept';
@@ -549,7 +550,7 @@ export function setSuspended(message: string | null) {
   emit();
 }
 
-export const api = makeApi({
+const live = makeApi({
   base: API_URL,
   fetch,
   refreshToken,
@@ -561,6 +562,13 @@ export const api = makeApi({
     if (why.error === 'suspended') setSuspended(why.message);
   },
 });
+/** The Orbit API, on this phone's sign-in. The App Review account's public reads carry it too (src/demo.ts). */
+export const api: typeof live = {
+  ...live,
+  call: (method, path, body, access, ms) => (asDemo(current?.me.demo, method, path, access) ? live.authed(method, path, body, ms) : live.call(method, path, body, access, ms)),
+};
+/** Whether the lists are the App Review account's, for the key a page loads by: signing in loads them again. */
+export const useDemo = () => useSyncExternalStore(subscribe, () => !!current?.me.demo);
 
 // This phone, as the API knows it. The id is the one the API gave it at the first sign-in, kept across sign-outs:
 // without it every sign-in is a new device, and a phone code on a new device asks "Is this you?" and starts the

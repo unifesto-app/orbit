@@ -1,7 +1,9 @@
 import { readContact } from "@orbit/contract";
-import { type AnyColumn, sql } from "drizzle-orm";
+import { type AnyColumn, and, eq, sql } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
-import { type Env, fail } from "../http.ts";
+import type { Db } from "../db/index.ts";
+import { hosts, users } from "../db/schema.ts";
+import { type Env, fail, type Tx } from "../http.ts";
 
 // App Store and Play reviewers' sign-in (PM X20; owner, 27 Nov 2026: "Fixed code, review emails"). Reviewers can't get a
 // code, so a few review-only emails take one fixed code and nothing is sent (codes.ts). With nothing sent, they need no
@@ -46,6 +48,14 @@ export const realPersonU = sql.raw("u.review is null");
 // For HQ's lists and the Dashboard (owner, 27 Dec 2026: the demo data shouldn't show in HQ): a host, by the column with
 // its id, that isn't a review account's or the demo room's. A search still finds those, so staff can open or suspend one.
 export const realHost = (id: AnyColumn) => sql`${id} not in (select h.id from hosts h join users u on u.id = h.owner_id where u.review is not null)`;
+/** Orbit's App Review account: what Apple and Google sign in to. Its lists show the demo hosts below, and only those (a real host's or event's own page still opens)
+ * (owner, 29 Dec 2026: "for App reviews … rely on demo data"), since Orbit's own may be empty; the review notes say so. */
+export const seesDemo = (u: { review: string | null } | undefined) => u?.review === "orbit";
+/** The demo hosts (review-room.ts, review-events.ts), the made-up guests'. Private, so nobody else's lists have them. */
+export const demoHost = and(eq(hosts.status, "live"), sql`${hosts.ownerId} in (select u.id from users u where u.review like 'guest%')`);
+/** Whether a host is one of those: money for it always goes straight back (payments/routes.ts settle). */
+export const isDemoHost = async (q: Db | Tx, hostId: string) =>
+  (await q.select({ id: hosts.id }).from(hosts).innerJoin(users, eq(users.id, hosts.ownerId)).where(and(eq(hosts.id, hostId), sql`${users.review} like 'guest%'`))).length > 0;
 
 // After `signedIn`: a review account's ways in, account and staff access stay as the seed made them, so a reviewer can't
 // lock out the next one, keep a way in past the code, or take the account out of review (PM X20 review).

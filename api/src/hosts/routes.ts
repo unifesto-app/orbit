@@ -1,18 +1,17 @@
 import { and, asc, count, countDistinct, desc, eq, gt, ilike, inArray, isNotNull, isNull, max, ne, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { createMiddleware } from "hono/factory";
 import {
   type BannerSaved, EditHost, type GalaxyHostFile, type GalaxyHostRow, type GalaxySeats, hasClip, type HostClosing, HostSlug, type HostPage, type LogoSaved, type NoticeKind, PHOTO_MAX_BYTES, type PublicHost, SetParent, type StaffPage, StaffReason,
   VerifyHost,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, follows, hosts, hostSlugs, payments, payouts, refundRequests, refunds, stationClaims, stations, teamRoles, users, venues } from "../db/schema.ts";
-import { type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
+import { type Env, fail, invalid, isUuid, maybeSignedIn, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
 import { contentImage, drop, linkOf, type Media, newKey, squareImage } from "../media.ts";
 import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, ownHost, requirePage, seatLive, type StaffEnv, teamOf, tell } from "../roles/access.ts";
 import { type Action, isBusy, parentRule, statusRule } from "./rules.ts";
-import { isReview, realHost } from "../auth/review.ts";
+import { demoHost, isReview, realHost, seesDemo } from "../auth/review.ts";
 import { lovesOf } from "../events/public.ts";
 import { agreementOf } from "../sign/routes.ts";
 import { OPEN_ASK } from "../payments/refund-requests.ts";
@@ -104,7 +103,8 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
   // Signed in when a token comes, so `following` can be filled; otherwise anyone may read.
-  const maybe = createMiddleware<Env>(async (c, next) => (c.req.header("authorization") ? auth(c, next) : next()));
+  const maybe = maybeSignedIn(db, secret, now);
+  const seen = (u: Env["Variables"]["user"] | undefined) => (seesDemo(u) ? or(visible, demoHost) : visible); // the hosts this caller can open and follow
   const at = () => new Date(now());
   const audit = (tx: Tx, row: Omit<typeof auditLog.$inferInsert, "at">) => tx.insert(auditLog).values({ ...row, at: at() });
   const say = (ids: string[], kind: NoticeKind, data: Record<string, unknown>) => tell(notify, ids, kind, data);
@@ -319,7 +319,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
   // POST /hosts/:id/follow: only a public, live host can be followed.
   app.post("/hosts/:id/follow", auth, async (c) => {
     const id = c.req.param("id");
-    const [h] = isUuid(id) ? await db.select({ id: hosts.id }).from(hosts).where(and(eq(hosts.id, id), visible)) : [];
+    const [h] = isUuid(id) ? await db.select({ id: hosts.id }).from(hosts).where(and(eq(hosts.id, id), seen(c.var.user))) : [];
     if (!h) return nothing(c);
     await db.insert(follows).values({ userId: c.var.user.id, hostId: h.id, createdAt: at() }).onConflictDoNothing();
     return c.json({ following: true });
@@ -341,7 +341,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
           .select({ id: hosts.id, slug: hosts.slug, name: hosts.name, city: hosts.city, verifiedAt: hosts.verifiedAt, logo: hosts.logo, notify: follows.notify })
           .from(follows)
           .innerJoin(hosts, eq(hosts.id, follows.hostId))
-          .where(and(eq(follows.userId, c.var.user.id), visible))
+          .where(and(eq(follows.userId, c.var.user.id), seen(c.var.user)))
           .orderBy(desc(follows.createdAt))
       ).map(({ verifiedAt, ...h }) => ({ ...h, verified: !!verifiedAt })),
     ),
@@ -358,7 +358,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
       .select({ host: hosts })
       .from(hostSlugs)
       .innerJoin(hosts, eq(hosts.id, hostSlugs.hostId))
-      .where(and(eq(hostSlugs.slug, c.req.param("slug")), visible));
+      .where(and(eq(hostSlugs.slug, c.req.param("slug")), seen(c.var.user)));
     if (!row) return nothing(c);
     const userId = c.var.user?.id;
     const n = await followersOf(row.host.id);
