@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EventFees, feeTerms, formatPrice, refundSays, refundWhy } from "./money.ts";
+import { EditEvent, EditEventDetails } from "./events.ts";
+import { cutoffAt, EventFees, feeTerms, formatPrice, hostUntil, REFUND_CUTOFF_WORDS, REFUND_CUTOFFS, refundLine, refundSays, refundWhy, untilWords } from "./money.ts";
 
 test("formatPrice", () => {
   assert.equal(formatPrice(0), "Free");
@@ -81,4 +82,45 @@ test("refundSays and refundWhy: one reason each, in the same words", () => {
     assert.equal(refundSays(none), says.other);
     assert.equal(refundWhy(none), why.other);
   }
+});
+
+// EVENT21. Roast Battle starts Sat 9 Jan 2027, 9 PM India time (board Cutoff).
+const roast = "2027-01-09T21:00:00+05:30";
+const at = (iso: string) => Date.parse(iso);
+
+test("hostUntil: the cut-off or 3 days after the ask, whichever comes first", () => {
+  const start = new Date(roast), H = 3600_000;
+  for (const h of REFUND_CUTOFFS) {
+    assert.equal(hostUntil(new Date(at(roast) - (h + 1) * H), start, h).getTime(), at(roast) - h * H);
+    assert.equal(hostUntil(new Date(at(roast) - (h + 73) * H), start, h).getTime(), at(roast) - (h + 1) * H);
+  }
+});
+
+test("the cut-off in words: each choice, India time, minutes only when there are some; none sent is 1 day", () => {
+  assert.deepEqual(REFUND_CUTOFFS.map((h) => [REFUND_CUTOFF_WORDS[h], untilWords(cutoffAt({ startsAt: roast, refundCutoffHours: h }))]), [
+    ["6 hours", "Sat 9 Jan, 3 PM"],
+    ["12 hours", "Sat 9 Jan, 9 AM"],
+    ["1 day", "Fri 8 Jan, 9 PM"],
+    ["2 days", "Thu 7 Jan, 9 PM"],
+    ["1 week", "Sat 2 Jan, 9 PM"],
+  ]);
+  assert.equal(untilWords(cutoffAt({ startsAt: roast })), "Fri 8 Jan, 9 PM");
+  assert.equal(untilWords(new Date("2027-01-08T10:30:00+05:30")), "Fri 8 Jan, 10:30 AM");
+  assert.equal(untilWords(new Date("2027-01-08T10:00:00+05:30")), "Fri 8 Jan, 10 AM");
+});
+
+test("refundLine: who decides until when, Orbit once the cut-off has passed, nothing once it has started", () => {
+  const e = { startsAt: roast };
+  const line = "Refunds: ask until it starts. Punchline decides until Fri 8 Jan, 9 PM, then Orbit does. The booking fee isn’t refunded.";
+  assert.equal(refundLine(e, "Punchline", at("2027-01-01T09:00:00+05:30")), line);
+  assert.equal(refundLine(e, "Punchline", at("2027-01-08T21:00:00+05:30") - 1), line);
+  assert.equal(refundLine(e, "Punchline", at("2027-01-08T21:00:00+05:30")), "Refunds: ask until it starts. Orbit decides. The booking fee isn’t refunded.");
+  assert.match(refundLine({ ...e, refundCutoffHours: 6 }, "Punchline", at("2027-01-08T21:00:00+05:30"))!, /until Sat 9 Jan, 3 PM, then Orbit does/);
+  assert.equal(refundLine(e, "Punchline", at(roast)), null);
+});
+
+test("EditEvent takes the five cut-offs only, and staff's kind fields none", () => {
+  for (const h of REFUND_CUTOFFS) assert.ok(EditEvent.safeParse({ refundCutoffHours: h }).success);
+  for (const bad of [0, 1, 25, "24", null]) assert.ok(!EditEvent.safeParse({ refundCutoffHours: bad }).success, `${bad}`);
+  assert.ok(!EditEventDetails.safeParse({ refundCutoffHours: 24 }).success);
 });
