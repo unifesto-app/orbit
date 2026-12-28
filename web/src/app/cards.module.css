@@ -7,6 +7,32 @@
   overflow: hidden;
   border-radius: var(--orbit-radius);
   background: var(--tone, var(--orbit-fill));
+  /* lit from the upper right, as the page is (light.module.css), so its shadow falls to the lower left */
+  box-shadow: -10px 22px 44px color-mix(in srgb, var(--orbit-shadow) 70%, transparent);
+}
+
+/* the light along its near edges */
+.art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset -1px 1px 0 rgb(var(--orbit-stone-rgb) / 0.26);
+  pointer-events: none;
+}
+
+/* Under the pointer it comes up off the page */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  a > .art {
+    transition: translate 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.35s ease-out;
+  }
+
+  a:hover > .art {
+    translate: 0 -6px;
+    box-shadow:
+      -16px 36px 64px var(--orbit-shadow),
+      0 18px 60px color-mix(in srgb, var(--tone, var(--orbit-indigo)) 45%, transparent);
+  }
 }
 
 .art img {

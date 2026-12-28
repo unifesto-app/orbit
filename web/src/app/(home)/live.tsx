@@ -3,7 +3,7 @@
 import { allCities, categories } from "@orbit/contract";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CityPicker, useAskCity, useKeptCity } from "../city";
-import { pictures } from "./_hero/pictures";
+import { light, pictures } from "./_hero/pictures";
 import s from "./hero.module.css";
 import { settleTo } from "./stops";
 import w from "./week.module.css";
@@ -157,8 +157,18 @@ export function Screen({ children, week }: { children: React.ReactNode; week?: R
   const prev = still || !step ? -1 : (step - 1) % N;
   const next = still ? -1 : (step + 1) % N;
 
+  // The picture's light on the glass round the Duo and on its rim (.device, hero.module.css), which are outside this screen
+  const screen = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const [a, b] = light[categories[cur].slug];
+    const device = screen.current!.closest<HTMLElement>("[data-device]");
+    device?.style.setProperty("--light-a", a);
+    device?.style.setProperty("--light-b", b);
+  }, [cur]);
+
   return (
     <div
+      ref={screen}
       className={s.screen}
       // a mouse only: a tap fires a hover that stays until a tap elsewhere, so ⏸ then ▶ would never resume
       onPointerEnter={(e) => e.pointerType === "mouse" && setHover(true)}
