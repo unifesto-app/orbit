@@ -51,10 +51,11 @@ export function slotLine(v: Venue, s: { name: string; unit: readonly string[] },
 export const slotWhat = (v: Venue, s: { name: string; unit: readonly string[] }, count = 1) =>
   v.kind === 'gaming' ? `${count} × ${s.unit[0]}` : s.name;
 /** slotLine's day and times, "Sat 21 Nov, 6:30 to 8:30 PM": the part set in figures. */
-export function slotWhen(start: number, hours: number): string {
-  const from = timeLabel(start);
-  const to = timeLabel(start + hours * HOUR);
-  return `${dayLabel(start)}, ${from.slice(-2) === to.slice(-2) ? from.slice(0, -3) : from} to ${to}`;
+export const slotWhen = (start: number, hours: number) => `${dayLabel(start)}, ${slotTimes(start, start + hours * HOUR)}`;
+/** "6:30 to 8:30 PM". */
+export function slotTimes(start: number, end: number): string {
+  const [from, to] = [timeLabel(start), timeLabel(end)];
+  return `${from.slice(-2) === to.slice(-2) ? from.slice(0, -3) : from} to ${to}`;
 }
 
 /** What's left of a hold, in ms (0 once it's run out). */

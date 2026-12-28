@@ -8,7 +8,7 @@
 // and interests and Interested (GET /me/interests, /me/interested) since orbit-pm X13: the phone shows a change at once,
 // tells the API, and puts it back if the API says no; the server's copy wins. Loved it too (GET /me/loves), since plan
 // F48 W11; loves made on the phone before then go up once.
-import { type ApiError, type AuthStep, type CategorySlug, type LoveTag, type Me as Account, movedCategory, type MyInterested, type MyInterests, type MyLoves, type MyTickets, type Ticket } from '@orbit/contract';
+import { type AuthStep, type CategorySlug, type LoveTag, type Me as Account, movedCategory, type MyInterested, type MyInterests, type MyLoves, type MyTickets, type SlotTicket, type Ticket } from '@orbit/contract';
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
@@ -32,7 +32,9 @@ import type { Viewer } from './home/layout';
 import { hideNote, showNote } from './note';
 import { noticesApi } from './notices';
 import { type HideKind, picksApi, picksSync, rankedOf } from './picks';
-import { CACHE_PREFIX, cacheKey, keptUpcoming, letInAt, packTicket, ticketsApi, unpackTicket, upcomingOf } from './tickets';
+import { keptSlots, slotLive, SLOT_PREFIX, slotsApi, unpackSlot } from './slots';
+import { CACHE_PREFIX, keptUpcoming, letInAt, ticketsApi, unpackTicket, upcomingOf } from './tickets';
+import { ticketStore } from './ticketStore';
 
 let saveEpoch = 0; // bumped by every save change made here, and by sign-in and sign-out: an older read can't undo it
 // Whether the saves have been read this launch: Account › Saved draws a wait, not "Nothing saved yet", until they have.
@@ -130,13 +132,12 @@ function set(next: Session | null) {
     queue = Promise.resolve(); // the next account never waits behind, or sends, what this one left
     reading = null;
     model = fresh({ saved: [], lists: [] });
-    tickets = NO_TICKETS;
-    forgetTickets(); // the tickets kept for offline go with the account
+    tickets.reset(); // the ones kept for offline go with the account
+    slots.reset();
     forgetKept(); // and the pages kept for it
     pending = undefined;
     savesRead = null;
     savesOffline = false;
-    changedTickets.clear();
     interests.reset();
     loves.reset();
     picks.reset();
@@ -180,87 +181,61 @@ export function useViewer(): Viewer {
     : { signedIn: false, follows: [], place: null };
 }
 
-// The account's tickets (GET /me/tickets, src/tickets.ts): read at launch and sign-in, when Home, an event page or the
-// Tickets and History screens come into view, and after a booking or a cancel. Each upcoming one is also kept on the
-// phone (kv-store, one key per ticket) so its QR opens with no signal; the rest are dropped from there.
-// `fresh`: the API's answer, not the phone's copies (which have no past half, so History waits for the answer).
-type Tickets = { owner: string; data: MyTickets | null; error: ApiError | null; fresh: boolean };
-const NO_TICKETS: Tickets = { owner: '', data: null, error: null, fresh: false };
-// At launch, the tickets kept on this phone for the account signed in, until GET /me/tickets answers.
-function keptTickets(): Tickets {
-  if (!current) return NO_TICKETS;
-  try {
-    const raws = Storage.getAllKeysSync().filter((k) => k.startsWith(CACHE_PREFIX)).map((k) => Storage.getItemSync(k));
-    const upcoming = keptUpcoming(raws, current.me.id, Date.now());
-    return upcoming.length ? { owner: current.me.id, data: { upcoming, past: [] }, error: null, fresh: false } : NO_TICKETS;
-  } catch {
-    return NO_TICKETS;
-  }
-}
-let tickets = keptTickets();
-const changedTickets = new Map<string, Ticket>(); // this launch's, this account's
-let ticketEpoch = 0; // bumped by a booking or cancel here: a list read that started before it is dropped, never kept
+// The account's tickets (GET /me/tickets, src/tickets.ts) and its slots at places to play (GET /me/slots, src/slots.ts),
+// a store each (src/ticketStore.ts): read at launch and sign-in, when Home, an event page or the Tickets and History
+// screens come into view, and after a booking or a cancel. Each one to come is also kept on the phone so its QR opens
+// with no signal; the rest are dropped from there.
 const emit = () => {
   for (const fn of listeners) fn();
 };
-function forgetTickets(keep: readonly string[] = []) {
-  try {
-    for (const k of Storage.getAllKeysSync()) if (k.startsWith(CACHE_PREFIX) && !keep.includes(k)) Storage.removeItemSync(k);
-  } catch {
-    // unreadable: left until the next read
-  }
-}
-export function keepTicket(t: Ticket) {
-  if (!current) return;
-  try {
-    Storage.setItemSync(cacheKey(t.id), packTicket(current.me.id, t));
-  } catch {
-    // not kept this time: the ticket still shows while online
-  }
-}
-export function keptTicket(id: string): Ticket | null {
-  if (!current) return null;
-  try {
-    return unpackTicket(Storage.getItemSync(cacheKey(id)), current.me.id);
-  } catch {
-    return null;
-  }
-}
+const tickets = ticketStore<Ticket, MyTickets>({
+  kv: Storage, prefix: CACHE_PREFIX, emit,
+  who: () => current?.me.id,
+  read: () => ticketsApi(api).mine(), // `api` is made further down, before anything reads
+  toCome: (m) => m.upcoming,
+  kept: (raws, owner) => keptUpcoming(raws, owner, Date.now()),
+  asList: (upcoming) => ({ upcoming, past: [] }), // no past half, so History waits for the answer
+  one: unpackTicket,
+});
+const slots = ticketStore<SlotTicket, SlotTicket[]>({
+  kv: Storage, prefix: SLOT_PREFIX, emit,
+  who: () => current?.me.id,
+  read: () => slotsApi(api).mine(),
+  toCome: (list) => list,
+  kept: (raws, owner) => keptSlots(raws, owner, Date.now()),
+  asList: (list) => list,
+  one: (raw, owner) => unpackSlot(raw, owner, Date.now()),
+  over: (x) => !slotLive(x, Date.now()),
+});
+// Both, each on its own: neither waits for the other, or fails with it.
 export async function loadTickets() {
-  const who = current?.me.id;
-  if (!who) return;
-  const at = ticketEpoch;
-  const r = await ticketsApi(api).mine();
-  if (current?.me.id !== who) return; // signed out, or someone else in: not theirs
-  if (at !== ticketEpoch) return; // a booking or cancel landed meanwhile: this answer may not have it
-  const had = tickets.owner === who ? tickets : NO_TICKETS;
-  tickets = r.ok ? { owner: who, data: r.data, error: null, fresh: true } : { owner: who, data: had.data, error: r.error, fresh: had.fresh };
-  if (r.ok) {
-    r.data.upcoming.forEach(keepTicket);
-    forgetTickets(r.data.upcoming.map((t) => cacheKey(t.id)));
-  }
-  emit();
+  await Promise.all([tickets.load(), slots.load()]);
 }
+export const keepTicket = tickets.keep;
+export const keptTicket = tickets.kept;
+export const keepSlot = slots.keep;
+export const keptSlot = slots.kept;
 // A ticket as it was last changed here (an ask, a cancel, a refund), for its page under the sheet that changed it.
-export const useChangedTicket = (id: string) => useSyncExternalStore(subscribe, () => changedTickets.get(id));
-// A ticket booked or cancelled here: kept as it now is, and the list read again (any read already out is dropped).
-export function ticketsChanged(t: Ticket) {
-  if (!current) return; // signed out while it was on its way
-  ticketEpoch++;
-  changedTickets.set(t.id, t);
-  keepTicket(t);
-  emit();
-  void loadTickets();
-}
-// The tickets for the account signed in now: `data` is null until the first answer (or the phone's copies).
+export const useChangedTicket = (id: string) => useSyncExternalStore(subscribe, () => tickets.changed(id));
+export const useChangedSlot = (id: string) => useSyncExternalStore(subscribe, () => slots.changed(id));
+// A ticket booked or cancelled here: kept as it now is, and the list read again. A slot just booked isn't given: its
+// page reads it.
+export const ticketsChanged = (t: Ticket) => tickets.change(t);
+export const slotsChanged = (x?: SlotTicket) => slots.change(x);
+// The tickets, and the slots, for the account signed in now.
 export function useTickets() {
-  const t = useSyncExternalStore(subscribe, () => tickets);
+  const t = useSyncExternalStore(subscribe, tickets.now);
   const me = useSession()?.me.id;
-  return t.owner === me ? t : NO_TICKETS;
+  return t.owner === me ? t : tickets.NONE;
+}
+export function useSlots() {
+  const t = useSyncExternalStore(subscribe, slots.now);
+  const me = useSession()?.me.id;
+  return t.owner === me ? t : slots.NONE;
 }
 // The account's live ticket for an event, outside a component (a tapped push, src/push.tsx).
 export const ticketNow = (eventId: string) =>
-  tickets.owner === current?.me.id ? tickets.data?.upcoming.find((t) => t.event.id === eventId && t.status === 'confirmed')?.id : undefined;
+  tickets.now().owner === current?.me.id ? tickets.now().data?.upcoming.find((t) => t.event.id === eventId && t.status === 'confirmed')?.id : undefined;
 export const useTicketsOnFocus = () =>
   useFocusEffect(
     useCallback(() => {

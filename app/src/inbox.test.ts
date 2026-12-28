@@ -15,6 +15,7 @@ test('each message opens its own screen', () => {
   assert.equal(hrefFor({ to: 'refund', event: 'campus-esports-cup' }, ticketOf), '/account/refunds');
   assert.equal(hrefFor({ to: 'room', event: 'design-critique-18-nov' }, ticketOf), '/room/design-critique-18-nov');
   assert.equal(hrefFor({ to: 'slot', venue: 'kickoff-arena' }, ticketOf), '/slot/kickoff-arena');
+  assert.equal(hrefFor({ to: 'slotTicket', slot: 'c1' }, ticketOf), '/slot-ticket/c1');
   assert.equal(hrefFor({ to: 'security' }, ticketOf), '/account/security');
   assert.equal(hrefFor({ to: 'event', event: 'sunday-jam' }, ticketOf), '/event/sunday-jam');
   assert.equal(hrefFor({ to: 'book', event: 'campus-esports-cup' }, ticketOf), '/book/campus-esports-cup');
@@ -56,6 +57,7 @@ test('newest first, a heading per day', () => {
 test('a push opens only a path inside the app', () => {
   assert.equal(inAppPath('/ticket/BK-7Q2M9X'), true);
   assert.equal(inAppPath('/account/refunds'), true);
+  assert.equal(inAppPath('/slot-ticket/0b9d6a3e-1c2f-4f7a-9d1e-2a3b4c5d6e7f'), true);
   assert.equal(inAppPath('//evil.example/x'), false); // the router would open it as https
   assert.equal(inAppPath('https://evil.example'), false);
   assert.equal(inAppPath('/a?b=1'), false);

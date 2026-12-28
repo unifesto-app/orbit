@@ -78,6 +78,8 @@ export function opensOf(v: unknown): Opens {
       return str(o.event) ? { to: o.to, event: o.event } : null;
     case 'slot':
       return str(o.venue) ? { to: 'slot', venue: o.venue } : null;
+    case 'slotTicket':
+      return str(o.slot) ? { to: 'slotTicket', slot: o.slot } : null;
     case 'host':
       return str(o.host) ? { to: 'host', host: o.host } : null;
     case 'refunds':

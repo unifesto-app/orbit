@@ -5,7 +5,7 @@
 // card with Going, Been and Following, each opening its screen; the hosts you follow; and your interests. The back circle
 // returns to Account, as on every Account screen.
 // The account is the API's (/me, src/session.ts); the hosts you follow are the Following screen's (useFollows). Going
-// counts your upcoming tickets (GET /me/tickets) and Been the events you were let in at that are over, from the same
+// counts your upcoming tickets (GET /me/tickets) and slots, and Been the events you were let in at that are over, from the same
 // read; interests are the API's (GET /me/interests, src/session.ts).
 import { categories } from '@orbit/contract';
 import { type Href, router } from 'expo-router';
@@ -17,7 +17,8 @@ import { AccountPage } from '../../account/page';
 import { ProfileHead, useFollows } from '../../account/profile';
 import { markOf } from '../../hosts';
 import { Monogram, Section, Tag } from '../../rows';
-import { useSignedIn, useTickets, useTicketsOnFocus, useViewer } from '../../session';
+import { useSignedIn, useSlots, useTickets, useTicketsOnFocus, useViewer } from '../../session';
+import { slotLive } from '../../slots';
 import { beenTo } from '../../tickets';
 import { color, figures, font, space, stoneAt } from '../../theme';
 
@@ -30,6 +31,7 @@ export default function Profile() {
   const tickets = useTickets();
   useTicketsOnFocus();
   const [now] = useState(Date.now);
+  const slots = (useSlots().data ?? []).filter((s) => slotLive(s, now));
   const { real, data, count } = useFollows();
   const following = [
     ...(data ?? []).map((h) => ({ id: h.id, to: `/host/${h.slug}` as Href, mark: markOf(h), name: h.name, verified: h.verified })),
@@ -42,7 +44,7 @@ export default function Profile() {
       </AccountPage>
     );
   const counts: { n: number; label: string; to: Href }[] = [
-    { n: viewer.tickets?.length ?? 0, label: 'Going', to: '/account/tickets' },
+    { n: (viewer.tickets?.length ?? 0) + slots.length, label: 'Going', to: '/account/tickets' },
     // Left out until the API has answered: the tickets kept on the phone have no past ones, so it would say 0.
     ...(tickets.fresh ? [{ n: beenTo(tickets.data, now), label: 'Been', to: '/account/history' as Href }] : []),
     { n: count, label: 'Following', to: '/account/following' },
