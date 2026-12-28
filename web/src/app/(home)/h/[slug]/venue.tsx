@@ -69,7 +69,7 @@ export async function Venue({ h: host, upcoming }: { h: PublicHost; upcoming: Ev
           <section aria-labelledby="book" className={s.pick}>
             <h2 id="book">Book a slot</h2>
             {slots ? (
-              <Booker hostId={host.id} first={slots} now={now} share={share(h.desk)} />
+              <Booker hostId={host.id} slug={host.slug} first={slots} now={now} share={share(h.desk)} />
             ) : (
               <div className={s.part}>
                 <div role="status">

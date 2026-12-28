@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PublicSlots, StationRow, Week } from "@orbit/contract";
-import { ahead, hoursFact, noStarts, offPeakLine, offWhy, openLine, pickedStart, plural, priceFact, railDays, settle, startOf, units, whenLine } from "./app/(home)/h/[slug]/venue.ts";
+import { ahead, hoursFact, noStarts, offPeakLine, offWhy, openLine, pickedStart, pickOf, pickQuery, plural, priceFact, railDays, refusal, settle, startOf, units, whenLine, withPick } from "./app/(home)/h/[slug]/venue.ts";
 
 // The venue page's words and rules (WEB51). Thu 17 Dec 2026 is the boards' today.
 
@@ -152,4 +152,37 @@ test("whenLine: one AM or PM where they match, the start's own day, what's count
   assert.equal(whenLine(ist(SAT, "20:30"), 1, now), "Sat 19 Dec · 8:30 to 9:30 PM");
   assert.equal(whenLine(ist(SAT, "23:00"), 1, now), "Sat 19 Dec · 11 PM to 12 AM");
   assert.equal(whenLine(ist("2026-12-20", "01:00"), 1, now), "Sun 20 Dec · 1 to 2 AM"); // in Saturday's opening
+});
+
+const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+const pick = (q: string) => pickOf(new URLSearchParams(q));
+
+test("the pick in the address: there and back, and nothing but what pickQuery writes", () => {
+  const picks = { station: ID, hours: 2, count: 3, start: 1500 * 60_000 }; // 1 AM, in Saturday's opening
+  const q = pickQuery(picks, SAT);
+  assert.equal(q, `?s=${ID}&d=${SAT}&t=1500&h=2&n=3`);
+  assert.deepEqual(pick(q), { day: SAT, picks });
+  assert.equal(pickQuery({ ...picks, start: null }, SAT), "");
+  assert.ok(pick(q.replace("t=1500", "t=0")));
+  for (const [from, to] of [[ID, "a"], [SAT, "2026-02-31"], [SAT, "2026-13-01"], [SAT, "today"], ["t=1500", "t=2881"], ["t=1500", "t=-60"], ["t=1500", "t=1e3"], ["t=1500", "t="], ["h=2", "h=0"], ["h=2", "h=5"], ["h=2", "h=1.5"], ["n=3", "n=0"], ["n=3", "n=101"], ["&n=3", ""]] as const)
+    assert.equal(pick(q.replace(from, to)), null, to);
+  assert.equal(pick(""), null);
+});
+
+test("a pick goes into an address beside what's there, and out again", () => {
+  assert.equal(withPick("?utm_source=x&s=old&t=1", "?s=a&t=60"), "?utm_source=x&s=a&t=60");
+  assert.equal(withPick("?utm_source=x&s=old&t=1", ""), "?utm_source=x");
+  assert.equal(withPick("?s=old&d=1", ""), "");
+});
+
+test("refusal: tooMany is two things, told apart by status", () => {
+  const no = (status: number, error: string) => refusal(status, { error, message: "Too many. Don't." });
+  assert.deepEqual(no(429, "tooMany"), { no: "kept", title: "Too many.", line: "Don’t." });
+  assert.deepEqual(no(409, "tooMany"), { no: "again", title: "Too many.", line: "Don’t." });
+  assert.equal(no(400, "badTime").no, "again");
+  assert.equal(no(404, "notFound").no, "again");
+  assert.deepEqual(no(409, "full"), { no: "full", title: "That time just filled up" });
+  assert.deepEqual(no(409, "hostClosed"), { no: "closed", title: "Not taking bookings right now" });
+  assert.equal(no(0, "offline").title, "Can’t reach Orbit right now");
+  assert.equal(no(502, "server").no, "kept");
 });

@@ -21,7 +21,7 @@ const AI = [
   "meta-externalagent",
 ];
 
-const PERSONAL = ["/login", "/account", "/event/*/book"];
+const PERSONAL = ["/login", "/account", "/event/*/book", "/h/*/book"];
 
 export default function robots(): MetadataRoute.Robots {
   return {
