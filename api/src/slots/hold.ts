@@ -112,7 +112,7 @@ export async function lockHold(tx: Tx, claimId: string, only?: { userId: string;
 
 // When a player stops being able to cancel a paid slot, and what a cancel sends back: the amount less Orbit's fee, and
 // never more than is left of it (`asked`: askedBack). The cancel route and the read of one's own hold (both in
-// payments/routes.ts) read these, so a page never offers what the route would refuse.
+// payments/routes.ts) and GET /me/slots (mine.ts) read these, so no client offers what the route would refuse.
 export const cancelCut = (start: Date, venue: { cutoffMinutes: number }) => start.getTime() - venue.cutoffMinutes * MIN;
 export const cancelBack = (p: { amountPaise: number; buyerFeePaise: number }, asked: number) => Math.min(p.amountPaise - p.buyerFeePaise, p.amountPaise - asked);
 
