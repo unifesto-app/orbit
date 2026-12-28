@@ -1,6 +1,6 @@
 // Events and hosts as the screens draw them, and the public reads that fill them (Orbit API /public, Discover flow;
 // slice 1, 25 Nov 2026). Pure, so events.test.ts runs it on Node; screens pass it `api` from session.ts.
-import { type CategorySlug, type EventCard, type EventDetails, type EventLanguage, type EventPerson, formatPrice, hiddenFrom, type HostCard, type KindCounts, type LanguageSlug, type PersonCard, type PlaceCard, type PublicEvent, type PublicFestItem, type PublicPerson, type WhenChip } from '@orbit/contract';
+import { type CategorySlug, cutoffAt, type EventCard, type EventDetails, type EventLanguage, type EventPerson, formatPrice, hiddenFrom, type HostCard, type KindCounts, type LanguageSlug, type PersonCard, type PlaceCard, type PublicEvent, type PublicFestItem, type PublicPerson, type RefundCutoff, untilWords, type WhenChip } from '@orbit/contract';
 import type { ImageSourcePropType } from 'react-native';
 
 import type { Tier } from './detail';
@@ -55,19 +55,22 @@ export type Event = PlanEvent &
   // come on cards too (an API from before APP17 sends the age on the full read alone).
   details?: EventDetails;
   minAge?: 18 | 21 | null;
+  refundCutoffHours?: RefundCutoff; // EVENT21; an API from before it: left out, read as 1 day
   languages?: EventLanguage[]; // none said, or an API from before APP22: left out
   teams?: number | null;
   acts?: Host[];
   inRoom?: boolean;
 };
 
-// The terms every event's Terms & Conditions ends with. They follow the Booking and Money flows: one QR per booking
+// The terms every event's Terms & Conditions ends with, on refunds by the event's own cut-off (EVENT21). They follow the Booking and Money flows: one QR per booking
 // admitting everyone on it, refunds per booking, a cancelled event refunded in full.
 // ponytail: placeholder wording until Orbit's own terms are written.
-export const defaultTerms = [
+const refundTerm = (e: Pick<Event, 'startsAt' | 'refundCutoffHours'>, host: string) =>
+  `You can ask for a refund until the event starts. ${host} decides until ${untilWords(cutoffAt(e))}, then Orbit does. Orbit also decides if ${host} hasn’t answered in 3 days. The booking fee isn’t refunded. `;
+export const defaultTerms = (e: Pick<Event, 'startsAt' | 'refundCutoffHours' | 'pricePaise' | 'tiers'>, host: string) => [
   'Your ticket admits everyone booked on it. Show its QR code at the door.',
   'Tickets can’t be resold. The host may refuse entry on a ticket that has been.',
-  'Refunds follow the host’s policy. If the host cancels the event, you get your money back in full.',
+  `${[e, ...(e.tiers ?? [])].some((t) => t.pricePaise > 0) ? refundTerm(e, host) : ''}If the host cancels the event, you get your money back in full.`,
   'The host may refuse entry to anyone who breaks the venue’s rules or the host’s code of conduct.',
   'The event may be photographed or filmed.',
 ];
@@ -155,6 +158,7 @@ export function toEvent(c: EventCard | PublicEvent, near?: boolean): Event {
     ...(full.festItems?.length && { festItems: full.festItems }),
     ...(c.minAge !== undefined && { minAge: c.minAge }),
     ...(c.languages?.length && { languages: c.languages }),
+    ...(c.refundCutoffHours && { refundCutoffHours: c.refundCutoffHours }),
     ...(full.details && { details: full.details, teams: full.teams ?? null }),
     ...(full.acts && { acts: full.acts.map(toHost) }),
     inRoom: c.inRoom,

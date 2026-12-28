@@ -196,8 +196,12 @@ test('the refund sheet: a sum that adds up, who answers, and the ask on its tick
   const part = refundSum({ paid: { amountPaise: 61594, feePaise: 1794, backPaise: 49800 } })!;
   assert.equal(part.paid - part.fee - part.before, part.back);
   assert.equal(part.before, 10000);
-  assert.match(whoDecides('Punchline', '2026-11-26T20:00:00+05:30', NOW), /^Punchline decides/);
-  assert.match(whoDecides('Punchline', '2026-11-24T20:00:00+05:30', NOW), /^Orbit decides/);
+  const who = (startsAt: string, refundCutoffHours?: 6 | 24 | 48) => whoDecides({ startsAt, refundCutoffHours }, 'Punchline', NOW);
+  assert.equal(who('2026-11-26T20:00:00+05:30'), 'Punchline decides until Wed 25 Nov, 8 PM, then Orbit does.'); // an API before the cut-off: 1 day
+  assert.equal(who('2026-11-26T20:00:00+05:30', 6), 'Punchline decides until Thu 26 Nov, 2 PM, then Orbit does.');
+  assert.equal(who('2026-12-26T20:00:00+05:30', 48), 'Punchline decides until Fri 27 Nov, 9 AM, then Orbit does.'); // 3 days from the ask comes first
+  assert.equal(who('2026-11-26T09:00:00+05:30', 48), 'Orbit decides this one.'); // at the cut-off itself
+  assert.equal(who('2026-11-24T20:00:00+05:30'), 'Orbit decides this one.');
   assert.equal(askLine({ status: 'open', amountPaise: 59800 }), 'Asked for ₹598');
   assert.equal(askLine({ status: 'closed', amountPaise: 59800 }), undefined);
 });

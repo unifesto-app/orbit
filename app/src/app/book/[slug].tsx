@@ -17,7 +17,7 @@
 // A hackathon's team ticket (APP23) books a whole team: from its smallest size up, at 18+ and 21+ too, with the team's name
 // typed under the types. Teammates claim their seats from the ticket.
 // Not built yet: the host's own questions.
-import { formatPrice, hiddenFrom, type PayOrder, type PublicEvent, tooYoungSays } from '@orbit/contract';
+import { formatPrice, hiddenFrom, type PayOrder, type PublicEvent, refundLine, tooYoungSays } from '@orbit/contract';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -109,6 +109,7 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
     setSaid(undefined);
     setStep(s);
   };
+  const refunds = free ? null : refundLine(live, live.host.name, now); // EVENT21: who decides a refund, said before paying
   // The API's refusal, in its words; seats or the sales window changed since this sheet read the event, so it's read
   // again and the pick shown, where the stepper now matches and a name can be changed. Paying off on the server keeps
   // today's line.
@@ -311,6 +312,8 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
             <MoneyLine label="Total" sub={ready || free ? undefined : 'Fees, if any, show when you pay'} amount={price} big />
           </FactCard>
         )}
+
+        {step === 'review' && refunds && <Text style={styles.meta}><Figures text={refunds} /></Text>}
 
         {step === 'review' && names && <Text style={styles.meta}><Figures text={`With ${names.join(', ')}`} /></Text>}
 
