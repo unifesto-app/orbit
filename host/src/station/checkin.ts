@@ -25,22 +25,25 @@ const WORD: Record<Refusal, string> = {
   ended: 'This booking has ended',
   early: 'Too early',
 };
+const NOT_VALID = 'This booking isn’t valid.';
 const COULDNT = 'Couldn’t check this ticket';
 const again = (line?: string): Shown => ({ kind: 'no', word: COULDNT, line, amber: true, retry: true });
 
 function refused(r: Refusal, message: string, at: string | undefined, now: number): Shown {
   const t = at ? Date.parse(at) : NaN;
   let word = WORD[r];
-  let line = message;
-  if (r === 'early' && t) {
-    // Another day's booking says its day, or "Starts 8:00 PM" would read as tonight.
-    const day = indiaMidnight(t) === indiaMidnight(now) ? '' : `${dayLabel(t)}, `;
-    line = `Starts ${day}${timeLabel(t)} · ${checkInFrom(t)}`;
-  }
+  let line: string | undefined = message;
+  // Another day's booking says its day, or "Starts 8:00 PM" would read as tonight.
+  const day = !t || indiaMidnight(t) === indiaMidnight(now) ? '' : `${dayLabel(t)}, `;
+  if (r === 'early' && t) line = `Starts ${day}${timeLabel(t)} · ${checkInFrom(t)}`;
+  // The word says it all; an admit's refusal has no time.
+  if (r === 'ended') line = t ? `It ran till ${day}${timeLabel(t)}.` : undefined;
+  if (r === 'refunded') line = NOT_VALID;
   // With no time it was the player's own cancel; but an admit's refusal never has one, so there its message tells.
   if (r === 'released') {
     if (t) line = `Let go as a no-show at ${timeLabel(t)}.`;
-    else if (!message.startsWith('Released')) word = 'Cancelled';
+    else if (!message.startsWith('Released')) [word, line] = ['Cancelled', NOT_VALID];
+    else line = 'Let go as a no-show.';
   }
   return { kind: 'no', word, line, amber: r === 'early' };
 }
@@ -62,9 +65,9 @@ export const tooLong = (text: string): Shown | null => (text.trim().length > MAX
 
 export type Failed = { status: number; error: { error: string; message: string } };
 /** A scan the API didn't answer with a result: a 400 is no Orbit ticket; anything else can be scanned again. */
-export function scanFailed(r: Failed): Shown {
+export function scanFailed(r: Failed, typed = false): Shown {
   if (r.status === 400) return unknown();
-  return again(noSignal(r.error) ? 'Scan again once the signal’s back.' : r.error.message);
+  return again(noSignal(r.error) ? `${typed ? 'Try' : 'Scan'} again once the signal’s back.` : r.error.message);
 }
 /**
  * A Let in that failed. A 409 is a refusal, its card (the booking ended or was let go, the host closed); anything else

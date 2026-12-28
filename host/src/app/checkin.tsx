@@ -14,8 +14,8 @@ import { type BarcodeScanningResult, CameraView } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { Redirect, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useRef, useState } from 'react';
-import { Image, Linking, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, Image, Linking, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { offlineAfter } from '../launch/door';
@@ -49,6 +49,12 @@ export default function CheckIn() {
   const seen = useRef(new Map<string, number>());
   const busy = useRef(false);
   const seq = useRef(0);
+  // Android's back on the code card is its Cancel, not the way out.
+  useEffect(() => {
+    if (!typing) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => (setTyping(false), setCode(''), true));
+    return () => sub.remove();
+  }, [typing]);
   if (!seat) return <Redirect href="/" />;
   if (moved) return null;
   const desk = counter(seat.hostId, api.authed);
@@ -76,10 +82,10 @@ export default function CheckIn() {
     setShown({ ...s, text, seq: ++seq.current });
   };
   // A QR's text or a typed code, checked; null when another request was out.
-  const check = async (text: string) => {
+  const check = async (text: string, typed = false) => {
     const r = await once(() => desk.scan(text));
     if (!r) return null;
-    const s = r.ok ? fromScan(r.data, Date.now()) : scanFailed(r);
+    const s = r.ok ? fromScan(r.data, Date.now()) : scanFailed(r, typed);
     // Today's rows, once someone is in; the day too while it hasn't loaded (it names the stations), or when the seat may
     // have ended (state.tsx reads the account again on its 404).
     if (s.kind === 'in' || !load.data || (!r.ok && r.status === 404)) load.reload();
@@ -94,7 +100,7 @@ export default function CheckIn() {
   };
   const onCode = async () => {
     if (!codeReady(code)) return;
-    const s = await check(codeOf(code));
+    const s = await check(codeOf(code), true);
     if (!s) return;
     if (s.kind !== 'no') setCode(''); // refused or not sent: it's still there to fix, selected so the next one types over it
     present(s);
@@ -203,7 +209,12 @@ export default function CheckIn() {
                 <HowMany n={n} max={left(shown.claim)} onN={setN} label={figs(`Let ${n} in`)} onLetIn={() => void admit()} tap={tap} />
               ) : (
                 <View style={styles.actions}>
-                  <Btn main big grow label={shown.kind === 'no' && shown.retry ? 'Scan again' : 'Scan next'} onPress={tap(next)} />
+                  {/* A typed code that wasn't sent goes back to its field, not the camera. */}
+                  {shown.kind === 'no' && shown.retry && !shown.text ? (
+                    <Btn main big grow label="Try again" onPress={tap(openCode)} />
+                  ) : (
+                    <Btn main big grow label={shown.kind === 'no' && shown.retry ? 'Scan again' : 'Scan next'} onPress={tap(next)} />
+                  )}
                 </View>
               )}
             </>
@@ -213,7 +224,7 @@ export default function CheckIn() {
 
       {!typing && !asking && (
         <View style={[styles.foot, { bottom: foot }]}>
-          <Btn label="Type the code" big onPress={openCode} />
+          <Btn label="Type the code" big disabled={sending} onPress={openCode} />
         </View>
       )}
     </View>

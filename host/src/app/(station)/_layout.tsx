@@ -76,8 +76,8 @@ function Bar() {
           ))}
         </Glass>
       </TabList>
-      {/* Not on an archived venue, where the API lets nobody in. */}
-      {tab?.name === 'today' && seat?.status !== 'archived' && (
+      {/* On Today, a sheet over it or not. Not on an archived venue, where the API lets nobody in. */}
+      {BAR_TABS[open]?.name === 'today' && seat?.status !== 'archived' && (
         <Pressable
           onPress={() => router.push('/checkin')}
           accessibilityRole="button"

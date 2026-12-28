@@ -48,10 +48,12 @@ test('refusals: their word, and the API message where there is nothing better', 
   assert.deepEqual(no('early', t('20:00', '10')), ['Too early', 'Starts Thu 10 Dec, 8:00 PM · check-in from 7:45', 'amber']);
   assert.deepEqual(no('early'), ['Too early', 'M.', 'amber']);
   assert.deepEqual(no('wrongVenue'), ['Not for this venue', 'M.', 'red']);
-  assert.deepEqual(no('refunded'), ['Refunded', 'M.', 'red']);
+  assert.deepEqual(no('refunded'), ['Refunded', 'This booking isn’t valid.', 'red']);
   assert.deepEqual(no('released', t('18:45')), ['Released', 'Let go as a no-show at 6:45 PM.', 'red']);
-  assert.deepEqual(no('released'), ['Cancelled', 'M.', 'red']);
-  assert.deepEqual(no('ended'), ['This booking has ended', 'M.', 'red']);
+  assert.deepEqual(no('released'), ['Cancelled', 'This booking isn’t valid.', 'red']);
+  assert.deepEqual(no('ended', t('18:00')), ['This booking has ended', 'It ran till 6:00 PM.', 'red']);
+  assert.deepEqual(no('ended', t('18:00', '08')), ['This booking has ended', 'It ran till Tue 8 Dec, 6:00 PM.', 'red']);
+  assert.deepEqual(no('ended'), ['This booking has ended', undefined, 'red']); // never said twice
   assert.deepEqual(no('unknown'), ['Not an Orbit ticket', 'M.', 'red']);
 });
 
@@ -64,6 +66,7 @@ test('a scan that failed: 400 is no ticket, the rest can be scanned again', () =
   const f = (status: number, error: string) => scanFailed({ status, error: { error, message: 'M.' } });
   assert.equal(says(f(400, 'invalid'))[0], 'Not an Orbit ticket');
   assert.deepEqual(f(0, 'offline'), { kind: 'no', word: 'Couldn’t check this ticket', line: 'Scan again once the signal’s back.', amber: true, retry: true });
+  assert.equal(says(scanFailed({ status: 0, error: { error: 'offline', message: 'M.' } }, true))[1], 'Try again once the signal’s back.'); // typed: nothing to scan
   for (const x of [f(500, 'server'), f(409, 'hostClosed'), f(404, 'notFound')]) assert.deepEqual(x, { kind: 'no', word: 'Couldn’t check this ticket', line: 'M.', amber: true, retry: true });
   assert.equal(tooLong('x'.repeat(64)), null);
   assert.equal(says(tooLong('x'.repeat(65))!)[0], 'Not an Orbit ticket');
@@ -73,9 +76,9 @@ test('a Let in that failed keeps its card, unless it was refused', () => {
   const f = (status: number, error: string, message = 'M.') => admitFailed({ status, error: { error, message } }, now);
   for (const x of [f(0, 'offline'), f(500, 'server'), f(404, 'notFound')]) assert.deepEqual(x, { retry: 'Couldn’t let them in. Try again.' });
   const word = (x: ReturnType<typeof f>) => 'show' in x && says(x.show);
-  assert.deepEqual(word(f(409, 'ended')), ['This booking has ended', 'M.', 'red']);
-  assert.deepEqual(word(f(409, 'released', 'Released as a no-show.')), ['Released', 'Released as a no-show.', 'red']);
-  assert.deepEqual(word(f(409, 'released', 'Cancelled: not valid.')), ['Cancelled', 'Cancelled: not valid.', 'red']);
+  assert.deepEqual(word(f(409, 'ended')), ['This booking has ended', undefined, 'red']);
+  assert.deepEqual(word(f(409, 'released', 'Released as a no-show.')), ['Released', 'Let go as a no-show.', 'red']);
+  assert.deepEqual(word(f(409, 'released', 'Cancelled: not valid.')), ['Cancelled', 'This booking isn’t valid.', 'red']);
   assert.deepEqual(word(f(409, 'hostClosed')), ['Couldn’t check this ticket', 'M.', 'amber']);
 });
 
