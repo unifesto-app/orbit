@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { feeTerms, type MyTickets, type PayOrder, PAYMENT_STATUSES, type Verified } from "@orbit/contract";
 import { ahead, feePercent, feesOf, onePage, review } from "./app/(flow)/event/[slug]/book/fee.ts";
-import { namesOf, others, seatsOf, teamNameOf } from "./app/(flow)/event/[slug]/book/names.ts";
+import { answersOf, answerTo, type Asked, namesOf, others, seatsOf, teamNameOf, unanswered, withAnswer } from "./app/(flow)/event/[slug]/book/names.ts";
 import { bookOf, heldOf, teamLine } from "./app/(flow)/event/[slug]/book/tiers.ts";
 import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, have, paise, refunded, reopen, SIGNED_OUT, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
 
@@ -320,4 +320,35 @@ test("what a browser sends to book is checked again", () => {
   for (const n of [0, 11, 1.5, "2"]) assert.equal(seatsOf(e, t, n, undefined), null, String(n));
   assert.equal(seatsOf("../me", t, 1, undefined), null);
   assert.equal(seatsOf(e, "x", 1, undefined), null);
+});
+
+// What the host asks (EVENT18): once a booking, under the question's words as they were shown.
+test("answers are kept as typed, sent clean, and dropped once the words or the choice go", () => {
+  const id = (n: number) => `${n}b5e2f6a-1c1d-4e2f-8a3b-4c5d6e7f8a9b`;
+  const food: Asked = { id: id(1), kind: "choice", ask: "Veg or non-veg?", choices: ["Veg", "Non-veg"], must: true, tickets: null };
+  const heard: Asked = { id: id(2), kind: "text", ask: "How did you hear?", must: false, tickets: null };
+  const lift: Asked = { id: id(3), kind: "yesno", ask: "Need a lift?", must: true, tickets: null };
+  const all = [food, heard, lift];
+  assert.deepEqual([unanswered(all, []), unanswered([heard], []), unanswered([], [])], [food, undefined, undefined]);
+  let typed = withAnswer(withAnswer([], heard, " A friend\n\u200b"), food, "Veg");
+  assert.equal(answerTo(heard, typed), " A friend\n\u200b"); // the field keeps what's typed
+  assert.equal(unanswered(all, typed), lift);
+  typed = withAnswer(typed, lift, "yes");
+  const sent = answersOf(all, typed);
+  assert.deepEqual(sent, [
+    { q: food.id, ask: food.ask, answer: "Veg" },
+    { q: heard.id, ask: heard.ask, answer: "A friend" },
+    { q: lift.id, ask: lift.ask, answer: "yes" },
+  ]);
+  // The host changed one: its answer goes, unless the choice is still there.
+  assert.equal(answerTo({ ...food, ask: "Food?" }, typed), "");
+  assert.equal(answerTo({ ...food, choices: ["Jain", "Vegan"] }, typed), "");
+  assert.equal(answerTo({ ...food, choices: ["Veg", "Jain"] }, typed), "Veg");
+  assert.equal(unanswered(all, withAnswer(typed, food, "")), food); // tapped again
+  assert.equal(unanswered([{ ...heard, must: true }], withAnswer([], heard, "  "))?.id, heard.id);
+  // As the action checks them: [] goes too, none at all isn't sent, and anything else is refused.
+  assert.deepEqual(seatsOf(id(4), id(5), 1, undefined, undefined, sent)?.answers, sent);
+  assert.deepEqual(seatsOf(id(4), id(5), 1, undefined, undefined, [])?.answers, []);
+  assert.equal("answers" in seatsOf(id(4), id(5), 1, undefined)!, false);
+  for (const bad of ["yes", [{ q: "x", answer: "Veg" }], [{ q: food.id, answer: "x".repeat(201) }]]) assert.equal(seatsOf(id(4), id(5), 1, undefined, undefined, bad), null);
 });

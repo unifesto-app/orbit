@@ -16,7 +16,7 @@ import { bookOf, heldOf } from "./tiers";
 // Booking an event on the web, /event/<slug>/book (plan F51 W27; Book boards, Take 1 and states 1, 8 and 9, 16 Dec
 // 2026), signed in (proxy.ts sends a signed-out visitor to sign in and back). The band says what and when; the steps are
 // book.tsx. When it can't be booked the band stays and says why, and when it can't load the band says that. Kept from
-// the 7 Dec build: no Details step (no host questions in the API), one ticket type a booking (as the API books). A paid
+// the 7 Dec build: one ticket type a booking (as the API books). A paid
 // pick's Review says who decides a refund and until when (EVENT21, the contract's refundLine). Every amount, time and step number is .num (numbers.test.ts).
 
 export const metadata: Metadata = { title: "Book", robots: { index: false, follow: false } };
@@ -78,7 +78,7 @@ async function BookPage({ params }: { params: PageProps<"/event/[slug]/book">["p
   return (
     <>
       {band}
-      <Book eventId={e.id} slug={e.slug} title={e.title} tiers={tiers} me={{ name: me.data.name, email: me.data.email, phone: me.data.phone }} fees={feesOf(e)} aged={!!e.minAge} askNames={!!e.askNames} refunds={refundLine(e, e.host.name, now())} />
+      <Book eventId={e.id} slug={e.slug} title={e.title} tiers={tiers} me={{ name: me.data.name, email: me.data.email, phone: me.data.phone }} fees={feesOf(e)} aged={!!e.minAge} askNames={!!e.askNames} questions={e.questions ?? []} host={e.host.name} refunds={refundLine(e, e.host.name, now())} />
     </>
   );
 }
