@@ -17,6 +17,7 @@ export * from "./roles.ts";
 export * from "./hqNav.ts";
 export * from "./audit.ts";
 export * from "./slots.ts";
+export * from "./week.ts";
 export * from "./venueAsk.ts";
 export * from "./user.ts";
 export * from "./pm.ts";

@@ -56,3 +56,17 @@ export const pictures: Record<CategorySlug, Record<"l" | "m" | "s" | "webp", Sta
   "run-clubs": { l: runClubsL, m: runClubsM, s: runClubsS, webp: runClubs },
   events: { l: eventsL, m: eventsM, s: eventsS, webp: events },
 };
+
+/** The light each picture throws round the Duo (live.tsx), left and right: its own lamps, window or sky, by eye. */
+export const light: Record<CategorySlug, [string, string]> = {
+  comedy: ["#d99a4e", "#c77a3a"],
+  jams: ["#d98a4a", "#c8543c"],
+  meetups: ["#c2a064", "#a9b277"],
+  hackathons: ["#d9b070", "#6fa88f"],
+  fests: ["#e0a24a", "#8a6bd0"],
+  workshops: ["#c9b89a", "#b8845a"],
+  gaming: ["#4f6fe0", "#c05ac8"],
+  sports: ["#3f9a72", "#c9b84a"],
+  "run-clubs": ["#d8a45a", "#e8b878"],
+  events: ["#6fa3c0", "#c9a24a"],
+};
