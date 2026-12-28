@@ -512,6 +512,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
   // (the claim refunded) and the price comes back; Orbit's fee stays (the host earns nothing on it, earningsOf). From the
   // cut-off on it's pastCutoff, the venue refunds by hand; from the start, cantCancel. Locks: the hold's (person first;
   // the venue's row read under it), then the paid payment, as account deletion takes them.
+  // cancelOf (slots/hold.ts) says the same to the two reads: change them together.
   app.post("/venues/:hostId/holds/:claimId/cancel", auth, async (c) => {
     if (!rz) return off(c);
     const hostId = c.req.param("hostId");

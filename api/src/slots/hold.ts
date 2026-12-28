@@ -112,7 +112,7 @@ export async function lockHold(tx: Tx, claimId: string, only?: { userId: string;
 
 // When a player stops being able to cancel a paid slot, and what a cancel sends back: the amount less Orbit's fee, and
 // never more than is left of it (`asked`: askedBack). The cancel route and the read of one's own hold (both in
-// payments/routes.ts) and GET /me/slots (mine.ts) read these, so no client offers what the route would refuse.
+// payments/routes.ts) and GET /me/slots (mine.ts, through cancelOf) read these, so no client offers what the route would refuse.
 export const cancelCut = (start: Date, venue: { cutoffMinutes: number }) => start.getTime() - venue.cutoffMinutes * MIN;
 export const cancelBack = (p: { amountPaise: number; buyerFeePaise: number }, asked: number) => Math.min(p.amountPaise - p.buyerFeePaise, p.amountPaise - asked);
 // What the cancel route answers on a booked slot, for the two reads (its own checks, in its order: keep them alike). Null
@@ -124,7 +124,8 @@ export const cancelOf = (c: Held, venue: { cutoffMinutes: number }, p: typeof pa
   return ordered ? null : { until: c.startsAt.getTime(), backPaise: 0 };
 };
 // The venue let a booking go as nobody came: its release stamps released_at. A player's cancel of a ₹0 slot is "released"
-// without it, and a hold let go has it but stays "held".
+// without it, and a hold let go has it but stays "held". Deleting an account stamps its upcoming bookings too (with no
+// released_by), and its own player, the only one who reads this, is gone by then.
 export const noShow = (c: Held) => c.status === "released" && c.releasedAt !== null;
 
 export type ConfirmResult = { ok: true; claim: Held } | { ok: false; error: "notFound" | "notHeld" | "full" };
