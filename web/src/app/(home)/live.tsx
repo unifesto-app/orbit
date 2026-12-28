@@ -1,19 +1,9 @@
 "use client";
 
-import { allCities, type CategorySlug, categories } from "@orbit/contract";
-import type { StaticImageData } from "next/image";
+import { allCities, categories } from "@orbit/contract";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CityPicker, useAskCity, useKeptCity } from "../city";
-import comedy from "./_hero/comedy.webp";
-import events from "./_hero/events.webp";
-import fests from "./_hero/fests.webp";
-import gaming from "./_hero/gaming.webp";
-import hackathons from "./_hero/hackathons.webp";
-import jams from "./_hero/jams.webp";
-import meetups from "./_hero/meetups.webp";
-import runClubs from "./_hero/run-clubs.webp";
-import sports from "./_hero/sports.webp";
-import workshops from "./_hero/workshops.webp";
+import { pictures } from "./_hero/pictures";
 import s from "./hero.module.css";
 import { settleTo } from "./stops";
 import w from "./week.module.css";
@@ -136,18 +126,6 @@ export function City() {
   );
 }
 
-const ART: Record<CategorySlug, StaticImageData> = {
-  comedy,
-  jams,
-  meetups,
-  hackathons,
-  fests,
-  workshops,
-  gaming,
-  sports,
-  "run-clubs": runClubs,
-  events,
-};
 const N = categories.length;
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
@@ -191,14 +169,31 @@ export function Screen({ children, week }: { children: React.ReactNode; week?: R
       <div className={s.show} data-face="hero">
         {categories.map((c, i) => {
           if (i !== cur && i !== prev && i !== next) return null;
+          const art = pictures[c.slug];
           return (
             <div
               key={c.slug}
               className={s.slide}
               style={{ opacity: i === next ? 0 : 1, zIndex: i === cur ? 2 : i === prev ? 1 : 0 }}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={ART[c.slug].src} width={ART[c.slug].width} height={ART[c.slug].height} alt="" decoding="async" />
+              <picture>
+                <source media="(width < 768px)" type="image/avif" srcSet={art.s.src} />
+                {/* as wide as the Duo (--duo-w); upright windows fill its height, so go by that. Widths by hand: Next's
+                    build takes every AVIF for 100x100 */}
+                <source
+                  type="image/avif"
+                  srcSet={`${art.m.src} 1200w, ${art.l.src} 2048w`}
+                  sizes="(orientation: portrait) 95vh, min(1100px, 100vw - 48px)"
+                />
+                <img
+                  src={art.webp.src}
+                  width={art.webp.width}
+                  height={art.webp.height}
+                  alt=""
+                  decoding="async"
+                  fetchPriority={i === next ? "low" : undefined}
+                />
+              </picture>
             </div>
           );
         })}
