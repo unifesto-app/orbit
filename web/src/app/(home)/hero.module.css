@@ -767,7 +767,8 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(18, 18, 21, 0.55) 0%, rgba(18, 18, 21, 0) 28%);
+  /* dark enough at the label for the daylit pictures too */
+  background: linear-gradient(180deg, rgba(18, 18, 21, 0.78) 0%, rgba(18, 18, 21, 0.6) 12%, rgba(18, 18, 21, 0) 34%);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -829,7 +830,7 @@
   height: 64px;
   padding: 0 26px;
   border-radius: 32px;
-  background: linear-gradient(180deg, rgb(var(--orbit-stone-rgb) / 0.2), rgb(var(--orbit-stone-rgb) / 0.06) 55%), rgb(var(--orbit-charcoal-rgb) / 0.22);
+  background: linear-gradient(180deg, rgb(var(--orbit-stone-rgb) / 0.2), rgb(var(--orbit-stone-rgb) / 0.06) 55%), rgb(var(--orbit-charcoal-rgb) / 0.55);
   box-shadow: 0 2px 6px rgba(9, 8, 17, 0.35), 0 24px 56px rgba(9, 8, 17, 0.6);
   -webkit-backdrop-filter: blur(28px) saturate(170%);
   backdrop-filter: blur(28px) saturate(170%);
@@ -873,7 +874,7 @@
 }
 
 .search input::placeholder {
-  color: var(--orbit-text-2);
+  color: var(--orbit-text);
 }
 
 /* Upright windows and every phone (owner, 24 Dec 2026): the line sits under the header and the device takes all the
