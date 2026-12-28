@@ -187,6 +187,24 @@ export const SlotHold = z.object({
   status: z.enum(CLAIM_STATUSES), qr: z.string().nullable(), code: z.string().nullable(),
 });
 export type SlotHold = z.infer<typeof SlotHold>;
+// GET /venues/:hostId/holds/:claimId: a player's own hold or booking, whatever became of it, with its price, its money
+// and whether they can still cancel.
+export const MySlot = SlotHold.extend({
+  now: z.string(), // the API's clock: a countdown is holdEndsAt - now, never the device's time
+  letGo: z.boolean(), // still "held", but released, by them or by staff
+  noShow: z.boolean(), // released by the venue as they didn't check in; a free slot its player cancelled is "released" too, with this false
+  station: z.object({ name: z.string(), unit: z.string(), whole: z.boolean() }),
+  totalPaise: z.number(), // the slot's price now, before any fee; 0 is free. Once booked read `paid` instead: null there means it was free
+  order: z.object({ orderId: z.string(), amountPaise: z.number() }).nullable(), // the newest payment order made on it, whatever became of it
+  // The payment that booked it, else the newest one taken that didn't and went back: in all, the booking fee in it, what
+  // cancelling now would give back (0 when it can't be cancelled) and what was asked back already, by a cancel or by
+  // staff (it may still be on its way: MyPayment.refundedPaise is what Razorpay has sent). Null: no money has landed yet.
+  paid: z.object({ amountPaise: z.number(), feePaise: z.number(), backPaise: z.number(), askedBackPaise: z.number() }).nullable(),
+  // Cancelling works before this instant, not at it; null when it can't be cancelled. On a live hold, as it would be
+  // once booked.
+  cancelUntil: z.string().nullable(),
+});
+export type MySlot = z.infer<typeof MySlot>;
 
 // GET /me/slots (their bookings still to end, soonest first) and GET /me/slots/:id (any they ever booked): a slot as its
 // player reads it, in the app's ticket. `qr` and `code` are null unless it's paid or checked in.
@@ -221,6 +239,8 @@ export type SlotAlert = z.infer<typeof SlotAlert>;
 export const PublicSlots = z.object({
   day: z.string(), // YYYY-MM-DD
   opening: z.object({ opens: z.string(), closes: z.string() }).nullable(), // null: closed that day
+  // Where it is and its weekly hours; optional, as an API from before API36 doesn't send it.
+  venue: z.object({ address: z.string(), area: z.string(), lat: z.number(), lng: z.number(), week: Week }).optional(),
   stations: z.array(StationRow.extend({ free: z.array(z.object({ at: z.string(), free: z.number() })) })),
 });
 export type PublicSlots = z.infer<typeof PublicSlots>;

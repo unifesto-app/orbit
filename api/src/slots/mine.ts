@@ -6,7 +6,7 @@ import { hosts, payments, stationClaims, stations, venues } from "../db/schema.t
 import { type Env, fail, isUuid, signedIn } from "../http.ts";
 import { refundsOf } from "../payments/galaxy.ts";
 import { toHostCard } from "../people.ts";
-import { cancelBack, cancelCut } from "./hold.ts";
+import { cancelOf, noShow } from "./hold.ts";
 
 // A player's own booked slots, for the app's slot ticket (APP42). Only ever the signed-in person's: who they are is in
 // the where clause, so anyone else's reads as nothing there. A paused venue's or an archived station's still show: it's
@@ -34,19 +34,15 @@ async function slotsWhere(db: Db, where: SQL | undefined, now: number): Promise<
   return rows.map(({ c, s, v, h, p, ordered }) => {
     const live = c.status === "paid" || c.status === "checked_in";
     const asked = p ? (back.get(p.id)?.n ?? 0) : 0;
-    // The cancel route's own checks, in its order (payments/routes.ts, POST …/holds/:claimId/cancel; keep the two alike).
-    const cancel = (): SlotTicket["cancel"] => {
-      if (c.status !== "paid" || c.admitted > 0 || c.startsAt.getTime() <= now) return null;
-      if (p?.status === "paid") return p.razorpayPaymentId ? { until: new Date(cancelCut(c.startsAt, v)).toISOString(), backPaise: cancelBack(p, asked) } : null;
-      return ordered ? null : { until: c.startsAt.toISOString(), backPaise: 0 };
-    };
+    const cancel = cancelOf(c, v, p, ordered, asked, now);
     return {
       id: c.id, venue: toHostCard(h), area: v.area, address: v.address, lat: v.lat, lng: v.lng,
       station: { name: s.name, unit: s.unit, whole: s.whole },
       start: c.startsAt.toISOString(), end: c.endsAt.toISOString(), count: c.count, status: c.status,
-      noShow: c.status === "released" && c.releasedAt !== null, // the desk's release stamps it; a player's cancel of a ₹0 slot doesn't
+      noShow: noShow(c),
       qr: live ? c.qr : null, code: live ? c.code : null, admitted: c.admitted, checkedInAt: c.checkedInAt?.toISOString() ?? null,
-      paid: p ? { amountPaise: p.amountPaise, feePaise: p.buyerFeePaise } : null, refundPaise: asked, cancel: cancel(),
+      paid: p ? { amountPaise: p.amountPaise, feePaise: p.buyerFeePaise } : null, refundPaise: asked,
+      cancel: cancel && { until: new Date(cancel.until).toISOString(), backPaise: cancel.backPaise },
     };
   });
 }
