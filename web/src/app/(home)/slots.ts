@@ -35,6 +35,23 @@ export function fromPrice(stations: StationRow[]): number | null {
   return p.length ? Math.min(...p) : null;
 }
 
+/** The starts a booking of `hours` can take on one station: every start whose steps (30 or 60 minutes) are all still on
+ * the API's list, so it ends by closing, with the fewest free across them. As app/src/slots.ts; keep the two in step. */
+export function startsFor(s: { step: number; free: readonly { at: string; free: number }[] }, hours: number): { at: number; free: number }[] {
+  const by = new Map(s.free.map((f) => [Date.parse(f.at), f.free]));
+  const steps = (hours * 60) / s.step;
+  return s.free.flatMap((f) => {
+    const at = Date.parse(f.at);
+    let free = Infinity;
+    for (let i = 0; i < steps; i++) {
+      const n = by.get(at + i * s.step * 60_000);
+      if (n === undefined) return [];
+      free = Math.min(free, n);
+    }
+    return [{ at, free }];
+  });
+}
+
 /** "2026-12-31" → "2027-01-01". */
 export const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + DAY).toISOString().slice(0, 10);
 
@@ -42,6 +59,22 @@ export const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) 
 export const indiaDate = (now: number) => new Date(now + IST).toISOString().slice(0, 10);
 
 const and = new Intl.ListFormat("en-GB", { type: "conjunction" });
+
+/** "5-a-side football and Box cricket · Gachibowli"; what's missing is left out. */
+export const stationLine = (stations: { name: string }[], area: string) => [and.format([...new Set(stations.map((s) => s.name))]), area].filter(Boolean).join(" · ");
+
+/** A place's card: what it has and where, and its lowest price. */
+export function placeCard(p: PlaceCard, stations: StationRow[]) {
+  const paise = fromPrice(stations);
+  return {
+    id: p.id,
+    slug: p.slug,
+    name: p.name,
+    banner: p.banner,
+    line: stationLine(stations, p.area),
+    price: paise === null ? null : paise === 0 ? "Free" : `From ${formatPrice(paise)} an hour`,
+  };
+}
 
 /** One venue's row: its next starts today, else on its next day ("Tomorrow" only when that's a later India date than
  * now's, so an opening still running after midnight isn't called tomorrow); null with neither. `read` gets its slots,
@@ -54,15 +87,8 @@ export async function venueRow(p: PlaceCard, read: (query: string) => Promise<Pu
     starts = nextFree(res, now);
   }
   if (!starts.length) return null;
-  const paise = fromPrice(res.stations);
-  const names = and.format([...new Set(res.stations.map((s) => s.name))]);
   return {
-    id: p.id,
-    slug: p.slug,
-    name: p.name,
-    banner: p.banner,
-    line: p.area ? `${names} · ${p.area}` : names,
-    price: paise === null ? null : paise === 0 ? "Free" : `From ${formatPrice(paise)} an hour`,
+    ...placeCard(p, res.stations),
     starts,
     tomorrow: res.day > indiaDate(now),
   };
