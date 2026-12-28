@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { and, eq } from "drizzle-orm";
-import { SlotScanResult } from "@orbit/contract";
+import { PublicSlots, SlotScanResult } from "@orbit/contract";
 import { code, token } from "../bookings.ts";
 import { testApp } from "../testkit.ts";
 import { auditLog, hosts, slotAlerts, staffGrants, stationClaims, stations, users, venues } from "../db/schema.ts";
@@ -1260,6 +1260,29 @@ test("the public read: a bad day is 400, every step still ahead, no people", asy
     assert.equal((await h(starts.at(-2))).status, 201);
     const text = JSON.stringify(r.body);
     for (const x of [booker.me.id, booker.name, "userId", "qr", "code"]) assert.ok(!text.includes(x), x);
+  } finally {
+    await t.close();
+  }
+});
+
+test("the public read says where the venue is and its week, open or closed that day, and never the desk's phone", async () => {
+  const w = await world();
+  const { t, A } = w;
+  try {
+    await freeVenue(w);
+    // Closed on tomorrow's weekday.
+    const week = w.everyDay([11, 26]) as ([number, number] | null)[];
+    week[new Date(t.now() + DAY + IST).getUTCDay()] = null;
+    assert.equal((await w.setup(A, week)).status, 200);
+    const tomorrow = new Date(t.now() + DAY + IST).toISOString().slice(0, 10);
+    for (const [q, open] of [["", true], [`?day=${tomorrow}`, false]] as const) {
+      const r = await t.call("GET", `/public/venues/${A}/slots${q}`);
+      assert.equal(r.status, 200);
+      assert.equal(PublicSlots.parse(r.body).opening !== null, open);
+      assert.deepEqual(r.body.venue, { address: "1 Road", area: "Madhapur", lat: 17.4, lng: 78.4, week });
+      const text = JSON.stringify(r.body);
+      for (const x of ["deskPhone", "4012345678", "placeId", "cutoffMinutes"]) assert.ok(!text.includes(x), x);
+    }
   } finally {
     await t.close();
   }

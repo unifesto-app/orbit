@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, max, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { feeTerms, type MyPayment, type MyRefund, type PayOrder, PayRequest, slotPrice, type Verified, VerifyPayment } from "@orbit/contract";
+import { feeTerms, type MyPayment, type MyRefund, type MySlot, type PayOrder, PayRequest, slotPrice, type Verified, VerifyPayment } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
-import { bookings, events, failedWebhooks, hosts, payments, razorpayEvents, refunds, stationClaims, users } from "../db/schema.ts";
+import { bookings, events, failedWebhooks, hosts, payments, razorpayEvents, refunds, stationClaims, stations, users, venues } from "../db/schema.ts";
 import { NAME_IT, seatCheck, tokens } from "../bookings.ts";
 import { scrub } from "../instrument.ts";
 import { namesFor } from "../seats.ts";
@@ -14,7 +14,7 @@ import { notAllowed, objectionable } from "../words.ts";
 import { type Env, fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Tx } from "../http.ts";
 import { mine } from "../saves.ts";
 import { confirmHold, lockHold } from "../slots/hold.ts";
-import { stationRow, tellCancelled, tellTeam } from "../slots/routes.ts";
+import { holdOut, stationRow, tellCancelled, tellTeam } from "../slots/routes.ts";
 import { indiaMidnight, timeLabel } from "../slots/rules.ts";
 import { tellQueue } from "../roles/access.ts";
 import type { Razorpay, RzPayment, RzRefund } from "./razorpay.ts";
@@ -93,6 +93,12 @@ export async function refundPaid(tx: Tx, where: SQL, reason: string, at: Date) {
   }
   return ids;
 }
+
+// A player's cancel of their paid slot, one rule for the cancel route and the read that says what it would do: it works
+// before this instant (never at it), and gives back this much, the price without Orbit's fee, or what's left of the
+// payment when staff gave more than the fee back already.
+const cancelCut = (start: Date, venue: { cutoffMinutes: number }) => start.getTime() - venue.cutoffMinutes * MIN;
+const cancelBack = async (q: Db | Tx, p: Pay) => Math.min(p.amountPaise - p.buyerFeePaise, p.amountPaise - (await askedBack(q, p)));
 
 // Money landed on `orderId` (Razorpay payment `paid`): one transaction, the payment row locked first, then book()'s
 // locks (the person, the event, the ticket type) and its checks again. Null for an order that isn't ours.
@@ -455,6 +461,59 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
     return c.json(orderOf(done.row, rz.keyId, false), 201);
   });
 
+  // GET /venues/:hostId/holds/:claimId: the player's own hold or booking, whatever became of it (MySlot): its price now,
+  // its newest order, the money taken and until when the cancel below works. Only reads: no locks, nothing asked of
+  // Razorpay, so it answers with payments off. Someone else's claim, another host's, a walk-in or a block is a 404.
+  app.get("/venues/:hostId/holds/:claimId", auth, async (c) => {
+    const hostId = c.req.param("hostId");
+    const claimId = c.req.param("claimId");
+    if (!isUuid(hostId) || !isUuid(claimId)) return nothing(c);
+    // One snapshot: the claim and its payments as of one moment, so a payment settling between two selects can't show a
+    // slot still held with money on it.
+    const out = await db.transaction(async (tx): Promise<MySlot | null> => {
+      const [k] = await tx
+        .select({ h: stationClaims, s: stations, v: venues })
+        .from(stationClaims)
+        .innerJoin(stations, eq(stations.id, stationClaims.stationId))
+        .innerJoin(venues, eq(venues.hostId, stations.hostId))
+        .where(and(eq(stationClaims.id, claimId), eq(stationClaims.userId, c.var.user.id), eq(stationClaims.kind, "booking"), eq(stations.hostId, hostId)));
+      if (!k) return null;
+      const { h, s, v } = k;
+      const t = now();
+      const start = h.startsAt.getTime();
+      const pays = await tx.select().from(payments).where(eq(payments.claimId, claimId)).orderBy(desc(payments.createdAt));
+      const totalPaise = slotPrice(stationRow(s), start, (h.endsAt.getTime() - start) / HOUR, h.count);
+      const booked = pays.find((p) => p.slotBooked);
+      // Else money that landed too late and went back: "refunded in full", not "nothing was charged".
+      const took = booked ?? pays.find((p) => p.razorpayPaymentId);
+      // Until when, as the cancel route decides it: the cut-off with money to give back, the start for a ₹0 booking (no
+      // payment ever made on it). A live hold reads as it would once booked.
+      let until: number | null = null;
+      if (h.admitted === 0 && start > t) {
+        const live = h.status === "held" && !h.releasedAt && h.holdEndsAt!.getTime() > t;
+        if (h.status === "paid" ? booked?.status === "paid" && booked.razorpayPaymentId : live && totalPaise > 0) until = cancelCut(h.startsAt, v);
+        else if ((h.status === "paid" || live) && !pays.length) until = start;
+      }
+      if (until !== null && until <= t) until = null;
+      return {
+        ...holdOut(h),
+        now: new Date(t).toISOString(),
+        letGo: h.status === "held" && h.releasedAt !== null,
+        station: { name: s.name, unit: s.unit, whole: s.whole },
+        totalPaise,
+        order: pays[0] ? { orderId: pays[0].razorpayOrderId, amountPaise: pays[0].amountPaise } : null,
+        paid: took
+          ? {
+              amountPaise: took.amountPaise, feePaise: took.buyerFeePaise,
+              backPaise: h.status === "paid" && until !== null ? await cancelBack(tx, took) : 0, refundedPaise: await askedBack(tx, took),
+            }
+          : null,
+        cancelUntil: until === null ? null : new Date(until).toISOString(),
+      };
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
+    return out ? c.json(out) : nothing(c);
+  });
+
   // POST /venues/:hostId/holds/:claimId/cancel: the player gives up their own paid slot before the venue's cut-off
   // (venues.cutoffMinutes before the start, Play Partner's "Players can cancel"), nobody yet checked in. The slot frees
   // (the claim refunded) and the price comes back; Orbit's fee stays (the host earns nothing on it, earningsOf). From the
@@ -494,10 +553,10 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
         return { id: null, back: 0 };
       }
       // At or past the venue's cut-off (its row share-locked by lockHold: a cut-off being saved waits for this).
-      const cut = h.startsAt.getTime() - k.venue.cutoffMinutes * MIN;
+      const cut = cancelCut(h.startsAt, k.venue);
       if (at.getTime() >= cut) return { cut } as const;
       if (!p.razorpayPaymentId) return { no: true } as const;
-      const back = Math.min(p.amountPaise - p.buyerFeePaise, p.amountPaise - (await askedBack(tx, p)));
+      const back = await cancelBack(tx, p);
       await tx.update(stationClaims).set({ status: "refunded", updatedAt: at }).where(eq(stationClaims.id, claimId));
       await tx.update(payments).set({ status: "refundPending", updatedAt: at }).where(eq(payments.id, p.id));
       const id = back > 0 ? await autoRefund(tx, p, p.razorpayPaymentId, "Cancelled by the player", at, back, "request") : null;

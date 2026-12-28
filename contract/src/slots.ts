@@ -187,6 +187,22 @@ export const SlotHold = z.object({
   status: z.enum(CLAIM_STATUSES), qr: z.string().nullable(), code: z.string().nullable(),
 });
 export type SlotHold = z.infer<typeof SlotHold>;
+// GET /venues/:hostId/holds/:claimId: a player's own hold or booking, whatever became of it, with its price, its money
+// and whether they can still cancel.
+export const MySlot = SlotHold.extend({
+  now: z.string(), // the API's clock: a countdown is holdEndsAt - now, never the device's time
+  letGo: z.boolean(), // still "held", but released, by them or by staff
+  station: z.object({ name: z.string(), unit: z.string(), whole: z.boolean() }),
+  totalPaise: z.number(), // the slot's price now, before any fee; 0 is free
+  order: z.object({ orderId: z.string(), amountPaise: z.number() }).nullable(), // the newest payment order made on it, whatever became of it
+  // The money taken: in all, the booking fee in it, what cancelling now would give back (0 when it can't be cancelled)
+  // and what was asked back already. Null: nothing was charged.
+  paid: z.object({ amountPaise: z.number(), feePaise: z.number(), backPaise: z.number(), refundedPaise: z.number() }).nullable(),
+  // Cancelling works before this instant, not at it; null when it can't be cancelled. On a live hold, as it would be
+  // once booked.
+  cancelUntil: z.string().nullable(),
+});
+export type MySlot = z.infer<typeof MySlot>;
 
 // POST /venues/:hostId/alerts: "Hear if it frees up" on a slot that's full for them now. One push, then it closes.
 export const NewSlotAlert = NewHold;
@@ -200,6 +216,8 @@ export type SlotAlert = z.infer<typeof SlotAlert>;
 export const PublicSlots = z.object({
   day: z.string(), // YYYY-MM-DD
   opening: z.object({ opens: z.string(), closes: z.string() }).nullable(), // null: closed that day
+  // Where it is and its weekly hours; optional, as an API from before API36 doesn't send it.
+  venue: z.object({ address: z.string(), area: z.string(), lat: z.number(), lng: z.number(), week: Week }).optional(),
   stations: z.array(StationRow.extend({ free: z.array(z.object({ at: z.string(), free: z.number() })) })),
 });
 export type PublicSlots = z.infer<typeof PublicSlots>;
