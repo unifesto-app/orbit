@@ -7,7 +7,7 @@
 // ponytail: fixed lists until the API reads our Razorpay account's own (Unifesto's /v1/methods, cached). The UPI apps
 // show only when this phone has them (upiOnPhone, from Razorpay's Custom UI).
 
-import { type FeePlan, feeTerms, formatPrice, type MyPayment, type MyRefund, type PayOrder, refundSays, type Verified } from '@orbit/contract';
+import { type Answer, type FeePlan, feeTerms, formatPrice, type MyPayment, type MyRefund, type PayOrder, refundSays, type Verified } from '@orbit/contract';
 import type { makeApi, Result } from './api.ts';
 
 export { refundSays }; // the web's booking says the same (contract money.ts)
@@ -155,8 +155,8 @@ export function payLabel(p?: PayWith): string {
 
 type Api = Pick<ReturnType<typeof makeApi>, 'authed'>;
 export const paymentsApi = (api: Api) => ({
-  order: (eventId: string, ticketTypeId: string, quantity: number, names?: readonly string[], teamName?: string) =>
-    api.authed<PayOrder>('POST', `/events/${eventId}/pay`, { ticketTypeId, quantity, ...(names && { names }), ...(teamName && { teamName }) }),
+  order: (eventId: string, ticketTypeId: string, quantity: number, names?: readonly string[], teamName?: string, answers?: readonly Answer[]) =>
+    api.authed<PayOrder>('POST', `/events/${eventId}/pay`, { ticketTypeId, quantity, ...(names && { names }), ...(teamName && { teamName }), ...(answers && { answers }) }),
   verify: (orderId: string, paymentId: string, signature: string) =>
     api.authed<Verified>('POST', `/payments/${encodeURIComponent(orderId)}/verify`, { paymentId, signature }),
   status: (orderId: string) => api.authed<Verified>('GET', `/payments/${encodeURIComponent(orderId)}`),
@@ -177,7 +177,7 @@ export const PAY_SAYS = {
 };
 
 /** What the booking sheet does next while paying. `again`: nothing was taken, so Pay can be tapped again; `reread`: the
- * event changed, so it's read again and the pick shown; `confirming`: never reopen checkout, the ticket comes later. */
+ * event changed, so it's read again and the pick, or by `error` the questions, shown; `confirming`: never reopen checkout, the ticket comes later. */
 export type PayNext =
   | { next: 'open'; order: PayOrder }
   | { next: 'already'; order: PayOrder; say: string }
@@ -185,7 +185,7 @@ export type PayNext =
   | { next: 'confirming'; say: string }
   | { next: 'refunded'; say: string }
   | { next: 'again'; say: string }
-  | { next: 'reread'; say: string };
+  | { next: 'reread'; error: string; say: string };
 /** Every next step but opening checkout. */
 export type PayDone = Exclude<PayNext, { order: PayOrder }>;
 
@@ -194,7 +194,7 @@ export type PayDone = Exclude<PayNext, { order: PayOrder }>;
 export function orderNext(r: Result<PayOrder>, ours: ReadonlySet<string>): PayNext {
   if (r.ok) return r.data.already && !ours.has(r.data.orderId) ? { next: 'already', order: r.data, say: PAY_SAYS.already } : { next: 'open', order: r.data };
   if (r.status === 503 && r.error.error === 'paymentsOff') return { next: 'again', say: PAY_SAYS.off };
-  if (r.status === 409 || r.error.error === 'notAllowed') return { next: 'reread', say: r.error.message };
+  if (r.status === 409 || r.error.error === 'notAllowed') return { next: 'reread', error: r.error.error, say: r.error.message };
   return { next: 'again', say: r.error.message };
 }
 

@@ -6,7 +6,7 @@
 //   once (Play 18).
 // Times are India time (UTC+5:30, no summer time), as the rest of the app writes them. Kept free of other app modules
 // so Node can run it on its own.
-import { Names, TeamName, type TeamSize, type TierCard } from '@orbit/contract';
+import { type Answer, Names, type Question, TeamName, type TeamSize, type TierCard, YES_NO } from '@orbit/contract';
 
 import type { Venue } from './kinds';
 
@@ -113,3 +113,28 @@ export const nameSlots = (typed: readonly (string | undefined)[], count: number)
 export const cleanNames = (slots: readonly string[]) => slots.map((n) => n.replace(/\p{Cc}+/gu, ' ').trim());
 /** Whether every field is filled, as the API takes them. */
 export const namesReady = (slots: readonly string[]) => Names.safeParse(cleanNames(slots)).success;
+
+// What the host asks when someone books (EVENT18): answered once a booking, under the question's words as they were shown.
+/** A question as the public event gives it. */
+export type Asked = Omit<Question, 'off'>;
+/** What can be picked, as it's sent, or null for a short answer. */
+export const choicesOf = (q: Asked): readonly string[] | null => (q.kind === 'text' ? null : q.kind === 'yesno' ? YES_NO : (q.choices ?? []));
+/** A pick as it's shown: "yes" reads Yes. */
+export const answerSaid = (answer: string) => (answer === 'yes' ? 'Yes' : answer === 'no' ? 'No' : answer);
+/** What's typed or picked for a question; '' once the host changed its words or took that choice away. */
+export function answerTo(q: Asked, typed: readonly Answer[]) {
+  const answer = typed.find((a) => a.q === q.id && a.ask === q.ask)?.answer ?? '';
+  return choicesOf(q)?.includes(answer) === false ? '' : answer;
+}
+/** Everything typed so far with this one's answer in it; '' clears it. */
+export const withAnswer = (typed: readonly Answer[], q: Asked, answer: string): Answer[] => [...typed.filter((a) => a.q !== q.id), { q: q.id, ask: q.ask, answer }];
+// What the API won't take in one: whatever hides or reorders text (the contract's UNSEEN, text.ts, which isn't exported).
+const UNSEEN = /[\p{Cc}\p{Zl}\p{Zp}\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]+/gu;
+/** The answers as they're sent, in the questions' order: one line, trimmed, a blank one left out. */
+export const answersOf = (asked: readonly Asked[], typed: readonly Answer[]): Answer[] =>
+  asked.map((q) => ({ q: q.id, ask: q.ask, answer: answerTo(q, typed).replace(UNSEEN, ' ').trim() })).filter((a) => a.answer);
+/** Whether every one that needs an answer has one. */
+export const answered = (asked: readonly Asked[], typed: readonly Answer[]) => {
+  const sent = answersOf(asked, typed);
+  return asked.every((q) => !q.must || sent.some((a) => a.q === q.id));
+};
