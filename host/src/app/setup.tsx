@@ -29,7 +29,7 @@
 // ponytail: a station's 4:3 photo waits for uploads.
 import { type HostClosing, type HostPage, indiaDay, readContact } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
-import { Figures } from '@orbit/mobile/parts';
+import { Amount, Figures } from '@orbit/mobile/parts';
 import { Loading, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, stoneAt } from '@orbit/mobile/theme';
 import { functional } from '@orbit/tokens';
@@ -42,7 +42,6 @@ import { ARM_FOR, tapCancel } from '../launch/cancel';
 import { STATUS_WORD, statusCall } from '../launch/hostTab';
 import { inTheWay, inviteSays, lapsesLine, roleRows, type StatusAction, startsWord, statusSays, twoTaps, type VenueMove, venueMoves } from '../launch/team';
 import { hourLabel, setupOk, setupWhy } from '../launch/request';
-import { nums } from '../launch/ui';
 import { Line, LineInput, Lines } from './request';
 import { paiseFrom, rupees } from '../money';
 import { api, refreshMe } from '../session';
@@ -160,14 +159,15 @@ export default function Setup() {
       ))}
     </View>
   );
-  // A value with its grey math or note under it, read as one: Players pay, You get, a cancelled slot's money.
+  // A value with its grey math or note under it, read as one: Players pay, You get, a cancelled slot's money. Hide amounts
+  // leaves these: they're the price being set.
   const split = (label: string, value: string, math: string) => (
     <View accessible accessibilityLabel={`${label}, ${value}, ${math}`}>
       <Line label={label}>
         <View style={kind.split}>
           <Text style={kind.num}>{value}</Text>
           <Text style={kind.math}>
-            <Figures>{math}</Figures>
+            <Figures show>{math}</Figures>
           </Text>
         </View>
       </Line>
@@ -374,7 +374,7 @@ export default function Setup() {
         {k && m && (
           <>
             <Text style={kind.example} accessibilityRole="header">
-              <Figures>{`A ${rupees(k.price)} ${k.unit[0]} hour cancelled in time`}</Figures>
+              <Figures show>{`A ${rupees(k.price)} ${k.unit[0]} hour cancelled in time`}</Figures>
             </Text>
             <Lines flush>
               {split('They get back', m.back, m.fee && money.data!.feeIncluded ? 'The price less the buyer fee' : 'The price')}
@@ -719,9 +719,7 @@ function StatusSheet({ hostId, name }: { hostId: string; name: string }) {
                 )}
               </View>
               {!!r.when && (
-                <Text style={kind.said}>
-                  <Figures>{r.when}</Figures>
-                </Text>
+                <Amount style={kind.said}>{r.when}</Amount>
               )}
             </View>
           ))}

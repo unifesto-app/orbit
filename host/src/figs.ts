@@ -5,9 +5,9 @@
 /**
  * An amount whole ("₹1,23,456.50"), a time with its AM or PM ("7:30 PM", "10 PM", "6:00"), or another number ("3%",
  * "3:4", "10,00,000", a count). Never a digit from inside a word ("PS5"), and a full stop or comma after a number stays
- * out. A line split on it has its numbers at the odd places.
+ * out. An amount masked by Hide amounts is one too. A line split on it has its numbers at the odd places.
  */
-const FIG = /(₹\d+(?:,\d+)*(?:\.\d+)?|(?<![A-Za-z\d])\d{1,2}:\d{2}(?: [AP]M\b)?|(?<![A-Za-z\d])\d{1,2} [AP]M\b|(?<![A-Za-z\d])\d+(?:[,.:]\d+)*%?)/;
+const FIG = /(₹••,•••|₹\d+(?:,\d+)*(?:\.\d+)?|(?<![A-Za-z\d])\d{1,2}:\d{2}(?: [AP]M\b)?|(?<![A-Za-z\d])\d{1,2} [AP]M\b|(?<![A-Za-z\d])\d+(?:[,.:]\d+)*%?)/;
 
 /** The line's pieces, its numbers at the odd places. */
 export const figParts = (line: string) => line.split(FIG);

@@ -1,9 +1,10 @@
 // Money, Event Partner's second tab (route `earnings`: Station has `/money`), in the new look (plan NB31 EVENT7; Event
 // Partner canvas Money and MoneySign, approved 8 Dec, on Play Partner's Money). For the host's Admins, from GET
 // /hosts/:id/money (X4, B8) and /stats (weeks), every figure the API's, arranged by launch/money.ts:
+// - Hide amounts, one switch for every ₹ in the app (@orbit/mobile/amounts); the Fee plan row always shows.
 // - Orbit's nudge while the host agreement isn't signed: payouts wait for it.
-// - Ready to ask (the API's readyPaise) with one Request across the ready events (the payout sheet), or Add where you
-//   get paid; after an ask, Request is off till something more is ready (no "Next ask" row: owner, Q2).
+// - Ready to ask (the API's readyPaise) with one Request across the ready events (the payout sheet), its paise small
+//   and grey, or Add where you get paid; after an ask, Request is off till something more is ready (no "Next ask" row: owner, Q2).
 // - Your earnings split: in your bank, asked, ready, opens later; the parts add up to the earnings.
 // - How it adds up, all time: ticket sales less refunds, commission and any included fee, to your earnings.
 // - Earned a week, 12 bars, a tap reads one; Payouts with the UTR; Where you get paid (the bank sheet); Fee plan with
@@ -12,11 +13,12 @@
 // After a cancel (API2, B50; MoneyOwes, MoneyNetted): Ready less what its charge holds back, "You owe Orbit" in amber
 // for what ready money doesn't cover, and the charge in How it adds up. Hidden while the API sends none of it.
 import type { HostAgreement, HostPage, HostStats } from '@orbit/contract';
+import { useAmounts } from '@orbit/mobile/amounts';
 import { BarTag, TAG_ROOM } from '@orbit/mobile/charts';
 import { dayLabel as axisDay } from '@orbit/mobile/format';
 import { useLoad } from '@orbit/mobile/load';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
-import { Figures, GraphCard, layout, PagePill, styles as ui, Wide } from '@orbit/mobile/parts';
+import { Amount, Figures, GraphCard, layout, PagePill, styles as ui, Wide } from '@orbit/mobile/parts';
 import { Failed, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
@@ -34,7 +36,7 @@ import { Glow, Verified } from '../../launch/ui';
 import { rupees } from '../../money';
 import { api, useSession } from '../../session';
 import { signed } from '../../station/money';
-import { Section } from '../../station/ui';
+import { HideAmounts, Section } from '../../station/ui';
 
 const CARET = require('../../../assets/tabs/caret.png');
 const BAR_H = 120;
@@ -49,6 +51,7 @@ function MoneyTab({ host }: { host: Host }) {
   const insets = useSafeAreaInsets();
   const onScroll = useTabBarScroll();
   const me = useSession()?.me;
+  const { hidden, said } = useAmounts();
   const several = !!me && adminHosts(me).length > 1;
   const id = host.id;
   const money = useHostMoney(id);
@@ -112,6 +115,7 @@ function MoneyTab({ host }: { host: Host }) {
           {page.data?.verified && <Verified />}
           {several && <Image source={CARET} style={s.caret} />}
         </Pressable>
+        <HideAmounts />
         <AgreementSays hostId={id} open={open} />
 
         {!m || !ask ? (
@@ -155,21 +159,19 @@ function MoneyTab({ host }: { host: Host }) {
               <>
                 <View style={s.ready}>
                   {ask.owes ? (
-                    <Text style={s.big} accessibilityLabel={`You owe Orbit: ${rupees(ask.owes)}`}>
+                    <Amount big style={s.big} accessibilityLabel={`You owe Orbit: ${rupees(ask.owes)}`}>
                       {signed(-ask.owes)}
-                    </Text>
+                    </Amount>
                   ) : (
-                    <Text style={s.big} accessibilityLabel={`Ready to ask: ${rupees(ask.ready)}`}>
+                    <Amount big style={s.big} words="Ready to ask: ">
                       {rupees(ask.ready)}
-                    </Text>
+                    </Amount>
                   )}
-                  <Text style={[s.readyLine, !!ask.owes && s.amber]}>
-                    <Figures>{ask.line}</Figures>
-                  </Text>
+                  <Amount style={[s.readyLine, !!ask.owes && s.amber]}>{ask.line}</Amount>
                 </View>
                 <View style={s.ask}>
                   <Wide
-                    label={ask.label}
+                    label={hidden && ask.go === 'payout' ? 'Request' : ask.label}
                     disabled={!ask.go}
                     onPress={() => open(ask.go === 'bank' ? bankSheet(!!a) : { pathname: '/payout', params: { hostId: id, name: host.name } })}
                   />
@@ -182,9 +184,9 @@ function MoneyTab({ host }: { host: Host }) {
                 <GraphCard>
                   <View style={s.cardHead}>
                     <Text style={s.cardTitle}>Your earnings</Text>
-                    <Text style={s.cardTotal}>{signed(earned)}</Text>
+                    <Amount style={s.cardTotal}>{signed(earned)}</Amount>
                   </View>
-                  <View style={s.bar} accessible accessibilityRole="image" accessibilityLabel={parts.map((p) => `${p.label} ${signed(p.paise)}`).join(', ')}>
+                  <View style={s.bar} accessible accessibilityRole="image" accessibilityLabel={said(parts.map((p) => `${p.label} ${signed(p.paise)}`).join(', '))}>
                     {parts.map((p) => p.paise > 0 && <Swatch key={p.part} part={p.part} id={`bar-${p.part}`} style={[s.segment, { flex: p.paise }]} />)}
                   </View>
                   <View style={s.parts}>
@@ -193,13 +195,9 @@ function MoneyTab({ host }: { host: Host }) {
                         {p.paise > 0 ? <Swatch part={p.part} id={`key-${p.part}`} style={s.key} /> : <View style={[s.key, p.part === 'owes' && s.owesKey]} />}
                         <View style={s.grow}>
                           <Text style={s.partLabel}>{p.label}</Text>
-                          {p.note && (
-                            <Text style={s.note}>
-                              <Figures>{p.note}</Figures>
-                            </Text>
-                          )}
+                          {p.note && <Amount style={s.note}>{p.note}</Amount>}
                         </View>
-                        <Text style={[s.partValue, p.part === 'owes' && s.amber]}>{signed(p.paise)}</Text>
+                        <Amount style={[s.partValue, p.part === 'owes' && s.amber]}>{signed(p.paise)}</Amount>
                       </View>
                     ))}
                   </View>
@@ -216,7 +214,7 @@ function MoneyTab({ host }: { host: Host }) {
                   ))}
                   <View style={s.total}>
                     <Text style={s.totalLabel}>Your earnings</Text>
-                    <Text style={s.totalValue}>{signed(sum.total)}</Text>
+                    <Amount style={s.totalValue}>{signed(sum.total)}</Amount>
                   </View>
                 </View>
               </>
@@ -246,17 +244,13 @@ function MoneyTab({ host }: { host: Host }) {
                     <View style={s.grow}>
                       <View style={s.titleRow}>
                         <View style={[s.dot, p.status === 'paid' ? s.dotPaid : p.status === 'requested' ? s.dotAsked : s.dotOff]} />
-                        <Text style={s.label}>
-                          <Figures>{p.title}</Figures>
-                        </Text>
+                        <Amount style={s.label}>{p.title}</Amount>
                       </View>
                       {!!p.line && (
-                        <Text style={[s.note, s.indent]}>
-                          <Figures>{p.line}</Figures>
-                        </Text>
+                        <Amount style={[s.note, s.indent]}>{p.line}</Amount>
                       )}
                     </View>
-                    <Text style={s.value}>{rupees(p.paise)}</Text>
+                    <Amount style={s.value}>{rupees(p.paise)}</Amount>
                   </View>
                 ))}
               </View>
@@ -292,7 +286,7 @@ function MoneyTab({ host }: { host: Host }) {
               <>
                 <Section title="Fee plan" />
                 <View style={s.lines}>
-                  <Line label={plan.label} note={plan.note} right={<PagePill label="Change" onPress={() => open({ pathname: '/feeplan', params: { hostId: id } })} />} />
+                  <Line label={plan.label} note={plan.note} show right={<PagePill label="Change" onPress={() => open({ pathname: '/feeplan', params: { hostId: id } })} />} />
                 </View>
               </>
             )}
@@ -319,6 +313,7 @@ function AgreementSays({ hostId, open }: { hostId: string; open: (href: Href) =>
 
 /** Earned a week: 12 grey bars scaled to the highest, the one tapped (this week's, till one is) in Lilac with its amount on a tag. */
 function WeekBars({ weeks, picked, onPick }: { weeks: HostStats['weeks']; picked: number; onPick: (i: number) => void }) {
+  const { said } = useAmounts();
   const hi = Math.max(1, ...weeks.map((w) => w.earningsPaise));
   const heights = weeks.map((w) => Math.max(4, Math.round((Math.max(0, w.earningsPaise) / hi) * BAR_H)));
   const mid = weeks[Math.floor((weeks.length - 1) / 2)];
@@ -331,7 +326,7 @@ function WeekBars({ weeks, picked, onPick }: { weeks: HostStats['weeks']; picked
             style={s.weekTap}
             onPress={() => onPick(i)}
             accessibilityRole="button"
-            accessibilityLabel={`Week of ${axisDay(w.from)}: ${signed(w.earningsPaise)}`}
+            accessibilityLabel={said(`Week of ${axisDay(w.from)}: ${signed(w.earningsPaise)}`)}
             accessibilityState={{ selected: i === picked }}
           >
             <View style={[s.weekBar, { height: heights[i] }, i === picked && s.weekOn]} />
@@ -354,17 +349,22 @@ function WeekBars({ weeks, picked, onPick }: { weeks: HostStats['weeks']; picked
   );
 }
 
-/** A label and its grey line, with an amount or a button at the right. */
-function Line({ label, note, value, muted = false, right }: { label: string; note?: ReactNode; value?: string; muted?: boolean; right?: ReactNode }) {
+/** A label and its grey line, with an amount or a button at the right. `show`: the line's amounts never hide (the fee plan). */
+function Line({ label, note, value, muted = false, right, show = false }: { label: string; note?: ReactNode; value?: string; muted?: boolean; right?: ReactNode; show?: boolean }) {
   return (
     <View style={[s.line, !!right && s.lineCentered]}>
       <View style={s.grow}>
-        <Text style={s.label}>
-          <Figures>{label}</Figures>
-        </Text>
-        {!!note && <Text style={s.note}>{typeof note === 'string' ? <Figures>{note}</Figures> : note}</Text>}
+        <Amount style={s.label} show={show}>{label}</Amount>
+        {!!note &&
+          (typeof note === 'string' ? (
+            <Amount style={s.note} show={show}>
+              {note}
+            </Amount>
+          ) : (
+            <Text style={s.note}>{note}</Text>
+          ))}
       </View>
-      {value !== undefined && <Text style={[s.value, muted && s.muted]}>{value}</Text>}
+      {value !== undefined && <Amount style={[s.value, muted && s.muted]}>{value}</Amount>}
       {right}
     </View>
   );

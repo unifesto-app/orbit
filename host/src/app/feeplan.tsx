@@ -46,7 +46,7 @@ export default function FeePlan() {
 /** Event Partner's: the host from the route, a ₹1,200 ticket. */
 function HostFeePlan() {
   const { hostId } = useLocalSearchParams<{ hostId?: string }>();
-  return hostId ? <FeePlanSheet hostId={hostId} example={{ label: <Figures>{`A ${rupees(TICKET)} ticket`}</Figures>, price: TICKET }} words={EVENTS} /> : null;
+  return hostId ? <FeePlanSheet hostId={hostId} example={{ label: <Figures show>{`A ${rupees(TICKET)} ticket`}</Figures>, price: TICKET }} words={EVENTS} /> : null;
 }
 
 /** Play Partner's: the venue's Admins, an hour of its first priced kind. */
@@ -156,7 +156,7 @@ function Row({ label, sum, value }: { label: ReactNode; sum?: string; value: str
         <Text style={st.label}>{label}</Text>
         {sum && (
           <Text style={st.sum}>
-            <Figures>{sum}</Figures>
+            <Figures show>{sum}</Figures>
           </Text>
         )}
       </View>

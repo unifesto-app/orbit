@@ -11,6 +11,7 @@
 //   the account's details go from the phone. The device id and App Attest key id stay.
 // - No demo: Event Partner reads the API since plan F31 (L1), so the dev-only Punchline demo went with its mock.
 import { type ApiError, type Device, Me } from '@orbit/contract';
+import { keepAmounts } from '@orbit/mobile/amounts';
 import { API_URL, makeApi } from '@orbit/mobile/api';
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
@@ -33,6 +34,7 @@ const ME = 'orbit.me';
 const INSTALLED = 'orbit.installed'; // in iOS's settings, which go with the app
 export const PICKED_HOST = 'orbit.launch.host'; // Event Partner's last picked host (src/launch/host.ts), gone on sign-out
 export const REQUEST_DRAFT = 'orbit.launch.request'; // the Event Request not yet sent (src/app/request.tsx), gone on sign-out
+const HIDE_AMOUNTS = 'orbit.hideAmounts'; // Money's Hide amounts (@orbit/mobile/amounts); kept across sign-outs
 export const PUSH_ASKED = 'orbit.pushAsked'; // this install had its one push ask (src/push.tsx); kept across sign-outs
 
 // The Keychain, read once and then from memory; writes go one after another, in order, so a sign-out's delete never
@@ -107,9 +109,12 @@ if (Platform.OS === 'ios' && Settings.get(INSTALLED) !== 1) {
   kept.set(ME, null);
   kept.set(REQUEST_DRAFT, null); // the last install's unsent Event Request goes with its account
   kept.set(PUSH_ASKED, null); // a new install asks once again
+  kept.set(HIDE_AMOUNTS, null); // and starts with amounts shown
   Settings.set({ [INSTALLED]: 1 });
 }
 current = readKept();
+// Read here, before any screen draws an amount.
+keepAmounts({ get: () => kept.get(HIDE_AMOUNTS) === '1', set: (on) => kept.set(HIDE_AMOUNTS, on ? '1' : null) });
 
 // The account signed in now, outside React (the inbox store drops what's for someone else).
 export const signedInId = () => current?.me.id;

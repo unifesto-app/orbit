@@ -19,6 +19,7 @@ test('figParts finds each number shape and puts the line back together', () => {
   assert.deepEqual(numbers('Request ₹1,23,456.50'), ['₹1,23,456.50']);
   assert.deepEqual(numbers('Less ₹1,200 asked for'), ['₹1,200']);
   assert.deepEqual(numbers('Asked for ₹1,200, waiting'), ['₹1,200']); // the comma after it stays a word's
+  assert.deepEqual(numbers('₹••,••• in cash'), ['₹••,•••']); // masked by Hide amounts
   assert.deepEqual(numbers('12 AMD'), ['12']); // AM only as a word
   assert.deepEqual(numbers('PS5'), []);
   assert.deepEqual(numbers('3 PS5s free now'), ['3']); // never a digit from inside a word

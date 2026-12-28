@@ -3,9 +3,10 @@
 // on a row that opens is the one mark).
 import { alpha, functional } from '@orbit/tokens';
 import { Children, Fragment, type ReactNode, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, TextInput, type TextInputProps, type TextProps, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { useAmounts } from './amounts';
 import { changeOf, figureParts } from './format';
 import { DARK_TINT, Glass } from './glass';
 import { cellsAfter } from './signinSteps';
@@ -68,7 +69,7 @@ export function Header({ title, onBack, backDisabled = false, right }: { title: 
 export function Stat({ value, label, change }: { value: string; label: ReactNode; change?: ReactNode }) {
   return (
     <View style={styles.stat} accessible>
-      <Text style={styles.statValue}>{value}</Text>
+      <Amount style={styles.statValue}>{value}</Amount>
       <View style={styles.statFoot}>
         <Text style={styles.statLabel}>{label}</Text>
         {change}
@@ -90,19 +91,23 @@ export function ChangePill({ now, last }: { now: number; last?: number | null })
 
 /** A frosted round pill that opens a page: an optional count in bold, then what it is ("3 event requests"). */
 export function PagePill({ label, count, onPress }: { label: string; count?: number | string; onPress: () => void }) {
+  const { seen, voice } = useAmounts();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => pressed && styles.pressed}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={voice(count === undefined ? label : `${count} ${label}`)} style={({ pressed }) => pressed && styles.pressed}>
       <Glass style={styles.pagePill}>
         {count !== undefined && <Text style={styles.pagePillCount}>{count}</Text>}
-        <Text style={styles.pagePillText}>{label}</Text>
+        <Text style={styles.pagePillText}>{seen(label)}</Text>
       </Glass>
     </Pressable>
   );
 }
 
-/** A short line's numbers in Inverter (figureParts), its words in the line's own style. Put inside the line's Text. */
-export function Figures({ children }: { children: string }) {
-  return figureParts(children).map((part, i) =>
+/** A short line's numbers in Inverter (figureParts), its words in the line's own style. Put inside the line's Text. Its ₹
+ * amounts hide with Hide amounts (amounts.ts) unless told `show`: an amount being typed or confirmed, a price being set,
+ * the fee plans. A line that can hold one goes in an Amount, whose label says what's hidden. */
+export function Figures({ children, show = false }: { children: string; show?: boolean }) {
+  const { seen } = useAmounts();
+  return figureParts(show ? children : seen(children)).map((part, i) =>
     i % 2 ? (
       <Text key={i} style={styles.figures}>
         {part}
@@ -110,6 +115,24 @@ export function Figures({ children }: { children: string }) {
     ) : (
       part
     ),
+  );
+}
+
+const PAISE = /^(.*₹[\d,]+)(\.\d+)$/;
+
+/** A ₹ amount, or a line with some, as the app's own formatter wrote it: a Text with its numbers in figures, hidden with
+ * Hide amounts unless told `show`. Hidden, a screen reader hears "hidden amount", not the mask's dots. `big`: a head's
+ * figure, its paise at half its size in grey (pattern 33). `words` go before it for a screen reader ("Ready to ask: "). */
+export function Amount({ children, big = false, show = false, words, style, accessibilityLabel, ...rest }: Omit<TextProps, 'children'> & { children: string; big?: boolean; show?: boolean; words?: string }) {
+  const { hidden, said, voice } = useAmounts();
+  const label = accessibilityLabel ?? (words && words + children);
+  const at = big && (show || !hidden) ? PAISE.exec(children) : null;
+  const { fontSize = 0, letterSpacing = 0 } = StyleSheet.flatten(style) ?? {};
+  return (
+    <Text {...rest} style={style} accessibilityLabel={show ? label : label ? said(label) : voice(children)}>
+      <Figures show={show}>{at ? at[1]! : children}</Figures>
+      {at && <Text style={[styles.paise, { fontSize: fontSize / 2, letterSpacing: letterSpacing / 2 }]}>{at[2]}</Text>}
+    </Text>
   );
 }
 
@@ -144,8 +167,9 @@ export function Segments<T extends string>({ label, options, value, onChange }: 
 /** Every button: frosted glass, a Stone label, fully round. Small is the 32pt pill; `dark` floats over the page; `muted`
  * greys the label of one that waits (Resend in 0:24). */
 export function Pill({ label, onPress, dark = false, muted = false, spoken }: { label: string; onPress?: () => void; dark?: boolean; muted?: boolean; spoken?: string }) {
+  const { said, voice } = useAmounts();
   return (
-    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole="button" accessibilityLabel={spoken} hitSlop={6} style={({ pressed }) => pressed && styles.pressed}>
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole="button" accessibilityLabel={spoken === undefined ? voice(label) : said(spoken)} hitSlop={6} style={({ pressed }) => pressed && styles.pressed}>
       <Glass tint={dark ? DARK_TINT : undefined} style={styles.pill}>
         <Text style={[styles.pillText, muted && styles.mutedText]}>
           <Figures>{label}</Figures>
@@ -155,12 +179,14 @@ export function Pill({ label, onPress, dark = false, muted = false, spoken }: { 
   );
 }
 
-/** The wide button a step ends with (Continue): frosted, 52 tall, across the page's margins. Faded while it can't go. */
-export function Wide({ label, onPress, disabled = false, muted = false }: { label: string; onPress: () => void; disabled?: boolean; muted?: boolean }) {
+/** The wide button a step ends with (Continue): frosted, 52 tall, across the page's margins. Faded while it can't go. `show`:
+ * its amount is what the tap confirms, so it never hides. */
+export function Wide({ label, onPress, disabled = false, muted = false, show = false }: { label: string; onPress: () => void; disabled?: boolean; muted?: boolean; show?: boolean }) {
+  const { seen, voice } = useAmounts();
   return (
-    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityState={{ disabled }} style={({ pressed }) => [disabled && styles.off, pressed && styles.pressed]}>
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={show ? undefined : voice(label)} accessibilityState={{ disabled }} style={({ pressed }) => [disabled && styles.off, pressed && styles.pressed]}>
       <Glass style={styles.wide}>
-        <Text style={[styles.wideText, muted && styles.mutedText]}>{label}</Text>
+        <Text style={[styles.wideText, muted && styles.mutedText]}>{show ? label : seen(label)}</Text>
       </Glass>
     </Pressable>
   );
@@ -256,6 +282,7 @@ export const styles = StyleSheet.create({
   chevron: { width: 14, height: 14, tintColor: color.secondary },
   card: { marginHorizontal: layout.side, padding: layout.pad, borderRadius: layout.corner, borderCurve: 'continuous', borderWidth: EDGE, borderColor: color.border, backgroundColor: color.card },
   figures, // a number inside a line (Figures)
+  paise: { ...figures, color: color.secondary }, // a head figure's paise, half its size (Amount)
   hairline: { height: StyleSheet.hairlineWidth, marginVertical: layout.pad / 2, backgroundColor: stoneAt(0.12) },
 });
 

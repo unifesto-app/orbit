@@ -6,7 +6,7 @@
 import type { Announcement, Audience, AutoMessages, EventAnnouncements } from '@orbit/contract';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
-import { Figures, Header, layout, Section, styles as ui } from '@orbit/mobile/parts';
+import { Amount, Figures, Header, layout, Section, styles as ui } from '@orbit/mobile/parts';
 import { Failed, FailedLine, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
 import { color, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -113,9 +113,7 @@ export default function EventMessages() {
                 <View style={s.sent}>
                   {d.items.map((a) => (
                     <View key={a.id} style={s.sentRow} accessible>
-                      <Text style={s.sentText}>
-                        <Figures>{a.text}</Figures>
-                      </Text>
+                      <Amount style={s.sentText}>{a.text}</Amount>
                       <Text style={s.note}>
                         <Figures>{sentMeta(a)}</Figures>
                       </Text>
