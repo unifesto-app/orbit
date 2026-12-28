@@ -3,7 +3,7 @@
 // words, which stays on the sheet with what was typed. A sheet nothing was changed in sends nothing: the event may have
 // been read again under it, and its old value would undo that. The logic is src/launch/editor.ts; the page is app/edit.tsx.
 // Where asks an Orbit venue to hold a draft's hours (EVENT6b) when the typed Venue is one, and says where the ask stands.
-import { type AskVenue, type EventCard, type EventLanguage, type FeePlan, freeLine, type HostCard, LANGUAGES, MAX_EVENT_ACTS, NO_WORDS, type PlaceCard, type PublicSlots, type TeamAct, type TeamEvent, type TicketType, toggleLanguage, type VenueAsk, unitsLine, unitsOf } from '@orbit/contract';
+import { type AskVenue, type EventCard, type EventLanguage, type FeePlan, freeLine, type HostCard, LANGUAGES, MAX_EVENT_ACTS, NO_WORDS, type PlaceCard, type PublicSlots, REFUND_CUTOFF_WORDS, REFUND_CUTOFFS, type RefundCutoff, type TeamAct, type TeamEvent, type TicketType, toggleLanguage, type VenueAsk, unitsLine, unitsOf } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CitySheet } from '../app/request';
 import { api } from '../session';
 import { actName, actsBody, actsChanged, addAct, moveAct, pickable, removeAct } from './acts';
-import { atLabel, clockLabel, followRows, type EventTeam, type Form, hoursLine, LASTS, lastsLabel, paiseOf, quantityOf, startTimes, teamTicketLine, ticketBody, ticketMath, whenSummary, whereBody, whereRows, whereView } from './editor';
+import { atLabel, clockLabel, cutoffUntil, followRows, type EventTeam, type Form, hoursLine, LASTS, lastsLabel, paiseOf, quantityOf, startTimes, teamTicketLine, ticketBody, ticketMath, whenSummary, whereBody, whereRows, whereView } from './editor';
 import { istDate, momentLabel } from './money';
 import { atIst, dayName, monthDays, monthLabel, partsOf, shiftMonth, timeLabel } from './request';
 
@@ -78,10 +78,10 @@ export function SwitchRow({ label, on, onChange, disabled }: { label: string; on
   );
 }
 
-/** One of a row of choices: the picked one Stone with Charcoal words. `many`: several can be picked. */
-export function Chip({ label, on, onPress, many = false }: { label: string; on: boolean; onPress: () => void; many?: boolean }) {
+/** One of a row of choices: the picked one Stone with Charcoal words. `many`: several can be picked. `disabled`: it only shows. */
+export function Chip({ label, on, onPress, many = false, disabled = false }: { label: string; on: boolean; onPress: () => void; many?: boolean; disabled?: boolean }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole={many ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }} hitSlop={4} style={[s.chip, on && s.chipOn]}>
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole={many ? 'checkbox' : 'radio'} accessibilityState={{ checked: on, disabled }} hitSlop={4} style={[s.chip, on && s.chipOn, disabled && !on && s.off]}>
       <Text style={[s.chipText, on && s.chipTextOn]}>
         <Figures>{label}</Figures>
       </Text>
@@ -196,6 +196,34 @@ export function LanguageSheet({ value, onClose, onDone }: { value: EventLanguage
           <Chip key={l.slug} label={l.label} many on={v.includes(l.slug)} onPress={() => setV(toggleLanguage(v, l.slug))} />
         ))}
       </View>
+    </EditSheet>
+  );
+}
+
+/** When the host's own say on refund asks ends (EVENT21; boards Cutoff, CutoffSold): five choices, and what each means.
+ * `locked`: someone has paid or is paying, so it only shows what buyers saw, a pick made before that dropped. */
+export function CutoffSheet({ value, startsAt, locked, onClose, onDone }: { value: RefundCutoff; startsAt: string | null; locked: boolean; onClose: () => void; onDone: (h: RefundCutoff) => ReturnType<Done> }) {
+  const [v, setV] = useState(value);
+  const [was] = useState(value);
+  const at = locked ? value : v;
+  return (
+    <EditSheet title="You decide refunds" done={locked ? 'Close' : 'Done'} onClose={onClose} onDone={() => (locked || v === was ? null : onDone(v))}>
+      <View style={s.wrap} accessibilityRole="radiogroup" accessibilityLabel="You decide refunds until">
+        {REFUND_CUTOFFS.map((h) => (
+          <Chip key={h} label={`${REFUND_CUTOFF_WORDS[h]} before`} on={h === at} disabled={locked} onPress={() => setV(h)} />
+        ))}
+      </View>
+      <Group style={s.cutoff}>
+        <View style={s.row}>
+          <Text style={s.label}>You decide until</Text>
+          <Text style={[s.value, s.add]} accessibilityLiveRegion="polite">
+            <Figures>{cutoffUntil(startsAt, at)}</Figures>
+          </Text>
+        </View>
+        <OpenRow label="After that" value="Orbit decides" />
+        <OpenRow label="No answer in 3 days" value="Orbit decides" />
+      </Group>
+      <Text style={[s.note, s.gap, s.inset]}>{locked ? 'A ticket has sold, so this stays as buyers saw it.' : 'Buyers see this before they pay. Once a ticket sells, it can’t change.'}</Text>
     </EditSheet>
   );
 }
@@ -804,6 +832,7 @@ const s = StyleSheet.create({
   box: { height: 52, paddingHorizontal: 20, borderRadius: 26, borderWidth: 1, borderColor: stoneAt(0.22), backgroundColor: stoneAt(0.06), fontFamily: font.text, fontSize: 16, color: color.text },
   boxTall: { height: 160, paddingTop: 14, paddingBottom: 14, borderRadius: 22, borderCurve: 'continuous', textAlignVertical: 'top' },
   gap: { marginTop: 12 },
+  cutoff: { marginTop: 24 },
   gapRow: { marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
   grow: { flex: 1, marginTop: 0 },
   calHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
