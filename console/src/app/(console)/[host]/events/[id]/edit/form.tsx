@@ -1,14 +1,14 @@
 "use client";
 
 import {
-  categories, type EventRow, type EventStats, type FeePlan, FEST_TYPES, type HostEventMoney, LANGUAGES, NO_WORDS, type PlaceCard, PUBLISH_MISSING, type PublishMissing, type TeamAct,
+  categories, type EventRow, type EventStats, type FeePlan, FEST_TYPES, type HostEventMoney, LANGUAGES, NO_WORDS, type PlaceCard, PUBLISH_MISSING, type PublishMissing, REFUND_CUTOFF_WORDS, REFUND_CUTOFFS, type TeamAct,
   type TeamEvent, type TicketType, toggleLanguage,
 } from "@orbit/contract";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  type Before, bodyOf, canCancel, checklist, detailFields, type Form, formOf, LAST_DAY, LASTS, lastsLabel, laterDates, leadProblem, moveStep, ONE_DATE, datesWord, restMoveStep,
-  publishedLine, repeatBody, repeatDirty, repeatOf, repeatPreview, saveProblem, seriesMade, ticketCount, VENUE_REPEAT,
+  type Before, bodyOf, canCancel, checklist, cutoffLine, detailFields, type Form, formOf, LAST_DAY, LASTS, lastsLabel, laterDates, leadProblem, moveStep, ONE_DATE, datesWord, restMoveStep,
+  publishedLine, repeatBody, repeatDirty, repeatOf, repeatPreview, saveProblem, seriesMade, startsOf, ticketCount, VENUE_REPEAT,
 } from "../../../../../../edit";
 import { eventLink, repeatsOf, teamOf, ticketsLocked } from "../../../../../../event";
 import { count } from "../../../../../../home";
@@ -36,6 +36,7 @@ const AGES = [
   [18, "18+"],
   [21, "21+"],
 ] as const;
+const CUTOFFS = REFUND_CUTOFFS.map((h) => [h, `${REFUND_CUTOFF_WORDS[h]} before`] as const);
 const SPOKEN = [...LANGUAGES, NO_WORDS].map((l) => [l.slug, l.label] as const);
 
 export type EditProps = {
@@ -126,7 +127,11 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
   const started = !!e.startsAt && Date.parse(e.startsAt) <= now;
   const heldLive = e.status === "published" && e.venueAsk?.status === "held";
   const fixed = ended || heldLive; // the day, hours and place can't change
-  const body = bodyOf(f, was);
+  // The refund cut-off (EVENT21): an Admin's, until someone pays. Off, it shows and sends what's stored, whatever was
+  // picked before it locked.
+  const cutoffOff = lead || cancelled || ended || !!e.refundCutoffLocked;
+  const cutoff = cutoffOff ? was.refundCutoffHours : f.refundCutoffHours;
+  const body = bodyOf({ ...f, refundCutoffHours: cutoff }, was);
   const repeatable = draft && !lead;
   const repDirty = repeatable && repeatDirty(rep, repWas);
   const dirty = Object.keys(body).length > 0 || repDirty;
@@ -381,6 +386,14 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
 
         <Pictures host={host} id={e.id} wide={e.wide} poster={e.poster} locked={cancelled || ended} />
         <Tickets host={host} id={e.id} types={tickets} team={teamOf(e)} locked={ticketsOff} />
+        {cutoff !== null && tickets?.some((x) => x.pricePaise > 0) && (
+          <div className={`${styles.section} ${styles.tight}`}>
+            {pills("You decide refunds", CUTOFFS, cutoff, (v) => set("refundCutoffHours", v), cutoffOff)}
+            {(e.refundCutoffLocked || !cutoffOff) && (
+              <p className={styles.line}>{cutoffLine(startsOf(f), cutoff, !!e.refundCutoffLocked, now)}</p>
+            )}
+          </div>
+        )}
         <Acts host={host} id={e.id} ownHostId={e.hostId} acts={acts} locked={cancelled || ended || started} />
 
         {!lead && (

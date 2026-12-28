@@ -6,7 +6,7 @@ import { ScrollView, StyleSheet, Text } from 'react-native';
 
 import { FactCard } from '../../fact';
 import { defaultTerms } from '../../events';
-import { Sheet } from '../../rows';
+import { Figures, Sheet } from '../../rows';
 import { useEvent } from '../../useEvent';
 import { color, font, space } from '../../theme';
 
@@ -16,7 +16,7 @@ export default function TermsSheet() {
   if (!e) return screen;
   const sets = [
     ...(e.terms?.length ? [{ label: `From ${host.name}`, lines: e.terms }] : []),
-    { label: 'On every Orbit event', lines: defaultTerms },
+    { label: 'On every Orbit event', lines: defaultTerms(e, host.name) },
   ];
   return (
     <Sheet title="Terms & Conditions" note={e.title} offline={offline} full>
@@ -26,7 +26,7 @@ export default function TermsSheet() {
             <Text style={styles.label}>{set.label}</Text>
             {set.lines.map((line) => (
               <Text key={line} style={styles.line}>
-                {line}
+                <Figures text={line} />
               </Text>
             ))}
           </FactCard>

@@ -160,7 +160,7 @@ function Ask({ t }: { t: Ticket }) {
               <Text style={styles.text}>The ticket price comes back to how you paid, less any booking fee in it.</Text>
             )}
             <Text style={styles.text}>
-              <Figures text={whoDecides(t.event.host.name, t.event.startsAt, now)} />
+              <Figures text={whoDecides(t.event, t.event.host.name, now)} />
             </Text>
             {!!friendsLose(t) && <Text style={styles.text}>If it’s approved, your ticket is cancelled. {friendsLose(t)}</Text>}
             <Field label="Why? They’ll read this." value={reason} onChangeText={setReason} multiline maxLength={500} autoCapitalize="sentences" />

@@ -64,7 +64,8 @@ const ALERT_NO: Record<Exclude<AlertResult, { ok: true }>["error"], [400 | 404 |
   notFull: [409, "That slot is free. Book it now."],
 };
 const DAY = 24 * HOUR;
-const holdOut = (h: Held): SlotHold => ({
+// A hold as its own player reads it (payments/routes.ts too): the ticket only once it's booked.
+export const holdOut = (h: Held): SlotHold => ({
   id: h.id, stationId: h.stationId, start: h.startsAt.toISOString(), end: h.endsAt.toISOString(), count: h.count, holdEndsAt: isoOrNull(h.holdEndsAt),
   status: h.status, qr: h.status === "paid" || h.status === "checked_in" ? h.qr : null, code: h.status === "paid" || h.status === "checked_in" ? h.code : null,
 });
@@ -925,7 +926,8 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
 
   // GET /public/venues/:hostId/slots?day=YYYY-MM-DD: anyone, no sign-in. One India day's opening (today's by default, or
   // the one still open after midnight) and, per live station, how many are free at each step still ahead (publicStarts). Days as
-  // hold() takes them: this opening and the next 13. No names, no claims.
+  // hold() takes them: this opening and the next 13. With where the venue is and its week, never the desk's phone. No
+  // names, no claims.
   app.get("/public/venues/:hostId/slots", maybeSignedIn(db, secret, now), async (c) => {
     const hostId = c.req.param("hostId");
     if (!isUuid(hostId)) return nothing(c);
@@ -935,7 +937,8 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       .innerJoin(hosts, eq(hosts.id, venues.hostId))
       .where(and(eq(venues.hostId, hostId), eq(hosts.kind, "venue"), seesDemo(c.var.user) ? demoHost : and(eq(hosts.visibility, "public"), eq(hosts.status, "live"))));
     if (!venue) return nothing(c);
-    const week = venue.v.week;
+    const { address, area, lat, lng, week } = venue.v;
+    const place = { address, area, lat, lng, week };
     const t = now();
     const first = hours(week, t).day;
     const q = c.req.query("day");
@@ -945,7 +948,7 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     if (day < first || day > first + (SLOT_DAYS - 1) * DAY) return fail(c, 400, "badDay", "Pick a day in the next two weeks.");
     const list = await db.select().from(stations).where(and(eq(stations.hostId, hostId), isNull(stations.archivedAt))).orderBy(asc(stations.createdAt), asc(stations.id));
     const o = openOn(week, day);
-    if (!o) return c.json({ day: dayText, opening: null, stations: list.map((s) => ({ ...stationRow(s), free: [] })) } satisfies PublicSlots);
+    if (!o) return c.json({ day: dayText, opening: null, venue: place, stations: list.map((s) => ({ ...stationRow(s), free: [] })) } satisfies PublicSlots);
     const opens = day + o[0] * HOUR;
     const closes = day + o[1] * HOUR;
     const rows = await db
@@ -964,6 +967,7 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     const out: PublicSlots = {
       day: dayText,
       opening: { opens: iso(opens), closes: iso(closes) },
+      venue: place,
       stations: list.map((s) => {
         const free = publicStarts(opens, closes, s.step, t).map((at) => ({ at: iso(at), free: takenAt(rule, s, at, t).free }));
         return { ...stationRow(s), free };

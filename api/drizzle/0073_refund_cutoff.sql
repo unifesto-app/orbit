@@ -1,0 +1,2 @@
+ALTER TABLE "events" ADD COLUMN "refund_cutoff_hours" integer DEFAULT 24 NOT NULL;--> statement-breakpoint
+ALTER TABLE "events" ADD CONSTRAINT "events_refund_cutoff" CHECK ("events"."refund_cutoff_hours" in (6, 12, 24, 48, 168));

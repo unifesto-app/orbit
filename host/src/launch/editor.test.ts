@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { mediaRatio, type PlaceCard, PUBLISH_MISSING, type TeamEvent, type VenueAsk } from '@orbit/contract';
 
-import { atLabel, bodyOf, saveProblem, centreCrop, copyWhen, datePassed, ticketBody, detailsOf, detailsProblem, firstCategory, followRows, formOf, hoursLine, lastsLabel, leftLine, missingOf, paiseOf, placeHalf, priceLabel, quantityOf, sameAsk, saveable, startTimes, teamOf, teamTicketLine, ticketMath, ticketRow, whenRow, whenSummary, whereBody, whereRow, whereRows, whereView } from './editor.ts';
+import { atLabel, bodyOf, saveProblem, centreCrop, copyWhen, cutoffRow, cutoffUntil, datePassed, ticketBody, detailsOf, detailsProblem, firstCategory, followRows, formOf, hoursLine, lastsLabel, leftLine, missingOf, paiseOf, placeHalf, priceLabel, quantityOf, sameAsk, saveable, startTimes, teamOf, teamTicketLine, ticketMath, ticketRow, whenRow, whenSummary, whereBody, whereRow, whereRows, whereView } from './editor.ts';
 
 // A 90-minute event at a place found by search, with coordinates the form can't show.
 const e = {
@@ -336,4 +336,26 @@ test('a hold’s hours and when it was asked, India time', () => {
   const now = Date.parse('2026-12-20T12:00:00Z');
   assert.equal(atLabel('2026-12-20T10:50:00Z', now), 'today, 4:20 PM');
   assert.equal(atLabel('2026-12-13T10:50:00Z', now), 'Sun 13 Dec, 4:20 PM');
+});
+
+test('You decide refunds: shown once a ticket has a price and the API sends it; sent only when changed', () => {
+  const day = formOf({ ...e, refundCutoffHours: 24 });
+  const paid = [{ pricePaise: 0 }, { pricePaise: 39_900 }];
+  assert.equal(cutoffRow(day, paid), 'Until 1 day before');
+  assert.equal(cutoffRow({ refundCutoffHours: 168 }, paid), 'Until 1 week before');
+  assert.equal(cutoffRow(day, [{ pricePaise: 0 }]), null);
+  assert.equal(cutoffRow(day, []), null);
+  assert.equal(cutoffRow(was, paid), null); // an older API
+  assert.deepEqual(bodyOf({ ...day, refundCutoffHours: 48 }, day), { refundCutoffHours: 48 });
+  assert.ok(saveable({ ...day, refundCutoffHours: 48 }, day));
+  assert.deepEqual(bodyOf({ ...day, title: 'Late Mic' }, day), { title: 'Late Mic' });
+});
+
+test('You decide until: the board’s five, from the event’s start; one gone by says so; in words with no start yet', () => {
+  const start = '2027-01-09T21:00:00+05:30';
+  const at = Date.parse('2027-01-01T09:00:00+05:30');
+  assert.deepEqual(([6, 12, 24, 48, 168] as const).map((h) => cutoffUntil(start, h, at)), ['Sat 9 Jan, 3:00 PM', 'Sat 9 Jan, 9:00 AM', 'Fri 8 Jan, 9:00 PM', 'Thu 7 Jan, 9:00 PM', 'Sat 2 Jan, 9:00 PM']);
+  const dayBefore = Date.parse('2027-01-08T21:00:00+05:30');
+  assert.deepEqual([cutoffUntil(start, 24, dayBefore - 1), cutoffUntil(start, 24, dayBefore), cutoffUntil(start, 12, dayBefore)], ['Fri 8 Jan, 9:00 PM', 'Already passed', 'Sat 9 Jan, 9:00 AM']);
+  assert.equal(cutoffUntil(null, 24, at), '1 day before it starts');
 });

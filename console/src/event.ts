@@ -4,7 +4,7 @@
 // editor.ts): the Console can't import the app. Times are the API's ISO instants, said in India time; money is paise.
 import {
   ANNOUNCEMENTS_A_DAY, type Announcement, type Audience, type DoorGuest, type DoorGuests, EditTicketType, type EventAnnouncements, type EventDetails, type EventMoney, type EventRow, type EventStats, type FeePlan,
-  fromBox, type HostEventMoney, type HostMoney, indiaDay, NewTicketType, type RefundAsk, repeatLabel, type SalesMoment, type TeamEvent, type TeamSize, type TicketType, toBox,
+  fromBox, type HostEventMoney, type HostMoney, indiaDay, NewTicketType, REFUND_CUTOFF_DEFAULT, REFUND_CUTOFF_WORDS, type RefundAsk, type RefundCutoff, repeatLabel, type SalesMoment, type TeamEvent, type TeamSize, type TicketType, toBox,
 } from "@orbit/contract";
 import { payoutOf } from "./events.ts";
 import type { EventRole } from "./nav.ts";
@@ -341,7 +341,9 @@ export function ticketBody(d: TicketDraft, old?: TicketType): { body: NewTicketT
 }
 
 // ---------- Refunds ----------
-export const REFUND_RULE = "You decide for 3 days, and never in the last 24 hours before the start. After that, Orbit does.";
+/** Under the asks: who decides and till when, by the event's cut-off (EVENT21; none from an older API is 24 hours). */
+export const refundRule = (hours: RefundCutoff = REFUND_CUTOFF_DEFAULT) =>
+  `You decide for 3 days, and never in the last ${hours === 24 ? "24 hours" : hours === 168 ? "week" : REFUND_CUTOFF_WORDS[hours]} before the start. After that, Orbit does.`;
 export type RefundRow = { id: string; text: string; line: string; state: string; answer: WaitingRow | null };
 const firstName = (name: string | null) => name?.trim().split(/\s+/)[0] || null;
 

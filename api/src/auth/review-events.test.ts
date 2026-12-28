@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { count, eq } from "drizzle-orm";
 import type { EventCard, Me, PlaceCard, PublicEvent, PublicSlots, Ticket } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
-import { events, hosts, payments, stations, ticketTypes, users } from "../db/schema.ts";
+import { events, hosts, payments, stationClaims, stations, ticketTypes, users } from "../db/schema.ts";
 import { earningsOf } from "../payments/galaxy.ts";
 import { razorpay } from "../payments/razorpay.ts";
 import { settle } from "../payments/routes.ts";
@@ -136,6 +136,8 @@ test("the reviewer books a free event, names a team and books the free turf", as
   assert.deepEqual(slots.stations.map((s) => [s.name, s.pricePaise, s.free.length > 5]), [["Football turf", 0, true], ["Badminton court", 30000, true]]);
   const held = await t.call("POST", `/venues/${turf!.id}/holds`, { stationId: slots.stations[0]!.id, start: slots.stations[0]!.free[0]!.at, hours: 1, count: 1 }, me.access);
   assert.equal(held.status, 201, JSON.stringify(held.body));
+  assert.equal((await t.call("POST", `/venues/${turf!.id}/holds/${held.body.id}/confirm`, undefined, me.access)).status, 200);
+  assert.equal((await t.db.select({ n: count() }).from(stationClaims))[0]!.n, 1);
 });
 
 test("put back at every code: the dates move on and staff or host changes are undone, with no second copy", async () => {
@@ -154,6 +156,7 @@ test("put back at every code: the dates move on and staff or host changes are un
   // The last reviewer's tickets are gone, so this one can follow the same notes.
   const mine = (await get("/me/tickets", me.access)) as { upcoming: Ticket[]; past: Ticket[] };
   assert.deepEqual([...mine.upcoming, ...mine.past].map((k) => k.event.title), ["Coffee Meetup (demo)"]);
+  assert.equal((await t.db.select({ n: count() }).from(stationClaims))[0]!.n, 0);
   const again = near.find((e) => e.title === "Build in a Day")!;
   assert.equal((await t.call("POST", `/events/${again.id}/book`, { ticketTypeId: again.tiers[0]!.id, quantity: 2, teamName: "Nova" }, me.access)).status, 201);
 });

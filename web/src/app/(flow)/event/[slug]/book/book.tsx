@@ -30,7 +30,7 @@ import { CONFIRMING, have, type Next, type Said, waitOn } from "./next";
 // runs; without it (an API from before W32), "fee at Review". A fest that asks (`askNames`, APP18) takes the name of
 // everyone else in a group under the tickets, before the order or the free booking is made. `aged`: 18+ or 21+, so one
 // ticket each. A hackathon's team ticket (`team`, APP23) books a whole team, from its smallest size up, with the team's
-// name typed under the tickets.
+// name typed under the tickets. `refunds`: who decides a refund and until when, by a paid pick's total (EVENT21).
 
 // `at`: the time a type's sales open, after its line in .num ("Opens Fri 11 Dec, 10 AM").
 // `held`: their ticket's link, a type they hold (tiers.ts heldOf).
@@ -43,7 +43,7 @@ declare global {
   }
 }
 
-export function Book(p: { eventId: string; slug: string; title: string; tiers: Tier[]; me: Me; fees: EventFees | null; aged: boolean; askNames: boolean }) {
+export function Book(p: { eventId: string; slug: string; title: string; tiers: Tier[]; me: Me; fees: EventFees | null; aged: boolean; askNames: boolean; refunds: string | null }) {
   const router = useRouter();
   const path = usePathname();
   const [tiers, setTiers] = useState(p.tiers); // read again when an order ends with nothing booked (actions.ts fresh)
@@ -371,6 +371,11 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
                   <span className="num">{formatPrice(total)}</span>
                 </div>
               </div>
+              {!free && p.refunds && (
+                <p className={s.terms}>
+                  <Figures text={p.refunds} />
+                </p>
+              )}
               {button(s.cta, free ? "Register" : <span>Pay <span className="num">{formatPrice(total)}</span></span>)}
               {!wait && (
                 <p className={s.terms}>

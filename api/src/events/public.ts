@@ -86,6 +86,7 @@ const base = {
   publishedAt: events.publishedAt, status: events.status, visibility: events.visibility, venue: events.venue, address: events.address, area: events.area,
   city: events.city, lat: events.lat, lng: events.lng, online: events.online, poster: events.poster, wide: events.wide, wideEdge: events.wideEdge,
   posterTone: events.posterTone, wideTone: events.wideTone, inRoom: events.inRoom, minAge: events.minAge, languages: events.languages,
+  refundCutoffHours: events.refundCutoffHours,
   teamMin: sql<number | null>`(${events.details} ->> 'teamMin')::int`, teamMax: sql<number | null>`(${events.details} ->> 'teamMax')::int`,
 };
 const long = { about: events.about, agenda: events.agenda, faq: events.faq, terms: events.terms, vibes: events.vibes, details: events.details };
@@ -138,7 +139,7 @@ export async function cards(db: Db | Tx, q: { where: SQL | undefined; order: SQL
       pricePaise: mine.length ? Math.min(...mine.map((t) => t.pricePaise)) : null, tiers: mine, host,
       distanceKm: km(r.dist), inRoom: r.category === "meetups" && r.inRoom, // a stored switch shows on meetups only
       series: r.every ? { every: r.every } : null,
-      minAge: r.minAge, languages: r.languages,
+      minAge: r.minAge, languages: r.languages, refundCutoffHours: r.refundCutoffHours,
       ...(q.now !== undefined && r.status === "published" && r.startsAt && r.startsAt.getTime() > q.now && salesNow(mine, q.now) === "full" && { waitlist: true }),
       ...(q.full
         ? { about: r.about ?? null, agenda: r.agenda ?? [], faq: r.faq ?? [], terms: r.terms ?? [], vibes: r.vibes ?? [], details: { ...detailsFor(r.category, r.details ?? {}), ...(language && { language }) } }

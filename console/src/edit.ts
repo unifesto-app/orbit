@@ -3,8 +3,8 @@
 // Event Partner (host/src/launch/editor.ts, acts.ts, cancel.ts): the Console can't import the app. Ticket types use
 // event.ts's ticketBody (WEB17), never a second copy. Times are India time; money is paise.
 import {
-  categories, datesOf, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type EventRow, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard,
-  indiaDay, parseLines, type PublishMissing, Repeat, type RestPreview, type Series, SERIES_AHEAD, type SetEventActs,
+  categories, cutoffAt, datesOf, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type EventRow, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard,
+  indiaDay, parseLines, type PublishMissing, type RefundCutoff, Repeat, type RestPreview, type Series, SERIES_AHEAD, type SetEventActs,
   type TeamAct, type TeamEvent, type TeamSize, type TicketType, toBox, unitsLine,
 } from "@orbit/contract";
 import { capacityOf, hoursLine, repeatsOf, teamLine, whenLine } from "./event.ts";
@@ -42,6 +42,7 @@ export type Form = {
   inRoom: boolean;
   minAge: 18 | 21 | null;
   languages: EventLanguage[];
+  refundCutoffHours: RefundCutoff | null; // null: an older API doesn't send it, and its pills stay hidden
   geo: Geo | null; // the stored place's coordinates and placeId, carried while its venue and address stay
 };
 type Geo = { lat: number | null; lng: number | null; placeId: string | null };
@@ -79,6 +80,7 @@ export const formOf = (e: TeamEvent): Form => {
     inRoom: !!e.inRoom,
     minAge: e.minAge ?? null,
     languages: e.languages ?? [], // an older API doesn't send it
+    refundCutoffHours: e.refundCutoffHours ?? null,
     geo: e.place ? { lat: e.place.lat, lng: e.place.lng, placeId: e.place.placeId } : null,
   };
 };
@@ -95,7 +97,7 @@ export const startsOf = (f: Pick<Form, "day" | "time">) => {
 export const LAST_DAY = "2100-12-31";
 
 // Details, by category: Event Partner's labels and samples (host/src/app/edit.tsx TEXT).
-export type DetailField = { key: Exclude<keyof Form, "festType" | "inRoom" | "minAge" | "languages" | "category" | "minutes" | "geo">; label: string; placeholder: string; max: number; lines?: boolean; number?: boolean };
+export type DetailField = { key: Exclude<keyof Form, "festType" | "inRoom" | "minAge" | "languages" | "refundCutoffHours" | "category" | "minutes" | "geo">; label: string; placeholder: string; max: number; lines?: boolean; number?: boolean };
 const F: Record<string, DetailField> = {
   seating: { key: "seating", label: "Seating", placeholder: "Floor cushions up front, chairs behind", max: 120 },
   style: { key: "style", label: "Playing", placeholder: "Acoustic, Bollywood and indie", max: 120 },
@@ -186,6 +188,7 @@ export function bodyOf(f: Form, was: Form) {
   if (f.inRoom !== was.inRoom && f.category === "meetups") b.inRoom = f.inRoom;
   if (f.minAge !== was.minAge) b.minAge = f.minAge;
   if (f.languages.join() !== was.languages.join()) b.languages = f.languages;
+  if (f.refundCutoffHours !== was.refundCutoffHours) b.refundCutoffHours = f.refundCutoffHours;
   return b;
 }
 
@@ -206,8 +209,17 @@ export function saveProblem(f: Form, was: Form): string | null {
   return i.code === "custom" ? i.message : "Check what you typed.";
 }
 
+/** Under the refund cut-off's pills (EVENT21): why it can't change, that the pick (from the start as typed) has gone by, or
+ * what it does. */
+export const cutoffLine = (startsAt: string | null, hours: RefundCutoff, locked: boolean, now: number) =>
+  locked
+    ? "Someone has paid or is paying, so this stays as they saw it."
+    : startsAt && cutoffAt({ startsAt, refundCutoffHours: hours }).getTime() <= now
+      ? "That time has passed, so Orbit decides every refund."
+      : "Buyers see this before they pay. Once a ticket sells, it can’t change.";
+
 /** Of a changes object from the browser, only the keys this page edits; then EditEvent checks it. */
-const EDIT_KEYS = ["title", "category", "startsAt", "endsAt", "place", "about", "details", "inRoom", "minAge", "languages"] as const;
+const EDIT_KEYS = ["title", "category", "startsAt", "endsAt", "place", "about", "details", "inRoom", "minAge", "languages", "refundCutoffHours"] as const;
 export function editKeys(changes: unknown): Record<string, unknown> | null {
   if (!changes || typeof changes !== "object" || Array.isArray(changes)) return null;
   const c = changes as Record<string, unknown>;

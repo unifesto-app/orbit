@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { CategorySlug, EventDetails, EventLanguage, HOST_KINDS } from "@orbit/contract";
-import { bookings, events, eventSlugs, hosts, stations, ticketTypes, users, venues } from "../db/schema.ts";
+import { bookings, events, eventSlugs, hosts, stationClaims, stations, ticketTypes, users, venues } from "../db/schema.ts";
 import { istDay } from "../activity.ts";
 import type { Tx } from "../http.ts";
 import { startHost } from "../roles/routes.ts";
@@ -60,7 +60,7 @@ const STATIONS = [
 ] as const;
 
 /** Every demo host, event, ticket and station as above, for `guests` (1 to 5, in order). The caller holds the review
- * seeds' lock. Direct writes, so nobody is notified. The reviewer's own bookings on them go (`me`), so the next one can
+ * seeds' lock. Direct writes, so nobody is notified. The reviewer's own bookings and slots on them go (`me`), so the next one can
  * book the same events and finds them all on Home. */
 export async function seedDemoEvents(tx: Tx, me: typeof users.$inferSelect, guests: (typeof users.$inferSelect)[], now: number) {
   const at = new Date(now);
@@ -82,6 +82,9 @@ export async function seedDemoEvents(tx: Tx, me: typeof users.$inferSelect, gues
       .where(eq(hosts.id, host.id));
 
     if (h.kind === "venue") {
+      // The reviewer's slots go too, but for one with an order against it.
+      const here = tx.select({ id: stations.id }).from(stations).where(eq(stations.hostId, host.id));
+      await tx.delete(stationClaims).where(and(eq(stationClaims.userId, me.id), inArray(stationClaims.stationId, here), sql`not exists (select 1 from payments p where p.claim_id = ${stationClaims.id})`));
       const venue = { address: PLACE.address, area: PLACE.area, lat: PLACE.lat, lng: PLACE.lng, deskPhone: owner.phone!, week: Array(7).fill([6, 23]) as [number, number][], updatedAt: at };
       await tx.insert(venues).values({ hostId: host.id, ...venue, createdAt: at }).onConflictDoUpdate({ target: venues.hostId, set: venue });
       for (const [i, s] of STATIONS.entries()) {
