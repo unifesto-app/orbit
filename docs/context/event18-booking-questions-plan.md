@@ -112,8 +112,10 @@ this week.
 
 - **Drawn, Take 22**: Edit event's Questions, the question sheet, the same once answered, the host's Answers, and the app's
   Questions step between Tickets and Review.
-- **Not drawn yet**: the Console's Edit and Attendees, web booking, the ticket's Your answers, HQ's Remove. Web booking puts
-  the same fields where Team name sits today. These come as the next take once this one is approved, before their slices.
+- **Take 23**: web booking, with the questions under the tickets, and Your answers on the ticket with its edit sheet.
+- **Take 24**: the Console's Edit and Attendees (a People / Answers switch), and HQ web's Remove. Not in the HQ phone app.
+
+All approved, 29 Dec 2026.
 
 ## Data
 
