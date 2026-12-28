@@ -18,7 +18,7 @@ import { markOf } from '../../hosts';
 import { useKept } from '../../kept';
 import { openLink } from '../../openLink';
 import { Block, CloseButton, EventRow, Failed, Figures, FILL, GlassFill, Monogram, NotFound, OfflineNote, SECTION, Waiting } from '../../rows';
-import { api, real } from '../../session';
+import { api, real, useShown } from '../../session';
 import { around, color, font, rim, space } from '../../theme';
 
 const PHOTO = 80; // the host page's logo size
@@ -33,10 +33,11 @@ export default function PersonSheet() {
 
 function LivePerson({ id }: { id: string }) {
   const page = useKept(`person|${id}`, () => eventsApi(api).person(id));
+  const shown = useShown(); // without the 21+ ones for someone under 21
   if (page.status === 404) return <NotFound what="person" />;
   if (!page.data) return page.error ? <Failed message={page.error.message} retry={page.reload} /> : <Waiting />;
   const at = Date.now();
-  const shows = page.data.appearances.map((a): Shown => {
+  const shows = page.data.appearances.filter((a) => shown([a.event]).length).map((a): Shown => {
     const event = toEvent(a.event);
     return { event, host: toHost(a.event.host), role: a.role, past: Date.parse(a.event.endsAt) <= at };
   });

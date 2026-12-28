@@ -95,7 +95,7 @@ export function eventShare(e: PublicEvent): EventShare {
     title: drawable(e.title),
     when: when(e.startsAt),
     where: e.place ? drawable(`${e.place.venue}, ${e.place.city}`) : "Online",
-    price: priceWords(e.tiers),
+    price: [priceWords(e.tiers), e.minAge === 21 && "21+"].filter(Boolean).join(" · ") || null, // with its age tag (APP17)
   };
   const picture = e.wide ? { url: e.wide, ratio: "4:3" as const } : e.poster ? { url: e.poster, ratio: "3:4" as const } : null;
   // The address changes with what's drawn, so a changed title, date, price or picture is a new preview.

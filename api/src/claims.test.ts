@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import sharp from "sharp";
-import type { ClaimOffer, Ticket } from "@orbit/contract";
+import { type ClaimOffer, oldEnough, type Ticket } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
-import { oldEnough } from "./claims.ts";
 import { testApp } from "./testkit.ts";
 import { bookings, events, payments, staffGrants, users } from "./db/schema.ts";
 import { razorpay, type RzPayment, type RzRefund } from "./payments/razorpay.ts";
@@ -243,9 +242,9 @@ test("18+ and 21+: claiming checks the date of birth", async () => {
   assert.equal(oldEnough("2008-12-30", 18, now), false);
   assert.equal(oldEnough(null, 18, now), false);
   const e = await publish();
-  await t.db.update(events).set({ minAge: 21 }).where(eq(events.id, e.id));
   const a = await join(), b = await join();
-  const link = await share(a, (await book(a, e, 2)).id);
+  const link = await share(a, (await book(a, e, 2)).id); // booked for two before it had an age: after, it's one each
+  await t.db.update(events).set({ minAge: 21 }).where(eq(events.id, e.id));
   await t.db.update(users).set({ dob: "2008-01-01" }).where(eq(users.id, b.me.id));
   assert.equal((await claim(b, link)).body.error, "tooYoung");
 });
@@ -326,4 +325,15 @@ test("staff cancelling a claimed seat gives it back to who paid; cancelling the 
   const td = await take(d, await share(b, other.id));
   assert.equal((await as(e.host)("POST", `/events/${e.id}/cancel`, { reason: "The venue flooded" })).status, 200);
   assert.deepEqual([(await get(b, other.id)).status, (await get(d, td.id)).status], ["cancelledByHost", "cancelledByHost"]);
+});
+
+test("a fest's names are neither asked for nor kept while FEST_NAMES is off (this app's default)", async () => {
+  const e = await publish(), paid = await publish(50_000);
+  await t.db.update(events).set({ category: "fests" });
+  const a = await join();
+  assert.equal((await t.call("GET", `/public/events/${e.slug}`)).body.askNames, false);
+  const r = await as(a)("POST", `/events/${e.id}/book`, { ticketTypeId: e.tier, quantity: 2, names: ["Bina"] });
+  assert.deepEqual([r.status, r.body.names, r.body.claimable], [201, [], 1]);
+  const o = await as(a)("POST", `/events/${paid.id}/pay`, { ticketTypeId: paid.tier, quantity: 2, names: ["Bina"] });
+  assert.deepEqual((await t.db.select().from(payments).where(eq(payments.razorpayOrderId, o.body.orderId)))[0]!.names, []);
 });

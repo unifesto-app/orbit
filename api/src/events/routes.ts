@@ -3,11 +3,11 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
-  AskVenue, CancelEvent, CancelRest, datesOf, EditEvent, EditRest, EditTicketType, type EventRow, type HostEvents, NewEvent, NewTicketType, PHOTO_MAX_BYTES, type PosterSaved, type PublishMissing, type RestPreview,
+  AskVenue, CancelEvent, CancelRest, datesOf, EditEvent, EditRest, EditTicketType, type EventRow, hiddenFrom, type HostEvents, NewEvent, NewTicketType, PHOTO_MAX_BYTES, type PosterSaved, type PublishMissing, type RestPreview,
   Repeat, type Series, SetEventActs, type TeamEvent, type TicketType, type VenueAsk, type WideSaved,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { bookings, events, eventSeries, eventSlugs, follows, hosts, noticeJobs, payments, refundRequests, refunds, stations, teamRoles, ticketTypes, venueAsks, venues } from "../db/schema.ts";
+import { bookings, events, eventSeries, eventSlugs, follows, hosts, noticeJobs, payments, refundRequests, refunds, stations, teamRoles, ticketTypes, users, venueAsks, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { fail, invalid, isUuid, type Notify, parse, pgCode, signedIn, taken, type Env, unlinked } from "../http.ts";
 import { contentImage, drop, linkOf, type Media, newKey } from "../media.ts";
@@ -698,13 +698,14 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   const tellFollowers = async (eventId: string) => {
     try {
       const [e] = await db
-        .select({ id: events.id, title: events.title, visibility: events.visibility, hostId: hosts.id, hostName: hosts.name, hostVisibility: hosts.visibility, hostStatus: hosts.status })
+        .select({ id: events.id, title: events.title, visibility: events.visibility, minAge: events.minAge, hostId: hosts.id, hostName: hosts.name, hostVisibility: hosts.visibility, hostStatus: hosts.status })
         .from(events)
         .innerJoin(hosts, eq(hosts.id, events.hostId))
         .where(eq(events.id, eventId));
       if (!e || e.hostStatus !== "live" || effectiveVisibility(e.hostVisibility, e.visibility) !== "public") return;
-      const fans = await db.select({ userId: follows.userId }).from(follows).where(and(eq(follows.hostId, e.hostId), eq(follows.notify, "all")));
+      const fans = await db.select({ userId: follows.userId, dob: users.dob }).from(follows).innerJoin(users, eq(users.id, follows.userId)).where(and(eq(follows.hostId, e.hostId), eq(follows.notify, "all")));
       for (const f of fans) {
+        if (hiddenFrom(e, f, now())) continue; // 21+, and they're under 21 (Discover d19)
         await notify({ to: { userId: f.userId }, kind: "followedHostEvent", key: e.id, data: { hostId: e.hostId, hostName: e.hostName, eventId: e.id, title: e.title } });
       }
     } catch (err) {

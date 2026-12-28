@@ -19,7 +19,7 @@ import { planHome, type Viewer } from '../../home/layout';
 import { Icon } from '../../icons';
 import { Columns, COLUMN, columnOf } from '../../columns';
 import { useAds, useFeatured, useOffered, usePromoted } from '../../content';
-import { type Event, eventsApi, type Host, hostsOf, toEvent, toPlace, whereKept, whereOf } from '../../events';
+import { ageTag, type Event, eventsApi, type Host, hostsOf, toEvent, toPlace, whereKept, whereOf } from '../../events';
 import { useKept } from '../../kept';
 import { useUnread } from '../../inboxStore';
 import { OrbitAdStrip, STRIP } from '../../orbitAd';
@@ -28,9 +28,9 @@ import { refreshPlace, usePlace } from '../../place';
 import { hasRoom } from '../../rooms';
 import { promoteOne } from '../../labels';
 import { QrCode } from '../../qrCode';
-import { EventRow, Failed, Figures, HostRow, isPromoted, loveIt, Monogram, OfflineNote, Poster, sayWhy, StatusLine, Waiting } from '../../rows';
+import { EventRow, Failed, Figures, HostRow, isPromoted, loveIt, Monogram, OfflineNote, Poster, sayWhy, StatusLine, whenAged, Waiting } from '../../rows';
 import { bookAction, eventStatus } from '../../status';
-import { api, needsAccount, setFollowing, setInterests, skipInterests, useLoved, useTickets, useTicketsOnFocus, useViewer } from '../../session';
+import { api, needsAccount, setFollowing, setInterests, skipInterests, useLoved, useShown, useTickets, useTicketsOnFocus, useViewer } from '../../session';
 import { thanksOf } from '../../tickets';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
 import { around, color, figures, font, groundAt, radius, space } from '../../theme';
@@ -94,11 +94,15 @@ export default function Home() {
   const booked = (mine?.upcoming ?? []).map((t) => t.event);
   // Thanks for coming: the events you were let in at that ended in the last week (src/tickets.ts thanksOf).
   const went = thanksOf(mine, now);
-  const listed = page.data ? [...page.data.near, ...page.data.elsewhere] : [];
+  // Without the 21+ ones for someone under 21, hosts found through them included.
+  const shown = useShown();
+  const [near, elsewhere] = [shown(page.data?.near ?? []), shown(page.data?.elsewhere ?? [])];
+  const listed = [...near, ...elsewhere];
   // Offline before discover's first answer, the tickets kept on the phone still draw the stack.
   const extra = [...new Map(booked.filter((c) => !listed.some((x) => x.id === c.id)).map((c) => [c.id, c])).values()];
   const events = [
-    ...(page.data ? [...page.data.near.map((c) => toEvent(c, true)), ...page.data.elsewhere.map((c) => toEvent(c, false))] : []),
+    ...near.map((c) => toEvent(c, true)),
+    ...elsewhere.map((c) => toEvent(c, false)),
     ...extra.map((c) => toEvent(c, false)),
   ];
   // The hosts of those events, and the places to play (GET /public/places), each once.
@@ -116,7 +120,7 @@ export default function Home() {
   const featured = useFeatured();
   const ads = useAds('home');
   const boosted = (e: Event) => isPromoted(e, hostOf(e.hostId), promoted, now);
-  const plan = planHome(v, events, hosts, now, boosted, featured);
+  const plan = planHome(v, events, hosts, now, boosted, featured, (e) => !shown([e]).length);
   // The line each ticket says when it is ("Tonight, 8:00 PM"), and the ticket itself, for its QR and how many it admits.
   const ticketOf = (id: string) => {
     const t = v.tickets?.find((x) => x.eventId === id);
@@ -130,7 +134,7 @@ export default function Home() {
   const rowsAcross = { phone: 1, portrait: 2, landscape: 3 }[layout];
   const slides: CarouselSlide[] = plan.slides.map((s, i) =>
     s.kind === 'event'
-      ? { key: `e:${s.event.id}`, image: s.event.wide!.source, edge: s.event.wide!.edge, label: `${s.event === plan.lead ? 'Promoted. ' : ''}Poster for ${s.event.title}`, action: slideAction(s.event, now), href: `/event/${s.event.slug}`, mark: s.event === plan.lead ? 'Promoted' : undefined }
+      ? { key: `e:${s.event.id}`, image: s.event.wide!.source, edge: s.event.wide!.edge, label: `${s.event === plan.lead ? 'Promoted. ' : ''}Poster for ${[s.event.title, ageTag(s.event)].filter(Boolean).join(', ')}`, action: slideAction(s.event, now), href: `/event/${s.event.slug}`, mark: [s.event === plan.lead && 'Promoted', ageTag(s.event)].filter(Boolean).join(' · ') || undefined }
       : s.kind === 'host'
         ? { key: `h:${s.host.id}`, image: s.host.banner!.source, edge: s.host.banner!.edge, label: `Banner for ${s.host.name}`, action: 'View events', href: `/host/${s.host.slug}` }
         : // Orbit's own image slide: no mark (not a host's paid boost). A pill only with somewhere to go: its words, or
@@ -544,7 +548,7 @@ function FeedRow({ event: e, host, now }: { event: Event; host: Host; now: numbe
       <View style={[styles.grow, styles.feedText]}>
         <Text style={styles.feedHost} numberOfLines={1}>{host.name}</Text>
         <Text style={styles.feedTitle} numberOfLines={2}>{e.title}</Text>
-        <Text style={styles.feedWhen}>{e.when}</Text>
+        <Text style={styles.feedWhen}>{whenAged(e)}</Text>
         <StatusLine event={e} status={eventStatus(e, now)} />
       </View>
     </Pressable>
@@ -656,13 +660,13 @@ function AdBanner({ event: e, host, width, wide }: { event: Event; host: Host; w
     <Pressable
       onPress={() => router.push(`/event/${e.slug}`)}
       accessibilityRole="button"
-      accessibilityLabel={`Promoted. ${e.title}, ${e.when}, by ${host.name}`}
+      accessibilityLabel={`Promoted. ${[e.title, e.when, ageTag(e)].filter(Boolean).join(', ')}, by ${host.name}`}
       style={({ pressed }) => [wide && styles.adWide, pressed && styles.pressed]}>
       <Image source={e.wide!.source} style={[styles.adPoster, { width, height: (width * 3) / 4 }]} />
       <View style={[styles.adFoot, wide && styles.adBeside]}>
         <View style={[styles.grow, styles.adWords]}>
           <Text style={styles.adTitle} numberOfLines={2}>{e.title}</Text>
-          <Text style={styles.adMeta} numberOfLines={1}><Text style={styles.num}>{e.when}</Text> · {host.name}</Text>
+          <Text style={styles.adMeta} numberOfLines={1}><Text style={styles.num}>{[e.when, ageTag(e)].filter(Boolean).join(' · ')}</Text> · {host.name}</Text>
         </View>
         <Text style={styles.adMark}>Promoted</Text>
       </View>
@@ -677,7 +681,7 @@ function GridCard({ event: e, width }: { event: Event; width: number }) {
       <Poster media={e.poster} width={width} label={e.title} />
       <Text style={styles.gridMeta} numberOfLines={1}>{e.when}</Text>
       <Text style={styles.gridTitle} numberOfLines={2}>{e.title}</Text>
-      <Text style={styles.gridPrice}>{formatPrice(e.pricePaise)}</Text>
+      <Text style={styles.gridPrice}>{[formatPrice(e.pricePaise), ageTag(e)].filter(Boolean).join(' · ')}</Text>
     </Pressable>
   );
 }

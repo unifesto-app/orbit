@@ -1,4 +1,4 @@
-import type { Me, MyTickets } from "@orbit/contract";
+import { type Me, type MyTickets, oldEnough, tooYoungSays } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { ask, isOut } from "../../../../../account";
 import { day, timeUp } from "../../../../format";
 import { Band } from "../../../../(home)/band";
+import { Figures } from "../../../../(home)/figures";
 import { event, now } from "../../../../(home)/event/[slug]/event";
 import { Book } from "./book";
 import s from "./book.module.css";
@@ -46,14 +47,16 @@ async function BookPage({ params }: { params: PageProps<"/event/[slug]/book">["p
     </Band>
   );
   // Booking is a seat; a waitlist is joined on the event page (WEB6). Nothing to book: say which, and the way back (state 8).
-  if (!open) {
+  // Too young for an 18+ or 21+ event (APP17): the same, as the API would refuse it.
+  const young = e.minAge && !oldEnough(me.data.dob, e.minAge, now()) ? tooYoungSays(e.minAge) : null;
+  if (!open || young) {
     // "Booking opens Fri 11 Dec · 10:00 AM" (call 5): the contract's words, its time in .num.
-    const [opens, at_] = status.kind === "opensSoon" ? status.label.split(" · ") : [];
+    const [opens, at_] = !young && status.kind === "opensSoon" ? status.label.split(" · ") : [];
     return (
       <>
         {band}
         <section aria-labelledby="shut" className={s.shut}>
-          <h2 id="shut">{status.kind === "soldOut" ? "This event is sold out" : status.kind === "opensSoon" ? "Booking isn’t open yet" : "Booking is closed"}</h2>
+          <h2 id="shut">{young ? <Figures text={young} /> : status.kind === "soldOut" ? "This event is sold out" : status.kind === "opensSoon" ? "Booking isn’t open yet" : "Booking is closed"}</h2>
           {opens && (
             <p>
               {opens}
@@ -75,7 +78,7 @@ async function BookPage({ params }: { params: PageProps<"/event/[slug]/book">["p
   return (
     <>
       {band}
-      <Book eventId={e.id} slug={e.slug} title={e.title} tiers={tiers} me={{ name: me.data.name, email: me.data.email, phone: me.data.phone }} fees={feesOf(e)} />
+      <Book eventId={e.id} slug={e.slug} title={e.title} tiers={tiers} me={{ name: me.data.name, email: me.data.email, phone: me.data.phone }} fees={feesOf(e)} aged={!!e.minAge} askNames={!!e.askNames} />
     </>
   );
 }

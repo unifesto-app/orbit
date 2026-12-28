@@ -155,7 +155,8 @@ export function payLabel(p?: PayWith): string {
 
 type Api = Pick<ReturnType<typeof makeApi>, 'authed'>;
 export const paymentsApi = (api: Api) => ({
-  order: (eventId: string, ticketTypeId: string, quantity: number) => api.authed<PayOrder>('POST', `/events/${eventId}/pay`, { ticketTypeId, quantity }),
+  order: (eventId: string, ticketTypeId: string, quantity: number, names?: readonly string[]) =>
+    api.authed<PayOrder>('POST', `/events/${eventId}/pay`, { ticketTypeId, quantity, ...(names && { names }) }),
   verify: (orderId: string, paymentId: string, signature: string) =>
     api.authed<Verified>('POST', `/payments/${encodeURIComponent(orderId)}/verify`, { paymentId, signature }),
   status: (orderId: string) => api.authed<Verified>('GET', `/payments/${encodeURIComponent(orderId)}`),

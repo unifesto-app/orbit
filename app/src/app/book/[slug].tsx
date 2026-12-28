@@ -3,8 +3,9 @@
 // https://claude.ai/artifact/5dDmrmZ6soDjoe8kro1xAq):
 // - Tickets: each ticket type with how many (Booking 17: sold-out types say so), one type per booking, up to its
 //   per-person limit and the seats left.
-// - Review: what you're getting and the total. Paying, the way you pay sits on the bar's left as in Unifesto's pay bar
-//   (owner: "move paywith to cta, check unifesto app for ref"): a tap changes it, and the button says Pay.
+// - Names, only at a fest that asks (`askNames`, APP18) and for more than one: a name for everyone but you, all at once.
+// - Review: what you're getting, who's coming and the total. Paying, the way you pay sits on the bar's left as in
+//   Unifesto's pay bar (owner: "move paywith to cta, check unifesto app for ref"): a tap changes it, and the button says Pay.
 // - Sold out with a waitlist: Join the waitlist, for how many, with no prices (Booking 17); on it, how many and Leave
 //   waitlist (Waitlist below, src/waitlist.ts; plan NB26).
 // The rules and notes are Orbit's bubbles, and what a tap can't do yet Orbit says in the sheet, not in an alert.
@@ -12,29 +13,31 @@
 // the API on Review, so the server's price, fee and total show before Pay (a failed request is made again by Pay),
 // Razorpay's checkout opens on it (the native SDK, so UPI apps open from Orbit) on the way you picked, and the API confirms
 // it; what each answer does is paidNext/orderNext (src/pay.ts).
-// Not built yet: the host's own questions, a hackathon's team, and a fest's Add people.
-import { formatPrice, type PayOrder, type PublicEvent } from '@orbit/contract';
+// 18+ and 21+ events are one ticket each; a 21+ one has nothing to pick for someone under 21 (APP17).
+// Not built yet: the host's own questions, and a hackathon's team.
+import { formatPrice, hiddenFrom, type PayOrder, type PublicEvent, tooYoungSays } from '@orbit/contract';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BookBar } from '../../bookBar';
-import { liveTiers } from '../../booking';
+import { cleanNames, liveTiers, nameSlots, namesReady } from '../../booking';
 import { FactCard, MoneyLine } from '../../fact';
 import { type Event, eventsApi, toEvent } from '../../events';
 import { useLoad } from '../../load';
 import { checkoutCancelled, feeMath, orderNext, PAY_SAYS, type PayDone, paidNext, payLabel, paymentsApi, payReady, prefillOf, RAZORPAY_KEY } from '../../pay';
+import { NameFields } from '../../nameFields';
 import { openCheckout, razorpay } from '../../checkout';
 import { PayMark } from '../../payChoices';
 import { Stepper, Steps } from '../../pickers';
-import { Failed, NotFound, Sheet, SheetSays, Waiting } from '../../rows';
+import { Failed, Figures, NotFound, Sheet, SheetSays, Waiting } from '../../rows';
 import { api, loadTickets, meNow, needsAccount, ticketsChanged, usePayWith, useSession } from '../../session';
 import { eventStatus } from '../../status';
 import { ticketsApi } from '../../tickets';
 import { color, figures, font, space } from '../../theme';
 import { mostWanted, movedOn, type Spot, spotAfter, spotIn, spotOf, waitlistApi } from '../../waitlist';
 
-type Step = 'pick' | 'review';
+type Step = 'pick' | 'names' | 'review';
 const UNREAD = 'Couldn’t check whether you’re on the waitlist.';
 
 // The API's event (an old slug too).
@@ -48,12 +51,13 @@ export default function Book() {
 // `reload` reads the event again, after the API refused a booking on what this sheet showed.
 function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: number; reload: () => void }) {
   const me = useSession()?.me;
-  const tiers = liveTiers(live.tiers, now);
+  const tiers = liveTiers(live.tiers, now, live.minAge);
   const [qty, setQty] = useState<number[]>(() => {
     const first = tiers.findIndex((t) => !t.off);
     return tiers.map((_, i) => (i === first ? 1 : 0));
   });
   const [step, setStep] = useState<Step>('pick');
+  const [typed, setTyped] = useState<(string | undefined)[]>([]); // every name typed, kept when the count changes or a booking is refused
   const [said, setSaid] = useState<string>();
   const pay = usePayWith(); // the way you usually pay (Account › Payment methods), changed from the bar
   const [bar, setBar] = useState(140);
@@ -75,9 +79,15 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
   const total = lines.reduce((n, l) => n + l.count * l.pricePaise, 0);
   // A booking is one type: free when that type is (or, nothing picked yet, when every type is).
   const free = count > 0 ? total === 0 : tiers.every((t) => t.pricePaise === 0);
-  // A paid pick on Review: its order, made once per pick (the same pick again reuses it).
+  // The people you're bringing, only where the event asks: `names` is what's sent, nothing at any other event.
+  const asks = !!live.askNames && count > 1;
+  const slots = nameSlots(typed, count);
+  const named = !asks || namesReady(slots);
+  const names = asks ? cleanNames(slots) : undefined;
+  // A paid pick on Review: its order, made once per pick (the same pick again reuses it). Its names are part of the pick: a
+  // changed one asks again, for the same order with the names as they are now.
   const at = qty.findIndex((q) => q > 0);
-  const orderKey = !free && step === 'review' && tiers[at] ? `${tiers[at]!.id}|${qty[at]}` : null;
+  const orderKey = !free && step === 'review' && tiers[at] ? JSON.stringify([tiers[at]!.id, qty[at], names]) : null;
   const ready = order && order.key === orderKey ? order.o : undefined;
   // A paid event with nothing picked shows ₹0, not Free.
   const price = ready ? formatPrice(ready.amountPaise) : !free && total === 0 ? '₹0' : formatPrice(total);
@@ -131,7 +141,8 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
   // The pick's order from the API, kept for Review's lines and Pay. One this sheet made never says "already paying"; one
   // from before is said once and then used. A refusal is said and Pay asks again.
   const getOrder = async (key: string) => {
-    const got = orderNext(await paymentsApi(api).order(live.id, tiers[at]!.id, qty[at]!), ours.current);
+    setOrder(undefined); // the last pick's: gone before the server takes this one's names
+    const got = orderNext(await paymentsApi(api).order(live.id, tiers[at]!.id, qty[at]!, names), ours.current);
     if (got.next !== 'open' && got.next !== 'already') return act(got);
     setOrder({ key, o: got.order });
     ours.current.add(got.order.orderId);
@@ -155,11 +166,20 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
       </Sheet>
     );
   }
+  // Under 21 at a 21+ event, signed in here or before: the API refuses their booking and their waitlist spot too.
+  if (hiddenFrom(e, me, now) && !sending && !confirming) {
+    return (
+      <Sheet title={free ? 'Register' : 'Tickets'} note={<>{e.title} · <Text style={styles.num}>{e.when}</Text></>} full>
+        <SheetSays text={tooYoungSays(21)} />
+      </Sheet>
+    );
+  }
   if (status.kind === 'waitlist') return <Waitlist e={e} live={live} now={now} free={free} reload={reload} said={said} setSaid={setSaid} say={say} scroll={scroll} />;
 
   const steps = [
     { key: 'pick' as Step, label: free ? 'Register' : 'Tickets', ready: !confirming },
-    { key: 'review' as Step, label: 'Review', ready: count > 0 },
+    ...(asks ? [{ key: 'names' as Step, label: 'Names', ready: !confirming }] : []),
+    { key: 'review' as Step, label: 'Review', ready: count > 0 && named },
   ];
   // The one type picked, booked through the API (signed out, the sign-in sheet first, keeping the pick),
   // then its ticket opens in place of this sheet. A refusal is said in the sheet in the API's words.
@@ -172,7 +192,7 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
       if (sendingNow.current) return;
       sendingNow.current = true;
       setSending(true);
-      const r = await ticketsApi(api).book(live.id, t.id, n);
+      const r = await ticketsApi(api).book(live.id, t.id, n, names);
       sendingNow.current = false;
       setSending(false);
       if (!r.ok) return refused(r);
@@ -225,6 +245,9 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
       <ScrollView
         ref={scroll}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
         contentContainerStyle={[styles.list, { paddingBottom: bar }]}>
         <Steps steps={steps} at={step} onPick={go} />
 
@@ -252,6 +275,13 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
           </FactCard>
         )}
 
+        {step === 'names' && (
+          <>
+            <SheetSays text="The host sees these names. They’re deleted 30 days after the event." />
+            <NameFields names={slots} onChange={(i, text) => setTyped((t) => Object.assign([...t], { [i]: text }))} scroll={scroll} />
+          </>
+        )}
+
         {step === 'review' && (
           // The statement: each ticket's math, the fee's, and the total they add up to, from the order once it's in.
           <FactCard flush>
@@ -270,13 +300,15 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
           </FactCard>
         )}
 
+        {step === 'review' && names && <Text style={styles.meta}><Figures text={`With ${names.join(', ')}`} /></Text>}
+
         {said && <SheetSays text={said} />}
       </ScrollView>
       <BookBar
         price={price}
         from={false}
         note={note}
-        action={confirming ? 'Your tickets' : step === 'review' ? (free ? 'Register' : 'Pay') : 'Review'}
+        action={confirming ? 'Your tickets' : step === 'review' ? (free ? 'Register' : 'Pay') : step === 'pick' && asks ? 'Names' : 'Review'}
         onAction={
           confirming
             ? () => {
@@ -289,9 +321,11 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
               : free || payReady(pay)
                 ? (free ? register : checkout)
                 : () => router.push('/pay')
-            : count > 0
-              ? () => go('review')
-              : undefined
+            : step === 'pick' && asks
+              ? () => go('names')
+              : count > 0 && named
+                ? () => go('review')
+                : undefined
         }
         // Paying, the way you pay on the bar's left; a tap opens How to pay (src/app/pay.tsx). Not once it's paid.
         pay={step === 'review' && !free && !confirming ? { mark: <PayMark pay={pay} />, label: payLabel(pay), onPress: () => router.push('/pay') } : undefined}

@@ -1,6 +1,7 @@
 // Keeps places out of Sentry (25 Nov 2026): the discover and search reads carry the phone's lat and lng in the query
 // string, and fetch breadcrumbs and http spans record the URL. Every query string goes, for every URL. Pure, so
-// scrub.test.ts runs it on Node; app/_layout.tsx hands these to Sentry.init.
+// scrub.test.ts runs it on Node; app/_layout.tsx hands these to Sentry.init. A tap's breadcrumb goes out as "Touch" alone:
+// Sentry names what was under the finger from its label or its words, which can be a friend's name (APP18).
 const noQuery = (s: string) => s.replace(/\?[^\s"'#]*/g, '');
 const URLISH = /url|query|description|transaction/i;
 
@@ -15,13 +16,12 @@ export function scrubData<T extends Record<string, unknown> | undefined>(d: T): 
   return out as T;
 }
 
-export const scrubBreadcrumb = <B extends { data?: Record<string, unknown>; message?: string }>(b: B): B => ({
-  ...b,
-  ...(b.message !== undefined && { message: noQuery(b.message) }),
-  data: scrubData(b.data),
-});
+export const scrubBreadcrumb = <B extends { data?: Record<string, unknown>; category?: string; message?: string }>(b: B): B =>
+  b.category === 'touch'
+    ? { ...b, message: 'Touch', data: undefined }
+    : { ...b, ...(b.message !== undefined && { message: noQuery(b.message) }), data: scrubData(b.data) };
 
-export const scrubEvent = <E extends { breadcrumbs?: { data?: Record<string, unknown>; message?: string }[] }>(e: E): E =>
+export const scrubEvent = <E extends { breadcrumbs?: { data?: Record<string, unknown>; category?: string; message?: string }[] }>(e: E): E =>
   e.breadcrumbs ? { ...e, breadcrumbs: e.breadcrumbs.map(scrubBreadcrumb) } : e;
 
 export const scrubSpan = <S extends { data: Record<string, unknown>; description?: string }>(s: S): S => ({

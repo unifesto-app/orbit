@@ -8,6 +8,8 @@
 //   every result.
 // - A ticket for one is in on the scan, with Undo for 5 seconds. A group asks how many are here and lets nobody in until
 //   the tap. If another door moved the count meanwhile (409 `changed`), the card shows the fresh count and asks again.
+// - An 18+ or 21+ event's In and How many are here? say to check ID, in the card's big words (APP17). A fest booking's cards
+//   and its row in Find name who the booker is bringing (APP18).
 // - The same code, seen again within 2.5 seconds, is ignored (station/day.ts seenRecently), and the card's own ticket
 //   stays ignored while it's still in view after Scan next; no new ticket replaces the card while it's counting heads,
 //   Undo is up or a request is out. A scan that gets no answer is "Couldn't check this ticket" with Scan again; an admit
@@ -38,7 +40,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { admitBody, afterFail, bump, cardText, countLine, type Failure, fresh, fromScan, left, nameOf, offlineAfter, rowLine, scanFailed, type Shown, type Tone, toneOf, tooLong } from '../launch/door';
+import { admitBody, afterFail, bump, cardText, countLine, type Failure, fresh, fromScan, idLine, left, nameOf, offlineAfter, rowLine, scanFailed, type Shown, type Tone, toneOf, tooLong, withLine } from '../launch/door';
 import { adminHosts, eventSeats } from '../launch/hosts';
 import { PushAsk } from '../push';
 import { api, useSession } from '../session';
@@ -56,7 +58,8 @@ const ICON = {
   sound: require('../../assets/tabs/sound.png'),
   mute: require('../../assets/tabs/mute.png'),
 };
-type Counts = { booked: number; in: number };
+type Counts = Pick<DoorGuests, 'booked' | 'in' | 'minAge'>;
+const countsOf = ({ booked, in: inside, minAge }: DoorGuests): Counts => ({ booked, in: inside, minAge });
 const at = (iso: string) => timeLabel(Date.parse(iso));
 
 const feel = (s: Shown) => {
@@ -92,13 +95,13 @@ export default function Scanner() {
   const busy = useRef(false);
   const seq = useRef(0);
 
-  // The counts: read on open and with every Find, moved by each admit and undo here in between.
+  // The counts, and the event's age: read on open and with every Find, moved by each admit and undo here in between.
   const load = useLoad<DoorGuests>(p.eventId ? `door|${p.eventId}` : null, () =>
     api.authed<DoorGuests>('GET', `${base}/events/${p.eventId}/guests`).then((r) => (heard(r), r)),
   );
   const [counts, setCounts] = useState<Counts | null>(null);
   useEffect(() => {
-    if (load.data) setCounts({ booked: load.data.booked, in: load.data.in });
+    if (load.data) setCounts(countsOf(load.data));
   }, [load.data]);
   const moved = (from: number, to: number) => setCounts((c) => c && bump(c, from, to));
 
@@ -155,7 +158,7 @@ export default function Scanner() {
     if (s.kind === 'in') {
       moved(s.before, s.guest.admitted);
       load.reload();
-    }
+    } else if (!counts) load.reload(); // the read on open got no answer: without it the card can't say to check ID
     present(s, data);
   };
   // Have `count` more of a ticket in, from the count the door last saw.
@@ -291,6 +294,7 @@ export default function Scanner() {
             key={shown.seq}
             bottom={foot + 70}
             shown={shown}
+            minAge={counts?.minAge}
             n={n}
             onN={setN}
             undo={undo ?? undefined}
@@ -349,6 +353,7 @@ function Btn({ label, onPress, main, big, grow, spoken, gone }: { label: ReactNo
 function Card(p: {
   bottom: number;
   shown: Shown;
+  minAge?: number | null;
   error: string | null;
   n: number;
   onN: (n: number) => void;
@@ -375,7 +380,9 @@ function Card(p: {
   // ponytail: figs() sets every number in the word and line in figures, a digit in a guest's name too; split the name
   // out if that ever shows.
   const { word, line } = cardText(s, at);
-  useEffect(() => AccessibilityInfo.announceForAccessibility(`${word}. ${line}`), [word, line]); // VoiceOver; TalkBack has the live region
+  const id = idLine(s, p.minAge);
+  const party = withLine(s);
+  useEffect(() => AccessibilityInfo.announceForAccessibility([word, id, line].filter(Boolean).join('. ')), [word, id, line]); // VoiceOver; TalkBack has the live region
   const retry = s.kind === 'no' && s.retry;
   return (
     <Animated.View
@@ -390,7 +397,15 @@ function Card(p: {
           {figs(word)}
         </Text>
       </View>
+      {id && (
+        <View style={styles.wordRow}>
+          <View style={[styles.dot, { backgroundColor: TONE.amber }]} />
+          <Text style={styles.word}>{figs(id)}</Text>
+        </View>
+      )}
       <Text style={styles.line}>{figs(line)}</Text>
+      {/* Up to 9 names of 60 letters: past six lines the rest is in Find, and the card stays on a small phone. */}
+      {party && <Text style={styles.line} numberOfLines={6}>{figs(party)}</Text>}
       {s.kind === 'ask' ? (
         <View style={styles.actions}>
           <Circle label="Fewer here" disabled={p.n <= 1} onPress={tap(() => p.onN(p.n - 1))}>
@@ -443,7 +458,7 @@ function Find(p: {
   );
   const { onCounts } = p;
   useEffect(() => {
-    if (load.data) onCounts({ booked: load.data.booked, in: load.data.in });
+    if (load.data) onCounts(countsOf(load.data));
   }, [load.data, onCounts]);
   // A row undone here shows its new count until the next search.
   const [patch, setPatch] = useState<Record<string, DoorGuest>>({});
@@ -564,11 +579,11 @@ const styles = StyleSheet.create({
   search: { marginTop: 20, height: 52, borderRadius: 26, paddingHorizontal: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.22), backgroundColor: stoneAt(0.06), color: color.text, fontFamily: font.text, fontSize: 16 },
   list: { paddingTop: 16, paddingBottom: 40 },
   none: { marginTop: 8, fontFamily: font.text, fontSize: 15, lineHeight: 22, color: stoneAt(0.64) },
-  row: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  row: { minHeight: 72, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12 },
   rule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: stoneAt(0.12) },
   rowText: { flex: 1, minWidth: 0, gap: 2 },
   rowName: { fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.text },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  inDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.accent },
-  rowMeta: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: stoneAt(0.64) },
+  metaRow: { flexDirection: 'row', gap: 6 },
+  inDot: { marginTop: 5, width: 8, height: 8, borderRadius: 4, backgroundColor: color.accent },
+  rowMeta: { flexShrink: 1, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: stoneAt(0.64) },
 });

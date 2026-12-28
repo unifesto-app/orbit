@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Art } from "../../cards";
 import { initials, when } from "../../format";
+import { under21 } from "../age";
+import { Tag21 } from "../age-tag";
 import { exploreHref, type Params, query } from "./params";
 import { suggest } from "./actions";
 import { latest } from "./latest";
@@ -45,7 +47,9 @@ export function Typing({ p }: { p: Params }) {
           .then((r) => ({ w, r })),
       (a) => {
         if (document.getElementById(PANEL)?.contains(document.activeElement)) document.getElementById(FIELD)?.focus();
-        const next = { kinds: kindsIn(a!.w), events: a!.r?.events ?? [], hosts: a!.r?.hosts ?? [] };
+        const found = a!.r?.events ?? [];
+        // Filtered here, not hidden by globals.css, so the arrow keys and the count skip a 21+ event too
+        const next = { kinds: kindsIn(a!.w), events: (document.documentElement.hasAttribute("data-young") ? under21(found) : found).slice(0, 3), hosts: a!.r?.hosts ?? [] };
         setShown(next.kinds.length || next.events.length || next.hosts.length ? next : null);
       },
     ),
@@ -197,7 +201,7 @@ export function Typing({ p }: { p: Params }) {
                         <Art e={e} alt="" className={t.thumb} />
                         <span className={t.words}>
                           <span className={t.title}>{e.title}</span>
-                          <span className={t.line}>{`${when(e.startsAt)} · ${e.place ? e.place.venue : "Online"}`}</span>
+                          <span className={t.line}>{`${when(e.startsAt)} · ${e.place ? e.place.venue : "Online"}`}<Tag21 e={e} /></span>
                         </span>
                       </Link>
                     ))}

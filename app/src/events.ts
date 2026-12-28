@@ -1,6 +1,6 @@
 // Events and hosts as the screens draw them, and the public reads that fill them (Orbit API /public, Discover flow;
 // slice 1, 25 Nov 2026). Pure, so events.test.ts runs it on Node; screens pass it `api` from session.ts.
-import type { CategorySlug, EventCard, EventDetails, EventPerson, HostCard, KindCounts, PersonCard, PlaceCard, PublicEvent, PublicFestItem, PublicPerson, WhenChip } from '@orbit/contract';
+import { type CategorySlug, type EventCard, type EventDetails, type EventPerson, formatPrice, hiddenFrom, type HostCard, type KindCounts, type PersonCard, type PlaceCard, type PublicEvent, type PublicFestItem, type PublicPerson, type WhenChip } from '@orbit/contract';
 import type { ImageSourcePropType } from 'react-native';
 
 import type { Tier } from './detail';
@@ -51,8 +51,8 @@ export type Event = PlanEvent &
   interested?: number; // how many tapped I'm interested, as the page was read
   lineup?: EventPerson[]; // its people, in order, each with the role staff typed (orbit-pm X14)
   festItems?: PublicFestItem[]; // a fest's insides, in order (X14)
-  // Its kind's details (its category's keys), age, hackathon team count and acts, from its full read only. `inRoom` comes
-  // on cards too.
+  // Its kind's details (its category's keys), hackathon team count and acts, from its full read only. `inRoom` and its age
+  // come on cards too (an API from before APP17 sends the age on the full read alone).
   details?: EventDetails;
   minAge?: 18 | 21 | null;
   teams?: number | null;
@@ -152,12 +152,23 @@ export function toEvent(c: EventCard | PublicEvent, near?: boolean): Event {
     ...(full.interested !== undefined && { interested: full.interested }),
     ...(full.people?.length && { lineup: full.people }),
     ...(full.festItems?.length && { festItems: full.festItems }),
-    ...(full.details && { details: full.details, minAge: full.minAge ?? null, teams: full.teams ?? null }),
+    ...(c.minAge !== undefined && { minAge: c.minAge }),
+    ...(full.details && { details: full.details, teams: full.teams ?? null }),
     ...(full.acts && { acts: full.acts.map(toHost) }),
     inRoom: c.inRoom,
     ...(near !== undefined && { near }),
   };
 }
+
+/** A list of events without the 21+ ones, for someone signed in who's under 21 (Discover d19, APP17). Everywhere events are
+ * found, as it's drawn: what was read is kept across a sign-in. Never on their own tickets, history or Loved it. */
+export const shownTo = <E extends { minAge?: number | null }>(list: readonly E[], me: Parameters<typeof hiddenFrom>[1], now: number): E[] =>
+  list.filter((e) => !hiddenFrom(e, me, now));
+/** The age said where a 21+ event is listed or shared; an 18+ one's is on its page only. */
+export const ageTag = (e: { minAge?: number | null }) => (e.minAge === 21 ? '21+' : undefined);
+/** An event's line in the phone's share sheet, over its link. */
+export const shareLine = (e: Pick<Event, 'title' | 'when' | 'area' | 'pricePaise' | 'minAge'>) =>
+  [e.title, e.when, e.area, formatPrice(e.pricePaise), ageTag(e)].filter(Boolean).join(' · ');
 
 // The hosts of some events, once each.
 export const hostsOf = (cards: readonly EventCard[]): Host[] => [...new Map(cards.map((c) => [c.host.id, toHost(c.host)])).values()];

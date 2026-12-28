@@ -466,6 +466,7 @@ export type EventCard = {
   tiers: TierCard[]; host: HostCard; distanceKm: number | null; // only when a point was given
   inRoom: boolean; // a meetup whose checked-in guests can meet in the app; false on any other category
   series?: { every: "week" | "month" } | null; // EVENT16: Discover's "Every Friday" tag; optional, as older APIs don't send it
+  minAge?: 18 | 21 | null; // APP17: the age tag, and `hiddenFrom` (user.ts); optional, as older APIs send it on the full read only
   // NB26: true exactly while it's sold out and its waitlist can be joined, on the public reads only; absent otherwise.
   // statusEvent() doesn't read it: a surface passes it to eventStatus() once it can join.
   waitlist?: boolean;
@@ -490,6 +491,7 @@ export type PublicEvent = EventCard & EventFees & {
   vibes: string[]; interested: number; people: EventPerson[]; festItems: PublicFestItem[];
   acts: HostCard[]; // in order, only hosts that are public and live
   details: EventDetails; minAge: 18 | 21 | null; teams: number | null;
+  askNames?: boolean; // APP18: a fest whose bookings for several name everyone (NewBooking.names); absent or false, never ask
 };
 
 // ---------- Search's When chips (Discover decisions 7 and 8), shared by the app and the API ----------

@@ -1,4 +1,5 @@
 import { type EventCard, eventStatus, isNews, statusEvent } from "@orbit/contract";
+import { from21 } from "./age";
 import d from "./detail.module.css";
 import { now as clock } from "./event/[slug]/event";
 import { Figures } from "./figures";
@@ -13,7 +14,7 @@ import w from "./week.module.css";
 export function Cards({ title, id, events, when, place }: { title: string; id: string; events: EventCard[]; when: (e: EventCard) => string; place: (e: EventCard) => string }) {
   const now = clock();
   return (
-    <section aria-labelledby={id} className={d.cards}>
+    <section aria-labelledby={id} className={d.cards} {...from21(...events)}>
       <h2 id={id}>{title}</h2>
       <div className={w.cards}>
         {events.map((e) => {

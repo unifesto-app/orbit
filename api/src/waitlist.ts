@@ -1,6 +1,6 @@
 import { and, count, desc, eq, exists, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
-import { JoinWaitlist, type MyWaitlist, type WaitlistJoined } from "@orbit/contract";
+import { JoinWaitlist, type MyWaitlist, oldEnough, tooYoungSays, type WaitlistJoined } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
 import { bookings, events, eventWaitlist, hosts, users } from "./db/schema.ts";
 import { cards, openable } from "./events/public.ts";
@@ -46,6 +46,7 @@ export function waitlistRoutes({ db, secret, now = Date.now }: Deps) {
       if (!e) return nothing(c);
       if (e.status === "cancelled") return no("cancelled", "This event has been cancelled.");
       if (!e.startsAt || e.startsAt.getTime() <= now()) return no("ended", "This event has started.");
+      if (e.minAge && !oldEnough(u.dob, e.minAge, now())) return fail(c, 403, "tooYoung", tooYoungSays(e.minAge));
       const [card] = await cards(tx, { where: eq(events.id, id), order: [] });
       const sales = salesNow(card!.tiers, now());
       if (sales === "closed") return no("closed", "Booking has closed");
@@ -120,9 +121,10 @@ export async function sweepWaitlist(db: Db, notify: Notify, now: number) {
     if (sales === "full") await db.update(w).set({ armed: true }).where(and(eq(w.eventId, e.id), eq(w.armed, false)));
     if (sales !== "free") continue;
     const due = and(eq(w.armed, true), or(isNull(w.alertedAt), now >= today.getTime() + AGAIN_FROM ? lt(w.alertedAt, today) : undefined));
-    const rows = await db.select({ id: w.id, userId: w.userId }).from(w).where(and(eq(w.eventId, e.id), due));
+    const rows = await db.select({ id: w.id, userId: w.userId, dob: users.dob }).from(w).innerJoin(users, eq(users.id, w.userId)).where(and(eq(w.eventId, e.id), due));
     const data = { eventId: e.id, slug: e.slug, title: e.title, hostName: e.host.name };
     for (const r of rows) {
+      if (e.minAge && !oldEnough(r.dob, e.minAge, now)) continue; // it was given an age after they joined
       try {
         await db.transaction(async (tx) => {
           // The person first, as joining does (mine), so the two never wait on each other. Then the event again: the rest

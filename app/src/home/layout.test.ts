@@ -409,3 +409,17 @@ test('a place to play carries its own nearness', () => {
   const p = planHome({ signedIn: false, follows: [], place: apiPlace }, [{ ...ev('a', 'h1', 'X', 16, 1), near: true }], [venue], NOW);
   assert.deepEqual(ids(p.places), ['v']);
 });
+
+test('an event you hold a ticket to but wouldn’t be shown is on your ticket only', () => {
+  const events = [ev('t', 'h1', NEAR, 16, 1, true), ev('a', 'h2', NEAR, 17, 1, true)];
+  const viewer = { signedIn: true, follows: [], place: null, tickets: [{ eventId: 't', label: 'x' }] };
+  const near = { ...viewer, place };
+  const plan = (v: typeof viewer | typeof near) => planHome(v, [...events, ev('b', 'h2', FAR, 18, 1)], [], NOW, undefined, undefined, (e) => e.id === 't');
+  for (const v of [viewer, near]) {
+    const p = plan(v);
+    assert.deepEqual(ids(p.tickets), ['t']);
+    assert.ok(!ids(p.all).includes('t'));
+    assert.ok(!slideIds(p.slides).includes('t'));
+  }
+  assert.deepEqual(ids(plan(near).all), ['a', 'b']);
+});

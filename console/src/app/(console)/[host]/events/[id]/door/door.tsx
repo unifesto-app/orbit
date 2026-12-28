@@ -209,6 +209,12 @@ export function Door({ host, id, data, shut, now }: { host: string; id: string; 
             <Figs text={countLine(d, noLine)} />
           </span>
         </div>
+        {/* 18+ and 21+ (APP17): this door is where it's checked */}
+        {data.minAge && (
+          <p className={home.warn}>
+            <Figs text={`${data.minAge}+ · check everyone’s ID`} />
+          </p>
+        )}
         {shut && <p className={home.dim}>{shut}</p>}
       </div>
 

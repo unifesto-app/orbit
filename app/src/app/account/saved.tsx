@@ -15,7 +15,7 @@ import { drawn } from '../../account/savesApi';
 import { showNote } from '../../note';
 import { Columns, columnOf } from '../../columns';
 import { Failed, OfflineNote, Section, SECTION, Waiting } from '../../rows';
-import { canOpen, reloadSaves, useSavesOffline, useSavesOnFocus, useSavesStatus, useSession } from '../../session';
+import { canOpen, reloadSaves, useSavesOffline, useSavesOnFocus, useSavesStatus, useSession, useShown } from '../../session';
 import { figures, space } from '../../theme';
 
 const FIRST = 5; // All saved shows the next five upcoming, then See all
@@ -27,6 +27,7 @@ export default function Saved() {
   const offline = useSavesOffline();
   useSavesOnFocus();
   const { width } = useWindowDimensions();
+  const shown = useShown(); // without the 21+ ones for someone under 21
   if (!session) {
     return (
       <AccountPage at="/account/saved" title="Saved">
@@ -42,7 +43,7 @@ export default function Saved() {
       </AccountPage>
     );
   }
-  const events = drawn(session.saved.map((x) => x.id));
+  const events = shown(drawn(session.saved.map((x) => x.id)));
   const now = Date.now();
   const { upcoming, past } = split(session.saved.map((x) => x.id), events, now);
   const counted = session.saved.filter((x) => canOpen(x.id)).length; // hidden saves don't count

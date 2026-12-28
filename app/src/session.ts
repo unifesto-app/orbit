@@ -24,6 +24,7 @@ import { lovesSync, type LoveTags } from './account/loves';
 import { type Change, confirmed, fresh, fromServer, queued, refused, savesApi, shown, withRead } from './account/savesApi';
 import { isKnown, remember } from './account/seen';
 import { API_URL, makeApi, OFFLINE, type Result } from './api';
+import { shownTo } from './events';
 import { hostsApi } from './hosts';
 import { forgetKept } from './kept';
 import type { Viewer } from './home/layout';
@@ -158,6 +159,11 @@ export const useSession = () => useSyncExternalStore(subscribe, () => current);
 // The account alone, for what needn't redraw at every save or follow.
 export const useAccount = () => useSyncExternalStore(subscribe, () => current?.me);
 export const useSignedIn = () => useSession() !== null;
+// What this account is shown of a list of events: src/events.ts shownTo, for every screen where events are found.
+export function useShown() {
+  const me = useAccount();
+  return <E extends { minAge?: number | null }>(list: readonly E[]) => shownTo(list, me, Date.now());
+}
 
 // Who Home and the pages draw for: once signed in, the account's initial, its follows, interests and upcoming tickets
 // (GET /me/tickets); the place is src/place.ts's, never the session's (null here).

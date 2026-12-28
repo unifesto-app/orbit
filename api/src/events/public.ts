@@ -8,11 +8,12 @@ import { seatsTaken } from "../bookings.ts";
 import { fail, invalid, type Tx } from "../http.ts";
 import { effectiveVisibility, salesNow } from "./rules.ts";
 import { lineupOf } from "../people.ts";
+import { askNames } from "../seats.ts";
 
 // What anyone may read of events (Orbit flows: Discover): one event by link, what's near, search, and a host's events.
 // No sign-in. Nothing here selects onlineLink, placeId, the team or who created or cancelled: those are never public.
 
-type Deps = { db: Db; now?: () => number };
+type Deps = { db: Db; now?: () => number; festNames?: boolean };
 type Point = { lat: number; lng: number } | null;
 
 const NEAR_KM = 25; // Discover D6
@@ -80,9 +81,9 @@ const base = {
   id: events.id, slug: events.slug, title: events.title, category: events.category, startsAt: events.startsAt, endsAt: events.endsAt, timezone: events.timezone,
   publishedAt: events.publishedAt, status: events.status, visibility: events.visibility, venue: events.venue, address: events.address, area: events.area,
   city: events.city, lat: events.lat, lng: events.lng, online: events.online, poster: events.poster, wide: events.wide, wideEdge: events.wideEdge,
-  posterTone: events.posterTone, wideTone: events.wideTone, inRoom: events.inRoom,
+  posterTone: events.posterTone, wideTone: events.wideTone, inRoom: events.inRoom, minAge: events.minAge,
 };
-const long = { about: events.about, agenda: events.agenda, faq: events.faq, terms: events.terms, vibes: events.vibes, details: events.details, minAge: events.minAge };
+const long = { about: events.about, agenda: events.agenda, faq: events.faq, terms: events.terms, vibes: events.vibes, details: events.details };
 
 // Kilometres from the point to the event (or a venue), by the haversine formula (no PostGIS); null where it has no coordinates.
 const distance = (p: Point, lat: AnyColumn = events.lat, lng: AnyColumn = events.lng) =>
@@ -110,7 +111,7 @@ export async function cards(db: Db | Tx, q: { where: SQL | undefined; order: SQL
     const mine: TierCard[] = tiers
       .filter((t) => t.eventId === r.id)
       // Seats left: the quantity less confirmed bookings (P10.1); null with no limit.
-      .map((t) => ({ id: t.id, name: t.name, pricePaise: t.pricePaise, quantity: t.quantity, left: t.quantity === null ? null : t.quantity - (sold.get(t.id) ?? 0), salesStartAt: t.salesStartAt?.toISOString() ?? null, salesEndAt: t.salesEndAt?.toISOString() ?? null, note: t.note, perPersonLimit: t.perPersonLimit }));
+      .map((t) => ({ id: t.id, name: t.name, pricePaise: t.pricePaise, quantity: t.quantity, left: t.quantity === null ? null : t.quantity - (sold.get(t.id) ?? 0), salesStartAt: t.salesStartAt?.toISOString() ?? null, salesEndAt: t.salesEndAt?.toISOString() ?? null, note: t.note, perPersonLimit: r.minAge ? 1 : t.perPersonLimit })); // 18+ and 21+ are one each, so an older app's stepper stops there too
     const host: HostCard = { id: r.hid, slug: r.hslug, name: r.hname, kind: r.hkind, city: r.hcity, verified: !!r.hverified, logo: r.hlogo };
     return {
       id: r.id, slug: r.slug, title: r.title, category: r.category, startsAt: iso(r.startsAt), endsAt: iso(r.endsAt), timezone: r.timezone,
@@ -120,9 +121,10 @@ export async function cards(db: Db | Tx, q: { where: SQL | undefined; order: SQL
       pricePaise: mine.length ? Math.min(...mine.map((t) => t.pricePaise)) : null, tiers: mine, host,
       distanceKm: km(r.dist), inRoom: r.category === "meetups" && r.inRoom, // a stored switch shows on meetups only
       series: r.every ? { every: r.every } : null,
+      minAge: r.minAge,
       ...(q.now !== undefined && r.status === "published" && r.startsAt && r.startsAt.getTime() > q.now && salesNow(mine, q.now) === "full" && { waitlist: true }),
       ...(q.full
-        ? { about: r.about ?? null, agenda: r.agenda ?? [], faq: r.faq ?? [], terms: r.terms ?? [], vibes: r.vibes ?? [], details: detailsFor(r.category, r.details ?? {}), minAge: r.minAge ?? null }
+        ? { about: r.about ?? null, agenda: r.agenda ?? [], faq: r.faq ?? [], terms: r.terms ?? [], vibes: r.vibes ?? [], details: detailsFor(r.category, r.details ?? {}) }
         : {}),
     };
   });
@@ -163,7 +165,7 @@ function listedIn(when: (typeof WHEN)[number]["id"], now: number) {
   return and(listed(new Date(now), { from, to }), lt(events.startsAt, to), gt(events.endsAt, from));
 }
 
-export function publicEventsRoutes({ db, now = Date.now }: Deps) {
+export function publicEventsRoutes({ db, now = Date.now, festNames }: Deps) {
   const app = new Hono();
   const at = () => new Date(now());
   const pointOf = (w: z.infer<typeof Where>): Point => (w.lat === undefined ? null : { lat: w.lat, lng: w.lng! });
@@ -192,7 +194,7 @@ export function publicEventsRoutes({ db, now = Date.now }: Deps) {
     // Teams on a hackathon: each confirmed booking is one team, a count and never names (Running hackathons 4).
     const [teams] = event!.category === "hackathons" ? await db.select({ n: count() }).from(bookings).where(and(eq(bookings.eventId, found.id), eq(bookings.status, "confirmed"))) : [];
     const fees: EventFees = { feePlan: found.feePlan, feeIncluded: found.feeIncluded };
-    return c.json({ ...event, interested: n!.n, teams: teams?.n ?? null, ...fees, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);
+    return c.json({ ...event, interested: n!.n, teams: teams?.n ?? null, askNames: askNames(festNames, event!, event!.tiers.length), ...fees, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);
   });
 
   // GET /public/events/:slug/calendar.ics: Add to calendar in the app. Published events whose page opens only; any slug

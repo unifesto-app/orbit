@@ -10,7 +10,7 @@ export function bookOf(e: PublicEvent, at: number, held: Record<string, string> 
   const status = eventStatus(statusEvent(e), at);
   const { can, label } = bookAction(status, e.tiers.every((t) => t.pricePaise === 0));
   const open = can && status.kind !== "waitlist" && e.tiers.length > 0;
-  return { status, open, tiers: e.tiers.map((t) => tierOf(t, at, open ? undefined : label, held[t.id])) };
+  return { status, open, tiers: e.tiers.map((t) => tierOf(t, at, open ? undefined : label, held[t.id], !!e.minAge)) };
 }
 
 /** The types of this event the person holds (W31), by id, with each ticket's link: a confirmed booking, as the API's
@@ -20,8 +20,8 @@ export const heldOf = (mine: MyTickets, eventId: string): Record<string, string>
   Object.fromEntries((mine.upcoming ?? []).filter((t) => t.event?.id === eventId && t.status === "confirmed" && t.link && t.ticketType?.id).map((t) => [t.ticketType.id, t.link!]));
 
 // A ticket type as Book draws it: its note, and few left or why it can't be picked (`shut`: why nothing can be); at
-// most what the API allows. `link`: theirs already.
-function tierOf(t: PublicEvent["tiers"][number], at: number, shut?: string, link?: string): Tier {
+// most what the API allows, one on an 18+ or 21+ event (`aged`). `link`: theirs already.
+function tierOf(t: PublicEvent["tiers"][number], at: number, shut?: string, link?: string, aged = false): Tier {
   const opens = t.salesStartAt && Date.parse(t.salesStartAt) > at ? t.salesStartAt : null;
   const why = link
     ? "Already yours"
@@ -39,7 +39,7 @@ function tierOf(t: PublicEvent["tiers"][number], at: number, shut?: string, link
     line: [t.note, why ?? few].filter(Boolean).join(" · "),
     at: opens && why?.startsWith("Opens") ? timeUp(opens) : undefined,
     pricePaise: t.pricePaise,
-    max: Math.max(1, Math.min(MAX_PER_BOOKING, t.perPersonLimit, t.left ?? MAX_PER_BOOKING)),
+    max: aged ? 1 : Math.max(1, Math.min(MAX_PER_BOOKING, t.perPersonLimit, t.left ?? MAX_PER_BOOKING)),
     off: why !== null,
     held: link,
   };

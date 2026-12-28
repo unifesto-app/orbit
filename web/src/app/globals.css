@@ -66,6 +66,12 @@ input {
   white-space: nowrap;
 }
 
+/* 21+ events, once young.tsx knows the person is under 21; and what's shown in their place (age.ts) */
+html[data-young] [data-21],
+html:not([data-young]) [data-under21] {
+  display: none !important;
+}
+
 /* Every number, price, date and time (owner, 16 Dec 2026): Inverter with tabular figures, never Resolution. Inverter's
    own spacing, so no tracking. */
 .num {

@@ -37,7 +37,7 @@ import { ExploreRow } from '../../categories';
 import { figureRuns, isNewHost, promoteOne } from '../../labels';
 import { EventRow, Failed, HostRow, isPromoted, labelOf, OfflineNote, PersonRow, SEARCH_BOX, SearchBox, Waiting } from '../../rows';
 import { countLine, firstUnseen, MAX_QUERY, search, WHEN, type When } from '../../search';
-import { api } from '../../session';
+import { api, useShown } from '../../session';
 import { indiaDay } from '../../status';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
 import { color, figures, font, space, stoneAt } from '../../theme';
@@ -86,7 +86,8 @@ export default function Search() {
     keep: true,
     as: `search|${JSON.stringify([{ ...filters, q: q0 }, when && indiaDay(new Date(now).toISOString()), near])}`,
   });
-  const cards = (
+  const shown = useShown(); // without the 21+ ones for someone under 21
+  const cards = shown(
     browsing
       ? [...(discover.data?.near ?? []), ...(discover.data?.elsewhere ?? [])].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
       : (searched.data?.events ?? [])

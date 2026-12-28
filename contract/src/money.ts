@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { BookingStatus } from "./bookings.ts";
+import { type BookingStatus, NewBooking } from "./bookings.ts";
 import { FeePlan } from "./hosts.ts";
 
 // Amounts are whole paise everywhere (plan, section 7). 0 means a free event.
@@ -46,7 +46,7 @@ export const EventFees = z.object({ feePlan: FeePlan, feeIncluded: z.boolean() }
 export type EventFees = z.infer<typeof EventFees>;
 
 // POST /events/:id/pay: as a booking. Answers PayOrder.
-export const PayRequest = z.object({ ticketTypeId: z.uuid(), quantity: z.number().int().min(1).max(10) });
+export const PayRequest = NewBooking;
 // What the app hands Razorpay's checkout, and the lines it shows. `feePaise` is the fee on top (0 when included).
 export type PayOrder = {
   orderId: string;
@@ -82,6 +82,8 @@ export function refundSays(reason?: string): string {
       return "Booking isn’t open yet. We’ve refunded you in full.";
     case "tooMany":
       return "That’s more tickets than one person can book. We’ve refunded you in full.";
+    case "tooYoung":
+      return "This event is for older guests now. We’ve refunded you in full.";
     default:
       return "We couldn’t give you this ticket, so we’ve refunded you in full.";
   }
@@ -105,6 +107,8 @@ export function refundWhy(reason?: string): string {
       return "Booking isn’t open yet.";
     case "tooMany":
       return "That’s more tickets than one person can book.";
+    case "tooYoung":
+      return "This event is for older guests now.";
     default:
       return "We couldn’t give you this ticket.";
   }

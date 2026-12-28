@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { and, asc, desc, eq, gt, gte, lt, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { type AskAdmin, type AskReply, AskRequest, AskSwitch, type AskStatus, AssistantRequest, type AssistantReply, type DashboardStats, featuresOf, navFor, readContent, ROLE_PAGES, type Staff, STAFF_FEATURES, STAFF_PAGES } from "@orbit/contract";
+import { type AskAdmin, type AskReply, AskRequest, AskSwitch, type AskStatus, AssistantRequest, type AssistantReply, type DashboardStats, featuresOf, hiddenFrom, navFor, readContent, ROLE_PAGES, type Staff, STAFF_FEATURES, STAFF_PAGES } from "@orbit/contract";
 import { dashboardSample } from "./auth/review-demo.ts";
 import type { Deps } from "./auth/routes.ts";
 import { dashboardOf } from "./dashboard.ts";
@@ -166,14 +166,16 @@ export function askRoutes({ db, secret, ask, now = Date.now, store }: Deps) {
       .innerJoin(ticketTypes, eq(ticketTypes.id, bookings.ticketTypeId))
       .where(and(eq(bookings.userId, userId), gt(events.endsAt, new Date(at.getTime() - RECENT))))
       .orderBy(asc(events.startsAt));
-    const soon = await cards(db, { where: listed(at), order: [asc(events.startsAt), asc(events.id)], limit: EVENTS_SHOWN });
+    const [me] = await db.select({ dob: users.dob }).from(users).where(eq(users.id, userId));
+    const young = hiddenFrom({ minAge: 21 }, { dob: me?.dob ?? null }, now()); // never told of a 21+ event (Discover d19)
+    const soon = await cards(db, { where: and(listed(at), young ? sql`${events.minAge} is distinct from 21` : undefined), order: [asc(events.startsAt), asc(events.id)], limit: EVENTS_SHOWN });
     const booked = mine.map((b) => {
       const ended = b.status === "confirmed" && b.endsAt && b.endsAt <= at ? ", ended" : ""; // a called-off show never ended
       return `- ${flat(b.title)}, ${b.startsAt ? india(b.startsAt) : "date to be set"}${ended}: ${b.quantity} × ${flat(b.tier)}, ${b.status} (/event/${b.slug})`;
     });
     const coming = soon.map((e) => {
       const where = e.place ? flat([e.place.venue, e.place.area, e.place.city].filter(Boolean).join(", ")) : e.online ? "online" : "place to be announced";
-      return `- ${flat(e.title)} (${e.category}) by ${flat(e.host.name)}, ${e.startsAt ? india(new Date(e.startsAt)) : "date to be set"}, ${where}, ${rupees(e.pricePaise)}: /event/${e.slug}`;
+      return `- ${flat(e.title)} (${e.category}${e.minAge ? `, ${e.minAge}+ only` : ""}) by ${flat(e.host.name)}, ${e.startsAt ? india(new Date(e.startsAt)) : "date to be set"}, ${where}, ${rupees(e.pricePaise)}: /event/${e.slug}`;
     });
     return `<bookings>\n${booked.join("\n") || "(none)"}\n</bookings>\n\n<events>\nThe soonest ${EVENTS_SHOWN} public events on Orbit:\n${coming.join("\n") || "(none listed)"}\n</events>`;
   };

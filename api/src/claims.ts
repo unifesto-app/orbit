@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { type ClaimOffer, TicketLink } from "@orbit/contract";
+import { type ClaimOffer, oldEnough, TicketLink, tooYoungSays } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
 import { bookings, events, ticketTypes, users } from "./db/schema.ts";
 import { ticketsOf, token, tokens } from "./bookings.ts";
@@ -25,9 +25,6 @@ type Ev = typeof events.$inferSelect;
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 const GONE = "This link isn't open any more. If you claimed it, the ticket is in your Tickets."; // its answer may have been lost
 const over = (e: Pick<Ev, "status" | "endsAt">, now: number) => e.status !== "published" || !e.endsAt || e.endsAt.getTime() <= now;
-// Old enough today in India: `dob` "2008-05-01", so the birthday they turn `min` compares as text.
-export const oldEnough = (dob: string | null, min: number, now: number) =>
-  !!dob && `${Number(dob.slice(0, 4)) + min}${dob.slice(4)}` <= new Date(now + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
 export function claimsRoutes({ db, notify, secret, now = Date.now }: Deps) {
   const app = new Hono<Env>();
@@ -55,6 +52,7 @@ export function claimsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       if (over(await eventOf(tx, b.row.eventId), now())) return fail(c, 409, "ended", "This event is over.");
       if (b.row.claimLink) return b.row;
       const price = await priceOf(tx, b.row.ticketTypeId);
+      if (b.row.names.length) return fail(c, 409, "named", "Everyone on this ticket is named, so it has no link to share.");
       if (!claimable(b.row, price))
         return b.row.admitted > 0 ? fail(c, 409, "checkedIn", "This ticket has been used, so it can't be passed on.") : fail(c, 409, "notFree", "A paid ticket can't be passed on.");
       return (await tx.update(bookings).set({ claimLink: token() }).where(eq(bookings.id, b.row.id)).returning())[0]!;
@@ -119,7 +117,7 @@ export function claimsRoutes({ db, notify, secret, now = Date.now }: Deps) {
   });
 
   // POST /me/claims {link}: a ticket of the person's own. The checks of booking that ticket (Booking doc): one booking of
-  // the type, and the event's age. Locks: the person (mine), the event, then the booking, under which the seats still to
+  // the type (of the event, at 18+ and 21+), and the event's age. Locks: the person (mine), the event, then the booking, under which the seats still to
   // claim are counted, so two people on the last one never both get it.
   app.post("/me/claims", cap, auth, async (c) => {
     const b = await parse(c, TicketLink);
@@ -133,15 +131,13 @@ export function claimsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       const e = await eventOf(tx, from.eventId);
       if (over(e, now()) || !claimable(from, await priceOf(tx, from.ticketTypeId))) return gone();
       if (from.userId === userId) return fail(c, 409, "yours", "This is your own link. Send it to a friend.");
-      const [have] = await tx
-        .select()
-        .from(bookings)
-        .where(and(eq(bookings.userId, userId), eq(bookings.ticketTypeId, from.ticketTypeId), eq(bookings.status, "confirmed")));
-      if (have?.parentId === from.id) return { seat: have, to: null, whole: false, title: e.title }; // claimed already, its answer lost
-      if (have) return fail(c, 409, "booked", "You already have a ticket for this.");
+      const held = await tx.select().from(bookings).where(and(eq(bookings.userId, userId), eq(bookings.eventId, from.eventId), eq(bookings.status, "confirmed")));
+      const had = held.find((h) => h.parentId === from.id);
+      if (had) return { seat: had, to: null, whole: false, title: e.title }; // claimed already, its answer lost
+      if (held.some((h) => e.minAge || h.ticketTypeId === from.ticketTypeId)) return fail(c, 409, "booked", "You already have a ticket for this.");
       if (e.minAge) {
         const [u] = await tx.select({ dob: users.dob }).from(users).where(eq(users.id, userId));
-        if (!oldEnough(u!.dob, e.minAge, now())) return fail(c, 403, "tooYoung", `This event is for people ${e.minAge} and over.`);
+        if (!oldEnough(u!.dob, e.minAge, now())) return fail(c, 403, "tooYoung", tooYoungSays(e.minAge));
       }
       const whole = from.quantity === 1;
       // Booked when the booking was, and from where, so the host's sales by day and source don't move with a claim.

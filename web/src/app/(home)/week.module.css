@@ -268,6 +268,11 @@
   color: var(--orbit-text-2);
 }
 
+/* The 21+ tag (age-tag.tsx) */
+.age {
+  color: var(--orbit-lilac);
+}
+
 .none {
   margin-top: 40px;
   font-size: 16px;

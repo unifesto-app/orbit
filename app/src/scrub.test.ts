@@ -33,3 +33,8 @@ test('transactions lose it too, in their spans and request', () => {
   assert.equal(e.request!.url, BARE);
   assert.equal(e.request!.query_string, undefined);
 });
+
+test('a tap never says what was under the finger', () => {
+  const b = scrubBreadcrumb({ category: 'touch', type: 'user', message: 'Touch event within element: Remove Asha Rao', data: { path: [{ label: 'Remove Asha Rao' }] } });
+  assert.deepEqual(b, { category: 'touch', type: 'user', message: 'Touch', data: undefined });
+});

@@ -7,6 +7,9 @@ import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { bookings, events, failedWebhooks, hosts, payments, razorpayEvents, refunds, stationClaims, users } from "../db/schema.ts";
 import { seatCheck, tokens } from "../bookings.ts";
+import { scrub } from "../instrument.ts";
+import { namesFor } from "../seats.ts";
+import { notAllowed, objectionable } from "../words.ts";
 import { type Env, fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Tx } from "../http.ts";
 import { mine } from "../saves.ts";
 import { confirmHold, lockHold } from "../slots/hold.ts";
@@ -147,9 +150,9 @@ export async function settle(db: Db, notify: Notify, orderId: string, paid: Pick
     }
     const [b] = await tx
       .insert(bookings)
-      .values({ userId: p.userId, eventId: p.eventId!, ticketTypeId: p.ticketTypeId!, quantity: p.quantity, source: "orbit", ...tokens(), createdAt: at })
+      .values({ userId: p.userId, eventId: p.eventId!, ticketTypeId: p.ticketTypeId!, quantity: p.quantity, source: "orbit", ...tokens(), names: p.names, createdAt: at })
       .returning({ id: bookings.id });
-    await tx.update(payments).set({ status: "paid", razorpayPaymentId: paid.id, bookingId: b!.id, ...costs, updatedAt: at }).where(eq(payments.id, p.id));
+    await tx.update(payments).set({ status: "paid", razorpayPaymentId: paid.id, bookingId: b!.id, names: [], ...costs, updatedAt: at }).where(eq(payments.id, p.id));
     return { status: "paid", bookingId: b!.id, refundIds: [] };
   });
 }
@@ -273,7 +276,7 @@ export async function pollPayments({ db, rz, notify, now }: { db: Db; rz: Razorp
       else if (p.status === "created" && p.createdAt.getTime() <= now - ORDER_LIFE)
         await db.update(payments).set({ status: "expired", updatedAt: new Date(now) }).where(and(eq(payments.id, p.id), eq(payments.status, "created")));
     } catch (e) {
-      console.error("[payments]", p.id, (e as Error).message);
+      console.error("[payments]", p.id, scrub((e as Error).message)); // a failed query's text has its params, names among them
     }
   }
   const due = await db
@@ -304,7 +307,7 @@ type Hook = {
   payload?: { payment?: { entity: RzPayment }; refund?: { entity: RzRefund } };
 };
 
-export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = Date.now }: Deps) {
+export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = Date.now, festNames }: Deps) {
   const app = new Hono<Env>();
   const auth = signedIn(db, secret, now);
   const refused = { minute: 0, n: 0 }; // refused webhooks kept this minute
@@ -319,6 +322,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
     if (!isUuid(id)) return nothing(c);
     const b = await parse(c, PayRequest);
     if (!b) return invalid(c);
+    if (b.names?.some(objectionable)) return notAllowed(c);
     const userId = c.var.user.id;
     const openOf = async (q: Db | Tx, tierId: string) =>
       (await q.select().from(payments).where(and(eq(payments.userId, userId), eq(payments.ticketTypeId, tierId), eq(payments.status, "created"))))[0];
@@ -331,16 +335,23 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       at = new Date(now());
       const [h] = await tx.select({ plan: hosts.feePlan, included: hosts.feeIncluded }).from(hosts).where(eq(hosts.id, ok.e.hostId));
       const terms = feeTerms(ok.tier.pricePaise, b.quantity, h!.plan, h!.included);
+      const names = await namesFor(tx, festNames, ok.e, b.names);
       const open = await openOf(tx, ok.tier.id);
       // An order made before the event moved (EVENT17) was for the old date, and would carry its change refund: a new one.
       const [ev] = await tx.select({ movedAt: events.movedAt }).from(events).where(eq(events.id, ok.e.id));
       const fresh = !ev?.movedAt || (open && open.createdAt.getTime() >= ev.movedAt.getTime());
       if (open && fresh && open.quantity === terms.quantity && open.amountPaise === terms.amountPaise && open.plan === terms.plan && open.feeIncluded === terms.feeIncluded)
-        return { open };
-      return { hostId: ok.e.hostId, tierId: ok.tier.id, terms, stale: open?.id };
+        return { open, names };
+      return { hostId: ok.e.hostId, tierId: ok.tier.id, terms, names, stale: open?.id };
     });
     if (checked instanceof Response) return checked;
-    if ("open" in checked) return c.json(orderOf(checked.open!, rz.keyId, true));
+    if ("open" in checked) {
+      // The same order, with the names as they are now. Out of the person's lock, as the stale one below.
+      const was = checked.open!;
+      if (JSON.stringify(was.names) !== JSON.stringify(checked.names))
+        await db.update(payments).set({ names: checked.names, updatedAt: new Date(now()) }).where(and(eq(payments.id, was.id), eq(payments.status, "created")));
+      return c.json(orderOf(was, rz.keyId, true));
+    }
     // The old order on other terms goes, in a statement of its own once the person's lock is released (settle locks a
     // payment before the person, so doing it under that lock could deadlock with money landing on it).
     if (checked.stale)
@@ -362,7 +373,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
           id: paymentId, kind: "ticket", userId, hostId: checked.hostId, eventId: id, ticketTypeId: checked.tierId,
           quantity: terms.quantity, unitPricePaise: terms.unitPricePaise, plan: terms.plan, buyerFeeBps: terms.buyerFeeBps,
           buyerFeePaise: terms.buyerFeePaise, commissionBps: terms.commissionBps, commissionPaise: terms.commissionPaise,
-          feeIncluded: terms.feeIncluded, amountPaise: terms.amountPaise, razorpayOrderId: order.id, createdAt: at, updatedAt: at,
+          feeIncluded: terms.feeIncluded, amountPaise: terms.amountPaise, razorpayOrderId: order.id, names: checked.names, createdAt: at, updatedAt: at,
         })
         .returning();
       return c.json(orderOf(row!, rz.keyId, false), 201);

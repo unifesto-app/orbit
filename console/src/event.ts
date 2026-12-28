@@ -433,8 +433,10 @@ export function countLine(n: Pick<DoorGuests, "booked" | "in">, offline: boolean
 
 /** Still to come: anyone with a seat still out, in the read's order (by name). */
 export const stillToCome = (guests: readonly DoorGuest[]) => guests.filter((g) => g.admitted < g.quantity);
-/** A Still to come row's line: "2 tickets", "2 tickets · 1 of 2 in"; a Find match with everyone in, "In at 8:35 PM". */
-export function comingLine(g: DoorGuest, now: number) {
+/** A Still to come row's line: "2 tickets", "2 tickets · 1 of 2 in"; a Find match with everyone in, "In at 8:35 PM".
+ * Then who a fest's booker is bringing (APP18), as Find matches their names too. Never in the CSV: names aren't exported. */
+export const comingLine = (g: DoorGuest, now: number) => [inOrOut(g, now), g.names?.length && `with ${g.names.join(", ")}`].filter(Boolean).join(" · ");
+function inOrOut(g: DoorGuest, now: number) {
   if (g.admitted >= g.quantity) {
     const at = checkedInLine(g, now);
     return at ? `In at ${at}` : "In";

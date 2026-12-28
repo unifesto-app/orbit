@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 
 import { DARK_TINT, Glass, useAccessibility } from '../glass';
+import { Figures } from '../rows';
 import { color, font, groundAt, stoneAt } from '../theme';
 
 export type CarouselSlide = {
@@ -26,7 +27,7 @@ export type CarouselSlide = {
   label: string;
   action?: string; // the pill's label; no pill without one
   href?: string; // the event or host page the slide opens; a still poster without one
-  mark?: string; // "Promoted" on a paid slide: the one word allowed over a poster, so the boost is never hidden
+  mark?: string; // "Promoted" on a paid slide, so the boost is never hidden, and "21+": the only words allowed over a poster
 };
 
 // ponytail: the owner set no timing; 5 s, pause while touched, loop, off under Reduce Motion or a screen reader
@@ -208,7 +209,7 @@ export function Carousel({
           {/* A paid slide says so, small on the glass at the bottom left, level with the pill (owner, 19 Nov 2026). */}
           {slides[active].mark && (
             <Glass style={[styles.mark, tablet && styles.tabletMark]} tint={DARK_TINT}>
-              <Text style={styles.markText}>{slides[active].mark}</Text>
+              <Text style={styles.markText}><Figures text={slides[active].mark} /></Text>
             </Glass>
           )}
         </View>

@@ -1,5 +1,6 @@
 "use server";
 
+import { under21 } from "../age";
 import { search } from "./explore";
 import { readParams } from "./params";
 
@@ -17,7 +18,8 @@ export async function suggest(raw: unknown) {
   const found = await search(p);
   if (!found) return null;
   return {
-    events: found.events.slice(0, 3).map((e) => ({
+    // The panel's 3, and the 3 it shows someone under 21 instead (typing.tsx picks)
+    events: found.events.filter((e, i) => i < 3 || under21(found.events).slice(0, 3).includes(e)).map((e) => ({
       id: e.id,
       slug: e.slug,
       title: e.title,
@@ -26,6 +28,7 @@ export async function suggest(raw: unknown) {
       poster: e.poster,
       wide: e.wide,
       tone: e.tone,
+      minAge: e.minAge,
     })),
     hosts: found.hosts.slice(0, 2).map((h) => ({ id: h.id, slug: h.slug, name: h.name, kind: h.kind, city: h.city, logo: h.logo })),
   };

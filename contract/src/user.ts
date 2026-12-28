@@ -55,6 +55,14 @@ export function ageOn(dob: string, now: number) {
   return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
 }
 
+// 18+ and 21+ events (Booking d14, APP17). `oldEnough`: whether someone may book one, or claim a seat on it, today; the
+// API's checks and every client use it. `hiddenFrom` (Discover d19): a 21+ event is never shown to someone signed in who's
+// under 21; signed out, it shows with its 21+ tag.
+export const oldEnough = (dob: string | null | undefined, minAge: number, now: number) => !!dob && ageOn(dob, now) >= minAge;
+export const hiddenFrom = (e: { minAge?: number | null }, me: { dob: string | null } | null | undefined, now: number) =>
+  e.minAge === 21 && !!me && !oldEnough(me.dob, 21, now);
+export const tooYoungSays = (minAge: number) => `This event is for people ${minAge} and over.`;
+
 // The day someone turns 18, "YYYY-MM-DD". A 29 Feb birthday turns on 1 Mar in a common year.
 export function adultOn(dob: string) {
   const [by, bm, bd] = dob.split("-").map(Number) as [number, number, number];

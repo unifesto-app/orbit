@@ -159,6 +159,21 @@ button.step:disabled {
   color: var(--orbit-text-2);
 }
 
+/* A fest group's names (APP18), in sign-in's fields */
+.names {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 440px;
+  margin-top: 32px;
+}
+
+.with {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
 /* Review: what's being booked, and who's booking */
 .fact {
   padding: 24px 0;

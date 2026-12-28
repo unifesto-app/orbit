@@ -55,11 +55,11 @@ export function Waits({ eventId, open, most, children }: { eventId: string; open
 }
 
 /** Join waitlist, or Leave waitlist once on it. `bar`: on the phone's bar. */
-export function Join({ bar }: { bar?: boolean }) {
+export function Join({ bar, ...rest }: { bar?: boolean; "data-21"?: "" }) {
   const { state, busy, set } = use(Wait)!;
   const on = state?.out === false && state.n > 0;
   return (
-    <button type="button" className={`button ${bar ? barGo : s.book}`} disabled={!state || busy || (!state.out && state.unread)} onClick={() => set(on ? 0 : 1)}>
+    <button {...rest} type="button" className={`button ${bar ? barGo : s.book}`} disabled={!state || busy || (!state.out && state.unread)} onClick={() => set(on ? 0 : 1)}>
       {on ? "Leave waitlist" : "Join waitlist"}
     </button>
   );

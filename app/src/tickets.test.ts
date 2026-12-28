@@ -3,7 +3,8 @@ import { test } from 'node:test';
 
 import type { MyTickets, Ticket } from '@orbit/contract';
 
-import { afterFullRefund, askLine, claimText, friendsLose, beenTo, cacheKey, checkInLine, givenBack, keptUpcoming, latest, letInAt, packTicket, refundSum, statusText, thanksOf, ticketCan, ticketLabel, unpackTicket, upcomingOf, wentOn, whoDecides } from './tickets.ts';
+import { afterFullRefund, agedTitle, askLine, claimText, friendsLose, beenTo, cacheKey, checkInLine, givenBack, keptUpcoming, latest, letInAt, namesOn, newest, packTicket, refundSum, statusText, thanksOf, ticketCan, ticketLabel, ticketsApi, unpackTicket, upcomingOf, wentOn, whoDecides } from './tickets.ts';
+import { paymentsApi } from './pay.ts';
 
 const NOW = Date.parse('2026-11-24T09:00:00+05:30'); // a Tuesday morning in India
 
@@ -25,6 +26,8 @@ test('a claim link says what it gives; a refund says who else loses a seat', () 
   const t = { claimLink: 'abc', event: { title: 'Open Mic' } as Ticket['event'] };
   assert.equal(claimText({ ...t, quantity: 3 }, 'Fri, 8 PM'), 'I have a seat for you at Open Mic, Fri, 8 PM. Claim it: https://heyorbit.in/claim/abc');
   assert.match(claimText({ ...t, quantity: 1 }, 'Fri, 8 PM'), /^You can have my ticket for Open Mic/);
+  assert.match(claimText({ ...t, event: { ...t.event, minAge: 21 }, quantity: 1 }, 'Fri, 8 PM'), /^You can have my ticket for Open Mic \(21\+\), Fri/);
+  assert.equal(agedTitle({ title: 'Open Mic', minAge: 18 }), 'Open Mic');
   const k = (name: string | null) => ({ id: 'x', name, admitted: 0 });
   assert.equal(friendsLose({}), undefined); // an API from before claims
   assert.equal(friendsLose({ claims: [k('Bina Rao')] }), 'Bina Rao loses their seat too.');
@@ -125,6 +128,41 @@ test('a paid ticket asks for a refund once, before the start and before anyone i
   assert.deepEqual(ticketCan({ ...t, paid: undefined, ticketType: { ...t.ticketType, pricePaise: 0 } }, NOW), { full: false, refund: false, cancel: true });
 });
 
+test('a fest’s names change until the start and before anyone is in; only a free ticket loses people', () => {
+  const t = { ...ticket('b1', 'e1', '2026-11-24T20:00:00+05:30'), quantity: 3, admitted: 0, paid: null, names: ['Asha', 'Ravi'] };
+  const paid = { amountPaise: 61594, feePaise: 1794, backPaise: 59800 };
+  const can = (o: Partial<Ticket>, at = NOW) => {
+    const { edit, remove } = namesOn({ ...t, ...o }, at);
+    return [edit, remove];
+  };
+  assert.deepEqual(namesOn(t, NOW), { names: ['Asha', 'Ravi'], edit: true, remove: true });
+  assert.deepEqual(can({ paid }), [true, false]);
+  assert.deepEqual(can({ ticketType: { ...t.ticketType, pricePaise: 100 } }), [true, false]); // free then, priced since: the API says no
+  assert.deepEqual(can({ admitted: 1 }), [false, false]);
+  assert.deepEqual(can({}, Date.parse(t.event.startsAt)), [false, false]);
+  assert.deepEqual(namesOn({ ...t, admitted: 3 }, NOW).names, ['Asha', 'Ravi']); // still listed
+  assert.deepEqual(namesOn({ ...t, status: 'cancelled' }, NOW), { names: [], edit: false, remove: false });
+  for (const names of [[], undefined]) assert.deepEqual(namesOn({ ...t, names }, NOW), { names: [], edit: false, remove: false });
+});
+
+test('names go with a booking only when the event asked', async () => {
+  const sent: unknown[] = [];
+  const authed = async (method: string, path: string, body?: unknown) => (sent.push([method, path, body]), { ok: true as const, status: 200, data: {} as never });
+  const api = { authed, call: authed } as unknown as Parameters<typeof ticketsApi>[0];
+  await ticketsApi(api).book('e1', 't1', 3);
+  await ticketsApi(api).book('e1', 't1', 3, ['Asha', 'Ravi']);
+  await paymentsApi(api).order('e1', 't1', 3);
+  await paymentsApi(api).order('e1', 't1', 3, ['Asha', 'Ravi']);
+  await ticketsApi(api).rename('b1', ['Asha']);
+  assert.deepEqual(sent, [
+    ['POST', '/events/e1/book', { ticketTypeId: 't1', quantity: 3 }],
+    ['POST', '/events/e1/book', { ticketTypeId: 't1', quantity: 3, names: ['Asha', 'Ravi'] }],
+    ['POST', '/events/e1/pay', { ticketTypeId: 't1', quantity: 3 }],
+    ['POST', '/events/e1/pay', { ticketTypeId: 't1', quantity: 3, names: ['Asha', 'Ravi'] }],
+    ['PUT', '/me/tickets/b1/names', { names: ['Asha'] }],
+  ]);
+});
+
 test('the refund sheet: a sum that adds up, who answers, and the ask on its ticket', () => {
   assert.equal(refundSum({ paid: undefined }), null);
   assert.deepEqual(refundSum({ paid: { amountPaise: 61594, feePaise: 1794, backPaise: 59800 } }), { paid: 61594, fee: 1794, before: 0, back: 59800 });
@@ -186,4 +224,15 @@ test('after a full refund: done if either answer says so, else the ticket stays 
   assert.ok('ticket' in lost && lost.ticket === gone);
   assert.deepEqual(afterFullRefund(t, no, no, NOW), { say: 'Can’t reach Orbit.' });
   assert.deepEqual(afterFullRefund(t, no, ok(t), NOW), { say: 'Can’t reach Orbit.' });
+});
+
+test('the ticket page: a change made here beats the read before it, and a newer read beats the change', () => {
+  const t = (names: string[], more = {}) => ({ id: 't', status: 'confirmed', refundAsk: null, names, ...more }) as unknown as Ticket;
+  const read = t(['Asha']), saved = t(['Asha Rao']), later = t(['Asha R']);
+  assert.equal(newest(read, undefined, { data: read, changed: undefined }), read);
+  assert.equal(newest(read, saved, { data: read, changed: undefined }), saved);
+  assert.equal(newest(later, saved, { data: later, changed: saved }), later);
+  const gone = t([], { status: 'cancelled' });
+  assert.equal(newest(later, gone, { data: later, changed: gone }), gone); // a slow read never brings a cancelled one back
+  assert.equal(newest(null, saved, { data: null, changed: saved }), null); // nothing read yet: the page waits, or draws the phone's copy
 });

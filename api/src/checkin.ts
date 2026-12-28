@@ -61,6 +61,8 @@ const CHANGED = "Someone else changed this ticket's count. Check how many are he
 const guestOf = (b: Row, name: string | null): DoorGuest => ({
   id: b.id, name, quantity: b.quantity, admitted: b.admitted, checkedInAt: b.checkedInAt?.toISOString() ?? null,
 });
+// The same with who a fest's booker is bringing (APP18): the host's door only. Galaxy's reads never carry them.
+const atDoor = (b: Row, name: string | null): DoorGuest => ({ ...guestOf(b, name), ...(b.names.length && { names: b.names }) });
 const firstName = (name: string | null | undefined) => name?.trim().split(/\s+/)[0] || null;
 
 // A booking of this host's events, locked for update, with its event's times.
@@ -146,8 +148,8 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
           const why = refusal(r.b, r, now());
           if (why) return no(why);
           const name = await nameOf(tx, r.b.userId);
-          if (r.b.admitted >= r.b.quantity) return { result: "already", guest: guestOf(r.b, name), by: firstName(await nameOf(tx, r.b.checkedInBy)) };
-          if (r.b.quantity > 1) return { result: "ask", guest: guestOf(r.b, name) };
+          if (r.b.admitted >= r.b.quantity) return { result: "already", guest: atDoor(r.b, name), by: firstName(await nameOf(tx, r.b.checkedInBy)) };
+          if (r.b.quantity > 1) return { result: "ask", guest: atDoor(r.b, name) };
           return { result: "in", guest: guestOf(await raise(tx, r.b, 1, userId, at()), name) };
         });
     return c.json(out);
@@ -175,13 +177,13 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
       });
       if (!done) return nothing(c);
       if (typeof done === "string") return fail(c, 409, done, REFUSED[done]);
-      if ("changed" in done) return fail(c, 409, "changed", CHANGED, { guest: guestOf(done.changed, await nameOf(db, done.changed.userId)) });
-      return c.json(guestOf(done, await nameOf(db, done.userId)));
+      if ("changed" in done) return fail(c, 409, "changed", CHANGED, { guest: atDoor(done.changed, await nameOf(db, done.changed.userId)) });
+      return c.json(atDoor(done, await nameOf(db, done.userId)));
     });
   change("admit");
   change("undo");
 
-  // GET /hosts/:hostId/events/:eventId/guests?q=: by part of a name, or by a whole phone number, email or code (2
+  // GET /hosts/:hostId/events/:eventId/guests?q=: by part of a name (the booker's, or someone they're bringing), or by a whole phone number, email or code (2
 // characters at least), or everyone. Contacts match only in full, so the list can't be searched for them a digit at a time.
   app.get("/hosts/:hostId/events/:eventId/guests", auth, async (c) => {
     const t = await door(c, c.req.param("eventId"), false);
@@ -197,7 +199,8 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
         : to.kind === "email" ? eq(users.email, to.email)
         : /^[\d\s+-]+$/.test(q) ? eq(users.phone, to.e164) : undefined;
       const code = q.replace(/[\s-]/g, "").toUpperCase();
-      match = or(ilike(users.name, `%${q.replace(/[\\%_]/g, "\\$&")}%`), contact, CODE.test(code) ? eq(bookings.code, code) : undefined);
+      const part = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+      match = or(ilike(users.name, part), sql`exists (select 1 from jsonb_array_elements_text(${bookings.names}) n where n ilike ${part})`, contact, CODE.test(code) ? eq(bookings.code, code) : undefined);
     }
     const rows = await db
       .select({ b: bookings, name: users.name })
@@ -207,7 +210,7 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
       .orderBy(asc(users.name), asc(bookings.createdAt))
       .limit(q ? FOUND_CAP : GUESTS_CAP);
     const n = (await counts(db, [e.id])).get(e.id) ?? { booked: 0, in: 0 };
-    const out: DoorGuests = { guests: rows.map((r) => guestOf(r.b, r.name)), ...n, title: e.title };
+    const out: DoorGuests = { guests: rows.map((r) => atDoor(r.b, r.name)), ...n, title: e.title, minAge: e.minAge };
     return c.json(out);
   });
 

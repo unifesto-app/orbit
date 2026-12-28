@@ -27,7 +27,8 @@ type Pay = typeof payments.$inferSelect;
 type Ref = typeof refunds.$inferSelect;
 
 // The names only: callers pass their whole joined row, whose `p` would otherwise ride along as a second copy.
-const paymentRow = (p: Pay, { userName, hostName, eventTitle }: { userName: string | null; hostName: string; eventTitle: string | null }): PaymentRow => ({
+// A fest group's names on an open order (APP18) stay out: Orbit's staff never see them.
+const paymentRow = ({ names: _names, ...p }: Pay, { userName, hostName, eventTitle }: { userName: string | null; hostName: string; eventTitle: string | null }): PaymentRow => ({
   ...p, userName, hostName, eventTitle, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
 });
 const refundRow = (r: Ref, byName: string | null): RefundRow => ({

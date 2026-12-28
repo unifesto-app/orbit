@@ -11,7 +11,7 @@ import { split } from '../../../account/saves';
 import { drawn } from '../../../account/savesApi';
 import { DARK_TINT } from '../../../glass';
 import { Failed, MenuButton, NotFound, OfflineNote, Waiting } from '../../../rows';
-import { deleteList, reloadSaves, useSavesOffline, useSavesOnFocus, useSavesStatus, useSession } from '../../../session';
+import { deleteList, reloadSaves, useSavesOffline, useSavesOnFocus, useSavesStatus, useSession, useShown } from '../../../session';
 import { space } from '../../../theme';
 
 export default function ListScreen() {
@@ -20,6 +20,7 @@ export default function ListScreen() {
   const status = useSavesStatus();
   const offline = useSavesOffline();
   useSavesOnFocus();
+  const shown = useShown(); // without the 21+ ones for someone under 21
   const [deleted, setDeleted] = useState<string | null>(null); // the name, while the page slides away after Delete
   const list = session?.lists.find((l) => l.id === id);
 
@@ -41,7 +42,7 @@ export default function ListScreen() {
   if (id !== 'all' && !list) return <NotFound what="list" />;
 
   const ids = list ? list.events : session.saved.map((x) => x.id);
-  const { upcoming, past } = split(ids, drawn(ids), Date.now());
+  const { upcoming, past } = split(ids, shown(drawn(ids)), Date.now());
   const remove = (l: NonNullable<typeof list>) =>
     Alert.alert(`Delete ${l.name}?`, 'Its events stay saved.', [
       { text: 'Cancel', style: 'cancel' },

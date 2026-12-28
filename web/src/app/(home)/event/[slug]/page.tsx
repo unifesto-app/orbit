@@ -7,6 +7,7 @@ import { dateParts, day, directions, festDays, oneDay, runtime, timeUp, when } f
 import { Icon, Verified } from "../../../icons";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import { eventShare, priceWords } from "../../../share/rules";
+import { from21 } from "../../age";
 import { Band } from "../../band";
 import { BuyBar, Disc, Down, Fact, Part } from "../../detail";
 import r from "../../reading.module.css";
@@ -24,7 +25,7 @@ import { Join, Waited, Waits } from "./waitlist";
 // the picture beside its facts (when, price, where) and Book, Save and Share, then what the event has to say, and more
 // on this weekend. On a phone Save and Share sit by the status and Book is a bar along the bottom.
 // Book opens /event/<slug>/book while booking is open. The host and its acts link to their host pages, its people to
-// theirs (/p/<id>). Every amount and time is .num, never Resolution (numbers.test.ts).
+// theirs (/p/<id>). A 21+ event says so with its facts, and has no Book or waitlist for someone under 21 (age.ts). Every amount and time is .num, never Resolution (numbers.test.ts).
 
 export async function generateMetadata({ params }: PageProps<"/event/[slug]">): Promise<Metadata> {
   const slug = (await params).slug;
@@ -33,8 +34,9 @@ export async function generateMetadata({ params }: PageProps<"/event/[slug]">): 
   if (!e) return { title: "Event", alternates: { canonical: `/event/${slug}` }, robots: { index: false } };
   // The facts first, so a search result answers "when, where, how much" before the about (8 Dec 2026): "Comedy night,
   // Pune · Sat 13 Dec", then "Sat 13 Dec, 9 pm · The Venue, Pune · From ₹299. About…".
-  const title = `${e.title}, ${e.place?.city ?? "Online"} · ${day(e.startsAt)}`;
-  const facts = [when(e.startsAt), e.place ? `${e.place.venue}, ${e.place.city}` : "Online", priceWords(e.tiers)].filter(Boolean).join(" · ");
+  const aged = e.minAge === 21 && "21+";
+  const title = `${e.title}, ${e.place?.city ?? "Online"} · ${day(e.startsAt)}${aged ? ` · ${aged}` : ""}`;
+  const facts = [when(e.startsAt), e.place ? `${e.place.venue}, ${e.place.city}` : "Online", priceWords(e.tiers), aged].filter(Boolean).join(" · ");
   const description = `${facts}. ${e.about ?? ""}`.replace(/\s+/g, " ").trim().slice(0, 160);
   const url = `/event/${e.slug}`;
   // Its share image (plan NB25 WZ3), but a cancelled event's is the site's: the card shows no status, so its date and
@@ -81,7 +83,7 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
   const rounds = (
     <>
       {!over && <Save className={`button ${s.round}`} errorClassName={s.line} />}
-      <Share title={e.title} path={`/event/${e.slug}`} className={`button ${s.round}`} noteClassName={s.line} />
+      <Share title={e.minAge === 21 ? `${e.title} (21+)` : e.title} path={`/event/${e.slug}`} className={`button ${s.round}`} noteClassName={s.line} />
     </>
   );
   return (
@@ -157,24 +159,34 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
                 <Fact value="Refunded" label="Every ticket, back to how it was paid" />
               </div>
             )}
+            {/* Right over the buttons, so with those hidden it says why */}
+            {e.minAge === 21 && (
+              <div className={s.wide}>
+                <Fact value={<Figures text="21+ only" />} label={!over && <span {...from21(e)}>Bring a photo ID</span>} />
+              </div>
+            )}
           </div>
           <div className={`${s.rounds} ${s.actions}`}>
             {canBook && (
-              <Link href={`/event/${e.slug}/book`} prefetch={false} className={`button ${s.book}`}>
+              <Link href={`/event/${e.slug}/book`} prefetch={false} className={`button ${s.book}`} {...from21(e)}>
                 {book.label}
               </Link>
             )}
-            {waitlist && <Join />}
+            {waitlist && <Join {...from21(e)} />}
             {rounds}
           </div>
-          {waitlist && <Waited free={!paid} />}
+          {waitlist && (
+            <div {...from21(e)}>
+              <Waited free={!paid} />
+            </div>
+          )}
         </div>
       </section>
 
       <Body e={e} status={status} over={over} />
 
       {more.length > 0 && (
-        <section aria-labelledby="more" className={s.more}>
+        <section aria-labelledby="more" className={s.more} {...from21(...more)}>
           <h2 id="more">More this weekend</h2>
           <div className={w.cards}>
             {more.map((c) => {
@@ -194,10 +206,12 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
         </section>
       )}
 
-      {canBook && (
-        <BuyBar price={formatPrice(lo)} when={<span className="num">{`${day(e.startsAt)} · ${timeUp(e.startsAt)}`}</span>} label={paid ? "Book" : book.label} href={`/event/${e.slug}/book`} />
-      )}
-      {waitlist && <BuyBar price={formatPrice(lo)} when={<span className="num">{`${day(e.startsAt)} · ${timeUp(e.startsAt)}`}</span>} act={<Join bar />} region="Waitlist" />}
+      <div {...from21(e)}>
+        {canBook && (
+          <BuyBar price={formatPrice(lo)} when={<span className="num">{`${day(e.startsAt)} · ${timeUp(e.startsAt)}`}</span>} label={paid ? "Book" : book.label} href={`/event/${e.slug}/book`} />
+        )}
+        {waitlist && <BuyBar price={formatPrice(lo)} when={<span className="num">{`${day(e.startsAt)} · ${timeUp(e.startsAt)}`}</span>} act={<Join bar />} region="Waitlist" />}
+      </div>
     </Waits>
     </Saves>
   );
@@ -218,7 +232,7 @@ function HostName({ e }: { e: PublicEvent }) {
 function Body({ e, status, over }: { e: PublicEvent; status: Status; over: boolean }) {
   const open = bookAction(status, false).can; // seats left say something only while you can book
   const about = e.about?.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean) ?? [];
-  const age = e.minAge && e.category !== "comedy" ? `${e.minAge}+` : null;
+  const age = e.minAge === 18 && e.category !== "comedy" ? `${e.minAge}+` : null;
   const kind = categories.find((c) => c.slug === e.category)?.label;
   return (
     <div className={s.body}>
@@ -347,7 +361,7 @@ function Kind({ e, ended }: { e: PublicEvent; ended: boolean }) {
           <Facts>
             <Fact value={<span className="num">{runs}</span>} label="Runtime" />
             {d.language && <Fact value={d.language} label="Language" />}
-            {e.minAge && <Fact value={<span className="num">{`${e.minAge}+`}</span>} label="Age" />}
+            {e.minAge === 18 && <Fact value={<span className="num">18+</span>} label="Age" />}
             {d.seating && <Fact value={d.seating} label="Seating" />}
           </Facts>
         </Part>

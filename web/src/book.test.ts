@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { feeTerms, type MyTickets, type PayOrder, PAYMENT_STATUSES, type Verified } from "@orbit/contract";
 import { ahead, feePercent, feesOf, onePage, review } from "./app/(flow)/event/[slug]/book/fee.ts";
+import { namesOf, others, seatsOf } from "./app/(flow)/event/[slug]/book/names.ts";
 import { bookOf, heldOf } from "./app/(flow)/event/[slug]/book/tiers.ts";
 import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, have, paise, refunded, reopen, SIGNED_OUT, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
 
@@ -265,4 +266,34 @@ test("a type they hold is theirs and can't be picked; cancelled (a refund cancel
   assert.deepEqual(have("General"), ["You already have a General ticket", "One booking for each ticket type."]);
   assert.equal(have("Early bird")[0], "You already have an Early bird ticket");
   assert.equal(have("Day ticket")[0], "You already have a Day ticket");
+});
+
+// 18+ and 21+ events (APP17): one ticket a person, as the API books them.
+test("an event with an age is one ticket each", () => {
+  const tier = { id: "t", name: "General", note: null, pricePaise: 0, quantity: null, left: null, salesStartAt: null, salesEndAt: null, perPersonLimit: 6 };
+  const event = (minAge?: number | null) =>
+    ({ status: "published", startsAt: "2026-12-19T14:30:00Z", endsAt: "2026-12-19T16:30:00Z", publishedAt: "2026-12-01T00:00:00Z", pricePaise: 0, minAge, tiers: [tier] }) as unknown as Parameters<typeof bookOf>[0];
+  const max = (minAge?: number | null) => bookOf(event(minAge), Date.parse("2026-12-16T10:00:00Z")).tiers[0]!.max;
+  assert.deepEqual([18, 21, null, undefined].map(max), [1, 1, 6, 6]);
+});
+
+// A fest group's names (APP18): everyone but the booker, and only where the event asks.
+test("a group's names are asked for only by an event that asks, one fewer than the tickets", () => {
+  assert.deepEqual([0, 1, 2, 10].map((n) => others(true, n)), [0, 0, 1, 9]);
+  assert.equal(others(false, 4), 0);
+  assert.deepEqual(namesOf([], 0), []);
+  assert.equal(namesOf(["Asha"], 2), null);
+  assert.equal(namesOf(["Asha", "  "], 2), null);
+  assert.deepEqual(namesOf([" Asha ", "Ravi\tK", "typed before the count went down"], 2), ["Asha", "Ravi K"]);
+});
+
+test("what a browser sends to book is checked again", () => {
+  const [e, t] = ["0b5e2f6a-1c1d-4e2f-8a3b-4c5d6e7f8a9b", "1b5e2f6a-1c1d-4e2f-8a3b-4c5d6e7f8a9b"];
+  assert.deepEqual(JSON.parse(JSON.stringify(seatsOf(e, t, 3, undefined))), { ticketTypeId: t, quantity: 3 }); // not asked: sent as before
+  assert.deepEqual(seatsOf(e, t, 3, [" Asha ", "Ravi"]), { ticketTypeId: t, quantity: 3, names: ["Asha", "Ravi"] });
+  assert.deepEqual(seatsOf(e, t, 1, []), { ticketTypeId: t, quantity: 1, names: [] });
+  for (const names of [["Asha"], ["Asha", ""], ["Asha", "x".repeat(61)], ["Asha", "a\nb"], ["Asha", 5], "Asha"]) assert.equal(seatsOf(e, t, 3, names), null, String(names));
+  for (const n of [0, 11, 1.5, "2"]) assert.equal(seatsOf(e, t, n, undefined), null, String(n));
+  assert.equal(seatsOf("../me", t, 1, undefined), null);
+  assert.equal(seatsOf(e, "x", 1, undefined), null);
 });

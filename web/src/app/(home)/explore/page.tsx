@@ -7,6 +7,8 @@ import { now } from "../event/[slug]/event";
 import { dateParts } from "../../format";
 import { exploreShare, exploreView } from "../../share/rules";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../site";
+import { from21, under21 } from "../age";
+import { ByAge } from "../age-tag";
 import { Band } from "../band";
 import { Tile } from "../play";
 import { Card } from "../week";
@@ -143,12 +145,15 @@ function Pick({ on, to, n, label }: { on: boolean; to: string; n: string; label:
 // Nothing narrowed: This weekend (the board's 6) and every place to play. A section with nothing in it is left out; a
 // read that failed says so after what loaded, and nothing at all says nothing's on (states.tsx).
 function Browse({ p, now, weekend, places }: { p: Params; now: number; weekend: EventCard[] | null; places: PlaceCard[] | null }) {
-  const events = weekend?.slice(0, 6) ?? [];
+  const first = weekend?.slice(0, 6) ?? [];
+  // For someone under 21, the next ones in place of the six's 21+ (age.ts)
+  const instead = under21(weekend?.slice(6) ?? []).slice(0, first.length - under21(first).length);
+  const events = [...first, ...instead];
   const spots = places ?? [];
   return (
     <>
       {events.length > 0 && (
-        <section aria-labelledby="weekend" className={s.section}>
+        <section aria-labelledby="weekend" className={s.section} {...from21(...events)}>
           <div className={s.bar}>
             <h2 id="weekend">This weekend</h2>
             <Link href={exploreHref({ in: p.in }, { when: "weekend" })} className={s.all}>
@@ -160,7 +165,7 @@ function Browse({ p, now, weekend, places }: { p: Params; now: number; weekend: 
               const st = eventStatus(statusEvent(e), now);
               const { weekday, date } = dateParts(e.startsAt);
               return (
-                <Card key={e.id} e={e} when={`${weekday} ${date}`} place={e.place ? e.place.venue : "Online"}>
+                <Card key={e.id} e={e} instead={instead.includes(e)} when={`${weekday} ${date}`} place={e.place ? e.place.venue : "Online"}>
                   {isNews(st) && (
                     <span className={s.status}>
                       <Figures text={st.short} />
@@ -197,7 +202,7 @@ function Browse({ p, now, weekend, places }: { p: Params; now: number; weekend: 
           </div>
         </section>
       )}
-      {!weekend || !places ? <Failed p={p} /> : !events.length && !spots.length && <NothingOn city={p.in} />}
+      {!weekend || !places ? <Failed p={p} /> : <ByAge events={events}>{(shown) => !shown.length && !spots.length && <NothingOn city={p.in} />}</ByAge>}
     </>
   );
 }
