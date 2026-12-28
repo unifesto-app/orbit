@@ -33,6 +33,18 @@ test("changesOf: only what changed, name trimmed, empty about and website as nul
   assert.equal(canSave({ website: "http://punchline.in" }), false);
 });
 
+test("clip: its plain link, on a performing kind alone; anything else keeps Save off", () => {
+  const clip = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+  const h = page({ clip });
+  const d = draftOf(h);
+  assert.deepEqual(changesOf(h, { ...d, clip: "https://youtu.be/dQw4w9WgXcQ?si=x" }), {}); // the same clip
+  assert.deepEqual(changesOf(page(), { ...d, clip: "https://youtu.be/dQw4w9WgXcQ?si=x" }), { clip });
+  assert.deepEqual(changesOf(h, { ...d, clip: " " }), { clip: null });
+  assert.equal(canSave({ clip }) && canSave({ clip: null }), true);
+  assert.equal(canSave(changesOf(h, { ...d, clip: "https://example.com" })), false);
+  assert.deepEqual(changesOf(h, { ...d, kind: "company", clip: "x" }), { kind: "company" });
+});
+
 test("name: the warning for a verified host only; the confirm only when its name changed", () => {
   assert.equal(nameLine(page()), RENAME);
   assert.equal(nameLine(page({ verified: false })), null);

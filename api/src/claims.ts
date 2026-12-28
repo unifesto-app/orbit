@@ -8,6 +8,7 @@ import { ticketsOf, token, tokens } from "./bookings.ts";
 import { cards } from "./events/public.ts";
 import { fail, invalid, isUuid, type Env, type Notify, parse, signedIn, type Tx } from "./http.ts";
 import { mine } from "./saves.ts";
+import { onTeam, runsIt } from "./teams.ts";
 import { claimable, firstName, holdParent, priceOf, seatBack } from "./seats.ts";
 
 // Claim links and passing a ticket on (Booking doc: Groups, Pass a ticket on; APP16). A holder's link
@@ -54,7 +55,7 @@ export function claimsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       const price = await priceOf(tx, b.row.ticketTypeId);
       if (b.row.names.length) return fail(c, 409, "named", "Everyone on this ticket is named, so it has no link to share.");
       if (!claimable(b.row, price))
-        return b.row.admitted > 0 ? fail(c, 409, "checkedIn", "This ticket has been used, so it can't be passed on.") : fail(c, 409, "notFree", "A paid ticket can't be passed on.");
+        return b.row.teamName ? fail(c, 409, "teamSeat", "A team's seat can't be passed on.") : b.row.admitted > 0 ? fail(c, 409, "checkedIn", "This ticket has been used, so it can't be passed on.") : fail(c, 409, "notFree", "A paid ticket can't be passed on.");
       return (await tx.update(bookings).set({ claimLink: token() }).where(eq(bookings.id, b.row.id)).returning())[0]!;
     });
     return done instanceof Response ? done : c.json(await one(done));
@@ -112,7 +113,7 @@ export function claimsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     const r = b && (await openLink(b.link));
     if (!r) return fail(c, 404, "notFound", GONE);
     const [event] = await cards(db, { where: eq(events.id, r.e.id), order: [] });
-    const out: ClaimOffer = { from: firstName(await nameOf(db, r.b.userId)), whole: r.b.quantity === 1, ticketType: { name: r.tier.name }, minAge: r.e.minAge, event: event! };
+    const out: ClaimOffer = { from: firstName(await nameOf(db, r.b.userId)), whole: r.b.quantity === 1, ticketType: { name: r.tier.name }, minAge: r.e.minAge, event: event!, team: r.b.teamName };
     return c.json(out);
   });
 
@@ -135,6 +136,10 @@ export function claimsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       const had = held.find((h) => h.parentId === from.id);
       if (had) return { seat: had, to: null, whole: false, title: e.title }; // claimed already, its answer lost
       if (held.some((h) => e.minAge || h.ticketTypeId === from.ticketTypeId)) return fail(c, 409, "booked", "You already have a ticket for this.");
+      if (from.teamName) {
+        if (await runsIt(tx, e.id, userId, now())) return fail(c, 409, "runsIt", "You're running this hackathon, so you can't be on a team.");
+        if (await onTeam(tx, e.id, userId)) return fail(c, 409, "onTeam", "You're already on a team here. Leave it first to join this one.");
+      }
       if (e.minAge) {
         const [u] = await tx.select({ dob: users.dob }).from(users).where(eq(users.id, userId));
         if (!oldEnough(u!.dob, e.minAge, now())) return fail(c, 403, "tooYoung", tooYoungSays(e.minAge));
@@ -145,7 +150,7 @@ export function claimsRoutes({ db, notify, secret, now = Date.now }: Deps) {
         .insert(bookings)
         .values({
           userId, eventId: from.eventId, ticketTypeId: from.ticketTypeId, quantity: 1, source: from.source, ...tokens(), createdAt: from.createdAt,
-          parentId: whole ? from.parentId : from.id, // a claimed seat passed on can still go back to the booker
+          teamName: from.teamName, parentId: whole ? from.parentId : from.id, // a claimed seat passed on can still go back to the booker
         })
         .returning();
       const next = { ...from, quantity: from.quantity - 1 };

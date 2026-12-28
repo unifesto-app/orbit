@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   admitBody, afterAdmit, afterFail, afterUndo, alreadyIn, capped, comingLine, merged, pruneMine, countLine, csvCell, csvOf, doorState, lastIn, peopleRows, stillToCome, TABS, tabsFor, undoBody,
-  announceOff, barsLabel, leadPayout, PAGE_ROLES, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, sendError, soldBars, soldTotal, statusWord, tabHref, ticketBody, ticketDraft,
+  announceOff, barsLabel, leadPayout, PAGE_ROLES, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, sendError, soldBars, soldTotal, statusWord, tabHref, teamOf, teamTicketLine, ticketBody, ticketDraft,
   ticketsLocked, tiles, hoursLine, repeatsOf, whenLine,
 } from "./event.ts";
 
@@ -93,7 +93,7 @@ test("closesLine: a set close; none is when it ends", () => {
 });
 
 const ticket: TicketType = {
-  id: "00000000-0000-4000-8000-000000000001", name: "General", pricePaise: 29_900, quantity: 40, salesStartAt: null, salesEndAt: null, note: null, perPersonLimit: 10, sortOrder: 0,
+  id: "00000000-0000-4000-8000-000000000001", name: "General", pricePaise: 29_900, quantity: 40, salesStartAt: null, salesEndAt: null, note: null, perPersonLimit: 10, team: false, sortOrder: 0,
 };
 
 test("ticketBody", () => {
@@ -233,7 +233,7 @@ test("peopleRows: one seat, a part-admitted group, all in, no name", () => {
     ],
     NOW,
   );
-  assert.deepEqual(one, { id: "a", name: "Meera Iyer", tickets: "1", in: "Not in yet", out: true, at: "", line: "1 ticket · Not in yet" });
+  assert.deepEqual(one, { id: "a", name: "Meera Iyer", tickets: "1", in: "Not in yet", out: true, at: "", line: "1 ticket · Not in yet", team: "" });
   assert.equal(part.in, "1 of 2 in");
   assert.equal(part.line, "2 tickets · 1 of 2 in · 8:35 PM");
   assert.equal(all.in, "In");
@@ -398,6 +398,26 @@ test("repeatsOf: weekly, monthly, a lone event; hoursLine with whenLine unchange
   assert.equal(whenLine(ev({ startsAt: iso("2026-12-11T11:00"), endsAt: iso("2026-12-11T14:00") })), "Fri 11 Dec, 11 AM to 2 PM");
   assert.equal(whenLine(ev({ endsAt: iso("2026-12-12T01:00") })), "Fri 11 Dec, 8 PM to Sat 12 Dec, 1 AM");
   assert.equal(whenLine(ev({ startsAt: null })), "No date yet");
+});
+
+test("a team ticket: on a hackathon only, sized by its details, sent only when changed", () => {
+  const team = teamOf({ category: "hackathons", details: { teamMin: 2, teamMax: 4 } })!;
+  assert.deepEqual(team, { min: 2, max: 4, set: true });
+  assert.equal(teamOf({ category: "jams", details: { teamMin: 2 } }), null);
+  assert.equal(teamTicketLine(team), "One booking is one team of 2 to 4. The price is per person.");
+  assert.equal(teamTicketLine(teamOf({ category: "hackathons", details: null })!), "One booking is one team of 1 to 10. The price is per person. Set your team size in Details.");
+  assert.deepEqual(ticketBody({ ...ticketDraft(ticket), team: true }, ticket), { body: { team: true } });
+  assert.deepEqual(ticketBody({ ...ticketDraft({ ...ticket, team: true }), note: "x" }, { ...ticket, team: true }), { body: { note: "x" } });
+  const made = ticketBody({ ...ticketDraft(), name: "Team", price: "200", team: true });
+  assert.ok("body" in made && made.body.team === true);
+});
+
+test("a hackathon team's guest: the team by their name, and on its lead's ticket the seats nobody claimed", () => {
+  const g = (team: object) => guest({ team: { name: "Bit Happens", lead: true, open: 2, ...team } });
+  assert.equal(comingLine(g({}), NOW), "1 ticket · Bit Happens · 2 seats not claimed: each teammate needs their own ticket");
+  assert.equal(comingLine(g({ open: 1 }), NOW), "1 ticket · Bit Happens · 1 seat not claimed: each teammate needs their own ticket");
+  assert.equal(comingLine(g({ lead: false }), NOW), "1 ticket · Bit Happens");
+  assert.equal(peopleRows([g({})], NOW)[0].team, "Bit Happens");
 });
 
 test("a fest group's names are on the Door's row, never in the CSV", () => {

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { feeTerms, type MyTickets, type PayOrder, PAYMENT_STATUSES, type Verified } from "@orbit/contract";
 import { ahead, feePercent, feesOf, onePage, review } from "./app/(flow)/event/[slug]/book/fee.ts";
-import { namesOf, others, seatsOf } from "./app/(flow)/event/[slug]/book/names.ts";
-import { bookOf, heldOf } from "./app/(flow)/event/[slug]/book/tiers.ts";
+import { namesOf, others, seatsOf, teamNameOf } from "./app/(flow)/event/[slug]/book/names.ts";
+import { bookOf, heldOf, teamLine } from "./app/(flow)/event/[slug]/book/tiers.ts";
 import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, have, paise, refunded, reopen, SIGNED_OUT, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
 
 // Book's rules for money (app/(flow)/event/[slug]/book/next.ts): once Razorpay has said paid, Pay never opens again but
@@ -275,6 +275,30 @@ test("an event with an age is one ticket each", () => {
     ({ status: "published", startsAt: "2026-12-19T14:30:00Z", endsAt: "2026-12-19T16:30:00Z", publishedAt: "2026-12-01T00:00:00Z", pricePaise: 0, minAge, tiers: [tier] }) as unknown as Parameters<typeof bookOf>[0];
   const max = (minAge?: number | null) => bookOf(event(minAge), Date.parse("2026-12-16T10:00:00Z")).tiers[0]!.max;
   assert.deepEqual([18, 21, null, undefined].map(max), [1, 1, 6, 6]);
+});
+
+// A hackathon's team ticket (APP23): a whole team a booking, never fewer than its smallest, at 18+ and 21+ too.
+test("a team ticket runs from the smallest team to the biggest, or the seats left", () => {
+  const at = Date.parse("2026-12-16T10:00:00Z");
+  const row = (o: object = {}, minAge?: number) => {
+    const t = { id: "t", name: "Team", note: "Lunch included", pricePaise: 20000, quantity: 40, left: 40, salesStartAt: null, salesEndAt: null, perPersonLimit: 4, team: { min: 2, max: 4 }, ...o };
+    const e = { status: "published", startsAt: "2026-12-19T14:30:00Z", endsAt: "2026-12-19T16:30:00Z", publishedAt: "2026-12-01T00:00:00Z", pricePaise: 20000, minAge, tiers: [t] };
+    return bookOf(e as unknown as Parameters<typeof bookOf>[0], at).tiers[0]!;
+  };
+  const { line, team, min, max } = row();
+  assert.deepEqual([line, team, min, max], ["Team of 2 to 4 · Lunch included", true, 2, 4]);
+  assert.equal(row({}, 18).max, 4);
+  assert.deepEqual([row({ left: 3 }).max, row({ left: 3 }).line], [3, "Team of 2 to 4 · Lunch included · 3 left"]);
+  assert.deepEqual([row({ team: undefined }).team, row({ team: undefined }).min], [false, 1]);
+  assert.equal(teamLine({ min: 3, max: 3 }), "Team of 3");
+});
+
+test("a team's name goes trimmed, and only one the API takes", () => {
+  assert.equal(teamNameOf(" Bit\tHappens "), "Bit Happens");
+  for (const no of ["", "  ", "!!", "x".repeat(41)]) assert.equal(teamNameOf(no), null, no);
+  const [e, t] = ["0b5e2f6a-1c1d-4e2f-8a3b-4c5d6e7f8a9b", "1b5e2f6a-1c1d-4e2f-8a3b-4c5d6e7f8a9b"];
+  assert.equal(seatsOf(e, t, 3, undefined, " Bit Happens ")?.teamName, "Bit Happens");
+  for (const bad of ["", "!!", 5, null]) assert.equal(seatsOf(e, t, 3, undefined, bad), null, String(bad));
 });
 
 // A fest group's names (APP18): everyone but the booker, and only where the event asks.

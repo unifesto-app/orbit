@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cleanNames, holdLeft, liveTiers, mmss, holdSaid, nameSlots, namesReady, slotLine, slotPrice, slotWhat, slotWhen } from './booking.ts';
+import { cleanNames, held, holdLeft, holdSaid, liveTiers, mmss, nameSlots, namesReady, slotLine, slotPrice, slotWhat, slotWhen, stepTo, teamLine, teamNameOf } from './booking.ts';
 
 const at = (iso: string) => Date.parse(`${iso}+05:30`);
 const respawn = { kind: 'gaming' as const };
@@ -60,6 +60,28 @@ test('liveTiers: why a type is off, the first that holds, and the most one booki
   for (const age of [18, 21]) assert.equal(liveTiers([base as never], now, age)[0]!.max, 1);
   assert.equal(liveTiers([{ ...base, left: 0 } as never], now, 21)[0]!.max, 0);
   assert.equal(liveTiers([base as never], now, null)[0]!.max, 4);
+});
+
+test('a team ticket: from the smallest team up, at 18+ too, and 0 clears', () => {
+  const now = Date.parse('2026-11-24T09:00:00+05:30');
+  const base = { id: 't', name: 'Team', pricePaise: 20000, quantity: 50, left: 50, salesStartAt: null, salesEndAt: null, note: null, perPersonLimit: 4, team: { min: 2, max: 4 } };
+  const tier = (o = {}, age: number | null = null) => liveTiers([{ ...base, ...o } as never], now, age)[0]!;
+  assert.deepEqual([tier().min, tier().max, tier().off], [2, 4, undefined]);
+  assert.equal(tier({}, 18).max, 4);
+  assert.equal(tier({ left: 3 }).max, 3);
+  assert.equal(tier({ team: undefined }).min, 1);
+  assert.deepEqual([stepTo(0, 1, 2), stepTo(2, 3, 2), stepTo(3, 2, 2), stepTo(2, 1, 2)], [2, 3, 2, 0]);
+  assert.deepEqual([stepTo(0, 1, 1), stepTo(1, 0, 1)], [1, 0]); // an ordinary ticket
+  assert.equal(held(1, tier()), 2); // picked for you
+  assert.deepEqual([held(0, tier()), held(4, tier({ left: 3 })), held(3, tier({ left: 0 })), held(2, tier({ left: 1 }))], [0, 3, 0, 0]);
+  assert.equal(held(3, tier({ team: undefined, left: 2 })), 2);
+  assert.deepEqual([teamLine({ min: 2, max: 4 }), teamLine({ min: 3, max: 3 })], ['Team of 2 to 4', 'Team of 3']);
+});
+
+test('a team’s name goes trimmed, and only one the API takes', () => {
+  assert.equal(teamNameOf(' Bit\tHappens '), 'Bit Happens');
+  assert.equal(teamNameOf('404'), '404');
+  for (const no of ['', '  ', '!!', 'x'.repeat(41)]) assert.equal(teamNameOf(no), undefined, no);
 });
 
 test('a fest’s names: a field for everyone but the booker, kept when the count changes, sent trimmed', () => {

@@ -34,10 +34,10 @@ function Post({ action, hidden, label, children, inline }: { action: Action; hid
   );
 }
 
-const Field = ({ label, name, value, required = true, max }: { label: string; name: string; value?: string | null; required?: boolean; max: number }) => (
+const Field = ({ label, name, value, required = true, max, placeholder }: { label: string; name: string; value?: string | null; required?: boolean; max: number; placeholder?: string }) => (
   <label className={styles.label}>
     {label}
-    <input name={name} defaultValue={value ?? ""} required={required} maxLength={max} className={ui.input} />
+    <input name={name} defaultValue={value ?? ""} required={required} maxLength={max} placeholder={placeholder} className={ui.input} />
   </label>
 );
 
@@ -79,7 +79,7 @@ export function People({ eventId, lineup, persons, q }: { eventId: string; lineu
                   <Post inline action={setEventPeople} hidden={set(list.filter((_, j) => j !== i))} label="Remove" />
                   <details>
                     <summary className={ui.btn}>Edit person</summary>
-                    <Post action={editPerson} hidden={{ personId: p.id }} label="Save">
+                    <Post action={editPerson} hidden={{ personId: p.id, clipWas: p.clip ?? "" }} label="Save">
                       <Field label="Name" name="name" value={p.name} max={80} />
                       <Field label="Line" name="headline" value={p.headline} max={120} />
                       <label className={styles.label}>
@@ -90,6 +90,7 @@ export function People({ eventId, lineup, persons, q }: { eventId: string; lineu
                         Links, one a line: the label, then the https address (up to 5)
                         <textarea name="links" defaultValue={p.links.map((l) => `${l.label} ${l.url}`).join("\n")} className={styles.reason} />
                       </label>
+                      <Field label="Clip" name="clip" value={p.clip} required={false} max={500} placeholder="Spotify, YouTube or Instagram link" />
                       <p className={ui.secondary}>Changes show on every event they&apos;re on.</p>
                     </Post>
                   </details>

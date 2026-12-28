@@ -49,6 +49,9 @@ const UNCONFIRMED: Record<string, string> = {
   ended: "The event ended",
   notOpen: "Booking wasn’t open",
   tooYoung: "The event is for older guests now",
+  teamSize: "The team size changed",
+  runsIt: "You joined the hackathon’s own team",
+  onTeam: "You joined another team",
   full: "That slot filled up",
   notHeld: "That hold ran out",
 };
@@ -129,7 +132,7 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
   seatUnclaimed: (d) => ({ subject: `${str(d.name) || "A friend"} gave their seat back`, line: `${str(d.name) || "A friend"} gave back their seat for ${str(d.title)}. It’s on your ticket again.` }),
   seatTakenBack: (d) => ({
     subject: `Your ticket for ${str(d.title)} is cancelled`,
-    line: d.refunded ? `The booking your seat for ${str(d.title)} came from was refunded, so your ticket is cancelled.` : `The friend who shared their booking for ${str(d.title)} took your seat back, so your ticket is cancelled.`,
+    line: d.team ? `Your team ${str(d.team)} isn’t booked for ${str(d.title)} any more, so your ticket is cancelled.` : d.refunded ? `The booking your seat for ${str(d.title)} came from was refunded, so your ticket is cancelled.` : `The friend who shared their booking for ${str(d.title)} took your seat back, so your ticket is cancelled.`,
   }),
   ticketPassed: (d) => ({ subject: `${str(d.name) || "A friend"} has your ticket now`, line: `You passed on your ticket for ${str(d.title)} to ${str(d.name) || "a friend"}. Your QR has stopped working.` }),
   slotFreedAgain: (d) => ({ subject: `A slot at ${str(d.hostName)} is free again`, line: `${str(d.station)}, ${dayTime(d.start)}. Book it before someone else does.` }),
@@ -298,7 +301,7 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   waitlistSeatsFree: { ...H, ...T },
   seatClaimed: { ...T, name: ["Riya Kapoor"] },
   seatUnclaimed: { ...T, name: ["Riya Kapoor"] },
-  seatTakenBack: { ...T, refunded: [false] },
+  seatTakenBack: { ...T, refunded: [false], team: [""] },
   ticketPassed: { ...T, name: ["Riya Kapoor"] },
   slotReleased: { ...H, start: [SOON, dayTime] },
   slotConfirmed: { ...H, station: ["5-a-side"], start: [SOON, dayTime], code: ["K7QX2M4P"] },
