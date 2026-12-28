@@ -1,6 +1,8 @@
 // What the event and host screens draw, worked out from what the API sent. Pure, so it runs on Node in detail.test.ts.
 // Rules: the Discover flow doc's Event page and Host page sections (defaults accepted 15 Nov 2026).
 
+import { CLIP_ON, readClip } from '@orbit/contract';
+
 // An event's people (X14), one group per role in the order staff listed them, "judge" and "Judge" as one (named as
 // first typed); roles are free text, so a group of more than one takes an "s" unless it has one ("Judges"). `key` is
 // the group's place, never repeated.
@@ -32,3 +34,9 @@ export const followersLine = (n: number) => (n < 10 ? null : `${count.format(n)}
 // "312 loved it", all time, on a host's and a person's page (APP13); the API sends none under 10. No-break
 // spaces, so a full line never splits it.
 export const lovesLine = (n?: number | null) => (n ? `${count.format(n)}\u00a0loved\u00a0it` : null);
+// Hear them first (APP24), on a person's and an act's page: the pill's words and the link it opens, in the service's own
+// app. Null with no clip, or one this build can't read.
+export function clipPill(clip?: string | null) {
+  const c = readClip(clip);
+  return c && { label: `${c.kind === 'spotify' ? 'Hear' : 'Watch'} them on ${CLIP_ON[c.kind]}`, url: c.url };
+}

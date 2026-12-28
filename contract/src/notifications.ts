@@ -146,9 +146,9 @@ export const KINDS = {
   refundFailed: book("must", "PIE", "refund"),
   refundSent: book("must", "PIE", "refund"),
   bookingCancelled: book("must", "PIE"),
-  // Claim links (APP16): to the friend, by the booker (or with `refunded`, when the booking's money went back); the rest to
-  // the booker, `name` being the friend.
-  seatTakenBack: k("booking", "must", "PIE", "orbit", "ticket", ["eventId", "title", "refunded"], "event"),
+  // Claim links (APP16): to the friend, by the booker (or with `refunded`, when the booking's money went back, or `team`,
+  // when their hackathon team's booking ended); the rest to the booker, `name` being the friend.
+  seatTakenBack: k("booking", "must", "PIE", "orbit", "ticket", ["eventId", "title", "refunded", "team"], "event"),
   finishBooking: book("low", "PI"),
   seatForYou: book("must", "E"),
   seatClaimed: k("booking", "normal", "PIe", "orbit", "ticket", ["eventId", "title", "name"]),

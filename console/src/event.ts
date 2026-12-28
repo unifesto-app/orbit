@@ -3,8 +3,8 @@
 // can be tested without a browser. Rules ported from Event Partner (host/src/launch/cancel.ts, messages.ts, refund.ts,
 // editor.ts): the Console can't import the app. Times are the API's ISO instants, said in India time; money is paise.
 import {
-  ANNOUNCEMENTS_A_DAY, type Announcement, type Audience, type DoorGuest, type DoorGuests, EditTicketType, type EventAnnouncements, type EventMoney, type EventRow, type EventStats, type FeePlan,
-  fromBox, type HostEventMoney, type HostMoney, indiaDay, NewTicketType, type RefundAsk, repeatLabel, type SalesMoment, type TeamEvent, type TicketType, toBox,
+  ANNOUNCEMENTS_A_DAY, type Announcement, type Audience, type DoorGuest, type DoorGuests, EditTicketType, type EventAnnouncements, type EventDetails, type EventMoney, type EventRow, type EventStats, type FeePlan,
+  fromBox, type HostEventMoney, type HostMoney, indiaDay, NewTicketType, type RefundAsk, repeatLabel, type SalesMoment, type TeamEvent, type TeamSize, type TicketType, toBox,
 } from "@orbit/contract";
 import { payoutOf } from "./events.ts";
 import type { EventRole } from "./nav.ts";
@@ -268,7 +268,18 @@ export function paiseOf(text: string): number | null {
   return p === undefined || (p > 0 && p < 100) || p > 100_000_000 ? null : p;
 }
 
-export type TicketDraft = { name: string; price: string; quantity: string; opens: string; closes: string; note: string; per: string };
+/** A hackathon's team size from its details, 1 to 10 where the host gave no number (`set`: they gave one); null on any
+ * other event, which has no team tickets (APP23). */
+export type EventTeam = TeamSize & { set: boolean };
+export const teamOf = (e: { category: string | null; details?: EventDetails | null }): EventTeam | null =>
+  e.category === "hackathons" ? { min: e.details?.teamMin ?? 1, max: e.details?.teamMax ?? 10, set: (e.details?.teamMin ?? e.details?.teamMax) !== undefined } : null;
+const sizeWord = (s: TeamSize) => (s.min === s.max ? `${s.min}` : `${s.min} to ${s.max}`);
+/** Under the Team ticket switch. */
+export const teamTicketLine = (s: EventTeam) => `One booking is one team of ${sizeWord(s)}. The price is per person.${s.set ? "" : " Set your team size in Details."}`;
+/** "Team of 2 to 4": a team ticket's row. */
+export const teamLine = (s: TeamSize) => `Team of ${sizeWord(s)}`;
+
+export type TicketDraft = { name: string; price: string; quantity: string; opens: string; closes: string; note: string; per: string; team: boolean };
 /** The form as a ticket type is now (the boxes in India time), or blank for Add. */
 export const ticketDraft = (t?: TicketType): TicketDraft => ({
   name: t?.name ?? "",
@@ -278,6 +289,7 @@ export const ticketDraft = (t?: TicketType): TicketDraft => ({
   closes: toBox(t?.salesEndAt ?? undefined),
   note: t?.note ?? "",
   per: String(t?.perPersonLimit ?? 10),
+  team: !!t?.team,
 });
 
 const FIELDS: Record<string, string> = {
@@ -305,7 +317,7 @@ export function ticketBody(d: TicketDraft, old?: TicketType): { body: NewTicketT
   if (d.opens && d.closes && Date.parse(fromBox(d.closes)!) <= Date.parse(fromBox(d.opens)!)) return { why: "Sales close after they open." };
   const per = Number(d.per);
   const all = {
-    name, pricePaise, quantity, salesStartAt: fromBox(d.opens) ?? null, salesEndAt: fromBox(d.closes) ?? null, note: d.note.trim() || null, perPersonLimit: per,
+    name, pricePaise, quantity, salesStartAt: fromBox(d.opens) ?? null, salesEndAt: fromBox(d.closes) ?? null, note: d.note.trim() || null, perPersonLimit: per, team: d.team,
   };
   if (!old) {
     const r = NewTicketType.safeParse(all);
@@ -320,6 +332,7 @@ export function ticketBody(d: TicketDraft, old?: TicketType): { body: NewTicketT
     salesEndAt: d.closes === was.closes,
     note: all.note === old.note,
     perPersonLimit: per === old.perPersonLimit,
+    team: d.team === was.team,
   };
   const changed = Object.fromEntries(Object.entries(all).filter(([k]) => !same[k as keyof typeof all]));
   if (!Object.keys(changed).length) return { why: "Nothing changed yet." };
@@ -414,12 +427,12 @@ export function checkedInLine(g: Pick<DoorGuest, "admitted" | "checkedInAt">, no
 /** "33 people · 24 in", counted in seats. */
 export const peopleLine = (n: Pick<DoorGuests, "booked" | "in">) => `${count(n.booked)} ${n.booked === 1 ? "person" : "people"} · ${count(n.in)} in`;
 
-export type PersonRow = { id: string; name: string; tickets: string; in: string; out: boolean; at: string; line: string };
-/** Attendees' rows: Name, Tickets, In, Checked in; `line` is the phone's second line ("2 tickets · In · 8:35 PM"). */
+export type PersonRow = { id: string; name: string; tickets: string; in: string; out: boolean; at: string; line: string; team: string };
+/** Attendees' rows: Name (and their hackathon team), Tickets, In, Checked in; `line` is the phone's second line ("2 tickets · In · 8:35 PM"). */
 export const peopleRows = (guests: readonly DoorGuest[], now: number): PersonRow[] =>
   guests.map((g) => {
     const at = checkedInLine(g, now);
-    return { id: g.id, name: nameOf(g), tickets: count(g.quantity), in: inWord(g), out: g.admitted === 0, at, line: [ticketsWord(g.quantity), inWord(g), at].filter(Boolean).join(" · ") };
+    return { id: g.id, name: nameOf(g), tickets: count(g.quantity), in: inWord(g), out: g.admitted === 0, at, line: [ticketsWord(g.quantity), inWord(g), at].filter(Boolean).join(" · "), team: g.team?.name ?? "" };
   });
 
 /** The read stopped at 500 bookings: more may be past it. */
@@ -434,8 +447,9 @@ export function countLine(n: Pick<DoorGuests, "booked" | "in">, offline: boolean
 /** Still to come: anyone with a seat still out, in the read's order (by name). */
 export const stillToCome = (guests: readonly DoorGuest[]) => guests.filter((g) => g.admitted < g.quantity);
 /** A Still to come row's line: "2 tickets", "2 tickets · 1 of 2 in"; a Find match with everyone in, "In at 8:35 PM".
- * Then who a fest's booker is bringing (APP18), as Find matches their names too. Never in the CSV: names aren't exported. */
-export const comingLine = (g: DoorGuest, now: number) => [inOrOut(g, now), g.names?.length && `with ${g.names.join(", ")}`].filter(Boolean).join(" · ");
+ * Then who a fest's booker is bringing (APP18), as Find matches their names too. Never in the CSV: names aren't exported.
+ * A hackathon team's (APP23): the team, and on its lead's the seats nobody has claimed, as those let nobody in. */
+export const comingLine = (g: DoorGuest, now: number) => [inOrOut(g, now), g.team?.name, g.team?.lead && g.team.open > 0 && `${g.team.open} ${g.team.open === 1 ? "seat" : "seats"} not claimed: each teammate needs their own ticket`, g.names?.length && `with ${g.names.join(", ")}`].filter(Boolean).join(" · ");
 function inOrOut(g: DoorGuest, now: number) {
   if (g.admitted >= g.quantity) {
     const at = checkedInLine(g, now);

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Clip } from "./clip.ts";
 import { CityName, type GalaxyPerson, HostKind } from "./roles.ts";
 
 // Hosts without events (Orbit flows: Hosts, Galaxy and Discover): the profile, its edits, and what the app and web read.
@@ -26,6 +27,7 @@ export const EditHost = z
     city: CityName,
     about: z.string().max(2000).nullable(), // plain text
     website: z.url({ protocol: /^https$/ }).max(200).nullable(), // https only
+    clip: Clip.nullable(), // Hear them first: shown only on an ACT_KINDS host's page
     visibility: z.enum(["public", "private"]),
     feePlan: FeePlan,
   })
@@ -44,8 +46,8 @@ export const VerifyHost = z.object({ reason: z.string().trim().min(3).max(500), 
 
 // What anyone reads of a public, live host: GET /public/hosts/:slug. The slug is the current one, so a client that
 // came by an old link redirects. `followers` is null under 10 (Discover decision 16); `following` is null signed out.
-// `loves`: the all-time Loved its on its events and the ones it's an act on (APP13), null under 10; optional, as older
-// APIs don't send it.
+// `loves`: the all-time Loved its on its events and the ones it's an act on (APP13), null under 10. `clip`: Hear them
+// first (APP24), null on a kind that has none (ACT_KINDS). Both optional, as older APIs don't send them.
 const Link = z.object({ slug: z.string(), name: z.string() });
 export const PublicHost = z.object({
   id: z.string(),
@@ -63,6 +65,7 @@ export const PublicHost = z.object({
   followers: z.number().nullable(),
   following: z.boolean().nullable(),
   loves: z.number().nullable().optional(),
+  clip: z.string().nullable().optional(),
 });
 export type PublicHost = z.infer<typeof PublicHost>;
 

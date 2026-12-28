@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { mediaRatio, PUBLISH_MISSING, type TeamEvent } from '@orbit/contract';
+import { mediaRatio, type PlaceCard, PUBLISH_MISSING, type TeamEvent, type VenueAsk } from '@orbit/contract';
 
-import { bodyOf, saveProblem, centreCrop, copyWhen, datePassed, ticketBody, detailsOf, detailsProblem, firstCategory, formOf, lastsLabel, leftLine, missingOf, paiseOf, placeHalf, priceLabel, quantityOf, saveable, startTimes, ticketMath, ticketRow, whenRow, whenSummary, whereRow } from './editor.ts';
+import { atLabel, bodyOf, saveProblem, centreCrop, copyWhen, datePassed, ticketBody, detailsOf, detailsProblem, firstCategory, followRows, formOf, hoursLine, lastsLabel, leftLine, missingOf, paiseOf, placeHalf, priceLabel, quantityOf, sameAsk, saveable, startTimes, teamOf, teamTicketLine, ticketMath, ticketRow, whenRow, whenSummary, whereBody, whereRow, whereRows, whereView } from './editor.ts';
 
 // A 90-minute event at a place found by search, with coordinates the form can't show.
 const e = {
@@ -224,6 +224,23 @@ test('saveProblem checks the place and the link only when they are sent', () => 
   assert.equal(saveProblem({ ...noLink, title: 'New' }, noLink), null);
 });
 
+test('a team ticket: only on a hackathon, sized by its details, sent only when changed', () => {
+  const team = teamOf({ category: 'hackathons', details: { teamMin: 2, teamMax: 4 } })!;
+  assert.deepEqual(team, { min: 2, max: 4, set: true });
+  assert.equal(teamOf({ category: 'jams', details: { teamMin: 2 } }), null);
+  assert.equal(teamTicketLine(team), 'One booking is one team of 2 to 4. The price is per person.');
+  assert.equal(teamTicketLine(teamOf({ category: 'hackathons', details: null })!), 'One booking is one team of 1 to 10. The price is per person. Set your team size in Details.');
+  assert.equal(ticketRow({ pricePaise: 20_000, quantity: 40, team: true }, team), '₹200 · 40 tickets · Team of 2 to 4');
+  assert.equal(ticketRow({ pricePaise: 20_000, quantity: 40, team: true }, null), '₹200 · 40 tickets'); // no longer a hackathon
+  assert.equal(ticketRow({ pricePaise: 0, quantity: null, team: true }, { min: 3, max: 3 }), 'Free · Team of 3');
+  const t = { name: 'Team', pricePaise: 0, quantity: 40, perPersonLimit: 10, note: null };
+  const d = { ...t, note: '' };
+  assert.equal(ticketBody({ ...d, team: true }, null).team, true);
+  assert.deepEqual(ticketBody({ ...d, team: true }, t), { team: true });
+  assert.deepEqual(ticketBody({ ...d, team: false }, { ...t, team: true }), { team: false });
+  assert.deepEqual(ticketBody({ ...d, team: false }, t), {}); // an older API sends none
+});
+
 test('ticketBody: a new one whole; an edit sends only what changed', () => {
   const d = { name: ' Back row ', pricePaise: 29_900, quantity: 40, perPersonLimit: 10, note: '' };
   assert.deepEqual(ticketBody(d, null), { name: 'Back row', pricePaise: 29_900, quantity: 40, perPersonLimit: 10, note: null });
@@ -231,4 +248,92 @@ test('ticketBody: a new one whole; an edit sends only what changed', () => {
   assert.deepEqual(ticketBody({ ...t, name: 'Rear' }, t), { name: 'Rear' }); // ₹49.50 kept, no pricePaise
   assert.deepEqual(ticketBody({ ...t, pricePaise: 5_000 }, t), { pricePaise: 5_000 });
   assert.deepEqual(ticketBody({ ...t, note: '  ', quantity: null }, t), { quantity: null, note: null });
+});
+
+test('Where at an Orbit venue: the form, each state, and what Done sends', () => {
+  const kickoff = { id: 'v', name: 'Kickoff Arena', area: 'Gachibowli', city: 'Hyderabad' } as PlaceCard;
+  const other = { ...kickoff, id: 'v2', name: 'Red Turf' };
+  const list = [kickoff, other];
+  const now = Date.parse('2026-12-12T12:00:00Z'); // before it starts
+  const draft = { ...e, status: 'draft', venueAsk: null, series: null } as TeamEvent;
+  const ask = (status: VenueAsk['status']) => ({ id: 'a', venueHostId: 'v', venueName: 'Kickoff Arena', status }) as VenueAsk;
+  const at = { ...draft, place: { ...draft.place!, venue: 'Kickoff Arena', area: 'Gachibowli' } };
+  const venue = { id: 'v', name: 'Kickoff Arena', area: 'Gachibowli, Hyderabad' };
+  const typed = { k: 'typed', note: null };
+  const note = (v: ReturnType<typeof whereView>) => (v.k === 'typed' ? v.note : 'none');
+
+  // A draft with hours asks; an unknown name, a lead, or a published event with no hold keeps the typed rows.
+  assert.deepEqual(whereView(draft, ' kickoff arena ', list, now), { k: 'form', venue, note: null });
+  assert.deepEqual(whereView(draft, 'Hall', list, now), typed);
+  assert.deepEqual(whereView(draft, 'Kickoff Arena', list, now, { lead: true }), typed);
+  assert.deepEqual(whereView({ ...at, venueAsk: ask('asked') }, 'Kickoff Arena', list, now, { lead: true }), typed);
+  assert.deepEqual(whereView({ ...draft, status: 'published' }, 'Kickoff Arena', list, now), typed);
+  // No hours, or a repeat: the typed rows and why.
+  assert.match(note(whereView({ ...draft, startsAt: null, endsAt: null }, 'Kickoff Arena', list, now))!, /^Pick the day and hours first/);
+  assert.match(note(whereView({ ...draft, endsAt: null }, 'Kickoff Arena', list, now))!, /^Pick the day and hours first/);
+  assert.match(note(whereView({ ...draft, series: {} as TeamEvent['series'] }, 'Kickoff Arena', list, now))!, /^This draft repeats/);
+
+  // The ask's state, listed or not; a withdrawn or ended one is the form again.
+  for (const k of ['asked', 'held', 'declined'] as const)
+    for (const l of [list, []]) assert.deepEqual(whereView({ ...at, venueAsk: ask(k) }, 'Kickoff Arena', l, now), { k, venue });
+  for (const k of ['withdrawn', 'ended'] as const) assert.equal(whereView({ ...at, venueAsk: ask(k) }, 'Kickoff Arena', list, now).k, 'form');
+  // Ask again opens the form for that ask only: a second no shows.
+  const no = { ...at, venueAsk: ask('declined') };
+  assert.equal(whereView(no, 'Kickoff Arena', list, now, { again: 'a' }).k, 'form');
+  assert.equal(whereView(no, 'Kickoff Arena', list, now, { again: 'before' }).k, 'declined');
+  assert.match(note(whereView({ ...no, startsAt: null, endsAt: null }, 'Kickoff Arena', list, now, { again: 'a' }))!, /^Pick the day/);
+  // A start that has passed can't be asked for.
+  const late = Date.parse(e.startsAt!);
+  assert.deepEqual(whereView(draft, 'Kickoff Arena', list, late), { k: 'typed', note: 'The start has passed. Pick a new day and hours to ask a venue.' });
+
+  // Leaving a live ask for another place: a note on the typed rows; for another Orbit venue, a note on its form while
+  // the first is only asked, and the hold itself while it's held.
+  const asked = { ...at, venueAsk: ask('asked') };
+  const held = { ...at, venueAsk: ask('held') };
+  assert.deepEqual(whereView(asked, 'Kickoff', list, now), { k: 'typed', note: 'Saving another place takes back your ask to Kickoff Arena.' });
+  assert.deepEqual(whereView(held, 'Kickoff', list, now), { k: 'typed', note: 'Saving another place lets Kickoff Arena’s hold go.' });
+  const red = { id: 'v2', name: 'Red Turf', area: 'Gachibowli, Hyderabad' };
+  assert.deepEqual(whereView(asked, 'Red Turf', list, now), { k: 'form', venue: red, note: 'Asking Red Turf takes back your ask to Kickoff Arena.' });
+  assert.deepEqual(whereView(held, 'Red Turf', list, now), { k: 'held', venue: { ...venue, area: '' } });
+  assert.match(note(whereView(asked, 'Red Turf', list, late))!, /^The start has passed.*takes back your ask to Kickoff Arena\.$/);
+  for (const k of ['declined', 'withdrawn', 'ended'] as const) {
+    assert.deepEqual(whereView({ ...at, venueAsk: ask(k) }, 'Red Turf', list, now), { k: 'form', venue: red, note: null });
+    assert.deepEqual(whereView({ ...at, venueAsk: ask(k) }, 'Hall', list, now), typed);
+  }
+
+  // Published on a hold: the hold, with its saved place.
+  assert.deepEqual(whereView({ ...at, status: 'published', venueAsk: ask('held') }, 'Kickoff Arena', [], now), { k: 'held', venue });
+
+  // Done sends the place only from the typed rows, so a state's never ends the ask.
+  const form = formOf(asked);
+  const w = { venue: 'kickoff arena', address: 'x', area: 'y', city: 'Pune', online: true, onlineLink: 'https://x.in/live' };
+  const body = (v: ReturnType<typeof whereView>) => bodyOf({ ...form, ...whereBody(v, w) }, form);
+  assert.deepEqual(body(whereView(asked, w.venue, list, now)), { online: true, onlineLink: 'https://x.in/live' });
+  const onSale = whereView({ ...held, status: 'published' }, 'Red Turf', list, now); // whatever is typed
+  assert.equal(onSale.k, 'held');
+  assert.deepEqual(body(onSale), { online: true, onlineLink: 'https://x.in/live' });
+  assert.deepEqual(body({ k: 'typed', note: null }), { place: { venue: 'kickoff arena', address: 'x', area: 'y', city: 'Pune' }, online: true, onlineLink: 'https://x.in/live' });
+});
+
+test('Withdraw goes only for the ask its card showed; the sheet’s rows follow the saved event', () => {
+  const shown = { id: 'a', status: 'asked' as const };
+  assert.ok(sameAsk({ id: 'a', status: 'asked' }, shown));
+  for (const status of ['held', 'declined'] as const) assert.ok(!sameAsk({ id: 'a', status }, shown));
+  assert.ok(!sameAsk({ id: 'b', status: 'asked' }, shown));
+  assert.ok(!sameAsk(null, shown));
+
+  const old = whereRows(was);
+  const now = { ...old, venue: 'Kickoff Arena', address: 'Plot 9', onlineLink: 'https://x.in/live' };
+  assert.deepEqual(followRows(old, old, now, false), now); // untouched: all of it
+  assert.deepEqual(followRows({ ...old, venue: 'Red Turf', online: true }, old, now, false), { ...now, venue: 'Red Turf', online: true });
+  assert.deepEqual(followRows({ ...old, venue: 'kickoff arena', address: 'x', online: true }, old, now, true), { ...now, online: true }); // asked: the venue's place
+});
+
+test('a hold’s hours and when it was asked, India time', () => {
+  assert.equal(hoursLine('2026-12-20T00:30:00Z', '2026-12-20T02:30:00Z'), 'Sun 20 Dec, 6 to 8 AM');
+  assert.equal(hoursLine('2026-12-20T05:30:00Z', '2026-12-20T08:00:00Z'), 'Sun 20 Dec, 11 AM to 1:30 PM');
+  assert.equal(hoursLine('2026-12-19T16:30:00Z', '2026-12-19T19:30:00Z'), 'Sat 19 Dec, 10 PM to Sun 20 Dec, 1 AM');
+  const now = Date.parse('2026-12-20T12:00:00Z');
+  assert.equal(atLabel('2026-12-20T10:50:00Z', now), 'today, 4:20 PM');
+  assert.equal(atLabel('2026-12-13T10:50:00Z', now), 'Sun 13 Dec, 4:20 PM');
 });

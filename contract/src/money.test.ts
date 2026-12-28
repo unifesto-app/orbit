@@ -43,7 +43,7 @@ test("EventFees: the two fields from the public event, or no parse", () => {
   assert.equal(feeTerms(29900, 2, "5+0", true).amountPaise, 59800);
 });
 
-// The phone app shows refundSays as it is (app/src/pay.ts), so its eight lines are pinned here; the web's Book says the
+// The phone app shows refundSays as it is (app/src/pay.ts), so its lines are pinned here; the web's Book says the
 // reason alone, refundWhy (plan F51 W30), which must stay the same reason as refundSays's line.
 test("refundSays and refundWhy: one reason each, in the same words", () => {
   const says = {
@@ -54,6 +54,9 @@ test("refundSays and refundWhy: one reason each, in the same words", () => {
     closed: "Booking closed while you were paying. We’ve refunded you in full.",
     notOpen: "Booking isn’t open yet. We’ve refunded you in full.",
     tooMany: "That’s more tickets than one person can book. We’ve refunded you in full.",
+    teamSize: "The team size changed while you were paying. We’ve refunded you in full.",
+    runsIt: "You’re running this hackathon, so you can’t be on a team. We’ve refunded you in full.",
+    onTeam: "You’re already on a team here. We’ve refunded you in full.",
     other: "We couldn’t give you this ticket, so we’ve refunded you in full.",
   };
   const why = {
@@ -64,6 +67,9 @@ test("refundSays and refundWhy: one reason each, in the same words", () => {
     closed: "Booking closed while you were paying.",
     notOpen: "Booking isn’t open yet.",
     tooMany: "That’s more tickets than one person can book.",
+    teamSize: "The team size changed while you were paying.",
+    runsIt: "You’re running this hackathon, so you can’t be on a team.",
+    onTeam: "You’re already on a team here.",
     other: "We couldn’t give you this ticket.",
   };
   for (const [reason, line] of Object.entries(says)) {

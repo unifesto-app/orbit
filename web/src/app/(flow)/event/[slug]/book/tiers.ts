@@ -1,4 +1,4 @@
-import { bookAction, eventStatus, MAX_PER_BOOKING, type MyTickets, type PublicEvent, statusEvent } from "@orbit/contract";
+import { bookAction, eventStatus, MAX_PER_BOOKING, type MyTickets, type PublicEvent, statusEvent, type TeamSize } from "@orbit/contract";
 import { day, timeUp } from "../../../../format.ts";
 import type { Tier } from "./book";
 
@@ -19,7 +19,10 @@ export function bookOf(e: PublicEvent, at: number, held: Record<string, string> 
 export const heldOf = (mine: MyTickets, eventId: string): Record<string, string> =>
   Object.fromEntries((mine.upcoming ?? []).filter((t) => t.event?.id === eventId && t.status === "confirmed" && t.link && t.ticketType?.id).map((t) => [t.ticketType.id, t.link!]));
 
-// A ticket type as Book draws it: its note, and few left or why it can't be picked (`shut`: why nothing can be); at
+/** "Team of 2 to 4", "Team of 3" (APP23). */
+export const teamLine = (s: TeamSize) => `Team of ${s.min === s.max ? s.min : `${s.min} to ${s.max}`}`;
+
+// A ticket type as Book draws it: a hackathon team's size (APP23; `min` is then its smallest, at 18+ and 21+ too), its note, and few left or why it can't be picked (`shut`: why nothing can be); at
 // most what the API allows, one on an 18+ or 21+ event (`aged`). `link`: theirs already.
 function tierOf(t: PublicEvent["tiers"][number], at: number, shut?: string, link?: string, aged = false): Tier {
   const opens = t.salesStartAt && Date.parse(t.salesStartAt) > at ? t.salesStartAt : null;
@@ -36,10 +39,12 @@ function tierOf(t: PublicEvent["tiers"][number], at: number, shut?: string, link
   return {
     id: t.id,
     name: t.name,
-    line: [t.note, why ?? few].filter(Boolean).join(" · "),
+    line: [t.team && teamLine(t.team), t.note, why ?? few].filter(Boolean).join(" · "),
     at: opens && why?.startsWith("Opens") ? timeUp(opens) : undefined,
     pricePaise: t.pricePaise,
-    max: aged ? 1 : Math.max(1, Math.min(MAX_PER_BOOKING, t.perPersonLimit, t.left ?? MAX_PER_BOOKING)),
+    team: !!t.team,
+    min: t.team?.min ?? 1,
+    max: aged && !t.team ? 1 : Math.max(1, Math.min(MAX_PER_BOOKING, t.team?.max ?? t.perPersonLimit, t.left ?? MAX_PER_BOOKING)),
     off: why !== null,
     held: link,
   };

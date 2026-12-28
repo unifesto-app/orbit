@@ -14,14 +14,16 @@
 // Razorpay's checkout opens on it (the native SDK, so UPI apps open from Orbit) on the way you picked, and the API confirms
 // it; what each answer does is paidNext/orderNext (src/pay.ts).
 // 18+ and 21+ events are one ticket each; a 21+ one has nothing to pick for someone under 21 (APP17).
-// Not built yet: the host's own questions, and a hackathon's team.
+// A hackathon's team ticket (APP23) books a whole team: from its smallest size up, at 18+ and 21+ too, with the team's name
+// typed under the types. Teammates claim their seats from the ticket.
+// Not built yet: the host's own questions.
 import { formatPrice, hiddenFrom, type PayOrder, type PublicEvent, tooYoungSays } from '@orbit/contract';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BookBar } from '../../bookBar';
-import { cleanNames, liveTiers, nameSlots, namesReady } from '../../booking';
+import { cleanNames, held, liveTiers, nameSlots, namesReady, stepTo, teamLine, teamNameOf } from '../../booking';
 import { FactCard, MoneyLine } from '../../fact';
 import { type Event, eventsApi, toEvent } from '../../events';
 import { useLoad } from '../../load';
@@ -35,7 +37,7 @@ import { api, loadTickets, meNow, needsAccount, ticketsChanged, usePayWith, useS
 import { eventStatus } from '../../status';
 import { ticketsApi } from '../../tickets';
 import { color, figures, font, space } from '../../theme';
-import { mostWanted, movedOn, type Spot, spotAfter, spotIn, spotOf, waitlistApi } from '../../waitlist';
+import { leastWanted, mostWanted, movedOn, type Spot, spotAfter, spotIn, spotOf, waitlistApi } from '../../waitlist';
 
 type Step = 'pick' | 'names' | 'review';
 const UNREAD = 'Couldn’t check whether you’re on the waitlist.';
@@ -54,10 +56,11 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
   const tiers = liveTiers(live.tiers, now, live.minAge);
   const [qty, setQty] = useState<number[]>(() => {
     const first = tiers.findIndex((t) => !t.off);
-    return tiers.map((_, i) => (i === first ? 1 : 0));
+    return tiers.map((_, i) => (i === first ? held(1, tiers[i]!) : 0));
   });
   const [step, setStep] = useState<Step>('pick');
   const [typed, setTyped] = useState<(string | undefined)[]>([]); // every name typed, kept when the count changes or a booking is refused
+  const [teamTyped, setTeamTyped] = useState(''); // kept the same way
   const [said, setSaid] = useState<string>();
   const pay = usePayWith(); // the way you usually pay (Account › Payment methods), changed from the bar
   const [bar, setBar] = useState(140);
@@ -70,7 +73,7 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
   // The event read again (after a refusal): each pick held to what its type takes now, so the stepper matches the
   // server. Same tiers by index, as liveTiers keeps the API's order.
   useEffect(() => {
-    setQty((q) => tiers.map((t, i) => Math.min(q[i] ?? 0, t.off ? 0 : t.max)));
+    setQty((q) => tiers.map((t, i) => held(q[i] ?? 0, t)));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `tiers` is drawn from `live`
   }, [live]);
 
@@ -82,12 +85,15 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
   // The people you're bringing, only where the event asks: `names` is what's sent, nothing at any other event.
   const asks = !!live.askNames && count > 1;
   const slots = nameSlots(typed, count);
-  const named = !asks || namesReady(slots);
   const names = asks ? cleanNames(slots) : undefined;
-  // A paid pick on Review: its order, made once per pick (the same pick again reuses it). Its names are part of the pick: a
-  // changed one asks again, for the same order with the names as they are now.
+  // A team ticket's name, sent with nothing else.
   const at = qty.findIndex((q) => q > 0);
-  const orderKey = !free && step === 'review' && tiers[at] ? JSON.stringify([tiers[at]!.id, qty[at], names]) : null;
+  const team = !!tiers[at]?.team;
+  const teamName = team ? teamNameOf(teamTyped) : undefined;
+  const named = (!asks || namesReady(slots)) && (!team || !!teamName);
+  // A paid pick on Review: its order, made once per pick (the same pick again reuses it). Its names, or its
+  // team's, are part of the pick: a changed one asks again, for the same order with the names as they are now.
+  const orderKey = !free && step === 'review' && tiers[at] ? JSON.stringify([tiers[at]!.id, qty[at], names, teamName]) : null;
   const ready = order && order.key === orderKey ? order.o : undefined;
   // A paid event with nothing picked shows ₹0, not Free.
   const price = ready ? formatPrice(ready.amountPaise) : !free && total === 0 ? '₹0' : formatPrice(total);
@@ -104,10 +110,11 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
     setStep(s);
   };
   // The API's refusal, in its words; seats or the sales window changed since this sheet read the event, so it's read
-  // again and the pick shown, where the stepper now matches. Paying off on the server keeps today's line.
+  // again and the pick shown, where the stepper now matches and a name can be changed. Paying off on the server keeps
+  // today's line.
   const refused = (r: { status: number; error: { error: string; message: string } }) => {
     if (r.status === 503 && r.error.error === 'paymentsOff') return say(PAY_SAYS.off);
-    if (r.status === 409) {
+    if (r.status === 409 || r.error.error === 'notAllowed') {
       reload();
       setStep('pick');
     }
@@ -142,7 +149,7 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
   // from before is said once and then used. A refusal is said and Pay asks again.
   const getOrder = async (key: string) => {
     setOrder(undefined); // the last pick's: gone before the server takes this one's names
-    const got = orderNext(await paymentsApi(api).order(live.id, tiers[at]!.id, qty[at]!, names), ours.current);
+    const got = orderNext(await paymentsApi(api).order(live.id, tiers[at]!.id, qty[at]!, names, teamName), ours.current);
     if (got.next !== 'open' && got.next !== 'already') return act(got);
     setOrder({ key, o: got.order });
     ours.current.add(got.order.orderId);
@@ -192,7 +199,7 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
       if (sendingNow.current) return;
       sendingNow.current = true;
       setSending(true);
-      const r = await ticketsApi(api).book(live.id, t.id, n, names);
+      const r = await ticketsApi(api).book(live.id, t.id, n, names, teamName);
       sendingNow.current = false;
       setSending(false);
       if (!r.ok) return refused(r);
@@ -257,7 +264,11 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
               <View key={t.name} style={styles.line}>
                 <View style={styles.grow}>
                   <Text style={styles.name}>{t.name}</Text>
-                  <Text style={[styles.meta, styles.num]}>{formatPrice(t.pricePaise)}</Text>
+                  <Text style={[styles.meta, styles.num]}>
+                    {formatPrice(t.pricePaise)}
+                    {t.team && t.pricePaise > 0 && <Text style={styles.meta}> a person</Text>}
+                  </Text>
+                  {t.team && <Text style={styles.meta}><Figures text={teamLine(t.team)} /></Text>}
                 </View>
                 {t.off ? (
                   <Text style={styles.meta}>{t.off}</Text>
@@ -267,13 +278,14 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
                     max={t.max}
                     label={`${t.name} tickets`}
                     // A booking is one ticket type (Booking doc): picking one clears the others.
-                    onChange={(n) => setQty((q) => q.map((v, j) => (j === i ? n : n > 0 ? 0 : v)))}
+                    onChange={(n) => setQty((q) => q.map((v, j) => (j === i ? stepTo(v, n, t.min) : n > 0 ? 0 : v)))}
                   />
                 )}
               </View>
             ))}
           </FactCard>
         )}
+        {step === 'pick' && team && <NameFields team names={[teamTyped]} onChange={(_, text) => setTeamTyped(text)} scroll={scroll} />}
 
         {step === 'names' && (
           <>
@@ -301,6 +313,8 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
         )}
 
         {step === 'review' && names && <Text style={styles.meta}><Figures text={`With ${names.join(', ')}`} /></Text>}
+
+        {step === 'review' && teamName && <Text style={styles.meta}>Your team: {teamName}</Text>}
 
         {said && <SheetSays text={said} />}
       </ScrollView>
@@ -358,8 +372,9 @@ function Waitlist({ e, live, now, free, reload, said, setSaid, say, scroll }: {
   const spot = spotOf(me?.id, kept, read, live.id);
   const known = typeof spot === 'object' ? spot : undefined;
   const on = !!known && known.n > 0;
-  const most = mostWanted(live.tiers, live.minAge, now);
-  const n = on ? known.n : Math.min(wanted, most);
+  const most = mostWanted(live.tiers, now);
+  const least = leastWanted(live.tiers, now);
+  const n = on ? known.n : Math.max(least, Math.min(wanted, most));
   const line = (s: Spot) => (s.reach ? `We’ll tell you when a seat frees. First to ${free ? 'book' : 'pay'} gets it.` : 'We can’t reach you yet. Turn on notifications or add an email in Account, and we’ll tell you when a seat frees.');
   useEffect(() => {
     if (spot === 'failed') AccessibilityInfo.announceForAccessibility(UNREAD);
@@ -431,7 +446,7 @@ function Waitlist({ e, live, now, free, reload, said, setSaid, say, scroll }: {
             <View style={styles.line}>
               <Text style={[styles.grow, styles.name]}>How many</Text>
               {/* While one is sent, both buttons are off. Over the limit (it was lowered since), fewer goes to the limit. */}
-              <Stepper value={n} min={sending ? n : 1} max={sending ? n : most} label="Tickets wanted" onChange={(to) => (on ? send(Math.min(to, most)) : setWanted(to))} />
+              <Stepper value={n} min={sending ? n : least} max={sending ? n : most} label="Tickets wanted" onChange={(to) => (on ? send(Math.min(to, most)) : setWanted(to))} />
             </View>
           </FactCard>
         )}

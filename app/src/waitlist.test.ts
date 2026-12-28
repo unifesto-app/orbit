@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { MyWaitlist } from '@orbit/contract';
 
-import { mostWanted, movedOn, spotAfter, spotIn, spotOf, waitlistApi } from './waitlist.ts';
+import { leastWanted, mostWanted, movedOn, spotAfter, spotIn, spotOf, waitlistApi } from './waitlist.ts';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 const error = { error: 'offline', message: 'Can’t reach Orbit.' };
@@ -27,10 +27,13 @@ test('what was sent from here wins over an older read, for the account that sent
 
 test('the most: 1 with an age, else the largest limit still selling', () => {
   const t = (perPersonLimit: number, salesEndAt: string | null = null) => ({ perPersonLimit, salesEndAt });
-  assert.equal(mostWanted([t(4), t(6)], null, NOW), 6);
-  assert.equal(mostWanted([t(4), t(10, '2026-12-10T00:00:00Z')], null, NOW), 4);
-  assert.equal(mostWanted([t(6)], 18, NOW), 1);
-  assert.equal(mostWanted([], undefined, NOW), 1);
+  assert.equal(mostWanted([t(4), t(6)], NOW), 6);
+  assert.equal(mostWanted([t(4), t(10, '2026-12-10T00:00:00Z')], NOW), 4);
+  assert.equal(mostWanted([], NOW), 1);
+  // A hackathon's team ticket (APP23): from the smallest team, unless something else sells too.
+  const team = { ...t(4), team: { min: 2, max: 4 } };
+  assert.deepEqual([leastWanted([team], NOW), mostWanted([team], NOW)], [2, 4]);
+  assert.deepEqual([leastWanted([team, t(1)], NOW), leastWanted([t(6)], NOW), leastWanted([], NOW)], [1, 1, 1]);
 });
 
 test('how many joins or changes it, 0 leaves; some refusals read the event again', async () => {

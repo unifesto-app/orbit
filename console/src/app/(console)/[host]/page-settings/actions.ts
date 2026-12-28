@@ -13,7 +13,7 @@ export type Said = { ok: true } | { ok: false; message: string; error?: string }
 const FAIL = "Couldn't save. Try again.";
 const again = (host: string) => revalidatePath(`/${host}/page-settings`);
 
-// Only the changed fields, and only this page's seven (pageEdit: those keys, then EditHost). `error`: the API's code, so a taken link shows under Link.
+// Only the changed fields, and only this page's eight (pageEdit: those keys, then EditHost). `error`: the API's code, so a taken link shows under Link.
 export async function saveHost(host: unknown, changes: unknown): Promise<Said> {
   const b = pageEdit(changes);
   if (!isUuid(host) || !b) return { ok: false, message: FAIL };

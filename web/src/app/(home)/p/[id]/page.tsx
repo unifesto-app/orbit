@@ -1,4 +1,4 @@
-import type { EventCard, PublicPerson } from "@orbit/contract";
+import { CLIP_ON, type EventCard, type PublicPerson, readClip } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { personShare } from "../../../share/rules";
@@ -12,12 +12,13 @@ import { Cards } from "../../detail-cards";
 import { now as clock } from "../../event/[slug]/event";
 import { Share } from "../../event/[slug]/share";
 import { cardDay } from "../../h/[slug]/parts";
+import { Player } from "../../player";
 import { httpsOnly } from "./parts";
 import { person } from "./person";
 import s from "./person.module.css";
 
 // A person's page (plan F52 W36; the Person boards, Take 1 and State 4, 16 Dec 2026): Home's band with their initials,
-// name, headline and how many loved it (APP13, from 10), then Share and their own links, what's coming up (W34's Cards), About and past shows. With nothing
+// name, headline and how many loved it (APP13, from 10), then Share and their own links, what's coming up (W34's Cards), Hear them first (APP24), About and past shows. With nothing
 // ahead it says so above Share and leaves Coming up out. Every count and time is .num, never Resolution (numbers.test.ts).
 // Owner, 7 Dec: ship with what the API has, so no followers, languages, badge, photo, Follow or "All N shows"; at
 // /p/<id>, as people have no slug. Roles aren't drawn.
@@ -61,6 +62,7 @@ async function PersonPage({ params }: { params: PageProps<"/p/[id]">["params"] }
   const { p, upcoming, past } = r;
   const about = p.bio?.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean) ?? [];
   const links = httpsOnly(p.links);
+  const clip = readClip(p.clip);
   const now = clock();
   return (
     <>
@@ -100,8 +102,13 @@ async function PersonPage({ params }: { params: PageProps<"/p/[id]">["params"] }
         </div>
       )}
 
-      {(about.length > 0 || past.length > 0) && (
+      {(clip || about.length > 0 || past.length > 0) && (
         <div className={s.parts}>
+          {clip && (
+            <Part title="Hear them first">
+              <Player clip={clip} on={CLIP_ON[clip.kind]} name={p.name} />
+            </Part>
+          )}
           {about.length > 0 && (
             <Part title="About">
               {about.map((t, i) => (

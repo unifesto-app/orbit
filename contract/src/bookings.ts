@@ -18,10 +18,21 @@ export const MAX_NAME = 60;
 // It has a letter, and nothing that hides or reorders text at the door. Joiners (U+200C, U+200D) stay: Indian scripts use them.
 const UNSEEN = /[\p{Cc}\p{Zl}\p{Zp}\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u;
 export const Names = z.array(z.string().trim().min(1).max(MAX_NAME).refine((n) => /\p{L}/u.test(n) && !UNSEEN.test(n))).max(MAX_PER_BOOKING - 1);
+// A hackathon team's name (APP23; Running hackathons): a letter or a number in it, unique at its event whatever its capitals. Composed (NFC), its
+// spaces single, so two that look alike are the same name.
+export const TEAM_NAME_MAX = 40;
+export const TeamName = z
+  .string()
+  .transform((s) => s.normalize("NFC").replace(/\p{Zs}+/gu, " "))
+  .pipe(z.string().trim().min(1).max(TEAM_NAME_MAX).refine((n) => /[\p{L}\p{N}]/u.test(n) && !UNSEEN.test(n)));
+// PUT /me/tickets/:id/team: the lead's, until the start.
+export const EditTeam = z.object({ name: TeamName });
+export type TeamSize = { min: number; max: number };
 const seats = {
   ticketTypeId: z.uuid(),
   quantity: z.number().int().min(1).max(MAX_PER_BOOKING),
   names: Names.optional(), // everyone but the booker; optional, as apps from before APP18 don't send it
+  teamName: TeamName.optional(), // on a team ticket (TierCard.team), and dropped on any other
 };
 const named = (b: { quantity: number; names?: string[] }) => !b.names?.length || b.names.length === b.quantity - 1;
 
@@ -68,11 +79,14 @@ export type Ticket = {
   claimLink?: string | null; // heyorbit.in/claim/<link>, while it's open
   from?: { name: string | null } | null; // a claimed seat: whose booking it came off, and goes back to on a cancel
   passedTo?: { name: string | null } | null; // cancelled because it was passed on, and to whom
+  // APP23, on a team ticket only: `open` seats nobody has claimed, `short` how many more the smallest team needs. Its lead
+  // comes first. A team's ticket admits its holder alone, so its `quantity` is 1: the rest claim their own.
+  team?: { name: string; lead: boolean; open: number; short: number; members: { name: string | null; lead: boolean; you: boolean }[] } | null;
   names?: string[]; // APP18: who the booker named, themselves left out; [] when nobody was asked. Never on the ticket's public link
 };
 // POST /public/claim {link: TicketLink}: what a claim link gives. `from`: the holder's first name; `whole`: their whole
-// ticket, not a seat on their booking. POST /me/claims {link} takes it: 201 with the Ticket.
-export type ClaimOffer = { from: string | null; whole: boolean; ticketType: { name: string }; minAge: number | null; event: EventCard };
+// ticket, not a seat on their booking. `team`: the hackathon team the seat is on (APP23). POST /me/claims {link} takes it: 201 with the Ticket.
+export type ClaimOffer = { from: string | null; whole: boolean; ticketType: { name: string }; minAge: number | null; event: EventCard; team?: string | null };
 // What was paid for a ticket: `amountPaise` in all, `feePaise` the booking fee in it (on top or included; Orbit's, never
 // back on an ask), `backPaise` what asking for a refund would send back now. The rest was refunded already.
 export type TicketPaid = { amountPaise: number; feePaise: number; backPaise: number };
@@ -97,6 +111,8 @@ export type LinkedTicket = Pick<Ticket, "quantity" | "admitted" | "event" | "onl
   qr: string;
   code: string;
   ticketType: { name: string; pricePaise: number };
+  teamName?: string | null; // APP23, on a hackathon team's ticket
+  teamOpen?: number; // and how many of its seats nobody has claimed
   paidPaise: number | null; // what was paid for it, any fee included; null when it was free
   hostSays: { text: string; at: string } | null; // the host's newest announcement this holder would have had
 };

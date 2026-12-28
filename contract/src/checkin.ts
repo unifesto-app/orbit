@@ -17,7 +17,9 @@ export const CheckInTotal = z.object({ from: count, total: count });
 export type CheckInTotal = z.infer<typeof CheckInTotal>;
 
 // A booking as the door sees it: never a contact.
-export type DoorGuest = { id: string; name: string | null; quantity: number; admitted: number; checkedInAt: string | null; names?: string[] };
+export type DoorGuest = { id: string; name: string | null; quantity: number; admitted: number; checkedInAt: string | null; names?: string[]; team?: { name: string; lead: boolean; open: number } };
+// `team` (APP23): a hackathon team's ticket, a ticket for one (`quantity` 1) whoever holds it: teammates come in on their
+// own, so `open`, the seats on the lead's nobody has claimed, let nobody in till they're claimed.
 // `names` (APP18): who a fest's booker is bringing, for the host's door only, never Galaxy; absent when none.
 
 // Every scan answers 200 with one of these. Refusals carry no guest, so a wrong or dead ticket tells the door nothing

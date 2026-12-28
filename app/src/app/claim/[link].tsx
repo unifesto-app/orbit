@@ -1,6 +1,6 @@
 // A claim link someone sent (heyorbit.in/claim/<link>, APP16), which opens here on Android with Orbit installed (app.json's
 // intent filter), and on iOS once deploy/Caddyfile's apple-app-site-association lists it: who has a ticket for you and for what, and one button that makes it
-// yours, after signing in when signed out. Then the ticket takes this page's place. The web has the same page.
+// yours, after signing in when signed out. A seat on a hackathon team says which team (APP23). Then the ticket takes this page's place. The web has the same page.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
@@ -53,16 +53,16 @@ export default function Claim() {
   return (
     <Page>
       <View style={styles.page}>
-        <Text style={styles.title} accessibilityRole="header">{`${who} has a ${o.whole ? 'ticket' : 'seat'} for you`}</Text>
+        <Text style={styles.title} accessibilityRole="header">{o.team ? `Join ${o.team}` : `${who} has a ${o.whole ? 'ticket' : 'seat'} for you`}</Text>
         <EventRow event={toEvent(o.event)} host={toHost(o.event.host)} now={now} found bare kicker past />
         <Text style={styles.line}>
           <Figures text={[o.ticketType.name, o.minAge && `${o.minAge}+ only`].filter(Boolean).join(' · ')} />
         </Text>
         {said && <SheetSays text={said} />}
         <View style={styles.wide}>
-          <Pill label={busy ? 'Claiming…' : 'Claim my ticket'} size="wide" disabled={busy} onPress={() => needsAccount(() => void claim())} />
+          <Pill label={o.team ? (busy ? 'Joining…' : 'Join the team') : busy ? 'Claiming…' : 'Claim my ticket'} size="wide" disabled={busy} onPress={() => needsAccount(() => void claim())} />
         </View>
-        <Text style={styles.line}>{`${who} will see your name.`}</Text>
+        <Text style={styles.line}>{`${who}${o.team ? ' and the team' : ''} will see your name.`}</Text>
       </View>
     </Page>
   );

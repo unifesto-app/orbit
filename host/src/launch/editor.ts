@@ -3,9 +3,9 @@
 // overwritten), prices typed in whole rupees, and publish's 409 `missing` list in plain words. Pure, so it's tested
 // under node; the screens are app/edit.tsx, launch/editSheets.tsx and app/new.tsx. The rules are the contract's own
 // schemas, never copied here.
-import { categories, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type FeePlan, feeTerms, FEST_TYPES, formatLines, formatPrice, mediaRatio, parseLines, PUBLISH_MISSING, type PublishMissing, type TeamEvent } from '@orbit/contract';
+import { askView, categories, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type FeePlan, feeTerms, FEST_TYPES, formatLines, formatPrice, mediaRatio, parseLines, type PlaceCard, PUBLISH_MISSING, type PublishMissing, type TeamEvent, type TeamSize, type VenueAsk, venueMatch } from '@orbit/contract';
 
-import { dayLabel, istDate } from './money.ts';
+import { dayLabel, istDate, momentLabel } from './money.ts';
 import { atIst, partsOf, timeLabel } from './request.ts';
 
 export type FestType = (typeof FEST_TYPES)[number];
@@ -227,6 +227,68 @@ export function whenSummary(day: string, min: number, lasts: number) {
   return `${dayLabel(day)} · ${timeLabel(min)} to ${timeLabel(end % 1440)}${end >= 1440 ? ' next day' : ''}`;
 }
 
+// ---------- Where: asking an Orbit venue (EVENT6b, board WhereVenue) ----------
+
+const NO_TIME = 'Pick the day and hours first: they’re what the venue holds.'; // the API's 409 noTime
+const ASK_REPEAT = 'This draft repeats, and a venue holds one date’s hours. Remove the repeat to ask a venue.'; // and venueRepeat
+const STARTED = 'The start has passed. Pick a new day and hours to ask a venue.'; // and started
+type AtVenue = { id: string; name: string; area: string };
+// What the Where sheet shows: the rows as typed (`note`: why an Orbit venue can't be asked yet, and what saving another
+// place does to a live ask), or, at the Orbit venue the typed name is, the form that asks it (`note`: the ask it takes
+// back) or where the event's latest ask stands.
+export type WhereView = { k: 'typed'; note: string | null } | { k: 'form'; venue: AtVenue; note: string | null } | { k: 'asked' | 'held' | 'declined'; venue: AtVenue };
+type Asking = Pick<TeamEvent, 'status' | 'startsAt' | 'endsAt' | 'place' | 'venueAsk' | 'series'>;
+/** `places`: GET /public/places. `again`: the declined ask whose Ask again was tapped. The ask's own venue is matched by
+ * its name too, so one no longer listed still shows its state. A hold stays up while another Orbit venue is typed: the
+ * API wants it let go first. Only a draft asks; a published event only shows a hold, whatever is typed. An Event lead
+ * never asks: always the typed rows. */
+export function whereView(e: Asking, typed: string, places: readonly PlaceCard[], now: number, { lead = false, again = null }: { lead?: boolean; again?: string | null } = {}): WhereView {
+  const draft = e.status === 'draft';
+  const state = askView(e);
+  if (lead || (!draft && state !== 'held')) return { k: 'typed', note: null };
+  const listed = draft ? venueMatch(places, typed) : null;
+  const ask = e.venueAsk;
+  const own = !!ask && (!draft || sameName(ask.venueName, typed));
+  const areaOf = (at: { area: string; city: string | null } | null) => (at ? [at.area, at.city].filter(Boolean).join(', ') : '');
+  const ownArea = own ? areaOf(listed ?? (!draft || e.place?.venue === ask.venueName ? e.place : null)) : '';
+  if (ask && state !== 'form' && (own ? state !== 'declined' || ask.id !== again : state === 'held' && listed))
+    return { k: state, venue: { id: ask.venueHostId, name: ask.venueName, area: ownArea } };
+
+  const left = !own && ask && (state === 'asked' || state === 'held') ? ask.venueName : null; // the live ask another place ends
+  const saving = !left ? null : state === 'held' ? `Saving another place lets ${left}’s hold go.` : `Saving another place takes back your ask to ${left}.`;
+  const venue = own ? { id: ask.venueHostId, name: ask.venueName, area: ownArea } : listed && { id: listed.id, name: listed.name, area: areaOf(listed) };
+  if (!venue) return { k: 'typed', note: saving };
+  const why = e.series ? ASK_REPEAT : !e.startsAt || !e.endsAt ? NO_TIME : Date.parse(e.startsAt) <= now ? STARTED : null;
+  if (why) return { k: 'typed', note: saving ? `${why} ${saving}` : why };
+  return { k: 'form', venue, note: left && `Asking ${venue.name} takes back your ask to ${left}.` };
+}
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Whether the event's ask is still the one a card showed: the venue may have answered since, and a yes isn't withdrawn
+ * by a tap on Waiting. */
+export const sameAsk = (now: Pick<VenueAsk, 'id' | 'status'> | null | undefined, shown: Pick<VenueAsk, 'id' | 'status'>) => now?.id === shown.id && now.status === shown.status;
+export type WhereRows = Pick<Form, 'venue' | 'address' | 'area' | 'city' | 'online' | 'onlineLink'>;
+export const whereRows = ({ venue, address, area, city, online, onlineLink }: WhereRows): WhereRows => ({ venue, address, area, city, online, onlineLink });
+/** The sheet's rows once the saved event moved under them (`was` to `now`): what the host changed stays, the rest
+ * follows. After an ask to the venue typed (`asked`), the place is the venue's. */
+export const followRows = (w: WhereRows, was: WhereRows, now: WhereRows, asked: boolean): WhereRows => {
+  const next = { ...now, ...Object.fromEntries((Object.keys(was) as (keyof WhereRows)[]).filter((k) => w[k] !== was[k]).map((k) => [k, w[k]])) };
+  return asked ? { ...now, online: next.online, onlineLink: next.onlineLink } : next;
+};
+/** What the Where sheet saves: all of it as typed, or only Also online at an Orbit venue, whose place is the ask's (sent
+ * again typed by hand, it could end the ask). */
+export const whereBody = (v: WhereView, w: WhereRows): Partial<Form> =>
+  v.k === 'typed' ? w : { online: w.online, onlineLink: w.onlineLink };
+
+// "Sun 20 Dec, 6 to 8 AM", as a venue holds them; "Sat 19 Dec, 10 PM to Sun 20 Dec, 1 AM" past midnight.
+export function hoursLine(startsAt: string, endsAt: string) {
+  const [s, t] = [momentLabel(Date.parse(startsAt)), momentLabel(Date.parse(endsAt))];
+  const [[day, from], [endDay, to]] = [s.split(', '), t.split(', ')] as [[string, string], [string, string]];
+  return day === endDay ? `${day}, ${from.slice(-2) === to.slice(-2) ? from.slice(0, -3) : from} to ${to}` : `${s} to ${t}`;
+}
+// A time alone, "7 AM", and when something happened, "today, 4:20 PM" or "Sun 13 Dec, 4:20 PM".
+export const clockLabel = (at: string) => momentLabel(Date.parse(at)).split(', ')[1]!;
+export const atLabel = (at: string, now: number) => (istDate(Date.parse(at)) === istDate(now) ? `today, ${clockLabel(at)}` : momentLabel(Date.parse(at)));
+
 // ---------- New ticket: Buyers pay and You keep ----------
 
 // One ticket's price on the host's fee plan (contract feeTerms, the sums checkout makes): what a buyer pays and what the
@@ -247,12 +309,21 @@ export function ticketMath(paise: number, plan: FeePlan, included: boolean) {
     keepMath: included ? `${p} − ${fee}${cut}` : cut ? `${p}${cut}` : `${p} · nothing to Orbit`,
   };
 }
-// A ticket type's row: "₹399 · 80 tickets", "Free".
-export const ticketRow = (t: { pricePaise: number; quantity: number | null }) => [priceLabel(t.pricePaise), t.quantity && `${t.quantity.toLocaleString('en-IN')} ${t.quantity === 1 ? 'ticket' : 'tickets'}`].filter(Boolean).join(' · ');
+/** A hackathon's team size from its details, 1 to 10 where the host gave no number (`set`: they gave one); null on any
+ * other event, which has no team tickets (APP23). */
+export type EventTeam = TeamSize & { set: boolean };
+export const teamOf = (e: { category: string | null; details?: EventDetails | null }): EventTeam | null =>
+  e.category === 'hackathons' ? { min: e.details?.teamMin ?? 1, max: e.details?.teamMax ?? 10, set: (e.details?.teamMin ?? e.details?.teamMax) !== undefined } : null;
+const sizeWord = (s: TeamSize) => (s.min === s.max ? `${s.min}` : `${s.min} to ${s.max}`);
+/** Under the Team ticket switch. */
+export const teamTicketLine = (s: EventTeam) => `One booking is one team of ${sizeWord(s)}. The price is per person.${s.set ? '' : ' Set your team size in Details.'}`;
+// A ticket type's row: "₹399 · 80 tickets", "Free"; a team ticket's says the team (`team`, the event's).
+export const ticketRow = (t: { pricePaise: number; quantity: number | null; team?: boolean }, team?: TeamSize | null) => [priceLabel(t.pricePaise), t.quantity && `${t.quantity.toLocaleString('en-IN')} ${t.quantity === 1 ? 'ticket' : 'tickets'}`, t.team && team && `Team of ${sizeWord(team)}`].filter(Boolean).join(' · ');
 // A ticket's POST body (`was` null), or its PATCH body: only what changed, so a renamed ticket keeps its price.
-export type TicketDraft = { name: string; pricePaise: number; quantity: number | null; perPersonLimit: number; note: string };
-export function ticketBody(d: TicketDraft, was: { name: string; pricePaise: number; quantity: number | null; perPersonLimit: number; note: string | null } | null) {
+export type TicketDraft = { name: string; pricePaise: number; quantity: number | null; perPersonLimit: number; note: string; team?: boolean };
+export function ticketBody(d: TicketDraft, was: { name: string; pricePaise: number; quantity: number | null; perPersonLimit: number; note: string | null; team?: boolean } | null) {
   const all: Record<string, unknown> = { name: d.name.trim(), pricePaise: d.pricePaise, quantity: d.quantity, perPersonLimit: d.perPersonLimit, note: d.note.trim() || null };
+  if (!!d.team !== !!was?.team) all.team = !!d.team;
   if (!was) return all;
   return Object.fromEntries(Object.entries(all).filter(([k, v]) => v !== was[k as keyof typeof was]));
 }

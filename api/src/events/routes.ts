@@ -52,7 +52,7 @@ const checkFailed = (e: unknown) => ((e as { code?: string; cause?: { code?: str
 const toneOf = (e: Pick<Event, "wideTone" | "posterTone">) => e.wideTone ?? e.posterTone;
 export const toTicket = (t: typeof ticketTypes.$inferSelect): TicketType => ({
   id: t.id, name: t.name, pricePaise: t.pricePaise, quantity: t.quantity, salesStartAt: iso(t.salesStartAt), salesEndAt: iso(t.salesEndAt),
-  note: t.note, perPersonLimit: t.perPersonLimit, sortOrder: t.sortOrder,
+  note: t.note, perPersonLimit: t.perPersonLimit, team: t.team, sortOrder: t.sortOrder,
 });
 const TOO_BIG = "That image is over 5 MB.";
 
@@ -1158,7 +1158,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         .values({
           eventId: cur.id, name: b.name, pricePaise: b.pricePaise, quantity: b.quantity,
           salesStartAt: b.salesStartAt ? new Date(b.salesStartAt) : null, salesEndAt: b.salesEndAt ? new Date(b.salesEndAt) : null,
-          note: b.note, perPersonLimit: b.perPersonLimit, sortOrder: (s!.last ?? -1) + 1, createdAt: at(), updatedAt: at(),
+          note: b.note, perPersonLimit: b.perPersonLimit, team: b.team, sortOrder: (s!.last ?? -1) + 1, createdAt: at(), updatedAt: at(),
         })
         .returning();
       return row!;
@@ -1185,6 +1185,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       if (from && to && Date.parse(to) <= Date.parse(from)) return invalid(c);
       const sold = (await seatsTaken(tx, [tid])).get(tid) ?? 0;
       if (sold && b.pricePaise !== undefined && b.pricePaise !== old.pricePaise) return fail(c, 409, "hasBookings", "People have booked this ticket, so its price can't change.");
+      if (sold && b.team !== undefined && b.team !== old.team) return fail(c, 409, "hasBookings", "People have booked this ticket, so it can't change between a team ticket and an ordinary one.");
       if (b.quantity != null && b.quantity < sold) return fail(c, 409, "belowTaken", `${sold} ${sold === 1 ? "seat is" : "seats are"} already booked, so it can't go below that.`);
       const { salesStartAt, salesEndAt, ...rest } = b;
       const set: Partial<typeof ticketTypes.$inferInsert> = { ...rest, updatedAt: at() };

@@ -1,7 +1,8 @@
 // Keeps places out of Sentry (25 Nov 2026): the discover and search reads carry the phone's lat and lng in the query
 // string, and fetch breadcrumbs and http spans record the URL. Every query string goes, for every URL. Pure, so
 // scrub.test.ts runs it on Node; app/_layout.tsx hands these to Sentry.init. A tap's breadcrumb goes out as "Touch" alone:
-// Sentry names what was under the finger from its label or its words, which can be a friend's name (APP18).
+// Sentry names what was under the finger from its label or its words, which can be a friend's name (APP18)
+// or a team's (APP23).
 const noQuery = (s: string) => s.replace(/\?[^\s"'#]*/g, '');
 const URLISH = /url|query|description|transaction/i;
 

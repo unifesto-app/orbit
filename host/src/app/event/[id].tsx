@@ -10,6 +10,7 @@
 // An Event lead's own event (EVENT13; board LeadEvent and EventMore role lead, approved 8 Dec) is where they land: their
 // account circle in place of Back, no tabs, a menu without Cancel event, a Door pill (the scanner), Money as the event's
 // own statement (src/app/lead-money.tsx, from GET /events/:id/money), no refund asks (the host's), and the Inbox circle.
+// A draft has no page yet: an Admin sent here (a venue's yes or no to its ask, src/notices.ts) goes on to its editor.
 // Until API1 is deployed a lead's reads answer 404: the page's failed state.
 // ponytail: Bars always names its last day Today; an ended event's last day is its end (needs a label prop in mobile/).
 import { type EventAnnouncements, type EventMoney, type EventStats, type HostEventMoney, indiaDay, type RefundAsk, type TeamEvent, type TicketType } from '@orbit/contract';
@@ -21,7 +22,7 @@ import { markOf } from '@orbit/mobile/mark';
 import { Figures, GraphCard, Header, layout, PagePill, Section, styles as ui } from '@orbit/mobile/parts';
 import { Failed, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Image, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,7 +32,7 @@ import { useHostMoney } from '../../hostMoney';
 import { InboxButton } from '../../inboxButton';
 import { PushAsk } from '../../push';
 import { canCancel, capacityOf, factsLine, hostRefunds, soldLine, soldOf, ticketRow, todayCount } from '../../launch/cancel';
-import { adminHosts, eventSeats } from '../../launch/hosts';
+import { adminHosts, eventSeats, toEditor } from '../../launch/hosts';
 import { api, useSession } from '../../session';
 
 const CHEVRON = require('../../../assets/tabs/chevron.png');
@@ -76,6 +77,9 @@ export default function EventPage() {
       seen.current = true;
     }, []),
   );
+
+  // In place of this page, so Back from the editor doesn't come here again. A lead's draft stays: it's where they land.
+  if (e && me && toEditor(me, e)) return <Redirect href={{ pathname: '/edit', params: { id: e.id } }} />;
 
   const now = Date.now();
   const st = stats.data;

@@ -28,10 +28,16 @@ export function spotOf(who: string | undefined, kept: (Spot & { who: string }) |
   return read.error ? 'failed' : 'loading';
 }
 
-/** The most one person can ask for, as the API has it: 1 on an 18+ or 21+ event, else the largest per-person limit of
- * the types still selling. */
-export const mostWanted = (tiers: readonly Pick<TierCard, 'perPersonLimit' | 'salesEndAt'>[], minAge: number | null | undefined, now: number) =>
-  minAge ? 1 : Math.max(1, ...tiers.filter((t) => !t.salesEndAt || Date.parse(t.salesEndAt) > now).map((t) => t.perPersonLimit));
+type Selling = readonly Pick<TierCard, 'perPersonLimit' | 'salesEndAt' | 'team'>[];
+const selling = (tiers: Selling, now: number) => tiers.filter((t) => !t.salesEndAt || Date.parse(t.salesEndAt) > now);
+/** The most one person can ask for, as the API has it: the largest per-person limit of the types still selling, which it
+ * sends as 1 on an 18+ or 21+ event and as the team's size on a team ticket. */
+export const mostWanted = (tiers: Selling, now: number) => Math.max(1, ...selling(tiers, now).map((t) => t.perPersonLimit));
+/** The fewest worth asking for: 1, or the smallest team where only team tickets sell (APP23). */
+export const leastWanted = (tiers: Selling, now: number) => {
+  const all = selling(tiers, now).map((t) => t.team?.min ?? 1);
+  return all.length ? Math.min(...all) : 1;
+};
 
 /** Whether a refusal means the event isn't as the sheet shows it any more, so it's read again. */
 export const movedOn = (code: string) => ['notFull', 'closed', 'ended', 'cancelled'].includes(code);

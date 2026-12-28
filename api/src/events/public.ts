@@ -1,4 +1,4 @@
-import { type AnyColumn, and, asc, count, desc, eq, gt, gte, inArray, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { type AnyColumn, and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { type BigEvent, categoriesFor, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, type EventFees, Language, languagesLine, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type KindCounts, type PersonCard, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, SEARCH_PEOPLE, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
@@ -9,6 +9,7 @@ import { fail, invalid, type Tx } from "../http.ts";
 import { effectiveVisibility, salesNow } from "./rules.ts";
 import { lineupOf } from "../people.ts";
 import { askNames } from "../seats.ts";
+import { isTeam, sizeOf } from "../teams.ts";
 
 // What anyone may read of events (Orbit flows: Discover): one event by link, what's near, search, and a host's events.
 // No sign-in. Nothing here selects onlineLink, placeId, the team or who created or cancelled: those are never public.
@@ -82,6 +83,7 @@ const base = {
   publishedAt: events.publishedAt, status: events.status, visibility: events.visibility, venue: events.venue, address: events.address, area: events.area,
   city: events.city, lat: events.lat, lng: events.lng, online: events.online, poster: events.poster, wide: events.wide, wideEdge: events.wideEdge,
   posterTone: events.posterTone, wideTone: events.wideTone, inRoom: events.inRoom, minAge: events.minAge, languages: events.languages,
+  teamMin: sql<number | null>`(${events.details} ->> 'teamMin')::int`, teamMax: sql<number | null>`(${events.details} ->> 'teamMax')::int`,
 };
 const long = { about: events.about, agenda: events.agenda, faq: events.faq, terms: events.terms, vibes: events.vibes, details: events.details };
 
@@ -111,7 +113,17 @@ export async function cards(db: Db | Tx, q: { where: SQL | undefined; order: SQL
     const mine: TierCard[] = tiers
       .filter((t) => t.eventId === r.id)
       // Seats left: the quantity less confirmed bookings (P10.1); null with no limit.
-      .map((t) => ({ id: t.id, name: t.name, pricePaise: t.pricePaise, quantity: t.quantity, left: t.quantity === null ? null : t.quantity - (sold.get(t.id) ?? 0), salesStartAt: t.salesStartAt?.toISOString() ?? null, salesEndAt: t.salesEndAt?.toISOString() ?? null, note: t.note, perPersonLimit: r.minAge ? 1 : t.perPersonLimit })); // 18+ and 21+ are one each, so an older app's stepper stops there too
+      .map((t) => {
+        const left = t.quantity === null ? null : t.quantity - (sold.get(t.id) ?? 0);
+        // A team ticket (APP23): a team's size, and nothing left once the smallest won't fit.
+        const team = isTeam(r, t) ? sizeOf({ teamMin: r.teamMin ?? undefined, teamMax: r.teamMax ?? undefined }) : undefined;
+        return {
+          id: t.id, name: t.name, pricePaise: t.pricePaise, quantity: t.quantity, left: team && left !== null && left < team.min ? 0 : left,
+          salesStartAt: t.salesStartAt?.toISOString() ?? null, salesEndAt: t.salesEndAt?.toISOString() ?? null, note: t.note,
+          perPersonLimit: team ? team.max : r.minAge ? 1 : t.perPersonLimit, // 18+ and 21+ are one each, so an older app's stepper stops there too
+          ...(team && { team }),
+        };
+      });
     // Apps from before `languages` read a comedy event's from here; newer ones only where `languages` is empty.
     const language = q.full && r.category === "comedy" ? languagesLine(r.languages) || r.details?.language : undefined;
     const host: HostCard = { id: r.hid, slug: r.hslug, name: r.hname, kind: r.hkind, city: r.hcity, verified: !!r.hverified, logo: r.hlogo };
@@ -194,8 +206,10 @@ export function publicEventsRoutes({ db, now = Date.now, festNames }: Deps) {
       .from(eventInterests)
       .innerJoin(users, eq(users.id, eventInterests.userId))
       .where(and(eq(eventInterests.eventId, found.id), counts(stamp)));
-    // Teams on a hackathon: each confirmed booking is one team, a count and never names (Running hackathons 4).
-    const [teams] = event!.category === "hackathons" ? await db.select({ n: count() }).from(bookings).where(and(eq(bookings.eventId, found.id), eq(bookings.status, "confirmed"))) : [];
+    // Teams on a hackathon: a count and never names (Running hackathons 4). Its team tickets' bookings, or with none of
+    // those each confirmed booking; seats teammates claimed off one are on that team.
+    const teamed = event!.tiers.some((x) => x.team);
+    const [teams] = event!.category === "hackathons" ? await db.select({ n: count() }).from(bookings).where(and(eq(bookings.eventId, found.id), eq(bookings.status, "confirmed"), isNull(bookings.parentId), teamed ? isNotNull(bookings.teamName) : undefined)) : [];
     const fees: EventFees = { feePlan: found.feePlan, feeIncluded: found.feeIncluded };
     return c.json({ ...event, interested: n!.n, teams: teams?.n ?? null, askNames: askNames(festNames, event!, event!.tiers.length), ...fees, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);
   });
