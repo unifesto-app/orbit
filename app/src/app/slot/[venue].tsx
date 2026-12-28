@@ -161,7 +161,8 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
       if (stop || flying.current) return;
       if ('booked' in c) return isBooked(c.booked);
       const orders = openOrders(open, c);
-      if ('confirming' in c || orders.includes(order)) return; // still open
+      if ('confirming' in c) return step({ t: 'paying', orderId: order }); // approved: Pay goes, the effect above waits it out
+      if (orders.includes(order)) return; // still open
       if (!orders.length) keep.current = null;
       step({ t: 'open', orders });
       if (v.ok && (v.data.status === 'refundPending' || v.data.status === 'refunded')) step({ t: 'said', text: c.no });
