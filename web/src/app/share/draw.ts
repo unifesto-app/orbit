@@ -85,16 +85,16 @@ async function letters(initials: string, side: number, color: string): Promise<R
   return script ? shapedLine(initials, script, Math.round(side * 0.3), color) : h("span", { style: { fontFamily: "Resolution", fontWeight: 400, fontSize: side * 0.3, lineHeight: 1 } }, initials);
 }
 
-/** "From ₹299", "Free", "Free to ₹499": amounts and Free in Inverter 30, the words between in DM Sans 24, on one
+/** "From ₹299", "Free", "Free to ₹499 · 21+": amounts, ages and Free in Inverter 30, the words between in DM Sans 24, on one
  * baseline. Satori's alignItems baseline lines up the bottoms instead, so the words drop 5 px to the amounts' baseline
  * (27.6 px down the 36 px line, against DM Sans' 22.6 in its 28.8). */
 function price(words: string): ReactNode {
-  const parts = words.split(/(From |Free| to |₹[\d,.]+)/).filter(Boolean);
+  const parts = words.split(/(From |Free| to |₹[\d,.]+|21\+)/).filter(Boolean);
   return h(
     "div",
     { style: { display: "flex", marginTop: 16, lineHeight: 1.2 } },
     ...parts.map((p, i) =>
-      h("span", { key: i, style: { ...(/^(Free|₹)/.test(p) ? inv(30) : { ...dm, marginTop: 5 }), whiteSpace: "pre" } }, p),
+      h("span", { key: i, style: { ...(/^(Free|₹|21)/.test(p) ? inv(30) : { ...dm, marginTop: 5 }), whiteSpace: "pre" } }, p),
     ),
   );
 }

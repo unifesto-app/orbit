@@ -17,7 +17,8 @@ export const CheckInTotal = z.object({ from: count, total: count });
 export type CheckInTotal = z.infer<typeof CheckInTotal>;
 
 // A booking as the door sees it: never a contact.
-export type DoorGuest = { id: string; name: string | null; quantity: number; admitted: number; checkedInAt: string | null };
+export type DoorGuest = { id: string; name: string | null; quantity: number; admitted: number; checkedInAt: string | null; names?: string[] };
+// `names` (APP18): who a fest's booker is bringing, for the host's door only, never Galaxy; absent when none.
 
 // Every scan answers 200 with one of these. Refusals carry no guest, so a wrong or dead ticket tells the door nothing
 // about whose it is.
@@ -31,7 +32,8 @@ export type ScanResult =
 
 // GET /hosts/:hostId/events/:eventId/guests?q=: confirmed bookings, and the counts (booked seats, how many are in).
 // `title`: the event's, for Crew, who read nothing else of it (B11). Optional: APIs before API1 don't send it.
-export type DoorGuests = { guests: DoorGuest[]; booked: number; in: number; title?: string };
+// `minAge` (APP17): the door checks everyone's ID. Optional likewise.
+export type DoorGuests = { guests: DoorGuest[]; booked: number; in: number; title?: string; minAge?: 18 | 21 | null };
 
 // ---------- Galaxy (holders of Hosts) ----------
 

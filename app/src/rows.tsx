@@ -25,7 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarGlass, DARK_TINT, Glass } from './glass';
 import { Icon, type IconName } from './icons';
 import { Media, type MediaItem } from './media';
-import { type Event, eventsApi, type Host, type Person, toHost } from './events';
+import { ageTag, type Event, eventsApi, type Host, type Person, toHost } from './events';
 import { showNote } from './note';
 import { api, followsNow, lovedNow, needsAccount, setFollowing, setLoved, tapSave, useFollowing, useLoved, useSaved, useViewer } from './session';
 import { usePromoted } from './content';
@@ -94,7 +94,7 @@ export function EventRow({
           <View style={[styles.grow, styles.foundLines]}>
             {kicker !== false && <Text style={styles.kick} numberOfLines={1}>{kick}</Text>}
             <Text style={[styles.rowTitle, bare && styles.bareTitle]} numberOfLines={2}>{e.title}</Text>
-            <Text style={styles.meta} numberOfLines={1}><Text style={styles.num}>{e.when}</Text> · {e.area}</Text>
+            <Text style={styles.meta} numberOfLines={1}><Text style={styles.num}>{whenAged(e)}</Text> · {e.area}</Text>
             {/* A row that isn't for booking (past, or your ticket's) only ever says Cancelled (rowTag's rule). */}
             {(!past || st.kind === 'cancelled') && <StatusLine event={e} status={st} />}
           </View>
@@ -113,7 +113,7 @@ export function EventRow({
         <Poster media={e.poster} width={60} label={e.title} />
         <View style={[styles.grow, styles.lines]}>
           <View style={styles.whenRow}>
-            <Text style={[styles.meta, styles.num]}>{e.when}</Text>
+            <Text style={[styles.meta, styles.num]}>{whenAged(e)}</Text>
             {shown && <Tag text={shown} />}
           </View>
           <Text style={styles.rowTitle}>{e.title}</Text>
@@ -126,6 +126,9 @@ export function EventRow({
     </View>
   );
 }
+
+// A row's day and time, then 21+ (APP17): before the area, so a long one never cuts it off, and on past rows too.
+export const whenAged = (e: Pick<Event, 'when' | 'minAge'>) => [e.when, ageTag(e)].filter(Boolean).join(' · ');
 
 // An event's status as a dot and words, or its repeat, with the seats left ("Almost full · 8 seats left"): the quiet line
 // on found rows and Home's orbit rows, in place of grey tags. Nothing when there's nothing to say.

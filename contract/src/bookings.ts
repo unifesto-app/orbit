@@ -11,11 +11,24 @@ export const BOOKING_SOURCES = ["orbit", "host", "other"] as const;
 
 export const MAX_PER_BOOKING = 10; // never over 10 in one booking (Booking flow), less where the ticket type says
 
-// POST /events/:id/book.
-export const NewBooking = z.object({
+// The people someone books a fest for (Booking d13, d18, d19; APP18): a name each, the booker left out, only where the
+// event says `askNames`. They have no account and hear nothing. Read by the booker, the host's team and the door only;
+// gone 30 days after the event, or once the booking is cancelled.
+export const MAX_NAME = 60;
+// It has a letter, and nothing that hides or reorders text at the door. Joiners (U+200C, U+200D) stay: Indian scripts use them.
+const UNSEEN = /[\p{Cc}\p{Zl}\p{Zp}\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/u;
+export const Names = z.array(z.string().trim().min(1).max(MAX_NAME).refine((n) => /\p{L}/u.test(n) && !UNSEEN.test(n))).max(MAX_PER_BOOKING - 1);
+const seats = {
   ticketTypeId: z.uuid(),
   quantity: z.number().int().min(1).max(MAX_PER_BOOKING),
-});
+  names: Names.optional(), // everyone but the booker; optional, as apps from before APP18 don't send it
+};
+const named = (b: { quantity: number; names?: string[] }) => !b.names?.length || b.names.length === b.quantity - 1;
+
+// POST /events/:id/book. POST /events/:id/pay takes the same.
+export const NewBooking = z.object(seats).refine(named);
+// PUT /me/tickets/:id/names: everyone but the booker, renamed; fewer on a free booking frees those seats. Until the start.
+export const TicketNames = z.object({ names: Names });
 export type NewBooking = z.infer<typeof NewBooking>;
 
 // PUT /me/waitlist/:eventId (NB26): join a sold-out event's waitlist, or change how many. Everyone on it hears once when a
@@ -55,6 +68,7 @@ export type Ticket = {
   claimLink?: string | null; // heyorbit.in/claim/<link>, while it's open
   from?: { name: string | null } | null; // a claimed seat: whose booking it came off, and goes back to on a cancel
   passedTo?: { name: string | null } | null; // cancelled because it was passed on, and to whom
+  names?: string[]; // APP18: who the booker named, themselves left out; [] when nobody was asked. Never on the ticket's public link
 };
 // POST /public/claim {link: TicketLink}: what a claim link gives. `from`: the holder's first name; `whole`: their whole
 // ticket, not a seat on their booking. POST /me/claims {link} takes it: 201 with the Ticket.

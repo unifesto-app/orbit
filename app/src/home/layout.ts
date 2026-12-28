@@ -51,7 +51,8 @@ const MAX_PLACES = 3;
 
 // `promoted` says which events are marked Promoted now (isPromoted in src/rows.tsx): one leads the carousel, the next is
 // the banner in the middle (`ad`). `featured` is staff's live carousel picks and image slides, in their order
-// (src/content.ts, useFeatured).
+// (src/content.ts, useFeatured). `hidden`: an event you hold a ticket to but wouldn't be shown (21+, src/events.ts): only
+// your tickets have it.
 export function planHome<E extends PlanEvent, H extends PlanHost>(
   viewer: Viewer,
   events: readonly E[],
@@ -59,6 +60,7 @@ export function planHome<E extends PlanEvent, H extends PlanHost>(
   now: number,
   promoted: (e: E) => boolean = () => false,
   featured: readonly Featured[] = [],
+  hidden: (e: E) => boolean = () => false,
 ) {
   // Compared as times, not strings, so mixed UTC offsets still sort right.
   // Upcoming until it ends (the API's end time, or its start with none).
@@ -90,6 +92,7 @@ export function planHome<E extends PlanEvent, H extends PlanHost>(
       : 'nothingNear';
   const shown = new Set([...tickets.map((e) => e.id), ...orbit.map((e) => e.id)]);
   const rest = upcoming.filter((e) => !shown.has(e.id));
+  const open = upcoming.filter((e) => !hidden(e));
 
   // Nothing near or no location: everything upcoming. Otherwise this week near you, and under four of
   // those, everything upcoming near you (decision 4).
@@ -137,9 +140,9 @@ export function planHome<E extends PlanEvent, H extends PlanHost>(
     hosts: nearHosts,
     hostsFirst: !following, // "Start your orbit" leads until the viewer follows someone
     // The end of Home (owner, 15 Nov 2026): every upcoming event, everywhere. Skipped when the list above already is that.
-    // The list above is always a subset of `upcoming`, so the same length means the same events.
-    all: notice || list.events.length === upcoming.length ? [] : upcoming,
-    slides: pickSlides(upcoming.filter((e) => e !== ad), hosts, followed, following, notice === null, isNear, hostNear, lead, featured),
+    // The list above is always a subset of `open`, so the same length means the same events.
+    all: notice || list.events.length === open.length ? [] : open,
+    slides: pickSlides(open.filter((e) => e !== ad), hosts, followed, following, notice === null, isNear, hostNear, lead, featured),
     lead, // the carousel's paid slide: the only one marked Promoted there
     ad,
   };

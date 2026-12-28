@@ -300,7 +300,7 @@ export const events = pgTable(
     // The host's switches for the automatic reminders to ticket holders (notifications PR 10).
     autoMessages: jsonb("auto_messages").$type<AutoMessages>().notNull().default({ tomorrow: true, startingSoon: true, thanks: true }),
     // What the category's page shows beyond the basics (@orbit/contract's EventDetails, checked there only), the meetup
-    // switch letting checked-in guests meet in the app, and an age shown on the page (not checked at booking yet).
+    // switch letting checked-in guests meet in the app, and an age, checked at booking and at a claim (APP17).
     details: jsonb("details").$type<EventDetails>().notNull().default({}),
     inRoom: boolean("in_room").notNull().default(false),
     minAge: integer("min_age").$type<18 | 21>(),
@@ -488,6 +488,9 @@ export const bookings = pgTable(
     parentId: uuid("parent_id").references((): AnyPgColumn => bookings.id),
     claimLink: text("claim_link").unique(),
     passedTo: uuid("passed_to").references((): AnyPgColumn => bookings.id),
+    // Who a fest's booker is bringing, themselves left out (APP18; seats.ts askNames): people with no account. Emptied 30
+    // days after the event, or once it's cancelled (sweepNames).
+    names: jsonb("names").$type<string[]>().notNull().default([]),
     createdAt: at("created_at").notNull().defaultNow(),
     cancelledAt: at("cancelled_at"),
     // Check-in (checkin.ts): how many of `quantity` are in, and the first admit's when and who. Attended is admitted > 0.
@@ -1308,6 +1311,7 @@ export const payments = pgTable(
     razorpayTaxPaise: integer("razorpay_tax_paise"),
     status: text("status", { enum: ["created", "paid", "refundPending", "refunded", "expired", "failed"] }).notNull().default("created"),
     bookingId: uuid("booking_id").references(() => bookings.id),
+    names: jsonb("names").$type<string[]>().notNull().default([]), // bookings.names, until the money lands and they move there
     // A slot payment that booked its claim (settle's success): the venue's sale. Paid twice or too late, it stays false.
     slotBooked: boolean("slot_booked").notNull().default(false),
     createdAt: at("created_at").notNull(),

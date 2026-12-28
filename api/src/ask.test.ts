@@ -466,3 +466,14 @@ test("22 Orbit AI: a refusal gets its own line; a model error is 503 askBusy, lo
   assert.deepEqual(rows.sort(), [["hq", "error"], ["hq", "refused"]]);
   answer = async () => reply("Try the open mic.");
 });
+
+test("a 21+ event is said to be one, and never told to someone under 21", async () => {
+  const e = await publish("Wine Tasting");
+  await t.db.update(events).set({ minAge: 21 }).where(eq(events.id, e.id));
+  const old = await join(), young = await join();
+  await t.db.update(users).set({ dob: `${new Date(t.now()).getFullYear() - 19}-01-01` }).where(eq(users.id, young.me.id));
+  for (const [u, told] of [[old, true], [young, false]] as const) {
+    assert.equal((await as(u)("POST", "/ask", q())).status, 200);
+    assert.equal(/Wine Tasting \(comedy, 21\+ only\)/.test(listsOf(sent.at(-1)!)), told);
+  }
+});

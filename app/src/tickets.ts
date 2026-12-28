@@ -6,14 +6,18 @@ import { type ChangeRefunded, type ClaimOffer, formatPrice, type MyTickets, type
 
 import type { makeApi, Result } from './api.ts';
 import { dayLabel, indiaMidnight, timeLabel } from './booking.ts';
+import { ageTag } from './events.ts';
 
 type Api = Pick<ReturnType<typeof makeApi>, 'authed' | 'call'>;
 export const ticketsApi = (api: Api) => ({
   mine: () => api.authed<MyTickets>('GET', '/me/tickets'),
   one: (id: string) => api.authed<Ticket>('GET', `/me/tickets/${id}`),
   // A free ticket type only: a paid one is paid for (paymentsApi, src/pay.ts).
-  book: (eventId: string, ticketTypeId: string, quantity: number) =>
-    api.authed<Ticket>('POST', `/events/${eventId}/book`, { ticketTypeId, quantity }),
+  // `names`: who a fest's booker is bringing, only where the event asks (APP18).
+  book: (eventId: string, ticketTypeId: string, quantity: number, names?: readonly string[]) =>
+    api.authed<Ticket>('POST', `/events/${eventId}/book`, { ticketTypeId, quantity, ...(names && { names }) }),
+  // The same people renamed; fewer, on a free ticket, gives those seats back.
+  rename: (id: string, names: readonly string[]) => api.authed<Ticket>('PUT', `/me/tickets/${id}/names`, { names }),
   cancel: (id: string) => api.authed<Ticket>('POST', `/me/tickets/${id}/cancel`),
   // Claim links (api/src/claims.ts, APP16): opening and closing this ticket's, taking a friend's seat back; what a link
   // someone sent gives, and taking it.
@@ -49,9 +53,11 @@ export function ticketLabel(startsAt: string, now: number): string {
  * passed on says to whom. */
 export const statusText = (t: Pick<Ticket, 'status' | 'passedTo'>) =>
   t.passedTo ? `Passed on to ${t.passedTo.name ?? 'a friend'}` : t.status === 'cancelledByHost' ? 'Cancelled by the host' : t.status === 'cancelled' ? 'Cancelled' : undefined;
+/** An event's title in a message sent from its ticket: "Late Set (21+)". */
+export const agedTitle = (e: { title: string; minAge?: number | null }) => [e.title, ageTag(e) && `(${ageTag(e)})`].filter(Boolean).join(' ');
 /** What goes out with a claim link: a seat on a booking for several, or the whole of a ticket for one. */
 export const claimText = (t: Pick<Ticket, 'quantity' | 'claimLink' | 'event'>, when: string) =>
-  `${t.quantity > 1 ? 'I have a seat for you at' : 'You can have my ticket for'} ${t.event.title}, ${when}. Claim it: https://heyorbit.in/claim/${t.claimLink}`;
+  `${t.quantity > 1 ? 'I have a seat for you at' : 'You can have my ticket for'} ${agedTitle(t.event)}, ${when}. Claim it: https://heyorbit.in/claim/${t.claimLink}`;
 /** A refund's word on the friends whose seats came off this booking, which end with it; none with no claimed seats. */
 export const friendsLose = (t: Pick<Ticket, 'claims'>) =>
   !t.claims?.length ? undefined : t.claims.length === 1 ? `${t.claims[0]!.name ?? 'A friend'} loses their seat too.` : `The ${t.claims.length} friends you shared seats with lose theirs too.`;
@@ -121,6 +127,13 @@ export function ticketCan(t: Pick<Ticket, 'status' | 'admitted' | 'paid' | 'tick
   const full = open && !!t.changeRefund && Date.parse(t.changeRefund.until) > now;
   return { full, refund: open && !full && paid && !t.refundAsk && t.paid?.backPaise !== 0, cancel: open && !paid };
 }
+/** Who's named on it, while it's live, and whether the names can still change (APP18): until the start, before anyone on it
+ * is in; a free one can lose people too. */
+export function namesOn(t: Pick<Ticket, 'status' | 'admitted' | 'paid' | 'ticketType' | 'names'> & { event: Pick<Ticket['event'], 'startsAt'> }, now: number) {
+  const names = t.status === 'confirmed' ? (t.names ?? []) : [];
+  const edit = names.length > 0 && t.admitted === 0 && Date.parse(t.event.startsAt) > now;
+  return { names, edit, remove: edit && !wasPaid(t) && t.ticketType.pricePaise === 0 };
+}
 /** The refund sheet's sum, in paise: paid, less the booking fee, less what came back already, is what comes back. Null
  * when the API didn't say what was paid. */
 export function refundSum(t: Pick<Ticket, 'paid'>) {
@@ -141,6 +154,10 @@ export function latest(read: Ticket | null, changed?: Ticket): Ticket | null {
   if (changed.status !== 'confirmed' && read.status === 'confirmed') return changed;
   return read.refundAsk || !changed.refundAsk ? read : { ...read, refundAsk: changed.refundAsk };
 }
+/** The ticket's page: what was `changed` here since the page was `read` (its claim link, a seat, the names, a refund) wins
+ * over that read, and a newer read over it. `at`: both as they stood when the page was last read. */
+export const newest = (read: Ticket | null, changed: Ticket | undefined, at: { data: Ticket | null; changed: Ticket | undefined }): Ticket | null =>
+  changed && changed !== at.changed && read === at.data ? changed : latest(read, read ? changed : undefined);
 /** A ticket as its full refund leaves it, when it can't be read again. */
 export const givenBack = (t: Ticket, now: number): Ticket => ({
   ...t, status: 'cancelled', cancelledAt: new Date(now).toISOString(), qr: null, code: null, link: null, onlineLink: null, changeRefund: null,

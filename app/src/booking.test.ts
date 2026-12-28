@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { holdLeft, liveTiers, mmss, holdSaid, slotLine, slotPrice, slotWhat, slotWhen } from './booking.ts';
+import { cleanNames, holdLeft, liveTiers, mmss, holdSaid, nameSlots, namesReady, slotLine, slotPrice, slotWhat, slotWhen } from './booking.ts';
 
 const at = (iso: string) => Date.parse(`${iso}+05:30`);
 const respawn = { kind: 'gaming' as const };
@@ -56,4 +56,22 @@ test('liveTiers: why a type is off, the first that holds, and the most one booki
   assert.equal(max({ left: 2 }), 2); // the seats left
   assert.equal(max({ left: null, quantity: null, perPersonLimit: 10 }), 10); // no limit: 10, a booking's most
   assert.equal(max({ left: -1 }), 0);
+  // 18+ and 21+ events are one ticket each.
+  for (const age of [18, 21]) assert.equal(liveTiers([base as never], now, age)[0]!.max, 1);
+  assert.equal(liveTiers([{ ...base, left: 0 } as never], now, 21)[0]!.max, 0);
+  assert.equal(liveTiers([base as never], now, null)[0]!.max, 4);
+});
+
+test('a fest’s names: a field for everyone but the booker, kept when the count changes, sent trimmed', () => {
+  const typed = ['Asha ', 'Ravi', undefined];
+  assert.deepEqual(nameSlots(typed, 1), []);
+  assert.deepEqual(nameSlots(typed, 0), []);
+  assert.deepEqual(nameSlots(typed, 2), ['Asha ']); // fewer...
+  assert.deepEqual(nameSlots(typed, 4), ['Asha ', 'Ravi', '']); // ...and more again
+  assert.equal(namesReady(nameSlots(typed, 3)), true);
+  assert.equal(namesReady(nameSlots(typed, 4)), false);
+  assert.equal(namesReady(['Asha', '  ']), false);
+  assert.equal(namesReady(['x'.repeat(60)]), true);
+  assert.equal(namesReady(['x'.repeat(61)]), false);
+  assert.deepEqual(cleanNames([' Asha\tRao\n', 'Ravi']), ['Asha Rao', 'Ravi']); // pasted
 });

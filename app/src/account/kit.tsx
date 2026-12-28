@@ -3,7 +3,7 @@
 // may lead with an icon in Stone and end with a > when it opens a screen, or a ↗ when it opens the web (owner, 19 Nov
 // 2026: "if external then top right direction arrow"). Buttons are frosted pills with white labels, never squared: dark
 // ones, and a lighter one for the page's main action. A chip's pick is an accent dot, never accent text.
-import { Children, Fragment, type ReactNode, isValidElement, useEffect, useState } from 'react';
+import { Children, type ComponentRef, Fragment, type ReactNode, type Ref, isValidElement, useEffect, useState } from 'react';
 import { alpha, palette } from '@orbit/tokens';
 import { Animated, Platform, Pressable, StyleSheet, Switch, Text, TextInput, type TextInputProps, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -285,7 +285,7 @@ export function Chips<T extends string>({ options, value, onChange, center = fal
 // before what's typed, behind a hairline, as +91 on the WhatsApp number (sign-in Take 1, owner, 25 Nov 2026).
 // `lead`: a mark before the text, as a UPI ID's app logo.
 // `num`: it takes a number or a date, so what's typed is in figures (the placeholder keeps the text face).
-export function Field({ label, prefix, lead, num = false, ...input }: TextInputProps & { label: string; prefix?: string; lead?: ReactNode; num?: boolean }) {
+export function Field({ label, prefix, lead, num = false, ...input }: TextInputProps & { ref?: Ref<ComponentRef<typeof TextInput>>; label: string; prefix?: string; lead?: ReactNode; num?: boolean }) {
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>

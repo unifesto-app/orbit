@@ -2,7 +2,7 @@ import type { DoorGuest, DoorGuests, HostEventMoney, RefundAsk, TeamEvent, Ticke
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  admitBody, afterAdmit, afterFail, afterUndo, alreadyIn, capped, merged, pruneMine, countLine, csvCell, csvOf, doorState, lastIn, peopleRows, stillToCome, TABS, tabsFor, undoBody,
+  admitBody, afterAdmit, afterFail, afterUndo, alreadyIn, capped, comingLine, merged, pruneMine, countLine, csvCell, csvOf, doorState, lastIn, peopleRows, stillToCome, TABS, tabsFor, undoBody,
   announceOff, barsLabel, leadPayout, PAGE_ROLES, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, sendError, soldBars, soldTotal, statusWord, tabHref, ticketBody, ticketDraft,
   ticketsLocked, tiles, hoursLine, repeatsOf, whenLine,
 } from "./event.ts";
@@ -398,4 +398,11 @@ test("repeatsOf: weekly, monthly, a lone event; hoursLine with whenLine unchange
   assert.equal(whenLine(ev({ startsAt: iso("2026-12-11T11:00"), endsAt: iso("2026-12-11T14:00") })), "Fri 11 Dec, 11 AM to 2 PM");
   assert.equal(whenLine(ev({ endsAt: iso("2026-12-12T01:00") })), "Fri 11 Dec, 8 PM to Sat 12 Dec, 1 AM");
   assert.equal(whenLine(ev({ startsAt: null })), "No date yet");
+});
+
+test("a fest group's names are on the Door's row, never in the CSV", () => {
+  const g = guest({ quantity: 3, names: ["Bina", "Chetan Rao"] });
+  assert.equal(comingLine(g, NOW), "3 tickets · with Bina, Chetan Rao");
+  assert.equal(comingLine(guest({}), NOW), "1 ticket");
+  assert.doesNotMatch(csvOf([g]), /Bina|Chetan/);
 });

@@ -7,7 +7,7 @@
 // The new look and the tablets are the owner's of 24 Dec 2026 (src/useLayout.ts has the widths). The phone and portrait
 // are one page, portrait's with the poster beside the title, status and When and where, then two columns. Landscape keeps
 // the poster, When and where and the ticket bar in a fixed column on the left while the rest scrolls beside it.
-import { categories, formatPrice } from '@orbit/contract';
+import { categories, formatPrice, hiddenFrom } from '@orbit/contract';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -21,7 +21,7 @@ import { DARK_TINT } from '../../glass';
 import { COLUMN, Columns, columnOf } from '../../columns';
 import { Facts, kindSections, WithActs } from '../../kindSections';
 import { hasRoom } from '../../rooms';
-import type { Event, Host } from '../../events';
+import { ageTag, type Event, type Host, shareLine } from '../../events';
 import { markOf } from '../../hosts';
 import { Band, GUTTER, PAGE_TOP, PagePoster } from '../../page';
 import {
@@ -46,7 +46,7 @@ import {
   Tag,
   Verified,
 } from '../../rows';
-import { addToList, needsAccount, setInterested, useInterested, useLetIn, useSaved, useInterestsStatus, useTicketsOnFocus, useViewer } from '../../session';
+import { addToList, needsAccount, setInterested, useAccount, useInterested, useLetIn, useSaved, useInterestsStatus, useTicketsOnFocus, useViewer } from '../../session';
 import { bookAction, eventStatus, seatsLine } from '../../status';
 import { useEvent } from '../../useEvent';
 import { useLayout } from '../../useLayout';
@@ -172,6 +172,8 @@ function EventView({ e, host, now, offline }: { e: Event; host: Host; now: numbe
   const cancelled = status.kind === 'cancelled';
   const sold = [e, ...(e.tiers ?? [])].some((t) => t.pricePaise > 0); // it had a ticket to pay for
   const book = bookAction(status, !e.pricePaise);
+  // 21+, opened by its link by someone under 21: the page, with nothing to book, join or keep (APP17).
+  const young = hiddenFrom(e, useAccount(), now);
   // The ticket bar: a ticket holder keeps View ticket until the event has ended, while it's on and if it's cancelled;
   // anyone else sees it until the start, never on a cancelled event.
   const showBar = booked ? status.kind !== 'ended' : !past && !cancelled;
@@ -235,7 +237,7 @@ function EventView({ e, host, now, offline }: { e: Event; host: Host; now: numbe
       )}
     </>
   );
-  const says = thanks ? <Thanks event={e} host={host} /> : !past && !cancelled && <Interested {...interest} />;
+  const says = thanks ? <Thanks event={e} host={host} /> : !past && !cancelled && !young && <Interested {...interest} />;
   const about = (
     <Block title="About">
       <Text style={[styles.prose, !phone && styles.proseWide]}>{e.about}</Text>
@@ -356,14 +358,14 @@ function EventView({ e, host, now, offline }: { e: Event; host: Host; now: numbe
           price={formatPrice(price.paise)}
           from={price.from}
           note={booked ? undefined : seats && <Figures text={seats} />}
-          action={booked ? 'View ticket' : book.label}
+          action={booked ? 'View ticket' : young ? `${ageTag(e)} only` : book.label}
           // A booking opens its ticket (src/app/ticket/[id].tsx, keyed by booking id). Signed out, Book and Register open
           // the sign-in sheet over this page and come back to it (Booking doc, step 2).
           onAction={
             booked
               ? // Two ticket types booked on one event: both are in Account › Tickets.
                 () => (mine.length > 1 ? router.push('/account/tickets') : mine[0]?.id && router.push(`/ticket/${mine[0].id}`))
-              : !book.can
+              : young || !book.can
                 ? undefined
                 : () => needsAccount(() => router.push(`/book/${e.slug}`)) // signed out, sign in first, then on to it
           }
@@ -377,15 +379,15 @@ function EventView({ e, host, now, offline }: { e: Event; host: Host; now: numbe
           page's link; Add to calendar opens the API's .ics for the phone's calendar, and Report opens its sheet (X15). */}
       <BackBar dark>
         {past && went && <LoveButton event={e} bar dark />}
-        {((!past && !cancelled) || saved) && <SaveButton event={e} bar dark />}
+        {((!past && !cancelled && !young) || saved) && <SaveButton event={e} bar dark />}
         <MenuButton
           tint={DARK_TINT}
           actions={[
-            ...(past || cancelled ? [] : [{ label: 'Add to a list', icon: 'listPlus' as const, onPress: () => addToList(e.id) }]),
+            ...(past || cancelled || young ? [] : [{ label: 'Add to a list', icon: 'listPlus' as const, onPress: () => addToList(e.id) }]),
             {
               label: 'Share',
               icon: 'share',
-              onPress: () => shareLink(`${e.title} · ${e.when} · ${e.area} · ${formatPrice(e.pricePaise)}`, `/event/${e.slug}`),
+              onPress: () => shareLink(shareLine(e), `/event/${e.slug}`),
             },
             { label: 'Copy link', icon: 'link', onPress: () => void copyLink(`/event/${e.slug}`) },
             // The API has no calendar file for a cancelled event; a phone that can't open one says so.

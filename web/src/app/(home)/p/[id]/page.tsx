@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { personShare } from "../../../share/rules";
 import { day, days, oneDay } from "../../../format";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
+import { from21 } from "../../age";
+import { ByAge } from "../../age-tag";
 import { Band } from "../../band";
 import { Down, Fact, Mono, Out, Part, Past } from "../../detail";
 import { Cards } from "../../detail-cards";
@@ -73,11 +75,15 @@ async function PersonPage({ params }: { params: PageProps<"/p/[id]">["params"] }
       </Band>
 
       <section aria-label="Share and links" className={s.acts}>
-        {upcoming.length === 0 && (
-          <div className={s.none}>
-            <Fact value="Nothing coming up" />
-          </div>
-        )}
+        <ByAge events={upcoming}>
+          {(shown) =>
+            shown.length === 0 && (
+              <div className={s.none}>
+                <Fact value="Nothing coming up" />
+              </div>
+            )
+          }
+        </ByAge>
         <div className={s.row}>
           <Share title={p.name} path={`/p/${p.id}`} className={`button ${s.round}`} noteClassName={s.line} />
           {links.map((l, i) => (
@@ -106,7 +112,7 @@ async function PersonPage({ params }: { params: PageProps<"/p/[id]">["params"] }
             </Part>
           )}
           {past.length > 0 && (
-            <Part title="Past shows">
+            <Part title="Past shows" {...from21(...past)}>
               <Past events={past} line={line} />
             </Part>
           )}

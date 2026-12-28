@@ -4,6 +4,8 @@ import { now as clock } from "../event/[slug]/event";
 import { Art } from "../../cards";
 import { dateParts, day, initials, time } from "../../format";
 import { SITE } from "../../site";
+import { from21 } from "../age";
+import { ByAge, Tag21 } from "../age-tag";
 import { lit } from "../defs";
 import l from "../loved.module.css";
 import { Card } from "../week";
@@ -23,14 +25,12 @@ import { Figures } from "../figures";
 export async function Narrowed({ p }: { p: Params }) {
   const r = await search(p);
   if (!r) return <Failed p={p} />;
-  if (!r.events.length && !r.hosts.length)
-    return <Message heading="Nothing matches yet" line="Try another day, or another city." to={exploreHref({ in: p.in }, {})} label="Clear search" art="empty" />;
   return (
     <>
       {r.events.length > 0 && (
-        <section aria-labelledby="events" className={s.section}>
+        <section aria-labelledby="events" className={s.section} {...from21(...r.events)}>
           <ItemList events={r.events} />
-          <h2 id="events">{p.q ? counted(r.events.length, "event", SEARCH_EVENTS) : heading(p)}</h2>
+          <h2 id="events">{p.q ? <ByAge events={r.events}>{(shown) => counted(shown.length, "event", SEARCH_EVENTS)}</ByAge> : heading(p)}</h2>
           <Events events={r.events} />
         </section>
       )}
@@ -40,6 +40,12 @@ export async function Narrowed({ p }: { p: Params }) {
           <Hosts hosts={r.hosts} />
         </section>
       )}
+      <ByAge events={r.events}>
+        {(shown) =>
+          !shown.length &&
+          !r.hosts.length && <Message heading="Nothing matches yet" line="Try another day, or another city." to={exploreHref({ in: p.in }, {})} label="Clear search" art="empty" />
+        }
+      </ByAge>
     </>
   );
 }
@@ -81,13 +87,14 @@ function Events({ events }: { events: EventCard[] }) {
       </div>
       <div className={t.rows}>
         {shown.map(({ e, st, on, venue }) => (
-          <Link key={e.id} href={`/event/${e.slug}`} className={t.row}>
+          <Link key={e.id} href={`/event/${e.slug}`} className={t.row} {...from21(e)}>
             <Art e={e} alt="" lazy className={t.thumb} />
             <span className={t.words}>
               <span className={t.title}>{e.title}</span>
               <span className={t.when}>
                 <span className="num">{`${on}, ${time(e.startsAt)}`}</span>
                 {` · ${venue}`}
+                <Tag21 e={e} />
               </span>
               <span className={t.price}>
                 <span className="num">{formatPrice(e.pricePaise ?? 0)}</span>

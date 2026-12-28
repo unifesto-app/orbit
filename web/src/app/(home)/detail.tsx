@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Art } from "../cards";
 import { initials } from "../format";
 import { Icon } from "../icons";
+import { from21 } from "./age";
+import { Tag21 } from "./age-tag";
 import { Band } from "./band";
 import d from "./detail.module.css";
 
@@ -18,8 +20,8 @@ export const Fact = ({ value, label, big }: { value: React.ReactNode; label?: Re
 );
 
 /** A section: its name in a 320 column, the content beside it; stacked on a phone. */
-export const Part = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <section className={d.part}>
+export const Part = ({ title, children, ...rest }: { title: string; children: React.ReactNode; "data-21"?: "" }) => (
+  <section className={d.part} {...rest}>
     <h2>{title}</h2>
     <div>{children}</div>
   </section>
@@ -84,12 +86,12 @@ export const Out = ({ href, children, className }: { href: string; children: Rea
 export const Past = ({ events, line }: { events: EventCard[]; line: (e: EventCard) => React.ReactNode }) => (
   <ul role="list" className={d.past}>
     {events.map((e) => (
-      <li key={e.id}>
+      <li key={e.id} {...from21(e)}>
         <Link href={`/event/${e.slug}`} className={d.row}>
           <Art e={e} alt="" lazy className={d.thumb} />
           <span className={d.rowText}>
             <span className={d.rowTitle}>{e.title}</span>
-            <span className={d.label}>{line(e)}</span>
+            <span className={d.label}>{line(e)}<Tag21 e={e} /></span>
           </span>
         </Link>
       </li>

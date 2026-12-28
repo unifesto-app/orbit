@@ -131,6 +131,8 @@ function RootLayout() {
           <Stack.Screen name="pay" options={MODAL} />
           {/* Ask for a refund, over its ticket (src/app/refund/[id].tsx). */}
           <Stack.Screen name="refund/[id]" options={MODAL} />
+          {/* Who's coming on a fest booking, renamed or removed, over its ticket (src/app/names/[id].tsx). */}
+          <Stack.Screen name="names/[id]" options={MODAL} />
           {/* One thing inside a fest, from its page's Inside the fest. */}
           <Stack.Screen name="fest/[fest]/[item]" options={MODAL} />
           {/* Legal, from Account: every legal page in one sheet. */}

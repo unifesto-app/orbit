@@ -10,6 +10,7 @@ import { memoryStore, redisStore } from "./auth/store.ts";
 import { sweepActivity } from "./analytics.ts";
 import { pruneApplications } from "./careers.ts";
 import { sweepSlotAlerts } from "./slots/alerts.ts";
+import { sweepNames } from "./seats.ts";
 import { sweepWaitlist } from "./waitlist.ts";
 import { pruneVisits } from "./visits.ts";
 import { defaultWays, ways, type WaysConfig } from "./auth/ways.ts";
@@ -209,6 +210,9 @@ setInterval(() => pruneVisits(db, Date.now()).catch((e) => console.error("[visit
 // Inbox items and deliveries past 180 days.
 setInterval(() => pruneNotifications(db, Date.now()).catch((e) => console.error("[notifications]", e)), 60 * 60 * 1000).unref();
 
+// Names of people a fest's booker is bringing (APP18), 30 days after the event: whether or not they're asked for now.
+setInterval(() => sweepNames(db, Date.now()).catch((e) => console.error("[names]", e)), 60 * 60 * 1000).unref();
+
 // Ask Orbit's log past 180 days.
 setInterval(() => pruneAsks(db, Date.now()).catch((e) => console.error("[ask]", e)), 60 * 60 * 1000).unref();
 
@@ -318,6 +322,11 @@ if (domains)
       .finally(() => (checking = false));
   }, 10 * 60_000).unref();
 
+// Fests ask for the whole group's names at checkout (APP18; seats.ts askNames) once FEST_NAMES is "on". Off until the
+// lawyer has answered on names of people with no account (orbit-pm NB7): the app and the web ask only when the API says so.
+const festNames = env.FEST_NAMES?.trim() === "on";
+console.log(`[fests] group names ${festNames ? "on" : "off"}`);
+
 // Ask Orbit (ask.ts): the model key ANTHROPIC_API_KEY. Unset, POST /ask answers 503 askOff. Never logged.
 const ask = env.ANTHROPIC_API_KEY?.trim() ? askModel(env.ANTHROPIC_API_KEY.trim()) : undefined;
 console.log(`[ask] Ask Orbit ${ask ? "on" : "off"}`);
@@ -333,6 +342,6 @@ if (rz)
       .finally(() => (polling = false));
   }, 15 * 60_000).unref();
 
-serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, mail, sesTopic, razorpay: rz, ask, domains, appVersions }).fetch, port }, (info) => {
+serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, mail, sesTopic, razorpay: rz, ask, domains, appVersions, festNames }).fetch, port }, (info) => {
   console.log(`orbit-api listening on :${info.port}`);
 });

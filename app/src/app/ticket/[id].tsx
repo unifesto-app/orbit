@@ -8,7 +8,8 @@
 // event ends.
 // Share a seat (a booking for several) and Pass on (a free ticket for one) open its claim link and the phone's share
 // sheet (APP16); while it's open, or once a friend has claimed, Shared seats says who has one, with Take back. A claimed
-// seat is given back to the friend it came from. No wallet pass in v1 (Booking decision 8).
+// seat is given back to the friend it came from. A fest booking that named everyone lists them, with Edit until the start
+// (src/app/names/[id].tsx; APP18). No wallet pass in v1 (Booking decision 8).
 // Signed out (a link or a push opened it), a line and Sign in, and the ticket once signed in. The host's newest
 // announcement for the event is on top (src/inboxStore.ts). Once it's over, if anyone on the ticket was let in, Orbit asks
 // if you loved it there (APP13), for as long as the ticket is kept.
@@ -17,7 +18,7 @@
 // while it loads or with no signal. A cancelled one says so in plain words where the QR was. Before the start, a free one
 // can be cancelled and a paid one's price asked back, once, or all of it taken back when its date or place moved
 // (src/app/refund/[id].tsx).
-import { formatPrice, type Ticket as Booked } from '@orbit/contract';
+import { formatPrice } from '@orbit/contract';
 import { palette } from '@orbit/tokens';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -39,7 +40,7 @@ import { QrCode } from '../../qrCode';
 import { BackBar, Block, Failed, Figures, HostSays, LovedSays, NotFound, Poster, TOP, Waiting } from '../../rows';
 import { api, keepTicket, keptTicket, real, ticketsChanged, useChangedTicket, useSession, useSignedIn } from '../../session';
 import { indiaWhen } from '../../status';
-import { askLine, checkInLine, claimText, latest, statusText, ticketCan, ticketLabel, ticketsApi, wasPaid, wentOn } from '../../tickets';
+import { agedTitle, askLine, checkInLine, claimText, namesOn, newest, statusText, ticketCan, ticketLabel, ticketsApi, wasPaid, wentOn } from '../../tickets';
 import { color, figures, font, groundAt, space } from '../../theme';
 import { useLayout } from '../../useLayout';
 
@@ -78,6 +79,8 @@ type Shown = {
   onRefund?: () => void;
   cancelLabel: string;
   seats?: Seats;
+  names: string[]; // who else is coming, when they were named
+  onNames?: () => void; // while they can change
   fullUntil?: string; // its date or place moved: everything back until then
 };
 
@@ -95,15 +98,16 @@ type Seats = {
 function Live({ id }: { id: string }) {
   const me = useSession()?.me.id ?? '';
   const page = useLoad(`ticket|${me}|${id}`, () => ticketsApi(api).one(id));
-  const changed = useChangedTicket(id); // here or on the refund sheet over this page
-  // What a tap on its claim link or a seat answered, shown until the next read.
-  const [tapped, setTapped] = useState<{ of: Booked | null; t: Booked } | null>(null);
+  const changed = useChangedTicket(id); // here, or on the refund or names sheet over this page
+  // What was changed here since the page was read (its claim link, a seat, the names, a refund) is newer than the read.
+  const [atRead, setAtRead] = useState({ data: page.data, changed });
+  if (atRead.data !== page.data) setAtRead({ data: page.data, changed });
   const [busy, setBusy] = useState(false);
   const working = useRef(false); // one at a time, even from two taps in a frame
-  const read = useMemo(() => {
-    const t = latest(page.data, page.data ? changed : undefined);
-    return tapped && tapped.of === page.data && t?.status !== 'cancelled' ? tapped.t : t;
-  }, [page.data, changed, tapped]);
+  const read = useMemo(
+    () => newest(page.data, changed, atRead),
+    [page.data, changed, atRead],
+  );
   useEffect(() => {
     if (read) keepTicket(read);
   }, [read]);
@@ -115,6 +119,7 @@ function Live({ id }: { id: string }) {
 
   const now = Date.now();
   const can = ticketCan(t, now);
+  const who = namesOn(t, now);
   const line = t.refundAsk && askLine(t.refundAsk);
   const cancel = () =>
     Alert.alert(t.from ? 'Give your seat back?' : 'Cancel this ticket?', t.from ? `It goes back to ${t.from.name ?? 'the friend who shared it'} at once.` : 'Your seat goes back to the host at once.', [
@@ -135,7 +140,6 @@ function Live({ id }: { id: string }) {
       Alert.alert(failed, r.error.message);
       return null;
     }
-    setTapped({ of: page.data, t: r.data });
     ticketsChanged(r.data);
     return r.data;
   };
@@ -181,7 +185,7 @@ function Live({ id }: { id: string }) {
     <TicketView
       t={{
         e: toEvent(t.event), host: toHost(t.event.host), now, qr: t.qr, code: t.code, count: t.quantity, tier: t.ticketType.name,
-        status: statusText(t), seats, cancelLabel: t.from ? 'Give seat back' : 'Cancel ticket', checkIn: checkInLine(t), went: wentOn(t, now), online: t.onlineLink, point: t.event.place,
+        status: statusText(t), seats, names: who.names, onNames: who.edit ? () => router.push(`/names/${t.id}`) : undefined, cancelLabel: t.from ? 'Give seat back' : 'Cancel ticket', checkIn: checkInLine(t), went: wentOn(t, now), online: t.onlineLink, point: t.event.place,
         paid: t.paid ? formatPrice(t.paid.amountPaise) : wasPaid(t) || t.ticketType.pricePaise > 0 ? undefined : 'Free', ask: line ? { line, answer: t.refundAsk!.answer } : undefined,
         onCancel: can.cancel ? cancel : undefined, onRefund: can.full || can.refund ? () => router.push(`/refund/${t.id}`) : undefined,
         fullUntil: can.full ? indiaWhen(t.changeRefund!.until) : undefined,
@@ -284,6 +288,24 @@ function SharedSeats({ s }: { s: Seats }) {
   );
 }
 
+// Who the booker is bringing to a fest, by name.
+function ComingWithYou({ names, onEdit }: { names: string[]; onEdit?: () => void }) {
+  return (
+    <Block title="Coming with you">
+      <View style={styles.seats}>
+        {names.map((n, i) => (
+          <Text key={i} style={styles.name}>{n}</Text>
+        ))}
+        {onEdit && (
+          <View style={[styles.actions, styles.start]}>
+            <Pill label="Edit" size="small" onPress={onEdit} accessibilityLabel="Edit names" />
+          </View>
+        )}
+      </View>
+    </Block>
+  );
+}
+
 function TicketView({ t }: { t: Shown }) {
   const { width, layout } = useLayout();
   const insets = useSafeAreaInsets();
@@ -324,12 +346,14 @@ function TicketView({ t }: { t: Shown }) {
         {!!e.venue.address && ahead && (
           <Pill label="Book a cab" size={small} onPress={() => openLink(cabLink({ ...e.venue, lat: t.point?.lat, lng: t.point?.lng }))} />
         )}
-        <Pill label="Share" size={small} onPress={() => Share.share({ message: `I’m going to ${e.title}, ${e.when}. ${WEB}/event/${e.slug}` })} />
+        <Pill label="Share" size={small} onPress={() => Share.share({ message: `I’m going to ${agedTitle(e)}, ${e.when}. ${WEB}/event/${e.slug}` })} />
         {t.seats && t.seats.left > 0 && !t.seats.open && <Pill label={t.seats.whole ? 'Pass on' : 'Share a seat'} size={small} disabled={t.seats.busy} onPress={t.seats.onShare} />}
         {t.online && <Pill label="Join online" size={small} onPress={() => openLink(t.online!)} />}
       </View>
 
       {t.seats && (t.seats.open || t.seats.claims.length > 0) && <SharedSeats s={t.seats} />}
+
+      {t.names.length > 0 && <ComingWithYou names={t.names} onEdit={t.onNames} />}
 
       {(t.onRefund || t.onCancel) && (
         <View style={styles.last}>

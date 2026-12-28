@@ -77,7 +77,8 @@ const SECTIONS = [
           <li>The days you use Orbit while signed in, and whether in the app or on this site.</li>
         </ul>
         <p>
-          Your date of birth is there to check you’re 18 or over, and only Orbit support can change it. Your city is for
+          Your date of birth is there to check you’re 18 or over, and 21 or over to book a 21+ event;
+          until then we don’t show you those. Only Orbit support can change it. Your city is for
           showing you what’s on near you, and nobody else sees it. We send you messages about your account by WhatsApp or
           email: a welcome, a note when a way of signing in changes or your number moves to another account, and notices
           about deleting it.
@@ -115,6 +116,11 @@ const SECTIONS = [
           your ticket by your phone number, email or ticket code, but they never see your number or email. A venue’s team
           sees the name on a slot booking. Share a seat or pass a ticket on with a link, and whoever opens it sees your first
           name; you see the name of the friend who takes it.
+        </p>
+        <p>
+          Booking a fest for a group, you may be asked for the names of the people coming with you. We keep only each name,
+          and only the host’s team sees it, at the door too. It’s never exported, and it’s deleted 30 days after the event,
+          or when the booking is cancelled. We don’t contact them or make them an account.
         </p>
         <p>
           Payments go through Razorpay. The app gives Razorpay your name, email and phone number to fill in its checkout, and
@@ -374,7 +380,7 @@ const SECTIONS = [
       <>
         <p>
           Your account, and what’s only yours in it, until you delete it, as above. Bookings and payments, 8 years, as our
-          books of account. Your inbox, what we sent you, Ask Orbit’s latest question and answer, visit counts and the access
+          books of account. The names of people you bring to a fest, 30 days after it, or until you cancel. Your inbox, what we sent you, Ask Orbit’s latest question and answer, visit counts and the access
           log, up to 180 days. Push addresses, 270 days after we last see them. The days you use Orbit, 90 days. Sign-in
           codes, 10 minutes. Job applications, as above.
         </p>

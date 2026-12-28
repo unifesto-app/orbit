@@ -34,7 +34,7 @@ import { Band, PAGE_TOP, PagePoster } from '../../page';
 import { showNote } from '../../note';
 import { offerPush, PushAsk } from '../../push';
 import { BackBar, Block, copyLink, EventRow, Failed, Figures, Glow, type MenuAction, MenuButton, Monogram, NotFound, OfflineNote, reportIt, SECTION, shareLink, SheetSays, Tag, TOP, Verified, Waiting } from '../../rows';
-import { api, followedHere, needsAccount, setHostOff, useHostOff, useMe, useSignedIn } from '../../session';
+import { api, followedHere, needsAccount, setHostOff, useHostOff, useMe, useShown, useSignedIn } from '../../session';
 import { indiaDay } from '../../status';
 import { useLayout } from '../../useLayout';
 import { around, color, font, radius, rim, space } from '../../theme';
@@ -189,6 +189,7 @@ function Rows({ children }: { children: ReactNode }) {
 // again once the API has it.
 function LiveHost({ slug }: { slug: string }) {
   const signedIn = useSignedIn();
+  const shown = useShown(); // without the 21+ ones for someone under 21
   const me = useMe();
   const now = Date.now();
   const page = useKept(`host|${slug}|${me.id}`, () => hostsApi(api).publicHost(slug, signedIn));
@@ -214,7 +215,8 @@ function LiveHost({ slug }: { slug: string }) {
   const book = slots.data && venueBar(slots.data);
   // A kept answer's next free start may have gone by: the bar then says only the price.
   const nextGone = !!book?.next && book.next < now && (slots.loading || !!slots.offline);
-  const upcoming = list.data?.upcoming.filter((c) => Date.parse(c.endsAt) > now) ?? []; // a kept list may have one that's over
+  const upcoming = shown(list.data?.upcoming ?? []).filter((c) => Date.parse(c.endsAt) > now); // a kept list may have one that's over
+  const past = shown(list.data?.past ?? []);
   const following = mine?.of === h ? mine.on : !!h.following;
   const follow = () =>
     needsAccount(async () => {
@@ -272,10 +274,10 @@ function LiveHost({ slug }: { slug: string }) {
           <NothingYet name={h.name} following={following} />
         )}
       </Block>
-      {list.data && list.data.past.length > 0 && (
+      {past.length > 0 && (
         <Block title="Past events">
           <Rows>
-            {list.data.past.map((c) => (
+            {past.map((c) => (
               <EventRow key={c.id} event={toEvent(c)} host={toHost(c.host)} now={now} found bare kicker={false} past />
             ))}
           </Rows>

@@ -7,6 +7,8 @@ import { Art } from "../../../cards";
 import { day } from "../../../format";
 import { Verified } from "../../../icons";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
+import { from21 } from "../../age";
+import { ByAge } from "../../age-tag";
 import { Band } from "../../band";
 import { barGo, BuyBar, Down, Fact, Mono, Out, Part, Past } from "../../detail";
 import { Cards } from "../../detail-cards";
@@ -110,13 +112,17 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
           <div className={s.facts}>
             {h.followers !== null && <Fact big value={h.followers.toLocaleString("en-IN")} label="followers" />}
             {!!h.loves && <Fact big value={h.loves.toLocaleString("en-IN")} label="loved it" />}
-            {upcoming.length > 0 ? (
-              <Fact big value={String(upcoming.length)} label="coming up" />
-            ) : (
-              <div className={s.wide}>
-                <Fact value="Nothing coming up yet" />
-              </div>
-            )}
+            <ByAge events={upcoming}>
+              {(shown) =>
+                shown.length > 0 ? (
+                  <Fact big value={String(shown.length)} label="coming up" />
+                ) : (
+                  <div className={s.wide}>
+                    <Fact value="Nothing coming up yet" />
+                  </div>
+                )
+              }
+            </ByAge>
           </div>
           <div className={s.acts}>
             <Follow className={s.desk} />
@@ -166,7 +172,7 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
             </Part>
           )}
           {past.length > 0 && (
-            <Part title="Past events">
+            <Part title="Past events" {...from21(...past)}>
               <Past events={past} line={(e) => <span className="num">{day(e.startsAt)}</span>} />
             </Part>
           )}

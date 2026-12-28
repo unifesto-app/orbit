@@ -6,7 +6,7 @@
 //   once (Play 18).
 // Times are India time (UTC+5:30, no summer time), as the rest of the app writes them. Kept free of other app modules
 // so Node can run it on its own.
-import type { TierCard } from '@orbit/contract';
+import { Names, type TierCard } from '@orbit/contract';
 
 import type { Venue } from './kinds';
 
@@ -71,14 +71,14 @@ export function holdSaid(ms: number) {
  * An event's ticket types as the booking sheet lists them (one type per booking, Booking doc). `off` says why one
  * can't be picked now, shown instead of a stepper, the first that holds: Opens <day> (sales not started), Closed (sales
  * over), Sold out. `max` is the most one booking takes: the type's per-person limit, and the seats left when it counts
- * them. Paid types book too, through checkout (X3).
+ * them; 1 with a `minAge` (18+ and 21+ are one each, Booking d14). Paid types book too, through checkout (X3).
  */
-export function liveTiers(tiers: readonly TierCard[], now: number) {
+export function liveTiers(tiers: readonly TierCard[], now: number, minAge?: number | null) {
   return tiers.map((t) => ({
     id: t.id,
     name: t.name,
     pricePaise: t.pricePaise,
-    max: Math.max(Math.min(t.perPersonLimit, t.left ?? 10), 0),
+    max: Math.max(Math.min(t.perPersonLimit, t.left ?? 10, minAge ? 1 : 10), 0),
     off:
       t.salesStartAt && Date.parse(t.salesStartAt) > now
         ? `Opens ${dayLabel(Date.parse(t.salesStartAt))}`
@@ -89,3 +89,11 @@ export function liveTiers(tiers: readonly TierCard[], now: number) {
             : undefined,
   }));
 }
+
+// Who a fest's booker is bringing (Booking d13, APP18): a name for everyone but them.
+/** A field per other person, in order, from everything typed so far, so fewer and then more again keeps the names. */
+export const nameSlots = (typed: readonly (string | undefined)[], count: number) => Array.from({ length: Math.max(count - 1, 0) }, (_, i) => typed[i] ?? '');
+/** The names as they're sent and shown: trimmed, a pasted tab or line break a space. */
+export const cleanNames = (slots: readonly string[]) => slots.map((n) => n.replace(/\p{Cc}+/gu, ' ').trim());
+/** Whether every field is filled, as the API takes them. */
+export const namesReady = (slots: readonly string[]) => Names.safeParse(cleanNames(slots)).success;

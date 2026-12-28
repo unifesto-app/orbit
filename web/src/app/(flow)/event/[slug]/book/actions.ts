@@ -1,11 +1,12 @@
 "use server";
 
-import { EventSlug, MAX_PER_BOOKING, type MyTickets, type PayOrder, type PublicEvent, type Ticket, type Verified } from "@orbit/contract";
+import { EventSlug, type MyTickets, type PayOrder, type PublicEvent, type Ticket, type Verified } from "@orbit/contract";
 import { ask, isOut } from "../../../../../account";
 import { API_URL } from "../../../../api";
 import { now } from "../../../../(home)/event/[slug]/event";
-import { isId, type Result } from "../../../../../session";
+import { type Result } from "../../../../../session";
 import type { Tier } from "./book";
+import { seatsOf } from "./names";
 import { afterClosed, afterPaid, CONFIRMING, have, type Next, paise, reopen, SIGNED_OUT, type Step } from "./next";
 import { bookOf, heldOf } from "./tiers";
 
@@ -18,19 +19,19 @@ const ORDER = /^order_[A-Za-z0-9]{1,40}$/;
 const PAYMENT = /^pay_[A-Za-z0-9]{1,40}$/;
 const SIGNATURE = /^[a-f0-9]{64}$/;
 const BAD: Next = { say: "Something went wrong. Reload the page and try again." };
-const pick = (eventId: unknown, ticketTypeId: unknown, quantity: unknown) =>
-  isId(eventId) && isId(ticketTypeId) && Number.isInteger(quantity) && (quantity as number) >= 1 && (quantity as number) <= MAX_PER_BOOKING;
 // Signed out, or a session the API no longer takes: null.
 async function asked<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<Result<T> | null> {
   const r = await ask<T>(method, path, body);
   return r && !isOut(r) ? r : null;
 }
 
-// Continue on a paid pick: the order, made on the host's fee plan, so Review shows the fee and total before Pay. An
+// Continue on a paid pick: the order, made on the host's fee plan, so Review shows the fee and total before Pay.
+// `names`: a fest group's (names.ts), only when the event asks; changed after Back, the API puts them on the same order. An
 // order already open (another tab, or before a reload) opens only if nothing has been taken on it.
-export async function order(eventId: string, ticketTypeId: string, quantity: number): Promise<Next> {
-  if (!pick(eventId, ticketTypeId, quantity)) return BAD;
-  const r = await asked<PayOrder>("POST", `/events/${eventId}/pay`, { ticketTypeId, quantity });
+export async function order(eventId: string, ticketTypeId: string, quantity: number, names?: string[]): Promise<Next> {
+  const seats = seatsOf(eventId, ticketTypeId, quantity, names);
+  if (!seats) return BAD;
+  const r = await asked<PayOrder>("POST", `/events/${eventId}/pay`, seats);
   if (!r?.ok) return refused(r, eventId, ticketTypeId);
   if (!r.data.already) return { order: r.data };
   const s = await ticket(reopen(r.data, await asked<Verified>("GET", `/payments/${r.data.orderId}`)));
@@ -38,9 +39,10 @@ export async function order(eventId: string, ticketTypeId: string, quantity: num
 }
 
 // Register: a free ticket, booked at once.
-export async function register(eventId: string, ticketTypeId: string, quantity: number): Promise<Next> {
-  if (!pick(eventId, ticketTypeId, quantity)) return BAD;
-  const r = await asked<Ticket>("POST", `/events/${eventId}/book`, { ticketTypeId, quantity });
+export async function register(eventId: string, ticketTypeId: string, quantity: number, names?: string[]): Promise<Next> {
+  const seats = seatsOf(eventId, ticketTypeId, quantity, names);
+  if (!seats) return BAD;
+  const r = await asked<Ticket>("POST", `/events/${eventId}/book`, seats);
   if (!r?.ok) return refused(r, eventId, ticketTypeId);
   return r.data.link ? { link: r.data.link } : BAD;
 }

@@ -39,6 +39,11 @@ test("price words as the event page's description", () => {
   assert.equal(price([tier(0), tier(0)]), "Free");
   assert.equal(price([tier(0), tier(499)]), "Free to ₹499");
   assert.equal(price([]), null);
+  // A 21+ event's says so (APP17); an 18+ one's image is as it was.
+  const aged = (minAge: number, tiers: unknown[]) => eventShare(ev({ tiers, minAge } as Parameters<typeof ev>[0])).words.price;
+  assert.equal(aged(21, [tier(299), tier(499)]), "From ₹299 · 21+");
+  assert.equal(aged(21, []), "21+");
+  assert.equal(aged(18, [tier(299)]), "From ₹299");
 });
 
 test("the words, where, the path and alt", () => {

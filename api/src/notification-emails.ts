@@ -44,6 +44,7 @@ const UNCONFIRMED: Record<string, string> = {
   cancelled: "The event was cancelled",
   ended: "The event ended",
   notOpen: "Booking wasn’t open",
+  tooYoung: "The event is for older guests now",
   full: "That slot filled up",
   notHeld: "That hold ran out",
 };

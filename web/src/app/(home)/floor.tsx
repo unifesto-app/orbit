@@ -2,6 +2,8 @@ import { formatPrice } from "@orbit/contract";
 import Link from "next/link";
 import { Art } from "../cards";
 import { when } from "../format";
+import { from21 } from "./age";
+import { Tag21 } from "./age-tag";
 import { homeData } from "./data";
 import { floorRows, howMany } from "./floor-rows";
 import s from "./floor.module.css";
@@ -14,7 +16,7 @@ export async function Floor() {
   const rows = floorRows(floor);
   if (!rows.length) return null;
   return (
-    <section aria-labelledby="floor" className={s.floor}>
+    <section aria-labelledby="floor" className={s.floor} {...from21(...floor)}>
       <h2 id="floor" className={s.res}>
         every night, somewhere
       </h2>
@@ -31,13 +33,14 @@ export async function Floor() {
           {rows.map((row, r) => (
             <div key={r} className={s.row}>
               {row.map((e, c) => (
-                <Link key={c} href={`/event/${e.slug}`} tabIndex={-1} prefetch={false} className={`${s.spot} ${r === 2 && c === 5 ? s.up : ""}`}>
+                <Link key={c} href={`/event/${e.slug}`} tabIndex={-1} prefetch={false} className={`${s.spot} ${r === 2 && c === 5 ? s.up : ""}`} {...from21(e)}>
                   <span className={s.stand}>
                     <Art e={e} alt="" lazy />
                     <span className={s.about}>
                       <span className={s.name}>{e.title}</span>
                       <span className={`num ${s.when}`}>
                         {when(e.startsAt)} · {formatPrice(e.pricePaise ?? 0)}
+                        <Tag21 e={e} />
                       </span>
                     </span>
                   </span>

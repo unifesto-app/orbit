@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import type { EventCard, TierCard } from '@orbit/contract';
 
 import { isKnown } from './account/seen.ts';
-import { eventsApi, hostsOf, toEvent, toHost, toPlace, whereKept, whereOf } from './events.ts';
+import { ageTag, eventsApi, hostsOf, shareLine, shownTo, toEvent, toHost, toPlace, whereKept, whereOf } from './events.ts';
 import { search } from './search.ts';
 import { bookAction, eventStatus } from './status.ts';
 
@@ -214,7 +214,7 @@ test('a public event brings its people and fest items; a card has neither', () =
   assert.equal(toEvent(card()).lineup, undefined);
 });
 
-test('a public event brings its acts, details, age and team count; a card brings only inRoom', () => {
+test('a public event brings its acts, details, age and team count; a card brings inRoom and its age', () => {
   const details = { teamMin: 2, teamMax: 4, tracks: [{ name: 'Open', brief: 'Anything.' }] };
   const full = { ...card({ inRoom: false }), about: null, agenda: [], faq: [], terms: [], vibes: [], interested: 0, people: [], festItems: [], acts: [host], details, minAge: 18 as const, teams: 3 };
   const e = toEvent(full);
@@ -226,7 +226,26 @@ test('a public event brings its acts, details, age and team count; a card brings
   assert.deepEqual(toEvent({ ...full, acts: [] }).acts, []); // none, not unknown: love offers nothing and reads nothing
   const c = toEvent(card({ inRoom: true }));
   assert.equal(c.inRoom, true);
-  for (const k of ['acts', 'details', 'minAge', 'teams'] as const) assert.equal(c[k], undefined);
+  for (const k of ['acts', 'details', 'minAge', 'teams'] as const) assert.equal(c[k], undefined); // an API that sends no age on cards
+  assert.equal(toEvent(card({ minAge: 21 })).minAge, 21);
+  assert.equal(toEvent(card({ minAge: null })).minAge, null);
+});
+
+test('a 21+ event is left out for someone signed in and under 21, to the day in India, and for nobody else', () => {
+  const list = [card({ id: 'all' }), card({ id: 'a18', minAge: 18 }), card({ id: 'a21', minAge: 21 })];
+  const now = Date.parse('2026-11-27T00:30:00+05:30');
+  const ids = (me: { dob: string | null } | undefined) => shownTo(list, me, now).map((c) => c.id);
+  assert.deepEqual(ids(undefined), ['all', 'a18', 'a21']); // signed out
+  assert.deepEqual(ids({ dob: '2005-11-28' }), ['all', 'a18']); // 21 tomorrow
+  assert.deepEqual(ids({ dob: '2005-11-27' }), ['all', 'a18', 'a21']); // 21 today
+  assert.deepEqual(ids({ dob: null }), ['all', 'a18']);
+  assert.deepEqual(shownTo(list.map((c) => toEvent(c)), { dob: '2010-01-01' }, now).map((e) => e.id), ['all', 'a18']); // events as well as cards
+});
+
+test('21+ is said where an event is listed or shared; 18+ only on its page', () => {
+  assert.deepEqual([21, 18, null, undefined].map((minAge) => ageTag({ minAge })), ['21+', undefined, undefined, undefined]);
+  assert.equal(shareLine(toEvent(card({ minAge: 21 }))), 'Open Mic · Fri 27 Nov · 8:00 PM · Jubilee Hills · ₹299 · 21+');
+  assert.equal(shareLine(toEvent(card({ minAge: 18 }))), 'Open Mic · Fri 27 Nov · 8:00 PM · Jubilee Hills · ₹299');
 });
 
 test('a place to play keeps its tile and area, and is near within 25 km only when the API measured it', async () => {

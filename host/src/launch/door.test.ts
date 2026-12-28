@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { admitBody, admitTotal, afterFail, bump, cardText, countLine, fresh, fromScan, inLine, left, noSignal, offlineAfter, refused, rowLine, scanFailed, stateLine, toneOf, tooLong } from './door.ts';
+import { admitBody, admitTotal, afterFail, bump, cardText, countLine, fresh, fromScan, idLine, inLine, left, noSignal, offlineAfter, refused, rowLine, scanFailed, stateLine, toneOf, tooLong, withLine } from './door.ts';
 
 const g = (quantity: number, admitted: number, name: string | null = 'Meera Pillai') => ({ id: 'b1', name, quantity, admitted, checkedInAt: admitted ? '2026-11-26T13:42:00Z' : null });
 
@@ -114,4 +114,25 @@ test('card words as the Scan board has them', () => {
   assert.equal(cardText({ kind: 'already', guest: g(4, 4), by: null }, () => '8:12 PM').line, 'Meera Pillai · all 4 in · first at 8:12 PM');
   assert.equal(rowLine(g(4, 2)), '4 tickets · 2 of 4 in');
   assert.equal(rowLine(g(1, 0)), '1 ticket · Not in yet');
+});
+
+test('an event with an age says to check ID where someone is let in, and nowhere else', () => {
+  const cards = [fromScan({ result: 'in', guest: g(1, 1) }), fresh(g(4, 0)), fresh(g(4, 4)), refused('early', 'x')];
+  assert.deepEqual(cards.map((s) => idLine(s, 21)), ['21+ · check ID', '21+ · check ID', undefined, undefined]);
+  assert.equal(idLine(cards[0]!, 18), '18+ · check ID');
+  for (const none of [null, undefined]) assert.equal(idLine(cards[0]!, none), undefined);
+});
+
+test('who a fest’s booker is bringing: on How many are here?, Already in and the Find row', () => {
+  const named = (admitted: number) => ({ ...g(3, admitted), names: ['Asha', 'Ravi'] });
+  assert.equal(withLine(fresh(named(0))), 'With Asha, Ravi');
+  assert.equal(withLine(fresh(named(3))), 'With Asha, Ravi');
+  assert.equal(withLine({ kind: 'in', guest: named(3), before: 0 }), undefined);
+  assert.equal(withLine(fresh(g(3, 0))), undefined);
+  assert.equal(rowLine(named(0)), '3 tickets · Not in yet · with Asha, Ravi');
+  assert.equal(rowLine({ ...g(1, 0), names: [] }), '1 ticket · Not in yet');
+});
+
+test('the counts keep the event’s age as people come in', () => {
+  assert.deepEqual(bump({ booked: 4, in: 0, minAge: 21 }, 0, 1), { booked: 4, in: 1, minAge: 21 });
 });

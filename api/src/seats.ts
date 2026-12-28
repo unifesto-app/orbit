@@ -1,5 +1,6 @@
-import { and, eq } from "drizzle-orm";
-import { bookings, events, ticketTypes } from "./db/schema.ts";
+import { and, eq, inArray, isNotNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
+import type { Db } from "./db/index.ts";
+import { bookings, events, payments, ticketTypes, users } from "./db/schema.ts";
 import type { Notify, Tx } from "./http.ts";
 
 // Seats friends claimed (claims.ts, APP16), for everything that ends a booking. A claimed seat is a booking of its own,
@@ -10,9 +11,10 @@ import type { Notify, Tx } from "./http.ts";
 type Row = typeof bookings.$inferSelect;
 
 /** How many more a booking's link can give away. The booker keeps one, and never gives a seat that's in. A ticket for one
- * is passed on whole: a free one nobody has used (Booking d10; a paid ticket moves only through the host). */
-export const claimable = (b: Pick<Row, "status" | "quantity" | "admitted">, pricePaise: number) =>
-  b.status !== "confirmed" ? 0 : b.quantity > 1 ? Math.min(b.quantity - 1, b.quantity - b.admitted) : pricePaise === 0 && b.admitted === 0 ? 1 : 0;
+ * is passed on whole: a free one nobody has used (Booking d10; a paid ticket moves only through the host). A fest booking
+ * that names everyone has no links (Booking: Fests in one click). */
+export const claimable = (b: Pick<Row, "status" | "quantity" | "admitted" | "names">, pricePaise: number) =>
+  b.status !== "confirmed" || b.names.length ? 0 : b.quantity > 1 ? Math.min(b.quantity - 1, b.quantity - b.admitted) : pricePaise === 0 && b.admitted === 0 ? 1 : 0;
 
 /** A booking and its event held, or null unless it's still confirmed: what a claimed seat goes back to. */
 export async function holdParent(tx: Tx, id: string): Promise<Row | null> {
@@ -55,3 +57,28 @@ export async function endClaims(tx: Tx, notify: Notify, bookingId: string, at: D
 
 export const priceOf = async (tx: Tx, ticketTypeId: string) =>
   (await tx.select({ n: ticketTypes.pricePaise }).from(ticketTypes).where(eq(ticketTypes.id, ticketTypeId)))[0]!.n;
+
+/** Whether a booking for several on this event names everyone (APP18; Booking d13, d14): a fest with one ticket type and
+ * no age limit, while FEST_NAMES is on (server.ts). */
+export const askNames = (on: boolean | undefined, e: { category: string | null; minAge?: number | null }, types: number) =>
+  !!on && e.category === "fests" && !e.minAge && types === 1;
+/** The names to keep off a booking's body: none where the event doesn't ask. */
+export async function namesFor(tx: Tx, on: boolean | undefined, e: { id: string; category: string | null; minAge: number | null }, names: string[] | undefined): Promise<string[]> {
+  if (!names?.length || !askNames(on, e, 1)) return [];
+  return (await tx.$count(ticketTypes, eq(ticketTypes.eventId, e.id))) === 1 ? names : [];
+}
+
+const DAY = 86_400_000;
+/** Hourly (server.ts), whether or not FEST_NAMES is on: names go 30 days after the event (Booking d18), and at once with a
+ * cancelled booking. An order's go once its money landed (they're on the booking then), with its buyer's account, or after
+ * two days, when only money that late (the webhook takes it at any age) books the seats without names. */
+export async function sweepNames(db: Db, now: number) {
+  const some = sql`<> '[]'::jsonb`;
+  const over = db.select({ id: events.id }).from(events).where(lt(events.endsAt, new Date(now - 30 * DAY)));
+  await db.update(bookings).set({ names: [] }).where(and(sql`${bookings.names} ${some}`, or(ne(bookings.status, "confirmed"), inArray(bookings.eventId, over))));
+  const gone = db.select({ id: users.id }).from(users).where(isNotNull(users.deletedAt)); // here, not in the deletion: settle holds a payment while it waits on its person
+  await db
+    .update(payments)
+    .set({ names: [] })
+    .where(and(sql`${payments.names} ${some}`, or(notInArray(payments.status, ["created", "failed", "expired"]), lt(payments.createdAt, new Date(now - 2 * DAY)), inArray(payments.userId, gone))));
+}
