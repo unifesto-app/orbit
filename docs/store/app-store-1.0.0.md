@@ -136,9 +136,16 @@ Sign-in: the demo account above is a review-only account. No email is sent to it
 
 On the sign-in sheet, type the demo email into "Phone number or email", tap "Send code by email", then enter the code.
 
-To try: browse Home and Search, open an event or a host, tap the star to save something, and open a turf, court or gaming café to see its open slots.
+Please sign in first. Orbit is launching now, so before sign-in there may be few or no public events. Once signed in, this account sees demo content in place of the public listings: eight made-up events, their hosts and a turf, each marked as a demo. Only this account sees it. The app is otherwise the same one everyone uses.
 
-Payments are live (Razorpay, UPI or card, India only). Please don't complete a paid booking.
+To try:
+- Home and Search: open an event or a host, tap the star to save it, follow a host.
+- Book "Open Mic Night" (free). Its ticket opens with a QR code.
+- Book "Build in a Day" (free) for a team of 2 to 4, with a team name.
+- In Search, open Demo Turf and book the Football turf (free).
+- Coffee Meetup (demo), on Home: open its room to see, report and block people.
+
+Payments are live (Razorpay, UPI or card, India only). "Saturday Stand-up" and the Badminton court are paid, so you can open the checkout. Please don't complete a payment; if you do, write to hello@heyorbit.in and we will refund it.
 
 Location is optional and only shows what's near you; you can pick a city instead.
 

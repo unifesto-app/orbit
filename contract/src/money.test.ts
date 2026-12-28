@@ -58,6 +58,7 @@ test("refundSays and refundWhy: one reason each, in the same words", () => {
     teamSize: "The team size changed while you were paying. We’ve refunded you in full.",
     runsIt: "You’re running this hackathon, so you can’t be on a team. We’ve refunded you in full.",
     onTeam: "You’re already on a team here. We’ve refunded you in full.",
+    demo: "This is a demo for app review. We’ve refunded you in full.",
     other: "We couldn’t give you this ticket, so we’ve refunded you in full.",
   };
   const why = {
@@ -71,6 +72,7 @@ test("refundSays and refundWhy: one reason each, in the same words", () => {
     teamSize: "The team size changed while you were paying.",
     runsIt: "You’re running this hackathon, so you can’t be on a team.",
     onTeam: "You’re already on a team here.",
+    demo: "This is a demo for app review.",
     other: "We couldn’t give you this ticket.",
   };
   for (const [reason, line] of Object.entries(says)) {

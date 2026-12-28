@@ -101,13 +101,12 @@ test("HQ's review account: its own phone and name, the terms, no host, and staff
 
 test("the demo host and venue are private: no public page, no public slots", async () => {
   const rows = await t.db.select().from(hosts);
-  assert.equal(rows.length, 3); // Event Partner's, Play Partner's and the demo room's (review-room.ts)
+  assert.equal(rows.length, 7); // Event Partner's, Play Partner's, the demo room's (review-room.ts) and the four of review-events.ts
   for (const h of rows) {
     assert.equal(h.visibility, "private");
     assert.equal((await t.call("GET", `/public/hosts/${h.slug}`)).status, 404);
   }
-  const venue = rows.find((h) => h.kind === "venue")!;
-  assert.equal((await t.call("GET", `/public/venues/${venue.id}/slots`)).status, 404);
+  for (const venue of rows.filter((h) => h.kind === "venue")) assert.equal((await t.call("GET", `/public/venues/${venue.id}/slots`)).status, 404);
 });
 
 test("a reviewer can't make a host public, and a host they start is private", async () => {
@@ -129,8 +128,8 @@ test("seeding again changes nothing", async () => {
   await seedReview(t.db, review, t.now());
   assert.equal((await t.db.select().from(users)).length, before.users);
   assert.equal((await t.db.select().from(hosts)).length, before.hosts);
-  assert.equal((await t.db.select().from(venues)).length, 1);
-  assert.equal((await t.db.select().from(stations)).length, 1);
+  assert.equal((await t.db.select().from(venues)).length, 2); // Play Partner's, and Demo Turf
+  assert.equal((await t.db.select().from(stations)).length, 3);
   assert.equal((await signIn(ORBIT)).me.email, ORBIT);
 });
 
@@ -304,7 +303,7 @@ test("seeds at once on an empty database make each account once", async () => {
   try {
     await Promise.all([1, 2, 3].map(() => seedReview(t2.db, review, t2.now())));
     assert.equal((await t2.db.select().from(users)).filter((u) => u.review).length, 9); // and the 5 demo guests
-    assert.equal((await t2.db.select().from(hosts)).length, 3);
+    assert.equal((await t2.db.select().from(hosts)).length, 7);
   } finally {
     await t2.close();
   }

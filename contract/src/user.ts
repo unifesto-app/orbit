@@ -151,6 +151,8 @@ export const Me = z
     // The version of Orbit's terms this account hasn't accepted yet; null once it has. The app asks before Home
     // (app/src/gates.tsx). Left out by an API from before 26 Dec 2026.
     termsDue: z.number().int().nullable().optional(),
+    // Orbit's App Review account only: its lists are made-up events, so the app reads them signed in. Absent for everyone.
+    demo: z.boolean().optional(),
   })
   .extend(Roles.shape);
 export type Me = z.infer<typeof Me>;

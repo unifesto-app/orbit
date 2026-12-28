@@ -7,7 +7,8 @@ import {
 import { NO_TICKET, ticketIn } from "../bookings.ts";
 import type { Db } from "../db/index.ts";
 import { events, hosts, slotAlerts, stationClaims, stations, teamRoles, users, venueAsks, venues } from "../db/schema.ts";
-import { fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Env } from "../http.ts";
+import { demoHost, seesDemo } from "../auth/review.ts";
+import { fail, invalid, isUuid, maybeSignedIn, type Notify, parse, signedIn, taken, type Env } from "../http.ts";
 import { changeable, teamOf } from "../roles/access.ts";
 import { type AlertResult, askAlert } from "./alerts.ts";
 import { addBlocks, askOut, fullOf, liftBlocks, takenLine, tellAdmins, unitsOn } from "./asks.ts";
@@ -927,14 +928,14 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
   // the one still open after midnight) and, per live station, how many are free at each step still ahead (publicStarts). Days as
   // hold() takes them: this opening and the next 13. With where the venue is and its week, never the desk's phone. No
   // names, no claims.
-  app.get("/public/venues/:hostId/slots", async (c) => {
+  app.get("/public/venues/:hostId/slots", maybeSignedIn(db, secret, now), async (c) => {
     const hostId = c.req.param("hostId");
     if (!isUuid(hostId)) return nothing(c);
     const [venue] = await db
       .select({ v: venues })
       .from(venues)
       .innerJoin(hosts, eq(hosts.id, venues.hostId))
-      .where(and(eq(venues.hostId, hostId), eq(hosts.kind, "venue"), eq(hosts.visibility, "public"), eq(hosts.status, "live")));
+      .where(and(eq(venues.hostId, hostId), eq(hosts.kind, "venue"), seesDemo(c.var.user) ? demoHost : and(eq(hosts.visibility, "public"), eq(hosts.status, "live"))));
     if (!venue) return nothing(c);
     const { address, area, lat, lng, week } = venue.v;
     const place = { address, area, lat, lng, week };
