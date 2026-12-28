@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import {
   Admit, type CounterStation, DeclineAsk, EditStation, FreeOne, type InTheWay, NewBlock, NewHold, NewSlotAlert, NewStation, type PublicSlots, type SlotAlert, type SlotClaim,
@@ -6,10 +6,12 @@ import {
 } from "@orbit/contract";
 import { NO_TICKET, ticketIn } from "../bookings.ts";
 import type { Db } from "../db/index.ts";
-import { events, hosts, slotAlerts, stationClaims, stations, teamRoles, users, venueAsks, venues } from "../db/schema.ts";
+import { events, hosts, payments, slotAlerts, stationClaims, stations, teamRoles, users, venueAsks, venues } from "../db/schema.ts";
 import { demoHost, seesDemo } from "../auth/review.ts";
 import { fail, invalid, isUuid, maybeSignedIn, type Notify, parse, signedIn, taken, type Env } from "../http.ts";
+import type { Razorpay } from "../payments/razorpay.ts";
 import { changeable, teamOf } from "../roles/access.ts";
+import type { Store } from "../auth/store.ts";
 import { type AlertResult, askAlert } from "./alerts.ts";
 import { addBlocks, askOut, fullOf, liftBlocks, takenLine, tellAdmins, unitsOn } from "./asks.ts";
 import { confirmHold, type Held, type HoldResult, hold, lockHold, SLOT_DAYS, toClaim } from "./hold.ts";
@@ -21,7 +23,7 @@ import { dayFrom, door, hours, HOUR, MIN, admitTo, mondayOf, openingOf, openOn, 
 // The capacity guarantee: a station type's row is locked for update by every write that adds a claim, then its live
 // claims are read and the pure rule (rules.ts) decides. Two writes on one station never run side by side.
 
-type Deps = { db: Db; notify: Notify; secret: string; now?: () => number };
+type Deps = { db: Db; store: Store; notify: Notify; secret: string; razorpay?: Razorpay; now?: () => number };
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Row = typeof stationClaims.$inferSelect;
 type Station = typeof stations.$inferSelect;
@@ -131,7 +133,7 @@ const walkInPrice = (s: Station, week: Week, t: number, hrs: number, cnt: number
   return pricePaise > 2_147_483_647 ? null : { ok: true as const, pricePaise, end: span.end };
 };
 
-export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
+export function slotsRoutes({ db, store, notify, secret, razorpay: rz, now = Date.now }: Deps) {
   const app = new Hono<Env>();
   const auth = signedIn(db, secret, now);
   const at = () => new Date(now());
@@ -689,12 +691,43 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
 
   // ---------- Players ----------
 
+  // Whether money may still land on a hold of theirs at this venue that isn't booked, live or run out (it books late if
+  // the slot is free): an attempt open at Razorpay (a UPI request unanswered), or taken and not settled yet. An order alone
+  // says nothing: checkout closed unpaid leaves one too, so Razorpay is asked. Orders over an hour old aren't: a hold
+  // takes them for 10 minutes, and Razorpay fails an abandoned attempt about 10 after that.
+  const payOpen = async (hostId: string, userId: string): Promise<"no" | "open" | "unknown" | "tooMany"> => {
+    if (!rz) return "no";
+    const orders = await db
+      .select({ id: payments.razorpayOrderId })
+      .from(payments)
+      .innerJoin(stationClaims, eq(stationClaims.id, payments.claimId))
+      .where(
+        and(
+          eq(payments.userId, userId), eq(payments.hostId, hostId), eq(stationClaims.status, "held"),
+          inArray(payments.status, ["created", "failed", "expired"]), gte(payments.createdAt, new Date(now() - HOUR)),
+        ),
+      );
+    if (!orders.length) return "no";
+    if ((await store.incr(`holdask:${userId}`, MIN)) > 10) return "tooMany";
+    // 5 seconds: the app gives up on a request at 15, and a hold made after that is one it never sees.
+    const tried = await Promise.all(orders.map((o) => rz.orderPayments(o.id, 5_000))).catch((e: Error) => (console.error("[slots] hold", e.message), null));
+    if (!tried) return "unknown";
+    return tried.flat().some((x) => x.status === "created" || x.status === "authorized" || x.status === "captured") ? "open" : "no";
+  };
+
   // POST /venues/:hostId/holds: any signed-in person holds a slot for 10 minutes while they pay (hold.ts). No seat needed.
+  // It ends their other hold here, so not while that one may still be paid: the money would come back, or book a second slot.
+  // ponytail: asked before hold()'s locks, so a payment started on another phone in that moment slips through (as before
+  // this check: refunded or booked); asking Razorpay under them would hold up the station.
   app.post("/venues/:hostId/holds", auth, async (c) => {
     const hostId = c.req.param("hostId");
     if (!isUuid(hostId)) return nothing(c);
     const b = await parse(c, NewHold);
     if (!b) return invalid(c);
+    const paying = await payOpen(hostId, c.var.user.id);
+    if (paying === "tooMany") return fail(c, 429, "tooMany", "Too many tries. Wait a minute.");
+    if (paying === "unknown") return fail(c, 502, "paymentsDown", "We couldn't check your last payment here. Try again in a minute.");
+    if (paying === "open") return fail(c, 409, "payOpen", "Your last payment here is still open. You can hold another time once it settles, usually within 10 minutes.");
     const r = await hold(db, { hostId, stationId: b.stationId, userId: c.var.user.id, start: Date.parse(b.start), hours: b.hours, count: b.count }, now());
     if (!r.ok) {
       const [status, message, error = r.error] = HOLD_NO[r.error];

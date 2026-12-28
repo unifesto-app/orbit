@@ -6,13 +6,10 @@
 // - Refunded claims are left out (they take nothing and Today never shows them); released ones keep their time.
 // - Archived stations are left out: nothing new lands on them.
 // - The API's `free` counts aren't read: Today works them out from the claims with taken(), the same rule.
-import type { VenueDay } from '@orbit/contract';
+import { plural, type VenueDay } from '@orbit/contract';
 import { role } from '@orbit/tokens';
 
 import { type Claim, HOUR, type StationType, type Venue } from './day.ts';
-
-/** "PC" to "PCs", "pitch" to "pitches", "box" to "boxes". */
-export const plural = (u: string) => (/(s|sh|ch|x|z)$/i.test(u) ? `${u}es` : `${u}s`);
 
 /** A venue with nothing in it yet, for the head while its day loads or can't. */
 export function blank(host: { hostId: string; name: string }): Venue {

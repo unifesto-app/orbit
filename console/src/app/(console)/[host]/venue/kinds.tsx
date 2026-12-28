@@ -1,9 +1,9 @@
 "use client";
 
-import type { StationRow, Week } from "@orbit/contract";
+import { opensWord, plural, type StationRow, type Week } from "@orbit/contract";
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { closesWord, kindBody, type KindDraft, kindDraft, kindLine, opensWord, plural, slotsLine } from "../../../../venue";
+import { closesWord, kindBody, type KindDraft, kindDraft, kindLine, slotsLine } from "../../../../venue";
 import { Choices } from "../counter";
 import { Figs } from "../figs";
 import home from "../home.module.css";

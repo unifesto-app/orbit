@@ -111,10 +111,13 @@ test("the cut-off in words: each choice, India time, minutes only when there are
   assert.equal(untilWords(new Date("2027-01-08T10:00:00+05:30")), "Fri 8 Jan, 10 AM");
 });
 
-test("refundLine: who decides until when, Orbit once the cut-off has passed, nothing once it has started", () => {
+test("refundLine: the host’s 3 days while they end before the cut-off, then until when, Orbit once the cut-off has passed, nothing once it has started", () => {
   const e = { startsAt: roast };
   const line = "Refunds: ask until it starts. Punchline decides until Fri 8 Jan, 9 PM, then Orbit does. The booking fee isn’t refunded.";
-  assert.equal(refundLine(e, "Punchline", at("2027-01-01T09:00:00+05:30")), line);
+  const early = "Refunds: ask until it starts. Punchline has 3 days to answer, until Fri 8 Jan, 9 PM at the latest, then Orbit decides. The booking fee isn’t refunded.";
+  assert.equal(refundLine(e, "Punchline", at("2027-01-01T09:00:00+05:30")), early);
+  assert.equal(refundLine(e, "Punchline", at("2027-01-05T21:00:00+05:30") - 1), early);
+  assert.equal(refundLine(e, "Punchline", at("2027-01-05T21:00:00+05:30")), line); // 3 days left: the cut-off comes first
   assert.equal(refundLine(e, "Punchline", at("2027-01-08T21:00:00+05:30") - 1), line);
   assert.equal(refundLine(e, "Punchline", at("2027-01-08T21:00:00+05:30")), "Refunds: ask until it starts. Orbit decides. The booking fee isn’t refunded.");
   assert.match(refundLine({ ...e, refundCutoffHours: 6 }, "Punchline", at("2027-01-08T21:00:00+05:30"))!, /until Sat 9 Jan, 3 PM, then Orbit does/);

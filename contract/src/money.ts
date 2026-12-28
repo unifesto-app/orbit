@@ -184,11 +184,16 @@ type Cut = { startsAt: string; refundCutoffHours?: RefundCutoff };
 export const cutoffAt = (e: Cut) => new Date(Date.parse(e.startsAt) - (e.refundCutoffHours ?? REFUND_CUTOFF_DEFAULT) * HOUR);
 /** "Fri 8 Jan, 9 PM", India time; minutes only when there are some. */
 export const untilWords = (at: Date) => indiaWhen(at.toISOString()).replace(" · ", ", ").replace(":00", "");
-/** What a buyer reads before paying, on a priced event; null once it has started, as nobody can ask then. */
-export const refundLine = (e: Cut, host: string, now: number) =>
-  Date.parse(e.startsAt) <= now
-    ? null
-    : `Refunds: ask until it starts. ${cutoffAt(e).getTime() > now ? `${host} decides until ${untilWords(cutoffAt(e))}, then Orbit does.` : "Orbit decides."} The booking fee isn’t refunded.`;
+/** What a buyer reads before paying, on a priced event; null once it has started, as nobody can ask then. More than
+ * HOST_FOR before the cut-off, an ask made now goes to Orbit sooner if the host doesn't answer, so the line says so. */
+export const refundLine = (e: Cut, host: string, now: number) => {
+  if (Date.parse(e.startsAt) <= now) return null;
+  const left = cutoffAt(e).getTime() - now;
+  const until = untilWords(cutoffAt(e));
+  const who =
+    left > HOST_FOR ? `${host} has 3 days to answer, until ${until} at the latest, then Orbit decides.` : left > 0 ? `${host} decides until ${until}, then Orbit does.` : "Orbit decides.";
+  return `Refunds: ask until it starts. ${who} The booking fee isn’t refunded.`;
+};
 
 // POST /me/tickets/:id/refund-request: the buyer's words, which the host and Orbit read.
 export const AskRefund = z.object({ reason: z.string().trim().min(3).max(500) });

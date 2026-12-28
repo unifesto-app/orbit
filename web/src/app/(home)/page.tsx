@@ -6,6 +6,7 @@ import { homeData } from "./data";
 import { Blank, Hero } from "./hero";
 import { Hosting } from "./hosting";
 import { Kinds } from "./kinds";
+import s from "./light.module.css";
 import { Loved } from "./loved";
 import { Play } from "./play";
 import { Ticket, Words } from "./ticket";
@@ -35,21 +36,25 @@ export default async function Home() {
         <Words />
       </Blank>
 
-      <Week />
+      <div className={s.lit}>
+        <div aria-hidden="true" className={s.light} />
 
-      <Big />
+        <Week />
 
-      <Kinds page={any} />
+        <Big />
 
-      <Loved />
+        <Kinds page={any} />
 
-      <Play />
+        <Loved />
 
-      <Ticket moved />
+        <Play />
 
-      <Hosting />
+        <Ticket moved />
 
-      <Floor />
+        <Hosting />
+
+        <Floor />
+      </div>
     </>
   );
 }

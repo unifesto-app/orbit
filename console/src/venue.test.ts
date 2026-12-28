@@ -2,8 +2,8 @@ import type { CounterStation, SlotClaim, StationRow, VenueDay, VenueEventAsk, Ve
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  askLine, bars, booked, closeHours, closesWord, cutoffOptions, editOf, find, freeNow, hoursLine, kindBody, kindDraft, kindLine, nextUp, noShow, nudge, openLine, putBody, spanWords, stateOf,
-  tillClosing, weekBody, weekDraft, what,
+  askLine, bars, booked, closeHours, closesWord, cutoffOptions, editOf, find, freeNow, kindBody, kindDraft, kindLine, nextUp, noShow, nudge, openLine, putBody,
+  tillClosing, weekBody, weekDraft,
 } from "./venue.ts";
 
 const MIN = 60_000;
@@ -85,24 +85,6 @@ test("freeNow: free of how many, one of a kind, shut", () => {
   assert.equal(freeNow(station({}), null), "2 pitches");
 });
 
-test("stateOf: from check-in opening to released", () => {
-  const c = claim({ start: iso("2026-12-11T19:00"), end: iso("2026-12-11T20:00") });
-  assert.deepEqual(stateOf(c, ist("2026-12-11T18:20")), { word: "Check-in opens 6:45 PM", dot: "soon", check: false, release: false });
-  assert.deepEqual(stateOf(c, ist("2026-12-11T18:45")), { word: "Check-in open", dot: "soon", check: true, release: false });
-  assert.deepEqual(stateOf(c, ist("2026-12-11T19:10")), { word: "Late, 10 minutes", dot: "late", check: true, release: false });
-  assert.deepEqual(stateOf(c, ist("2026-12-11T19:15")), { word: "Late, 15 minutes", dot: "late", check: true, release: true });
-  const inAt = claim({ status: "checked_in", admitted: 1, checkedInAt: iso("2026-12-11T17:55") });
-  assert.equal(stateOf(inAt, NOW)!.word, "Checked in 5:55 PM");
-  assert.equal(stateOf(inAt, NOW)!.check, false);
-  const part = claim({ status: "checked_in", count: 4, admitted: 2, checkedInAt: iso("2026-12-11T17:55") });
-  assert.deepEqual(stateOf(part, NOW), { word: "2 of 4 in", dot: "in", check: true, release: false });
-  assert.deepEqual(stateOf(claim({ status: "released" }), NOW), { word: "Released", dot: "gone", check: false, release: false });
-  const hold = claim({ status: "held", holdEndsAt: new Date(NOW + 7 * MIN).toISOString() });
-  assert.equal(stateOf(hold, NOW)!.word, "Paying, 7 min left");
-  assert.equal(stateOf(hold, NOW, false)!.word, "Holding, 7 min left");
-  assert.equal(stateOf(claim({ status: "held", holdEndsAt: new Date(NOW - MIN).toISOString() }), NOW), null);
-});
-
 test("nextUp: two hours ahead, ended ones out, checked-in and released in, live holds in; find by part of a name", () => {
   const claims = [
     claim({ id: "a", start: iso("2026-12-11T17:00"), end: iso("2026-12-11T18:00") }), // ended
@@ -119,9 +101,7 @@ test("nextUp: two hours ahead, ended ones out, checked-in and released in, live 
   assert.deepEqual(find(claims, " ", NOW), []);
 });
 
-test("another day: its hours, all its bookings, and which day is today", () => {
-  assert.equal(hoursLine(opening()), "Open 6 AM to midnight");
-  assert.equal(hoursLine(opening("2026-12-11T00:00", "2026-12-11T00:00")), "Closed");
+test("another day: all its bookings, and which day is today", () => {
   const all = [claim({ id: "b", start: iso("2026-12-11T20:00") }), claim({ id: "a" }), claim({ id: "r", status: "refunded" }), claim({ id: "w", kind: "walkin" }), claim({ id: "h", status: "held" })];
   assert.deepEqual(booked(all, NOW).map((c) => c.id), ["a", "b"]);
 });
@@ -136,8 +116,6 @@ test("noShow and its words", () => {
     title: "Rahul hasn't come",
     line: "Rahul Verma booked a pitch from 6 PM, 15 minutes ago. Release it and it's free again; Rahul is told, with no refund.",
   });
-  assert.equal(what(station({}), 1), "5-a-side football");
-  assert.equal(what(station({ unit: "PC", whole: false }), 2), "2 PCs");
 });
 
 test("openLine: open, before, after, closed, a close past midnight", () => {
@@ -146,9 +124,6 @@ test("openLine: open, before, after, closed, a close past midnight", () => {
   assert.equal(openLine(opening("2026-12-11T06:00", "2026-12-11T22:00"), ist("2026-12-11T23:00")), "Fri 11 Dec · closed at 10 PM");
   assert.equal(openLine(opening("2026-12-11T00:00", "2026-12-11T00:00"), NOW), "Fri 11 Dec · Closed today");
   assert.equal(openLine(opening("2026-12-11T18:00", "2026-12-12T02:00"), NOW), "Fri 11 Dec · open 6 PM to 2 AM");
-  assert.equal(spanWords(iso("2026-12-11T18:00"), iso("2026-12-11T20:00")), "6 to 8 PM");
-  assert.equal(spanWords(iso("2026-12-11T11:00"), iso("2026-12-11T13:30")), "11 AM to 1:30 PM");
-  assert.equal(spanWords(iso("2026-12-11T22:00"), iso("2026-12-12T00:00")), "10 PM to midnight");
   assert.equal(tillClosing(60, iso("2026-12-12T00:00"), NOW), 6);
   assert.equal(tillClosing(60, iso("2026-12-12T00:00"), ist("2026-12-11T06:10")), null);
 });

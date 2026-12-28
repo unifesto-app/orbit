@@ -64,6 +64,8 @@ export default function Layout() {
           <Stack.Screen name="you" options={SHEET} />
           {/* Today's Scan, full screen, for an Admin or Desk (PLAY14). */}
           <Stack.Screen name="checkin" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
+          {/* Today's Week, full screen, for an Admin or Desk (PLAY15). */}
+          <Stack.Screen name="week" options={{ presentation: 'fullScreenModal' }} />
           {/* Venue's edits, Admins only (take 4). */}
           <Stack.Screen name="setup" options={SHEET} />
         </Stack.Protected>
