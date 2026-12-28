@@ -74,7 +74,7 @@ test('the details editor saves as Galaxy: lists from lines, numbers, the age, in
     details: { teamMin: 2, tracks: [{ name: 'AI', brief: 'models | agents' }], criteria: [{ name: 'Idea', weight: 40 }, { name: 'Build', weight: 60 }] },
     minAge: 18,
   });
-  assert.deepEqual(detailsWrite(ID, 'meetups', { boxes: {}, minAge: '', inRoom: true }).body, { details: {}, minAge: null, inRoom: true });
+  assert.deepEqual(detailsWrite(ID, 'meetups', { boxes: {}, minAge: '', languages: [], inRoom: true }).body, { details: {}, minAge: null, inRoom: true });
   // Each list's note in its own words; highlights have none.
   assert.deepEqual(
     detailFields('hackathons').flatMap((f) => (f.kind === 'box' ? [boxNote(f.hint)] : [])),
@@ -88,8 +88,19 @@ test('the details editor saves as Galaxy: lists from lines, numbers, the age, in
   assert.deepEqual(detailFields('hackathons')[2], { key: 'tracks', kind: 'box', heading: 'Tracks', hint: 'name | brief' });
 });
 
+test('languages go only when they changed; an older API sends none', () => {
+  const d = detailsDraft(event());
+  assert.deepEqual(d.languages, []);
+  const sent = (languages: typeof d.languages, was?: typeof d.languages) => detailsWrite(ID, 'jams', { ...d, languages }, was).body.languages;
+  assert.equal(sent([]), undefined);
+  assert.equal(sent(['telugu', 'english'], ['telugu', 'english']), undefined);
+  assert.deepEqual(sent(['telugu', 'english']), ['telugu', 'english']);
+  assert.deepEqual(sent(['none'], ['telugu']), ['none']);
+  assert.deepEqual(sent([], ['telugu']), []);
+});
+
 test('what was typed is kept: a later read never replaces a draft', () => {
-  const typed = { boxes: { tracks: 'Typed | still here' }, minAge: '', inRoom: false };
+  const typed = { boxes: { tracks: 'Typed | still here' }, minAge: '', languages: [], inRoom: false };
   const read = detailsDraft(event());
   assert.equal(keepDraft(null, read), read); // the first read seeds it
   assert.equal(keepDraft(typed, read), typed); // after a failed save, a refusal or an unlock, the typing stays

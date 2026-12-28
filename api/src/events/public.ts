@@ -1,7 +1,7 @@
 import { type AnyColumn, and, asc, count, desc, eq, gt, gte, inArray, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { type BigEvent, categoriesFor, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, type EventFees, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type KindCounts, type PersonCard, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, SEARCH_PEOPLE, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
+import { type BigEvent, categoriesFor, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, type EventFees, Language, languagesLine, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type KindCounts, type PersonCard, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, SEARCH_PEOPLE, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSeries, eventSlugs, hosts, hostSlugs, persons, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
@@ -50,7 +50,7 @@ export const listed = (now: Date, w?: { from: Date; to: Date; starts?: boolean }
   );
 
 // An account that counts: not deleted, not suspended right now (a suspension with an end lapses by itself). `stamp`: ISO now.
-const counts = (stamp: string) => sql`(${users.deletedAt} is null and not (${users.suspendedAt} is not null and (${users.suspendedUntil} is null or ${users.suspendedUntil} > ${stamp}::timestamptz)))`;
+export const counts = (stamp: string) => sql`(${users.deletedAt} is null and not (${users.suspendedAt} is not null and (${users.suspendedUntil} is null or ${users.suspendedUntil} > ${stamp}::timestamptz)))`;
 
 // The loves that count, a row each (user_id, event_id, host_id): on a published public event of a visible host that's over,
 // by an account that counts (not a review one) and still has a confirmed admitted booking, and not on that host's team.
@@ -81,12 +81,12 @@ const base = {
   id: events.id, slug: events.slug, title: events.title, category: events.category, startsAt: events.startsAt, endsAt: events.endsAt, timezone: events.timezone,
   publishedAt: events.publishedAt, status: events.status, visibility: events.visibility, venue: events.venue, address: events.address, area: events.area,
   city: events.city, lat: events.lat, lng: events.lng, online: events.online, poster: events.poster, wide: events.wide, wideEdge: events.wideEdge,
-  posterTone: events.posterTone, wideTone: events.wideTone, inRoom: events.inRoom, minAge: events.minAge,
+  posterTone: events.posterTone, wideTone: events.wideTone, inRoom: events.inRoom, minAge: events.minAge, languages: events.languages,
 };
 const long = { about: events.about, agenda: events.agenda, faq: events.faq, terms: events.terms, vibes: events.vibes, details: events.details };
 
 // Kilometres from the point to the event (or a venue), by the haversine formula (no PostGIS); null where it has no coordinates.
-const distance = (p: Point, lat: AnyColumn = events.lat, lng: AnyColumn = events.lng) =>
+export const distance = (p: { lat: number | SQL; lng: number | SQL } | null, lat: AnyColumn = events.lat, lng: AnyColumn = events.lng) =>
   p
     ? sql<number | null>`case when ${lat} is null then null else 2 * 6371 * asin(least(1, sqrt(power(sin(radians(${lat} - ${p.lat}::float8) / 2), 2) + cos(radians(${p.lat}::float8)) * cos(radians(${lat})) * power(sin(radians(${lng} - ${p.lng}::float8) / 2), 2)))) end`
     : sql<null>`null`;
@@ -112,6 +112,8 @@ export async function cards(db: Db | Tx, q: { where: SQL | undefined; order: SQL
       .filter((t) => t.eventId === r.id)
       // Seats left: the quantity less confirmed bookings (P10.1); null with no limit.
       .map((t) => ({ id: t.id, name: t.name, pricePaise: t.pricePaise, quantity: t.quantity, left: t.quantity === null ? null : t.quantity - (sold.get(t.id) ?? 0), salesStartAt: t.salesStartAt?.toISOString() ?? null, salesEndAt: t.salesEndAt?.toISOString() ?? null, note: t.note, perPersonLimit: r.minAge ? 1 : t.perPersonLimit })); // 18+ and 21+ are one each, so an older app's stepper stops there too
+    // Apps from before `languages` read a comedy event's from here; newer ones only where `languages` is empty.
+    const language = q.full && r.category === "comedy" ? languagesLine(r.languages) || r.details?.language : undefined;
     const host: HostCard = { id: r.hid, slug: r.hslug, name: r.hname, kind: r.hkind, city: r.hcity, verified: !!r.hverified, logo: r.hlogo };
     return {
       id: r.id, slug: r.slug, title: r.title, category: r.category, startsAt: iso(r.startsAt), endsAt: iso(r.endsAt), timezone: r.timezone,
@@ -121,10 +123,10 @@ export async function cards(db: Db | Tx, q: { where: SQL | undefined; order: SQL
       pricePaise: mine.length ? Math.min(...mine.map((t) => t.pricePaise)) : null, tiers: mine, host,
       distanceKm: km(r.dist), inRoom: r.category === "meetups" && r.inRoom, // a stored switch shows on meetups only
       series: r.every ? { every: r.every } : null,
-      minAge: r.minAge,
+      minAge: r.minAge, languages: r.languages,
       ...(q.now !== undefined && r.status === "published" && r.startsAt && r.startsAt.getTime() > q.now && salesNow(mine, q.now) === "full" && { waitlist: true }),
       ...(q.full
-        ? { about: r.about ?? null, agenda: r.agenda ?? [], faq: r.faq ?? [], terms: r.terms ?? [], vibes: r.vibes ?? [], details: detailsFor(r.category, r.details ?? {}) }
+        ? { about: r.about ?? null, agenda: r.agenda ?? [], faq: r.faq ?? [], terms: r.terms ?? [], vibes: r.vibes ?? [], details: { ...detailsFor(r.category, r.details ?? {}), ...(language && { language }) } }
         : {}),
     };
   });
@@ -140,12 +142,13 @@ const Where = z
 // `in`: a city to keep the list to (the web's city picker). Not `city`, which the released app already sends to
 // /public/search as a location hint; filtering on it would change the app's results.
 const In = z.object({ in: z.string().trim().min(1).max(80).refine(noNul).optional() });
-const sameCity = (col: AnyColumn, city: string) => sql`lower(${col}) = ${city.toLowerCase()}`;
+export const sameCity = (col: AnyColumn, city: string) => sql`lower(${col}) = ${city.toLowerCase()}`;
 const Search = z.object({
   q: z.string().max(MAX_QUERY).refine(noNul).optional(),
   when: z.enum(WHEN.map((w) => w.id) as [string, ...string[]]).optional(),
   free: z.enum(["1", "true", "0", "false"]).optional(),
   category: EventCategory.optional(),
+  language: Language.optional(),
 }).and(Where).and(In);
 
 // Near (Discover D6): within 25 km of the point, plus events with no coordinates in the city, plus online-only events
@@ -242,7 +245,7 @@ export function publicEventsRoutes({ db, now = Date.now, festNames }: Deps) {
     return c.json(body);
   });
 
-  // GET /public/search?q&when&free&category&lat&lng&city&in: events soonest first, hosts and people, by the app's word rule
+  // GET /public/search?q&when&free&category&language&lat&lng&city&in: events soonest first, hosts and people, by the app's word rule
   // (app/src/search.ts): every word somewhere in title, host name, area, or category label or search words (Discover D7, D8; F37).
   // With `in`, events in that city plus online-only ones (as /public/discover treats a city), and hosts in it.
   // People (APP14) by name and headline, only those on an event anyone can see, coming up or past (in that city or online,
@@ -250,7 +253,7 @@ export function publicEventsRoutes({ db, now = Date.now, festNames }: Deps) {
   app.get("/public/search", async (c) => {
     const r = Search.safeParse(c.req.query());
     if (!r.success) return invalid(c);
-    const { q = "", when, free, category, in: city } = r.data;
+    const { q = "", when, free, category, language, in: city } = r.data;
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const needs = words.map((w) => {
       const labelled = categoriesFor(w);
@@ -266,6 +269,7 @@ export function publicEventsRoutes({ db, now = Date.now, festNames }: Deps) {
         ? and(sql`exists (select 1 from ${t} where ${t.eventId} = ${events.id})`, sql`not exists (select 1 from ${t} where ${t.eventId} = ${events.id} and ${t.pricePaise} > 0)`)
         : undefined,
       category ? eq(events.category, category) : undefined,
+      language ? sql`${language} = any(${events.languages})` : undefined,
       inCity,
     );
     const found = await cards(db, { where, order: [asc(events.startsAt), asc(events.id)], limit: SEARCH_EVENTS, at: pointOf(r.data), now: now() });

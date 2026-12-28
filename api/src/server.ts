@@ -18,6 +18,9 @@ import { defaultWays, ways, type WaysConfig } from "./auth/ways.ts";
 import { connect, migrateDb } from "./db/index.ts";
 import { checkProviders, createNotifier, pruneNotifications, runDeliveries, runNoticeJobs } from "./notifications.ts";
 import { sendReminders } from "./announcements.ts";
+import { sendNearYou, sendSavedOpens } from "./event-pushes.ts";
+import { istDay } from "./activity.ts";
+import { pgCode } from "./http.ts";
 import { runBroadcasts } from "./broadcasts.ts";
 import { apnsSender, fcmSender, type Push } from "./push.ts";
 import { type Media, memoryFiles, s3Files } from "./media.ts";
@@ -253,6 +256,16 @@ setInterval(() => {
     .finally(() => (reminding = false));
 }, 60_000).unref();
 
+// "Booking is open" on a saved event (event-pushes.ts), every minute, never two at once here; keyed, as the reminders are.
+let opening = false;
+setInterval(() => {
+  if (opening) return;
+  opening = true;
+  sendSavedOpens({ db, notify, now: Date.now })
+    .catch((e) => console.error(`[saved] not sent (${pgCode(e) ?? "error"})`))
+    .finally(() => (opening = false));
+}, 60_000).unref();
+
 // Broadcasts (broadcasts.ts): the one-holder wait, due scheduled ones, and batches of the sending ones, every minute,
 // never two at once here.
 let broadcasting = false;
@@ -347,6 +360,19 @@ const count = () => {
 if (picks) {
   count();
   setInterval(count, 24 * 60 * 60 * 1000).unref();
+  // The near-you push (event-pushes.ts): every minute, for its one run between 18:00 and 19:00 India time, never two at
+  // once here. A run that throws goes again the next minute; one after a restart, or on another box, tells nobody twice.
+  let near = false;
+  let nearDay = "";
+  setInterval(() => {
+    const day = istDay(Date.now());
+    if (near || nearDay === day) return;
+    near = true;
+    sendNearYou({ db, notify, now: Date.now, picks })
+      .then((ran) => void (ran && (nearDay = day)))
+      .catch((e) => console.error(`[near] not run (${pgCode(e) ?? "error"})`))
+      .finally(() => (near = false));
+  }, 60_000).unref();
 }
 
 // Ask Orbit (ask.ts): the model key ANTHROPIC_API_KEY. Unset, POST /ask answers 503 askOff. Never logged.

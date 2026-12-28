@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Art } from "../../../cards";
-import { dateParts, day, directions, festDays, oneDay, runtime, timeUp, when } from "../../../format";
+import { dateParts, day, directions, festDays, inLanguage, languageOf, oneDay, runtime, timeUp, when } from "../../../format";
 import { Icon, Verified } from "../../../icons";
 import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import { eventShare, priceWords } from "../../../share/rules";
@@ -233,6 +233,7 @@ function Body({ e, status, over }: { e: PublicEvent; status: Status; over: boole
   const open = bookAction(status, false).can; // seats left say something only while you can book
   const about = e.about?.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean) ?? [];
   const age = e.minAge === 18 && e.category !== "comedy" ? `${e.minAge}+` : null;
+  const language = e.category !== "comedy" && languageOf(e); // comedy's card has its own, as its age
   const kind = categories.find((c) => c.slug === e.category)?.label;
   return (
     <div className={s.body}>
@@ -304,9 +305,10 @@ function Body({ e, status, over }: { e: PublicEvent; status: Status; over: boole
           </ul>
         </Part>
       )}
-      {!over && (e.faq.length > 0 || age) && (
+      {!over && (e.faq.length > 0 || age || language) && (
         <Part title="Good to know">
           <div className={s.know}>
+            {language && <Fact value={language} label="Language" />}
             {age && <Fact value={<Figures text={`${age} only`} />} label="Bring a photo ID" />}
             {e.faq.map((f, i) => (
               <div key={i}>
@@ -354,13 +356,14 @@ function Body({ e, status, over }: { e: PublicEvent; status: Status; over: boole
 function Kind({ e, ended }: { e: PublicEvent; ended: boolean }) {
   const d = e.details;
   const runs = runtime(e.startsAt, e.endsAt);
+  const language = languageOf(e);
   switch (e.category) {
     case "comedy":
       return (
         <Part title="The show">
           <Facts>
             <Fact value={<span className="num">{runs}</span>} label="Runtime" />
-            {d.language && <Fact value={d.language} label="Language" />}
+            {language && <Fact value={language} label="Language" />}
             {e.minAge === 18 && <Fact value={<span className="num">18+</span>} label="Age" />}
             {d.seating && <Fact value={d.seating} label="Seating" />}
           </Facts>
@@ -530,6 +533,7 @@ function JsonLd({ e, open }: { e: PublicEvent; open: boolean }) {
     organizer: { "@type": "Organization", name: e.host.name, url: `${SITE}/h/${e.host.slug}`, ...(e.host.logo && { logo: e.host.logo }) },
     ...(performer.length && { performer }),
     ...(e.tiers.length && e.tiers.every((t) => t.pricePaise === 0) && { isAccessibleForFree: true }),
+    inLanguage: inLanguage(e.languages),
     ...(e.minAge && { typicalAgeRange: `${e.minAge}-` }),
     offers: e.tiers.map((t) => ({
       "@type": "Offer",

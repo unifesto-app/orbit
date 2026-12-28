@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dateParts, festDays, initials, priceRange, runtime, timeUp, when } from "./app/format.ts";
+import { dateParts, festDays, initials, inLanguage, languageOf, priceRange, runtime, timeUp, when } from "./app/format.ts";
 
 test("dates, times and runtimes in India time, as the redesign writes them", () => {
   assert.equal(when("2026-12-13T13:30:00Z"), "Sun 13 Dec, 7 pm");
@@ -14,6 +14,14 @@ test("dates, times and runtimes in India time, as the redesign writes them", () 
   assert.equal(runtime(at, plus(60)), "1 hour");
   assert.equal(festDays("2026-12-12T04:30:00Z", "2026-12-12T17:30:00Z"), "One day, 10 am to 11 pm");
   assert.equal(festDays("2026-12-11T12:30:00Z", "2026-12-13T17:30:00Z"), "3 days, Fri 11 to Sun 13 Dec");
+});
+
+test("an event's language line and its codes for search", () => {
+  assert.equal(languageOf({ languages: ["telugu", "english"], details: { language: "Hindi" } }), "Telugu and English");
+  assert.equal(languageOf({ languages: ["none"], details: {} }), "No words");
+  assert.equal(languageOf({ languages: [], details: { language: "Tamil" } }), "Tamil");
+  assert.equal(languageOf({ details: {} }), "");
+  assert.deepEqual([inLanguage(["telugu", "hindi", "english", "urdu"]), inLanguage(["none"]), inLanguage(undefined)], [["te", "hi", "en", "ur"], undefined, undefined]);
 });
 
 test("prices and initials", () => {

@@ -3,7 +3,7 @@
 // Event Partner (host/src/launch/editor.ts, acts.ts, cancel.ts): the Console can't import the app. Ticket types use
 // event.ts's ticketBody (WEB17), never a second copy. Times are India time; money is paise.
 import {
-  categories, datesOf, DETAIL_KEYS, EditEvent, EventDetails, type EventRow, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard,
+  categories, datesOf, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type EventRow, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard,
   indiaDay, parseLines, type PlaceCard, type PublicSlots, type PublishMissing, Repeat, type RestPreview, type Series, SERIES_AHEAD, type SetEventActs,
   type TeamAct, type TeamEvent, type TicketType, toBox, venueUnits,
 } from "@orbit/contract";
@@ -27,7 +27,6 @@ export type Form = {
   city: string;
   about: string;
   // Details, as typed: every stored key, so switching category shows what's kept for that one. Lists are "A | B" lines.
-  language: string;
   seating: string;
   style: string;
   bring: string;
@@ -42,6 +41,7 @@ export type Form = {
   highlights: string; // one per line
   inRoom: boolean;
   minAge: 18 | 21 | null;
+  languages: EventLanguage[];
   geo: Geo | null; // the stored place's coordinates and placeId, carried while its venue and address stay
 };
 type Geo = { lat: number | null; lng: number | null; placeId: string | null };
@@ -64,7 +64,6 @@ export const formOf = (e: TeamEvent): Form => {
     area: e.place?.area ?? "",
     city: e.place?.city ?? "",
     about: e.about ?? "",
-    language: d.language ?? "",
     seating: d.seating ?? "",
     style: d.style ?? "",
     bring: d.bring ?? "",
@@ -79,6 +78,7 @@ export const formOf = (e: TeamEvent): Form => {
     highlights: (d.highlights ?? []).join("\n"),
     inRoom: !!e.inRoom,
     minAge: e.minAge ?? null,
+    languages: e.languages ?? [], // an older API doesn't send it
     geo: e.place ? { lat: e.place.lat, lng: e.place.lng, placeId: e.place.placeId } : null,
   };
 };
@@ -95,9 +95,8 @@ export const startsOf = (f: Pick<Form, "day" | "time">) => {
 export const LAST_DAY = "2100-12-31";
 
 // Details, by category: Event Partner's labels and samples (host/src/app/edit.tsx TEXT).
-export type DetailField = { key: Exclude<keyof Form, "festType" | "inRoom" | "minAge" | "category" | "minutes" | "geo">; label: string; placeholder: string; max: number; lines?: boolean; number?: boolean };
+export type DetailField = { key: Exclude<keyof Form, "festType" | "inRoom" | "minAge" | "languages" | "category" | "minutes" | "geo">; label: string; placeholder: string; max: number; lines?: boolean; number?: boolean };
 const F: Record<string, DetailField> = {
-  language: { key: "language", label: "Language", placeholder: "Hindi and English", max: 60 },
   seating: { key: "seating", label: "Seating", placeholder: "Floor cushions up front, chairs behind", max: 120 },
   style: { key: "style", label: "Playing", placeholder: "Acoustic, Bollywood and indie", max: 120 },
   bring: { key: "bring", label: "Bring", placeholder: "Your own instrument", max: 120 },
@@ -124,7 +123,6 @@ export function detailsOf(f: Form): Record<string, unknown> {
   };
   const highlights = f.highlights.split("\n").map((l) => l.trim()).filter(Boolean);
   const all: Record<string, unknown> = {
-    language: f.language.trim() || undefined,
     seating: f.seating.trim() || undefined,
     style: f.style.trim() || undefined,
     bring: f.bring.trim() || undefined,
@@ -143,7 +141,7 @@ export function detailsOf(f: Form): Record<string, unknown> {
 }
 
 const NAMES: Record<string, string> = {
-  language: "the language", seating: "the seating", style: "what’s played", bring: "what to bring", onSite: "what’s there already",
+  seating: "the seating", style: "what’s played", bring: "what to bring", onSite: "what’s there already",
   teamMin: "the smallest team (1 to 10)", teamMax: "the biggest team (1 to 10)", tracks: "the tracks (8 at most, each “Name | brief”)",
   prizes: "the prizes (10 at most, each “Place | prize”)", rounds: "the rounds (3 at most, each “Name | when”)",
   criteria: "Judged on (8 at most, each “Name | weight”)", festType: "the kind of fest", highlights: "What’s on (6 at most)",
@@ -187,6 +185,7 @@ export function bodyOf(f: Form, was: Form) {
   if (JSON.stringify(details) !== JSON.stringify(detailsOf({ ...was, category: f.category }))) b.details = details;
   if (f.inRoom !== was.inRoom && f.category === "meetups") b.inRoom = f.inRoom;
   if (f.minAge !== was.minAge) b.minAge = f.minAge;
+  if (f.languages.join() !== was.languages.join()) b.languages = f.languages;
   return b;
 }
 
@@ -208,7 +207,7 @@ export function saveProblem(f: Form, was: Form): string | null {
 }
 
 /** Of a changes object from the browser, only the keys this page edits; then EditEvent checks it. */
-const EDIT_KEYS = ["title", "category", "startsAt", "endsAt", "place", "about", "details", "inRoom", "minAge"] as const;
+const EDIT_KEYS = ["title", "category", "startsAt", "endsAt", "place", "about", "details", "inRoom", "minAge", "languages"] as const;
 export function editKeys(changes: unknown): Record<string, unknown> | null {
   if (!changes || typeof changes !== "object" || Array.isArray(changes)) return null;
   const c = changes as Record<string, unknown>;

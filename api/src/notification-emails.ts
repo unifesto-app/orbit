@@ -34,6 +34,10 @@ const time = (v: unknown) => {
   const d = new Date(str(v));
   return isNaN(d.getTime()) ? "" : d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 };
+const dayOf = (v: unknown) => {
+  const d = new Date(str(v));
+  return isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+};
 const METHOD: Record<string, string> = { email: "email", phone: "phone number", passkey: "passkey", google: "Google", apple: "Apple" };
 const THE_METHOD: Record<string, string> = { email: "your email", phone: "your phone number", passkey: "a passkey", google: "Google", apple: "Apple" };
 const AUDIT = "See the audit log in Orbit HQ.";
@@ -205,6 +209,9 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     line: `“${str(d.title)}” to ${str(d.audienceCount)} people. Confirm or cancel it in HQ, Notifications, Broadcasts.`,
   }),
   followedHostEvent: (d) => ({ subject: `${str(d.hostName) || "A host you follow"} has a new event`, line: str(d.title) }),
+  // event-pushes.ts. Near you says what, where and when only: never why, on a lock screen.
+  savedEventOpens: (d) => ({ subject: `Booking is open for ${str(d.title)}`, line: `You saved ${str(d.title)}. Booking is open now.` }),
+  nearYou: (d) => ({ subject: [str(d.title), str(d.area), dayOf(d.startsAt)].filter(Boolean).join(", ") }),
   // ponytail: `?? d.features` / `?? d.feature` read notices queued before grants moved to roles; drop them a week after
   // that deploy, once none can still be waiting to send.
   staffGrantAdded: (d) => ({
@@ -305,6 +312,8 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   inRoomCardRemoved: { ...T, ...R },
   inRoomBarred: R,
   followedHostEvent: { ...H, ...T },
+  savedEventOpens: { ...H, ...T },
+  nearYou: { ...T, area: ["Jubilee Hills"], startsAt: [SOON, dayOf] },
   staffGrantAdded: { roles: [["Support", "Finance"], list], ...R },
   staffGrantStarted: { role: ["Support"], ...R },
   staffGrantEnded: { role: ["Support"], ...R },
@@ -393,7 +402,7 @@ const WHY_EVENT = "You’re getting this because you have a ticket for this even
 // What each email switch's emails are about, to follow "emails about" (the app's switches,
 // app/src/app/account/notifications.tsx).
 export const SWITCH_ABOUT: Record<EmailSwitch, string> = {
-  reminders: "events you’re going to",
+  reminders: "events you’re going to or saved",
   follows: "hosts you follow",
   announcements: "host announcements",
   orbit: "news from Orbit",

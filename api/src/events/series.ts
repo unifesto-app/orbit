@@ -57,7 +57,7 @@ export const pageOf = (src: Event, shift: number | null) => ({
   venue: src.venue, address: src.address, area: src.area, city: src.city, lat: src.lat, lng: src.lng, placeId: src.placeId,
   online: src.online, onlineLink: src.onlineLink, visibility: src.visibility,
   about: src.about, agenda: shift === null ? src.agenda : src.agenda.map((a) => ({ at: new Date(Date.parse(a.at) + shift).toISOString(), item: a.item })),
-  faq: src.faq, terms: src.terms, vibes: src.vibes, details: src.details, inRoom: src.inRoom, minAge: src.minAge,
+  faq: src.faq, terms: src.terms, vibes: src.vibes, details: src.details, inRoom: src.inRoom, minAge: src.minAge, languages: src.languages,
 });
 
 type Pics = { poster: string | null; wide: string | null };

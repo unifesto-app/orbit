@@ -83,7 +83,9 @@ export const FEST_TYPES = ["College cultural fest", "College tech fest", "Music 
 // category is kept but never shown. Hackathon fields are descriptive: nothing enforces team size or judging yet.
 export const EventDetails = z
   .object({
-    language: Text(1, 60), // comedy: "Hindi and English"
+    // Comedy, as apps from before APP22 type and read it ("Hindi and English"). `languages` took its place: editors no
+    // longer show it, a page shows it only where `languages` is empty.
+    language: Text(1, 60),
     seating: Text(1, 120),
     style: Text(1, 120), // jams: what's played
     bring: Text(1, 120),
@@ -104,7 +106,7 @@ export type EventDetails = z.infer<typeof EventDetails>;
 
 // Which keys each category shows; a category not listed shows none.
 export const DETAIL_KEYS: Partial<Record<CategorySlug, readonly (keyof EventDetails)[]>> = {
-  comedy: ["language", "seating"],
+  comedy: ["seating"],
   jams: ["style", "bring", "onSite"],
   hackathons: ["teamMin", "teamMax", "tracks", "prizes", "rounds", "criteria"],
   fests: ["festType", "highlights"],
@@ -128,12 +130,45 @@ export const parseLines = (text: string): [string, string][] =>
     });
 export const formatLines = (rows: [string, string | number][]) => rows.map(([a, b]) => `${a} | ${b}`).join("\n");
 
-// Shown on the page only, any category (not checked at booking yet).
+// ---------- Language (APP22): what's spoken or sung, on any event; Search filters by it ----------
+
+export const LANGUAGES = [
+  { slug: "telugu", label: "Telugu" },
+  { slug: "hindi", label: "Hindi" },
+  { slug: "english", label: "English" },
+  { slug: "urdu", label: "Urdu" },
+] as const;
+/** Music only, say: on its own, never beside a language. Not a filter. */
+export const NO_WORDS = { slug: "none", label: "No words" } as const;
+export type LanguageSlug = (typeof LANGUAGES)[number]["slug"];
+export type EventLanguage = LanguageSlug | "none";
+export const Language = z.enum(LANGUAGES.map((l) => l.slug) as [LanguageSlug, ...LanguageSlug[]]);
+/** One or more, each once and in Orbit's order, or No words alone; [] when the host hasn't said. */
+export const EventLanguages = z
+  .array(z.enum(["none", ...LANGUAGES.map((l) => l.slug)]))
+  .max(LANGUAGES.length)
+  .refine((l) => !l.includes("none") || l.length === 1, "No words goes on its own")
+  .transform((l) => sortLanguages(l));
+const sortLanguages = (l: readonly EventLanguage[]): EventLanguage[] => [...LANGUAGES.map((x) => x.slug), "none" as const].filter((s) => l.includes(s));
+/** The list after a tap on one in an editor: No words clears the rest, and a language clears No words. */
+export const toggleLanguage = (l: readonly EventLanguage[], tapped: EventLanguage): EventLanguage[] =>
+  l.includes(tapped) ? l.filter((x) => x !== tapped) : tapped === "none" ? ["none"] : sortLanguages([...l.filter((x) => x !== "none"), tapped]);
+/** "Telugu", "Telugu and English", "Telugu, Hindi and English", "No words"; "" for none said. */
+export function languagesLine(l: readonly EventLanguage[] | undefined): string {
+  if (l?.includes("none")) return NO_WORDS.label;
+  const names = LANGUAGES.filter((x) => l?.includes(x.slug)).map((x) => x.label as string);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
+}
+/** The languages a typed line names: `details.language` from an app from before APP22. */
+export const readLanguages = (text: string): EventLanguage[] => LANGUAGES.filter((x) => new RegExp(`\\b${x.label}\\b`, "i").test(text)).map((x) => x.slug);
+
+// Any category: shown on the page, and checked at booking (APP17).
 export const MinAge = z.union([z.literal(18), z.literal(21)]);
 const kindFields = {
   details: EventDetails,
   inRoom: z.boolean(), // meetups only: checked-in guests can meet in the app
   minAge: MinAge.nullable(),
+  languages: EventLanguages,
 };
 
 // PATCH /galaxy/events/:id/details: staff set the same three, any time.
@@ -283,6 +318,7 @@ export const TeamEvent = z.object({
   details: EventDetails, // as stored, every key: the team's editor shows the category's own
   inRoom: z.boolean(),
   minAge: MinAge.nullable(),
+  languages: EventLanguages.default([]), // defaulted, as older APIs don't send it
   poster: z.string().nullable(), // the 3:4 link
   wide: z.string().nullable(), // the optional 4:3 link
   wideEdge: z.string().nullable(), // the 4:3's top row, #rrggbb
@@ -466,6 +502,7 @@ export type EventCard = {
   tiers: TierCard[]; host: HostCard; distanceKm: number | null; // only when a point was given
   inRoom: boolean; // a meetup whose checked-in guests can meet in the app; false on any other category
   series?: { every: "week" | "month" } | null; // EVENT16: Discover's "Every Friday" tag; optional, as older APIs don't send it
+  languages?: EventLanguage[]; // APP22; optional, as older APIs don't send it
   minAge?: 18 | 21 | null; // APP17: the age tag, and `hiddenFrom` (user.ts); optional, as older APIs send it on the full read only
   // NB26: true exactly while it's sold out and its waitlist can be joined, on the public reads only; absent otherwise.
   // statusEvent() doesn't read it: a surface passes it to eventStatus() once it can join.

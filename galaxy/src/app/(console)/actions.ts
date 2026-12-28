@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { type ContentAdmin, detailsOf, type GalaxyHostRow, type GalaxyPerson } from "@orbit/contract";
 import { galaxy } from "../../api";
+import { languagesBody } from "./events/languages";
 
 // Galaxy's risky actions (Roles flow): each carries a written reason the other side sees, and the API writes the change,
 // its audit row and the email to that feature's holders together. Each answers with the API's message when it says no.
@@ -151,6 +152,7 @@ export async function setEventDetails(_: Done, f: FormData) {
   return run("PATCH", `/galaxy/events/${path(f, "id")}/details`, {
     details: detailsOf(category, (k) => text(f, k)),
     minAge: age ? Number(age) : null,
+    ...languagesBody(f),
     ...(category === "meetups" ? { inRoom: f.get("inRoom") === "on" } : {}),
   });
 }

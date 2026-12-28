@@ -2,7 +2,7 @@
 // the rows they and the editor share. Each sheet saves on Done: `onDone` sends it and answers null, or the refusal in
 // words, which stays on the sheet with what was typed. The logic is src/launch/editor.ts; the page is app/edit.tsx.
 // Where's Venue row is its own row so that asking an Orbit venue (WhereVenue, EVENT6b) can open from it later.
-import { type EventCard, type FeePlan, type HostCard, MAX_EVENT_ACTS, type TeamAct, type TicketType } from '@orbit/contract';
+import { type EventCard, type EventLanguage, type FeePlan, type HostCard, LANGUAGES, MAX_EVENT_ACTS, NO_WORDS, type TeamAct, type TicketType, toggleLanguage } from '@orbit/contract';
 import { Glass } from '@orbit/mobile/glass';
 import { Figures, Pill, Wide } from '@orbit/mobile/parts';
 import { FailedLine, Loading, Skeleton } from '@orbit/mobile/states';
@@ -74,10 +74,10 @@ export function SwitchRow({ label, on, onChange, disabled }: { label: string; on
   );
 }
 
-/** One of a row of choices: the picked one Stone with Charcoal words. */
-export function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+/** One of a row of choices: the picked one Stone with Charcoal words. `many`: several can be picked. */
+export function Chip({ label, on, onPress, many = false }: { label: string; on: boolean; onPress: () => void; many?: boolean }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: on }} hitSlop={4} style={[s.chip, on && s.chipOn]}>
+    <Pressable onPress={onPress} accessibilityRole={many ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }} hitSlop={4} style={[s.chip, on && s.chipOn]}>
       <Text style={[s.chipText, on && s.chipTextOn]}>
         <Figures>{label}</Figures>
       </Text>
@@ -171,6 +171,20 @@ export function ChoiceSheet<K extends string | number | null>(p: { title: string
       <View style={s.wrap} accessibilityRole="radiogroup" accessibilityLabel={p.title}>
         {p.options.map((o) => (
           <Chip key={String(o.key)} label={o.label} on={o.key === v} onPress={() => setV(o.key)} />
+        ))}
+      </View>
+    </EditSheet>
+  );
+}
+
+/** Any of the four languages, or No words alone; none is fine. */
+export function LanguageSheet({ value, onClose, onDone }: { value: EventLanguage[]; onClose: () => void; onDone: (l: EventLanguage[]) => ReturnType<Done> }) {
+  const [v, setV] = useState(value);
+  return (
+    <EditSheet title="Language" onClose={onClose} onDone={() => onDone(v)}>
+      <View style={s.wrap} accessibilityLabel="Language">
+        {[...LANGUAGES, NO_WORDS].map((l) => (
+          <Chip key={l.slug} label={l.label} many on={v.includes(l.slug)} onPress={() => setV(toggleLanguage(v, l.slug))} />
         ))}
       </View>
     </EditSheet>

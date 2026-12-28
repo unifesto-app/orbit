@@ -1,8 +1,8 @@
 "use client";
 
 import {
-  categories, type EventRow, type EventStats, type FeePlan, FEST_TYPES, type HostEventMoney, type PlaceCard, PUBLISH_MISSING, type PublishMissing, type TeamAct,
-  type TeamEvent, type TicketType,
+  categories, type EventRow, type EventStats, type FeePlan, FEST_TYPES, type HostEventMoney, LANGUAGES, NO_WORDS, type PlaceCard, PUBLISH_MISSING, type PublishMissing, type TeamAct,
+  type TeamEvent, type TicketType, toggleLanguage,
 } from "@orbit/contract";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
@@ -36,6 +36,7 @@ const AGES = [
   [18, "18+"],
   [21, "21+"],
 ] as const;
+const SPOKEN = [...LANGUAGES, NO_WORDS].map((l) => [l.slug, l.label] as const);
 
 export type EditProps = {
   host: string;
@@ -61,7 +62,7 @@ export type EditProps = {
 // (Pictures, Tickets, With, Cancel), and the aside: the draft's checklist and Publish, or the published line, then Save,
 // then the app's card as it's typed (WEB48).
 // Save sends only what changed. The draft re-syncs from a re-read event in render (WEB22's way). Cancelled: read-only,
-// no Save, no pills. Ended: only About, Details and Age change (the API locks the date, place and tickets). Each write
+// no Save, no pills. Ended: only About, Details, Age and Language change (the API locks the date, place and tickets). Each write
 // goes once (useWrite), however fast the clicks.
 // A series (WEB26): a draft's Repeats save with Save draft, after its PATCH (the repeat counts from the saved start); a
 // published date saves for this date or the rest; the aside's Add dates.
@@ -251,12 +252,13 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
       />
     </div>
   );
-  const pills = <V,>(legend: string, options: readonly (readonly [V, string])[], value: V, pick: (v: V) => void, off = false) => (
+  // A list as `value`: several can be pressed.
+  const pills = <V,>(legend: string, options: readonly (readonly [V, string])[], value: V | readonly V[], pick: (v: V) => void, off = false) => (
     <fieldset className={styles.group} disabled={off}>
       <legend>{legend}</legend>
       <div className={styles.pills}>
         {options.map(([v, label]) => (
-          <button key={String(v)} type="button" aria-pressed={v === value} className={styles.pill} onClick={() => pick(v)}>
+          <button key={String(v)} type="button" aria-pressed={Array.isArray(value) ? value.includes(v) : v === value} className={styles.pill} onClick={() => pick(v)}>
             <Figs text={label} />
           </button>
         ))}
@@ -279,7 +281,7 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
             <h2 id={`${fid}-basics`} className={home.h2}>
               Basics
             </h2>
-            {ended && <p className={styles.line}>It has ended: only About, Details and Age change.</p>}
+            {ended && <p className={styles.line}>It has ended: only About, Details, Age and Language change.</p>}
             {input("title", "Title", { max: 120, off: ended })}
             {pills(
               "Category",
@@ -371,6 +373,9 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
               </label>
             )}
             {pills("Age", AGES, f.minAge, (v) => set("minAge", v))}
+            {pills("Language", SPOKEN, f.languages, (v) => set("languages", toggleLanguage(f.languages, v)))}
+            {/* Typed before languages were picked, and still on its page until one is */}
+            {!f.languages.length && f.category === "comedy" && e.details?.language && <p className={styles.line}>Its page says “{e.details.language}”.</p>}
           </section>
         </fieldset>
 

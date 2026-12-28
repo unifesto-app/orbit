@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { toHost } from './events.ts';
-import { festDays, hackathonOf, perHour, runtime, startsLine, withActs } from './kinds.ts';
+import { festDays, hackathonOf, languageOf, perHour, runtime, startsLine, withActs } from './kinds.ts';
 
 test('"with" shows three acts, then the rest as +N', () => {
   assert.deepEqual(withActs(['a']), { names: ['a'], more: 0 });
@@ -12,6 +12,13 @@ test('"with" shows three acts, then the rest as +N', () => {
   const { names, more } = withActs(hosts);
   assert.deepEqual(names.map((h) => h.name), ['A', 'B', 'C']);
   assert.equal(more, 1);
+});
+
+test('the language line: the languages, else what an older app typed, else nothing', () => {
+  assert.equal(languageOf({ languages: ['telugu', 'english'], details: { language: 'Hindi' } }), 'Telugu and English');
+  assert.equal(languageOf({ languages: ['none'] }), 'No words');
+  assert.equal(languageOf({ languages: [], details: { language: 'Tamil' } }), 'Tamil');
+  assert.equal(languageOf({ details: {} }), '');
 });
 
 test("a real event's runtime and a fest's days come from its start and end, in India time", () => {

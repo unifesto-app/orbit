@@ -3,6 +3,8 @@ import { inboxApp, type InboxApp, isMust, KINDS, type NoticeKind, type Notificat
 import { type Mail, NotSent } from "./auth/senders.ts";
 import type { Db } from "./db/index.ts";
 import { broadcasts, deliveries, emailSuppressions, events, hosts, inboxItems, noticeJobs, notificationPrefs, notificationSwitches, payments, pushDevices, refunds, sessions, users } from "./db/schema.ts";
+import { cards } from "./events/public.ts";
+import { salesNow } from "./events/rules.ts";
 import { isUuid, type Notice, type Notify, pgCode, type Tx } from "./http.ts";
 import { emailFor, inboxFor, optionalSwitch, pushFor, unsubscribeToken, wordingFor } from "./notification-emails.ts";
 import type { Push } from "./push.ts";
@@ -294,7 +296,8 @@ export function createNotifier({ db, now }: { db: Db; now: () => number }): Noti
 }
 
 // Held pushes whose quiet hours are over: queued again, or dropped when the device is no longer live, the switch went
-// off, or (for kinds about something still ahead) the event was cancelled or has started. Each row moves only from
+// off, or (for kinds about something still ahead) the event was cancelled or has started; near you's also when it sold out
+// or closed sales. Each row moves only from
 // held, so two workers can't both move it. A row that throws is dropped as "error" and logged; the rest carry on.
 export async function releaseHeld({ db, now, limit = 100 }: { db: Db; now: () => number; limit?: number }) {
   const at = new Date(now());
@@ -316,7 +319,7 @@ export async function releaseHeld({ db, now, limit = 100 }: { db: Db; now: () =>
       const [device] = person ? await liveDevices(db, d.userId, inboxApp(kind, d.payload) ?? "orbit", at, d.target) : [];
       if (!device) await move({ status: "dropped", reason: "noDevice" });
       else if (switchedOff(await settingsOf(db, d.userId, person!.city), kind, "push")) await move({ status: "dropped", reason: "switchOff" });
-      else if (AHEAD.includes(def.type) && (await stale(db, d.payload.eventId, at))) await move({ status: "dropped", reason: "stale" });
+      else if (AHEAD.includes(def.type) && (await stale(db, kind, d.payload.eventId, at))) await move({ status: "dropped", reason: "stale" });
       else await move({ status: "queued", runAt: at });
     } catch (e) {
       const err = e as { code?: string; cause?: { code?: string } };
@@ -326,10 +329,14 @@ export async function releaseHeld({ db, now, limit = 100 }: { db: Db; now: () =>
   }
   return due.length;
 }
-const stale = async (db: Db, eventId: unknown, at: Date) => {
+const stale = async (db: Db, kind: NoticeKind, eventId: unknown, at: Date) => {
   if (typeof eventId !== "string" || !isUuid(eventId)) return false;
   const [e] = await db.select({ status: events.status, startsAt: events.startsAt }).from(events).where(eq(events.id, eventId));
-  return !!e && (e.status === "cancelled" || (!!e.startsAt && e.startsAt <= at));
+  if (!e) return false;
+  if (e.status === "cancelled" || (e.startsAt && e.startsAt <= at)) return true;
+  if (kind !== "nearYou") return false;
+  const [card] = await cards(db, { where: eq(events.id, eventId), order: [] });
+  return ["full", "closed"].includes(salesNow(card!.tiers, at.getTime()));
 };
 
 // Notice jobs (schema noticeJobs, API30), claimed in one statement as the refund poller claims, so two runners never

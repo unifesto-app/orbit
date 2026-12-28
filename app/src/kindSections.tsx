@@ -7,7 +7,7 @@ import { Fragment, type ReactNode } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
 import { Fact, FactCard } from './fact';
-import { festDays, hackathonOf, runtime, withActs } from './kinds';
+import { festDays, hackathonOf, languageOf, runtime, withActs } from './kinds';
 import type { Event } from './events';
 import { Block } from './rows';
 import { color, font } from './theme';
@@ -33,14 +33,16 @@ export function WithActs({ event: { acts: list = [] } }: { event: Pick<Event, 'a
 }
 
 // Its sections in order, for the page to lay out: one under another on the phone, in columns on a tablet (owner, 24 Dec
-// 2026). Its data is its `details` (each kind's own keys), on the full read only. Its age, outside comedy's card, gets
-// its own.
+// 2026). Its data is its `details` (each kind's own keys), on the full read only. Its language
+// and age, outside comedy's card, get their own.
 export function kindSections(e: Event, past: boolean): ReactNode[] {
+  const language = languageOf(e);
   return [
     ...kindFacts(e, past),
-    !!e.minAge && e.category !== 'comedy' && (
-      <Facts key="age" title="Good to know">
-        <AgeFact age={`${e.minAge}+`} />
+    (!!e.minAge || !!language) && e.category !== 'comedy' && (
+      <Facts key="know" title="Good to know">
+        {!!language && <LanguageFact language={language} />}
+        {!!e.minAge && <AgeFact age={`${e.minAge}+`} />}
       </Facts>
     ),
   ].filter(Boolean);
@@ -71,14 +73,16 @@ export const Facts = ({ title, children }: { title: string; children: ReactNode 
 );
 
 const AgeFact = ({ age }: { age: string }) => <Fact label="Age" value={`${age} only`} note="Bring a photo ID" />;
+const LanguageFact = ({ language }: { language: string }) => <Fact label="Language" value={language} />;
 
 function showFacts(e: Event): ReactNode[] {
   const d = e.details;
   if (!d) return [];
+  const language = languageOf(e);
   return [
     <Facts key="The show" title="The show">
       <Fact label="Runs" value={runtime(e.startsAt, e.endsAt!)} />
-      {d.language && <Fact label="In" value={d.language} />}
+      {!!language && <LanguageFact language={language} />}
       {!!e.minAge && <AgeFact age={`${e.minAge}+`} />}
       {d.seating && <Fact label="Seats" value={d.seating} />}
     </Facts>,

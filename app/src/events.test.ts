@@ -229,6 +229,8 @@ test('a public event brings its acts, details, age and team count; a card brings
   for (const k of ['acts', 'details', 'minAge', 'teams'] as const) assert.equal(c[k], undefined); // an API that sends no age on cards
   assert.equal(toEvent(card({ minAge: 21 })).minAge, 21);
   assert.equal(toEvent(card({ minAge: null })).minAge, null);
+  assert.deepEqual(toEvent(card({ languages: ['telugu'] })).languages, ['telugu']);
+  for (const languages of [undefined, []]) assert.equal(toEvent(card({ languages })).languages, undefined);
 });
 
 test('a 21+ event is left out for someone signed in and under 21, to the day in India, and for nobody else', () => {

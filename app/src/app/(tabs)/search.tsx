@@ -1,14 +1,14 @@
 // The Search tab (owner, 15 Nov 2026: "build the Search Page"), from the Discover flow doc's Search section: one box,
 // then the four chips, When and Free (owner: "keep only four"; since 19 Nov the three When chips are one capsule). With nothing typed or
 // picked, the categories follow under "Explore" ("replace types with Explore") as a sideways row of cards (owner,
-// 23 Dec 2026), then everything coming up, so the tab is never blank.
+// 23 Dec 2026) and the languages (APP22), then everything coming up, so the tab is never blank.
 // Otherwise: a one-line count, hosts and people that match (APP14), and the events as Home's rows.
 // The new look and the tablets are the owner's of 24 Dec 2026 (src/useLayout.ts has the widths): on a tablet the headings
 // go left, and rows run in two columns, or three in landscape, where the chips sit on the box's line at the right.
 // No title (owner: "remove title search"): the box and the chips under it sit at the top under a glow, on their own
 // dark glass, pinned over the page, which scrolls under them with nothing behind the bar. The page's scroll view comes
 // first in the tree, so the tab bar watches it to shrink on scroll. What matches is src/search.ts.
-import { type CategorySlug, categories } from '@orbit/contract';
+import { type CategorySlug, categories, LANGUAGES, type LanguageSlug } from '@orbit/contract';
 import { alpha, palette } from '@orbit/tokens';
 import { router, useLocalSearchParams, usePathname } from 'expo-router';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -64,16 +64,17 @@ export default function Search() {
   const [when, setWhen] = useState<When>();
   const [free, setFree] = useState(false);
   const [category, setCategory] = useState<CategorySlug>();
+  const [language, setLanguage] = useState<LanguageSlug>();
   // What's typed goes to the API after a 300 ms pause (the doc's "short pause"); chips go at once.
   const [typed, setTyped] = useState('');
   useEffect(() => {
     const t = setTimeout(() => setTyped(q), 300);
     return () => clearTimeout(t);
   }, [q]);
-  const filters = { q: typed, when, free, category };
+  const filters = { q: typed, when, free, category, language };
   const q0 = filters.q.trim();
-  // Nothing typed or picked: the categories to explore, then everything coming up. Otherwise the results.
-  const browsing = !q0 && !when && !free && !category;
+  // Nothing typed or picked: the categories and languages to explore, then everything coming up. Otherwise the results.
+  const browsing = !q0 && !when && !free && !category && !language;
   const place = usePlace();
   const where = whereOf(place);
   const now = Date.now();
@@ -91,7 +92,7 @@ export default function Search() {
   const cards = shown(
     browsing
       ? [...(discover.data?.near ?? []), ...(discover.data?.elsewhere ?? [])].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
-      : (searched.data?.events ?? [])
+      : (searched.data?.events ?? []).filter((c) => !language || c.languages?.includes(language)) // an API from before languages doesn't
   ).filter((c) => Date.parse(c.endsAt) > now); // a kept answer may have one that's over
   const events = cards.map((c) => toEvent(c));
   // Places to play (GET /public/places) sit under their tile: turfs and courts in Sports, gaming cafés in Gaming; `search`
@@ -132,8 +133,9 @@ export default function Search() {
     ? apiHosts.filter((h) => isNewHost(h, now)).sort((a, b) => Date.parse(b.joined) - Date.parse(a.joined)).slice(0, 4)
     : [];
   const picked = categories.find((c) => c.slug === category);
+  const spoken = LANGUAGES.find((l) => l.slug === language);
   // The box's and the chips' full heights, the plain ones until they're measured: both grow with the phone's text size,
-  // and the chips when a category adds a line. In landscape they share one line.
+  // and the chips when a category or language adds a line. In landscape they share one line.
   const [box, setBox] = useState(SEARCH_BOX);
   const [chips, setChips] = useState(CHIP);
   const bar = landscape ? Math.max(box, chips) : box + UNDER_BOX + chips;
@@ -148,6 +150,7 @@ export default function Search() {
     setWhen(undefined);
     setFree(false);
     setCategory(undefined);
+    setLanguage(undefined);
   };
   // `when` in the link (Home's See all, under For you this week) turns that chip on alone. It's taken out of the link once
   // read, so the tab's own button never brings it back, and it goes when you return to Home, unless you've changed
@@ -167,7 +170,7 @@ export default function Search() {
     }
   } else if (linked && !asked && path === '/') {
     setLinked(undefined);
-    if (when === linked && !q && !free && !category) setWhen(undefined);
+    if (when === linked && !q && !free && !category && !language) setWhen(undefined);
   }
   useEffect(() => {
     if (asked) router.setParams({ when: undefined });
@@ -204,7 +207,12 @@ export default function Search() {
         )}
       </>
     );
-  const pickedChip = picked && <Chip label={picked.label} on onPress={() => setCategory(undefined)} />;
+  const pickedChips = (picked || spoken) && (
+    <>
+      {picked && <Chip label={picked.label} on onPress={() => setCategory(undefined)} />}
+      {spoken && <Chip label={spoken.label} on onPress={() => setLanguage(undefined)} />}
+    </>
+  );
 
   return (
     <View style={styles.screen}>
@@ -243,6 +251,12 @@ export default function Search() {
             </View>
             <Heading title="Explore" script />
             <ExploreRow left={left} right={margin} onPress={setCategory} />
+            <Heading title="In your language" />
+            <View style={[styles.languages, !phone && styles.languagesLeft]}>
+              {LANGUAGES.map((l) => (
+                <Chip key={l.slug} label={l.label} on={false} onPress={() => setLanguage(l.slug)} />
+              ))}
+            </View>
             {section('People’s choice', choice, { quiet: true })}
             {section('This weekend', weekend, { onMore: () => setWhen('weekend') })}
             {/* One of Orbit's own ads, before the places to play (owner, 19 Nov 2026: "add one strip in search"). */}
@@ -273,7 +287,7 @@ export default function Search() {
               ink
               top={40}
               title="Nothing here yet"
-              text={q0 ? `Nothing for “${q0}” on Orbit yet. Try a shorter word or another category.` : 'Try another day, or another category.'}
+              text={q0 ? `Nothing for “${q0}” on Orbit yet. Try a shorter word or another category.` : `Try another day, or another ${language && !category ? 'language' : 'category'}.`}
               answers={[{ label: 'See all events', onPress: seeAll }, ...(q0 ? [{ label: 'Ask Orbit', onPress: () => askOrbit(q0) }] : [])]}
             />
           </View>
@@ -343,10 +357,10 @@ export default function Search() {
             padding", after "move the chips from their to page" while the box still had a backdrop). Centred ("make
             the chips center"). One line, always (owner: "free is going to next line"): the When capsule's words shrink to
             fit before anything wraps. In landscape they're at the right of the box's line (owner, 24 Dec 2026), the
-            picked category before them, so the bar stays one line. */}
-        <Fold hold={typing || !!category} gap={landscape ? 0 : UNDER_BOX} onHeight={setChips}>
+            picked category and language before them, so the bar stays one line. */}
+        <Fold hold={typing || !!category || !!language} gap={landscape ? 0 : UNDER_BOX} onHeight={setChips}>
           <View style={styles.chips}>
-            {landscape && pickedChip}
+            {landscape && pickedChips}
             <WhenCapsule when={when} onPick={setWhen} />
             {/* Free: its own capsule, the tab bar's lighter pill inside it when on, so it never changes width. */}
             <Pressable onPress={() => setFree(!free)} accessibilityRole="button" accessibilityState={{ selected: free }} hitSlop={2}>
@@ -357,10 +371,10 @@ export default function Search() {
               </Glass>
             </Pressable>
           </View>
-          {/* The category picked from the cards below, dotted, on a centred line of its own under the four (owner:
+          {/* The category and language picked from the page below, dotted, on a centred line of its own under the four (owner:
               "when any type is selected, free is going to next line instead the should be in line two"); tapping it
               goes back to all of them. */}
-          {!landscape && pickedChip && <View style={[styles.chips, styles.pickedRow]}>{pickedChip}</View>}
+          {!landscape && pickedChips && <View style={[styles.chips, styles.pickedRow]}>{pickedChips}</View>}
         </Fold>
       </View>
     </View>
@@ -451,7 +465,7 @@ function WhenCapsule({ when, onPick }: { when?: When; onPick: (w?: When) => void
 
 // The chips fold away with the tab bar on the way down and come back with it (owner, 19 Nov 2026: "Both", the Capsule
 // take), unless `hold`: while you type (the tab bar hides under the keyboard, so nothing would bring them back) or while
-// a category is picked (its chip is how you clear it). They stay mounted and this wrapper clips them to nothing, so the
+// a category or language is picked (its chip is how you clear it). They stay mounted and this wrapper clips them to nothing, so the
 // bar's LayoutAnimation moves a frame instead of fading glass in and out, and the capsule's pill keeps its place.
 // `gap` is above them, folding too. `onHeight` is their full height without it, folded or not, for the page under them.
 // Only this re-renders when the bar changes.
@@ -471,7 +485,7 @@ function Fold({ hold, gap, onHeight, children }: { hold: boolean; gap: number; o
 }
 
 // A filter: the tab bar's dark glass like Search's other controls, the accent on a dot when it's picked, never on the
-// text (as the location screen's chips). 32 tall, 44 to the finger. See all under a section, and the picked category.
+// text (as the location screen's chips). 32 tall, 44 to the finger. See all under a section, a language, and what's picked.
 function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} hitSlop={6}>
@@ -506,6 +520,8 @@ const styles = StyleSheet.create({
   folded: { height: 0, overflow: 'hidden' },
   chips: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.small, pointerEvents: 'box-none' },
   pickedRow: { marginTop: space.small },
+  languages: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12 },
+  languagesLeft: { justifyContent: 'flex-start' },
   // The tab bar's shape: a capsule with 4 round its pill.
   capsule: { height: CHIP, padding: 4, borderCurve: 'continuous', borderRadius: CHIP / 2, flexDirection: 'row' },
   slider: { position: 'absolute', top: 4, bottom: 4, borderCurve: 'continuous', borderRadius: CHIP / 2 - 4, backgroundColor: stoneAt(0.14), borderWidth: StyleSheet.hairlineWidth, borderColor: stoneAt(0.24) },

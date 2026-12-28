@@ -125,7 +125,7 @@
   font-weight: 600;
 }
 
-/* Category, How long, Age and the venue's units: pressed pills, 44 tall. */
+/* Category, How long, Age, Language and the venue's units: pressed pills, 44 tall. */
 .pills {
   display: flex;
   flex-wrap: wrap;

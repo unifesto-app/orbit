@@ -1,4 +1,4 @@
-import { categories, type EventCard, eventStatus, isNews, type PlaceCard, statusEvent, WHEN } from "@orbit/contract";
+import { categories, type EventCard, eventStatus, isNews, LANGUAGES, type PlaceCard, statusEvent, WHEN } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -23,8 +23,8 @@ import s from "./explore.module.css";
 import { Figures } from "../figures";
 
 // heyorbit.in/explore (plan F48 W15–W18; Explore and ExploreMobile boards, approved 11 Dec 2026), in Home's shell: the
-// top (glass, search, city), the kinds and When rows, then This weekend and Places to play, or what the search found
-// (states.tsx) when anything narrows the list.
+// top (glass, search, city), the kinds, When and language rows, then This weekend and Places to play, or what the
+// search found (states.tsx) when anything narrows the list.
 
 // A category and a city are each a page search can find ("Comedy in Hyderabad", params.ts seo()). A view with words in
 // it, or with nothing on, stays out of the index; its links are still followed (8 Dec 2026).
@@ -94,8 +94,8 @@ function Top({ p }: { p: Params }) {
   );
 }
 
-// The kinds in Resolution, then When and Free: each a link that toggles its part of the URL. A picked one gets the Lilac
-// bar and its group's others turn grey; Free is its own group.
+// The kinds in Resolution, then When, Free and the language: each a link that toggles its part of the URL. A picked one
+// gets the Lilac bar and its group's others turn grey; Free and the languages are groups of their own.
 function Filters({ p, now }: { p: Params; now: number }) {
   const dates = whenDates(now);
   return (
@@ -117,14 +117,23 @@ function Filters({ p, now }: { p: Params; now: number }) {
           </Fragment>
         ))}
       </nav>
-      <div className={s.when}>
-        <div role="group" aria-label="When" className={`${s.days} ${s.pick}`}>
-          {WHEN.map((w) => (
-            <Pick key={w.id} on={p.when === w.id} to={exploreHref(p, { when: p.when === w.id ? undefined : w.id })} n={dates[w.id]} label={w.label} />
-          ))}
+      <div className={s.more}>
+        <div className={s.when}>
+          <div role="group" aria-label="When" className={`${s.days} ${s.pick}`}>
+            {WHEN.map((w) => (
+              <Pick key={w.id} on={p.when === w.id} to={exploreHref(p, { when: p.when === w.id ? undefined : w.id })} n={dates[w.id]} label={w.label} />
+            ))}
+          </div>
+          <div role="group" aria-label="Price" className={`${s.free} ${s.pick}`}>
+            <Pick on={!!p.free} to={exploreHref(p, { free: p.free ? undefined : true })} n="₹0" label="Free" />
+          </div>
         </div>
-        <div role="group" aria-label="Price" className={`${s.free} ${s.pick}`}>
-          <Pick on={!!p.free} to={exploreHref(p, { free: p.free ? undefined : true })} n="₹0" label="Free" />
+        <div role="group" aria-label="Language" className={`${s.languages} ${s.pick}`}>
+          {LANGUAGES.map((l) => (
+            <Link key={l.slug} href={exploreHref(p, { language: p.language === l.slug ? undefined : l.slug })} aria-current={p.language === l.slug ? "true" : undefined} className={`${s.item} ${s.language}`}>
+              <span className={s.word}>{l.label}</span>
+            </Link>
+          ))}
         </div>
       </div>
     </section>

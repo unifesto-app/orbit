@@ -8,7 +8,7 @@
 // (an on-sale event's day or hours, or one that would end a Venue's ask) comes back 403 `adminOnly`, said in its sheet.
 // The pictures are picked from the library, cropped to shape, and sent to PUT /events/:id/poster and /wide, which refuse
 // a wrong shape in words; the event is read again after, so the line over Publish drops the poster.
-import { categories, FEST_TYPES, PHOTO_MAX_BYTES, type TeamAct, type TeamEvent, type TicketType } from '@orbit/contract';
+import { categories, FEST_TYPES, languagesLine, PHOTO_MAX_BYTES, type TeamAct, type TeamEvent, type TicketType } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, PagePill, Section, styles as ui, Wide } from '@orbit/mobile/parts';
 import { Failed, Loading, Skeleton } from '@orbit/mobile/states';
@@ -23,7 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useHostMoney } from '../hostMoney';
 import { actName } from '../launch/acts';
-import { ActsSheet, ChoiceSheet, Group, OpenRow, SwitchRow, TextSheet, TicketSheet, WhenSheet, WhereSheet } from '../launch/editSheets';
+import { ActsSheet, ChoiceSheet, Group, LanguageSheet, OpenRow, SwitchRow, TextSheet, TicketSheet, WhenSheet, WhereSheet } from '../launch/editSheets';
 import { bodyOf, categoryLabel, centreCrop, datePassed, type Form, formOf, leftLine, missingOf, saveProblem, ticketRow, whenRow, whereRow } from '../launch/editor';
 import { eventSeats } from '../launch/hosts';
 import { api, useSession } from '../session';
@@ -38,15 +38,14 @@ export default function Edit() {
 
 // What a row opens: a sheet by name, or a ticket (null: a new one).
 type Open =
-  | { k: 'when' | 'where' | 'category' | 'acts' | 'age' | 'festType' }
+  | { k: 'when' | 'where' | 'category' | 'acts' | 'age' | 'language' | 'festType' }
   | { k: 'text'; field: TextField }
   | { k: 'ticket'; t: TicketType | null };
-type TextField = 'title' | 'about' | 'language' | 'seating' | 'style' | 'bring' | 'onSite' | 'teamMin' | 'teamMax' | 'tracks' | 'prizes' | 'rounds' | 'criteria' | 'highlights';
+type TextField = 'title' | 'about' | 'seating' | 'style' | 'bring' | 'onSite' | 'teamMin' | 'teamMax' | 'tracks' | 'prizes' | 'rounds' | 'criteria' | 'highlights';
 // Each typed field's sheet: its title, a sample, and whether it takes lines or a number.
 const TEXT: Record<TextField, { title: string; placeholder: string; max: number; lines?: boolean; number?: boolean }> = {
   title: { title: 'Name', placeholder: 'Roast Battle', max: 120 },
   about: { title: 'About', placeholder: 'What happens, who it’s for', max: 5000, lines: true },
-  language: { title: 'Language', placeholder: 'Hindi and English', max: 60 },
   seating: { title: 'Seating', placeholder: 'Floor cushions up front, chairs behind', max: 120 },
   style: { title: 'Playing', placeholder: 'Acoustic, Bollywood and indie', max: 120 },
   bring: { title: 'Bring', placeholder: 'Your own instrument', max: 120 },
@@ -61,7 +60,7 @@ const TEXT: Record<TextField, { title: string; placeholder: string; max: number;
 };
 // The picked category's own detail rows.
 const DETAILS: Record<string, TextField[]> = {
-  comedy: ['language', 'seating'],
+  comedy: ['seating'],
   jams: ['style', 'bring', 'onSite'],
   hackathons: ['teamMin', 'teamMax', 'tracks', 'prizes', 'rounds', 'criteria'],
   fests: ['highlights'],
@@ -201,6 +200,7 @@ function Editor({ id }: { id: string }) {
             <SwitchRow label="Let checked-in guests meet" on={was.inRoom} disabled={readOnly || (started && !draft)} onChange={(inRoom) => void commit({ inRoom }).then((why) => why && setSay(why))} />
           )}
           <OpenRow label="Age" value={was.minAge ? `${was.minAge}+` : ''} onPress={tap({ k: 'age' })} />
+          <OpenRow label="Language" value={languagesLine(was.languages) || (was.category === 'comedy' ? (e.details?.language ?? '') : '')} onPress={tap({ k: 'language' })} />
         </Group>
 
         <Section title="Tickets" />
@@ -271,6 +271,7 @@ function Editor({ id }: { id: string }) {
       {open?.k === 'age' && (
         <ChoiceSheet title="Age" options={[{ key: null, label: 'Any age' }, { key: 18, label: '18+' }, { key: 21, label: '21+' }]} value={was.minAge} onClose={close} onDone={(minAge) => commit({ minAge: minAge as 18 | 21 | null })} />
       )}
+      {open?.k === 'language' && <LanguageSheet value={was.languages} onClose={close} onDone={(languages) => commit({ languages })} />}
       {open?.k === 'festType' && (
         <ChoiceSheet title="Kind of fest" options={[{ key: null as string | null, label: 'None' }, ...FEST_TYPES.map((t) => ({ key: t as string | null, label: t }))]} value={was.festType} onClose={close} onDone={(festType) => commit({ festType: festType as Form['festType'] })} />
       )}
