@@ -11,6 +11,6 @@ export const isCrew = variant?.id === variants.crew.id;
 // An unknown bundle id (none of the three) falls back to Orbit Event Partner's names.
 export const thisApp = variant ?? variants.launch;
 // Orbit Play Partner's Money tab: on hides it (Today and Venue only); off, as since X10, shows it to Admins, fed by
-// GET /hosts/:id/money (X4). The one place that toggles it. The scanner and the walk-in's Pay now QR aren't in the app
-// at all: they come back with their own APIs, not with this flag. A plain constant: flip it and ship a new build.
+// GET /hosts/:id/money (X4). The one place that toggles it. The walk-in's Pay now QR isn't in the app at all: it
+// comes back with its own API, not with this flag. A plain constant: flip it and ship a new build.
 export const ONE_0 = false;
