@@ -1,5 +1,5 @@
 import { and, eq, gt, inArray, isNotNull, isNull, lt, lte, notExists, or, sql, type SQLWrapper } from "drizzle-orm";
-import { hiddenFrom } from "@orbit/contract";
+import { hiddenFrom, oldEnough } from "@orbit/contract";
 import { istDay } from "./activity.ts";
 import type { User } from "./auth/sessions.ts";
 import type { Db } from "./db/index.ts";
@@ -36,36 +36,38 @@ const active = (at: Date) => and(counts(at.toISOString()), isNull(users.deletion
  * "Booking is open" to each person who saved an event before there was anything to buy, once there is: once ever, keyed by
  * the event. The save says it waits (saves.waits), so however the host opened it is the same, and nobody who could have
  * booked when they saved it hears. Not in quiet hours, whatever their switch: at 07:00, those still saved and on sale.
- * Someone it isn't for by then (a ticket, their own event, under 21) stops waiting too.
+ * Someone it isn't for by then (a ticket, their own event, too young) stops waiting too.
  */
 export async function sendSavedOpens({ db, notify, now }: Tick) {
   const at = new Date(now());
   if (quietUntil(at.getTime())) return;
   const over = db.select({ id: events.id }).from(events).where(or(eq(events.status, "cancelled"), lte(events.startsAt, at)));
   await db.update(saves).set({ waits: false }).where(and(saves.waits, inArray(saves.eventId, over)));
-  const waiting = db.select({ id: saves.eventId }).from(saves).where(eq(saves.waits, true));
+  const waiting = db.select({ id: saves.eventId }).from(saves).where(sql`${saves.waits}`);
   const on = await cards(db, { where: and(eq(events.status, "published"), openable, inArray(events.id, waiting)), order: [] });
   for (const e of on) {
     if (salesNow(e.tiers, at.getTime()) !== "free") continue;
-    const people = await db
-      .select({
-        userId: saves.userId, dob: users.dob,
-        for: sql<boolean>`(${active(at)} and not ${onTeam(saves.userId)}
-          and not exists (select 1 from ${bookings} b where b.user_id = ${saves.userId} and b.event_id = ${events.id} and b.status = 'confirmed'))`,
-      })
-      .from(saves)
-      .innerJoin(events, eq(events.id, saves.eventId))
-      .innerJoin(hosts, eq(hosts.id, events.hostId))
-      .innerJoin(users, eq(users.id, saves.userId))
-      .where(and(eq(saves.eventId, e.id), saves.waits));
-    for (const p of people) {
+    const people = await db.select({ id: saves.userId }).from(saves).where(and(eq(saves.eventId, e.id), sql`${saves.waits}`));
+    for (const { id } of people) {
       try {
         await db.transaction(async (tx) => {
-          // The person first, as saving does (mine), so the two never wait on each other; then only one box's update takes it.
-          await tx.select({ id: users.id }).from(users).where(eq(users.id, p.userId)).for("key share");
-          const [was] = await tx.update(saves).set({ waits: false }).where(and(eq(saves.userId, p.userId), eq(saves.eventId, e.id), saves.waits)).returning({ id: saves.eventId });
-          if (was && p.for && !hiddenFrom(e, p, at.getTime()))
-            await notify({ to: { userId: p.userId }, kind: "savedEventOpens", key: e.id, data: { eventId: e.id, title: e.title, hostName: e.host.name } }, tx);
+          // The person first, as saving, booking (mine) and a deletion do, so none waits on another in a circle; then only one
+          // box's update takes it. Whether it's for them is read under that hold: they may have booked while others were told.
+          await tx.select({ id: users.id }).from(users).where(eq(users.id, id)).for("no key update");
+          const [was] = await tx.update(saves).set({ waits: false }).where(and(eq(saves.userId, id), eq(saves.eventId, e.id), sql`${saves.waits}`)).returning({ id: saves.eventId });
+          if (!was) return;
+          const [p] = await tx
+            .select({
+              dob: users.dob,
+              for: sql<boolean>`(${active(at)} and not ${onTeam(users.id)}
+                and not exists (select 1 from ${bookings} b where b.user_id = ${users.id} and b.event_id = ${events.id} and b.status = 'confirmed'))`,
+            })
+            .from(users)
+            .innerJoin(events, eq(events.id, e.id))
+            .innerJoin(hosts, eq(hosts.id, events.hostId))
+            .where(eq(users.id, id));
+          if (!p?.for || hiddenFrom(e, p, at.getTime()) || (e.minAge && p.dob && !oldEnough(p.dob, e.minAge, at.getTime()))) return;
+          await notify({ to: { userId: id }, kind: "savedEventOpens", key: e.id, data: { eventId: e.id, title: e.title, hostName: e.host.name } }, tx);
         });
       } catch (err) {
         console.error(`[saved] one not told (${pgCode(err) ?? "error"})`);

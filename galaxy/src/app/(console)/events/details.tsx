@@ -85,14 +85,15 @@ export function KindDetails({ event: e }: { event: StaffEvent["event"] }) {
 function Languages({ held }: { held: readonly EventLanguage[] }) {
   const [on, setOn] = useState(held);
   const box = useRef<HTMLDivElement>(null);
-  // Read at the reset itself: React resets the form before the effects of the render that brought the saved ones.
+  // Read at the reset itself: React resets the form before the effects of the render that brought the saved ones. A
+  // new list each time, or a reset with nothing changed would leave the boxes as the browser put them.
   const now = useRef(held);
   useLayoutEffect(() => {
     now.current = held;
   });
   useEffect(() => {
     const form = box.current?.closest("form");
-    const reset = () => queueMicrotask(() => setOn(now.current));
+    const reset = () => queueMicrotask(() => setOn([...now.current]));
     form?.addEventListener("reset", reset);
     return () => form?.removeEventListener("reset", reset);
   }, []);

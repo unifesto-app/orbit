@@ -188,6 +188,19 @@ test("who isn't told: a ticket, the team, under 21, suspended or leaving; and on
   assert.deepEqual([await heard(ok, link), await heard(ok, paused), await waits(ok)], [1, 0, [paused.id]]);
 });
 
+test("someone who books while the others are being told isn't told", async () => {
+  goTo(10);
+  const e = await event(), two = [await person(), await person()];
+  for (const u of two) await t.db.insert(saves).values({ userId: u, eventId: e.id, savedAt: at(0), waits: true });
+  const told: string[] = [];
+  await sendSavedOpens({ db: t.db, now: t.now, notify: async (x) => {
+    const u = (x.to as { userId: string }).userId;
+    told.push(u);
+    if (told.length === 1) await book(two.find((y) => y !== u)!, e);
+  } });
+  assert.equal(told.length, 1);
+});
+
 test("one that can't be told keeps waiting, and never stops the rest", async () => {
   goTo(10);
   const e = await event(), a = await person(), b = await person();

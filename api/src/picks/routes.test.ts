@@ -214,7 +214,7 @@ test("New to you goes once it isn't", async () => {
   const list = await rest(s, 5);
   await as(u)("POST", `/hosts/${list[0]!.hostId}/follow`);
   const one = (await picksOf(u, s)).picks;
-  const near = await Promise.all(["jams", "sports", "comedy", "gaming"].map((category) => event(s, { category, km: 2 })));
+  const near = await Promise.all(["jams", "sports", "hackathons", "gaming"].map((category) => event(s, { category, km: 2 })));
   t.tick(HOUR);
   const five = (await picksOf(u, s)).picks[4]!;
   assert.deepEqual([one.some((p) => p.fresh), five.fresh, five.why], [false, true, "New to you"]);
