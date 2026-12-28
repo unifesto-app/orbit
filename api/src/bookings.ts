@@ -26,6 +26,16 @@ const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here."
 // 32 characters (24 random bytes, URL-safe): fits the app's QR encoder and a link. Slot tickets use both (slots/hold.ts).
 export const token = () => randomBytes(24).toString("base64url");
 export const code = () => Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
+// What was typed or scanned at a door or a counter: the 32-character QR as is, or the 8-character code without spaces
+// or dashes. Null when it can't be either.
+export const ticketIn = (text: string): { qr: string } | { code: string } | null => {
+  const t = text.trim();
+  if (/^[A-Za-z0-9_-]{32}$/.test(t)) return { qr: t };
+  const code = t.replace(/[\s-]/g, "").toUpperCase();
+  return CODE.test(code) ? { code } : null;
+};
+const CODE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
+export const NO_TICKET = "No ticket matches this. Check the code and try again.";
 const india = (d: Date) =>
   d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 

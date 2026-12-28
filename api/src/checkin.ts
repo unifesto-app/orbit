@@ -1,9 +1,10 @@
 import { and, asc, count, desc, eq, gt, gte, ilike, inArray, lte, ne, or, type SQL, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import {
-  type CheckedIn, type CheckInEvent, type CheckInEventPage, type CheckInEvents, CheckInTotal, CODE_ALPHABET, CODE_LENGTH, type DoorGuest, type DoorGuests, Scan,
+  type CheckedIn, type CheckInEvent, type CheckInEventPage, type CheckInEvents, CheckInTotal, type DoorGuest, type DoorGuests, Scan,
   readContact, type ScanRefusal, type ScanResult, StaffUndo,
 } from "@orbit/contract";
+import { NO_TICKET, ticketIn } from "./bookings.ts";
 import type { Db } from "./db/index.ts";
 import { auditLog, bookings, events, hosts, users } from "./db/schema.ts";
 import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn, type Tx } from "./http.ts";
@@ -26,7 +27,7 @@ const FOUND_CAP = 50;
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 
 const REFUSED: Record<ScanRefusal, string> = {
-  unknown: "No ticket matches this. Check the code and try again.",
+  unknown: NO_TICKET,
   wrongEvent: "This ticket is for another event.",
   cancelled: "Cancelled: not valid.",
   early: "Too early: check-in opens 24 hours before the start.",
@@ -43,14 +44,11 @@ export const doorShut = (e: { startsAt: Date | null; endsAt: Date | null }, now:
 const refusal = (b: Row, e: { startsAt: Date | null; endsAt: Date | null }, now: number): ScanRefusal | null =>
   b.status !== "confirmed" ? "cancelled" : doorShut(e, now);
 
-// What was typed or scanned, as a lookup: the 32-character QR as is, or the 8-character code without spaces or dashes.
+// What was typed or scanned, as a lookup.
 export const ticketBy = (text: string): SQL | null => {
-  const t = text.trim();
-  if (/^[A-Za-z0-9_-]{32}$/.test(t)) return eq(bookings.qr, t);
-  const code = t.replace(/[\s-]/g, "").toUpperCase();
-  return CODE.test(code) ? eq(bookings.code, code) : null;
+  const k = ticketIn(text);
+  return k && ("qr" in k ? eq(bookings.qr, k.qr) : eq(bookings.code, k.code));
 };
-const CODE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
@@ -198,9 +196,9 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
         to === null || to === "abroad" ? undefined
         : to.kind === "email" ? eq(users.email, to.email)
         : /^[\d\s+-]+$/.test(q) ? eq(users.phone, to.e164) : undefined;
-      const code = q.replace(/[\s-]/g, "").toUpperCase();
+      const k = ticketIn(q);
       const part = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
-      match = or(ilike(users.name, part), sql`exists (select 1 from jsonb_array_elements_text(${bookings.names}) n where n ilike ${part})`, contact, CODE.test(code) ? eq(bookings.code, code) : undefined);
+      match = or(ilike(users.name, part), sql`exists (select 1 from jsonb_array_elements_text(${bookings.names}) n where n ilike ${part})`, contact, k && "code" in k ? eq(bookings.code, k.code) : undefined);
     }
     const rows = await db
       .select({ b: bookings, name: users.name })

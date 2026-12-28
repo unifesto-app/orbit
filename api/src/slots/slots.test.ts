@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { and, eq } from "drizzle-orm";
+import { SlotScanResult } from "@orbit/contract";
+import { code, token } from "../bookings.ts";
 import { testApp } from "../testkit.ts";
 import { auditLog, hosts, slotAlerts, staffGrants, stationClaims, stations, users, venues } from "../db/schema.ts";
 import { runDeletions } from "../auth/deletion.ts";
@@ -590,6 +592,94 @@ test("admit lets people in at the start and release frees a no-show", async () =
     assert.equal(after.status, 409);
     assert.equal(after.body.error, "released");
     assert.equal((await t.db.select().from(stationClaims).where(and(eq(stationClaims.id, gone.id))))[0]!.status, "released");
+  } finally {
+    await t.close();
+  }
+});
+
+test("a scan at the counter finds the booking by its QR or code and lets them in, asks or says why not", async () => {
+  const w = await world();
+  const { t, as, admin, desk, stranger, booker, A, B } = w;
+  try {
+    await w.setup(A, w.everyDay([11, 26]));
+    await w.setup(B, w.everyDay([6, 24]));
+    const s = await w.station(A, w.pc());
+    const pitch = await w.station(B, { name: "Turf", unit: "pitch", count: 1, pricePaise: 80000, tile: "sports" });
+    const start = w.base + 40 * MIN; // 7:00 PM
+    const ticket = async (count: number, more: Partial<typeof stationClaims.$inferInsert> = {}, sid = s.id) => {
+      const c = await w.claim(sid, booker.me.id, start, start + HOUR, count);
+      const [r] = await t.db.update(stationClaims).set({ qr: token(), code: code(), ...more }).where(eq(stationClaims.id, c.id)).returning();
+      return { id: r!.id, qr: r!.qr!, code: r!.code! };
+    };
+    const row = async (id: string) => (await t.db.select().from(stationClaims).where(eq(stationClaims.id, id)))[0]!;
+    // Every answer parses as the contract's, and a refusal carries nothing past its words and time.
+    const scan = async (text: string, u = desk, h = A) => {
+      const r = await as(u)("POST", `/venues/${h}/check-in/scan`, { text });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.deepEqual(SlotScanResult.parse(r.body), r.body);
+      return r.body;
+    };
+    const one = await ticket(1), typed = await ticket(1), group = await ticket(3), raced = await ticket(1);
+    const refunded = await ticket(1, { status: "refunded" });
+    const releasedAt = new Date(w.base);
+    const released = await ticket(1, { status: "released", releasedAt });
+    const whole = await ticket(1, {}, pitch.id);
+
+    assert.deepEqual(await scan(one.qr), { result: "early", message: "Too early: check-in opens 15 minutes before the start.", at: iso(start) });
+    assert.deepEqual(await scan(refunded.qr), { result: "refunded", message: "Refunded: not valid." });
+    assert.deepEqual(await scan(released.code), { result: "released", message: "Released as a no-show.", at: releasedAt.toISOString() });
+    assert.equal((await row(one.id)).status, "paid");
+
+    t.tick(40 * MIN); // 7:00 PM
+    const UNKNOWN = { result: "unknown", message: "No ticket matches this. Check the code and try again." };
+    for (const x of ["not a ticket", "https://example.com/x", token(), code()]) assert.deepEqual(await scan(x), UNKNOWN);
+    // Only a booking with a ticket is found: never a block, a walk-in or a hold.
+    for (const more of [{ kind: "block" }, { kind: "walkin" }, { status: "held", holdEndsAt: new Date(t.now() + HOUR) }] as const)
+      assert.deepEqual(await scan((await ticket(1, more)).qr), UNKNOWN);
+    assert.deepEqual(await scan(whole.qr), { result: "wrongVenue", message: "This booking is for another venue." });
+    assert.equal((await row(whole.id)).status, "paid");
+
+    const ok = await scan(` ${one.qr} `);
+    assert.equal(ok.result, "in");
+    assert.deepEqual([ok.claim.id, ok.claim.status, ok.claim.admitted, ok.claim.who, ok.claim.checkedInBy], [one.id, "checked_in", 1, "Meera Pillai", "Dev Nair"]);
+    const spaced = `${typed.code.slice(0, 4)}-${typed.code.slice(4, 6)} ${typed.code.slice(6)}`.toLowerCase();
+    assert.equal((await scan(spaced, admin)).claim.id, typed.id);
+    t.tick(MIN);
+    const again = await scan(one.code, admin);
+    assert.equal(again.result, "already");
+    assert.deepEqual(again.claim, ok.claim); // the first time and who stay
+    const pitched = await scan(whole.qr, admin, B);
+    assert.deepEqual([pitched.result, pitched.claim.admitted], ["in", 1]);
+
+    // Several: the scan changes nothing, the desk's count lets them in, and it asks until everyone is.
+    const before = await row(group.id);
+    assert.equal((await scan(group.qr)).result, "ask");
+    assert.deepEqual(await row(group.id), before);
+    const admit = (total: number) => as(desk)("POST", `/venues/${A}/claims/${group.id}/admit`, { total });
+    assert.equal((await admit(2)).body.admitted, 2);
+    const rest = await scan(group.qr);
+    assert.deepEqual([rest.result, rest.claim.admitted], ["ask", 2]);
+    assert.equal((await admit(3)).body.admitted, 3);
+    assert.equal((await scan(group.qr)).result, "already");
+
+    // Two phones on one ticket.
+    const both = await Promise.all([scan(raced.qr, admin), scan(raced.code, desk)]);
+    assert.deepEqual(both.map((r) => r.result).sort(), ["already", "in"]);
+    assert.equal((await row(raced.id)).admitted, 1);
+
+    // The refusals the admit route gives too.
+    const post = (u: typeof admin, h: string, body: unknown) => as(u)("POST", `/venues/${h}/check-in/scan`, body);
+    for (const body of [{}, { text: "  " }, { text: "x".repeat(65) }]) assert.equal((await post(desk, A, body)).status, 400);
+    assert.equal((await post(stranger, A, { text: one.qr })).status, 404);
+    assert.equal((await post(desk, B, { text: whole.qr })).status, 404); // Desk at the other venue only
+    assert.equal((await post(desk, "abc", { text: one.qr })).status, 404);
+
+    t.tick(HOUR); // past the end: ended wins over already
+    assert.deepEqual(await scan(one.qr), { result: "ended", message: "This booking has ended." });
+
+    await t.db.update(hosts).set({ status: "suspended" }).where(eq(hosts.id, A));
+    const shut = await post(desk, A, { text: one.qr });
+    assert.deepEqual([shut.status, shut.body.error], [409, "hostClosed"]);
   } finally {
     await t.close();
   }

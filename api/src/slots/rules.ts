@@ -209,7 +209,7 @@ export const admitTo = (c: Claim, total: number, now: number, by: string): Claim
 });
 
 /** Why a scan is refused, in the scanner's order: refunded, released, ended, early. Null when it's let in. */
-export function scanRefusal(c: Claim, now: number): { error: string; message: string } | null {
+export function scanRefusal(c: Claim, now: number): { error: "refunded" | "released" | "ended" | "early"; message: string } | null {
   if (c.status === "refunded") return { error: "refunded", message: "Refunded: not valid." };
   if (c.status === "released") return { error: "released", message: "Released as a no-show." };
   if (now >= c.end) return { error: "ended", message: "This booking has ended." };
