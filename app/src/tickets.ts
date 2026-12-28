@@ -14,11 +14,12 @@ export const ticketsApi = (api: Api) => ({
   mine: () => api.authed<MyTickets>('GET', '/me/tickets'),
   one: (id: string) => api.authed<Ticket>('GET', `/me/tickets/${id}`),
   // A free ticket type only: a paid one is paid for (paymentsApi, src/pay.ts).
-  // `names`: who a fest's booker is bringing, only where the event asks (APP18).
-  book: (eventId: string, ticketTypeId: string, quantity: number, names?: readonly string[]) =>
-    api.authed<Ticket>('POST', `/events/${eventId}/book`, { ticketTypeId, quantity, ...(names && { names }) }),
+  // `names`: who a fest's booker is bringing, only where the event asks (APP18). `teamName`: on a team ticket only (APP23).
+  book: (eventId: string, ticketTypeId: string, quantity: number, names?: readonly string[], teamName?: string) =>
+    api.authed<Ticket>('POST', `/events/${eventId}/book`, { ticketTypeId, quantity, ...(names && { names }), ...(teamName && { teamName }) }),
   // The same people renamed; fewer, on a free ticket, gives those seats back.
   rename: (id: string, names: readonly string[]) => api.authed<Ticket>('PUT', `/me/tickets/${id}/names`, { names }),
+  renameTeam: (id: string, name: string) => api.authed<Ticket>('PUT', `/me/tickets/${id}/team`, { name }),
   cancel: (id: string) => api.authed<Ticket>('POST', `/me/tickets/${id}/cancel`),
   // Claim links (api/src/claims.ts, APP16): opening and closing this ticket's, taking a friend's seat back; what a link
   // someone sent gives, and taking it.
@@ -59,12 +60,12 @@ export const statusText = (t: Pick<Ticket, 'status' | 'passedTo'>) =>
   t.passedTo ? `Passed on to ${t.passedTo.name ?? 'a friend'}` : t.status === 'cancelledByHost' ? 'Cancelled by the host' : t.status === 'cancelled' ? 'Cancelled' : undefined;
 /** An event's title in a message sent from its ticket: "Late Set (21+)". */
 export const agedTitle = (e: { title: string; minAge?: number | null }) => [e.title, ageTag(e) && `(${ageTag(e)})`].filter(Boolean).join(' ');
-/** What goes out with a claim link: a seat on a booking for several, or the whole of a ticket for one. */
-export const claimText = (t: Pick<Ticket, 'quantity' | 'claimLink' | 'event'>, when: string) =>
-  `${t.quantity > 1 ? 'I have a seat for you at' : 'You can have my ticket for'} ${agedTitle(t.event)}, ${when}. Claim it: https://heyorbit.in/claim/${t.claimLink}`;
+/** What goes out with a claim link: a place on a team, a seat on a booking for several, or the whole of a ticket for one. */
+export const claimText = (t: Pick<Ticket, 'quantity' | 'claimLink' | 'event' | 'team'>, when: string) =>
+  `${t.team ? `Join ${t.team.name} at` : t.quantity > 1 ? 'I have a seat for you at' : 'You can have my ticket for'} ${agedTitle(t.event)}, ${when}. Claim it: https://heyorbit.in/claim/${t.claimLink}`;
 /** A refund's word on the friends whose seats came off this booking, which end with it; none with no claimed seats. */
-export const friendsLose = (t: Pick<Ticket, 'claims'>) =>
-  !t.claims?.length ? undefined : t.claims.length === 1 ? `${t.claims[0]!.name ?? 'A friend'} loses their seat too.` : `The ${t.claims.length} friends you shared seats with lose theirs too.`;
+export const friendsLose = (t: Pick<Ticket, 'claims' | 'team'>) =>
+  t.team?.lead ? 'Your whole team goes with it, and everyone on it loses their ticket.' : !t.claims?.length ? undefined : t.claims.length === 1 ? `${t.claims[0]!.name ?? 'A friend'} loses their seat too.` : `The ${t.claims.length} friends you shared seats with lose theirs too.`;
 
 /** Home's and the event page's tickets: the live ones still to come, with the card's line. */
 export const upcomingOf = (m: MyTickets | null, now: number) =>
@@ -83,12 +84,33 @@ export function keptUpcoming(raws: readonly (string | null)[], owner: string, no
 }
 export const unpackTicket = (raw: string | null, owner: string) => unpack<Ticket>(raw, owner, (t) => !!t.event);
 
+// A hackathon's teams (APP23).
+/** How many a ticket lets in: its holder alone on a team's, as each teammate has their own. */
+export const admits = (t: Pick<Ticket, 'quantity' | 'team'>) => (t.team ? 1 : t.quantity);
+/** Under the team: "2 seats open · Needs 1 more"; nothing once it's full and big enough. */
+export const teamNote = (t: Pick<NonNullable<Ticket['team']>, 'open' | 'short'>) =>
+  [t.open > 0 && `${t.open} ${t.open === 1 ? 'seat' : 'seats'} open`, t.short > 0 && `Needs ${t.short} more`].filter(Boolean).join(' · ');
+/** Who's on it, its lead first, by first name with "Lead" and "You"; its lead has the full names, and which seat each is
+ * (`claims`), to take back. */
+export const teamRows = (t: Pick<Ticket, 'team' | 'claims'>) =>
+  !t.team
+    ? []
+    : [
+        ...t.team.members
+          .filter((m) => !t.team!.lead || m.you)
+          .map((m) => ({ id: undefined as string | undefined, name: m.name ?? 'A teammate', tag: [m.lead && 'Lead', m.you && 'You'].filter(Boolean).join(' · ') })),
+        ...(t.team.lead ? (t.claims ?? []) : []).map((k) => ({ id: k.id, name: k.name ?? 'A teammate', tag: '' })),
+      ];
+/** Whether the team's name can change: its lead's to do, until the start. */
+export const canRenameTeam = (t: Pick<Ticket, 'status' | 'team'> & { event: Pick<Ticket['event'], 'startsAt'> }, now: number) =>
+  t.status === 'confirmed' && !!t.team?.lead && Date.parse(t.event.startsAt) > now;
+
 // Check-in (X5): `admitted` is how many on a ticket were let in at the door.
 /** The ticket's line once anyone on it is in: "You’re in · 7:12 PM", "3 of 4 in · 7:12 PM", "All 4 in · 7:12 PM". */
-export function checkInLine(t: Pick<Ticket, 'quantity' | 'admitted' | 'checkedInAt'>): string | undefined {
+export function checkInLine(t: Pick<Ticket, 'quantity' | 'admitted' | 'checkedInAt' | 'team'>): string | undefined {
   if (!t.admitted) return undefined;
   const at = t.checkedInAt ? ` · ${timeLabel(Date.parse(t.checkedInAt))}` : '';
-  if (t.quantity === 1) return `You’re in${at}`;
+  if (admits(t) === 1) return `You’re in${at}`;
   return `${t.admitted < t.quantity ? `${t.admitted} of ${t.quantity}` : `All ${t.quantity}`} in${at}`;
 }
 

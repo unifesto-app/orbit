@@ -26,10 +26,10 @@ async function asked<T>(method: "GET" | "POST", path: string, body?: unknown): P
 }
 
 // Continue on a paid pick: the order, made on the host's fee plan, so Review shows the fee and total before Pay.
-// `names`: a fest group's (names.ts), only when the event asks; changed after Back, the API puts them on the same order. An
+// `names`: a fest group's (names.ts), only when the event asks; changed after Back, the API puts them on the same order. `teamName`: a hackathon team's (APP23), the same way. An
 // order already open (another tab, or before a reload) opens only if nothing has been taken on it.
-export async function order(eventId: string, ticketTypeId: string, quantity: number, names?: string[]): Promise<Next> {
-  const seats = seatsOf(eventId, ticketTypeId, quantity, names);
+export async function order(eventId: string, ticketTypeId: string, quantity: number, names?: string[], teamName?: string): Promise<Next> {
+  const seats = seatsOf(eventId, ticketTypeId, quantity, names, teamName);
   if (!seats) return BAD;
   const r = await asked<PayOrder>("POST", `/events/${eventId}/pay`, seats);
   if (!r?.ok) return refused(r, eventId, ticketTypeId);
@@ -39,8 +39,8 @@ export async function order(eventId: string, ticketTypeId: string, quantity: num
 }
 
 // Register: a free ticket, booked at once.
-export async function register(eventId: string, ticketTypeId: string, quantity: number, names?: string[]): Promise<Next> {
-  const seats = seatsOf(eventId, ticketTypeId, quantity, names);
+export async function register(eventId: string, ticketTypeId: string, quantity: number, names?: string[], teamName?: string): Promise<Next> {
+  const seats = seatsOf(eventId, ticketTypeId, quantity, names, teamName);
   if (!seats) return BAD;
   const r = await asked<Ticket>("POST", `/events/${eventId}/book`, seats);
   if (!r?.ok) return refused(r, eventId, ticketTypeId);
@@ -86,10 +86,14 @@ async function ticket(s: Step): Promise<Next> {
 }
 
 // Not booked: signed out, or the API's own line. Already holding this ticket type (W31, BookHave): which, and its link
-// too, so they can open it; that order is done, so Book reads the types again and marks it.
+// too, so they can open it; that order is done, so Book reads the types again and marks it. A name it won't take is
+// changed where it's typed.
 async function refused(r: Result<unknown> | null, eventId: string, ticketTypeId: string): Promise<Next> {
   if (!r) return { out: true };
   if (r.ok) return BAD;
+  if (["teamTaken", "notAllowed"].includes(r.error.error)) return { say: r.error.message, back: true };
+  // Fewer left, or another team size, than the page shows: the types are read again.
+  if (["fewLeft", "teamSize"].includes(r.error.error)) return { say: r.error.message, restart: true };
   if (r.error.error !== "booked") return { say: r.error.message };
   const mine = await asked<MyTickets>("GET", "/me/tickets");
   const held = mine?.ok ? mine.data.upcoming.find((t) => t.event.id === eventId && t.ticketType.id === ticketTypeId && t.link) : undefined;

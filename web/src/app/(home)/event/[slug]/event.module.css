@@ -241,6 +241,14 @@
   white-space: nowrap;
 }
 
+/* "a person", after a team ticket's price (APP23) */
+.per {
+  font-family: var(--text);
+  font-weight: var(--orbit-weight-text);
+  font-size: 15px;
+  color: var(--orbit-text-2);
+}
+
 .go {
   gap: 10px;
   margin-top: 24px;

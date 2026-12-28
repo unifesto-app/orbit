@@ -28,7 +28,7 @@ type Ref = typeof refunds.$inferSelect;
 
 // The names only: callers pass their whole joined row, whose `p` would otherwise ride along as a second copy.
 // A fest group's names on an open order (APP18) stay out: Orbit's staff never see them.
-const paymentRow = ({ names: _names, ...p }: Pay, { userName, hostName, eventTitle }: { userName: string | null; hostName: string; eventTitle: string | null }): PaymentRow => ({
+const paymentRow = ({ names: _names, teamName: _team, ...p }: Pay, { userName, hostName, eventTitle }: { userName: string | null; hostName: string; eventTitle: string | null }): PaymentRow => ({
   ...p, userName, hostName, eventTitle, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
 });
 const refundRow = (r: Ref, byName: string | null): RefundRow => ({
@@ -865,7 +865,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       if (parent && !bk.admitted) await seatBack(tx, parent, id, at());
       else await tx.update(bookings).set({ status: "cancelled", cancelledAt: at(), link: null }).where(eq(bookings.id, id));
       const back = await refundPaid(tx, eq(payments.bookingId, id), b.reason, at());
-      if (back.length) await endClaims(tx, notify, id, at()); // the seats friends claimed off it go with the money
+      if (back.length || bk.teamName) await endClaims(tx, notify, id, at()); // the seats friends claimed off it go with the money, and a team's with its lead
       const [e] = await tx.select({ hostId: events.hostId }).from(events).where(eq(events.id, bk.eventId));
       await tx.insert(auditLog).values({ actorId, action: "bookings.cancel", reason: b.reason, targetUser: bk.userId, targetHost: e!.hostId, data: { bookingId: id, refundIds: back }, at: at() });
       return back;

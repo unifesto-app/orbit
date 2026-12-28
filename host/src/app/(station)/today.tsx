@@ -13,7 +13,7 @@
 import { OrbitSays, Said } from '@orbit/mobile/orbitSays';
 import { Figures, GraphCard, Section as Heading, Stat, styles as parts } from '@orbit/mobile/parts';
 import { Failed, FailedLine, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
-import { useTabBarScroll } from '@orbit/mobile/tabBar';
+import { BAR, GAP, useTabBarScroll } from '@orbit/mobile/tabBar';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { alpha, functional, palette } from '@orbit/tokens';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -90,7 +90,8 @@ export default function Today() {
     <View style={parts.page}>
       <View pointerEvents="none" style={[styles.glow, { backgroundImage: GLOW }]} />
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + space.big }}
+        // An Admin's Scan sits over the Inbox (_layout.tsx): the last card scrolls clear of it too.
+        contentContainerStyle={{ paddingBottom: insets.bottom + space.big + (role === 'admin' ? GAP + BAR : 0) }}
         onScroll={onScroll}
         scrollEventThrottle={16}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => (setPulling(true), reload())} tintColor={color.secondary} />}

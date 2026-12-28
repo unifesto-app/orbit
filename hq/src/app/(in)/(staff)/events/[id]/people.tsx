@@ -1,10 +1,10 @@
 // The people on an event (EventPeople3; Galaxy's People on its event page, events/lineup.tsx): hold a row to move it,
-// tap it for its sheet (the role here, the person's own name, line, bio and links, Remove), Add a person. The list goes
+// tap it for its sheet (the role here, the person's own name, line, bio, links and clip, Remove), Add a person. The list goes
 // with Save: PUT /galaxy/events/:id/people { shown, people }, `shown` the list as this editor opened it, so a change
 // made since is refused, what's here stays and Reload offers the list as it is now. A person's own fields save from
 // their sheet (PATCH /galaxy/persons/:id, on every event they're on); someone new is made as they're added (POST
 // /galaxy/persons), as on the web. The Add sheet's search runs on Return only (GET /galaxy/persons?q=).
-import { type ApiError, MAX_EVENT_PEOPLE, type StaffLineup, type StaffPerson } from '@orbit/contract';
+import { type ApiError, CLIP_WHY, MAX_EVENT_PEOPLE, type StaffLineup, type StaffPerson, typedClip } from '@orbit/contract';
 import { layout } from '@orbit/mobile/parts';
 import { useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -172,6 +172,7 @@ function PersonSheet({
   const [error, setError] = useState<ApiError | null>(null);
   const set = (part: Partial<PersonDraft>) => setD({ ...d, ...part });
   const done = async () => {
+    if (typedClip(d.clip) === undefined) return setError({ error: 'invalid', message: CLIP_WHY });
     const w = personWrite(person, d);
     if (w) {
       setBusy(true);
@@ -198,6 +199,17 @@ function PersonSheet({
           placeholder="Links, one a line: the label, then the https address (up to 5)"
           autoCapitalize="none"
           autoCorrect={false}
+          editable={!busy}
+        />
+        <TextLine
+          label="Clip"
+          value={d.clip}
+          onChangeText={(v) => set({ clip: v })}
+          placeholder="Spotify, YouTube or Instagram link"
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          maxLength={500}
           editable={!busy}
         />
       </SheetBody>

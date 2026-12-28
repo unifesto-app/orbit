@@ -3,7 +3,7 @@
 // overwritten), prices typed in whole rupees, and publish's 409 `missing` list in plain words. Pure, so it's tested
 // under node; the screens are app/edit.tsx, launch/editSheets.tsx and app/new.tsx. The rules are the contract's own
 // schemas, never copied here.
-import { askView, categories, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type FeePlan, feeTerms, FEST_TYPES, formatLines, formatPrice, mediaRatio, parseLines, type PlaceCard, PUBLISH_MISSING, type PublishMissing, type TeamEvent, type VenueAsk, venueMatch } from '@orbit/contract';
+import { askView, categories, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type FeePlan, feeTerms, FEST_TYPES, formatLines, formatPrice, mediaRatio, parseLines, type PlaceCard, PUBLISH_MISSING, type PublishMissing, type TeamEvent, type TeamSize, type VenueAsk, venueMatch } from '@orbit/contract';
 
 import { dayLabel, istDate, momentLabel } from './money.ts';
 import { atIst, partsOf, timeLabel } from './request.ts';
@@ -309,12 +309,21 @@ export function ticketMath(paise: number, plan: FeePlan, included: boolean) {
     keepMath: included ? `${p} − ${fee}${cut}` : cut ? `${p}${cut}` : `${p} · nothing to Orbit`,
   };
 }
-// A ticket type's row: "₹399 · 80 tickets", "Free".
-export const ticketRow = (t: { pricePaise: number; quantity: number | null }) => [priceLabel(t.pricePaise), t.quantity && `${t.quantity.toLocaleString('en-IN')} ${t.quantity === 1 ? 'ticket' : 'tickets'}`].filter(Boolean).join(' · ');
+/** A hackathon's team size from its details, 1 to 10 where the host gave no number (`set`: they gave one); null on any
+ * other event, which has no team tickets (APP23). */
+export type EventTeam = TeamSize & { set: boolean };
+export const teamOf = (e: { category: string | null; details?: EventDetails | null }): EventTeam | null =>
+  e.category === 'hackathons' ? { min: e.details?.teamMin ?? 1, max: e.details?.teamMax ?? 10, set: (e.details?.teamMin ?? e.details?.teamMax) !== undefined } : null;
+const sizeWord = (s: TeamSize) => (s.min === s.max ? `${s.min}` : `${s.min} to ${s.max}`);
+/** Under the Team ticket switch. */
+export const teamTicketLine = (s: EventTeam) => `One booking is one team of ${sizeWord(s)}. The price is per person.${s.set ? '' : ' Set your team size in Details.'}`;
+// A ticket type's row: "₹399 · 80 tickets", "Free"; a team ticket's says the team (`team`, the event's).
+export const ticketRow = (t: { pricePaise: number; quantity: number | null; team?: boolean }, team?: TeamSize | null) => [priceLabel(t.pricePaise), t.quantity && `${t.quantity.toLocaleString('en-IN')} ${t.quantity === 1 ? 'ticket' : 'tickets'}`, t.team && team && `Team of ${sizeWord(team)}`].filter(Boolean).join(' · ');
 // A ticket's POST body (`was` null), or its PATCH body: only what changed, so a renamed ticket keeps its price.
-export type TicketDraft = { name: string; pricePaise: number; quantity: number | null; perPersonLimit: number; note: string };
-export function ticketBody(d: TicketDraft, was: { name: string; pricePaise: number; quantity: number | null; perPersonLimit: number; note: string | null } | null) {
+export type TicketDraft = { name: string; pricePaise: number; quantity: number | null; perPersonLimit: number; note: string; team?: boolean };
+export function ticketBody(d: TicketDraft, was: { name: string; pricePaise: number; quantity: number | null; perPersonLimit: number; note: string | null; team?: boolean } | null) {
   const all: Record<string, unknown> = { name: d.name.trim(), pricePaise: d.pricePaise, quantity: d.quantity, perPersonLimit: d.perPersonLimit, note: d.note.trim() || null };
+  if (!!d.team !== !!was?.team) all.team = !!d.team;
   if (!was) return all;
   return Object.fromEntries(Object.entries(all).filter(([k, v]) => v !== was[k as keyof typeof was]));
 }

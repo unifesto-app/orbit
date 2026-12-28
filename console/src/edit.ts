@@ -5,9 +5,9 @@
 import {
   categories, datesOf, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type EventRow, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard,
   indiaDay, parseLines, type PublishMissing, Repeat, type RestPreview, type Series, SERIES_AHEAD, type SetEventActs,
-  type TeamAct, type TeamEvent, type TicketType, toBox, unitsLine,
+  type TeamAct, type TeamEvent, type TeamSize, type TicketType, toBox, unitsLine,
 } from "@orbit/contract";
-import { capacityOf, hoursLine, repeatsOf, whenLine } from "./event.ts";
+import { capacityOf, hoursLine, repeatsOf, teamLine, whenLine } from "./event.ts";
 import { clock, count, istDay, rupees, when } from "./home.ts";
 
 const MIN = 60_000;
@@ -338,10 +338,10 @@ export function publishedLine(types: EventStats["types"]) {
 }
 
 // ---------- Tickets ----------
-/** A ticket type's row: "General · ₹199" over "60 tickets · up to 10 a booking". */
-export const ticketRow = (t: Pick<TicketType, "name" | "pricePaise" | "quantity" | "perPersonLimit">) => ({
+/** A ticket type's row: "General · ₹199" over "60 tickets · up to 10 a booking", or a hackathon's "Team of 2 to 4". */
+export const ticketRow = (t: Pick<TicketType, "name" | "pricePaise" | "quantity" | "perPersonLimit"> & { team?: boolean }, team?: TeamSize | null) => ({
   title: `${t.name} · ${priceWord(t.pricePaise)}`,
-  line: `${t.quantity === null ? "No limit" : ticketCount(t.quantity)} · up to ${t.perPersonLimit} a booking`,
+  line: `${t.quantity === null ? "No limit" : ticketCount(t.quantity)} · ${t.team && team ? teamLine(team) : `up to ${t.perPersonLimit} a booking`}`,
 });
 export const MAX_TICKETS = 20; // the API's
 

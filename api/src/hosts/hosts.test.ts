@@ -99,6 +99,31 @@ test("an Admin edits the host; renaming removes verification", async () => {
   assert.equal((await as(b)("GET", `/hosts/${h.id}`)).body.status, "live");
 });
 
+// Links that aren't one track, video or post (APP24).
+const NOT_CLIPS = ["", "http://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", "https://evil.com/open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", "https://open.spotify.com.evil.com/track/4uLU6hMCjMI75M1A2tKUQC", "javascript:alert(1)", "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"];
+
+test("a host's clip: its Admins', kept as the plain link, and public on an act's page alone", async () => {
+  const a = await join(), out = await join();
+  const h = await start(a);
+  const pub = async () => (await t.call("GET", `/public/hosts/${h.slug}`)).body.clip;
+  const set = (u: P, clip: unknown) => as(u)("PATCH", `/hosts/${h.id}`, { clip });
+  assert.equal((await as(a)("PATCH", `/hosts/${h.id}`, { kind: "performer" })).body.clip, null);
+  assert.equal(await pub(), null);
+  const url = "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC";
+  assert.equal((await set(out, url)).status, 404);
+  assert.equal((await t.call("PATCH", `/hosts/${h.id}`, { clip: url })).status, 401);
+  assert.equal((await set(a, `${url}?si=abc&utm_source=x`)).body.clip, url);
+  assert.equal(await pub(), url);
+  for (const bad of NOT_CLIPS) assert.equal((await set(a, bad)).status, 400, bad);
+  // On another kind it's kept for the team, not shown.
+  assert.equal((await as(a)("PATCH", `/hosts/${h.id}`, { kind: "company" })).body.clip, url);
+  assert.equal(await pub(), null);
+  await as(a)("PATCH", `/hosts/${h.id}`, { kind: "jam-circle" });
+  assert.equal(await pub(), url);
+  assert.equal((await set(a, null)).body.clip, null);
+  assert.equal(await pub(), null);
+});
+
 test("a suspended host reads only", async () => {
   const a = await join(), st = await staff("hosts");
   const h = await start(a);
@@ -181,7 +206,7 @@ test("the public read: private and paused hosts aren't there; the count shows fr
   await as(a)("PATCH", `/hosts/${h.id}`, { about: "Mic nights" });
   const pub = await t.call("GET", `/public/hosts/${h.slug}`);
   assert.equal(pub.status, 200);
-  assert.deepEqual(Object.keys(pub.body).sort(), ["about", "banner", "city", "clubs", "following", "followers", "id", "kind", "logo", "loves", "name", "parent", "slug", "verified", "website"].sort());
+  assert.deepEqual(Object.keys(pub.body).sort(), ["about", "banner", "city", "clip", "clubs", "following", "followers", "id", "kind", "logo", "loves", "name", "parent", "slug", "verified", "website"].sort());
   assert.equal(pub.body.following, null);
   assert.equal(pub.body.followers, null);
   assert.equal((await as(g)("GET", `/public/hosts/${h.slug}`)).body.following, false);

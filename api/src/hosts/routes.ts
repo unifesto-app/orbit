@@ -3,7 +3,7 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 import {
-  type BannerSaved, EditHost, type GalaxyHostFile, type GalaxyHostRow, type GalaxySeats, type HostClosing, HostSlug, type HostPage, type LogoSaved, type NoticeKind, PHOTO_MAX_BYTES, type PublicHost, SetParent, type StaffPage, StaffReason,
+  type BannerSaved, EditHost, type GalaxyHostFile, type GalaxyHostRow, type GalaxySeats, hasClip, type HostClosing, HostSlug, type HostPage, type LogoSaved, type NoticeKind, PHOTO_MAX_BYTES, type PublicHost, SetParent, type StaffPage, StaffReason,
   VerifyHost,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
@@ -118,7 +118,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
     const clubs = await db.select({ slug: hosts.slug, name: hosts.name }).from(hosts).where(and(eq(hosts.parentId, h.id), visible)).orderBy(hosts.name);
     return {
       id: h.id, slug: h.slug, name: h.name, kind: h.kind as HostPage["kind"], city: h.city, verified: !!h.verifiedAt,
-      about: h.about, website: h.website, logo: h.logo, banner: h.banner, parent: parent ?? null, clubs,
+      about: h.about, website: h.website, clip: h.clip, logo: h.logo, banner: h.banner, parent: parent ?? null, clubs,
     };
   };
   const pageOf = async (h: Host, userId: string): Promise<HostPage> => ({
@@ -363,7 +363,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
     const userId = c.var.user?.id;
     const n = await followersOf(row.host.id);
     const following = userId ? (await db.select().from(follows).where(and(eq(follows.userId, userId), eq(follows.hostId, row.host.id)))).length > 0 : null;
-    return c.json({ ...(await profile(row.host)), followers: n >= SHOWN_FROM ? n : null, following, loves: await lovesOf(db, now(), { host: row.host.id }) } satisfies PublicHost);
+    return c.json({ ...(await profile(row.host)), followers: n >= SHOWN_FROM ? n : null, following, clip: hasClip(row.host.kind) ? row.host.clip : null, loves: await lovesOf(db, now(), { host: row.host.id }) } satisfies PublicHost);
   });
 
   // ---------- Galaxy: Hosts and events ----------

@@ -32,7 +32,7 @@ import { EventRow, Failed, Figures, HostRow, isPromoted, loveIt, type MenuAction
 import { bookAction, eventStatus } from '../../status';
 import { api, hidePick, needsAccount, pickOpened, picksAsked, setFollowing, setInterests, skipInterests, useLoved, usePicks, useShown, useSlots, useTickets, useTicketsOnFocus, useViewer } from '../../session';
 import { goingTo, slotOf } from '../../slots';
-import { thanksOf, ticketLabel } from '../../tickets';
+import { admits, thanksOf, ticketLabel } from '../../tickets';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
 import { around, color, figures, font, groundAt, radius, space } from '../../theme';
 import { useLayout } from '../../useLayout';
@@ -194,7 +194,7 @@ export default function Home() {
           return (
             <TicketCard
               {...shape} picture={<Poster media={e.poster} width={TICKET_POSTER} label={e.title} />} title={e.title} label={label}
-              lines={[hostOf(e.hostId).name, e.area]} qr={ticket?.qr} admits={ticket?.quantity} onPress={ticket && (() => router.push(`/ticket/${ticket.id}`))}
+              lines={[hostOf(e.hostId).name, e.area]} qr={ticket?.qr} admits={ticket && admits(ticket)} onPress={ticket && (() => router.push(`/ticket/${ticket.id}`))}
             />
           );
         }}

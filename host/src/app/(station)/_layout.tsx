@@ -4,13 +4,13 @@
 // gradient), shrinking to the open tab while the page scrolls down. Desk has no money, prices or settings (Roles by use
 // case), so it gets Today alone, with no bar. ONE_0 on hides Money (off since X10). Beside the bar, the round
 // Inbox with its count, Event Partner's (src/inboxButton.tsx; Notifications PR 5); Desk keeps it too.
-// ponytail: the Scan button (round beside the bar, a "Scan a ticket" pill for Desk) returns with X7's slot codes, admitted
-// through /venues/:hostId/claims/:claimId/admit; git d31550c has both. Event Partner's event scanner is app/scan.tsx (X6).
+// Scan (app/checkin.tsx, PLAY14): for an Admin a round button over the Inbox, on Today only; for Desk a wide pill where the
+// bar would be.
 // ponytail: no drag along the bar (the app's has one); add it if the owner misses it.
 import { DARK_TINT as DARK, Glass } from '@orbit/mobile/glass';
 import { BAR, barAfterScroll, barBottom, SIDE, TabBarScroll, TabBarSmall } from '@orbit/mobile/tabBar';
 import { color, font, stoneAt } from '@orbit/mobile/theme';
-import { Redirect, usePathname } from 'expo-router';
+import { Redirect, router, usePathname } from 'expo-router';
 import { TabList, Tabs, TabSlot, TabTrigger, type TabTriggerSlotProps } from 'expo-router/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Image, LayoutAnimation, Platform, Pressable, StyleSheet, Text, useWindowDimensions } from 'react-native';
@@ -22,6 +22,7 @@ import { barTabs, opens } from '../../station/seats';
 import { useStation } from '../../station/state';
 import { isStation, ONE_0 } from '../../variant';
 
+const SCAN = require('../../../assets/tabs/scan.png');
 const PAD = 4;
 const GAP = 10;
 const TABS = [
@@ -38,7 +39,7 @@ export default function StationTabs() {
 }
 
 function Bar() {
-  const { role, seats } = useStation();
+  const { role, seat, seats } = useStation();
   const desk = role === 'desk';
   const path = usePathname();
   const insets = useSafeAreaInsets();
@@ -75,6 +76,20 @@ function Bar() {
           ))}
         </Glass>
       </TabList>
+      {/* On Today, a sheet over it or not. Not on an archived venue, where the API lets nobody in. */}
+      {BAR_TABS[open]?.name === 'today' && seat?.status !== 'archived' && (
+        <Pressable
+          onPress={() => router.push('/checkin')}
+          accessibilityRole="button"
+          accessibilityLabel="Scan a ticket"
+          style={({ pressed }) => [styles.scan, desk ? [styles.scanWide, { bottom }] : { bottom: bottom + BAR + GAP }, pressed && styles.pressed]}
+        >
+          <Glass tint={DARK} style={[styles.scanFace, !desk && styles.small]}>
+            <Image source={SCAN} style={styles.scanMark} />
+            {desk && <Text style={styles.scanText}>Scan a ticket</Text>}
+          </Glass>
+        </Pressable>
+      )}
       <InboxButton style={[styles.inbox, { bottom }]} />
     </Tabs>
   );
@@ -143,4 +158,10 @@ const styles = StyleSheet.create({
   plain: { width: 20, height: 20, tintColor: color.text },
   label: { fontFamily: font.label, fontSize: 14, color: color.text }, // DM Sans 600
   inbox: { position: 'absolute', right: SIDE },
+  scan: { position: 'absolute', right: SIDE },
+  scanWide: { left: SIDE, right: SIDE + BAR + GAP },
+  scanFace: { height: BAR, borderRadius: BAR / 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, overflow: 'hidden' },
+  scanMark: { width: 22, height: 22, tintColor: color.text },
+  scanText: { fontFamily: font.label, fontSize: 16, color: color.text },
+  pressed: { opacity: 0.8 },
 });

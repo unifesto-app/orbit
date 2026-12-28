@@ -213,3 +213,23 @@ test("₹0: cancelled till the start, and a cancel isn't a no-show; the desk's r
   assert.deepEqual(opens("slotConfirmed"), [missed, came].sort());
   assert.deepEqual(told.find((i) => i.kind === "slotReleased")!.opens, { to: "slotTicket", slot: missed, host: w2.h });
 });
+
+test("the ticket's QR and its code are each what the counter's scan takes, exactly as sent", async () => {
+  for (const by of ["qr", "code"] as const) {
+    const w = await world();
+    const id = await w.free(w.me);
+    t.tick(w.start - t.now());
+    const x = (await one(w.me, id)).body as SlotTicket;
+    assert.match(x.qr!, /^[A-Za-z0-9_-]{32}$/); // the token alone: no link, no prefix
+    const r = await as(w.admin, "POST", `/venues/${w.h}/check-in/scan`, { text: x[by] });
+    assert.deepEqual([r.status, r.body.result, r.body.claim?.id], [200, "ask", id], JSON.stringify(r.body)); // 3 PCs: how many are here
+  }
+  // A pitch or a single seat is in on the scan, and the ticket says so.
+  const w = await world(0, 1);
+  const id = await w.free(w.me);
+  t.tick(w.start - t.now());
+  const { qr } = (await one(w.me, id)).body as SlotTicket;
+  assert.equal((await as(w.admin, "POST", `/venues/${w.h}/check-in/scan`, { text: qr })).body.result, "in");
+  const x = (await one(w.me, id)).body as SlotTicket;
+  assert.deepEqual([x.status, x.admitted, x.qr, x.cancel], ["checked_in", 1, qr, null]);
+});

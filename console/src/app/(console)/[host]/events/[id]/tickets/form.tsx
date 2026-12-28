@@ -3,7 +3,7 @@
 import type { TicketType } from "@orbit/contract";
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { REFUND_RULE, type RefundRow, ticketBody, type TicketDraft, ticketDraft, type TicketLine } from "../../../../../../event";
+import { type EventTeam, REFUND_RULE, type RefundRow, teamTicketLine, ticketBody, type TicketDraft, ticketDraft, type TicketLine } from "../../../../../../event";
 import { Figs } from "../../../figs";
 import home from "../../../home.module.css";
 import t from "../../../today.module.css";
@@ -25,8 +25,9 @@ async function tryIt(act: () => Promise<Said>): Promise<Said> {
 
 // Ticket types (Event.dc.html, tab tickets): a row a type with Edit; Edit opens the form in place of its row, Add a
 // ticket type under the table; one open at a time. A cancelled or ended event shows the API's line instead of the
-// buttons. A refusal is held here, so one for a type gone on the re-read still shows, above the table.
-export function TicketTypes({ host, id, types, rows, locked }: { host: string; id: string; types: TicketType[]; rows: TicketLine[]; locked: string | null }) {
+// buttons. `team`: a hackathon's team size, for Team ticket (APP23). A refusal is held here, so one
+// for a type gone on the re-read still shows, above the table.
+export function TicketTypes({ host, id, types, rows, team, locked }: { host: string; id: string; types: TicketType[]; rows: TicketLine[]; team: EventTeam | null; locked: string | null }) {
   const [open, setOpen] = useState<string | null>(null); // a type's id, or "new"
   const [said, setSaid] = useState<{ key: string; text: string } | null>(null);
   const head = useRef<HTMLHeadingElement>(null);
@@ -56,6 +57,7 @@ export function TicketTypes({ host, id, types, rows, locked }: { host: string; i
       host={host}
       id={id}
       was={was}
+      team={team}
       said={said?.key === key ? said.text : null}
       onSaid={(text) => setSaid(text === null ? null : { key, text })}
       onClose={(removed) => close(key, removed)}
@@ -147,8 +149,8 @@ export function TicketTypes({ host, id, types, rows, locked }: { host: string; i
 // The form, for a type (`was`) or a new one. Save is off until something changed and it reads right; the line says
 // why. A re-read type starts the draft again, done in render (WEB22's way).
 function TicketForm({
-  host, id, was, said, onSaid, onClose,
-}: { host: string; id: string; was?: TicketType; said: string | null; onSaid: (text: string | null) => void; onClose: (removed?: boolean) => void }) {
+  host, id, was, team, said, onSaid, onClose,
+}: { host: string; id: string; was?: TicketType; team: EventTeam | null; said: string | null; onSaid: (text: string | null) => void; onClose: (removed?: boolean) => void }) {
   const blank = ticketDraft(was);
   const key = JSON.stringify(blank);
   const [seen, setSeen] = useState(key);
@@ -164,7 +166,7 @@ function TicketForm({
   const nameRef = useRef<HTMLInputElement>(null);
   useEffect(() => nameRef.current?.focus(), []);
 
-  const set = (k: keyof TicketDraft, v: string) => {
+  const set = (k: keyof TicketDraft, v: string | boolean) => {
     onSaid(null);
     setD((x) => ({ ...x, [k]: v }));
   };
@@ -189,7 +191,7 @@ function TicketForm({
     if (arm.click()) go(() => removeTicket(host, id, was.id), true);
   };
 
-  const field = (k: keyof TicketDraft, label: string, o: { max?: number; mode?: "decimal" | "numeric"; placeholder?: string; type?: string } = {}) => (
+  const field = (k: Exclude<keyof TicketDraft, "team">, label: string, o: { max?: number; mode?: "decimal" | "numeric"; placeholder?: string; type?: string } = {}) => (
     <div className={styles.field}>
       <label htmlFor={`${fid}-${k}`} className={styles.label}>
         {label}
@@ -221,21 +223,36 @@ function TicketForm({
         {field("name", "Name", { max: 60 })}
         {field("price", "Price, ₹", { mode: "decimal", placeholder: "0 for free" })}
         {field("quantity", "How many", { mode: "numeric", placeholder: "No limit" })}
-        <div className={styles.field}>
-          <label htmlFor={`${fid}-per`} className={styles.label}>
-            Most per booking
-          </label>
-          <select id={`${fid}-per`} className={styles.input} value={d.per} onChange={(e) => set("per", e.target.value)}>
-            {Array.from({ length: 10 }, (_, i) => String(i + 1)).map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!(team && d.team) && (
+          <div className={styles.field}>
+            <label htmlFor={`${fid}-per`} className={styles.label}>
+              Most per booking
+            </label>
+            <select id={`${fid}-per`} className={styles.input} value={d.per} onChange={(e) => set("per", e.target.value)}>
+              {Array.from({ length: 10 }, (_, i) => String(i + 1)).map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         {field("opens", "Sales open", { type: "datetime-local" })}
         {field("closes", "Sales close", { type: "datetime-local" })}
       </div>
+      {team && (
+        <>
+          <label className={styles.check}>
+            <input type="checkbox" role="switch" checked={d.team} onChange={(e) => set("team", e.target.checked)} />
+            Team ticket
+          </label>
+          {d.team && (
+            <p className={home.small}>
+              <Figs text={teamTicketLine(team)} />
+            </p>
+          )}
+        </>
+      )}
       {field("note", "Note, optional", { max: 200, placeholder: "One ticket covers four" })}
       {why && (
         <p id={`${fid}-why`} className={home.warn}>

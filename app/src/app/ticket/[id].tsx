@@ -9,7 +9,8 @@
 // Share a seat (a booking for several) and Pass on (a free ticket for one) open its claim link and the phone's share
 // sheet (APP16); while it's open, or once a friend has claimed, Shared seats says who has one, with Take back. A claimed
 // seat is given back to the friend it came from. A fest booking that named everyone lists them, with Edit until the start
-// (src/app/names/[id].tsx; APP18). No wallet pass in v1 (Booking decision 8).
+// (src/app/names/[id].tsx; APP18). On a hackathon team (APP23) it admits its holder alone and names the team, and Your team
+// takes Shared seats' place: who's on it, its lead inviting, taking back and renaming. No wallet pass in v1 (Booking decision 8).
 // Signed out (a link or a push opened it), a line and Sign in, and the ticket once signed in. The host's newest
 // announcement for the event is on top (src/inboxStore.ts). Once it's over, if anyone on the ticket was let in, Orbit asks
 // if you loved it there (APP13), for as long as the ticket is kept.
@@ -37,7 +38,7 @@ import { Detail, LastPill, mapsUrl, TicketPage, useActions } from '../../pearl';
 import { Block, Failed, Figures, HostSays, LovedSays, NotFound, Poster, Waiting } from '../../rows';
 import { api, keepTicket, keptTicket, real, ticketsChanged, useChangedTicket, useSession, useSignedIn } from '../../session';
 import { indiaWhen } from '../../status';
-import { agedTitle, askLine, checkInLine, claimText, namesOn, newest, statusText, ticketCan, ticketLabel, ticketsApi, wasPaid, wentOn } from '../../tickets';
+import { admits, agedTitle, canRenameTeam, askLine, checkInLine, claimText, namesOn, newest, statusText, teamNote, teamRows, ticketCan, ticketLabel, ticketsApi, wasPaid, wentOn } from '../../tickets';
 import { color, figures, font, space } from '../../theme';
 
 const WEB = 'https://heyorbit.in'; // the event's page on the web, for sharing
@@ -76,6 +77,7 @@ type Shown = {
   seats?: Seats;
   names: string[]; // who else is coming, when they were named
   onNames?: () => void; // while they can change
+  team?: { name: string; rows: ReturnType<typeof teamRows>; note: string; onRename?: () => void }; // APP23
   fullUntil?: string; // its date or place moved: everything back until then
 };
 
@@ -116,11 +118,19 @@ function Live({ id }: { id: string }) {
   const can = ticketCan(t, now);
   const who = namesOn(t, now);
   const line = t.refundAsk && askLine(t.refundAsk);
+  // A team's lead cancels it for everyone; a teammate leaves it.
+  const [cancelLabel, ask, warn, yes] = t.team?.lead
+    ? ['Cancel team', 'Cancel your whole team?', 'Everyone on it loses their ticket, and the seats go back to the host at once.', 'Cancel team']
+    : t.team
+      ? ['Leave team', `Leave ${t.team.name}?`, 'Your ticket stops working, and your seat goes back to the team at once.', 'Leave team']
+      : t.from
+        ? ['Give seat back', 'Give your seat back?', `It goes back to ${t.from.name ?? 'the friend who shared it'} at once.`, 'Give it back']
+        : ['Cancel ticket', 'Cancel this ticket?', 'Your seat goes back to the host at once.', 'Cancel ticket'];
   const cancel = () =>
-    Alert.alert(t.from ? 'Give your seat back?' : 'Cancel this ticket?', t.from ? `It goes back to ${t.from.name ?? 'the friend who shared it'} at once.` : 'Your seat goes back to the host at once.', [
+    Alert.alert(ask, warn, [
       { text: 'Keep it', style: 'cancel' },
       {
-        text: t.from ? 'Give it back' : 'Cancel ticket',
+        text: yes,
         style: 'destructive',
         onPress: async () => {
           const r = await ticketsApi(api).cancel(t.id);
@@ -179,15 +189,24 @@ function Live({ id }: { id: string }) {
   return (
     <TicketView
       t={{
-        e: toEvent(t.event), host: toHost(t.event.host), now, qr: t.qr, code: t.code, count: t.quantity, tier: t.ticketType.name,
-        status: statusText(t), seats, names: who.names, onNames: who.edit ? () => router.push(`/names/${t.id}`) : undefined, cancelLabel: t.from ? 'Give seat back' : 'Cancel ticket', checkIn: checkInLine(t), went: wentOn(t, now), online: t.onlineLink, point: t.event.place,
+        e: toEvent(t.event), host: toHost(t.event.host), now, qr: t.qr, code: t.code, count: admits(t), tier: t.ticketType.name,
+        status: statusText(t), seats, names: who.names, onNames: who.edit ? () => router.push(`/names/${t.id}`) : undefined, cancelLabel, checkIn: checkInLine(t), went: wentOn(t, now), online: t.onlineLink, point: t.event.place,
         paid: t.paid ? formatPrice(t.paid.amountPaise) : wasPaid(t) || t.ticketType.pricePaise > 0 ? undefined : 'Free', ask: line ? { line, answer: t.refundAsk!.answer } : undefined,
+        team: t.team
+          ? {
+              name: t.team.name, rows: teamRows(t), note: Date.parse(t.event.endsAt) > now ? teamNote(t.team) : '',
+              onRename: canRenameTeam(t, now) ? () => router.push(`/names/${t.id}`) : undefined,
+            }
+          : undefined,
         onCancel: can.cancel ? cancel : undefined, onRefund: can.full || can.refund ? () => router.push(`/refund/${t.id}`) : undefined,
         fullUntil: can.full ? indiaWhen(t.changeRefund!.until) : undefined,
       }}
     />
   );
 }
+
+const TakeBack = ({ k, busy }: { k: Seats['claims'][number]; busy: boolean }) =>
+  k.in ? <Text style={styles.label}>In</Text> : <Pill label="Take back" size="small" disabled={busy} onPress={k.onTakeBack} accessibilityLabel={`Take the seat back from ${k.name}`} />;
 
 // Who has a seat off this booking, each with Take back until they're in, and the link while it's open.
 function SharedSeats({ s }: { s: Seats }) {
@@ -197,7 +216,7 @@ function SharedSeats({ s }: { s: Seats }) {
         {s.claims.map((k) => (
           <View key={k.id} style={styles.seat}>
             <Text style={[styles.name, styles.grow]} numberOfLines={1}>{k.name}</Text>
-            {k.in ? <Text style={styles.label}>In</Text> : <Pill label="Take back" size="small" disabled={s.busy} onPress={k.onTakeBack} accessibilityLabel={`Take the seat back from ${k.name}`} />}
+            <TakeBack k={k} busy={s.busy} />
           </View>
         ))}
         {s.open && (
@@ -210,6 +229,34 @@ function SharedSeats({ s }: { s: Seats }) {
               <Pill label="Turn off link" size="small" disabled={s.busy} onPress={s.onClose} />
             </View>
           </>
+        )}
+      </View>
+    </Block>
+  );
+}
+
+// A hackathon's team (APP23): who's on it, its lead first, and what it still needs. Its lead takes a seat back, invites
+// with the claim link and changes the name.
+function YourTeam({ team, s }: { team: NonNullable<Shown['team']>; s?: Seats }) {
+  return (
+    <Block title="Your team">
+      <View style={styles.seats}>
+        {team.rows.map((r, i) => {
+          const k = r.id && s?.claims.find((c) => c.id === r.id);
+          return (
+            <View key={r.id ?? i} style={styles.seat}>
+              <Text style={[styles.name, styles.grow]} numberOfLines={1}>{r.name}</Text>
+              {k ? <TakeBack k={k} busy={s!.busy} /> : !!r.tag && <Text style={styles.label}>{r.tag}</Text>}
+            </View>
+          );
+        })}
+        {!!team.note && <Text style={styles.label}><Figures text={team.note} /></Text>}
+        {(!!s?.left || team.onRename) && (
+          <View style={[styles.actions, styles.start]}>
+            {!!s?.left && <Pill label="Invite teammates" size="small" disabled={s.busy} onPress={s.onShare} />}
+            {s?.open && <Pill label="Turn off link" size="small" disabled={s.busy} onPress={s.onClose} />}
+            {team.onRename && <Pill label="Change name" size="small" onPress={team.onRename} accessibilityLabel="Change your team’s name" />}
+          </View>
         )}
       </View>
     </Block>
@@ -250,7 +297,7 @@ function TicketView({ t }: { t: Shown }) {
   return (
     <TicketPage
       face={{
-        qr: t.qr, code: t.code, gives: <>Admits <Text style={styles.num}>{t.count}</Text></>, checkIn: t.checkIn, status: t.status,
+        qr: t.qr, code: t.code, gives: <>Admits <Text style={styles.num}>{t.count}</Text>{t.team && ` · ${t.team.name}`}</>, checkIn: t.checkIn, status: t.status,
         picture: <Poster media={e.poster} width={60} label={e.title} />, host: host.name, title: e.title, when, area: e.area,
         soon: live && !t.checkIn && Date.parse(e.startsAt) > now,
         label: `${e.title} by ${host.name}, ${when}, ${e.area}`, hint: 'Opens the event', onPress: () => router.push(`/event/${e.slug}`),
@@ -282,11 +329,12 @@ function TicketView({ t }: { t: Shown }) {
           <Pill label="Book a cab" size={size} onPress={() => openLink(cabLink({ ...e.venue, lat: t.point?.lat, lng: t.point?.lng }))} />
         )}
         <Pill label="Share" size={size} onPress={() => Share.share({ message: `I’m going to ${agedTitle(e)}, ${e.when}. ${WEB}/event/${e.slug}` })} />
-        {t.seats && t.seats.left > 0 && !t.seats.open && <Pill label={t.seats.whole ? 'Pass on' : 'Share a seat'} size={size} disabled={t.seats.busy} onPress={t.seats.onShare} />}
+        {!t.team && t.seats && t.seats.left > 0 && !t.seats.open && <Pill label={t.seats.whole ? 'Pass on' : 'Share a seat'} size={size} disabled={t.seats.busy} onPress={t.seats.onShare} />}
         {t.online && <Pill label="Join online" size={size} onPress={() => openLink(t.online!)} />}
       </View>
 
-      {t.seats && (t.seats.open || t.seats.claims.length > 0) && <SharedSeats s={t.seats} />}
+      {t.team && <YourTeam team={t.team} s={t.seats} />}
+      {!t.team && t.seats && (t.seats.open || t.seats.claims.length > 0) && <SharedSeats s={t.seats} />}
 
       {t.names.length > 0 && <ComingWithYou names={t.names} onEdit={t.onNames} />}
 

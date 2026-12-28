@@ -95,7 +95,7 @@ export async function copyInto(tx: Tx, src: Event, id: string, o: { shift: numbe
   const by = (d: Date | null) => (d && o.shift !== null ? new Date(d.getTime() + o.shift) : null);
   const tiers = await tx.select().from(ticketTypes).where(eq(ticketTypes.eventId, src.id)).orderBy(asc(ticketTypes.sortOrder), asc(ticketTypes.createdAt));
   if (tiers.length) await tx.insert(ticketTypes).values(tiers.map((k) => ({
-    eventId: id, name: k.name, pricePaise: k.pricePaise, quantity: k.quantity, note: k.note, perPersonLimit: k.perPersonLimit, sortOrder: k.sortOrder,
+    eventId: id, name: k.name, pricePaise: k.pricePaise, quantity: k.quantity, note: k.note, perPersonLimit: k.perPersonLimit, team: k.team, sortOrder: k.sortOrder,
     salesStartAt: by(k.salesStartAt), salesEndAt: by(k.salesEndAt), createdAt: o.when, updatedAt: o.when,
   })));
   const acts = await tx

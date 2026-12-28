@@ -1,4 +1,4 @@
-import { HOST_KINDS, type PublicHost } from "@orbit/contract";
+import { CLIP_ON, HOST_KINDS, type PublicHost, readClip } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -14,6 +14,7 @@ import { barGo, BuyBar, Down, Fact, Mono, Out, Part, Past } from "../../detail";
 import { Cards } from "../../detail-cards";
 import { now as clock } from "../../event/[slug]/event";
 import { Share } from "../../event/[slug]/share";
+import { Player } from "../../player";
 import { Follow, FollowNote, Follows, FollowWho } from "./follow";
 import { host } from "./host";
 import s from "./host.module.css";
@@ -21,7 +22,7 @@ import { cardDay, siteLabel } from "./parts";
 
 // A host's page (plan F52 W34; the Host boards, Take 1, 16 Dec 2026): Home's band with the logo, name and kind, then the
 // banner beside the followers, what's coming up, Follow, Share and the website, then Home's cards for what's coming up,
-// About and past events. On a phone Share sits by the kind and Follow is a bar along the bottom. A new host is the same
+// Hear them first (APP24, an act's), About and past events. On a phone Share sits by the kind and Follow is a bar along the bottom. A new host is the same
 // page with what it hasn't got left out. Every count and time is .num, never Resolution (numbers.test.ts). A college
 // lists its clubs first, as glass pills; a club says which college it's part of under the kind line (W35).
 
@@ -62,6 +63,7 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
   const about = h.about?.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean) ?? [];
   const kind = HOST_KINDS[h.kind];
   const site = siteLabel(h.website);
+  const clip = readClip(h.clip); // an act's; the API sends no other kind's
   const now = clock();
   const cut = h.name.lastIndexOf(" ") + 1;
   const share = (className: string) => <Share title={h.name} path={`/h/${h.slug}`} className={`button ${s.round} ${className}`} noteClassName={s.line} />;
@@ -147,7 +149,7 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
         />
       )}
 
-      {(h.clubs.length > 0 || about.length > 0 || past.length > 0) && (
+      {(h.clubs.length > 0 || clip || about.length > 0 || past.length > 0) && (
         <div className={s.parts}>
           {h.clubs.length > 0 && (
             <Part title="Clubs">
@@ -160,6 +162,11 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
                   </li>
                 ))}
               </ul>
+            </Part>
+          )}
+          {clip && (
+            <Part title="Hear them first">
+              <Player clip={clip} on={CLIP_ON[clip.kind]} name={h.name} />
             </Part>
           )}
           {about.length > 0 && (

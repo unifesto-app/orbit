@@ -6,7 +6,7 @@
 //   once (Play 18).
 // Times are India time (UTC+5:30, no summer time), as the rest of the app writes them. Kept free of other app modules
 // so Node can run it on its own.
-import { Names, type TierCard } from '@orbit/contract';
+import { Names, TeamName, type TeamSize, type TierCard } from '@orbit/contract';
 
 import type { Venue } from './kinds';
 
@@ -73,13 +73,17 @@ export function holdSaid(ms: number) {
  * can't be picked now, shown instead of a stepper, the first that holds: Opens <day> (sales not started), Closed (sales
  * over), Sold out. `max` is the most one booking takes: the type's per-person limit, and the seats left when it counts
  * them; 1 with a `minAge` (18+ and 21+ are one each, Booking d14). Paid types book too, through checkout (X3).
+ * A hackathon's team ticket (`team`, APP23) books a whole team, so it's never fewer than `min`, whatever the event's age:
+ * each teammate claims their own seat.
  */
 export function liveTiers(tiers: readonly TierCard[], now: number, minAge?: number | null) {
   return tiers.map((t) => ({
     id: t.id,
     name: t.name,
     pricePaise: t.pricePaise,
-    max: Math.max(Math.min(t.perPersonLimit, t.left ?? 10, minAge ? 1 : 10), 0),
+    team: t.team,
+    min: t.team?.min ?? 1,
+    max: Math.max(Math.min(t.team?.max ?? t.perPersonLimit, t.left ?? 10, minAge && !t.team ? 1 : 10), 0),
     off:
       t.salesStartAt && Date.parse(t.salesStartAt) > now
         ? `Opens ${dayLabel(Date.parse(t.salesStartAt))}`
@@ -90,6 +94,17 @@ export function liveTiers(tiers: readonly TierCard[], now: number, minAge?: numb
             : undefined,
   }));
 }
+
+/** Where a tap on a type's stepper lands: 0, then its smallest booking up; one under the smallest is 0. */
+export const stepTo = (from: number, to: number, min: number) => (to >= min ? to : to > from ? min : 0);
+/** A pick held to what its type takes now, after the event is read again. */
+export const held = (n: number, t: Pick<ReturnType<typeof liveTiers>[number], 'min' | 'max' | 'off'>) => (!n || t.off || t.max < t.min ? 0 : Math.min(Math.max(n, t.min), t.max));
+
+// A hackathon's teams (APP23).
+/** "Team of 2 to 4", "Team of 3". */
+export const teamLine = (s: TeamSize) => `Team of ${s.min === s.max ? s.min : `${s.min} to ${s.max}`}`;
+/** The team's name as it's sent and shown, or undefined while it isn't one the API takes. */
+export const teamNameOf = (typed: string) => TeamName.safeParse(cleanNames([typed])[0]).data;
 
 // Who a fest's booker is bringing (Booking d13, APP18): a name for everyone but them.
 /** A field per other person, in order, from everything typed so far, so fewer and then more again keeps the names. */

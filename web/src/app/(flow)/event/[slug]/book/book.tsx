@@ -1,6 +1,6 @@
 "use client";
 
-import { type EventFees, formatPrice, MAX_NAME, type PayOrder } from "@orbit/contract";
+import { type EventFees, formatPrice, MAX_NAME, type PayOrder, TEAM_NAME_MAX } from "@orbit/contract";
 import { palette } from "@orbit/tokens";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -13,7 +13,7 @@ import f from "../../../login/login.module.css";
 import { check, fresh, order, register, verify } from "./actions";
 import s from "./book.module.css";
 import { ahead, onePage, review } from "./fee";
-import { namesOf, others } from "./names";
+import { namesOf, others, teamNameOf } from "./names";
 import { CONFIRMING, have, type Next, type Said, waitOn } from "./next";
 
 // Book's two steps, Tickets then Review (plan F51 W27; Book boards, Take 1, 16 Dec 2026), on the step rail, with the
@@ -29,11 +29,12 @@ import { CONFIRMING, have, type Next, type Said, waitOn } from "./next";
 // host's fee plan on the event (W32, `fees`), Tickets says the fee for the pick before Review, the same maths the order
 // runs; without it (an API from before W32), "fee at Review". A fest that asks (`askNames`, APP18) takes the name of
 // everyone else in a group under the tickets, before the order or the free booking is made. `aged`: 18+ or 21+, so one
-// ticket each.
+// ticket each. A hackathon's team ticket (`team`, APP23) books a whole team, from its smallest size up, with the team's
+// name typed under the tickets.
 
 // `at`: the time a type's sales open, after its line in .num ("Opens Fri 11 Dec, 10 AM").
 // `held`: their ticket's link, a type they hold (tiers.ts heldOf).
-export type Tier = { id: string; name: string; line: string; at?: string; pricePaise: number; max: number; off: boolean; held?: string };
+export type Tier = { id: string; name: string; line: string; at?: string; pricePaise: number; team: boolean; min: number; max: number; off: boolean; held?: string };
 type Me = { name: string | null; email: string | null; phone: string | null };
 type Rzp = { open(): void };
 declare global {
@@ -47,7 +48,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
   const path = usePathname();
   const [tiers, setTiers] = useState(p.tiers); // read again when an order ends with nothing booked (actions.ts fresh)
   const first = tiers.find((t) => !t.off);
-  const [pick, setPick] = useState(first ? { id: first.id, n: 1 } : null);
+  const [pick, setPick] = useState(first ? { id: first.id, n: first.min } : null);
   const [step, setStep] = useState<"tickets" | "review">("tickets");
   const [paying, setPaying] = useState<PayOrder | null>(null); // Review's order, for a paid pick
   const [say, setSay] = useState<{ text: Said; link?: string } | null>(null);
@@ -55,10 +56,13 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
   const [busy, setBusy] = useState(false);
   const [came, setCame] = useState<string>(); // the type an order that ended was for: theirs first, if it's now held
   const [typed, setTyped] = useState<string[]>([]); // names, kept through a new count, Back and a restart
+  const [team, setTeam] = useState(""); // the team's name, kept the same way
   const tier = tiers.find((t) => t.id === pick?.id);
   const n = pick?.n ?? 0;
   const asks = others(p.askNames, n);
   const names = namesOf(typed, asks); // null while one is missing
+  const teamName = tier?.team ? teamNameOf(team) : undefined; // the same; undefined on any other ticket
+  const missing = !names ? "Add everyone’s name" : teamName === null ? "Name your team" : null; // why Continue is off: on a phone the fields can be off screen
   const free = tier?.pricePaise === 0;
   const one = onePage(tiers);
   // Nothing left to pick but what they hold: their ticket is the main action (W31).
@@ -82,6 +86,10 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
     } else if ("wait" in r) setWait({ text: r.wait, ...waitOn(r, wait, paying) });
     else if ("say" in r) {
       setSay({ text: r.say, link: r.link });
+      if (r.back) {
+        setPaying(null);
+        setStep("tickets");
+      }
       // That order is done (the money went back, or none was taken): the Tickets step again, nothing picked, and the
       // types read again, so one that sold out says so (a pick made meanwhile on a type now off goes).
       if (r.restart) {
@@ -105,8 +113,8 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
     setBusy(false);
   };
 
-  const more = (t: Tier) => setPick(pick?.id === t.id ? { id: t.id, n: Math.min(n + 1, t.max) } : { id: t.id, n: 1 });
-  const less = (t: Tier) => pick?.id === t.id && setPick(n > 1 ? { id: t.id, n: n - 1 } : null);
+  const more = (t: Tier) => setPick(pick?.id === t.id ? { id: t.id, n: Math.min(n + 1, t.max) } : { id: t.id, n: t.min });
+  const less = (t: Tier) => pick?.id === t.id && setPick(n > t.min ? { id: t.id, n: n - 1 } : null);
   const back = () => {
     setStep("tickets");
     setPaying(null);
@@ -114,10 +122,10 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
   };
 
   const go = () => {
-    if (!pick || busy || wait || !names) return;
+    if (!pick || busy || wait || !names || teamName === null) return;
     const send = p.askNames ? names : undefined;
-    if (step === "tickets" && !one) return free ? setStep("review") : void act(() => order(p.eventId, pick.id, pick.n, send));
-    if (free) return void act(() => register(p.eventId, pick.id, pick.n, send));
+    if (step === "tickets" && !one) return free ? setStep("review") : void act(() => order(p.eventId, pick.id, pick.n, send, teamName));
+    if (free) return void act(() => register(p.eventId, pick.id, pick.n, send, teamName));
     if (!paying) return;
     if (!window.Razorpay) return setSay({ text: ["Razorpay’s checkout hasn’t loaded", "Check your connection and try again."] });
     const o = paying;
@@ -195,7 +203,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
         Check again
       </button>
     ) : (
-      <button type="button" className={`button ${className}`} disabled={!pick || !names || busy} onClick={go}>
+      <button type="button" className={`button ${className}`} disabled={!pick || !!missing || busy} onClick={go}>
         {label}
       </button>
     );
@@ -257,7 +265,10 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
                           </span>
                         )}
                       </div>
-                      <span className={t.off ? `num ${s.price} ${s.mute}` : `num ${s.price}`}>{formatPrice(t.pricePaise)}</span>
+                      <span className={t.off ? `num ${s.price} ${s.mute}` : `num ${s.price}`}>
+                        {formatPrice(t.pricePaise)}
+                        {t.team && t.pricePaise > 0 && <span className={s.per}> a person</span>}
+                      </span>
                       <div role="group" aria-label={`${t.name} tickets`} className={s.stepper}>
                         <button type="button" className={`button ${s.round}`} aria-label={`One less ${t.name}`} disabled={!has} onClick={() => less(t)}>
                           <Icon name="minus" size={18} />
@@ -273,7 +284,15 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
                   );
                 })}
               </ul>
-              <p className={s.note}>{p.aged ? "One ticket a person." : one && tiers.length === 1 ? "Up to 10. One QR lets everyone in." : "One ticket type a booking, up to 10. One QR lets everyone in."}</p>
+              <p className={s.note}>{tier?.team || tiers.every((t) => t.team) ? "One booking is one team. Invite teammates from the Orbit app: each claims their own ticket." : p.aged ? "One ticket a person." : one && tiers.length === 1 ? "Up to 10. One QR lets everyone in." : "One ticket type a booking, up to 10. One QR lets everyone in."}</p>
+              {tier?.team && (
+                <div className={s.names}>
+                  <label className={f.label}>
+                    Team name
+                    <input className={f.input} value={team} onChange={(e) => setTeam(e.target.value)} maxLength={TEAM_NAME_MAX} autoComplete="off" required readOnly={busy || !!wait} />
+                  </label>
+                </div>
+              )}
               {asks > 0 && (
                 <div role="group" aria-label="Who’s coming with you" aria-describedby="names-note" className={s.names}>
                   {Array.from({ length: asks }, (_, i) => (
@@ -306,8 +325,9 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
                   <span className={s.name}>
                     {n} {tier?.name} {n === 1 ? "ticket" : "tickets"}
                   </span>
-                  <span className={s.line}>{n === 1 ? "One QR gets you in" : n === 2 ? "One QR lets both of you in" : `One QR lets all ${n} of you in`}</span>
+                  <span className={s.line}>{tier?.team ? "Your QR gets you in. Each teammate claims their own ticket." : n === 1 ? "One QR gets you in" : n === 2 ? "One QR lets both of you in" : `One QR lets all ${n} of you in`}</span>
                   {asks > 0 && names && <span className={`${s.line} ${s.with}`}>With {names.join(", ")}</span>}
+                  {teamName && <span className={`${s.line} ${s.with}`}>Your team: {teamName}</span>}
                 </li>
                 {who}
               </ul>
@@ -322,7 +342,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
           ) : one ? (
             <>
               <div className={pick ? `num ${s.big}` : `num ${s.big} ${s.mute}`}>Free</div>
-              <p className={s.sub}>{pick ? (names ? count : MISSING) : "Pick a ticket"}</p>
+              <p className={s.sub}>{pick ? (missing ?? count) : "Pick a ticket"}</p>
               {button(s.cta, "Register")}
               {!wait && (
                 <p className={s.terms}>
@@ -333,7 +353,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
           ) : step === "tickets" ? (
             <>
               <div className={pick ? `num ${s.big}` : `num ${s.big} ${s.mute}`}>{pick ? formatPrice(price) : "₹0"}</div>
-              <p className={s.sub}>{pick ? (names ? picks : MISSING) : "Pick a ticket"}</p>
+              <p className={s.sub}>{pick ? (missing ?? picks) : "Pick a ticket"}</p>
               {button(s.cta, "Continue")}
             </>
           ) : (
@@ -366,15 +386,13 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
       <BuyBar
         region="Order total"
         price={step === "review" ? formatPrice(total) : pick ? formatPrice(price) : <span className={s.mute}>{one ? "Free" : "₹0"}</span>}
-        when={step === "review" ? `Total · ${count}` : pick ? (names ? picks : MISSING) : "Pick a ticket"}
+        when={step === "review" ? `Total · ${count}` : pick ? (missing ?? picks) : "Pick a ticket"}
         act={button(barGo, one || (step === "review" && free) ? "Register" : step === "tickets" ? "Continue" : "Pay")}
         {...(mine && { price: "Already yours", when: `${mine.name} ticket`, act: theirs(barGo, "See ticket") })}
       />
     </div>
   );
 }
-
-const MISSING = "Add everyone’s name"; // why Continue is off: on a phone the fields can be off screen
 
 // A step on the rail: its number in .num over its name.
 const Step = ({ n, name }: { n: number; name: string }) => (

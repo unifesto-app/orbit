@@ -37,4 +37,6 @@ test('transactions lose it too, in their spans and request', () => {
 test('a tap never says what was under the finger', () => {
   const b = scrubBreadcrumb({ category: 'touch', type: 'user', message: 'Touch event within element: Remove Asha Rao', data: { path: [{ label: 'Remove Asha Rao' }] } });
   assert.deepEqual(b, { category: 'touch', type: 'user', message: 'Touch', data: undefined });
+  const team = scrubBreadcrumb({ category: 'touch', type: 'user', message: 'Touch event within element: Join Bit Happens', data: { path: [{ label: 'Leave Bit Happens' }] } });
+  assert.doesNotMatch(JSON.stringify(team), /Bit Happens/);
 });

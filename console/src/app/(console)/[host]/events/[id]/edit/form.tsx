@@ -10,7 +10,7 @@ import {
   type Before, bodyOf, canCancel, checklist, detailFields, type Form, formOf, LAST_DAY, LASTS, lastsLabel, laterDates, leadProblem, moveStep, ONE_DATE, datesWord, restMoveStep,
   publishedLine, repeatBody, repeatDirty, repeatOf, repeatPreview, saveProblem, seriesMade, ticketCount, VENUE_REPEAT,
 } from "../../../../../../edit";
-import { eventLink, repeatsOf, ticketsLocked } from "../../../../../../event";
+import { eventLink, repeatsOf, teamOf, ticketsLocked } from "../../../../../../event";
 import { count } from "../../../../../../home";
 import { CITY_NAMES } from "../../../../../../hostpage";
 import { planLabel } from "../../../../../../money";
@@ -380,7 +380,7 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
         </fieldset>
 
         <Pictures host={host} id={e.id} wide={e.wide} poster={e.poster} locked={cancelled || ended} />
-        <Tickets host={host} id={e.id} types={tickets} locked={ticketsOff} />
+        <Tickets host={host} id={e.id} types={tickets} team={teamOf(e)} locked={ticketsOff} />
         <Acts host={host} id={e.id} ownHostId={e.hostId} acts={acts} locked={cancelled || ended || started} />
 
         {!lead && (

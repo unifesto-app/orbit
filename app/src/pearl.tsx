@@ -17,7 +17,7 @@ import { useLayout } from './useLayout';
 export type Face = {
   qr: string | null; // null once it's cancelled
   code: string | null;
-  gives: ReactNode; // under the QR: "Admits 2", "5-a-side football"
+  gives: ReactNode; // under the QR: "Admits 2", a team's "Admits 1 · Bit Happens", "5-a-side football"
   checkIn?: string; // once anyone on it is in: "You’re in · 7:12 PM"
   status?: string; // in the QR's place: "Cancelled"
   // The stub.
@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
 
   ticket: { borderCurve: 'continuous', borderRadius: 16, backgroundColor: palette.pearl },
   gate: { alignItems: 'center', paddingTop: space.big, paddingHorizontal: 16, paddingBottom: NOTCH },
-  admits: { marginTop: 14, fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.ground },
+  admits: { marginTop: 14, textAlign: 'center', fontFamily: font.title, fontSize: 15, lineHeight: 20, color: color.ground },
   // The code in two halves, spaced out so it reads aloud cleanly.
   code: { marginTop: 4, ...figures, fontSize: 20, lineHeight: 26, letterSpacing: 3, color: color.ground },
   status: { marginVertical: space.big, fontFamily: font.title, fontSize: 17, lineHeight: 22, textAlign: 'center', color: color.ground },

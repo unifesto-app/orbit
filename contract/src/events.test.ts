@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { categories } from "./categories.ts";
 import { AskVenue, detailsFor, venueUnits, EditEvent, EditEventDetails, EditTicketType, EventDetails, EventLanguages, formatLines, languagesLine, readLanguages, toggleLanguage, parseLines, EventCategory, EventRow, EventSlug, HostEvents, NewEvent, NewTicketType, Place, span, TeamEvent, TicketTypeFields } from "./events.ts";
+import { TeamName } from "./bookings.ts";
 
 type S = { safeParse: (v: unknown) => { success: boolean } };
 const ok = (s: S, v: unknown) => assert.equal(s.safeParse(v).success, true, JSON.stringify(v));
@@ -106,7 +107,7 @@ test("EditEvent caps agenda, faq and terms", () => {
   bad(EditEvent, { terms: [""] });
 });
 
-const ticket = { name: "General", pricePaise: 49900, quantity: 100, salesStartAt: null, salesEndAt: null, note: null, perPersonLimit: 10 };
+const ticket = { name: "General", pricePaise: 49900, quantity: 100, salesStartAt: null, salesEndAt: null, note: null, perPersonLimit: 10, team: false };
 
 test("TicketTypeFields prices in whole paise: free, or Rs 1 up to the sanity cap", () => {
   for (const p of [0, 100, 100_000_000]) ok(TicketTypeFields, { ...ticket, pricePaise: p });
@@ -141,7 +142,7 @@ test("NewTicketType needs only a name and a price", () => {
     salesStartAt: null,
     salesEndAt: null,
     note: null,
-    perPersonLimit: 10,
+    perPersonLimit: 10, team: false,
   });
   bad(NewTicketType, { name: "General" });
   bad(NewTicketType, { pricePaise: 0 });
@@ -248,4 +249,11 @@ test("languages: each once and in order, No words alone, a line, a tap, and what
   assert.deepEqual([["telugu"], ["telugu", "english"], ["telugu", "hindi", "english"], ["none"], []].map((l) => languagesLine(l as never)), ["Telugu", "Telugu and English", "Telugu, Hindi and English", "No words", ""]);
   assert.deepEqual([toggleLanguage(["hindi"], "telugu"), toggleLanguage(["hindi"], "none"), toggleLanguage(["none"], "urdu"), toggleLanguage(["urdu"], "urdu")], [["telugu", "hindi"], ["none"], ["urdu"], []]);
   assert.deepEqual([readLanguages("Hindi and english"), readLanguages("Tamil"), readLanguages("Hinglish")], [["hindi", "english"], [], []]);
+});
+
+test("TeamName: a letter or a number in it, 40 characters at most, nothing that hides or turns text round", () => {
+  for (const n of ["Nova", " 404 ", "నోవా", "Team 7-B", "x".repeat(40)]) ok(TeamName, n);
+  for (const n of ["", "  ", "!!!", "x".repeat(41), "No\u202eva", "No\nva", 5]) bad(TeamName, n);
+  assert.equal(TeamName.parse(" Nova "), "Nova");
+  assert.equal(TeamName.parse("Cafe\u0301  \u00a0X"), "Caf\u00e9 X"); // looks the same, is the same
 });

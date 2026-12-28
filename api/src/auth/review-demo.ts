@@ -827,7 +827,7 @@ export function eventSample(at: number, _q: Query = {}, p: Query = {}): StaffEve
       createdAt: ago(at, e.created), updatedAt: published ?? ago(at, e.created),
     },
     host: { id: h.id, name: h.name, slug: h.slug },
-    tickets: [{ id: e.ticketTypeId, name: e.ticketTypeName, pricePaise: e.pricePaise, quantity: 100, salesStartAt: null, salesEndAt: null, note: null, perPersonLimit: 10, sortOrder: 0, sold: soldOf(e.id) }],
+    tickets: [{ id: e.ticketTypeId, name: e.ticketTypeName, pricePaise: e.pricePaise, quantity: 100, salesStartAt: null, salesEndAt: null, note: null, perPersonLimit: 10, team: false, sortOrder: 0, sold: soldOf(e.id) }],
     bookings: PAYMENTS.filter((x) => x.eventId === e.id && x.status !== "failed").length,
   };
 }
@@ -845,7 +845,7 @@ const LINEUP: Record<string, [person: string, role: string][]> = {
 };
 const staffPerson = (at: number, x: (typeof PERSONS)[number]): StaffPerson => {
   const { hours, ...rest } = x;
-  return { ...rest, createdAt: ago(at, hours), updatedAt: ago(at, hours - 100) };
+  return { ...rest, clip: null, createdAt: ago(at, hours), updatedAt: ago(at, hours - 100) };
 };
 // GET /galaxy/persons?q= (people.ts): by name, A to Z.
 export function personsSample(at: number, query: Query = {}) {
