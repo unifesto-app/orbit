@@ -1,7 +1,9 @@
 // Console Home's words and numbers (WEB15, plan F42 B38; boards Main.dc.html, Takes 1, 18 and 19): what the page shows,
 // worked out here so it can be tested without a browser. The page reads; these only shape.
-import { AskPayout, type EventRow, type HostMoney, type HostStats, indiaDay, isRepeat, MoneyReason, type RefundAsk, REPEAT } from "@orbit/contract";
+import { AskPayout, clock, type EventRow, type HostMoney, type HostStats, indiaDay, isRepeat, MoneyReason, type RefundAsk, REPEAT } from "@orbit/contract";
 import type { Result } from "./session";
+
+export { clock }; // the contract's since Play Partner's Week says its times the same way
 
 // ---------- Days, from host/src/launch/day.ts (Event Partner's Events), copied: the Console doesn't import the app ----------
 const IST = 19_800_000; // +05:30, all year
@@ -31,13 +33,6 @@ export const rupees = (paise: number) =>
   "₹" + (paise / 100).toLocaleString("en-IN", { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 });
 export const count = (n: number) => n.toLocaleString("en-IN");
 
-// "7 PM" or "7:30 PM", India time.
-export function clock(at: string) {
-  const d = new Date(Date.parse(at) + IST);
-  const h = d.getUTCHours();
-  const m = d.getUTCMinutes();
-  return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`;
-}
 // "Fri 25 Dec, 7 PM".
 export const when = (at: string) => `${indiaDay(at)}, ${clock(at)}`;
 

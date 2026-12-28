@@ -1,6 +1,6 @@
 // Venue's words and checks (Station take 4, approved 22 Nov 2026; Play Partner new look NB28 PLAY10), pure so
 // venue.test.ts runs them on Node.
-import { type FeePlan, feeTerms, type VenueGone } from '@orbit/contract';
+import { type FeePlan, feeTerms, plural, type VenueGone } from '@orbit/contract';
 
 import { paiseFrom, rupees } from '../money.ts';
 import { type Claim, HOUR, hourWord, outside, type StationType, timeLabel } from './day.ts';
@@ -160,9 +160,6 @@ export function inTheWay<T>(list: readonly T[], line: (x: T) => string): string 
   return list.slice(0, 3).map(line).join('; ') + (list.length > 3 ? `, and ${list.length - 3} more` : '');
 }
 
-/** More than one: "pitches", "boxes", "PCs", "bays". */
-export const plural = (unit: string) => (/(s|x|ch|sh)$/i.test(unit) ? `${unit}es` : `${unit}s`);
-
 /** Whether a day's hours read right: opens before it closes, at most a day long, closing by 6 AM the next morning. */
 export const hoursOk = (open: readonly [number, number]) => open[0] >= 0 && open[0] <= 23 && open[1] > open[0] && open[1] - open[0] <= 24 && open[1] <= 30;
 
@@ -321,6 +318,9 @@ const NO_VENUE: VenueGone = 'noVenue';
 export const notSetUp = (r: { status: number; error: { error: string } | null }) => r.status === 404 && r.error?.error === NO_VENUE;
 /** Any other 404 there: no seat (removed from the team, or the host no longer a Venue). */
 export const LOST_SEAT = 'You’re no longer on this venue’s team.';
+/** Why Today or the Week couldn't load, in a line; undefined when Orbit didn't answer, which Failed says itself. */
+export const whyNot = (r: { status: number; error: { error: string; message: string } | null }) =>
+  !r.error || r.status === 0 ? undefined : notSetUp(r) ? 'This venue isn’t set up yet. Its Admin sets it up in Venue.' : r.status === 404 ? LOST_SEAT : r.error.message;
 /**
  * GET /venues/:hostId's answer: a venue not set up yet is null; a payload `check` can't read is an error. Any other 404
  * (notFound) is the seat gone, an error the screen says as such.

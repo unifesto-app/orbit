@@ -1,9 +1,9 @@
 "use client";
 
-import type { Week } from "@orbit/contract";
+import { opensWord, type Week } from "@orbit/contract";
 import { unstable_rethrow } from "next/navigation";
 import { useId, useState, useTransition } from "react";
-import { closeHours, closesWord, cutoffOptions, DAY_NAMES, type DayRow, opensWord, weekBody, weekDraft } from "../../../../venue";
+import { closeHours, closesWord, cutoffOptions, DAY_NAMES, type DayRow, weekBody, weekDraft } from "../../../../venue";
 import { Figs } from "../figs";
 import home from "../home.module.css";
 import t from "../today.module.css";

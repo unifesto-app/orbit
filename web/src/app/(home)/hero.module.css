@@ -169,8 +169,27 @@
   pointer-events: auto;
 }
 
+/* The picture on its screen lights what's round it: --light-a on the left, --light-b on the right, set by Screen (live.tsx)
+   as the pictures change. Registered (globals.css) so they fade with the picture; Comedy's to start. */
 .device {
+  --light-a: #d99a4e;
+  --light-b: #c77a3a;
   position: relative;
+  transition: --light-a 1s ease-in-out, --light-b 1s ease-in-out;
+}
+
+/* on the glass behind it */
+.spill {
+  position: absolute;
+  inset: -26% -40%; /* wide enough for the light to run out before its edge */
+  z-index: -1;
+  background:
+    radial-gradient(27% 46% at 29% 48%, color-mix(in srgb, var(--light-a) 50%, transparent), color-mix(in srgb, var(--light-a) 18%, transparent) 50%, transparent),
+    radial-gradient(27% 46% at 71% 48%, color-mix(in srgb, var(--light-b) 50%, transparent), color-mix(in srgb, var(--light-b) 18%, transparent) 50%, transparent);
+  /* out by the hero's foot, which cuts it 63% down (the box is 152% of the Duo, 30% of which hangs below) */
+  -webkit-mask-image: linear-gradient(#000 40%, transparent 62%);
+  mask-image: linear-gradient(#000 40%, transparent 62%);
+  pointer-events: none;
 }
 
 /* An open iPhone Duo: thin bezel, a phone's round corners */
@@ -182,6 +201,8 @@
   box-shadow:
     inset 0 0 0 1px rgb(var(--orbit-stone-rgb) / 0.22),
     inset 0 0 0 3px #1b1730,
+    inset 3px 0 0 1px color-mix(in srgb, var(--light-a) 45%, transparent),
+    inset -3px 0 0 1px color-mix(in srgb, var(--light-b) 45%, transparent),
     0 40px 80px rgba(9, 8, 17, 0.6);
 }
 
@@ -361,6 +382,13 @@
     .body {
       animation-name: halve;
       pointer-events: auto;
+    }
+
+    /* gone with the pictures, before the week */
+    .spill {
+      animation: spill-out 1ms linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 200vh;
     }
 
     .body::after {
@@ -573,6 +601,18 @@
   }
 }
 
+@keyframes spill-out {
+  0%,
+  12% {
+    opacity: 1;
+  }
+
+  36%,
+  100% {
+    opacity: 0;
+  }
+}
+
 @keyframes deepen {
   25% {
     opacity: 1;
@@ -767,7 +807,8 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(18, 18, 21, 0.55) 0%, rgba(18, 18, 21, 0) 28%);
+  /* dark enough at the label for the daylit pictures too */
+  background: linear-gradient(180deg, rgba(18, 18, 21, 0.78) 0%, rgba(18, 18, 21, 0.6) 12%, rgba(18, 18, 21, 0) 34%);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -829,7 +870,7 @@
   height: 64px;
   padding: 0 26px;
   border-radius: 32px;
-  background: linear-gradient(180deg, rgb(var(--orbit-stone-rgb) / 0.2), rgb(var(--orbit-stone-rgb) / 0.06) 55%), rgb(var(--orbit-charcoal-rgb) / 0.22);
+  background: linear-gradient(180deg, rgb(var(--orbit-stone-rgb) / 0.2), rgb(var(--orbit-stone-rgb) / 0.06) 55%), rgb(var(--orbit-charcoal-rgb) / 0.55);
   box-shadow: 0 2px 6px rgba(9, 8, 17, 0.35), 0 24px 56px rgba(9, 8, 17, 0.6);
   -webkit-backdrop-filter: blur(28px) saturate(170%);
   backdrop-filter: blur(28px) saturate(170%);
@@ -873,7 +914,7 @@
 }
 
 .search input::placeholder {
-  color: var(--orbit-text-2);
+  color: var(--orbit-text);
 }
 
 /* Upright windows and every phone (owner, 24 Dec 2026): the line sits under the header and the device takes all the
@@ -1083,6 +1124,13 @@
       transform-style: preserve-3d;
       transform-origin: 50% 100%;
       animation: phone-carry 1ms linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 100svh;
+    }
+
+    /* gone before it turns its back */
+    .spill {
+      animation: spill-out 1ms linear both;
       animation-timeline: scroll(root);
       animation-range: 0 100svh;
     }
