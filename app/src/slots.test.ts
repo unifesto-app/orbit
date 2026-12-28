@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { PublicSlots, SlotHold, SlotTicket } from '@orbit/contract';
+import type { MySlot, PublicSlots, SlotHold, SlotTicket } from '@orbit/contract';
 
 import { bookable, publicStarts } from '../../api/src/slots/rules.ts';
-import { afterCancel, cancelLine, cancelSum, cantCancel, confirmed, goingTo, holdLapsed, holdMsLeft, holdSheet, keepsHold, keptSlots, latestSlot, listState, NO_HOLD, type Opened, type Paid, payForHold, PAYS, payWord, slotCan, slotDays, slotLabel, slotMessage, slotOf, slotsApi, slotStatus, startsFor, unpackSlot, venueBar } from './slots.ts';
+import { afterCancel, ASK_EVERY, cancelLine, cancelSum, cantCancel, confirmed, goingTo, holdLapsed, holdMsLeft, holdSheet, keptSlots, latestSlot, lateWord, listState, NO_HOLD, type Opened, openOrders, type Paid, payForHold, PAYS, payWord, slotCan, slotDays, slotLabel, slotMessage, slotOf, slotsApi, slotStatus, startsFor, unpackSlot, venueBar } from './slots.ts';
 import { type Booked, pack } from './ticketStore.ts';
 
 const H = '0b9d6a3e-1c2f-4f7a-9d1e-2a3b4c5d6e7f';
@@ -21,6 +21,7 @@ test('slotsApi: the X7 routes, public read unsigned, the rest signed in', async 
   await s.publicSlots(H, '2026-11-27');
   await s.hold(H, b);
   await s.confirm(H, 'c1');
+  await s.read(H, 'c1');
   await s.letGo(H, 'c1');
   await s.mine();
   await s.one('c1');
@@ -32,6 +33,7 @@ test('slotsApi: the X7 routes, public read unsigned, the rest signed in', async 
     `call GET /public/venues/${H}/slots?day=2026-11-27`,
     `authed POST /venues/${H}/holds ${JSON.stringify(b)}`,
     `authed POST /venues/${H}/holds/c1/confirm`,
+    `authed GET /venues/${H}/holds/c1`,
     `authed DELETE /venues/${H}/holds/c1`,
     'authed GET /me/slots',
     'authed GET /me/slots/c1',
@@ -79,7 +81,7 @@ test('payForHold: order, checkout, the API’s word; booked, refunded, closed, o
   assert.ok('no' in b.r && /filled up/.test(b.r.no));
   // Checkout closed: the order's status, nothing taken.
   const c = await run({ ...base, 'GET /payments/order_1': ok({ status: 'created', bookingId: null }) }, { closed: 'dismissed' });
-  assert.deepEqual(c.r, { no: 'Payment not completed. Nothing was charged.', unsure: false });
+  assert.deepEqual(c.r, { no: 'Payment not completed. Nothing was charged.', order: { id: 'order_1', open: false } });
   // Verified but not settled yet: confirming, never a reopen.
   const d = await run({ ...base, 'POST /payments/order_1/verify': ok({ status: 'confirming', bookingId: null }) }, paid);
   assert.ok('confirming' in d.r && d.r.orderId === 'order_1');
@@ -93,23 +95,42 @@ test('payForHold: order, checkout, the API’s word; booked, refunded, closed, o
   const api = (confirm: unknown) => ({ authed: async () => confirm }) as never;
   assert.deepEqual(await payWord(api(ok(hold)), H, 'c1', 'o', ok({ status: 'paid', bookingId: null }) as never), { booked: hold });
   assert.ok('confirming' in (await payWord(api(null), H, 'c1', 'o', ok({ status: 'created', bookingId: null }) as never)));
-  assert.deepEqual(await payWord(api(null), H, 'c1', 'o', ok({ status: 'expired', bookingId: null }) as never, 'dismissed'), { no: 'Payment not completed. Nothing was charged.', unsure: false });
+  assert.deepEqual(await payWord(api(null), H, 'c1', 'o', ok({ status: 'expired', bookingId: null }) as never, 'dismissed'), { no: 'Payment not completed. Nothing was charged.', order: { id: 'o', open: false } });
   // Payments off: checkout never opens.
   const e = await run({ [`POST /venues/${H}/holds/c1/pay`]: { ok: false, status: 503, error: { error: 'paymentsOff', message: 'x' } } }, paid);
   assert.ok('no' in e.r && /isn’t taking payments/.test(e.r.no));
   assert.equal(e.calls.length, 1);
 
-  // Leaving the sheet lets the hold go only once the API says nothing was taken, or it went back (APP43).
+  // Leaving the sheet lets the hold go only once the API says nothing was taken, or it went back, on every order tried
+  // (APP43, APP45): from none open, this one, and an earlier one.
   const closed = (status: unknown) => run({ ...base, 'GET /payments/order_1': status }, { closed: 'failed' });
-  const stays = async (x: Promise<{ r: Paid }> | { r: Paid }) => [keepsHold((await x).r, false), keepsHold((await x).r, true)];
-  for (const s of ['created', 'failed', 'expired']) assert.deepEqual(await stays(closed(ok({ status: s, bookingId: null }))), [false, false], s);
-  assert.deepEqual(await stays(b), [false, false]); // refunded
-  assert.deepEqual(await stays(closed(ok({ status: 'pending', bookingId: null }))), [true, true]); // a UPI request still open
-  assert.deepEqual(await stays(closed({ ok: false, status: 0, error: { error: 'offline', message: 'x' } })), [true, true]);
+  const after = async (x: Promise<{ r: Paid }> | { r: Paid }) => {
+    const { r } = await x;
+    return [[], ['order_1'], ['order_0']].map((before) => openOrders(before, r).join());
+  };
+  const shut = ['', '', 'order_0'], open = ['order_1', 'order_1', 'order_0,order_1'], same = ['', 'order_1', 'order_0'];
+  for (const s of ['created', 'failed', 'expired']) assert.deepEqual(await after(closed(ok({ status: s, bookingId: null }))), shut, s);
+  assert.deepEqual(await after(b), shut); // refunded
+  const waits = await closed(ok({ status: 'pending', bookingId: null })); // a UPI request still open
+  assert.deepEqual(await after(waits), open);
+  assert.ok('no' in waits.r && /your slot shows here/.test(waits.r.no));
+  assert.deepEqual(await after(closed({ ok: false, status: 0, error: { error: 'offline', message: 'x' } })), open);
   const bad = run({ ...base, 'POST /payments/order_1/verify': { ok: false, status: 400, error: { error: 'badSignature', message: 'x' } } }, paid);
-  assert.deepEqual(await stays(bad), [true, true]);
-  for (const x of [a, d, v]) assert.deepEqual(await stays(x), [true, true]); // booked, or confirming
-  assert.deepEqual(await stays(e), [false, true]); // checkout never opened: whatever the last try left
+  assert.deepEqual(await after(bad), open);
+  for (const x of [d, v]) assert.deepEqual(await after(x), open); // confirming
+  assert.deepEqual(await after(e), same); // checkout never opened: whatever the last try left
+  // The first order's UPI request waits; Pay again makes a second, closed twice (the second time reused): still the first.
+  const second: Paid = { no: 'x', order: { id: 'order_2', open: false } };
+  assert.deepEqual(openOrders(openOrders(openOrders([], waits.r), second), second), ['order_1']);
+  // The status route's 10 a minute: the call as checkout closes, then the poll's.
+  assert.ok(1 + Math.ceil(60_000 / ASK_EVERY) <= 10);
+  // The hold read again: booked, refunded, or still waiting (held, or an API without the route).
+  const my = (status: string, money: unknown) => ok({ ...hold, status, paid: money }) as never as { ok: true; data: MySlot };
+  const booked = my('paid', { amountPaise: 51500 });
+  assert.deepEqual(lateWord(booked), { booked: booked.data });
+  assert.deepEqual(lateWord(my('held', { amountPaise: 51500 })), { no: 'We couldn’t book that slot, so we’ve refunded you in full.' });
+  assert.equal(lateWord(my('held', null)), null);
+  assert.equal(lateWord({ ok: false, status: 404, error: { error: 'notFound', message: 'x' } }), null);
 });
 
 test('slotDays: 14 India days from the API first, Today and Tomorrow by the phone’s India date; across a month', () => {
@@ -182,6 +203,10 @@ test('holdSheet: hold, confirm, booked; lapsed by the clock from receipt; a pick
   assert.equal(holdLapsed(p, t0 + 3_600_000), false);
   assert.equal(holdLapsed(holdSheet(p, { t: 'unpaid' }), t0 + 3_600_000), true);
   assert.equal(holdSheet(p, { t: 'booked', hold }).paying, null);
+  // Its open orders outlast unpaid and a new try, and go with the hold.
+  const o = holdSheet(holdSheet(holdSheet(p, { t: 'open', orders: ['o'] }), { t: 'unpaid' }), { t: 'busy' });
+  assert.deepEqual(o.open, ['o']);
+  assert.deepEqual(holdSheet(o, { t: 'held', hold: tick, at: t0 }).open, []);
 });
 
 test('venueBar: cheapest hour (off-peak too) and the next start with room', () => {
